@@ -31,9 +31,11 @@ Chromium context and an isolated display for Electron. Use a disposable clipboar
    the previous header should already cover the top of the pane. Fling across several files and
    reverse direction before the next page loads. The bar should stay opaque, skip intermediate names
    and fade to the correct file on settling. Reverse again during the fade. Check captured frames
-   for blank headers or a flash of the old filename. Repeat over a rendered Markdown code block and
-   check that no code paints over the header. Keep the pointer still over the header during a fling
-   and click as it settles. Check that the button under the pointer toggles on the first click. With
+   for blank headers or a flash of the old filename. During a fast downward scroll, land half a
+   header height before a file boundary and immediately cross it. The filename should stay
+   vertically centered throughout the handoff. Repeat over a rendered Markdown code block and check
+   that no code paints over the header. Keep the pointer still over the header during a fling and
+   click as it settles. Check that the button under the pointer toggles on the first click. With
    reduced motion enabled or on sidebar jumps, expect an immediate switch. Check collapse on the
    final file. In a new Markdown changeset, check the left border and background between the
    metadata table and paragraph at 125%, 130% and 150% display scale. Neither should have a seam.

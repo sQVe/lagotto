@@ -57,6 +57,9 @@ export const handoff = ({
   return 'hold';
 };
 
+export const pinDuration = (delay: number, reduced: boolean): number =>
+  !reduced && delay > 0 ? settle + fade : 0;
+
 const snapshot = (target: HTMLElement, source: HTMLElement) => {
   // The compositor can move beyond every mounted file before the next scroll event.
   const copy = source.cloneNode(true);
@@ -98,6 +101,23 @@ export const headerMotion = (
   let top = node.scrollTop;
   let time = performance.now();
 
+  let release: ReturnType<typeof setTimeout> | undefined;
+
+  const unpin = () => {
+    globalThis.clearTimeout(release);
+    canvas.classList.remove('rapid');
+  };
+
+  const pin = (delay: number) => {
+    const duration = pinDuration(delay, reduced.matches);
+
+    if (duration > 0) {
+      globalThis.clearTimeout(release);
+      canvas.classList.add('rapid');
+      release = globalThis.setTimeout(unpin, duration);
+    }
+  };
+
   const cancel = () => {
     globalThis.clearTimeout(timer);
     timer = undefined;
@@ -138,6 +158,7 @@ export const headerMotion = (
   };
 
   const reset = () => {
+    unpin();
     top = node.scrollTop;
     time = performance.now();
     current = -1;
@@ -158,6 +179,7 @@ export const headerMotion = (
     const delay = handoffDelay(node.scrollTop - top, now - time, reduced.matches);
 
     if (node.scrollTop !== top) {
+      pin(delay);
       top = node.scrollTop;
       time = now;
     }
@@ -200,28 +222,41 @@ export const headerMotion = (
     timer = globalThis.setTimeout(transition, delay);
   };
 
-  reduced.addEventListener('change', sync, { signal });
-  node.addEventListener('pointerdown', sync, { signal, capture: true });
+  const reveal = () => {
+    unpin();
+    sync();
+  };
+
+  // Wheel input can push the sticky bar away before the scroll event arrives.
+  node.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.ctrlKey && Math.abs(event.deltaY) >= headerHeight) {
+        pin(settle);
+      }
+    },
+    { passive: true, signal },
+  );
+
+  reduced.addEventListener('change', reveal, { signal });
+  node.addEventListener('pointerdown', reveal, { signal, capture: true });
 
   node.addEventListener(
     'pointermove',
     (event) => {
-      if (
-        started === undefined ||
-        !(event.target instanceof Element) ||
-        !event.target.closest('.fileBar')
-      ) {
+      if (!(event.target instanceof Element) || !event.target.closest('.fileBar')) {
         return;
       }
 
       if (event.movementX !== 0 || event.movementY !== 0) {
-        sync();
+        reveal();
       }
     },
     { signal },
   );
 
-  node.addEventListener('focusin', sync, { signal });
+  node.addEventListener('focusin', reveal, { signal });
+  signal.addEventListener('abort', unpin, { once: true });
   signal.addEventListener('abort', cancel, { once: true });
 
   return { update, reset };

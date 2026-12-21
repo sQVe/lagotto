@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { handoffDelay, handoff } from './headerMotion.ts';
+import { handoffDelay, handoff, pinDuration } from './headerMotion.ts';
 
 test('leaves slow scrolling and reduced motion to native sticky headers', () => {
   expect(handoffDelay(14, 16, false)).toBe(0);
@@ -51,4 +51,12 @@ test('holds through intermediate crossings and fades on deceleration', () => {
   expect(handoff({ ...held, index: 2, delay: 0 })).toBe('fade');
   expect(handoff({ ...held, index: 0 })).toBe('sync');
   expect(handoff({ ...held, index: 2, held: 180 })).toBe('sync');
+});
+
+test('keeps fast scroll pinned through the settle delay and fade', () => {
+  const delay = handoffDelay(220, 32, false);
+
+  expect(pinDuration(delay, false)).toBe(delay + 100);
+  expect(pinDuration(delay, true)).toBe(0);
+  expect(pinDuration(0, false)).toBe(0);
 });

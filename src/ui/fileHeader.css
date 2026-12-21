@@ -48,8 +48,12 @@
 .headerBackdrop .fileHeader {
   pointer-events: none;
 }
-.headerBackdrop.holding {
+.rapid .headerBackdrop,
+.headerBase {
   z-index: 4;
+}
+.headerBackdrop.holding {
+  z-index: 5;
 }
 .fileBar {
   position: sticky;
