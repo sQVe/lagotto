@@ -1,0 +1,9 @@
+node_modules/
+dist/
+mods/**/main.js
+mods/**/gpui-kit.d.ts
+.linear.toml
+.env
+.env.keys
+.env.local
+.env.*.local
