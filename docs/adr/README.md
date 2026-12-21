@@ -16,6 +16,7 @@ enough to understand the choice and why in one reading.
 
 - [0005: Read local repositories through the installed Git CLI](./0005-git-cli.md)
 - [0006: Access GitHub through the installed GitHub CLI](./0006-github-cli.md)
+- [0015: Trust the selected checkout as Git does](./0015-checkout-trust.md)
 
 ### AI review
 
