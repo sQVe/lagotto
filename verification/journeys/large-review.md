@@ -33,12 +33,15 @@ Chromium context and an isolated display for Electron. Use a disposable clipboar
    and fade to the correct file on settling. Reverse again during the fade. Check captured frames
    for blank headers or a flash of the old filename. During a fast downward scroll, land half a
    header height before a file boundary and immediately cross it. The filename should stay
-   vertically centered throughout the handoff. Repeat over a rendered Markdown code block and check
-   that no code paints over the header. Keep the pointer still over the header during a fling and
-   click as it settles. Check that the button under the pointer toggles on the first click. With
-   reduced motion enabled or on sidebar jumps, expect an immediate switch. Check collapse on the
-   final file. In a new Markdown changeset, check the left border and background between the
-   metadata table and paragraph at 125%, 130% and 150% display scale. Neither should have a seam.
+   vertically centered throughout the handoff. Stop halfway through that boundary from both
+   directions. Wait 300 ms and click the bottom half of the title. The header should stay still and
+   collapse the displayed file. Approach the same boundary slowly and check for immediate native
+   push-away. Repeat over a rendered Markdown code block and check that no code paints over the
+   header. Keep the pointer still over the header during a fling and click as it settles. Check that
+   the button under the pointer toggles on the first click. With reduced motion enabled or on
+   sidebar jumps, expect an immediate switch. Check collapse on the final file. In a new Markdown
+   changeset, check the left border and background between the metadata table and paragraph at 125%,
+   130% and 150% display scale. Neither should have a seam.
 4. Drag from mid-line through several screens while scrolling, then copy with Ctrl+C or Cmd+C.
    Compare against the exact substring of the generated lines joined by newlines. Repeat backwards,
    across a file boundary and after scrolling back to the anchor. Exclude gutters and file headers.

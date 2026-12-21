@@ -294,9 +294,8 @@ export const viewport = (
     const shift = scrollPosition() - node.scrollTop;
     const offset = Math.max(block.top - shift, -margin);
 
-    element.style.top = (block.page < 0 ? offset : block.top - shift) + 'px';
-
     if (block.page >= 0) {
+      element.style.top = block.top - shift + 'px';
       element.classList.toggle('groupStart', block.groupStart === true);
 
       return;
@@ -304,7 +303,8 @@ export const viewport = (
 
     const end = plan.offsets[block.index + 1] ?? plan.top;
 
-    element.style.height = Math.min(canvasLimit, end - shift - offset) + 'px';
+    element.style.setProperty('--file-top', offset + 'px');
+    element.style.setProperty('--extent', Math.min(canvasLimit, end - shift - offset) + 'px');
     const button = element.querySelector('button');
     const path = button?.firstElementChild;
     const expanded = !collapsed.has(block.index);
@@ -374,7 +374,9 @@ export const viewport = (
     const extent = mounted.get(-1 - visible.index)?.element;
 
     if (extent) {
-      motion.update(extent, visible.index);
+      const end = plan.offsets[visible.index + 1] ?? plan.top;
+
+      motion.update(extent, visible.index, end - top);
     }
 
     if (current !== visible.index) {
@@ -463,6 +465,7 @@ export const viewport = (
       seek(plan.offsets[index] ?? 0);
     }
 
+    motion.reset();
     draw();
 
     restoreFocus(index, focused);

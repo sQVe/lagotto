@@ -1,7 +1,7 @@
 import { headerHeight } from './reviewLayout.ts';
 
 interface Motion {
-  update: (extent: HTMLElement, index: number) => void;
+  update: (extent: HTMLElement, index: number, remaining: number) => void;
   reset: () => void;
 }
 
@@ -15,7 +15,7 @@ interface Crossing {
   held: number | undefined;
 }
 
-const fastSpeed = 3;
+const fastSpeed = 2.4;
 const minimumSample = 8;
 const maximumSample = 50;
 const settle = 60;
@@ -57,8 +57,11 @@ export const handoff = ({
   return 'hold';
 };
 
-export const pinDuration = (delay: number, reduced: boolean): number =>
-  !reduced && delay > 0 ? settle + fade : 0;
+export const pinHeader = (delay: number, pinned: boolean, remaining: number): boolean => {
+  const stoppedInside = pinned && remaining < headerHeight;
+
+  return delay > 0 || stoppedInside;
+};
 
 const snapshot = (target: HTMLElement, source: HTMLElement) => {
   // The compositor can move beyond every mounted file before the next scroll event.
@@ -101,21 +104,13 @@ export const headerMotion = (
   let top = node.scrollTop;
   let time = performance.now();
 
-  let release: ReturnType<typeof setTimeout> | undefined;
+  let pinned: HTMLElement | undefined;
+  let inBoundary = false;
 
   const unpin = () => {
-    globalThis.clearTimeout(release);
-    canvas.classList.remove('rapid');
-  };
-
-  const pin = (delay: number) => {
-    const duration = pinDuration(delay, reduced.matches);
-
-    if (duration > 0) {
-      globalThis.clearTimeout(release);
-      canvas.classList.add('rapid');
-      release = globalThis.setTimeout(unpin, duration);
-    }
+    pinned?.classList.remove('rapid');
+    pinned = undefined;
+    inBoundary = false;
   };
 
   const cancel = () => {
@@ -168,7 +163,7 @@ export const headerMotion = (
     sync();
   };
 
-  const update = (extent: HTMLElement, index: number) => {
+  const update = (extent: HTMLElement, index: number, remaining: number) => {
     const next = extent.firstElementChild;
 
     if (!(next instanceof HTMLElement)) {
@@ -179,7 +174,16 @@ export const headerMotion = (
     const delay = handoffDelay(node.scrollTop - top, now - time, reduced.matches);
 
     if (node.scrollTop !== top) {
-      pin(delay);
+      const retain = pinned === extent && inBoundary;
+
+      unpin();
+
+      if (pinHeader(delay, retain, remaining)) {
+        pinned = extent;
+        inBoundary = remaining < headerHeight;
+        extent.classList.add('rapid');
+      }
+
       top = node.scrollTop;
       time = now;
     }
@@ -222,24 +226,9 @@ export const headerMotion = (
     timer = globalThis.setTimeout(transition, delay);
   };
 
-  const reveal = () => {
-    unpin();
-    sync();
-  };
-
-  // Wheel input can push the sticky bar away before the scroll event arrives.
-  node.addEventListener(
-    'wheel',
-    (event) => {
-      if (!event.ctrlKey && Math.abs(event.deltaY) >= headerHeight) {
-        pin(settle);
-      }
-    },
-    { passive: true, signal },
-  );
-
-  reduced.addEventListener('change', reveal, { signal });
-  node.addEventListener('pointerdown', reveal, { signal, capture: true });
+  reduced.addEventListener('change', unpin, { signal });
+  reduced.addEventListener('change', sync, { signal });
+  node.addEventListener('pointerdown', sync, { signal, capture: true });
 
   node.addEventListener(
     'pointermove',
@@ -249,13 +238,13 @@ export const headerMotion = (
       }
 
       if (event.movementX !== 0 || event.movementY !== 0) {
-        reveal();
+        sync();
       }
     },
     { signal },
   );
 
-  node.addEventListener('focusin', reveal, { signal });
+  node.addEventListener('focusin', sync, { signal });
   signal.addEventListener('abort', unpin, { once: true });
   signal.addEventListener('abort', cancel, { once: true });
 

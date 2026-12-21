@@ -23,6 +23,8 @@
   font: 12px system-ui;
 }
 .fileExtent {
+  top: var(--file-top);
+  height: var(--extent);
   overflow: visible;
   pointer-events: none;
   z-index: 3;
@@ -48,7 +50,11 @@
 .headerBackdrop .fileHeader {
   pointer-events: none;
 }
-.rapid .headerBackdrop,
+.fileExtent.rapid {
+  top: 0;
+  height: 100%;
+  z-index: 4;
+}
 .headerBase {
   z-index: 4;
 }
