@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { handoffDelay } from './headerMotion.ts';
+import { handoffDelay, handoff } from './headerMotion.ts';
 
 test('leaves slow scrolling and reduced motion to native sticky headers', () => {
   expect(handoffDelay(14, 16, false)).toBe(0);
@@ -14,4 +14,30 @@ test('coalesces fast crossings in either direction and a first jump after idle',
   expect(handoffDelay(-140, 16, false)).toBe(delay);
   expect(handoffDelay(900, 2000, false)).toBe(delay);
   expect(handoffDelay(50, 2000, false)).toBe(0);
+});
+
+test('refreshes the same header after reset and skips unchanged draws', () => {
+  const state = { current: 2, displayed: 2, index: 2, delay: 0, held: undefined, sameBar: true };
+  expect(handoff(state)).toBe('keep');
+  expect(handoff({ ...state, sameBar: false })).toBe('sync');
+});
+
+test('holds through intermediate crossings and fades on deceleration', () => {
+  const crossing = {
+    current: 0,
+    displayed: 0,
+    index: 1,
+    delay: 60,
+    held: undefined,
+    sameBar: false,
+  };
+
+  expect(handoff(crossing)).toBe('hold');
+
+  const held = { ...crossing, current: 1, held: 20 };
+  expect(handoff(held)).toBe('keep');
+  expect(handoff({ ...held, index: 2 })).toBe('hold');
+  expect(handoff({ ...held, index: 2, delay: 0 })).toBe('fade');
+  expect(handoff({ ...held, index: 0 })).toBe('sync');
+  expect(handoff({ ...held, index: 2, held: 180 })).toBe('sync');
 });

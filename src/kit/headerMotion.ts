@@ -5,6 +5,15 @@ interface Motion {
   reset: () => void;
 }
 
+interface Crossing {
+  current: number;
+  displayed: number;
+  index: number;
+  sameBar: boolean;
+  delay: number;
+  held: number | undefined;
+}
+
 const fastSpeed = 3;
 const minimumSample = 8;
 const maximumSample = 50;
@@ -16,6 +25,32 @@ export const handoffDelay = (distance: number, elapsed: number, reduced: boolean
   const duration = Math.max(minimumSample, Math.min(maximumSample, elapsed));
 
   return !reduced && Math.abs(distance) / duration >= fastSpeed ? settle : 0;
+};
+
+export const handoff = ({
+  current,
+  displayed,
+  index,
+  sameBar,
+  delay,
+  held,
+}: Crossing): 'keep' | 'hold' | 'fade' | 'sync' => {
+  const pending = displayed !== index || sameBar;
+  const expired = held !== undefined && held >= maxHold;
+
+  if (current === index && pending) {
+    return 'keep';
+  }
+
+  if (displayed < 0 || displayed === index || expired) {
+    return 'sync';
+  }
+
+  if (delay === 0) {
+    return held === undefined ? 'sync' : 'fade';
+  }
+
+  return 'hold';
 };
 
 export const headerMotion = (
@@ -85,6 +120,9 @@ export const headerMotion = (
   const reset = () => {
     top = node.scrollTop;
     time = performance.now();
+    current = -1;
+    displayed = -1;
+    bar = undefined;
     previous = undefined;
     sync();
   };
@@ -104,22 +142,35 @@ export const headerMotion = (
       time = now;
     }
 
-    const changed = current !== index;
+    const held = started === undefined ? undefined : now - started;
+
+    const action = handoff({
+      current,
+      displayed,
+      index,
+      sameBar: previous === next,
+      delay,
+      held,
+    });
 
     current = index;
     bar = next;
 
-    const pending = displayed !== current || previous === bar;
-
-    if (!changed && pending) {
+    if (action === 'keep') {
       return;
     }
 
-    const expired = started !== undefined && now - started >= maxHold;
-    const immediate = !delay || displayed === index;
-
-    if (immediate || !previous || expired) {
+    if (action === 'sync' || reduced.matches) {
       sync();
+
+      return;
+    }
+
+    if (action === 'fade') {
+      if (!animation) {
+        cancel();
+        transition();
+      }
 
       return;
     }

@@ -390,6 +390,9 @@ section > h2 {
 }
 .prose[data-style='pre'] {
   padding-block: 0;
+  position: relative;
+  box-shadow: 0 -1px #263142;
+  z-index: 1;
   min-height: 1.6em;
   border-radius: 0;
 }
