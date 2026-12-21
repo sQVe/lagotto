@@ -1,3 +1,9 @@
 schema = 1
 full_check = ["pnpm", "run", "check"]
 layers = ["effect", "effect-ui"]
+
+[roles]
+core = "src/core"
+kit = "src/kit"
+ui = "src/ui"
+app = "src/app"

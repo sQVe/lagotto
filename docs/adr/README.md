@@ -27,6 +27,12 @@ enough to understand the choice and why in one reading.
 
 - [0010: Build repeatable UI scenes with real components and controlled data](./0010-ui-scenes.md)
 
+### Host and development environment
+
+- [0011: Share one review contract across desktop and browser](./0011-review-transports.md)
+- [0012: Isolate development servers and Electron state by worktree](./0012-worktree-development.md)
+- [0013: Keep repeatable review journeys with disposable repositories](./0013-verification.md)
+
 ## Retired
 
 | ADR | Title | Replaced by | Last commit |

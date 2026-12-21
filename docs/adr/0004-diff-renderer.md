@@ -10,15 +10,17 @@ screen.
 
 ## Decision
 
-Render diffs with Pierre Diffs. Its JavaScript API lets us use a virtualized diff viewer from Effect
-UI without adding React.
+Render the selected file with Pierre Diffs’ JavaScript FileDiff API in an Effect UI mount. Keep its
+rows mounted so a native text selection keeps its starting point as the reviewer scrolls.
 
 ## Consequences
 
-We can build review interactions on an existing renderer. Its handling of selection and offscreen
-rows limits what we can change without patching it.
+Only the selected patch needs DOM nodes. Very large single files can take longer to render.
 
 ## Alternatives considered
+
+Pierre’s virtualized CodeView can discard the row where a selection started as it scrolls out of
+view.
 
 A custom renderer would give us control over every interaction but leave us responsible for keeping
 selections intact as rows enter and leave the viewport.

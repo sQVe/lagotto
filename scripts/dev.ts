@@ -1,0 +1,90 @@
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+
+import { NodeRuntime, NodeServices } from '@effect/platform-node';
+import { Config, Console, Effect, FileSystem, Option } from 'effect';
+import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import { build } from 'vite-plus';
+
+import { DevError, serveBrowser } from '../src/app/browserHost.ts';
+import { host } from '../src/app/host.ts';
+import { portCount, portFor } from '../src/app/ports.ts';
+import { gitEnvironment } from '../src/core/gitEnvironment.ts';
+
+const { values } = parseArgs({
+  options: { repo: { type: 'string', default: '.' }, desktop: { type: 'boolean', default: false } },
+});
+
+const compile = async (entry: string, format: 'es' | 'cjs', fileName: string) => {
+  await build({
+    configFile: false,
+    logLevel: 'warn',
+    build: {
+      ssr: 'src/app/' + entry + '.ts',
+      outDir: '.lagotto-dev',
+      emptyOutDir: false,
+      copyPublicDir: false,
+      rolldownOptions: { external: ['electron'], output: { format, entryFileNames: fileName } },
+    },
+  });
+};
+
+const desktop = Effect.fn('desktop')(function* (url: string) {
+  yield* Effect.promise(() => compile('main', 'es', 'main.mjs'));
+  yield* Effect.promise(() => compile('preload', 'cjs', 'preload.cjs'));
+
+  const child = yield* ChildProcess.make('electron', ['.lagotto-dev/main.mjs'], {
+    extendEnv: true,
+    env: { ELECTRON_RUN_AS_NODE: undefined, LAGOTTO_URL: url, LAGOTTO_REPO: resolve(values.repo) },
+    stdout: 'inherit',
+    stderr: 'inherit',
+  });
+
+  const code = yield* child.exitCode;
+
+  return yield* code === 0
+    ? Effect.void
+    : new DevError({ message: 'Electron exited with code ' + code });
+});
+
+const main = Effect.gen(function* () {
+  const offset = yield* Config.option(Config.Int('LAGOTTO_PORT_OFFSET'));
+  const files = yield* FileSystem.FileSystem;
+  const processes = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+  const branch = yield* processes
+    .string(ChildProcess.make('git', ['branch', '--show-current'], gitEnvironment))
+    .pipe(Effect.orElseSucceed(() => ''));
+
+  const connect = values.desktop ? undefined : yield* host(resolve(values.repo));
+  let attempt = 0;
+
+  const start = Effect.suspend(() =>
+    serveBrowser(connect, portFor(resolve(), Option.getOrUndefined(offset), attempt++), {
+      branch: branch.trim(),
+    }),
+  );
+
+  const server = yield* start.pipe(
+    Effect.retry({
+      times: portCount - 1,
+      while: (error) => error.message === 'EADDRINUSE',
+    }),
+  );
+
+  const url = values.desktop ? server.url + '/?desktop' : server.url;
+  const record = values.desktop ? '.lagotto-dev/desktop.json' : '.lagotto-dev/run.json';
+
+  yield* files.makeDirectory('.lagotto-dev', { recursive: true });
+  yield* files.writeFileString(record, JSON.stringify({ ...server, url }) + '\n');
+  yield* Effect.addFinalizer(() => files.remove(record, { force: true }).pipe(Effect.orDie));
+  yield* Console.log(url);
+
+  if (values.desktop) {
+    return yield* desktop(url);
+  }
+
+  return yield* Effect.never;
+}).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+
+NodeRuntime.runMain(main);

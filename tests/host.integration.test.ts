@@ -1,0 +1,114 @@
+import { NodeServices } from '@effect/platform-node';
+import { it } from '@effect/vitest';
+import { Effect, FileSystem, Layer } from 'effect';
+import { RpcClient } from 'effect/rpc';
+import { Socket } from 'effect/socket';
+import { expect } from 'vitest';
+import { WebSocket } from 'ws';
+
+import { createFixture } from '../scripts/fixture.ts';
+import { serveBrowser } from '../src/app/browserHost.ts';
+import type { Connect } from '../src/app/host.ts';
+import { host } from '../src/app/host.ts';
+import { clientProtocol, messageSocket } from '../src/app/transport.ts';
+import { Reviews } from '../src/core/review.ts';
+
+const startBrowser = Effect.fn('startBrowser')(function* (connect: Connect) {
+  const files = yield* FileSystem.FileSystem;
+  const cacheDir = yield* files.makeTempDirectoryScoped();
+
+  return yield* serveBrowser(connect, 0, { cacheDir });
+});
+
+for (const mode of ['desktop', 'browser']) {
+  it.live(
+    'reads the fixture over ' + mode,
+    () =>
+      Effect.gen(function* () {
+        const files = yield* FileSystem.FileSystem;
+        const root = yield* files.makeTempDirectoryScoped();
+        yield* createFixture(root);
+        const connections = yield* host(root);
+        const channel = new MessageChannel();
+
+        const socket =
+          mode === 'desktop'
+            ? yield* messageSocket(channel.port1)
+            : yield* Effect.gen(function* () {
+                const server = yield* startBrowser(connections);
+
+                return yield* Socket.fromWebSocket(
+                  Effect.sync(() => new WebSocket(server.url + '/review', { origin: server.url })),
+                );
+              });
+
+        if (mode === 'desktop') {
+          connections(messageSocket(channel.port2));
+        }
+
+        const transport = Layer.succeed(Socket.Socket)(socket);
+        const protocol = clientProtocol.pipe(Layer.provide(transport));
+
+        const review = yield* RpcClient.make(Reviews).pipe(
+          Effect.flatMap((client) => client.readReview()),
+          Effect.provide(protocol),
+        );
+
+        expect(review.branch).toBe('feature');
+        expect(review.files).toHaveLength(5);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    15000,
+  );
+}
+
+it.live('rejects a WebSocket from another origin', () =>
+  Effect.gen(function* () {
+    const connect = yield* host('.');
+    const server = yield* startBrowser(connect);
+
+    const status = yield* Effect.callback<number>((resume) => {
+      const socket = new WebSocket(server.url + '/review', { origin: 'http://localhost:3000' });
+
+      socket.on('unexpected-response', (_, response) => {
+        response.resume();
+        resume(Effect.succeed(response.statusCode ?? 0));
+      });
+
+      socket.on('open', () => {
+        socket.close();
+        resume(Effect.succeed(101));
+      });
+    });
+
+    expect(status).toBe(403);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('retains the first browser request until the host starts reading', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const connect = yield* host(root);
+
+    const server = yield* startBrowser((socket) => {
+      connect(Effect.delay(socket, '100 millis'));
+    });
+
+    const transport = Layer.effect(
+      Socket.Socket,
+      Socket.fromWebSocket(
+        Effect.sync(() => new WebSocket(server.url + '/review', { origin: server.url })),
+      ),
+    );
+
+    const protocol = clientProtocol.pipe(Layer.provide(transport));
+
+    const error = yield* RpcClient.make(Reviews).pipe(
+      Effect.flatMap((client) => Effect.flip(client.readReview())),
+      Effect.provide(protocol),
+      Effect.timeout('2 seconds'),
+    );
+
+    expect(error.message).toContain('not a Git repository');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

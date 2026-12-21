@@ -1,0 +1,19 @@
+import { Schema } from 'effect';
+import { Rpc, RpcGroup } from 'effect/rpc';
+
+export const Review = Schema.Struct({
+  branch: Schema.String,
+  base: Schema.String,
+  files: Schema.Array(
+    Schema.Struct({ path: Schema.String, patch: Schema.String, status: Schema.String }),
+  ),
+});
+
+export class ReviewError extends Schema.TaggedError<
+  ReviewError,
+  { readonly brand: unique symbol }
+>()('ReviewError', { message: Schema.String }) {}
+
+export class Reviews extends RpcGroup.make(
+  Rpc.make('readReview', { success: Review, error: ReviewError }),
+) {}

@@ -7,3 +7,4 @@ mods/**/gpui-kit.d.ts
 .env.keys
 .env.local
 .env.*.local
+.lagotto-dev/

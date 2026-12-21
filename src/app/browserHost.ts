@@ -1,0 +1,134 @@
+import { createServer as createHttpServer } from 'node:http';
+import type { Server } from 'node:http';
+
+import { Effect, Schema } from 'effect';
+import type { Scope } from 'effect';
+import { Socket } from 'effect/socket';
+import { createServer } from 'vite-plus';
+import { WebSocketServer } from 'ws';
+
+import type { Connect } from './host.ts';
+
+export class DevError extends Schema.TaggedError<DevError, { readonly brand: unique symbol }>()(
+  'DevError',
+  { message: Schema.String },
+) {}
+
+const redirect = 302;
+
+const attach = (server: Server, url: string, connect: Connect) => {
+  const sockets = new WebSocketServer({ noServer: true });
+
+  server.on('upgrade', (request, socket, head) => {
+    if (request.url !== '/review') {
+      return;
+    }
+
+    if (request.headers.origin !== url || request.headers.host !== new URL(url).host) {
+      socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+
+      return;
+    }
+
+    sockets.handleUpgrade(request, socket, head, (connection) => {
+      // Effect resumes the connection after installing its reader.
+      connection.pause();
+      connect(Socket.fromWebSocket(Effect.succeed(connection), { disableReconnects: true }));
+    });
+  });
+
+  return () => {
+    for (const client of sockets.clients) {
+      client.terminate();
+    }
+
+    sockets.close();
+  };
+};
+
+const listen = Effect.fn('listen')(function* (port: number) {
+  const server = yield* Effect.acquireRelease(
+    Effect.sync(() => createHttpServer()),
+    (listener) =>
+      Effect.sync(() => {
+        listener.close();
+        listener.closeAllConnections();
+      }),
+  );
+
+  yield* Effect.callback<undefined, DevError>((resume) => {
+    server.once('error', (error: NodeJS.ErrnoException) => {
+      resume(Effect.fail(new DevError({ message: error.code ?? error.message })));
+    });
+
+    server.listen(port, '127.0.0.1', () => {
+      resume(Effect.undefined);
+    });
+  });
+
+  const address = server.address();
+
+  if (address === null || typeof address === 'string') {
+    return yield* Effect.die('Missing dev address');
+  }
+
+  return { server, port: address.port };
+});
+
+export const serveBrowser = Effect.fn('serveBrowser')(function* (
+  connect: Connect | undefined,
+  requestedPort: number,
+  options: { branch?: string; cacheDir?: string },
+): Effect.fn.Return<{ url: string; port: number }, DevError, Scope.Scope> {
+  const { server, port } = yield* listen(requestedPort);
+  const url = 'http://127.0.0.1:' + port;
+  const title = (options.branch ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+
+  const vite = yield* Effect.acquireRelease(
+    Effect.tryPromise({
+      try: () =>
+        createServer({
+          cacheDir: options.cacheDir ?? 'node_modules/.vite/lagotto-' + port,
+          server: {
+            host: '127.0.0.1',
+            port,
+            middlewareMode: true,
+            hmr: { server },
+            open: false,
+            cors: false,
+            fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.lagotto-dev/**'] },
+          },
+          plugins: [
+            {
+              name: 'worktree',
+              transformIndexHtml: (html: string) =>
+                title.length === 0
+                  ? html
+                  : html.replace('<title>Lagotto', () => '<title>Lagotto · ' + title),
+            },
+          ],
+        }),
+      catch: (error) => new DevError({ message: String(error) }),
+    }),
+    (instance) => Effect.promise(() => instance.close()),
+  );
+
+  server.on('request', (request, response) => {
+    if (request.headers.host === 'localhost:' + port) {
+      response.writeHead(redirect, { Location: url + '/' });
+      response.end();
+
+      return;
+    }
+
+    vite.middlewares(request, response);
+  });
+
+  if (connect) {
+    const close = attach(server, url, connect);
+
+    yield* Effect.addFinalizer(() => Effect.sync(close));
+  }
+
+  return { url, port };
+});

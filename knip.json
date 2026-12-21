@@ -1,0 +1,5 @@
+{
+  "ignoreDependencies": ["@effect/language-service"],
+  "entry": ["src/app/{main,preload,renderer}.ts"],
+  "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
+}
