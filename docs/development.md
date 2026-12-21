@@ -18,7 +18,8 @@
 
 Install Git and use Linux or macOS. Run `pnpm dev` for the browser or `pnpm dev:desktop` for
 Electron. The T3 actions are **Dev** and **Desktop**. T3 stops them when the thread settles. The
-desktop command needs a graphical session. Restart it after editing main or preload code.
+desktop command needs a graphical session and downloads Electron on its first run. Restart it after
+editing main or preload code.
 
 Both commands review the current worktree by default. Pass `--repo <path>` to review another
 checkout. Lagotto compares its working tree with the merge base of HEAD and the default branch from

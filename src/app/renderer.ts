@@ -34,3 +34,10 @@ const main = BrowserHost.mount(ReviewView, {}, app).pipe(
 const fiber = Effect.runFork(main);
 
 window.addEventListener('pagehide', () => Effect.runFork(Fiber.interrupt(fiber)));
+
+// A page restored from the back-forward cache keeps the interrupted fiber, so start over.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) {
+    location.reload();
+  }
+});

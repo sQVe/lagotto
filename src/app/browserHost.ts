@@ -15,12 +15,21 @@ export class DevError extends Schema.TaggedError<DevError, { readonly brand: uni
 ) {}
 
 const redirect = 302;
+const viteProtocols = new Set(['vite-hmr', 'vite-ping']);
 
 const attach = (server: Server, url: string, connect: Connect) => {
   const sockets = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (request, socket, head) => {
     if (request.url !== '/review') {
+      // Vite's HMR listener claims only its protocols on the base path and leaves other upgrades open.
+      const protocol = request.headers['sec-websocket-protocol'] ?? '';
+      const path = new URL('http://localhost' + (request.url ?? '/')).pathname;
+
+      if (!viteProtocols.has(protocol) || path !== '/') {
+        socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+      }
+
       return;
     }
 

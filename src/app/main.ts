@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { resolve as resolvePath } from 'node:path';
 
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Config, Effect } from 'effect';
@@ -11,9 +11,7 @@ import { portSocket } from './transport.ts';
 const mainSocket = (port: MessagePortMain) =>
   portSocket(port, (receive, close) => {
     port.on('message', (message) => {
-      if (message.data instanceof Uint8Array) {
-        receive(message.data);
-      }
+      receive(message.data);
     });
 
     port.on('close', close);
@@ -24,16 +22,16 @@ const main = Effect.gen(function* () {
   const url = yield* Config.String('LAGOTTO_URL');
   const connect = yield* host(root);
 
-  app.setPath('userData', resolve('.lagotto-dev/userData'));
+  app.setPath('userData', resolvePath('.lagotto-dev/userData'));
   yield* Effect.promise(() => app.whenReady());
 
   const window = new BrowserWindow({
     width: 1280,
     height: 840,
     backgroundColor: '#111722',
-    icon: resolve('assets/icons/lagotto-256.png'),
+    icon: resolvePath('assets/icons/lagotto-256.png'),
     webPreferences: {
-      preload: resolve('.lagotto-dev/preload.cjs'),
+      preload: resolvePath('.lagotto-dev/preload.cjs'),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -60,14 +58,29 @@ const main = Effect.gen(function* () {
     connect(mainSocket(port));
   });
 
-  window.removeMenu();
-  yield* Effect.promise(() => window.loadURL(url));
+  let closing = false;
 
-  yield* Effect.callback<undefined>((resume) => {
+  window.once('close', () => {
+    closing = true;
+  });
+
+  const closed = new Promise<void>((resolve) => {
     window.once('closed', () => {
-      resume(Effect.undefined);
+      resolve();
     });
   });
+
+  window.removeMenu();
+
+  yield* Effect.promise(() =>
+    window.loadURL(url).catch((error: unknown) => {
+      if (!closing) {
+        throw error;
+      }
+    }),
+  );
+
+  yield* Effect.promise(() => closed);
 }).pipe(
   Effect.scoped,
   Effect.provide(NodeServices.layer),

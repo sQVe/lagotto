@@ -2,7 +2,8 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
-import { Config, Console, Effect, FileSystem, Option } from 'effect';
+import { Config, Console, Effect, FileSystem, Option, Predicate, Schema } from 'effect';
+import type { PlatformError } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { build } from 'vite-plus';
 
@@ -28,6 +29,79 @@ const compile = async (entry: string, format: 'es' | 'cjs', fileName: string) =>
     },
   });
 };
+
+const Record = Schema.fromJsonString(Schema.Struct({ pid: Schema.Int }));
+const decodeRecord = Schema.decodeOption(Record);
+
+const owner = (text: string) => {
+  const record = decodeRecord(text);
+
+  return Option.map(record, (decoded) => decoded.pid);
+};
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+
+    return true;
+  } catch (error) {
+    return Predicate.hasProperty(error, 'code') && error.code === 'EPERM';
+  }
+};
+
+const exists = (error: PlatformError.PlatformError) =>
+  Predicate.isTagged(error.reason, 'AlreadyExists');
+
+const takeOver = Effect.fn('takeOver')(function* (
+  lock: string,
+  create: Effect.Effect<void, PlatformError.PlatformError>,
+) {
+  const files = yield* FileSystem.FileSystem;
+  const text = yield* files.readFileString(lock).pipe(Effect.orElseSucceed(() => ''));
+  const pid = owner(text);
+
+  if (Option.isSome(pid) && alive(pid.value)) {
+    return yield* new DevError({
+      message:
+        'Another runner (pid ' +
+        String(pid.value) +
+        ') holds ' +
+        lock +
+        '. Stop it, or delete the file if no runner is active.',
+    });
+  }
+
+  yield* files.remove(lock, { force: true });
+
+  return yield* create.pipe(
+    Effect.catchIf(exists, () =>
+      Effect.fail(new DevError({ message: 'Another runner took ' + lock + '.' })),
+    ),
+  );
+});
+
+// Linking a complete file claims the lock atomically, so no runner reads a half-written lock.
+const claim = Effect.fn('claim')(function* (lock: string) {
+  const files = yield* FileSystem.FileSystem;
+  const pending = yield* files.makeTempFileScoped({ directory: '.lagotto-dev' });
+
+  yield* files.writeFileString(pending, JSON.stringify({ pid: process.pid }) + '\n');
+
+  const create = files.link(pending, lock);
+
+  yield* create.pipe(Effect.catchIf(exists, () => takeOver(lock, create)));
+
+  yield* Effect.addFinalizer(() =>
+    files.readFileString(lock).pipe(
+      Effect.flatMap((text) =>
+        Option.contains(owner(text), process.pid)
+          ? files.remove(lock, { force: true })
+          : Effect.void,
+      ),
+      Effect.ignore,
+    ),
+  );
+});
 
 const desktop = Effect.fn('desktop')(function* (url: string) {
   yield* Effect.promise(() => compile('main', 'es', 'main.mjs'));
@@ -56,6 +130,12 @@ const main = Effect.gen(function* () {
     .string(ChildProcess.make('git', ['branch', '--show-current'], gitEnvironment))
     .pipe(Effect.orElseSucceed(() => ''));
 
+  const mode = values.desktop ? 'desktop' : 'run';
+  const record = '.lagotto-dev/' + mode + '.json';
+
+  yield* files.makeDirectory('.lagotto-dev', { recursive: true });
+  yield* claim('.lagotto-dev/' + mode + '.lock');
+
   const connect = values.desktop ? undefined : yield* host(resolve(values.repo));
   let attempt = 0;
 
@@ -73,11 +153,9 @@ const main = Effect.gen(function* () {
   );
 
   const url = values.desktop ? server.url + '/?desktop' : server.url;
-  const record = values.desktop ? '.lagotto-dev/desktop.json' : '.lagotto-dev/run.json';
 
-  yield* files.makeDirectory('.lagotto-dev', { recursive: true });
   yield* files.writeFileString(record, JSON.stringify({ ...server, url }) + '\n');
-  yield* Effect.addFinalizer(() => files.remove(record, { force: true }).pipe(Effect.orDie));
+  yield* Effect.addFinalizer(() => files.remove(record, { force: true }).pipe(Effect.ignore));
   yield* Console.log(url);
 
   if (values.desktop) {

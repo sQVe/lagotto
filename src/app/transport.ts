@@ -14,7 +14,7 @@ export const clientProtocol = RpcClient.layerProtocolSocket({ retryTransientErro
 
 export const portSocket = (
   port: ReviewPort,
-  listen: (receive: (data: Uint8Array) => void, close: () => void) => void,
+  listen: (receive: (data: unknown) => void, close: () => void) => void,
 ): Effect.Effect<Socket.Socket> => {
   return Socket.fromTransformStream(
     Effect.sync(() => {
@@ -25,7 +25,7 @@ export const portSocket = (
           start(controller) {
             listen(
               (data) => {
-                if (!closed) {
+                if (!closed && data instanceof Uint8Array) {
                   controller.enqueue(data);
                 }
               },
@@ -59,7 +59,7 @@ export const portSocket = (
 
 export const messageSocket = (port: MessagePort): Effect.Effect<Socket.Socket> =>
   portSocket(port, (receive, close) => {
-    port.addEventListener('message', (event: MessageEvent<Uint8Array>) => {
+    port.addEventListener('message', (event) => {
       receive(event.data);
     });
 
