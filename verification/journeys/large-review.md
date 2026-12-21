@@ -26,7 +26,9 @@ Chromium context and an isolated display for Electron. Use a disposable clipboar
    sampled peak JS heap and heap after garbage collection before and after repeated passes. Compare
    two runs on the same machine. Check that retained memory levels off. At 130% scale, scroll
    quickly in both directions within a long file. Its header must stay flush with the top of the
-   review pane. Check that the next header pushes it out at the file boundary.
+   review pane. Check that the next header pushes it out at the file boundary. Jump to the file
+   immediately after a long file and scroll up 100 pixels in one step. Before the next scroll event,
+   the previous header should already cover the top of the pane.
 4. Drag from mid-line through several screens while scrolling, then copy with Ctrl+C or Cmd+C.
    Compare against the exact substring of the generated lines joined by newlines. Repeat backwards,
    across a file boundary and after scrolling back to the anchor. Exclude gutters and file headers.

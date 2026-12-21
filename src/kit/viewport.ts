@@ -247,7 +247,8 @@ export const viewport = (
     const first = locate(plan.blocks, top - margin);
     const last = locate(plan.blocks, top + node.clientHeight + margin);
     const needed = new Set(plan.blocks.slice(first, last + 1));
-    const heading = plan.blocks[locate(plan.blocks, plan.offsets[visible.index] ?? 0)];
+    const leading = plan.blocks[first] ?? visible;
+    const heading = plan.blocks[locate(plan.blocks, plan.offsets[leading.index] ?? 0)];
 
     if (heading) {
       needed.add(heading);
@@ -390,11 +391,7 @@ export const viewport = (
       observer.disconnect();
       controller.abort();
 
-      for (const item of mounted.values()) {
-        item.controller.abort();
-        item.viewer?.cleanUp();
-      }
-
+      prune(new Set());
       node.replaceChildren();
     },
   };
