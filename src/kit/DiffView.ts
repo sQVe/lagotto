@@ -28,16 +28,16 @@ const render = (node: HTMLElement, patch: string) => {
 
 const display = Effect.fn('display')(function* (
   node: HTMLElement,
-  patch: string,
   changes: Stream.Stream<{ readonly patch: string }>,
 ) {
-  let viewer = render(node, patch);
+  let viewer: FileDiff | undefined;
 
   yield* Effect.addFinalizer(() => Effect.sync(() => viewer?.cleanUp()));
 
   yield* Stream.runForEach(changes, (next) =>
     Effect.sync(() => {
       viewer?.cleanUp();
+      viewer = undefined;
       node.replaceChildren();
       node.scrollTop = 0;
       viewer = render(node, next.patch);
@@ -50,7 +50,7 @@ const display = Effect.fn('display')(function* (
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, { patch }, changes) => Stream.fromEffect(display(node, patch, changes)),
+  (node: HTMLElement, _initial, changes) => Stream.fromEffect(display(node, changes)),
 );
 
 export const DiffView = Html.component({
