@@ -1,0 +1,17 @@
+name: OCR
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+jobs:
+  review:
+    # A fork PR gets no repository secrets, and the review fails without a model token.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: sQVe/stomme/.github/workflows/ocr-review.yml@5c948ea66077d2c1239ba73127a2b1bb26c5b986 # v0.9.0
+    secrets:
+      model-token: ${{ secrets.OPENAI_API_KEY }}
+      fallback-model-token: ${{ secrets.ANTHROPIC_API_KEY }}

@@ -1,0 +1,20 @@
+# lagotto
+
+Read [the development guide](docs/development.md) for local setup and verification.
+
+- Read [the ADR index](docs/adr/README.md) before you change a decision.
+<!-- stomme:start -->
+## Shared rules
+
+- Run the full check before finishing changes: `pnpm run check`.
+- Format with the `format` script in `package.json`.
+- Follow and record project decisions in [docs/adr](docs/adr/README.md). Edit an ADR in place when its details change.
+- Follow the shared ADRs in [docs/stomme/shared/adr](docs/stomme/shared/adr/README.md).
+- Comment only what the code cannot say. Never describe history.
+- Document decisions, not features. See [ADR 0001](docs/stomme/shared/adr/0001-documentation-scope.md).
+- Read [the general guide](docs/stomme/shared/coding.md).
+- Read [the TypeScript guide](docs/stomme/languages/typescript/guide.md).
+- Read [the Effect guide](docs/stomme/layers/effect/guide.md).
+- Read [the Effect UI guide](docs/stomme/layers/effect-ui/guide.md).
+- Read [the React guide](docs/stomme/layers/react/guide.md).
+<!-- stomme:end -->
