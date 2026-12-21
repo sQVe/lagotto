@@ -99,6 +99,17 @@ const appendPart = (cell: HTMLElement, part: Row['parts'][number]) => {
     target = change;
   }
 
+  if (part.tooltip !== undefined) {
+    const detail = document.createElement('span');
+
+    detail.className = 'attributeEdit';
+    detail.title = part.tooltip;
+    detail.tabIndex = 0;
+    detail.setAttribute('aria-description', part.tooltip);
+    target.append(detail);
+    target = detail;
+  }
+
   target.append(part.text);
 };
 
@@ -155,7 +166,7 @@ const content = (row: Row) => {
 export const renderRow = (
   node: HTMLElement,
   row: Row,
-  expand: (first: number, last: number) => void,
+  expand: (first: number, last: number, upward: boolean) => void,
   source: () => void,
 ): void => {
   node.className = 'page documentRow';
@@ -170,21 +181,21 @@ export const renderRow = (
     if (first > 0 && last - first >= 2) {
       node.append(
         control('↓ More below', () => {
-          expand(first, Math.min(first + step, last));
+          expand(first, Math.min(first + step, last), false);
         }),
       );
     }
 
     node.append(
       control(label, () => {
-        expand(first, last);
+        expand(first, last, first === 0);
       }),
     );
 
     if (!trailing && last - first >= 2) {
       node.append(
         control('↑ More above', () => {
-          expand(Math.max(first, last - step), last);
+          expand(Math.max(first, last - step), last, true);
         }),
       );
     }
@@ -192,11 +203,17 @@ export const renderRow = (
     return;
   }
 
-  if (row.changed) {
+  if (row.block) {
+    node.dataset.change = row.block;
+    node.setAttribute('role', 'group');
+    const label = row.block === 'ins' ? 'Added' : 'Deleted';
+
+    node.setAttribute('aria-label', label);
+  } else if (row.changed) {
     node.classList.add('edited');
   }
 
-  if (row.parts.length > 0 || row.style === 'rule') {
+  if (row.parts.length > 0) {
     node.append(content(row));
   }
 

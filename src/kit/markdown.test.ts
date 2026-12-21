@@ -220,3 +220,99 @@ test('distinguishes added and deleted rules and bounds word comparisons to each 
 
   expect(rows.map((row) => row.parts[0]?.tag)).toEqual(['del', 'ins']);
 });
+
+test('shows rewritten ADR paragraphs as separate intact blocks despite shared filler words', () => {
+  const before =
+    'Only the selected patch needs DOM nodes. Very large single files can take longer to render.';
+
+  const after =
+    'The number of mounted rows is independent of the total patch size. We depend on Pierre’s shadow DOM for hit testing. Highlighting starts afresh at page boundaries, so a multiline token can lose its syntax color. Copying a large selection can require reading many pages.';
+
+  const rows = compareDocuments(
+    reconstruct(before + '\n', ['@@ -1 +1 @@\n-' + before + '\n+' + after + '\n']),
+  );
+
+  expect(rows.map((row) => row.block)).toEqual(['del', 'ins']);
+
+  const texts = rows.map((row) => {
+    const parts = row.parts.map((part) => part.text);
+
+    return parts.join('');
+  });
+
+  expect(texts).toEqual([before, after]);
+});
+
+test('keeps focused phrase edits inline while marking all of a new document at block level', () => {
+  const rows = compareDocuments(
+    reconstruct('Keep the old local copy.\n', [
+      '@@ -1 +1 @@\n-Keep the old local copy.\n+Keep the new remote copy.\n',
+    ]),
+  );
+
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.block).toBeUndefined();
+
+  const changed = rows[0]?.parts.filter((part) => Boolean(part.tag)).map((part) => part.text);
+  expect(changed).toEqual(['old local', 'new remote']);
+
+  const added = compareDocuments(
+    reconstruct('', ['@@ -0,0 +1,3 @@\n+# New guide\n+\n+Use **this** command.\n']),
+  );
+
+  expect(added.map((row) => row.block)).toEqual(['ins', 'ins']);
+});
+
+test('flags concealed changes alongside word edits', () => {
+  for (const [a, b] of [
+    ['[![logo](a)](old) here', '[![logo](a)](new) there'],
+    ['[](old) here', '[](new) there'],
+    ['Read **important** text.', 'Read important prose.'],
+    ['```js\nline\n```', '```ts\nedit\n```'],
+    ['old', 'new\n\n```ts\n```'],
+  ] as const) {
+    const patch =
+      '@@ -1 +1 @@\n-' + a.replaceAll('\n', '\n-') + '\n+' + b.replaceAll('\n', '\n+') + '\n';
+
+    const rows = compareDocuments(reconstruct(a + '\n', [patch]));
+
+    expect(
+      rows.some((row) => row.hidden),
+      a,
+    ).toBe(true);
+  }
+});
+
+test('covers multiple edits in one paragraph and locates its trailing deletion', () => {
+  const base = 'one\n\na\nb\nc\nd\n';
+  const first = '@@ -1 +1 @@\n-one\n+ONE\n';
+  const last = '@@ -6 +5,0 @@\n-d\n';
+  const rows = compareDocuments(reconstruct(base, [first, last]));
+  expect(rows).toHaveLength(2);
+  expect(rows[1]?.page).toBe(1);
+  const many = compareDocuments(reconstruct(base, [first, '@@ -3 +3 @@\n-a\n+A\n', last]));
+  expect(many).toHaveLength(2);
+});
+
+test('keeps the words between two small edits and explains destination changes', () => {
+  const old = 'Read the old guide before you run the second command. See [help](a).';
+  const next = 'Read the new guide before you run the first command. See [help](b).';
+
+  const rows = compareDocuments(
+    reconstruct(old + '\n', ['@@ -1 +1 @@\n-' + old + '\n+' + next + '\n']),
+  );
+
+  const changes = rows[0]?.parts.filter((part) => Boolean(part.tag)).map((part) => part.text);
+  expect(changes).toEqual(['old', 'new', 'second', 'first']);
+  expect(rows[0]?.parts.find((part) => part.text === 'help')?.tooltip).toContain('a → b');
+});
+
+test('pairs an edited paragraph even when another paragraph is inserted above it', () => {
+  const old = 'Read the old guide before starting the server.';
+  const next = 'Read the new guide before starting the server.';
+  const patch = '@@ -1 +1,3 @@\n-' + old + '\n+Authentication is now optional.\n+\n+' + next + '\n';
+  const rows = compareDocuments(reconstruct(old + '\n', [patch]));
+  expect(rows).toHaveLength(2);
+  expect(rows[0]?.block).toBe('ins');
+  expect(rows[1]?.parts.find((part) => part.tag === 'ins')?.text).toBe('new');
+});

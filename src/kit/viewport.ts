@@ -166,6 +166,10 @@ export const viewport = (
       element.textContent = 'Reading Markdown…';
       element.style.height = block.height + 'px';
 
+      const destination = targets.get(index);
+
+      targets.delete(index);
+
       loadDocument(index, file, base, read, item.controller.signal, expansions.get(index))
         .then((view) => {
           if (item.controller.signal.aborted) {
@@ -173,8 +177,7 @@ export const viewport = (
           }
 
           documents.loaded.set(index, view);
-          actions.refresh(index, targets.get(index));
-          targets.delete(index);
+          actions.refresh(index, destination);
         })
         .catch(() => {
           if (item.controller.signal.aborted) {
@@ -195,8 +198,8 @@ export const viewport = (
       renderRow(
         element,
         row,
-        (first, last) => {
-          actions.expand(index, first, last);
+        (first, last, upward) => {
+          actions.expand(index, first, last, upward);
         },
         () => {
           actions.switchMode(index, false, block.page);
@@ -478,19 +481,14 @@ export const viewport = (
     refresh(index, destination);
   };
 
-  const expand = (index: number, first: number, last: number) => {
+  const expand = (index: number, first: number, last: number, upwards: boolean) => {
     const view = documents.loaded.get(index);
 
     if (!view) {
       return;
     }
 
-    const gap = view.visible.find(
-      (row) => row.gap !== undefined && row.gap.first <= first && row.gap.last >= last,
-    )?.gap;
-
-    const upwards = gap?.first === 0 || first !== (gap?.first ?? first);
-    const pin = upwards && gap?.last === last && !gap.trailing ? view.rows[last + 1] : undefined;
+    const pin = upwards ? view.rows[last + 1] : undefined;
 
     reveal(view, first, last);
     expansions.set(index, view.expanded);
@@ -500,14 +498,14 @@ export const viewport = (
   const fold = (index: number) => {
     const view = documents.loaded.get(index);
 
-    if (!view) {
-      return;
+    extra = 0;
+    expansions.get(index)?.clear();
+    expansions.delete(index);
+
+    if (view) {
+      reveal(view, 0, -1);
     }
 
-    extra = 0;
-    expansions.delete(index);
-    view.expanded.clear();
-    reveal(view, 0, -1);
     refresh(index);
   };
 

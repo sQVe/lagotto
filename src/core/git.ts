@@ -1,3 +1,5 @@
+import { isUtf8 } from 'node:buffer';
+
 import { Effect, Predicate, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
@@ -15,10 +17,12 @@ const execute = Effect.fn('execute')(
       stderr: 'ignore',
     });
 
-    const output = yield* Stream.mkString(Stream.decodeText(child.stdout));
+    const chunks = yield* Stream.runCollect(child.stdout);
+    const bytes = Buffer.concat(chunks);
+    const output = bytes.toString('utf8');
     const code = yield* child.exitCode;
 
-    return { code, output };
+    return { code, output, valid: isUtf8(bytes) };
   },
   Effect.scoped,
   Effect.mapError((error) => {
@@ -275,13 +279,13 @@ const build = Effect.fn('build')(
         return yield* unavailable;
       }
 
-      const blob = yield* git(root, ['cat-file', 'blob', object]);
+      const blob = yield* execute(root, ['cat-file', 'blob', object]);
 
-      if (Buffer.byteLength(blob) !== size) {
+      if (blob.code !== 0 || !blob.valid) {
         return yield* unavailable;
       }
 
-      return blob;
+      return blob.output;
     });
 
     return { branch: branch.trim(), base, files: index.files, readPage, readBase };

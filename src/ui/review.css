@@ -374,6 +374,37 @@ section > h2 {
 .prose[data-style='rule'] {
   border-bottom: 1px solid #344155;
 }
+.documentRow[data-change='ins'] {
+  background: #10251f;
+  --change-color: #63c995;
+  --change-sign: '+';
+}
+.documentRow[data-change='del'] {
+  background: #2a191f;
+  --change-color: #f38e91;
+  --change-sign: '−';
+}
+.documentRow[data-change] {
+  box-shadow: inset 3px 0 var(--change-color);
+}
+.documentRow[data-change]::before {
+  content: var(--change-sign);
+  position: absolute;
+  left: 8px;
+  color: var(--change-color);
+  font:
+    600 14px/1.8 ui-monospace,
+    monospace;
+}
+.documentRow[data-change] :is(ins, del) {
+  text-decoration: none;
+  color: inherit;
+  background: none;
+  padding: 0;
+}
+.prose del + ins {
+  margin-inline-start: 0.2em;
+}
 .prose ins {
   color: #b4f7ce;
   background: #164635;
@@ -417,4 +448,9 @@ section > h2 {
   padding-block: 0;
   min-height: 1.6em;
   border-radius: 0;
+}
+.prose .attributeEdit {
+  text-decoration: underline dotted #ebba7f;
+  text-underline-offset: 4px;
+  cursor: help;
 }

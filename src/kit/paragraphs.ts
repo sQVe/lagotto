@@ -7,10 +7,12 @@ export interface Part {
   tag?: string;
   href?: string;
   resource?: string;
+  tooltip?: string;
 }
 
 export interface Paragraph {
   bullet?: string;
+  editPages: number[];
   start: number;
   end: number;
   raw: string;
@@ -35,21 +37,21 @@ const inline = (tokens: Token[]) => {
   const parts: Part[] = [];
   const marks: string[] = [];
   let href = '';
-  let resource = '';
 
   for (const token of tokens) {
     if (token.nesting === 1) {
       marks.push(token.tag);
 
       if (token.tag === 'a') {
-        resource = JSON.stringify(token.attrs);
+        const resource = JSON.stringify(token.attrs);
+
+        parts.push({ text: '', marks: [], resource });
         href = String(token.attrGet('href') ?? '');
       }
     } else if (token.nesting === -1) {
       marks.pop();
 
       if (token.tag === 'a') {
-        resource = '';
         href = '';
       }
     } else {
@@ -69,7 +71,7 @@ const inline = (tokens: Token[]) => {
 
       const tags = token.type === 'code_inline' ? [...marks, 'code'] : [...marks];
 
-      const target = token.type === 'image' ? JSON.stringify(token.attrs) : resource;
+      const target = token.type === 'image' ? JSON.stringify(token.attrs) : '';
 
       parts.push({ text, marks: tags, href, resource: target });
     }
@@ -92,8 +94,9 @@ export const paragraphs = (
   const add = (start: number, end: number, style: string, parts: Part[]) => {
     const raw = lines.slice(start, end).join('\n');
 
-    const page = changes.find(([, line]) => line >= start && line < end)?.[0] ?? pages[start] ?? 0;
-    const row: Paragraph = { start, end, style, raw, parts, page };
+    const editPages = changes.filter(([, line]) => line >= start && line < end).map(([id]) => id);
+    const page = editPages[0] ?? pages[start] ?? 0;
+    const row: Paragraph = { start, end, style, raw, parts, page, editPages };
 
     if (style.includes('li')) {
       const marker = /^[\s>]*(\d+[.)]|[*+-])\s/u.exec(raw)?.[1];
@@ -122,6 +125,10 @@ export const paragraphs = (
   const code = (token: Token, start: number, end: number) => {
     const body = splitLines(token.content);
     const offset = token.type === 'fence' ? 1 : 0;
+
+    if (offset) {
+      add(start, start + 1, 'metadata', []);
+    }
 
     for (const [index, text] of body.entries()) {
       const line = start + offset + index;

@@ -4,6 +4,7 @@ import { paragraphs, splitLines } from './paragraphs.ts';
 import type { Paragraph, Part } from './paragraphs.ts';
 
 export interface Row extends Paragraph {
+  block?: 'ins' | 'del';
   changed: boolean;
   hidden: boolean;
   gap?: { first: number; last: number; trailing: boolean };
@@ -15,7 +16,14 @@ interface Snapshot {
   pages: number[];
   oldPages: number[];
   edits: Map<number, number>;
+  oldEdits: Map<number, number>;
   whitespace: Set<number>;
+}
+
+interface WordChange {
+  value: string;
+  added: boolean;
+  removed: boolean;
 }
 
 const unsupported = () => new Error('Use source for this document');
@@ -89,6 +97,7 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
   const output: string[] = [];
   const pages: number[] = [];
   const oldPages: number[] = [];
+  const oldEdits = new Map<number, number>();
   const edits = new Map<number, number>();
   const whitespace = new Set<number>();
   let cursor = 0;
@@ -111,6 +120,7 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
 
     if (changed !== -1) {
       edits.set(page, output.length + changed);
+      oldEdits.set(page, cursor + changed);
     }
 
     if (body.some((line) => /^[+-][ \t]+$/u.test(line))) {
@@ -132,7 +142,7 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
   const newline = ending && output.length > 0;
   const after = output.join('\n') + (newline ? '\n' : '');
 
-  return { base, after, pages, oldPages, edits, whitespace };
+  return { base, after, pages, oldPages, edits, oldEdits, whitespace };
 };
 
 const prose = (row: Paragraph) => row.parts.map((part) => part.text).join('');
@@ -154,7 +164,10 @@ const spans = (row: Paragraph) => {
 
       const text = part.text.slice(offset, offset + length);
 
-      result.push({ ...part, text, tag });
+      if (text) {
+        result.push({ ...part, text, tag });
+      }
+
       offset += text.length;
       length -= text.length;
 
@@ -174,48 +187,116 @@ const resources = (row: Paragraph) => {
   return JSON.stringify(targets);
 };
 
-const detail = (old: Paragraph, next: Paragraph) => {
+const rewritten = (words: WordChange[]) => {
+  let shared = 0;
+  let edited = 0;
+
+  for (const word of words) {
+    const count = word.value.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
+
+    if (word.added || word.removed) {
+      edited += count;
+    } else {
+      shared += count;
+    }
+  }
+
+  // A shared word belongs to both revisions. Spaces and punctuation cannot anchor a phrase.
+  return edited > 2 && edited > shared * 2;
+};
+
+const trackAttributes = (old: Part, current: Part[]) => {
+  for (const part of current) {
+    if (old.href !== undefined && part.href !== undefined && old.href !== part.href) {
+      part.tooltip = 'Destination: ' + old.href + ' → ' + part.href;
+    } else if (old.marks.join(',') !== part.marks.join(',')) {
+      part.tooltip = 'Formatting changed';
+    }
+  }
+};
+
+const phrases = (old: Paragraph, next: Paragraph, words: WordChange[]) => {
   const parts: Part[] = [];
+  const left = spans(old);
+  const right = spans(next);
+  let removed = 0;
+  let added = 0;
+
+  const flush = () => {
+    parts.push(...left(removed, 'del'), ...right(added, 'ins'));
+    removed = 0;
+    added = 0;
+  };
+
+  for (const [index, word] of words.entries()) {
+    const length = word.value.length;
+    const following = words[index + 1];
+    const between = following?.added === true || following?.removed === true;
+
+    if (word.removed) {
+      removed += length;
+    } else if (word.added) {
+      added += length;
+    } else if (between && removed + added > 0 && /^ +$/u.test(word.value)) {
+      removed += length;
+      added += length;
+    } else {
+      flush();
+
+      for (const previous of left(length, '')) {
+        const current = right(previous.text.length, '');
+
+        trackAttributes(previous, current);
+        parts.push(...current);
+      }
+    }
+  }
+
+  flush();
+
+  return parts;
+};
+
+const detail = (old: Paragraph, next: Paragraph) => {
   const before = prose(old);
   const after = prose(next);
   const words = diffWordsWithSpace(before, after, { maxEditLength: 512 });
 
-  if (!words) {
+  if (!words || rewritten(words)) {
     return undefined;
   }
 
-  const left = spans(old);
-  const right = spans(next);
-
-  for (const word of words) {
-    const length = word.value.length;
-
-    if (word.removed) {
-      parts.push(...left(length, 'del'));
-    } else if (word.added) {
-      parts.push(...right(length, 'ins'));
-    } else {
-      left(length, '');
-      parts.push(...right(length, ''));
-    }
-  }
-
+  const parts = phrases(old, next, words);
   const comment = old.raw.includes('<!--') || next.raw.includes('<!--');
 
-  const hidden = before === after || comment || resources(old) !== resources(next);
+  const attributes =
+    resources(old) !== resources(next) || parts.some((part) => part.tooltip !== undefined);
 
-  return { ...next, parts, changed: true, hidden };
+  const hidden = before === after || comment || attributes;
+  const editPages = [...next.editPages, ...old.editPages];
+  const page = editPages[0] ?? next.page;
+
+  return { ...next, parts, changed: true, hidden, editPages, page };
 };
 
-const whole = (row: Paragraph, tag: string): Row => ({
+const whole = (row: Paragraph, tag: 'ins' | 'del'): Row => ({
+  block: tag,
   ...row,
   changed: true,
   hidden: row.style === 'metadata' || row.raw.includes('<!--'),
   parts: row.parts.map((part) => ({ ...part, tag })),
 });
 
+const adjacentMatch = (before: Paragraph | undefined, after: Paragraph | undefined) => {
+  if (!before || !after || before.style !== after.style) {
+    return undefined;
+  }
+
+  return detail(before, after);
+};
+
 const pair = (rows: Row[], removed: Paragraph[], added: Paragraph[]) => {
-  for (const row of added) {
+  for (const [index, row] of added.entries()) {
     const match = removed.findIndex((candidate) => candidate.style === row.style);
 
     for (const skipped of removed.splice(0, Math.max(0, match))) {
@@ -234,15 +315,33 @@ const pair = (rows: Row[], removed: Paragraph[], added: Paragraph[]) => {
 
     if (comparison) {
       rows.push(comparison);
+    } else if (adjacentMatch(old, added[index + 1])) {
+      removed.unshift(old);
+      rows.push(whole(row, 'ins'));
     } else {
-      rows.push(whole(old, 'del'), whole(row, 'ins'));
+      const following = adjacentMatch(removed[0], row);
+
+      if (following) {
+        removed.shift();
+        rows.push(whole(old, 'del'), following);
+
+        continue;
+      }
+
+      const insertion = whole(row, 'ins');
+
+      if (resources(old) !== resources(row)) {
+        insertion.hidden = true;
+      }
+
+      rows.push(whole(old, 'del'), insertion);
     }
   }
 };
 
 const markHidden = (rows: Row[], edits: Map<number, number>, whitespace: Set<number>) => {
   for (const [page, start] of edits) {
-    const represented = rows.find((row) => row.page === page && row.changed);
+    const represented = rows.find((row) => row.changed && row.editPages.includes(page));
 
     if (represented) {
       if (whitespace.has(page)) {
@@ -259,6 +358,7 @@ const markHidden = (rows: Row[], edits: Map<number, number>, whitespace: Set<num
       start,
       end: start + 1,
       style: 'metadata',
+      editPages: [page],
       parts: [],
       page,
       raw: '',
@@ -274,9 +374,10 @@ export const compareDocuments = ({
   pages,
   oldPages,
   edits,
+  oldEdits,
   whitespace,
 }: Snapshot): Row[] => {
-  const before = paragraphs(base, oldPages, new Map());
+  const before = paragraphs(base, oldPages, oldEdits);
   const next = paragraphs(after, pages, edits);
 
   const changes = diffArrays(before, next, {
@@ -321,7 +422,7 @@ export const compareDocuments = ({
 
   markHidden(rows, edits, whitespace);
 
-  return rows;
+  return rows.filter((row) => row.changed || row.style !== 'metadata');
 };
 
 const retainTableHeaders = (rows: Row[], visible: Set<number>) => {
