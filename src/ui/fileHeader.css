@@ -25,7 +25,7 @@
 .fileExtent {
   overflow: visible;
   pointer-events: none;
-  z-index: 2;
+  z-index: 3;
 }
 .fileHeader {
   position: sticky;
@@ -37,7 +37,7 @@
 .headerBackdrop {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   pointer-events: none;
   background: #1a2535;
   overflow: clip;
@@ -49,7 +49,7 @@
   pointer-events: none;
 }
 .headerBackdrop.holding {
-  z-index: 3;
+  z-index: 4;
 }
 .fileBar {
   position: sticky;
