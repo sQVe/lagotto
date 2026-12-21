@@ -55,6 +55,23 @@ it.live(
 );
 
 it.live(
+  'rejects unclaimed upgrades without a review connection',
+  () =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const cacheDir = yield* files.makeTempDirectoryScoped();
+      const server = yield* serveBrowser(undefined, 0, { cacheDir });
+
+      const review = yield* upgrade(server.url, '/review', 'chat').pipe(
+        Effect.timeout('2 seconds'),
+      );
+
+      expect(review).toBe(400);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15000,
+);
+
+it.live(
   'leaves HMR upgrades to Vite',
   () =>
     Effect.gen(function* () {

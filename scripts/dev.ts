@@ -30,7 +30,9 @@ const compile = async (entry: string, format: 'es' | 'cjs', fileName: string) =>
   });
 };
 
-const Record = Schema.fromJsonString(Schema.Struct({ pid: Schema.Int }));
+// `process.kill` reads 0 and negative pids as process groups.
+const Pid = Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)));
+const Record = Schema.fromJsonString(Schema.Struct({ pid: Pid }));
 const decodeRecord = Schema.decodeOption(Record);
 
 const owner = (text: string) => {
@@ -49,6 +51,9 @@ const alive = (pid: number) => {
   }
 };
 
+const missing = (error: PlatformError.PlatformError) =>
+  Predicate.isTagged(error.reason, 'NotFound');
+
 const exists = (error: PlatformError.PlatformError) =>
   Predicate.isTagged(error.reason, 'AlreadyExists');
 
@@ -57,7 +62,11 @@ const takeOver = Effect.fn('takeOver')(function* (
   create: Effect.Effect<void, PlatformError.PlatformError>,
 ) {
   const files = yield* FileSystem.FileSystem;
-  const text = yield* files.readFileString(lock).pipe(Effect.orElseSucceed(() => ''));
+
+  const text = yield* files
+    .readFileString(lock)
+    .pipe(Effect.catchIf(missing, () => Effect.succeed('')));
+
   const pid = owner(text);
 
   if (Option.isSome(pid) && alive(pid.value)) {

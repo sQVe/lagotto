@@ -17,11 +17,11 @@ export class DevError extends Schema.TaggedError<DevError, { readonly brand: uni
 const redirect = 302;
 const viteProtocols = new Set(['vite-hmr', 'vite-ping']);
 
-const attach = (server: Server, url: string, connect: Connect) => {
+const attach = (server: Server, url: string, connect: Connect | undefined) => {
   const sockets = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (request, socket, head) => {
-    if (request.url !== '/review') {
+    if (request.url !== '/review' || !connect) {
       // Vite's HMR listener claims only its protocols on the base path and leaves other upgrades open.
       const protocol = request.headers['sec-websocket-protocol'] ?? '';
       const path = new URL('http://localhost' + (request.url ?? '/')).pathname;
@@ -133,11 +133,9 @@ export const serveBrowser = Effect.fn('serveBrowser')(function* (
     vite.middlewares(request, response);
   });
 
-  if (connect) {
-    const close = attach(server, url, connect);
+  const close = attach(server, url, connect);
 
-    yield* Effect.addFinalizer(() => Effect.sync(close));
-  }
+  yield* Effect.addFinalizer(() => Effect.sync(close));
 
   return { url, port };
 });
