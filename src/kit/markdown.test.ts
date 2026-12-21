@@ -389,3 +389,26 @@ test('presents simple YAML as column headings and values while keeping nested YA
 
   expect(nested[0]?.parts[0]?.text).toBe('project:\n  name: Lagotto');
 });
+
+test('keeps moved YAML values in their own columns', () => {
+  const rows = compareDocuments(
+    reconstruct('---\na: patch\nb: minor\n---\n', [
+      '@@ -2,2 +2,2 @@\n-a: patch\n-b: minor\n+a: minor\n+b: major\n',
+    ]),
+  );
+
+  for (const row of rows) {
+    expect(row.parts.filter((part) => part.text === '\t')).toHaveLength(2);
+  }
+});
+
+test('retains Markdown between thematic breaks even when it contains a colon', () => {
+  const rows = compareDocuments(
+    reconstruct('', [
+      '@@ -0,0 +1,7 @@\n+---\n+\n+Intro text.\n+\n+Note: watch out.\n+Heading\n+---\n',
+    ]),
+  );
+
+  expect(rows[0]?.style).toBe('rule');
+  expect(rows.at(-1)?.style).toBe('h2');
+});

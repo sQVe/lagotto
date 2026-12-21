@@ -47,6 +47,10 @@ export const loadDocument = async (
 
   const rows = compareDocuments(snapshot);
 
+  if (rows.every((row) => row.style === 'metadata')) {
+    throw new Error('No visible Markdown');
+  }
+
   const visible = contextRows(rows, expanded);
 
   return { rows, expanded, visible, passages: passages(visible) };

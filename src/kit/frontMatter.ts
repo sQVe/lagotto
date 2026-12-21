@@ -14,10 +14,14 @@ const scalar = (value: unknown) => {
   return typeof text === 'string' && text.length > 0 && !/[\t\n\r]/u.test(text) ? text : undefined;
 };
 
-export const frontMatter = (text: string): string[] | undefined => {
+export const frontMatter = (text: string): string[] | undefined | null => {
   const doc = parseDocument(text, { schema: 'failsafe', logLevel: 'silent' });
 
-  if (doc.errors.length > 0 || doc.warnings.length > 0 || !isMap(doc.contents)) {
+  if (doc.errors.length > 0 || !isMap(doc.contents)) {
+    return null;
+  }
+
+  if (doc.warnings.length > 0) {
     return undefined;
   }
 

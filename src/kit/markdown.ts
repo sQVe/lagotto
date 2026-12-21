@@ -143,6 +143,18 @@ const phrases = (old: Paragraph, next: Paragraph, words: WordChange[]) => {
   return parts;
 };
 
+const splitsColumns = (style: string, words: WordChange[]) => {
+  if (style !== 'yamlTable') {
+    return false;
+  }
+
+  return words.some((word) => {
+    const changed = word.added || word.removed;
+
+    return changed && /[\t\n]/u.test(word.value);
+  });
+};
+
 const detail = (old: Paragraph, next: Paragraph) => {
   const before = prose(old);
   const after = prose(next);
@@ -153,7 +165,7 @@ const detail = (old: Paragraph, next: Paragraph) => {
 
   const words = diffWordsWithSpace(before, after, { maxEditLength: 512 });
 
-  if (!words || rewritten(words)) {
+  if (!words || rewritten(words) || splitsColumns(next.style, words)) {
     return undefined;
   }
 

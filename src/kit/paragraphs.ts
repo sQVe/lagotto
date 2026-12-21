@@ -207,6 +207,11 @@ export const paragraphs = (
     const text = lines.slice(1, end - 1).join('\n');
 
     const fields = frontMatter(text);
+
+    if (fields === null) {
+      return source;
+    }
+
     const style = fields ? 'yamlTable' : 'frontmatter';
     const parts = (fields ?? [text]).map((value) => ({ text: value, marks: [] }));
 
@@ -215,7 +220,13 @@ export const paragraphs = (
     return '\n'.repeat(end) + lines.slice(end).join('\n');
   };
 
-  for (const token of parser.parse(bodySource(), {})) {
+  let headingEnd: number | undefined;
+
+  const track = (token: Token) => {
+    if (token.type === 'heading_open') {
+      headingEnd = token.map?.[1];
+    }
+
     if (token.nesting === 1) {
       stack.push(token.tag);
     }
@@ -223,6 +234,10 @@ export const paragraphs = (
     if (token.nesting === -1) {
       stack.pop();
     }
+  };
+
+  for (const token of parser.parse(bodySource(), {})) {
+    track(token);
 
     if (cell(token)) {
       continue;
@@ -238,7 +253,10 @@ export const paragraphs = (
       missing(start);
       const style = stack.join('-');
 
-      add(start, end, style, inline(token.children ?? []));
+      const limit = headingEnd ?? end;
+
+      headingEnd = undefined;
+      add(start, limit, style, inline(token.children ?? []));
     } else if (token.type === 'fence' || token.type === 'code_block') {
       missing(start);
       code(token, start, end);
