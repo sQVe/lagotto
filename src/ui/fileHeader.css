@@ -33,6 +33,7 @@
   pointer-events: auto;
   overflow: hidden;
 }
+.headerBase,
 .headerBackdrop {
   position: sticky;
   top: 0;
@@ -41,13 +42,14 @@
   background: #1a2535;
   overflow: clip;
 }
+.headerBase .fileBar,
+.headerBase .fileHeader,
 .headerBackdrop .fileBar,
 .headerBackdrop .fileHeader {
   pointer-events: none;
 }
 .headerBackdrop.holding {
   z-index: 3;
-  pointer-events: auto;
 }
 .fileBar {
   position: sticky;

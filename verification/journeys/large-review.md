@@ -30,10 +30,13 @@ Chromium context and an isolated display for Electron. Use a disposable clipboar
    immediately after a long file and scroll up 100 pixels in one step. Before the next scroll event,
    the previous header should already cover the top of the pane. Fling across several files and
    reverse direction before the next page loads. The bar should stay opaque, skip intermediate names
-   and fade to the correct file on settling. With reduced motion enabled or on sidebar jumps, expect
-   an immediate switch. Check collapse on the final file. In a new Markdown changeset, check the
-   left border and background between the metadata table and paragraph at 125%, 130% and 150%
-   display scale. Neither should have a seam.
+   and fade to the correct file on settling. Reverse again during the fade. Check captured frames
+   for blank headers or a flash of the old filename. Keep the pointer still over the header during a
+   fling and click as it settles. Check that the button under the pointer toggles on the first
+   click. With reduced motion enabled or on sidebar jumps, expect an immediate switch. Check
+   collapse on the final file. In a new Markdown changeset, check the left border and background
+   between the metadata table and paragraph at 125%, 130% and 150% display scale. Neither should
+   have a seam.
 4. Drag from mid-line through several screens while scrolling, then copy with Ctrl+C or Cmd+C.
    Compare against the exact substring of the generated lines joined by newlines. Repeat backwards,
    across a file boundary and after scrolling back to the anchor. Exclude gutters and file headers.

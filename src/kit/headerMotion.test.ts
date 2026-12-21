@@ -17,7 +17,16 @@ test('coalesces fast crossings in either direction and a first jump after idle',
 });
 
 test('refreshes the same header after reset and skips unchanged draws', () => {
-  const state = { current: 2, displayed: 2, index: 2, delay: 0, held: undefined, sameBar: true };
+  const state = {
+    current: 2,
+    displayed: 2,
+    index: 2,
+    delay: 0,
+    held: undefined,
+    sameBar: true,
+    fading: false,
+  };
+
   expect(handoff(state)).toBe('keep');
   expect(handoff({ ...state, sameBar: false })).toBe('sync');
 });
@@ -30,6 +39,7 @@ test('holds through intermediate crossings and fades on deceleration', () => {
     delay: 60,
     held: undefined,
     sameBar: false,
+    fading: false,
   };
 
   expect(handoff(crossing)).toBe('hold');
@@ -37,6 +47,7 @@ test('holds through intermediate crossings and fades on deceleration', () => {
   const held = { ...crossing, current: 1, held: 20 };
   expect(handoff(held)).toBe('keep');
   expect(handoff({ ...held, index: 2 })).toBe('hold');
+  expect(handoff({ ...held, index: 2, fading: true })).toBe('sync');
   expect(handoff({ ...held, index: 2, delay: 0 })).toBe('fade');
   expect(handoff({ ...held, index: 0 })).toBe('sync');
   expect(handoff({ ...held, index: 2, held: 180 })).toBe('sync');

@@ -9,6 +9,7 @@ interface Crossing {
   current: number;
   displayed: number;
   index: number;
+  fading: boolean;
   sameBar: boolean;
   delay: number;
   held: number | undefined;
@@ -31,6 +32,7 @@ export const handoff = ({
   current,
   displayed,
   index,
+  fading,
   sameBar,
   delay,
   held,
@@ -42,7 +44,9 @@ export const handoff = ({
     return 'keep';
   }
 
-  if (displayed < 0 || displayed === index || expired) {
+  const interrupted = expired || fading;
+
+  if (displayed < 0 || displayed === index || interrupted) {
     return 'sync';
   }
 
@@ -51,6 +55,17 @@ export const handoff = ({
   }
 
   return 'hold';
+};
+
+const snapshot = (target: HTMLElement, source: HTMLElement) => {
+  // The compositor can move beyond every mounted file before the next scroll event.
+  const copy = source.cloneNode(true);
+
+  if (copy instanceof HTMLElement) {
+    copy.inert = true;
+    copy.querySelector('[data-file]')?.removeAttribute('data-file');
+    target.replaceChildren(copy);
+  }
 };
 
 export const headerMotion = (
@@ -65,6 +80,13 @@ export const headerMotion = (
   layer.setAttribute('aria-hidden', 'true');
   layer.style.height = headerHeight + 'px';
   canvas.append(layer);
+
+  const base = document.createElement('div');
+
+  base.className = 'headerBase';
+  base.setAttribute('aria-hidden', 'true');
+  base.style.height = headerHeight + 'px';
+  base.style.marginBottom = -headerHeight + 'px';
 
   let bar: HTMLElement | undefined;
   let previous: HTMLElement | undefined;
@@ -81,6 +103,7 @@ export const headerMotion = (
     timer = undefined;
     animation?.cancel();
     animation = undefined;
+    base.remove();
   };
 
   const sync = () => {
@@ -92,21 +115,18 @@ export const headerMotion = (
       return;
     }
 
-    // The compositor can move beyond every mounted file before the next scroll event.
-    const copy = bar.cloneNode(true);
-
-    if (copy instanceof HTMLElement) {
-      copy.inert = true;
-      copy.querySelector('[data-file]')?.removeAttribute('data-file');
-      layer.replaceChildren(copy);
-    }
-
+    snapshot(layer, bar);
     displayed = current;
     previous = bar;
   };
 
   const transition = () => {
     timer = undefined;
+
+    if (bar) {
+      snapshot(base, bar);
+      layer.before(base);
+    }
 
     animation = layer.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: fade,
@@ -148,6 +168,7 @@ export const headerMotion = (
       current,
       displayed,
       index,
+      fading: animation !== undefined,
       sameBar: previous === next,
       delay,
       held,
@@ -167,10 +188,8 @@ export const headerMotion = (
     }
 
     if (action === 'fade') {
-      if (!animation) {
-        cancel();
-        transition();
-      }
+      cancel();
+      transition();
 
       return;
     }
@@ -182,11 +201,19 @@ export const headerMotion = (
   };
 
   reduced.addEventListener('change', sync, { signal });
-  layer.addEventListener('pointerdown', sync, { signal });
+  node.addEventListener('pointerdown', sync, { signal, capture: true });
 
-  layer.addEventListener(
+  node.addEventListener(
     'pointermove',
     (event) => {
+      if (
+        started === undefined ||
+        !(event.target instanceof Element) ||
+        !event.target.closest('.fileBar')
+      ) {
+        return;
+      }
+
       if (event.movementX !== 0 || event.movementY !== 0) {
         sync();
       }
