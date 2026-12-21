@@ -38,9 +38,10 @@ test('signals changed destinations, comments and reflows that prose can conceal'
     ['[doc](a)', '[doc](b)'],
     ['<!-- old -->', '<!-- new -->'],
     ['one two', 'one\ntwo'],
+    ['one two three', 'one\ntwo\nthree'],
   ]) {
     const rows = compareDocuments(
-      reconstruct(a + '\n', ['@@ -1 +1 @@\n-' + a + '\n+' + b?.replace('\n', '\n+') + '\n']),
+      reconstruct(a + '\n', ['@@ -1 +1 @@\n-' + a + '\n+' + b?.replaceAll('\n', '\n+') + '\n']),
     );
 
     expect(rows.some((row) => row.hidden)).toBe(true);

@@ -127,6 +127,8 @@ it.live('transfers the manifest before bounded patch pages', () =>
     yield* Effect.gen(function* () {
       const client = yield* RpcClient.make(Reviews);
       const review = yield* client.readReview();
+      const index = review.files.findIndex((entry) => entry.path === 'README.md');
+      expect(yield* client.readBase({ index })).toBe('# Example\n');
       expect(JSON.stringify(review)).not.toContain('Line 2000');
       const file = review.files.find((item) => item.path === 'long.txt');
 

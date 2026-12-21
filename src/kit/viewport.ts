@@ -1,30 +1,12 @@
 import { FileDiff, parsePatchFiles } from '@pierre/diffs';
 
+import { attachHeader, preferred } from './fileHeader.ts';
 import type { Row } from './markdown.ts';
-import { control, loadDocument, renderRow, reveal } from './prose.ts';
-import type { DocumentView } from './prose.ts';
+import { loadDocument, renderRow, reveal } from './prose.ts';
+import { headerHeight as header, layout, locate } from './reviewLayout.ts';
+import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { selection, visibleReader } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
-
-interface FileEntry {
-  readonly path: string;
-  readonly first: number;
-  readonly pages: readonly number[];
-  readonly label: string;
-  readonly kind: string;
-  readonly markdown?: boolean;
-  readonly breaks?: readonly number[];
-}
-
-interface Block {
-  top: number;
-  height: number;
-  file: FileEntry;
-  index: number;
-  page: number;
-  row?: Row;
-  loading?: boolean;
-}
 
 interface Mounted {
   element: HTMLElement;
@@ -32,15 +14,6 @@ interface Mounted {
   controller: AbortController;
 }
 
-interface Documents {
-  rendered: Set<number>;
-  loaded: Map<number, DocumentView>;
-  measured: WeakMap<Row, number>;
-  estimates: Map<number, number>;
-}
-
-const header = 38;
-const lineHeight = 20;
 const margin = 260;
 // Chromium clamps layout dimensions near 33.5 million CSS pixels.
 const canvasLimit = 30_000_000;
@@ -56,98 +29,6 @@ const key = (block: Block) => {
 };
 
 const cacheSize = 8;
-const previewMin = 64;
-const previewMax = 800;
-const proseLine = 26;
-const gapHeight = 32;
-const paragraphHeight = 48;
-const preference = 'lagotto.markdown.v1';
-
-const preferred = () => {
-  try {
-    return localStorage.getItem(preference) !== 'source';
-  } catch {
-    return true;
-  }
-};
-
-const layout = (
-  files: readonly FileEntry[],
-  collapsed: Set<number>,
-  heights: Map<number, number>,
-  documents: Documents,
-) => {
-  const blocks: Block[] = [];
-  const offsets: number[] = [];
-  let top = 0;
-
-  const addDocument = (file: FileEntry, index: number) => {
-    const view = documents.loaded.get(index);
-
-    if (!view) {
-      const height =
-        documents.estimates.get(index) ??
-        Math.max(previewMin, Math.min(previewMax, (file.pages[0] ?? 1) * proseLine));
-
-      blocks.push({ top, height, file, index, page: file.first, loading: true });
-      top += height;
-    } else {
-      const start = top;
-
-      for (const row of view.visible) {
-        const height = documents.measured.get(row) ?? (row.gap ? gapHeight : paragraphHeight);
-
-        blocks.push({ top, height, file, index, page: file.first + row.page, row });
-        top += height;
-      }
-
-      documents.estimates.set(index, top - start);
-    }
-  };
-
-  for (const [index, file] of files.entries()) {
-    offsets.push(top);
-    blocks.push({ top, height: header, file, index, page: -1 });
-    top += header;
-
-    if (collapsed.has(index)) {
-      continue;
-    }
-
-    if (documents.rendered.has(index)) {
-      addDocument(file, index);
-
-      continue;
-    }
-
-    for (const [part, rows] of file.pages.entries()) {
-      const height = heights.get(file.first + part) ?? rows * lineHeight;
-
-      blocks.push({ top, height, file, index, page: file.first + part });
-      top += height;
-    }
-  }
-
-  return { blocks, offsets, top };
-};
-
-const locate = (blocks: Block[], top: number) => {
-  let low = 0;
-  let high = blocks.length;
-
-  while (low < high) {
-    const mid = Math.floor((high + low) / 2);
-    const block = blocks[mid];
-
-    if (block && block.top + block.height <= top) {
-      low = mid + 1;
-    } else {
-      high = mid;
-    }
-  }
-
-  return low;
-};
 
 const show = (mounted: Mounted, block: Block, text: string, paint: () => void) => {
   const node = mounted.element;
@@ -218,6 +99,28 @@ export const viewport = (
     estimates: new Map(),
   };
 
+  const expansions = new Map<number, Set<number>>();
+
+  const syncHidden = (index: number) => {
+    const file = files[index];
+
+    if (!file) {
+      return;
+    }
+
+    const invisible = collapsed.has(index) || documents.rendered.has(index);
+
+    for (const part of file.pages.keys()) {
+      const page = file.first + part;
+
+      if (invisible) {
+        hidden.add(page);
+      } else {
+        hidden.delete(page);
+      }
+    }
+  };
+
   const failed = new Set<number>();
   const targets = new Map<number, number>();
   const rowNodes = new WeakMap<Element, Row>();
@@ -226,6 +129,7 @@ export const viewport = (
   for (const [index, file] of files.entries()) {
     if (defaultRendered && file.markdown === true) {
       documents.rendered.add(index);
+      syncHidden(index);
     }
   }
 
@@ -237,78 +141,6 @@ export const viewport = (
   node.replaceChildren(canvas);
   let current = -1;
 
-  const attachHeader = (block: Block, element: HTMLElement) => {
-    element.className = 'fileExtent';
-    const button = document.createElement('button');
-
-    button.className = 'fileHeader';
-    button.style.height = header + 'px';
-    button.dataset.file = String(block.index);
-    const path = document.createElement('span');
-    const status = document.createElement('span');
-
-    status.textContent = block.file.label;
-    status.title = block.file.label;
-    button.append(path, status);
-    const bar = document.createElement('div');
-
-    bar.className = 'fileBar';
-    bar.style.height = header + 'px';
-    bar.append(button);
-    element.append(bar);
-
-    if (block.file.markdown === true) {
-      const index = block.index;
-      const rendered = documents.rendered.has(index);
-
-      if (failed.has(index)) {
-        const warning = document.createElement('small');
-
-        warning.textContent = 'Preview unavailable';
-        bar.append(warning);
-      }
-
-      if (rendered && (documents.loaded.get(index)?.expanded.size ?? 0) > 0) {
-        bar.append(
-          control('Fold context', () => {
-            actions.fold(index);
-          }),
-        );
-      }
-
-      for (const mode of ['Source', 'Rendered']) {
-        const rich = mode === 'Rendered';
-
-        const option = control(mode, () => {
-          actions.switchMode(index, rich);
-        });
-
-        option.setAttribute('aria-pressed', String(rendered === rich));
-        bar.append(option);
-      }
-
-      const save = control('☆', () => {
-        try {
-          const mode = rendered ? 'rendered' : 'source';
-
-          localStorage.setItem(preference, mode);
-          save.textContent = '★';
-        } catch {
-          save.title = 'Cannot save default';
-        }
-      });
-
-      save.title = 'Use this view by default for Markdown';
-      save.setAttribute('aria-label', save.title);
-
-      if (preferred() === rendered) {
-        save.textContent = '★';
-      }
-
-      bar.append(save);
-    }
-  };
-
   const attach = (block: Block) => {
     const element = document.createElement('div');
     const item: Mounted = { element, controller: new AbortController() };
@@ -317,7 +149,12 @@ export const viewport = (
     canvas.append(element);
 
     if (block.page < 0) {
-      attachHeader(block, element);
+      attachHeader(block, element, {
+        ...actions,
+        rendered: documents.rendered.has(block.index),
+        failed: failed.has(block.index),
+        expanded: (expansions.get(block.index)?.size ?? 0) > 0,
+      });
 
       return;
     }
@@ -329,7 +166,7 @@ export const viewport = (
       element.textContent = 'Reading Markdown…';
       element.style.height = block.height + 'px';
 
-      loadDocument(index, file.first, file.pages.length, base, read, item.controller.signal)
+      loadDocument(index, file, base, read, item.controller.signal, expansions.get(index))
         .then((view) => {
           if (item.controller.signal.aborted) {
             return;
@@ -416,6 +253,8 @@ export const viewport = (
   };
 
   let scale = 1;
+  let pinned: { row: Row; scroll: number } | undefined;
+  let extra = 0;
   const scrollPosition = () => Math.round(node.scrollTop * scale);
 
   const seek = (top: number) => {
@@ -425,11 +264,24 @@ export const viewport = (
   const resize = () => {
     const last = plan.offsets.at(-1) ?? 0;
     const viewportHeight = node.clientHeight;
-    const logical = Math.max(plan.top - viewportHeight, last);
+    const logical = Math.max(plan.top - viewportHeight, last + extra);
     const physical = Math.min(logical, canvasLimit - viewportHeight);
 
     scale = physical > 0 ? logical / physical : 1;
     canvas.style.height = physical + viewportHeight + 'px';
+  };
+
+  const keepPosition = (block: Block, delta: number) => {
+    const top = block.top + delta;
+    const last = plan.offsets.at(-1) ?? 0;
+
+    if (block.row && pinned?.row === block.row) {
+      extra = Math.max(0, top - last);
+      resize();
+      pinned.scroll = top;
+    }
+
+    seek(top);
   };
 
   const position = (block: Block, element: HTMLElement) => {
@@ -455,6 +307,25 @@ export const viewport = (
     }
   };
 
+  const evict = (needed: Set<Block>) => {
+    if (documents.loaded.size > cacheSize) {
+      let evicted = false;
+      const inView = new Set(Array.from(needed, (block) => block.index));
+
+      for (const index of documents.loaded.keys()) {
+        if (!inView.has(index)) {
+          documents.loaded.delete(index);
+          evicted = true;
+        }
+      }
+
+      if (evicted) {
+        plan = layout(files, collapsed, heights, documents);
+        resize();
+      }
+    }
+  };
+
   const draw = () => {
     resize();
 
@@ -477,18 +348,7 @@ export const viewport = (
 
     const keys = new Set(Array.from(needed, key));
 
-    if (documents.loaded.size > cacheSize) {
-      const inView = new Set(Array.from(needed, (block) => block.index));
-
-      for (const index of documents.loaded.keys()) {
-        if (!inView.has(index)) {
-          documents.loaded.delete(index);
-        }
-      }
-
-      plan = layout(files, collapsed, heights, documents);
-    }
-
+    evict(needed);
     prune(keys);
 
     for (const block of needed) {
@@ -518,9 +378,27 @@ export const viewport = (
     draw();
   };
 
-  const refresh = (index: number, page?: number) => {
-    const anchor = plan.blocks[locate(plan.blocks, scrollPosition())];
-    const delta = scrollPosition() - (anchor?.top ?? 0);
+  const anchorAtTop = () => {
+    if (pinned && pinned.scroll === scrollPosition()) {
+      const match = plan.blocks.find((block) => block.row === pinned?.row);
+
+      if (match) {
+        return match;
+      }
+    }
+
+    pinned = undefined;
+    const first = locate(plan.blocks, scrollPosition());
+    const top = plan.blocks[first];
+
+    if (!top?.row?.gap) {
+      return top;
+    }
+
+    return plan.blocks[first + 1] ?? plan.blocks[first - 1];
+  };
+
+  const invalidate = (index: number) => {
     const keep = new Set(mounted.keys());
 
     for (const [id, item] of mounted) {
@@ -533,6 +411,24 @@ export const viewport = (
 
     keep.delete(-1 - index);
     prune(keep);
+  };
+
+  const restoreFocus = (index: number, focused: boolean) => {
+    if (focused) {
+      mounted
+        .get(-1 - index)
+        ?.element.querySelector<HTMLButtonElement>('[aria-pressed=true]')
+        ?.focus({ preventScroll: true });
+    }
+  };
+
+  const refresh = (index: number, page?: number, pin?: Row) => {
+    const anchor = pin ? plan.blocks.find((block) => block.row === pin) : anchorAtTop();
+    const focused = mounted.get(-1 - index)?.element.contains(document.activeElement) === true;
+    const delta = scrollPosition() - (anchor?.top ?? 0);
+
+    pinned = pin ? { row: pin, scroll: scrollPosition() } : undefined;
+    invalidate(index);
     plan = layout(files, collapsed, heights, documents);
     resize();
 
@@ -547,12 +443,14 @@ export const viewport = (
     if (target) {
       seek(target.top - header);
     } else if (retained) {
-      seek(retained.top + delta);
+      keepPosition(retained, delta);
     } else if (current === index) {
       seek(plan.offsets[index] ?? 0);
     }
 
     draw();
+
+    restoreFocus(index, focused);
   };
 
   const switchMode = (index: number, rich: boolean, page?: number) => {
@@ -567,7 +465,7 @@ export const viewport = (
       failed.delete(index);
       documents.rendered.add(index);
 
-      if (destination !== undefined) {
+      if (destination !== undefined && !documents.loaded.has(index)) {
         targets.set(index, destination);
       }
     } else {
@@ -575,6 +473,8 @@ export const viewport = (
       targets.delete(index);
     }
 
+    extra = 0;
+    syncHidden(index);
     refresh(index, destination);
   };
 
@@ -585,8 +485,16 @@ export const viewport = (
       return;
     }
 
+    const gap = view.visible.find(
+      (row) => row.gap !== undefined && row.gap.first <= first && row.gap.last >= last,
+    )?.gap;
+
+    const upwards = gap?.first === 0 || first !== (gap?.first ?? first);
+    const pin = upwards && gap?.last === last && !gap.trailing ? view.rows[last + 1] : undefined;
+
     reveal(view, first, last);
-    refresh(index);
+    expansions.set(index, view.expanded);
+    refresh(index, undefined, pin);
   };
 
   const fold = (index: number) => {
@@ -596,6 +504,8 @@ export const viewport = (
       return;
     }
 
+    extra = 0;
+    expansions.delete(index);
     view.expanded.clear();
     reveal(view, 0, -1);
     refresh(index);
@@ -616,18 +526,11 @@ export const viewport = (
       collapsed.add(index);
     }
 
-    for (const part of file.pages.keys()) {
-      const page = file.first + part;
-
-      if (opening) {
-        hidden.delete(page);
-      } else {
-        hidden.add(page);
-      }
-    }
+    syncHidden(index);
   };
 
   const toggle = (index: number) => {
+    extra = 0;
     changeVisibility(index);
     const delta = scrollPosition() - (plan.offsets[current] ?? 0);
 
@@ -655,7 +558,7 @@ export const viewport = (
   node.addEventListener('scroll', draw, { signal });
 
   const observer = new ResizeObserver((entries) => {
-    const anchor = plan.blocks[locate(plan.blocks, scrollPosition())];
+    const anchor = anchorAtTop();
     let changed = false;
 
     for (const entry of entries) {
@@ -690,7 +593,7 @@ export const viewport = (
       const next = plan.blocks.find((block) => key(block) === key(anchor));
 
       if (next) {
-        seek(next.top + delta);
+        keepPosition(next, delta);
       }
     }
 

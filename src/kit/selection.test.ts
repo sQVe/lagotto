@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { selectedText, visibleReader } from './selection.ts';
+import { proseCopy, selectedText, visibleReader } from './selection.ts';
 
 test('copies partial lines across recycled pages in either direction', async () => {
   const pages = ['@@ -1,2 +1,2 @@\n-a\n+hi🦊\n tab\there\n', '@@ -3 +3 @@\n-old\n+end!\n'];
@@ -42,4 +42,11 @@ test('starts at the hunk header, not after a Unicode line separator in a header'
   const point = { page: 0, line: 0, offset: 0 };
 
   expect(await selectedText(point, { ...point, offset: 1 }, 'right', read)).toBe('b');
+});
+
+test('ignores a caret and copies a reverse prose selection without controls', () => {
+  const rows = ['one', 'two'];
+  const start = { rows, line: 0, offset: 1 };
+  expect(proseCopy(start, { ...start })).toBeUndefined();
+  expect(proseCopy({ rows, line: 1, offset: 2 }, start)).toBe('ne\ntw');
 });

@@ -1,29 +1,12 @@
 import { diffArrays, diffWordsWithSpace } from 'diff';
-import MarkdownIt from 'markdown-it';
-import type { Token } from 'markdown-it';
 
-interface Part {
-  text: string;
-  marks: string[];
-  tag?: string;
-  href?: string;
-  resource?: string;
-}
-
-interface Paragraph {
-  bullet?: string;
-  start: number;
-  end: number;
-  raw: string;
-  parts: Part[];
-  style: string;
-  page: number;
-}
+import { paragraphs, splitLines } from './paragraphs.ts';
+import type { Paragraph, Part } from './paragraphs.ts';
 
 export interface Row extends Paragraph {
   changed: boolean;
   hidden: boolean;
-  gap?: { first: number; last: number };
+  gap?: { first: number; last: number; trailing: boolean };
 }
 
 interface Snapshot {
@@ -35,7 +18,6 @@ interface Snapshot {
   whitespace: Set<number>;
 }
 
-const parser = new MarkdownIt({ html: false });
 const unsupported = () => new Error('Use source for this document');
 
 const applyLines = (
@@ -82,16 +64,6 @@ const applyLines = (
   }
 
   return ending;
-};
-
-const splitLines = (text: string) => {
-  const before = text.split('\n');
-
-  if (before.at(-1) === '') {
-    before.pop();
-  }
-
-  return before;
 };
 
 const hunk = (patch: string, size: number) => {
@@ -161,174 +133,6 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
   const after = output.join('\n') + (newline ? '\n' : '');
 
   return { base, after, pages, oldPages, edits, whitespace };
-};
-
-const inline = (tokens: Token[]) => {
-  const parts: Part[] = [];
-  const marks: string[] = [];
-  let href = '';
-  let resource = '';
-
-  for (const token of tokens) {
-    if (token.nesting === 1) {
-      marks.push(token.tag);
-
-      if (token.tag === 'a') {
-        resource = JSON.stringify(token.attrs);
-        href = String(token.attrGet('href') ?? '');
-      }
-    } else if (token.nesting === -1) {
-      marks.pop();
-
-      if (token.tag === 'a') {
-        resource = '';
-        href = '';
-      }
-    } else {
-      let text = token.content;
-
-      if (token.type === 'softbreak') {
-        text = ' ';
-      }
-
-      if (token.type === 'hardbreak') {
-        text = '\n';
-      }
-
-      if (token.type === 'image') {
-        text = '[Image: ' + text + ']';
-      }
-
-      const tags = token.type === 'code_inline' ? [...marks, 'code'] : [...marks];
-
-      const target = token.type === 'image' ? JSON.stringify(token.attrs) : resource;
-
-      parts.push({ text, marks: tags, href, resource: target });
-    }
-  }
-
-  return parts;
-};
-
-const paragraphs = (source: string, pages: number[], edits: Map<number, number>) => {
-  const lines = splitLines(source);
-
-  const changes = Array.from(edits);
-  const rows: Paragraph[] = [];
-  let cursor = 0;
-
-  const add = (start: number, end: number, style: string, parts: Part[]) => {
-    const raw = lines.slice(start, end).join('\n');
-
-    const page = changes.find(([, line]) => line >= start && line < end)?.[0] ?? pages[start] ?? 0;
-    const row: Paragraph = { start, end, style, raw, parts, page };
-
-    if (style.includes('li')) {
-      const marker = /^[\s>]*(\d+[.)]|[*+-])\s/u.exec(raw)?.[1];
-
-      if (marker !== undefined) {
-        row.bullet = marker.length > 1 ? marker : '•';
-      }
-    }
-
-    rows.push(row);
-    cursor = end;
-  };
-
-  const missing = (end: number) => {
-    while (cursor < end) {
-      const line = lines[cursor];
-
-      if ((line ?? '').trim().length > 0) {
-        add(cursor, cursor + 1, 'metadata', []);
-      } else {
-        cursor++;
-      }
-    }
-  };
-
-  const code = (token: Token, start: number, end: number) => {
-    const body = splitLines(token.content);
-    const offset = token.type === 'fence' ? 1 : 0;
-
-    for (const [index, text] of body.entries()) {
-      const line = start + offset + index;
-
-      add(line, line + 1, 'pre', [{ text, marks: [] }]);
-    }
-
-    cursor = end;
-  };
-
-  const stack: string[] = [];
-  let table: Paragraph | undefined;
-  let cells = 0;
-
-  const cell = (token: Token) => {
-    if (token.type === 'tr_open' && token.map) {
-      missing(token.map[0]);
-      const style = stack.includes('thead') ? 'tableHead' : 'tableRow';
-
-      const end = style === 'tableHead' ? token.map[1] + 1 : token.map[1];
-
-      add(token.map[0], end, style, []);
-      table = rows.at(-1);
-      cells = 0;
-    }
-
-    if (token.type === 'tr_close') {
-      table = undefined;
-    }
-
-    if (table && token.type === 'inline') {
-      if (cells++ > 0) {
-        table.parts.push({ text: '\t', marks: [] });
-      }
-
-      table.parts.push(...inline(token.children ?? []));
-
-      return true;
-    }
-
-    return false;
-  };
-
-  for (const token of parser.parse(source, {})) {
-    if (token.nesting === 1) {
-      stack.push(token.tag);
-    }
-
-    if (token.nesting === -1) {
-      stack.pop();
-    }
-
-    if (cell(token)) {
-      continue;
-    }
-
-    if (!token.map) {
-      continue;
-    }
-
-    const [start, end] = token.map;
-
-    if (token.type === 'inline') {
-      missing(start);
-      const style = stack.join('-');
-
-      add(start, end, style, inline(token.children ?? []));
-    } else if (token.type === 'fence' || token.type === 'code_block') {
-      missing(start);
-      code(token, start, end);
-    } else if (token.type === 'hr') {
-      missing(start);
-      add(start, end, 'rule', [{ text: '', marks: [] }]);
-    }
-  }
-
-  missing(lines.length);
-
-  return rows;
 };
 
 const prose = (row: Paragraph) => row.parts.map((part) => part.text).join('');
@@ -601,7 +405,12 @@ export const contextRows = (rows: Row[], expanded: Set<number>): Row[] => {
       i++;
     }
 
-    result.push({ ...row, end: rows[i]?.end ?? row.end, parts: [], gap: { first, last: i } });
+    result.push({
+      ...row,
+      end: rows[i]?.end ?? row.end,
+      parts: [],
+      gap: { first, last: i, trailing: i === rows.length - 1 },
+    });
   }
 
   return result;

@@ -209,7 +209,11 @@ const prosePaint = (
   CSS.highlights.set('prose', highlight);
 };
 
-const proseCopy = (a: Endpoint, b: Endpoint) => {
+export const proseCopy = (a: Endpoint, b: Endpoint): string | undefined => {
+  if (a.line === b.line && a.offset === b.offset) {
+    return undefined;
+  }
+
   const { first, last } = proseRange(a, b);
   const rows = a.rows.slice(first.line, last.line + 1);
   const end = rows.length - 1;
@@ -281,6 +285,22 @@ export const selection = (
 
     CSS.highlights.set('review', highlight);
   };
+
+  node.addEventListener(
+    'click',
+    (event) => {
+      if (event.target instanceof Element && event.target.closest('button')) {
+        begin = undefined;
+        finish = undefined;
+        anchor = undefined;
+        focus = undefined;
+        dragging = false;
+        CSS.highlights.delete('prose');
+        CSS.highlights.delete('review');
+      }
+    },
+    { signal, capture: true },
+  );
 
   node.addEventListener(
     'pointerdown',
@@ -358,7 +378,15 @@ export const selection = (
       if (begin && finish) {
         event.preventDefault();
 
-        navigator.clipboard.writeText(proseCopy(begin, finish)).catch(() => {
+        const text = proseCopy(begin, finish);
+
+        if (text === undefined) {
+          return;
+        }
+
+        delete node.dataset.error;
+
+        navigator.clipboard.writeText(text).catch(() => {
           node.dataset.error = 'Could not copy selection';
         });
 

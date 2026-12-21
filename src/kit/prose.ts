@@ -29,23 +29,22 @@ const passages = (visible: Row[]) => {
 
 export const loadDocument = async (
   index: number,
-  first: number,
-  count: number,
+  file: { first: number; pages: readonly number[] },
   base: Read,
   read: Read,
   signal: AbortSignal,
+  expanded = new Set<number>(),
 ): Promise<DocumentView> => {
   const original = await base(index, signal);
 
   signal.throwIfAborted();
-  const requests = Array.from({ length: count }, (_, part) => read(first + part, signal));
+  const requests = file.pages.map((_, part) => read(file.first + part, signal));
   const patches = await Promise.all(requests);
 
   signal.throwIfAborted();
   const snapshot = reconstruct(original, patches);
 
   const rows = compareDocuments(snapshot);
-  const expanded = new Set<number>();
 
   const visible = contextRows(rows, expanded);
 
@@ -162,13 +161,13 @@ export const renderRow = (
   node.className = 'page documentRow';
 
   if (row.gap) {
-    const { first, last } = row.gap;
+    const { first, last, trailing } = row.gap;
 
     node.classList.add('fold');
     const count = row.end - row.start;
     const label = 'Show ' + count + (count === 1 ? ' line' : ' lines');
 
-    if (last - first >= 2) {
+    if (first > 0 && last - first >= 2) {
       node.append(
         control('↓ More below', () => {
           expand(first, Math.min(first + step, last));
@@ -182,7 +181,7 @@ export const renderRow = (
       }),
     );
 
-    if (last - first >= 2) {
+    if (!trailing && last - first >= 2) {
       node.append(
         control('↑ More above', () => {
           expand(Math.max(first, last - step), last);
