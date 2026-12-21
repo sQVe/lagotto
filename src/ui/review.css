@@ -227,10 +227,18 @@ section > h2 {
 }
 
 .fileHeader span:first-child {
+  min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
 }
 .fileHeader span:last-child {
+  flex-shrink: 0;
+  max-width: 45%;
+  margin-left: 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--muted);
   font: 12px system-ui;
 }

@@ -164,6 +164,7 @@ export const viewport = (
       const status = document.createElement('span');
 
       status.textContent = block.file.label;
+      status.title = block.file.label;
       button.append(path, status);
       element.append(button);
 

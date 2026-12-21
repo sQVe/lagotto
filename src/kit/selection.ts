@@ -10,11 +10,14 @@ export type Read = (index: number, signal?: AbortSignal) => Promise<string>;
 const compare = (a: Point, b: Point) => a.page - b.page || a.line - b.line || a.offset - b.offset;
 
 const lines = (text: string, side: Side) => {
-  const start = text.search(/^@@ /mu);
+  // Search by LF only: a multiline regex also starts lines after U+2028 and U+2029.
+  const header = text.startsWith('@@ ') ? -1 : text.indexOf('\n@@ ');
 
-  if (start < 0) {
+  if (header === -1 && !text.startsWith('@@ ')) {
     return [];
   }
+
+  const start = header + 1;
 
   const marker = side === 'right' ? '+' : '-';
 

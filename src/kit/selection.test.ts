@@ -34,3 +34,12 @@ test('copy skips collapsed pages without reading their content', async () => {
 
   expect(requested).toEqual([0, 2]);
 });
+
+test('starts at the hunk header, not after a Unicode line separator in a header', async () => {
+  const name = 'x\u2028@@ y';
+  const page = `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1 @@\n-a\n+b\n`;
+  const read = async () => page;
+  const point = { page: 0, line: 0, offset: 0 };
+
+  expect(await selectedText(point, { ...point, offset: 1 }, 'right', read)).toBe('b');
+});

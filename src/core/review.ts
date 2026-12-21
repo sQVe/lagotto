@@ -11,6 +11,8 @@ export const Review = Schema.Struct({
       pages: Schema.Array(Schema.Int),
       breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
       status: Schema.String,
+      from: Schema.optionalKey(Schema.String),
+      mode: Schema.optionalKey(Schema.String),
     }),
   ),
 });

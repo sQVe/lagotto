@@ -45,7 +45,9 @@ const options = [
   '--no-ext-diff',
   '--no-textconv',
   '--no-color',
-  '--default-prefix',
+  // Overrides diff.noprefix and diff.mnemonicPrefix, like --default-prefix, which needs Git 2.41.
+  '--src-prefix=a/',
+  '--dst-prefix=b/',
   '--ignore-submodules=dirty',
   '--submodule=short',
 ];
@@ -82,12 +84,14 @@ const build = Effect.fn('build')(
     );
 
     const root = location.slice(0, -1);
-    const remote = yield* execute(root, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
-    const base = remote.code === 0 ? remote.output.trim() : 'main';
+    const remote = yield* execute(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
+    // A full ref, so a tag with the same short name cannot stand in for the branch.
+    const baseRef = remote.code === 0 ? remote.output.trim() : 'refs/heads/main';
+    const base = baseRef.replace(/^refs\/(?:remotes|heads)\//u, '');
 
     const ancestor = yield* git(
       root,
-      ['merge-base', 'HEAD', base],
+      ['merge-base', 'HEAD', baseRef],
       'No common base found with ' + base + '.',
     );
 
@@ -169,7 +173,10 @@ const build = Effect.fn('build')(
           } else {
             const before = index.files.length;
 
-            yield* capture(['--no-index', '--', '/dev/null', path], path);
+            // Git reads a bare - as standard input, even after --.
+            const operand = path === '-' ? './-' : path;
+
+            yield* capture(['--no-index', '--', '/dev/null', operand], path);
 
             if (index.files.length === before) {
               index.files.push({ path, status: '?', first: index.slices.length, pages: [] });
@@ -210,11 +217,18 @@ const build = Effect.fn('build')(
           slice.additions +
           ' @@\n';
 
-        if (/^@@ /mu.test(text)) {
-          return text.replace(/^@@ [^\n]*\n/mu, prefix);
+        // Search by LF only: a multiline regex also starts lines after U+2028 and U+2029.
+        const header = text.startsWith('@@ ') ? -1 : text.indexOf('\n@@ ');
+
+        if (header === -1 && !text.startsWith('@@ ')) {
+          return prefix + text;
         }
 
-        return prefix + text;
+        const start = header + 1;
+
+        const end = text.indexOf('\n', start);
+
+        return text.slice(0, start) + prefix + (end === -1 ? '' : text.slice(end + 1));
       },
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );

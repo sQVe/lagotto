@@ -27,7 +27,11 @@ const formatFiles = (review: typeof Review.Type) =>
       kind = 'deleted';
     }
 
-    return { ...file, kind, label: statusNames[file.status] ?? file.status };
+    const status = statusNames[file.status] ?? file.status;
+    const from = file.from === undefined ? '' : ' from ' + file.from;
+    const mode = file.mode === undefined ? '' : ' · ' + file.mode;
+
+    return { ...file, kind, label: status + from + mode };
   });
 
 const presentations = new WeakMap<typeof Review.Type, ReturnType<typeof formatFiles>>();

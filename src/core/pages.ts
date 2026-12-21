@@ -16,6 +16,8 @@ interface Slice {
 interface Entry {
   path: string;
   status: string;
+  from?: string;
+  mode?: string;
   first: number;
   pages: number[];
   breaks?: number[];
@@ -48,6 +50,36 @@ const newSlice = (left: number, right: number): Slice => ({
   spans: [],
 });
 
+const modeStatuses = new Set(['M', 'R', 'C']);
+
+const modeChange = (record: string[], status: string) => {
+  const before = record[0]?.slice(1) ?? '';
+  const after = record[1] ?? '';
+
+  return modeStatuses.has(status) && before !== after ? before + ' → ' + after : undefined;
+};
+
+// A raw record reads `:<old mode> <new mode> <old id> <new id> <status>`, then the path, with the
+// source path first for a rename or copy.
+const readEntry = (names: string[], start: number, first: number) => {
+  let cursor = start;
+  const record = names[cursor++]?.split(' ') ?? [];
+  const status = record.at(-1)?.charAt(0) ?? '?';
+  const from = status === 'R' || status === 'C' ? names[cursor++] : undefined;
+  const file: Entry = { path: names[cursor++] ?? '', status, first, pages: [] };
+  const mode = modeChange(record, status);
+
+  if (from !== undefined) {
+    file.from = from;
+  }
+
+  if (mode !== undefined) {
+    file.mode = mode;
+  }
+
+  return { file, cursor };
+};
+
 export const indexPatch = (
   names: string[],
   files: Entry[],
@@ -69,13 +101,12 @@ export const indexPatch = (
 
   const nextFile = () => {
     if (!secondHalf) {
-      const status = names[cursor++]?.split(' ').at(-1)?.charAt(0) ?? '?';
+      const read = readEntry(names, cursor, slices.length);
 
-      if (status === 'R' || status === 'C') {
-        cursor++;
-      }
+      cursor = read.cursor;
+      file = read.file;
+      const { status } = file;
 
-      file = { path: names[cursor++] ?? '', status, first: slices.length, pages: [] };
       files.push(file);
       secondHalf = status === 'T';
     } else {
