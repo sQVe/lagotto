@@ -239,7 +239,10 @@ const pages = Layer.effect(
     const client = yield* RpcClient.make(Reviews);
 
     return {
-      read: (index: number) => client.readPage({ index }).pipe(Effect.timeout('30 seconds')),
+      read: (index: number, base: boolean) =>
+        (base ? client.readBase({ index }) : client.readPage({ index })).pipe(
+          Effect.timeout('30 seconds'),
+        ),
     };
   }),
 );

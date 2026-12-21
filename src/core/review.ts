@@ -24,6 +24,11 @@ export class ReviewError extends Schema.TaggedError<
 
 export class Reviews extends RpcGroup.make(
   Rpc.make('readReview', { success: Review, error: ReviewError }),
+  Rpc.make('readBase', {
+    payload: { index: Schema.Int },
+    success: Schema.String,
+    error: ReviewError,
+  }),
   Rpc.make('readPage', {
     payload: { index: Schema.Int },
     success: Schema.String,

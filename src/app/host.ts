@@ -90,6 +90,9 @@ export const host = Effect.fn('host')(function* (
 
       return gate.withPermit(Effect.uninterruptibleMask(reload));
     },
+    readBase: ({ index }, { client }) =>
+      sessions.get(client.id)?.review.readBase(index) ??
+      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
     readPage: ({ index }, { client }) =>
       sessions.get(client.id)?.review.readPage(index) ??
       Effect.fail(new ReviewError({ message: 'Reload the review.' })),

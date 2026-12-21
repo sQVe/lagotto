@@ -290,3 +290,17 @@ it.effect('keeps a/ and b/ prefixes when the repository turns them off', () =>
     expect(patches).toContain('+++ b/notes draft.txt');
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect('reads Markdown context from the original base even after the branch moves', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const review = yield* readReview(root);
+    const index = review.files.findIndex((file) => file.path === 'README.md');
+    yield* run(root, ['branch', '-f', 'main', 'HEAD']);
+    yield* files.writeFileString(root + '/README.md', 'later');
+    expect(yield* review.readBase(index)).toBe('# Example\n');
+    expect((yield* Effect.flip(review.readBase(-1))).message).toContain('Markdown');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

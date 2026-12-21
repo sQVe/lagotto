@@ -233,7 +233,50 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
-    return { branch: branch.trim(), base, files: index.files, readPage };
+    const readBase = Effect.fn('readBase')(function* (id: number) {
+      const file = index.files[id];
+      const unavailable = new ReviewError({ message: 'Markdown preview unavailable. Use source.' });
+
+      const maxPages = 96;
+
+      if (!file) {
+        return yield* unavailable;
+      }
+
+      if (
+        !/\.(?:md|markdown|mdown)$/iu.test(file.path) ||
+        file.status === 'T' ||
+        file.pages.length > maxPages
+      ) {
+        return yield* unavailable;
+      }
+
+      const limit = 524_288;
+      const slices = index.slices.slice(file.first, file.first + file.pages.length);
+
+      const bytes = slices
+        .flatMap((slice) => slice.spans)
+        .reduce((sum, span) => sum + span.size, 0);
+
+      if (bytes > limit || !slices.some((slice) => slice.additions + slice.deletions > 0)) {
+        return yield* unavailable;
+      }
+
+      if (file.status === 'A' || file.status === '?') {
+        return '';
+      }
+
+      const object = ancestor.trim() + ':' + (file.from ?? file.path);
+      const size = Number(yield* git(root, ['cat-file', '-s', object]));
+
+      if (size > limit) {
+        return yield* unavailable;
+      }
+
+      return yield* git(root, ['cat-file', 'blob', object]);
+    });
+
+    return { branch: branch.trim(), base, files: index.files, readPage, readBase };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),
 );

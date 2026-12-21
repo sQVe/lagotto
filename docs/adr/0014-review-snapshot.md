@@ -15,6 +15,11 @@ while writing. Send the ordered file list and page heights first. Serve patch te
 from the snapshot for both rendering and copying. Release it when the client disconnects or replaces
 the review.
 
+When rendering Markdown, address the base blob by merge-base commit and original path from the
+review manifest. Reconstruct the other revision from captured pages. Bound the base and patch sizes
+before transferring them. This preserves reference definitions and surrounding context without
+reading the working file again or copying every unchanged line at startup.
+
 ## Consequences
 
 Jumps have stable positions and page requests cannot mix later edits into a loaded review. Opening a

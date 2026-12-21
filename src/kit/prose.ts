@@ -1,0 +1,200 @@
+import { compareDocuments, contextRows, reconstruct } from './markdown.ts';
+import type { Row } from './markdown.ts';
+import type { Read, Passage } from './selection.ts';
+
+export interface DocumentView {
+  rows: Row[];
+  visible: Row[];
+  expanded: Set<number>;
+  passages: Map<Row, Passage>;
+}
+
+const passages = (visible: Row[]) => {
+  const result = new Map<Row, Passage>();
+  const rows: string[] = [];
+
+  for (const row of visible) {
+    if (row.parts.length === 0) {
+      continue;
+    }
+
+    result.set(row, { rows, line: rows.length });
+    const text = row.parts.map((part) => part.text).join('');
+
+    rows.push(text);
+  }
+
+  return result;
+};
+
+export const loadDocument = async (
+  index: number,
+  first: number,
+  count: number,
+  base: Read,
+  read: Read,
+  signal: AbortSignal,
+): Promise<DocumentView> => {
+  const original = await base(index, signal);
+
+  signal.throwIfAborted();
+  const requests = Array.from({ length: count }, (_, part) => read(first + part, signal));
+  const patches = await Promise.all(requests);
+
+  signal.throwIfAborted();
+  const snapshot = reconstruct(original, patches);
+
+  if (snapshot.after.includes('\uFFFD') || snapshot.base.includes('\uFFFD')) {
+    throw new Error('Unsupported encoding');
+  }
+
+  const rows = compareDocuments(snapshot);
+  const expanded = new Set<number>();
+
+  const visible = contextRows(rows, expanded);
+
+  return { rows, expanded, visible, passages: passages(visible) };
+};
+
+export const control = (label: string, action: () => void): HTMLButtonElement => {
+  const button = document.createElement('button');
+
+  button.type = 'button';
+  button.textContent = label;
+  button.addEventListener('click', action);
+
+  return button;
+};
+
+export const reveal = (view: DocumentView, first: number, last: number): void => {
+  for (let i = first; i <= last; i++) {
+    view.expanded.add(i);
+  }
+
+  view.visible = contextRows(view.rows, view.expanded);
+  view.passages = passages(view.visible);
+};
+
+const indent = 16;
+const step = 4;
+const phrasing = new Set(['em', 'strong', 's', 'code', 'a']);
+
+const appendPart = (cell: HTMLElement, part: Row['parts'][number]) => {
+  let target: HTMLElement = cell;
+
+  for (const mark of part.marks) {
+    if (!phrasing.has(mark)) {
+      continue;
+    }
+
+    const child = document.createElement(mark);
+
+    if (mark === 'a' && part.href !== undefined) {
+      child.title = part.href;
+    }
+
+    target.append(child);
+    target = child;
+  }
+
+  if (part.tag === 'del' || part.tag === 'ins') {
+    const change = document.createElement(part.tag);
+
+    target.append(change);
+    target = change;
+  }
+
+  target.append(part.text);
+};
+
+const content = (row: Row) => {
+  const element = document.createElement('div');
+
+  element.className = 'prose';
+  element.dataset.style = row.style;
+
+  if (row.bullet !== undefined) {
+    element.dataset.bullet = row.bullet;
+    element.style.paddingInlineStart = String(row.style.split('li').length * indent) + 'px';
+  }
+
+  if (/^h[1-6]$/u.test(row.style)) {
+    element.setAttribute('role', 'heading');
+    element.setAttribute('aria-level', row.style.slice(1));
+  }
+
+  let cell: HTMLElement = element;
+
+  if (row.style.startsWith('table')) {
+    element.setAttribute('role', 'row');
+    cell = document.createElement('span');
+    element.append(cell);
+  }
+
+  for (const part of row.parts) {
+    if (cell !== element && part.text === '\t') {
+      cell.append('\t');
+      cell = document.createElement('span');
+      element.append(cell);
+
+      continue;
+    }
+
+    appendPart(cell, part);
+  }
+
+  return element;
+};
+
+export const renderRow = (
+  node: HTMLElement,
+  row: Row,
+  expand: (first: number, last: number) => void,
+  source: () => void,
+): void => {
+  node.className = 'page documentRow';
+
+  if (row.gap) {
+    const { first, last } = row.gap;
+
+    node.classList.add('fold');
+    const count = row.end - row.start;
+    const label = 'Show ' + count + (count === 1 ? ' line' : ' lines');
+
+    if (last - first >= 2) {
+      node.append(
+        control('↓ More below', () => {
+          expand(first, Math.min(first + step, last));
+        }),
+      );
+    }
+
+    node.append(
+      control(label, () => {
+        expand(first, last);
+      }),
+    );
+
+    if (last - first >= 2) {
+      node.append(
+        control('↑ More above', () => {
+          expand(Math.max(first, last - step), last);
+        }),
+      );
+    }
+
+    return;
+  }
+
+  if (row.changed) {
+    node.classList.add('edited');
+  }
+
+  if (row.parts.length > 0) {
+    node.append(content(row));
+  }
+
+  if (row.hidden) {
+    node.append(control('Source details · View change', source));
+  }
+};
