@@ -125,6 +125,11 @@ const boundary = (row: HTMLElement, offset: number) => {
   return undefined;
 };
 
+export const visibleReader =
+  (read: Read, hidden: ReadonlySet<number>): Read =>
+  (index) =>
+    hidden.has(index) ? Promise.resolve('') : read(index);
+
 export const selection = (node: HTMLElement, read: Read, signal: AbortSignal): (() => void) => {
   let anchor: Point | undefined;
   let focus: Point | undefined;
@@ -231,7 +236,7 @@ export const selection = (node: HTMLElement, read: Read, signal: AbortSignal): (
   node.addEventListener(
     'keydown',
     (event) => {
-      if (!(event.ctrlKey || event.metaKey) || event.key !== 'c') {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'c') {
         return;
       }
 
@@ -240,6 +245,7 @@ export const selection = (node: HTMLElement, read: Read, signal: AbortSignal): (
       }
 
       event.preventDefault();
+      delete node.dataset.error;
       const text = selectedText(anchor, focus, side, read);
       const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
 

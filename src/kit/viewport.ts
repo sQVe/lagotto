@@ -1,13 +1,15 @@
 import { FileDiff, parsePatchFiles } from '@pierre/diffs';
 
-import { selection } from './selection.ts';
+import { selection, visibleReader } from './selection.ts';
 import type { Read } from './selection.ts';
 
 interface FileEntry {
   readonly path: string;
   readonly first: number;
   readonly pages: readonly number[];
-  readonly status: string;
+  readonly label: string;
+  readonly kind: string;
+  readonly breaks?: readonly number[];
 }
 
 interface Block {
@@ -24,20 +26,17 @@ interface Mounted {
   controller: AbortController;
 }
 
-export const statusNames: Record<string, string> = {
-  A: 'Added',
-  D: 'Deleted',
-  M: 'Modified',
-  R: 'Renamed',
-  '?': 'Untracked',
-  T: 'Type changed',
-};
-
 const header = 38;
 const lineHeight = 20;
 const margin = 260;
 
-const layout = (files: readonly FileEntry[], collapsed: Set<number>) => {
+const key = (block: Block) => (block.page < 0 ? -1 - block.index : block.page);
+
+const layout = (
+  files: readonly FileEntry[],
+  collapsed: Set<number>,
+  heights: Map<number, number>,
+) => {
   const blocks: Block[] = [];
   const offsets: number[] = [];
   let top = 0;
@@ -52,7 +51,7 @@ const layout = (files: readonly FileEntry[], collapsed: Set<number>) => {
     }
 
     for (const [part, rows] of file.pages.entries()) {
-      const height = rows * lineHeight;
+      const height = heights.get(file.first + part) ?? rows * lineHeight;
 
       blocks.push({ top, height, file, index, page: file.first + part });
       top += height;
@@ -98,11 +97,15 @@ const show = (mounted: Mounted, block: Block, text: string, paint: () => void) =
 
   fileDiff.name = block.file.path;
 
-  if (block.file.status === 'A' || block.file.status === '?') {
+  if (text.startsWith('@@ ')) {
+    fileDiff.prevName = block.file.path;
+  }
+
+  if (block.file.kind === 'new') {
     fileDiff.type = 'new';
   }
 
-  if (block.file.status === 'D') {
+  if (block.file.kind === 'deleted') {
     fileDiff.type = 'deleted';
   }
 
@@ -131,10 +134,12 @@ export const viewport = (
 ): { jump: (index: number) => void; close: () => void } => {
   const controller = new AbortController();
   const { signal } = controller;
-  const paint = selection(node, read, signal);
+  const hidden = new Set<number>();
+  const heights = new Map<number, number>();
+  const paint = selection(node, visibleReader(read, hidden), signal);
   const collapsed = new Set<number>();
-  let plan = layout(files, collapsed);
-  const mounted = new Map<Block, Mounted>();
+  let plan = layout(files, collapsed, heights);
+  const mounted = new Map<number, Mounted>();
   const canvas = document.createElement('div');
 
   canvas.className = 'canvas';
@@ -142,40 +147,46 @@ export const viewport = (
   let current = -1;
 
   const attach = (block: Block) => {
-    const tag = block.page < 0 ? 'button' : 'div';
-    const element = document.createElement(tag);
+    const element = document.createElement('div');
     const item: Mounted = { element, controller: new AbortController() };
 
-    mounted.set(block, item);
+    mounted.set(key(block), item);
     canvas.append(element);
-    element.style.top = block.top + 'px';
-    element.style.height = block.height + 'px';
 
     if (block.page < 0) {
-      element.className = 'fileHeader';
-      element.setAttribute('aria-expanded', String(!collapsed.has(block.index)));
+      element.className = 'fileExtent';
+      const button = document.createElement('button');
 
+      button.className = 'fileHeader';
+      button.style.height = header + 'px';
+      button.dataset.file = String(block.index);
       const path = document.createElement('span');
-
-      path.textContent = (collapsed.has(block.index) ? '▸  ' : '▾  ') + block.file.path;
       const status = document.createElement('span');
 
-      status.textContent = statusNames[block.file.status] ?? block.file.status;
-      element.append(path, status);
-
-      element.dataset.file = String(block.index);
+      status.textContent = block.file.label;
+      button.append(path, status);
+      element.append(button);
 
       return;
     }
 
     element.className = 'page';
     element.dataset.page = String(block.page);
+
+    if (block.file.breaks?.includes(block.page - block.file.first) === true) {
+      element.classList.add('hunkStart');
+    }
+
+    element.dataset.height = String(block.height);
+    element.style.height = block.height + 'px';
     element.textContent = 'Loading…';
 
     read(block.page, item.controller.signal)
       .then((text) => {
-        if (mounted.get(block) === item) {
+        if (mounted.get(key(block)) === item) {
           show(item, block, text, paint);
+          element.style.height = 'auto';
+          observer.observe(element);
         }
       })
       .catch(() => {
@@ -183,7 +194,7 @@ export const viewport = (
       });
   };
 
-  const prune = (needed: Set<Block>) => {
+  const prune = (needed: Set<number>) => {
     for (const [block, item] of mounted) {
       if (needed.has(block)) {
         continue;
@@ -191,6 +202,7 @@ export const viewport = (
 
       item.controller.abort();
       item.viewer?.cleanUp();
+      observer.unobserve(item.element);
       item.element.remove();
       mounted.delete(block);
     }
@@ -200,6 +212,26 @@ export const viewport = (
     const last = plan.offsets.at(-1) ?? 0;
 
     canvas.style.height = Math.max(plan.top, last + node.clientHeight) + 'px';
+  };
+
+  const position = (block: Block, element: HTMLElement) => {
+    element.style.top = block.top + 'px';
+
+    if (block.page >= 0) {
+      return;
+    }
+
+    const end = plan.offsets[block.index + 1] ?? plan.top;
+
+    element.style.height = end - block.top + 'px';
+    const button = element.querySelector('button');
+    const path = button?.firstElementChild;
+    const expanded = !collapsed.has(block.index);
+
+    if (button && path && button.getAttribute('aria-expanded') !== String(expanded)) {
+      button.setAttribute('aria-expanded', String(expanded));
+      path.textContent = (expanded ? '▾  ' : '▸  ') + block.file.path;
+    }
   };
 
   const draw = () => {
@@ -221,19 +253,19 @@ export const viewport = (
       needed.add(heading);
     }
 
-    prune(needed);
+    const keys = new Set(Array.from(needed, key));
+
+    prune(keys);
 
     for (const block of needed) {
-      if (!mounted.has(block)) {
+      if (!mounted.has(key(block))) {
         attach(block);
       }
 
-      const item = mounted.get(block);
+      const item = mounted.get(key(block));
 
-      if (item && block.page < 0) {
-        const end = plan.offsets[block.index + 1] ?? plan.top;
-
-        item.element.style.top = Math.min(end - header, Math.max(block.top, top)) + 'px';
+      if (item) {
+        position(block, item.element);
       }
     }
 
@@ -245,21 +277,44 @@ export const viewport = (
     paint();
   };
 
-  const toggle = (index: number) => {
-    if (collapsed.has(index)) {
-      collapsed.delete(index);
-    } else {
+  const rebuild = (anchor: number, delta: number) => {
+    plan = layout(files, collapsed, heights);
+    resize();
+    node.scrollTop = (plan.offsets[anchor] ?? 0) + delta;
+    draw();
+  };
+
+  const changeVisibility = (index: number) => {
+    const file = files[index];
+
+    if (!file) {
+      return;
+    }
+
+    const opening = collapsed.delete(index);
+
+    if (!opening) {
       collapsed.add(index);
     }
 
+    for (const part of file.pages.keys()) {
+      const page = file.first + part;
+
+      if (opening) {
+        hidden.delete(page);
+      } else {
+        hidden.add(page);
+      }
+    }
+  };
+
+  const toggle = (index: number) => {
+    changeVisibility(index);
     const delta = node.scrollTop - (plan.offsets[current] ?? 0);
 
-    plan = layout(files, collapsed);
+    const offset = index === current ? 0 : delta;
 
-    resize();
-
-    node.scrollTop = (plan.offsets[current] ?? 0) + (index === current ? 0 : delta);
-    draw();
+    rebuild(current, offset);
   };
 
   canvas.addEventListener(
@@ -279,7 +334,42 @@ export const viewport = (
   );
 
   node.addEventListener('scroll', draw, { signal });
-  const observer = new ResizeObserver(draw);
+
+  const observer = new ResizeObserver((entries) => {
+    const anchor = plan.blocks[locate(plan.blocks, node.scrollTop)];
+    let changed = false;
+
+    for (const entry of entries) {
+      const element = entry.target;
+
+      if (!(element instanceof HTMLElement) || element === node) {
+        continue;
+      }
+
+      const page = Number(element.dataset.page);
+      const height = element.offsetHeight;
+
+      if (height > 0 && height !== Number(element.dataset.height)) {
+        element.dataset.height = String(height);
+        heights.set(page, height);
+        changed = true;
+      }
+    }
+
+    if (changed && anchor) {
+      const delta = node.scrollTop - anchor.top;
+
+      plan = layout(files, collapsed, heights);
+      resize();
+      const next = plan.blocks.find((block) => key(block) === key(anchor));
+
+      if (next) {
+        node.scrollTop = next.top + delta;
+      }
+    }
+
+    draw();
+  });
 
   observer.observe(node);
   draw();
@@ -287,7 +377,10 @@ export const viewport = (
   return {
     jump(index: number): void {
       if (collapsed.has(index)) {
-        toggle(index);
+        changeVisibility(index);
+        rebuild(index, 0);
+
+        return;
       }
 
       node.scrollTop = plan.offsets[index] ?? 0;

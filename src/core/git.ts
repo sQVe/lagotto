@@ -74,8 +74,6 @@ const build = Effect.fn('build')(
     const folder = yield* fs.makeTempDirectoryScoped();
     const index: PatchIndex = { files: [], slices: [] };
     const target = folder + '/snapshot';
-    const output = yield* fs.open(target, { flag: 'w' });
-    let offset = 0;
 
     const location = yield* git(
       directory,
@@ -95,76 +93,91 @@ const build = Effect.fn('build')(
 
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
 
-    const capture = Effect.fn('capture')(
-      function* (args: string[], path?: string) {
-        const child = yield* ChildProcess.make(
-          'git',
-          ['-C', root, '-c', 'color.ui=false', ...options, ...args],
-          { ...gitEnvironment, stderr: 'ignore' },
-        );
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const output = yield* fs.open(target, { flag: 'w' });
+        let offset = 0;
 
-        let names = Buffer.alloc(0);
+        const capture = Effect.fn('capture')(
+          function* (args: string[], path?: string) {
+            const child = yield* ChildProcess.make(
+              'git',
+              ['-C', root, '-c', 'color.ui=false', ...options, ...args],
+              { ...gitEnvironment, stderr: 'ignore' },
+            );
 
-        let parser =
-          path === undefined
-            ? undefined
-            : indexPatch(['?', path], index.files, index.slices, offset);
+            let names = Buffer.alloc(0);
 
-        yield* Stream.runForEach(child.stdout, (chunk) => {
-          let data = chunk;
+            let parser =
+              path === undefined
+                ? undefined
+                : indexPatch(['?', path], index.files, index.slices, offset);
 
-          if (!parser) {
-            names = Buffer.concat([names, chunk]);
-            const split = names.indexOf('\0\0');
+            const consume = (chunk: Uint8Array) => {
+              let data = chunk;
 
-            if (split === -1) {
-              return Effect.void;
+              if (!parser) {
+                names = Buffer.concat([names, chunk]);
+                const split = names.indexOf('\0\0');
+
+                if (split === -1) {
+                  return Effect.void;
+                }
+
+                const entries = names.toString('utf8', 0, split).split('\0');
+
+                parser = indexPatch(entries, index.files, index.slices, offset);
+
+                data = names.subarray(split + 2);
+              }
+
+              parser.push(data);
+
+              return output.writeAll(data);
+            };
+
+            yield* Stream.runForEach(child.stdout, consume);
+
+            const code = yield* child.exitCode;
+
+            if (code !== 0 && !(path !== undefined && code === 1)) {
+              return yield* new ReviewError({ message: 'Cannot read Git diff.' });
             }
 
-            const entries = names.toString('utf8', 0, split).split('\0');
+            offset = parser?.finish() ?? offset;
 
-            parser = indexPatch(entries, index.files, index.slices, offset);
+            return offset;
+          },
+          (effect) => Effect.scoped(effect),
+        );
 
-            data = names.subarray(split + 2);
+        yield* capture(['--find-renames', '--raw', '-z', '-p', ancestor.trim(), '--']);
+        const others = yield* git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
+
+        for (const path of others.split('\0').filter(Boolean)) {
+          const absolute = root + '/' + path;
+          const info = yield* fs.lstat(absolute);
+
+          if (info.type === 'SymbolicLink') {
+            const link = yield* fs.readLink(absolute);
+            const data = linkPatch(path, link);
+            const parser = indexPatch(['?', path], index.files, index.slices, offset);
+
+            parser.push(data);
+            yield* output.writeAll(data);
+            offset = parser.finish();
+          } else {
+            const before = index.files.length;
+
+            yield* capture(['--no-index', '--', '/dev/null', path], path);
+
+            if (index.files.length === before) {
+              index.files.push({ path, status: '?', first: index.slices.length, pages: [] });
+            }
           }
-
-          parser.push(data);
-
-          return output.writeAll(data);
-        });
-
-        const code = yield* child.exitCode;
-
-        if (code !== 0 && !(path !== undefined && code === 1)) {
-          return yield* new ReviewError({ message: 'Cannot read Git diff.' });
         }
-
-        offset = parser?.finish() ?? offset;
-
-        return offset;
-      },
-      (effect) => Effect.scoped(effect),
+      }),
     );
-
-    yield* capture(['--find-renames', '--raw', '-z', '-p', ancestor.trim(), '--']);
-    const others = yield* git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
-
-    for (const path of others.split('\0').filter(Boolean)) {
-      const absolute = root + '/' + path;
-      const info = yield* fs.lstat(absolute);
-
-      if (info.type === 'SymbolicLink') {
-        const link = yield* fs.readLink(absolute);
-        const data = linkPatch(path, link);
-        const parser = indexPatch(['?', path], index.files, index.slices, offset);
-
-        parser.push(data);
-        yield* output.writeAll(data);
-        offset = parser.finish();
-      } else {
-        yield* capture(['--no-index', '--', '/dev/null', path], path);
-      }
-    }
 
     const readPage = Effect.fn('readPage')(
       function* (page: number) {

@@ -5,7 +5,46 @@ import { Html } from 'effect/ui/html';
 
 import { Review, ReviewError, Reviews } from '../core/review.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
-import { statusNames } from '../kit/viewport.ts';
+
+const statusNames: Record<string, string> = {
+  A: 'Added',
+  D: 'Deleted',
+  M: 'Modified',
+  R: 'Renamed',
+  '?': 'Untracked',
+  T: 'Type changed',
+};
+
+const formatFiles = (review: typeof Review.Type) =>
+  review.files.map((file) => {
+    let kind = 'change';
+
+    if (file.status === 'A' || file.status === '?') {
+      kind = 'new';
+    }
+
+    if (file.status === 'D') {
+      kind = 'deleted';
+    }
+
+    return { ...file, kind, label: statusNames[file.status] ?? file.status };
+  });
+
+const presentations = new WeakMap<typeof Review.Type, ReturnType<typeof formatFiles>>();
+
+const present = (review: typeof Review.Type) => {
+  const cached = presentations.get(review);
+
+  if (cached) {
+    return cached;
+  }
+
+  const files = formatFiles(review);
+
+  presentations.set(review, files);
+
+  return files;
+};
 
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: { review: Review },
@@ -155,7 +194,7 @@ export const ReviewViewNoDeps = Html.component({
           h.h2(file.path, h.span(statusNames[file.status] ?? file.status)),
           DiffView(h, {
             onEmit: { Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }) },
-            props: { files: review.files, jump: model.jump, sequence: model.sequence },
+            props: { files: present(review), jump: model.jump, sequence: model.sequence },
             fallback: () => h.p('Cannot display changes.'),
           }),
         )

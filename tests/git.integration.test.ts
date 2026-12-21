@@ -175,3 +175,14 @@ for (const mode of ['log', 'diff']) {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 }
+
+it.effect('lists empty untracked files', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.writeFileString(root + '/empty', '');
+    const review = yield* readReview(root);
+    expect(review.files).toContainEqual(expect.objectContaining({ path: 'empty', status: '?' }));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

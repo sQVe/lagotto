@@ -22,7 +22,9 @@ const props = {
       path: Schema.String,
       first: Schema.Int,
       pages: Schema.Array(Schema.Int),
-      status: Schema.String,
+      breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
+      label: Schema.String,
+      kind: Schema.String,
     }),
   ),
   jump: Schema.Int,
@@ -78,14 +80,27 @@ export const RenderDiff = Mount.makeStream(
             Queue.offerUnsafe(requests, { index, resolve, reject, signal });
           });
 
-        const view = viewport(node, files, read, (index) => {
+        const active = (index: number) => {
           Queue.offerUnsafe(queue, index);
-        });
+        };
 
-        yield* Effect.addFinalizer(() => Effect.sync(view.close));
+        let previous = files;
+        let view = viewport(node, files, read, active);
 
-        const jumpTo = ({ jump }: { jump: number }) =>
+        const dispose = () => {
+          view.close();
+        };
+
+        yield* Effect.addFinalizer(() => Effect.sync(dispose));
+
+        const jumpTo = ({ jump, files: next }: { jump: number; files: typeof files }) =>
           Effect.sync(() => {
+            if (previous !== next) {
+              view.close();
+              previous = next;
+              view = viewport(node, next, read, active);
+            }
+
             view.jump(jump);
           });
 

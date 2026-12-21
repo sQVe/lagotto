@@ -19,3 +19,17 @@ test('a replacement spanning many pages keeps the two columns aligned', () => {
   parser.finish();
   expect(index.files[0]?.pages).toEqual([96, 96, 96, 12]);
 });
+
+test('records hunk breaks separately from virtual page boundaries', () => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch(['M', 'example'], index.files, index.slices, 0);
+
+  parser.push(
+    Buffer.from(
+      'diff --git a/example b/example\n@@ -1 +1 @@\n-a\n+b\n@@ -100 +100 @@\n-c\n+d\n\\ No newline at end of file\n',
+    ),
+  );
+
+  parser.finish();
+  expect(index.files[0]?.breaks).toEqual([1]);
+});

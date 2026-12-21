@@ -18,6 +18,7 @@ interface Entry {
   status: string;
   first: number;
   pages: number[];
+  breaks?: number[];
 }
 
 export interface PatchIndex {
@@ -96,6 +97,8 @@ export const indexPatch = (
     }
 
     if (inHunk) {
+      file.breaks ??= [];
+      file.breaks.push(slices.length - file.first);
       first = slices.length;
       current = newSlice(0, 0);
       slices.push(current);

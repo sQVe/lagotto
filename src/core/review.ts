@@ -9,6 +9,7 @@ export const Review = Schema.Struct({
       path: Schema.String,
       first: Schema.Int,
       pages: Schema.Array(Schema.Int),
+      breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
       status: Schema.String,
     }),
   ),

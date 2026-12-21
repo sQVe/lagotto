@@ -55,7 +55,7 @@ export const host = Effect.fn('host')(function* (
   const disconnect = (id: number) => {
     reloads.delete(id);
 
-    return clear(id);
+    return Effect.uninterruptible(clear(id));
   };
 
   const handlers = Reviews.toLayer({
@@ -64,27 +64,31 @@ export const host = Effect.fn('host')(function* (
 
       reloads.set(client.id, gate);
 
-      return gate.withPermit(
-        Effect.gen(function* () {
-          yield* clear(client.id);
-          const scope = yield* Scope.fork(lifetime);
+      const reload = Effect.fnUntraced(function* (restore: typeof Effect.interruptible) {
+        yield* clear(client.id);
 
-          const review = yield* readReview(root).pipe(
-            Scope.provide(scope),
-            Effect.onError(() => Scope.close(scope, Exit.void)),
-          );
+        if (reloads.get(client.id) !== gate) {
+          return yield* Effect.interrupt;
+        }
 
-          if (reloads.get(client.id) !== gate) {
-            yield* Scope.close(scope, Exit.void);
+        const scope = yield* Scope.fork(lifetime);
 
-            return yield* Effect.interrupt;
-          }
+        const review = yield* restore(Scope.provide(readReview(root), scope)).pipe(
+          Effect.onError(() => Scope.close(scope, Exit.void)),
+        );
 
-          sessions.set(client.id, { scope, review });
+        if (reloads.get(client.id) !== gate) {
+          yield* Scope.close(scope, Exit.void);
 
-          return { branch: review.branch, base: review.base, files: review.files };
-        }),
-      );
+          return yield* Effect.interrupt;
+        }
+
+        sessions.set(client.id, { scope, review });
+
+        return { branch: review.branch, base: review.base, files: review.files };
+      });
+
+      return gate.withPermit(Effect.uninterruptibleMask(reload));
     },
     readPage: ({ index }, { client }) =>
       sessions.get(client.id)?.review.readPage(index) ??

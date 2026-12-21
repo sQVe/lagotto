@@ -184,8 +184,8 @@ nav button span:last-child {
   position: relative;
   overflow-anchor: none;
 }
-.page,
-.fileHeader {
+.fileExtent,
+.page {
   position: absolute;
   width: 100%;
   left: 0;
@@ -233,4 +233,22 @@ section > h2 {
 .fileHeader span:last-child {
   color: var(--muted);
   font: 12px system-ui;
+}
+.fileExtent {
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+.fileHeader {
+  position: sticky;
+  top: 0;
+  pointer-events: auto;
+  overflow: hidden;
+}
+.hunkStart::before {
+  content: '⋯';
+  display: block;
+  text-align: center;
+  background: #1a293b;
+  color: #9eb0ca;
 }

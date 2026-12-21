@@ -5,7 +5,11 @@ import { TestHost } from 'effect/ui/testing';
 
 import { DiffView, Pages, RenderDiff } from './DiffView.ts';
 
-const props = { files: [{ path: 'a', first: 0, pages: [1], status: 'A' }], jump: 0, sequence: 0 };
+const props = {
+  files: [{ path: 'a', first: 0, pages: [1], kind: 'new', label: 'Added' }],
+  jump: 0,
+  sequence: 0,
+};
 
 it.effect('hands the patch to Pierre', () =>
   Effect.gen(function* () {
