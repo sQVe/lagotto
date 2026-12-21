@@ -5,6 +5,28 @@ enough to understand the choice and why in one reading.
 
 ## Index
 
+### Desktop and rendering
+
+- [0001: Use Electron as the desktop runtime](./0001-desktop-runtime.md)
+- [0002: Build the application interface with Effect UI](./0002-effect-ui.md)
+- [0003: Support Linux and macOS only](./0003-supported-platforms.md)
+- [0004: Render diffs with Pierre Diffs](./0004-diff-renderer.md)
+
+### Repository access
+
+- [0005: Read local repositories through the installed Git CLI](./0005-git-cli.md)
+- [0006: Access GitHub through the installed GitHub CLI](./0006-github-cli.md)
+
+### AI review
+
+- [0007: Use existing coding agent subscriptions](./0007-agent-subscriptions.md)
+- [0008: Start AI reviews inside Lagotto](./0008-in-app-review.md)
+- [0009: Give AI reviewers read-only access to the repository](./0009-read-only-review.md)
+
+### UI verification
+
+- [0010: Build repeatable UI scenes with real components and controlled data](./0010-ui-scenes.md)
+
 ## Retired
 
 | ADR | Title | Replaced by | Last commit |
