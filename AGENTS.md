@@ -16,5 +16,4 @@ Read [the development guide](docs/development.md) for local setup and verificati
 - Read [the TypeScript guide](docs/stomme/languages/typescript/guide.md).
 - Read [the Effect guide](docs/stomme/layers/effect/guide.md).
 - Read [the Effect UI guide](docs/stomme/layers/effect-ui/guide.md).
-- Read [the React guide](docs/stomme/layers/react/guide.md).
 <!-- stomme:end -->

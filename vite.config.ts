@@ -1,9 +1,9 @@
-import { format, lint, react, vitest } from '@sqve/stomme-style';
+import { effectUi, format, lint, vitest } from '@sqve/stomme-style';
 import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
   lint: {
-    extends: [lint, react, vitest],
+    extends: [lint, effectUi, vitest],
     ignorePatterns: ['mods/**/main.js', 'mods/**/gpui-kit.d.ts'],
   },
   fmt: {
@@ -18,6 +18,6 @@ export default defineConfig({
     ],
   },
   test: {
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'mods/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'mods/**/*.test.ts'],
   },
 });
