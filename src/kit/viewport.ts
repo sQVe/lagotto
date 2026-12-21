@@ -12,6 +12,7 @@ interface FileEntry {
   readonly pages: readonly number[];
   readonly label: string;
   readonly kind: string;
+  readonly markdown?: boolean;
   readonly breaks?: readonly number[];
 }
 
@@ -61,9 +62,6 @@ const proseLine = 26;
 const gapHeight = 32;
 const paragraphHeight = 48;
 const preference = 'lagotto.markdown.v1';
-
-const markdown = (file: FileEntry) =>
-  /\.(?:md|markdown|mdown)$/iu.test(file.path) && file.pages.length > 0;
 
 const preferred = () => {
   try {
@@ -226,7 +224,7 @@ export const viewport = (
   const defaultRendered = preferred();
 
   for (const [index, file] of files.entries()) {
-    if (defaultRendered && markdown(file)) {
+    if (defaultRendered && file.markdown === true) {
       documents.rendered.add(index);
     }
   }
@@ -259,7 +257,7 @@ export const viewport = (
     bar.append(button);
     element.append(bar);
 
-    if (markdown(block.file)) {
+    if (block.file.markdown === true) {
       const index = block.index;
       const rendered = documents.rendered.has(index);
 

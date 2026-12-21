@@ -33,3 +33,22 @@ test('records hunk breaks separately from virtual page boundaries', () => {
   parser.finish();
   expect(index.files[0]?.breaks).toEqual([1]);
 });
+
+test('keeps zero-length Git ranges anchored before the next line across pages', () => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch(['M', 'doc.md'], index.files, index.slices, 0);
+
+  const data =
+    'diff --git a/doc.md b/doc.md\n@@ -5,0 +6,97 @@\n' +
+    '+x\n'.repeat(97) +
+    '@@ -9 +105,0 @@\n-y\n';
+
+  parser.push(Buffer.from(data));
+  parser.finish();
+
+  expect(index.slices.map((s) => [s.left, s.right])).toEqual([
+    [5, 6],
+    [5, 102],
+    [9, 105],
+  ]);
+});

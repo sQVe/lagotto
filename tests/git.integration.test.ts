@@ -304,3 +304,20 @@ it.effect('reads Markdown context from the original base even after the branch m
     expect((yield* Effect.flip(review.readBase(-1))).message).toContain('Markdown');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.effect(
+  'offers Markdown for regular files only and preserves a literal replacement character',
+  () =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const root = yield* files.makeTempDirectoryScoped();
+      yield* createFixture(root);
+      yield* files.symlink('README.md', root + '/link.md');
+      yield* files.writeFileString(root + '/text.md', 'A \uFFFD character\n');
+      const review = yield* readReview(root);
+      const link = review.files.findIndex((file) => file.path === 'link.md');
+      expect((yield* Effect.flip(review.readBase(link))).message).toContain('Markdown');
+      const text = review.files.findIndex((file) => file.path === 'text.md');
+      expect(yield* review.readBase(text)).toBe('');
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

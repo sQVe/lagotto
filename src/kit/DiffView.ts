@@ -23,6 +23,7 @@ const props = {
       path: Schema.String,
       first: Schema.Int,
       pages: Schema.Array(Schema.Int),
+      markdown: Schema.optionalKey(Schema.Boolean),
       breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
       label: Schema.String,
       kind: Schema.String,

@@ -404,3 +404,17 @@ section > h2 {
   background: #285aa5;
   color: white;
 }
+.prose[data-style='rule']:has(ins) {
+  border-bottom: 2px solid #58c790;
+}
+.prose[data-style='rule']:has(del) {
+  border-bottom: 2px dashed #fc9288;
+}
+.documentRow:has(.prose[data-style='pre']) {
+  padding-block: 0;
+}
+.prose[data-style='pre'] {
+  padding-block: 0;
+  min-height: 1.6em;
+  border-radius: 0;
+}

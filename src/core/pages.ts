@@ -1,4 +1,4 @@
-import { Buffer } from 'node:buffer';
+import { Buffer, isUtf8 } from 'node:buffer';
 
 interface Span {
   offset: number;
@@ -21,6 +21,7 @@ interface Entry {
   first: number;
   pages: number[];
   breaks?: number[];
+  markdown?: boolean;
 }
 
 export interface PatchIndex {
@@ -30,7 +31,7 @@ export interface PatchIndex {
 
 const newline = 10;
 const limit = 96;
-const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)/u;
+const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?/u;
 
 const append = (slice: Slice, offset: number, size: number) => {
   const previous = slice.spans.at(-1);
@@ -77,7 +78,9 @@ const readEntry = (names: string[], start: number, first: number) => {
     file.mode = mode;
   }
 
-  return { file, cursor };
+  const special = record.slice(0, 2).some((value) => /^:?(?:120000|160000)$/u.test(value));
+
+  return { file, cursor, special };
 };
 
 export const indexPatch = (
@@ -98,6 +101,7 @@ export const indexPatch = (
   let removed = 0;
   let added = 0;
   let inHunk = false;
+  let regular = false;
 
   const nextFile = () => {
     if (!secondHalf) {
@@ -105,6 +109,10 @@ export const indexPatch = (
 
       cursor = read.cursor;
       file = read.file;
+
+      regular =
+        !read.special && file.status !== 'T' && /\.(?:md|markdown|mdown)$/iu.test(file.path);
+
       const { status } = file;
 
       files.push(file);
@@ -137,8 +145,20 @@ export const indexPatch = (
     }
 
     inHunk = true;
-    left = Number(match[1]);
-    right = Number(match[2]);
+
+    if (regular) {
+      file.markdown = true;
+    }
+
+    // An empty Git range names the line before the insertion point.
+    left = Number(match[1]) + Number(match[2] === '0');
+    right = Number(match[3]) + Number(match[4] === '0');
+
+    if (current) {
+      current.left = left - 1;
+      current.right = right - 1;
+    }
+
     removed = 0;
     added = 0;
   };
@@ -157,7 +177,7 @@ export const indexPatch = (
 
     const row = marker === '+' ? added : removed;
     const index = first + Math.floor(row / limit);
-    const page = slices[index] ?? newSlice(left, right);
+    const page = slices[index] ?? newSlice(left - 1, right - 1);
 
     slices[index] = page;
     current = page;
@@ -195,6 +215,14 @@ export const indexPatch = (
       begin(data);
     } else if (inHunk) {
       record(marker);
+    }
+
+    if (regular && !isUtf8(data)) {
+      regular = false;
+
+      if (file) {
+        delete file.markdown;
+      }
     }
 
     if (current) {

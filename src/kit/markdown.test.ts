@@ -117,3 +117,105 @@ test('reconstructs additions, deletions and missing final newlines', () => {
   expect(deleted.after).toBe('');
   expect(compareDocuments(deleted)[0]?.parts[0]?.tag).toBe('del');
 });
+
+test('insertion pages and deletion-only tails preserve exact snapshot text', () => {
+  const base = 'one\ntwo\n';
+  expect(reconstruct(base, ['@@ -1,0 +2 @@\n+x\n']).after).toBe('one\nx\ntwo\n');
+
+  expect(
+    reconstruct(base, [
+      '@@ -1 +1 @@\n-one\n+x\n\\ No newline at end of file\n',
+      '@@ -2 +1,0 @@\n-two\n',
+    ]).after,
+  ).toBe('x');
+});
+
+test('distinguishes hidden destinations and titles from shifts in inline formatting', () => {
+  for (const [a, b, hidden] of [
+    ['[a](u) [b](v)', '[x](u) [a](v) [b](z)', true],
+    ['![logo](a) here', '![logo](b) there', true],
+    ['[a](u "a") here', '[a](u "b") there', true],
+    ['Read [docs](u)', 'Read `v2` [docs](u)', false],
+  ] as const) {
+    const rows = compareDocuments(reconstruct(a + '\n', ['@@ -1 +1 @@\n-' + a + '\n+' + b + '\n']));
+    expect(rows[0]?.hidden).toBe(hidden);
+  }
+});
+
+test('reports whitespace changes even in a visible edit page', () => {
+  const rows = compareDocuments(
+    reconstruct('one\n\ntwo\n', ['@@ -1,3 +1,3 @@\n-one\n-\n+new\n+   \n two\n']),
+  );
+
+  expect(rows.some((row) => row.hidden)).toBe(true);
+});
+
+test('pairs like blocks after an inserted heading and retains empty table cells', () => {
+  const rows = compareDocuments(
+    reconstruct('the old guide\n', [
+      '@@ -1 +1,3 @@\n-the old guide\n+## Intro\n+\n+the new guide\n',
+    ]),
+  );
+
+  expect(rows[1]?.parts[0]?.text).toBe('the ');
+
+  const table = compareDocuments(
+    reconstruct('', ['@@ -0,0 +1,3 @@\n+| a | b |\n+|---|---|\n+| | x |\n']),
+  );
+
+  expect(table.at(-1)?.parts[0]?.text).toBe('\t');
+});
+
+test('a single fence insertion leaves the rest folded', () => {
+  const base =
+    '```\n' + Array.from({ length: 200 }, (_, i) => 'line ' + i + '\n').join('') + '```\n';
+
+  const rows = compareDocuments(reconstruct(base, ['@@ -1,0 +2 @@\n+new\n']));
+  expect(rows.filter((row) => row.changed)).toHaveLength(1);
+  const visible = contextRows(rows, new Set());
+  expect(visible.some((row) => row.gap)).toBe(true);
+});
+
+test('keeps context local after widely separated deletions', () => {
+  const base = Array.from({ length: 100 }, (_, i) => 'p' + i + '\n\n').join('');
+
+  const deleted = base
+    .split('\n')
+    .slice(0, 80)
+    .map((line) => '-' + line + '\n')
+    .join('');
+
+  const rows = compareDocuments(
+    reconstruct(base, ['@@ -1,80 +0,0 @@\n' + deleted, '@@ -121 +40,0 @@\n-p60\n']),
+  );
+
+  const visible = contextRows(rows, new Set());
+  expect(visible.filter((row) => !row.changed && !row.gap).length).toBeLessThan(9);
+});
+
+test('links a multiline edit to its actual page', () => {
+  const rows = compareDocuments(
+    reconstruct('a\n\none\ntwo\nthree\n', [
+      '@@ -1 +1 @@\n-a\n+A\n',
+      '@@ -5 +5 @@\n-three\n+THREE\n',
+    ]),
+  );
+
+  expect(rows).toHaveLength(2);
+  expect(rows[1]?.page).toBe(1);
+});
+
+test('distinguishes added and deleted rules and bounds word comparisons to each block', () => {
+  const added = compareDocuments(reconstruct('', ['@@ -0,0 +1 @@\n+---\n']));
+  const deleted = compareDocuments(reconstruct('***\n', ['@@ -1 +0,0 @@\n-***\n']));
+  expect(added[0]?.parts[0]?.tag).toBe('ins');
+  expect(deleted[0]?.parts[0]?.tag).toBe('del');
+  const before = 'old '.repeat(350);
+  const after = 'new '.repeat(350);
+
+  const rows = compareDocuments(
+    reconstruct(before + '\n', ['@@ -1 +1 @@\n-' + before + '\n+' + after + '\n']),
+  );
+
+  expect(rows.map((row) => row.parts[0]?.tag)).toEqual(['del', 'ins']);
+});

@@ -165,7 +165,13 @@ const build = Effect.fn('build')(
           if (info.type === 'SymbolicLink') {
             const link = yield* fs.readLink(absolute);
             const data = linkPatch(path, link);
-            const parser = indexPatch(['?', path], index.files, index.slices, offset);
+
+            const parser = indexPatch(
+              [':000000 120000 0 0 ?', path],
+              index.files,
+              index.slices,
+              offset,
+            );
 
             parser.push(data);
             yield* output.writeAll(data);
@@ -243,11 +249,7 @@ const build = Effect.fn('build')(
         return yield* unavailable;
       }
 
-      if (
-        !/\.(?:md|markdown|mdown)$/iu.test(file.path) ||
-        file.status === 'T' ||
-        file.pages.length > maxPages
-      ) {
+      if (file.markdown !== true || file.pages.length > maxPages) {
         return yield* unavailable;
       }
 
@@ -273,7 +275,13 @@ const build = Effect.fn('build')(
         return yield* unavailable;
       }
 
-      return yield* git(root, ['cat-file', 'blob', object]);
+      const blob = yield* git(root, ['cat-file', 'blob', object]);
+
+      if (Buffer.byteLength(blob) !== size) {
+        return yield* unavailable;
+      }
+
+      return blob;
     });
 
     return { branch: branch.trim(), base, files: index.files, readPage, readBase };

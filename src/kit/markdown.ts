@@ -7,6 +7,7 @@ interface Part {
   marks: string[];
   tag?: string;
   href?: string;
+  resource?: string;
 }
 
 interface Paragraph {
@@ -31,6 +32,7 @@ interface Snapshot {
   pages: number[];
   oldPages: number[];
   edits: Map<number, number>;
+  whitespace: Set<number>;
 }
 
 const parser = new MarkdownIt({ html: false });
@@ -44,7 +46,7 @@ const applyLines = (
   oldPages: number[],
   page: number,
 ) => {
-  let ending = true;
+  let ending: boolean | undefined;
   let previous = '';
 
   for (const line of lines) {
@@ -92,12 +94,31 @@ const splitLines = (text: string) => {
   return before;
 };
 
+const hunk = (patch: string, size: number) => {
+  const lines = patch.split('\n');
+  const start = lines.findIndex((line) => line.startsWith('@@ '));
+  const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)/u.exec(lines[start] ?? '');
+
+  if (!match) {
+    throw unsupported();
+  }
+
+  const left = Number(match[1]) - (match[2] === '0' ? 0 : 1);
+
+  if (left > size) {
+    throw unsupported();
+  }
+
+  return { left, body: lines.slice(start + 1) };
+};
+
 export const reconstruct = (base: string, patches: string[]): Snapshot => {
   const before = splitLines(base);
   const output: string[] = [];
   const pages: number[] = [];
   const oldPages: number[] = [];
   const edits = new Map<number, number>();
+  const whitespace = new Set<number>();
   let cursor = 0;
   let ending = base.endsWith('\n');
 
@@ -108,32 +129,23 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
   };
 
   for (const [page, patch] of patches.entries()) {
-    const lines = patch.split('\n');
-    const start = lines.findIndex((line) => line.startsWith('@@ '));
-    const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)/u.exec(lines[start] ?? '');
-
-    if (!match) {
-      throw unsupported();
-    }
-
-    const left = Number(match[1]) - (match[2] === '0' ? 0 : 1);
-
-    if (left > before.length) {
-      throw unsupported();
-    }
+    const { left, body } = hunk(patch, before.length);
 
     for (let i = cursor; i < left; i++) {
       keep(Math.max(0, page - 1));
     }
 
-    const body = lines.slice(start + 1);
     const changed = body.findIndex((line) => line.startsWith('+') || line.startsWith('-'));
 
     if (changed !== -1) {
       edits.set(page, output.length + changed);
     }
 
-    ending = applyLines(body, before, output, pages, oldPages, page);
+    if (body.some((line) => /^[+-][ \t]+$/u.test(line))) {
+      whitespace.add(page);
+    }
+
+    ending = applyLines(body, before, output, pages, oldPages, page) ?? ending;
     cursor = oldPages.length;
   }
 
@@ -142,31 +154,34 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
   }
 
   for (let i = cursor; i < before.length; i++) {
-    keep(patches.length - 1);
+    keep(Math.max(0, patches.length - 1));
   }
 
   const newline = ending && output.length > 0;
   const after = output.join('\n') + (newline ? '\n' : '');
 
-  return { base, after, pages, oldPages, edits };
+  return { base, after, pages, oldPages, edits, whitespace };
 };
 
 const inline = (tokens: Token[]) => {
   const parts: Part[] = [];
   const marks: string[] = [];
   let href = '';
+  let resource = '';
 
   for (const token of tokens) {
     if (token.nesting === 1) {
       marks.push(token.tag);
 
       if (token.tag === 'a') {
+        resource = JSON.stringify(token.attrs);
         href = String(token.attrGet('href') ?? '');
       }
     } else if (token.nesting === -1) {
       marks.pop();
 
       if (token.tag === 'a') {
+        resource = '';
         href = '';
       }
     } else {
@@ -186,26 +201,34 @@ const inline = (tokens: Token[]) => {
 
       const tags = token.type === 'code_inline' ? [...marks, 'code'] : [...marks];
 
-      parts.push({ text, marks: tags, href });
+      const target = token.type === 'image' ? JSON.stringify(token.attrs) : resource;
+
+      parts.push({ text, marks: tags, href, resource: target });
     }
   }
 
   return parts;
 };
 
-const paragraphs = (source: string, pages: number[]) => {
+const paragraphs = (source: string, pages: number[], edits: Map<number, number>) => {
   const lines = splitLines(source);
 
+  const changes = Array.from(edits);
   const rows: Paragraph[] = [];
   let cursor = 0;
 
   const add = (start: number, end: number, style: string, parts: Part[]) => {
     const raw = lines.slice(start, end).join('\n');
 
-    const row: Paragraph = { start, end, style, raw, parts, page: pages[start] ?? 0 };
+    const page = changes.find(([, line]) => line >= start && line < end)?.[0] ?? pages[start] ?? 0;
+    const row: Paragraph = { start, end, style, raw, parts, page };
 
     if (style.includes('li')) {
-      row.bullet = /^\s*(\d+[.)])\s/u.exec(raw)?.[1] ?? '•';
+      const marker = /^[\s>]*(\d+[.)]|[*+-])\s/u.exec(raw)?.[1];
+
+      if (marker !== undefined) {
+        row.bullet = marker.length > 1 ? marker : '•';
+      }
     }
 
     rows.push(row);
@@ -225,27 +248,21 @@ const paragraphs = (source: string, pages: number[]) => {
   };
 
   const code = (token: Token, start: number, end: number) => {
-    const chunk = 24;
-    const body = token.content.split('\n');
-
-    if (body.at(-1) === '') {
-      body.pop();
-    }
-
+    const body = splitLines(token.content);
     const offset = token.type === 'fence' ? 1 : 0;
 
-    for (let i = 0; i < Math.max(body.length, 1); i += chunk) {
-      const first = i === 0 ? start : start + offset + i;
-      const last = i + chunk >= body.length ? end : start + offset + i + chunk;
+    for (const [index, text] of body.entries()) {
+      const line = start + offset + index;
 
-      const text = body.slice(i, i + chunk).join('\n');
-
-      add(first, last, 'pre', [{ text, marks: [] }]);
+      add(line, line + 1, 'pre', [{ text, marks: [] }]);
     }
+
+    cursor = end;
   };
 
   const stack: string[] = [];
   let table: Paragraph | undefined;
+  let cells = 0;
 
   const cell = (token: Token) => {
     if (token.type === 'tr_open' && token.map) {
@@ -256,6 +273,7 @@ const paragraphs = (source: string, pages: number[]) => {
 
       add(token.map[0], end, style, []);
       table = rows.at(-1);
+      cells = 0;
     }
 
     if (token.type === 'tr_close') {
@@ -263,7 +281,7 @@ const paragraphs = (source: string, pages: number[]) => {
     }
 
     if (table && token.type === 'inline') {
-      if (table.parts.length > 0) {
+      if (cells++ > 0) {
         table.parts.push({ text: '\t', marks: [] });
       }
 
@@ -304,7 +322,7 @@ const paragraphs = (source: string, pages: number[]) => {
       code(token, start, end);
     } else if (token.type === 'hr') {
       missing(start);
-      add(start, end, 'rule', []);
+      add(start, end, 'rule', [{ text: '', marks: [] }]);
     }
   }
 
@@ -346,6 +364,12 @@ const spans = (row: Paragraph) => {
   };
 };
 
+const resources = (row: Paragraph) => {
+  const targets = row.parts.map((part) => part.resource).filter(Boolean);
+
+  return JSON.stringify(targets);
+};
+
 const detail = (old: Paragraph, next: Paragraph) => {
   const parts: Part[] = [];
   const before = prose(old);
@@ -353,7 +377,7 @@ const detail = (old: Paragraph, next: Paragraph) => {
   const words = diffWordsWithSpace(before, after, { maxEditLength: 512 });
 
   if (!words) {
-    throw unsupported();
+    return undefined;
   }
 
   const left = spans(old);
@@ -374,14 +398,7 @@ const detail = (old: Paragraph, next: Paragraph) => {
 
   const comment = old.raw.includes('<!--') || next.raw.includes('<!--');
 
-  const hidden =
-    before === after ||
-    comment ||
-    old.parts.some(
-      (part, i) =>
-        part.href !== next.parts[i]?.href ||
-        part.marks.join(',') !== next.parts[i]?.marks.join(','),
-    );
+  const hidden = before === after || comment || resources(old) !== resources(next);
 
   return { ...next, parts, changed: true, hidden };
 };
@@ -389,29 +406,74 @@ const detail = (old: Paragraph, next: Paragraph) => {
 const whole = (row: Paragraph, tag: string): Row => ({
   ...row,
   changed: true,
-  hidden: row.parts.length === 0 || row.raw.includes('<!--'),
+  hidden: row.style === 'metadata' || row.raw.includes('<!--'),
   parts: row.parts.map((part) => ({ ...part, tag })),
 });
 
 const pair = (rows: Row[], removed: Paragraph[], added: Paragraph[]) => {
   for (const row of added) {
-    const old = removed.shift();
+    const match = removed.findIndex((candidate) => candidate.style === row.style);
 
-    if (old && old.style === row.style) {
-      rows.push(detail(old, row));
-    } else {
-      if (old) {
-        rows.push(whole(old, 'del'));
-      }
+    for (const skipped of removed.splice(0, Math.max(0, match))) {
+      rows.push(whole(skipped, 'del'));
+    }
 
+    const old = match === -1 ? undefined : removed.shift();
+
+    if (!old) {
       rows.push(whole(row, 'ins'));
+
+      continue;
+    }
+
+    const comparison = detail(old, row);
+
+    if (comparison) {
+      rows.push(comparison);
+    } else {
+      rows.push(whole(old, 'del'), whole(row, 'ins'));
     }
   }
 };
 
-export const compareDocuments = ({ base, after, pages, oldPages, edits }: Snapshot): Row[] => {
-  const before = paragraphs(base, oldPages);
-  const next = paragraphs(after, pages);
+const markHidden = (rows: Row[], edits: Map<number, number>, whitespace: Set<number>) => {
+  for (const [page, start] of edits) {
+    const represented = rows.find((row) => row.page === page && row.changed);
+
+    if (represented) {
+      if (whitespace.has(page)) {
+        represented.hidden = true;
+      }
+
+      continue;
+    }
+
+    const at = rows.findIndex((row) => row.start >= start);
+    const position = at === -1 ? rows.length : at;
+
+    rows.splice(position, 0, {
+      start,
+      end: start + 1,
+      style: 'metadata',
+      parts: [],
+      page,
+      raw: '',
+      changed: true,
+      hidden: true,
+    });
+  }
+};
+
+export const compareDocuments = ({
+  base,
+  after,
+  pages,
+  oldPages,
+  edits,
+  whitespace,
+}: Snapshot): Row[] => {
+  const before = paragraphs(base, oldPages, new Map());
+  const next = paragraphs(after, pages, edits);
 
   const changes = diffArrays(before, next, {
     comparator: (a, b) => a.raw === b.raw && a.style === b.style,
@@ -453,25 +515,7 @@ export const compareDocuments = ({ base, after, pages, oldPages, edits }: Snapsh
     rows.push(whole(row, 'del'));
   }
 
-  for (const [page, start] of edits) {
-    if (rows.some((row) => row.page === page && row.changed)) {
-      continue;
-    }
-
-    const at = rows.findIndex((row) => row.start >= start);
-    const position = at === -1 ? rows.length : at;
-
-    rows.splice(position, 0, {
-      start,
-      end: start + 1,
-      style: 'metadata',
-      parts: [],
-      page,
-      raw: '',
-      changed: true,
-      hidden: true,
-    });
-  }
+  markHidden(rows, edits, whitespace);
 
   return rows;
 };
@@ -490,8 +534,32 @@ const retainTableHeaders = (rows: Row[], visible: Set<number>) => {
   }
 };
 
-const context = (rows: Row[], expanded: Set<number>) => {
+const nearby = (rows: Row[], visible: Set<number>, index: number, step: number) => {
   const radius = 3;
+  const adjacent = rows[index + step];
+
+  if (!adjacent) {
+    return;
+  }
+
+  for (let j = index + step; j >= 0 && j < rows.length; j += step) {
+    const row = rows[j];
+
+    if (!row || row.changed) {
+      break;
+    }
+
+    const distance = step < 0 ? adjacent.end - row.end : row.start - adjacent.start;
+
+    if (distance >= radius) {
+      break;
+    }
+
+    visible.add(j);
+  }
+};
+
+const context = (rows: Row[], expanded: Set<number>) => {
   const visible = new Set(expanded);
 
   for (const [i, row] of rows.entries()) {
@@ -501,21 +569,8 @@ const context = (rows: Row[], expanded: Set<number>) => {
 
     visible.add(i);
 
-    for (let j = i - 1; j >= 0; j--) {
-      if ((rows[j]?.end ?? 0) <= row.start - radius) {
-        break;
-      }
-
-      visible.add(j);
-    }
-
-    for (let j = i + 1; j < rows.length; j++) {
-      if ((rows[j]?.start ?? 0) >= row.end + radius) {
-        break;
-      }
-
-      visible.add(j);
-    }
+    nearby(rows, visible, i, -1);
+    nearby(rows, visible, i, 1);
   }
 
   retainTableHeaders(rows, visible);

@@ -44,10 +44,6 @@ export const loadDocument = async (
   signal.throwIfAborted();
   const snapshot = reconstruct(original, patches);
 
-  if (snapshot.after.includes('\uFFFD') || snapshot.base.includes('\uFFFD')) {
-    throw new Error('Unsupported encoding');
-  }
-
   const rows = compareDocuments(snapshot);
   const expanded = new Set<number>();
 
@@ -112,6 +108,17 @@ const content = (row: Row) => {
 
   element.className = 'prose';
   element.dataset.style = row.style;
+
+  if (row.style === 'rule') {
+    element.setAttribute('role', 'separator');
+    const change = row.parts[0]?.tag;
+
+    if (change !== undefined) {
+      const label = change === 'ins' ? 'Added rule' : 'Deleted rule';
+
+      element.setAttribute('aria-label', label);
+    }
+  }
 
   if (row.bullet !== undefined) {
     element.dataset.bullet = row.bullet;
@@ -190,7 +197,7 @@ export const renderRow = (
     node.classList.add('edited');
   }
 
-  if (row.parts.length > 0) {
+  if (row.parts.length > 0 || row.style === 'rule') {
     node.append(content(row));
   }
 
