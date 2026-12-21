@@ -1,0 +1,43 @@
+import { Effect, Fiber, Layer } from 'effect';
+import { Socket } from 'effect/socket';
+import { BrowserHost } from 'effect/ui/html';
+
+import { ReviewView } from '../ui/ReviewView.ts';
+import { clientProtocol, messageSocket } from './transport.ts';
+
+const desktopSocket = Layer.suspend(() => {
+  const channel = new MessageChannel();
+
+  window.postMessage('lagotto:connect', location.origin, [channel.port2]);
+
+  return Layer.effect(Socket.Socket, messageSocket(channel.port1));
+});
+
+const browserSocket = Socket.layerWebSocket('ws://' + location.host + '/review').pipe(
+  Layer.provide(Socket.layerWebSocketConstructorGlobal),
+);
+
+const socket = location.search === '?desktop' ? desktopSocket : browserSocket;
+const protocol = clientProtocol.pipe(Layer.provide(socket));
+const app = document.getElementById('app');
+
+if (!app) {
+  throw new Error('Missing app container');
+}
+
+const main = BrowserHost.mount(ReviewView, {}, app).pipe(
+  Layer.provide(protocol),
+  Layer.launch,
+  Effect.tapCause(Effect.logError),
+);
+
+const fiber = Effect.runFork(main);
+
+window.addEventListener('pagehide', () => Effect.runFork(Fiber.interrupt(fiber)));
+
+// A page restored from the back-forward cache keeps the interrupted fiber, so start over.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) {
+    location.reload();
+  }
+});

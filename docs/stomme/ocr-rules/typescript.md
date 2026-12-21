@@ -344,4 +344,16 @@ Read each topic guide below with file_read when the change under review matches 
 - Read [the compatibility guide](../shared/compatibility.md) when a program saves a file and reads it back.
 - Read [the verification guide](../shared/verification.md) when you add or change a journey or a law, or choose how to check a change.
 
+If the file path starts with src/core/, apply: `core` holds the domain: its types, rules, and the I/O that every entry point shares. It depends on
+no other role.
+
+If the file path starts with src/ui/, apply: `ui` holds the project's views and UI state. It depends on `core` and
+`kit`.
+
+If the file path starts with src/kit/, apply: `kit` holds reusable UI building blocks with no domain logic, such as wrapped components. It
+depends on no other role.
+
+If the file path starts with src/app/, apply: `app` is the graphical entry point. It wires effects and owns the app's lifetime. It may depend
+on every other role.
+
 Also apply the rules in the project's AGENTS.md and the decisions in docs/adr/ that cover the change. Read them with file_read.

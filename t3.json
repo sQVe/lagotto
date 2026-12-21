@@ -8,6 +8,23 @@
       "runOnWorktreeCreate": true
     },
     {
+      "name": "Dev",
+      "command": "pnpm dev",
+      "icon": "play",
+      "stopOnSettle": true
+    },
+    {
+      "name": "Desktop",
+      "command": "pnpm dev:desktop",
+      "icon": "play",
+      "stopOnSettle": true
+    },
+    {
+      "name": "Fixture",
+      "command": "pnpm fixture",
+      "icon": "configure"
+    },
+    {
       "name": "Check",
       "command": "pnpm run check",
       "icon": "test"

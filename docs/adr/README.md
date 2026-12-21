@@ -16,6 +16,7 @@ enough to understand the choice and why in one reading.
 
 - [0005: Read local repositories through the installed Git CLI](./0005-git-cli.md)
 - [0006: Access GitHub through the installed GitHub CLI](./0006-github-cli.md)
+- [0015: Trust the selected checkout as Git does](./0015-checkout-trust.md)
 
 ### AI review
 
@@ -26,6 +27,12 @@ enough to understand the choice and why in one reading.
 ### UI verification
 
 - [0010: Build repeatable UI scenes with real components and controlled data](./0010-ui-scenes.md)
+
+### Host and development environment
+
+- [0011: Share one review contract across desktop and browser](./0011-review-transports.md)
+- [0012: Isolate development servers and Electron state by worktree](./0012-worktree-development.md)
+- [0013: Keep repeatable review journeys with disposable repositories](./0013-verification.md)
 
 ## Retired
 

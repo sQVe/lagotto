@@ -14,6 +14,26 @@
    pins, and the pre-commit hook that runs the full check.
 6. Commit `pnpm-lock.yaml` with each dependency change. CI runs `pnpm install --frozen-lockfile`.
 
+## Run the app
+
+Install Git and use Linux or macOS. Run `pnpm dev` for the browser or `pnpm dev:desktop` for
+Electron. The T3 actions are **Dev** and **Desktop**. T3 stops them when the thread settles. The
+desktop command needs a graphical session and downloads Electron on its first run. Restart it after
+editing main or preload code.
+
+Both commands review the current worktree by default. Pass `--repo <path>` to review another
+checkout. Lagotto compares its working tree with the merge base of HEAD and the default branch from
+`origin/HEAD`, falling back to local `main`. Reload to read changes again.
+
+The browser runner prints a loopback URL and writes it to `.lagotto-dev/run.json`. Open that URL in
+T3's preview. The desktop runner writes `.lagotto-dev/desktop.json` and keeps Electron state under
+`.lagotto-dev/userData`. The development branch appears in the title even when reviewing another
+repository. Ports start at 18000 plus a worktree-specific offset. Set `LAGOTTO_PORT_OFFSET=42` to
+try 18042 first. Occupied ports advance within 18000–20999.
+
+Run **Fixture** or `pnpm fixture` for a disposable repository with known changes. Pass its printed
+path to either runner. See [verification](../verification/README.md) for the journey and cleanup.
+
 ## Update a branch
 
 Run `git fetch origin` and `git rebase origin/main` to bring a branch up to date. During a merge,
@@ -33,10 +53,11 @@ The check runs these steps in order and stops at the first step that fails:
 1. `pnpm run typecheck`: `tsc --noEmit`, or the type checker a layer sets in its place
 2. `stomme-style`
 3. `vp fmt --check`
-4. `vp test`
-5. `pnpm run --if-present "/^check:layer:/"`: the checks that layers add as `check:layer:<layer>`
+4. `knip` checks for unused files, exports and dependencies
+5. `vp test`
+6. `pnpm run --if-present "/^check:layer:/"`: the checks that layers add as `check:layer:<layer>`
    scripts
-6. `stomme check`
+7. `stomme check`
 
 Fix style and format problems with `pnpm run style:fix`.
 
