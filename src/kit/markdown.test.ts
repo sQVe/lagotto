@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
-import { compareDocuments, reconstruct, contextRows } from './markdown.ts';
+import { compareDocuments, contextRows } from './markdown.ts';
+import { reconstruct } from './reconstruct.ts';
 
 test('rebuilds both sides across split replacement pages and distant hunks', () => {
   const result = reconstruct('a\nb\nc\nd\ne\n', [
@@ -315,4 +316,37 @@ test('pairs an edited paragraph even when another paragraph is inserted above it
   expect(rows).toHaveLength(2);
   expect(rows[0]?.block).toBe('ins');
   expect(rows[1]?.parts.find((part) => part.tag === 'ins')?.text).toBe('new');
+});
+
+test('plain fenced code needs no source warning on insertion or deletion', () => {
+  const fence = '```\nconst x = 1;\n```\n';
+  const added = reconstruct('', ['@@ -0,0 +1,3 @@\n+```\n+const x = 1;\n+```\n']);
+  const deleted = reconstruct(fence, ['@@ -1,3 +0,0 @@\n-```\n-const x = 1;\n-```\n']);
+
+  for (const snapshot of [added, deleted]) {
+    const rows = compareDocuments(snapshot);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ style: 'pre', hidden: false });
+  }
+});
+
+test('syntax-only rule changes keep the separator and flag the source edit', () => {
+  const rows = compareDocuments(reconstruct('---\n', ['@@ -1 +1 @@\n----\n+***\n']));
+  expect(rows[0]).toMatchObject({ style: 'rule', hidden: true, parts: [{ text: '' }] });
+});
+
+test('describes adding and removing a link without blank destinations', () => {
+  const plain = 'Read docs here.';
+  const linked = 'Read [docs](https://a.example) here.';
+
+  for (const [a, b, action] of [
+    [plain, linked, 'added'],
+    [linked, plain, 'removed'],
+  ] as const) {
+    const rows = compareDocuments(reconstruct(a + '\n', ['@@ -1 +1 @@\n-' + a + '\n+' + b + '\n']));
+
+    expect(rows[0]?.parts.find((part) => part.text === 'docs')?.tooltip).toBe(
+      'Link ' + action + ': https://a.example',
+    );
+  }
 });

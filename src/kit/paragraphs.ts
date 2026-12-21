@@ -91,10 +91,13 @@ export const paragraphs = (
   const rows: Paragraph[] = [];
   let cursor = 0;
 
-  const add = (start: number, end: number, style: string, parts: Part[]) => {
+  const add = (start: number, end: number, style: string, parts: Part[], editStart = start) => {
     const raw = lines.slice(start, end).join('\n');
 
-    const editPages = changes.filter(([, line]) => line >= start && line < end).map(([id]) => id);
+    const editPages = changes
+      .filter(([, line]) => line >= editStart && line < end)
+      .map(([id]) => id);
+
     const page = editPages[0] ?? pages[start] ?? 0;
     const row: Paragraph = { start, end, style, raw, parts, page, editPages };
 
@@ -126,14 +129,18 @@ export const paragraphs = (
     const body = splitLines(token.content);
     const offset = token.type === 'fence' ? 1 : 0;
 
-    if (offset) {
+    const hidden = token.info.trim().length > 0 || body.length === 0;
+
+    if (offset && hidden) {
       add(start, start + 1, 'metadata', []);
     }
 
     for (const [index, text] of body.entries()) {
       const line = start + offset + index;
 
-      add(line, line + 1, 'pre', [{ text, marks: [] }]);
+      const editStart = index === 0 ? start : line;
+
+      add(line, line + 1, 'pre', [{ text, marks: [] }], editStart);
     }
 
     cursor = end;

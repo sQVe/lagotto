@@ -1,5 +1,6 @@
-import { compareDocuments, contextRows, reconstruct } from './markdown.ts';
+import { compareDocuments, contextRows } from './markdown.ts';
 import type { Row } from './markdown.ts';
+import { reconstruct } from './reconstruct.ts';
 import type { Read, Passage } from './selection.ts';
 
 export interface DocumentView {
