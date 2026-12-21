@@ -19,6 +19,7 @@ export interface Block {
   page: number;
   row?: Row;
   loading?: boolean;
+  groupStart?: boolean;
 }
 
 export interface Documents {
@@ -61,9 +62,16 @@ export const layout = (
       const start = top;
 
       for (const row of view.visible) {
+        if (!row.gap && row.style === 'metadata') {
+          continue;
+        }
+
         const height = documents.measured.get(row) ?? (row.gap ? gapHeight : paragraphHeight);
 
-        blocks.push({ top, height, file, index, page: file.first + row.page, row });
+        const previous = blocks.at(-1)?.row;
+        const groupStart = row.block !== undefined && previous?.block !== row.block;
+
+        blocks.push({ top, height, file, index, page: file.first + row.page, row, groupStart });
         top += height;
       }
 

@@ -1,7 +1,8 @@
 import { FileDiff, parsePatchFiles } from '@pierre/diffs';
 
-import { attachHeader, preferred } from './fileHeader.ts';
+import { attachHeader } from './fileHeader.ts';
 import type { Row } from './markdown.ts';
+import { preferred } from './markdownPreference.ts';
 import { loadDocument, renderRow, reveal } from './prose.ts';
 import { headerHeight as header, layout, locate } from './reviewLayout.ts';
 import type { Block, Documents, FileEntry } from './reviewLayout.ts';
@@ -141,6 +142,18 @@ export const viewport = (
   node.replaceChildren(canvas);
   let current = -1;
 
+  const headerState = (index: number) => {
+    const hasHiddenEdits = documents.loaded.get(index)?.rows.some((row) => row.hidden) ?? false;
+
+    return {
+      ...actions,
+      rendered: documents.rendered.has(index),
+      failed: failed.has(index),
+      hidden: hasHiddenEdits,
+      expanded: (expansions.get(index)?.size ?? 0) > 0,
+    };
+  };
+
   const attach = (block: Block) => {
     const element = document.createElement('div');
     const item: Mounted = { element, controller: new AbortController() };
@@ -149,12 +162,7 @@ export const viewport = (
     canvas.append(element);
 
     if (block.page < 0) {
-      attachHeader(block, element, {
-        ...actions,
-        rendered: documents.rendered.has(block.index),
-        failed: failed.has(block.index),
-        expanded: (expansions.get(block.index)?.size ?? 0) > 0,
-      });
+      attachHeader(block, element, headerState(block.index));
 
       return;
     }
@@ -195,16 +203,9 @@ export const viewport = (
       rowNodes.set(element, row);
       element.dataset.height = String(block.height);
 
-      renderRow(
-        element,
-        row,
-        (first, last, upward) => {
-          actions.expand(index, first, last, upward);
-        },
-        () => {
-          actions.switchMode(index, false, block.page);
-        },
-      );
+      renderRow(element, row, (first, last, upward) => {
+        actions.expand(index, first, last, upward);
+      });
 
       const text = element.querySelector('.prose');
       const passage = documents.loaded.get(index)?.passages.get(row);
@@ -294,6 +295,8 @@ export const viewport = (
     element.style.top = (block.page < 0 ? offset : block.top - shift) + 'px';
 
     if (block.page >= 0) {
+      element.classList.toggle('groupStart', block.groupStart === true);
+
       return;
     }
 
@@ -456,13 +459,13 @@ export const viewport = (
     restoreFocus(index, focused);
   };
 
-  const switchMode = (index: number, rich: boolean, page?: number) => {
+  const switchMode = (index: number, rich: boolean) => {
     if (rich === documents.rendered.has(index)) {
       return;
     }
 
     const focus = plan.blocks[locate(plan.blocks, scrollPosition() + header)];
-    const destination = page ?? (focus?.index === index ? focus.page : undefined);
+    const destination = focus?.index === index ? focus.page : undefined;
 
     if (rich) {
       failed.delete(index);

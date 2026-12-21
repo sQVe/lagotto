@@ -1,6 +1,8 @@
 import MarkdownIt from 'markdown-it';
 import type { Token } from 'markdown-it';
 
+import { frontMatter } from './frontMatter.ts';
+
 export interface Part {
   text: string;
   marks: string[];
@@ -78,6 +80,22 @@ const inline = (tokens: Token[]) => {
   }
 
   return parts;
+};
+
+const frontMatterEnd = (lines: string[]) => {
+  if (lines[0]?.trim() !== '---') {
+    return 0;
+  }
+
+  const closing = lines.findIndex((line, i) => i > 0 && /^(?:---|\.\.\.)\s*$/u.test(line));
+
+  if (closing < 2) {
+    return 0;
+  }
+
+  const mapping = lines.slice(1, closing).some((line) => /^[^\s:][^:]*:(?:\s|$)/u.test(line));
+
+  return mapping ? closing + 1 : 0;
 };
 
 export const paragraphs = (
@@ -179,7 +197,25 @@ export const paragraphs = (
     return false;
   };
 
-  for (const token of parser.parse(source, {})) {
+  const bodySource = () => {
+    const end = frontMatterEnd(lines);
+
+    if (!end) {
+      return source;
+    }
+
+    const text = lines.slice(1, end - 1).join('\n');
+
+    const fields = frontMatter(text);
+    const style = fields ? 'yamlTable' : 'frontmatter';
+    const parts = (fields ?? [text]).map((value) => ({ text: value, marks: [] }));
+
+    add(0, end, style, parts);
+
+    return '\n'.repeat(end) + lines.slice(end).join('\n');
+  };
+
+  for (const token of parser.parse(bodySource(), {})) {
     if (token.nesting === 1) {
       stack.push(token.tag);
     }

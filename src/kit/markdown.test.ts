@@ -350,3 +350,42 @@ test('describes adding and removing a link without blank destinations', () => {
     );
   }
 });
+
+test('keeps changeset front matter literal without a leading rule or a heading', () => {
+  const patch = "@@ -0,0 +1,5 @@\n+---\n+'lagotto': minor\n+---\n+\n+Review **this**.\n";
+  const rows = compareDocuments(reconstruct('', [patch]));
+  expect(rows.map((row) => row.style)).toEqual(['yamlTable', 'p']);
+  expect(rows[0]?.parts.map((part) => part.text)).toEqual(['lagotto', '\n', 'minor']);
+
+  expect(rows[1]?.parts).toContainEqual(
+    expect.objectContaining({ text: 'this', marks: ['strong'] }),
+  );
+});
+
+test('keeps ordinary thematic breaks around prose', () => {
+  const patch = '@@ -0,0 +1,5 @@\n+---\n+\n+Hello there\n+\n+---\n';
+  const rows = compareDocuments(reconstruct('', [patch]));
+  expect(rows.map((row) => row.style)).toEqual(['rule', 'p', 'rule']);
+});
+
+test('presents simple YAML as column headings and values while keeping nested YAML literal', () => {
+  const simple = compareDocuments(
+    reconstruct('', ["@@ -0,0 +1,4 @@\n+---\n+'lagotto': minor\n+title: Review\n+---\n"]),
+  );
+
+  expect(simple[0]?.parts.map((part) => part.text)).toEqual([
+    'lagotto',
+    '\t',
+    'title',
+    '\n',
+    'minor',
+    '\t',
+    'Review',
+  ]);
+
+  const nested = compareDocuments(
+    reconstruct('', ['@@ -0,0 +1,4 @@\n+---\n+project:\n+  name: Lagotto\n+---\n']),
+  );
+
+  expect(nested[0]?.parts[0]?.text).toBe('project:\n  name: Lagotto');
+});

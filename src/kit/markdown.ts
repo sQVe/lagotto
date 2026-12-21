@@ -146,6 +146,11 @@ const phrases = (old: Paragraph, next: Paragraph, words: WordChange[]) => {
 const detail = (old: Paragraph, next: Paragraph) => {
   const before = prose(old);
   const after = prose(next);
+
+  if (next.style === 'yamlTable' && before.split('\n')[0] !== after.split('\n')[0]) {
+    return undefined;
+  }
+
   const words = diffWordsWithSpace(before, after, { maxEditLength: 512 });
 
   if (!words || rewritten(words)) {

@@ -114,11 +114,46 @@ const appendPart = (cell: HTMLElement, part: Row['parts'][number]) => {
   target.append(part.text);
 };
 
+const metadataTable = (row: Row) => {
+  const table = document.createElement('table');
+
+  table.setAttribute('aria-label', 'Front matter');
+  let line = table.insertRow();
+  let cell: HTMLElement = document.createElement('th');
+
+  line.append(cell);
+
+  for (const part of row.parts) {
+    if (part.text === '\t' || part.text === '\n') {
+      cell.append(part.text);
+
+      if (part.text === '\n') {
+        line = table.insertRow();
+      }
+
+      const tag = line.rowIndex === 0 ? 'th' : 'td';
+
+      cell = document.createElement(tag);
+      line.append(cell);
+    } else {
+      appendPart(cell, part);
+    }
+  }
+
+  return table;
+};
+
 const content = (row: Row) => {
   const element = document.createElement('div');
 
   element.className = 'prose';
   element.dataset.style = row.style;
+
+  if (row.style === 'yamlTable') {
+    element.append(metadataTable(row));
+
+    return element;
+  }
 
   if (row.style === 'rule') {
     element.setAttribute('role', 'separator');
@@ -168,7 +203,6 @@ export const renderRow = (
   node: HTMLElement,
   row: Row,
   expand: (first: number, last: number, upward: boolean) => void,
-  source: () => void,
 ): void => {
   node.className = 'page documentRow';
 
@@ -216,9 +250,5 @@ export const renderRow = (
 
   if (row.parts.length > 0) {
     node.append(content(row));
-  }
-
-  if (row.hidden) {
-    node.append(control('Source details · View change', source));
   }
 };

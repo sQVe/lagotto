@@ -33,13 +33,14 @@ comment. Include a remote image with a disposable URL. On a feature branch chang
 end, the link destination and the comment. Run both hosts as above.
 
 1. With a fresh profile, check that Rendered shows the old word struck through and the new word
-   underlined. Verify the link change and comment have source controls. Check the network log for
-   zero image requests. Select Source and check the exact edits.
+   underlined. Verify Source in the header indicates hidden edits. Check the network log for zero
+   image requests. Select Source and check the exact edits.
 2. Return to Rendered. Modify the working file without reloading. Expand from each end, then open
    the whole gap. Expect the original snapshot. Check that the header stays put and only nearby
    paragraphs are mounted. Drag between partial words across the gap and copy in a disposable
    clipboard. Check the text in both directions, excluding controls. Fold context.
-3. Switch to Source, select the star to save it and reload. Check the new default. Switch just this
-   file to Rendered and reload again. Expect Source. Restore the original preference.
+3. Open Settings, choose Source and return to the review. Check that the selected file and scroll
+   position stay the same. Reload to check the default. Switch just this file to Rendered and reload
+   again. Expect Source. Restore the original preference.
 4. Add an oversized Markdown document to the large branch journey. Check for an explicit source
    fallback, distant jumps and bounded mounted rows. Follow [cleanup](../README.md#cleanup).

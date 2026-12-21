@@ -5,6 +5,7 @@ import { Html } from 'effect/ui/html';
 
 import { Review, ReviewError, Reviews } from '../core/review.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
+import { Settings } from './Settings.ts';
 
 const statusNames: Record<string, string> = {
   A: 'Added',
@@ -211,6 +212,7 @@ export const ReviewViewNoDeps = Html.component({
         h.span.class('branch').children(review.branch),
         h.span('against'),
         h.b(review.base),
+        Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
       ),
       h.div
         .class('workspace')

@@ -127,6 +127,9 @@ importers:
       markdown-it:
         specifier: 15.1.1
         version: 15.1.1
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     devDependencies:
       '@changesets/cli':
         specifier: 3.1.0

@@ -9,20 +9,11 @@ interface Header {
 interface Actions {
   rendered: boolean;
   failed: boolean;
+  hidden: boolean;
   expanded: boolean;
   fold: (index: number) => void;
   switchMode: (index: number, rich: boolean) => void;
 }
-
-const preference = 'lagotto.markdown.v1';
-
-export const preferred = (): boolean => {
-  try {
-    return localStorage.getItem(preference) !== 'source';
-  } catch {
-    return true;
-  }
-};
 
 export const attachHeader = (block: Header, element: HTMLElement, actions: Actions): void => {
   element.className = 'fileExtent';
@@ -71,33 +62,14 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
       });
 
       option.setAttribute('aria-pressed', String(rendered === rich));
+
+      if (!rich && rendered && actions.hidden) {
+        option.className = 'sourceHint';
+        option.title = 'Some changes are only visible in source';
+        option.setAttribute('aria-description', option.title);
+      }
+
       bar.append(option);
     }
-
-    const save = control('☆', () => {
-      try {
-        const mode = rendered ? 'rendered' : 'source';
-
-        localStorage.setItem(preference, mode);
-
-        for (const star of element.parentElement?.querySelectorAll<HTMLButtonElement>(
-          '[data-default]',
-        ) ?? []) {
-          star.textContent = star.dataset.default === mode ? '★' : '☆';
-        }
-      } catch {
-        save.title = 'Cannot save default';
-      }
-    });
-
-    save.dataset.default = rendered ? 'rendered' : 'source';
-    save.title = 'Use this view by default for Markdown';
-    save.setAttribute('aria-label', save.title);
-
-    if (preferred() === rendered) {
-      save.textContent = '★';
-    }
-
-    bar.append(save);
   }
 };
