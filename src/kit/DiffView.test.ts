@@ -3,9 +3,9 @@ import { Effect } from 'effect';
 import { HtmlPlay, HtmlScene } from 'effect/ui/html/testing';
 import { TestHost } from 'effect/ui/testing';
 
-import { DiffView, RenderDiff } from './DiffView.ts';
+import { DiffView, Pages, RenderDiff } from './DiffView.ts';
 
-const props = { patch: 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-a\n+b\n' };
+const props = { files: [{ path: 'a', first: 0, pages: [1], status: 'A' }], jump: 0, sequence: 0 };
 
 it.effect('hands the patch to Pierre', () =>
   Effect.gen(function* () {
@@ -18,5 +18,8 @@ it.effect('mounts the diff viewer', () =>
   Effect.gen(function* () {
     const play = yield* HtmlPlay.make(DiffView, props);
     yield* play.expectMount(RenderDiff(props));
-  }).pipe(Effect.provide(TestHost.layer())),
+  }).pipe(
+    Effect.provide(TestHost.layer()),
+    Effect.provideService(Pages, { read: () => Effect.never }),
+  ),
 );

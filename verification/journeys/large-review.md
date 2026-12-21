@@ -1,0 +1,35 @@
+# Review a large branch
+
+Run each command separately and keep the three printed paths for cleanup.
+
+```sh
+LAGOTTO_FIXTURE=combined pnpm fixture
+LAGOTTO_FIXTURE=single pnpm fixture
+LAGOTTO_FIXTURE=mixed pnpm fixture
+```
+
+Check each repository independently with `git -C <path> diff --numstat main`. Expect one million
+additions and zero deletions. The combined fixture has 10,000 files of 100 lines each. The single
+fixture has one file. The mixed fixture has 9,999 short files and 900,010 lines in change-05000.txt.
+
+Run `pnpm dev --repo <path>` and `pnpm dev:desktop --repo <path>`. Use T3 or a fresh headless
+Chromium context and an isolated display for Electron. Use a disposable clipboard for copy checks.
+
+1. Time navigation to the first readable line. Inspect review RPC frames. The first viewport should
+   load without receiving the rest of the patch. Record the initial payload size.
+2. Scroll the sidebar to the end and time a jump to change-09999.txt. Check the first and last
+   lines, then return to the start. In the single file, jump directly to line 1,000,000. In the
+   mixed case, jump to change-05000.txt, collapse it and reopen it. The sidebar must follow.
+3. Scroll repeatedly through all four quarters. At 1280 × 720, aim for a first line within three
+   seconds, jumps under 500 ms and fewer than 1,000 mounted code lines. Count `[data-line]` nodes
+   inside each mounted `diffs-container` shadow root. Record frame intervals, transferred bytes,
+   sampled peak JS heap and heap after garbage collection before and after repeated passes. Compare
+   two runs on the same machine. Check that retained memory levels off.
+4. Drag from mid-line through several screens while scrolling, then copy with Ctrl+C or Cmd+C.
+   Compare against the exact substring of the generated lines joined by newlines. Repeat backwards,
+   across a file boundary and after scrolling back to the anchor. Exclude gutters and file headers.
+   For both sides, replace the text in a disposable tracked file, commit it as the base, then edit
+   those lines again on a feature branch. Include tabs and Unicode in the text.
+
+Record the revision, machine, browser and results. Save screenshots and follow
+[cleanup](../README.md#cleanup).

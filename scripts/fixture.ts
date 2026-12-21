@@ -5,8 +5,57 @@ import type { ChildProcessSpawner } from 'effect/process';
 
 import { gitEnvironment } from '../src/core/gitEnvironment.ts';
 
+const digits = 5;
+
+const block = (length: number, index: number, start: number) =>
+  Array.from({ length }, (_, i) => 'File ' + index + ' line ' + (start + i + 1) + '\n').join('');
+
+const fileCount = 10_000;
+const million = 1_000_000;
+const chunk = 10_000;
+const small = 10;
+const outlier = 5000;
+const combined = 100;
+
+const scaleFiles = Effect.fn('scaleFiles')(function* (root: string, scale: string) {
+  const files = yield* FileSystem.FileSystem;
+  const count = scale === 'single' ? 1 : fileCount;
+  const indices = Array.from({ length: count }, (_, index) => index);
+
+  yield* Effect.forEach(
+    indices,
+    (index) =>
+      Effect.gen(function* () {
+        const name = String(index).padStart(digits, '0');
+        let rows = combined;
+
+        if (scale === 'single') {
+          rows = million;
+        }
+
+        if (scale === 'mixed') {
+          rows = index === outlier ? million - (count - 1) * small : small;
+        }
+
+        for (let start = 0; start < rows; start += chunk) {
+          const length = Math.min(chunk, rows - start);
+
+          yield* files.writeFileString(
+            root + '/change-' + name + '.txt',
+            block(length, index, start),
+            {
+              flag: 'a',
+            },
+          );
+        }
+      }),
+    { discard: true, concurrency: 8 },
+  );
+});
+
 export const createFixture = Effect.fn('createFixture')(function* (
   root: string,
+  scale?: string,
 ): Effect.fn.Return<
   void,
   PlatformError.PlatformError,
@@ -47,6 +96,17 @@ export const createFixture = Effect.fn('createFixture')(function* (
   );
 
   yield* git(['init', '-b', 'main']);
+
+  if (scale !== undefined) {
+    yield* git(['commit', '--allow-empty', '-m', 'Base']);
+    yield* git(['switch', '-q', '-c', 'feature']);
+    yield* scaleFiles(root, scale);
+    yield* git(['add', '.']);
+    yield* git(['commit', '-m', 'Scale review']);
+
+    return;
+  }
+
   yield* files.writeFileString(root + '/README.md', '# Example\n');
   yield* files.writeFileString(root + '/manual.md', 'Getting started\n');
   yield* git(['add', '.']);

@@ -90,7 +90,7 @@ h2 span {
   font-weight: 500;
 }
 nav {
-  padding: 10px;
+  overflow-anchor: none;
   overflow: auto;
 }
 button {
@@ -130,8 +130,10 @@ button[aria-pressed='true'] {
 [data-status='D'] {
   color: #fc9288;
 }
-.diff,
-pre {
+.diff {
+  height: 100%;
+  overflow-anchor: none;
+  background: #0d1117;
   min-height: 0;
   overflow: auto;
   white-space: pre;
@@ -139,9 +141,7 @@ pre {
     13px/1.6 ui-monospace,
     monospace;
 }
-.diff {
-  background: #0d1117;
-}
+
 .notice {
   display: flex;
   flex-direction: column;
@@ -169,7 +169,68 @@ pre {
   h2 {
     padding: 10px 14px;
   }
-  nav {
-    padding: 4px;
-  }
+}
+
+nav button {
+  height: 38px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+nav button span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.canvas {
+  position: relative;
+  overflow-anchor: none;
+}
+.page,
+.fileHeader {
+  position: absolute;
+  width: 100%;
+  left: 0;
+  overflow: hidden;
+}
+.fileHeader {
+  justify-content: space-between;
+  padding: 0 16px;
+  z-index: 2;
+  background: #1a2535;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+.page {
+  --diffs-gap-block: 0px;
+  --diffs-min-number-column-width: 4ch;
+  line-height: 20px;
+  overflow-x: auto;
+}
+
+.diff[data-error]::before {
+  content: attr(data-error);
+  position: sticky;
+  top: 0;
+  background: #912;
+}
+
+section:not(.notice) {
+  display: block;
+}
+section > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  clip-path: inset(50%);
+}
+
+.fileHeader span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fileHeader span:last-child {
+  color: var(--muted);
+  font: 12px system-ui;
 }

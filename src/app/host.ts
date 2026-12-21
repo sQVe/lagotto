@@ -1,5 +1,5 @@
-import { Effect, Layer, Queue } from 'effect';
-import type { Scope } from 'effect';
+import { Effect, Layer, Queue, Scope, Exit } from 'effect';
+import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
 import { RpcSerialization, RpcServer } from 'effect/rpc';
@@ -7,13 +7,17 @@ import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
 import { readReview } from '../core/git.ts';
-import { Reviews } from '../core/review.ts';
+import { Reviews, ReviewError } from '../core/review.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
 
 export const host = Effect.fn('host')(function* (
   root: string,
-): Effect.fn.Return<Connect, never, Scope.Scope | ChildProcessSpawner.ChildProcessSpawner> {
+): Effect.fn.Return<
+  Connect,
+  never,
+  Scope.Scope | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+> {
   const pending = yield* Queue.unbounded<Effect.Effect<Socket.Socket>>();
 
   const server = Layer.succeed(SocketServer.SocketServer)({
@@ -29,13 +33,50 @@ export const host = Effect.fn('host')(function* (
       ).pipe(Effect.scoped),
   });
 
-  const handlers = Reviews.toLayer({ readReview: () => readReview(root) });
+  const lifetime = yield* Effect.scope;
+
+  const sessions = new Map<
+    number,
+    { scope: Scope.Closeable; review: Effect.Success<ReturnType<typeof readReview>> }
+  >();
+
+  const disconnect = Effect.fn('disconnect')(function* (id: number) {
+    const previous = sessions.get(id);
+
+    sessions.delete(id);
+
+    if (previous) {
+      yield* Scope.close(previous.scope, Exit.void);
+    }
+  });
+
+  const handlers = Reviews.toLayer({
+    readReview: (_, { client }) =>
+      Effect.gen(function* () {
+        yield* disconnect(client.id);
+        const scope = yield* Scope.fork(lifetime);
+
+        const review = yield* readReview(root).pipe(
+          Scope.provide(scope),
+          Effect.onError(() => Scope.close(scope, Exit.void)),
+        );
+
+        sessions.set(client.id, { scope, review });
+
+        return { branch: review.branch, base: review.base, files: review.files };
+      }),
+    readPage: ({ index }, { client }) =>
+      sessions.get(client.id)?.review.readPage(index) ??
+      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
+  });
 
   const protocol = RpcServer.layerProtocolSocketServer.pipe(
     Layer.provide([server, RpcSerialization.layerJson]),
   );
 
-  const service = RpcServer.layer(Reviews).pipe(Layer.provide([handlers, protocol]));
+  const service = RpcServer.layer(Reviews, { onDisconnect: disconnect }).pipe(
+    Layer.provide([handlers, protocol]),
+  );
 
   yield* Layer.build(service);
 

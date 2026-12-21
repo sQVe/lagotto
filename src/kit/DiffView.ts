@@ -1,65 +1,117 @@
-import { FileDiff, parsePatchFiles } from '@pierre/diffs';
-import { Effect, Schema, Stream } from 'effect';
-import { Mount } from 'effect/ui';
+import { Context, Effect, Queue, Schema, Stream } from 'effect';
+import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-const props = { patch: Schema.String };
+import { viewport } from './viewport.ts';
 
-const render = (node: HTMLElement, patch: string) => {
-  const files = parsePatchFiles(patch)[0]?.files;
-  const fileDiff = files?.length === 1 ? files[0] : undefined;
+interface Request {
+  signal?: AbortSignal | undefined;
+  index: number;
+  resolve: (text: string) => void;
+  reject: (error: unknown) => void;
+}
 
-  if (!fileDiff || fileDiff.hunks.length === 0) {
-    node.textContent = patch;
+export class Pages extends Context.Service<
+  Pages,
+  { read: (index: number) => Effect.Effect<string, unknown> }
+>()('lagotto/kit/Pages') {}
 
-    return undefined;
-  }
-
-  const viewer = new FileDiff({
-    diffStyle: 'split',
-    theme: 'github-dark',
-    disableFileHeader: true,
-  });
-
-  viewer.render({ fileDiff, containerWrapper: node });
-
-  return viewer;
+const props = {
+  files: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      first: Schema.Int,
+      pages: Schema.Array(Schema.Int),
+      status: Schema.String,
+    }),
+  ),
+  jump: Schema.Int,
+  sequence: Schema.Int,
 };
 
-const display = Effect.fn('display')(function* (
-  node: HTMLElement,
-  changes: Stream.Stream<{ readonly patch: string }>,
-) {
-  let viewer: FileDiff | undefined;
+const Messages = UiSchema.TaggedEnum({ Scrolled: { index: Schema.Int } });
 
-  yield* Effect.addFinalizer(() => Effect.sync(() => viewer?.cleanUp()));
+const serve = Effect.fn('serve')(function* (request: Request) {
+  const source = yield* Pages;
+  const { signal } = request;
 
-  yield* Stream.runForEach(changes, (next) =>
-    Effect.sync(() => {
-      viewer?.cleanUp();
-      viewer = undefined;
-      node.replaceChildren();
-      node.scrollTop = 0;
-      viewer = render(node, next.patch);
-    }),
-  );
+  const load = source
+    .read(request.index)
+    .pipe(Effect.match({ onFailure: request.reject, onSuccess: request.resolve }));
 
-  return yield* Effect.never;
+  if (!signal) {
+    return yield* load;
+  }
+
+  const cancelled = Effect.callback<undefined>((resume) => {
+    const stop = () => {
+      request.reject(new Error('Page evicted'));
+      resume(Effect.undefined);
+    };
+
+    if (signal.aborted) {
+      stop();
+
+      return Effect.void;
+    }
+
+    signal.addEventListener('abort', stop);
+
+    return Effect.sync(() => {
+      signal.removeEventListener('abort', stop);
+    });
+  });
+
+  return yield* Effect.raceFirst(cancelled, load);
 });
 
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, _initial, changes) => Stream.fromEffect(display(node, changes)),
+  (node: HTMLElement, { files }, changes) =>
+    Stream.callback<number, never, Pages>(
+      Effect.fnUntraced(function* (queue) {
+        const requests = yield* Queue.unbounded<Request>();
+
+        const read = (index: number, signal?: AbortSignal) =>
+          new Promise<string>((resolve, reject) => {
+            Queue.offerUnsafe(requests, { index, resolve, reject, signal });
+          });
+
+        const view = viewport(node, files, read, (index) => {
+          Queue.offerUnsafe(queue, index);
+        });
+
+        yield* Effect.addFinalizer(() => Effect.sync(view.close));
+
+        const jumpTo = ({ jump }: { jump: number }) =>
+          Effect.sync(() => {
+            view.jump(jump);
+          });
+
+        yield* Stream.runForEach(changes, jumpTo).pipe(Effect.forkScoped);
+
+        yield* Stream.fromQueue(requests).pipe(
+          Stream.mapEffect(serve, { concurrency: 4 }),
+          Stream.runDrain,
+          Effect.forkScoped,
+        );
+      }),
+    ),
 );
 
 export const DiffView = Html.component({
   name: 'DiffView',
   props: Schema.Struct(props),
   model: Schema.Null,
-  message: Schema.Never,
+  message: Messages,
+  events: Messages,
 }).make({
   init: () => null,
-  update: () => null,
-  view: (h) => h.div.class('diff').onMount(RenderDiff(h.props)),
+  update: { Scrolled: (context, message) => context.emit(message) },
+  view: (h) =>
+    h.div
+      .class('diff')
+      .attr('tabindex', '0')
+      .onMount(RenderDiff(h.props).pipe(Mount.map((index) => Messages.Scrolled({ index })))),
 });

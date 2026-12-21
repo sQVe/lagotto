@@ -4,14 +4,14 @@ import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
 import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { ReadReview, ReviewMessage, ReviewViewNoDeps } from './ReviewView.ts';
+import { TrackList, ReadReview, ReviewMessage, ReviewViewNoDeps } from './ReviewView.ts';
 
 const review = {
   branch: 'topic',
   base: 'main',
   files: [
-    { path: 'one.ts', status: 'M', patch: 'first' },
-    { path: 'two.ts', status: 'A', patch: 'second' },
+    { path: 'one.ts', status: 'M', first: 0, pages: [1] },
+    { path: 'two.ts', status: 'A', first: 1, pages: [1] },
   ],
 };
 
@@ -33,7 +33,9 @@ it.effect('opens another file from the list', () =>
 
     scene
       .resolve(ReadReview, loaded)
+      .expectMount(TrackList({ selected: 0 }))
       .click('two.ts')
+      .expectMount(TrackList({ selected: 1 }))
       .expect(HtmlLocator.role('heading', { name: 'two.tsAdded' }))
       .toExist();
   }),
@@ -70,6 +72,14 @@ it.effect('a successful review replaces an earlier failure', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
     story.resolve(ReadReview, ReviewMessage.FailedReview({ message: 'Offline' })).send(loaded);
-    expect(story.model).toEqual({ state: 'ready', review, selected: 0 });
+
+    expect(story.model).toEqual({
+      state: 'ready',
+      review,
+      selected: 0,
+      jump: 0,
+      sequence: 0,
+      start: 0,
+    });
   }),
 );

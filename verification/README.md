@@ -8,6 +8,7 @@ preload, sandbox and window lifecycle. Run it locally on Linux or macOS with a d
 
 - [Review a branch](journeys/review-branch.md) covers the browser and Electron, file selection,
   scrolling, and a repository error.
+- [Review a large branch](journeys/large-review.md) checks distant jumps, selection and memory use.
 
 ## Check a page in T3
 

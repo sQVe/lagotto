@@ -112,3 +112,33 @@ it.live('retains the first browser request until the host starts reading', () =>
     expect(error.message).toContain('not a Git repository');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live('transfers the manifest before bounded patch pages', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const connect = yield* host(root);
+    const channel = new MessageChannel();
+    connect(messageSocket(channel.port2));
+    const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
+    const protocol = clientProtocol.pipe(Layer.provide(transport));
+
+    yield* Effect.gen(function* () {
+      const client = yield* RpcClient.make(Reviews);
+      const review = yield* client.readReview();
+      expect(JSON.stringify(review)).not.toContain('Line 2000');
+      const file = review.files.find((item) => item.path === 'long.txt');
+
+      if (!file) {
+        throw new Error('Missing fixture');
+      }
+
+      yield* files.writeFileString(root + '/long.txt', 'changed');
+      const page = yield* client.readPage({ index: file.first + file.pages.length - 1 });
+      expect(page).toContain('+Line 2000');
+      expect(page).not.toContain('+Line 1\n');
+      expect((yield* Effect.flip(client.readPage({ index: -1 }))).message).toContain('page');
+    }).pipe(Effect.provide(protocol));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
