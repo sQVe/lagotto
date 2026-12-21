@@ -1,6 +1,7 @@
 import { FileDiff, parsePatchFiles } from '@pierre/diffs';
 
 import { attachHeader } from './fileHeader.ts';
+import { headerMotion } from './headerMotion.ts';
 import type { Row } from './markdown.ts';
 import { preferred } from './markdownPreference.ts';
 import { loadDocument, renderRow, reveal } from './prose.ts';
@@ -140,6 +141,7 @@ export const viewport = (
 
   canvas.className = 'canvas';
   node.replaceChildren(canvas);
+  const motion = headerMotion(node, canvas, signal);
   let current = -1;
 
   const headerState = (index: number) => {
@@ -369,6 +371,12 @@ export const viewport = (
       }
     }
 
+    const extent = mounted.get(-1 - visible.index)?.element;
+
+    if (extent) {
+      motion.update(extent, visible.index);
+    }
+
     if (current !== visible.index) {
       current = visible.index;
       active(current);
@@ -381,6 +389,7 @@ export const viewport = (
     plan = layout(files, collapsed, heights, documents);
     resize();
     seek((plan.offsets[anchor] ?? 0) + delta);
+    motion.reset();
     draw();
   };
 
@@ -570,7 +579,7 @@ export const viewport = (
       }
 
       const page = Number(element.dataset.page);
-      const height = element.offsetHeight;
+      const height = entry.borderBoxSize[0]?.blockSize ?? element.getBoundingClientRect().height;
 
       if (height > 0 && height !== Number(element.dataset.height)) {
         element.dataset.height = String(height);
@@ -618,6 +627,7 @@ export const viewport = (
       }
 
       seek(plan.offsets[index] ?? 0);
+      motion.reset();
       draw();
     },
     close(): void {

@@ -1,0 +1,94 @@
+.fileBar .fileHeader {
+  justify-content: space-between;
+  padding: 0 16px;
+  z-index: 2;
+  background: #1a2535;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+.fileHeader span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fileHeader span:last-child {
+  flex-shrink: 0;
+  max-width: 45%;
+  margin-left: 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font: 12px system-ui;
+}
+.fileExtent {
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+.fileHeader {
+  position: sticky;
+  top: 0;
+  pointer-events: auto;
+  overflow: hidden;
+}
+.headerBackdrop {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: #1a2535;
+  overflow: clip;
+}
+.headerBackdrop .fileBar,
+.headerBackdrop .fileHeader {
+  pointer-events: none;
+}
+.headerBackdrop.holding {
+  z-index: 3;
+  pointer-events: auto;
+}
+.fileBar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  background: #1a2535;
+  pointer-events: auto;
+  border-bottom: 1px solid var(--line);
+  padding-right: 10px;
+}
+.fileBar .fileHeader {
+  align-self: flex-start;
+  position: static;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  height: 100%;
+}
+.fileBar button:not(.fileHeader),
+.documentRow button {
+  width: auto;
+  white-space: nowrap;
+  padding: 4px 9px;
+  font: 500 12px system-ui;
+  color: #aabed8;
+}
+.fileBar button[aria-pressed='true'] {
+  background: #354863;
+  color: #f1f6ff;
+}
+.fileBar small {
+  color: #f4c27a;
+  font: 12px system-ui;
+}
+.sourceHint::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ebba7f;
+  margin-left: -6px;
+}
