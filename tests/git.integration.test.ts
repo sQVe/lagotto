@@ -1,10 +1,12 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
+import { ChildProcess } from 'effect/process';
 import { expect } from 'vitest';
 
 import { createFixture } from '../scripts/fixture.ts';
 import { readReview } from '../src/core/git.ts';
+import { gitEnvironment } from '../src/core/gitEnvironment.ts';
 
 it.effect('reviews the whole branch without staging untracked files', () =>
   Effect.gen(function* () {
@@ -119,3 +121,57 @@ it.effect('reconstructs both sides across page boundaries without losing Unicode
     expect(pages.at(-1)).toContain('No newline at end of file');
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect('shows an untracked directory symlink without following its target', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.symlink('src', root + '/link');
+    yield* files.writeFileString(root + '/src/null', 'target contents');
+    const review = yield* readReview(root);
+    const link = review.files.find((file) => file.path === 'link');
+
+    if (!link) {
+      throw new Error('Missing directory symlink');
+    }
+
+    const patch = yield* review.readPage(link.first);
+    expect(patch).toContain('new file mode 120000');
+    expect(patch).toContain('+src');
+    expect(patch).not.toContain('target contents');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+for (const mode of ['log', 'diff']) {
+  it.effect('keeps files after a gitlink aligned with diff.submodule=' + mode, () =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const root = yield* files.makeTempDirectoryScoped();
+      yield* createFixture(root);
+      const tip = yield* files.readFileString(root + '/.git/refs/heads/feature');
+
+      const commands = [
+        ['config', 'diff.submodule', mode],
+        ['update-index', '--add', '--cacheinfo', '160000,' + tip.trim() + ',a-sub'],
+      ];
+
+      for (const args of commands) {
+        const child = yield* ChildProcess.make('git', ['-C', root, ...args], gitEnvironment);
+        expect(yield* child.exitCode).toBe(0);
+      }
+
+      yield* files.makeDirectory(root + '/a-sub');
+      const review = yield* readReview(root);
+      const sub = review.files.find((file) => file.path === 'a-sub');
+      const next = review.files.find((file) => file.path === 'long.txt');
+
+      if (!sub || !next) {
+        throw new Error('Missing gitlink or later file');
+      }
+
+      expect(yield* review.readPage(sub.first)).toContain('Subproject commit');
+      expect(yield* review.readPage(next.first)).toContain('+Line 1\n');
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+}

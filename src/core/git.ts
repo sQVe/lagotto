@@ -47,7 +47,26 @@ const options = [
   '--no-color',
   '--default-prefix',
   '--ignore-submodules=dirty',
+  '--submodule=short',
 ];
+
+// Git's no-index comparison treats a directory symlink as a directory and looks for a child named null.
+const linkPatch = (path: string, link: string) => {
+  const source = JSON.stringify('a/' + path);
+  const destination = JSON.stringify('b/' + path);
+  const rows = link.split('\n');
+  const ending = link.endsWith('\n') ? '' : '\\ No newline at end of file\n';
+
+  if (!ending) {
+    rows.pop();
+  }
+
+  const body = rows.map((row) => '+' + row + '\n').join('');
+
+  return Buffer.from(
+    `diff --git ${source} ${destination}\nnew file mode 120000\n--- /dev/null\n+++ ${destination}\n@@ -0,0 +1,${rows.length} @@\n${body}${ending}`,
+  );
+};
 
 const build = Effect.fn('build')(
   function* (directory: string) {
@@ -131,7 +150,20 @@ const build = Effect.fn('build')(
     const others = yield* git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
 
     for (const path of others.split('\0').filter(Boolean)) {
-      yield* capture(['--no-index', '--', '/dev/null', path], path);
+      const absolute = root + '/' + path;
+      const info = yield* fs.lstat(absolute);
+
+      if (info.type === 'SymbolicLink') {
+        const link = yield* fs.readLink(absolute);
+        const data = linkPatch(path, link);
+        const parser = indexPatch(['?', path], index.files, index.slices, offset);
+
+        parser.push(data);
+        yield* output.writeAll(data);
+        offset = parser.finish();
+      } else {
+        yield* capture(['--no-index', '--', '/dev/null', path], path);
+      }
     }
 
     const readPage = Effect.fn('readPage')(

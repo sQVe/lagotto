@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Effect, FileSystem, Layer } from 'effect';
+import { Effect, FileSystem, Layer, Schedule } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import { Socket } from 'effect/socket';
 import { expect } from 'vitest';
@@ -140,5 +140,48 @@ it.live('transfers the manifest before bounded patch pages', () =>
       expect(page).not.toContain('+Line 1\n');
       expect((yield* Effect.flip(client.readPage({ index: -1 }))).message).toContain('page');
     }).pipe(Effect.provide(protocol));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('overlapping reloads retain just one snapshot per client', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const directory = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+
+    const connect = yield* host(root).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        makeTempDirectoryScoped: () => service.makeTempDirectoryScoped({ directory }),
+      })),
+    );
+
+    const channel = new MessageChannel();
+    connect(messageSocket(channel.port2));
+    const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
+    const protocol = clientProtocol.pipe(Layer.provide(transport));
+
+    yield* Effect.gen(function* () {
+      const client = yield* RpcClient.make(Reviews);
+
+      yield* Effect.all([client.readReview(), client.readReview(), client.readReview()], {
+        concurrency: 'unbounded',
+      });
+
+      expect(yield* files.readDirectory(directory)).toHaveLength(1);
+    }).pipe(Effect.provide(protocol));
+
+    channel.port1.close();
+
+    const remaining = yield* files.readDirectory(directory).pipe(
+      Effect.repeat({
+        while: (entries) => entries.length > 0,
+        times: 50,
+        schedule: Schedule.spaced('10 millis'),
+      }),
+    );
+
+    expect(remaining).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

@@ -1,4 +1,4 @@
-import { Effect, Layer, Queue, Scope, Exit } from 'effect';
+import { Effect, Layer, Queue, Scope, Exit, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -40,7 +40,9 @@ export const host = Effect.fn('host')(function* (
     { scope: Scope.Closeable; review: Effect.Success<ReturnType<typeof readReview>> }
   >();
 
-  const disconnect = Effect.fn('disconnect')(function* (id: number) {
+  const reloads = new Map<number, Semaphore.Semaphore>();
+
+  const clear = Effect.fn('clear')(function* (id: number) {
     const previous = sessions.get(id);
 
     sessions.delete(id);
@@ -50,21 +52,40 @@ export const host = Effect.fn('host')(function* (
     }
   });
 
+  const disconnect = (id: number) => {
+    reloads.delete(id);
+
+    return clear(id);
+  };
+
   const handlers = Reviews.toLayer({
-    readReview: (_, { client }) =>
-      Effect.gen(function* () {
-        yield* disconnect(client.id);
-        const scope = yield* Scope.fork(lifetime);
+    readReview: (_, { client }) => {
+      const gate = reloads.get(client.id) ?? Semaphore.makeUnsafe(1);
 
-        const review = yield* readReview(root).pipe(
-          Scope.provide(scope),
-          Effect.onError(() => Scope.close(scope, Exit.void)),
-        );
+      reloads.set(client.id, gate);
 
-        sessions.set(client.id, { scope, review });
+      return gate.withPermit(
+        Effect.gen(function* () {
+          yield* clear(client.id);
+          const scope = yield* Scope.fork(lifetime);
 
-        return { branch: review.branch, base: review.base, files: review.files };
-      }),
+          const review = yield* readReview(root).pipe(
+            Scope.provide(scope),
+            Effect.onError(() => Scope.close(scope, Exit.void)),
+          );
+
+          if (reloads.get(client.id) !== gate) {
+            yield* Scope.close(scope, Exit.void);
+
+            return yield* Effect.interrupt;
+          }
+
+          sessions.set(client.id, { scope, review });
+
+          return { branch: review.branch, base: review.base, files: review.files };
+        }),
+      );
+    },
     readPage: ({ index }, { client }) =>
       sessions.get(client.id)?.review.readPage(index) ??
       Effect.fail(new ReviewError({ message: 'Reload the review.' })),
