@@ -136,7 +136,7 @@ export const viewport = (
   const passages = new WeakMap<Element, Passage>();
   let listed = initial;
 
-  const { paint, clear, forget } = selection(root, node, read, signal, passages, () => plan.pages);
+  const { paint, retain, forget } = selection(root, node, read, signal, passages, () => plan.pages);
 
   const pan = horizontal();
   const collapsed = new Set<number>();
@@ -537,6 +537,16 @@ export const viewport = (
     paint();
   };
 
+  const forgetUnlisted = () => {
+    for (const [index, document] of documents.loaded) {
+      if (!plan.starts.has(index)) {
+        const passage = document.passages.values().next().value;
+
+        forget(passage);
+      }
+    }
+  };
+
   const rebuild = (anchor: number, delta: number) => {
     plan = layout(files, collapsed, heights, documents, listed);
     resize();
@@ -831,7 +841,6 @@ export const viewport = (
     // Files and pages keep their numbers, so the reading position and the open diffs survive.
     arrange(next: readonly number[]): void {
       checkChosen();
-      clear();
 
       const anchor = anchorAtTop();
       const delta = scrollPosition() - (anchor?.top ?? 0);
@@ -843,7 +852,13 @@ export const viewport = (
 
       listed = next;
       root.inert = files.length > 0 && listed.length === 0;
+
+      const { pages } = plan;
+
       plan = layout(files, collapsed, heights, documents, listed);
+      retain(pages, plan.pages);
+      forgetUnlisted();
+
       resize();
 
       if (chosen && !plan.starts.has(chosen.index)) {
