@@ -245,9 +245,11 @@ export const viewport = (
       rowNodes.set(element, row);
       element.dataset.height = String(block.height);
 
-      renderRow(element, row, (first, last, upward) => {
+      const expand = (first: number, last: number, upward: boolean) => {
         actions.expand(index, first, last, upward);
-      });
+      };
+
+      renderRow(element, row, expand, item.controller.signal);
 
       const text = element.querySelector('.prose');
       const passage = documents.loaded.get(index)?.passages.get(row);

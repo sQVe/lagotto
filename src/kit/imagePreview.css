@@ -16,11 +16,9 @@
   font-size: var(--text-small);
 }
 
-/* Squares behind the image show where it is transparent. */
 .pictureFrame {
   display: grid;
-  background: repeating-conic-gradient(var(--color-surface-inset) 0 25%, var(--color-surface) 0 50%)
-    0 0 / 16px 16px;
+  white-space: normal;
 
   > img,
   > canvas {
@@ -37,12 +35,25 @@
   }
 }
 
+/* Squares behind the image show where it is transparent. */
+.pictureFrame:has(> img, > canvas) {
+  background: repeating-conic-gradient(var(--color-surface-inset) 0 25%, var(--color-surface) 0 50%)
+    0 0 / 16px 16px;
+}
+
+.picture > figcaption {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* A faint picture shows where the marked pixels are. */
-.pictureChanges img {
+.pictureBackdrop {
   opacity: 0.2;
 }
 
 .pictureNote {
+  min-width: 100px;
+  white-space: normal;
   align-self: center;
   color: var(--color-text-quiet);
 }

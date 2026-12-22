@@ -30,7 +30,11 @@ const passages = (visible: Row[]) => {
   return result;
 };
 
-const pictureView = (before: string, after: string): DocumentView => {
+const pictureView = (before: string | undefined, after: string | undefined): DocumentView => {
+  if ([before, after].every((address) => address === undefined || address === '')) {
+    throw new Error('No picture to draw');
+  }
+
   const rows = [pictureRow(before, after)];
 
   return { rows, visible: rows, expanded: new Set(), passages: new Map() };
@@ -42,7 +46,14 @@ export const loadPictures = async (
   after: Read,
   signal: AbortSignal,
 ): Promise<DocumentView> => {
-  const [old, next] = await Promise.all([before(index, signal), after(index, signal)]);
+  // The host answers with nothing for a version that does not exist.
+  const load = (read: Read) =>
+    read(index, signal).then(
+      (address) => (address === '' ? undefined : address),
+      () => '',
+    );
+
+  const [old, next] = await Promise.all([load(before), load(after)]);
 
   signal.throwIfAborted();
 
@@ -51,7 +62,7 @@ export const loadPictures = async (
 
 export const loadDocument = async (
   index: number,
-  file: { first: number; pages: readonly number[]; image?: boolean },
+  file: { first: number; pages: readonly number[]; kind?: string; image?: boolean },
   base: Read,
   read: Read,
   signal: AbortSignal,
@@ -67,7 +78,10 @@ export const loadDocument = async (
   const snapshot = reconstruct(original, patches);
 
   if (file.image === true) {
-    return pictureView(svgAddress(snapshot.base), svgAddress(snapshot.after));
+    const old = file.kind === 'new' ? undefined : svgAddress(snapshot.base);
+    const next = file.kind === 'deleted' ? undefined : svgAddress(snapshot.after);
+
+    return pictureView(old, next);
   }
 
   const rows = compareDocuments(snapshot);
@@ -226,10 +240,11 @@ export const renderRow = (
   node: HTMLElement,
   row: Row,
   expand: (first: number, last: number, upward: boolean) => void,
+  signal: AbortSignal,
 ): void => {
   if (row.pictures) {
     node.className = 'page pictures';
-    renderPictures(node, row.pictures);
+    renderPictures(node, row.pictures, signal);
 
     return;
   }

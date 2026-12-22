@@ -98,7 +98,10 @@ const previews = (file: PatchIndex['files'][number]) =>
 const pictureLimit = 8_388_608;
 const picturesLimit = 134_217_728;
 
-/** Copies the changed pictures, so a later edit cannot reach an open review. */
+/**
+ * Copies the changed pictures, so a later edit cannot reach an open review. One that cannot be read
+ * only loses its preview.
+ */
 const capturePictures = Effect.fn('capturePictures')(function* (
   root: string,
   folder: string,
@@ -114,17 +117,19 @@ const capturePictures = Effect.fn('capturePictures')(function* (
     }
 
     const source = root + '/' + file.path;
-    const size = Number((yield* fs.stat(source)).size);
-
-    if (size > pictureLimit || total + size > picturesLimit) {
-      continue;
-    }
-
     const copy = folder + '/picture-' + index;
+    const room = Math.min(pictureLimit, picturesLimit - total);
 
-    yield* fs.copyFile(source, copy);
-    copies.set(index, copy);
-    total += size;
+    const size = yield* fs.stat(source).pipe(
+      Effect.map((info) => Number(info.size)),
+      Effect.tap((bytes) => (bytes > room ? Effect.void : fs.copyFile(source, copy))),
+      Effect.orElseSucceed(() => Infinity),
+    );
+
+    if (size <= room) {
+      copies.set(index, copy);
+      total += size;
+    }
   }
 
   return copies;
@@ -410,9 +415,13 @@ const build = Effect.fn('build')(
       const object = ancestor.trim() + ':' + path;
       const size = Number(yield* git(root, ['cat-file', '-s', object]));
 
-      return size > pictureLimit
-        ? new Uint8Array()
-        : (yield* execute(root, ['cat-file', 'blob', object])).bytes;
+      if (size > pictureLimit) {
+        return new Uint8Array();
+      }
+
+      const blob = yield* execute(root, ['cat-file', 'blob', object]);
+
+      return blob.code === 0 ? blob.bytes : new Uint8Array();
     });
 
     /** An image address, or nothing for the side where the file does not exist. */

@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 
 import { svgAddress } from './imagePreview.ts';
-import { loadDocument } from './prose.ts';
+import { loadDocument, loadPictures } from './prose.ts';
+
+const fail = () => Promise.reject(new Error('Too large'));
 
 test('falls back to source for a document made entirely of invisible metadata', async () => {
   const file = { first: 0, pages: [1] };
@@ -46,11 +48,33 @@ test('keeps both versions of a changed image', async () => {
 test('shows only one version of an added image', async () => {
   const view = await loadDocument(
     0,
-    { first: 0, pages: [1], image: true },
+    { first: 0, pages: [1], kind: 'new', image: true },
     async () => '',
     async () => '@@ -0,0 +1 @@\n+<svg/>\n',
     new AbortController().signal,
   );
 
   expect(view.visible.map((row) => row.pictures)).toEqual([{ after: svgAddress('<svg/>\n') }]);
+});
+
+test('keeps an emptied image apart from a deleted one', async () => {
+  const view = await loadDocument(
+    0,
+    { first: 0, pages: [1], kind: 'change', image: true },
+    async () => '<svg/>\n',
+    async () => '@@ -1 +0,0 @@\n-<svg/>\n',
+    new AbortController().signal,
+  );
+
+  expect(view.visible.map((row) => row.pictures)).toEqual([
+    { before: svgAddress('<svg/>\n'), after: '' },
+  ]);
+});
+
+test('shows the version it can read when the other one fails', async () => {
+  const { signal } = new AbortController();
+  const view = await loadPictures(0, fail, async () => 'data:new', signal);
+
+  expect(view.visible.map((row) => row.pictures)).toEqual([{ before: '', after: 'data:new' }]);
+  await expect(loadPictures(0, fail, async () => '', signal)).rejects.toThrow('No picture');
 });

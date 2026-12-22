@@ -4,7 +4,7 @@ import { pixels, rowHeights } from './rowHeights.ts';
 
 type Pictures = NonNullable<Row['pictures']>;
 
-export const pictureRow = (before: string, after: string): Row => ({
+export const pictureRow = (before: string | undefined, after: string | undefined): Row => ({
   style: 'image',
   raw: '',
   parts: [],
@@ -15,8 +15,8 @@ export const pictureRow = (before: string, after: string): Row => ({
   changed: true,
   hidden: false,
   pictures: {
-    ...(before === '' ? {} : { before }),
-    ...(after === '' ? {} : { after }),
+    ...(before === undefined ? {} : { before }),
+    ...(after === undefined ? {} : { after }),
   },
 });
 
@@ -35,7 +35,7 @@ const drawImage = (address: string, alt: string) => {
   return image;
 };
 
-const addPicture = (node: HTMLElement, label: string, ...content: HTMLElement[]) => {
+const addPicture = (node: HTMLElement, label: string, ...content: (HTMLElement | string)[]) => {
   const figure = document.createElement('figure');
   const caption = document.createElement('figcaption');
   const frame = document.createElement('div');
@@ -55,24 +55,40 @@ const addPicture = (node: HTMLElement, label: string, ...content: HTMLElement[])
 const smallest = 400;
 const largest = 2048;
 
-/** Draws both images at one scale, so a changed size also shows as a change. */
-const compare = (before: HTMLImageElement, after: HTMLImageElement, canvas: HTMLCanvasElement) => {
+/**
+ * Draws both images at one scale, so a changed size also shows as a change. The backdrop gets the new
+ * image at that scale, to line up with the marks.
+ */
+const compare = (
+  before: HTMLImageElement,
+  after: HTMLImageElement,
+  backdrop: HTMLCanvasElement,
+  canvas: HTMLCanvasElement,
+) => {
   const width = Math.max(before.naturalWidth, after.naturalWidth);
   const height = Math.max(before.naturalHeight, after.naturalHeight);
   const longest = Math.max(width, height);
   const scale = Math.min(largest, Math.max(smallest, longest)) / longest;
 
-  canvas.width = Math.max(1, Math.round(width * scale));
-  canvas.height = Math.max(1, Math.round(height * scale));
+  for (const target of [backdrop, canvas]) {
+    target.width = Math.max(1, Math.round(width * scale));
+    target.height = Math.max(1, Math.round(height * scale));
+  }
+
+  const faint = backdrop.getContext('2d');
   const context = canvas.getContext('2d', { willReadFrequently: true });
 
-  if (!context) {
+  if (!context || !faint) {
     return undefined;
   }
 
+  const draw = (target: CanvasRenderingContext2D, image: HTMLImageElement) => {
+    target.clearRect(0, 0, canvas.width, canvas.height);
+    target.drawImage(image, 0, 0, image.naturalWidth * scale, image.naturalHeight * scale);
+  };
+
   const read = (image: HTMLImageElement) => {
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, image.naturalWidth * scale, image.naturalHeight * scale);
+    draw(context, image);
 
     return context.getImageData(0, 0, canvas.width, canvas.height);
   };
@@ -82,6 +98,7 @@ const compare = (before: HTMLImageElement, after: HTMLImageElement, canvas: HTML
   const mask = context.createImageData(canvas.width, canvas.height);
   const changed = markChanges(old.data, next.data, mask.data);
 
+  draw(faint, after);
   context.putImageData(mask, 0, 0);
   context.globalCompositeOperation = 'source-in';
   context.fillStyle = getComputedStyle(canvas).color;
@@ -99,8 +116,8 @@ const describe = (before: HTMLImageElement, after: HTMLImageElement) => {
     before.naturalWidth !== after.naturalWidth || before.naturalHeight !== after.naturalHeight;
 
   return resized
-    ? 'Only the size of the picture changed.'
-    : 'No visible change, but the file differs.';
+    ? 'No difference found apart from the size.'
+    : 'No visible difference found, but the file differs.';
 };
 
 const addNote = (text: string) => {
@@ -112,49 +129,58 @@ const addNote = (text: string) => {
   return note;
 };
 
-export const renderPictures = (node: HTMLElement, { before, after }: Pictures): void => {
-  node.style.height = pixels(rowHeights.image);
-  const images: HTMLImageElement[] = [];
+const unavailable = 'Cannot draw this picture.';
 
-  for (const [label, source] of [
-    ['Before', before],
-    ['After', after],
-  ] as const) {
-    if (source === undefined) {
-      continue;
-    }
-
-    const image = drawImage(source, label);
-
-    image.addEventListener('error', () => {
-      image.replaceWith('Cannot draw this picture.');
-    });
-
-    images.push(image);
-    const { caption } = addPicture(node, label, image);
-
-    // An SVG scales, so its size in pixels says nothing.
-    if (!source.startsWith(svgType)) {
-      image.addEventListener('load', () => {
-        caption.textContent = label + ' · ' + image.naturalWidth + ' × ' + image.naturalHeight;
-      });
-    }
+const addVersion = (node: HTMLElement, label: string, source: string | undefined) => {
+  if (source === undefined) {
+    return undefined;
   }
 
-  const [old, next] = images;
+  if (source === '') {
+    addPicture(node, label, unavailable);
 
-  if (!old || !next || after === undefined) {
+    return undefined;
+  }
+
+  const image = drawImage(source, label);
+  const { caption } = addPicture(node, label, image);
+
+  image.addEventListener('error', () => {
+    image.replaceWith(unavailable);
+  });
+
+  // An SVG scales, so its size in pixels says nothing.
+  if (!source.startsWith(svgType)) {
+    image.addEventListener('load', () => {
+      caption.textContent = label + ' · ' + image.naturalWidth + ' × ' + image.naturalHeight;
+    });
+  }
+
+  return image;
+};
+
+export const renderPictures = (
+  node: HTMLElement,
+  { before, after }: Pictures,
+  signal: AbortSignal,
+): void => {
+  node.style.height = pixels(rowHeights.image);
+  const old = addVersion(node, 'Before', before);
+  const next = addVersion(node, 'After', after);
+
+  if (!old || !next) {
     return;
   }
 
-  const canvas = document.createElement('canvas');
-  const { figure } = addPicture(node, 'Changed pixels in orange', drawImage(after, ''), canvas);
+  const backdrop = document.createElement('canvas');
+  const marks = document.createElement('canvas');
+  const { figure } = addPicture(node, 'Changed pixels in orange', backdrop, marks);
 
-  figure.classList.add('pictureChanges');
+  backdrop.className = 'pictureBackdrop';
 
   Promise.all([old.decode(), next.decode()])
     .then(() => {
-      if (compare(old, next, canvas) === 0) {
+      if (!signal.aborted && compare(old, next, backdrop, marks) === 0) {
         figure.replaceWith(addNote(describe(old, next)));
       }
     })
