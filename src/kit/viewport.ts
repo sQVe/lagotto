@@ -114,12 +114,14 @@ export const viewport = (
   root: HTMLElement,
   files: readonly FileEntry[],
   { page: read, base, before, after }: Readers,
-  active: (index: number) => void,
+  report: { active: (index: number) => void; closed: (indices: readonly number[]) => void },
   initial: readonly number[],
 ): {
   jump: (index: number) => void;
   visit: (index: number) => void;
   arrange: (next: readonly number[]) => void;
+  toggle: (index: number) => void;
+  copy: () => void;
   close: () => void;
 } => {
   const controller = new AbortController();
@@ -139,7 +141,14 @@ export const viewport = (
   const passages = new WeakMap<Element, Passage>();
   let listed = initial;
 
-  const { paint, retain, forget } = selection(root, node, read, signal, passages, () => plan.pages);
+  const { paint, retain, forget, copy } = selection(
+    root,
+    node,
+    read,
+    signal,
+    passages,
+    () => plan.pages,
+  );
 
   const pan = horizontal();
   const collapsed = new Set<number>();
@@ -546,15 +555,15 @@ export const viewport = (
 
     if (reported !== next) {
       reported = next;
-      active(next);
+      report.active(next);
     }
 
     paint();
   };
 
-  const forgetUnlisted = () => {
+  const forgetHidden = () => {
     for (const [index, document] of documents.loaded) {
-      if (!plan.starts.has(index)) {
+      if (!plan.starts.has(index) || collapsed.has(index)) {
         const passage = document.passages.values().next().value;
 
         forget(passage);
@@ -562,9 +571,18 @@ export const viewport = (
     }
   };
 
-  const rebuild = (anchor: number, delta: number) => {
+  // Keeps the selection unless the files now shown no longer hold all of it.
+  const showFiles = () => {
+    const { pages } = plan;
+
     plan = layout(files, collapsed, heights, documents, listed);
+    retain(pages, plan.pages);
+    forgetHidden();
     resize();
+  };
+
+  const rebuild = (anchor: number, delta: number) => {
+    showFiles();
     seek(startOf(anchor) + delta);
 
     draw();
@@ -627,8 +645,7 @@ export const viewport = (
 
     pinned = pin ? { row: pin, scroll: scrollPosition() } : undefined;
     invalidate(index);
-    plan = layout(files, collapsed, heights, documents, listed);
-    resize();
+    showFiles();
 
     const target = plan.blocks.find((block) => {
       const changed = !block.row || block.row.changed;
@@ -754,6 +771,8 @@ export const viewport = (
     if (!opening) {
       collapsed.add(index);
     }
+
+    report.closed([...collapsed]);
   };
 
   const toggle = (index: number) => {
@@ -846,11 +865,12 @@ export const viewport = (
   draw();
 
   return {
+    toggle,
+    copy,
     jump(index: number): void {
       if (plan.starts.has(index) && collapsed.has(index)) {
         changeVisibility(index);
-        plan = layout(files, collapsed, heights, documents, listed);
-        resize();
+        showFiles();
       }
 
       visit(index);
@@ -871,13 +891,7 @@ export const viewport = (
       listed = next;
       root.inert = files.length > 0 && listed.length === 0;
 
-      const { pages } = plan;
-
-      plan = layout(files, collapsed, heights, documents, listed);
-      retain(pages, plan.pages);
-      forgetUnlisted();
-
-      resize();
+      showFiles();
 
       if (chosen && !plan.starts.has(chosen.index)) {
         chosen = undefined;

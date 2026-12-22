@@ -39,14 +39,17 @@ const props = {
   /** Which files to draw, and in what order. */
   listed: Schema.Array(Schema.Int),
   /** What to do with which file, once each time `sequence` changes. */
-  act: Schema.Literals(['jump', 'visit']),
+  act: Schema.Literals(['jump', 'visit', 'toggle', 'copy']),
   target: Schema.Int,
   sequence: Schema.Int,
 };
 
 const Props = Schema.Struct(props);
 
-const Messages = UiSchema.TaggedEnum({ Scrolled: { index: Schema.Int } });
+const Messages = UiSchema.TaggedEnum({
+  Scrolled: { index: Schema.Int },
+  ChangedClosed: { closed: Schema.Array(Schema.Int) },
+});
 
 const serve = Effect.fn('serve')(function* (request: Request) {
   const source = yield* Pages;
@@ -111,7 +114,7 @@ export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
   (node: HTMLElement, { files, listed, sequence }, changes) =>
-    Stream.callback<number, never, Pages>(
+    Stream.callback<typeof Messages.Type, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const requests = yield* Queue.unbounded<Request>();
 
@@ -120,8 +123,13 @@ export const RenderDiff = Mount.makeStream(
             Queue.offerUnsafe(requests, { index, resolve, reject, signal, content });
           });
 
-        const active = (index: number) => {
-          Queue.offerUnsafe(queue, index);
+        const report = {
+          active: (index: number) => {
+            Queue.offerUnsafe(queue, Messages.Scrolled({ index }));
+          },
+          closed: (closed: readonly number[]) => {
+            Queue.offerUnsafe(queue, Messages.ChangedClosed({ closed }));
+          },
         };
 
         let performed = sequence;
@@ -136,7 +144,7 @@ export const RenderDiff = Mount.makeStream(
             before: reader('before'),
             after: reader('after'),
           },
-          active,
+          report,
           listed,
         );
 
@@ -147,7 +155,12 @@ export const RenderDiff = Mount.makeStream(
         yield* Effect.addFinalizer(() => Effect.sync(dispose));
 
         // A jump opens a closed file, so only jump when the reviewer picks one.
-        const perform = { jump: view.jump, visit: view.visit };
+        const perform = {
+          jump: view.jump,
+          visit: view.visit,
+          toggle: view.toggle,
+          copy: view.copy,
+        };
 
         const follow = (next: Followed) =>
           Effect.sync(() => {
@@ -182,9 +195,9 @@ export const DiffView = Html.component({
   events: Messages,
 }).make({
   init: () => null,
-  update: { Scrolled: (context, message) => context.emit(message) },
-  view: (h) =>
-    h.div
-      .class('reviewPane')
-      .onMount(RenderDiff(h.props).pipe(Mount.map((index) => Messages.Scrolled({ index })))),
+  update: {
+    Scrolled: (context, message) => context.emit(message),
+    ChangedClosed: (context, message) => context.emit(message),
+  },
+  view: (h) => h.div.class('reviewPane').onMount(RenderDiff(h.props)),
 });

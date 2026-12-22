@@ -146,6 +146,26 @@ Read Ctrl as ⌘ on macOS.
    behind the menu. Press J, Ctrl+P and Ctrl+K with Filter by kind open and expect nothing to
    happen.
 
+## Use the right-click menus
+
+Repeat in the browser and in Electron, in light and dark. Use a disposable clipboard.
+
+1. Right-click a file in the tree that is not selected. Expect its row marked, and neither the
+   selection nor the diff to move. Copy the path, then the file name, and check the clipboard.
+2. Scroll into a file, then collapse a file above it from the tree. Expect the line at the top to
+   stay put. Open the menu again and expect Expand file. Repeat from a file header.
+3. Select code and right-click it. Expect the selection to stay and Copy to copy it. Repeat with
+   rendered Markdown. On macOS, use Ctrl with a click too. Click to clear the selection, right-click
+   and expect no menu of ours. Expect none on a folder either. With code selected, collapse its file
+   from the menu and expect the selection to go. Select code again, collapse another file from the
+   tree and expect the selection to stay. Right-click a line outside it and expect no menu of ours.
+4. Right-click the branch name and copy it. With a menu open, right-click a file and expect its menu
+   instead. Open the menu of a selection, press Ctrl+C and expect the menu gone and the text copied.
+5. With the keyboard alone, open the menu of the branch name, of a file in the tree and of a
+   selection with Shift+F10. Expect it beside what it is for, with its first action marked. Press
+   Escape and expect the focus back where it was. Select the start of a long line, scroll it out of
+   view sideways and expect the menu inside the diff.
+
 ## Read the tooltips
 
 Use a repository with more files than the tree can show. Repeat in the browser and in Electron, in

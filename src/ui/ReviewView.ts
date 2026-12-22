@@ -8,6 +8,7 @@ import { isFiltering, matchFiles } from '../core/narrow.ts';
 import type { Filter } from '../core/narrow.ts';
 import { Review, ReviewError, Reviews } from '../core/review.ts';
 import { button } from '../kit/button.ts';
+import { menuFor } from '../kit/contextMenu.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
 import type { Content } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
@@ -15,6 +16,7 @@ import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { pixels, rowHeights } from '../kit/rowHeights.ts';
 import { tip, Tooltip } from '../kit/Tooltip.ts';
+import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 import { FileFilter } from './FileFilter.ts';
@@ -97,6 +99,9 @@ const narrow = <M extends { review: typeof PresentedReview.Type; order: readonly
   listed: matchFiles(model.review.files, model.order, { name, kinds }),
 });
 
+const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
+  files.flatMap((file, index) => (file.closed === true ? [index] : []));
+
 const show = <M extends { sequence: number }>(model: M, act: 'jump' | 'visit', index: number) => ({
   ...model,
   selected: index,
@@ -138,6 +143,9 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedGrouping: { grouping: Grouping },
   PressedNextFile: {},
   PressedPreviousFile: {},
+  ToggledFile: { index: Schema.Int },
+  CopiedSelection: {},
+  ChangedClosed: { closed: Schema.Array(Schema.Int) },
 });
 
 export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadReview', {
@@ -195,9 +203,10 @@ export const ReviewViewNoDeps = Html.component({
       order: Schema.Array(Schema.Int),
       listed: Schema.Array(Schema.Int),
       selected: Schema.Int,
-      act: Schema.Literals(['jump', 'visit']),
+      act: Schema.Literals(['jump', 'visit', 'toggle', 'copy']),
       target: Schema.Int,
       sequence: Schema.Int,
+      closed: Schema.Array(Schema.Int),
     }),
   ]),
   message: ReviewMessage,
@@ -221,6 +230,7 @@ export const ReviewViewNoDeps = Html.component({
         act: 'jump',
         target: first,
         sequence: 0,
+        closed: closedAtFirst(files),
       });
     },
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
@@ -243,6 +253,14 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready'
         ? narrow(model, { name: model.name, kinds: toggle(model.kinds, kind) })
         : model,
+    ToggledFile: ({ model }, { index }) =>
+      model.state === 'ready'
+        ? { ...model, act: 'toggle', target: index, sequence: model.sequence + 1 }
+        : model,
+    CopiedSelection: ({ model }) =>
+      model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
+    ChangedClosed: ({ model }, { closed }) =>
+      model.state === 'ready' ? { ...model, closed } : model,
     PickedGrouping: (context, { grouping }) => {
       const { model } = context;
 
@@ -300,7 +318,10 @@ export const ReviewViewNoDeps = Html.component({
       ? h.section.class('detail').children(
           heading,
           DiffView(h, {
-            onEmit: { Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }) },
+            onEmit: {
+              Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }),
+              ChangedClosed: ({ closed }) => ReviewMessage.ChangedClosed({ closed }),
+            },
             props: {
               files: review.files,
               listed,
@@ -325,6 +346,8 @@ export const ReviewViewNoDeps = Html.component({
               h.h1
                 .class('branch')
                 .attrs(tip(review.branch, 'Current branch'))
+                .attrs(menuFor('branch'))
+                .attr('tabindex', '0')
                 .children(review.branch),
               h.p
                 .class('base')
@@ -393,6 +416,18 @@ export const ReviewViewNoDeps = Html.component({
       ),
       detail,
       Tooltip(h, {}),
+      ActionMenu(h, {
+        onEmit: {
+          ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
+          CopiedSelection: () => ReviewMessage.CopiedSelection(),
+        },
+        props: {
+          paths: review.files.map(({ path }) => path),
+          branch: review.branch,
+          closed: model.closed,
+        },
+        fallback: () => h.span('Menus unavailable'),
+      }),
     );
   },
   subscriptions: ({ model }) =>

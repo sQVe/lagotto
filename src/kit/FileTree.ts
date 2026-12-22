@@ -4,6 +4,7 @@ import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { menuFor } from './contextMenu.ts';
 import { plural } from './plural.ts';
 import { rowHeights } from './rowHeights.ts';
 import { tip } from './Tooltip.ts';
@@ -145,14 +146,20 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
     return file ? { text: describeRow(file).text } : null;
   };
 
-  const tipFor = (row: FileTreeVisibleRow) => {
+  const about = (row: FileTreeVisibleRow) => {
     if (row.kind === 'directory') {
       return row.isExpanded && !isHeading(row) ? {} : tip(row.name, folderFor(row).words);
     }
 
     const file = fileAt(row.path);
 
-    return file ? tip(file.path, describeRow(file).words) : {};
+    if (!file) {
+      return {};
+    }
+
+    const menu = menuFor('file', rows.indices.get(row.path));
+
+    return { ...tip(file.path, describeRow(file).words), ...menu };
   };
 
   // The selected row always is the file on screen, so undo selecting a folder.
@@ -185,7 +192,7 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
       'data-heading': isHeading(row) ? '' : undefined,
       'data-hides-current': hidesCurrent(row) ? '' : undefined,
       'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
-      ...tipFor(row),
+      ...about(row),
     }),
     renderRowDecoration: ({ row }) => decorate(row),
     onExpandedChange: (path, expanded) => {

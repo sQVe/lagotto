@@ -90,6 +90,17 @@
   clip-path: inset(50%);
 }
 
+.copyFailed {
+  position: fixed;
+  left: var(--space-4);
+  bottom: var(--space-10);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-alert);
+  color: var(--color-alert-text);
+  font-size: var(--text-code);
+}
+
 .noMatches {
   position: absolute;
   inset: 0;

@@ -1,3 +1,6 @@
+import { setMenu } from './contextMenu.ts';
+import { onMac } from './platform.ts';
+
 interface Point {
   page: number;
   line: number;
@@ -303,6 +306,14 @@ const codePaint = (
   CSS.highlights.set('review', highlight);
 };
 
+const hasText = (selected: SelectionState | undefined) => {
+  if (selected?.kind === 'prose') {
+    return proseCopy(selected.anchor, selected.focus) !== undefined;
+  }
+
+  return selected !== undefined && !isEmpty(selected.anchor, selected.focus);
+};
+
 export const selection = (
   pane: HTMLElement,
   node: HTMLElement,
@@ -314,16 +325,30 @@ export const selection = (
   paint: () => void;
   retain: (before: readonly number[], after: readonly number[]) => void;
   forget: (passage: Passage | undefined) => void;
+  /** Copies the selected text, and says whether there was any. */
+  copy: () => boolean;
 } => {
   let selected: SelectionState | undefined;
 
+  // A right-click offers to copy only while there is something to copy.
+  const offerCopy = () => {
+    if (hasText(selected)) {
+      setMenu(node, 'selection');
+    } else {
+      delete node.dataset.menu;
+    }
+  };
+
   const clear = () => {
     selected = undefined;
+    offerCopy();
     CSS.highlights.delete('prose');
     CSS.highlights.delete('review');
   };
 
   const paint = () => {
+    offerCopy();
+
     if (selected?.kind === 'prose') {
       prosePaint(node, passages, selected.anchor, selected.focus);
     } else if (selected) {
@@ -344,7 +369,9 @@ export const selection = (
   node.addEventListener(
     'pointerdown',
     (event) => {
-      if (event.button !== 0) {
+      const opensMenu = onMac && event.ctrlKey;
+
+      if (event.button !== 0 || opensMenu) {
         return;
       }
 
@@ -428,39 +455,38 @@ export const selection = (
     }
   };
 
+  const copy = () => {
+    if (!selected || !hasText(selected)) {
+      return false;
+    }
+
+    delete node.dataset.error;
+
+    if (selected.kind === 'prose') {
+      const prose = proseCopy(selected.anchor, selected.focus) ?? '';
+
+      navigator.clipboard.writeText(prose).catch(copyFailed);
+
+      return true;
+    }
+
+    const { anchor, focus, side } = selected;
+    const text = selectedText(anchor, focus, side, { pages: pages(), read, signal });
+    const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
+
+    navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch(copyFailed);
+
+    return true;
+  };
+
   node.addEventListener(
     'keydown',
     (event) => {
       const modifier = event.ctrlKey || event.metaKey;
 
-      if (!selected || !modifier || event.key.toLowerCase() !== 'c') {
-        return;
-      }
-
-      if (selected.kind === 'prose') {
+      if (modifier && event.key.toLowerCase() === 'c' && copy()) {
         event.preventDefault();
-        const text = proseCopy(selected.anchor, selected.focus);
-
-        if (text !== undefined) {
-          delete node.dataset.error;
-          navigator.clipboard.writeText(text).catch(copyFailed);
-        }
-
-        return;
       }
-
-      const { anchor, focus, side } = selected;
-
-      if (isEmpty(anchor, focus)) {
-        return;
-      }
-
-      event.preventDefault();
-      delete node.dataset.error;
-      const text = selectedText(anchor, focus, side, { pages: pages(), read, signal });
-      const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
-
-      navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch(copyFailed);
     },
     { signal },
   );
@@ -491,5 +517,5 @@ export const selection = (
     }
   };
 
-  return { paint, retain, forget };
+  return { paint, retain, forget, copy };
 };
