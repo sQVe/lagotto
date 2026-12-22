@@ -6,8 +6,8 @@ import { expect } from 'vitest';
 import { Tooltip, TooltipMessage, WaitForRest } from './Tooltip.ts';
 
 const anchor = { x: 0, y: 0, width: 20, height: 20 };
-const filter = { name: 'Filter by kind', detail: 'All kinds', anchor };
-const view = { name: 'Rendered view', anchor };
+const filter = { name: 'Filter by kind', detail: 'All kinds', keys: [], anchor };
+const view = { name: 'Search files', keys: ['Ctrl', 'P'], anchor };
 
 it.effect('waits for the pointer to rest before it shows a tip', () =>
   Effect.gen(function* () {

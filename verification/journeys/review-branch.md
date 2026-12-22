@@ -129,6 +129,23 @@ Use the repository from the previous sections.
 3. In Electron, drag the window by the empty space right of the branch name and by the line below
    it. Expect the window to move.
 
+## Use the hotkeys
+
+Read Ctrl as ⌘ on macOS.
+
+1. Press J and K. Expect the next and previous file in the tree and the diff, no further than the
+   first and last file. Search for a file, leave the field and expect J and K to visit only the
+   matches. Expect a generated file to stay closed, and picking it in the tree to open it. Turn on
+   Caps Lock and expect J and K to work the same. Click in the code first, then after a click on a
+   file header, and expect no outline around either. Tab to the diff and expect an outline around
+   it, also after J.
+2. Press Ctrl+P. Expect the focus in Search files with its text selected. Type j and k and expect
+   them in the field. Rest the pointer on the field and expect a tooltip with Ctrl and P.
+3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect one, then
+   clear the field and press Backspace for the first list. Press Ctrl+P there and expect no change
+   behind the menu. Press J, Ctrl+P and Ctrl+K with Filter by kind open and expect nothing to
+   happen.
+
 ## Read the tooltips
 
 Use a repository with more files than the tree can show. Repeat in the browser and in Electron, in

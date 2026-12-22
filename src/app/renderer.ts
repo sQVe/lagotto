@@ -2,6 +2,7 @@ import { Effect, Fiber, Layer } from 'effect';
 import { Socket } from 'effect/socket';
 import { BrowserHost } from 'effect/ui/html';
 
+import { watchPointing } from '../kit/pointing.ts';
 import { ReviewView } from '../ui/ReviewView.ts';
 import { clientProtocol, messageSocket } from './transport.ts';
 
@@ -24,6 +25,8 @@ const app = document.getElementById('app');
 if (!app) {
   throw new Error('Missing app container');
 }
+
+watchPointing();
 
 const main = BrowserHost.mount(ReviewView, {}, app).pipe(
   Layer.provide(protocol),

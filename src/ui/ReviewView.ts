@@ -1,7 +1,7 @@
 import { Effect, Schema, Layer } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import { Command, Component, UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { folderOrder } from '../core/fileGroups.ts';
 import { isFiltering, matchFiles } from '../core/narrow.ts';
@@ -16,6 +16,7 @@ import { ResizePanel } from '../kit/resizer.ts';
 import { pixels, rowHeights } from '../kit/rowHeights.ts';
 import { tip, Tooltip } from '../kit/Tooltip.ts';
 import { CommandMenu } from './CommandMenu.ts';
+import { commands, hotkey } from './commands.ts';
 import { FileFilter } from './FileFilter.ts';
 import { FileGrouping, Grouping, savedGrouping, saveGrouping } from './FileGrouping.ts';
 import { Logo } from './Logo.ts';
@@ -96,6 +97,23 @@ const narrow = <M extends { review: typeof PresentedReview.Type; order: readonly
   listed: matchFiles(model.review.files, model.order, { name, kinds }),
 });
 
+const show = <M extends { sequence: number }>(model: M, act: 'jump' | 'visit', index: number) => ({
+  ...model,
+  selected: index,
+  act,
+  target: index,
+  sequence: model.sequence + 1,
+});
+
+const step = <M extends { sequence: number; selected: number; listed: readonly number[] }>(
+  model: M,
+  distance: number,
+) => {
+  const next = model.listed[model.listed.indexOf(model.selected) + distance];
+
+  return next === undefined ? model : show(model, 'visit', next);
+};
+
 const PresentedReview = Schema.Struct({
   ...Review.fields,
   files: Schema.Array(
@@ -118,6 +136,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedKind: { kind: Schema.String },
   ClickedShowAll: {},
   PickedGrouping: { grouping: Grouping },
+  PressedNextFile: {},
+  PressedPreviousFile: {},
 });
 
 export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadReview', {
@@ -175,7 +195,8 @@ export const ReviewViewNoDeps = Html.component({
       order: Schema.Array(Schema.Int),
       listed: Schema.Array(Schema.Int),
       selected: Schema.Int,
-      jump: Schema.Int,
+      act: Schema.Literals(['jump', 'visit']),
+      target: Schema.Int,
       sequence: Schema.Int,
     }),
   ]),
@@ -197,22 +218,25 @@ export const ReviewViewNoDeps = Html.component({
         order,
         listed: order,
         selected: first,
-        jump: first,
+        act: 'jump',
+        target: first,
         sequence: 0,
       });
     },
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
     ViewedFile: ({ model }, { index }) =>
       model.state === 'ready' ? { ...model, selected: index } : model,
-    ClickedFile: ({ model }, { index }) =>
-      model.state === 'ready'
-        ? {
-            ...(model.listed.includes(index) ? model : narrow(model, noFilter)),
-            selected: index,
-            jump: index,
-            sequence: model.sequence + 1,
-          }
-        : model,
+    ClickedFile: ({ model }, { index }) => {
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const revealed = model.listed.includes(index) ? model : narrow(model, noFilter);
+
+      return show(revealed, 'jump', index);
+    },
+    PressedNextFile: ({ model }) => (model.state === 'ready' ? step(model, 1) : model),
+    PressedPreviousFile: ({ model }) => (model.state === 'ready' ? step(model, -1) : model),
     TypedName: ({ model }, { name }) =>
       model.state === 'ready' ? narrow(model, { name, kinds: model.kinds }) : model,
     PickedKind: ({ model }, { kind }) =>
@@ -280,7 +304,8 @@ export const ReviewViewNoDeps = Html.component({
             props: {
               files: review.files,
               listed,
-              jump: model.jump,
+              act: model.act,
+              target: model.target,
               sequence: model.sequence,
             },
             fallback: () => h.p.class('notice').children('Cannot display changes.'),
@@ -370,6 +395,15 @@ export const ReviewViewNoDeps = Html.component({
       Tooltip(h, {}),
     );
   },
+  subscriptions: ({ model }) =>
+    model.state === 'ready'
+      ? [
+          HtmlSubscription.shortcuts([
+            ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
+            ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
+          ]),
+        ]
+      : [],
 });
 
 const pages = Layer.effect(

@@ -118,6 +118,7 @@ export const viewport = (
   initial: readonly number[],
 ): {
   jump: (index: number) => void;
+  visit: (index: number) => void;
   arrange: (next: readonly number[]) => void;
   close: () => void;
 } => {
@@ -829,29 +830,32 @@ export const viewport = (
     });
   });
 
+  const visit = (index: number) => {
+    // A pick can arrive together with a filter that leaves its file out.
+    if (!plan.starts.has(index)) {
+      return;
+    }
+
+    chosen = { index, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
+    seek(startOf(index));
+    draw();
+  };
+
   root.inert = files.length > 0 && listed.length === 0;
   observer.observe(node);
   draw();
 
   return {
     jump(index: number): void {
-      // A pick can arrive together with a filter that leaves its file out.
-      if (!plan.starts.has(index)) {
-        return;
-      }
-
-      chosen = { index, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
-
-      if (collapsed.has(index)) {
+      if (plan.starts.has(index) && collapsed.has(index)) {
         changeVisibility(index);
-        rebuild(index, 0);
-
-        return;
+        plan = layout(files, collapsed, heights, documents, listed);
+        resize();
       }
 
-      seek(startOf(index));
-      draw();
+      visit(index);
     },
+    visit,
     // Files and pages keep their numbers, so the reading position and the open diffs survive.
     arrange(next: readonly number[]): void {
       checkChosen();

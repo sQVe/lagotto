@@ -3,11 +3,16 @@ import { Command, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Tooltip as Popup } from 'effect/ui/kit';
 
-type TipAttributes = Readonly<Record<'data-tip' | 'data-tip-detail', string | undefined>>;
+import { keyHints } from './keyHints.ts';
+
+type TipAttributes = Readonly<
+  Record<'data-tip' | 'data-tip-detail' | 'data-tip-keys', string | undefined>
+>;
 
 const Tip = Schema.Struct({
   name: Schema.String,
   detail: Schema.optionalKey(Schema.String),
+  keys: Schema.Array(Schema.String),
   /** Where the control is in the window. */
   anchor: Schema.Struct({
     x: Schema.Finite,
@@ -19,10 +24,11 @@ const Tip = Schema.Struct({
 
 type Tip = typeof Tip.Type;
 
-/** What the tooltip says about an element: its name, then at most one line about its state. */
-export const tip = (name: string, detail?: string): TipAttributes => ({
+/** What the tooltip says about an element: its name, at most one line about its state, its hotkey. */
+export const tip = (name: string, detail?: string, keys?: readonly string[]): TipAttributes => ({
   'data-tip': name,
   'data-tip-detail': detail,
+  'data-tip-keys': keys?.join(' '),
 });
 
 export const setTip = (element: HTMLElement, name: string, detail?: string): void => {
@@ -80,9 +86,14 @@ const read = (element: EventTarget | undefined): Tip | null => {
   }
 
   const { x, y, width, height } = element.getBoundingClientRect();
-  const { tip: name = '', tipDetail: detail } = element.dataset;
+  const { tip: name = '', tipDetail: detail, tipKeys } = element.dataset;
 
-  return { name, ...(detail === undefined ? {} : { detail }), anchor: { x, y, width, height } };
+  return {
+    name,
+    ...(detail === undefined ? {} : { detail }),
+    keys: tipKeys?.split(' ') ?? [],
+    anchor: { x, y, width, height },
+  };
 };
 
 // A document only hears of moves between two elements of one shadow root through events that do not
@@ -226,11 +237,13 @@ export const Tooltip = Html.component({
         const detail =
           shown?.detail === undefined ? null : h.div.class('tooltipDetail').children(shown.detail);
 
+        const hint = shown && shown.keys.length > 0 ? keyHints(h, shown.keys) : null;
+
         const popup = parts
           .popup(h.div)
           .class('tooltip')
           .attr('aria-hidden', 'true')
-          .children(h.span.class('tooltipName').children(shown?.name ?? ''), detail);
+          .children(h.div.class('tooltipName').children(shown?.name ?? '', hint), detail);
 
         return h.div
           .onMount(WatchTips({}))

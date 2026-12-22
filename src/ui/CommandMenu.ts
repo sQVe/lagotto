@@ -5,9 +5,16 @@ import { Html, HtmlSubscription } from 'effect/ui/html';
 import { commandPalette } from '../kit/commandPalette.ts';
 import { icons } from '../kit/icons.ts';
 import { preferred, saveDefault } from '../kit/markdownPreference.ts';
+import { commands, hotkey, keysOf } from './commands.ts';
 import { Grouping } from './FileGrouping.ts';
 
-const Submenu = Schema.Literals(['kind', 'grouping', 'markdown']);
+const hotkeys = Object.values(commands).map((command) => ({
+  label: command.name,
+  keys: keysOf(command),
+  icon: icons.keyboard,
+}));
+
+const Submenu = Schema.Literals(['kind', 'grouping', 'markdown', 'hotkeys']);
 
 const Events = UiSchema.TaggedEnum({
   PickedGrouping: { grouping: Grouping },
@@ -218,13 +225,24 @@ export const CommandMenuNoDeps = Html.component({
       };
     };
 
+    const showHotkeys = {
+      label: 'Hotkeys…',
+      icon: icons.keyboard,
+      opens: true,
+      message: CommandMenuMessage.OpenedSubmenu({ submenu: 'hotkeys' }),
+    };
+
     const listGroups = () => {
+      if (model.submenu === 'hotkeys') {
+        return [{ name: 'Hotkeys', commands: hotkeys }];
+      }
+
       const inside = submenus.find(({ id }) => id === model.submenu);
 
       if (inside) {
         const { name, icon, choices } = inside;
 
-        const commands = choices.map(({ short, detail, current, message }) => ({
+        const listed = choices.map(({ short, detail, current, message }) => ({
           label: short,
           detail,
           current,
@@ -232,7 +250,7 @@ export const CommandMenuNoDeps = Html.component({
           message,
         }));
 
-        return [{ name, commands }];
+        return [{ name, commands: listed }];
       }
 
       const showAll = filtering
@@ -258,7 +276,7 @@ export const CommandMenuNoDeps = Html.component({
           : submenus.flatMap(({ icon, choices }) => choices.map((choice) => ({ ...choice, icon })));
 
       return [
-        { name: 'Actions', commands: [...showAll, ...actions] },
+        { name: 'Actions', commands: [...showAll, ...actions, showHotkeys] },
         { name: 'Files', commands: order.map(openFile) },
       ];
     };
@@ -267,13 +285,18 @@ export const CommandMenuNoDeps = Html.component({
 
     const groups = model.drawn ? listGroups() : [];
 
+    const choiceTexts = { searches: 'Search choices', nothing: 'No matching choices.' };
+
     const texts = back
-      ? { searches: 'Search choices', nothing: 'No matching choices.' }
+      ? choiceTexts
       : { searches: 'Search commands and files', nothing: 'No matching commands or files.' };
+
+    const hotkeyTexts = { searches: 'Search hotkeys', nothing: 'No matching hotkeys.' };
 
     return commandPalette(h, {
       label: 'Commands and files',
       ...texts,
+      ...(model.submenu === 'hotkeys' ? hotkeyTexts : {}),
       open: model.open,
       drawn: model.drawn,
       query: model.query,
@@ -284,17 +307,14 @@ export const CommandMenuNoDeps = Html.component({
       groups,
     });
   },
-  subscriptions: () => [
-    HtmlSubscription.shortcuts([
-      {
-        key: 'k',
-        mod: true,
-        whileTyping: true,
-        whileModal: true,
-        message: CommandMenuMessage.RequestedMenu(),
-      },
-    ]),
-  ],
+  subscriptions: ({ model }) => {
+    // Works in a dialog only to close its own.
+    const rows = hotkey(commands.menu, CommandMenuMessage.RequestedMenu(), {
+      whileModal: model.open,
+    });
+
+    return [HtmlSubscription.shortcuts(rows, { preventDefault: true })];
+  },
 });
 
 export const CommandMenu = CommandMenuNoDeps.pipe(Component.provide(MarkdownPreference.layer));

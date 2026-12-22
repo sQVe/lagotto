@@ -1,0 +1,48 @@
+import type { HtmlKeyboard } from 'effect/ui/html';
+
+import { tip } from '../kit/Tooltip.ts';
+
+interface Command {
+  readonly name: string;
+  readonly key: string;
+  /** Pressed together with Ctrl, or with ⌘ on macOS. */
+  readonly modified: boolean;
+}
+
+/** Every command with a hotkey. The diff handles Copy itself, because only it knows the selection. */
+export const commands = {
+  menu: { name: 'Search commands and files', key: 'k', modified: true },
+  search: { name: 'Search files', key: 'p', modified: true },
+  nextFile: { name: 'Next file', key: 'j', modified: false },
+  previousFile: { name: 'Previous file', key: 'k', modified: false },
+  copy: { name: 'Copy selection', key: 'c', modified: true },
+} as const satisfies Record<string, Command>;
+
+const mac = navigator.platform.startsWith('Mac');
+
+export const keysOf = ({ key, modified }: Command, onMac: boolean = mac): readonly string[] => {
+  const modifier = onMac ? '⌘' : 'Ctrl';
+
+  return modified ? [modifier, key.toUpperCase()] : [key.toUpperCase()];
+};
+
+export const commandTip = (command: Command): ReturnType<typeof tip> =>
+  tip(command.name, undefined, keysOf(command));
+
+/**
+ * Caps Lock changes the letter a key types, so match both. A key pressed together with a modifier
+ * types nothing, so it works in a text field too.
+ */
+export const hotkey = <M>(
+  { key, modified }: Command,
+  message: M,
+  { onMac = mac, whileModal = false }: { onMac?: boolean; whileModal?: boolean } = {},
+): readonly HtmlKeyboard.Shortcut<M>[] =>
+  [key, key.toUpperCase()].map((typed) => ({
+    key: typed,
+    message,
+    ctrl: modified && !onMac,
+    meta: modified && onMac,
+    whileTyping: modified,
+    whileModal,
+  }));
