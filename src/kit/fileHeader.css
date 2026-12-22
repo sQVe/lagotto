@@ -4,7 +4,7 @@
   gap: var(--space-5);
   overflow: hidden;
   background: var(--color-surface);
-  margin-inline: var(--space-6);
+  margin-inline: var(--card-start, var(--space-4)) var(--space-4);
   border: 1px solid var(--color-border);
   border-bottom-color: transparent;
   border-top-left-radius: var(--radius-control);

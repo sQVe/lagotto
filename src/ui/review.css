@@ -73,6 +73,9 @@
 .detail {
   --dock-end: var(--buttons-right);
 
+  /* The file list already leaves room beside the cards. */
+  --card-start: 0px;
+
   position: relative;
   min-height: 0;
   min-width: 0;
@@ -145,5 +148,6 @@
 
   .detail {
     --dock-end: 0px;
+    --card-start: var(--space-4);
   }
 }

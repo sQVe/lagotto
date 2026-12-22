@@ -14,16 +14,21 @@
   gap: var(--space-3);
   padding-inline: var(--space-4);
   border-radius: var(--radius-control);
-  background: var(--color-surface);
+  outline: 1px solid var(--color-border);
+  outline-offset: -1px;
   color: var(--color-control-icon);
 
   &:hover {
     background: var(--color-control-hover);
   }
 
-  &:has(.filterName:focus-visible) {
-    outline: 1px solid var(--color-focus);
+  /* Only a field in use looks like the cards. */
+  &:has(.filterName:focus-visible, .filterName:not(:placeholder-shown)) {
     background: var(--color-surface);
+  }
+
+  &:has(.filterName:focus-visible) {
+    outline-color: var(--color-focus);
   }
 }
 

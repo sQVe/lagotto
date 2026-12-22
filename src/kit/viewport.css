@@ -96,8 +96,8 @@
 /* The pages of a file continue the card its header starts. */
 .page {
   position: absolute;
-  width: calc(100% - 2 * var(--space-6));
-  left: var(--space-6);
+  left: var(--card-start, var(--space-4));
+  right: var(--space-4);
   background: var(--color-surface);
   border: solid var(--color-border);
   border-width: 0 1px;
