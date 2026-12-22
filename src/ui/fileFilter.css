@@ -12,23 +12,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding-inline: var(--space-4);
-  border-radius: var(--radius-control);
+  padding-left: var(--space-5);
   color: var(--color-control-icon);
-
-  &:hover {
-    background: var(--color-control-hover);
-  }
-
-  /* Only a field in use looks like the cards. */
-  &:has(.filterName:focus-visible, .filterName:not(:placeholder-shown)) {
-    background: var(--color-surface);
-  }
-
-  &:has(.filterName:focus-visible) {
-    outline: 1px solid var(--color-focus);
-    outline-offset: -1px;
-  }
 }
 
 .searchIcon {
