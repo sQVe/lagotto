@@ -110,7 +110,13 @@
   --diffs-scrollbar-gutter-override: 0px;
   --diffs-min-number-column-width: 4ch;
 
+  /* The foot keeps the colored bar of a change clear of the round corners. */
   &.cardEnd {
+    padding-bottom: var(--card-foot);
+    background-color: var(--color-surface);
+    background-size: 100% calc(100% - var(--card-foot));
+    background-repeat: no-repeat;
+
     /* A border can round to less than a pixel of height, and scrolling relies on exact heights. */
     box-shadow: 0 1px var(--color-border);
     border-bottom-left-radius: var(--radius-control);
@@ -144,4 +150,11 @@
   text-align: center;
   background: var(--color-surface-sunken);
   color: var(--color-text-quiet);
+}
+
+/* rowHeights.ts sets it, because scrolling depends on it. */
+@property --card-foot {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
 }
