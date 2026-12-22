@@ -78,3 +78,24 @@ test('shows the version it can read when the other one fails', async () => {
   expect(view.visible.map((row) => row.pictures)).toEqual([{ before: '', after: 'data:new' }]);
   await expect(loadPictures(0, fail, async () => '', signal)).rejects.toThrow('No picture');
 });
+
+test('does not read patch pages when the host rejects the base document', async () => {
+  let pageReads = 0;
+
+  const read = async () => {
+    pageReads++;
+
+    return '@@ -1 +1 @@\n-old\n+new\n';
+  };
+
+  const pending = loadDocument(
+    0,
+    { first: 0, pages: [1, 1, 1] },
+    fail,
+    read,
+    new AbortController().signal,
+  );
+
+  await expect(pending).rejects.toThrow('Too large');
+  expect(pageReads).toBe(0);
+});

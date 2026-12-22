@@ -14,9 +14,17 @@ interface Request {
   reject: (error: unknown) => void;
 }
 
+export type PageBatchItem =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly message: string };
+
 export class Pages extends Context.Service<
   Pages,
-  { read: (index: number, content: Content) => Effect.Effect<string, unknown> }
+  {
+    read: (index: number, content: Content) => Effect.Effect<string, unknown>;
+    readPages?: (indices: readonly number[]) => Effect.Effect<readonly PageBatchItem[], unknown>;
+    batchLimit?: number;
+  }
 >()('lagotto/kit/Pages') {}
 
 const props = {
@@ -88,6 +96,95 @@ const serve = Effect.fn('serve')(function* (request: Request) {
   return yield* Effect.raceFirst(cancelled, load);
 });
 
+const allAborted = (requests: readonly Request[]) => {
+  const signals = requests.map((request) => request.signal);
+
+  if (signals.some((signal) => signal === undefined)) {
+    return undefined;
+  }
+
+  return Effect.callback<undefined>((resume) => {
+    const check = () => {
+      if (signals.every((signal) => signal?.aborted === true)) {
+        resume(Effect.undefined);
+      }
+    };
+
+    if (signals.every((signal) => signal?.aborted === true)) {
+      resume(Effect.undefined);
+
+      return Effect.void;
+    }
+
+    for (const signal of signals) {
+      signal?.addEventListener('abort', check);
+    }
+
+    return Effect.sync(() => {
+      for (const signal of signals) {
+        signal?.removeEventListener('abort', check);
+      }
+    });
+  });
+};
+
+const settleBatch = (active: readonly Request[], items: readonly PageBatchItem[]) => {
+  for (const [position, request] of active.entries()) {
+    if (request.signal?.aborted === true) {
+      continue;
+    }
+
+    const item = items[position];
+
+    if (item?.ok === true) {
+      request.resolve(item.text);
+    } else {
+      request.reject(new Error(item?.message ?? 'Unknown review page.'));
+    }
+  }
+};
+
+export const serveBatch = Effect.fn('serveBatch')(function* (batch: readonly Request[]) {
+  const active = batch.filter((request) => request.signal?.aborted !== true);
+
+  if (active.length === 0) {
+    return yield* Effect.void;
+  }
+
+  const source = yield* Pages;
+
+  if (active.length === 1 || !source.readPages) {
+    return yield* Effect.forEach(active, serve, { concurrency: 12 });
+  }
+
+  const indices = active.map((request) => request.index);
+
+  const load = source.readPages(indices).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        for (const request of active) {
+          if (request.signal?.aborted !== true) {
+            request.reject(error);
+          }
+        }
+      },
+      onSuccess: (items) => {
+        settleBatch(active, items);
+      },
+    }),
+  );
+
+  const cancelled = allAborted(active);
+
+  if (!cancelled) {
+    return yield* load;
+  }
+
+  return yield* Effect.raceFirst(cancelled, load);
+});
+
+const batchSize = 16;
+
 export const pageRequest = (
   signal: AbortSignal | undefined,
   enqueue: (resolve: Request['resolve'], reject: Request['reject']) => void,
@@ -116,11 +213,38 @@ export const RenderDiff = Mount.makeStream(
   (node: HTMLElement, { files, listed, sequence }, changes) =>
     Stream.callback<typeof Messages.Type, never, Pages>(
       Effect.fnUntraced(function* (queue) {
+        const source = yield* Pages;
+        const limit = source.batchLimit ?? batchSize;
         const requests = yield* Queue.unbounded<Request>();
+        const batches = yield* Queue.unbounded<readonly Request[]>();
+        let pendingPages: Request[] = [];
+        let flushScheduled = false;
+
+        const flushPages = () => {
+          flushScheduled = false;
+          const queued = pendingPages;
+
+          pendingPages = [];
+
+          for (let start = 0; start < queued.length; start += limit) {
+            Queue.offerUnsafe(batches, queued.slice(start, start + limit));
+          }
+        };
 
         const reader = (content: Content) => (index: number, signal?: AbortSignal) =>
           pageRequest(signal, (resolve, reject) => {
-            Queue.offerUnsafe(requests, { index, resolve, reject, signal, content });
+            const request: Request = { index, resolve, reject, signal, content };
+
+            if (content === 'page') {
+              pendingPages.push(request);
+
+              if (!flushScheduled) {
+                flushScheduled = true;
+                queueMicrotask(flushPages);
+              }
+            } else {
+              Queue.offerUnsafe(requests, request);
+            }
           });
 
         const report = {
@@ -179,7 +303,13 @@ export const RenderDiff = Mount.makeStream(
         yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
 
         yield* Stream.fromQueue(requests).pipe(
-          Stream.mapEffect(serve, { concurrency: 4 }),
+          Stream.mapEffect(serve, { concurrency: 8 }),
+          Stream.runDrain,
+          Effect.forkScoped,
+        );
+
+        yield* Stream.fromQueue(batches).pipe(
+          Stream.mapEffect(serveBatch, { concurrency: 4 }),
           Stream.runDrain,
           Effect.forkScoped,
         );

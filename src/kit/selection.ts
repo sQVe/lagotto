@@ -329,10 +329,19 @@ export const selection = (
   copy: () => boolean;
 } => {
   let selected: SelectionState | undefined;
+  let offered = false;
 
   // A right-click offers to copy only while there is something to copy.
   const offerCopy = () => {
-    if (hasText(selected)) {
+    const available = hasText(selected);
+
+    if (available === offered) {
+      return;
+    }
+
+    offered = available;
+
+    if (available) {
       setMenu(node, 'selection');
     } else {
       delete node.dataset.menu;
@@ -349,9 +358,13 @@ export const selection = (
   const paint = () => {
     offerCopy();
 
-    if (selected?.kind === 'prose') {
+    if (!selected) {
+      return;
+    }
+
+    if (selected.kind === 'prose') {
       prosePaint(node, passages, selected.anchor, selected.focus);
-    } else if (selected) {
+    } else {
       codePaint(node, selected, pages());
     }
   };

@@ -1,9 +1,36 @@
-import { registerCustomCSSVariableTheme } from '@pierre/diffs';
+import { canUseWASM, registerCustomCSSVariableTheme } from '@pierre/diffs';
+import { getOrCreateWorkerPoolSingleton } from '@pierre/diffs/worker';
+import type { WorkerPoolManager } from '@pierre/diffs/worker';
 
 import shadowStyles from './diffShadow.css?inline';
 
 const name = 'lagotto';
+const mainThreadLimit = 32_000;
+const astCacheSize = 256;
 
 registerCustomCSSVariableTheme(name, {});
 
-export const diffTheme = { theme: name, unsafeCSS: shadowStyles };
+const preferredHighlighter = canUseWASM() ? ('highlights' as const) : ('shiki-js' as const);
+
+export const diffTheme = { theme: name, unsafeCSS: shadowStyles, preferredHighlighter };
+
+export const diffWorkerPool = (): WorkerPoolManager | undefined => {
+  if (typeof Worker === 'undefined') {
+    return undefined;
+  }
+
+  return getOrCreateWorkerPoolSingleton({
+    poolOptions: {
+      workerFactory: () =>
+        new Worker(new URL('@pierre/diffs/worker/worker.js', import.meta.url), {
+          type: 'module',
+        }),
+      totalASTLRUCacheSize: astCacheSize,
+      mainThreadMaxCharacters: mainThreadLimit,
+    },
+    highlighterOptions: {
+      theme: name,
+      preferredHighlighter,
+    },
+  });
+};

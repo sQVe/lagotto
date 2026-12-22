@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Deferred, Effect, FileSystem, Layer, Schedule } from 'effect';
+import { Deferred, Effect, Exit, FileSystem, Layer, Schedule } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import { Socket } from 'effect/socket';
 import { expect } from 'vitest';
@@ -11,7 +11,7 @@ import { serveBrowser } from '../src/app/browserHost.ts';
 import type { Connect } from '../src/app/host.ts';
 import { host } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
-import { Reviews } from '../src/core/review.ts';
+import { pageBatchLimit, Reviews } from '../src/core/review.ts';
 
 const startBrowser = Effect.fn('startBrowser')(function* (connect: Connect) {
   const files = yield* FileSystem.FileSystem;
@@ -140,6 +140,24 @@ it.live('transfers the manifest before bounded patch pages', () =>
       const page = yield* client.readPage({ index: file.first + file.pages.length - 1 });
       expect(page).toContain('+Line 2000');
       expect(page).not.toContain('+Line 1\n');
+
+      const batch = yield* client.readPages({
+        indices: [file.first, -1, file.first + file.pages.length - 1],
+      });
+
+      const firstText = batch[0]?.ok === true ? batch[0].text : '';
+      const failedMessage = batch[1]?.ok === false ? batch[1].message : '';
+
+      expect(batch[0]?.ok).toBe(true);
+      expect(firstText).toContain('+Line 1\n');
+      expect(batch[1]?.ok).toBe(false);
+      expect(failedMessage).toContain('page');
+      expect(batch[2]).toEqual({ ok: true, text: page });
+
+      const oversized = Array.from({ length: pageBatchLimit + 1 }, () => file.first);
+      const rejected = yield* Effect.exit(client.readPages({ indices: oversized }));
+
+      expect(Exit.isFailure(rejected)).toBe(true);
       expect((yield* Effect.flip(client.readPage({ index: -1 }))).message).toContain('page');
     }).pipe(Effect.provide(protocol));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

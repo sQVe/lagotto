@@ -196,6 +196,98 @@ export const locate = (blocks: Block[], top: number): number => {
   return low;
 };
 
+const codeRows = (block: Block): number => {
+  if (block.page < 0 || block.row !== undefined || block.loading === true) {
+    return 0;
+  }
+
+  return block.file.pages[block.page - block.file.first] ?? 1;
+};
+
+/**
+ * Picks the blocks to keep mounted: every visible block plus directional overscan bounded by a
+ * code-row budget so mounted DOM stays small on large reviews.
+ */
+export const windowBlocks = (
+  blocks: Block[],
+  viewport: { readonly top: number; readonly height: number; readonly direction: 1 | -1 },
+  limits: { readonly behind: number; readonly ahead: number; readonly maxCodeRows: number },
+): { readonly first: number; readonly last: number } => {
+  if (blocks.length === 0) {
+    return { first: 0, last: -1 };
+  }
+
+  const lastIndex = blocks.length - 1;
+  const visibleFirst = Math.min(lastIndex, locate(blocks, viewport.top));
+  const visibleLast = Math.min(lastIndex, locate(blocks, viewport.top + viewport.height));
+
+  let rows = 0;
+
+  for (let index = visibleFirst; index <= visibleLast; index++) {
+    const block = blocks[index];
+
+    if (block) {
+      rows += codeRows(block);
+    }
+  }
+
+  const above = viewport.direction < 0 ? limits.ahead : limits.behind;
+  const below = viewport.direction > 0 ? limits.ahead : limits.behind;
+  const targetFirst = Math.min(visibleFirst, locate(blocks, viewport.top - above));
+  const targetLast = Math.min(lastIndex, locate(blocks, viewport.top + viewport.height + below));
+
+  let first = visibleFirst;
+  let last = visibleLast;
+
+  const growForward = () => {
+    while (last < targetLast) {
+      const next = blocks[last + 1];
+
+      if (!next) {
+        break;
+      }
+
+      const added = codeRows(next);
+
+      if (added > 0 && rows + added > limits.maxCodeRows) {
+        break;
+      }
+
+      rows += added;
+      last++;
+    }
+  };
+
+  const growBackward = () => {
+    while (first > targetFirst) {
+      const previous = blocks[first - 1];
+
+      if (!previous) {
+        break;
+      }
+
+      const added = codeRows(previous);
+
+      if (added > 0 && rows + added > limits.maxCodeRows) {
+        break;
+      }
+
+      rows += added;
+      first--;
+    }
+  };
+
+  if (viewport.direction > 0) {
+    growForward();
+    growBackward();
+  } else {
+    growBackward();
+    growForward();
+  }
+
+  return { first, last };
+};
+
 export const dockedHeader = (headers: Block[], top: number): Block | undefined =>
   headers[Math.max(0, locate(headers, top) - 1)];
 

@@ -1,12 +1,16 @@
 export const horizontal = () => {
   const offsets = new Map<string, number>();
   const mounted = new Map<HTMLElement, { key: string; follow: () => void }>();
+  const seen = new WeakSet<HTMLElement>();
 
   return (element: HTMLElement, key: string, signal: AbortSignal): void => {
     if (signal.aborted || mounted.has(element)) {
       return;
     }
 
+    const reused = seen.has(element);
+
+    seen.add(element);
     let restored = 0;
 
     const follow = () => {
@@ -15,7 +19,11 @@ export const horizontal = () => {
     };
 
     mounted.set(element, { key, follow });
-    follow();
+
+    // Avoid reading scrollLeft on a first-time zero-offset column, which forces layout.
+    if (reused || (offsets.get(key) ?? 0) !== 0) {
+      follow();
+    }
 
     element.addEventListener(
       'scroll',

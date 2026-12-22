@@ -10,8 +10,8 @@ import { gitEnvironment } from './gitEnvironment.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 import { pictureAddress } from './pictures.ts';
-import { ReviewError } from './review.ts';
-import type { Side } from './review.ts';
+import { pageBatchLimit, ReviewError } from './review.ts';
+import type { PageResult, Side } from './review.ts';
 
 const execute = Effect.fn('execute')(
   function* (root: string, args: string[], input?: string) {
@@ -321,6 +321,41 @@ const build = Effect.fn('build')(
     const { files, slices } = orderFiles(index, yield* readGenerated(root, paths));
 
     const pictures = yield* capturePictures(root, folder, files);
+    const snapshot = yield* fs.open(target, { flag: 'r' });
+    const readChunkSize = 65_536;
+
+    const readSpan = Effect.fn('readSpan')(function* (offset: number, size: number) {
+      if (size <= 0) {
+        return '';
+      }
+
+      const buffer = new Uint8Array(Math.min(size, readChunkSize));
+      const decoder = new TextDecoder('utf-8');
+      const chunks: string[] = [];
+      let remaining = size;
+      let position = offset;
+
+      while (remaining > 0) {
+        const targetSlice = remaining < buffer.length ? buffer.subarray(0, remaining) : buffer;
+        const read = yield* snapshot.read(targetSlice, { position: BigInt(position) });
+
+        if (read === 0) {
+          break;
+        }
+
+        chunks.push(decoder.decode(targetSlice.subarray(0, read), { stream: true }));
+        position += read;
+        remaining -= read;
+      }
+
+      const tail = decoder.decode();
+
+      if (tail.length > 0) {
+        chunks.push(tail);
+      }
+
+      return chunks.join('');
+    });
 
     const readPage = Effect.fn('readPage')(
       function* (page: number) {
@@ -330,11 +365,9 @@ const build = Effect.fn('build')(
           return yield* new ReviewError({ message: 'Unknown review page.' });
         }
 
-        const parts = yield* Effect.forEach(slice.spans, (span) => {
-          const source = fs.stream(target, { offset: span.offset, bytesToRead: span.size });
-
-          return Stream.mkString(Stream.decodeText(source));
-        });
+        const parts = yield* Effect.forEach(slice.spans, (span) =>
+          readSpan(span.offset, span.size),
+        );
 
         const text = parts.join('');
 
@@ -368,6 +401,21 @@ const build = Effect.fn('build')(
       },
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
+
+    const readPages = Effect.fn('readPages')(function* (indices: readonly number[]) {
+      if (indices.length > pageBatchLimit) {
+        return yield* new ReviewError({ message: 'Too many pages requested.' });
+      }
+
+      return yield* Effect.forEach(indices, (page): Effect.Effect<typeof PageResult.Type> =>
+        readPage(page).pipe(
+          Effect.match({
+            onFailure: (error) => ({ ok: false as const, message: error.message }),
+            onSuccess: (text) => ({ ok: true as const, text }),
+          }),
+        ),
+      );
+    });
 
     const readBase = Effect.fn('readBase')(function* (id: number) {
       const file = files[id];
@@ -456,7 +504,7 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
-    return { branch: branch.trim(), base, files, readPage, readBase, readPicture };
+    return { branch: branch.trim(), base, files, readPage, readPages, readBase, readPicture };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),
 );
