@@ -27,6 +27,21 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
 
 Follow [cleanup](../README.md#cleanup), including the empty directory.
 
+## Follow the system theme
+
+Use a repository whose changes include code with a changed word in a comment and in a string, and a
+Markdown file. In Electron, change the system theme. In a browser, emulate `prefers-color-scheme`.
+
+1. Scroll into a diff, select a few lines and switch the theme. Expect the whole window to change at
+   once: the top bar, files, code, changed words and scrollbars. The scroll position and the
+   selection should stay, and no element in the diff should be replaced.
+2. Read the computed text and background colors on a changed word in both themes. Expect the
+   `--color-syntax-*` and `--color-code-*-word` values from `theme.css` for that theme, and at least
+   4.5:1 between them.
+3. Repeat the switch on rendered Markdown and on Settings. Save a screenshot of each theme.
+4. Check that text renders in IBM Plex Sans and code in IBM Plex Mono with the network offline.
+5. In Electron, resize the window after the switch. The edge should not flash the old background.
+
 ## Review Markdown
 
 In a fresh disposable repository, commit a README.md on main with a heading, a paragraph, a list

@@ -3,7 +3,7 @@ import { resolve as resolvePath } from 'node:path';
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Config, Effect } from 'effect';
 import type { MessagePortMain } from 'electron';
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 
 import { host } from './host.ts';
 import { portSocket } from './transport.ts';
@@ -89,14 +89,23 @@ const main = Effect.gen(function* () {
     window.show();
 
     // The background only shows while resizing, so the window works without it.
-    window.webContents
-      .executeJavaScript('getComputedStyle(document.documentElement).backgroundColor')
-      .then((surface: unknown) => {
-        if (!window.isDestroyed()) {
-          window.setBackgroundColor(String(surface));
-        }
-      })
-      .catch(() => undefined);
+    const matchPage = () => {
+      window.webContents
+        .executeJavaScript('getComputedStyle(document.documentElement).backgroundColor')
+        .then((surface: unknown) => {
+          if (!window.isDestroyed()) {
+            window.setBackgroundColor(String(surface));
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    matchPage();
+    nativeTheme.on('updated', matchPage);
+
+    window.once('close', () => {
+      nativeTheme.off('updated', matchPage);
+    });
   }
 
   yield* Effect.promise(() => closed);

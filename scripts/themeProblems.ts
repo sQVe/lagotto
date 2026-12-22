@@ -2,25 +2,24 @@ import { parse } from 'postcss';
 
 const minimum = 4.5;
 
-const windows = ['surface', 'surface-panel', 'surface-raised', 'surface-sunken'];
+const windows = ['surface', 'surface-panel', 'surface-sunken'];
 const documents = ['document', 'document-edited', 'document-added', 'document-removed'];
 const code = ['code', 'code-added', 'code-added-word', 'code-removed', 'code-removed-word'];
 
 /** The backgrounds each text color appears on. */
 const pairs: Readonly<Record<string, readonly string[]>> = {
-  brand: ['surface', 'surface-panel'],
   text: [...windows, ...documents, 'surface-inset'],
-  'text-quiet': [...windows, ...documents, 'surface-inset'],
-  link: [...windows, ...documents, 'control-hover'],
-  attention: [...windows, 'control-hover', 'control-selected'],
+  'text-quiet': [...windows, ...documents, 'surface-inset', 'control-hover', 'control-selected'],
+  link: [...windows, ...documents, 'surface-inset', 'control-hover'],
+  attention: windows,
   danger: ['surface'],
   'control-text': [...windows, 'control-hover'],
   'control-selected-text': ['control-selected'],
+  'action-text': ['action'],
   'selection-text': ['selection'],
   'alert-text': ['alert'],
   added: ['surface-panel', 'control-hover', 'control-selected'],
   removed: ['surface-panel', 'control-hover', 'control-selected'],
-  renamed: ['surface-panel', 'control-hover', 'control-selected'],
   'document-added-text': ['document-added-word'],
   'document-removed-text': ['document-removed-word'],
   'document-added-sign': ['document-added'],
@@ -38,7 +37,7 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Colors that never sit behind or inside text. */
-const lines = ['border', 'border-strong'];
+const lines = ['border', 'control-edge', 'focus'];
 
 const backgrounds = Object.values(pairs).flat();
 const expected = new Set([...Object.keys(pairs), ...backgrounds, ...lines]);

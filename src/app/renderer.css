@@ -1,5 +1,10 @@
 @layer tokens, base, kit, views;
 
+@import '@fontsource-variable/ibm-plex-sans/wght.css';
+@import '@fontsource-variable/ibm-plex-sans/wght-italic.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/400-italic.css';
+@import '@fontsource/ibm-plex-mono/600.css';
 @import '../kit/style/tokens.css' layer(tokens);
 @import '../kit/style/theme.css' layer(tokens);
 @import '../kit/style/base.css' layer(base);
