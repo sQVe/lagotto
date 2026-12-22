@@ -2,7 +2,17 @@ import type { Read } from '../src/kit/selection.ts';
 import { viewport } from '../src/kit/viewport.ts';
 
 const pane = document.createElement('div');
-const file = { path: 'example.ts', first: 0, pages: [1, 1, 1], kind: 'new', label: 'Added' };
+
+const file = {
+  path: 'example.ts',
+  first: 0,
+  pages: [1, 1, 1],
+  kind: 'new',
+  label: 'Added',
+  additions: 3,
+  deletions: 0,
+};
+
 const words = 60;
 const offset = 120;
 const timeout = 5000;

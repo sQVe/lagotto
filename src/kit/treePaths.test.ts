@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { treePaths } from './treePaths.ts';
+import { countFiles, treePaths } from './treePaths.ts';
 
 const code = (path: string) => ({ path, group: 'Code' });
 
@@ -12,8 +12,8 @@ test('folders that hold only one folder share a row, but group headings stay sep
   ];
 
   expect(treePaths(files)).toEqual([
-    'Code/src › queue/worker.ts',
-    'Code/src › queue/retry.ts',
+    'Code/src\u2009\u2215\u2009queue/worker.ts',
+    'Code/src\u2009\u2215\u2009queue/retry.ts',
     'Tests/tests/worker.test.ts',
   ]);
 });
@@ -42,9 +42,15 @@ test('without groups, files and joined folders sit directly in the tree', () => 
   const files = ['src/queue/worker.ts', 'src/queue/retry.ts', 'docs/guide.md', 'README.md'];
 
   expect(treePaths(files.map((path) => ({ path })))).toEqual([
-    'src › queue/worker.ts',
-    'src › queue/retry.ts',
+    'src\u2009\u2215\u2009queue/worker.ts',
+    'src\u2009\u2215\u2009queue/retry.ts',
     'docs/guide.md',
     'README.md',
   ]);
+});
+
+test('each folder counts every file below it', () => {
+  const counts = countFiles(['src/ui/view.ts', 'src/ui/style/tokens.css', 'src/main.ts', 'one.ts']);
+
+  expect(Object.fromEntries(counts)).toEqual({ 'src/': 3, 'src/ui/': 2, 'src/ui/style/': 1 });
 });

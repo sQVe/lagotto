@@ -12,7 +12,7 @@
 .sidebar {
   position: relative;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
   background: var(--color-surface-sidebar);
@@ -60,7 +60,10 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-6);
+
+  &[data-filtering] {
+    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-6);
+  }
 }
 
 .detail {
@@ -71,8 +74,12 @@
   min-width: 0;
 }
 
-.detailHeading {
+/* Only screen readers need these. The search field shows the total. Kept at the top, because hidden
+   text at the bottom edge would make the page scroll. */
+.detailHeading,
+.sidebarFooter:not([data-filtering]) .filesCount {
   position: absolute;
+  top: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;

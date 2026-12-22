@@ -7,7 +7,9 @@ import { expect } from 'vitest';
 import { DiffView, Pages, RenderDiff, pageRequest } from './DiffView.ts';
 
 const props = {
-  files: [{ path: 'a', first: 0, pages: [1], kind: 'new', label: 'Added' }],
+  files: [
+    { path: 'a', first: 0, pages: [1], kind: 'new', label: 'Added', additions: 1, deletions: 0 },
+  ],
   listed: [0],
   jump: 0,
   sequence: 0,

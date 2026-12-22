@@ -11,6 +11,7 @@ import { button } from '../kit/button.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
 import type { Content } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
+import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { pixels, rowHeights } from '../kit/rowHeights.ts';
 import { CommandMenu } from './CommandMenu.ts';
@@ -75,7 +76,7 @@ const countKinds = (files: readonly { group: string }[]) => {
 };
 
 const countFiles = (total: number, matching: number | undefined) =>
-  (matching === undefined ? '' : matching + ' of ') + total + (total === 1 ? ' file' : ' files');
+  (matching === undefined ? '' : matching + ' of ') + plural(total, 'file');
 
 const toggle = (kinds: readonly string[], kind: string) =>
   kinds.includes(kind) ? kinds.filter((other) => other !== kind) : [...kinds, kind];
@@ -246,6 +247,7 @@ export const ReviewViewNoDeps = Html.component({
 
     const { review, selected, listed, grouping } = model;
     const filtering = isFiltering(model);
+    const filteringMark = filtering ? '' : undefined;
     const matching = filtering ? listed.length : undefined;
     const counted = countFiles(review.files.length, matching);
     const file = review.files[selected];
@@ -310,6 +312,7 @@ export const ReviewViewNoDeps = Html.component({
             props: {
               name: model.name,
               kinds,
+              total: review.files.length,
             },
             fallback: () => h.p.class('notice').children('Cannot filter the files.'),
           }),
@@ -324,24 +327,33 @@ export const ReviewViewNoDeps = Html.component({
         ),
         FileTree(h, {
           onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
-          props: { files: review.files, grouped: grouping === 'kind', listed, selected },
+          props: {
+            files: review.files,
+            grouped: grouping === 'kind',
+            filtering,
+            listed,
+            selected,
+          },
           fallback: () => h.p.class('notice').children('Cannot display the files.'),
         }),
-        h.footer.class('sidebarFooter').children(
-          h.p.class('filesCount').attr('role', 'status').children(counted),
-          showAll,
-          CommandMenu(h, {
-            onEmit: {
-              PickedGrouping: ({ grouping: next }) =>
-                ReviewMessage.PickedGrouping({ grouping: next }),
-              PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
-              PickedAll: () => ReviewMessage.ClickedShowAll(),
-              PickedFile: ({ index }) => ReviewMessage.ClickedFile({ index }),
-            },
-            props: { grouping, kinds, filtering, files: review.files, order: model.order },
-            fallback: () => h.span('Commands unavailable'),
-          }),
-        ),
+        h.footer
+          .class('sidebarFooter')
+          .attr('data-filtering', filteringMark)
+          .children(
+            h.p.class('filesCount').attr('role', 'status').children(counted),
+            showAll,
+            CommandMenu(h, {
+              onEmit: {
+                PickedGrouping: ({ grouping: next }) =>
+                  ReviewMessage.PickedGrouping({ grouping: next }),
+                PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
+                PickedAll: () => ReviewMessage.ClickedShowAll(),
+                PickedFile: ({ index }) => ReviewMessage.ClickedFile({ index }),
+              },
+              props: { grouping, kinds, filtering, files: review.files, order: model.order },
+              fallback: () => h.span('Commands unavailable'),
+            }),
+          ),
         h.div
           .class('resizer', 'fileEdge')
           .attr('role', 'separator')

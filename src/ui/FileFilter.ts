@@ -5,6 +5,7 @@ import { Input } from 'effect/ui/kit';
 
 import { icons } from '../kit/icons.ts';
 import { optionMenu } from '../kit/optionMenu.ts';
+import { plural } from '../kit/plural.ts';
 
 const Events = UiSchema.TaggedEnum({
   TypedName: { name: Schema.String },
@@ -22,6 +23,8 @@ export const FileFilter = Html.component({
   name: 'FileFilter',
   props: Schema.Struct({
     name: Schema.String,
+    /** How many files there are to search. */
+    total: Schema.Int,
     kinds: Schema.Array(
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),
     ),
@@ -38,7 +41,7 @@ export const FileFilter = Html.component({
     ClosedKinds: () => ({ open: false }),
   },
   view: (h, model) => {
-    const { name, kinds } = h.props;
+    const { name, kinds, total } = h.props;
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
     const field = h.div.class('searchField').children(
@@ -54,7 +57,7 @@ export const FileFilter = Html.component({
         .class('filterName')
         .attr('type', 'search')
         .attr('aria-label', 'Search files')
-        .attr('placeholder', 'Search files')
+        .attr('placeholder', 'Search ' + plural(total, 'file'))
         .attr('autocomplete', 'off')
         .attr('spellcheck', 'false'),
     );

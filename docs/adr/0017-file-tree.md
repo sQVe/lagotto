@@ -18,6 +18,11 @@ to groups of code, tests, docs, config and generated, in that order, because rev
 defects in files that come late. Decide the group from the path. Let `linguist-generated` in
 `.gitattributes` overrule it, because hosting sites already read it.
 
+Closing folders is how reviewers make room, so only they close them. The diff can scroll into a
+closed folder without opening it, and the folder then stands in for the current file. A filter opens
+every folder with a match, and clearing it closes them again. Reviewers can still close a folder
+while filtering, to skip its matches. That lasts only until the filter changes.
+
 The diff always follows the order of the tree. Files and pages keep their numbers when the order
 changes, so the reading position, closed files and the filter survive.
 
@@ -28,11 +33,13 @@ React. It brings in Preact, currently a beta release, and draws in a shadow DOM,
 through its own variables and injected CSS.
 
 A path can land in the wrong group. We join folders that hold only one folder ourselves, because the
-library would join a group heading to them too.
+library would join a group heading to them too. It also reads a slash as nesting, so joined names
+show a character that only looks like one.
 
 We patch the library, because it redraws every row on each scroll event once rows have details of
-their own. The patch relies on those details changing only when the list of files does. Each upgrade
-needs a new patch until the library offers a way to keep the rows.
+their own. The patch relies on those details changing only together with something the tree reports:
+its files, its closed folders or the selected file. Each upgrade needs a new patch until the library
+offers a way to keep the rows.
 
 ## Alternatives considered
 

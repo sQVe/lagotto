@@ -36,6 +36,10 @@ const buildFolders = (files: readonly Listed[]) => {
 
 const join = (parent: string, name: string) => (parent === '' ? name : parent + '/' + name);
 
+// Pierre nests at every slash, so joined names use a division slash. The thin spaces keep it from
+// touching the letters.
+const joiner = '\u2009\u2215\u2009';
+
 const holdsOnlyOneFolder = ({ folders, files }: Folder) => files === 0 && folders.size === 1;
 
 /**
@@ -56,7 +60,7 @@ export const treePaths = (files: readonly Listed[]): string[] => {
     for (const segment of segments) {
       const joined = folder !== heading && folder !== undefined && holdsOnlyOneFolder(folder);
 
-      parent = joined ? parent + ' › ' + segment : join(parent, segment);
+      parent = joined ? parent + joiner + segment : join(parent, segment);
       folder = folder?.folders.get(segment);
     }
 
@@ -80,4 +84,19 @@ export const treePaths = (files: readonly Listed[]): string[] => {
 
     return path;
   });
+};
+
+/** How many files each folder holds, at any depth. Folder paths end in a slash. */
+export const countFiles = (paths: readonly string[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+
+  for (const path of paths) {
+    for (const { index } of path.matchAll(/\//gu)) {
+      const folder = path.slice(0, index + 1);
+
+      counts.set(folder, (counts.get(folder) ?? 0) + 1);
+    }
+  }
+
+  return counts;
 };

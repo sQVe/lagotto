@@ -18,6 +18,8 @@ const files = Array.from({ length: 4 }, (_, index) => ({
   pages: [10],
   label: 'Modified',
   kind: 'change',
+  additions: 10,
+  deletions: 0,
 }));
 
 const plan = layout(files, new Set([1, 2]), new Map([[0, 200.25]]), {
@@ -190,6 +192,8 @@ test('reserves one extra row for each hunk break until the page is measured', ()
     breaks: [2, 3],
     kind: 'change',
     label: 'Modified',
+    additions: 102,
+    deletions: 0,
   };
 
   const result = layout([file], new Set(), new Map([[10, 81]]), {

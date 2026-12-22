@@ -4,13 +4,15 @@ import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { plural } from './plural.ts';
 import { rowHeights } from './rowHeights.ts';
-import { treePaths } from './treePaths.ts';
+import { countFiles, treePaths } from './treePaths.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
 interface View {
   readonly grouped: boolean;
+  readonly filtering: boolean;
   readonly listed: readonly number[];
 }
 
@@ -20,14 +22,14 @@ const TreeFile = Schema.Struct({
   status: Schema.String,
   kind: Schema.String,
   label: Schema.String,
-  additions: Schema.Int,
-  deletions: Schema.Int,
 });
 
 const props = {
   files: Schema.Array(TreeFile),
   /** Whether each group gets a heading of its own. */
   grouped: Schema.Boolean,
+  /** Whether some files are left out. Every folder then opens to show its matches. */
+  filtering: Schema.Boolean,
   /** Which files to list, and in what order. */
   listed: Schema.Array(Schema.Int),
   selected: Schema.Int,
@@ -37,26 +39,25 @@ type Files = typeof props.files.Type;
 
 const Messages = UiSchema.TaggedEnum({ Selected: { index: Schema.Int } });
 
-const plural = (count: number, noun: string) => count + ' ' + noun + (count === 1 ? '' : 's');
+// Most files are modified, so those show nothing. An untracked file is new to the reviewer.
+const letters: Readonly<Record<string, string>> = { M: '', '?': 'A' };
 
 /** What a row says about its file, in short for the eye and in words for a tooltip or a reader. */
-export const describeRow = (
-  file: typeof TreeFile.Type,
-): { counts: string; status: string; title: string } => {
-  const { additions, deletions, label, status } = file;
-  const added = additions > 0 ? ['+' + additions] : [];
-  const removed = deletions > 0 ? ['−' + deletions] : [];
-  const words = [label];
+export const describeRow = ({
+  status,
+  label,
+}: Pick<typeof TreeFile.Type, 'status' | 'label'>): { text: string; title: string } => ({
+  text: letters[status] ?? status,
+  title: label,
+});
 
-  if (additions > 0) {
-    words.push(plural(additions, 'line') + ' added');
-  }
+export const describeFolder = (
+  files: number,
+  holdsCurrent: boolean,
+): { text: string; title: string } => {
+  const text = plural(files, 'file');
 
-  if (deletions > 0) {
-    words.push(plural(deletions, 'line') + ' removed');
-  }
-
-  return { counts: [...added, ...removed].join(' '), status, title: words.join(', ') };
+  return { text, title: holdsCurrent ? text + ', including the current file' : text };
 };
 
 // The tree can select several rows, but a review shows one file at a time.
@@ -78,7 +79,6 @@ const list = (files: Files, { grouped, listed }: View) => {
   const paths = treePaths(placed);
   const indices = new Map<string, number>();
   const pathOf = new Map<number, string>();
-  const totals = new Map<string, number>();
 
   for (const [row, path] of paths.entries()) {
     const index = listed[row] ?? -1;
@@ -87,39 +87,48 @@ const list = (files: Files, { grouped, listed }: View) => {
     pathOf.set(index, path);
   }
 
-  for (const { group } of shown) {
-    totals.set(group, (totals.get(group) ?? 0) + 1);
-  }
+  const input = preparePresortedFileTreeInput(paths);
 
-  return { grouped, indices, pathOf, totals, input: preparePresortedFileTreeInput(paths) };
+  return { indices, pathOf, counts: countFiles(paths), input };
 };
 
 const draw = (node: HTMLElement, files: Files, view: View, open: (index: number) => void) => {
+  let shown = view;
   let rows = list(files, view);
   let current: string | undefined;
   let marking = false;
 
+  // A group heading can hold the same folders as the plain tree, so each has its own closed ones.
+  const closed = { grouped: new Set<string>(), plain: new Set<string>() };
+  const closedNow = () => (shown.grouped ? closed.grouped : closed.plain);
+
   const fileAt = (path: string) => files[rows.indices.get(path) ?? -1];
 
   const isHeading = (row: FileTreeVisibleRow) =>
-    rows.grouped && row.kind === 'directory' && row.depth === 0;
+    shown.grouped && row.kind === 'directory' && row.depth === 0;
+
+  const hidesCurrent = (row: FileTreeVisibleRow) =>
+    row.kind === 'directory' && !row.isExpanded && current?.startsWith(row.path) === true;
+
+  const decorateFolder = (row: FileTreeVisibleRow) => {
+    const total = rows.counts.get(row.path) ?? 0;
+    const { text, title } = describeFolder(total, hidesCurrent(row));
+
+    if (isHeading(row)) {
+      return { text: String(total), title };
+    }
+
+    return row.isExpanded ? null : { text, title };
+  };
 
   const decorate = (row: FileTreeVisibleRow): FileTreeRowDecoration | null => {
-    if (isHeading(row)) {
-      const total = rows.totals.get(row.name) ?? 0;
-
-      return { text: String(total), title: plural(total, 'file') };
+    if (row.kind === 'directory') {
+      return decorateFolder(row);
     }
 
-    const file = row.kind === 'file' ? fileAt(row.path) : undefined;
+    const file = fileAt(row.path);
 
-    if (!file) {
-      return null;
-    }
-
-    const { counts, status, title } = describeRow(file);
-
-    return { text: counts, title, parts: [{ text: counts }, { text: status }] };
+    return file ? describeRow(file) : null;
   };
 
   // The selected row always is the file on screen, so undo selecting a folder.
@@ -146,19 +155,51 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
     flattenEmptyDirectories: false,
     stickyFolders: true,
     itemHeight: rowHeights.fileRow,
-    icons: { set: 'complete', colored: false },
+    icons: 'minimal',
     unsafeCSS: shadowStyles,
     getRowAttributes: (row) => ({
       'data-heading': isHeading(row) ? '' : undefined,
+      'data-hides-current': hidesCurrent(row) ? '' : undefined,
       'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
     }),
     renderRowDecoration: ({ row }) => decorate(row),
+    onExpandedChange: (path, expanded) => {
+      if (shown.filtering) {
+        return;
+      }
+
+      if (expanded) {
+        closedNow().delete(path);
+      } else {
+        closedNow().add(path);
+      }
+    },
     onSelectionChange: () => {
       if (!marking) {
         queueMicrotask(mark);
       }
     },
   });
+
+  const isClosed = (path: string) => {
+    const item = tree.getItem(path);
+
+    return item !== null && 'isExpanded' in item && !item.isExpanded();
+  };
+
+  /** The outermost closed folder around a file, which is the row that stands in for it. */
+  const closedFolderAround = (path: string) =>
+    Array.from(path.matchAll(/\//gu), ({ index }) => path.slice(0, index + 1)).find(isClosed);
+
+  const closeAgain = () => {
+    for (const path of closedNow()) {
+      const item = tree.getItem(path);
+
+      if (item !== null && 'collapse' in item) {
+        item.collapse();
+      }
+    }
+  };
 
   const click = (event: MouseEvent) => {
     const row = event
@@ -185,16 +226,24 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
 
   return {
     arrange(next: View): void {
+      shown = next;
       rows = list(files, next);
       current = undefined;
       tree.resetPaths({ preparedInput: rows.input });
+
+      if (!next.filtering) {
+        closeAgain();
+      }
     },
     select(index: number): void {
       current = rows.pathOf.get(index);
       mark();
 
       if (current !== undefined) {
-        tree.scrollToPath(current, { focus: !node.matches(':focus-within'), offset: 'nearest' });
+        tree.scrollToPath(closedFolderAround(current) ?? current, {
+          focus: !node.matches(':focus-within'),
+          offset: 'nearest',
+        });
       }
     },
     close(): void {

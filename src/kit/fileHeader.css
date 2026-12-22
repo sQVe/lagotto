@@ -20,6 +20,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  margin-right: auto;
 }
 
 .fileLabel {
@@ -32,6 +33,28 @@
   font-family: var(--font-sans);
   font-size: var(--text-small);
   font-weight: 400;
+}
+
+.fileCounts {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+
+  &:empty {
+    display: none;
+  }
+
+  > [data-kind='added'] {
+    color: var(--color-added);
+  }
+
+  > [data-kind='removed'] {
+    color: var(--color-removed);
+  }
 }
 
 .fileWarning {
