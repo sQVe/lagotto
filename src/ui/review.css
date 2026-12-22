@@ -12,7 +12,7 @@
 .sidebar {
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   min-height: 0;
   min-width: 0;
   background: var(--color-surface-sidebar);
@@ -24,10 +24,6 @@
   gap: var(--space-4);
   padding-inline: calc(var(--space-6) + var(--buttons-left)) var(--space-7);
   -webkit-app-region: drag;
-}
-
-.logo {
-  width: 28px;
 }
 
 .compared {
@@ -53,9 +49,24 @@
   font-size: var(--text-small);
 }
 
+.fileTools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-4) var(--space-3);
+}
+
+.sidebarFooter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
+}
+
 .detail {
   --dock-end: var(--buttons-right);
 
+  position: relative;
   min-height: 0;
   min-width: 0;
 }
@@ -66,6 +77,12 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+.noMatches {
+  position: absolute;
+  inset: 0;
+  background: var(--color-surface);
 }
 
 .noticePage {
@@ -93,7 +110,7 @@
 @media (width <= 640px) {
   .review {
     grid-template-columns: 1fr;
-    grid-template-rows: 32% minmax(0, 1fr);
+    grid-template-rows: max(32%, 200px) minmax(0, 1fr);
   }
 
   .fileEdge {

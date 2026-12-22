@@ -3,11 +3,18 @@ import { RpcClient } from 'effect/rpc';
 import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { folderOrder } from '../core/fileGroups.ts';
+import { isFiltering, matchFiles } from '../core/narrow.ts';
+import type { Filter } from '../core/narrow.ts';
 import { Review, ReviewError, Reviews } from '../core/review.ts';
+import { button } from '../kit/button.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { pixels, rowHeights } from '../kit/rowHeights.ts';
+import { FileFilter } from './FileFilter.ts';
+import { FileGrouping, Grouping, savedGrouping, saveGrouping } from './FileGrouping.ts';
+import { Logo } from './Logo.ts';
 import { Settings } from './Settings.ts';
 
 const statusNames: Record<string, string> = {
@@ -54,6 +61,38 @@ const formatFiles = (review: typeof Review.Type) =>
     };
   });
 
+const noFilter: Filter = { name: '', kinds: [] };
+
+const countKinds = (files: readonly { group: string }[]) => {
+  const counts = new Map<string, number>();
+
+  for (const { group } of files) {
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+
+  return Array.from(counts, ([name, count]) => ({ name, count }));
+};
+
+const countFiles = (total: number, matching: number | undefined) =>
+  (matching === undefined ? '' : matching + ' of ') + total + (total === 1 ? ' file' : ' files');
+
+const toggle = (kinds: readonly string[], kind: string) =>
+  kinds.includes(kind) ? kinds.filter((other) => other !== kind) : [...kinds, kind];
+
+// The host lists files by kind, so only the other grouping needs an order of its own.
+const orderBy = (files: readonly { path: string }[], grouping: typeof Grouping.Type) =>
+  grouping === 'folder' ? folderOrder(files) : Array.from(files.keys());
+
+const narrow = <M extends { review: typeof PresentedReview.Type; order: readonly number[] }>(
+  model: M,
+  { name, kinds }: Filter,
+) => ({
+  ...model,
+  name,
+  kinds,
+  listed: matchFiles(model.review.files, model.order, { name, kinds }),
+});
+
 const PresentedReview = Schema.Struct({
   ...Review.fields,
   files: Schema.Array(
@@ -68,10 +107,14 @@ const PresentedReview = Schema.Struct({
 });
 
 export const ReviewMessage = UiSchema.TaggedEnum({
-  LoadedReview: { review: Review },
+  LoadedReview: { review: Review, grouping: Grouping },
   FailedReview: { message: Schema.String },
   ViewedFile: { index: Schema.Int },
   ClickedFile: { index: Schema.Int },
+  TypedName: { name: Schema.String },
+  PickedKind: { kind: Schema.String },
+  ClickedShowAll: {},
+  PickedGrouping: { grouping: Grouping },
 });
 
 export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadReview', {
@@ -86,7 +129,8 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
         client.readReview().pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
-            onSuccess: (review) => ReviewMessage.LoadedReview({ review }),
+            onSuccess: (review) =>
+              ReviewMessage.LoadedReview({ review, grouping: savedGrouping() }),
             onFailure: (error) => {
               const message =
                 error instanceof ReviewError
@@ -101,6 +145,17 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
   );
 }
 
+export const SaveGrouping = Command.make(
+  'SaveGrouping',
+  { args: { grouping: Grouping } },
+  ({ grouping }) =>
+    Effect.sync(() => {
+      saveGrouping(grouping);
+
+      return Component.noop;
+    }),
+);
+
 export const ReviewViewNoDeps = Html.component({
   name: 'ReviewView',
   props: Schema.Struct({}),
@@ -110,6 +165,12 @@ export const ReviewViewNoDeps = Html.component({
     Schema.Struct({
       state: Schema.Literal('ready'),
       review: PresentedReview,
+      groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
+      name: Schema.String,
+      kinds: Schema.Array(Schema.String),
+      grouping: Grouping,
+      order: Schema.Array(Schema.Int),
+      listed: Schema.Array(Schema.Int),
       selected: Schema.Int,
       jump: Schema.Int,
       sequence: Schema.Int,
@@ -119,14 +180,24 @@ export const ReviewViewNoDeps = Html.component({
 }).make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
-    LoadedReview: (context, { review }) =>
-      context.set({
+    LoadedReview: (context, { review, grouping }) => {
+      const files = formatFiles(review);
+      const order = orderBy(files, grouping);
+      const first = order[0] ?? 0;
+
+      return context.set({
         state: 'ready',
-        review: { ...review, files: formatFiles(review) },
-        selected: 0,
-        jump: 0,
+        review: { ...review, files },
+        groups: countKinds(files),
+        ...noFilter,
+        grouping,
+        order,
+        listed: order,
+        selected: first,
+        jump: first,
         sequence: 0,
-      }),
+      });
+    },
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
     ViewedFile: ({ model }, { index }) =>
       model.state === 'ready' ? { ...model, selected: index } : model,
@@ -134,6 +205,24 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready'
         ? { ...model, selected: index, jump: index, sequence: model.sequence + 1 }
         : model,
+    TypedName: ({ model }, { name }) =>
+      model.state === 'ready' ? narrow(model, { name, kinds: model.kinds }) : model,
+    PickedKind: ({ model }, { kind }) =>
+      model.state === 'ready'
+        ? narrow(model, { name: model.name, kinds: toggle(model.kinds, kind) })
+        : model,
+    PickedGrouping: (context, { grouping }) => {
+      const { model } = context;
+
+      return model.state === 'ready'
+        ? context
+            .set(
+              narrow({ ...model, grouping, order: orderBy(model.review.files, grouping) }, model),
+            )
+            .run(SaveGrouping.make({ grouping }))
+        : model;
+    },
+    ClickedShowAll: ({ model }) => (model.state === 'ready' ? narrow(model, noFilter) : model),
   },
   view: (h, model) => {
     if (model.state === 'failed') {
@@ -149,19 +238,40 @@ export const ReviewViewNoDeps = Html.component({
       return h.main.class('notice', 'noticePage').children('Reading changes…');
     }
 
-    const { review, selected } = model;
+    const { review, selected, listed, grouping } = model;
+    const filtering = isFiltering(model);
+    const matching = filtering ? listed.length : undefined;
+    const counted = countFiles(review.files.length, matching);
     const file = review.files[selected];
+
+    const showAll = filtering
+      ? button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all')
+      : null;
+
+    const heading =
+      file && listed.length > 0
+        ? h.h2
+            .class('detailHeading')
+            .children(file.path, h.span(statusNames[file.status] ?? file.status))
+        : null;
+
+    const noMatches =
+      listed.length === 0 ? h.div.class('notice', 'noMatches').children('No files match.') : null;
 
     const detail = file
       ? h.section.class('detail').children(
-          h.h2
-            .class('detailHeading')
-            .children(file.path, h.span(statusNames[file.status] ?? file.status)),
+          heading,
           DiffView(h, {
             onEmit: { Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }) },
-            props: { files: review.files, jump: model.jump, sequence: model.sequence },
+            props: {
+              files: review.files,
+              listed,
+              jump: model.jump,
+              sequence: model.sequence,
+            },
             fallback: () => h.p.class('notice').children('Cannot display changes.'),
           }),
+          noMatches,
         )
       : h.section.class('notice').children('No changes since the merge base.');
 
@@ -171,7 +281,7 @@ export const ReviewViewNoDeps = Html.component({
           .class('sidebarHeader')
           .style({ height: pixels(rowHeights.windowHeader) })
           .children(
-            h.img.class('logo').attr('src', '/assets/icons/lagotto-48.png').attr('alt', 'Lagotto'),
+            Logo(h, {}),
             h.div.class('compared').children(
               h.h1.class('branch').attr('title', review.branch).children(review.branch),
               h.p
@@ -179,17 +289,43 @@ export const ReviewViewNoDeps = Html.component({
                 .attr('title', review.base)
                 .children('against ' + review.base),
             ),
-            h.span
-              .class('filesCount')
-              .attr('title', 'Changed files')
-              .children(String(review.files.length)),
           ),
+        h.div.class('fileTools').children(
+          FileFilter(h, {
+            onEmit: {
+              TypedName: ({ name }) => ReviewMessage.TypedName({ name }),
+              PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
+            },
+            props: {
+              name: model.name,
+              kinds: model.groups.map((group) => ({
+                ...group,
+                picked: model.kinds.includes(group.name),
+              })),
+            },
+            fallback: () => h.p.class('notice').children('Cannot filter the files.'),
+          }),
+          FileGrouping(h, {
+            onEmit: {
+              PickedGrouping: ({ grouping: next }) =>
+                ReviewMessage.PickedGrouping({ grouping: next }),
+            },
+            props: { grouping },
+            fallback: () => h.span('Cannot group the files.'),
+          }),
+        ),
         FileTree(h, {
           onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
-          props: { files: review.files, selected },
+          props: { files: review.files, grouped: grouping === 'kind', listed, selected },
           fallback: () => h.p.class('notice').children('Cannot display the files.'),
         }),
-        Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
+        h.footer
+          .class('sidebarFooter')
+          .children(
+            h.p.class('filesCount').attr('role', 'status').children(counted),
+            showAll,
+            Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
+          ),
         h.div
           .class('resizer', 'fileEdge')
           .attr('role', 'separator')

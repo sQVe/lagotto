@@ -30,6 +30,8 @@ const props = {
       kind: Schema.String,
     }),
   ),
+  /** Which files to draw, and in what order. */
+  listed: Schema.Array(Schema.Int),
   jump: Schema.Int,
   sequence: Schema.Int,
 };
@@ -96,7 +98,7 @@ export const pageRequest = (
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, { files, sequence }, changes) =>
+  (node: HTMLElement, { files, listed, sequence }, changes) =>
     Stream.callback<number, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const requests = yield* Queue.unbounded<Request>();
@@ -111,7 +113,8 @@ export const RenderDiff = Mount.makeStream(
         };
 
         let jumped = sequence;
-        const view = viewport(node, files, reader(false), active, reader(true));
+        let arranged = listed;
+        const view = viewport(node, files, reader(false), active, reader(true), listed);
 
         const dispose = () => {
           view.close();
@@ -120,8 +123,13 @@ export const RenderDiff = Mount.makeStream(
         yield* Effect.addFinalizer(() => Effect.sync(dispose));
 
         // A jump opens a closed file, so only jump when the reviewer picks one.
-        const follow = (next: { jump: number; sequence: number }) =>
+        const follow = (next: { jump: number; sequence: number; listed: typeof listed }) =>
           Effect.sync(() => {
+            if (next.listed !== arranged) {
+              arranged = next.listed;
+              view.arrange(arranged);
+            }
+
             if (next.sequence !== jumped) {
               view.jump(next.jump);
             }

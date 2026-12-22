@@ -10,6 +10,7 @@ const code = ['code', 'code-added', 'code-added-word', 'code-removed', 'code-rem
 const pairs: Readonly<Record<string, readonly string[]>> = {
   text: [...windows, ...documents, 'surface-inset'],
   'text-quiet': [...windows, ...documents, 'surface-inset', 'control-hover', 'control-selected'],
+  'text-faded': ['surface'],
   link: [...windows, ...documents, 'surface-inset', 'control-hover'],
   attention: windows,
   danger: ['surface'],
@@ -37,7 +38,14 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Colors that never sit behind or inside text. */
-const lines = ['border', 'control-edge', 'control-icon', 'control-selected-mark', 'focus'];
+const lines = [
+  'border',
+  'shadow',
+  'control-edge',
+  'control-icon',
+  'control-selected-mark',
+  'focus',
+];
 
 const backgrounds = Object.values(pairs).flat();
 const expected = new Set([...Object.keys(pairs), ...backgrounds, ...lines]);

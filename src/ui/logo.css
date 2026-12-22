@@ -1,0 +1,67 @@
+.logo {
+  flex: none;
+  width: 28px;
+
+  /* The rounded tile in lagotto.svg, which must stay still while the head moves. */
+  clip-path: inset(4.07% round 20%);
+
+  /* Clips the dog and its tile as one layer. Otherwise the dark tile shows along the dog's edge. */
+  will-change: opacity;
+  -webkit-app-region: no-drag;
+}
+
+/* Lengths below are in the drawing's own units, where 21 make one pixel. */
+.logoHead {
+  transform-origin: 150px 560px;
+}
+
+/* The top edge of the nose, so that it shortens from below and stays clear of the eye. */
+.logoNose {
+  transform-origin: 384px 300px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .logo[data-sniffing] {
+    .logoHead {
+      animation: logo-dip 800ms ease-in-out;
+    }
+
+    .logoNose {
+      animation: logo-sniff 800ms ease-out;
+    }
+  }
+}
+
+@keyframes logo-dip {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  24%,
+  50%,
+  74% {
+    transform: rotate(7deg) translate(5px, 18px);
+  }
+
+  35%,
+  59% {
+    transform: rotate(5deg) translate(4px, 8px);
+  }
+}
+
+/* The drawing is tilted by 9 degrees, so the nose shortens along the tilt. */
+@keyframes logo-sniff {
+  0%,
+  26%,
+  50%,
+  74%,
+  100% {
+    transform: rotate(-9deg) scale(1) rotate(9deg);
+  }
+
+  35%,
+  59% {
+    transform: rotate(-9deg) scale(1.05, 0.8) rotate(9deg);
+  }
+}

@@ -9,6 +9,11 @@ import { treePaths } from './treePaths.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
+interface View {
+  readonly grouped: boolean;
+  readonly listed: readonly number[];
+}
+
 const TreeFile = Schema.Struct({
   path: Schema.String,
   group: Schema.String,
@@ -19,7 +24,14 @@ const TreeFile = Schema.Struct({
   deletions: Schema.Int,
 });
 
-const props = { files: Schema.Array(TreeFile), selected: Schema.Int };
+const props = {
+  files: Schema.Array(TreeFile),
+  /** Whether each group gets a heading of its own. */
+  grouped: Schema.Boolean,
+  /** Which files to list, and in what order. */
+  listed: Schema.Array(Schema.Int),
+  selected: Schema.Int,
+};
 
 type Files = typeof props.files.Type;
 
@@ -47,8 +59,6 @@ export const describeRow = (
   return { counts: [...added, ...removed].join(' '), status, title: words.join(', ') };
 };
 
-const isHeading = (row: FileTreeVisibleRow) => row.kind === 'directory' && row.depth === 0;
-
 // The tree can select several rows, but a review shows one file at a time.
 const selectionKeys = new Set(['a', ' ', 'arrowup', 'arrowdown']);
 
@@ -62,22 +72,41 @@ const blockSelectionKeys = (event: KeyboardEvent) => {
   }
 };
 
-const draw = (node: HTMLElement, files: Files, open: (index: number) => void) => {
-  const paths = treePaths(files);
-  const indices = new Map(paths.map((path, index) => [path, index]));
+const list = (files: Files, { grouped, listed }: View) => {
+  const shown = listed.flatMap((index) => files[index] ?? []);
+  const placed = grouped ? shown : shown.map(({ path }) => ({ path }));
+  const paths = treePaths(placed);
+  const indices = new Map<string, number>();
+  const pathOf = new Map<number, string>();
   const totals = new Map<string, number>();
-  let current: string | undefined;
-  let marking = false;
 
-  for (const { group } of files) {
+  for (const [row, path] of paths.entries()) {
+    const index = listed[row] ?? -1;
+
+    indices.set(path, index);
+    pathOf.set(index, path);
+  }
+
+  for (const { group } of shown) {
     totals.set(group, (totals.get(group) ?? 0) + 1);
   }
 
-  const fileAt = (path: string) => files[indices.get(path) ?? -1];
+  return { grouped, indices, pathOf, totals, input: preparePresortedFileTreeInput(paths) };
+};
+
+const draw = (node: HTMLElement, files: Files, view: View, open: (index: number) => void) => {
+  let rows = list(files, view);
+  let current: string | undefined;
+  let marking = false;
+
+  const fileAt = (path: string) => files[rows.indices.get(path) ?? -1];
+
+  const isHeading = (row: FileTreeVisibleRow) =>
+    rows.grouped && row.kind === 'directory' && row.depth === 0;
 
   const decorate = (row: FileTreeVisibleRow): FileTreeRowDecoration | null => {
     if (isHeading(row)) {
-      const total = totals.get(row.name) ?? 0;
+      const total = rows.totals.get(row.name) ?? 0;
 
       return { text: String(total), title: plural(total, 'file') };
     }
@@ -112,7 +141,7 @@ const draw = (node: HTMLElement, files: Files, open: (index: number) => void) =>
 
   const tree = new Tree({
     id: 'files',
-    preparedInput: preparePresortedFileTreeInput(paths),
+    preparedInput: rows.input,
     initialExpansion: 'open',
     flattenEmptyDirectories: false,
     stickyFolders: true,
@@ -137,7 +166,7 @@ const draw = (node: HTMLElement, files: Files, open: (index: number) => void) =>
       .find((target) => target instanceof HTMLElement && target.dataset.itemPath !== undefined);
 
     const path = row instanceof HTMLElement ? row.dataset.itemPath : undefined;
-    const index = path === undefined ? undefined : indices.get(path);
+    const index = path === undefined ? undefined : rows.indices.get(path);
 
     if (extendsSelection(event)) {
       event.stopPropagation();
@@ -155,8 +184,13 @@ const draw = (node: HTMLElement, files: Files, open: (index: number) => void) =>
   tree.render({ containerWrapper: node });
 
   return {
+    arrange(next: View): void {
+      rows = list(files, next);
+      current = undefined;
+      tree.resetPaths({ preparedInput: rows.input });
+    },
     select(index: number): void {
-      current = paths[index];
+      current = rows.pathOf.get(index);
       mark();
 
       if (current !== undefined) {
@@ -175,21 +209,27 @@ const draw = (node: HTMLElement, files: Files, open: (index: number) => void) =>
 const RenderTree = Mount.makeStream(
   'RenderTree',
   { args: props },
-  (node: HTMLElement, { files }, changes) =>
+  (node: HTMLElement, { files, ...initial }, changes) =>
     Stream.callback<number>(
       Effect.fnUntraced(function* (queue) {
         const open = (index: number) => {
           Queue.offerUnsafe(queue, index);
         };
 
-        const tree = draw(node, files, open);
+        let view: View = initial;
+        const tree = draw(node, files, view, open);
 
         const close = () => {
           tree.close();
         };
 
-        const follow = ({ selected }: { selected: number }) =>
+        const follow = ({ selected, ...next }: View & { selected: number }) =>
           Effect.sync(() => {
+            if (next.listed !== view.listed) {
+              view = next;
+              tree.arrange(view);
+            }
+
             tree.select(selected);
           });
 

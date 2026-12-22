@@ -1,0 +1,96 @@
+.optionMenuIcon {
+  display: block;
+  width: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* One dot marks what is picked, on the button and in the menu. */
+.optionMenuButton[data-active]::after,
+.menuItem[data-checked]::before {
+  content: '';
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.optionMenuButton {
+  position: relative;
+
+  &[aria-expanded='true'] {
+    color: var(--color-control-text);
+    background: var(--color-control-hover);
+  }
+
+  &[data-active] {
+    color: var(--color-control-text);
+  }
+
+  &::after {
+    top: var(--space-2);
+    right: var(--space-1);
+  }
+}
+
+/* The browser styles every popover. */
+.menuPlace {
+  border: none;
+  padding: 0;
+  background: none;
+  overflow: visible;
+}
+
+.menu {
+  min-width: 140px;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-group);
+  background: var(--color-surface);
+  box-shadow: 0 4px 18px var(--color-shadow);
+  color: var(--color-text);
+  font-size: var(--text-code);
+  outline: none;
+}
+
+.menuItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-6);
+  border-radius: var(--radius-control);
+  outline: none;
+  cursor: pointer;
+
+  &::before {
+    top: calc(50% - 2px);
+    left: var(--space-3);
+  }
+
+  /* With nothing picked, every option counts, so none of them fades. */
+  .menu:has([data-checked]) &[data-unchecked] {
+    color: var(--color-text-faded);
+  }
+
+  &[data-highlighted] {
+    background: var(--color-surface-inset);
+  }
+
+  .menu:has([data-checked]) &[data-unchecked][data-highlighted] {
+    color: var(--color-text-quiet);
+  }
+}
+
+.menuName {
+  flex: 1;
+}
+
+.menuCount {
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}

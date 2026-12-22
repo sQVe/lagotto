@@ -1,16 +1,27 @@
 import { expect, test } from 'vitest';
 
-import { proseCopy, selectedText, visibleReader } from './selection.ts';
+import { proseCopy, selectedText } from './selection.ts';
 
 test('copies partial lines across recycled pages in either direction', async () => {
   const pages = ['@@ -1,2 +1,2 @@\n-a\n+hi🦊\n tab\there\n', '@@ -3 +3 @@\n-old\n+end!\n'];
   const start = { page: 0, line: 0, offset: 2 };
   const end = { page: 1, line: 0, offset: 3 };
   const read = async (index: number) => pages[index] ?? '';
-  expect(await selectedText(start, end, 'right', read)).toBe('🦊\ntab\there\nend');
-  expect(await selectedText(end, start, 'right', read)).toBe('🦊\ntab\there\nend');
-  expect(await selectedText({ ...start, offset: 0 }, end, 'left', read)).toBe('a\ntab\there\nold');
+
+  expect(await selectedText(start, end, 'right', { pages: [0, 1], read })).toBe(
+    '🦊\ntab\there\nend',
+  );
+
+  expect(await selectedText(end, start, 'right', { pages: [0, 1], read })).toBe(
+    '🦊\ntab\there\nend',
+  );
+
+  expect(await selectedText({ ...start, offset: 0 }, end, 'left', { pages: [0, 1], read })).toBe(
+    'a\ntab\there\nold',
+  );
 });
+
+const numbered = async (page: number) => '@@ -0,0 +1 @@\n+page ' + page + '\n';
 
 test('copy skips collapsed pages without reading their content', async () => {
   const requested: number[] = [];
@@ -18,21 +29,39 @@ test('copy skips collapsed pages without reading their content', async () => {
   const read = async (page: number) => {
     requested.push(page);
 
-    return '@@ -0,0 +1 @@\n+' + page + '\n';
+    return numbered(page);
   };
 
-  const visible = visibleReader(read, new Set([1]));
+  const start = { page: 0, line: 0, offset: 0 };
+  const end = { page: 2, line: 0, offset: 6 };
 
-  expect(
-    await selectedText(
-      { page: 0, line: 0, offset: 0 },
-      { page: 2, line: 0, offset: 1 },
-      'right',
-      visible,
-    ),
-  ).toBe('0\n2');
-
+  expect(await selectedText(start, end, 'right', { pages: [0, 2], read })).toBe('page 0\npage 2');
   expect(requested).toEqual([0, 2]);
+});
+
+test('copies pages in screen order in either direction', async () => {
+  const start = { page: 3, line: 0, offset: 0 };
+  const end = { page: 1, line: 0, offset: 6 };
+  const pages = [3, 0, 1, 4];
+
+  expect(await selectedText(start, end, 'right', { pages, read: numbered })).toBe(
+    'page 3\npage 0\npage 1',
+  );
+
+  expect(await selectedText(end, start, 'right', { pages, read: numbered })).toBe(
+    'page 3\npage 0\npage 1',
+  );
+});
+
+test('copies what was on screen when the copy started', async () => {
+  const pages = [0, 1, 2];
+  const start = { page: 0, line: 0, offset: 0 };
+  const end = { page: 2, line: 0, offset: 6 };
+  const copied = selectedText(start, end, 'right', { pages, read: numbered });
+
+  pages.splice(0, 3, 2, 0);
+
+  expect(await copied).toBe('page 0\npage 1\npage 2');
 });
 
 test('starts at the hunk header, not after a Unicode line separator in a header', async () => {
@@ -41,7 +70,9 @@ test('starts at the hunk header, not after a Unicode line separator in a header'
   const read = async () => page;
   const point = { page: 0, line: 0, offset: 0 };
 
-  expect(await selectedText(point, { ...point, offset: 1 }, 'right', read)).toBe('b');
+  expect(await selectedText(point, { ...point, offset: 1 }, 'right', { pages: [0, 1], read })).toBe(
+    'b',
+  );
 });
 
 test('ignores a caret and copies a reverse prose selection without controls', () => {
@@ -54,10 +85,11 @@ test('ignores a caret and copies a reverse prose selection without controls', ()
 test('forwards the viewport lifetime to copy reads', async () => {
   const { signal } = new AbortController();
 
-  const read = visibleReader(
-    async (_, lifetime) => (lifetime === signal ? 'owned' : 'lost'),
-    new Set(),
-  );
+  const read = async (_: number, lifetime?: AbortSignal) =>
+    '@@ -0,0 +1 @@\n+' + (lifetime === signal ? 'owned' : 'lost') + '\n';
 
-  expect(await read(0, signal)).toBe('owned');
+  const start = { page: 0, line: 0, offset: 0 };
+  const end = { ...start, offset: 5 };
+
+  expect(await selectedText(start, end, 'right', { pages: [0], read, signal })).toBe('owned');
 });
