@@ -58,7 +58,7 @@ const view = viewport(
   pane,
   [file],
   { page: read, base: empty, before: empty, after: empty },
-  { active: () => undefined, closed: () => undefined },
+  { active: () => undefined, closed: () => undefined, copying: () => undefined },
   [0],
 );
 
@@ -128,7 +128,7 @@ const largeView = viewport(
   largePane,
   [largeFile],
   { page: () => Promise.resolve(largePatch), base: empty, before: empty, after: empty },
-  { active: () => undefined, closed: () => undefined },
+  { active: () => undefined, closed: () => undefined, copying: () => undefined },
   [0],
 );
 

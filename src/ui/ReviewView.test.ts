@@ -6,10 +6,18 @@ import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import type { Review } from '../core/review.ts';
+import { DiffView } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
+import { ActionMenu } from './ActionMenu.ts';
 import { FileFilter } from './FileFilter.ts';
-import { ReadReview, ReviewMessage, ReviewViewNoDeps, SaveGrouping } from './ReviewView.ts';
+import {
+  ReadReview,
+  ReviewMessage,
+  ReviewViewNoDeps,
+  SaveGrouping,
+  WaitForNotice,
+} from './ReviewView.ts';
 
 const review: typeof Review.Type = {
   branch: 'topic',
@@ -124,6 +132,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       target: 0,
       sequence: 0,
       closed: [1],
+      copyFailed: false,
     });
   }),
 );
@@ -302,5 +311,24 @@ it.effect('closing a file from its menu keeps the reviewer in place', () =>
     story.resolve(ReadReview, loaded).send(ReviewMessage.ToggledFile({ index: 1 }));
 
     expect(story.model).toMatchObject({ selected: 0, act: 'toggle', target: 1, sequence: 1 });
+  }),
+);
+
+it.effect('says when copying failed for a while, or until the next menu opens', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const alert = HtmlLocator.role('alert');
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel());
+    scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toHaveText('Could not copy');
+    scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice()).expect(alert).toBeAbsent();
+    scene.childEmit(ActionMenu, { _tag: 'FailedCopy' }).expect(alert).toHaveText('Could not copy');
+    scene.childEmit(ActionMenu, { _tag: 'OpenedMenu' }).expect(alert).toBeAbsent();
+    scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
+    scene.childEmit(ActionMenu, { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
+    scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
+    scene.childEmit(DiffView, { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
+    scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
+    scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
   }),
 );

@@ -6,7 +6,7 @@ import { keyHints } from './keyHints.ts';
 import { tip } from './Tooltip.ts';
 
 interface PaletteCommand<M> {
-  /** What typing searches. It also identifies the command, so keep it unique. */
+  /** What typing searches. It also identifies the command, so keep it unique in its group. */
   readonly label: string;
   /** Shown instead of the label. */
   readonly name?: string;
@@ -85,7 +85,9 @@ export const commandPalette = <M>(
     const words = palette.query.toLowerCase().split(/\s+/u);
 
     const matches = palette.groups
-      .flatMap(({ name, commands }) => commands.map((command) => ({ ...command, group: name })))
+      .flatMap(({ name, commands }) =>
+        commands.map((command) => ({ ...command, group: name, id: name + '\n' + command.label })),
+      )
       .filter(({ label, keywords = '' }) => {
         const texts = [label.toLowerCase(), keywords.toLowerCase()];
 
@@ -94,7 +96,7 @@ export const commandPalette = <M>(
 
     const found = matches.slice(0, mostRows);
     const hidden = matches.length - found.length;
-    const commands = new Map(found.map((command) => [command.label, command]));
+    const commands = new Map(found.map((command) => [command.id, command]));
 
     return Autocomplete(h, {
       props: {
@@ -105,7 +107,7 @@ export const commandPalette = <M>(
         keepHighlight: true,
         filter: 'none',
         value: palette.query,
-        items: found.map(({ label, group }) => ({ value: label, label: pickMark + label, group })),
+        items: found.map(({ id, group }) => ({ value: id, label: pickMark + id, group })),
       },
       onEmit: {
         Updated: ({ value, reason }) =>
@@ -120,7 +122,7 @@ export const commandPalette = <M>(
       view: (parts) => {
         const drawItem = (value: string) => {
           const command = commands.get(value);
-          const cutOff = command?.name === undefined ? {} : tip(value);
+          const cutOff = command?.name === undefined ? {} : tip(command.label);
           const plain = command?.message === undefined ? '' : undefined;
 
           return command === undefined

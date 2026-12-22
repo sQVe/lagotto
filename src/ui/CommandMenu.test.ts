@@ -1,5 +1,6 @@
 import { layer } from '@effect/vitest';
 import { Effect } from 'effect';
+import { TestClock } from 'effect/testing';
 import { Component } from 'effect/ui';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
@@ -241,6 +242,39 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.type(search, 'commands');
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 0 }]);
+    }),
+  );
+
+  it.effect('runs the command, not a file with the same name', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), {
+        ...props,
+        files: [{ path: 'Show all files' }],
+        order: [0],
+      });
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'show all');
+      yield* play.expect(options).toHaveCount(2);
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedAll' }]);
+    }),
+  );
+
+  it.effect('keeps its rows for the whole fade when closed twice in a row', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), props);
+      const rows = Locator.className('paletteList');
+
+      yield* play.press('k', shortcut);
+      yield* play.press('k', shortcut);
+      yield* TestClock.adjust('100 millis');
+      yield* play.press('k', shortcut);
+      yield* play.press('k', shortcut);
+      yield* TestClock.adjust('150 millis');
+      yield* play.expect(rows).toExist();
+      yield* TestClock.adjust('50 millis');
+      yield* play.expect(rows).toBeAbsent();
     }),
   );
 });

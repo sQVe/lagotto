@@ -66,7 +66,11 @@ export const viewport = (
   root: HTMLElement,
   files: readonly FileEntry[],
   { page: read, base, before, after }: Readers,
-  report: { active: (index: number) => void; closed: (indices: readonly number[]) => void },
+  report: {
+    active: (index: number) => void;
+    closed: (indices: readonly number[]) => void;
+    copying: (step: 'started' | 'failed') => void;
+  },
   initial: readonly number[],
 ): {
   jump: (index: number) => void;
@@ -105,6 +109,7 @@ export const viewport = (
     signal,
     passages,
     () => plan.pages,
+    report.copying,
   );
 
   const pan = horizontal();
