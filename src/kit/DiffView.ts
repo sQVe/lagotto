@@ -62,6 +62,8 @@ const props = {
   /** Whether Markdown files open rendered. A change applies the next time the diff is mounted. */
   rendered: Schema.Boolean,
   layout: Schema.Literals(['automatic', 'split', 'unified']),
+  /** Whether long lines continue on the next row, or run on sideways. */
+  wrap: Schema.Boolean,
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals(['jump', 'visit', 'toggle', 'copy']),
   target: Schema.Int,
@@ -225,12 +227,15 @@ export const pageRequest = (
   return promise.finally(() => signal?.removeEventListener('abort', cancel));
 };
 
-type Followed = Pick<typeof Props.Type, 'act' | 'target' | 'sequence' | 'listed' | 'layout'>;
+type Followed = Pick<
+  typeof Props.Type,
+  'act' | 'target' | 'sequence' | 'listed' | 'layout' | 'wrap'
+>;
 
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, { files, listed, rendered, layout, sequence }, changes) =>
+  (node: HTMLElement, { files, listed, rendered, layout, wrap, sequence }, changes) =>
     Stream.callback<typeof Messages.Type, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const source = yield* Pages;
@@ -297,7 +302,7 @@ export const RenderDiff = Mount.makeStream(
             after: reader('after'),
           },
           report,
-          { listed, rendered, layout },
+          { listed, rendered, layout, wrap },
         );
 
         const dispose = () => {
@@ -321,7 +326,7 @@ export const RenderDiff = Mount.makeStream(
               view.arrange(arranged);
             }
 
-            view.choose(next.layout);
+            view.choose({ layout: next.layout, wrap: next.wrap });
 
             if (next.sequence !== performed) {
               perform[next.act](next.target);

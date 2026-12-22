@@ -27,19 +27,28 @@ interface OptionMenu<M> {
   readonly several: boolean;
   readonly open: boolean;
   readonly options: readonly Option[];
+  /** Turned on and off on their own, below the options. */
+  readonly switches?: readonly Option[];
   readonly opened: M;
   readonly closed: M;
   readonly picked: (name: string) => M;
 }
 
+const drawText = <M>(h: Html.H<M>, { name, note }: Option) => [
+  h.span.class('menuName').children(name),
+  note === undefined ? null : h.span.class('menuNote').children(note),
+];
+
 /** An icon button that opens a list of options to check. */
-export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =>
-  Menu(h, {
+export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> => {
+  const { switches = [] } = menu;
+
+  return Menu(h, {
     props: {
       open: menu.open,
       align: 'end',
       sideOffset: 4,
-      items: menu.options.map(({ name, picked }) => ({
+      items: [...menu.options, ...switches].map(({ name, picked }) => ({
         value: name,
         label: name,
         checked: picked,
@@ -70,21 +79,27 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
         .attr('data-active', active)
         .children(icon);
 
-      const items = menu.options.map(({ name, note }) => {
-        const part = { element: h.div, value: name };
+      const drawSwitch = (option: Option) =>
+        parts
+          .checkboxItem({ element: h.div, value: option.name })
+          .class('menuItem')
+          .children(drawText(h, option));
 
-        const item = menu.several
-          ? parts.checkboxItem(part)
-          : parts.radioItem({ ...part, closeOnClick: true });
+      const drawChoice = (option: Option) =>
+        parts
+          .radioItem({ element: h.div, value: option.name, closeOnClick: true })
+          .class('menuItem')
+          .children(drawText(h, option));
 
-        const detail = note === undefined ? null : h.span.class('menuNote').children(note);
-
-        return item.class('menuItem').children(h.span.class('menuName').children(name), detail);
-      });
+      const drawOption = menu.several ? drawSwitch : drawChoice;
+      const items = menu.options.map(drawOption);
 
       const content = menu.several
         ? items
         : parts.radioGroup(h.div).attr('aria-label', menu.heading).children(items);
+
+      const separator =
+        switches.length === 0 ? null : parts.separator(h.div).class('menuSeparator');
 
       const heading =
         menu.heading === undefined
@@ -95,8 +110,9 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
         .popup(h.div)
         .class('menu')
         .attr('aria-label', menu.label)
-        .children(heading, content);
+        .children(heading, content, separator, switches.map(drawSwitch));
 
       return h.div(trigger, parts.positioner(h.div).class('menuPlace').children(popup));
     },
   });
+};

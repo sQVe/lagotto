@@ -18,6 +18,25 @@
   scrollbar-width: none;
 }
 
+/* Continued rows start two characters further in than their line, but leave at least half of the
+   column for text. */
+[data-overflow='wrap'] [data-line] {
+  min-width: 0;
+  overflow: clip;
+  text-indent: min(calc((var(--indent, 0) + 2) * 1ch), 50%) hanging;
+}
+
+/* Keeps the first word beside its indentation, also when it has to split. */
+[data-indent] {
+  white-space: pre;
+
+  /* A word joiner takes no space. It lets the text move down when the indentation fills the row. */
+  &::after {
+    content: '\2060';
+    white-space: pre-wrap;
+  }
+}
+
 /* Pierre mixes its own line colors, so replace the result with the exact token. */
 [data-line-type='change-addition'] {
   --diffs-computed-diff-line-bg: var(--color-code-added);

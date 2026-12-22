@@ -6,7 +6,7 @@ import { Grouping, Layout, Markdown } from '../core/choices.ts';
 import { commandPalette } from '../kit/commandPalette.ts';
 import { icons } from '../kit/icons.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
-import { describeDrawn, DrawnLayout, layouts } from './ViewMenu.ts';
+import { describeDrawn, DrawnLayout, layouts, wrapName } from './ViewMenu.ts';
 
 const hotkeys = Object.values(commands).map((command) => ({
   label: command.name,
@@ -19,6 +19,7 @@ const Submenu = Schema.Literals(['kind', 'grouping', 'layout', 'markdown', 'hotk
 const Events = UiSchema.TaggedEnum({
   PickedGrouping: { grouping: Grouping },
   PickedLayout: { layout: Layout },
+  PickedWrap: { wrap: Schema.Boolean },
   PickedMarkdown: { markdown: Markdown },
   PickedKind: { kind: Schema.String },
   PickedAll: {},
@@ -33,6 +34,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   TypedQuery: { query: Schema.String },
   PickedGrouping: { grouping: Grouping },
   PickedLayout: { layout: Layout },
+  PickedWrap: { wrap: Schema.Boolean },
   PickedMarkdown: { markdown: Markdown },
   PickedKind: { kind: Schema.String },
   PickedAll: {},
@@ -51,6 +53,7 @@ export const CommandMenu = Html.component({
     grouping: Grouping,
     layout: Layout,
     drawn: DrawnLayout,
+    wrap: Schema.Boolean,
     markdown: Markdown,
     kinds: Schema.Array(
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),
@@ -96,6 +99,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedLayout({ layout })),
+    PickedWrap: (context, { wrap }) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedWrap({ wrap })),
     PickedMarkdown: (context, { markdown }) =>
       context
         .set({ ...context.model, open: false })
@@ -119,7 +127,7 @@ export const CommandMenu = Html.component({
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
   view: (h, model) => {
-    const { grouping, layout, drawn, markdown, kinds, filtering, files, order } = h.props;
+    const { grouping, layout, drawn, wrap, markdown, kinds, filtering, files, order } = h.props;
     const reload = 'After reload';
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
@@ -210,6 +218,13 @@ export const CommandMenu = Html.component({
       };
     };
 
+    const changeWrap = {
+      label: wrapName,
+      note: wrap ? 'On' : 'Off',
+      icon: icons.wrap,
+      message: CommandMenuMessage.PickedWrap({ wrap: !wrap }),
+    };
+
     const showHotkeys = {
       label: 'Hotkeys…',
       icon: icons.keyboard,
@@ -261,7 +276,7 @@ export const CommandMenu = Html.component({
           : submenus.flatMap(({ icon, choices }) => choices.map((choice) => ({ ...choice, icon })));
 
       return [
-        { name: 'Actions', commands: [...showAll, ...actions, showHotkeys] },
+        { name: 'Actions', commands: [...showAll, ...actions, changeWrap, showHotkeys] },
         { name: 'Files', commands: order.map(openFile) },
       ];
     };

@@ -130,6 +130,26 @@ and add, delete and rename a file. Include tabs and Unicode. Change a picture an
 6. Reload and expect the layout you picked. Pick another with Ctrl+K, and with the keyboard alone
    from the View button.
 
+## Wrap long lines
+
+In a disposable repository, commit a TypeScript file with 300 lines on main, every fifth over 200
+characters, and rewrite it on a feature branch. Give it a line that starts with tabs, one with
+Unicode, one indented by 70 spaces, an empty line, a long link and a word of 300 characters.
+
+1. Expect long lines to continue on the next row, two characters further in than their line, with a
+   number on the first row only. Expect breaks between words, and a split only in the long word,
+   which starts beside its indentation. Side by side, both versions of a line start level. The
+   deeply indented line leaves half the column for its text. Repeat in light and dark.
+2. Drag from the middle of one wrapped line to the middle of another, and backwards, on both sides
+   and in Unified. Copy and expect the exact text, with its tabs and without added breaks or spaces.
+3. Scroll until the second row of a wrapped line is at the top. Drag the edge of the sidebar slowly,
+   resize the window, pick each layout and turn Wrap long lines off and on. Expect that line to stay
+   at the top the whole time, also after a jump to the last file and back.
+4. Turn Wrap long lines off in the View menu. Expect Shift with the wheel to scroll sideways, and a
+   selection to stay. Turn it on with Ctrl+K. Reload after each and expect the same choice.
+5. Commit a line of a million characters. Expect a button with three dots after the first 1,000.
+   Press it with wrapping on and off, and expect the whole line in under a second.
+
 ## Use the command menu
 
 Use the repository from the previous sections.

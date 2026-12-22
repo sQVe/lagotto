@@ -64,7 +64,7 @@ const view = viewport(
     layout: () => undefined,
     copying: () => undefined,
   },
-  { listed: [0], rendered: true, layout: 'split' },
+  { listed: [0], rendered: true, layout: 'split', wrap: false },
 );
 
 const columns = () =>
@@ -139,7 +139,7 @@ const largeView = viewport(
     layout: () => undefined,
     copying: () => undefined,
   },
-  { listed: [0], rendered: true, layout: 'split' },
+  { listed: [0], rendered: true, layout: 'split', wrap: true },
 );
 
 const tokenColors = () => {

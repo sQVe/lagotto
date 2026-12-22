@@ -22,9 +22,18 @@ wrong for another text size. It allows for line numbers of four digits, so one v
 not decide the layout of the whole review. Change the layout only once a resize has stopped and the
 pointer is let go, so it never flickers.
 
-When the layout changes, wait until the page at the top is drawn, find its top line in the new pages
-by line number, and move that line back to its place once it is drawn. Row counts alone cannot place
-it, because a page can be measured taller than expected.
+Wrap long lines unless the reader turns it off. Pierre wraps and keeps both versions of a line
+level. We add how far continued rows start in, in CSS, so selection still works on real text.
+Splitting lines into rows ourselves would give exact heights early, but copying would have to undo
+it.
+
+When the layout, the wrapping or the width changes, keep the row at the top in place. Remember its
+line and first character once the reader rests, because a new width has already moved the text by
+the time we hear of it. For a new layout or wrapping, wait until the page at the top is drawn. Find
+the line in the new pages by line number, and move it back once it is drawn. Row counts alone cannot
+place it, because wrapping makes pages taller than expected. A new width also drops the heights of
+pages off screen. Until they are drawn again their height is a guess, so the scrollbar can move a
+little.
 
 Reserve a fixed row outside the scroll container for the active file. Move its actual header into
 that row when the inline header has scrolled past the top. This keeps the visible controls and their

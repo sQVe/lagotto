@@ -17,7 +17,12 @@ export const layouts: readonly (readonly [typeof Layout.Type, string])[] = [
 export const describeDrawn = (drawn: typeof DrawnLayout.Type): string =>
   drawn === 'split' ? 'now side by side' : 'now unified';
 
-const Events = UiSchema.TaggedEnum({ PickedLayout: { layout: Layout } });
+export const wrapName = 'Wrap long lines';
+
+const Events = UiSchema.TaggedEnum({
+  PickedLayout: { layout: Layout },
+  PickedWrap: { wrap: Schema.Boolean },
+});
 
 const Messages = UiSchema.TaggedEnum({
   PickedOption: { option: Schema.String },
@@ -27,7 +32,7 @@ const Messages = UiSchema.TaggedEnum({
 
 export const ViewMenu = Html.component({
   name: 'ViewMenu',
-  props: Schema.Struct({ layout: Layout, drawn: DrawnLayout }),
+  props: Schema.Struct({ layout: Layout, drawn: DrawnLayout, wrap: Schema.Boolean }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: Messages,
   events: Events,
@@ -35,6 +40,10 @@ export const ViewMenu = Html.component({
   init: () => ({ open: false }),
   update: {
     PickedOption: (context, { option }) => {
+      if (option === wrapName) {
+        return context.emit(Events.PickedWrap({ wrap: !context.props.wrap }));
+      }
+
       const picked = layouts.find(([, name]) => name === option);
 
       return picked ? context.emit(Events.PickedLayout({ layout: picked[0] })) : context.model;
@@ -43,7 +52,7 @@ export const ViewMenu = Html.component({
     ClosedOptions: () => ({ open: false }),
   },
   view: (h, model) => {
-    const { layout, drawn } = h.props;
+    const { layout, drawn, wrap } = h.props;
 
     const now = layout === 'automatic' ? describeDrawn(drawn) : undefined;
     const name = layouts.find(([value]) => value === layout)?.[1] ?? '';
@@ -65,6 +74,7 @@ export const ViewMenu = Html.component({
       several: false,
       open: model.open,
       options,
+      switches: [{ name: wrapName, picked: wrap }],
       opened: Messages.OpenedOptions(),
       closed: Messages.ClosedOptions(),
       picked: (option) => Messages.PickedOption({ option }),

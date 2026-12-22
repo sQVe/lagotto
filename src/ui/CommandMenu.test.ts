@@ -12,6 +12,7 @@ const props = {
   grouping: 'folder' as const,
   layout: 'automatic' as const,
   drawn: 'unified' as const,
+  wrap: true,
   markdown: 'rendered' as const,
   kinds: [
     { name: 'Code', count: 2, picked: true },
@@ -56,6 +57,20 @@ layer(TestHost.layer())('CommandMenu', (it) => {
     }),
   );
 
+  it.effect('says whether long lines wrap, and changes it at once', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Wrap long linesOn/u));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedWrap', wrap: false }]);
+      yield* play.expect(search).toBeAbsent();
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'wrap');
+      yield* play.expect(options).toHaveCount(1);
+    }),
+  );
+
   it.effect('finds a command by typing, runs it with Enter and starts empty next time', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, props);
@@ -68,7 +83,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expect(search).toBeAbsent();
 
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(8);
+      yield* play.expect(options).toHaveCount(9);
       yield* play.click(option(/^Show all files/u));
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
     }),
@@ -127,10 +142,10 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expectIgnored();
       yield* play.expect(options).toHaveCount(2);
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(8);
+      yield* play.expect(options).toHaveCount(9);
       yield* play.press('k', shortcut);
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(8);
+      yield* play.expect(options).toHaveCount(9);
     }),
   );
 
@@ -159,7 +174,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
       yield* play.press('k', shortcut);
       yield* play.expect(options).toHaveCount(100);
-      yield* play.expect(Locator.text('56 more. Type to find them.')).toExist();
+      yield* play.expect(Locator.text('57 more. Type to find them.')).toExist();
       yield* play.type(search, 'file14');
       yield* play.expect(options).toHaveCount(11);
       yield* play.expect(Locator.className('paletteMore')).toBeAbsent();
@@ -211,7 +226,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expect(options).toHaveText('Next fileJ');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(8);
+      yield* play.expect(options).toHaveCount(9);
     }),
   );
 

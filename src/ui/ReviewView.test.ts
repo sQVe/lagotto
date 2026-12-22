@@ -51,6 +51,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   grouping,
   markdown: 'rendered' as const,
   layout: 'automatic' as const,
+  wrap: true,
 });
 
 const loaded = ReviewMessage.LoadedReview({ review, choices: choices('kind') });
@@ -511,5 +512,21 @@ it.effect('draws the picked layout in place, and knows which one is drawn', () =
     story.send(pick({ layout: 'split' }));
     story.resolve(SaveChoices, saved({ layout: 'split' }));
     expect(story.model).toMatchObject({ choices: { layout: 'split' }, selected: 0, sequence: 0 });
+  }),
+);
+
+it.effect('saves whether long lines wrap, from either menu', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+
+    for (const menu of [ViewMenu, CommandMenu]) {
+      for (const wrap of [false, true]) {
+        scene.childEmit(menu, { _tag: 'PickedWrap', wrap });
+        scene.expectExact(SaveChoices.make({ changes: { wrap } }));
+        scene.resolve(SaveChoices, saved({ wrap }));
+      }
+    }
   }),
 );
