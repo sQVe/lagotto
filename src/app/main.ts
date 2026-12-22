@@ -72,29 +72,31 @@ const main = Effect.gen(function* () {
 
   window.removeMenu();
 
-  yield* Effect.promise(() =>
-    window.loadURL(url).catch((error: unknown) => {
-      if (!closing) {
-        throw error;
-      }
-    }),
+  const loaded = yield* Effect.promise(() =>
+    window.loadURL(url).then(
+      () => true,
+      (error: unknown) => {
+        if (!closing) {
+          throw error;
+        }
+
+        return false;
+      },
+    ),
   );
 
-  if (!window.isDestroyed()) {
-    // Closing the window during startup leaves the script without an answer.
-    const surface: unknown = yield* Effect.promise(() =>
-      Promise.race([
-        closed,
-        window.webContents.executeJavaScript(
-          'getComputedStyle(document.documentElement).backgroundColor',
-        ),
-      ]),
-    );
+  if (loaded && !window.isDestroyed()) {
+    window.show();
 
-    if (!window.isDestroyed()) {
-      window.setBackgroundColor(String(surface));
-      window.show();
-    }
+    // The background only shows while resizing, so the window works without it.
+    window.webContents
+      .executeJavaScript('getComputedStyle(document.documentElement).backgroundColor')
+      .then((surface: unknown) => {
+        if (!window.isDestroyed()) {
+          window.setBackgroundColor(String(surface));
+        }
+      })
+      .catch(() => undefined);
   }
 
   yield* Effect.promise(() => closed);
