@@ -8,7 +8,7 @@ import { ViewMenu } from './ViewMenu.ts';
 
 const option = (name: RegExp) => HtmlLocator.role('menuitemradio', { name });
 
-layer(TestHost.layer())('ViewMenu', (it) => {
+layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
   it.effect.each([
     ['Automatic', 'automatic'],
     ['Side by side', 'split'],
