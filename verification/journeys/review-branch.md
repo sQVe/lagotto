@@ -37,8 +37,9 @@ name.
 
 1. Open Group files, right of the search field, and pick By kind. Expect the groups Code, Tests,
    Docs, Config and Generated, in that order, with the diff in the same order. Each row shows the
-   lines added and removed. The replaced file and its folder both have a row. Drag from the end of
-   one file into the next and copy. Expect exactly the dragged text.
+   lines added and removed, in color only on the selected row. Modified files have no letter. The
+   replaced file and its folder both have a row. Drag from the end of one file into the next and
+   copy. Expect exactly the dragged text.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
    and expect it to open and stay selected, also after making the window taller. Scroll up and
@@ -52,12 +53,29 @@ name.
    wheel one step at a time. Expect the highlight to stay under the pointer without blinking, also
    on a folder pinned to the top. Expect each row to keep its own counts and status.
 
+## Close folders
+
+Use the repository from the previous section, grouped by folder.
+
+1. Open a file and close its folder. Expect the folder to show how many files it hides, with a bar
+   at its left edge. Scroll the diff through the folder's files and on. Expect the folder to stay
+   closed, and the bar to move to the next file once the diff leaves the folder. Scroll back and
+   expect the bar on the folder again. Its accessible name says it includes the current file.
+2. Search for a file in the closed folder. Expect the folder to open and show the match. Clear the
+   search and expect it to close again.
+3. Pick By kind, close another folder, then pick By folder. Expect each grouping to keep its own
+   closed folders. A folder that holds only one folder shares its row, as in docs/adr, but never
+   with a heading.
+4. Make the window 900 pixels wide. Expect the buttons beside the search field and the status
+   letters to stay inside the panel, and long names to shorten before the line counts do.
+
 ## Filter the files
 
 Use the fixture from the previous section, with a few more source files.
 
-1. Type part of a path in Search files. Expect the tree, the diff and the count, such as “3 of 12
-   files”, to follow each letter, and the field to keep focus. Two words match in any order.
+1. Expect the empty field to show the total, as in “Search 12 files”, and neither a footer nor a
+   window scrollbar. Type part of a path in it. Expect the tree, the diff and the count, such as “3
+   of 12 files”, to follow each letter, and the field to keep focus. Two words match in any order.
 2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
    put, also after Escape clears the field.
 3. With the keyboard alone, tab to Filter by kind, open it and pick Tests. Expect only tests, the

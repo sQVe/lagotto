@@ -14,6 +14,7 @@
   gap: var(--space-3);
   padding-inline: var(--space-4);
   border-radius: var(--radius-control);
+  background: var(--color-surface);
   color: var(--color-control-icon);
 
   &:hover {
@@ -46,11 +47,17 @@
   color: var(--color-text);
   font-family: var(--font-sans);
   font-size: var(--text-code);
+  text-overflow: ellipsis;
 
   &::-webkit-search-cancel-button {
     filter: grayscale(1);
     opacity: 0.6;
     cursor: pointer;
+  }
+
+  /* Even unseen, it takes room from the file total. */
+  &:placeholder-shown::-webkit-search-cancel-button {
+    display: none;
   }
 
   &::placeholder {
