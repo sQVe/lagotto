@@ -15,7 +15,9 @@ const pathIn = (folder: string) => folder + '/choices.json';
 const isMissing = (error: PlatformError.PlatformError) =>
   Predicate.isTagged(error.reason, 'NotFound');
 
+// Systems differ in how they refuse to replace a folder that holds something.
 const isTaken = (error: PlatformError.PlatformError) =>
+  Predicate.isTagged(error.reason, 'DirectoryNotEmpty') ||
   Predicate.isTagged(error.reason, 'AlreadyExists');
 
 const lostLock = (error: PlatformError.PlatformError | ReviewError) =>
@@ -67,24 +69,45 @@ const abandonedAfter = 5000;
 const removeAbandoned = Effect.fn('removeAbandoned')(
   function* (lock: string) {
     const files = yield* FileSystem.FileSystem;
-    const { mtime } = yield* files.stat(lock);
     const now = yield* Clock.currentTimeMillis;
-    const age = Option.map(mtime, (created) => Math.abs(now - created.getTime()));
 
-    if (Option.isSome(age) && age.value > abandonedAfter) {
-      yield* files.remove(lock, { recursive: true });
+    for (const holder of yield* files.readDirectory(lock)) {
+      const { mtime } = yield* files.stat(lock + '/' + holder);
+      const age = Option.map(mtime, (taken) => Math.abs(now - taken.getTime()));
+
+      if (Option.isSome(age) && age.value > abandonedAfter) {
+        yield* files.remove(lock + '/' + holder);
+      }
     }
   },
   (effect) => Effect.ignore(effect),
 );
 
-const takeLock = Effect.fn('takeLock')(function* (lock: string) {
+/**
+ * Takes the lock and returns a file in it that only this save uses. A folder can only replace an
+ * empty one, so the lock is held for as long as that file is there.
+ */
+const takeLock = Effect.fn('takeLock')(function* (folder: string, lock: string) {
   const files = yield* FileSystem.FileSystem;
+  const waiting = yield* files.makeTempDirectoryScoped({ directory: folder, prefix: 'choices-' });
+  const name = waiting.slice(waiting.lastIndexOf('/'));
 
-  return yield* files.makeDirectory(lock).pipe(
+  yield* files.writeFileString(waiting + name, '');
+
+  const take = Effect.gen(function* () {
+    const now = new Date(yield* Clock.currentTimeMillis);
+
+    yield* files.utimes(waiting + name, now, now);
+
+    return yield* files.rename(waiting, lock);
+  });
+
+  yield* take.pipe(
     Effect.tapError((error) => (isTaken(error) ? removeAbandoned(lock) : Effect.void)),
     Effect.retry({ while: isTaken, times: 400, schedule: Schedule.spaced('20 millis') }),
   );
+
+  return lock + name;
 });
 
 /** Adds the changes to what is saved now, which another window may have changed. */
@@ -94,11 +117,8 @@ const saveChoices = Effect.fn('saveChoices')(function* (
 ) {
   const files = yield* FileSystem.FileSystem;
   const path = pathIn(folder);
-  const lock = path + '.lock';
 
-  const merge = Effect.gen(function* () {
-    // Goes away with the lock, so a save that lost its lock cannot replace the file.
-    const next = yield* files.makeTempFile({ directory: lock });
+  const merge = Effect.fnUntraced(function* (held: string) {
     const found = yield* read(path);
 
     if (found.state === 'newer' || found.state === 'unreadable') {
@@ -106,18 +126,18 @@ const saveChoices = Effect.fn('saveChoices')(function* (
     }
 
     const saved = found.state === 'saved' ? found.saved : {};
+    const text = formatChoices({ ...saved, ...changes });
 
-    yield* files.writeFileString(next, formatChoices({ ...saved, ...changes }));
+    // Must not create the file, which is gone when another window took over the lock.
+    yield* files.writeFileString(held, text, { flag: 'r+' });
 
-    // A crash while writing must not damage the saved file, so replace it in one step.
-    return yield* files.rename(next, path);
+    // Replaces the choices and lets go of the lock in one step.
+    return yield* files.rename(held, path);
   });
 
-  const save = Effect.acquireUseRelease(
-    takeLock(lock),
-    () => merge,
-    () => Effect.ignore(files.remove(lock, { recursive: true })),
-  );
+  const save = Effect.acquireUseRelease(takeLock(folder, path + '.lock'), merge, (held) =>
+    Effect.ignore(files.remove(held, { force: true })),
+  ).pipe(Effect.scoped);
 
   return yield* files.makeDirectory(folder, { recursive: true }).pipe(
     Effect.andThen(save.pipe(Effect.retry({ while: lostLock, times: 3 }))),

@@ -26,7 +26,7 @@ it.live('starts with the defaults and no complaint, then keeps what was saved', 
       choices: { ...defaults, grouping: 'kind', filesWidth: 320 },
     });
 
-    expect(yield* files.readDirectory(folder)).toEqual(['choices.json']);
+    expect(yield* files.readDirectory(folder)).toEqual(['choices.json', 'choices.json.lock']);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -88,7 +88,7 @@ it.live('leaves the file of a newer Lagotto alone', () =>
     expect(problem).toContain('Update Lagotto');
     expect(error.message).toBe(problem);
     expect(yield* files.readFileString(folder + '/choices.json')).toBe(newer);
-    expect(yield* files.readDirectory(folder)).toEqual(['choices.json']);
+    expect(yield* files.readDirectory(folder)).toEqual(['choices.json', 'choices.json.lock']);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -127,7 +127,8 @@ it.live('saves after a crash left the lock behind', () =>
     const lock = folder + '/choices.json.lock';
 
     yield* files.makeDirectory(lock);
-    yield* files.utimes(lock, new Date(0), new Date(0));
+    yield* files.writeFileString(lock + '/crashed', '');
+    yield* files.utimes(lock + '/crashed', new Date(0), new Date(0));
     yield* save(folder, { grouping: 'kind' });
 
     expect(yield* savedChoices(folder).read).toEqual({
@@ -136,28 +137,49 @@ it.live('saves after a crash left the lock behind', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.live('keeps both choices when a slow save loses its lock', () =>
+const steps = Array.from({ length: 9 }, (_, step) => step);
+
+it.live.each(steps)('keeps both choices when a save stalls before file step %s', (step) =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
     const folder = yield* files.makeTempDirectoryScoped();
     const lock = folder + '/choices.json.lock';
-    const writing = yield* Deferred.make<undefined>();
+    const stalled = yield* Deferred.make<undefined>();
     const go = yield* Deferred.make<undefined>();
+    let done = 0;
+
+    const stall = <A, E>(operation: Effect.Effect<A, E>) =>
+      Effect.suspend(() =>
+        done++ === step
+          ? Deferred.succeed(stalled, undefined).pipe(
+              Effect.andThen(Deferred.await(go)),
+              Effect.andThen(operation),
+            )
+          : operation,
+      );
 
     const slow = yield* save(folder, { grouping: 'kind' }).pipe(
       Effect.updateService(FileSystem.FileSystem, (service) => ({
         ...service,
-        writeFileString: (path, text, options) =>
-          Deferred.succeed(writing, undefined).pipe(
-            Effect.andThen(Deferred.await(go)),
-            Effect.andThen(service.writeFileString(path, text, options)),
-          ),
+        makeDirectory: (...input) => stall(service.makeDirectory(...input)),
+        makeTempDirectoryScoped: (...input) =>
+          Effect.andThen(stall(Effect.void), service.makeTempDirectoryScoped(...input)),
+        readFileString: (...input) => stall(service.readFileString(...input)),
+        remove: (...input) => stall(service.remove(...input)),
+        rename: (...input) => stall(service.rename(...input)),
+        utimes: (...input) => stall(service.utimes(...input)),
+        writeFileString: (...input) => stall(service.writeFileString(...input)),
       })),
       Effect.forkChild,
     );
 
-    yield* Deferred.await(writing);
-    yield* files.utimes(lock, new Date(0), new Date(0));
+    yield* Deferred.await(stalled);
+    const holders = yield* files.readDirectory(lock).pipe(Effect.orElseSucceed(() => []));
+
+    for (const holder of holders) {
+      yield* files.utimes(lock + '/' + holder, new Date(0), new Date(0));
+    }
+
     yield* save(folder, { markdown: 'source' });
     yield* Deferred.succeed(go, undefined);
     yield* Fiber.join(slow);
