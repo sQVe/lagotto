@@ -2,20 +2,12 @@
   margin-left: auto;
   flex-shrink: 0;
 }
-.settings button {
-  width: auto;
-  font: 500 13px system-ui;
-  padding: 7px 12px;
-}
-.settings > button {
-  border: 1px solid #364356;
-}
-.settings dialog {
+.settingsPage {
   margin: 0;
   border: 0;
   padding: 0;
-  background: #10151e;
-  color: #e3e7ed;
+  background: var(--color-surface);
+  color: var(--color-text);
   width: 100%;
   height: 100%;
   max-width: none;
@@ -24,19 +16,18 @@
 .settingsBody {
   margin: 0 auto;
   max-width: 760px;
-  padding: 32px 24px;
+  padding: var(--space-9) var(--space-8);
 }
-.settings .back {
-  color: #abc6ee;
-  margin-left: -12px;
+.settingsBack {
+  margin-left: calc(-1 * var(--space-5));
 }
-.settings .back::before {
+.settingsBack::before {
   content: '←';
-  font-size: 17px;
+  font-size: var(--text-large);
 }
-.settings h1 {
-  margin: 32px 0 24px;
-  font-size: 26px;
+.settingsHeading {
+  margin: var(--space-9) 0 var(--space-8);
+  font-size: var(--text-display);
   letter-spacing: -0.6px;
 }
 .setting {
@@ -44,27 +35,17 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  border-block: 1px solid var(--line);
-  padding: 24px 0;
+  gap: var(--space-7);
+  border-block: 1px solid var(--color-border);
+  padding: var(--space-8) 0;
 }
-.settings h2 {
-  padding: 0;
-  border: 0;
-  font-size: 15px;
+.settingName {
+  font-size: var(--text-body);
 }
-.settings p {
-  color: var(--muted);
-  margin: 6px 0 0;
+.settingHelp {
+  color: var(--color-text-quiet);
+  margin: var(--space-3) 0 0;
 }
-.settings [role='alert'] {
-  color: #fc9288;
-}
-.choices {
-  display: flex;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid #344155;
-  border-radius: 9px;
-  background: #0d1117;
+.settingError {
+  color: var(--color-danger);
 }

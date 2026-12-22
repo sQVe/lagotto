@@ -4,7 +4,9 @@ import { Command, Mount, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { Review, ReviewError, Reviews } from '../core/review.ts';
+import { button } from '../kit/button.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
+import { pixels, rowHeights } from '../kit/rowHeights.ts';
 import { Settings } from './Settings.ts';
 
 const statusNames: Record<string, string> = {
@@ -81,7 +83,7 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
   );
 }
 
-const rowHeight = 38;
+const rowHeight = rowHeights.fileRow;
 const overscan = 8;
 const capacity = 64;
 
@@ -163,7 +165,10 @@ export const ReviewViewNoDeps = Html.component({
     if (model.state === 'failed') {
       return h.main
         .class('notice')
-        .children(h.h1('Review unavailable'), h.p.attr('role', 'alert').children(model.error));
+        .children(
+          h.h1.class('noticeHeading').children('Review unavailable'),
+          h.p.attr('role', 'alert').children(model.error),
+        );
     }
 
     if (model.state === 'loading') {
@@ -179,16 +184,16 @@ export const ReviewViewNoDeps = Html.component({
         const index = position + model.start;
         const pressed = index === selected ? 'true' : 'false';
 
-        return h.button
+        return button(h, 'row', ReviewMessage.ClickedFile({ index }))
+          .class('fileRow')
           .attr('aria-pressed', pressed)
-          .on('click', ReviewMessage.ClickedFile({ index }))
           .children(
             h.span
               .class('status')
               .attr('data-status', status)
               .attr('title', statusNames[status] ?? status)
               .children(status),
-            h.span(path),
+            h.span.class('fileName').children(path),
           );
       });
 
@@ -197,8 +202,10 @@ export const ReviewViewNoDeps = Html.component({
     );
 
     const detail = file
-      ? h.section(
-          h.h2(file.path, h.span(statusNames[file.status] ?? file.status)),
+      ? h.section.class('detail').children(
+          h.h2
+            .class('detailHeading')
+            .children(file.path, h.span(statusNames[file.status] ?? file.status)),
           DiffView(h, {
             onEmit: { Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }) },
             props: { files: review.files, jump: model.jump, sequence: model.sequence },
@@ -207,32 +214,39 @@ export const ReviewViewNoDeps = Html.component({
         )
       : h.section.class('notice').children('No changes since the merge base.');
 
-    return h.main(
-      h.header(
-        h.img.attr('src', '/assets/icons/lagotto-48.png').attr('alt', ''),
-        h.strong('Lagotto'),
-        h.span.class('branch').children(review.branch),
-        h.span('against'),
-        h.b(review.base),
-        Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
-      ),
-      h.div
-        .class('workspace')
+    return h.main.class('review').children(
+      h.header
+        .class('topBar')
         .children(
-          h.aside(
-            h.h2('Changed files', h.span(String(review.files.length))),
-            h.nav
-              .onMount(track)
-              .children(
-                h.div
-                  .style({ height: review.files.length * rowHeight + 'px' })
-                  .children(
-                    h.div.style({ paddingTop: model.start * rowHeight + 'px' }).children(list),
-                  ),
-              ),
-          ),
-          detail,
+          h.img.class('logo').attr('src', '/assets/icons/lagotto-48.png').attr('alt', ''),
+          h.strong.class('brand').children('Lagotto'),
+          h.span.class('branch').children(review.branch),
+          h.span('against'),
+          h.b.class('base').children(review.base),
+          Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
         ),
+      h.div.class('workspace').children(
+        h.aside.class('files').children(
+          h.h2
+            .class('filesHeading')
+            .children(
+              'Changed files',
+              h.span.class('filesCount').children(String(review.files.length)),
+            ),
+          h.nav
+            .class('fileList')
+            .style({ '--size-file-row': pixels(rowHeight) })
+            .onMount(track)
+            .children(
+              h.div
+                .style({ height: pixels(review.files.length * rowHeight) })
+                .children(
+                  h.div.style({ paddingTop: pixels(model.start * rowHeight) }).children(list),
+                ),
+            ),
+        ),
+        detail,
+      ),
     );
   },
 });

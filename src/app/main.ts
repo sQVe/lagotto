@@ -28,7 +28,7 @@ const main = Effect.gen(function* () {
   const window = new BrowserWindow({
     width: 1280,
     height: 840,
-    backgroundColor: '#111722',
+    show: false,
     icon: resolvePath('assets/icons/lagotto-256.png'),
     webPreferences: {
       preload: resolvePath('.lagotto-dev/preload.cjs'),
@@ -79,6 +79,17 @@ const main = Effect.gen(function* () {
       }
     }),
   );
+
+  if (!window.isDestroyed()) {
+    const surface: unknown = yield* Effect.promise(() =>
+      window.webContents.executeJavaScript(
+        'getComputedStyle(document.documentElement).backgroundColor',
+      ),
+    );
+
+    window.setBackgroundColor(String(surface));
+    window.show();
+  }
 
   yield* Effect.promise(() => closed);
 }).pipe(

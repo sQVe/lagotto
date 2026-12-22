@@ -17,6 +17,7 @@
     "@types/ws": "8.18.2",
     "electron": "44.10.1",
     "knip": "6.57.0",
+    "postcss": "8.5.35",
     "typescript": "7.0.2",
     "vite-plus": "1.8.0",
     "vitest": "5.1.1",

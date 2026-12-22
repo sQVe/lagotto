@@ -158,6 +158,9 @@ importers:
       knip:
         specifier: 6.57.0
         version: 6.57.0(@clack/prompts@1.9.0)
+      postcss:
+        specifier: 8.5.35
+        version: 8.5.35
       typescript:
         specifier: 7.0.2
         version: 7.0.2

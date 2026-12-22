@@ -1,5 +1,6 @@
 import { FileDiff, parsePatchFiles } from '@pierre/diffs';
 
+import { diffTheme } from './diffTheme.ts';
 import { attachHeader, dockInput } from './fileHeader.ts';
 import { horizontal } from './horizontal.ts';
 import type { Row } from './markdown.ts';
@@ -10,12 +11,12 @@ import {
   canvasScale,
   dockedHeader,
   fileStart,
-  headerHeight,
   layout,
   locate,
   scrollLanding,
 } from './reviewLayout.ts';
 import type { Block, Documents, FileEntry } from './reviewLayout.ts';
+import { pixels, rowHeights } from './rowHeights.ts';
 import { selection, visibleReader } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
 
@@ -72,15 +73,13 @@ const show = (mounted: Mounted, block: Block, text: string, paint: () => void) =
   }
 
   const continuation = block.page + 1 < block.file.first + block.file.pages.length;
-  const scrollbar = continuation ? 'pre > code { scrollbar-width: none; }' : '';
+
+  node.classList.toggle('pageContinues', continuation);
 
   const viewer = new FileDiff({
     diffStyle: 'split',
-    theme: 'github-dark',
+    ...diffTheme,
     disableFileHeader: true,
-    unsafeCSS:
-      '[data-separator], [data-hunk-separator]{display:none!important} [data-line], [data-column-number]{line-height:20px!important} ::highlight(review){background:#285aa5;color:white}' +
-      scrollbar,
     onPostRender: () => {
       paint();
     },
@@ -105,8 +104,9 @@ export const viewport = (
   const node = document.createElement('div');
 
   dock.className = 'fileDock';
-  dock.style.height = headerHeight + 'px';
+  dock.style.height = pixels(rowHeights.fileHeader);
   node.className = 'diff';
+  node.style.setProperty('--size-line', pixels(rowHeights.line));
   node.tabIndex = 0;
   root.replaceChildren(dock, node);
   dockInput(dock, node, signal);

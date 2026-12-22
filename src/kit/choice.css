@@ -1,0 +1,25 @@
+.choice {
+  display: flex;
+  gap: var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-group);
+  background: var(--color-surface-sunken);
+  padding: var(--space-1);
+}
+.choiceSmall {
+  border: none;
+  background: none;
+  padding: 0;
+}
+.choiceSmall > .button {
+  font-size: var(--text-small);
+  padding: var(--space-2) var(--space-4);
+}
+.choiceHint::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-attention);
+  margin-left: calc(-1 * var(--space-3));
+}

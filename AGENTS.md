@@ -4,6 +4,7 @@ Read [the development guide](docs/development.md) for local setup and verificati
 
 - See [verification](verification/README.md) for fixtures, browser checks and desktop journeys.
 - Read [the ADR index](docs/adr/README.md) before you change a decision.
+- Read [the design system](docs/design-system.md) before you change anything a user sees.
 <!-- stomme:start -->
 ## Shared rules
 

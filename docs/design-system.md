@@ -1,0 +1,37 @@
+# Design system
+
+Follow these rules when you change anything a user sees. `pnpm run check` enforces most of them, and
+each failure says what to use instead. Fix the style. Do not loosen the check to make a change pass.
+[ADR 0018](./adr/0018-design-tokens.md) holds the reasons.
+
+## Use what exists
+
+- Take colors from [theme.css](../src/kit/style/theme.css). Take fonts, text sizes, spaces and
+  corner radii from [tokens.css](../src/kit/style/tokens.css). Those files are the only list.
+- Pick a token by its purpose, not its value. Use `--color-danger` for errors only, even when
+  another label needs the same red.
+- Use `button` in views and `buttonElement` in code that builds DOM nodes. Both are in
+  [button.ts](../src/kit/button.ts). Use `choice` or `choiceElement` from
+  [choice.ts](../src/kit/choice.ts) to pick one of a few options.
+- Style a class. Only [base.css](../src/kit/style/base.css) styles bare tags.
+- Style a state through its attribute, such as `[aria-pressed='true']`, not through another class.
+- Use inline styles only for sizes and positions that code calculates.
+- Take row heights from [rowHeights.ts](../src/kit/rowHeights.ts).
+
+## Add something new
+
+- **A color**: first look for a token with the same purpose. Otherwise add one to every theme and
+  color scheme, named for its purpose. If it colors text, list its backgrounds in
+  [contrast.ts](../scripts/designSystem/contrast.ts).
+- **A size**: use the nearest token. Add one only when a design needs it in several places.
+- **A control**: put its function and its CSS file side by side in `src/kit/`, then import the CSS
+  in [renderer.css](../src/app/renderer.css). Use an unstyled component from `effect/ui/kit` when
+  one fits. Keep variants in a plain table, as in [button.ts](../src/kit/button.ts).
+- **A library that draws in a shadow DOM**: map its variables to tokens, as
+  [viewport.css](../src/kit/viewport.css) does for the diff.
+
+## Never
+
+- Add Tailwind, another styling library or a style preprocessor.
+- Put colors, sizes or library themes in TypeScript.
+- Let a theme change anything but colors.

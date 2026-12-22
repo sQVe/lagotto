@@ -1,0 +1,196 @@
+.documentRow {
+  white-space: normal;
+  background: var(--color-document);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-reading);
+  line-height: 1.6;
+  padding: var(--space-4) clamp(var(--space-6), 4%, var(--space-10));
+}
+.documentRow.edited {
+  box-shadow: inset 3px 0 var(--color-attention);
+  background: var(--color-document-edited);
+}
+.prose {
+  max-width: 780px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  margin: auto;
+}
+.prose a {
+  color: var(--color-link);
+  text-decoration: underline;
+}
+.prose code,
+.prose[data-style='pre'] {
+  font-family: var(--font-mono);
+  font-size: var(--text-body);
+  line-height: 1.6;
+  background: var(--color-surface-inset);
+  border-radius: var(--radius-small);
+  padding: var(--space-1) var(--space-2);
+}
+.prose[data-style='pre'] {
+  white-space: pre;
+  overflow: auto;
+  max-width: 780px;
+  position: relative;
+  z-index: 1;
+  min-height: 1.6em;
+  border-radius: 0;
+  padding: 0 var(--space-5);
+}
+.prose[data-style^='h'] {
+  font-size: var(--text-title);
+  font-weight: 650;
+  line-height: 1.35;
+  margin-top: var(--space-4);
+}
+.prose[data-style='h1'] {
+  font-size: var(--text-display);
+}
+.prose[data-style*='li']::before {
+  content: attr(data-bullet);
+  margin-left: calc(-1 * var(--space-7));
+  margin-right: var(--space-5);
+  color: var(--color-text-quiet);
+}
+.prose[data-style*='blockquote'] {
+  padding-left: var(--space-5);
+  border-left: 3px solid var(--color-border-strong);
+  color: var(--color-text-quiet);
+}
+.prose[data-style^='table'] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(90px, 1fr);
+  white-space: normal;
+  overflow: auto;
+  border-bottom: 1px solid var(--color-border-strong);
+}
+.prose[data-style^='table'] > span {
+  padding: var(--space-2) var(--space-5);
+  border-left: 1px solid var(--color-border-strong);
+}
+.prose[data-style='tableHead'] {
+  font-weight: 650;
+}
+.prose[data-style='rule'] {
+  border-bottom: 1px solid var(--color-border-strong);
+}
+.documentRow[data-change='ins'] {
+  --change-background: var(--color-document-added);
+  --change-color: var(--color-document-added-sign);
+  --change-sign: '+';
+}
+.documentRow[data-change='del'] {
+  --change-background: var(--color-document-removed);
+  --change-color: var(--color-document-removed-sign);
+  --change-sign: '−';
+}
+.documentRow[data-change] {
+  background: linear-gradient(to right, var(--change-color) 3px, var(--change-background) 3px);
+}
+/* Adjacent fractional rows can rasterize with a one-pixel seam. */
+.documentRow.codeContinuation,
+.documentRow[data-change]:not(.groupStart) {
+  overflow: visible;
+}
+.documentRow[data-change]:not(.groupStart)::after {
+  content: '';
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  pointer-events: none;
+  background: inherit;
+}
+.documentRow[data-change].groupStart::before {
+  content: var(--change-sign);
+  position: absolute;
+  left: 8px;
+  color: var(--change-color);
+  font-family: var(--font-mono);
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: 1.8;
+}
+.prose del + ins {
+  margin-inline-start: var(--space-2);
+}
+.prose ins {
+  color: var(--color-document-added-text);
+  background: var(--color-document-added-word);
+  padding-inline: var(--space-1);
+  text-decoration: underline var(--color-document-added-sign);
+  text-underline-offset: 3px;
+}
+.prose del {
+  color: var(--color-document-removed-text);
+  background: var(--color-document-removed-word);
+}
+.documentRow[data-change] :is(ins, del) {
+  text-decoration: none;
+  color: inherit;
+  background: none;
+  padding: 0;
+}
+.fold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  background: var(--color-surface-raised);
+  padding: var(--space-2);
+}
+.fold > .button {
+  color: var(--color-link);
+}
+::highlight(prose) {
+  background: var(--color-selection);
+  color: var(--color-selection-text);
+}
+.prose[data-style='rule']:has(ins) {
+  border-bottom: 2px solid var(--color-document-added-sign);
+}
+.prose[data-style='rule']:has(del) {
+  border-bottom: 2px dashed var(--color-document-removed-sign);
+}
+.documentRow:has(.prose[data-style='pre']) {
+  padding-block: 0;
+}
+.codeContinuation .prose {
+  box-shadow: 0 -1px var(--color-surface-inset);
+}
+.prose .attributeEdit {
+  text-decoration: underline dotted var(--color-attention);
+  text-underline-offset: 4px;
+  cursor: help;
+}
+.prose[data-style='frontmatter'] {
+  font-family: var(--font-mono);
+  font-size: var(--text-body);
+  line-height: 1.6;
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-small);
+}
+.prose[data-style='yamlTable'] {
+  overflow-x: auto;
+  white-space: normal;
+}
+.prose table {
+  border-collapse: collapse;
+  font-size: var(--text-body);
+  line-height: 1.45;
+  text-align: left;
+}
+.prose th,
+.prose td {
+  padding: var(--space-2) var(--space-6);
+  border: 1px solid var(--color-border-strong);
+  white-space: nowrap;
+}
+.prose th {
+  font-weight: 600;
+  background: var(--color-surface-raised);
+}
