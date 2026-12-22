@@ -119,7 +119,8 @@ it.effect('a successful review replaces an earlier failure', () =>
       order: [0, 1],
       listed: [0, 1],
       selected: 0,
-      jump: 0,
+      act: 'jump',
+      target: 0,
       sequence: 0,
     });
   }),
@@ -238,6 +239,56 @@ it.effect('opening a file that the filter hides shows every file again', () =>
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
     expect(story.model).toMatchObject({ kinds: ['Generated'], listed: [1], selected: 1 });
     story.send(ReviewMessage.ClickedFile({ index: 0 }));
-    expect(story.model).toMatchObject({ kinds: [], listed: [0, 1], selected: 0, jump: 0 });
+
+    expect(story.model).toMatchObject({
+      kinds: [],
+      listed: [0, 1],
+      selected: 0,
+      act: 'jump',
+      target: 0,
+    });
+  }),
+);
+
+it.effect('J and K follow the files listed, in their order, and stop at the ends', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const heading = scene.expect(HtmlLocator.role('heading', { level: 2 }));
+    const folders = ReviewMessage.LoadedReview({ review: mixed, grouping: 'folder' });
+
+    scene.resolve(ReadReview, folders).expectMount(ResizePanel());
+    heading.toHaveText('docs/guide.mdModified');
+    scene.fireDocument('keydown', { key: 'k' });
+    heading.toHaveText('docs/guide.mdModified');
+    scene.fireDocument('keydown', { key: 'j' });
+    heading.toHaveText('src/a.test.tsModified');
+    scene.fireDocument('keydown', { key: 'j' }).fireDocument('keydown', { key: 'j' });
+    heading.toHaveText('src/a.tsModified');
+
+    scene.childEmit(FileFilter, { _tag: 'TypedName', name: '.ts' });
+    scene.fireDocument('keydown', { key: 'k' }).fireDocument('keydown', { key: 'k' });
+    heading.toHaveText('src/a.test.tsModified');
+  }),
+);
+
+it.effect('J leaves a closed file closed, and picking it opens it', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.PressedNextFile());
+    expect(story.model).toMatchObject({ selected: 1, act: 'visit', target: 1, sequence: 1 });
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ selected: 1, act: 'jump', target: 1, sequence: 2 });
+  }),
+);
+
+it.effect('J is ignored while typing and while a dialog is open', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel());
+    scene.fireDocument('keydown', { key: 'j', editable: true }).expectIgnored();
+    scene.fireDocument('keydown', { key: 'j', modal: true }).expectIgnored();
+    scene.fireDocument('keydown', { key: 'j', ctrl: true }).expectIgnored();
   }),
 );

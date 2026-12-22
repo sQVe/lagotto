@@ -6,6 +6,7 @@ import { Locator, TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import { CommandMenuMessage, CommandMenuNoDeps, MarkdownPreference } from './CommandMenu.ts';
+import { commands, hotkey } from './commands.ts';
 
 const props = {
   grouping: 'folder' as const,
@@ -40,7 +41,8 @@ const menuSaving = (saved: boolean) =>
 const search = HtmlLocator.role('combobox');
 const options = HtmlLocator.role('option');
 const option = (name: RegExp) => HtmlLocator.role('option', { name });
-const shortcut = { ctrl: true };
+const [{ ctrl = false, meta = false } = {}] = hotkey(commands.menu, undefined);
+const shortcut = { ctrl, meta };
 
 layer(TestHost.layer())('CommandMenu', (it) => {
   it.effect('opens the saved Markdown default and reports a failed save', () =>
@@ -80,7 +82,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expect(search).toBeAbsent();
 
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(6);
+      yield* play.expect(options).toHaveCount(7);
       yield* play.click(option(/^Show all files/u));
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
     }),
@@ -139,10 +141,10 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expectIgnored();
       yield* play.expect(options).toHaveCount(2);
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(6);
+      yield* play.expect(options).toHaveCount(7);
       yield* play.press('k', shortcut);
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(6);
+      yield* play.expect(options).toHaveCount(7);
     }),
   );
 
@@ -171,7 +173,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
       yield* play.press('k', shortcut);
       yield* play.expect(options).toHaveCount(100);
-      yield* play.expect(Locator.text('54 more. Type to find them.')).toExist();
+      yield* play.expect(Locator.text('55 more. Type to find them.')).toExist();
       yield* play.type(search, 'file14');
       yield* play.expect(options).toHaveCount(11);
       yield* play.expect(Locator.className('paletteMore')).toBeAbsent();
@@ -206,6 +208,39 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.keydown(search, 'ArrowDown');
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'PickedKind', kind: 'Docs' }]);
+    }),
+  );
+
+  it.effect('lists every hotkey to read, found by what it does', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), props);
+
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Hotkeys…/u));
+      yield* play.expect(options).toHaveCount(Object.keys(commands).length);
+      yield* play.type(search, 'next');
+      yield* play.expect(options).toHaveText('Next fileJ');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([]);
+      yield* play.expect(options).toHaveText('Next fileJ');
+      yield* play.type(search, '');
+      yield* play.keydown(search, 'Backspace');
+      yield* play.expect(options).toHaveCount(7);
+    }),
+  );
+
+  it.effect('opens a file named like a hotkey', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), {
+        ...props,
+        files: [{ path: 'src/ui/commands.ts' }],
+        order: [0],
+      });
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'commands');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 0 }]);
     }),
   );
 });

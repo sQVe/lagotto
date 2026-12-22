@@ -1,11 +1,12 @@
 import { Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
 import { icons } from '../kit/icons.ts';
 import { optionMenu } from '../kit/optionMenu.ts';
 import { plural } from '../kit/plural.ts';
+import { commands, commandTip, hotkey } from './commands.ts';
 
 const Events = UiSchema.TaggedEnum({
   TypedName: { name: Schema.String },
@@ -17,7 +18,11 @@ const Messages = UiSchema.TaggedEnum({
   PickedKind: { kind: Schema.String },
   OpenedKinds: {},
   ClosedKinds: {},
+  PressedSearch: {},
+  CompletedFocus: {},
 });
+
+const NameField = Html.ref('NameField', 'input');
 
 export const FileFilter = Html.component({
   name: 'FileFilter',
@@ -39,6 +44,12 @@ export const FileFilter = Html.component({
     PickedKind: (context, { kind }) => context.emit(Events.PickedKind({ kind })),
     OpenedKinds: () => ({ open: true }),
     ClosedKinds: () => ({ open: false }),
+    PressedSearch: (context) =>
+      context.run(
+        HtmlCommand.focus(NameField, () => Messages.CompletedFocus()),
+        HtmlCommand.select(NameField, () => Messages.CompletedFocus()),
+      ),
+    CompletedFocus: (context) => context.model,
   },
   view: (h, model) => {
     const { name, kinds, total } = h.props;
@@ -46,23 +57,27 @@ export const FileFilter = Html.component({
 
     const shown = picked.length === 0 ? 'all kinds' : picked.join(', ');
 
-    const field = h.div.class('searchField').children(
-      h.svg
-        .class('searchIcon')
-        .attr('viewBox', '0 0 16 16')
-        .attr('aria-hidden', 'true')
-        .children(h.path.attr('d', icons.search)),
-      Input(h, {
-        props: { value: name },
-        onUpdate: ({ value }) => Messages.TypedName({ name: value }),
-      })
-        .class('filterName')
-        .attr('type', 'search')
-        .attr('aria-label', 'Search files')
-        .attr('placeholder', 'Search ' + plural(total, 'file'))
-        .attr('autocomplete', 'off')
-        .attr('spellcheck', 'false'),
-    );
+    const field = h.div
+      .class('searchField')
+      .attrs(commandTip(commands.search))
+      .children(
+        h.svg
+          .class('searchIcon')
+          .attr('viewBox', '0 0 16 16')
+          .attr('aria-hidden', 'true')
+          .children(h.path.attr('d', icons.search)),
+        Input(h, {
+          props: { value: name },
+          onUpdate: ({ value }) => Messages.TypedName({ name: value }),
+        })
+          .ref(NameField)
+          .class('filterName')
+          .attr('type', 'search')
+          .attr('aria-label', 'Search files')
+          .attr('placeholder', 'Search ' + plural(total, 'file'))
+          .attr('autocomplete', 'off')
+          .attr('spellcheck', 'false'),
+      );
 
     return h.div.class('fileFilter').children(
       field,
@@ -81,4 +96,9 @@ export const FileFilter = Html.component({
       }),
     );
   },
+  subscriptions: () => [
+    HtmlSubscription.shortcuts(hotkey(commands.search, Messages.PressedSearch()), {
+      preventDefault: true,
+    }),
+  ],
 });

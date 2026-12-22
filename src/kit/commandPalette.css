@@ -117,6 +117,10 @@
   &[data-highlighted] {
     background: var(--color-control-hover);
   }
+
+  &[data-plain] {
+    cursor: default;
+  }
 }
 
 /* High contrast mode drops the background that marks the row. */

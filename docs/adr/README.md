@@ -14,6 +14,7 @@ enough to understand the choice and why in one reading.
 - [0017: Draw the file tree with Pierre Trees](./0017-file-tree.md)
 - [0018: Style Lagotto with design tokens in plain CSS](./0018-design-tokens.md)
 - [0019: Show every tooltip through one shared tooltip](./0019-shared-tooltip.md)
+- [0020: Keep commands and hotkeys in one table](./0020-command-table.md)
 
 ### Repository access
 

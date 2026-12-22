@@ -13,6 +13,7 @@
 @import '../kit/optionMenu.css' layer(kit);
 @import '../kit/commandPalette.css' layer(kit);
 @import '../kit/tooltip.css' layer(kit);
+@import '../kit/keyHints.css' layer(kit);
 @import '../kit/fileHeader.css' layer(kit);
 @import '../kit/viewport.css' layer(kit);
 @import '../kit/fileTree.css' layer(kit);

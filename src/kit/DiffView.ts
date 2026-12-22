@@ -38,9 +38,13 @@ const props = {
   ),
   /** Which files to draw, and in what order. */
   listed: Schema.Array(Schema.Int),
-  jump: Schema.Int,
+  /** What to do with which file, once each time `sequence` changes. */
+  act: Schema.Literals(['jump', 'visit']),
+  target: Schema.Int,
   sequence: Schema.Int,
 };
+
+const Props = Schema.Struct(props);
 
 const Messages = UiSchema.TaggedEnum({ Scrolled: { index: Schema.Int } });
 
@@ -101,6 +105,8 @@ export const pageRequest = (
   return promise.finally(() => signal?.removeEventListener('abort', cancel));
 };
 
+type Followed = Pick<typeof Props.Type, 'act' | 'target' | 'sequence' | 'listed'>;
+
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
@@ -118,7 +124,7 @@ export const RenderDiff = Mount.makeStream(
           Queue.offerUnsafe(queue, index);
         };
 
-        let jumped = sequence;
+        let performed = sequence;
         let arranged = listed;
 
         const view = viewport(
@@ -141,18 +147,20 @@ export const RenderDiff = Mount.makeStream(
         yield* Effect.addFinalizer(() => Effect.sync(dispose));
 
         // A jump opens a closed file, so only jump when the reviewer picks one.
-        const follow = (next: { jump: number; sequence: number; listed: typeof listed }) =>
+        const perform = { jump: view.jump, visit: view.visit };
+
+        const follow = (next: Followed) =>
           Effect.sync(() => {
             if (next.listed !== arranged) {
               arranged = next.listed;
               view.arrange(arranged);
             }
 
-            if (next.sequence !== jumped) {
-              view.jump(next.jump);
+            if (next.sequence !== performed) {
+              perform[next.act](next.target);
             }
 
-            jumped = next.sequence;
+            performed = next.sequence;
           });
 
         yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
@@ -168,7 +176,7 @@ export const RenderDiff = Mount.makeStream(
 
 export const DiffView = Html.component({
   name: 'DiffView',
-  props: Schema.Struct(props),
+  props: Props,
   model: Schema.Null,
   message: Messages,
   events: Messages,

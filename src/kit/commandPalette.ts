@@ -2,6 +2,7 @@ import type { Html } from 'effect/ui/html';
 import { Autocomplete } from 'effect/ui/kit';
 
 import { icons } from './icons.ts';
+import { keyHints } from './keyHints.ts';
 import { tip } from './Tooltip.ts';
 
 interface PaletteCommand<M> {
@@ -19,7 +20,9 @@ interface PaletteCommand<M> {
   readonly current?: boolean;
   /** Marks a command that opens another list. */
   readonly opens?: boolean;
-  readonly message: M;
+  readonly keys?: readonly string[];
+  /** Without one, the row is only there to read. */
+  readonly message?: M;
 }
 
 interface Palette<M> {
@@ -65,15 +68,16 @@ export const commandPalette = <M>(
       .children(h.path.attr('d', path));
 
   const drawRow = (command: PaletteCommand<M>) => {
-    const { label, name = label, note = '', icon, detail, current, opens } = command;
+    const { label, name = label, note = '', icon, detail, keys, current, opens } = command;
     const marker = current === true ? h.span.class('paletteCurrent').children('Current') : null;
+    const hint = keys ? keyHints(h, keys) : null;
     const arrow = opens === true ? drawIcon(icons.next) : null;
 
     return [
       drawIcon(icon),
       h.span.class('paletteName').children(name),
       note === '' ? null : h.span.class('paletteNote').children(note),
-      h.span.class('paletteDetail').children(marker, detail, arrow),
+      h.span.class('paletteDetail').children(marker, detail, hint, arrow),
     ];
   };
 
@@ -117,13 +121,14 @@ export const commandPalette = <M>(
         const drawItem = (value: string) => {
           const command = commands.get(value);
           const cutOff = command?.name === undefined ? {} : tip(value);
+          const plain = command?.message === undefined ? '' : undefined;
 
           return command === undefined
             ? null
             : parts
                 .item({ element: h.div, value })
                 .class('paletteItem')
-                .attrs(cutOff)
+                .attrs({ ...cutOff, 'data-plain': plain })
                 .children(drawRow(command));
         };
 
@@ -168,9 +173,13 @@ export const commandPalette = <M>(
   const footer = () => {
     const backHint = back === undefined ? [] : [{ keys: ['Backspace'], action: 'Back' }];
 
+    const runs = palette.groups.some(({ commands }) =>
+      commands.some(({ message }) => message !== undefined),
+    );
+
     const hints = [
       { keys: ['↑', '↓'], action: 'Navigate' },
-      { keys: ['Enter'], action: 'Select' },
+      ...(runs ? [{ keys: ['Enter'], action: 'Select' }] : []),
       ...backHint,
       { keys: ['Esc'], action: 'Close' },
     ];
