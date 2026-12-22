@@ -118,7 +118,7 @@
 
   &[data-style*='blockquote'] {
     padding-left: var(--space-5);
-    border-left: 3px solid var(--color-border);
+    border-left: 3px solid var(--color-control-edge);
     color: var(--color-text-quiet);
   }
 
@@ -141,7 +141,7 @@
   }
 
   &[data-style='rule'] {
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-control-edge);
   }
 
   & ins {

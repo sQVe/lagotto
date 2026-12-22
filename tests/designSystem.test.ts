@@ -29,12 +29,14 @@ describe('themes', () => {
     expect(themeProblems(text)).toEqual([]);
   });
 
-  test('the theme has a light and a dark scheme', () => {
-    const background = /--color-surface: (#\w{6});/gu;
-    const [light = '', dark = ''] = Array.from(theme.matchAll(background), ([, color]) => color);
+  test('the theme is light, and dark only when the system is', () => {
+    const [light = '', dark = '', ...rest] = theme.split('@media (prefers-color-scheme: dark) {');
 
-    expect(theme).toContain('color-scheme: light dark;');
-    expect([light, dark]).toEqual(['#ffffff', '#151517']);
+    expect(light).toContain('color-scheme: light dark;');
+    expect(light).toContain('--color-surface: #ffffff;');
+    expect(light).not.toContain('@media');
+    expect(dark).toContain('--color-surface: #151517;');
+    expect(rest).toEqual([]);
   });
 
   test('a missing color is reported', () => {
