@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { firstPlace, placeIn } from './place.ts';
+import { placeIn } from './place.ts';
 
 // One hundred lines replaced by as many, then a line replaced further down.
 const file = {
@@ -13,15 +13,15 @@ const file = {
     breaks: [3],
     starts: {
       split: [
-        [1, 1, 0],
-        [97, 97, 0],
-        [200, 200, 0],
+        [1, 1],
+        [97, 97],
+        [200, 200],
       ],
       unified: [
-        [1, 1, 0],
-        [97, 1, 0],
-        [101, 93, 1],
-        [200, 200, 0],
+        [1, 1],
+        [97, 1],
+        [101, 93],
+        [200, 200],
       ],
     },
   },
@@ -44,40 +44,6 @@ test.for([
   expect(placeIn(file, split, 'unified')).toEqual(unified);
   expect(placeIn(file, unified, 'split')).toEqual(split);
   expect(placeIn(file, unified, 'unified')).toEqual(unified);
-});
-
-// Two hundred lines replaced by one hundred, before three unchanged ones.
-const rewrite = {
-  first: 0,
-  pages: [96, 96, 11],
-  unified: {
-    first: 3,
-    pages: [96, 96, 96, 15],
-    starts: {
-      split: [
-        [1, 1, 0],
-        [97, 97, 0],
-        [193, 101, 0],
-      ],
-      unified: [
-        [1, 1, 0],
-        [97, 1, 0],
-        [193, 1, 0],
-        [201, 89, 1],
-      ],
-    },
-  },
-} as const;
-
-test.for([
-  [4, 'left', 1],
-  [5, 'left', 2],
-  [6, 'right', 0],
-] as const)('starts at the first line of page %i', ([page, side, split]) => {
-  const place = firstPlace(rewrite, page, 'unified');
-
-  expect(place).toEqual({ page, side, line: 0 });
-  expect(placeIn(rewrite, place, 'split').page).toBe(split);
 });
 
 test('keeps the place in a file with the same pages in both layouts', () => {

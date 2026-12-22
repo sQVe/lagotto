@@ -6,11 +6,8 @@ import { Group } from './fileGroups.ts';
 
 export const Side = Schema.Literals(['before', 'after']);
 
-/**
- * The first old and the first new line of a page, or the next ones when it has none. Then which of
- * the two comes first.
- */
-const Start = Schema.Tuple([Schema.Int, Schema.Int, Schema.Literals([0, 1])]);
+/** The first old and the first new line of a page, or the next ones when it has none. */
+const Start = Schema.Tuple([Schema.Int, Schema.Int]);
 
 const Pages = Schema.Struct({
   first: Schema.Int,

@@ -4,11 +4,8 @@ import { pager } from './pager.ts';
 import type { Slice } from './pager.ts';
 import { isPicturePath } from './pictures.ts';
 
-/**
- * The first old and the first new line of a page, or the next ones when it has none. Then which of
- * the two comes first.
- */
-type Start = [number, number, 0 | 1];
+/** The first old and the first new line of a page, or the next ones when it has none. */
+type Start = [number, number];
 
 interface Unified {
   first: number;
@@ -88,10 +85,9 @@ const countLine = (file: Entry, marker: string) => {
 const sum = (rows: readonly number[]) => rows.reduce((total, count) => total + count, 0);
 
 const startsOf = (slices: readonly Slice[]) =>
-  slices.map(({ left, right, deletions, additions, leading }): Start => [
+  slices.map(({ left, right, deletions, additions }): Start => [
     deletions > 0 ? left : left + 1,
     additions > 0 ? right : right + 1,
-    leading,
   ]);
 
 const separator = '\0\0';

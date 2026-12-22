@@ -22,9 +22,9 @@ wrong for another text size. It allows for line numbers of four digits, so one v
 not decide the layout of the whole review. Change the layout only once a resize has stopped and the
 pointer is let go, so it never flickers.
 
-When the layout changes, find the line at the top in the new pages by its line number, and move it
-back to its place once it is drawn. Row counts alone cannot place it, because a page can be measured
-taller than expected.
+When the layout changes, wait until the page at the top is drawn, find its top line in the new pages
+by line number, and move that line back to its place once it is drawn. Row counts alone cannot place
+it, because a page can be measured taller than expected.
 
 Reserve a fixed row outside the scroll container for the active file. Move its actual header into
 that row when the inline header has scrolled past the top. This keeps the visible controls and their

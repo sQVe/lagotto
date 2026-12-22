@@ -27,7 +27,7 @@ export class Pages extends Context.Service<
   }
 >()('lagotto/kit/Pages') {}
 
-const Start = Schema.Tuple([Schema.Int, Schema.Int, Schema.Literals([0, 1])]);
+const Start = Schema.Tuple([Schema.Int, Schema.Int]);
 
 const pages = {
   first: Schema.Int,

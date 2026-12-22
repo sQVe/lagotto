@@ -7,7 +7,7 @@ import { pageCache } from './pageCache.ts';
 import { pagePrefetch } from './pagePrefetch.ts';
 import { pageRenderer } from './pageRenderer.ts';
 import type { DiffSlot } from './pageRenderer.ts';
-import { firstPlace, placeIn } from './place.ts';
+import { placeIn } from './place.ts';
 import type { Layout } from './place.ts';
 import { loadDocument, loadPictures, renderRow, reveal } from './prose.ts';
 import {
@@ -219,6 +219,17 @@ export const viewport = (
     isVisibleLoading: () => pendingVisible > 0,
   });
 
+  // What waits for the page at the top, because only a drawn page tells which line is there.
+  const waiting: (() => void)[] = [];
+
+  const resume = () => {
+    if (!signal.aborted) {
+      waiting.splice(0).forEach((action) => {
+        action();
+      });
+    }
+  };
+
   const startForeground = (item: Mounted) => {
     if (item.loading === true) {
       return;
@@ -235,6 +246,7 @@ export const viewport = (
     }
 
     item.loading = false;
+    queueMicrotask(resume);
     pendingVisible = Math.max(0, pendingVisible - 1);
 
     if (pendingVisible === 0) {
@@ -928,25 +940,29 @@ export const viewport = (
   };
 
   const drawnPage = (page: number) =>
-    mounted.get(page)?.element.querySelector('diffs-container')?.shadowRoot;
+    mounted.get(page)?.element.querySelector('diffs-container')?.shadowRoot ?? undefined;
 
   const lineAtTop = (): typeof held => {
     const scroll = scrollPosition();
     const block = plan.blocks[locate(plan.blocks, scroll)];
+    const drawn = block && drawnPage(block.page);
+    const line = drawn && lineBelow(drawn, block.page, node.getBoundingClientRect().top);
 
-    if (block?.rows === undefined) {
-      return undefined;
+    return line && { ...line, index: block.index, scroll };
+  };
+
+  /** Whether an action has to wait until the page at the top is drawn. */
+  const waitForTop = (action: () => void): boolean => {
+    draw();
+
+    const block = plan.blocks[locate(plan.blocks, scrollPosition())];
+    const late = block?.rows !== undefined && mounted.get(block.page)?.loading === true;
+
+    if (late) {
+      waiting.push(action);
     }
 
-    const { file, page, index, top } = block;
-    const drawn = drawnPage(page);
-    const line = drawn && lineBelow(drawn, page, node.getBoundingClientRect().top);
-
-    return {
-      ...(line ?? { place: firstPlace(file, page, arrangement), top: top - scroll }),
-      index,
-      scroll,
-    };
+    return late;
   };
 
   /** Moves the held line back once its page is drawn, because until then its place is a guess. */
@@ -991,6 +1007,10 @@ export const viewport = (
     const next = wantedLayout();
 
     if (next === arrangement) {
+      return;
+    }
+
+    if (!checkHeld() && waitForTop(arrangeCode)) {
       return;
     }
 
@@ -1066,21 +1086,34 @@ export const viewport = (
     restoreFocus(index, focused);
   };
 
+  /** The page of a file that shows at the top, as another layout numbers it. */
+  const pageAtTop = (index: number, target: Layout): number | undefined => {
+    const block = plan.blocks[locate(plan.blocks, scrollPosition())];
+
+    if (block?.index !== index || block.page < 0) {
+      return undefined;
+    }
+
+    const place = lineAtTop()?.place ?? { page: block.page, side: 'left', line: 0 };
+
+    return placeIn(block.file, place, target).page;
+  };
+
   const switchMode = (index: number, rich: boolean) => {
     if (rich === documents.rendered.has(index)) {
       return;
     }
 
-    const focus = plan.blocks[locate(plan.blocks, scrollPosition())];
-    const file = files[index];
-    let destination: number | undefined;
+    const again = () => {
+      switchMode(index, rich);
+    };
 
-    if (file && focus?.index === index && focus.page >= 0) {
-      const place = lineAtTop()?.place ?? firstPlace(file, focus.page, 'split');
-      const target = rich ? 'split' : arrangement;
-
-      destination = placeIn(file, place, target).page;
+    if (waitForTop(again)) {
+      return;
     }
+
+    const target = rich ? 'split' : arrangement;
+    const destination = pageAtTop(index, target);
 
     if (rich) {
       failed.delete(index);

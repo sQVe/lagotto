@@ -178,28 +178,15 @@ test('a long rewrite in one column shows every removed line before the added one
 
   expect(unified?.starts).toEqual({
     split: [
-      [1, 1, 0],
-      [97, 97, 0],
+      [1, 1],
+      [97, 97],
     ],
     unified: [
-      [1, 1, 0],
-      [97, 1, 0],
-      [101, 93, 1],
+      [1, 1],
+      [97, 1],
+      [101, 93],
     ],
   });
-});
-
-test('says which line a page starts with', () => {
-  const removed = '-old\n'.repeat(200);
-  const added = '+new\n'.repeat(100);
-  const patch = '@@ -1,203 +1,103 @@\n' + removed + added + ' same\n'.repeat(3);
-
-  expect(indexed(patch).file?.unified?.starts.unified).toEqual([
-    [1, 1, 0],
-    [97, 1, 0],
-    [193, 1, 0],
-    [201, 89, 1],
-  ]);
 });
 
 test('keeps the hunks apart in one column', () => {
