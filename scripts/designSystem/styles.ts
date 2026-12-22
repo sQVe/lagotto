@@ -24,7 +24,7 @@ const families: readonly Family[] = [
     plain: /^(?:0(?:px)?|auto|inherit|-?\d+(?:\.\d+)?%?|-?1lh)$/u,
   },
   {
-    property: /^border-(?:\w+-)*radius$/u,
+    property: /^(?:border-(?:\w+-)*)?radius$/u,
     tokens: ['--radius-'],
     plain: /^(?:0|inherit|\d+%)$/u,
   },
@@ -56,6 +56,10 @@ export const definedNames = (entries: readonly (readonly [string, string])[]): S
   return names;
 };
 
+/** The CSS property that a library variable such as `--diffs-header-font-family` stands for. */
+const libraryPart =
+  /(?:font-family|font-size|(?:margin|padding|gap)(?:-(?:block|inline|x|y))?|(?<=-)radius)(?=-override$|$)/u;
+
 const words = (value: string) =>
   value
     .replaceAll(/var\(\s*--[\w-]+/gu, ' ')
@@ -64,7 +68,7 @@ const words = (value: string) =>
     .filter(Boolean);
 
 const familyProblems = ({ prop, value }: Declaration): string[] => {
-  const styled = prop.replace(library, '').replace(/-override$/u, '');
+  const styled = library.test(prop) ? (libraryPart.exec(prop)?.[0] ?? '') : prop;
   const family = families.find(({ property }) => property.test(styled));
 
   if (!family) {

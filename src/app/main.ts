@@ -80,19 +80,21 @@ const main = Effect.gen(function* () {
     }),
   );
 
-  // Closing the window during startup leaves the script without an answer.
-  const surface: unknown = yield* Effect.promise(() =>
-    Promise.race([
-      closed,
-      window.webContents.executeJavaScript(
-        'getComputedStyle(document.documentElement).backgroundColor',
-      ),
-    ]),
-  );
-
   if (!window.isDestroyed()) {
-    window.setBackgroundColor(String(surface));
-    window.show();
+    // Closing the window during startup leaves the script without an answer.
+    const surface: unknown = yield* Effect.promise(() =>
+      Promise.race([
+        closed,
+        window.webContents.executeJavaScript(
+          'getComputedStyle(document.documentElement).backgroundColor',
+        ),
+      ]),
+    );
+
+    if (!window.isDestroyed()) {
+      window.setBackgroundColor(String(surface));
+      window.show();
+    }
   }
 
   yield* Effect.promise(() => closed);

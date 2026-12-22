@@ -20,7 +20,12 @@ export const valueColor = (value: string): string | undefined => {
 export const textColor = (text: string): string | undefined => {
   const color = literalColor(text);
   const short = color?.startsWith('#') === true && color.length < '#123456'.length;
-  const styled = text.trim() === color || /[:;(]|\d(?:px|rem|em|%)/u.test(text);
+  const before = text.slice(0, text.indexOf('#'));
+
+  const painted =
+    /(?:color|background|border|outline|shadow|fill|stroke|\d(?:px|r?em)|solid)[^;]*$/iu;
+
+  const styled = text.trim() === color || painted.test(before);
 
   return short && !styled ? undefined : color;
 };

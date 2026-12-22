@@ -97,8 +97,15 @@ const fixed = (node: unknown): boolean => {
 
   const values: unknown = node['arguments'];
 
+  if (node.type === 'UnaryExpression') {
+    return fixed(node['argument']);
+  }
+
   if (node.type === 'CallExpression' && Array.isArray(values)) {
-    return values.length > 0 && values.every(fixed);
+    const receiver = isSyntax(node['callee']) ? node['callee']['object'] : undefined;
+    const free = receiver !== undefined && !fixed(receiver);
+
+    return !free && values.length > 0 && values.every(fixed);
   }
 
   return node.type === 'BinaryExpression' && fixed(node['left']) && fixed(node['right']);
@@ -187,6 +194,8 @@ const callProblems = (node: Syntax): string[] => {
   return problems;
 };
 
+const builderMethods = new Set(['children', 'class', 'attr', 'on', 'onMount', 'disabled']);
+
 const memberProblems = (node: Syntax): string[] => {
   const name = member(node);
   const object = node['object'];
@@ -195,13 +204,17 @@ const memberProblems = (node: Syntax): string[] => {
     return [inline];
   }
 
-  const element = isSyntax(object) && object['name'] === 'h' && name === 'style';
+  const builder = isSyntax(object) && object['name'] === 'h';
+  const element = builder && name === 'style';
 
   if (element || name === 'adoptedStyleSheets') {
     return [hidden];
   }
 
-  return member(object) === 'button' ? [button] : [];
+  const chained = member(object) === 'button' && builderMethods.has(name);
+  const taken = builder && name === 'button';
+
+  return chained || taken ? [button] : [];
 };
 
 const importProblems = (node: Syntax): string[] => {
@@ -221,11 +234,11 @@ const importProblems = (node: Syntax): string[] => {
   return problems;
 };
 
-const assignmentProblems = (node: Syntax): string[] => {
+const assignmentProblems = (node: Syntax, aliases: ReadonlySet<string>): string[] => {
   const left = node['left'];
   const object = isSyntax(left) ? left['object'] : undefined;
-  const target = isSyntax(object) ? (object['name'] ?? member(object)) : '';
-  const misplaced = target === 'style' && !styleValue(member(left), node['right']);
+  const styled = member(object) === 'style' || aliases.has(keyName(object));
+  const misplaced = styled && !styleValue(member(left), node['right']);
 
   return misplaced ? [inline] : valueProblems(member(left), node['right']);
 };
@@ -253,7 +266,7 @@ const declaratorProblems = (node: Syntax): string[] => {
   const builder = isSyntax(source) && source['name'] === 'h';
   const taken = properties(node['id']).some((property) => keyName(property['key']) === 'button');
 
-  return builder && taken ? [button] : [];
+  return builder && taken ? [button] : valueProblems(keyName(node['id']), source);
 };
 
 const diff = 'Use diffTheme from src/kit/diffTheme.ts, so the diff follows the theme file.';
@@ -262,11 +275,16 @@ const diff = 'Use diffTheme from src/kit/diffTheme.ts, so the diff follows the t
 const libraryProblems = (path: string, program: Syntax): string[] => {
   const styles = new Set<string>();
   const keys: Syntax[] = [];
+  const assigned: string[] = [];
   const sources: string[] = [];
 
   visit(program, (node) => {
     if (node.type === 'Property') {
       keys.push(node);
+    }
+
+    if (node.type === 'AssignmentExpression') {
+      assigned.push(member(node['left']));
     }
 
     if (node.type === 'ImportDeclaration') {
@@ -283,19 +301,48 @@ const libraryProblems = (path: string, program: Syntax): string[] => {
 
   const unsafe = keys.filter((node) => keyName(node['key']) === 'unsafeCSS');
 
+  const themes = keys.filter((node) => keyName(node['key']) === 'theme');
+
   if (path === diffThemePath) {
-    return unsafe.every((node) => styles.has(keyName(node['value'])))
-      ? []
-      : [`${path}: Import the library styles from a .css file with ?inline.`];
+    const problems: string[] = [];
+
+    if (!unsafe.every((node) => styles.has(keyName(node['value'])))) {
+      problems.push(`${path}: Import the library styles from a .css file with ?inline.`);
+    }
+
+    if (themes.some((node) => fixed(node['value']))) {
+      problems.push(`${path}: Use the theme this file registers, so the diff follows the tokens.`);
+    }
+
+    return problems;
   }
 
   const library = sources.some((source) => source.startsWith('@pierre/'));
-  const themed = library && keys.some((node) => keyName(node['key']) === 'theme');
+  const chosen = themes.length > 0 || assigned.includes('theme');
+  const themed = library && chosen;
+  const injected = unsafe.length > 0 || assigned.includes('unsafeCSS');
 
-  return themed || unsafe.length > 0 ? [`${path}: ${diff}`] : [];
+  return themed || injected ? [`${path}: ${diff}`] : [];
 };
 
-const nodeProblems = (node: Syntax, names: ReadonlySet<string>): string[] => {
+/** Variables that hold an element's inline style. */
+const styleAliases = (program: unknown): Set<string> => {
+  const aliases = new Set<string>();
+
+  visit(program, (node) => {
+    if (node.type === 'VariableDeclarator' && member(node['init']) === 'style') {
+      aliases.add(keyName(node['id']));
+    }
+  });
+
+  return aliases;
+};
+
+const nodeProblems = (
+  node: Syntax,
+  names: ReadonlySet<string>,
+  aliases: ReadonlySet<string>,
+): string[] => {
   switch (node.type) {
     case 'CallExpression':
       return callProblems(node);
@@ -306,7 +353,7 @@ const nodeProblems = (node: Syntax, names: ReadonlySet<string>): string[] => {
     case 'Property':
       return valueProblems(keyName(node['key']), node['value']);
     case 'AssignmentExpression':
-      return assignmentProblems(node);
+      return assignmentProblems(node, aliases);
     case 'VariableDeclarator':
       return declaratorProblems(node);
     case 'Literal':
@@ -326,6 +373,8 @@ export const codeProblems = (path: string, text: string, names: ReadonlySet<stri
     throw new Error('Cannot parse ' + path);
   }
 
+  const aliases = styleAliases(program);
+
   if (isSyntax(program)) {
     problems.push(...libraryProblems(path, program));
   }
@@ -335,7 +384,7 @@ export const codeProblems = (path: string, text: string, names: ReadonlySet<stri
     const before = text.slice(0, start).split('\n');
     const line = String(before.length);
 
-    for (const problem of nodeProblems(node, names)) {
+    for (const problem of nodeProblems(node, names, aliases)) {
       if (path !== buttonPath || problem !== button) {
         problems.push(`${path}:${line}: ${problem}`);
       }

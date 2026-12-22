@@ -61,6 +61,9 @@ describe('rejects what goes around the design system', () => {
     ['.a { padding: var(--space-2, 7px); }', 'Replace 7px in padding with a --space-* token'],
     ['.a { --diffs-font-size: 17px; }', 'Replace 17px in --diffs-font-size with a --text-* token'],
     ['.a { --diffs-gap-block: 12px; }', 'Replace 12px in --diffs-gap-block with a --space-* token'],
+    ['.a { --diffs-search-panel-padding: 7px; }', 'with a --space-* token'],
+    ['.a { --diffs-search-icon-radius: 7px; }', 'with a --radius-* token'],
+    ['.a { --diffs-header-font-family: Arial; }', 'with a --font-* token'],
     ['.a { --diffs-font-family: Arial; }', 'in --diffs-font-family with a --font-* token'],
     ['/* --space-11: 4px; */ .a { gap: var(--space-11); }', '--space-11 does not exist'],
     ['button:not(.button) { margin: 0; }', 'Style a class instead of button:not(.button)'],
@@ -93,6 +96,12 @@ describe('rejects what goes around the design system', () => {
     ["const { button } = h; button.children('Save');", 'Use button or buttonElement'],
     ["h.path.attr('fill', 'red');", 'Replace red with a --color-* token'],
     ["const style = element.style; style.display = 'none';", 'Style a class instead'],
+    ["const styles = element.style; styles.display = 'none';", 'Style a class instead'],
+    ["const save = h.button; save.children('Save');", 'Use button or buttonElement'],
+    ["const iconColor = 'red';", 'Replace red with a --color-* token'],
+    ['element.style.top = pixels(-30);', 'Style a class instead'],
+    ["import { FileDiff } from '@pierre/diffs'; options.unsafeCSS = text;", 'Use diffTheme'],
+    ["import { FileDiff } from '@pierre/diffs'; options.theme = 'github-dark';", 'Use diffTheme'],
     ['element.style.height = pixels(30);', 'Style a class instead'],
     ["element.style.height = 30 + 'px';", 'Style a class instead'],
     ["const text = '1px solid #123456';", 'Replace #123456 with a --color-* token'],
@@ -176,6 +185,10 @@ describe('allows legitimate work', () => {
     'element.style.bottom = pixels(offset); element.style.maxHeight = pixels(space);',
     "element.style.height = 'auto';",
     "const label = 'Fix #1234'; const pattern = /#123/u;",
+    "element.style.top = offset.toFixed(2) + 'px';",
+    'refs.button.focus();',
+    "const title = 'Merge pull request (#1234)'; const note = 'Closes: #123';",
+    "const shape = row.style; if (shape === 'pre') { start(); }",
     'if (event.button === 0) { start(); }',
     'const settings = { theme };',
   ])('code %s', (text) => {
@@ -185,6 +198,7 @@ describe('allows legitimate work', () => {
   test.for([
     '.a { font: 600 var(--text-code) var(--font-mono); }',
     '.a:not(.b) > span { margin: 0 auto; }',
+    '.a { --diffs-gap-style: 1px solid var(--color-border); }',
     '.a { --diffs-min-number-column-width: 4ch; --diffs-gap-block: 0px; }',
     '.a { padding: calc(2 * var(--space-2)) 4%; }',
   ])('style %s', (text) => {
@@ -199,4 +213,12 @@ test('the diff theme takes its styles from a checked file', () => {
   });
 
   expect(problems.join('\n')).toContain('Import the library styles from a .css file');
+});
+
+test('the diff theme cannot name a theme that ignores the tokens', () => {
+  const problems = added({
+    'src/kit/diffTheme.ts': "export const diffTheme = { theme: 'github-dark' };",
+  });
+
+  expect(problems.join('\n')).toContain('Use the theme this file registers');
 });
