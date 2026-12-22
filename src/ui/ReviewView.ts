@@ -1,11 +1,12 @@
-import { Effect, Schema, Layer, Stream, Queue } from 'effect';
+import { Effect, Schema, Layer } from 'effect';
 import { RpcClient } from 'effect/rpc';
-import { Command, Mount, Component, UiSchema } from 'effect/ui';
+import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { Review, ReviewError, Reviews } from '../core/review.ts';
-import { button } from '../kit/button.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
+import { FileTree } from '../kit/FileTree.ts';
+import { ResizePanel } from '../kit/resizer.ts';
 import { pixels, rowHeights } from '../kit/rowHeights.ts';
 import { Settings } from './Settings.ts';
 
@@ -16,6 +17,14 @@ const statusNames: Record<string, string> = {
   R: 'Renamed',
   '?': 'Untracked',
   T: 'Type changed',
+};
+
+const groupNames = {
+  code: 'Code',
+  tests: 'Tests',
+  docs: 'Docs',
+  config: 'Config',
+  generated: 'Generated',
 };
 
 const formatFiles = (review: typeof Review.Type) =>
@@ -34,7 +43,15 @@ const formatFiles = (review: typeof Review.Type) =>
     const from = file.from === undefined ? '' : ' from ' + file.from;
     const mode = file.mode === undefined ? '' : ' · ' + file.mode;
 
-    return { ...file, kind, label: status + from + mode };
+    const why = file.reason === undefined ? '' : ' · Starts closed: ' + file.reason;
+
+    return {
+      ...file,
+      group: groupNames[file.group],
+      kind,
+      label: status + from + mode + why,
+      ...(file.reason === undefined ? {} : { closed: true }),
+    };
   });
 
 const PresentedReview = Schema.Struct({
@@ -42,8 +59,10 @@ const PresentedReview = Schema.Struct({
   files: Schema.Array(
     Schema.Struct({
       ...Review.fields.files.value.fields,
+      group: Schema.String,
       kind: Schema.String,
       label: Schema.String,
+      closed: Schema.optionalKey(Schema.Boolean),
     }),
   ),
 });
@@ -51,7 +70,6 @@ const PresentedReview = Schema.Struct({
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: { review: Review },
   FailedReview: { message: Schema.String },
-  ScrolledList: { start: Schema.Int },
   ViewedFile: { index: Schema.Int },
   ClickedFile: { index: Schema.Int },
 });
@@ -83,47 +101,6 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
   );
 }
 
-const rowHeight = rowHeights.fileRow;
-const overscan = 8;
-const capacity = 64;
-
-export const TrackList = Mount.makeStream(
-  'TrackList',
-  { args: { selected: Schema.Int } },
-  (node: HTMLElement, _initial, changes) =>
-    Stream.callback<number>(
-      Effect.fnUntraced(function* (queue) {
-        let start = 0;
-
-        const scroll = () => {
-          const next = Math.max(0, Math.floor(node.scrollTop / rowHeight) - overscan);
-
-          if (next !== start) {
-            start = next;
-            Queue.offerUnsafe(queue, start);
-          }
-        };
-
-        const remove = () => {
-          node.removeEventListener('scroll', scroll);
-        };
-
-        const follow = ({ selected }: { selected: number }) =>
-          Effect.sync(() => {
-            const top = selected * rowHeight;
-
-            if (top < node.scrollTop || top + rowHeight > node.scrollTop + node.clientHeight) {
-              node.scrollTop = top;
-            }
-          });
-
-        node.addEventListener('scroll', scroll);
-        yield* Effect.addFinalizer(() => Effect.sync(remove));
-        yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
-      }),
-    ),
-);
-
 export const ReviewViewNoDeps = Html.component({
   name: 'ReviewView',
   props: Schema.Struct({}),
@@ -136,7 +113,6 @@ export const ReviewViewNoDeps = Html.component({
       selected: Schema.Int,
       jump: Schema.Int,
       sequence: Schema.Int,
-      start: Schema.Int,
     }),
   ]),
   message: ReviewMessage,
@@ -150,10 +126,8 @@ export const ReviewViewNoDeps = Html.component({
         selected: 0,
         jump: 0,
         sequence: 0,
-        start: 0,
       }),
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
-    ScrolledList: ({ model }, { start }) => (model.state === 'ready' ? { ...model, start } : model),
     ViewedFile: ({ model }, { index }) =>
       model.state === 'ready' ? { ...model, selected: index } : model,
     ClickedFile: ({ model }, { index }) =>
@@ -167,7 +141,7 @@ export const ReviewViewNoDeps = Html.component({
         .class('notice', 'noticePage')
         .children(
           h.h1.class('noticeHeading').children('Review unavailable'),
-          h.p.attr('role', 'alert').children(model.error),
+          h.p.class('noticeText').attr('role', 'alert').children(model.error),
         );
     }
 
@@ -177,29 +151,6 @@ export const ReviewViewNoDeps = Html.component({
 
     const { review, selected } = model;
     const file = review.files[selected];
-
-    const list = review.files
-      .slice(model.start, model.start + capacity)
-      .map(({ path, status }, position) => {
-        const index = position + model.start;
-        const pressed = index === selected ? 'true' : 'false';
-
-        return button(h, 'row', ReviewMessage.ClickedFile({ index }))
-          .class('fileRow')
-          .attr('aria-pressed', pressed)
-          .children(
-            h.span
-              .class('status')
-              .attr('data-status', status)
-              .attr('title', statusNames[status] ?? status)
-              .children(status),
-            h.span.class('fileName').children(path),
-          );
-      });
-
-    const track = TrackList({ selected }).pipe(
-      Mount.map((start) => ReviewMessage.ScrolledList({ start })),
-    );
 
     const detail = file
       ? h.section.class('detail').children(
@@ -215,38 +166,39 @@ export const ReviewViewNoDeps = Html.component({
       : h.section.class('notice').children('No changes since the merge base.');
 
     return h.main.class('review').children(
-      h.header
-        .class('topBar')
-        .children(
-          h.img.class('logo').attr('src', '/assets/icons/lagotto-48.png').attr('alt', ''),
-          h.strong.class('brand').children('Lagotto'),
-          h.span.class('branch').children(review.branch),
-          h.span('against'),
-          h.b.class('base').children(review.base),
-          Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
-        ),
-      h.div.class('workspace').children(
-        h.aside.class('files').children(
-          h.h2
-            .class('filesHeading')
-            .children(
-              'Changed files',
-              h.span.class('filesCount').children(String(review.files.length)),
+      h.aside.class('sidebar').children(
+        h.header
+          .class('sidebarHeader')
+          .style({ height: pixels(rowHeights.windowHeader) })
+          .children(
+            h.img.class('logo').attr('src', '/assets/icons/lagotto-48.png').attr('alt', 'Lagotto'),
+            h.div.class('compared').children(
+              h.h1.class('branch').attr('title', review.branch).children(review.branch),
+              h.p
+                .class('base')
+                .attr('title', review.base)
+                .children('against ' + review.base),
             ),
-          h.nav
-            .class('fileList')
-            .style({ '--size-file-row': pixels(rowHeight) })
-            .onMount(track)
-            .children(
-              h.div
-                .style({ height: pixels(review.files.length * rowHeight) })
-                .children(
-                  h.div.style({ paddingTop: pixels(model.start * rowHeight) }).children(list),
-                ),
-            ),
-        ),
-        detail,
+            h.span
+              .class('filesCount')
+              .attr('title', 'Changed files')
+              .children(String(review.files.length)),
+          ),
+        FileTree(h, {
+          onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
+          props: { files: review.files, selected },
+          fallback: () => h.p.class('notice').children('Cannot display the files.'),
+        }),
+        Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
+        h.div
+          .class('resizer', 'fileEdge')
+          .attr('role', 'separator')
+          .attr('aria-orientation', 'vertical')
+          .attr('aria-label', 'Width of changed files')
+          .attr('tabindex', '0')
+          .onMount(ResizePanel()),
       ),
+      detail,
     );
   },
 });

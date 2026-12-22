@@ -30,7 +30,7 @@ const plan = layout(files, new Set([1, 2]), new Map([[0, 200.25]]), {
 test('starts the first body at zero and reserves one boundary per later file', () => {
   expect(plan.blocks[1]?.top).toBe(0);
   expect(plan.headers.map(fileStart)).toEqual([0, 238.25, 276.25, 314.25]);
-  expect(plan.top).toBe(514.25);
+  expect(plan.top).toBe(514.25 + rowHeights.scrollbar);
 });
 
 test('keeps the dock on the previous file until the incoming header fully passes', () => {
@@ -63,16 +63,16 @@ test('keeps the requested file when browser rounding lands before its start', ()
 });
 
 test('keeps short reviews free of empty scroll range', () => {
-  expect(canvasHeight(20, 0, 703)).toBe(703);
-  expect(canvasHeight(0, 0, 703)).toBe(703);
-  expect(canvasHeight(1010, 200, 703)).toBe(1010);
+  expect(canvasHeight(20, 703)).toBe(703);
+  expect(canvasHeight(0, 703)).toBe(703);
+  expect(canvasHeight(1010, 703)).toBe(1010);
 });
 
 test('allows for browser clamping and rounding at the last file', () => {
   const end = 60_000_000;
-  const height = canvasHeight(end + 20, end, 703);
+  const height = canvasHeight(end + 703, 703);
 
-  expect(height).toBeGreaterThan(end + 703);
+  expect(height).toBe(end + 703);
 
   for (const available of [29_999_297, 25_810_397, 22_368_915]) {
     const scale = canvasScale(height, 703, available);

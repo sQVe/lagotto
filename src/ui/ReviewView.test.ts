@@ -4,14 +4,34 @@ import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
 import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { TrackList, ReadReview, ReviewMessage, ReviewViewNoDeps } from './ReviewView.ts';
+import type { Review } from '../core/review.ts';
+import { FileTree } from '../kit/FileTree.ts';
+import { ResizePanel } from '../kit/resizer.ts';
+import { ReadReview, ReviewMessage, ReviewViewNoDeps } from './ReviewView.ts';
 
-const review = {
+const review: typeof Review.Type = {
   branch: 'topic',
   base: 'main',
   files: [
-    { path: 'one.ts', status: 'M', first: 0, pages: [1] },
-    { path: 'two.ts', status: 'A', first: 1, pages: [1] },
+    {
+      path: 'one.ts',
+      status: 'M',
+      first: 0,
+      pages: [1],
+      group: 'code',
+      additions: 1,
+      deletions: 1,
+    },
+    {
+      path: 'pnpm-lock.yaml',
+      status: 'A',
+      first: 1,
+      pages: [1],
+      group: 'generated',
+      reason: 'lock file',
+      additions: 1,
+      deletions: 0,
+    },
   ],
 };
 
@@ -33,10 +53,9 @@ it.effect('opens another file from the list', () =>
 
     scene
       .resolve(ReadReview, loaded)
-      .expectMount(TrackList({ selected: 0 }))
-      .click('two.ts')
-      .expectMount(TrackList({ selected: 1 }))
-      .expect(HtmlLocator.role('heading', { name: 'two.tsAdded' }))
+      .expectMount(ResizePanel())
+      .childEmit(FileTree, { _tag: 'Selected', index: 1 })
+      .expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' }))
       .toExist();
   }),
 );
@@ -78,14 +97,19 @@ it.effect('a successful review replaces an earlier failure', () =>
       review: {
         ...review,
         files: [
-          { ...review.files[0], kind: 'change', label: 'Modified' },
-          { ...review.files[1], kind: 'new', label: 'Added' },
+          { ...review.files[0], group: 'Code', kind: 'change', label: 'Modified' },
+          {
+            ...review.files[1],
+            group: 'Generated',
+            kind: 'new',
+            label: 'Added · Starts closed: lock file',
+            closed: true,
+          },
         ],
       },
       selected: 0,
       jump: 0,
       sequence: 0,
-      start: 0,
     });
   }),
 );
@@ -109,7 +133,6 @@ it.effect('keeps the same files mounted through navigation until a new review lo
 
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
     story.send(ReviewMessage.ViewedFile({ index: 0 }));
-    story.send(ReviewMessage.ScrolledList({ start: 1 }));
     expect(files()).toBe(initial);
 
     story.send(ReviewMessage.LoadedReview({ review: { ...review, files: [] } }));

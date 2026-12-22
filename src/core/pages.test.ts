@@ -18,6 +18,7 @@ test('a replacement spanning many pages keeps the two columns aligned', () => {
 
   parser.finish();
   expect(index.files[0]?.pages).toEqual([96, 96, 96, 12]);
+  expect(index.files[0]).toMatchObject({ additions: 300, deletions: 300 });
 });
 
 test('records hunk breaks separately from virtual page boundaries', () => {
@@ -32,6 +33,27 @@ test('records hunk breaks separately from virtual page boundaries', () => {
 
   parser.finish();
   expect(index.files[0]?.breaks).toEqual([1]);
+});
+
+const rowsOf = (body: string) => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch(['M', 'example'], index.files, index.slices, 0);
+
+  parser.push(Buffer.from('diff --git a/example b/example\n@@ -1,9 +1,9 @@\n' + body));
+  parser.finish();
+
+  return index.files[0]?.pages;
+};
+
+test('counts one more row for a missing final newline, whichever side it is on', () => {
+  const note = '\\ No newline at end of file\n';
+
+  expect(rowsOf('-a\n+b\n')).toEqual([1]);
+  expect(rowsOf(' a\n' + note)).toEqual([2]);
+  expect(rowsOf('-a\n+b\n' + note)).toEqual([2]);
+  expect(rowsOf('-a\n' + note + '+b\n+c\n')).toEqual([3]);
+  expect(rowsOf('-a\n' + note + '+b\n' + note)).toEqual([2]);
+  expect(rowsOf('-a\n' + note + '+b\n'.repeat(100))).toEqual([97, 4]);
 });
 
 test('keeps zero-length Git ranges anchored before the next line across pages', () => {

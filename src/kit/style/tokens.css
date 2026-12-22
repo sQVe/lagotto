@@ -26,14 +26,8 @@
   --radius-group: 9px;
 }
 
-/* rowHeights.ts sets the row heights, because scrolling depends on them. */
+/* rowHeights.ts sets the line height, because scrolling depends on it. */
 @property --size-line {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 0;
-}
-
-@property --size-file-row {
   syntax: '<length>';
   inherits: true;
   initial-value: 0;

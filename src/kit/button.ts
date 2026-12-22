@@ -1,11 +1,10 @@
 import type { Html } from 'effect/ui/html';
 
 const variants = {
-  outline: 'buttonOutline',
+  icon: 'buttonIcon',
   link: 'buttonLink',
   small: 'buttonSmall',
   choice: 'buttonChoice',
-  row: 'buttonRow',
   heading: 'buttonHeading',
 } as const;
 

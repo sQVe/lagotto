@@ -39,6 +39,9 @@ export class MarkdownPreference extends Command.Service<MarkdownPreference>()(
   );
 }
 
+const gear =
+  'M6.6 3.1L6.8 1.2L9.2 1.2L9.4 3.1L10.5 3.6L12.0 2.4L13.6 4.0L12.4 5.5L12.9 6.6L14.8 6.8L14.8 9.2L12.9 9.4L12.4 10.5L13.6 12.0L12.0 13.6L10.5 12.4L9.4 12.9L9.2 14.8L6.8 14.8L6.6 12.9L5.5 12.4L4.0 13.6L2.4 12.0L3.6 10.5L3.1 9.4L1.2 9.2L1.2 6.8L3.1 6.6L3.6 5.5L2.4 4.0L4.0 2.4L5.5 3.6Z';
+
 export const SettingsNoDeps = Html.component({
   name: 'Settings',
   props: Schema.Struct({}),
@@ -60,9 +63,20 @@ export const SettingsNoDeps = Html.component({
       : null;
 
     return h.div.class('settings').children(
-      button(h, 'outline', SettingsMessage.ClickedSettings())
+      button(h, 'icon', SettingsMessage.ClickedSettings())
         .attr('aria-haspopup', 'dialog')
-        .children('Settings'),
+        .attr('aria-label', 'Settings')
+        .attr('title', 'Settings')
+        .children(
+          h.svg
+            .class('settingsIcon')
+            .attr('viewBox', '0 0 16 16')
+            .attr('aria-hidden', 'true')
+            .children(
+              h.path.attr('d', gear),
+              h.circle.attr('cx', '8').attr('cy', '8').attr('r', '2.2'),
+            ),
+        ),
       h.dialog
         .class('settingsPage')
         .modal(model.open)

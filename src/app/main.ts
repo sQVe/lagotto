@@ -1,10 +1,11 @@
 import { resolve as resolvePath } from 'node:path';
 
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
-import { Config, Effect } from 'effect';
+import { Config, Effect, Schema } from 'effect';
 import type { MessagePortMain } from 'electron';
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 
+import { rowHeights } from '../kit/rowHeights.ts';
 import { host } from './host.ts';
 import { portSocket } from './transport.ts';
 
@@ -16,6 +17,24 @@ const mainSocket = (port: MessagePortMain) =>
 
     port.on('close', close);
   });
+
+const Frame = Schema.Struct({
+  surface: Schema.String,
+  header: Schema.String,
+  text: Schema.String,
+});
+
+const decodeFrame = Schema.decodeUnknownSync(Frame);
+
+const readFrame = `(() => {
+  const style = getComputedStyle(document.documentElement);
+
+  return {
+    surface: style.backgroundColor,
+    header: style.getPropertyValue('--color-surface-panel').trim(),
+    text: style.color,
+  };
+})()`;
 
 const main = Effect.gen(function* () {
   const root = yield* Config.String('LAGOTTO_REPO');
@@ -29,6 +48,8 @@ const main = Effect.gen(function* () {
     width: 1280,
     height: 840,
     show: false,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { height: rowHeights.windowHeader },
     icon: resolvePath('assets/icons/lagotto-256.png'),
     webPreferences: {
       preload: resolvePath('.lagotto-dev/preload.cjs'),
@@ -88,13 +109,25 @@ const main = Effect.gen(function* () {
   if (loaded && !window.isDestroyed()) {
     window.show();
 
-    // The background only shows while resizing, so the window works without it.
+    // The page owns the colors, and the window works without them.
     const matchPage = () => {
       window.webContents
-        .executeJavaScript('getComputedStyle(document.documentElement).backgroundColor')
-        .then((surface: unknown) => {
-          if (!window.isDestroyed()) {
-            window.setBackgroundColor(String(surface));
+        .executeJavaScript(readFrame)
+        .then((values: unknown) => {
+          const { surface, header, text } = decodeFrame(values);
+
+          if (window.isDestroyed()) {
+            return;
+          }
+
+          window.setBackgroundColor(surface);
+
+          if (process.platform !== 'darwin') {
+            window.setTitleBarOverlay({
+              color: header,
+              symbolColor: text,
+              height: rowHeights.fileHeader,
+            });
           }
         })
         .catch(() => undefined);

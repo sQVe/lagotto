@@ -1,0 +1,23 @@
+.fileTree {
+  min-height: 0;
+
+  --trees-bg-override: var(--color-surface-sidebar);
+  --trees-bg-muted-override: var(--color-control-hover);
+  --trees-fg-override: var(--color-control-text);
+  --trees-fg-muted-override: var(--color-text-quiet);
+  --trees-selected-bg-override: var(--color-control-selected);
+  --trees-selected-fg-override: var(--color-control-selected-text);
+  --trees-focus-ring-color-override: var(--color-focus);
+  --trees-selected-focused-border-color-override: var(--color-focus);
+  --trees-focus-ring-width-override: 2px;
+  --trees-focus-ring-offset-override: -2px;
+  --trees-indent-guide-bg-override: var(--color-border);
+  --trees-scrollbar-thumb-override: var(--color-control-edge);
+  --trees-file-icon-color: var(--color-text-quiet);
+  --trees-font-family-override: var(--font-sans);
+  --trees-font-size-override: var(--text-code);
+  --trees-border-radius-override: 0;
+  --trees-padding-inline-override: 0;
+  --trees-item-margin-x-override: 0;
+  --trees-item-padding-x-override: var(--space-5);
+}

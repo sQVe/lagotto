@@ -2,7 +2,7 @@ import { parse } from 'postcss';
 
 const minimum = 4.5;
 
-const windows = ['surface', 'surface-panel', 'surface-sunken'];
+const windows = ['surface', 'surface-panel', 'surface-sidebar', 'surface-sunken'];
 const documents = ['document', 'document-edited', 'document-added', 'document-removed'];
 const code = ['code', 'code-added', 'code-added-word', 'code-removed', 'code-removed-word'];
 
@@ -18,8 +18,8 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   'action-text': ['action'],
   'selection-text': ['selection'],
   'alert-text': ['alert'],
-  added: ['surface-panel', 'control-hover', 'control-selected'],
-  removed: ['surface-panel', 'control-hover', 'control-selected'],
+  added: ['surface-sidebar', 'control-hover', 'control-selected'],
+  removed: ['surface-sidebar', 'control-hover', 'control-selected'],
   'document-added-text': ['document-added-word'],
   'document-removed-text': ['document-removed-word'],
   'document-added-sign': ['document-added'],
@@ -37,7 +37,7 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Colors that never sit behind or inside text. */
-const lines = ['border', 'control-edge', 'focus'];
+const lines = ['border', 'control-edge', 'control-icon', 'control-selected-mark', 'focus'];
 
 const backgrounds = Object.values(pairs).flat();
 const expected = new Set([...Object.keys(pairs), ...backgrounds, ...lines]);

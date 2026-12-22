@@ -19,6 +19,8 @@
 
 .fileDock {
   min-width: 0;
+  padding-right: var(--dock-end, 0);
+  background: var(--color-surface-panel);
 }
 
 .diff {
@@ -95,6 +97,22 @@
 
   --diffs-gap-block: 0px;
   --diffs-min-number-column-width: 4ch;
+}
+
+/* Most pages load at once, so only a slow one says so. */
+.pageLoading {
+  animation: appear 0s 300ms both;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+.pageSummary {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .pageContinues {

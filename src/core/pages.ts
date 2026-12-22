@@ -22,6 +22,8 @@ interface Entry {
   pages: number[];
   breaks?: number[];
   markdown?: boolean;
+  additions: number;
+  deletions: number;
 }
 
 export interface PatchIndex {
@@ -67,7 +69,8 @@ const readEntry = (names: string[], start: number, first: number) => {
   const record = names[cursor++]?.split(' ') ?? [];
   const status = record.at(-1)?.charAt(0) ?? '?';
   const from = status === 'R' || status === 'C' ? names[cursor++] : undefined;
-  const file: Entry = { path: names[cursor++] ?? '', status, first, pages: [] };
+  const path = names[cursor++] ?? '';
+  const file: Entry = { path, status, first, pages: [], additions: 0, deletions: 0 };
   const mode = modeChange(record, status);
 
   if (from !== undefined) {
@@ -81,6 +84,14 @@ const readEntry = (names: string[], start: number, first: number) => {
   const special = record.slice(0, 2).some((value) => /^:?(?:120000|160000)$/u.test(value));
 
   return { file, cursor, special };
+};
+
+const countLine = (file: Entry, marker: string) => {
+  if (marker === '+') {
+    file.additions++;
+  } else if (marker === '-') {
+    file.deletions++;
+  }
 };
 
 const separator = '\0\0';
@@ -133,6 +144,7 @@ export const indexPatch = (
   let added = 0;
   let inHunk = false;
   let regular = false;
+  const unterminated = new Set<Slice>();
 
   // Additions for an earlier page may arrive after deletions opened its continuation.
   const finishHunk = () => {
@@ -144,6 +156,17 @@ export const indexPatch = (
         page.right = previous.right + Math.max(0, previous.additions - 1);
       }
     }
+
+    // The note about a missing final newline takes one row, below both columns.
+    for (const page of unterminated) {
+      const part = slices.indexOf(page, first) - (file?.first ?? 0);
+
+      if (file) {
+        file.pages[part] = (file.pages[part] ?? 0) + 1;
+      }
+    }
+
+    unterminated.clear();
   };
 
   const nextFile = () => {
@@ -211,10 +234,8 @@ export const indexPatch = (
 
   // Git writes all deletions before the corresponding additions. Each side
   // advances independently until a context line joins them again.
-  const record = (marker: string) => {
-    if (!file || marker === '\\') {
-      return;
-    }
+  const record = (entry: Entry, marker: string) => {
+    countLine(entry, marker);
 
     if (marker === ' ') {
       removed = Math.max(removed, added);
@@ -227,9 +248,9 @@ export const indexPatch = (
 
     slices[index] = page;
     current = page;
-    const relative = index - file.first;
+    const relative = index - entry.first;
 
-    file.pages[relative] = Math.max(file.pages[relative] ?? 0, (row % limit) + 1);
+    entry.pages[relative] = Math.max(entry.pages[relative] ?? 0, (row % limit) + 1);
 
     if (marker !== '+') {
       if (!page.deletions) {
@@ -252,6 +273,14 @@ export const indexPatch = (
     }
   };
 
+  const read = (marker: string) => {
+    if (marker === '\\' && current) {
+      unterminated.add(current);
+    } else if (file) {
+      record(file, marker);
+    }
+  };
+
   const line = (data: Buffer) => {
     const marker = String.fromCharCode(data[0] ?? 0);
 
@@ -260,7 +289,7 @@ export const indexPatch = (
     } else if (marker === '@') {
       begin(data);
     } else if (inHunk) {
-      record(marker);
+      read(marker);
     }
 
     if (regular && !isUtf8(data)) {
