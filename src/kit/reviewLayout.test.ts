@@ -1,6 +1,13 @@
 import { expect, test } from 'vitest';
 
-import { dockedHeader, headerHeight, layout, scrollTarget } from './reviewLayout.ts';
+import {
+  canvasHeight,
+  canvasScale,
+  dockedHeader,
+  headerHeight,
+  layout,
+  scrollTarget,
+} from './reviewLayout.ts';
 
 const files = Array.from({ length: 4 }, (_, index) => ({
   first: index,
@@ -49,4 +56,27 @@ test('rounds jumps forward when large scroll offsets lose single-pixel precision
   expect(Math.fround(target) * scale).toBeLessThan(start + headerHeight);
   expect(scrollTarget(38, 1)).toBe(38);
   expect(scrollTarget(38.25, 1)).toBe(39);
+});
+
+test('keeps short reviews free of empty scroll range', () => {
+  expect(canvasHeight(20, 0, 703)).toBe(703);
+  expect(canvasHeight(0, 0, 703)).toBe(703);
+  expect(canvasHeight(1010, 200, 703)).toBe(1010);
+});
+
+test('allows for browser clamping and rounding at the last file', () => {
+  const end = 60_000_000;
+  const height = canvasHeight(end + 20, end, 703);
+
+  expect(height).toBeGreaterThan(end + 703);
+
+  for (const available of [29_999_297, 25_810_397, 22_368_915]) {
+    const scale = canvasScale(height, 703, available);
+
+    expect((available - 2) * scale).toBeGreaterThanOrEqual(end);
+    expect(scrollTarget(end, scale)).toBeLessThanOrEqual(available);
+  }
+
+  expect(canvasScale(703, 703, 0)).toBe(1);
+  expect(canvasScale(1010, 703, 307)).toBe(1);
 });

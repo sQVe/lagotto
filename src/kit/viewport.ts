@@ -4,7 +4,15 @@ import { attachHeader, dockInput } from './fileHeader.ts';
 import type { Row } from './markdown.ts';
 import { preferred } from './markdownPreference.ts';
 import { loadDocument, renderRow, reveal } from './prose.ts';
-import { dockedHeader, headerHeight, layout, locate, scrollTarget } from './reviewLayout.ts';
+import {
+  canvasHeight,
+  canvasScale,
+  dockedHeader,
+  headerHeight,
+  layout,
+  locate,
+  scrollTarget,
+} from './reviewLayout.ts';
 import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { selection, visibleReader } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
@@ -16,7 +24,7 @@ interface Mounted {
 }
 
 const margin = 260;
-// Chromium clamps layout dimensions near 33.5 million CSS pixels.
+// Zoom can lower Chromium’s canvas limit. Scale against the scroll range it actually exposes.
 const canvasLimit = 30_000_000;
 
 const key = (block: Block) => {
@@ -283,18 +291,22 @@ export const viewport = (
   const scrollPosition = () => node.scrollTop * scale;
 
   const seek = (top: number) => {
-    node.scrollTop = scrollTarget(top, scale);
+    const target = scrollTarget(top, scale);
+
+    node.scrollTop = target;
+
+    if (scrollPosition() < top) {
+      node.scrollTop = target + 2;
+    }
   };
 
   const resize = () => {
     const last = plan.offsets.at(-1) ?? 0;
     const viewportHeight = node.clientHeight;
-    // A fractional last offset must remain reachable after the browser rounds scrollTop.
-    const logical = Math.max(plan.top - viewportHeight, Math.ceil(last + extra) + 1);
-    const physical = Math.min(logical, canvasLimit - viewportHeight);
+    const height = canvasHeight(plan.top, last + extra, viewportHeight);
 
-    scale = physical > 0 ? logical / physical : 1;
-    canvas.style.height = physical + viewportHeight + 'px';
+    canvas.style.height = Math.min(height, canvasLimit) + 'px';
+    scale = canvasScale(height, viewportHeight, node.scrollHeight - viewportHeight);
   };
 
   const keepPosition = (block: Block, delta: number) => {
@@ -309,7 +321,11 @@ export const viewport = (
 
     const start = block.page < 0 ? 0 : (plan.offsets[block.index] ?? 0);
 
-    node.scrollTop = Math.max(top / scale, scrollTarget(start, scale));
+    node.scrollTop = top / scale;
+
+    if (scrollPosition() < start) {
+      seek(start);
+    }
   };
 
   const position = (block: Block, element: HTMLElement) => {
@@ -508,7 +524,7 @@ export const viewport = (
     }
 
     const focus = plan.blocks[locate(plan.blocks, scrollPosition())];
-    const destination = focus?.index === index ? focus.page : undefined;
+    const destination = focus?.index === index && focus.page >= 0 ? focus.page : undefined;
 
     if (rich) {
       failed.delete(index);

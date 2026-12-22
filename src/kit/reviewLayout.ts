@@ -137,3 +137,18 @@ export const scrollTarget = (top: number, scale: number): number => {
 
   return Math.fround(offset) < offset ? offset + 1 : offset;
 };
+
+// Leave room for fractional viewport heights and float32 scroll rounding at the last jump.
+const headroom = 3;
+
+export const canvasHeight = (content: number, last: number, viewport: number): number => {
+  const end = last > 0 ? Math.ceil(last) + headroom : 0;
+
+  return Math.max(content, viewport + end);
+};
+
+export const canvasScale = (height: number, viewport: number, available: number): number => {
+  const range = height - viewport;
+
+  return range > available + 1 ? range / Math.max(1, available - headroom) : 1;
+};
