@@ -3,9 +3,8 @@ export const rowHeights = {
   line: 20,
   fileHeader: 32,
   fileGap: 12,
-  cardFoot: 6,
   fileRow: 24,
-  image: 246,
+  image: 240,
   picture: 200,
 } as const;
 

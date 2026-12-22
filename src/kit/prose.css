@@ -67,18 +67,6 @@
   &:has(.prose[data-style='pre']) {
     padding-block: 0;
   }
-
-  /* The backgrounds above reset what the end of a card sets. */
-  &.cardEnd.cardEnd {
-    padding-bottom: calc(var(--space-3) + var(--card-foot));
-    background-color: var(--color-document);
-    background-size: 100% calc(100% - var(--card-foot));
-    background-repeat: no-repeat;
-  }
-
-  &.cardEnd:has(.prose[data-style='pre']) {
-    padding-bottom: var(--card-foot);
-  }
 }
 
 .prose {

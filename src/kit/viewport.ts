@@ -85,7 +85,6 @@ export const viewport = (
   dock.style.height = pixels(rowHeights.windowHeader);
   node.className = 'diff';
   node.style.setProperty('--size-line', pixels(rowHeights.line));
-  node.style.setProperty('--card-foot', pixels(rowHeights.cardFoot));
   node.tabIndex = 0;
   root.replaceChildren(dock, node);
   dockInput(dock, node, signal);

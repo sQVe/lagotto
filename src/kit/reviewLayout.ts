@@ -162,8 +162,7 @@ export const layout = (
       }
 
       const lines = (rows + Number(hunkStart)) * rowHeights.line;
-      const foot = part === file.pages.length - 1 ? rowHeights.cardFoot : 0;
-      const height = heights.get(file.first + part) ?? lines + foot;
+      const height = heights.get(file.first + part) ?? lines;
 
       blocks.push({ top, height, file, index, page: file.first + part, hunkStart });
       pages.push(file.first + part);
