@@ -1,8 +1,5 @@
 import { parse } from 'postcss';
 
-import { schemes } from './theme.ts';
-import type { Scheme } from './theme.ts';
-
 const minimum = 4.5;
 
 const windows = ['surface', 'surface-panel', 'surface-raised', 'surface-sunken'];
@@ -13,7 +10,7 @@ const code = ['code', 'code-added', 'code-added-word', 'code-removed', 'code-rem
 const pairs: Readonly<Record<string, readonly string[]>> = {
   brand: ['surface', 'surface-panel'],
   text: [...windows, ...documents, 'surface-inset'],
-  'text-quiet': [...windows, ...documents],
+  'text-quiet': [...windows, ...documents, 'surface-inset'],
   link: [...windows, ...documents, 'control-hover'],
   attention: [...windows, 'control-hover', 'control-selected'],
   danger: ['surface'],
@@ -39,6 +36,12 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   'syntax-function': code,
   'syntax-parameter': code,
 };
+
+/** Colors that never sit behind or inside text. */
+const lines = ['border', 'border-strong'];
+
+const backgrounds = Object.values(pairs).flat();
+const expected = new Set([...Object.keys(pairs), ...backgrounds, ...lines]);
 
 const channelMaximum = 255;
 const linearLimit = 0.04045;
@@ -73,58 +76,67 @@ const contrast = (first: string, second: string) => {
   return (light + flare) / (dark + flare);
 };
 
-const unlisted = (path: string, text: string) => {
+const colorProblems = (colors: ReadonlyMap<string, string>): string[] => {
   const problems: string[] = [];
 
-  parse(text, { from: path }).walkDecls(
-    /^(?:color|--change-color|--diffs-token-.*)$/u,
-    ({ value }) => {
-      const name = /var\(--color-([\w-]+)/u.exec(value)?.[1];
+  for (const name of expected) {
+    if (!colors.has(name)) {
+      problems.push(`Add --color-${name}. Every theme and color scheme defines every color.`);
+    }
+  }
 
-      if (name !== undefined && pairs[name] === undefined) {
-        problems.push(
-          `${path}: List the backgrounds of --color-${name} in scripts/designSystem/contrast.ts.`,
-        );
-      }
-    },
-  );
+  for (const [name, value] of colors) {
+    if (!expected.has(name)) {
+      problems.push(`List --color-${name} in scripts/themeProblems.ts, with its backgrounds.`);
+    }
+
+    if (!/^#[\da-f]{6}$/iu.test(value)) {
+      problems.push(`Write --color-${name} as a six-digit hex color, so contrast can be checked.`);
+    }
+  }
 
   return problems;
 };
 
-const pairProblems = ({ label, colors }: Scheme, name: string, background: string): string[] => {
-  const front = colors.get('--color-' + name);
-  const back = colors.get('--color-' + background);
-
-  if (front === undefined || back === undefined) {
-    const missing = front === undefined ? name : background;
-
-    return [`${label}: Add --color-${missing}. The contrast check needs it.`];
-  }
-
-  const ratio = contrast(front, back);
-
-  if (ratio >= minimum) {
-    return [];
-  }
-
-  const pair = `--color-${name} on --color-${background}`;
-
-  return [`${label}: ${pair} is ${ratio.toFixed(2)}:1. Text needs ${String(minimum)}:1.`];
-};
-
-export const contrastProblems = (entries: readonly (readonly [string, string])[]): string[] => {
+const contrastProblems = (colors: ReadonlyMap<string, string>): string[] => {
   const problems: string[] = [];
 
-  for (const [path, text] of entries) {
-    if (path.endsWith('.css')) {
-      problems.push(...unlisted(path, text));
+  for (const [name, behind] of Object.entries(pairs)) {
+    for (const background of behind) {
+      const ratio = contrast(colors.get(name) ?? '', colors.get(background) ?? '');
+
+      if (ratio < minimum) {
+        const pair = `--color-${name} on --color-${background}`;
+
+        problems.push(`${pair} is ${ratio.toFixed(2)}:1. Text needs ${String(minimum)}:1.`);
+      }
     }
   }
 
-  for (const scheme of schemes(entries)) {
-    for (const [name, backgrounds] of Object.entries(pairs)) {
-      problems.push(...backgrounds.flatMap((background) => pairProblems(scheme, name, background)));
+  return problems;
+};
+
+/** Checks that each block of colors in a theme is complete and its text is readable. */
+export const themeProblems = (theme: string): string[] => {
+  const problems: string[] = [];
+  const blocks = new Map<unknown, Map<string, string>>();
+
+  // A color scheme can also sit inside a rule, so group by the block that holds the color.
+  parse(theme).walkDecls(/^--color-/u, ({ parent, prop, value }) => {
+    const colors = blocks.get(parent) ?? new Map<string, string>();
+
+    colors.set(prop.slice('--color-'.length), value);
+    blocks.set(parent, colors);
+  });
+
+  for (const colors of blocks.values()) {
+    const found = colorProblems(colors);
+
+    problems.push(...found);
+
+    // Contrast means nothing until every color is there and can be read.
+    if (found.length === 0) {
+      problems.push(...contrastProblems(colors));
     }
   }
 

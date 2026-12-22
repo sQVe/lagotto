@@ -12,7 +12,7 @@ enough to understand the choice and why in one reading.
 - [0003: Support Linux and macOS only](./0003-supported-platforms.md)
 - [0004: Render diffs with Pierre Diffs](./0004-diff-renderer.md)
 - [0017: Draw the file tree with Pierre Trees](./0017-file-tree.md)
-- [0018: Style Lagotto with checked design tokens in plain CSS](./0018-design-tokens.md)
+- [0018: Style Lagotto with design tokens in plain CSS](./0018-design-tokens.md)
 
 ### Repository access
 

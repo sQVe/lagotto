@@ -1,7 +1,8 @@
 # Design system
 
-Follow these rules when you change anything a user sees. `pnpm run check` enforces most of them, and
-each failure says what to use instead. Fix the style. Do not loosen the check to make a change pass.
+Follow these rules when you change anything a user sees. `pnpm run check` covers the CSS files and
+the themes. It does not look for inline styles, unwrapped controls or styling libraries in code, so
+check those yourself. When it fails, fix the style. Do not loosen the check to make a change pass.
 [ADR 0018](./adr/0018-design-tokens.md) holds the reasons.
 
 ## Use what exists
@@ -21,8 +22,8 @@ each failure says what to use instead. Fix the style. Do not loosen the check to
 ## Add something new
 
 - **A color**: first look for a token with the same purpose. Otherwise add one to every theme and
-  color scheme, named for its purpose. If it colors text, list its backgrounds in
-  [contrast.ts](../scripts/designSystem/contrast.ts).
+  color scheme, named for its purpose. List it in [themeProblems.ts](../scripts/themeProblems.ts),
+  with its backgrounds if it colors text.
 - **A size**: use the nearest token. Add one only when a design needs it in several places.
 - **A control**: put its function and its CSS file side by side in `src/kit/`, then import the CSS
   in [renderer.css](../src/app/renderer.css). Use an unstyled component from `effect/ui/kit` when

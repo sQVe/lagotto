@@ -1,4 +1,4 @@
-# ADR 0018: Style Lagotto with checked design tokens in plain CSS
+# ADR 0018: Style Lagotto with design tokens in plain CSS
 
 **Date**: 2026-12-22\
 **Status**: Accepted
@@ -21,19 +21,29 @@ styles.
 Wrap each control once and draw every instance through the wrapper. Do not use Tailwind or another
 styling library.
 
-The full check parses the styles and code and rejects anything that goes around these rules. It also
-checks that each theme is complete and its text is readable. Written guidance alone is easy to miss.
+Check the styles with Stylelint and its built-in rules, as part of the full check. A small check of
+our own confirms that each theme is complete and its text is readable. Both exist to catch honest
+mistakes, not every way around the rules. Written guidance alone is easy to miss.
+
+Leave the code to the [design system guide](../design-system.md) and review. That covers inline
+styles, unwrapped controls and styling libraries.
 
 ## Consequences
 
-Replacing the theme file changes the window and the diff. Each failure says what to use instead, so
-an agent can correct itself. We maintain the check and its list of text and background pairs. It
-cannot tell when a valid token is used for the wrong purpose, and it knows only common styling
-libraries, so review still covers both.
+Replacing the theme file changes the window and the diff. A failure for a raw color or size points
+to the tokens, so an agent can correct itself. We maintain the list of text and background pairs. An
+inline style, an unwrapped button or a styling library passes the full check, so review must catch
+it. So must a valid token used for the wrong purpose.
 
 Theme colors must be plain hex values, because the contrast check cannot resolve other forms.
 
 ## Alternatives considered
+
+A checker of our own that also parses the TypeScript would catch inline styles and unwrapped
+controls. It grew larger than the styles it checked, and each review found new ways around it.
+
+Stomme could hold the shared parts, but Lagotto is the only project that would use them. A lint rule
+in its Effect UI preset would fit once a second project needs one.
 
 Tokens defined in TypeScript would catch a misspelled name while typing. They need a step that
 generates CSS, and the check catches the same mistake without one.
