@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { countLines } from './fileHeader.ts';
+import { countLines, splitPath } from './fileHeader.ts';
 
 test.for([
   [{ additions: 12, deletions: 1 }, ['+12', '−1'], ['12 lines added', '1 line removed']],
@@ -11,4 +11,11 @@ test.for([
 
   expect(counts.map(({ text }) => text)).toEqual(texts);
   expect(counts.map(({ words }) => words)).toEqual(spoken);
+});
+
+test.for([
+  ['src/kit/fileHeader.ts', 'src/kit/', 'fileHeader.ts'],
+  ['README.md', '', 'README.md'],
+] as const)('a file header sets the folder of %s apart from its name', ([path, folder, name]) => {
+  expect(splitPath(path)).toEqual({ folder, name });
 });

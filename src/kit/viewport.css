@@ -22,14 +22,16 @@
   min-width: 0;
   overflow: hidden;
   scrollbar-gutter: stable;
+  display: grid;
+  align-content: end;
   padding-right: var(--dock-end, 0);
-  background: var(--color-surface-panel);
+  background: var(--color-surface-sidebar);
 }
 
 .diff {
   height: 100%;
   overflow-anchor: none;
-  background: var(--color-surface);
+  background: var(--color-surface-sidebar);
   min-height: 0;
   overflow: auto;
   scrollbar-gutter: stable;
@@ -91,10 +93,14 @@
   }
 }
 
+/* The pages of a file continue the card its header starts. */
 .page {
   position: absolute;
-  width: 100%;
-  left: 0;
+  width: calc(100% - 2 * var(--space-6));
+  left: var(--space-6);
+  background: var(--color-surface);
+  border: solid var(--color-border);
+  border-width: 0 1px;
   overflow: hidden;
   contain: layout style;
   line-height: var(--size-line);
@@ -103,6 +109,12 @@
   --diffs-gap-block: 0px;
   --diffs-scrollbar-gutter-override: 0px;
   --diffs-min-number-column-width: 4ch;
+
+  &.cardEnd {
+    border-bottom-width: 1px;
+    border-bottom-left-radius: var(--radius-control);
+    border-bottom-right-radius: var(--radius-control);
+  }
 }
 
 /* Most pages load at once, so only a slow one says so. */
@@ -112,11 +124,15 @@
 
 @keyframes appear {
   from {
-    visibility: hidden;
+    color: transparent;
   }
 }
 
 .pageSummary {
+  /* Starts below the file name, past the arrow. */
+  padding: 0 var(--space-5) 0 calc(var(--space-8) + var(--space-3));
+  color: var(--color-text-quiet);
+  font-family: var(--font-sans);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

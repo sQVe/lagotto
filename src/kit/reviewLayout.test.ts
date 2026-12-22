@@ -37,12 +37,14 @@ test('starts the first body at zero and reserves one boundary per later file', (
 
   expect(plan.headers.map(fileStart)).toEqual([
     0,
-    200.25 + boundary,
-    200.25 + 2 * boundary,
-    200.25 + 3 * boundary,
+    200.25 + rowHeights.fileGap + boundary,
+    200.25 + rowHeights.fileGap + 2 * boundary,
+    200.25 + 2 * rowHeights.fileGap + 3 * boundary,
   ]);
 
-  expect(plan.top).toBe(400.25 + 3 * boundary);
+  const lastBody = 10 * rowHeights.line + rowHeights.cardEdge;
+
+  expect(plan.top).toBe(200.25 + 2 * rowHeights.fileGap + 3 * boundary + lastBody);
 });
 
 test('keeps the dock on the previous file until the incoming header fully passes', () => {
@@ -218,14 +220,14 @@ test('leaves out files that do not match and keeps the numbers of the rest', () 
 
   const narrowed = layout(files, new Set(), new Map(), documents, [1, 3]);
   const pages = narrowed.blocks.filter((block) => block.page >= 0);
-  const height = 10 * rowHeights.line;
+  const height = 10 * rowHeights.line + rowHeights.cardEdge;
 
   expect(narrowed.headers.map((header) => header.index)).toEqual([1, 3]);
   expect(pages.map((block) => block.page)).toEqual([1, 3]);
 
   expect(Array.from(narrowed.starts)).toEqual([
     [1, 0],
-    [3, height + rowHeights.fileHeader],
+    [3, height + rowHeights.fileGap + rowHeights.fileHeader],
   ]);
 });
 
@@ -244,6 +246,40 @@ test('lists the code pages down the screen, without closed files or files left o
   );
 
   expect(pages).toEqual([4, 0, 1]);
+});
+
+test('gives each open file a card and joins closed files next to each other', () => {
+  const six = Array.from({ length: 6 }, (_, index) => ({
+    ...files[0]!,
+    first: 2 * index,
+    pages: [1, 1],
+  }));
+
+  const { blocks, headers } = layout(six, new Set([1, 2, 3, 5]), new Map(), {
+    rendered: new Set([4]),
+    loaded: new Map(),
+    measured: new WeakMap(),
+    estimates: new Map(),
+  });
+
+  const shapes = headers.map(({ closed = false, joinsPrevious = false, joinsNext = false }) => [
+    closed,
+    joinsPrevious,
+    joinsNext,
+  ]);
+
+  expect(shapes).toEqual([
+    [false, false, false],
+    [true, false, true],
+    [true, true, true],
+    [true, true, false],
+    [false, false, false],
+    [true, false, false],
+  ]);
+
+  const ends = blocks.filter((block) => block.page >= 0).map((block) => block.cardEnd === true);
+
+  expect(ends).toEqual([false, true, true]);
 });
 
 test('keeps every visible block and bounds overscan by scroll direction and code rows', () => {

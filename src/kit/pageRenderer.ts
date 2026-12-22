@@ -9,6 +9,7 @@ import type { FileDiffMetadata, SupportedLanguages } from '@pierre/diffs';
 import { diffTheme, diffWorkerPool } from './diffTheme.ts';
 import type { Block } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
+import { summarize } from './summary.ts';
 
 export interface DiffSlot {
   readonly viewer: FileDiff;
@@ -200,7 +201,7 @@ export const pageRenderer = (): PageRenderer => {
     if (!fileDiff) {
       node.classList.remove('pageLoading');
       node.classList.add('pageSummary');
-      node.textContent = text.trim().replaceAll('\n', '  ·  ');
+      node.textContent = summarize(text);
       // A long summary wraps, and a short one keeps the space reserved for it.
       node.style.minHeight = pixels(rowHeights.line);
       drawn();

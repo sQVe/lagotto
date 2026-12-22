@@ -3,8 +3,12 @@
   align-items: center;
   gap: var(--space-5);
   overflow: hidden;
-  background: var(--color-surface-panel);
-  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+  margin-inline: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-bottom-color: transparent;
+  border-top-left-radius: var(--radius-control);
+  border-top-right-radius: var(--radius-control);
   padding-right: var(--space-4);
 
   &[data-menu-open] {
@@ -12,29 +16,63 @@
   }
 }
 
+.closed > .fileBar {
+  border-bottom-color: var(--color-border);
+}
+
+.closed:not(.joinsNext) > .fileBar {
+  border-bottom-left-radius: var(--radius-control);
+  border-bottom-right-radius: var(--radius-control);
+}
+
+/* The border below the closed file above separates the two. */
+.canvas > .joinsPrevious > .fileBar {
+  border-top: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.fileDock[data-scrolled] .fileBar {
+  border-bottom-color: var(--color-border);
+}
+
 .fileHeader {
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding-right: var(--space-4);
 }
 
+/* The folder gives way first, so the name is the last to be cut. */
 .filePath {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   margin-right: auto;
 }
 
-.fileLabel {
+.fileFolder,
+.fileName {
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+.fileName {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.fileFolder {
+  color: var(--color-text-quiet);
+  font-weight: 400;
+}
+
+.fileNote {
   flex-shrink: 0;
   max-width: 45%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--color-text-quiet);
-  font-family: var(--font-sans);
   font-size: var(--text-small);
   font-weight: 400;
 }
@@ -43,7 +81,6 @@
   display: flex;
   flex-shrink: 0;
   gap: var(--space-2);
-  font-family: var(--font-sans);
   font-size: var(--text-small);
   font-weight: 400;
   font-variant-numeric: tabular-nums;

@@ -31,7 +31,7 @@ const readFrame = `(() => {
 
   return {
     surface: style.backgroundColor,
-    header: style.getPropertyValue('--color-surface-panel').trim(),
+    header: style.getPropertyValue('--color-surface-sidebar').trim(),
     text: style.color,
   };
 })()`;
@@ -126,7 +126,7 @@ const main = Effect.gen(function* () {
             window.setTitleBarOverlay({
               color: header,
               symbolColor: text,
-              height: rowHeights.fileHeader,
+              height: rowHeights.windowHeader,
             });
           }
         })

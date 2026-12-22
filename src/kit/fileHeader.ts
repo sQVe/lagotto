@@ -1,5 +1,6 @@
 import { buttonElement } from './button.ts';
 import { setMenu } from './contextMenu.ts';
+import { iconElement } from './iconElement.ts';
 import { icons } from './icons.ts';
 import { plural } from './plural.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
@@ -10,7 +11,9 @@ import { setTip } from './Tooltip.ts';
 interface Header {
   index: number;
   file: {
+    path: string;
     label: string;
+    note?: string;
     additions: number;
     deletions: number;
     markdown?: boolean;
@@ -48,6 +51,38 @@ export const countLines = ({
       words: plural(lines, 'line') + ' ' + kind,
     }));
 
+export const splitPath = (path: string): { folder: string; name: string } => {
+  const start = path.lastIndexOf('/') + 1;
+
+  return { folder: path.slice(0, start), name: path.slice(start) };
+};
+
+const span = (className: string, text = '') => {
+  const element = document.createElement('span');
+
+  element.className = className;
+  element.textContent = text;
+
+  return element;
+};
+
+const pathElement = (path: string) => {
+  const element = span('filePath');
+  const { folder, name } = splitPath(path);
+
+  element.append(span('fileFolder', folder), span('fileName', name));
+
+  return element;
+};
+
+const noteElement = (note: string) => {
+  const element = span('fileNote', note);
+
+  setTip(element, note);
+
+  return element;
+};
+
 const viewToggle = ({ index, file }: Header, { rendered, hidden, switchMode }: Actions) => {
   const action = rendered ? 'Show source' : 'Show rendered';
   const icon = rendered ? icons.eye : icons.code;
@@ -77,19 +112,16 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
   button.classList.add('fileHeader');
   button.dataset.file = String(block.index);
-  const path = document.createElement('span');
-  const status = document.createElement('span');
+  const counts = span('fileCounts');
 
-  path.className = 'filePath';
-  status.className = 'fileLabel';
-  status.textContent = block.file.label;
-  setTip(status, block.file.label);
+  const lines = countLines(block.file);
 
-  const counts = document.createElement('span');
+  // The parts of the path are drawn apart, which a screen reader would hear as two words.
+  const spoken = [block.file.path, block.file.label, ...lines.map(({ words }) => words)];
 
-  counts.className = 'fileCounts';
+  button.setAttribute('aria-label', spoken.join(', '));
 
-  const changes = countLines(block.file).map(({ kind, text, words }) => {
+  const changes = lines.map(({ kind, text, words }) => {
     const count = document.createElement('span');
 
     count.dataset.kind = kind;
@@ -100,7 +132,13 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   });
 
   counts.append(...changes);
-  button.append(path, status, counts);
+  button.append(iconElement(icons.open), pathElement(block.file.path));
+
+  if (block.file.note !== undefined) {
+    button.append(noteElement(block.file.note));
+  }
+
+  button.append(counts);
   const bar = document.createElement('div');
 
   bar.className = 'fileBar';

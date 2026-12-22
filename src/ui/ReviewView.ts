@@ -58,11 +58,15 @@ const formatFiles = (review: typeof Review.Type) =>
 
     const why = file.reason === undefined ? '' : ' · Starts closed: ' + file.reason;
 
+    // Each part leads with a separator that the first one shown does not need.
+    const note = (from + mode + why).replace(/^ (?:· )?/u, '');
+
     return {
       ...file,
       group: groupNames[file.group],
       kind,
       label: status + from + mode + why,
+      ...(note === '' ? {} : { note }),
       ...(file.reason === undefined ? {} : { closed: true }),
     };
   });
@@ -127,6 +131,7 @@ const PresentedReview = Schema.Struct({
       group: Schema.String,
       kind: Schema.String,
       label: Schema.String,
+      note: Schema.optionalKey(Schema.String),
       closed: Schema.optionalKey(Schema.Boolean),
     }),
   ),
