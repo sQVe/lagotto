@@ -503,3 +503,35 @@ test('flags a closing fence edit beside a visible edit on the same page', () => 
 
   expect(rows.some((row) => row.hidden)).toBe(true);
 });
+
+test('associates paragraph edits with the text after a blank separator', () => {
+  const append = reconstruct('old\n\nkeep\n', [
+    '@@ -1,3 +1,5 @@\n-old\n+new\n \n keep\n+\n+added\n',
+  ]);
+
+  const remove = reconstruct('keep\n\nremoved\n', ['@@ -1,3 +1 @@\n keep\n-\n-removed\n']);
+
+  for (const snapshot of [append, remove]) {
+    const rows = compareDocuments(snapshot);
+    expect(rows.some((row) => row.hidden)).toBe(false);
+    expect(rows.at(-1)?.editPages).toContain(0);
+  }
+});
+
+test('shows inserted blank code rows without a source-only warning', () => {
+  const snapshot = reconstruct('~~~\na\nb\n~~~\n', ['@@ -1,4 +1,5 @@\n ~~~\n a\n+\n b\n ~~~\n']);
+  const rows = compareDocuments(snapshot);
+  expect(rows.some((row) => row.hidden)).toBe(false);
+});
+
+test('groups deleted rows with their rendered table after lines shift above it', () => {
+  const base = 'Intro\n\n| A | B |\n|---|---|\n| old | 1 |\n| keep | 2 |\n';
+
+  const patch =
+    '@@ -1,6 +1,6 @@\n Intro\n+Extra\n \n | A | B |\n |---|---|\n-| old | 1 |\n | keep | 2 |\n';
+
+  const rows = compareDocuments(reconstruct(base, [patch]));
+  const table = rows.filter((row) => row.style.startsWith('table'));
+  expect(table.some((row) => row.block === 'del')).toBe(true);
+  expect(new Set(table.map((row) => row.tableStart)).size).toBe(1);
+});

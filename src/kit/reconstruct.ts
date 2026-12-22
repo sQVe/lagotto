@@ -54,6 +54,33 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
     ending = cursor < before.length || base.endsWith('\n');
   };
 
+  const anchored = new Set<string>();
+
+  const recordEdit = (line: string, page: number, continuing: boolean) => {
+    if (!continuing) {
+      anchored.clear();
+      oldEdits.set(editPages.length, oldPages.length);
+      edits.set(editPages.length, output.length);
+      editPages.push(page);
+    }
+
+    const id = editPages.length - 1;
+    const marker = line.charAt(0);
+    const removal = marker === '-';
+    const positions = removal ? oldEdits : edits;
+    const position = removal ? oldPages.length : output.length;
+
+    // A paragraph addition or removal often starts with a blank separator.
+    if (line.length > 1 && !anchored.has(marker)) {
+      positions.set(id, position);
+      anchored.add(marker);
+    }
+
+    if (/^[+-][ \t]+$/u.test(line)) {
+      whitespace.add(id);
+    }
+  };
+
   const apply = (body: string[], page: number) => {
     let previous = '';
     let editing = false;
@@ -76,16 +103,8 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
       if (marker === ' ') {
         editing = false;
       } else {
-        if (!editing) {
-          oldEdits.set(editPages.length, oldPages.length);
-          edits.set(editPages.length, output.length);
-          editPages.push(page);
-          editing = true;
-        }
-
-        if (/^[+-][ \t]+$/u.test(line)) {
-          whitespace.add(editPages.length - 1);
-        }
+        recordEdit(line, page, editing);
+        editing = true;
       }
 
       if (marker !== '+') {
