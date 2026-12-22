@@ -127,6 +127,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       name: '',
       kinds: [],
       choices: choices('kind'),
+      saving: undefined,
       unsaved: {},
       problem: undefined,
       order: [0, 1],
@@ -230,7 +231,7 @@ it.effect('regrouping keeps the open file and the filter, and is saved', () =>
 
     story
       .expectExact(SaveChoices.make({ changes: { grouping: 'folder' } }))
-      .resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { grouping: 'folder' } }));
+      .resolve(SaveChoices, ReviewMessage.SavedChoices());
 
     expect(story.model).toMatchObject({
       choices: { grouping: 'folder', markdown: 'rendered' },
@@ -240,7 +241,7 @@ it.effect('regrouping keeps the open file and the filter, and is saved', () =>
     });
 
     story.send(ReviewMessage.PickedChoices({ changes: { grouping: 'kind' } }));
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { grouping: 'kind' } }));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices());
 
     expect(story.model).toMatchObject({
       choices: { grouping: 'kind' },
@@ -390,10 +391,7 @@ it.effect('says what is wrong with the saved choices until a save replaces them'
     scene.childEmit(CommandMenu, { _tag: 'PickedGrouping', grouping: 'kind' });
     scene.expect(alert).toHaveText('Damaged');
 
-    scene
-      .resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { grouping: 'kind' } }))
-      .expect(alert)
-      .toBeAbsent();
+    scene.resolve(SaveChoices, ReviewMessage.SavedChoices()).expect(alert).toBeAbsent();
   }),
 );
 
@@ -409,7 +407,7 @@ it.effect('starts with the saved width and saves a new one without moving the fi
     scene.resolve(ReadReview, wide).expectMount(ResizePanel({ width: 320 }));
     scene.mounted(ResizePanel, 400).expectMount(ResizePanel({ width: 400 }));
     scene.expectExact(SaveChoices.make({ changes: { filesWidth: 400 } }));
-    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { filesWidth: 400 } }));
+    scene.resolve(SaveChoices, ReviewMessage.SavedChoices());
   }),
 );
 
@@ -424,27 +422,59 @@ it.effect('saves a choice that failed together with the next one', () =>
     story.send(ReviewMessage.PickedChoices({ changes: { filesWidth: 400 } }));
     story.expectExact(SaveChoices.make({ changes: both }));
     expect(story.model).toMatchObject({ problem: 'Disk full' });
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: both }));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices());
     expect(story.model).toMatchObject({ choices: both, unsaved: {}, problem: undefined });
   }),
 );
 
-it.effect('keeps a choice made during a save until it is saved too', () =>
+it.effect('saves the choices made during a save after it, and only those', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
     story.resolve(ReadReview, loaded);
+    story.send(ReviewMessage.PickedChoices({ changes: { grouping: 'folder' } }));
+    story.keepPending(SaveChoices);
     story.send(ReviewMessage.PickedChoices({ changes: { filesWidth: 300 } }));
     story.keepPending(SaveChoices);
-    story.send(ReviewMessage.PickedChoices({ changes: { filesWidth: 400 } }));
+    story.send(ReviewMessage.PickedChoices({ changes: { filesWidth: 316 } }));
+    story.expectExact(SaveChoices.make({ changes: { grouping: 'folder' } }));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices());
+    story.expectExact(SaveChoices.make({ changes: { filesWidth: 316 } }));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices());
+    expect(story.model).toMatchObject({ saving: undefined, unsaved: {} });
+  }),
+);
 
-    story.resolve(
-      SaveChoices.make({ changes: { filesWidth: 300 } }),
-      ReviewMessage.SavedChoices({ changes: { filesWidth: 300 } }),
-    );
+const pick = (filesWidth: number) => ReviewMessage.PickedChoices({ changes: { filesWidth } });
 
-    expect(story.model).toMatchObject({ unsaved: { filesWidth: 400 } });
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { filesWidth: 400 } }));
-    expect(story.model).toMatchObject({ unsaved: {} });
+it.effect('remembers a failed choice that an earlier save had the same value for', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(pick(300));
+    story.keepPending(SaveChoices);
+    story.send(pick(316));
+    story.keepPending(SaveChoices);
+    story.send(pick(300));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices());
+    story.resolve(SaveChoices, ReviewMessage.FailedSave({ message: 'Disk full' }));
+    story.expectNone();
+    expect(story.model).toMatchObject({ unsaved: { filesWidth: 300 }, problem: 'Disk full' });
+  }),
+);
+
+it.effect('tries a failed choice again with one made during that save', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const both = { grouping: 'folder', filesWidth: 300 } as const;
+
+    story.resolve(ReadReview, loaded);
+    story.send(ReviewMessage.PickedChoices({ changes: { grouping: 'folder' } }));
+    story.keepPending(SaveChoices);
+    story.send(ReviewMessage.PickedChoices({ changes: { filesWidth: 300 } }));
+    story.resolve(SaveChoices, ReviewMessage.FailedSave({ message: 'Disk full' }));
+    story.expectExact(SaveChoices.make({ changes: both }));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices());
+    expect(story.model).toMatchObject({ choices: both, unsaved: {}, problem: undefined });
   }),
 );

@@ -150,7 +150,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedKind: { kind: Schema.String },
   ClickedShowAll: {},
   PickedChoices: { changes: ChoiceChanges },
-  SavedChoices: { changes: ChoiceChanges },
+  SavedChoices: {},
   FailedSave: { message: Schema.String },
   ClosedProblem: {},
   PressedNextFile: {},
@@ -197,7 +197,7 @@ export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/Save
         client.saveChoices({ changes }).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
-            onSuccess: () => ReviewMessage.SavedChoices({ changes }),
+            onSuccess: () => ReviewMessage.SavedChoices(),
             onFailure: (error) => ReviewMessage.FailedSave({ message: explain(error) }),
           }),
         );
@@ -209,12 +209,7 @@ export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'sw
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
 );
 
-// A choice made while the save was under way is not saved yet.
-const withoutSaved = (unsaved: typeof ChoiceChanges.Type, saved: typeof ChoiceChanges.Type) => {
-  const done = Struct.keys(unsaved).filter((name) => unsaved[name] === saved[name]);
-
-  return Struct.omit(unsaved, done);
-};
+const isEmpty = (changes: typeof ChoiceChanges.Type) => Struct.keys(changes).length === 0;
 
 const drawAlerts = (
   h: Html.H<typeof ReviewMessage.Type>,
@@ -247,7 +242,9 @@ export const ReviewViewNoDeps = Html.component({
       name: Schema.String,
       kinds: Schema.Array(Schema.String),
       choices: Choices,
-      /** Goes with every save, so a success means that an earlier failure is made up for. */
+      /** One save runs at a time, so that none sends a choice that another one has saved. */
+      saving: Schema.UndefinedOr(ChoiceChanges),
+      /** Goes with the next save: choices made during this one, and those that failed. */
       unsaved: ChoiceChanges,
       /** What is wrong with the saved choices, until it is fixed or closed. */
       problem: Schema.UndefinedOr(Schema.String),
@@ -276,6 +273,7 @@ export const ReviewViewNoDeps = Html.component({
         groups: countKinds(files),
         ...noFilter,
         choices,
+        saving: undefined,
         unsaved: {},
         problem,
         order,
@@ -338,14 +336,47 @@ export const ReviewViewNoDeps = Html.component({
           ? next
           : narrow({ ...next, order: orderBy(model.review.files, grouping) }, model);
 
-      return context.set(regrouped).run(SaveChoices.make({ changes: unsaved }));
+      if (model.saving) {
+        return regrouped;
+      }
+
+      return context
+        .set({ ...regrouped, saving: unsaved, unsaved: {} })
+        .run(SaveChoices.make({ changes: unsaved }));
     },
-    SavedChoices: ({ model }, { changes }) =>
-      model.state === 'ready'
-        ? { ...model, unsaved: withoutSaved(model.unsaved, changes), problem: undefined }
-        : model,
-    FailedSave: ({ model }, { message }) =>
-      model.state === 'ready' ? { ...model, problem: message } : model,
+    SavedChoices: (context) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const { unsaved } = model;
+      const saved = { ...model, saving: undefined, problem: undefined };
+
+      return isEmpty(unsaved)
+        ? saved
+        : context
+            .set({ ...saved, saving: unsaved, unsaved: {} })
+            .run(SaveChoices.make({ changes: unsaved }));
+    },
+    FailedSave: (context, { message }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const unsaved = { ...model.saving, ...model.unsaved };
+      const failed = { ...model, saving: undefined, unsaved, problem: message };
+
+      // Only a new choice is worth another try.
+      return isEmpty(model.unsaved)
+        ? failed
+        : context
+            .set({ ...failed, saving: unsaved, unsaved: {} })
+            .run(SaveChoices.make({ changes: unsaved }));
+    },
     ClosedProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, problem: undefined } : model,
     ClickedShowAll: ({ model }) => (model.state === 'ready' ? narrow(model, noFilter) : model),
