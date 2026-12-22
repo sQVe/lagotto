@@ -15,10 +15,16 @@ while writing. Send the ordered file list and page heights first. Serve patch te
 from the snapshot for both rendering and copying. Release it when the client disconnects or replaces
 the review.
 
-When rendering Markdown, address the base blob by merge-base commit and original path from the
-review manifest. Reconstruct the other revision from captured pages. Bound the base and patch sizes
-before transferring them. This preserves reference definitions and surrounding context without
-reading the working file again or copying every unchanged line at startup.
+When rendering Markdown or an SVG image, address the base blob by merge-base commit and original
+path from the review manifest. Reconstruct the other revision from captured pages. Bound the base
+and patch sizes before transferring them. This preserves reference definitions and surrounding
+context without reading the working file again or copying every unchanged line at startup. Draw an
+SVG only through an image element, where a browser runs no scripts and loads nothing from the
+network.
+
+Copy changed raster images into the same temporary folder while opening the review, with a limit for
+each file and for all of them together. Read the old version from the base commit. Decide the image
+type from the bytes, because a file name can be wrong.
 
 ## Consequences
 

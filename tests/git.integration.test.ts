@@ -460,3 +460,74 @@ it.effect('numbers pages in the order files are shown, so a selection can span f
     }
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+const gifAddress = (text: string) =>
+  'data:image/gif;base64,' + Buffer.from(text).toString('base64');
+
+it.effect('keeps both versions of a changed picture after the working file moves on', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const identity = ['-c', 'user.name=Lagotto', '-c', 'user.email=test@example.invalid'];
+
+    const large = Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(8_388_608)]);
+
+    yield* files.writeFileString(root + '/changed.gif', 'GIF89a old');
+    yield* files.writeFileString(root + '/gone.gif', 'GIF89a gone');
+    yield* run(root, ['add', 'changed.gif', 'gone.gif']);
+    yield* run(root, [...identity, 'commit', '-m', 'pictures']);
+    yield* run(root, ['branch', '-f', 'main', 'HEAD']);
+    yield* files.writeFileString(root + '/changed.gif', 'GIF89a \0new');
+    yield* files.writeFileString(root + '/added.gif', 'GIF89a \0added');
+    yield* files.writeFileString(root + '/fake.png', 'not a picture\0');
+    yield* files.writeFile(root + '/large.gif', large);
+    yield* files.symlink('added.gif', root + '/link.gif');
+    yield* files.remove(root + '/gone.gif');
+
+    const review = yield* readReview(root);
+    const find = (path: string) => review.files.findIndex((file) => file.path === path);
+
+    yield* files.writeFileString(root + '/changed.gif', 'GIF89a later');
+
+    const changed = find('changed.gif');
+    expect(yield* review.readPicture(changed, 'before')).toBe(gifAddress('GIF89a old'));
+    expect(yield* review.readPicture(changed, 'after')).toBe(gifAddress('GIF89a \0new'));
+    expect(yield* review.readPicture(find('added.gif'), 'before')).toBe('');
+
+    expect(yield* review.readPicture(find('added.gif'), 'after')).toBe(
+      gifAddress('GIF89a \0added'),
+    );
+
+    expect(yield* review.readPicture(find('gone.gif'), 'before')).toBe(gifAddress('GIF89a gone'));
+    expect(yield* review.readPicture(find('gone.gif'), 'after')).toBe('');
+
+    for (const path of ['fake.png', 'large.gif', 'link.gif', 'README.md']) {
+      expect(find(path)).toBeGreaterThanOrEqual(0);
+      const error = yield* Effect.flip(review.readPicture(find(path), 'after'));
+      expect(error.message).toBe('Picture unavailable.');
+    }
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('opens the review when a picture disappears before it is copied', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.writeFileString(root + '/gone.gif', 'GIF89a \0');
+
+    const review = yield* readReview(root).pipe(
+      Effect.provideService(FileSystem.FileSystem, {
+        ...files,
+        copyFile: (from, to) => files.remove(from).pipe(Effect.andThen(files.copyFile(from, to))),
+      }),
+    );
+
+    const gone = review.files.findIndex((file) => file.path === 'gone.gif');
+    const error = yield* Effect.flip(review.readPicture(gone, 'after'));
+
+    expect(error.message).toBe('Picture unavailable.');
+    expect(yield* review.readPage(review.files[gone]?.first ?? -1)).toContain('gone.gif');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

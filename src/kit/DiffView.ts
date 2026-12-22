@@ -4,9 +4,11 @@ import { Html } from 'effect/ui/html';
 
 import { viewport } from './viewport.ts';
 
+export type Content = 'page' | 'base' | 'before' | 'after';
+
 interface Request {
   signal?: AbortSignal | undefined;
-  base: boolean;
+  content: Content;
   index: number;
   resolve: (text: string) => void;
   reject: (error: unknown) => void;
@@ -14,7 +16,7 @@ interface Request {
 
 export class Pages extends Context.Service<
   Pages,
-  { read: (index: number, base: boolean) => Effect.Effect<string, unknown> }
+  { read: (index: number, content: Content) => Effect.Effect<string, unknown> }
 >()('lagotto/kit/Pages') {}
 
 const props = {
@@ -25,6 +27,8 @@ const props = {
       first: Schema.Int,
       pages: Schema.Array(Schema.Int),
       markdown: Schema.optionalKey(Schema.Boolean),
+      image: Schema.optionalKey(Schema.Boolean),
+      picture: Schema.optionalKey(Schema.Boolean),
       breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
       label: Schema.String,
       kind: Schema.String,
@@ -47,7 +51,7 @@ const serve = Effect.fn('serve')(function* (request: Request) {
   }
 
   const load = source
-    .read(request.index, request.base)
+    .read(request.index, request.content)
     .pipe(Effect.match({ onFailure: request.reject, onSuccess: request.resolve }));
 
   if (!signal) {
@@ -103,9 +107,9 @@ export const RenderDiff = Mount.makeStream(
       Effect.fnUntraced(function* (queue) {
         const requests = yield* Queue.unbounded<Request>();
 
-        const reader = (base: boolean) => (index: number, signal?: AbortSignal) =>
+        const reader = (content: Content) => (index: number, signal?: AbortSignal) =>
           pageRequest(signal, (resolve, reject) => {
-            Queue.offerUnsafe(requests, { index, resolve, reject, signal, base });
+            Queue.offerUnsafe(requests, { index, resolve, reject, signal, content });
           });
 
         const active = (index: number) => {
@@ -114,7 +118,19 @@ export const RenderDiff = Mount.makeStream(
 
         let jumped = sequence;
         let arranged = listed;
-        const view = viewport(node, files, reader(false), active, reader(true), listed);
+
+        const view = viewport(
+          node,
+          files,
+          {
+            page: reader('page'),
+            base: reader('base'),
+            before: reader('before'),
+            after: reader('after'),
+          },
+          active,
+          listed,
+        );
 
         const dispose = () => {
           view.close();

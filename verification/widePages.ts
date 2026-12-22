@@ -42,12 +42,13 @@ pane.className = 'reviewPane';
 pane.style.cssText = 'position:fixed;inset:0;width:800px;height:500px';
 document.body.append(pane);
 
+const empty = () => Promise.resolve('');
+
 const view = viewport(
   pane,
   [file],
-  read,
+  { page: read, base: empty, before: empty, after: empty },
   () => undefined,
-  () => Promise.resolve(''),
   [0],
 );
 

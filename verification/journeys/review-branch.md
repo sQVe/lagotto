@@ -154,3 +154,19 @@ end, the link destination and the comment. Run both hosts as above.
    file to the rendered view and reload again. Expect the source. Restore the original preference.
 4. Add an oversized Markdown document to the large branch journey. Check for an explicit source
    fallback, distant jumps and bounded mounted rows. Follow [cleanup](../README.md#cleanup).
+
+## Review pictures
+
+In a disposable repository, commit a PNG and an SVG on main. On a feature branch, change part of the
+PNG, save another PNG again with the same pixels, add one, delete one and rename a text file to end
+in .png. Also make one PNG half as wide, shrink one from over 8 MB and empty an SVG. Run both hosts
+as above.
+
+1. Check that both versions sit side by side with their sizes, and that orange marks only the pixels
+   that changed. Expect a sentence instead of a third picture for the one with the same pixels.
+2. Expect one version for the added and the deleted picture, and Preview unavailable with Git's own
+   message for the text file.
+3. Expect the orange marks to line up with the faint picture for the PNG that changed size. For the
+   one that shrank and the emptied SVG, expect the version that can be drawn, and “Cannot draw this
+   picture.” for the other. In a narrow window, no caption should cover the next picture.
+4. Overwrite the PNG without reloading, scroll far away and return. Expect the original versions.

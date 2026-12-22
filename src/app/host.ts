@@ -93,6 +93,9 @@ export const host = Effect.fn('host')(function* (
     readBase: ({ index }, { client }) =>
       sessions.get(client.id)?.review.readBase(index) ??
       Effect.fail(new ReviewError({ message: 'Reload the review.' })),
+    readPicture: ({ index, side }, { client }) =>
+      sessions.get(client.id)?.review.readPicture(index, side) ??
+      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
     readPage: ({ index }, { client }) =>
       sessions.get(client.id)?.review.readPage(index) ??
       Effect.fail(new ReviewError({ message: 'Reload the review.' })),

@@ -5,11 +5,12 @@ import { attachHeader, dockInput } from './fileHeader.ts';
 import { horizontal } from './horizontal.ts';
 import type { Row } from './markdown.ts';
 import { preferred } from './markdownPreference.ts';
-import { loadDocument, renderRow, reveal } from './prose.ts';
+import { loadDocument, loadPictures, renderRow, reveal } from './prose.ts';
 import {
   canvasHeight,
   canvasScale,
   dockedHeader,
+  isPicture,
   layout,
   locate,
   scrollLanding,
@@ -23,6 +24,13 @@ interface Mounted {
   element: HTMLElement;
   viewer?: FileDiff;
   controller: AbortController;
+}
+
+interface Readers {
+  readonly page: Read;
+  readonly base: Read;
+  readonly before: Read;
+  readonly after: Read;
 }
 
 const margin = 260;
@@ -105,9 +113,8 @@ const show = (
 export const viewport = (
   root: HTMLElement,
   files: readonly FileEntry[],
-  read: Read,
+  { page: read, base, before, after }: Readers,
   active: (index: number) => void,
-  base: Read,
   initial: readonly number[],
 ): {
   jump: (index: number) => void;
@@ -155,7 +162,9 @@ export const viewport = (
       collapsed.add(index);
     }
 
-    if (defaultRendered && file.markdown === true) {
+    const document = defaultRendered && file.markdown === true;
+
+    if (document || isPicture(file)) {
       documents.rendered.add(index);
     }
   }
@@ -200,10 +209,15 @@ export const viewport = (
     const { index, file, row } = block;
 
     if (block.loading === true) {
-      element.textContent = 'Reading Markdown…';
+      element.textContent = 'Reading preview…';
       element.style.height = block.height + 'px';
 
-      loadDocument(index, file, base, read, item.controller.signal, expansions.get(index))
+      const load =
+        file.picture === true
+          ? loadPictures(index, before, after, item.controller.signal)
+          : loadDocument(index, file, base, read, item.controller.signal, expansions.get(index));
+
+      load
         .then((view) => {
           if (item.controller.signal.aborted) {
             return;
@@ -231,9 +245,11 @@ export const viewport = (
       rowNodes.set(element, row);
       element.dataset.height = String(block.height);
 
-      renderRow(element, row, (first, last, upward) => {
+      const expand = (first: number, last: number, upward: boolean) => {
         actions.expand(index, first, last, upward);
-      });
+      };
+
+      renderRow(element, row, expand, item.controller.signal);
 
       const text = element.querySelector('.prose');
       const passage = documents.loaded.get(index)?.passages.get(row);

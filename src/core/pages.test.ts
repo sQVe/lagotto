@@ -122,3 +122,16 @@ test('anchors a deletion-only continuation after late additions on the previous 
   parser.finish();
   expect(index.slices[1]?.right).toBe(1);
 });
+
+test('offers a picture of an SVG and not a Markdown preview', () => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch(['M', 'icon.svg'], index.files, index.slices, 0);
+
+  parser.push(
+    Buffer.from('diff --git a/icon.svg b/icon.svg\n@@ -1 +1 @@\n-<svg/>\n+<svg id="a"/>\n'),
+  );
+
+  parser.finish();
+  expect(index.files[0]).toMatchObject({ image: true });
+  expect(index.files[0]?.markdown).toBeUndefined();
+});

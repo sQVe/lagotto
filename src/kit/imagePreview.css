@@ -1,0 +1,59 @@
+.pictures {
+  display: flex;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-6);
+  background: var(--color-surface);
+  font-family: var(--font-sans);
+}
+
+.picture {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+}
+
+.pictureFrame {
+  display: grid;
+  white-space: normal;
+
+  > img,
+  > canvas {
+    grid-area: 1 / 1;
+    height: 100%;
+    min-height: 0;
+    max-width: 100%;
+    object-fit: contain;
+    object-position: 0 0;
+  }
+
+  > canvas {
+    color: var(--color-attention);
+  }
+}
+
+/* Squares behind the image show where it is transparent. */
+.pictureFrame:has(> img, > canvas) {
+  background: repeating-conic-gradient(var(--color-surface-inset) 0 25%, var(--color-surface) 0 50%)
+    0 0 / 16px 16px;
+}
+
+.picture > figcaption {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A faint picture shows where the marked pixels are. */
+.pictureBackdrop {
+  opacity: 0.2;
+}
+
+.pictureNote {
+  min-width: 100px;
+  white-space: normal;
+  align-self: center;
+  color: var(--color-text-quiet);
+}

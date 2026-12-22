@@ -9,7 +9,9 @@ import { byReadingOrder, classify } from './fileGroups.ts';
 import { gitEnvironment } from './gitEnvironment.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
+import { pictureAddress } from './pictures.ts';
 import { ReviewError } from './review.ts';
+import type { Side } from './review.ts';
 
 const execute = Effect.fn('execute')(
   function* (root: string, args: string[], input?: string) {
@@ -26,7 +28,7 @@ const execute = Effect.fn('execute')(
     const output = bytes.toString('utf8');
     const code = yield* child.exitCode;
 
-    return { code, output, valid: isUtf8(bytes) };
+    return { code, output, bytes, valid: isUtf8(bytes) };
   },
   Effect.scoped,
   Effect.mapError((error) => {
@@ -89,6 +91,49 @@ const generatedValues = new Map([
   ['unset', false],
   ['false', false],
 ]);
+
+const previews = (file: PatchIndex['files'][number]) =>
+  file.markdown === true || file.image === true;
+
+const pictureLimit = 8_388_608;
+const picturesLimit = 134_217_728;
+
+/**
+ * Copies the changed pictures, so a later edit cannot reach an open review. One that cannot be read
+ * only loses its preview.
+ */
+const capturePictures = Effect.fn('capturePictures')(function* (
+  root: string,
+  folder: string,
+  files: PatchIndex['files'],
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const copies = new Map<number, string>();
+  let total = 0;
+
+  for (const [index, file] of files.entries()) {
+    if (file.picture !== true || file.status === 'D') {
+      continue;
+    }
+
+    const source = root + '/' + file.path;
+    const copy = folder + '/picture-' + index;
+    const room = Math.min(pictureLimit, picturesLimit - total);
+
+    const size = yield* fs.stat(source).pipe(
+      Effect.map((info) => Number(info.size)),
+      Effect.tap((bytes) => (bytes > room ? Effect.void : fs.copyFile(source, copy))),
+      Effect.orElseSucceed(() => Infinity),
+    );
+
+    if (size <= room) {
+      copies.set(index, copy);
+      total += size;
+    }
+  }
+
+  return copies;
+});
 
 const attributeFields = 3;
 
@@ -275,6 +320,8 @@ const build = Effect.fn('build')(
     const paths = index.files.map((file) => file.path);
     const { files, slices } = orderFiles(index, yield* readGenerated(root, paths));
 
+    const pictures = yield* capturePictures(root, folder, files);
+
     const readPage = Effect.fn('readPage')(
       function* (page: number) {
         const slice = slices[page];
@@ -324,15 +371,14 @@ const build = Effect.fn('build')(
 
     const readBase = Effect.fn('readBase')(function* (id: number) {
       const file = files[id];
-      const unavailable = new ReviewError({ message: 'Markdown preview unavailable. Use source.' });
+
+      const unavailable = new ReviewError({
+        message: 'Markdown or image preview unavailable. Use source.',
+      });
 
       const maxPages = 96;
 
-      if (!file) {
-        return yield* unavailable;
-      }
-
-      if (file.markdown !== true || file.pages.length > maxPages) {
+      if (!file || !previews(file) || file.pages.length > maxPages) {
         return yield* unavailable;
       }
 
@@ -365,7 +411,52 @@ const build = Effect.fn('build')(
       return blob.output;
     });
 
-    return { branch: branch.trim(), base, files, readPage, readBase };
+    const readOldPicture = Effect.fn('readOldPicture')(function* (path: string) {
+      const object = ancestor.trim() + ':' + path;
+      const size = Number(yield* git(root, ['cat-file', '-s', object]));
+
+      if (size > pictureLimit) {
+        return new Uint8Array();
+      }
+
+      const blob = yield* execute(root, ['cat-file', 'blob', object]);
+
+      return blob.code === 0 ? blob.bytes : new Uint8Array();
+    });
+
+    /** An image address, or nothing for the side where the file does not exist. */
+    const readPicture = Effect.fn('readPicture')(
+      function* (id: number, side: typeof Side.Type) {
+        const file = files[id];
+        const unavailable = new ReviewError({ message: 'Picture unavailable.' });
+
+        if (file?.picture !== true) {
+          return yield* unavailable;
+        }
+
+        const absent = side === 'before' ? ['A', '?'] : ['D'];
+
+        if (absent.includes(file.status)) {
+          return '';
+        }
+
+        const copy = pictures.get(id);
+
+        if (side === 'after' && copy === undefined) {
+          return yield* unavailable;
+        }
+
+        const bytes =
+          side === 'after' && copy !== undefined
+            ? yield* fs.readFile(copy)
+            : yield* readOldPicture(file.from ?? file.path);
+
+        return pictureAddress(bytes) ?? (yield* unavailable);
+      },
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
+    return { branch: branch.trim(), base, files, readPage, readBase, readPicture };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),
 );
