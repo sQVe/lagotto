@@ -4,6 +4,8 @@ export interface Slice {
   right: number;
   deletions: number;
   additions: number;
+  /** The version of the first line: 1 when only the new one has it, otherwise 0. */
+  leading: 0 | 1;
 }
 
 export interface Pager {
@@ -24,6 +26,7 @@ const newSlice = (left: number, right: number): Slice => ({
   right,
   deletions: 0,
   additions: 0,
+  leading: 0,
   spans: [],
 });
 
@@ -98,6 +101,10 @@ export const pager = (columns: 1 | 2): Pager => {
     slices[index] = page;
     current = page;
     rows[index] = Math.max(rows[index] ?? 0, (row % limit) + 1);
+
+    if (page.deletions + page.additions === 0) {
+      page.leading = marker === '+' ? 1 : 0;
+    }
 
     if (marker !== '+') {
       if (!page.deletions) {

@@ -9,8 +9,11 @@ export interface Place {
   readonly line: number;
 }
 
-/** The first old and the first new line of a page, or the next ones when it has none. */
-type Start = readonly [number, number];
+/**
+ * The first old and the first new line of a page, or the next ones when it has none. Then which of
+ * the two comes first.
+ */
+type Start = readonly [number, number, 0 | 1];
 
 export interface Pages {
   readonly first: number;
@@ -22,7 +25,6 @@ export interface Pages {
 export interface PagedFile extends Pages {
   /** The pages in one column, when they differ from those in two. */
   readonly unified?: Pages & {
-    /** Where each page starts and the last one ends. */
     readonly starts: Readonly<Record<Layout, readonly Start[]>>;
   };
 }
@@ -33,14 +35,11 @@ export const pagesIn = (file: PagedFile, layout: Layout): Pages =>
 const holds = ({ first, pages }: Pages, page: number) =>
   page >= first && page < first + pages.length;
 
-/** The first old line of a page, or the first new one when it has no old lines. */
+/** The first line of a page. */
 export const firstPlace = (file: PagedFile, page: number, layout: Layout): Place => {
-  const part = page - pagesIn(file, layout).first;
-  const starts = file.unified?.starts[layout];
-  const start = starts?.[part]?.[0];
-  const side = start !== undefined && start === starts?.[part + 1]?.[0] ? 'right' : 'left';
+  const start = file.unified?.starts[layout][page - pagesIn(file, layout).first];
 
-  return { page, side, line: 0 };
+  return { page, side: start?.[2] === 1 ? 'right' : 'left', line: 0 };
 };
 
 /** Finds the same line in the pages of a layout. */
@@ -58,7 +57,7 @@ export const placeIn = (file: PagedFile, place: Place, layout: Layout): Place =>
   const line = start + place.line;
 
   const before = starts[layout].findLastIndex((other) => other[version] <= line);
-  const part = Math.min(Math.max(0, before), target.pages.length - 1);
+  const part = Math.max(0, before);
 
   return {
     page: target.first + part,

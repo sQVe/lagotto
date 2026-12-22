@@ -6,8 +6,11 @@ import { Group } from './fileGroups.ts';
 
 export const Side = Schema.Literals(['before', 'after']);
 
-/** The first old and the first new line of a page, or the next ones when it has none. */
-const Start = Schema.Tuple([Schema.Int, Schema.Int]);
+/**
+ * The first old and the first new line of a page, or the next ones when it has none. Then which of
+ * the two comes first.
+ */
+const Start = Schema.Tuple([Schema.Int, Schema.Int, Schema.Literals([0, 1])]);
 
 const Pages = Schema.Struct({
   first: Schema.Int,
@@ -26,7 +29,7 @@ export const Review = Schema.Struct({
       unified: Schema.optionalKey(
         Schema.Struct({
           ...Pages.fields,
-          /** Where each page starts and the last one ends, to find a line in the other layout. */
+          /** Where each page starts, to find a line again in the other layout. */
           starts: Schema.Struct({ split: Schema.Array(Start), unified: Schema.Array(Start) }),
         }),
       ),

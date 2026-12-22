@@ -13,17 +13,15 @@ const file = {
     breaks: [3],
     starts: {
       split: [
-        [1, 1],
-        [97, 97],
-        [200, 200],
-        [201, 201],
+        [1, 1, 0],
+        [97, 97, 0],
+        [200, 200, 0],
       ],
       unified: [
-        [1, 1],
-        [97, 1],
-        [101, 93],
-        [200, 200],
-        [201, 201],
+        [1, 1, 0],
+        [97, 1, 0],
+        [101, 93, 1],
+        [200, 200, 0],
       ],
     },
   },
@@ -48,27 +46,24 @@ test.for([
   expect(placeIn(file, unified, 'unified')).toEqual(unified);
 });
 
-// Two hundred lines replaced by as many.
+// Two hundred lines replaced by one hundred, before three unchanged ones.
 const rewrite = {
   first: 0,
-  pages: [96, 96, 8],
+  pages: [96, 96, 11],
   unified: {
     first: 3,
-    pages: [96, 96, 96, 96, 16],
+    pages: [96, 96, 96, 15],
     starts: {
       split: [
-        [1, 1],
-        [97, 97],
-        [193, 193],
-        [201, 201],
+        [1, 1, 0],
+        [97, 97, 0],
+        [193, 101, 0],
       ],
       unified: [
-        [1, 1],
-        [97, 1],
-        [193, 1],
-        [201, 89],
-        [201, 185],
-        [201, 201],
+        [1, 1, 0],
+        [97, 1, 0],
+        [193, 1, 0],
+        [201, 89, 1],
       ],
     },
   },
@@ -76,9 +71,9 @@ const rewrite = {
 
 test.for([
   [4, 'left', 1],
+  [5, 'left', 2],
   [6, 'right', 0],
-  [7, 'right', 1],
-] as const)('starts at a line that page %i has', ([page, side, split]) => {
+] as const)('starts at the first line of page %i', ([page, side, split]) => {
   const place = firstPlace(rewrite, page, 'unified');
 
   expect(place).toEqual({ page, side, line: 0 });
