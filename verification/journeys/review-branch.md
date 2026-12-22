@@ -80,6 +80,24 @@ Use the repository from the previous section.
 4. With the keyboard alone, pick By kind again. Expect the groups back and the focus on the button.
    Reload and expect By kind to still be picked.
 
+## Use the command menu
+
+Use the repository from the previous sections.
+
+1. Press Ctrl+K, or ⌘K on macOS. Expect the page to blur, the focus in the search field, the first
+   row highlighted, and actions above the changed files in the order of the file tree. Press Escape,
+   then open the menu again and click outside it. Expect it to close both times. Expect it to fade
+   in and out with its rows in place. No icon or text should move during a fade, also in a window
+   with an odd width.
+2. Type two parts of a file's path in any order, then press Enter. Expect the menu to close and the
+   diff at that file. Find guide.md by its old name too.
+3. Open Filter by kind… with the keyboard and expect the kinds, and Backspace among the key hints.
+   Press Backspace and expect the first list. Open Filter by kind… again and pick a kind. Then find
+   a file of another kind in the menu and open it. Expect every file back and the diff at that file.
+4. Type `kind docs`. Expect the choice itself, without opening its list first.
+5. Type something that matches nothing. Expect “No matching commands or files.” and the key hints to
+   stay at the bottom.
+
 ## Click the logo
 
 1. Click the logo. Expect the dog to dip its head, sniff twice and come back up in under a second,
@@ -128,8 +146,8 @@ end, the link destination and the comment. Run both hosts as above.
    If the file now fits and another file follows it, its first row should sit directly below the
    dock. Repeat by switching from a lower source hunk to the rendered view. Check that the top
    remains reachable when a loading page measures shorter than estimated.
-3. Press Ctrl+K, or ⌘K on macOS, and run Open Markdown as source. Check that the selected file and
-   scroll position stay the same. Reload to check the default. Switch just this file to the rendered
-   view and reload again. Expect the source. Restore the original preference.
+3. Press Ctrl+K, or ⌘K on macOS, search for `source` and run Open Markdown as source. Check that the
+   selected file and scroll position stay the same. Reload to check the default. Switch just this
+   file to the rendered view and reload again. Expect the source. Restore the original preference.
 4. Add an oversized Markdown document to the large branch journey. Check for an explicit source
    fallback, distant jumps and bounded mounted rows. Follow [cleanup](../README.md#cleanup).

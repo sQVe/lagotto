@@ -203,7 +203,12 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, selected: index } : model,
     ClickedFile: ({ model }, { index }) =>
       model.state === 'ready'
-        ? { ...model, selected: index, jump: index, sequence: model.sequence + 1 }
+        ? {
+            ...(model.listed.includes(index) ? model : narrow(model, noFilter)),
+            selected: index,
+            jump: index,
+            sequence: model.sequence + 1,
+          }
         : model,
     TypedName: ({ model }, { name }) =>
       model.state === 'ready' ? narrow(model, { name, kinds: model.kinds }) : model,
@@ -330,8 +335,9 @@ export const ReviewViewNoDeps = Html.component({
                 ReviewMessage.PickedGrouping({ grouping: next }),
               PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
               PickedAll: () => ReviewMessage.ClickedShowAll(),
+              PickedFile: ({ index }) => ReviewMessage.ClickedFile({ index }),
             },
-            props: { grouping, kinds, filtering },
+            props: { grouping, kinds, filtering, files: review.files, order: model.order },
             fallback: () => h.span('Commands unavailable'),
           }),
         ),

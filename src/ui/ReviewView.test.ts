@@ -228,3 +228,16 @@ it.effect('a review opened by folder starts at the first file in the tree', () =
     expect(story.model).toMatchObject({ order: [2, 1, 0], selected: 2 });
   }),
 );
+
+it.effect('opening a file that the filter hides shows every file again', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded);
+    story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ kinds: ['Generated'], listed: [1], selected: 1 });
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    expect(story.model).toMatchObject({ kinds: [], listed: [0, 1], selected: 0, jump: 0 });
+  }),
+);

@@ -1,4 +1,5 @@
 import { buttonElement } from './button.ts';
+import { icons } from './icons.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
 import { commandKeys } from './shortcut.ts';
 import { toggleElement } from './toggle.ts';
@@ -17,16 +18,11 @@ interface Actions {
   switchMode: (index: number, rich: boolean) => void;
 }
 
-const code = 'M5.5 4.5L2 8L5.5 11.5M10.5 4.5L14 8L10.5 11.5';
-
-const eye =
-  'M1.5 8C3 5 5.3 3.5 8 3.5S13 5 14.5 8C13 11 10.7 12.5 8 12.5S3 11 1.5 8ZM10 8A2 2 0 1 1 6 8A2 2 0 1 1 10 8Z';
-
 const viewToggle = ({ index }: Header, { rendered, hidden, switchMode }: Actions) => {
   const action = rendered ? 'Show source' : 'Show rendered';
   const setting = '. ' + commandKeys + ' sets the default for Markdown';
   const title = action + setting;
-  const icon = rendered ? eye : code;
+  const icon = rendered ? icons.eye : icons.code;
 
   const hint = rendered && hidden ? 'Some changes are only visible in source' : undefined;
 
