@@ -118,8 +118,9 @@ and add, delete and rename a file. Include tabs and Unicode. Change a picture an
 2. Drag the edge of the sidebar until the columns are too narrow and pause. Expect no change until
    you let go, then exactly one. Resize the window past the limit and expect the same once it stops.
 3. Scroll far into the rewritten file, also to where a line is half hidden, and pick each layout.
-   Expect the line at the top to stay put and a selection to clear. Going back shows the same line.
-   Repeat in rendered Markdown and at the last file.
+   Expect the line at the top to stay put and a selection in that file to clear. Going back shows
+   the same line. A selection in rendered Markdown or in an added file should stay. Repeat in
+   rendered Markdown and at the last file.
 4. Pick Unified. Expect all removed lines before the added ones, and the note about the missing
    final newline below each version. Drag from an added line across several pages, from a removed
    line, and from an unchanged line past both. Repeat backwards. Expect exactly the lines of one

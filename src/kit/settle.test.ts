@@ -32,17 +32,20 @@ test('acts once, after the window has stopped changing', () => {
   expect(action).toHaveBeenCalledTimes(1);
 });
 
-test('waits through a pause in a drag until the pointer is let go', () => {
-  const { input, action, resized } = watch();
+test.for(['pointerup', 'pointercancel', 'blur'])(
+  'waits through a pause in a drag until %s',
+  (end) => {
+    const { input, action, resized } = watch();
 
-  input.dispatchEvent(new Event('pointerdown'));
-  resized();
-  vi.advanceTimersByTime(5000);
-  expect(action).not.toHaveBeenCalled();
-  input.dispatchEvent(new Event('pointerup'));
-  vi.advanceTimersByTime(1000);
-  expect(action).toHaveBeenCalledTimes(1);
-});
+    input.dispatchEvent(new Event('pointerdown'));
+    resized();
+    vi.advanceTimersByTime(5000);
+    expect(action).not.toHaveBeenCalled();
+    input.dispatchEvent(new Event(end));
+    vi.advanceTimersByTime(1000);
+    expect(action).toHaveBeenCalledTimes(1);
+  },
+);
 
 test('does nothing for a click without a resize, or once closed', () => {
   const { input, controller, action, resized } = watch();

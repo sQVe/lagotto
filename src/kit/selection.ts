@@ -336,7 +336,6 @@ export const selection = (
   copying: (step: 'started' | 'failed') => void,
 ): {
   paint: () => void;
-  clear: () => void;
   retain: (before: readonly number[], after: readonly number[]) => void;
   forget: (passage: Passage | undefined) => void;
   /** Copies the selected text, and says whether there was any. */
@@ -543,5 +542,5 @@ export const selection = (
     }
   };
 
-  return { paint, clear, retain, forget, copy };
+  return { paint, retain, forget, copy };
 };

@@ -29,6 +29,9 @@ layer(TestHost.layer())('ViewMenu', (it) => {
 
       yield* play.click(HtmlLocator.role('button', { name: 'View, Automatic, now unified' }));
       yield* play.expect(option(/^Automatic/u)).toHaveText('Automaticnow unified');
+      yield* play.expect(option(/^Automatic/u)).toBeChecked();
+      yield* play.expect(option(/^Unified/u)).toBeChecked(false);
+      yield* play.expect(HtmlLocator.role('group', { name: 'Layout' })).toExist();
     }),
   );
 });

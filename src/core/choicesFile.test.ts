@@ -74,6 +74,22 @@ it.live('replaces a damaged file with the next choice', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('keeps the choices of the previous format when the next one is saved', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const path = folder + '/choices.json';
+    const previous = '{"version":1,"grouping":"kind","markdown":"source","filesWidth":320}';
+    const kept = { grouping: 'kind', markdown: 'source', filesWidth: 320 };
+
+    yield* files.writeFileString(path, previous);
+    expect(yield* savedChoices(folder).read).toEqual({ choices: { ...defaults, ...kept } });
+    yield* save(folder, { layout: 'split' });
+    expect(yield* savedChoices(folder).read).toEqual({ choices: { ...kept, layout: 'split' } });
+    expect(yield* files.readFileString(path)).toContain('"version": 2');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('leaves the file of a newer Lagotto alone', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;

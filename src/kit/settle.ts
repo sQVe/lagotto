@@ -37,6 +37,8 @@ export const afterResize = (
   input.addEventListener('pointerdown', press, { signal, capture: true });
   input.addEventListener('pointerup', release, { signal, capture: true });
   input.addEventListener('pointercancel', release, { signal, capture: true });
+  // A pointer let go in another window is never reported here.
+  input.addEventListener('blur', release, { signal });
 
   signal.addEventListener('abort', () => {
     clearTimeout(timer);

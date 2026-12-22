@@ -136,7 +136,7 @@ export const viewport = (
   const passages = new WeakMap<Element, Passage>();
   let { listed } = initial;
 
-  const { paint, clear, retain, forget, copy } = selection(
+  const { paint, retain, forget, copy } = selection(
     root,
     node,
     cache.load,
@@ -223,10 +223,15 @@ export const viewport = (
   const waiting: (() => void)[] = [];
 
   const resume = () => {
+    waiting.splice(0).forEach((action) => {
+      action();
+    });
+  };
+
+  const settle = () => {
     if (!signal.aborted) {
-      waiting.splice(0).forEach((action) => {
-        action();
-      });
+      actions.settleLine();
+      resume();
     }
   };
 
@@ -246,7 +251,7 @@ export const viewport = (
     }
 
     item.loading = false;
-    queueMicrotask(resume);
+    queueMicrotask(settle);
     pendingVisible = Math.max(0, pendingVisible - 1);
 
     if (pendingVisible === 0) {
@@ -404,7 +409,6 @@ export const viewport = (
       .then((text) => {
         if (mounted.get(key(block)) === item) {
           displayCode(item, block, text);
-          actions.settleLine();
         } else {
           finishForeground(item);
         }
@@ -902,7 +906,7 @@ export const viewport = (
     }
   };
 
-  // Keeps the selection unless the files now shown no longer hold all of it.
+  // Keeps the selection unless the pages now shown no longer hold all of it.
   const showFiles = () => {
     const { pages } = plan;
 
@@ -952,11 +956,16 @@ export const viewport = (
   };
 
   /** Whether an action has to wait until the page at the top is drawn. */
-  const waitForTop = (action: () => void): boolean => {
+  const waitForTop = (action: () => void, file?: number): boolean => {
     draw();
 
     const block = plan.blocks[locate(plan.blocks, scrollPosition())];
-    const late = block?.rows !== undefined && mounted.get(block.page)?.loading === true;
+
+    if (block?.rows === undefined || (file ?? block.index) !== block.index) {
+      return false;
+    }
+
+    const late = mounted.get(block.page)?.loading === true;
 
     if (late) {
       waiting.push(action);
@@ -1010,6 +1019,19 @@ export const viewport = (
     }
   };
 
+  const changedWidth = afterResize(globalThis.window, signal, () => {
+    actions.arrangeCode();
+  });
+
+  const arrangeLater = () => {
+    // The window or sidebar can be changing size again by the time the page is drawn.
+    if (choice === 'automatic') {
+      changedWidth();
+    } else {
+      actions.arrangeCode();
+    }
+  };
+
   const arrangeCode = () => {
     const next = wantedLayout();
 
@@ -1017,7 +1039,7 @@ export const viewport = (
       return;
     }
 
-    if (!checkHeld() && waitForTop(arrangeCode)) {
+    if (!checkHeld() && waitForTop(arrangeLater)) {
       return;
     }
 
@@ -1028,14 +1050,12 @@ export const viewport = (
     const delta = scrollPosition() - (anchor?.top ?? 0);
     const kept = Array.from(mounted).filter(([, { block }]) => block.rows === undefined);
 
-    clear();
     prune(new Set(kept.map(([id]) => id)));
     arrangement = next;
     renderer.arrange(arrangement);
     heights.clear();
     held = undefined;
-    plan = makePlan();
-    resize(true);
+    showFiles();
 
     if (chosen?.settling === true || !line || !seekLine(line)) {
       returnTo(anchor, delta);
@@ -1101,7 +1121,8 @@ export const viewport = (
       return undefined;
     }
 
-    const place = lineAtTop()?.place ?? { page: block.page, side: 'left', line: 0 };
+    const side = !block.row || block.row.block === 'del' ? 'left' : 'right';
+    const place = lineAtTop()?.place ?? { page: block.page, side, line: 0 };
 
     return placeIn(block.file, place, target).page;
   };
@@ -1115,7 +1136,7 @@ export const viewport = (
       switchMode(index, rich);
     };
 
-    if (waitForTop(again)) {
+    if (waitForTop(again, index)) {
       return;
     }
 
@@ -1203,7 +1224,7 @@ export const viewport = (
     refresh(index);
   };
 
-  const actions = { refresh, switchMode, expand, fold, settleLine };
+  const actions = { refresh, switchMode, expand, fold, settleLine, arrangeCode };
 
   const changeVisibility = (index: number) => {
     const file = files[index];
@@ -1248,7 +1269,12 @@ export const viewport = (
     { signal },
   );
 
-  node.addEventListener('scroll', draw, { signal });
+  const scrolled = () => {
+    draw();
+    resume();
+  };
+
+  node.addEventListener('scroll', scrolled, { signal });
 
   const recordHeight = (entry: ResizeObserverEntry): boolean => {
     const element = entry.target;
@@ -1327,7 +1353,7 @@ export const viewport = (
   draw();
   report.layout(arrangement);
 
-  const widthObserver = new ResizeObserver(afterResize(globalThis.window, signal, arrangeCode));
+  const widthObserver = new ResizeObserver(changedWidth);
 
   widthObserver.observe(ruler.card);
   widthObserver.observe(ruler.columns);
