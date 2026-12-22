@@ -1,18 +1,18 @@
 import { Buffer, isUtf8 } from 'node:buffer';
 
+import { pager } from './pager.ts';
+import type { Slice } from './pager.ts';
 import { isPicturePath } from './pictures.ts';
 
-interface Span {
-  offset: number;
-  size: number;
-}
+/** The first old and the first new line of a page, or the next ones when it has none. */
+type Start = [number, number];
 
-interface Slice {
-  spans: Span[];
-  left: number;
-  right: number;
-  deletions: number;
-  additions: number;
+interface Unified {
+  first: number;
+  pages: number[];
+  breaks?: number[];
+  /** Where each page starts, to find a line again in the other layout. */
+  starts: { split: Start[]; unified: Start[] };
 }
 
 interface Entry {
@@ -23,6 +23,7 @@ interface Entry {
   first: number;
   pages: number[];
   breaks?: number[];
+  unified?: Unified;
   markdown?: boolean;
   image?: boolean;
   picture?: boolean;
@@ -36,28 +37,9 @@ export interface PatchIndex {
 }
 
 const newline = 10;
-const limit = 96;
 const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?/u;
 
 const previewOf = (path: string) => (/\.svg$/iu.test(path) ? 'image' : 'markdown');
-
-const append = (slice: Slice, offset: number, size: number) => {
-  const previous = slice.spans.at(-1);
-
-  if (previous && previous.offset + previous.size === offset) {
-    previous.size += size;
-  } else {
-    slice.spans.push({ offset, size });
-  }
-};
-
-const newSlice = (left: number, right: number): Slice => ({
-  left,
-  right,
-  deletions: 0,
-  additions: 0,
-  spans: [],
-});
 
 const modeStatuses = new Set(['M', 'R', 'C']);
 
@@ -99,6 +81,14 @@ const countLine = (file: Entry, marker: string) => {
     file.deletions++;
   }
 };
+
+const sum = (rows: readonly number[]) => rows.reduce((total, count) => total + count, 0);
+
+const startsOf = (slices: readonly Slice[]) =>
+  slices.map(({ left, right, deletions, additions }): Start => [
+    deletions > 0 ? left : left + 1,
+    additions > 0 ? right : right + 1,
+  ]);
 
 const separator = '\0\0';
 
@@ -142,43 +132,53 @@ export const indexPatch = (
   let file: Entry | undefined;
   let cursor = 0;
   let secondHalf = false;
-  let current: Slice | undefined;
-  let first = slices.length;
-  let left = 0;
-  let right = 0;
-  let removed = 0;
-  let added = 0;
+  let split = pager(2);
+  let unified = pager(1);
   let inHunk = false;
   let regular = false;
-  const unterminated = new Set<Slice>();
 
-  // Additions for an earlier page may arrive after deletions opened its continuation.
-  const finishHunk = () => {
-    for (let i = first + 1; i < slices.length; i++) {
-      const previous = slices[i - 1];
-      const page = slices[i];
+  const add = (added: readonly Slice[]) => {
+    const first = slices.length;
 
-      if (page && previous && !page.additions) {
-        page.right = previous.right + Math.max(0, previous.additions - 1);
-      }
+    for (const slice of added) {
+      slices.push(slice);
     }
 
-    // The note about a missing final newline takes one row, below both columns.
-    for (const page of unterminated) {
-      const part = slices.indexOf(page, first) - (file?.first ?? 0);
+    return first;
+  };
 
-      if (file) {
-        file.pages[part] = (file.pages[part] ?? 0) + 1;
-      }
+  const closeFile = () => {
+    if (!file) {
+      return;
     }
 
-    unterminated.clear();
+    const two = split.close();
+    const one = unified.close();
+
+    file.first = add(two.slices);
+    file.pages = two.rows;
+
+    if (two.breaks.length > 0) {
+      file.breaks = two.breaks;
+    }
+
+    // Both layouts have the same pages unless a line replaces another, which takes a row more.
+    if (sum(one.rows) !== sum(two.rows)) {
+      file.unified = {
+        first: add(one.slices),
+        pages: one.rows,
+        ...(one.breaks.length > 0 ? { breaks: one.breaks } : {}),
+        starts: { split: startsOf(two.slices), unified: startsOf(one.slices) },
+      };
+    }
+
+    split = pager(2);
+    unified = pager(1);
   };
 
   const nextFile = () => {
-    finishHunk();
-
     if (!secondHalf) {
+      closeFile();
       const read = readEntry(names, cursor, slices.length);
 
       cursor = read.cursor;
@@ -201,10 +201,8 @@ export const indexPatch = (
     }
 
     inHunk = false;
-    first = slices.length;
-    current = newSlice(0, 0);
-    slices.push(current);
-    file?.pages.push(1);
+    split.open();
+    unified.open();
   };
 
   const begin = (data: Buffer) => {
@@ -214,81 +212,27 @@ export const indexPatch = (
       return;
     }
 
-    if (inHunk) {
-      finishHunk();
-      file.breaks ??= [];
-      file.breaks.push(slices.length - file.first);
-      first = slices.length;
-      current = newSlice(0, 0);
-      slices.push(current);
-      file.pages.push(1);
-    }
-
-    inHunk = true;
-
     if (regular) {
       file[previewOf(file.path)] = true;
     }
 
     // An empty Git range names the line before the insertion point.
-    left = Number(match[1]) + Number(match[2] === '0');
-    right = Number(match[3]) + Number(match[4] === '0');
+    const left = Number(match[1]) + Number(match[2] === '0');
+    const right = Number(match[3]) + Number(match[4] === '0');
 
-    if (current) {
-      current.left = left - 1;
-      current.right = right - 1;
-    }
-
-    removed = 0;
-    added = 0;
+    split.hunk(left, right, !inHunk);
+    unified.hunk(left, right, !inHunk);
+    inHunk = true;
   };
 
-  // Git writes all deletions before the corresponding additions. Each side
-  // advances independently until a context line joins them again.
-  const record = (entry: Entry, marker: string) => {
-    countLine(entry, marker);
-
-    if (marker === ' ') {
-      removed = Math.max(removed, added);
-      added = removed;
-    }
-
-    const row = marker === '+' ? added : removed;
-    const index = first + Math.floor(row / limit);
-    const page = slices[index] ?? newSlice(left - 1, right - 1);
-
-    slices[index] = page;
-    current = page;
-    const relative = index - entry.first;
-
-    entry.pages[relative] = Math.max(entry.pages[relative] ?? 0, (row % limit) + 1);
-
-    if (marker !== '+') {
-      if (!page.deletions) {
-        page.left = left;
-      }
-
-      page.deletions++;
-      removed++;
-      left++;
-    }
-
-    if (marker !== '-') {
-      if (!page.additions) {
-        page.right = right;
-      }
-
-      page.additions++;
-      added++;
-      right++;
-    }
-  };
-
-  const read = (marker: string) => {
-    if (marker === '\\' && current) {
-      unterminated.add(current);
-    } else if (file) {
-      record(file, marker);
+  const read = (entry: Entry, marker: string) => {
+    if (marker === '\\') {
+      split.note();
+      unified.note();
+    } else {
+      countLine(entry, marker);
+      split.line(marker);
+      unified.line(marker);
     }
   };
 
@@ -299,8 +243,8 @@ export const indexPatch = (
       nextFile();
     } else if (marker === '@') {
       begin(data);
-    } else if (inHunk) {
-      read(marker);
+    } else if (file && inHunk) {
+      read(file, marker);
     }
 
     if (regular && !isUtf8(data)) {
@@ -312,8 +256,9 @@ export const indexPatch = (
       }
     }
 
-    if (current) {
-      append(current, position, data.length);
+    if (file) {
+      split.text(position, data.length);
+      unified.text(position, data.length);
     }
 
     position += data.length;
@@ -349,7 +294,7 @@ export const indexPatch = (
         line(Buffer.concat(fragments));
       }
 
-      finishHunk();
+      closeFile();
 
       return position;
     },

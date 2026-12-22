@@ -67,6 +67,20 @@
   }
 }
 
+.columnRuler {
+  height: 0;
+  margin-inline: var(--card-start, var(--space-4)) var(--space-4);
+  border: solid transparent;
+  border-width: 0 1px;
+  overflow: hidden;
+  visibility: hidden;
+
+  /* Each column has 80 characters, 9 around and in its line numbers, and a line beside them. */
+  > div {
+    width: calc(2 * (89ch + 2px) + 1px);
+  }
+}
+
 .canvas {
   overflow: clip;
   position: relative;

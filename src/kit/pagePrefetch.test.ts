@@ -122,6 +122,7 @@ const makeRenderer = (primed: number[]): PageRenderer => ({
   },
   mount: () => undefined,
   release: () => undefined,
+  arrange: () => undefined,
   close: () => undefined,
 });
 

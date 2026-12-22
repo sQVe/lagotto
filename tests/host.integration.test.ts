@@ -58,7 +58,12 @@ for (const mode of ['desktop', 'browser']) {
         }).pipe(Effect.provide(protocol));
 
         expect(saved).toEqual({
-          choices: { grouping: 'kind', markdown: 'rendered', filesWidth: 320 },
+          choices: {
+            grouping: 'kind',
+            markdown: 'rendered',
+            layout: 'automatic',
+            filesWidth: 320,
+          },
         });
 
         expect(review.branch).toBe('feature');

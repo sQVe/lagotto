@@ -54,6 +54,13 @@ Chromium context and an isolated display for Electron. Use a disposable clipboar
 Record the revision, machine, browser and results. Save screenshots and follow
 [cleanup](../README.md#cleanup).
 
+## Large rewrites
+
+In a disposable repository, commit 2,000 files on main, one of them with 300,000 lines, and replace
+nearly every line on a feature branch. Compare the time until the review opens with the base branch.
+Scroll halfway into the long file and switch between Side by side and Unified. Expect the line at
+the top to stay and the switch to take under 500 ms. Jump to the last file in both layouts.
+
 ## Rendering and cancellation
 
 Open a fresh browser context on the dev URL. In the console run

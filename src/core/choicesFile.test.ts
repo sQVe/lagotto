@@ -11,7 +11,7 @@ import { savedChoices } from './choicesFile.ts';
 const save = (folder: string, changes: typeof ChoiceChanges.Type) =>
   savedChoices(folder).save(changes);
 
-const defaults = { grouping: 'folder', markdown: 'rendered' };
+const defaults = { grouping: 'folder', markdown: 'rendered', layout: 'automatic' };
 
 it.live('starts with the defaults and no complaint, then keeps what was saved', () =>
   Effect.gen(function* () {
@@ -50,7 +50,7 @@ it.live('keeps every choice when windows save at the same time', () =>
       );
 
       expect(yield* savedChoices(folder).read).toEqual({
-        choices: { grouping: 'kind', markdown: 'source', filesWidth },
+        choices: { ...defaults, grouping: 'kind', markdown: 'source', filesWidth },
       });
     }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -71,6 +71,22 @@ it.live('replaces a damaged file with the next choice', () =>
     expect(yield* savedChoices(folder).read).toEqual({
       choices: { ...defaults, grouping: 'kind' },
     });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('keeps the choices of the previous format when the next one is saved', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const path = folder + '/choices.json';
+    const previous = '{"version":1,"grouping":"kind","markdown":"source","filesWidth":320}';
+    const kept = { grouping: 'kind', markdown: 'source', filesWidth: 320 };
+
+    yield* files.writeFileString(path, previous);
+    expect(yield* savedChoices(folder).read).toEqual({ choices: { ...defaults, ...kept } });
+    yield* save(folder, { layout: 'split' });
+    expect(yield* savedChoices(folder).read).toEqual({ choices: { ...kept, layout: 'split' } });
+    expect(yield* files.readFileString(path)).toContain('"version": 2');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -185,7 +201,7 @@ it.live.each(steps)('keeps both choices when a save stalls before file step %s',
     yield* Fiber.join(slow);
 
     expect(yield* savedChoices(folder).read).toEqual({
-      choices: { grouping: 'kind', markdown: 'source' },
+      choices: { ...defaults, grouping: 'kind', markdown: 'source' },
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

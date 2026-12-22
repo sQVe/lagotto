@@ -58,8 +58,13 @@ const view = viewport(
   pane,
   [file],
   { page: read, base: empty, before: empty, after: empty },
-  { active: () => undefined, closed: () => undefined, copying: () => undefined },
-  { listed: [0], rendered: true },
+  {
+    active: () => undefined,
+    closed: () => undefined,
+    layout: () => undefined,
+    copying: () => undefined,
+  },
+  { listed: [0], rendered: true, layout: 'split' },
 );
 
 const columns = () =>
@@ -128,8 +133,13 @@ const largeView = viewport(
   largePane,
   [largeFile],
   { page: () => Promise.resolve(largePatch), base: empty, before: empty, after: empty },
-  { active: () => undefined, closed: () => undefined, copying: () => undefined },
-  { listed: [0], rendered: true },
+  {
+    active: () => undefined,
+    closed: () => undefined,
+    layout: () => undefined,
+    copying: () => undefined,
+  },
+  { listed: [0], rendered: true, layout: 'split' },
 );
 
 const tokenColors = () => {

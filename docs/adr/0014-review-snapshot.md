@@ -10,10 +10,15 @@ files can change between those actions.
 
 ## Decision
 
-Stream Git output into a temporary file per connected client. Index byte ranges and split-row counts
-while writing. Send the ordered file list and page heights first. Serve patch text by page number
-from the snapshot for both rendering and copying. Release it when the client disconnects or replaces
-the review.
+Stream Git output into a temporary file per connected client. Index byte ranges and row counts while
+writing. Send the ordered file list and page heights first. Serve patch text by page number from the
+snapshot for both rendering and copying. Release it when the client disconnects or replaces the
+review.
+
+List the pages for two columns and for one in the same pass. A long rewrite in one column shows all
+removed lines before the added ones, so it needs other pages than two columns do. Number both in one
+series, so a page number says all there is to know about a page. Leave out the second list for a
+file that replaces no lines, because its pages are the same.
 
 When rendering Markdown or an SVG image, address the base blob by merge-base commit and original
 path from the review manifest. Reconstruct the other revision from captured pages. Bound the base
@@ -33,6 +38,9 @@ review still scans the diff once and needs temporary disk space proportional to 
 up edits. Rows bound the work per page, but a very long line can still be costly.
 
 ## Alternatives considered
+
+Asking the host for a new review at each change of layout would keep one list, but takes seconds on
+a large review and could show newer edits.
 
 Running Git again for every range could change the text under a selection. Sending every patch in
 one response would require the renderer to hold the full review before displaying a single line.

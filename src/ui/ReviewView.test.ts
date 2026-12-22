@@ -19,6 +19,7 @@ import {
   SaveChoices,
   WaitForNotice,
 } from './ReviewView.ts';
+import { ViewMenu } from './ViewMenu.ts';
 
 const review: typeof Review.Type = {
   branch: 'topic',
@@ -46,7 +47,11 @@ const review: typeof Review.Type = {
   ],
 };
 
-const choices = (grouping: 'folder' | 'kind') => ({ grouping, markdown: 'rendered' as const });
+const choices = (grouping: 'folder' | 'kind') => ({
+  grouping,
+  markdown: 'rendered' as const,
+  layout: 'automatic' as const,
+});
 
 const loaded = ReviewMessage.LoadedReview({ review, choices: choices('kind') });
 
@@ -138,6 +143,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       sequence: 0,
       closed: [1],
       copyFailed: false,
+      drawn: 'split',
     });
   }),
 );
@@ -363,7 +369,7 @@ it.effect('opens the saved Markdown default and reports a failed save', () =>
 
     const source = ReviewMessage.LoadedReview({
       review,
-      choices: { grouping: 'kind', markdown: 'source' },
+      choices: { ...choices('kind'), markdown: 'source' },
     });
 
     scene.resolve(ReadReview, source).expectMount(ResizePanel({}));
@@ -477,5 +483,33 @@ it.effect('remembers the newest choice when an earlier or a later save of it fai
     story.resolve(wide, saved({ filesWidth: 400 }));
     story.resolve(narrower, failed({ filesWidth: 300 }));
     expect(story.model).toMatchObject({ unsaved: { filesWidth: 300 }, problem: 'Disk full' });
+  }),
+);
+
+it.effect('saves the layout picked in either menu', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+
+    for (const layout of ['unified', 'split', 'automatic'] as const) {
+      for (const menu of [ViewMenu, CommandMenu]) {
+        scene.childEmit(menu, { _tag: 'PickedLayout', layout });
+        scene.expectExact(SaveChoices.make({ changes: { layout } }));
+        scene.resolve(SaveChoices, saved({ layout }));
+      }
+    }
+  }),
+);
+
+it.effect('draws the picked layout in place, and knows which one is drawn', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.ChangedLayout({ layout: 'unified' }));
+    expect(story.model).toMatchObject({ choices: { layout: 'automatic' }, drawn: 'unified' });
+    story.send(pick({ layout: 'split' }));
+    story.resolve(SaveChoices, saved({ layout: 'split' }));
+    expect(story.model).toMatchObject({ choices: { layout: 'split' }, selected: 0, sequence: 0 });
   }),
 );

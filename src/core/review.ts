@@ -6,18 +6,33 @@ import { Group } from './fileGroups.ts';
 
 export const Side = Schema.Literals(['before', 'after']);
 
+/** The first old and the first new line of a page, or the next ones when it has none. */
+const Start = Schema.Tuple([Schema.Int, Schema.Int]);
+
+const Pages = Schema.Struct({
+  first: Schema.Int,
+  pages: Schema.Array(Schema.Int),
+  breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
+});
+
 export const Review = Schema.Struct({
   branch: Schema.String,
   base: Schema.String,
   files: Schema.Array(
     Schema.Struct({
       path: Schema.String,
-      first: Schema.Int,
-      pages: Schema.Array(Schema.Int),
+      ...Pages.fields,
+      /** The pages in one column, when they differ from those in two. */
+      unified: Schema.optionalKey(
+        Schema.Struct({
+          ...Pages.fields,
+          /** Where each page starts, to find a line again in the other layout. */
+          starts: Schema.Struct({ split: Schema.Array(Start), unified: Schema.Array(Start) }),
+        }),
+      ),
       markdown: Schema.optionalKey(Schema.Boolean),
       image: Schema.optionalKey(Schema.Boolean),
       picture: Schema.optionalKey(Schema.Boolean),
-      breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
       status: Schema.String,
       from: Schema.optionalKey(Schema.String),
       mode: Schema.optionalKey(Schema.String),

@@ -7,6 +7,7 @@ import {
 import type { FileDiffMetadata, SupportedLanguages } from '@pierre/diffs';
 
 import { diffTheme, diffWorkerPool } from './diffTheme.ts';
+import type { Layout } from './place.ts';
 import type { Block } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
 import { summarize } from './summary.ts';
@@ -34,6 +35,8 @@ export interface PageRenderer {
     callbacks: { readonly paint: () => void; readonly drawn: () => void },
   ) => DiffSlot | undefined;
   readonly release: (slot: DiffSlot, block: Block) => void;
+  /** Draws every page anew in another layout. Release the mounted pages first. */
+  readonly arrange: (next: Layout) => void;
   readonly close: () => void;
 }
 
@@ -76,7 +79,8 @@ const parseDiff = (block: Block, text: string, session: number): FileDiffMetadat
   return fileDiff;
 };
 
-export const pageRenderer = (): PageRenderer => {
+export const pageRenderer = (initial: Layout): PageRenderer => {
+  let layout = initial;
   const session = ++nextSession;
   const workerPool = diffWorkerPool();
   const parsed = new Map<number, FileDiffMetadata | null>();
@@ -131,7 +135,7 @@ export const pageRenderer = (): PageRenderer => {
       onRender: noop,
       viewer: new FileDiff(
         {
-          diffStyle: 'split',
+          diffStyle: layout,
           ...diffTheme,
           disableFileHeader: true,
           onPostRender: () => {
@@ -260,7 +264,7 @@ export const pageRenderer = (): PageRenderer => {
       return;
     }
 
-    const lines = block.file.pages[block.page - block.file.first] ?? 1;
+    const lines = block.rows ?? 1;
     const previous = rendered.get(block.page);
 
     if (previous) {
@@ -291,7 +295,7 @@ export const pageRenderer = (): PageRenderer => {
     }
   };
 
-  const close = () => {
+  const discard = () => {
     for (const entry of rendered.values()) {
       entry.slot.viewer.cleanUp();
     }
@@ -303,8 +307,17 @@ export const pageRenderer = (): PageRenderer => {
     rendered.clear();
     renderedLines = 0;
     pool.length = 0;
+  };
+
+  const arrange = (next: Layout) => {
+    discard();
+    layout = next;
+  };
+
+  const close = () => {
+    discard();
     parsed.clear();
   };
 
-  return { preload, hasRendered, prime, mount, release, close };
+  return { preload, hasRendered, prime, mount, release, arrange, close };
 };

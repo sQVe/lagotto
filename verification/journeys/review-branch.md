@@ -107,6 +107,29 @@ Use the repository from the previous section.
 4. With the keyboard alone, pick By kind again. Expect the groups back and the focus on the button.
    Reload and expect By kind to still be picked.
 
+## Change the layout
+
+In a disposable repository, commit a TypeScript file with 300 lines and a file without a final
+newline on main. On a feature branch, replace all 300 lines, change the last line of the other file,
+and add, delete and rename a file. Include tabs and Unicode. Change a picture and a Markdown file.
+
+1. Open View, right of the branch name. Expect Automatic picked, with the layout it chose beside it.
+   Make the window wider until the diff shows two columns. Expect at least 80 characters in each.
+2. Drag the edge of the sidebar until the columns are too narrow and pause. Expect no change until
+   you let go, then exactly one. Resize the window past the limit and expect the same once it stops.
+3. Scroll far into the rewritten file, also to where a line is half hidden, and pick each layout.
+   Expect the line at the top to stay put and a selection in that file to clear. Going back shows
+   the same line. A selection in rendered Markdown or in an added file should stay. Repeat in
+   rendered Markdown and at the last file.
+4. Pick Unified. Expect all removed lines before the added ones, and the note about the missing
+   final newline below each version. Drag from an added line across several pages, from a removed
+   line, and from an unchanged line past both. Repeat backwards. Expect exactly the lines of one
+   version.
+5. Expect the added and the deleted file in one full-width column in both layouts, and Markdown and
+   pictures as before. Repeat in light and dark.
+6. Reload and expect the layout you picked. Pick another with Ctrl+K, and with the keyboard alone
+   from the View button.
+
 ## Use the command menu
 
 Use the repository from the previous sections.
