@@ -6,7 +6,7 @@ import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
-import { readChoices, saveChoices } from '../core/choicesFile.ts';
+import { savedChoices } from '../core/choicesFile.ts';
 import { readReview } from '../core/git.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 
@@ -42,8 +42,7 @@ export const host = Effect.fn('host')(function* (
     { scope: Scope.Closeable; review: Effect.Success<ReturnType<typeof readReview>> }
   >();
 
-  // Keeps the order in which one window chose.
-  const saving = Semaphore.makeUnsafe(1);
+  const choices = savedChoices(dataFolder);
 
   const reloads = new Map<number, Semaphore.Semaphore>();
 
@@ -95,10 +94,8 @@ export const host = Effect.fn('host')(function* (
 
       return gate.withPermit(Effect.uninterruptibleMask(reload));
     },
-    readChoices: () => readChoices(dataFolder),
-    // Reloading the page right after a choice must not stop the save.
-    saveChoices: ({ changes }) =>
-      Effect.uninterruptible(saving.withPermit(saveChoices(dataFolder, changes))),
+    readChoices: () => choices.read,
+    saveChoices: ({ changes }) => choices.save(changes),
     readBase: ({ index }, { client }) =>
       sessions.get(client.id)?.review.readBase(index) ??
       Effect.fail(new ReviewError({ message: 'Reload the review.' })),
