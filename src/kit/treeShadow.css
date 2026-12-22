@@ -8,6 +8,11 @@
   background: var(--color-control-selected-mark);
 }
 
+/* The tree also rings the row a pointer picked, which its fill already shows. */
+[data-item-focused='true']:not(:focus-visible)::before {
+  outline: none;
+}
+
 [data-heading] {
   font-weight: 600;
 }

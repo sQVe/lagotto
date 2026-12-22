@@ -62,7 +62,7 @@ const show = (
     node.textContent = text.trim().replaceAll('\n', '  ·  ');
     node.title = text;
     // A long summary wraps, and a short one keeps the space reserved for it.
-    node.style.minHeight = pixels(rowHeights.line + rowHeights.scrollbar);
+    node.style.minHeight = pixels(rowHeights.line);
     drawn();
 
     return;
@@ -81,10 +81,6 @@ const show = (
   if (block.file.kind === 'deleted') {
     fileDiff.type = 'deleted';
   }
-
-  const continuation = block.page + 1 < block.file.first + block.file.pages.length;
-
-  node.classList.toggle('pageContinues', continuation);
 
   const viewer = new FileDiff({
     diffStyle: 'split',
@@ -127,7 +123,6 @@ export const viewport = (
   dock.style.height = pixels(rowHeights.fileHeader);
   node.className = 'diff';
   node.style.setProperty('--size-line', pixels(rowHeights.line));
-  node.style.setProperty('--diffs-scrollbar-gutter-override', pixels(rowHeights.scrollbar));
   node.tabIndex = 0;
   root.replaceChildren(dock, node);
   dockInput(dock, node, signal);

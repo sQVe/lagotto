@@ -13,8 +13,9 @@
   line-height: var(--size-line);
 }
 
+/* A scrollbar would leave an empty strip below every file. Long lines still pan. */
 [data-code] {
-  scrollbar-width: var(--page-scrollbar, auto);
+  scrollbar-width: none;
 }
 
 /* Pierre mixes its own line colors, so replace the result with the exact token. */

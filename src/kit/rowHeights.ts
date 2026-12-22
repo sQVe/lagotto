@@ -1,9 +1,8 @@
 export const rowHeights = {
-  windowHeader: 48,
+  windowHeader: 40,
   line: 20,
-  scrollbar: 6,
-  fileHeader: 32,
-  fileRow: 28,
+  fileHeader: 26,
+  fileRow: 24,
 } as const;
 
 export const pixels = (height: number): string => height + 'px';

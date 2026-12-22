@@ -39,7 +39,7 @@ test('starts the first body at zero and reserves one boundary per later file', (
     200.25 + 3 * boundary,
   ]);
 
-  expect(plan.top).toBe(400.25 + 3 * boundary + rowHeights.scrollbar);
+  expect(plan.top).toBe(400.25 + 3 * boundary);
 });
 
 test('keeps the dock on the previous file until the incoming header fully passes', () => {
@@ -213,7 +213,7 @@ test('leaves out files that do not match and keeps the numbers of the rest', () 
 
   const narrowed = layout(files, new Set(), new Map(), documents, [1, 3]);
   const pages = narrowed.blocks.filter((block) => block.page >= 0);
-  const height = 10 * rowHeights.line + rowHeights.scrollbar;
+  const height = 10 * rowHeights.line;
 
   expect(narrowed.headers.map((header) => header.index)).toEqual([1, 3]);
   expect(pages.map((block) => block.page)).toEqual([1, 3]);

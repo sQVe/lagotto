@@ -7,6 +7,7 @@
 
   /* Clips the dog and its tile as one layer. Otherwise the dark tile shows along the dog's edge. */
   will-change: opacity;
+  cursor: pointer;
   -webkit-app-region: no-drag;
 }
 

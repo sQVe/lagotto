@@ -83,6 +83,24 @@ Use the repository from the previous section.
 4. With the keyboard alone, pick By kind again. Expect the groups back and the focus on the button.
    Reload and expect By kind to still be picked.
 
+## Use the command menu
+
+Use the repository from the previous sections.
+
+1. Press Ctrl+K, or ⌘K on macOS. Expect the page to blur, the focus in the search field, the first
+   row highlighted, and actions above the changed files in the order of the file tree. Press Escape,
+   then open the menu again and click outside it. Expect it to close both times. Expect it to fade
+   in and out with its rows in place. No icon or text should move during a fade, also in a window
+   with an odd width.
+2. Type two parts of a file's path in any order, then press Enter. Expect the menu to close and the
+   diff at that file. Find guide.md by its old name too.
+3. Open Filter by kind… with the keyboard and expect the kinds, and Backspace among the key hints.
+   Press Backspace and expect the first list. Open Filter by kind… again and pick a kind. Then find
+   a file of another kind in the menu and open it. Expect every file back and the diff at that file.
+4. Type `kind docs`. Expect the choice itself, without opening its list first.
+5. Type something that matches nothing. Expect “No matching commands or files.” and the key hints to
+   stay at the bottom.
+
 ## Click the logo
 
 1. Click the logo. Expect the dog to dip its head, sniff twice and come back up in under a second,
@@ -103,12 +121,11 @@ Markdown file. In Electron, change the system theme. In a browser, emulate `pref
 2. Read the computed text and background colors on a changed word in both themes. Expect the
    `--color-syntax-*` and `--color-code-*-word` values from `theme.css` for that theme, and at least
    4.5:1 between them.
-3. Repeat the switch on rendered Markdown and on Settings. Save a screenshot of each theme.
+3. Repeat the switch on rendered Markdown and on the command menu. Save a screenshot of each theme.
 4. Check that text renders in IBM Plex Sans and code in IBM Plex Mono with the network offline.
 5. In Electron, resize the window after the switch. The edge should not flash the old background.
    The window buttons should match the file header and not cover its controls. Drag the window by
-   the top of the sidebar, then check that Settings and its Back to review button still respond to a
-   click.
+   the top of the sidebar, then check that the filter button below it still responds to a click.
 
 ## Review Markdown
 
@@ -117,22 +134,23 @@ with a link, 250 numbered paragraphs separated by blank lines, a fenced code sam
 comment. Include a remote image with a disposable URL. On a feature branch change one word near each
 end, the link destination and the comment. Run both hosts as above.
 
-1. With a fresh profile, check that Rendered shows the old word struck through and the new word
-   underlined. Verify Source in the header indicates hidden edits. Check the network log for zero
-   image requests. On a fresh load, tab from the file title to Source while Rendered is loading.
-   Wait for the preview, press Enter and check that Source opens with the exact edits. Switch back
-   to Rendered and scroll into the next file before loading finishes. The dock should stay on that
-   file. With an earlier file docked, expand context in a Markdown file below it. The dock and
-   scroll position should stay put.
-2. Return to Rendered. Modify the working file without reloading. Expand from each end, then open
-   the whole gap. Expect the original snapshot. Check that the header stays put and only nearby
-   paragraphs are mounted. Drag between partial words across the gap and copy in a disposable
+1. With a fresh profile, check that the rendered view shows the old word struck through and the new
+   word underlined. Verify a dot on the eye button in the header marks hidden edits. Check the
+   network log for zero image requests. On a fresh load, tab from the file title to the eye button
+   while the rendered view is loading. Wait for the preview, press Enter and check that the source
+   opens with the exact edits and the button keeps focus. Switch back to the rendered view and
+   scroll into the next file before loading finishes. The dock should stay on that file. With an
+   earlier file docked, expand context in a Markdown file below it. The dock and scroll position
+   should stay put.
+2. Return to the rendered view. Modify the working file without reloading. Expand from each end,
+   then open the whole gap. Expect the original snapshot. Check that the header stays put and only
+   nearby paragraphs are mounted. Drag between partial words across the gap and copy in a disposable
    clipboard. Check the text in both directions, excluding controls. Scroll down and fold context.
    If the file now fits and another file follows it, its first row should sit directly below the
-   dock. Repeat by switching from a lower source hunk to Rendered. Check that the top remains
-   reachable when a loading page measures shorter than estimated.
-3. Open Settings, choose Source and return to the review. Check that the selected file and scroll
-   position stay the same. Reload to check the default. Switch just this file to Rendered and reload
-   again. Expect Source. Restore the original preference.
+   dock. Repeat by switching from a lower source hunk to the rendered view. Check that the top
+   remains reachable when a loading page measures shorter than estimated.
+3. Press Ctrl+K, or ⌘K on macOS, search for `source` and run Open Markdown as source. Check that the
+   selected file and scroll position stay the same. Reload to check the default. Switch just this
+   file to the rendered view and reload again. Expect the source. Restore the original preference.
 4. Add an oversized Markdown document to the large branch journey. Check for an explicit source
    fallback, distant jumps and bounded mounted rows. Follow [cleanup](../README.md#cleanup).

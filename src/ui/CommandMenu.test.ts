@@ -1,0 +1,211 @@
+import { layer } from '@effect/vitest';
+import { Effect } from 'effect';
+import { Component } from 'effect/ui';
+import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
+import { Locator, TestHost } from 'effect/ui/testing';
+import { expect } from 'vitest';
+
+import { CommandMenuMessage, CommandMenuNoDeps, MarkdownPreference } from './CommandMenu.ts';
+
+const props = {
+  grouping: 'folder' as const,
+  kinds: [
+    { name: 'Code', count: 2, picked: true },
+    { name: 'Docs', count: 1, picked: false },
+  ],
+  filtering: true,
+  files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
+  order: [1, 0],
+};
+
+const menuSaving = (saved: boolean) =>
+  CommandMenuNoDeps.pipe(
+    Component.provide(
+      MarkdownPreference.toLayer(
+        Effect.succeed(({ rendered }) => {
+          if (rendered === undefined) {
+            return Effect.succeed(CommandMenuMessage.LoadedDefault({ rendered: true }));
+          }
+
+          const result = saved
+            ? CommandMenuMessage.SavedDefault({ rendered })
+            : CommandMenuMessage.FailedSave();
+
+          return Effect.succeed(result);
+        }),
+      ),
+    ),
+  );
+
+const search = HtmlLocator.role('combobox');
+const options = HtmlLocator.role('option');
+const option = (name: RegExp) => HtmlLocator.role('option', { name });
+const shortcut = { ctrl: true };
+
+layer(TestHost.layer())('CommandMenu', (it) => {
+  it.effect('opens the saved Markdown default and reports a failed save', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(false), props);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'markdown');
+      yield* play.expect(option(/^Open Markdown rendered.*Current/u)).toExist();
+      yield* play.click(option(/^Open Markdown as source/u));
+      yield* play.expect(HtmlLocator.role('alert')).toHaveText('Could not save your preference.');
+      yield* play.press('k', shortcut);
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
+  it.effect('closes after saving the Markdown default', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), props);
+
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Open Markdown as…Rendered/u));
+      yield* play.click(option(/^Source/u));
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
+  it.effect('finds a command by typing, runs it with Enter and starts empty next time', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), props);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'kind docs');
+      yield* play.expect(options).toHaveCount(1);
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedKind', kind: 'Docs' }]);
+      yield* play.expect(search).toBeAbsent();
+
+      yield* play.press('k', shortcut);
+      yield* play.expect(options).toHaveCount(6);
+      yield* play.click(option(/^Show all files/u));
+      expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
+    }),
+  );
+
+  it.effect('lists commands before files, in the order of the file tree', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), props);
+
+      yield* play.press('k', shortcut);
+      yield* play.expect(HtmlLocator.role('group', { name: 'Actions' })).toExist();
+
+      yield* play
+        .expect(HtmlLocator.role('group', { name: 'Files' }))
+        .toHaveText('Filesguide.mddocsbutton.tssrc/ui');
+    }),
+  );
+
+  it.effect('finds a file by words from its path and opens it', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), props);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'button src');
+      yield* play.expect(options).toHaveCount(1);
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 0 }]);
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
+  it.effect('highlights the first row at once, so Enter runs it', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), props);
+
+      yield* play.press('k', shortcut);
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedAll' }]);
+    }),
+  );
+
+  it.effect('steps into a list of choices and back with Backspace', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), props);
+
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Filter by kind…Code/u));
+      yield* play.expect(options).toHaveCount(2);
+      yield* play.type(search, 'do');
+      yield* play.expect(options).toHaveCount(1);
+      yield* play.keydown(search, 'Backspace');
+      yield* play.expectIgnored();
+      yield* play.expect(options).toHaveCount(1);
+      yield* play.type(search, '');
+      yield* play.keydown(search, 'Backspace', { composing: true });
+      yield* play.expectIgnored();
+      yield* play.expect(options).toHaveCount(2);
+      yield* play.keydown(search, 'Backspace');
+      yield* play.expect(options).toHaveCount(6);
+      yield* play.press('k', shortcut);
+      yield* play.press('k', shortcut);
+      yield* play.expect(options).toHaveCount(6);
+    }),
+  );
+
+  it.effect('finds a renamed file by its old path, also when typed in full', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), props);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'press.ts');
+      yield* play.expect(options).toHaveCount(1);
+      yield* play.type(search, 'src/ui/button.ts');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 0 }]);
+    }),
+  );
+
+  it.effect('says how many files it leaves out of a long list', () =>
+    Effect.gen(function* () {
+      const files = Array.from({ length: 150 }, (_, index) => ({ path: 'file' + index + '.ts' }));
+
+      const play = yield* HtmlPlay.make(menuSaving(true), {
+        ...props,
+        files,
+        order: Array.from(files.keys()),
+      });
+
+      yield* play.press('k', shortcut);
+      yield* play.expect(options).toHaveCount(100);
+      yield* play.expect(Locator.text('54 more. Type to find them.')).toExist();
+      yield* play.type(search, 'file14');
+      yield* play.expect(options).toHaveCount(11);
+      yield* play.expect(Locator.className('paletteMore')).toBeAbsent();
+    }),
+  );
+
+  it.effect('searches only the names shown in a list of choices', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), {
+        ...props,
+        kinds: [
+          { name: 'Code', count: 2, picked: false },
+          { name: 'Tests', count: 1, picked: false },
+        ],
+      });
+
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Filter by kind…/u));
+      yield* play.type(search, 't');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedKind', kind: 'Tests' }]);
+    }),
+  );
+
+  it.effect('moves with the arrow keys and says when a choice turns a filter off', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), props);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'by kind:');
+      yield* play.expect(option(/^Stop filtering by kind: Code/u)).toExist();
+      yield* play.keydown(search, 'ArrowDown');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedKind', kind: 'Docs' }]);
+    }),
+  );
+});

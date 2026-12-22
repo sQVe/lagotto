@@ -1,6 +1,8 @@
 import { buttonElement } from './button.ts';
-import { choiceElement } from './choice.ts';
+import { icons } from './icons.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
+import { commandKeys } from './shortcut.ts';
+import { toggleElement } from './toggle.ts';
 
 interface Header {
   index: number;
@@ -15,6 +17,26 @@ interface Actions {
   fold: (index: number) => void;
   switchMode: (index: number, rich: boolean) => void;
 }
+
+const viewToggle = ({ index }: Header, { rendered, hidden, switchMode }: Actions) => {
+  const action = rendered ? 'Show source' : 'Show rendered';
+  const setting = '. ' + commandKeys + ' sets the default for Markdown';
+  const title = action + setting;
+  const icon = rendered ? icons.eye : icons.code;
+
+  const hint = rendered && hidden ? 'Some changes are only visible in source' : undefined;
+
+  return toggleElement({
+    label: 'Rendered view',
+    title,
+    icon,
+    pressed: rendered,
+    hint,
+    action: () => {
+      switchMode(index, !rendered);
+    },
+  });
+};
 
 export const attachHeader = (block: Header, element: HTMLElement, actions: Actions): void => {
   element.className = 'fileExtent';
@@ -37,17 +59,17 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   bar.append(button);
   element.append(bar);
 
+  if (actions.failed) {
+    const warning = document.createElement('small');
+
+    warning.className = 'fileWarning';
+    warning.textContent = 'Preview unavailable';
+    bar.append(warning);
+  }
+
   if (block.file.markdown === true) {
     const index = block.index;
     const rendered = actions.rendered;
-
-    if (actions.failed) {
-      const warning = document.createElement('small');
-
-      warning.className = 'fileWarning';
-      warning.textContent = 'Preview unavailable';
-      bar.append(warning);
-    }
 
     if (rendered && actions.expanded) {
       bar.append(
@@ -57,27 +79,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
       );
     }
 
-    const hidden = rendered && actions.hidden;
-
-    bar.append(
-      choiceElement('Markdown view', [
-        {
-          label: 'Source',
-          selected: !rendered,
-          action: () => {
-            actions.switchMode(index, false);
-          },
-          ...(hidden ? { hint: 'Some changes are only visible in source' } : {}),
-        },
-        {
-          label: 'Rendered',
-          selected: rendered,
-          action: () => {
-            actions.switchMode(index, true);
-          },
-        },
-      ]),
-    );
+    bar.append(viewToggle(block, actions));
   }
 };
 

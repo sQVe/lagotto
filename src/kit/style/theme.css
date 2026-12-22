@@ -15,6 +15,7 @@
   --color-surface-inset: #f0f0f3;
   --color-border: #e2e2e6;
   --color-shadow: #c8c8d0;
+  --color-shadow-dialog: #3f3f4a;
 
   --color-control-text: #18181b;
   --color-control-edge: #82828b;
@@ -80,6 +81,7 @@
     --color-surface-inset: #242428;
     --color-border: #2b2b30;
     --color-shadow: #000000;
+    --color-shadow-dialog: #000000;
 
     --color-control-text: #ececef;
     --color-control-edge: #7a7a83;

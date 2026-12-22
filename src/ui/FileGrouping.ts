@@ -2,6 +2,7 @@ import { Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { icons } from '../kit/icons.ts';
 import { optionMenu } from '../kit/optionMenu.ts';
 
 export const Grouping = Schema.Literals(['folder', 'kind']);
@@ -64,7 +65,7 @@ export const FileGrouping = Html.component({
     return optionMenu(h, {
       label: 'Group files',
       description: 'Group files, ' + current,
-      icon: 'M2.5 2.5H13.5V6.5H2.5ZM2.5 9.5H13.5V13.5H2.5Z',
+      icon: icons.group,
       several: false,
       open: model.open,
       options,

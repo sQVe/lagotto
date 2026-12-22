@@ -3,6 +3,7 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
+import { icons } from '../kit/icons.ts';
 import { optionMenu } from '../kit/optionMenu.ts';
 
 const Events = UiSchema.TaggedEnum({
@@ -45,10 +46,7 @@ export const FileFilter = Html.component({
         .class('searchIcon')
         .attr('viewBox', '0 0 16 16')
         .attr('aria-hidden', 'true')
-        .children(
-          h.circle.attr('cx', '7').attr('cy', '7').attr('r', '4.2'),
-          h.path.attr('d', 'M10.2 10.2L13.5 13.5'),
-        ),
+        .children(h.path.attr('d', icons.search)),
       Input(h, {
         props: { value: name },
         onUpdate: ({ value }) => Messages.TypedName({ name: value }),
@@ -66,7 +64,7 @@ export const FileFilter = Html.component({
       optionMenu(h, {
         label: 'Filter by kind',
         description: ['Filter by kind', ...picked].join(', '),
-        icon: 'M2.5 4.5H13.5M4.5 8H11.5M6.5 11.5H9.5',
+        icon: icons.filter,
         active: picked.length > 0,
         several: true,
         open: model.open,

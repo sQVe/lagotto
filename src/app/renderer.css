@@ -9,8 +9,9 @@
 @import '../kit/style/theme.css' layer(tokens);
 @import '../kit/style/base.css' layer(base);
 @import '../kit/button.css' layer(kit);
-@import '../kit/choice.css' layer(kit);
+@import '../kit/toggle.css' layer(kit);
 @import '../kit/optionMenu.css' layer(kit);
+@import '../kit/commandPalette.css' layer(kit);
 @import '../kit/fileHeader.css' layer(kit);
 @import '../kit/viewport.css' layer(kit);
 @import '../kit/fileTree.css' layer(kit);
@@ -19,4 +20,3 @@
 @import '../ui/review.css' layer(views);
 @import '../ui/fileFilter.css' layer(views);
 @import '../ui/logo.css' layer(views);
-@import '../ui/settings.css' layer(views);

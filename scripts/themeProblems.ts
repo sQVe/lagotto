@@ -41,6 +41,7 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
 const lines = [
   'border',
   'shadow',
+  'shadow-dialog',
   'control-edge',
   'control-icon',
   'control-selected-mark',

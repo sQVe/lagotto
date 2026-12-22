@@ -12,8 +12,8 @@ check those yourself. When it fails, fix the style. Do not loosen the check to m
 - Pick a token by its purpose, not its value. Use `--color-danger` for errors only, even when
   another label needs the same red.
 - Use `button` in views and `buttonElement` in code that builds DOM nodes. Both are in
-  [button.ts](../src/kit/button.ts). Use `choice` or `choiceElement` from
-  [choice.ts](../src/kit/choice.ts) to pick one of a few options.
+  [button.ts](../src/kit/button.ts). Use `toggleElement` from [toggle.ts](../src/kit/toggle.ts) to
+  turn one thing on or off.
 - Style a class. Only [base.css](../src/kit/style/base.css) styles bare tags.
 - Style a state through its attribute, such as `[aria-pressed='true']`, not through another class.
 - Nest a control's states and parts inside its class, one level deep.
