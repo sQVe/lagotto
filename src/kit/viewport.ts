@@ -504,9 +504,9 @@ export const viewport = (
   };
 
   const positionHeader = (block: Block, item: Mounted) => {
-    item.element.classList.toggle('closed', block.closed === true);
-    item.element.classList.toggle('joinsPrevious', block.joinsPrevious === true);
-    item.element.classList.toggle('joinsNext', block.joinsNext === true);
+    item.element.toggleAttribute('data-closed', block.closed === true);
+    item.element.toggleAttribute('data-joins-previous', block.joinsPrevious === true);
+    item.element.toggleAttribute('data-joins-next', block.joinsNext === true);
 
     const expanded = !collapsed.has(block.index);
 

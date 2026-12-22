@@ -16,17 +16,17 @@
   }
 }
 
-.closed > .fileBar {
+[data-closed] > .fileBar {
   border-bottom-color: var(--color-border);
 }
 
-.closed:not(.joinsNext) > .fileBar {
+[data-closed]:not([data-joins-next]) > .fileBar {
   border-bottom-left-radius: var(--radius-control);
   border-bottom-right-radius: var(--radius-control);
 }
 
 /* The border below the closed file above separates the two. */
-.canvas > .joinsPrevious > .fileBar {
+.canvas > [data-joins-previous] > .fileBar {
   border-top: none;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
