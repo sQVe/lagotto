@@ -150,6 +150,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ToggledFile: { index: Schema.Int },
   CopiedSelection: {},
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
+  FailedCopy: {},
+  CompletedNotice: {},
 });
 
 export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadReview', {
@@ -191,6 +193,10 @@ export const SaveGrouping = Command.make(
     }),
 );
 
+export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'switch' }, () =>
+  Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
+);
+
 export const ReviewViewNoDeps = Html.component({
   name: 'ReviewView',
   props: Schema.Struct({}),
@@ -211,6 +217,7 @@ export const ReviewViewNoDeps = Html.component({
       target: Schema.Int,
       sequence: Schema.Int,
       closed: Schema.Array(Schema.Int),
+      copyFailed: Schema.Boolean,
     }),
   ]),
   message: ReviewMessage,
@@ -235,6 +242,7 @@ export const ReviewViewNoDeps = Html.component({
         target: first,
         sequence: 0,
         closed: closedAtFirst(files),
+        copyFailed: false,
       });
     },
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
@@ -265,6 +273,12 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
     ChangedClosed: ({ model }, { closed }) =>
       model.state === 'ready' ? { ...model, closed } : model,
+    FailedCopy: (context) =>
+      context.model.state === 'ready'
+        ? context.set({ ...context.model, copyFailed: true }).run(WaitForNotice.make({}))
+        : context.model,
+    CompletedNotice: ({ model }) =>
+      model.state === 'ready' ? { ...model, copyFailed: false } : model,
     PickedGrouping: (context, { grouping }) => {
       const { model } = context;
 
@@ -318,6 +332,10 @@ export const ReviewViewNoDeps = Html.component({
     const noMatches =
       listed.length === 0 ? h.div.class('notice', 'noMatches').children('No files match.') : null;
 
+    const copyFailure = model.copyFailed
+      ? h.p.class('copyFailed').attr('role', 'alert').children('Could not copy')
+      : null;
+
     const detail = file
       ? h.section.class('detail').children(
           heading,
@@ -325,6 +343,8 @@ export const ReviewViewNoDeps = Html.component({
             onEmit: {
               Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }),
               ChangedClosed: ({ closed }) => ReviewMessage.ChangedClosed({ closed }),
+              StartedCopy: () => ReviewMessage.CompletedNotice(),
+              FailedCopy: () => ReviewMessage.FailedCopy(),
             },
             props: {
               files: review.files,
@@ -421,6 +441,8 @@ export const ReviewViewNoDeps = Html.component({
         onEmit: {
           ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
           CopiedSelection: () => ReviewMessage.CopiedSelection(),
+          OpenedMenu: () => ReviewMessage.CompletedNotice(),
+          FailedCopy: () => ReviewMessage.FailedCopy(),
         },
         props: {
           paths: review.files.map(({ path }) => path),
@@ -429,6 +451,7 @@ export const ReviewViewNoDeps = Html.component({
         },
         fallback: () => h.span('Menus unavailable'),
       }),
+      copyFailure,
     );
   },
   subscriptions: ({ model }) =>

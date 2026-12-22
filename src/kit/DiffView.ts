@@ -58,6 +58,8 @@ const Props = Schema.Struct(props);
 const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
+  StartedCopy: {},
+  FailedCopy: {},
 });
 
 const serve = Effect.fn('serve')(function* (request: Request) {
@@ -255,6 +257,11 @@ export const RenderDiff = Mount.makeStream(
           closed: (closed: readonly number[]) => {
             Queue.offerUnsafe(queue, Messages.ChangedClosed({ closed }));
           },
+          copying: (step: 'started' | 'failed') => {
+            const message = step === 'started' ? Messages.StartedCopy() : Messages.FailedCopy();
+
+            Queue.offerUnsafe(queue, message);
+          },
         };
 
         let performed = sequence;
@@ -329,6 +336,8 @@ export const DiffView = Html.component({
   update: {
     Scrolled: (context, message) => context.emit(message),
     ChangedClosed: (context, message) => context.emit(message),
+    StartedCopy: (context, message) => context.emit(message),
+    FailedCopy: (context, message) => context.emit(message),
   },
   view: (h) => h.div.class('reviewPane').onMount(RenderDiff(h.props)),
 });

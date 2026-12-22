@@ -321,6 +321,7 @@ export const selection = (
   signal: AbortSignal,
   passages: WeakMap<Element, Passage>,
   pages: () => readonly number[],
+  copying: (step: 'started' | 'failed') => void,
 ): {
   paint: () => void;
   retain: (before: readonly number[], after: readonly number[]) => void;
@@ -464,7 +465,7 @@ export const selection = (
 
   const copyFailed = () => {
     if (!signal.aborted) {
-      node.dataset.error = 'Could not copy selection';
+      copying('failed');
     }
   };
 
@@ -473,7 +474,7 @@ export const selection = (
       return false;
     }
 
-    delete node.dataset.error;
+    copying('started');
 
     if (selected.kind === 'prose') {
       const prose = proseCopy(selected.anchor, selected.focus) ?? '';
@@ -504,10 +505,7 @@ export const selection = (
     { signal },
   );
 
-  signal.addEventListener('abort', () => {
-    clear();
-    delete node.dataset.error;
-  });
+  signal.addEventListener('abort', clear);
 
   const forget = (passage: Passage | undefined) => {
     if (selected?.kind === 'prose' && selected.anchor.rows === passage?.rows) {

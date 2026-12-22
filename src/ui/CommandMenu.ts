@@ -65,7 +65,7 @@ export class MarkdownPreference extends Command.Service<MarkdownPreference>()(
 }
 
 /** Waits until the closing menu can no longer be seen. Its style sheet sets a shorter fade. */
-const FadeOut = Command.make('FadeOut', { args: {} }, () =>
+const FadeOut = Command.make('FadeOut', { args: {}, mode: 'switch' }, () =>
   Effect.sleep('200 millis').pipe(Effect.as(CommandMenuMessage.FadedOut())),
 );
 

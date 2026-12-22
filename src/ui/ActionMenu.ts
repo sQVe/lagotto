@@ -8,8 +8,10 @@ import { commands, hotkey, keysOf } from './commands.ts';
 type OpenedMenu = typeof OpenedMenu.Type;
 
 const Events = UiSchema.TaggedEnum({
+  OpenedMenu: {},
   ToggledFile: { index: Schema.Int },
   CopiedSelection: {},
+  FailedCopy: {},
 });
 
 export const ActionMenuMessage = UiSchema.TaggedEnum({
@@ -19,7 +21,6 @@ export const ActionMenuMessage = UiSchema.TaggedEnum({
   CopiedText: {},
   FailedCopy: {},
   PressedCopy: {},
-  CompletedNotice: {},
 });
 
 export const CopyText = Command.make('CopyText', { args: { text: Schema.String } }, ({ text }) =>
@@ -29,10 +30,6 @@ export const CopyText = Command.make('CopyText', { args: { text: Schema.String }
       onFailure: () => ActionMenuMessage.FailedCopy(),
     }),
   ),
-);
-
-export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'switch' }, () =>
-  Effect.as(Effect.sleep('4 seconds'), ActionMenuMessage.CompletedNotice()),
 );
 
 const labels = { file: 'File', selection: 'Selection', branch: 'Branch' };
@@ -62,14 +59,14 @@ export const ActionMenu = Html.component({
     branch: Schema.String,
     closed: Schema.Array(Schema.Int),
   }),
-  model: Schema.Struct({ menu: Schema.NullOr(OpenedMenu), failed: Schema.Boolean }),
+  model: Schema.Struct({ menu: Schema.NullOr(OpenedMenu) }),
   message: ActionMenuMessage,
   events: Events,
 }).make({
-  init: () => ({ menu: null, failed: false }),
+  init: () => ({ menu: null }),
   update: {
-    OpenedMenu: (_, { menu }) => ({ menu, failed: false }),
-    ClosedMenu: ({ model }) => ({ ...model, menu: null }),
+    OpenedMenu: (context, { menu }) => context.set({ menu }).emit(Events.OpenedMenu()),
+    ClosedMenu: () => ({ menu: null }),
     PickedAction: (context, { action }) => {
       const index = context.model.menu?.index ?? -1;
       const path = context.props.paths[index] ?? '';
@@ -88,31 +85,21 @@ export const ActionMenu = Html.component({
       }
     },
     CopiedText: ({ model }) => model,
-    FailedCopy: (context) =>
-      context.set({ ...context.model, failed: true }).run(WaitForNotice.make({})),
-    CompletedNotice: ({ model }) => ({ ...model, failed: false }),
-    PressedCopy: (context) =>
-      context.set({ ...context.model, menu: null }).emit(Events.CopiedSelection()),
+    FailedCopy: (context) => context.emit(Events.FailedCopy()),
+    PressedCopy: (context) => context.set({ menu: null }).emit(Events.CopiedSelection()),
   },
-  view: (h, { menu, failed }) => {
+  view: (h, { menu }) => {
     const label = menu ? labels[menu.kind] : '';
     const actions = actionsFor(menu, h.props.closed);
 
-    const failure = failed
-      ? h.p.class('copyFailed').attr('role', 'alert').children('Could not copy')
-      : null;
-
-    return h.div(
-      contextMenu(h, {
-        label,
-        menu,
-        actions,
-        opened: (opened) => ActionMenuMessage.OpenedMenu({ menu: opened }),
-        closed: ActionMenuMessage.ClosedMenu(),
-        picked: (action) => ActionMenuMessage.PickedAction({ action }),
-      }),
-      failure,
-    );
+    return contextMenu(h, {
+      label,
+      menu,
+      actions,
+      opened: (opened) => ActionMenuMessage.OpenedMenu({ menu: opened }),
+      closed: ActionMenuMessage.ClosedMenu(),
+      picked: (action) => ActionMenuMessage.PickedAction({ action }),
+    });
   },
   subscriptions: ({ model }) => {
     const rows = hotkey(commands.copy, ActionMenuMessage.PressedCopy(), { whileModal: true });
