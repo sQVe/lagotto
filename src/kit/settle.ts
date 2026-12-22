@@ -24,24 +24,19 @@ export const afterResize = (
     }
   };
 
-  const hold = (next: boolean) => (event: Event) => {
-    if (!('button' in event) || event.button === 0) {
-      held = next;
-      wait();
-    }
+  const press = (event: Event) => {
+    held = !('button' in event) || event.button === 0;
+    wait();
   };
 
-  input.addEventListener('pointerdown', hold(true), { signal, capture: true });
-  input.addEventListener('pointerup', hold(false), { signal, capture: true });
+  const release = () => {
+    held = false;
+    wait();
+  };
 
-  input.addEventListener(
-    'pointercancel',
-    () => {
-      held = false;
-      wait();
-    },
-    { signal, capture: true },
-  );
+  input.addEventListener('pointerdown', press, { signal, capture: true });
+  input.addEventListener('pointerup', release, { signal, capture: true });
+  input.addEventListener('pointercancel', release, { signal, capture: true });
 
   signal.addEventListener('abort', () => {
     clearTimeout(timer);

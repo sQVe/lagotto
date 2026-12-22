@@ -13,7 +13,17 @@ screen.
 Use Pierre Diffs’ JavaScript FileDiff renderer for the visible pages of a continuous review. The
 Effect UI mount owns the scroll position and recycles pages. Keep the two endpoints of a selection
 as page, side, line and character offsets. Rebuild highlights from those positions and read the
-selected text from the same snapshot when copying.
+selected text from the same snapshot when copying. In one column a selection still belongs to one
+version, so it skips the lines of the other.
+
+Draw two columns when each fits 80 characters at the current text size, and one column otherwise,
+unless the reader picks one. Let the browser measure that width, because a number of pixels would be
+wrong for another text size. Change the layout only once a resize has stopped and the pointer is let
+go, so it never flickers.
+
+When the layout changes, find the line at the top in the new pages by its line number, and move it
+back to its place once it is drawn. Row counts alone cannot place it, because a page can be measured
+taller than expected.
 
 Reserve a fixed row outside the scroll container for the active file. Move its actual header into
 that row when the inline header has scrolled past the top. This keeps the visible controls and their
@@ -28,7 +38,8 @@ hidden changes and when document comparison exceeds its budget.
 
 The number of mounted rows is independent of the total patch size. We depend on Pierre’s shadow DOM
 for hit testing. Highlighting starts afresh at page boundaries, so a multiline token can lose its
-syntax color. Copying a large selection can require reading many pages.
+syntax color. A change that crosses a page boundary in one column can lose the marks on its words.
+Copying a large selection can require reading many pages.
 
 ## Alternatives considered
 

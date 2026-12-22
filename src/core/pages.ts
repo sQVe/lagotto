@@ -7,7 +7,6 @@ import { isPicturePath } from './pictures.ts';
 /** The first old and the first new line of a page, or the next ones when it has none. */
 type Start = [number, number];
 
-/** The pages of a file in one column. */
 interface Unified {
   first: number;
   pages: number[];

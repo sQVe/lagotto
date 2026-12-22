@@ -6,7 +6,6 @@ import { Layout } from '../core/choices.ts';
 import { icons } from '../kit/icons.ts';
 import { optionMenu } from '../kit/optionMenu.ts';
 
-/** The layouts that can be drawn. */
 export const DrawnLayout = Schema.Literals(['split', 'unified']);
 
 export const layouts: readonly (readonly [typeof Layout.Type, string])[] = [

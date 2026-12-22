@@ -496,7 +496,7 @@ it.effect('saves the layout picked in either menu', () =>
       for (const menu of [ViewMenu, CommandMenu]) {
         scene.childEmit(menu, { _tag: 'PickedLayout', layout });
         scene.expectExact(SaveChoices.make({ changes: { layout } }));
-        scene.resolve(SaveChoices, ReviewMessage.SavedChoices());
+        scene.resolve(SaveChoices, saved({ layout }));
       }
     }
   }),
@@ -508,8 +508,8 @@ it.effect('draws the picked layout in place, and knows which one is drawn', () =
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.ChangedLayout({ layout: 'unified' }));
     expect(story.model).toMatchObject({ choices: { layout: 'automatic' }, drawn: 'unified' });
-    story.send(ReviewMessage.PickedChoices({ changes: { layout: 'split' } }));
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices());
+    story.send(pick({ layout: 'split' }));
+    story.resolve(SaveChoices, saved({ layout: 'split' }));
     expect(story.model).toMatchObject({ choices: { layout: 'split' }, selected: 0, sequence: 0 });
   }),
 );
