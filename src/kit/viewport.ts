@@ -330,6 +330,7 @@ export const viewport = (
 
     if (block.page >= 0) {
       element.classList.toggle('groupStart', block.groupStart === true);
+      element.classList.toggle('codeContinuation', block.codeContinuation === true);
 
       return;
     }

@@ -25,6 +25,7 @@ export interface Block {
   row?: Row;
   loading?: boolean;
   groupStart?: boolean;
+  codeContinuation?: boolean;
 }
 
 export interface Documents {
@@ -42,6 +43,12 @@ const previewMax = 800;
 const proseLine = 26;
 const gapHeight = 32;
 const paragraphHeight = 48;
+
+const continuesCode = (row: Row, previous?: Row): boolean => {
+  const afterCode = previous?.style === 'pre' && !previous.gap;
+
+  return afterCode && !row.gap && row.continuesCode === true;
+};
 
 export const layout = (
   files: readonly FileEntry[],
@@ -78,7 +85,17 @@ export const layout = (
         const previous = blocks.at(-1)?.row;
         const groupStart = row.block !== undefined && previous?.block !== row.block;
 
-        blocks.push({ top, height, file, index, page: file.first + row.page, row, groupStart });
+        blocks.push({
+          top,
+          height,
+          file,
+          index,
+          page: file.first + row.page,
+          row,
+          groupStart,
+          codeContinuation: continuesCode(row, previous),
+        });
+
         top += height;
       }
 

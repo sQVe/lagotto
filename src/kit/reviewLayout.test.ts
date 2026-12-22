@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 
+import { compareDocuments } from './markdown.ts';
+import { reconstruct } from './reconstruct.ts';
 import {
   canvasHeight,
   canvasScale,
@@ -120,4 +122,52 @@ test('preserves a reachable last file despite rounded physical scroll limits', (
 
   landing.record(29_999_294, 500_000_000);
   expect(landing.read(29_999_294, 16.66667, 500_000_003)).toBe(500_000_000);
+});
+
+test('bridges adjacent Markdown code lines but stops at a new fence or folded gap', () => {
+  const rows = compareDocuments(
+    reconstruct('~~~\na\nlet b = 1\nc\n~~~\n~~~\nd\ne\n~~~\n', [
+      '@@ -3 +3 @@\n-let b = 1\n+let b = 2\n',
+    ]),
+  );
+
+  const view = { rows, visible: rows, passages: new Map(), expanded: new Set<number>() };
+
+  const documents = {
+    rendered: new Set([0]),
+    loaded: new Map([[0, view]]),
+    measured: new WeakMap(),
+    estimates: new Map(),
+  };
+
+  const markers = () =>
+    layout(files, new Set(), new Map(), documents)
+      .blocks.filter((block) => block.row)
+      .map((block) => block.codeContinuation);
+
+  expect(markers()).toEqual([false, true, true, false, true]);
+
+  const folded = rows[1];
+
+  if (!folded) {
+    throw new Error('Expected a code row');
+  }
+
+  folded.gap = { first: 1, last: 1, trailing: false };
+  expect(markers()).toEqual([false, false, false, false, true]);
+});
+
+test('fractional anchor adjustments accumulate without rounding up each measurement', () => {
+  const landing = scrollLanding();
+  let top = 245;
+
+  for (let step = 0; step < 12; step++) {
+    const next = top + 0.25;
+    const physical = Math.round(next);
+
+    landing.record(physical, next);
+    top = landing.read(physical, 1, 1000);
+  }
+
+  expect(top).toBe(248);
 });
