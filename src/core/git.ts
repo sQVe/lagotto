@@ -1,10 +1,12 @@
-import { Effect, Predicate, Stream } from 'effect';
+import { Effect, Predicate, Stream, FileSystem } from 'effect';
+import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import { gitEnvironment } from './gitEnvironment.ts';
+import { indexPatch, readNames } from './pages.ts';
+import type { PatchIndex } from './pages.ts';
 import { ReviewError } from './review.ts';
-import type { Review } from './review.ts';
 
 const execute = Effect.fn('execute')(
   function* (root: string, args: string[]) {
@@ -38,94 +40,209 @@ const git = Effect.fn('git')(function* (root: string, args: string[], message?: 
   return result.output;
 });
 
-const tracked = (output: string) => {
-  if (!output) {
-    return [];
-  }
-
-  const separator = output.indexOf('\0\0');
-  const names = output.slice(0, separator).split('\0');
-  const patches = output.slice(separator + 2).split(/^(?=diff --git )/mu);
-  const files = [];
-  let patchIndex = 0;
-  let cursor = 0;
-
-  while (cursor < names.length) {
-    const header = names[cursor++] ?? '';
-    const status = header.split(' ').at(-1)?.charAt(0) ?? '';
-
-    if (status === 'R' || status === 'C') {
-      cursor++;
-    }
-
-    const path = names[cursor++] ?? '';
-    // A type change has one raw record but separate delete and add patches.
-    const count = status === 'T' ? 2 : 1;
-    const patch = patches.slice(patchIndex, patchIndex + count).join('');
-
-    files.push({ path, status, patch });
-    patchIndex += count;
-  }
-
-  return files;
-};
-
 const options = [
+  '-c',
+  'diff.suppressBlankEmpty=false',
   'diff',
   '--no-ext-diff',
   '--no-textconv',
   '--no-color',
-  '--default-prefix',
+  // Overrides diff.noprefix and diff.mnemonicPrefix, like --default-prefix, which needs Git 2.41.
+  '--src-prefix=a/',
+  '--dst-prefix=b/',
   '--ignore-submodules=dirty',
+  '--submodule=short',
 ];
 
-const untracked = Effect.fn('untracked')(function* (root: string, path: string) {
-  const result = yield* execute(root, [...options, '--no-index', '--', '/dev/null', path]);
+// Git's no-index comparison treats a directory symlink as a directory and looks for a child named null.
+const linkPatch = (path: string, link: string) => {
+  const source = JSON.stringify('a/' + path);
+  const destination = JSON.stringify('b/' + path);
+  const rows = link.split('\n');
+  const ending = link.endsWith('\n') ? '' : '\\ No newline at end of file\n';
 
-  if (result.code > 1) {
-    return yield* new ReviewError({ message: 'Cannot read ' + path });
+  if (!ending) {
+    rows.pop();
   }
 
-  return { path, status: '?', patch: result.output };
-});
+  const body = rows.map((row) => '+' + row + '\n').join('');
 
-export const readReview = Effect.fn('readReview')(function* (
+  return Buffer.from(
+    `diff --git ${source} ${destination}\nnew file mode 120000\n--- /dev/null\n+++ ${destination}\n@@ -0,0 +1,${rows.length} @@\n${body}${ending}`,
+  );
+};
+
+const build = Effect.fn('build')(
+  function* (directory: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const folder = yield* fs.makeTempDirectoryScoped();
+    const index: PatchIndex = { files: [], slices: [] };
+    const target = folder + '/snapshot';
+
+    const location = yield* git(
+      directory,
+      ['rev-parse', '--show-toplevel'],
+      'This path is not a Git repository.',
+    );
+
+    const root = location.slice(0, -1);
+    const remote = yield* execute(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
+    // A full ref, so a tag with the same short name cannot stand in for the branch.
+    const baseRef = remote.code === 0 ? remote.output.trim() : 'refs/heads/main';
+    const base = baseRef.replace(/^refs\/(?:remotes|heads)\//u, '');
+
+    const ancestor = yield* git(
+      root,
+      ['merge-base', 'HEAD', baseRef],
+      'No common base found with ' + base + '.',
+    );
+
+    const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        // A checkout-local temp directory can hold snapshots from several live reviews.
+        yield* fs.writeFileString(folder + '/.gitignore', '*\n');
+        const output = yield* fs.open(target, { flag: 'w' });
+        let offset = 0;
+
+        const capture = Effect.fn('capture')(
+          function* (args: string[], path?: string) {
+            const child = yield* ChildProcess.make(
+              'git',
+              ['-C', root, '-c', 'color.ui=false', ...options, ...args],
+              { ...gitEnvironment, stderr: 'ignore' },
+            );
+
+            const names: Uint8Array[] = [];
+
+            let parser =
+              path === undefined
+                ? undefined
+                : indexPatch(['?', path], index.files, index.slices, offset);
+
+            const consume = (chunk: Uint8Array) => {
+              let data = chunk;
+
+              if (!parser) {
+                const header = readNames(names, chunk);
+
+                if (!header) {
+                  return Effect.void;
+                }
+
+                parser = indexPatch(header.entries, index.files, index.slices, offset);
+                data = header.patch;
+              }
+
+              parser.push(data);
+
+              return output.writeAll(data);
+            };
+
+            yield* Stream.runForEach(child.stdout, consume);
+
+            const code = yield* child.exitCode;
+
+            if (code !== 0 && !(path !== undefined && code === 1)) {
+              return yield* new ReviewError({ message: 'Cannot read Git diff.' });
+            }
+
+            offset = parser?.finish() ?? offset;
+
+            return offset;
+          },
+          (effect) => Effect.scoped(effect),
+        );
+
+        yield* capture(['--find-renames', '--raw', '-z', '-p', ancestor.trim(), '--']);
+
+        const others = yield* git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
+
+        for (const path of others.split('\0').filter(Boolean)) {
+          const absolute = root + '/' + path;
+          const info = yield* fs.lstat(absolute);
+
+          if (info.type === 'SymbolicLink') {
+            const link = yield* fs.readLink(absolute);
+            const data = linkPatch(path, link);
+            const parser = indexPatch(['?', path], index.files, index.slices, offset);
+
+            parser.push(data);
+            yield* output.writeAll(data);
+            offset = parser.finish();
+          } else {
+            const before = index.files.length;
+
+            // Git reads a bare - as standard input, even after --.
+            const operand = path === '-' ? './-' : path;
+
+            yield* capture(['--no-index', '--', '/dev/null', operand], path);
+
+            if (index.files.length === before) {
+              index.files.push({ path, status: '?', first: index.slices.length, pages: [] });
+            }
+          }
+        }
+      }),
+    );
+
+    const readPage = Effect.fn('readPage')(
+      function* (page: number) {
+        const slice = index.slices[page];
+
+        if (!slice) {
+          return yield* new ReviewError({ message: 'Unknown review page.' });
+        }
+
+        const parts = yield* Effect.forEach(slice.spans, (span) => {
+          const source = fs.stream(target, { offset: span.offset, bytesToRead: span.size });
+
+          return Stream.mkString(Stream.decodeText(source));
+        });
+
+        const text = parts.join('');
+
+        if (slice.additions + slice.deletions === 0) {
+          return text;
+        }
+
+        const prefix =
+          '@@ -' +
+          slice.left +
+          ',' +
+          slice.deletions +
+          ' +' +
+          slice.right +
+          ',' +
+          slice.additions +
+          ' @@\n';
+
+        // Search by LF only: a multiline regex also starts lines after U+2028 and U+2029.
+        const header = text.startsWith('@@ ') ? -1 : text.indexOf('\n@@ ');
+
+        if (header === -1 && !text.startsWith('@@ ')) {
+          return prefix + text;
+        }
+
+        const start = header + 1;
+
+        const end = text.indexOf('\n', start);
+
+        return text.slice(0, start) + prefix + (end === -1 ? '' : text.slice(end + 1));
+      },
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
+    return { branch: branch.trim(), base, files: index.files, readPage };
+  },
+  Effect.mapError((error) => new ReviewError({ message: error.message })),
+);
+
+export const readReview = (
   directory: string,
-): Effect.fn.Return<typeof Review.Type, ReviewError, ChildProcessSpawner.ChildProcessSpawner> {
-  const location = yield* git(
-    directory,
-    ['rev-parse', '--show-toplevel'],
-    'This path is not a Git repository.',
-  );
-
-  const root = location.slice(0, -1);
-  const remote = yield* execute(root, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
-  const base = remote.code === 0 ? remote.output.trim() : 'main';
-
-  const ancestor = yield* git(
-    root,
-    ['merge-base', 'HEAD', base],
-    'No common base found with ' + base + '.',
-  );
-
-  const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
-
-  const changes = yield* git(root, [
-    ...options,
-    '--find-renames',
-    '--raw',
-    '-z',
-    '-p',
-    ancestor.trim(),
-    '--',
-  ]);
-
-  const others = yield* git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
-  const paths = others.split('\0').filter(Boolean);
-
-  const additions = yield* Effect.forEach(paths, (path) => untracked(root, path), {
-    concurrency: 4,
-  });
-
-  return { branch: branch.trim(), base, files: [...tracked(changes), ...additions] };
-});
+): Effect.Effect<
+  Effect.Success<ReturnType<typeof build>>,
+  ReviewError,
+  Scope.Scope | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+> => build(directory);

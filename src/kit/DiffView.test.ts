@@ -2,10 +2,15 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlPlay, HtmlScene } from 'effect/ui/html/testing';
 import { TestHost } from 'effect/ui/testing';
+import { expect } from 'vitest';
 
-import { DiffView, RenderDiff } from './DiffView.ts';
+import { DiffView, Pages, RenderDiff, pageRequest } from './DiffView.ts';
 
-const props = { patch: 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-a\n+b\n' };
+const props = {
+  files: [{ path: 'a', first: 0, pages: [1], kind: 'new', label: 'Added' }],
+  jump: 0,
+  sequence: 0,
+};
 
 it.effect('hands the patch to Pierre', () =>
   Effect.gen(function* () {
@@ -18,5 +23,21 @@ it.effect('mounts the diff viewer', () =>
   Effect.gen(function* () {
     const play = yield* HtmlPlay.make(DiffView, props);
     yield* play.expectMount(RenderDiff(props));
-  }).pipe(Effect.provide(TestHost.layer())),
+  }).pipe(
+    Effect.provide(TestHost.layer()),
+    Effect.provideService(Pages, { read: () => Effect.never }),
+  ),
 );
+
+it('settles queued reads on eviction and skips work after unmount', async () => {
+  const controller = new AbortController();
+  const pending = pageRequest(controller.signal, () => undefined);
+  controller.abort();
+  await expect(pending).rejects.toThrow('Page evicted');
+
+  const late = pageRequest(controller.signal, () => {
+    throw new Error('Already cancelled');
+  });
+
+  await expect(late).rejects.toThrow('Page evicted');
+});

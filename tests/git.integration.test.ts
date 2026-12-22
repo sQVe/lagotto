@@ -1,10 +1,30 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Effect, FileSystem } from 'effect';
+import { Effect, FileSystem, Stream } from 'effect';
+import { ChildProcess } from 'effect/process';
 import { expect } from 'vitest';
 
 import { createFixture } from '../scripts/fixture.ts';
 import { readReview } from '../src/core/git.ts';
+import { gitEnvironment } from '../src/core/gitEnvironment.ts';
+
+// The review reads Git with the user's configuration, so keep a developer's global excludes and
+// settings out of these assertions.
+process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+
+const run = Effect.fn('run')(function* (root: string, args: string[]) {
+  const child = yield* ChildProcess.make('git', ['-C', root, ...args], gitEnvironment);
+  const output = yield* child.stdout.pipe(Stream.decodeText, Stream.mkString);
+
+  const code = yield* child.exitCode;
+
+  if (code !== 0) {
+    return yield* Effect.die(new Error('git ' + args.join(' ') + ' exited with ' + code));
+  }
+
+  return output.trim();
+});
 
 it.effect('reviews the whole branch without staging untracked files', () =>
   Effect.gen(function* () {
@@ -18,7 +38,11 @@ it.effect('reviews the whole branch without staging untracked files', () =>
     const paths = review.files.map((file) => file.path).toSorted();
     expect(paths).toEqual(['README.md', 'guide.md', 'long.txt', 'notes draft.txt', 'src/main.ts']);
 
-    const patches = review.files.map((file) => file.patch).join('\n');
+    const pages = yield* Effect.forEach(review.files, (file) =>
+      Effect.forEach(file.pages, (_, i) => review.readPage(file.first + i)),
+    );
+
+    const patches = pages.flat().join('\n');
     expect(patches).toContain('+Committed');
     expect(patches).toContain('+Working tree');
     expect(patches).toContain('+Untracked');
@@ -41,11 +65,8 @@ it.effect('prefers the remote default over local main and ignores files outside 
     const files = yield* FileSystem.FileSystem;
     const root = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
-    const remote = root + '/.git/refs/remotes/origin';
-    yield* files.makeDirectory(remote, { recursive: true });
-    const tip = yield* files.readFileString(root + '/.git/refs/heads/feature');
-    yield* files.writeFileString(remote + '/trunk', tip);
-    yield* files.writeFileString(remote + '/HEAD', 'ref: refs/remotes/origin/trunk\n');
+    yield* run(root, ['update-ref', 'refs/remotes/origin/trunk', 'feature']);
+    yield* run(root, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk']);
     yield* files.writeFileString(root + '/.git/info/exclude', 'notes*\n');
     const review = yield* readReview(root + '/src');
     expect(review.base).toBe('origin/trunk');
@@ -58,7 +79,7 @@ it.effect('reports a missing base instead of an empty review', () =>
     const files = yield* FileSystem.FileSystem;
     const root = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
-    yield* files.remove(root + '/.git/refs/heads/main');
+    yield* run(root, ['update-ref', '-d', 'refs/heads/main']);
     const error = yield* Effect.flip(readReview(root));
     expect(error.message).toContain('No common base found with main');
   }).pipe(Effect.provide(NodeServices.layer)),
@@ -74,8 +95,248 @@ it.effect('keeps both halves of a type change with the right path', () =>
     const review = yield* readReview(root);
     const changed = review.files.find((file) => file.path === 'README.md');
     const renamed = review.files.find((file) => file.path === 'guide.md');
-    expect(changed?.patch).toContain('-# Example');
-    expect(changed?.patch).toContain('+guide.md');
-    expect(renamed?.patch).toContain('rename from manual.md');
+
+    if (!changed || !renamed) {
+      throw new Error('Missing change');
+    }
+
+    expect(yield* review.readPage(changed.first)).toContain('-# Example');
+    expect(yield* review.readPage(changed.first + 1)).toContain('+guide.md');
+    expect(yield* review.readPage(renamed.first)).toContain('rename from manual.md');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('reconstructs both sides across page boundaries without losing Unicode or tabs', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const content = Array.from({ length: 350 }, (_, index) => '🦊\t' + index);
+    yield* files.writeFileString(root + '/README.md', content.join('\n'));
+    const review = yield* readReview(root);
+    const file = review.files.find((item) => item.path === 'README.md');
+
+    if (!file) {
+      throw new Error('Missing README');
+    }
+
+    const pages = yield* Effect.forEach(file.pages, (_, index) =>
+      review.readPage(file.first + index),
+    );
+
+    const lines = pages.flatMap((page) =>
+      page
+        .split('\n')
+        .filter((line) => line.startsWith('+🦊'))
+        .map((line) => line.slice(1)),
+    );
+
+    expect(lines).toEqual(content);
+    expect(pages[0]).toContain('-# Example');
+    expect(pages.at(-1)).toContain('No newline at end of file');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('shows an untracked directory symlink without following its target', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.symlink('src', root + '/link');
+    yield* files.writeFileString(root + '/src/null', 'target contents');
+    const review = yield* readReview(root);
+    const link = review.files.find((file) => file.path === 'link');
+
+    if (!link) {
+      throw new Error('Missing directory symlink');
+    }
+
+    const patch = yield* review.readPage(link.first);
+    expect(patch).toContain('new file mode 120000');
+    expect(patch).toContain('+src');
+    expect(patch).not.toContain('target contents');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+for (const mode of ['log', 'diff']) {
+  it.effect('keeps files after a gitlink aligned with diff.submodule=' + mode, () =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const root = yield* files.makeTempDirectoryScoped();
+      yield* createFixture(root);
+      const tip = yield* run(root, ['rev-parse', 'feature']);
+
+      const commands = [
+        ['config', 'diff.submodule', mode],
+        ['update-index', '--add', '--cacheinfo', '160000,' + tip + ',a-sub'],
+      ];
+
+      for (const args of commands) {
+        yield* run(root, args);
+      }
+
+      yield* files.makeDirectory(root + '/a-sub');
+      const review = yield* readReview(root);
+      const sub = review.files.find((file) => file.path === 'a-sub');
+      const next = review.files.find((file) => file.path === 'long.txt');
+
+      if (!sub || !next) {
+        throw new Error('Missing gitlink or later file');
+      }
+
+      expect(yield* review.readPage(sub.first)).toContain('Subproject commit');
+      expect(yield* review.readPage(next.first)).toContain('+Line 1\n');
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+}
+
+it.effect('lists empty untracked files', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.writeFileString(root + '/empty', '');
+    const review = yield* readReview(root);
+    expect(review.files).toContainEqual(expect.objectContaining({ path: 'empty', status: '?' }));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('reads an untracked file named -', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.writeFileString(root + '/-', 'Dash\n');
+    const review = yield* readReview(root).pipe(Effect.timeout('10 seconds'));
+    const dash = review.files.find((file) => file.path === '-');
+
+    if (!dash) {
+      throw new Error('Missing the file named -');
+    }
+
+    expect(yield* review.readPage(dash.first)).toContain('+Dash');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('compares with the main branch when a tag is also named main', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* run(root, ['tag', 'main', 'feature']);
+    const review = yield* readReview(root);
+    const readme = review.files.find((file) => file.path === 'README.md');
+
+    if (!readme) {
+      throw new Error('Missing README');
+    }
+
+    expect(review.base).toBe('main');
+    expect(yield* review.readPage(readme.first)).toContain('+Committed');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('finds the hunk header by line, not after a Unicode line separator', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const content = Array.from({ length: 200 }, (_, index) => 'Row ' + index);
+    content[150] = 'Before\u2028@@ after';
+    yield* files.writeFileString(root + '/README.md', content.join('\n') + '\n');
+    const review = yield* readReview(root);
+    const file = review.files.find((item) => item.path === 'README.md');
+
+    if (!file) {
+      throw new Error('Missing README');
+    }
+
+    const page = yield* review.readPage(file.first + 1);
+    expect(page).toMatch(/^@@ -\d+,\d+ \+\d+,\d+ @@\n/u);
+    expect(page).toContain('+Before\u2028@@ after\n');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('keeps the rename source and a mode change beside content edits', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.writeFileString(root + '/guide.md', 'More\n', { flag: 'a' });
+    yield* files.chmod(root + '/README.md', 0o755);
+    const review = yield* readReview(root);
+
+    expect(review.files).toContainEqual(
+      expect.objectContaining({ path: 'guide.md', status: 'R', from: 'manual.md' }),
+    );
+
+    expect(review.files).toContainEqual(
+      expect.objectContaining({ path: 'README.md', mode: '100644 → 100755' }),
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('keeps a/ and b/ prefixes when the repository turns them off', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* run(root, ['config', 'diff.noprefix', 'true']);
+    const review = yield* readReview(root);
+    const pages = yield* Effect.forEach(review.files, (file) => review.readPage(file.first));
+    const patches = pages.join('\n');
+
+    expect(patches).toContain('diff --git a/README.md b/README.md');
+    expect(patches).toContain('+++ b/notes draft.txt');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('keeps empty context lines marked even when Git suppresses their prefix', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* run(root, ['config', 'diff.suppressBlankEmpty', 'true']);
+    yield* files.writeFileString(root + '/README.md', 'before\n\nold\n');
+    yield* run(root, ['add', 'README.md']);
+
+    yield* run(root, [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-m',
+      'Blank context',
+    ]);
+
+    yield* run(root, ['branch', '-f', 'main', 'HEAD']);
+    yield* files.writeFileString(root + '/README.md', 'before\n\nnew\n');
+    const review = yield* readReview(root);
+    expect(yield* review.readPage(0)).toContain(' before\n \n-old\n+new\n');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('excludes its own snapshot when temporary storage is in the checkout', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.makeDirectory(root + '/scratch');
+    yield* files.writeFileString(root + '/snapshot', 'user file');
+
+    const load = readReview(root).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        makeTempDirectoryScoped: () =>
+          service.makeTempDirectoryScoped({ directory: root + '/scratch' }),
+      })),
+    );
+
+    const review = yield* load;
+    const other = yield* load;
+    expect(other.files).toEqual(review.files);
+    const paths = review.files.map((file) => file.path);
+    expect(paths.filter((path) => path.endsWith('snapshot'))).toEqual(['snapshot']);
   }).pipe(Effect.provide(NodeServices.layer)),
 );

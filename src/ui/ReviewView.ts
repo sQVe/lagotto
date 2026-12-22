@@ -1,14 +1,60 @@
-import { Effect, Schema } from 'effect';
+import { Effect, Schema, Layer, Stream, Queue } from 'effect';
 import { RpcClient } from 'effect/rpc';
-import { Command, Component, UiSchema } from 'effect/ui';
+import { Command, Mount, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { Review, ReviewError, Reviews } from '../core/review.ts';
-import { DiffView } from '../kit/DiffView.ts';
+import { DiffView, Pages } from '../kit/DiffView.ts';
+
+const statusNames: Record<string, string> = {
+  A: 'Added',
+  D: 'Deleted',
+  M: 'Modified',
+  R: 'Renamed',
+  '?': 'Untracked',
+  T: 'Type changed',
+};
+
+const formatFiles = (review: typeof Review.Type) =>
+  review.files.map((file) => {
+    let kind = 'change';
+
+    if (file.status === 'A' || file.status === '?') {
+      kind = 'new';
+    }
+
+    if (file.status === 'D') {
+      kind = 'deleted';
+    }
+
+    const status = statusNames[file.status] ?? file.status;
+    const from = file.from === undefined ? '' : ' from ' + file.from;
+    const mode = file.mode === undefined ? '' : ' · ' + file.mode;
+
+    return { ...file, kind, label: status + from + mode };
+  });
+
+const presentations = new WeakMap<typeof Review.Type, ReturnType<typeof formatFiles>>();
+
+const present = (review: typeof Review.Type) => {
+  const cached = presentations.get(review);
+
+  if (cached) {
+    return cached;
+  }
+
+  const files = formatFiles(review);
+
+  presentations.set(review, files);
+
+  return files;
+};
 
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: { review: Review },
   FailedReview: { message: Schema.String },
+  ScrolledList: { start: Schema.Int },
+  ViewedFile: { index: Schema.Int },
   ClickedFile: { index: Schema.Int },
 });
 
@@ -39,14 +85,46 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
   );
 }
 
-const statusNames: Record<string, string> = {
-  A: 'Added',
-  D: 'Deleted',
-  M: 'Modified',
-  R: 'Renamed',
-  '?': 'Untracked',
-  T: 'Type changed',
-};
+const rowHeight = 38;
+const overscan = 8;
+const capacity = 64;
+
+export const TrackList = Mount.makeStream(
+  'TrackList',
+  { args: { selected: Schema.Int } },
+  (node: HTMLElement, _initial, changes) =>
+    Stream.callback<number>(
+      Effect.fnUntraced(function* (queue) {
+        let start = 0;
+
+        const scroll = () => {
+          const next = Math.max(0, Math.floor(node.scrollTop / rowHeight) - overscan);
+
+          if (next !== start) {
+            start = next;
+            Queue.offerUnsafe(queue, start);
+          }
+        };
+
+        const remove = () => {
+          node.removeEventListener('scroll', scroll);
+        };
+
+        const follow = ({ selected }: { selected: number }) =>
+          Effect.sync(() => {
+            const top = selected * rowHeight;
+
+            if (top < node.scrollTop || top + rowHeight > node.scrollTop + node.clientHeight) {
+              node.scrollTop = top;
+            }
+          });
+
+        node.addEventListener('scroll', scroll);
+        yield* Effect.addFinalizer(() => Effect.sync(remove));
+        yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
+      }),
+    ),
+);
 
 export const ReviewViewNoDeps = Html.component({
   name: 'ReviewView',
@@ -54,16 +132,29 @@ export const ReviewViewNoDeps = Html.component({
   model: Schema.Union([
     Schema.Struct({ state: Schema.Literal('loading') }),
     Schema.Struct({ state: Schema.Literal('failed'), error: Schema.String }),
-    Schema.Struct({ state: Schema.Literal('ready'), review: Review, selected: Schema.Int }),
+    Schema.Struct({
+      state: Schema.Literal('ready'),
+      review: Review,
+      selected: Schema.Int,
+      jump: Schema.Int,
+      sequence: Schema.Int,
+      start: Schema.Int,
+    }),
   ]),
   message: ReviewMessage,
 }).make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
-    LoadedReview: (context, { review }) => context.set({ state: 'ready', review, selected: 0 }),
+    LoadedReview: (context, { review }) =>
+      context.set({ state: 'ready', review, selected: 0, jump: 0, sequence: 0, start: 0 }),
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
-    ClickedFile: ({ model }, { index }) =>
+    ScrolledList: ({ model }, { start }) => (model.state === 'ready' ? { ...model, start } : model),
+    ViewedFile: ({ model }, { index }) =>
       model.state === 'ready' ? { ...model, selected: index } : model,
+    ClickedFile: ({ model }, { index }) =>
+      model.state === 'ready'
+        ? { ...model, selected: index, jump: index, sequence: model.sequence + 1 }
+        : model,
   },
   view: (h, model) => {
     if (model.state === 'failed') {
@@ -79,29 +170,36 @@ export const ReviewViewNoDeps = Html.component({
     const { review, selected } = model;
     const file = review.files[selected];
 
-    const list = review.files.map(({ path, status }, index) => {
-      const pressed = index === selected ? 'true' : 'false';
+    const list = review.files
+      .slice(model.start, model.start + capacity)
+      .map(({ path, status }, position) => {
+        const index = position + model.start;
+        const pressed = index === selected ? 'true' : 'false';
 
-      return h.button
-        .attr('aria-pressed', pressed)
-        .on('click', ReviewMessage.ClickedFile({ index }))
-        .children(
-          h.span
-            .class('status')
-            .attr('data-status', status)
-            .attr('title', statusNames[status] ?? status)
-            .children(status),
-          h.span(path),
-        );
-    });
+        return h.button
+          .attr('aria-pressed', pressed)
+          .on('click', ReviewMessage.ClickedFile({ index }))
+          .children(
+            h.span
+              .class('status')
+              .attr('data-status', status)
+              .attr('title', statusNames[status] ?? status)
+              .children(status),
+            h.span(path),
+          );
+      });
+
+    const track = TrackList({ selected }).pipe(
+      Mount.map((start) => ReviewMessage.ScrolledList({ start })),
+    );
 
     const detail = file
       ? h.section(
           h.h2(file.path, h.span(statusNames[file.status] ?? file.status)),
           DiffView(h, {
-            key: file.path,
-            props: { patch: file.patch },
-            fallback: () => h.pre(file.patch),
+            onEmit: { Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }) },
+            props: { files: present(review), jump: model.jump, sequence: model.sequence },
+            fallback: () => h.p('Cannot display changes.'),
           }),
         )
       : h.section.class('notice').children('No changes since the merge base.');
@@ -117,11 +215,35 @@ export const ReviewViewNoDeps = Html.component({
       h.div
         .class('workspace')
         .children(
-          h.aside(h.h2('Changed files', h.span(String(review.files.length))), h.nav(list)),
+          h.aside(
+            h.h2('Changed files', h.span(String(review.files.length))),
+            h.nav
+              .onMount(track)
+              .children(
+                h.div
+                  .style({ height: review.files.length * rowHeight + 'px' })
+                  .children(
+                    h.div.style({ paddingTop: model.start * rowHeight + 'px' }).children(list),
+                  ),
+              ),
+          ),
           detail,
         ),
     );
   },
 });
 
-export const ReviewView = ReviewViewNoDeps.pipe(Component.provide(ReadReview.layer));
+const pages = Layer.effect(
+  Pages,
+  Effect.gen(function* () {
+    const client = yield* RpcClient.make(Reviews);
+
+    return {
+      read: (index: number) => client.readPage({ index }).pipe(Effect.timeout('30 seconds')),
+    };
+  }),
+);
+
+export const ReviewView = ReviewViewNoDeps.pipe(
+  Component.provide(Layer.merge(ReadReview.layer, pages)),
+);

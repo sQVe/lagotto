@@ -10,17 +10,21 @@ screen.
 
 ## Decision
 
-Render the selected file with Pierre Diffs’ JavaScript FileDiff API in an Effect UI mount. Keep its
-rows mounted so a native text selection keeps its starting point as the reviewer scrolls.
+Use Pierre Diffs’ JavaScript FileDiff renderer for the visible pages of a continuous review. The
+Effect UI mount owns the scroll position and recycles pages. Keep the two endpoints of a selection
+as page, side, line and character offsets. Rebuild highlights from those positions and read the
+selected text from the same snapshot when copying.
 
 ## Consequences
 
-Only the selected patch needs DOM nodes. Very large single files can take longer to render.
+The number of mounted rows is independent of the total patch size. We depend on Pierre’s shadow DOM
+for hit testing. Highlighting starts afresh at page boundaries, so a multiline token can lose its
+syntax color. Copying a large selection can require reading many pages.
 
 ## Alternatives considered
 
-Pierre’s virtualized CodeView can discard the row where a selection started as it scrolls out of
-view.
+Pierre’s CodeView recycles rows, but native text selection lost its starting point when the anchor
+row left the viewport. Its line selection cannot represent two partial lines.
 
-A custom renderer would give us control over every interaction but leave us responsible for keeping
-selections intact as rows enter and leave the viewport.
+Keeping a whole FileDiff mounted preserves native selection but puts every line of a large file in
+the DOM. A custom diff renderer would duplicate Pierre’s layout and highlighting.

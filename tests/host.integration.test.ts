@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Effect, FileSystem, Layer } from 'effect';
+import { Deferred, Effect, FileSystem, Layer, Schedule } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import { Socket } from 'effect/socket';
 import { expect } from 'vitest';
@@ -110,5 +110,120 @@ it.live('retains the first browser request until the host starts reading', () =>
     );
 
     expect(error.message).toContain('not a Git repository');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('transfers the manifest before bounded patch pages', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const connect = yield* host(root);
+    const channel = new MessageChannel();
+    connect(messageSocket(channel.port2));
+    const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
+    const protocol = clientProtocol.pipe(Layer.provide(transport));
+
+    yield* Effect.gen(function* () {
+      const client = yield* RpcClient.make(Reviews);
+      const review = yield* client.readReview();
+      expect(JSON.stringify(review)).not.toContain('Line 2000');
+      const file = review.files.find((item) => item.path === 'long.txt');
+
+      if (!file) {
+        throw new Error('Missing fixture');
+      }
+
+      yield* files.writeFileString(root + '/long.txt', 'changed');
+      const page = yield* client.readPage({ index: file.first + file.pages.length - 1 });
+      expect(page).toContain('+Line 2000');
+      expect(page).not.toContain('+Line 1\n');
+      expect((yield* Effect.flip(client.readPage({ index: -1 }))).message).toContain('page');
+    }).pipe(Effect.provide(protocol));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('overlapping reloads retain just one snapshot per client', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const directory = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+
+    const connect = yield* host(root).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        makeTempDirectoryScoped: () => service.makeTempDirectoryScoped({ directory }),
+      })),
+    );
+
+    const channel = new MessageChannel();
+    connect(messageSocket(channel.port2));
+    const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
+    const protocol = clientProtocol.pipe(Layer.provide(transport));
+
+    yield* Effect.gen(function* () {
+      const client = yield* RpcClient.make(Reviews);
+
+      yield* Effect.all([client.readReview(), client.readReview(), client.readReview()], {
+        concurrency: 'unbounded',
+      });
+
+      expect(yield* files.readDirectory(directory)).toHaveLength(1);
+    }).pipe(Effect.provide(protocol));
+
+    channel.port1.close();
+
+    const remaining = yield* files.readDirectory(directory).pipe(
+      Effect.repeat({
+        while: (entries) => entries.length > 0,
+        times: 50,
+        schedule: Schedule.spaced('10 millis'),
+      }),
+    );
+
+    expect(remaining).toEqual([]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('releases the snapshot when a client disconnects during a reload', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const directory = yield* files.makeTempDirectoryScoped();
+    const started = yield* Deferred.make<undefined>();
+
+    const block = files
+      .makeTempDirectoryScoped({ directory })
+      .pipe(Effect.andThen(Deferred.succeed(started, undefined)), Effect.andThen(Effect.never));
+
+    const connect = yield* host(directory).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        makeTempDirectoryScoped: () => block,
+      })),
+    );
+
+    const channel = new MessageChannel();
+    connect(messageSocket(channel.port2));
+    const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
+    const protocol = clientProtocol.pipe(Layer.provide(transport));
+
+    yield* Effect.gen(function* () {
+      const client = yield* RpcClient.make(Reviews);
+      yield* Effect.forkScoped(client.readReview());
+      yield* Deferred.await(started);
+      expect(yield* files.readDirectory(directory)).toHaveLength(1);
+      channel.port1.close();
+
+      const remaining = yield* files.readDirectory(directory).pipe(
+        Effect.repeat({
+          while: (entries) => entries.length > 0,
+          times: 50,
+          schedule: Schedule.spaced('10 millis'),
+        }),
+      );
+
+      expect(remaining).toEqual([]);
+    }).pipe(Effect.provide(protocol));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
