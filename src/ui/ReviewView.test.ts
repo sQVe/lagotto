@@ -1,21 +1,22 @@
 import { it } from '@effect/vitest';
 import { Effect, Schema } from 'effect';
-import { Component } from 'effect/ui';
 import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
+import type { ChoiceChanges } from '../core/choices.ts';
 import type { Review } from '../core/review.ts';
 import { DiffView } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { ActionMenu } from './ActionMenu.ts';
+import { CommandMenu } from './CommandMenu.ts';
 import { FileFilter } from './FileFilter.ts';
 import {
   ReadReview,
   ReviewMessage,
   ReviewViewNoDeps,
-  SaveGrouping,
+  SaveChoices,
   WaitForNotice,
 } from './ReviewView.ts';
 
@@ -45,7 +46,9 @@ const review: typeof Review.Type = {
   ],
 };
 
-const loaded = ReviewMessage.LoadedReview({ review, grouping: 'kind' });
+const choices = (grouping: 'folder' | 'kind') => ({ grouping, markdown: 'rendered' as const });
+
+const loaded = ReviewMessage.LoadedReview({ review, choices: choices('kind') });
 
 it.effect('selects the first change and follows file selection', () =>
   Effect.gen(function* () {
@@ -63,7 +66,7 @@ it.effect('opens another file from the list', () =>
 
     scene
       .resolve(ReadReview, loaded)
-      .expectMount(ResizePanel())
+      .expectMount(ResizePanel({}))
       .childEmit(FileTree, { _tag: 'Selected', index: 1 })
       .expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' }))
       .toExist();
@@ -124,7 +127,9 @@ it.effect('a successful review replaces an earlier failure', () =>
       ],
       name: '',
       kinds: [],
-      grouping: 'kind',
+      choices: choices('kind'),
+      unsaved: {},
+      problem: undefined,
       order: [0, 1],
       listed: [0, 1],
       selected: 0,
@@ -158,7 +163,10 @@ it.effect('keeps the same files mounted through navigation until a new review lo
     story.send(ReviewMessage.ViewedFile({ index: 0 }));
     expect(files()).toBe(initial);
 
-    story.send(ReviewMessage.LoadedReview({ review: { ...review, files: [] }, grouping: 'kind' }));
+    story.send(
+      ReviewMessage.LoadedReview({ review: { ...review, files: [] }, choices: choices('kind') }),
+    );
+
     expect(files()).toEqual([]);
   }),
 );
@@ -168,7 +176,7 @@ it.effect('narrows by name and kind, counts the files and shows all again', () =
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
     const count = HtmlLocator.role('status');
 
-    scene.resolve(ReadReview, loaded).expectMount(ResizePanel());
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.expect(count).toHaveText('2 files');
 
     scene.childEmit(FileFilter, { _tag: 'TypedName', name: 'ONE' });
@@ -211,32 +219,47 @@ const mixed = {
 it.effect('regrouping keeps the open file and the filter, and is saved', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
-    story.resolve(ReadReview, ReviewMessage.LoadedReview({ review: mixed, grouping: 'kind' }));
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ review: mixed, choices: choices('kind') }),
+    );
+
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
     story.send(ReviewMessage.TypedName({ name: 'src' }));
-    story.send(ReviewMessage.PickedGrouping({ grouping: 'folder' }));
+    story.send(ReviewMessage.PickedChoices({ changes: { grouping: 'folder' } }));
 
     story
-      .expectExact(SaveGrouping.make({ grouping: 'folder' }))
-      .resolve(SaveGrouping, Component.noop);
+      .expectExact(SaveChoices.make({ changes: { grouping: 'folder' } }))
+      .resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { grouping: 'folder' } }));
 
     expect(story.model).toMatchObject({
-      grouping: 'folder',
+      choices: { grouping: 'folder', markdown: 'rendered' },
       order: [2, 1, 0],
       selected: 1,
       listed: [1, 0],
     });
 
-    story.send(ReviewMessage.PickedGrouping({ grouping: 'kind' }));
-    story.resolve(SaveGrouping, Component.noop);
-    expect(story.model).toMatchObject({ grouping: 'kind', listed: [0, 1], selected: 1 });
+    story.send(ReviewMessage.PickedChoices({ changes: { grouping: 'kind' } }));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { grouping: 'kind' } }));
+
+    expect(story.model).toMatchObject({
+      choices: { grouping: 'kind' },
+      listed: [0, 1],
+      selected: 1,
+    });
   }),
 );
 
 it.effect('a review opened by folder starts at the first file in the tree', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
-    story.resolve(ReadReview, ReviewMessage.LoadedReview({ review: mixed, grouping: 'folder' }));
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ review: mixed, choices: choices('folder') }),
+    );
+
     expect(story.model).toMatchObject({ order: [2, 1, 0], selected: 2 });
   }),
 );
@@ -265,9 +288,9 @@ it.effect('J and K follow the files listed, in their order, and stop at the ends
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
     const heading = scene.expect(HtmlLocator.role('heading', { level: 2 }));
-    const folders = ReviewMessage.LoadedReview({ review: mixed, grouping: 'folder' });
+    const folders = ReviewMessage.LoadedReview({ review: mixed, choices: choices('folder') });
 
-    scene.resolve(ReadReview, folders).expectMount(ResizePanel());
+    scene.resolve(ReadReview, folders).expectMount(ResizePanel({}));
     heading.toHaveText('docs/guide.mdModified');
     scene.fireDocument('keydown', { key: 'k' });
     heading.toHaveText('docs/guide.mdModified');
@@ -297,7 +320,7 @@ it.effect('J is ignored while typing and while a dialog is open', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
-    scene.resolve(ReadReview, loaded).expectMount(ResizePanel());
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.fireDocument('keydown', { key: 'j', editable: true }).expectIgnored();
     scene.fireDocument('keydown', { key: 'j', modal: true }).expectIgnored();
     scene.fireDocument('keydown', { key: 'j', ctrl: true }).expectIgnored();
@@ -319,7 +342,7 @@ it.effect('says when copying failed for a while, or until the next menu opens', 
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
     const alert = HtmlLocator.role('alert');
 
-    scene.resolve(ReadReview, loaded).expectMount(ResizePanel());
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toHaveText('Could not copy');
     scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice()).expect(alert).toBeAbsent();
     scene.childEmit(ActionMenu, { _tag: 'FailedCopy' }).expect(alert).toHaveText('Could not copy');
@@ -330,5 +353,129 @@ it.effect('says when copying failed for a while, or until the next menu opens', 
     scene.childEmit(DiffView, { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
     scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+  }),
+);
+
+it.effect('opens the saved Markdown default and reports a failed save', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const alert = HtmlLocator.role('alert');
+
+    const source = ReviewMessage.LoadedReview({
+      review,
+      choices: { grouping: 'kind', markdown: 'source' },
+    });
+
+    scene.resolve(ReadReview, source).expectMount(ResizePanel({}));
+    scene.childEmit(CommandMenu, { _tag: 'PickedMarkdown', markdown: 'rendered' });
+    scene.expectExact(SaveChoices.make({ changes: { markdown: 'rendered' } }));
+
+    scene.resolve(
+      SaveChoices,
+      ReviewMessage.FailedSave({ changes: { markdown: 'rendered' }, message: 'Disk full' }),
+    );
+
+    scene.expect(alert).toHaveText('Disk full');
+    scene.click('Close').expect(alert).toBeAbsent();
+  }),
+);
+
+it.effect('says what is wrong with the saved choices until a save replaces them', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const alert = HtmlLocator.role('alert');
+
+    const damaged = ReviewMessage.LoadedReview({
+      review,
+      choices: choices('folder'),
+      problem: 'Damaged',
+    });
+
+    scene.resolve(ReadReview, damaged).expectMount(ResizePanel({}));
+    scene.expect(alert).toHaveText('Damaged');
+    scene.childEmit(CommandMenu, { _tag: 'PickedGrouping', grouping: 'kind' });
+    scene.expect(alert).toHaveText('Damaged');
+
+    scene
+      .resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { grouping: 'kind' } }))
+      .expect(alert)
+      .toBeAbsent();
+  }),
+);
+
+it.effect('starts with the saved width and saves a new one without moving the files', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    const wide = ReviewMessage.LoadedReview({
+      review,
+      choices: { ...choices('kind'), filesWidth: 320 },
+    });
+
+    scene.resolve(ReadReview, wide).expectMount(ResizePanel({ width: 320 }));
+    scene.mounted(ResizePanel, 400).expectMount(ResizePanel({ width: 400 }));
+    scene.expectExact(SaveChoices.make({ changes: { filesWidth: 400 } }));
+    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { filesWidth: 400 } }));
+  }),
+);
+
+const pick = (changes: typeof ChoiceChanges.Type) => ReviewMessage.PickedChoices({ changes });
+const saved = (changes: typeof ChoiceChanges.Type) => ReviewMessage.SavedChoices({ changes });
+
+const failed = (changes: typeof ChoiceChanges.Type) =>
+  ReviewMessage.FailedSave({ changes, message: 'Disk full' });
+
+it.effect('saves a choice that failed together with the next one', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const both = { grouping: 'folder', filesWidth: 400 } as const;
+
+    story.resolve(ReadReview, loaded).send(pick({ grouping: 'folder' }));
+    story.resolve(SaveChoices, failed({ grouping: 'folder' }));
+    story.send(pick({ filesWidth: 400 }));
+    story.expectExact(SaveChoices.make({ changes: both }));
+    expect(story.model).toMatchObject({ problem: 'Disk full' });
+    story.resolve(SaveChoices, saved(both));
+    expect(story.model).toMatchObject({ choices: both, unsaved: {}, problem: undefined });
+  }),
+);
+
+it.effect('sends each choice at once, without those still being saved', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const grouping = SaveChoices.make({ changes: { grouping: 'folder' } });
+    const width = SaveChoices.make({ changes: { filesWidth: 300 } });
+
+    story.resolve(ReadReview, loaded).send(pick({ grouping: 'folder' }));
+    story.keepPending(SaveChoices).send(pick({ filesWidth: 300 }));
+    story.expectExact(grouping, width);
+    story.resolve(grouping, failed({ grouping: 'folder' }));
+    story.resolve(width, saved({ filesWidth: 300 }));
+
+    expect(story.model).toMatchObject({
+      unsaved: { grouping: 'folder' },
+      problem: 'Disk full',
+    });
+  }),
+);
+
+it.effect('remembers the newest choice when an earlier or a later save of it fails', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const wide = SaveChoices.make({ changes: { filesWidth: 400 } });
+    const narrower = SaveChoices.make({ changes: { filesWidth: 300 } });
+
+    story.resolve(ReadReview, loaded).send(pick({ filesWidth: 400 }));
+    story.keepPending(SaveChoices).send(pick({ filesWidth: 300 }));
+    story.resolve(wide, failed({ filesWidth: 400 }));
+    expect(story.model).toMatchObject({ unsaved: { filesWidth: 300 } });
+    story.resolve(narrower, saved({ filesWidth: 300 }));
+    expect(story.model).toMatchObject({ unsaved: {}, problem: undefined });
+
+    story.send(pick({ filesWidth: 400 }));
+    story.keepPending(SaveChoices).send(pick({ filesWidth: 300 }));
+    story.resolve(wide, saved({ filesWidth: 400 }));
+    story.resolve(narrower, failed({ filesWidth: 300 }));
+    expect(story.model).toMatchObject({ unsaved: { filesWidth: 300 }, problem: 'Disk full' });
   }),
 );

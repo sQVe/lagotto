@@ -6,6 +6,7 @@ import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
+import { savedChoices } from '../core/choicesFile.ts';
 import { readReview } from '../core/git.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 
@@ -13,6 +14,7 @@ export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
 
 export const host = Effect.fn('host')(function* (
   root: string,
+  dataFolder: string,
 ): Effect.fn.Return<
   Connect,
   never,
@@ -39,6 +41,8 @@ export const host = Effect.fn('host')(function* (
     number,
     { scope: Scope.Closeable; review: Effect.Success<ReturnType<typeof readReview>> }
   >();
+
+  const choices = savedChoices(dataFolder);
 
   const reloads = new Map<number, Semaphore.Semaphore>();
 
@@ -90,6 +94,8 @@ export const host = Effect.fn('host')(function* (
 
       return gate.withPermit(Effect.uninterruptibleMask(reload));
     },
+    readChoices: () => choices.read,
+    saveChoices: ({ changes }) => choices.save(changes),
     readBase: ({ index }, { client }) =>
       sessions.get(client.id)?.review.readBase(index) ??
       Effect.fail(new ReviewError({ message: 'Reload the review.' })),

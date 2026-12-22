@@ -1,16 +1,16 @@
 import { layer } from '@effect/vitest';
 import { Effect } from 'effect';
 import { TestClock } from 'effect/testing';
-import { Component } from 'effect/ui';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { CommandMenuMessage, CommandMenuNoDeps, MarkdownPreference } from './CommandMenu.ts';
+import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 
 const props = {
   grouping: 'folder' as const,
+  markdown: 'rendered' as const,
   kinds: [
     { name: 'Code', count: 2, picked: true },
     { name: 'Docs', count: 1, picked: false },
@@ -20,25 +20,6 @@ const props = {
   order: [1, 0],
 };
 
-const menuSaving = (saved: boolean) =>
-  CommandMenuNoDeps.pipe(
-    Component.provide(
-      MarkdownPreference.toLayer(
-        Effect.succeed(({ rendered }) => {
-          if (rendered === undefined) {
-            return Effect.succeed(CommandMenuMessage.LoadedDefault({ rendered: true }));
-          }
-
-          const result = saved
-            ? CommandMenuMessage.SavedDefault({ rendered })
-            : CommandMenuMessage.FailedSave();
-
-          return Effect.succeed(result);
-        }),
-      ),
-    ),
-  );
-
 const search = HtmlLocator.role('combobox');
 const options = HtmlLocator.role('option');
 const option = (name: RegExp) => HtmlLocator.role('option', { name });
@@ -46,34 +27,21 @@ const [{ ctrl = false, meta = false } = {}] = hotkey(commands.menu, undefined);
 const shortcut = { ctrl, meta };
 
 layer(TestHost.layer())('CommandMenu', (it) => {
-  it.effect('opens the saved Markdown default and reports a failed save', () =>
-    Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(false), props);
-
-      yield* play.press('k', shortcut);
-      yield* play.type(search, 'markdown');
-      yield* play.expect(option(/^Open Markdown rendered.*Current/u)).toExist();
-      yield* play.click(option(/^Open Markdown as source/u));
-      yield* play.expect(HtmlLocator.role('alert')).toHaveText('Could not save your preference.');
-      yield* play.press('k', shortcut);
-      yield* play.expect(search).toBeAbsent();
-    }),
-  );
-
   it.effect('closes after saving the Markdown default', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), props);
+      const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
       yield* play.click(option(/^Open Markdown as…Rendered/u));
       yield* play.click(option(/^Source/u));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedMarkdown', markdown: 'source' }]);
       yield* play.expect(search).toBeAbsent();
     }),
   );
 
   it.effect('finds a command by typing, runs it with Enter and starts empty next time', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), props);
+      const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
       yield* play.type(search, 'kind docs');
@@ -91,7 +59,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
   it.effect('lists commands before files, in the order of the file tree', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), props);
+      const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
       yield* play.expect(HtmlLocator.role('group', { name: 'Actions' })).toExist();
@@ -104,7 +72,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
   it.effect('finds a file by words from its path and opens it', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), props);
+      const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
       yield* play.type(search, 'button src');
@@ -117,7 +85,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
   it.effect('highlights the first row at once, so Enter runs it', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), props);
+      const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
       yield* play.keydown(search, 'Enter');
@@ -127,7 +95,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
   it.effect('steps into a list of choices and back with Backspace', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), props);
+      const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
       yield* play.click(option(/^Filter by kind…Code/u));
@@ -151,7 +119,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
   it.effect('finds a renamed file by its old path, also when typed in full', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), props);
+      const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
       yield* play.type(search, 'press.ts');
@@ -166,7 +134,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
     Effect.gen(function* () {
       const files = Array.from({ length: 150 }, (_, index) => ({ path: 'file' + index + '.ts' }));
 
-      const play = yield* HtmlPlay.make(menuSaving(true), {
+      const play = yield* HtmlPlay.make(CommandMenu, {
         ...props,
         files,
         order: Array.from(files.keys()),
@@ -183,7 +151,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
   it.effect('searches only the names shown in a list of choices', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), {
+      const play = yield* HtmlPlay.make(CommandMenu, {
         ...props,
         kinds: [
           { name: 'Code', count: 2, picked: false },
@@ -201,7 +169,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
   it.effect('moves with the arrow keys and says when a choice turns a filter off', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), props);
+      const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
       yield* play.type(search, 'by kind:');
@@ -214,7 +182,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
   it.effect('lists every hotkey to read, found by what it does', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), props);
+      const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
       yield* play.click(option(/^Hotkeys…/u));
@@ -232,7 +200,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
   it.effect('opens a file named like a hotkey', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), {
+      const play = yield* HtmlPlay.make(CommandMenu, {
         ...props,
         files: [{ path: 'src/ui/commands.ts' }],
         order: [0],
@@ -247,7 +215,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
   it.effect('runs the command, not a file with the same name', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), {
+      const play = yield* HtmlPlay.make(CommandMenu, {
         ...props,
         files: [{ path: 'Show all files' }],
         order: [0],
@@ -263,7 +231,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
   it.effect('keeps its rows for the whole fade when closed twice in a row', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(menuSaving(true), props);
+      const play = yield* HtmlPlay.make(CommandMenu, props);
       const rows = Locator.className('paletteList');
 
       yield* play.press('k', shortcut);

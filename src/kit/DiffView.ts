@@ -47,6 +47,8 @@ const props = {
   ),
   /** Which files to draw, and in what order. */
   listed: Schema.Array(Schema.Int),
+  /** Whether Markdown files open rendered. A change applies the next time the diff is mounted. */
+  rendered: Schema.Boolean,
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals(['jump', 'visit', 'toggle', 'copy']),
   target: Schema.Int,
@@ -213,7 +215,7 @@ type Followed = Pick<typeof Props.Type, 'act' | 'target' | 'sequence' | 'listed'
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, { files, listed, sequence }, changes) =>
+  (node: HTMLElement, { files, listed, rendered, sequence }, changes) =>
     Stream.callback<typeof Messages.Type, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const source = yield* Pages;
@@ -277,7 +279,7 @@ export const RenderDiff = Mount.makeStream(
             after: reader('after'),
           },
           report,
-          listed,
+          { listed, rendered },
         );
 
         const dispose = () => {

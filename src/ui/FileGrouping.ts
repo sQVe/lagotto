@@ -2,10 +2,9 @@ import { Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { Grouping } from '../core/choices.ts';
 import { icons } from '../kit/icons.ts';
 import { optionMenu } from '../kit/optionMenu.ts';
-
-export const Grouping = Schema.Literals(['folder', 'kind']);
 
 type Name = typeof Grouping.Type;
 
@@ -13,25 +12,6 @@ const names: readonly (readonly [Name, string])[] = [
   ['folder', 'By folder'],
   ['kind', 'By kind'],
 ];
-
-const preference = 'lagotto.grouping.v1';
-
-export const savedGrouping = (): Name => {
-  try {
-    return localStorage.getItem(preference) === 'kind' ? 'kind' : 'folder';
-  } catch {
-    return 'folder';
-  }
-};
-
-// Storage can be blocked. The files still regroup, but start by folder next time.
-export const saveGrouping = (grouping: Name): void => {
-  try {
-    localStorage.setItem(preference, grouping);
-  } catch {
-    return;
-  }
-};
 
 const Events = UiSchema.TaggedEnum({ PickedGrouping: { grouping: Grouping } });
 

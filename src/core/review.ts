@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
+import { ChoiceChanges, Choices } from './choices.ts';
 import { Group } from './fileGroups.ts';
 
 export const Side = Schema.Literals(['before', 'after']);
@@ -44,6 +45,10 @@ const PageBatch = Schema.Array(Schema.Int).check(Schema.isMaxLength(pageBatchLim
 
 export class Reviews extends RpcGroup.make(
   Rpc.make('readReview', { success: Review, error: ReviewError }),
+  Rpc.make('readChoices', {
+    success: Schema.Struct({ choices: Choices, problem: Schema.optionalKey(Schema.String) }),
+  }),
+  Rpc.make('saveChoices', { payload: { changes: ChoiceChanges }, error: ReviewError }),
   Rpc.make('readBase', {
     payload: { index: Schema.Int },
     success: Schema.String,

@@ -1,8 +1,9 @@
-import { Effect, Schema, Layer } from 'effect';
+import { Effect, Layer, Schema, Struct } from 'effect';
 import { RpcClient } from 'effect/rpc';
-import { Command, Component, UiSchema } from 'effect/ui';
+import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 
+import { ChoiceChanges, Choices } from '../core/choices.ts';
 import { folderOrder } from '../core/fileGroups.ts';
 import { isFiltering, matchFiles } from '../core/narrow.ts';
 import type { Filter } from '../core/narrow.ts';
@@ -19,7 +20,7 @@ import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 import { FileFilter } from './FileFilter.ts';
-import { FileGrouping, Grouping, savedGrouping, saveGrouping } from './FileGrouping.ts';
+import { FileGrouping } from './FileGrouping.ts';
 import { Logo } from './Logo.ts';
 
 const statusNames: Record<string, string> = {
@@ -89,7 +90,7 @@ const toggle = (kinds: readonly string[], kind: string) =>
   kinds.includes(kind) ? kinds.filter((other) => other !== kind) : [...kinds, kind];
 
 // The host lists files by kind, so only the other grouping needs an order of its own.
-const orderBy = (files: readonly { path: string }[], grouping: typeof Grouping.Type) =>
+const orderBy = (files: readonly { path: string }[], grouping: (typeof Choices.Type)['grouping']) =>
   grouping === 'folder' ? folderOrder(files) : Array.from(files.keys());
 
 const narrow = <M extends { review: typeof PresentedReview.Type; order: readonly number[] }>(
@@ -137,14 +138,21 @@ const PresentedReview = Schema.Struct({
 });
 
 export const ReviewMessage = UiSchema.TaggedEnum({
-  LoadedReview: { review: Review, grouping: Grouping },
+  LoadedReview: {
+    review: Review,
+    choices: Choices,
+    problem: Schema.optionalKey(Schema.String),
+  },
   FailedReview: { message: Schema.String },
   ViewedFile: { index: Schema.Int },
   ClickedFile: { index: Schema.Int },
   TypedName: { name: Schema.String },
   PickedKind: { kind: Schema.String },
   ClickedShowAll: {},
-  PickedGrouping: { grouping: Grouping },
+  PickedChoices: { changes: ChoiceChanges },
+  SavedChoices: { changes: ChoiceChanges },
+  FailedSave: { changes: ChoiceChanges, message: Schema.String },
+  ClosedProblem: {},
   PressedNextFile: {},
   PressedPreviousFile: {},
   ToggledFile: { index: Schema.Int },
@@ -153,6 +161,9 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedCopy: {},
   CompletedNotice: {},
 });
+
+const explain = (error: unknown) =>
+  error instanceof ReviewError ? error.message : 'Cannot reach the review host. Restart Lagotto.';
 
 export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadReview', {
   args: {},
@@ -163,39 +174,58 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
       const client = yield* RpcClient.make(Reviews);
 
       return () =>
-        client.readReview().pipe(
+        Effect.all([client.readReview(), client.readChoices()], { concurrency: 'unbounded' }).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
-            onSuccess: (review) =>
-              ReviewMessage.LoadedReview({ review, grouping: savedGrouping() }),
-            onFailure: (error) => {
-              const message =
-                error instanceof ReviewError
-                  ? error.message
-                  : 'Cannot reach the review host. Restart Lagotto.';
-
-              return ReviewMessage.FailedReview({ message });
-            },
+            onSuccess: ([review, saved]) => ReviewMessage.LoadedReview({ review, ...saved }),
+            onFailure: (error) => ReviewMessage.FailedReview({ message: explain(error) }),
           }),
         );
     }),
   );
 }
 
-export const SaveGrouping = Command.make(
-  'SaveGrouping',
-  { args: { grouping: Grouping } },
-  ({ grouping }) =>
-    Effect.sync(() => {
-      saveGrouping(grouping);
+export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/SaveChoices', {
+  args: { changes: ChoiceChanges },
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* RpcClient.make(Reviews);
 
-      return Component.noop;
+      return ({ changes }) =>
+        client.saveChoices({ changes }).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: () => ReviewMessage.SavedChoices({ changes }),
+            onFailure: (error) => ReviewMessage.FailedSave({ changes, message: explain(error) }),
+          }),
+        );
     }),
-);
+  );
+}
 
 export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'switch' }, () =>
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
 );
+
+const drawAlerts = (
+  h: Html.H<typeof ReviewMessage.Type>,
+  { problem, copyFailed }: { problem: string | undefined; copyFailed: boolean },
+) => {
+  const close = button(h, 'small', ReviewMessage.ClosedProblem()).children('Close');
+
+  const wrong =
+    problem === undefined
+      ? null
+      : h.div.class('alert').children(h.p.attr('role', 'alert').children(problem), close);
+
+  const copyFailure = copyFailed
+    ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
+    : null;
+
+  return h.div.class('alerts').children(wrong, copyFailure);
+};
 
 export const ReviewViewNoDeps = Html.component({
   name: 'ReviewView',
@@ -209,7 +239,11 @@ export const ReviewViewNoDeps = Html.component({
       groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
       name: Schema.String,
       kinds: Schema.Array(Schema.String),
-      grouping: Grouping,
+      choices: Choices,
+      /** Choices that could not be saved. They go with the next save. */
+      unsaved: ChoiceChanges,
+      /** What is wrong with the saved choices, until it is fixed or closed. */
+      problem: Schema.UndefinedOr(Schema.String),
       order: Schema.Array(Schema.Int),
       listed: Schema.Array(Schema.Int),
       selected: Schema.Int,
@@ -224,9 +258,9 @@ export const ReviewViewNoDeps = Html.component({
 }).make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
-    LoadedReview: (context, { review, grouping }) => {
+    LoadedReview: (context, { review, choices, problem }) => {
       const files = formatFiles(review);
-      const order = orderBy(files, grouping);
+      const order = orderBy(files, choices.grouping);
       const first = order[0] ?? 0;
 
       return context.set({
@@ -234,7 +268,9 @@ export const ReviewViewNoDeps = Html.component({
         review: { ...review, files },
         groups: countKinds(files),
         ...noFilter,
-        grouping,
+        choices,
+        unsaved: {},
+        problem,
         order,
         listed: order,
         selected: first,
@@ -279,17 +315,47 @@ export const ReviewViewNoDeps = Html.component({
         : context.model,
     CompletedNotice: ({ model }) =>
       model.state === 'ready' ? { ...model, copyFailed: false } : model,
-    PickedGrouping: (context, { grouping }) => {
+    PickedChoices: (context, { changes }) => {
       const { model } = context;
 
-      return model.state === 'ready'
-        ? context
-            .set(
-              narrow({ ...model, grouping, order: orderBy(model.review.files, grouping) }, model),
-            )
-            .run(SaveGrouping.make({ grouping }))
-        : model;
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const next = { ...model, choices: { ...model.choices, ...changes }, unsaved: {} };
+      const { grouping } = changes;
+
+      const regrouped =
+        grouping === undefined
+          ? next
+          : narrow({ ...next, order: orderBy(model.review.files, grouping) }, model);
+
+      return context
+        .set(regrouped)
+        .run(SaveChoices.make({ changes: { ...model.unsaved, ...changes } }));
     },
+    SavedChoices: ({ model }, { changes }) => {
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const unsaved = Struct.omit(model.unsaved, Struct.keys(changes));
+      const problem = Struct.keys(unsaved).length === 0 ? undefined : model.problem;
+
+      return { ...model, unsaved, problem };
+    },
+    FailedSave: ({ model }, { changes, message }) => {
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      // The reader may have chosen again since, so keep what is chosen now.
+      const chosen = Struct.pick(model.choices, Struct.keys(changes));
+
+      return { ...model, unsaved: { ...model.unsaved, ...chosen }, problem: message };
+    },
+    ClosedProblem: ({ model }) =>
+      model.state === 'ready' ? { ...model, problem: undefined } : model,
     ClickedShowAll: ({ model }) => (model.state === 'ready' ? narrow(model, noFilter) : model),
   },
   view: (h, model) => {
@@ -306,7 +372,8 @@ export const ReviewViewNoDeps = Html.component({
       return h.main.class('notice', 'noticePage').children('Reading changes…');
     }
 
-    const { review, selected, listed, grouping } = model;
+    const { review, selected, listed, choices } = model;
+    const { grouping, markdown, filesWidth } = choices;
     const filtering = isFiltering(model);
     const filteringMark = filtering ? '' : undefined;
     const matching = filtering ? listed.length : undefined;
@@ -332,9 +399,11 @@ export const ReviewViewNoDeps = Html.component({
     const noMatches =
       listed.length === 0 ? h.div.class('notice', 'noMatches').children('No files match.') : null;
 
-    const copyFailure = model.copyFailed
-      ? h.p.class('copyFailed').attr('role', 'alert').children('Could not copy')
-      : null;
+    const width = filesWidth === undefined ? {} : { width: filesWidth };
+
+    const resizing = ResizePanel(width).pipe(
+      Mount.map((next) => ReviewMessage.PickedChoices({ changes: { filesWidth: next } })),
+    );
 
     const detail = file
       ? h.section.class('detail').children(
@@ -349,6 +418,7 @@ export const ReviewViewNoDeps = Html.component({
             props: {
               files: review.files,
               listed,
+              rendered: markdown === 'rendered',
               act: model.act,
               target: model.target,
               sequence: model.sequence,
@@ -391,8 +461,8 @@ export const ReviewViewNoDeps = Html.component({
           }),
           FileGrouping(h, {
             onEmit: {
-              PickedGrouping: ({ grouping: next }) =>
-                ReviewMessage.PickedGrouping({ grouping: next }),
+              PickedGrouping: (picked) =>
+                ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
             },
             props: { grouping },
             fallback: () => h.span('Cannot group the files.'),
@@ -417,13 +487,22 @@ export const ReviewViewNoDeps = Html.component({
             showAll,
             CommandMenu(h, {
               onEmit: {
-                PickedGrouping: ({ grouping: next }) =>
-                  ReviewMessage.PickedGrouping({ grouping: next }),
+                PickedGrouping: (picked) =>
+                  ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
+                PickedMarkdown: (picked) =>
+                  ReviewMessage.PickedChoices({ changes: { markdown: picked.markdown } }),
                 PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
                 PickedAll: () => ReviewMessage.ClickedShowAll(),
                 PickedFile: ({ index }) => ReviewMessage.ClickedFile({ index }),
               },
-              props: { grouping, kinds, filtering, files: review.files, order: model.order },
+              props: {
+                grouping,
+                markdown,
+                kinds,
+                filtering,
+                files: review.files,
+                order: model.order,
+              },
               fallback: () => h.span('Commands unavailable'),
             }),
           ),
@@ -433,7 +512,7 @@ export const ReviewViewNoDeps = Html.component({
           .attr('aria-orientation', 'vertical')
           .attr('aria-label', 'Width of changed files')
           .attr('tabindex', '0')
-          .onMount(ResizePanel()),
+          .onMount(resizing),
       ),
       detail,
       Tooltip(h, {}),
@@ -452,7 +531,7 @@ export const ReviewViewNoDeps = Html.component({
         },
         fallback: () => h.span('Menus unavailable'),
       }),
-      copyFailure,
+      drawAlerts(h, model),
     );
   },
   subscriptions: ({ model }) =>
@@ -490,5 +569,5 @@ const pages = Layer.effect(
 );
 
 export const ReviewView = ReviewViewNoDeps.pipe(
-  Component.provide(Layer.merge(ReadReview.layer, pages)),
+  Component.provide(Layer.mergeAll(ReadReview.layer, SaveChoices.layer, pages)),
 );

@@ -1,17 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { limitWidth, parseWidth, widthAfterKey } from './resizer.ts';
-
-test.for([
-  ['320', 320],
-  [null, undefined],
-  ['', undefined],
-  ['12', undefined],
-  ['320px', undefined],
-  ['-320', undefined],
-] as const)('a saved width of %s is read as %s', ([saved, width]) => {
-  expect(parseWidth(saved)).toBe(width);
-});
+import { limitWidth, widthAfterKey } from './resizer.ts';
 
 test('the panel leaves room for its own text and for the diff', () => {
   expect(limitWidth(20, 1000)).toBe(180);

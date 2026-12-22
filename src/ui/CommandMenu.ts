@@ -1,12 +1,11 @@
 import { Effect, Schema } from 'effect';
-import { Command, Component, UiSchema } from 'effect/ui';
+import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 
+import { Grouping, Markdown } from '../core/choices.ts';
 import { commandPalette } from '../kit/commandPalette.ts';
 import { icons } from '../kit/icons.ts';
-import { preferred, saveDefault } from '../kit/markdownPreference.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
-import { Grouping } from './FileGrouping.ts';
 
 const hotkeys = Object.values(commands).map((command) => ({
   label: command.name,
@@ -18,61 +17,36 @@ const Submenu = Schema.Literals(['kind', 'grouping', 'markdown', 'hotkeys']);
 
 const Events = UiSchema.TaggedEnum({
   PickedGrouping: { grouping: Grouping },
+  PickedMarkdown: { markdown: Markdown },
   PickedKind: { kind: Schema.String },
   PickedAll: {},
   PickedFile: { index: Schema.Int },
 });
 
-export const CommandMenuMessage = UiSchema.TaggedEnum({
+const CommandMenuMessage = UiSchema.TaggedEnum({
   RequestedMenu: {},
   ClosedMenu: {},
   OpenedSubmenu: { submenu: Submenu },
   LeftSubmenu: {},
   TypedQuery: { query: Schema.String },
   PickedGrouping: { grouping: Grouping },
+  PickedMarkdown: { markdown: Markdown },
   PickedKind: { kind: Schema.String },
   PickedAll: {},
   PickedFile: { index: Schema.Int },
-  ChoseDefault: { rendered: Schema.Boolean },
-  LoadedDefault: { rendered: Schema.Boolean },
-  SavedDefault: { rendered: Schema.Boolean },
-  FailedSave: {},
   FadedOut: {},
 });
-
-export class MarkdownPreference extends Command.Service<MarkdownPreference>()(
-  'lagotto/ui/MarkdownPreference',
-  {
-    args: { rendered: Schema.optionalKey(Schema.Boolean) },
-    success: CommandMenuMessage,
-  },
-) {
-  static readonly layer = this.toLayer(
-    Effect.succeed(({ rendered }) =>
-      Effect.sync(() => {
-        if (rendered === undefined) {
-          return CommandMenuMessage.LoadedDefault({ rendered: preferred() });
-        }
-
-        if (saveDefault(rendered)) {
-          return CommandMenuMessage.SavedDefault({ rendered });
-        }
-
-        return CommandMenuMessage.FailedSave();
-      }),
-    ),
-  );
-}
 
 /** Waits until the closing menu can no longer be seen. Its style sheet sets a shorter fade. */
 const FadeOut = Command.make('FadeOut', { args: {}, mode: 'switch' }, () =>
   Effect.sleep('200 millis').pipe(Effect.as(CommandMenuMessage.FadedOut())),
 );
 
-export const CommandMenuNoDeps = Html.component({
+export const CommandMenu = Html.component({
   name: 'CommandMenu',
   props: Schema.Struct({
     grouping: Grouping,
+    markdown: Markdown,
     kinds: Schema.Array(
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),
     ),
@@ -88,8 +62,6 @@ export const CommandMenuNoDeps = Html.component({
     drawn: Schema.Boolean,
     submenu: Schema.UndefinedOr(Submenu),
     query: Schema.String,
-    rendered: Schema.Boolean,
-    error: Schema.Boolean,
   }),
   message: CommandMenuMessage,
   events: Events,
@@ -99,23 +71,26 @@ export const CommandMenuNoDeps = Html.component({
     drawn: false,
     submenu: undefined,
     query: '',
-    rendered: true,
-    error: false,
   }),
   update: {
     RequestedMenu: (context) =>
       context.model.open
         ? context.set({ ...context.model, open: false }).run(FadeOut.make({}))
-        : context.run(MarkdownPreference.make({})),
+        : { open: true, drawn: true, submenu: undefined, query: '' },
     ClosedMenu: (context) => context.set({ ...context.model, open: false }).run(FadeOut.make({})),
-    OpenedSubmenu: ({ model }, { submenu }) => ({ ...model, submenu, query: '', error: false }),
-    LeftSubmenu: ({ model }) => ({ ...model, submenu: undefined, error: false }),
+    OpenedSubmenu: ({ model }, { submenu }) => ({ ...model, submenu, query: '' }),
+    LeftSubmenu: ({ model }) => ({ ...model, submenu: undefined }),
     TypedQuery: ({ model }, { query }) => ({ ...model, query }),
     PickedGrouping: (context, { grouping }) =>
       context
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedGrouping({ grouping })),
+    PickedMarkdown: (context, { markdown }) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedMarkdown({ markdown })),
     PickedKind: (context, { kind }) =>
       context
         .set({ ...context.model, open: false })
@@ -131,24 +106,11 @@ export const CommandMenuNoDeps = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedFile({ index })),
-    ChoseDefault: (context, { rendered }) => context.run(MarkdownPreference.make({ rendered })),
-    LoadedDefault: (_, { rendered }) => ({
-      open: true,
-      drawn: true,
-      submenu: undefined,
-      query: '',
-      rendered,
-      error: false,
-    }),
-    SavedDefault: (context, { rendered }) =>
-      context.set({ ...context.model, open: false, rendered, error: false }).run(FadeOut.make({})),
-    FailedSave: ({ model }) => ({ ...model, error: true }),
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
   view: (h, model) => {
-    const { grouping, kinds, filtering, files, order } = h.props;
+    const { grouping, markdown, kinds, filtering, files, order } = h.props;
     const reload = 'After reload';
-    const error = model.error ? 'Could not save your preference.' : undefined;
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
     const submenus = [
@@ -190,22 +152,22 @@ export const CommandMenuNoDeps = Html.component({
       {
         id: 'markdown' as const,
         name: 'Open Markdown as',
-        now: model.rendered ? 'Rendered' : 'Source',
+        now: markdown === 'rendered' ? 'Rendered' : 'Source',
         icon: icons.eye,
         choices: [
           {
             label: 'Open Markdown rendered',
             short: 'Rendered',
             detail: reload,
-            current: model.rendered,
-            message: CommandMenuMessage.ChoseDefault({ rendered: true }),
+            current: markdown === 'rendered',
+            message: CommandMenuMessage.PickedMarkdown({ markdown: 'rendered' }),
           },
           {
             label: 'Open Markdown as source',
             short: 'Source',
             detail: reload,
-            current: !model.rendered,
-            message: CommandMenuMessage.ChoseDefault({ rendered: false }),
+            current: markdown === 'source',
+            message: CommandMenuMessage.PickedMarkdown({ markdown: 'source' }),
           },
         ],
       },
@@ -300,7 +262,6 @@ export const CommandMenuNoDeps = Html.component({
       open: model.open,
       drawn: model.drawn,
       query: model.query,
-      error,
       typed: (query) => CommandMenuMessage.TypedQuery({ query }),
       closed: CommandMenuMessage.ClosedMenu(),
       back,
@@ -316,5 +277,3 @@ export const CommandMenuNoDeps = Html.component({
     return [HtmlSubscription.shortcuts(rows, { preventDefault: true })];
   },
 });
-
-export const CommandMenu = CommandMenuNoDeps.pipe(Component.provide(MarkdownPreference.layer));
