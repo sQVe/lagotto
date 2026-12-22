@@ -36,10 +36,10 @@ In the fixture, add a test, a workflow under `.github/`, a `pnpm-lock.yaml`, and
 name.
 
 1. Open Group files, right of the search field, and pick By kind. Expect the groups Code, Tests,
-   Docs, Config and Generated, in that order, with the diff in the same order. Each row shows the
-   lines added and removed, in color only on the selected row. Modified files have no letter. The
-   replaced file and its folder both have a row. Drag from the end of one file into the next and
-   copy. Expect exactly the dragged text.
+   Docs, Config and Generated, in that order, with the diff in the same order. Added and deleted
+   files have an A or a D at the right edge of their row, and modified files have no letter. Each
+   file header shows the lines added and removed. The replaced file and its folder both have a row.
+   Drag from the end of one file into the next and copy. Expect exactly the dragged text.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
    and expect it to open and stay selected, also after making the window taller. Scroll up and
@@ -51,7 +51,7 @@ name.
    same width. Make the window small and expect the diff to keep at least 40% of it.
 5. In a repository with more files than fit in the panel, rest the pointer on the tree and turn the
    wheel one step at a time. Expect the highlight to stay under the pointer without blinking, also
-   on a folder pinned to the top. Expect each row to keep its own counts and status.
+   on a folder pinned to the top. Expect each row to keep its own status.
 
 ## Close folders
 
@@ -67,7 +67,7 @@ Use the repository from the previous section, grouped by folder.
    closed folders. A folder that holds only one folder shares its row, as in docs/adr, but never
    with a heading.
 4. Make the window 900 pixels wide. Expect the buttons beside the search field and the status
-   letters to stay inside the panel, and long names to shorten before the line counts do.
+   letters to stay inside the panel, and long names to shorten before the letters do.
 
 ## Filter the files
 

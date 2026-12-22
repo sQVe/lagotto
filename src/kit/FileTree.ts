@@ -22,8 +22,6 @@ const TreeFile = Schema.Struct({
   status: Schema.String,
   kind: Schema.String,
   label: Schema.String,
-  additions: Schema.Int,
-  deletions: Schema.Int,
 });
 
 const props = {
@@ -41,26 +39,17 @@ type Files = typeof props.files.Type;
 
 const Messages = UiSchema.TaggedEnum({ Selected: { index: Schema.Int } });
 
+// Most files are modified, so those show nothing. An untracked file is new to the reviewer.
+const letters: Readonly<Record<string, string>> = { M: '', '?': 'A' };
+
 /** What a row says about its file, in short for the eye and in words for a tooltip or a reader. */
-export const describeRow = (
-  file: typeof TreeFile.Type,
-): { added: string; removed: string; status: string; title: string } => {
-  const { additions, deletions, label } = file;
-  const added = additions > 0 ? '+' + additions : '';
-  const removed = deletions > 0 ? '−' + deletions : '';
-  const status = file.status === 'M' ? '' : file.status;
-  const words = [label];
-
-  if (additions > 0) {
-    words.push(plural(additions, 'line') + ' added');
-  }
-
-  if (deletions > 0) {
-    words.push(plural(deletions, 'line') + ' removed');
-  }
-
-  return { added, removed, status, title: words.join(', ') };
-};
+export const describeRow = ({
+  status,
+  label,
+}: Pick<typeof TreeFile.Type, 'status' | 'label'>): { text: string; title: string } => ({
+  text: letters[status] ?? status,
+  title: label,
+});
 
 export const describeFolder = (
   files: number,
@@ -139,13 +128,7 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
 
     const file = fileAt(row.path);
 
-    if (!file) {
-      return null;
-    }
-
-    const { added, removed, status, title } = describeRow(file);
-
-    return { text: added, title, parts: [added, removed, status].map((text) => ({ text })) };
+    return file ? describeRow(file) : null;
   };
 
   // The selected row always is the file on screen, so undo selecting a folder.

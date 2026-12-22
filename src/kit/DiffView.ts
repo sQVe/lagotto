@@ -32,6 +32,8 @@ const props = {
       breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
       label: Schema.String,
       kind: Schema.String,
+      additions: Schema.Int,
+      deletions: Schema.Int,
     }),
   ),
   /** Which files to draw, and in what order. */

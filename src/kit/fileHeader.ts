@@ -1,12 +1,20 @@
 import { buttonElement } from './button.ts';
 import { icons } from './icons.ts';
+import { plural } from './plural.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
 import { commandKeys } from './shortcut.ts';
 import { toggleElement } from './toggle.ts';
 
 interface Header {
   index: number;
-  file: { label: string; markdown?: boolean; image?: boolean; picture?: boolean };
+  file: {
+    label: string;
+    additions: number;
+    deletions: number;
+    markdown?: boolean;
+    image?: boolean;
+    picture?: boolean;
+  };
 }
 
 interface Actions {
@@ -17,6 +25,26 @@ interface Actions {
   fold: (index: number) => void;
   switchMode: (index: number, rich: boolean) => void;
 }
+
+/** How many lines a file gained and lost. A side without any is left out. */
+export const countLines = ({
+  additions,
+  deletions,
+}: Pick<Header['file'], 'additions' | 'deletions'>): {
+  kind: string;
+  text: string;
+  title: string;
+}[] =>
+  [
+    { kind: 'added', sign: '+', lines: additions },
+    { kind: 'removed', sign: '−', lines: deletions },
+  ]
+    .filter(({ lines }) => lines > 0)
+    .map(({ kind, sign, lines }) => ({
+      kind,
+      text: sign + lines,
+      title: plural(lines, 'line') + ' ' + kind,
+    }));
 
 const viewToggle = ({ index, file }: Header, { rendered, hidden, switchMode }: Actions) => {
   const action = rendered ? 'Show source' : 'Show rendered';
@@ -51,7 +79,23 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   status.className = 'fileLabel';
   status.textContent = block.file.label;
   status.title = block.file.label;
-  button.append(path, status);
+
+  const counts = document.createElement('span');
+
+  counts.className = 'fileCounts';
+
+  const changes = countLines(block.file).map(({ kind, text, title }) => {
+    const count = document.createElement('span');
+
+    count.dataset.kind = kind;
+    count.textContent = text;
+    count.title = title;
+
+    return count;
+  });
+
+  counts.append(...changes);
+  button.append(path, status, counts);
   const bar = document.createElement('div');
 
   bar.className = 'fileBar';

@@ -27,49 +27,27 @@
   color: var(--color-text-quiet);
 }
 
-/* Long names shorten first, so the counts and the status always show. */
+/* Long names shorten first, so the status and the number of files always show. */
 [data-item-section='decoration'] {
   flex: 1 0 auto;
   color: var(--color-text-quiet);
   font-size: var(--text-small);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-
-  > span {
-    display: inline-flex;
-    gap: var(--space-2);
-  }
 }
 
-/* The parts are the lines added, the lines removed and the status. */
-[data-item-type='file'] [data-item-section='decoration'] > span > span {
-  &:empty:not(:last-child) {
-    display: none;
-  }
-
-  &:last-child {
-    min-width: 12px;
-    margin-left: var(--space-2);
-    text-align: center;
-    font-weight: 600;
-  }
+/* As wide as the widest letter, so the letters line up. */
+[data-item-type='file'] [data-item-section='decoration'] > span:not(:empty) {
+  justify-content: center;
+  min-width: 12px;
+  font-weight: 600;
 }
 
-[data-item-selected='true'] [data-item-section='decoration'] > span > span {
-  &:first-child {
-    color: var(--color-added);
-  }
-
-  &:nth-child(2) {
-    color: var(--color-removed);
-  }
-}
-
-[data-kind='new'] [data-item-section='decoration'] > span > span:last-child {
+[data-kind='new'] [data-item-section='decoration'] {
   color: var(--color-added);
 }
 
-[data-kind='deleted'] [data-item-section='decoration'] > span > span:last-child {
+[data-kind='deleted'] [data-item-section='decoration'] {
   color: var(--color-removed);
 }
 
