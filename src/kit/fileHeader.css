@@ -40,6 +40,15 @@
   flex: 1;
   min-width: 0;
   height: 100%;
+
+  /* A fill would stop short of the controls beside the button. */
+  &:hover {
+    background: none;
+  }
+
+  &:hover > svg {
+    stroke: var(--color-control-text);
+  }
 }
 
 /* The folder gives way first, so the name is the last to be cut. */
@@ -66,8 +75,10 @@
   font-weight: 400;
 }
 
+/* Gives way before the path. Its tooltip has the whole text. */
 .fileNote {
-  flex-shrink: 0;
+  flex-shrink: 1000;
+  min-width: 0;
   max-width: 45%;
   overflow: hidden;
   white-space: nowrap;
