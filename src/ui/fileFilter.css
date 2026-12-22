@@ -14,8 +14,6 @@
   gap: var(--space-3);
   padding-inline: var(--space-4);
   border-radius: var(--radius-control);
-  outline: 1px solid var(--color-border);
-  outline-offset: -1px;
   color: var(--color-control-icon);
 
   &:hover {
@@ -28,7 +26,8 @@
   }
 
   &:has(.filterName:focus-visible) {
-    outline-color: var(--color-focus);
+    outline: 1px solid var(--color-focus);
+    outline-offset: -1px;
   }
 }
 
