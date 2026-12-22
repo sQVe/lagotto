@@ -8,11 +8,11 @@ import {
   canvasHeight,
   canvasScale,
   dockedHeader,
+  fileStart,
   headerHeight,
   layout,
   locate,
   scrollLanding,
-  scrollTarget,
 } from './reviewLayout.ts';
 import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { selection, visibleReader } from './selection.ts';
@@ -294,12 +294,12 @@ export const viewport = (
   const scrollPosition = () => landing.read(node.scrollTop, scale, maximum);
 
   const seek = (top: number) => {
-    node.scrollTop = scrollTarget(top, scale);
+    node.scrollTop = top / scale;
     landing.record(node.scrollTop, top);
   };
 
   const resize = () => {
-    const last = plan.offsets.at(-1) ?? 0;
+    const last = fileStart(plan.headers.at(-1));
     const viewportHeight = node.clientHeight;
     const height = canvasHeight(plan.top, last + extra, viewportHeight);
 
@@ -309,9 +309,9 @@ export const viewport = (
   };
 
   const keepPosition = (block: Block, delta: number) => {
-    const start = block.page < 0 ? 0 : (plan.offsets[block.index] ?? 0);
+    const start = block.page < 0 ? 0 : fileStart(plan.headers[block.index]);
     const top = Math.max(start, block.top + delta);
-    const last = plan.offsets.at(-1) ?? 0;
+    const last = fileStart(plan.headers.at(-1));
 
     if (block.row && pinned?.row === block.row) {
       extra = Math.max(0, top - last);
@@ -319,8 +319,7 @@ export const viewport = (
       pinned.scroll = top;
     }
 
-    node.scrollTop = top / scale;
-    landing.record(node.scrollTop, top);
+    seek(top);
   };
 
   const position = (block: Block, element: HTMLElement) => {
@@ -432,7 +431,7 @@ export const viewport = (
   const rebuild = (anchor: number, delta: number) => {
     plan = layout(files, collapsed, heights, documents);
     resize();
-    seek((plan.offsets[anchor] ?? 0) + delta);
+    seek(fileStart(plan.headers[anchor]) + delta);
 
     draw();
   };
@@ -508,7 +507,7 @@ export const viewport = (
     } else if (retained) {
       keepPosition(retained, delta);
     } else if (current === index) {
-      seek(plan.offsets[index] ?? 0);
+      seek(fileStart(plan.headers[index]));
     }
 
     draw();
@@ -590,7 +589,7 @@ export const viewport = (
   const toggle = (index: number) => {
     extra = 0;
     changeVisibility(index);
-    const delta = scrollPosition() - (plan.offsets[current] ?? 0);
+    const delta = scrollPosition() - fileStart(plan.headers[current]);
 
     const offset = index === current ? 0 : delta;
 
@@ -674,7 +673,7 @@ export const viewport = (
         return;
       }
 
-      seek(plan.offsets[index] ?? 0);
+      seek(fileStart(plan.headers[index]));
       draw();
     },
     close(): void {

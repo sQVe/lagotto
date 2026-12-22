@@ -55,9 +55,8 @@ export const layout = (
   collapsed: Set<number>,
   heights: Map<number, number>,
   documents: Documents,
-): { blocks: Block[]; headers: Block[]; offsets: number[]; top: number } => {
+): { blocks: Block[]; headers: Block[]; top: number } => {
   const blocks: Block[] = [];
-  const offsets: number[] = [];
   const headers: Block[] = [];
   // The first header starts in the dock, outside the scrollable content.
   let top = files.length > 0 ? -headerHeight : 0;
@@ -109,7 +108,6 @@ export const layout = (
     headers.push(heading);
     blocks.push(heading);
     top += headerHeight;
-    offsets.push(top);
 
     if (collapsed.has(index)) {
       continue;
@@ -129,7 +127,7 @@ export const layout = (
     }
   }
 
-  return { blocks, headers, offsets, top };
+  return { blocks, headers, top };
 };
 
 export const locate = (blocks: Block[], top: number): number => {
@@ -153,12 +151,8 @@ export const locate = (blocks: Block[], top: number): number => {
 export const dockedHeader = (headers: Block[], top: number): Block | undefined =>
   headers[Math.max(0, locate(headers, top) - 1)];
 
-// Above 2^24, Chromium can round a requested odd scroll offset down to the previous pixel.
-export const scrollTarget = (top: number, scale: number): number => {
-  const offset = Math.ceil(top / scale);
-
-  return Math.fround(offset) < offset ? offset + 1 : offset;
-};
+export const fileStart = (header: Block | undefined): number =>
+  header ? header.top + header.height : 0;
 
 // Leave room for fractional viewport heights and float32 scroll rounding at the last jump.
 const headroom = 3;

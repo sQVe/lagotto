@@ -6,10 +6,10 @@ import {
   canvasHeight,
   canvasScale,
   dockedHeader,
+  fileStart,
   headerHeight,
   layout,
   scrollLanding,
-  scrollTarget,
 } from './reviewLayout.ts';
 
 const files = Array.from({ length: 4 }, (_, index) => ({
@@ -29,17 +29,17 @@ const plan = layout(files, new Set([1, 2]), new Map([[0, 200.25]]), {
 
 test('starts the first body at zero and reserves one boundary per later file', () => {
   expect(plan.blocks[1]?.top).toBe(0);
-  expect(plan.offsets).toEqual([0, 238.25, 276.25, 314.25]);
+  expect(plan.headers.map(fileStart)).toEqual([0, 238.25, 276.25, 314.25]);
   expect(plan.top).toBe(514.25);
 });
 
 test('keeps the dock on the previous file until the incoming header fully passes', () => {
-  for (const [index, top] of plan.offsets.entries()) {
+  for (const [index, top] of plan.headers.map(fileStart).entries()) {
     expect(dockedHeader(plan.headers, top)?.index).toBe(index);
     expect(dockedHeader(plan.headers, top)?.page).toBe(-1);
   }
 
-  for (const [index, top] of plan.offsets.slice(1).entries()) {
+  for (const [index, top] of plan.headers.map(fileStart).slice(1).entries()) {
     expect(dockedHeader(plan.headers, top - 0.01)?.index).toBe(index);
     expect(dockedHeader(plan.headers, top - headerHeight)?.index).toBe(index);
   }
@@ -48,17 +48,18 @@ test('keeps the dock on the previous file until the incoming header fully passes
 test('finds the last header at the end of the document and handles empty reviews', () => {
   expect(dockedHeader(plan.headers, plan.top)?.index).toBe(3);
   expect(dockedHeader([], 0)).toBeUndefined();
+  expect(fileStart(undefined)).toBe(0);
 });
 
-test('rounds jumps forward when large scroll offsets lose single-pixel precision', () => {
+test('keeps the requested file when browser rounding lands before its start', () => {
   const scale = 40_379_500 / 29_999_538;
   const start = 8765 * 4038;
-  const target = scrollTarget(start, scale);
+  const physical = Math.fround(start / scale);
+  const landing = scrollLanding();
 
-  expect(Math.fround(target) * scale).toBeGreaterThanOrEqual(start);
-  expect(Math.fround(target) * scale).toBeLessThan(start + headerHeight);
-  expect(scrollTarget(38, 1)).toBe(38);
-  expect(scrollTarget(38.25, 1)).toBe(39);
+  expect(physical * scale).toBeLessThan(start);
+  landing.record(physical, start);
+  expect(landing.read(physical, scale, 40_379_500)).toBe(start);
 });
 
 test('keeps short reviews free of empty scroll range', () => {
@@ -77,7 +78,7 @@ test('allows for browser clamping and rounding at the last file', () => {
     const scale = canvasScale(height, 703, available);
 
     expect((available - 2) * scale).toBeGreaterThanOrEqual(end);
-    expect(scrollTarget(end, scale)).toBeLessThanOrEqual(available);
+    expect(end / scale).toBeLessThanOrEqual(available);
   }
 
   expect(canvasScale(703, 703, 0)).toBe(1);
