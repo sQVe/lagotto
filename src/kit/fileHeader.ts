@@ -1,4 +1,5 @@
 import { buttonElement } from './button.ts';
+import { setMenu } from './contextMenu.ts';
 import { icons } from './icons.ts';
 import { plural } from './plural.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
@@ -104,6 +105,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
   bar.className = 'fileBar';
   bar.style.height = pixels(rowHeights.fileHeader);
+  setMenu(bar, 'file', block.index);
   bar.append(button);
   element.append(bar);
 

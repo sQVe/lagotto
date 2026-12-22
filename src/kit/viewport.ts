@@ -114,12 +114,14 @@ export const viewport = (
   root: HTMLElement,
   files: readonly FileEntry[],
   { page: read, base, before, after }: Readers,
-  active: (index: number) => void,
+  report: { active: (index: number) => void; closed: (indices: readonly number[]) => void },
   initial: readonly number[],
 ): {
   jump: (index: number) => void;
   visit: (index: number) => void;
   arrange: (next: readonly number[]) => void;
+  toggle: (index: number) => void;
+  copy: () => void;
   close: () => void;
 } => {
   const controller = new AbortController();
@@ -139,7 +141,14 @@ export const viewport = (
   const passages = new WeakMap<Element, Passage>();
   let listed = initial;
 
-  const { paint, retain, forget } = selection(root, node, read, signal, passages, () => plan.pages);
+  const { paint, retain, forget, clear, copy } = selection(
+    root,
+    node,
+    read,
+    signal,
+    passages,
+    () => plan.pages,
+  );
 
   const pan = horizontal();
   const collapsed = new Set<number>();
@@ -546,7 +555,7 @@ export const viewport = (
 
     if (reported !== next) {
       reported = next;
-      active(next);
+      report.active(next);
     }
 
     paint();
@@ -749,11 +758,14 @@ export const viewport = (
       return;
     }
 
+    clear();
     const opening = collapsed.delete(index);
 
     if (!opening) {
       collapsed.add(index);
     }
+
+    report.closed([...collapsed]);
   };
 
   const toggle = (index: number) => {
@@ -846,6 +858,8 @@ export const viewport = (
   draw();
 
   return {
+    toggle,
+    copy,
     jump(index: number): void {
       if (plan.starts.has(index) && collapsed.has(index)) {
         changeVisibility(index);

@@ -10,6 +10,7 @@
 @import '../kit/style/base.css' layer(base);
 @import '../kit/button.css' layer(kit);
 @import '../kit/toggle.css' layer(kit);
+@import '../kit/menu.css' layer(kit);
 @import '../kit/optionMenu.css' layer(kit);
 @import '../kit/commandPalette.css' layer(kit);
 @import '../kit/tooltip.css' layer(kit);

@@ -1,0 +1,260 @@
+import { Effect, Queue, Schema, Stream } from 'effect';
+import type { View } from 'effect/ui';
+import { Mount } from 'effect/ui';
+import type { Html } from 'effect/ui/html';
+import { Menu } from 'effect/ui/kit';
+
+import { keyHints } from './keyHints.ts';
+
+type MenuAttributes = Readonly<Record<'data-menu' | 'data-menu-index', string>>;
+
+interface Action {
+  readonly value: string;
+  readonly label: string;
+  readonly keys?: readonly string[];
+  /** Sets the action apart from those above it. */
+  readonly apart?: boolean;
+}
+
+interface ContextMenu<M> {
+  readonly label: string;
+  /** The menu that is open. */
+  readonly menu: OpenedMenu | null;
+  readonly actions: readonly Action[];
+  readonly opened: (menu: OpenedMenu) => M;
+  readonly closed: M;
+  readonly picked: (value: string) => M;
+}
+
+const MenuKind = Schema.Literals(['file', 'selection', 'branch']);
+
+type MenuKind = typeof MenuKind.Type;
+
+/** Which menu a right-click on an element opens. A file says which one it is. */
+export const menuFor = (kind: MenuKind, index = 0): MenuAttributes => ({
+  'data-menu': kind,
+  'data-menu-index': String(index),
+});
+
+export const setMenu = (element: HTMLElement, kind: MenuKind, index = 0): void => {
+  element.dataset.menu = kind;
+  element.dataset.menuIndex = String(index);
+};
+
+export const OpenedMenu = Schema.Struct({
+  kind: MenuKind,
+  index: Schema.Int,
+  byKey: Schema.Boolean,
+  anchor: Schema.Struct({
+    x: Schema.Finite,
+    y: Schema.Finite,
+    width: Schema.Finite,
+    height: Schema.Finite,
+  }),
+});
+
+type OpenedMenu = typeof OpenedMenu.Type;
+
+const isKind = Schema.is(MenuKind);
+
+const holder = (event: Event) =>
+  event
+    .composedPath()
+    .find((item): item is HTMLElement => item instanceof HTMLElement && isKind(item.dataset.menu));
+
+const focusedElement = () => {
+  let focused = document.activeElement;
+
+  while (focused?.shadowRoot?.activeElement) {
+    focused = focused.shadowRoot.activeElement;
+  }
+
+  return focused instanceof HTMLElement ? focused : undefined;
+};
+
+/** Where a menu opened from the keyboard goes: at the selection if it is in view, or the element. */
+const keyAnchor = (element: HTMLElement) => {
+  const whole = element.getBoundingClientRect();
+
+  if (element.dataset.menu !== 'selection') {
+    return whole;
+  }
+
+  const visible = ['review', 'prose']
+    .flatMap((name) => Array.from(CSS.highlights.get(name) ?? []))
+    .filter((range) => range instanceof Range)
+    .map((range) => range.getBoundingClientRect())
+    .findLast(({ top, bottom }) => top >= whole.top && bottom <= whole.bottom);
+
+  return visible ?? { x: whole.x, y: whole.y, width: 0, height: 0 };
+};
+
+const inMenu = (event: Event) =>
+  event.composedPath().some((item) => item instanceof Element && item.role === 'menu');
+
+const elementAt = ({ clientX, clientY }: MouseEvent) => {
+  let element = document.elementFromPoint(clientX, clientY);
+  let inner = element?.shadowRoot?.elementFromPoint(clientX, clientY);
+
+  while (inner && inner !== element) {
+    element = inner;
+    inner = element.shadowRoot?.elementFromPoint(clientX, clientY);
+  }
+
+  return element;
+};
+
+const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => {
+  // Follows the menu on screen, which a quick second right-click can come before.
+  let shown = false;
+  let elsewhere: MouseEvent | undefined;
+  let owner: HTMLElement | undefined;
+  let focused: HTMLElement | undefined;
+
+  const open = (event: Event, point?: OpenedMenu['anchor']) => {
+    const element = holder(event);
+    const kind = element?.dataset.menu;
+
+    if (!element || !isKind(kind)) {
+      return;
+    }
+
+    event.preventDefault();
+    delete owner?.dataset.menuOpen;
+    owner = element;
+    focused = focusedElement();
+    owner.dataset.menuOpen = '';
+
+    const { x, y, width, height } = point ?? keyAnchor(element);
+    const index = Number(element.dataset.menuIndex);
+
+    send({ kind, index, byKey: point === undefined, anchor: { x, y, width, height } });
+  };
+
+  document.addEventListener(
+    'contextmenu',
+    (event) => {
+      if (shown) {
+        event.preventDefault();
+
+        if (!inMenu(event)) {
+          elsewhere = event;
+          send(null);
+        }
+
+        return;
+      }
+
+      open(event, { x: event.clientX, y: event.clientY, width: 0, height: 0 });
+    },
+    { signal },
+  );
+
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      const shifted = event.shiftKey && event.key === 'F10';
+
+      if (shifted || event.key === 'ContextMenu') {
+        open(event);
+      }
+    },
+    { signal },
+  );
+
+  return (next: boolean) => {
+    shown = next;
+
+    if (shown) {
+      return;
+    }
+
+    delete owner?.dataset.menuOpen;
+    focused?.focus({ preventScroll: true });
+    owner = undefined;
+    focused = undefined;
+
+    const missed = elsewhere;
+
+    elsewhere = undefined;
+
+    if (missed) {
+      // The page behind an open menu is inert, so what is under the pointer is known only now.
+      requestAnimationFrame(() => {
+        elementAt(missed)?.dispatchEvent(new MouseEvent('contextmenu', missed));
+      });
+    }
+  };
+};
+
+export const WatchMenus = Mount.makeStream(
+  'WatchMenus',
+  { args: { open: Schema.Boolean } },
+  (_node: HTMLElement, _args, changes) =>
+    Stream.callback<OpenedMenu | null>(
+      Effect.fnUntraced(function* (queue) {
+        const signal = yield* Effect.abortSignal;
+
+        const show = watch((menu) => {
+          Queue.offerUnsafe(queue, menu);
+        }, signal);
+
+        const follow = ({ open }: { open: boolean }) =>
+          Effect.sync(() => {
+            show(open);
+          });
+
+        yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
+      }),
+    ),
+);
+
+/** The window's one right-click menu. It opens for whatever element carries a `menuFor`. */
+export const contextMenu = <M>(h: Html.H<M>, options: ContextMenu<M>): View.Node<M> => {
+  const { menu, actions, label } = options;
+  const openMethod = menu?.byKey === true ? 'keyboard' : 'mouse';
+
+  const watching = WatchMenus({ open: menu !== null }).pipe(
+    Mount.map((next) => (next ? options.opened(next) : options.closed)),
+  );
+
+  return Menu(h, {
+    props: {
+      open: menu !== null,
+      openMethod,
+      side: 'bottom',
+      align: 'start',
+      sideOffset: 2,
+      collisionAvoidance: { align: 'shift' },
+      finalFocus: false,
+      items: actions.map(({ value, label: name }) => ({ value, label: name })),
+      ...(menu ? { anchor: menu.anchor } : {}),
+    },
+    onEmit: {
+      RequestedOpen: () => undefined,
+      RequestedClose: () => options.closed,
+      Picked: ({ value }) => options.picked(value),
+      Highlighted: () => undefined,
+      RequestedQuery: () => undefined,
+      Settled: () => undefined,
+    },
+    view: (parts) => {
+      const items = actions.flatMap(({ value, label: name, keys, apart }) => {
+        const hint = keys ? keyHints(h, keys) : null;
+
+        const item = parts
+          .item({ element: h.div, value })
+          .class('menuItem', 'menuAction')
+          .children(h.span.class('menuName').children(name), hint);
+
+        return apart === true ? [parts.separator(h.div).class('menuSeparator'), item] : [item];
+      });
+
+      const popup = parts.popup(h.div).class('menu').attr('aria-label', label).children(items);
+
+      return h.div
+        .onMount(watching)
+        .children(parts.positioner(h.div).class('menuPlace').children(popup));
+    },
+  });
+};

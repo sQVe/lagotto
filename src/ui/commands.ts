@@ -1,5 +1,6 @@
 import type { HtmlKeyboard } from 'effect/ui/html';
 
+import { onMac as mac } from '../kit/platform.ts';
 import { tip } from '../kit/Tooltip.ts';
 
 interface Command {
@@ -17,8 +18,6 @@ export const commands = {
   previousFile: { name: 'Previous file', key: 'k', modified: false },
   copy: { name: 'Copy selection', key: 'c', modified: true },
 } as const satisfies Record<string, Command>;
-
-const mac = navigator.platform.startsWith('Mac');
 
 export const keysOf = ({ key, modified }: Command, onMac: boolean = mac): readonly string[] => {
   const modifier = onMac ? '⌘' : 'Ctrl';

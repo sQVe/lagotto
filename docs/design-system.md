@@ -20,6 +20,9 @@ check those yourself. When it fails, fix the style. Do not loosen the check to m
   name, because screen readers do not get the tooltip.
 - Take a hotkey from [commands.ts](../src/ui/commands.ts), never from a literal. Use `commandTip`
   for the tooltip of a control that has one, and `keyHints` to draw the keys anywhere else.
+- Give an element a right-click menu with `menuFor` in views and `setMenu` in code that builds DOM
+  nodes. Both are in [contextMenu.ts](../src/kit/contextMenu.ts). Put its actions in
+  [ActionMenu.ts](../src/ui/ActionMenu.ts). Offer nothing that cannot be reached another way.
 - Style a class. Only [base.css](../src/kit/style/base.css) styles bare tags.
 - Style a state through its attribute, such as `[aria-pressed='true']`, not through another class.
 - Nest a control's states and parts inside its class, one level deep.

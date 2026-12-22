@@ -122,6 +122,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       act: 'jump',
       target: 0,
       sequence: 0,
+      closed: [1],
     });
   }),
 );
@@ -290,5 +291,15 @@ it.effect('J is ignored while typing and while a dialog is open', () =>
     scene.fireDocument('keydown', { key: 'j', editable: true }).expectIgnored();
     scene.fireDocument('keydown', { key: 'j', modal: true }).expectIgnored();
     scene.fireDocument('keydown', { key: 'j', ctrl: true }).expectIgnored();
+  }),
+);
+
+it.effect('closing a file from its menu keeps the reviewer in place', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.ToggledFile({ index: 1 }));
+
+    expect(story.model).toMatchObject({ selected: 0, act: 'toggle', target: 1, sequence: 1 });
   }),
 );

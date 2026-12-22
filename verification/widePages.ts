@@ -58,7 +58,7 @@ const view = viewport(
   pane,
   [file],
   { page: read, base: empty, before: empty, after: empty },
-  () => undefined,
+  { active: () => undefined, closed: () => undefined },
   [0],
 );
 

@@ -6,6 +6,10 @@
   background: var(--color-surface-panel);
   border-bottom: 1px solid var(--color-border);
   padding-right: var(--space-4);
+
+  &[data-menu-open] {
+    background: var(--color-control-hover);
+  }
 }
 
 .fileHeader {
