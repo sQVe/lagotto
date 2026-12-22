@@ -85,18 +85,6 @@ const closeCard = (blocks: readonly Block[]) => {
   }
 };
 
-/** Joins a closed file to a closed one before it, and reports whether it did. */
-const joinCards = (header: Block, previous: Block | undefined, closed: boolean): boolean => {
-  if (!closed || previous?.closed !== true) {
-    return false;
-  }
-
-  previous.joinsNext = true;
-  header.joinsPrevious = true;
-
-  return true;
-};
-
 const estimateFile = (file: FileEntry): number =>
   isPicture(file)
     ? rowHeights.image
@@ -174,9 +162,7 @@ export const layout = (
       }
 
       const lines = (rows + Number(hunkStart)) * rowHeights.line;
-      const edge = part === file.pages.length - 1 ? rowHeights.cardEdge : 0;
-      const estimate = lines + edge;
-      const height = heights.get(file.first + part) ?? estimate;
+      const height = heights.get(file.first + part) ?? lines;
 
       blocks.push({ top, height, file, index, page: file.first + part, hunkStart });
       pages.push(file.first + part);
@@ -195,7 +181,10 @@ export const layout = (
     const previous = blocks.at(-1);
     const closed = collapsed.has(index);
 
-    if (previous && !joinCards(heading, previous, closed)) {
+    if (previous && closed && collapsed.has(previous.index)) {
+      previous.joinsNext = true;
+      heading.joinsPrevious = true;
+    } else if (previous) {
       heading.top += rowHeights.fileGap;
     }
 

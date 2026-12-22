@@ -8,8 +8,11 @@
   padding: var(--space-3) clamp(var(--space-6), 4%, var(--space-10));
 
   &.edited {
-    box-shadow: inset 3px 0 var(--color-attention);
-    background: var(--color-document-edited);
+    background: linear-gradient(
+      to right,
+      var(--color-attention) 3px,
+      var(--color-document-edited) 3px
+    );
   }
 
   &[data-change='ins'] {
