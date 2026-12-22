@@ -1,0 +1,298 @@
+import {
+  FileDiff,
+  getFiletypeFromFileName,
+  parsePatchFiles,
+  preloadHighlighter,
+} from '@pierre/diffs';
+import type { FileDiffMetadata, SupportedLanguages } from '@pierre/diffs';
+
+import { diffTheme, diffWorkerPool } from './diffTheme.ts';
+import type { Block } from './reviewLayout.ts';
+import { pixels, rowHeights } from './rowHeights.ts';
+
+export interface DiffSlot {
+  readonly viewer: FileDiff;
+  container?: HTMLElement | undefined;
+  onRender: () => void;
+}
+
+interface CachedSlot {
+  readonly slot: DiffSlot;
+  readonly lines: number;
+}
+
+export interface PageRenderer {
+  readonly preload: (paths: readonly string[]) => void;
+  readonly hasRendered: (page: number) => boolean;
+  readonly prime: (block: Block, text: string) => void;
+  readonly mount: (
+    node: HTMLElement,
+    block: Block,
+    text: string,
+    callbacks: { readonly paint: () => void; readonly drawn: () => void },
+  ) => DiffSlot | undefined;
+  readonly release: (slot: DiffSlot, block: Block) => void;
+  readonly close: () => void;
+}
+
+const parsedLimit = 256;
+const poolLimit = 24;
+const renderedLimit = 64;
+const renderedLinesLimit = 3000;
+const preloadLanguageLimit = 16;
+
+let nextSession = 0;
+
+const noop = () => undefined;
+
+const parseDiff = (block: Block, text: string, session: number): FileDiffMetadata | null => {
+  const patch = text.startsWith('@@ ')
+    ? 'diff --git a/file b/file\n--- a/file\n+++ a/file\n' + text
+    : text;
+
+  const fileDiff = parsePatchFiles(patch)[0]?.files[0];
+
+  if (!fileDiff || fileDiff.hunks.length === 0) {
+    return null;
+  }
+
+  fileDiff.name = block.file.path;
+  fileDiff.cacheKey = session + ':' + block.page;
+
+  if (text.startsWith('@@ ')) {
+    fileDiff.prevName = block.file.path;
+  }
+
+  if (block.file.kind === 'new') {
+    fileDiff.type = 'new';
+  }
+
+  if (block.file.kind === 'deleted') {
+    fileDiff.type = 'deleted';
+  }
+
+  return fileDiff;
+};
+
+export const pageRenderer = (): PageRenderer => {
+  const session = ++nextSession;
+  const workerPool = diffWorkerPool();
+  const parsed = new Map<number, FileDiffMetadata | null>();
+  const rendered = new Map<number, CachedSlot>();
+  const pool: DiffSlot[] = [];
+  let renderedLines = 0;
+
+  const diffFor = (block: Block, text: string): FileDiffMetadata | null => {
+    const cached = parsed.get(block.page);
+
+    if (cached !== undefined) {
+      parsed.delete(block.page);
+      parsed.set(block.page, cached);
+
+      return cached;
+    }
+
+    const result = parseDiff(block, text, session);
+
+    parsed.set(block.page, result);
+
+    if (parsed.size > parsedLimit) {
+      const oldest = parsed.keys().next().value;
+
+      if (oldest !== undefined) {
+        parsed.delete(oldest);
+      }
+    }
+
+    return result;
+  };
+
+  const recycleOrDispose = (slot: DiffSlot) => {
+    if (slot.container && pool.length < poolLimit) {
+      pool.push(slot);
+
+      return;
+    }
+
+    slot.viewer.cleanUp();
+  };
+
+  const acquire = (): DiffSlot => {
+    const recycled = pool.pop();
+
+    if (recycled) {
+      return recycled;
+    }
+
+    const slot: DiffSlot = {
+      onRender: noop,
+      viewer: new FileDiff(
+        {
+          diffStyle: 'split',
+          ...diffTheme,
+          disableFileHeader: true,
+          onPostRender: () => {
+            slot.onRender();
+          },
+        },
+        workerPool,
+      ),
+    };
+
+    return slot;
+  };
+
+  const preload = (paths: readonly string[]) => {
+    const langs = new Set<SupportedLanguages>();
+
+    for (const path of paths) {
+      const language = getFiletypeFromFileName(path);
+
+      if (language !== 'text') {
+        langs.add(language);
+      }
+
+      if (langs.size >= preloadLanguageLimit) {
+        break;
+      }
+    }
+
+    const list = Array.from(langs);
+
+    preloadHighlighter({
+      themes: [diffTheme.theme],
+      langs: list,
+      preferredHighlighter: diffTheme.preferredHighlighter,
+    }).catch(() => undefined);
+
+    workerPool?.initialize(list).catch(() => undefined);
+  };
+
+  const hasRendered = (page: number): boolean => rendered.has(page);
+
+  const prime = (block: Block, text: string) => {
+    const fileDiff = diffFor(block, text);
+
+    if (fileDiff && workerPool) {
+      workerPool.primeDiffHighlightCache(fileDiff).catch(() => undefined);
+    }
+  };
+
+  const mount: PageRenderer['mount'] = (node, block, text, { paint, drawn }) => {
+    const cached = rendered.get(block.page);
+
+    if (cached?.slot.container) {
+      rendered.delete(block.page);
+      renderedLines -= cached.lines;
+      cached.slot.onRender = paint;
+      node.classList.remove('pageLoading');
+      node.replaceChildren(cached.slot.container);
+      drawn();
+      paint();
+
+      return cached.slot;
+    }
+
+    const fileDiff = diffFor(block, text);
+
+    if (!fileDiff) {
+      node.classList.remove('pageLoading');
+      node.classList.add('pageSummary');
+      node.textContent = text.trim().replaceAll('\n', '  ·  ');
+      // A long summary wraps, and a short one keeps the space reserved for it.
+      node.style.minHeight = pixels(rowHeights.line);
+      drawn();
+
+      return undefined;
+    }
+
+    const slot = acquire();
+    let pendingDraw = true;
+
+    slot.onRender = () => {
+      if (pendingDraw) {
+        pendingDraw = false;
+        drawn();
+      }
+
+      paint();
+    };
+
+    node.classList.remove('pageLoading');
+    node.replaceChildren();
+
+    if (slot.container) {
+      slot.viewer.render({ fileDiff, fileContainer: slot.container, containerWrapper: node });
+    } else {
+      slot.viewer.render({ fileDiff, containerWrapper: node });
+      const container = node.querySelector('diffs-container');
+
+      if (container instanceof HTMLElement) {
+        slot.container = container;
+      }
+    }
+
+    paint();
+
+    return slot;
+  };
+
+  const release = (slot: DiffSlot, block: Block) => {
+    slot.onRender = noop;
+
+    if (!slot.container) {
+      slot.viewer.cleanUp();
+
+      return;
+    }
+
+    slot.container.remove();
+
+    const lines = block.file.pages[block.page - block.file.first] ?? 1;
+    const previous = rendered.get(block.page);
+
+    if (previous) {
+      rendered.delete(block.page);
+      renderedLines -= previous.lines;
+      recycleOrDispose(previous.slot);
+    }
+
+    rendered.set(block.page, { slot, lines });
+    renderedLines += lines;
+
+    const overLimit = () => {
+      const overLines = renderedLines > renderedLinesLimit && rendered.size > 1;
+
+      return rendered.size > renderedLimit || overLines;
+    };
+
+    while (overLimit()) {
+      const oldest = rendered.entries().next().value;
+
+      if (!oldest) {
+        break;
+      }
+
+      rendered.delete(oldest[0]);
+      renderedLines -= oldest[1].lines;
+      recycleOrDispose(oldest[1].slot);
+    }
+  };
+
+  const close = () => {
+    for (const entry of rendered.values()) {
+      entry.slot.viewer.cleanUp();
+    }
+
+    for (const slot of pool) {
+      slot.viewer.cleanUp();
+    }
+
+    rendered.clear();
+    renderedLines = 0;
+    pool.length = 0;
+    parsed.clear();
+  };
+
+  return { preload, hasRendered, prime, mount, release, close };
+};

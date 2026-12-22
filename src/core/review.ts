@@ -50,4 +50,9 @@ export class Reviews extends RpcGroup.make(
     success: Schema.String,
     error: ReviewError,
   }),
+  Rpc.make('readPages', {
+    payload: { indices: Schema.Array(Schema.Int) },
+    success: Schema.Array(Schema.String),
+    error: ReviewError,
+  }),
 ) {}

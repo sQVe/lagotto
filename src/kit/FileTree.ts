@@ -317,6 +317,7 @@ const RenderTree = Mount.makeStream(
         };
 
         let view: View = initial;
+        let active: number | undefined;
         const tree = draw(node, files, view, open);
 
         const close = () => {
@@ -325,12 +326,17 @@ const RenderTree = Mount.makeStream(
 
         const follow = ({ selected, ...next }: View & { selected: number }) =>
           Effect.sync(() => {
-            if (next.listed !== view.listed) {
+            const arranged = next.listed !== view.listed;
+
+            if (arranged) {
               view = next;
               tree.arrange(view);
             }
 
-            tree.select(selected);
+            if (arranged || selected !== active) {
+              active = selected;
+              tree.select(selected);
+            }
           });
 
         yield* Effect.addFinalizer(() => Effect.sync(close));

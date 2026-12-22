@@ -69,11 +69,8 @@ export const loadDocument = async (
   signal: AbortSignal,
   expanded = new Set<number>(),
 ): Promise<DocumentView> => {
-  const original = await base(index, signal);
-
-  signal.throwIfAborted();
-  const requests = file.pages.map((_, part) => read(file.first + part, signal));
-  const patches = await Promise.all(requests);
+  const pageRequests = file.pages.map((_, part) => read(file.first + part, signal));
+  const [original, ...patches] = await Promise.all([base(index, signal), ...pageRequests]);
 
   signal.throwIfAborted();
   const snapshot = reconstruct(original, patches);

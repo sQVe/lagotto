@@ -140,6 +140,13 @@ it.live('transfers the manifest before bounded patch pages', () =>
       const page = yield* client.readPage({ index: file.first + file.pages.length - 1 });
       expect(page).toContain('+Line 2000');
       expect(page).not.toContain('+Line 1\n');
+
+      const batch = yield* client.readPages({
+        indices: [file.first, file.first + file.pages.length - 1],
+      });
+
+      expect(batch[0]).toContain('+Line 1\n');
+      expect(batch[1]).toBe(page);
       expect((yield* Effect.flip(client.readPage({ index: -1 }))).message).toContain('page');
     }).pipe(Effect.provide(protocol));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

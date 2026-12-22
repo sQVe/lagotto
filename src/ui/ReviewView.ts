@@ -457,6 +457,8 @@ const pages = Layer.effect(
 
         return requests[content]().pipe(Effect.timeout('30 seconds'));
       },
+      readPages: (indices: readonly number[]) =>
+        client.readPages({ indices }).pipe(Effect.timeout('30 seconds')),
     };
   }),
 );

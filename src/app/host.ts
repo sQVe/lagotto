@@ -99,6 +99,9 @@ export const host = Effect.fn('host')(function* (
     readPage: ({ index }, { client }) =>
       sessions.get(client.id)?.review.readPage(index) ??
       Effect.fail(new ReviewError({ message: 'Reload the review.' })),
+    readPages: ({ indices }, { client }) =>
+      sessions.get(client.id)?.review.readPages(indices) ??
+      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
   });
 
   const protocol = RpcServer.layerProtocolSocketServer.pipe(

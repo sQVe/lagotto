@@ -9,6 +9,7 @@ import {
   fileStart,
   layout,
   scrollLanding,
+  windowBlocks,
 } from './reviewLayout.ts';
 import { rowHeights } from './rowHeights.ts';
 
@@ -243,4 +244,51 @@ test('lists the code pages down the screen, without closed files or files left o
   );
 
   expect(pages).toEqual([4, 0, 1]);
+});
+
+test('keeps every visible block and bounds overscan by scroll direction and code rows', () => {
+  const large = Array.from({ length: 10 }, (_, index) => ({
+    first: index,
+    path: 'file-' + index + '.ts',
+    pages: [40],
+    label: 'Modified',
+    kind: 'change',
+    additions: 40,
+    deletions: 0,
+  }));
+
+  const full = layout(large, new Set(), new Map(), {
+    rendered: new Set(),
+    loaded: new Map(),
+    measured: new WeakMap(),
+    estimates: new Map(),
+  });
+
+  const start = full.starts.get(5) ?? 0;
+
+  const down = windowBlocks(
+    full.blocks,
+    { top: start, height: 720, direction: 1 },
+    { behind: 600, ahead: 1200, maxCodeRows: 90 },
+  );
+
+  const downPages = full.blocks
+    .slice(down.first, down.last + 1)
+    .filter((block) => block.page >= 0)
+    .map((block) => block.page);
+
+  expect(downPages).toEqual([5, 6]);
+
+  const up = windowBlocks(
+    full.blocks,
+    { top: start, height: 720, direction: -1 },
+    { behind: 600, ahead: 1200, maxCodeRows: 90 },
+  );
+
+  const upPages = full.blocks
+    .slice(up.first, up.last + 1)
+    .filter((block) => block.page >= 0)
+    .map((block) => block.page);
+
+  expect(upPages).toEqual([4, 5]);
 });

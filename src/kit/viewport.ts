@@ -1,10 +1,11 @@
-import { FileDiff, parsePatchFiles } from '@pierre/diffs';
-
-import { diffTheme } from './diffTheme.ts';
 import { attachHeader, dockInput } from './fileHeader.ts';
 import { horizontal } from './horizontal.ts';
 import type { Row } from './markdown.ts';
 import { preferred } from './markdownPreference.ts';
+import { pageCache } from './pageCache.ts';
+import { pagePrefetch } from './pagePrefetch.ts';
+import { pageRenderer } from './pageRenderer.ts';
+import type { DiffSlot } from './pageRenderer.ts';
 import { loadDocument, loadPictures, renderRow, reveal } from './prose.ts';
 import {
   canvasHeight,
@@ -14,6 +15,7 @@ import {
   layout,
   locate,
   scrollLanding,
+  windowBlocks,
 } from './reviewLayout.ts';
 import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
@@ -23,8 +25,16 @@ import { setTip } from './Tooltip.ts';
 
 interface Mounted {
   element: HTMLElement;
-  viewer?: FileDiff;
+  block: Block;
+  slot?: DiffSlot | undefined;
   controller: AbortController;
+  loading?: boolean | undefined;
+  top?: number | undefined;
+  groupStart?: boolean | undefined;
+  codeContinuation?: boolean | undefined;
+  headerButton?: HTMLButtonElement | undefined;
+  headerPath?: Element | undefined;
+  expanded?: boolean | undefined;
 }
 
 interface Readers {
@@ -34,7 +44,9 @@ interface Readers {
   readonly after: Read;
 }
 
-const margin = 260;
+const immediateOverscan = { behind: 240, ahead: 240, maxCodeRows: 360 };
+const overscan = { behind: 500, ahead: 1000, maxCodeRows: 360 };
+const activeReportDelay = 48;
 // Zoom can lower Chromium’s canvas limit. Scale against the scroll range it actually exposes.
 const canvasLimit = 30_000_000;
 
@@ -48,67 +60,7 @@ const key = (block: Block) => {
   return block.row ?? page;
 };
 
-const cacheSize = 8;
-
-const show = (
-  mounted: Mounted,
-  block: Block,
-  text: string,
-  paint: () => void,
-  drawn: () => void,
-) => {
-  const node = mounted.element;
-
-  const patch = text.startsWith('@@ ')
-    ? 'diff --git a/file b/file\n--- a/file\n+++ b/file\n' + text
-    : text;
-
-  const fileDiff = parsePatchFiles(patch)[0]?.files[0];
-
-  if (!fileDiff || fileDiff.hunks.length === 0) {
-    node.classList.remove('pageLoading');
-    node.classList.add('pageSummary');
-    node.textContent = text.trim().replaceAll('\n', '  ·  ');
-    // A long summary wraps, and a short one keeps the space reserved for it.
-    node.style.minHeight = pixels(rowHeights.line);
-    drawn();
-
-    return;
-  }
-
-  fileDiff.name = block.file.path;
-
-  if (text.startsWith('@@ ')) {
-    fileDiff.prevName = block.file.path;
-  }
-
-  if (block.file.kind === 'new') {
-    fileDiff.type = 'new';
-  }
-
-  if (block.file.kind === 'deleted') {
-    fileDiff.type = 'deleted';
-  }
-
-  const viewer = new FileDiff({
-    diffStyle: 'split',
-    ...diffTheme,
-    disableFileHeader: true,
-    onPostRender: (_container, _viewer, phase) => {
-      if (phase === 'mount') {
-        drawn();
-      }
-
-      paint();
-    },
-  });
-
-  mounted.viewer = viewer;
-  node.classList.remove('pageLoading');
-  node.replaceChildren();
-  viewer.render({ fileDiff, containerWrapper: node });
-  paint();
-};
+const cacheSize = 64;
 
 export const viewport = (
   root: HTMLElement,
@@ -137,6 +89,11 @@ export const viewport = (
   root.replaceChildren(dock, node);
   dockInput(dock, node, signal);
 
+  const cache = pageCache(read);
+  const renderer = pageRenderer();
+
+  renderer.preload(files.map((file) => file.path));
+
   const heights = new Map<number, number>();
   const passages = new WeakMap<Element, Passage>();
   let listed = initial;
@@ -144,7 +101,7 @@ export const viewport = (
   const { paint, retain, forget, copy } = selection(
     root,
     node,
-    read,
+    cache.load,
     signal,
     passages,
     () => plan.pages,
@@ -202,9 +159,187 @@ export const viewport = (
     };
   };
 
+  let pendingVisible = 0;
+  let pendingActive = -1;
+  let activeTimer: ReturnType<typeof setTimeout> | undefined;
+  let scrollDirection: 1 | -1 = 1;
+  let lastScrollTop = 0;
+  let lastDrawnTop = -1;
+  let lastDrawnHeight = -1;
+  let lastDrawnPlan: typeof plan | undefined;
+
+  const prefetcher = pagePrefetch({
+    signal,
+    cache,
+    renderer,
+    documents,
+    expansions,
+    failed,
+    readers: { base, before, after },
+    getBlocks: () => plan.blocks,
+    isMounted: (block) => mounted.has(key(block)),
+    isVisibleLoading: () => pendingVisible > 0,
+  });
+
+  const finishVisibleLoad = (item: Mounted) => {
+    if (item.loading !== true) {
+      return;
+    }
+
+    item.loading = false;
+    pendingVisible = Math.max(0, pendingVisible - 1);
+
+    if (pendingVisible === 0) {
+      prefetcher.schedule();
+    }
+  };
+
+  const displayCode = (item: Mounted, block: Block, text: string) => {
+    const { element } = item;
+
+    const repaint = () => {
+      const shadow = element.querySelector('diffs-container')?.shadowRoot;
+
+      shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
+        const side = code.hasAttribute('data-additions') ? 'right' : 'left';
+
+        pan(code, block.index + ':' + side, item.controller.signal);
+      });
+
+      paint();
+    };
+
+    const drawn = () => {
+      element.style.height = 'auto';
+      observer.observe(element);
+    };
+
+    // The first diff waits for the highlighter. Until it is drawn, keep the reserved height.
+    item.slot = renderer.mount(element, block, text, { paint: repaint, drawn });
+  };
+
+  const loadPreview = (block: Block, item: Mounted) => {
+    const { index, file } = block;
+    const preloaded = prefetcher.takeDoc(index);
+
+    if (preloaded) {
+      return Promise.resolve(preloaded);
+    }
+
+    if (file.picture === true) {
+      return loadPictures(index, before, after, item.controller.signal);
+    }
+
+    return loadDocument(
+      index,
+      file,
+      base,
+      cache.load,
+      item.controller.signal,
+      expansions.get(index),
+    );
+  };
+
+  const attachLoading = (block: Block, item: Mounted) => {
+    const { element } = item;
+    const { index } = block;
+
+    element.textContent = 'Reading preview…';
+    element.style.height = block.height + 'px';
+
+    loadPreview(block, item)
+      .then((view) => {
+        if (item.controller.signal.aborted) {
+          return;
+        }
+
+        documents.loaded.set(index, view);
+        const destination = current === index ? targets.get(index) : undefined;
+
+        targets.delete(index);
+        actions.refresh(index, destination);
+      })
+      .catch(() => {
+        if (item.controller.signal.aborted) {
+          return;
+        }
+
+        failed.add(index);
+        actions.switchMode(index, false);
+      });
+  };
+
+  const attachRow = (block: Block, row: Row, item: Mounted) => {
+    const { element } = item;
+    const { index } = block;
+
+    rowNodes.set(element, row);
+    element.dataset.height = String(block.height);
+
+    const expand = (first: number, last: number, upward: boolean) => {
+      actions.expand(index, first, last, upward);
+    };
+
+    renderRow(element, row, expand, item.controller.signal);
+
+    const text = element.querySelector('.prose');
+    const passage = documents.loaded.get(index)?.passages.get(row);
+
+    if (text instanceof HTMLElement && row.tableStart !== undefined) {
+      pan(text, index + ':table:' + row.tableStart, item.controller.signal);
+    }
+
+    if (text && passage) {
+      passages.set(text, passage);
+    }
+
+    observer.observe(element);
+  };
+
+  const attachCode = (block: Block, item: Mounted) => {
+    const { element } = item;
+
+    element.dataset.page = String(block.page);
+
+    if (block.hunkStart === true) {
+      element.classList.add('hunkStart');
+    }
+
+    element.dataset.height = String(block.height);
+    element.style.height = block.height + 'px';
+
+    const cached = cache.peek(block.page);
+
+    if (cached !== undefined || renderer.hasRendered(block.page)) {
+      displayCode(item, block, cached ?? '');
+
+      return;
+    }
+
+    element.textContent = 'Loading…';
+    element.classList.add('pageLoading');
+    item.loading = true;
+    pendingVisible++;
+
+    cache
+      .load(block.page, item.controller.signal)
+      .then((text) => {
+        finishVisibleLoad(item);
+
+        if (mounted.get(key(block)) === item) {
+          displayCode(item, block, text);
+        }
+      })
+      .catch(() => {
+        finishVisibleLoad(item);
+        element.classList.remove('pageLoading');
+        element.textContent = 'Cannot load diff. Reload the review.';
+      });
+  };
+
   const attach = (block: Block) => {
     const element = document.createElement('div');
-    const item: Mounted = { element, controller: new AbortController() };
+    const item: Mounted = { element, block, controller: new AbortController() };
 
     mounted.set(key(block), item);
     canvas.append(element);
@@ -216,104 +351,14 @@ export const viewport = (
     }
 
     element.className = 'page';
-    const { index, file, row } = block;
 
     if (block.loading === true) {
-      element.textContent = 'Reading preview…';
-      element.style.height = block.height + 'px';
-
-      const load =
-        file.picture === true
-          ? loadPictures(index, before, after, item.controller.signal)
-          : loadDocument(index, file, base, read, item.controller.signal, expansions.get(index));
-
-      load
-        .then((view) => {
-          if (item.controller.signal.aborted) {
-            return;
-          }
-
-          documents.loaded.set(index, view);
-          const destination = current === index ? targets.get(index) : undefined;
-
-          targets.delete(index);
-          actions.refresh(index, destination);
-        })
-        .catch(() => {
-          if (item.controller.signal.aborted) {
-            return;
-          }
-
-          failed.add(index);
-          actions.switchMode(index, false);
-        });
-
-      return;
+      attachLoading(block, item);
+    } else if (block.row) {
+      attachRow(block, block.row, item);
+    } else {
+      attachCode(block, item);
     }
-
-    if (row) {
-      rowNodes.set(element, row);
-      element.dataset.height = String(block.height);
-
-      const expand = (first: number, last: number, upward: boolean) => {
-        actions.expand(index, first, last, upward);
-      };
-
-      renderRow(element, row, expand, item.controller.signal);
-
-      const text = element.querySelector('.prose');
-      const passage = documents.loaded.get(index)?.passages.get(row);
-
-      if (text instanceof HTMLElement && row.tableStart !== undefined) {
-        pan(text, index + ':table:' + row.tableStart, item.controller.signal);
-      }
-
-      if (text && passage) {
-        passages.set(text, passage);
-      }
-
-      observer.observe(element);
-
-      return;
-    }
-
-    element.dataset.page = String(block.page);
-
-    if (block.hunkStart === true) {
-      element.classList.add('hunkStart');
-    }
-
-    element.dataset.height = String(block.height);
-    element.style.height = block.height + 'px';
-    element.textContent = 'Loading…';
-    element.classList.add('pageLoading');
-
-    read(block.page, item.controller.signal)
-      .then((text) => {
-        if (mounted.get(key(block)) === item) {
-          const repaint = () => {
-            const shadow = element.querySelector('diffs-container')?.shadowRoot;
-
-            shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
-              const side = code.hasAttribute('data-additions') ? 'right' : 'left';
-
-              pan(code, block.index + ':' + side, item.controller.signal);
-            });
-
-            paint();
-          };
-
-          // The first diff waits for the highlighter. Until it is drawn, keep the reserved height.
-          show(item, block, text, repaint, () => {
-            element.style.height = 'auto';
-            observer.observe(element);
-          });
-        }
-      })
-      .catch(() => {
-        element.classList.remove('pageLoading');
-        element.textContent = 'Cannot load diff. Reload the review.';
-      });
   };
 
   const prune = (needed: Set<ReturnType<typeof key>>) => {
@@ -326,8 +371,13 @@ export const viewport = (
         node.focus({ preventScroll: true });
       }
 
+      finishVisibleLoad(item);
       item.controller.abort();
-      item.viewer?.cleanUp();
+
+      if (item.slot) {
+        renderer.release(item.slot, item.block);
+      }
+
       observer.unobserve(item.element);
       item.element.remove();
       mounted.delete(block);
@@ -378,8 +428,18 @@ export const viewport = (
     trackChosen();
   };
 
-  const resize = () => {
+  let lastPlanTop = -1;
+  let lastViewportHeight = -1;
+
+  const resize = (force = false) => {
     const viewportHeight = node.clientHeight;
+
+    if (!force && plan.top === lastPlanTop && viewportHeight === lastViewportHeight) {
+      return;
+    }
+
+    lastPlanTop = plan.top;
+    lastViewportHeight = viewportHeight;
     const height = canvasHeight(plan.top, viewportHeight);
 
     maximum = height - viewportHeight;
@@ -416,28 +476,54 @@ export const viewport = (
     return retained !== undefined;
   };
 
-  const position = (block: Block, element: HTMLElement) => {
-    const shift = scrollPosition() - node.scrollTop;
+  const positionHeader = (block: Block, item: Mounted) => {
+    const expanded = !collapsed.has(block.index);
 
-    element.style.top = block.top - shift + 'px';
+    if (item.expanded === expanded) {
+      return;
+    }
 
-    if (block.page >= 0) {
-      element.classList.toggle('groupStart', block.groupStart === true);
-      element.classList.toggle('codeContinuation', block.codeContinuation === true);
+    item.headerButton ??= item.element.querySelector('button') ?? undefined;
+    item.headerPath ??= item.headerButton?.firstElementChild ?? undefined;
+    const button = item.headerButton;
+    const path = item.headerPath;
+    const action = expanded ? 'Collapse file' : 'Expand file';
+
+    if (button && path) {
+      item.expanded = expanded;
+      button.setAttribute('aria-expanded', String(expanded));
+      setTip(button, action, block.file.path);
+      path.textContent = (expanded ? '▾  ' : '▸  ') + block.file.path;
+    }
+  };
+
+  const position = (block: Block, item: Mounted, shift: number) => {
+    const { element } = item;
+    const targetTop = block.top - shift;
+
+    if (item.top !== targetTop) {
+      item.top = targetTop;
+      element.style.top = targetTop + 'px';
+    }
+
+    if (block.page < 0) {
+      positionHeader(block, item);
 
       return;
     }
 
-    const button = element.querySelector('button');
-    const path = button?.firstElementChild;
-    const expanded = !collapsed.has(block.index);
+    const groupStart = block.groupStart === true;
 
-    const action = expanded ? 'Collapse file' : 'Expand file';
+    if (item.groupStart !== groupStart) {
+      item.groupStart = groupStart;
+      element.classList.toggle('groupStart', groupStart);
+    }
 
-    if (button && path && button.getAttribute('aria-expanded') !== String(expanded)) {
-      button.setAttribute('aria-expanded', String(expanded));
-      setTip(button, action, block.file.path);
-      path.textContent = (expanded ? '▾  ' : '▸  ') + block.file.path;
+    const codeContinuation = block.codeContinuation === true;
+
+    if (item.codeContinuation !== codeContinuation) {
+      item.codeContinuation = codeContinuation;
+      element.classList.toggle('codeContinuation', codeContinuation);
     }
   };
 
@@ -462,8 +548,71 @@ export const viewport = (
 
       if (evicted) {
         plan = layout(files, collapsed, heights, documents, listed);
-        resize();
+        resize(true);
       }
+    }
+  };
+
+  const reportActive = (next: number, immediate = false) => {
+    pendingActive = next;
+
+    if (reported === next) {
+      return;
+    }
+
+    if (immediate || reported === -1) {
+      if (activeTimer !== undefined) {
+        globalThis.clearTimeout(activeTimer);
+        activeTimer = undefined;
+      }
+
+      reported = next;
+      report.active(reported);
+
+      return;
+    }
+
+    if (activeTimer !== undefined) {
+      globalThis.clearTimeout(activeTimer);
+    }
+
+    activeTimer = globalThis.setTimeout(() => {
+      activeTimer = undefined;
+
+      if (!signal.aborted && reported !== pendingActive && pendingActive >= 0) {
+        reported = pendingActive;
+        report.active(reported);
+      }
+    }, activeReportDelay);
+  };
+
+  const promotePrefetchedBelow = (bottom: number, overscanEnd: number) => {
+    if (!prefetcher.hasPrefetchedDocs()) {
+      return;
+    }
+
+    const first = locate(plan.blocks, bottom);
+    const last = Math.min(plan.blocks.length - 1, locate(plan.blocks, overscanEnd));
+    let promoted = false;
+
+    for (let index = first; index <= last; index++) {
+      const block = plan.blocks[index];
+
+      if (block?.loading !== true || block.top < bottom) {
+        continue;
+      }
+
+      const view = prefetcher.takeDoc(block.index);
+
+      if (view) {
+        documents.loaded.set(block.index, view);
+        promoted = true;
+      }
+    }
+
+    if (promoted) {
+      plan = layout(files, collapsed, heights, documents, listed);
+      resize(true);
     }
   };
 
@@ -491,38 +640,40 @@ export const viewport = (
     }
   };
 
-  const draw = () => {
-    checkChosen();
+  const isBlockReady = (block: Block): boolean => {
+    const isCode = block.page >= 0 && block.row === undefined && block.loading !== true;
 
-    const previousScale = scale;
-    const previousTop = scrollPosition();
-
-    resize();
-
-    if (previousScale !== scale) {
-      seek(previousTop);
+    if (!isCode || mounted.has(key(block))) {
+      return true;
     }
 
-    const top = scrollPosition();
-    const visible = dockedHeader(plan.headers, top);
+    return renderer.hasRendered(block.page) || cache.peek(block.page) !== undefined;
+  };
 
-    if (visible === undefined) {
-      prune(new Set());
-      current = -1;
-      reported = -1;
+  const collectNeeded = (visible: Block, top: number, viewportHeight: number): Set<Block> => {
+    const viewSpec = { top, height: viewportHeight, direction: scrollDirection };
+    const immediate = windowBlocks(plan.blocks, viewSpec, immediateOverscan);
+    const wide = windowBlocks(plan.blocks, viewSpec, overscan);
+    const needed = new Set<Block>([visible]);
 
-      return;
+    for (let index = wide.first; index <= wide.last; index++) {
+      const block = plan.blocks[index];
+
+      if (!block) {
+        continue;
+      }
+
+      const inImmediate = index >= immediate.first && index <= immediate.last;
+
+      if (inImmediate || isBlockReady(block)) {
+        needed.add(block);
+      }
     }
 
-    const first = locate(plan.blocks, top - margin);
-    const last = locate(plan.blocks, top + node.clientHeight + margin);
-    const needed = new Set([visible, ...plan.blocks.slice(first, last + 1)]);
+    return needed;
+  };
 
-    const keys = new Set(Array.from(needed, key));
-
-    evict(needed);
-    prune(keys);
-
+  const syncDom = (needed: Set<Block>, visible: Block, shift: number) => {
     let cursor: Element | null = null;
 
     for (const block of needed) {
@@ -536,7 +687,7 @@ export const viewport = (
         continue;
       }
 
-      position(block, item.element);
+      position(block, item, shift);
 
       if (block === visible) {
         dockHeader(visible);
@@ -549,16 +700,67 @@ export const viewport = (
         cursor = item.element.nextElementSibling;
       }
     }
+  };
+
+  const draw = () => {
+    checkChosen();
+
+    const previousScale = scale;
+    const previousTop = scrollPosition();
+
+    resize();
+
+    if (previousScale !== scale) {
+      seek(previousTop);
+    }
+
+    const physicalTop = node.scrollTop;
+    const viewportHeight = node.clientHeight;
+    const top = landing.read(physicalTop, scale, maximum);
+    const unchangedView = top === lastDrawnTop && viewportHeight === lastDrawnHeight;
+
+    if (unchangedView && plan === lastDrawnPlan && !prefetcher.hasPrefetchedDocs()) {
+      return;
+    }
+
+    if (top !== lastScrollTop) {
+      scrollDirection = top > lastScrollTop ? 1 : -1;
+      lastScrollTop = top;
+    }
+
+    const visible = dockedHeader(plan.headers, top);
+
+    if (visible === undefined) {
+      prune(new Set());
+      current = -1;
+      reported = -1;
+      lastDrawnTop = top;
+      lastDrawnHeight = viewportHeight;
+      lastDrawnPlan = plan;
+
+      return;
+    }
+
+    promotePrefetchedBelow(top + viewportHeight, top + viewportHeight + overscan.ahead);
+    lastDrawnTop = top;
+    lastDrawnHeight = viewportHeight;
+    lastDrawnPlan = plan;
+
+    const needed = collectNeeded(visible, top, viewportHeight);
+    const keys = new Set(Array.from(needed, key));
+    const shift = top - physicalTop;
+
+    prefetcher.update(top, viewportHeight, scrollDirection);
+    evict(needed);
+    prune(keys);
+    syncDom(needed, visible, shift);
 
     current = visible.index;
     const next = chosen?.index ?? current;
 
-    if (reported !== next) {
-      reported = next;
-      report.active(next);
-    }
-
+    reportActive(next, chosen !== undefined);
     paint();
+    prefetcher.schedule();
   };
 
   const forgetHidden = () => {
@@ -578,7 +780,7 @@ export const viewport = (
     plan = layout(files, collapsed, heights, documents, listed);
     retain(pages, plan.pages);
     forgetHidden();
-    resize();
+    resize(true);
   };
 
   const rebuild = (anchor: number, delta: number) => {
@@ -804,32 +1006,42 @@ export const viewport = (
 
   node.addEventListener('scroll', draw, { signal });
 
+  const recordHeight = (entry: ResizeObserverEntry): boolean => {
+    const element = entry.target;
+
+    if (!(element instanceof HTMLElement)) {
+      return false;
+    }
+
+    const height = entry.borderBoxSize[0]?.blockSize ?? element.getBoundingClientRect().height;
+
+    if (height <= 0 || height === Number(element.dataset.height)) {
+      return false;
+    }
+
+    element.dataset.height = String(height);
+    const row = rowNodes.get(element);
+
+    if (row) {
+      documents.measured.set(row, height);
+    } else {
+      heights.set(Number(element.dataset.page), height);
+    }
+
+    return true;
+  };
+
   const observer = new ResizeObserver((entries) => {
     checkChosen();
 
     const anchor = anchorAtTop();
+    let resizedViewport = false;
     let changed = chosen !== undefined && chosen.viewport !== node.clientHeight;
 
     for (const entry of entries) {
-      const element = entry.target;
-
-      if (!(element instanceof HTMLElement) || element === node) {
-        continue;
-      }
-
-      const page = Number(element.dataset.page);
-      const height = entry.borderBoxSize[0]?.blockSize ?? element.getBoundingClientRect().height;
-
-      if (height > 0 && height !== Number(element.dataset.height)) {
-        element.dataset.height = String(height);
-        const row = rowNodes.get(element);
-
-        if (row) {
-          documents.measured.set(row, height);
-        } else {
-          heights.set(page, height);
-        }
-
+      if (entry.target === node) {
+        resizedViewport = true;
+      } else if (recordHeight(entry)) {
         changed = true;
       }
     }
@@ -838,15 +1050,19 @@ export const viewport = (
       const delta = scrollPosition() - anchor.top;
 
       plan = layout(files, collapsed, heights, documents, listed);
-      resize();
+      resize(true);
       holdPosition(anchor, delta);
+    } else if (resizedViewport) {
+      resize(true);
     }
 
-    requestAnimationFrame(() => {
-      if (!signal.aborted) {
-        draw();
-      }
-    });
+    if (changed || resizedViewport) {
+      requestAnimationFrame(() => {
+        if (!signal.aborted) {
+          draw();
+        }
+      });
+    }
   });
 
   const visit = (index: number) => {
@@ -855,6 +1071,7 @@ export const viewport = (
       return;
     }
 
+    lastDrawnPlan = undefined;
     chosen = { index, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
     seek(startOf(index));
     draw();
@@ -912,8 +1129,16 @@ export const viewport = (
     close(): void {
       observer.disconnect();
       controller.abort();
+      prefetcher.close();
+
+      if (activeTimer !== undefined) {
+        globalThis.clearTimeout(activeTimer);
+        activeTimer = undefined;
+      }
 
       prune(new Set());
+      cache.clear();
+      renderer.close();
       root.replaceChildren();
     },
   };

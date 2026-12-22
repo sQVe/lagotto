@@ -16,7 +16,10 @@ interface Request {
 
 export class Pages extends Context.Service<
   Pages,
-  { read: (index: number, content: Content) => Effect.Effect<string, unknown> }
+  {
+    read: (index: number, content: Content) => Effect.Effect<string, unknown>;
+    readPages?: (indices: readonly number[]) => Effect.Effect<readonly string[], unknown>;
+  }
 >()('lagotto/kit/Pages') {}
 
 const props = {
@@ -88,6 +91,43 @@ const serve = Effect.fn('serve')(function* (request: Request) {
   return yield* Effect.raceFirst(cancelled, load);
 });
 
+const serveBatch = Effect.fn('serveBatch')(function* (batch: readonly Request[]) {
+  const active = batch.filter((request) => request.signal?.aborted !== true);
+
+  if (active.length === 0) {
+    return yield* Effect.void;
+  }
+
+  const source = yield* Pages;
+
+  if (active.length === 1 || !source.readPages) {
+    return yield* Effect.forEach(active, serve, { concurrency: 12 });
+  }
+
+  const indices = active.map((request) => request.index);
+
+  return yield* source.readPages(indices).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        for (const request of active) {
+          if (request.signal?.aborted !== true) {
+            request.reject(error);
+          }
+        }
+      },
+      onSuccess: (pages) => {
+        for (const [position, request] of active.entries()) {
+          if (request.signal?.aborted !== true) {
+            request.resolve(pages[position] ?? '');
+          }
+        }
+      },
+    }),
+  );
+});
+
+const batchSize = 16;
+
 export const pageRequest = (
   signal: AbortSignal | undefined,
   enqueue: (resolve: Request['resolve'], reject: Request['reject']) => void,
@@ -117,10 +157,35 @@ export const RenderDiff = Mount.makeStream(
     Stream.callback<typeof Messages.Type, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const requests = yield* Queue.unbounded<Request>();
+        const batches = yield* Queue.unbounded<readonly Request[]>();
+        let pendingPages: Request[] = [];
+        let flushScheduled = false;
+
+        const flushPages = () => {
+          flushScheduled = false;
+          const queued = pendingPages;
+
+          pendingPages = [];
+
+          for (let start = 0; start < queued.length; start += batchSize) {
+            Queue.offerUnsafe(batches, queued.slice(start, start + batchSize));
+          }
+        };
 
         const reader = (content: Content) => (index: number, signal?: AbortSignal) =>
           pageRequest(signal, (resolve, reject) => {
-            Queue.offerUnsafe(requests, { index, resolve, reject, signal, content });
+            const request: Request = { index, resolve, reject, signal, content };
+
+            if (content === 'page') {
+              pendingPages.push(request);
+
+              if (!flushScheduled) {
+                flushScheduled = true;
+                queueMicrotask(flushPages);
+              }
+            } else {
+              Queue.offerUnsafe(requests, request);
+            }
           });
 
         const report = {
@@ -179,7 +244,13 @@ export const RenderDiff = Mount.makeStream(
         yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
 
         yield* Stream.fromQueue(requests).pipe(
-          Stream.mapEffect(serve, { concurrency: 4 }),
+          Stream.mapEffect(serve, { concurrency: 8 }),
+          Stream.runDrain,
+          Effect.forkScoped,
+        );
+
+        yield* Stream.fromQueue(batches).pipe(
+          Stream.mapEffect(serveBatch, { concurrency: 4 }),
           Stream.runDrain,
           Effect.forkScoped,
         );
