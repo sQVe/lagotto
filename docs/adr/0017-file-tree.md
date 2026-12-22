@@ -30,6 +30,10 @@ through its own variables and injected CSS.
 A path can land in the wrong group. We join folders that hold only one folder ourselves, because the
 library would join a group heading to them too.
 
+We patch the library, because it redraws every row on each scroll event once rows have details of
+their own. The patch relies on those details changing only when the list of files does. Each upgrade
+needs a new patch until the library offers a way to keep the rows.
+
 ## Alternatives considered
 
 Extending our flat file list would add no dependency. We would have to build and maintain nesting,

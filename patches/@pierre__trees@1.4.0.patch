@@ -1,0 +1,22 @@
+diff --git a/dist/render/FileTreeView.js b/dist/render/FileTreeView.js
+index acb0fd618cf8651478032b6b9581ce9f278d3dd7..36da3ed2a257e75ed6108d203ab6fcfc780f8178 100644
+--- a/dist/render/FileTreeView.js
++++ b/dist/render/FileTreeView.js
+@@ -833,7 +833,7 @@ function FileTreeView(viewProps) {
+ 	});
+ 	const previous = windowRef.current;
+ 	const rowKeyOffset = previous.offset + (dragSession != null || shouldRecycleWindow(previous.range, layoutSnapshot.window) ? previous.range.start - range.start : 0);
+-	const canReuseRows = previous.viewProps === viewProps && previous.controllerRevision === controllerRevision && renderRowDecoration == null;
++	const canReuseRows = previous.viewProps === viewProps && previous.controllerRevision === controllerRevision;
+ 	const windowRows = canReuseRows ? getWindowRows(controller, range, previous.rows) : controller.getVisibleRows(range.start, range.end);
+ 	useLayoutEffect(() => {
+ 		windowRef.current = {
+@@ -1472,7 +1472,7 @@ function FileTreeView(viewProps) {
+ 					viewportHeight: nextViewportHeight
+ 				})
+ 			};
+-			if (scrollOnly && windowRef.current.viewProps.renderRowDecoration == null && contextMenuStateRef.current == null && !debugDisableScrollSuppressionRef.current) setLayoutState((previous) => previous.scrollOrigin === next.scrollOrigin && hasSameScrollLayout(previous.snapshot, next.snapshot) ? previous : next);
++			if (scrollOnly && contextMenuStateRef.current == null && !debugDisableScrollSuppressionRef.current) setLayoutState((previous) => previous.scrollOrigin === next.scrollOrigin && hasSameScrollLayout(previous.snapshot, next.snapshot) ? previous : next);
+ 			else setLayoutState(next);
+ 		};
+ 		if (!initialFocusedScrollAppliedRef.current) {
