@@ -387,7 +387,9 @@ export const selection = (
         delete node.dataset.error;
 
         navigator.clipboard.writeText(text).catch(() => {
-          node.dataset.error = 'Could not copy selection';
+          if (!signal.aborted) {
+            node.dataset.error = 'Could not copy selection';
+          }
         });
 
         return;
@@ -403,7 +405,9 @@ export const selection = (
       const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
 
       navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch(() => {
-        node.dataset.error = 'Could not copy selection';
+        if (!signal.aborted) {
+          node.dataset.error = 'Could not copy selection';
+        }
       });
     },
     { signal },
@@ -412,6 +416,7 @@ export const selection = (
   signal.addEventListener('abort', () => {
     CSS.highlights.delete('review');
     CSS.highlights.delete('prose');
+    delete node.dataset.error;
   });
 
   const forget = (passage: Passage | undefined) => {
