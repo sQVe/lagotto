@@ -18,7 +18,7 @@ const read = Effect.fn('read')(function* (path: string) {
 
   return yield* files.readFileString(path).pipe(
     Effect.map(parseChoices),
-    Effect.catchIf(isMissing, () => Effect.succeed({ state: 'missing' as const })),
+    Effect.catchIf(isMissing, () => Effect.succeed({ state: 'saved' as const, saved: {} })),
     Effect.orElseSucceed(() => ({ state: 'unreadable' as const })),
   );
 });
@@ -52,12 +52,8 @@ export const readChoices = Effect.fn('readChoices')(function* (
   const path = pathIn(folder);
   const found = yield* read(path);
 
-  if (found.state === 'saved') {
-    return { choices: { ...defaultChoices, ...found.saved } };
-  }
-
-  return found.state === 'missing'
-    ? { choices: defaultChoices }
+  return found.state === 'saved'
+    ? { choices: { ...defaultChoices, ...found.saved } }
     : { choices: defaultChoices, problem: describe(found.state, path) };
 });
 
