@@ -151,7 +151,7 @@ export const CommandMenuNoDeps = Html.component({
         now: picked.join(', '),
         icon: icons.filter,
         choices: kinds.map((kind) => ({
-          label: 'Filter by kind: ' + kind.name,
+          label: (kind.picked ? 'Stop filtering' : 'Filter') + ' by kind: ' + kind.name,
           short: kind.name,
           detail: String(kind.count),
           current: kind.picked,

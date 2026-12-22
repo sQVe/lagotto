@@ -119,6 +119,14 @@
   }
 }
 
+/* High contrast mode drops the background that marks the row. */
+@media (forced-colors: active) {
+  .paletteItem[data-highlighted] {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+  }
+}
+
 .paletteName,
 .paletteNote {
   overflow: hidden;
