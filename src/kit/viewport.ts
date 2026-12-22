@@ -10,7 +10,6 @@ import {
   canvasHeight,
   canvasScale,
   dockedHeader,
-  fileStart,
   layout,
   locate,
   scrollLanding,
@@ -109,7 +108,11 @@ export const viewport = (
   read: Read,
   active: (index: number) => void,
   base: Read,
-): { jump: (index: number) => void; close: () => void } => {
+): {
+  jump: (index: number) => void;
+  narrow: (matches: readonly number[] | null) => void;
+  close: () => void;
+} => {
   const controller = new AbortController();
   const { signal } = controller;
   const dock = document.createElement('div');
@@ -130,6 +133,7 @@ export const viewport = (
   const { paint, forget } = selection(root, node, visibleReader(read, hidden), signal, passages);
   const pan = horizontal();
   const collapsed = new Set<number>();
+  let shown: ReadonlySet<number> | undefined;
 
   const documents: Documents = {
     rendered: new Set(),
@@ -147,7 +151,8 @@ export const viewport = (
       return;
     }
 
-    const invisible = collapsed.has(index) || documents.rendered.has(index);
+    const left = shown?.has(index) === false;
+    const invisible = left || collapsed.has(index) || documents.rendered.has(index);
 
     for (const part of file.pages.keys()) {
       const page = file.first + part;
@@ -177,7 +182,8 @@ export const viewport = (
     syncHidden(index);
   }
 
-  let plan = layout(files, collapsed, heights, documents);
+  let plan = layout(files, collapsed, heights, documents, shown);
+  const startOf = (index: number) => plan.starts.get(index) ?? 0;
   const mounted = new Map<ReturnType<typeof key>, Mounted>();
   const canvas = document.createElement('div');
 
@@ -379,7 +385,7 @@ export const viewport = (
   };
 
   const keepPosition = (block: Block, delta: number) => {
-    const start = block.page < 0 ? 0 : fileStart(plan.headers[block.index]);
+    const start = block.page < 0 ? 0 : startOf(block.index);
     const top = Math.max(start, block.top + delta);
 
     seek(top);
@@ -392,7 +398,7 @@ export const viewport = (
   // Holds the content still after a new layout, or moves a picked file as near the top as it can be.
   const holdPosition = (anchor: Block | undefined, delta: number): boolean => {
     if (chosen?.settling === true) {
-      seek(fileStart(plan.headers[chosen.index]));
+      seek(startOf(chosen.index));
 
       return true;
     }
@@ -448,7 +454,7 @@ export const viewport = (
       }
 
       if (evicted) {
-        plan = layout(files, collapsed, heights, documents);
+        plan = layout(files, collapsed, heights, documents, shown);
         resize();
       }
     }
@@ -494,6 +500,10 @@ export const viewport = (
     const visible = dockedHeader(plan.headers, top);
 
     if (visible === undefined) {
+      prune(new Set());
+      current = -1;
+      reported = -1;
+
       return;
     }
 
@@ -545,9 +555,9 @@ export const viewport = (
   };
 
   const rebuild = (anchor: number, delta: number) => {
-    plan = layout(files, collapsed, heights, documents);
+    plan = layout(files, collapsed, heights, documents, shown);
     resize();
-    seek(fileStart(plan.headers[anchor]) + delta);
+    seek(startOf(anchor) + delta);
 
     draw();
   };
@@ -609,7 +619,7 @@ export const viewport = (
 
     pinned = pin ? { row: pin, scroll: scrollPosition() } : undefined;
     invalidate(index);
-    plan = layout(files, collapsed, heights, documents);
+    plan = layout(files, collapsed, heights, documents, shown);
     resize();
 
     const target = plan.blocks.find((block) => {
@@ -625,7 +635,7 @@ export const viewport = (
     if (target) {
       seek(target.top);
     } else if (!holdPosition(anchor, delta) && current === index) {
-      seek(fileStart(plan.headers[index]));
+      seek(startOf(index));
     }
 
     draw();
@@ -745,7 +755,7 @@ export const viewport = (
     checkChosen();
     stopSettling();
     changeVisibility(index);
-    const delta = scrollPosition() - fileStart(plan.headers[current]);
+    const delta = scrollPosition() - startOf(current);
 
     const offset = index === current ? 0 : delta;
 
@@ -803,7 +813,7 @@ export const viewport = (
     if (changed && anchor) {
       const delta = scrollPosition() - anchor.top;
 
-      plan = layout(files, collapsed, heights, documents);
+      plan = layout(files, collapsed, heights, documents, shown);
       resize();
       holdPosition(anchor, delta);
     }
@@ -829,7 +839,28 @@ export const viewport = (
         return;
       }
 
-      seek(fileStart(plan.headers[index]));
+      seek(startOf(index));
+      draw();
+    },
+    // Files and pages keep their numbers, so a selection and the open diffs survive.
+    narrow(matches: readonly number[] | null): void {
+      const anchor = anchorAtTop();
+      const delta = scrollPosition() - (anchor?.top ?? 0);
+
+      chosen = undefined;
+      shown = matches === null ? undefined : new Set(matches);
+
+      for (const index of files.keys()) {
+        syncHidden(index);
+      }
+
+      plan = layout(files, collapsed, heights, documents, shown);
+      resize();
+
+      if (!holdPosition(anchor, delta)) {
+        seek(0);
+      }
+
       draw();
     },
     close(): void {

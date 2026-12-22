@@ -3,11 +3,15 @@ import { RpcClient } from 'effect/rpc';
 import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { matchFiles } from '../core/narrow.ts';
+import type { Filter } from '../core/narrow.ts';
 import { Review, ReviewError, Reviews } from '../core/review.ts';
+import { button } from '../kit/button.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { pixels, rowHeights } from '../kit/rowHeights.ts';
+import { FileFilter } from './FileFilter.ts';
 import { Settings } from './Settings.ts';
 
 const statusNames: Record<string, string> = {
@@ -54,6 +58,27 @@ const formatFiles = (review: typeof Review.Type) =>
     };
   });
 
+const noFilter = { name: '', kinds: [], shown: null };
+
+const countKinds = (files: readonly { group: string }[]) => {
+  const counts = new Map<string, number>();
+
+  for (const { group } of files) {
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+
+  return Array.from(counts, ([name, count]) => ({ name, count }));
+};
+
+const toggle = (kinds: readonly string[], kind: string) =>
+  kinds.includes(kind) ? kinds.filter((other) => other !== kind) : [...kinds, kind];
+
+const narrow = <M extends { review: typeof PresentedReview.Type }>(model: M, filter: Filter) => ({
+  ...model,
+  ...filter,
+  shown: matchFiles(model.review.files, filter),
+});
+
 const PresentedReview = Schema.Struct({
   ...Review.fields,
   files: Schema.Array(
@@ -72,6 +97,9 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedReview: { message: Schema.String },
   ViewedFile: { index: Schema.Int },
   ClickedFile: { index: Schema.Int },
+  TypedName: { name: Schema.String },
+  PickedKind: { kind: Schema.String },
+  ClickedShowAll: {},
 });
 
 export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadReview', {
@@ -110,6 +138,10 @@ export const ReviewViewNoDeps = Html.component({
     Schema.Struct({
       state: Schema.Literal('ready'),
       review: PresentedReview,
+      groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
+      name: Schema.String,
+      kinds: Schema.Array(Schema.String),
+      shown: Schema.NullOr(Schema.Array(Schema.Int)),
       selected: Schema.Int,
       jump: Schema.Int,
       sequence: Schema.Int,
@@ -119,14 +151,19 @@ export const ReviewViewNoDeps = Html.component({
 }).make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
-    LoadedReview: (context, { review }) =>
-      context.set({
+    LoadedReview: (context, { review }) => {
+      const files = formatFiles(review);
+
+      return context.set({
         state: 'ready',
-        review: { ...review, files: formatFiles(review) },
+        review: { ...review, files },
+        groups: countKinds(files),
+        ...noFilter,
         selected: 0,
         jump: 0,
         sequence: 0,
-      }),
+      });
+    },
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
     ViewedFile: ({ model }, { index }) =>
       model.state === 'ready' ? { ...model, selected: index } : model,
@@ -134,6 +171,13 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready'
         ? { ...model, selected: index, jump: index, sequence: model.sequence + 1 }
         : model,
+    TypedName: ({ model }, { name }) =>
+      model.state === 'ready' ? narrow(model, { name, kinds: model.kinds }) : model,
+    PickedKind: ({ model }, { kind }) =>
+      model.state === 'ready'
+        ? narrow(model, { name: model.name, kinds: toggle(model.kinds, kind) })
+        : model,
+    ClickedShowAll: ({ model }) => (model.state === 'ready' ? { ...model, ...noFilter } : model),
   },
   view: (h, model) => {
     if (model.state === 'failed') {
@@ -149,8 +193,19 @@ export const ReviewViewNoDeps = Html.component({
       return h.main.class('notice', 'noticePage').children('Reading changes…');
     }
 
-    const { review, selected } = model;
+    const { review, selected, shown } = model;
+    const total = review.files.length;
+    const noun = total === 1 ? ' file' : ' files';
+    const counted = (shown === null ? '' : shown.length + ' of ') + total + noun;
     const file = review.files[selected];
+
+    const showAll =
+      shown === null
+        ? null
+        : button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all');
+
+    const noMatches =
+      shown?.length === 0 ? h.div.class('notice', 'noMatches').children('No files match.') : null;
 
     const detail = file
       ? h.section.class('detail').children(
@@ -159,9 +214,10 @@ export const ReviewViewNoDeps = Html.component({
             .children(file.path, h.span(statusNames[file.status] ?? file.status)),
           DiffView(h, {
             onEmit: { Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }) },
-            props: { files: review.files, jump: model.jump, sequence: model.sequence },
+            props: { files: review.files, shown, jump: model.jump, sequence: model.sequence },
             fallback: () => h.p.class('notice').children('Cannot display changes.'),
           }),
+          noMatches,
         )
       : h.section.class('notice').children('No changes since the merge base.');
 
@@ -179,17 +235,33 @@ export const ReviewViewNoDeps = Html.component({
                 .attr('title', review.base)
                 .children('against ' + review.base),
             ),
-            h.span
-              .class('filesCount')
-              .attr('title', 'Changed files')
-              .children(String(review.files.length)),
           ),
+        FileFilter(h, {
+          onEmit: {
+            TypedName: ({ name }) => ReviewMessage.TypedName({ name }),
+            PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
+          },
+          props: {
+            name: model.name,
+            kinds: model.groups.map((group) => ({
+              ...group,
+              picked: model.kinds.includes(group.name),
+            })),
+          },
+          fallback: () => h.p.class('notice').children('Cannot filter the files.'),
+        }),
         FileTree(h, {
           onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
-          props: { files: review.files, selected },
+          props: { files: review.files, shown, selected },
           fallback: () => h.p.class('notice').children('Cannot display the files.'),
         }),
-        Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
+        h.footer
+          .class('sidebarFooter')
+          .children(
+            h.p.class('filesCount').attr('role', 'status').children(counted),
+            showAll,
+            Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
+          ),
         h.div
           .class('resizer', 'fileEdge')
           .attr('role', 'separator')

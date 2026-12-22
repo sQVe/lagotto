@@ -1,12 +1,13 @@
 import { it } from '@effect/vitest';
 import { Effect, Schema } from 'effect';
 import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
-import { Story } from 'effect/ui/testing';
+import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import type { Review } from '../core/review.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
+import { FileFilter } from './FileFilter.ts';
 import { ReadReview, ReviewMessage, ReviewViewNoDeps } from './ReviewView.ts';
 
 const review: typeof Review.Type = {
@@ -107,6 +108,13 @@ it.effect('a successful review replaces an earlier failure', () =>
           },
         ],
       },
+      groups: [
+        { name: 'Code', count: 1 },
+        { name: 'Generated', count: 1 },
+      ],
+      name: '',
+      kinds: [],
+      shown: null,
       selected: 0,
       jump: 0,
       sequence: 0,
@@ -137,5 +145,36 @@ it.effect('keeps the same files mounted through navigation until a new review lo
 
     story.send(ReviewMessage.LoadedReview({ review: { ...review, files: [] } }));
     expect(files()).toEqual([]);
+  }),
+);
+
+it.effect('narrows by name and kind, counts the files and shows all again', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const count = HtmlLocator.role('status');
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel());
+    scene.expect(count).toHaveText('2 files');
+
+    scene.childEmit(FileFilter, { _tag: 'TypedName', name: 'ONE' });
+    scene.expect(count).toHaveText('1 of 2 files');
+
+    scene.childEmit(FileFilter, { _tag: 'PickedKind', kind: 'Generated' });
+    scene.expect(count).toHaveText('0 of 2 files');
+    scene.expect(Locator.text('No files match.')).toExist();
+
+    scene.click('Show all');
+    scene.expect(count).toHaveText('2 files');
+  }),
+);
+
+it.effect('picking a kind twice shows every file again', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    story.resolve(ReadReview, loaded);
+    story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
+    expect(story.model).toMatchObject({ kinds: ['Generated'], shown: [1] });
+    story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
+    expect(story.model).toMatchObject({ kinds: [], shown: null });
   }),
 );

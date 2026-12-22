@@ -193,3 +193,24 @@ test('reserves one extra row for each hunk break until the page is measured', ()
   const heights = result.blocks.slice(1).map((block) => block.height);
   expect(heights).toEqual([1920, 40, 40, 81]);
 });
+
+test('leaves out files that do not match and keeps the numbers of the rest', () => {
+  const documents = {
+    rendered: new Set<number>(),
+    loaded: new Map(),
+    measured: new WeakMap(),
+    estimates: new Map(),
+  };
+
+  const narrowed = layout(files, new Set(), new Map(), documents, new Set([1, 3]));
+  const pages = narrowed.blocks.filter((block) => block.page >= 0);
+  const height = 10 * rowHeights.line + rowHeights.scrollbar;
+
+  expect(narrowed.headers.map((header) => header.index)).toEqual([1, 3]);
+  expect(pages.map((block) => block.page)).toEqual([1, 3]);
+
+  expect(Array.from(narrowed.starts)).toEqual([
+    [1, 0],
+    [3, height + rowHeights.fileHeader],
+  ]);
+});

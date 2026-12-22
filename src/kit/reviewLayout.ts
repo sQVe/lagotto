@@ -55,9 +55,11 @@ export const layout = (
   collapsed: Set<number>,
   heights: Map<number, number>,
   documents: Documents,
-): { blocks: Block[]; headers: Block[]; top: number } => {
+  shown?: ReadonlySet<number>,
+): { blocks: Block[]; headers: Block[]; starts: Map<number, number>; top: number } => {
   const blocks: Block[] = [];
   const headers: Block[] = [];
+  const starts = new Map<number, number>();
   // The first header starts in the dock, outside the scrollable content.
   let top = files.length > 0 ? -rowHeights.fileHeader : 0;
 
@@ -103,11 +105,16 @@ export const layout = (
   };
 
   for (const [index, file] of files.entries()) {
+    if (shown?.has(index) === false) {
+      continue;
+    }
+
     const heading = { top, height: rowHeights.fileHeader, file, index, page: -1 };
 
     headers.push(heading);
     blocks.push(heading);
     top += rowHeights.fileHeader;
+    starts.set(index, top);
 
     if (collapsed.has(index)) {
       continue;
@@ -137,7 +144,7 @@ export const layout = (
     }
   }
 
-  return { blocks, headers, top };
+  return { blocks, headers, starts, top };
 };
 
 export const locate = (blocks: Block[], top: number): number => {

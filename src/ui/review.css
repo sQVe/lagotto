@@ -12,7 +12,7 @@
 .sidebar {
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   min-height: 0;
   min-width: 0;
   background: var(--color-surface-sidebar);
@@ -53,9 +53,17 @@
   font-size: var(--text-small);
 }
 
+.sidebarFooter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
+}
+
 .detail {
   --dock-end: var(--buttons-right);
 
+  position: relative;
   min-height: 0;
   min-width: 0;
 }
@@ -66,6 +74,12 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+.noMatches {
+  position: absolute;
+  inset: 0;
+  background: var(--color-surface);
 }
 
 .noticePage {

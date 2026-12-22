@@ -16,4 +16,5 @@
 @import '../kit/resizer.css' layer(kit);
 @import '../kit/prose.css' layer(kit);
 @import '../ui/review.css' layer(views);
+@import '../ui/fileFilter.css' layer(views);
 @import '../ui/settings.css' layer(views);

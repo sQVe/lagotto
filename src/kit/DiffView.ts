@@ -30,6 +30,7 @@ const props = {
       kind: Schema.String,
     }),
   ),
+  shown: Schema.NullOr(Schema.Array(Schema.Int)),
   jump: Schema.Int,
   sequence: Schema.Int,
 };
@@ -96,7 +97,7 @@ export const pageRequest = (
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, { files, sequence }, changes) =>
+  (node: HTMLElement, { files, shown, sequence }, changes) =>
     Stream.callback<number, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const requests = yield* Queue.unbounded<Request>();
@@ -112,6 +113,7 @@ export const RenderDiff = Mount.makeStream(
 
         let previous = files;
         let jumped = sequence;
+        let narrowed: typeof shown = null;
         let view = viewport(node, files, reader(false), active, reader(true));
 
         const dispose = () => {
@@ -121,13 +123,27 @@ export const RenderDiff = Mount.makeStream(
         yield* Effect.addFinalizer(() => Effect.sync(dispose));
 
         // A jump opens a closed file, so only jump when the reviewer picks one.
-        const follow = (next: { jump: number; sequence: number; files: typeof files }) =>
+        const follow = (next: {
+          jump: number;
+          sequence: number;
+          files: typeof files;
+          shown: typeof shown;
+        }) =>
           Effect.sync(() => {
             if (previous !== next.files) {
               view.close();
               previous = next.files;
               view = viewport(node, previous, reader(false), active, reader(true));
-            } else if (next.sequence !== jumped) {
+              narrowed = null;
+              jumped = next.sequence;
+            }
+
+            if (narrowed !== next.shown) {
+              narrowed = next.shown;
+              view.narrow(narrowed);
+            }
+
+            if (next.sequence !== jumped) {
               view.jump(next.jump);
             }
 

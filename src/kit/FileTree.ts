@@ -19,9 +19,14 @@ const TreeFile = Schema.Struct({
   deletions: Schema.Int,
 });
 
-const props = { files: Schema.Array(TreeFile), selected: Schema.Int };
+const props = {
+  files: Schema.Array(TreeFile),
+  shown: Schema.NullOr(Schema.Array(Schema.Int)),
+  selected: Schema.Int,
+};
 
 type Files = typeof props.files.Type;
+type Shown = typeof props.shown.Type;
 
 const Messages = UiSchema.TaggedEnum({ Selected: { index: Schema.Int } });
 
@@ -62,22 +67,38 @@ const blockSelectionKeys = (event: KeyboardEvent) => {
   }
 };
 
-const draw = (node: HTMLElement, files: Files, open: (index: number) => void) => {
-  const paths = treePaths(files);
-  const indices = new Map(paths.map((path, index) => [path, index]));
+const list = (files: Files, shown: Shown) => {
+  const positions = shown ?? Array.from(files.keys());
+  const listed = positions.flatMap((index) => files[index] ?? []);
+  const paths = treePaths(listed);
+  const indices = new Map<string, number>();
+  const pathOf = new Map<number, string>();
   const totals = new Map<string, number>();
-  let current: string | undefined;
-  let marking = false;
 
-  for (const { group } of files) {
+  for (const [row, path] of paths.entries()) {
+    const index = positions[row] ?? -1;
+
+    indices.set(path, index);
+    pathOf.set(index, path);
+  }
+
+  for (const { group } of listed) {
     totals.set(group, (totals.get(group) ?? 0) + 1);
   }
 
-  const fileAt = (path: string) => files[indices.get(path) ?? -1];
+  return { indices, pathOf, totals, input: preparePresortedFileTreeInput(paths) };
+};
+
+const draw = (node: HTMLElement, files: Files, shown: Shown, open: (index: number) => void) => {
+  let rows = list(files, shown);
+  let current: string | undefined;
+  let marking = false;
+
+  const fileAt = (path: string) => files[rows.indices.get(path) ?? -1];
 
   const decorate = (row: FileTreeVisibleRow): FileTreeRowDecoration | null => {
     if (isHeading(row)) {
-      const total = totals.get(row.name) ?? 0;
+      const total = rows.totals.get(row.name) ?? 0;
 
       return { text: String(total), title: plural(total, 'file') };
     }
@@ -112,7 +133,7 @@ const draw = (node: HTMLElement, files: Files, open: (index: number) => void) =>
 
   const tree = new Tree({
     id: 'files',
-    preparedInput: preparePresortedFileTreeInput(paths),
+    preparedInput: rows.input,
     initialExpansion: 'open',
     flattenEmptyDirectories: false,
     stickyFolders: true,
@@ -137,7 +158,7 @@ const draw = (node: HTMLElement, files: Files, open: (index: number) => void) =>
       .find((target) => target instanceof HTMLElement && target.dataset.itemPath !== undefined);
 
     const path = row instanceof HTMLElement ? row.dataset.itemPath : undefined;
-    const index = path === undefined ? undefined : indices.get(path);
+    const index = path === undefined ? undefined : rows.indices.get(path);
 
     if (extendsSelection(event)) {
       event.stopPropagation();
@@ -155,8 +176,13 @@ const draw = (node: HTMLElement, files: Files, open: (index: number) => void) =>
   tree.render({ containerWrapper: node });
 
   return {
+    narrow(matches: Shown): void {
+      rows = list(files, matches);
+      current = undefined;
+      tree.resetPaths({ preparedInput: rows.input });
+    },
     select(index: number): void {
-      current = paths[index];
+      current = rows.pathOf.get(index);
       mark();
 
       if (current !== undefined) {
@@ -175,7 +201,7 @@ const draw = (node: HTMLElement, files: Files, open: (index: number) => void) =>
 const RenderTree = Mount.makeStream(
   'RenderTree',
   { args: props },
-  (node: HTMLElement, { files }, changes) =>
+  (node: HTMLElement, { files, shown }, changes) =>
     Stream.callback<number>(
       Effect.fnUntraced(function* (queue) {
         const open = (index: number) => {
@@ -183,19 +209,32 @@ const RenderTree = Mount.makeStream(
         };
 
         let drawn = files;
-        let tree = draw(node, files, open);
+        let narrowed = shown;
+        let tree = draw(node, files, shown, open);
 
         const close = () => {
           tree.close();
         };
 
-        const follow = ({ files: next, selected }: { files: Files; selected: number }) =>
+        const follow = ({
+          files: next,
+          shown: matches,
+          selected,
+        }: {
+          files: Files;
+          shown: Shown;
+          selected: number;
+        }) =>
           Effect.sync(() => {
             if (next !== drawn) {
               tree.close();
               drawn = next;
-              tree = draw(node, next, open);
+              tree = draw(node, next, matches, open);
+            } else if (matches !== narrowed) {
+              tree.narrow(matches);
             }
+
+            narrowed = matches;
 
             tree.select(selected);
           });

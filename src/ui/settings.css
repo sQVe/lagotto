@@ -1,7 +1,5 @@
 .settings {
-  display: flex;
-  justify-content: flex-end;
-  padding: var(--space-4);
+  margin-left: auto;
 }
 
 .settingsIcon {

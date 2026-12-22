@@ -48,6 +48,21 @@ name.
 4. Drag the edge of the panel, then focus it and use the arrow keys. Restart the app and expect the
    same width. Make the window small and expect the diff to keep at least 40% of it.
 
+## Filter the files
+
+Use the fixture from the previous section, with a few more source files.
+
+1. Type part of a path in Filter files. Expect the tree, the diff and the count, such as “3 of 12
+   files”, to follow each letter, and the field to keep focus. Two words match in any order.
+2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
+   put, also after Escape clears the field.
+3. With the keyboard alone, tab to Filter by kind, open it and pick Tests. Expect only tests, and
+   the button to look active and name the kind. Pick Tests again and expect every file.
+4. Leave out a file between two others. Drag from one into the next and copy. Expect no text from
+   the file that is left out.
+5. Type something that matches nothing. Expect “No files match.” and “0 of” in the count. Press Show
+   all and expect every file and an empty field.
+
 ## Follow the system theme
 
 Use a repository whose changes include code with a changed word in a comment and in a string, and a
