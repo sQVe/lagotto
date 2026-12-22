@@ -14,8 +14,9 @@ browser during development, where Electron’s native menus do not exist.
 Draw one right-click menu in the window with Effect UI’s menu. An element says which menu it opens
 through data attributes, as it does for [the tooltip](./0019-shared-tooltip.md).
 
-Offer only actions that apply to what was clicked, and open no menu where none do. A menu is never
-the only way to reach an action.
+Offer only actions that apply to what was clicked, and open no menu where none do. Never hide
+anything in a menu alone. What a menu copies is also on screen, and a file also collapses from its
+header.
 
 Leave text fields and everything else without a menu of ours to the browser or Electron.
 

@@ -347,6 +347,7 @@ export const ReviewViewNoDeps = Html.component({
                 .class('branch')
                 .attrs(tip(review.branch, 'Current branch'))
                 .attrs(menuFor('branch'))
+                .attr('tabindex', '0')
                 .children(review.branch),
               h.p
                 .class('base')

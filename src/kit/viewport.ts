@@ -141,7 +141,7 @@ export const viewport = (
   const passages = new WeakMap<Element, Passage>();
   let listed = initial;
 
-  const { paint, retain, forget, clear, copy } = selection(
+  const { paint, retain, forget, copy } = selection(
     root,
     node,
     read,
@@ -561,9 +561,9 @@ export const viewport = (
     paint();
   };
 
-  const forgetUnlisted = () => {
+  const forgetHidden = () => {
     for (const [index, document] of documents.loaded) {
-      if (!plan.starts.has(index)) {
+      if (!plan.starts.has(index) || collapsed.has(index)) {
         const passage = document.passages.values().next().value;
 
         forget(passage);
@@ -571,9 +571,18 @@ export const viewport = (
     }
   };
 
-  const rebuild = (anchor: number, delta: number) => {
+  // Keeps the selection unless the files now shown no longer hold all of it.
+  const showFiles = () => {
+    const { pages } = plan;
+
     plan = layout(files, collapsed, heights, documents, listed);
+    retain(pages, plan.pages);
+    forgetHidden();
     resize();
+  };
+
+  const rebuild = (anchor: number, delta: number) => {
+    showFiles();
     seek(startOf(anchor) + delta);
 
     draw();
@@ -758,7 +767,6 @@ export const viewport = (
       return;
     }
 
-    clear();
     const opening = collapsed.delete(index);
 
     if (!opening) {
@@ -863,8 +871,7 @@ export const viewport = (
     jump(index: number): void {
       if (plan.starts.has(index) && collapsed.has(index)) {
         changeVisibility(index);
-        plan = layout(files, collapsed, heights, documents, listed);
-        resize();
+        showFiles();
       }
 
       visit(index);
@@ -885,13 +892,7 @@ export const viewport = (
       listed = next;
       root.inert = files.length > 0 && listed.length === 0;
 
-      const { pages } = plan;
-
-      plan = layout(files, collapsed, heights, documents, listed);
-      retain(pages, plan.pages);
-      forgetUnlisted();
-
-      resize();
+      showFiles();
 
       if (chosen && !plan.starts.has(chosen.index)) {
         chosen = undefined;

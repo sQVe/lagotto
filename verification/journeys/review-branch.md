@@ -157,12 +157,14 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
 3. Select code and right-click it. Expect the selection to stay and Copy to copy it. Repeat with
    rendered Markdown. On macOS, use Ctrl with a click too. Click to clear the selection, right-click
    and expect no menu of ours. Expect none on a folder either. With code selected, collapse its file
-   from the menu and expect the selection to go.
+   from the menu and expect the selection to go. Select code again, collapse another file from the
+   tree and expect the selection to stay. Right-click a line outside it and expect no menu of ours.
 4. Right-click the branch name and copy it. With a menu open, right-click a file and expect its menu
    instead. Open the menu of a selection, press Ctrl+C and expect the menu gone and the text copied.
-5. With the keyboard alone, open the menu of a file in the tree and of a selection with Shift+F10.
-   Expect it beside the file or the selection, with its first action marked. Press Escape and expect
-   the focus back where it was.
+5. With the keyboard alone, open the menu of the branch name, of a file in the tree and of a
+   selection with Shift+F10. Expect it beside what it is for, with its first action marked. Press
+   Escape and expect the focus back where it was. Select the start of a long line, scroll it out of
+   view sideways and expect the menu inside the diff.
 
 ## Read the tooltips
 

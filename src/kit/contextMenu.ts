@@ -72,6 +72,31 @@ const focusedElement = () => {
   return focused instanceof HTMLElement ? focused : undefined;
 };
 
+/** The parts of the selection that are drawn. */
+const selectedRanges = () =>
+  ['review', 'prose']
+    .flatMap((name) => Array.from(CSS.highlights.get(name) ?? []))
+    .filter((range) => range instanceof Range);
+
+const rowOf = ({ commonAncestorContainer: node }: Range) =>
+  node instanceof Text ? (node.parentElement ?? node) : node;
+
+const contains = ({ left, right, top, bottom }: DOMRect, { x, y }: OpenedMenu['anchor']) => {
+  const across = x >= left && x <= right;
+  const down = y >= top && y <= bottom;
+
+  return across && down;
+};
+
+// The text of a long line reaches under what covers it, so its row has to be under the pointer too.
+const isOnSelection = (event: Event, point: OpenedMenu['anchor']) => {
+  const path = event.composedPath();
+
+  return selectedRanges()
+    .filter((range) => path.includes(rowOf(range)))
+    .some((range) => Array.from(range.getClientRects()).some((box) => contains(box, point)));
+};
+
 /** Where a menu opened from the keyboard goes: at the selection if it is in view, or the element. */
 const keyAnchor = (element: HTMLElement) => {
   const whole = element.getBoundingClientRect();
@@ -80,13 +105,22 @@ const keyAnchor = (element: HTMLElement) => {
     return whole;
   }
 
-  const visible = ['review', 'prose']
-    .flatMap((name) => Array.from(CSS.highlights.get(name) ?? []))
-    .filter((range) => range instanceof Range)
+  const visible = selectedRanges()
     .map((range) => range.getBoundingClientRect())
-    .findLast(({ top, bottom }) => top >= whole.top && bottom <= whole.bottom);
+    .findLast(({ top, bottom, left, right }) => {
+      const down = top >= whole.top && bottom <= whole.bottom;
+      const across = right > whole.left && left < whole.right;
 
-  return visible ?? { x: whole.x, y: whole.y, width: 0, height: 0 };
+      return down && across;
+    });
+
+  if (!visible) {
+    return { x: whole.x, y: whole.y, width: 0, height: 0 };
+  }
+
+  const x = Math.max(visible.x, whole.x);
+
+  return { x, y: visible.y, width: visible.right - x, height: visible.height };
 };
 
 const inMenu = (event: Event) =>
@@ -116,6 +150,10 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
     const kind = element?.dataset.menu;
 
     if (!element || !isKind(kind)) {
+      return;
+    }
+
+    if (kind === 'selection' && point && !isOnSelection(event, point)) {
       return;
     }
 
