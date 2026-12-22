@@ -6,6 +6,7 @@ import {
   dockedHeader,
   headerHeight,
   layout,
+  scrollLanding,
   scrollTarget,
 } from './reviewLayout.ts';
 
@@ -79,4 +80,25 @@ test('allows for browser clamping and rounding at the last file', () => {
 
   expect(canvasScale(703, 703, 0)).toBe(1);
   expect(canvasScale(1010, 703, 307)).toBe(1);
+});
+
+test('keeps the exact requested row until the browser scrolls away from the rounded jump', () => {
+  const landing = scrollLanding();
+  const physical = 26_294_378;
+  const logical = 52_590_001;
+
+  landing.record(physical, logical);
+  expect(landing.read(physical, 2)).toBe(logical);
+  expect(landing.read(physical, 2)).toBe(logical);
+  expect(landing.read(physical + 6, 2)).toBe((physical + 6) * 2);
+  expect(landing.read(physical, 2)).toBe(physical * 2);
+});
+
+test('distinguishes neighboring file jumps that share a browser pixel', () => {
+  const landing = scrollLanding();
+
+  landing.record(29_999_294, 500_000_000);
+  expect(landing.read(29_999_294, 16.67)).toBe(500_000_000);
+  landing.record(29_999_294, 500_000_000 - headerHeight);
+  expect(landing.read(29_999_294, 16.67)).toBe(500_000_000 - headerHeight);
 });

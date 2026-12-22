@@ -11,6 +11,7 @@ import {
   headerHeight,
   layout,
   locate,
+  scrollLanding,
   scrollTarget,
 } from './reviewLayout.ts';
 import type { Block, Documents, FileEntry } from './reviewLayout.ts';
@@ -288,16 +289,12 @@ export const viewport = (
   let scale = 1;
   let pinned: { row: Row; scroll: number } | undefined;
   let extra = 0;
-  const scrollPosition = () => node.scrollTop * scale;
+  const landing = scrollLanding();
+  const scrollPosition = () => landing.read(node.scrollTop, scale);
 
   const seek = (top: number) => {
-    const target = scrollTarget(top, scale);
-
-    node.scrollTop = target;
-
-    if (scrollPosition() < top) {
-      node.scrollTop = target + 2;
-    }
+    node.scrollTop = scrollTarget(top, scale);
+    landing.record(node.scrollTop, top);
   };
 
   const resize = () => {
@@ -310,7 +307,8 @@ export const viewport = (
   };
 
   const keepPosition = (block: Block, delta: number) => {
-    const top = block.top + delta;
+    const start = block.page < 0 ? 0 : (plan.offsets[block.index] ?? 0);
+    const top = Math.max(start, block.top + delta);
     const last = plan.offsets.at(-1) ?? 0;
 
     if (block.row && pinned?.row === block.row) {
@@ -319,13 +317,8 @@ export const viewport = (
       pinned.scroll = top;
     }
 
-    const start = block.page < 0 ? 0 : (plan.offsets[block.index] ?? 0);
-
     node.scrollTop = top / scale;
-
-    if (scrollPosition() < start) {
-      seek(start);
-    }
+    landing.record(node.scrollTop, top);
   };
 
   const position = (block: Block, element: HTMLElement) => {

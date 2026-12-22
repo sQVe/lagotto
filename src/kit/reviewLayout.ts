@@ -1,6 +1,11 @@
 import type { Row } from './markdown.ts';
 import type { DocumentView } from './prose.ts';
 
+interface ScrollLanding {
+  record: (physical: number, logical: number) => void;
+  read: (physical: number, scale: number) => number;
+}
+
 export interface FileEntry {
   readonly path: string;
   readonly first: number;
@@ -151,4 +156,24 @@ export const canvasScale = (height: number, viewport: number, available: number)
   const range = height - viewport;
 
   return range > available + 1 ? range / Math.max(1, available - headroom) : 1;
+};
+
+// At low zoom several logical rows can share one representable browser scroll offset.
+export const scrollLanding = (): ScrollLanding => {
+  let target: { physical: number; logical: number } | undefined;
+
+  return {
+    record(physical, logical) {
+      target = { physical, logical };
+    },
+    read(physical, scale) {
+      if (target?.physical === physical) {
+        return target.logical;
+      }
+
+      target = undefined;
+
+      return physical * scale;
+    },
+  };
 };
