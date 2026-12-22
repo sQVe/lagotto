@@ -1003,6 +1003,13 @@ export const viewport = (
     return true;
   };
 
+  const returnTo = (anchor: Block | undefined, delta: number) => {
+    // A page that could not load has no line to find, and the other layout can lack the page.
+    if (!holdPosition(anchor, delta) && anchor) {
+      seek(startOf(anchor.index));
+    }
+  };
+
   const arrangeCode = () => {
     const next = wantedLayout();
 
@@ -1031,7 +1038,7 @@ export const viewport = (
     resize(true);
 
     if (chosen?.settling === true || !line || !seekLine(line)) {
-      holdPosition(anchor, delta);
+      returnTo(anchor, delta);
     }
 
     draw();
