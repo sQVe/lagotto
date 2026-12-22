@@ -470,7 +470,6 @@ export const viewport = (
       seek(plan.offsets[index] ?? 0);
     }
 
-    motion.reset();
     draw();
 
     restoreFocus(index, focused);

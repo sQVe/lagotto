@@ -198,6 +198,9 @@ export const headerMotion = (
 
       top = node.scrollTop;
       time = now;
+    } else if (bar !== next) {
+      // Remeasuring a page can change the active file without moving the scroll position.
+      reset();
     }
 
     const held = started === undefined ? undefined : now - started;

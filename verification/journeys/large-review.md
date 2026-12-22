@@ -36,14 +36,16 @@ Chromium context and an isolated display for Electron. Use a disposable clipboar
    vertically centered throughout the handoff. Stop halfway through that boundary from both
    directions. Repeat with a slow final step. Check that the lower half of the header targets the
    same file during and after the fade. Wait 300 ms and click the bottom half of the title. The
-   header should stay still and collapse the displayed file. Collapsing the next file or loading a
-   page above the viewport should leave the current header in place. Approach the same boundary
-   slowly and check for immediate native push-away. Repeat over a rendered Markdown code block and
-   check that no code paints over the header. Keep the pointer still over the header during a fling
-   and click as it settles. Check that the button under the pointer toggles on the first click. With
-   reduced motion enabled or on sidebar jumps, expect an immediate switch. Check collapse on the
-   final file. In a new Markdown changeset, check the left border and background between the
-   metadata table and paragraph at 125%, 130% and 150% display scale. Neither should have a seam.
+   header should stay still and collapse the displayed file. Collapse the next file or let Markdown
+   finish loading above or below the viewport. The current header should stay in place. If a shorter
+   measured page moves the next file to the top, check that its header and click target match the
+   sidebar without another scroll. Approach the same boundary slowly and check for immediate native
+   push-away. Repeat over a rendered Markdown code block and check that no code paints over the
+   header. Keep the pointer still over the header during a fling and click as it settles. Check that
+   the button under the pointer toggles on the first click. With reduced motion enabled or on
+   sidebar jumps, expect an immediate switch. Check collapse on the final file. In a new Markdown
+   changeset, check the left border and background between the metadata table and paragraph at 125%,
+   130% and 150% display scale. Neither should have a seam.
 4. Drag from mid-line through several screens while scrolling, then copy with Ctrl+C or Cmd+C.
    Compare against the exact substring of the generated lines joined by newlines. Repeat backwards,
    across a file boundary and after scrolling back to the anchor. Exclude gutters and file headers.
