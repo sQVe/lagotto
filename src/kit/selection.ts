@@ -225,6 +225,7 @@ export const proseCopy = (a: Endpoint, b: Endpoint): string | undefined => {
 };
 
 export const selection = (
+  pane: HTMLElement,
   node: HTMLElement,
   read: Read,
   signal: AbortSignal,
@@ -286,7 +287,7 @@ export const selection = (
     CSS.highlights.set('review', highlight);
   };
 
-  node.addEventListener(
+  pane.addEventListener(
     'click',
     (event) => {
       if (event.target instanceof Element && event.target.closest('button')) {

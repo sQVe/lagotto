@@ -1,6 +1,6 @@
 import { FileDiff, parsePatchFiles } from '@pierre/diffs';
 
-import { attachHeader } from './fileHeader.ts';
+import { attachHeader, dockInput } from './fileHeader.ts';
 import type { Row } from './markdown.ts';
 import { preferred } from './markdownPreference.ts';
 import { loadDocument, renderRow, reveal } from './prose.ts';
@@ -99,11 +99,12 @@ export const viewport = (
   node.className = 'diff';
   node.tabIndex = 0;
   root.replaceChildren(dock, node);
+  dockInput(dock, node, signal);
 
   const hidden = new Set<number>();
   const heights = new Map<number, number>();
   const passages = new WeakMap<Element, Passage>();
-  const paint = selection(node, visibleReader(read, hidden), signal, passages);
+  const paint = selection(root, node, visibleReader(read, hidden), signal, passages);
   const collapsed = new Set<number>();
 
   const documents: Documents = {
@@ -199,7 +200,9 @@ export const viewport = (
           }
 
           documents.loaded.set(index, view);
-          actions.refresh(index, destination);
+          const page = current === index ? destination : undefined;
+
+          actions.refresh(index, page);
         })
         .catch(() => {
           if (item.controller.signal.aborted) {
@@ -260,6 +263,10 @@ export const viewport = (
     for (const [block, item] of mounted) {
       if (needed.has(block)) {
         continue;
+      }
+
+      if (item.element.contains(document.activeElement)) {
+        node.focus({ preventScroll: true });
       }
 
       item.controller.abort();
@@ -345,6 +352,30 @@ export const viewport = (
     }
   };
 
+  const dockHeader = (block: Block) => {
+    const heading = mounted.get(key(block))?.element;
+
+    if (heading && heading.parentElement !== dock) {
+      const previous = dock.firstElementChild;
+      const focused = document.activeElement;
+      const incoming = focused instanceof HTMLElement && heading.contains(focused);
+
+      if (previous) {
+        if (previous.contains(focused)) {
+          node.focus({ preventScroll: true });
+        }
+
+        canvas.append(previous);
+      }
+
+      dock.append(heading);
+
+      if (incoming) {
+        focused.focus({ preventScroll: true });
+      }
+    }
+  };
+
   const draw = () => {
     resize();
 
@@ -376,17 +407,7 @@ export const viewport = (
       }
     }
 
-    const heading = mounted.get(key(visible))?.element;
-
-    if (heading && heading.parentElement !== dock) {
-      const previous = dock.firstElementChild;
-
-      if (previous) {
-        canvas.append(previous);
-      }
-
-      dock.append(heading);
-    }
+    dockHeader(visible);
 
     if (current !== visible.index) {
       current = visible.index;
@@ -439,18 +460,20 @@ export const viewport = (
     prune(keep);
   };
 
-  const restoreFocus = (index: number, focused: boolean) => {
+  const restoreFocus = (index: number, focused: Element | null) => {
     if (focused) {
+      const selector = focused.matches('.fileHeader') ? '.fileHeader' : '[aria-pressed=true]';
+
       mounted
         .get(-1 - index)
-        ?.element.querySelector<HTMLButtonElement>('[aria-pressed=true]')
+        ?.element.querySelector<HTMLButtonElement>(selector)
         ?.focus({ preventScroll: true });
     }
   };
 
   const refresh = (index: number, page?: number, pin?: Row) => {
     const anchor = pin ? plan.blocks.find((block) => block.row === pin) : anchorAtTop();
-    const focused = mounted.get(-1 - index)?.element.contains(document.activeElement) === true;
+    const focused = mounted.get(-1 - index)?.element.querySelector(':focus') ?? null;
     const delta = scrollPosition() - (anchor?.top ?? 0);
 
     pinned = pin ? { row: pin, scroll: scrollPosition() } : undefined;
@@ -511,7 +534,7 @@ export const viewport = (
       return;
     }
 
-    const pin = upwards ? view.rows[last + 1] : undefined;
+    const pin = upwards && index === current ? view.rows[last + 1] : undefined;
 
     reveal(view, first, last);
     expansions.set(index, view.expanded);

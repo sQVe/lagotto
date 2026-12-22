@@ -20,7 +20,6 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   const button = document.createElement('button');
 
   button.className = 'fileHeader';
-  button.style.height = headerHeight + 'px';
   button.dataset.file = String(block.index);
   const path = document.createElement('span');
   const status = document.createElement('span');
@@ -72,4 +71,49 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
       bar.append(option);
     }
   }
+};
+
+export const dockInput = (dock: HTMLElement, node: HTMLElement, signal: AbortSignal): void => {
+  dock.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey || event.shiftKey || !event.deltaY) {
+        return;
+      }
+
+      const lineHeight = 20;
+      const units = [1, lineHeight, node.clientHeight];
+      const unit = units[event.deltaMode] ?? 1;
+
+      node.scrollBy(0, event.deltaY * unit);
+      event.preventDefault();
+    },
+    { signal, passive: false },
+  );
+
+  dock.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+      }
+
+      const offsets: Record<string, number> = {
+        ArrowDown: 40,
+        ArrowUp: -40,
+        PageDown: node.clientHeight,
+        PageUp: -node.clientHeight,
+        Home: -node.scrollHeight,
+        End: node.scrollHeight,
+      };
+
+      const offset = offsets[event.key];
+
+      if (offset !== undefined) {
+        event.preventDefault();
+        node.scrollBy(0, offset);
+      }
+    },
+    { signal },
+  );
 };
