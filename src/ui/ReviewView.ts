@@ -150,8 +150,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedKind: { kind: Schema.String },
   ClickedShowAll: {},
   PickedChoices: { changes: ChoiceChanges },
-  SavedChoices: {},
-  FailedSave: { message: Schema.String },
+  SavedChoices: { changes: ChoiceChanges },
+  FailedSave: { changes: ChoiceChanges, message: Schema.String },
   ClosedProblem: {},
   PressedNextFile: {},
   PressedPreviousFile: {},
@@ -197,8 +197,8 @@ export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/Save
         client.saveChoices({ changes }).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
-            onSuccess: () => ReviewMessage.SavedChoices(),
-            onFailure: (error) => ReviewMessage.FailedSave({ message: explain(error) }),
+            onSuccess: () => ReviewMessage.SavedChoices({ changes }),
+            onFailure: (error) => ReviewMessage.FailedSave({ changes, message: explain(error) }),
           }),
         );
     }),
@@ -208,8 +208,6 @@ export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/Save
 export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'switch' }, () =>
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
 );
-
-const isEmpty = (changes: typeof ChoiceChanges.Type) => Struct.keys(changes).length === 0;
 
 const drawAlerts = (
   h: Html.H<typeof ReviewMessage.Type>,
@@ -242,9 +240,7 @@ export const ReviewViewNoDeps = Html.component({
       name: Schema.String,
       kinds: Schema.Array(Schema.String),
       choices: Choices,
-      /** One save runs at a time, so that none sends a choice that another one has saved. */
-      saving: Schema.UndefinedOr(ChoiceChanges),
-      /** Goes with the next save: choices made during this one, and those that failed. */
+      /** Choices that could not be saved. They go with the next save. */
       unsaved: ChoiceChanges,
       /** What is wrong with the saved choices, until it is fixed or closed. */
       problem: Schema.UndefinedOr(Schema.String),
@@ -273,7 +269,6 @@ export const ReviewViewNoDeps = Html.component({
         groups: countKinds(files),
         ...noFilter,
         choices,
-        saving: undefined,
         unsaved: {},
         problem,
         order,
@@ -327,8 +322,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const unsaved = { ...model.unsaved, ...changes };
-      const next = { ...model, choices: { ...model.choices, ...changes }, unsaved };
+      const next = { ...model, choices: { ...model.choices, ...changes }, unsaved: {} };
       const { grouping } = changes;
 
       const regrouped =
@@ -336,46 +330,29 @@ export const ReviewViewNoDeps = Html.component({
           ? next
           : narrow({ ...next, order: orderBy(model.review.files, grouping) }, model);
 
-      if (model.saving) {
-        return regrouped;
-      }
-
       return context
-        .set({ ...regrouped, saving: unsaved, unsaved: {} })
-        .run(SaveChoices.make({ changes: unsaved }));
+        .set(regrouped)
+        .run(SaveChoices.make({ changes: { ...model.unsaved, ...changes } }));
     },
-    SavedChoices: (context) => {
-      const { model } = context;
-
+    SavedChoices: ({ model }, { changes }) => {
       if (model.state !== 'ready') {
         return model;
       }
 
-      const { unsaved } = model;
-      const saved = { ...model, saving: undefined, problem: undefined };
+      const unsaved = Struct.omit(model.unsaved, Struct.keys(changes));
+      const problem = Struct.keys(unsaved).length === 0 ? undefined : model.problem;
 
-      return isEmpty(unsaved)
-        ? saved
-        : context
-            .set({ ...saved, saving: unsaved, unsaved: {} })
-            .run(SaveChoices.make({ changes: unsaved }));
+      return { ...model, unsaved, problem };
     },
-    FailedSave: (context, { message }) => {
-      const { model } = context;
-
+    FailedSave: ({ model }, { changes, message }) => {
       if (model.state !== 'ready') {
         return model;
       }
 
-      const unsaved = { ...model.saving, ...model.unsaved };
-      const failed = { ...model, saving: undefined, unsaved, problem: message };
+      // The reader may have chosen again since, so keep what is chosen now.
+      const chosen = Struct.pick(model.choices, Struct.keys(changes));
 
-      // Only a new choice is worth another try.
-      return isEmpty(model.unsaved)
-        ? failed
-        : context
-            .set({ ...failed, saving: unsaved, unsaved: {} })
-            .run(SaveChoices.make({ changes: unsaved }));
+      return { ...model, unsaved: { ...model.unsaved, ...chosen }, problem: message };
     },
     ClosedProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, problem: undefined } : model,
