@@ -126,7 +126,27 @@ Use the repository from the previous sections.
    starting over. Click once it is done and expect a new sniff.
 2. Emulate `prefers-reduced-motion: reduce` and click. Expect the logo to stay still. Turn the
    setting off and expect no late sniff.
-3. In Electron, drag the window by the branch name beside the logo and expect it to move.
+3. In Electron, drag the window by the empty space right of the branch name and by the line below
+   it. Expect the window to move.
+
+## Read the tooltips
+
+Use a repository with more files than the tree can show. Repeat in the browser and in Electron, in
+light and dark.
+
+1. Rest the pointer on Filter by kind. Expect its name and what it shows after a short wait. Move to
+   Group files and along the tree and expect the same wait each time. Sweep the pointer across the
+   tree without stopping and expect no tooltip.
+2. Rest on files in the tree. Expect the full path and the status of each file, and no stutter.
+   Scroll and expect the tooltip to go. Rest on a closed folder and expect how many files it holds.
+   Read the branch name, a file header, its status, its line counts and a link in rendered Markdown
+   the same way.
+3. Rest on a file header and on the eye button of a Markdown file, at the right. Expect both
+   tooltips inside the window.
+4. With the keyboard alone, tab through the sidebar and move along the tree. Expect a tooltip for
+   each control and file, gone after Escape. Go back with Shift+Tab, letting go of Shift first, and
+   expect the same tooltips.
+5. Press Filter by kind. Expect the tooltip to go and stay away while the menu is open.
 
 ## Follow the system theme
 

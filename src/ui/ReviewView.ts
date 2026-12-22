@@ -14,6 +14,7 @@ import { FileTree } from '../kit/FileTree.ts';
 import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { pixels, rowHeights } from '../kit/rowHeights.ts';
+import { tip, Tooltip } from '../kit/Tooltip.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { FileFilter } from './FileFilter.ts';
 import { FileGrouping, Grouping, savedGrouping, saveGrouping } from './FileGrouping.ts';
@@ -296,10 +297,13 @@ export const ReviewViewNoDeps = Html.component({
           .children(
             Logo(h, {}),
             h.div.class('compared').children(
-              h.h1.class('branch').attr('title', review.branch).children(review.branch),
+              h.h1
+                .class('branch')
+                .attrs(tip(review.branch, 'Current branch'))
+                .children(review.branch),
               h.p
                 .class('base')
-                .attr('title', review.base)
+                .attrs(tip(review.base, 'What the branch is compared with'))
                 .children('against ' + review.base),
             ),
           ),
@@ -363,6 +367,7 @@ export const ReviewViewNoDeps = Html.component({
           .onMount(ResizePanel()),
       ),
       detail,
+      Tooltip(h, {}),
     );
   },
 });

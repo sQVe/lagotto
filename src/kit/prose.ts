@@ -4,6 +4,7 @@ import { compareDocuments, contextRows } from './markdown.ts';
 import type { Row } from './markdown.ts';
 import { reconstruct } from './reconstruct.ts';
 import type { Read, Passage } from './selection.ts';
+import { setTip } from './Tooltip.ts';
 
 export interface DocumentView {
   rows: Row[];
@@ -123,7 +124,8 @@ const appendPart = (cell: HTMLElement, part: Row['parts'][number]) => {
     const child = document.createElement(mark);
 
     if (mark === 'a' && part.href !== undefined) {
-      child.title = part.href;
+      setTip(child, part.href);
+      child.setAttribute('aria-description', part.href);
     }
 
     target.append(child);
@@ -141,7 +143,7 @@ const appendPart = (cell: HTMLElement, part: Row['parts'][number]) => {
     const detail = document.createElement('span');
 
     detail.className = 'attributeEdit';
-    detail.title = part.tooltip;
+    setTip(detail, part.tooltip);
     detail.tabIndex = 0;
     detail.setAttribute('aria-description', part.tooltip);
     target.append(detail);

@@ -4,6 +4,7 @@ import { plural } from './plural.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
 import { commandKeys } from './shortcut.ts';
 import { toggleElement } from './toggle.ts';
+import { setTip } from './Tooltip.ts';
 
 interface Header {
   index: number;
@@ -33,7 +34,7 @@ export const countLines = ({
 }: Pick<Header['file'], 'additions' | 'deletions'>): {
   kind: string;
   text: string;
-  title: string;
+  words: string;
 }[] =>
   [
     { kind: 'added', sign: '+', lines: additions },
@@ -43,24 +44,27 @@ export const countLines = ({
     .map(({ kind, sign, lines }) => ({
       kind,
       text: sign + lines,
-      title: plural(lines, 'line') + ' ' + kind,
+      words: plural(lines, 'line') + ' ' + kind,
     }));
 
 const viewToggle = ({ index, file }: Header, { rendered, hidden, switchMode }: Actions) => {
   const action = rendered ? 'Show source' : 'Show rendered';
-  const setting = '. ' + commandKeys + ' sets the default for Markdown';
-  const title = file.image === true ? action : action + setting;
   const icon = rendered ? icons.eye : icons.code;
 
-  const hint = rendered && hidden ? 'Some changes are only visible in source' : undefined;
+  const hidesEdits = rendered && hidden;
+
+  const setting = file.image === true ? undefined : commandKeys + ' sets the default for Markdown';
+
+  const detail = hidesEdits ? 'Some changes are only visible in source' : setting;
 
   return toggleElement({
     label: 'Rendered view',
-    title,
+    action,
+    detail,
     icon,
     pressed: rendered,
-    hint,
-    action: () => {
+    marked: hidesEdits,
+    pick: () => {
       switchMode(index, !rendered);
     },
   });
@@ -78,18 +82,18 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   path.className = 'filePath';
   status.className = 'fileLabel';
   status.textContent = block.file.label;
-  status.title = block.file.label;
+  setTip(status, block.file.label);
 
   const counts = document.createElement('span');
 
   counts.className = 'fileCounts';
 
-  const changes = countLines(block.file).map(({ kind, text, title }) => {
+  const changes = countLines(block.file).map(({ kind, text, words }) => {
     const count = document.createElement('span');
 
     count.dataset.kind = kind;
     count.textContent = text;
-    count.title = title;
+    setTip(count, words);
 
     return count;
   });

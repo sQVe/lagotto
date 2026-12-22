@@ -1,0 +1,27 @@
+/* The browser styles every popover. */
+.tooltipPlace {
+  border: none;
+  padding: 0;
+  background: none;
+  overflow: visible;
+}
+
+.tooltip {
+  max-width: 320px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: 0 4px 18px var(--color-shadow);
+  color: var(--color-text);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.tooltipName {
+  font-weight: 500;
+}
+
+.tooltipDetail {
+  color: var(--color-text-quiet);
+}

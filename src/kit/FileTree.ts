@@ -6,6 +6,7 @@ import { Html } from 'effect/ui/html';
 
 import { plural } from './plural.ts';
 import { rowHeights } from './rowHeights.ts';
+import { tip } from './Tooltip.ts';
 import { countFiles, treePaths } from './treePaths.ts';
 
 import shadowStyles from './treeShadow.css?inline';
@@ -46,18 +47,18 @@ const letters: Readonly<Record<string, string>> = { M: '', '?': 'A' };
 export const describeRow = ({
   status,
   label,
-}: Pick<typeof TreeFile.Type, 'status' | 'label'>): { text: string; title: string } => ({
+}: Pick<typeof TreeFile.Type, 'status' | 'label'>): { text: string; words: string } => ({
   text: letters[status] ?? status,
-  title: label,
+  words: label,
 });
 
 export const describeFolder = (
   files: number,
   holdsCurrent: boolean,
-): { text: string; title: string } => {
+): { text: string; words: string } => {
   const text = plural(files, 'file');
 
-  return { text, title: holdsCurrent ? text + ', including the current file' : text };
+  return { text, words: holdsCurrent ? text + ', including the current file' : text };
 };
 
 // The tree can select several rows, but a review shows one file at a time.
@@ -92,6 +93,19 @@ const list = (files: Files, { grouped, listed }: View) => {
   return { indices, pathOf, counts: countFiles(paths), input };
 };
 
+// The tree passes on no ARIA attributes for a row, so say what changed once it has drawn the row.
+const describe = (root: ShadowRoot) => {
+  for (const row of root.querySelectorAll<HTMLElement>('[role="treeitem"]')) {
+    const { tipDetail } = row.dataset;
+
+    if (tipDetail === undefined) {
+      row.removeAttribute('aria-description');
+    } else {
+      row.setAttribute('aria-description', tipDetail);
+    }
+  }
+};
+
 const draw = (node: HTMLElement, files: Files, view: View, open: (index: number) => void) => {
   let shown = view;
   let rows = list(files, view);
@@ -110,15 +124,15 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
   const hidesCurrent = (row: FileTreeVisibleRow) =>
     row.kind === 'directory' && !row.isExpanded && current?.startsWith(row.path) === true;
 
-  const decorateFolder = (row: FileTreeVisibleRow) => {
-    const total = rows.counts.get(row.path) ?? 0;
-    const { text, title } = describeFolder(total, hidesCurrent(row));
+  const folderFor = (row: FileTreeVisibleRow) =>
+    describeFolder(rows.counts.get(row.path) ?? 0, hidesCurrent(row));
 
+  const decorateFolder = (row: FileTreeVisibleRow) => {
     if (isHeading(row)) {
-      return { text: String(total), title };
+      return { text: String(rows.counts.get(row.path) ?? 0) };
     }
 
-    return row.isExpanded ? null : { text, title };
+    return row.isExpanded ? null : { text: folderFor(row).text };
   };
 
   const decorate = (row: FileTreeVisibleRow): FileTreeRowDecoration | null => {
@@ -128,7 +142,17 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
 
     const file = fileAt(row.path);
 
-    return file ? describeRow(file) : null;
+    return file ? { text: describeRow(file).text } : null;
+  };
+
+  const tipFor = (row: FileTreeVisibleRow) => {
+    if (row.kind === 'directory') {
+      return row.isExpanded && !isHeading(row) ? {} : tip(row.name, folderFor(row).words);
+    }
+
+    const file = fileAt(row.path);
+
+    return file ? tip(file.path, describeRow(file).words) : {};
   };
 
   // The selected row always is the file on screen, so undo selecting a folder.
@@ -161,6 +185,7 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
       'data-heading': isHeading(row) ? '' : undefined,
       'data-hides-current': hidesCurrent(row) ? '' : undefined,
       'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
+      ...tipFor(row),
     }),
     renderRowDecoration: ({ row }) => decorate(row),
     onExpandedChange: (path, expanded) => {
@@ -224,6 +249,24 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
   node.addEventListener('keydown', blockSelectionKeys, { capture: true });
   tree.render({ containerWrapper: node });
 
+  const shadow = node.firstElementChild?.shadowRoot;
+
+  const described = new MutationObserver(() => {
+    if (shadow) {
+      describe(shadow);
+    }
+  });
+
+  if (shadow) {
+    describe(shadow);
+
+    described.observe(shadow, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ['data-tip-detail'],
+    });
+  }
+
   return {
     arrange(next: View): void {
       shown = next;
@@ -249,6 +292,7 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
     close(): void {
       node.removeEventListener('click', click, { capture: true });
       node.removeEventListener('keydown', blockSelectionKeys, { capture: true });
+      described.disconnect();
       tree.cleanUp();
       node.replaceChildren();
     },

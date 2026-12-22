@@ -3,6 +3,7 @@
   height: 100dvh;
   display: grid;
   grid-template-columns: clamp(180px, var(--files-width), 60%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 
   --files-width: clamp(210px, 23vw, 340px);
   --buttons-left: env(titlebar-area-x, 0px);
@@ -39,8 +40,11 @@
 }
 
 .branch {
+  width: fit-content;
+  max-width: 100%;
   font-size: var(--text-code);
   font-weight: 600;
+  -webkit-app-region: no-drag;
 }
 
 .base,

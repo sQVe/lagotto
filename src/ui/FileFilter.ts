@@ -44,6 +44,8 @@ export const FileFilter = Html.component({
     const { name, kinds, total } = h.props;
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
+    const shown = picked.length === 0 ? 'all kinds' : picked.join(', ');
+
     const field = h.div.class('searchField').children(
       h.svg
         .class('searchIcon')
@@ -67,6 +69,7 @@ export const FileFilter = Html.component({
       optionMenu(h, {
         label: 'Filter by kind',
         description: ['Filter by kind', ...picked].join(', '),
+        state: 'Showing ' + shown,
         icon: icons.filter,
         active: picked.length > 0,
         several: true,

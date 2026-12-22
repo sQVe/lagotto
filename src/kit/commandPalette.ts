@@ -2,6 +2,7 @@ import type { Html } from 'effect/ui/html';
 import { Autocomplete } from 'effect/ui/kit';
 
 import { icons } from './icons.ts';
+import { tip } from './Tooltip.ts';
 
 interface PaletteCommand<M> {
   /** What typing searches. It also identifies the command, so keep it unique. */
@@ -115,13 +116,14 @@ export const commandPalette = <M>(
       view: (parts) => {
         const drawItem = (value: string) => {
           const command = commands.get(value);
+          const cutOff = command?.name === undefined ? {} : tip(value);
 
           return command === undefined
             ? null
             : parts
                 .item({ element: h.div, value })
                 .class('paletteItem')
-                .attr('title', value)
+                .attrs(cutOff)
                 .children(drawRow(command));
         };
 

@@ -19,6 +19,7 @@ import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
 import { selection } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
+import { setTip } from './Tooltip.ts';
 
 interface Mounted {
   element: HTMLElement;
@@ -68,7 +69,6 @@ const show = (
     node.classList.remove('pageLoading');
     node.classList.add('pageSummary');
     node.textContent = text.trim().replaceAll('\n', '  ·  ');
-    node.title = text;
     // A long summary wraps, and a short one keeps the space reserved for it.
     node.style.minHeight = pixels(rowHeights.line);
     drawn();
@@ -422,8 +422,11 @@ export const viewport = (
     const path = button?.firstElementChild;
     const expanded = !collapsed.has(block.index);
 
+    const action = expanded ? 'Collapse file' : 'Expand file';
+
     if (button && path && button.getAttribute('aria-expanded') !== String(expanded)) {
       button.setAttribute('aria-expanded', String(expanded));
+      setTip(button, action, block.file.path);
       path.textContent = (expanded ? '▾  ' : '▸  ') + block.file.path;
     }
   };

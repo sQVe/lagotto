@@ -65,6 +65,7 @@ export const FileGrouping = Html.component({
     return optionMenu(h, {
       label: 'Group files',
       description: 'Group files, ' + current,
+      state: current,
       icon: icons.group,
       several: false,
       open: model.open,
