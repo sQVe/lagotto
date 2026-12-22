@@ -118,6 +118,17 @@ const watch = (send: (message: typeof TooltipMessage.Type) => void, signal: Abor
     options,
   );
 
+  // Heard without a move when the diff puts something else under a resting pointer.
+  document.addEventListener(
+    'mouseover',
+    (event) => {
+      if (pointed && holder(event) !== pointed) {
+        restart();
+      }
+    },
+    options,
+  );
+
   document.documentElement.addEventListener(
     'mouseleave',
     () => {
@@ -129,6 +140,11 @@ const watch = (send: (message: typeof TooltipMessage.Type) => void, signal: Abor
   document.addEventListener(
     'keyup',
     (event) => {
+      // Shift can be released before Tab, when focus has already moved.
+      if (event.key === 'Shift') {
+        return;
+      }
+
       const element = holder(event);
       const found = element === focused ? null : read(element);
 

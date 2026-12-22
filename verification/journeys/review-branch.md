@@ -144,7 +144,8 @@ light and dark.
 3. Rest on a file header and on the eye button of a Markdown file, at the right. Expect both
    tooltips inside the window.
 4. With the keyboard alone, tab through the sidebar and move along the tree. Expect a tooltip for
-   each control and file, gone after Escape.
+   each control and file, gone after Escape. Go back with Shift+Tab, letting go of Shift first, and
+   expect the same tooltips.
 5. Press Filter by kind. Expect the tooltip to go and stay away while the menu is open.
 
 ## Follow the system theme

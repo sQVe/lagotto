@@ -93,12 +93,16 @@ const list = (files: Files, { grouped, listed }: View) => {
   return { indices, pathOf, counts: countFiles(paths), input };
 };
 
-// Rows take no ARIA attributes of their own, so say what changed as the row is reached.
-const describe = (event: Event) => {
-  const [row] = event.composedPath();
+// The tree passes on no ARIA attributes for a row, so say what changed once it has drawn the row.
+const describe = (root: ShadowRoot) => {
+  for (const row of root.querySelectorAll<HTMLElement>('[role="treeitem"]')) {
+    const { tipDetail } = row.dataset;
 
-  if (row instanceof HTMLElement && row.dataset['tipDetail'] !== undefined) {
-    row.setAttribute('aria-description', row.dataset['tipDetail']);
+    if (tipDetail === undefined) {
+      row.removeAttribute('aria-description');
+    } else {
+      row.setAttribute('aria-description', tipDetail);
+    }
   }
 };
 
@@ -247,7 +251,21 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
 
   const shadow = node.firstElementChild?.shadowRoot;
 
-  shadow?.addEventListener('focusin', describe);
+  const described = new MutationObserver(() => {
+    if (shadow) {
+      describe(shadow);
+    }
+  });
+
+  if (shadow) {
+    describe(shadow);
+
+    described.observe(shadow, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ['data-tip-detail'],
+    });
+  }
 
   return {
     arrange(next: View): void {
@@ -274,6 +292,7 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
     close(): void {
       node.removeEventListener('click', click, { capture: true });
       node.removeEventListener('keydown', blockSelectionKeys, { capture: true });
+      described.disconnect();
       tree.cleanUp();
       node.replaceChildren();
     },
