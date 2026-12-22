@@ -65,15 +65,13 @@ const attach = (
     observer.disconnect();
   });
 
-  let grab: number | undefined;
-  let dragged = false;
+  let grab: { offset: number; width: number } | undefined;
 
   handle.addEventListener(
     'pointerdown',
     (event) => {
       if (event.button === 0) {
-        grab = event.clientX - panel.offsetWidth;
-        dragged = false;
+        grab = { offset: event.clientX - panel.offsetWidth, width: panel.offsetWidth };
         handle.setPointerCapture(event.pointerId);
       }
     },
@@ -83,9 +81,8 @@ const attach = (
   handle.addEventListener(
     'pointermove',
     (event) => {
-      if (grab !== undefined) {
-        dragged = true;
-        resize(event.clientX - grab);
+      if (grab) {
+        resize(event.clientX - grab.offset);
       }
     },
     { signal },
@@ -94,11 +91,11 @@ const attach = (
   handle.addEventListener(
     'lostpointercapture',
     () => {
-      grab = undefined;
-
-      if (dragged) {
+      if (grab && grab.width !== panel.offsetWidth) {
         resized(panel.offsetWidth);
       }
+
+      grab = undefined;
     },
     { signal },
   );
@@ -106,11 +103,18 @@ const attach = (
   handle.addEventListener(
     'keydown',
     (event) => {
-      const width = widthAfterKey(event.key, panel.offsetWidth);
+      const before = panel.offsetWidth;
+      const width = widthAfterKey(event.key, before);
 
-      if (width !== undefined) {
-        event.preventDefault();
-        resized(resize(width));
+      if (width === undefined) {
+        return;
+      }
+
+      event.preventDefault();
+      const limited = resize(width);
+
+      if (limited !== before) {
+        resized(limited);
       }
     },
     { signal },

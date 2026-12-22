@@ -1,4 +1,4 @@
-import { Effect, Schema, Layer } from 'effect';
+import { Effect, Layer, Schema, Struct } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
@@ -150,7 +150,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedKind: { kind: Schema.String },
   ClickedShowAll: {},
   PickedChoices: { changes: ChoiceChanges },
-  SavedChoices: {},
+  SavedChoices: { changes: ChoiceChanges },
   FailedSave: { message: Schema.String },
   ClosedProblem: {},
   PressedNextFile: {},
@@ -197,7 +197,7 @@ export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/Save
         client.saveChoices({ changes }).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
-            onSuccess: () => ReviewMessage.SavedChoices(),
+            onSuccess: () => ReviewMessage.SavedChoices({ changes }),
             onFailure: (error) => ReviewMessage.FailedSave({ message: explain(error) }),
           }),
         );
@@ -208,6 +208,13 @@ export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/Save
 export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'switch' }, () =>
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
 );
+
+// A choice made while the save was under way is not saved yet.
+const withoutSaved = (unsaved: typeof ChoiceChanges.Type, saved: typeof ChoiceChanges.Type) => {
+  const done = Struct.keys(unsaved).filter((name) => unsaved[name] === saved[name]);
+
+  return Struct.omit(unsaved, done);
+};
 
 const drawAlerts = (
   h: Html.H<typeof ReviewMessage.Type>,
@@ -240,6 +247,8 @@ export const ReviewViewNoDeps = Html.component({
       name: Schema.String,
       kinds: Schema.Array(Schema.String),
       choices: Choices,
+      /** Goes with every save, so a success means that an earlier failure is made up for. */
+      unsaved: ChoiceChanges,
       /** What is wrong with the saved choices, until it is fixed or closed. */
       problem: Schema.UndefinedOr(Schema.String),
       order: Schema.Array(Schema.Int),
@@ -267,6 +276,7 @@ export const ReviewViewNoDeps = Html.component({
         groups: countKinds(files),
         ...noFilter,
         choices,
+        unsaved: {},
         problem,
         order,
         listed: order,
@@ -319,7 +329,8 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = { ...model, choices: { ...model.choices, ...changes } };
+      const unsaved = { ...model.unsaved, ...changes };
+      const next = { ...model, choices: { ...model.choices, ...changes }, unsaved };
       const { grouping } = changes;
 
       const regrouped =
@@ -327,10 +338,12 @@ export const ReviewViewNoDeps = Html.component({
           ? next
           : narrow({ ...next, order: orderBy(model.review.files, grouping) }, model);
 
-      return context.set(regrouped).run(SaveChoices.make({ changes }));
+      return context.set(regrouped).run(SaveChoices.make({ changes: unsaved }));
     },
-    SavedChoices: ({ model }) =>
-      model.state === 'ready' ? { ...model, problem: undefined } : model,
+    SavedChoices: ({ model }, { changes }) =>
+      model.state === 'ready'
+        ? { ...model, unsaved: withoutSaved(model.unsaved, changes), problem: undefined }
+        : model,
     FailedSave: ({ model }, { message }) =>
       model.state === 'ready' ? { ...model, problem: message } : model,
     ClosedProblem: ({ model }) =>

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { Clock, Effect, FileSystem, Option, Predicate, Schedule, Semaphore } from 'effect';
 import type { PlatformError } from 'effect';
 
@@ -90,7 +92,8 @@ const removeAbandoned = Effect.fn('removeAbandoned')(
 const takeLock = Effect.fn('takeLock')(function* (folder: string, lock: string) {
   const files = yield* FileSystem.FileSystem;
   const waiting = yield* files.makeTempDirectoryScoped({ directory: folder, prefix: 'choices-' });
-  const name = waiting.slice(waiting.lastIndexOf('/'));
+  // A name used again could pass for a stalled save's own file.
+  const name = '/' + randomUUID();
 
   yield* files.writeFileString(waiting + name, '');
 
