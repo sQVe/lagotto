@@ -15,7 +15,6 @@ export interface Part {
 export interface Paragraph {
   bullet?: string;
   continuesCode?: boolean;
-  tableStart?: number;
   editPages: number[];
   start: number;
   end: number;
@@ -174,7 +173,6 @@ export const paragraphs = (
   const stack: string[] = [];
   let table: Paragraph | undefined;
   let cells = 0;
-  let tableStart = 0;
 
   const cell = (token: Token) => {
     if (token.type === 'tr_open' && token.map) {
@@ -185,14 +183,6 @@ export const paragraphs = (
 
       add(token.map[0], end, style, []);
       table = rows.at(-1);
-
-      if (style === 'tableHead') {
-        tableStart = token.map[0];
-      }
-
-      if (table) {
-        table.tableStart = tableStart;
-      }
 
       cells = 0;
     }

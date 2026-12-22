@@ -210,7 +210,7 @@ nav button span:last-child {
   pointer-events: none;
   width: fit-content;
   z-index: 3;
-  top: 38px;
+  top: 0;
   color: white;
   background: #912;
 }

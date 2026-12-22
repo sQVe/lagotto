@@ -5,6 +5,7 @@ import type { Paragraph, Part } from './paragraphs.ts';
 import type { Snapshot } from './reconstruct.ts';
 
 export interface Row extends Paragraph {
+  tableStart?: number;
   block?: 'ins' | 'del';
   changed: boolean;
   hidden: boolean;
@@ -183,7 +184,7 @@ const detail = (old: Paragraph, next: Paragraph) => {
 };
 
 const concealed = (row: Paragraph) => {
-  const invisible = row.style !== 'rule' && !prose(row).trim();
+  const invisible = row.style !== 'rule' && row.style !== 'pre' && !prose(row).trim();
   const image = row.parts.some((part) => Boolean(part.resource) && part.text.length > 0);
 
   return invisible || image || row.raw.includes('<!--');
@@ -278,6 +279,23 @@ const markHidden = (rows: Row[], edits: Map<number, number>, whitespace: Set<num
   }
 };
 
+const assignLocations = (rows: Row[], editPages: number[]) => {
+  let tableStart = 0;
+
+  for (const [index, row] of rows.entries()) {
+    if (row.style === 'tableHead' && rows[index - 1]?.style !== 'tableHead') {
+      tableStart = index;
+    }
+
+    if (row.style.startsWith('table')) {
+      row.tableStart = tableStart;
+    }
+
+    row.editPages = row.editPages.map((id) => editPages[id] ?? row.page);
+    row.page = row.editPages[0] ?? row.page;
+  }
+};
+
 export const compareDocuments = ({
   base,
   after,
@@ -333,10 +351,7 @@ export const compareDocuments = ({
 
   markHidden(rows, edits, whitespace);
 
-  for (const row of rows) {
-    row.editPages = row.editPages.map((id) => editPages[id] ?? row.page);
-    row.page = row.editPages[0] ?? row.page;
-  }
+  assignLocations(rows, editPages);
 
   return rows.filter((row) => row.changed || row.style !== 'metadata');
 };
