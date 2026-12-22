@@ -78,6 +78,8 @@ export const createFixture = Effect.fn('createFixture')(function* (
           'commit.gpgSign=false',
           '-c',
           'core.hooksPath=/dev/null',
+          '-c',
+          'core.excludesFile=/dev/null',
           ...args,
         ],
         {

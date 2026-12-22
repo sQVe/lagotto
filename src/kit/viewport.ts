@@ -1,6 +1,7 @@
 import { FileDiff, parsePatchFiles } from '@pierre/diffs';
 
 import { attachHeader, dockInput } from './fileHeader.ts';
+import { horizontal } from './horizontal.ts';
 import type { Row } from './markdown.ts';
 import { preferred } from './markdownPreference.ts';
 import { loadDocument, renderRow, reveal } from './prose.ts';
@@ -113,7 +114,8 @@ export const viewport = (
   const hidden = new Set<number>();
   const heights = new Map<number, number>();
   const passages = new WeakMap<Element, Passage>();
-  const paint = selection(root, node, visibleReader(read, hidden), signal, passages);
+  const { paint, forget } = selection(root, node, visibleReader(read, hidden), signal, passages);
+  const pan = horizontal();
   const collapsed = new Set<number>();
 
   const documents: Documents = {
@@ -198,10 +200,6 @@ export const viewport = (
       element.textContent = 'Reading Markdown…';
       element.style.height = block.height + 'px';
 
-      const destination = targets.get(index);
-
-      targets.delete(index);
-
       loadDocument(index, file, base, read, item.controller.signal, expansions.get(index))
         .then((view) => {
           if (item.controller.signal.aborted) {
@@ -209,9 +207,10 @@ export const viewport = (
           }
 
           documents.loaded.set(index, view);
-          const page = current === index ? destination : undefined;
+          const destination = current === index ? targets.get(index) : undefined;
 
-          actions.refresh(index, page);
+          targets.delete(index);
+          actions.refresh(index, destination);
         })
         .catch(() => {
           if (item.controller.signal.aborted) {
@@ -236,6 +235,10 @@ export const viewport = (
       const text = element.querySelector('.prose');
       const passage = documents.loaded.get(index)?.passages.get(row);
 
+      if (text instanceof HTMLElement && row.tableStart !== undefined) {
+        pan(text, index + ':table:' + row.tableStart, item.controller.signal);
+      }
+
       if (text && passage) {
         passages.set(text, passage);
       }
@@ -258,7 +261,16 @@ export const viewport = (
     read(block.page, item.controller.signal)
       .then((text) => {
         if (mounted.get(key(block)) === item) {
-          show(item, block, text, paint);
+          show(item, block, text, () => {
+            const shadow = element.querySelector('diffs-container')?.shadowRoot;
+
+            shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code, side) => {
+              pan(code, block.index + ':' + side, item.controller.signal);
+            });
+
+            paint();
+          });
+
           element.style.height = 'auto';
           observer.observe(element);
         }
@@ -349,8 +361,15 @@ export const viewport = (
       let evicted = false;
       const inView = new Set(Array.from(needed, (block) => block.index));
 
-      for (const index of documents.loaded.keys()) {
+      for (const [index, document] of documents.loaded) {
+        if (documents.loaded.size <= cacheSize) {
+          break;
+        }
+
         if (!inView.has(index)) {
+          const passage = document.passages.values().next().value;
+
+          forget(passage);
           documents.loaded.delete(index);
           evicted = true;
         }
@@ -388,7 +407,14 @@ export const viewport = (
   };
 
   const draw = () => {
+    const previousScale = scale;
+    const previousTop = scrollPosition();
+
     resize();
+
+    if (previousScale !== scale) {
+      seek(previousTop);
+    }
 
     const top = scrollPosition();
     const visible = dockedHeader(plan.headers, top);
@@ -510,7 +536,11 @@ export const viewport = (
     const target = plan.blocks.find((block) => {
       const changed = !block.row || block.row.changed;
 
-      return block.index === index && block.page === page && changed;
+      if (!changed || block.index !== index || page === undefined) {
+        return false;
+      }
+
+      return block.page === page || block.row?.editPages.includes(page - block.file.first) === true;
     });
 
     const retained = anchor && plan.blocks.find((block) => key(block) === key(anchor));
@@ -553,6 +583,29 @@ export const viewport = (
     refresh(index, destination);
   };
 
+  const focusExpansion = (
+    remaining: Row | undefined,
+    revealed: Row | undefined,
+    trigger: HTMLButtonElement,
+  ) => {
+    const buttons = remaining && mounted.get(remaining)?.element.querySelectorAll('button');
+
+    const repeat = Array.from(buttons ?? []).find(
+      (button) => button.textContent === trigger.textContent,
+    );
+
+    const target = repeat ?? buttons?.[0] ?? (revealed && mounted.get(revealed)?.element);
+
+    if (target) {
+      if (!(target instanceof HTMLButtonElement)) {
+        target.tabIndex = -1;
+      }
+
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'nearest' });
+    }
+  };
+
   const expand = (index: number, first: number, last: number, upwards: boolean) => {
     const view = documents.loaded.get(index);
 
@@ -562,9 +615,22 @@ export const viewport = (
 
     const pin = upwards && index === current ? view.rows[last + 1] : undefined;
 
+    const trigger = document.activeElement;
+    const restore = trigger instanceof HTMLButtonElement && trigger.closest('.fold') !== null;
+
     reveal(view, first, last);
     expansions.set(index, view.expanded);
     refresh(index, undefined, pin);
+
+    if (restore) {
+      const remaining = view.visible.find(
+        (row) => row.gap?.last === first - 1 || row.gap?.first === last + 1,
+      );
+
+      const revealed = view.rows[upwards ? last : first];
+
+      focusExpansion(remaining, revealed, trigger);
+    }
   };
 
   const fold = (index: number) => {

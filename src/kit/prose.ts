@@ -47,7 +47,11 @@ export const loadDocument = async (
 
   const rows = compareDocuments(snapshot);
 
-  if (rows.every((row) => row.style === 'metadata')) {
+  if (
+    !rows.some(
+      (row) => row.style === 'rule' || row.parts.some((part) => part.text.trim().length > 0),
+    )
+  ) {
     throw new Error('No visible Markdown');
   }
 

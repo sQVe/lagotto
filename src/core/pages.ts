@@ -126,7 +126,7 @@ export const indexPatch = (
   let cursor = 0;
   let secondHalf = false;
   let current: Slice | undefined;
-  let first = 0;
+  let first = slices.length;
   let left = 0;
   let right = 0;
   let removed = 0;
@@ -134,7 +134,21 @@ export const indexPatch = (
   let inHunk = false;
   let regular = false;
 
+  // Additions for an earlier page may arrive after deletions opened its continuation.
+  const finishHunk = () => {
+    for (let i = first + 1; i < slices.length; i++) {
+      const previous = slices[i - 1];
+      const page = slices[i];
+
+      if (page && previous && !page.additions) {
+        page.right = previous.right + Math.max(0, previous.additions - 1);
+      }
+    }
+  };
+
   const nextFile = () => {
+    finishHunk();
+
     if (!secondHalf) {
       const read = readEntry(names, cursor, slices.length);
 
@@ -167,6 +181,7 @@ export const indexPatch = (
     }
 
     if (inHunk) {
+      finishHunk();
       file.breaks ??= [];
       file.breaks.push(slices.length - file.first);
       first = slices.length;
@@ -292,6 +307,8 @@ export const indexPatch = (
       if (fragments.length > 0) {
         line(Buffer.concat(fragments));
       }
+
+      finishHunk();
 
       return position;
     },

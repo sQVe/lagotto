@@ -8,60 +8,15 @@ export interface Snapshot {
   edits: Map<number, number>;
   oldEdits: Map<number, number>;
   whitespace: Set<number>;
+  editPages: number[];
 }
 
 const unsupported = () => new Error('Use source for this document');
 
-const applyLines = (
-  lines: string[],
-  before: string[],
-  output: string[],
-  pages: number[],
-  oldPages: number[],
-  page: number,
-) => {
-  let ending: boolean | undefined;
-  let previous = '';
-
-  for (const line of lines) {
-    const marker = line.charAt(0);
-
-    if (marker === '\\') {
-      if (previous !== '-') {
-        ending = false;
-      }
-
-      continue;
-    }
-
-    if (!line) {
-      continue;
-    }
-
-    if (marker === ' ' || marker === '-') {
-      if (before[oldPages.length] !== line.slice(1)) {
-        throw unsupported();
-      }
-
-      oldPages.push(page);
-    }
-
-    if (marker === ' ' || marker === '+') {
-      output.push(line.slice(1));
-      pages.push(page);
-      ending = true;
-    }
-
-    previous = marker;
-  }
-
-  return ending;
-};
-
 const hunk = (patch: string, size: number) => {
-  const lines = patch.split('\n');
+  const lines = splitLines(patch);
   const start = lines.findIndex((line) => line.startsWith('@@ '));
-  const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)/u.exec(lines[start] ?? '');
+  const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u.exec(lines[start] ?? '');
 
   if (!match) {
     throw unsupported();
@@ -69,11 +24,15 @@ const hunk = (patch: string, size: number) => {
 
   const left = Number(match[1]) - (match[2] === '0' ? 0 : 1);
 
-  if (left > size) {
+  const right = Number(match[3]) - (match[4] === '0' ? 0 : 1);
+  const oldEnd = left + Number(match[2] ?? 1);
+  const newEnd = right + Number(match[4] ?? 1);
+
+  if (oldEnd > size) {
     throw unsupported();
   }
 
-  return { left, body: lines.slice(start + 1) };
+  return { left, right, oldEnd, newEnd, body: lines.slice(start + 1) };
 };
 
 export const reconstruct = (base: string, patches: string[]): Snapshot => {
@@ -84,6 +43,7 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
   const oldEdits = new Map<number, number>();
   const edits = new Map<number, number>();
   const whitespace = new Set<number>();
+  const editPages: number[] = [];
   let cursor = 0;
   let ending = base.endsWith('\n');
 
@@ -91,32 +51,79 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
     oldPages.push(page);
     pages.push(page);
     output.push(before[cursor++] ?? '');
+    ending = cursor < before.length || base.endsWith('\n');
+  };
+
+  const apply = (body: string[], page: number) => {
+    let previous = '';
+    let editing = false;
+
+    for (const line of body) {
+      const marker = line.charAt(0);
+
+      if (marker === '\\') {
+        if (previous !== '-') {
+          ending = false;
+        }
+
+        continue;
+      }
+
+      if (![' ', '+', '-'].includes(marker)) {
+        throw unsupported();
+      }
+
+      if (marker === ' ') {
+        editing = false;
+      } else {
+        if (!editing) {
+          oldEdits.set(editPages.length, oldPages.length);
+          edits.set(editPages.length, output.length);
+          editPages.push(page);
+          editing = true;
+        }
+
+        if (/^[+-][ \t]+$/u.test(line)) {
+          whitespace.add(editPages.length - 1);
+        }
+      }
+
+      if (marker !== '+') {
+        if (before[oldPages.length] !== line.slice(1)) {
+          throw unsupported();
+        }
+
+        oldPages.push(page);
+      }
+
+      if (marker !== '-') {
+        output.push(line.slice(1));
+        pages.push(page);
+        ending = true;
+      }
+
+      previous = marker;
+    }
   };
 
   for (const [page, patch] of patches.entries()) {
-    const { left, body } = hunk(patch, before.length);
+    const { left, right, oldEnd, newEnd, body } = hunk(patch, before.length);
+
+    if (left < cursor || right !== output.length + left - cursor) {
+      throw unsupported();
+    }
 
     for (let i = cursor; i < left; i++) {
       keep(Math.max(0, page - 1));
     }
 
-    const changed = body.findIndex((line) => line.startsWith('+') || line.startsWith('-'));
+    apply(body, page);
 
-    if (changed !== -1) {
-      edits.set(page, output.length + changed);
-      oldEdits.set(page, cursor + changed);
+    if (oldPages.length !== oldEnd || output.length !== newEnd) {
+      throw unsupported();
     }
 
-    if (body.some((line) => /^[+-][ \t]+$/u.test(line))) {
-      whitespace.add(page);
-    }
-
-    ending = applyLines(body, before, output, pages, oldPages, page) ?? ending;
     cursor = oldPages.length;
-  }
-
-  if (cursor < before.length) {
-    ending = base.endsWith('\n');
   }
 
   for (let i = cursor; i < before.length; i++) {
@@ -126,5 +133,5 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
   const newline = ending && output.length > 0;
   const after = output.join('\n') + (newline ? '\n' : '');
 
-  return { base, after, pages, oldPages, edits, oldEdits, whitespace };
+  return { base, after, pages, oldPages, edits, oldEdits, whitespace, editPages };
 };
