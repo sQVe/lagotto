@@ -153,10 +153,15 @@ export const viewport = (
   const defaultRendered = preferred();
 
   for (const [index, file] of files.entries()) {
+    if (file.closed === true) {
+      collapsed.add(index);
+    }
+
     if (defaultRendered && file.markdown === true) {
       documents.rendered.add(index);
-      syncHidden(index);
     }
+
+    syncHidden(index);
   }
 
   let plan = layout(files, collapsed, heights, documents);

@@ -47,11 +47,15 @@
 
 .workspace {
   display: grid;
-  grid-template-columns: clamp(210px, 23vw, 340px) minmax(0, 1fr);
+  grid-template-columns: clamp(180px, var(--files-width), 60%) minmax(0, 1fr);
+
+  --files-width: clamp(210px, 23vw, 340px);
+
   min-height: 0;
 }
 
 .files {
+  position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
@@ -73,36 +77,6 @@
   color: var(--color-text-quiet);
   font-size: var(--text-small);
   font-weight: 500;
-}
-
-.fileList {
-  overflow-anchor: none;
-  overflow: auto;
-}
-
-.fileRow {
-  height: var(--size-file-row);
-}
-
-.fileName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.status {
-  color: var(--color-text-quiet);
-  font-weight: 600;
-  min-width: 16px;
-  text-align: center;
-
-  &[data-status='A'],
-  &[data-status='?'] {
-    color: var(--color-added);
-  }
-
-  &[data-status='D'] {
-    color: var(--color-removed);
-  }
 }
 
 .detail {
@@ -139,6 +113,10 @@
   .workspace {
     grid-template-columns: 1fr;
     grid-template-rows: 32% minmax(0, 1fr);
+  }
+
+  .fileEdge {
+    display: none;
   }
 
   .topBar {

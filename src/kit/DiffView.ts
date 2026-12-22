@@ -21,6 +21,7 @@ const props = {
   files: Schema.Array(
     Schema.Struct({
       path: Schema.String,
+      closed: Schema.optionalKey(Schema.Boolean),
       first: Schema.Int,
       pages: Schema.Array(Schema.Int),
       markdown: Schema.optionalKey(Schema.Boolean),
@@ -95,7 +96,7 @@ export const pageRequest = (
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, { files }, changes) =>
+  (node: HTMLElement, { files, sequence }, changes) =>
     Stream.callback<number, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const requests = yield* Queue.unbounded<Request>();
@@ -110,6 +111,7 @@ export const RenderDiff = Mount.makeStream(
         };
 
         let previous = files;
+        let jumped = sequence;
         let view = viewport(node, files, reader(false), active, reader(true));
 
         const dispose = () => {
@@ -118,18 +120,21 @@ export const RenderDiff = Mount.makeStream(
 
         yield* Effect.addFinalizer(() => Effect.sync(dispose));
 
-        const jumpTo = ({ jump, files: next }: { jump: number; files: typeof files }) =>
+        // A jump opens a closed file, so only jump when the reviewer picks one.
+        const follow = (next: { jump: number; sequence: number; files: typeof files }) =>
           Effect.sync(() => {
-            if (previous !== next) {
+            if (previous !== next.files) {
               view.close();
-              previous = next;
-              view = viewport(node, next, reader(false), active, reader(true));
+              previous = next.files;
+              view = viewport(node, previous, reader(false), active, reader(true));
+            } else if (next.sequence !== jumped) {
+              view.jump(next.jump);
             }
 
-            view.jump(jump);
+            jumped = next.sequence;
           });
 
-        yield* Stream.runForEach(changes, jumpTo).pipe(Effect.forkScoped);
+        yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
 
         yield* Stream.fromQueue(requests).pipe(
           Stream.mapEffect(serve, { concurrency: 4 }),

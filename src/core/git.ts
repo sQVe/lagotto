@@ -5,15 +5,19 @@ import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
+import { byReadingOrder, classify } from './fileGroups.ts';
 import { gitEnvironment } from './gitEnvironment.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 import { ReviewError } from './review.ts';
 
 const execute = Effect.fn('execute')(
-  function* (root: string, args: string[]) {
+  function* (root: string, args: string[], input?: string) {
+    const stdin = input === undefined ? 'ignore' : Stream.encodeText(Stream.make(input));
+
     const child = yield* ChildProcess.make('git', ['-C', root, '-c', 'color.ui=false', ...args], {
       ...gitEnvironment,
+      stdin,
       stderr: 'ignore',
     });
 
@@ -74,6 +78,70 @@ const linkPatch = (path: string, link: string) => {
   return Buffer.from(
     `diff --git ${source} ${destination}\nnew file mode 120000\n--- /dev/null\n+++ ${destination}\n@@ -0,0 +1,${rows.length} @@\n${body}${ending}`,
   );
+};
+
+// Hosting sites read the same attribute to decide which files to fold.
+const generatedAttribute = 'linguist-generated';
+
+const generatedValues = new Map([
+  ['set', true],
+  ['true', true],
+  ['unset', false],
+  ['false', false],
+]);
+
+const attributeFields = 3;
+
+const readGenerated = Effect.fn('readGenerated')(function* (root: string, paths: string[]) {
+  const marked = new Map<string, boolean>();
+
+  if (paths.length === 0) {
+    return marked;
+  }
+
+  const result = yield* execute(
+    root,
+    ['check-attr', '-z', '--stdin', generatedAttribute],
+    paths.join('\0') + '\0',
+  );
+
+  if (result.code !== 0) {
+    return yield* new ReviewError({ message: 'Git could not read the file attributes.' });
+  }
+
+  // Each record is the path, the attribute and its value.
+  const fields = result.output.split('\0');
+
+  for (let index = 0; index + 2 < fields.length; index += attributeFields) {
+    const value = generatedValues.get(fields[index + 2] ?? '');
+
+    if (value !== undefined) {
+      marked.set(fields[index] ?? '', value);
+    }
+  }
+
+  return marked;
+});
+
+// Selecting and copying across files relies on page numbers that rise down the screen.
+const orderFiles = (index: PatchIndex, marked: ReadonlyMap<string, boolean>) => {
+  const slices: PatchIndex['slices'] = [];
+
+  const files = index.files
+    .map((file) => ({ ...file, ...classify(file.path, marked.get(file.path)) }))
+    .toSorted(byReadingOrder);
+
+  for (const file of files) {
+    const pages = index.slices.slice(file.first, file.first + file.pages.length);
+
+    file.first = slices.length;
+
+    for (const page of pages) {
+      slices.push(page);
+    }
+  }
+
+  return { files, slices };
 };
 
 const build = Effect.fn('build')(
@@ -190,16 +258,26 @@ const build = Effect.fn('build')(
             yield* capture(['--no-index', '--', '/dev/null', operand], path);
 
             if (index.files.length === before) {
-              index.files.push({ path, status: '?', first: index.slices.length, pages: [] });
+              index.files.push({
+                path,
+                status: '?',
+                first: index.slices.length,
+                pages: [],
+                additions: 0,
+                deletions: 0,
+              });
             }
           }
         }
       }),
     );
 
+    const paths = index.files.map((file) => file.path);
+    const { files, slices } = orderFiles(index, yield* readGenerated(root, paths));
+
     const readPage = Effect.fn('readPage')(
       function* (page: number) {
-        const slice = index.slices[page];
+        const slice = slices[page];
 
         if (!slice) {
           return yield* new ReviewError({ message: 'Unknown review page.' });
@@ -245,7 +323,7 @@ const build = Effect.fn('build')(
     );
 
     const readBase = Effect.fn('readBase')(function* (id: number) {
-      const file = index.files[id];
+      const file = files[id];
       const unavailable = new ReviewError({ message: 'Markdown preview unavailable. Use source.' });
 
       const maxPages = 96;
@@ -259,13 +337,11 @@ const build = Effect.fn('build')(
       }
 
       const limit = 524_288;
-      const slices = index.slices.slice(file.first, file.first + file.pages.length);
+      const parts = slices.slice(file.first, file.first + file.pages.length);
 
-      const bytes = slices
-        .flatMap((slice) => slice.spans)
-        .reduce((sum, span) => sum + span.size, 0);
+      const bytes = parts.flatMap((slice) => slice.spans).reduce((sum, span) => sum + span.size, 0);
 
-      if (bytes > limit || !slices.some((slice) => slice.additions + slice.deletions > 0)) {
+      if (bytes > limit || !parts.some((slice) => slice.additions + slice.deletions > 0)) {
         return yield* unavailable;
       }
 
@@ -289,7 +365,7 @@ const build = Effect.fn('build')(
       return blob.output;
     });
 
-    return { branch: branch.trim(), base, files: index.files, readPage, readBase };
+    return { branch: branch.trim(), base, files, readPage, readBase };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),
 );

@@ -17,11 +17,12 @@ Chromium context and an isolated display for Electron. Use a disposable clipboar
 
 1. Time navigation to the first readable line. Inspect review RPC frames. The first viewport should
    load without receiving the rest of the patch. Record the initial payload size.
-2. Scroll the sidebar to the end and time a jump to change-09999.txt. Repeat with a 703px-tall diff
-   at 67%, 75%, 100%, 125%, 130% and 150% browser zoom, including a review larger than 30 million
-   CSS pixels. Confirm the last sidebar entry stays selected after the jump. Check the first and
-   last lines, then return to the start. In the single file, jump directly to line 1,000,000. In the
-   mixed case, jump to change-05000.txt, collapse it and reopen it. The sidebar must follow.
+2. Scroll the file tree to the end and time a jump to change-09999.txt. Repeat with a 703px-tall
+   diff at 67%, 75%, 100%, 125%, 130% and 150% browser zoom, including a review larger than 30
+   million CSS pixels. Confirm the last file in the tree stays selected after the jump. Check the
+   first and last lines, then return to the start. In the single file, jump directly to line
+   1,000,000. In the mixed case, jump to change-05000.txt, collapse it and reopen it. The sidebar
+   must follow.
 3. Scroll repeatedly through all four quarters. At 1280 × 720, aim for a first line within three
    seconds, jumps under 500 ms and fewer than 1,000 mounted code lines. Count `[data-line]` nodes
    inside each mounted `diffs-container` shadow root. Record frame intervals, transferred bytes,

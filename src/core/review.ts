@@ -1,6 +1,8 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
+import { Group } from './fileGroups.ts';
+
 export const Review = Schema.Struct({
   branch: Schema.String,
   base: Schema.String,
@@ -14,6 +16,10 @@ export const Review = Schema.Struct({
       status: Schema.String,
       from: Schema.optionalKey(Schema.String),
       mode: Schema.optionalKey(Schema.String),
+      group: Group,
+      reason: Schema.optionalKey(Schema.String),
+      additions: Schema.Int,
+      deletions: Schema.Int,
     }),
   ),
 });

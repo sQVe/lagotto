@@ -1,0 +1,39 @@
+import { expect, test } from 'vitest';
+
+import { treePaths } from './treePaths.ts';
+
+const code = (path: string) => ({ path, group: 'Code' });
+
+test('folders that hold only one folder share a row, but group headings stay separate', () => {
+  const files = [
+    code('src/queue/worker.ts'),
+    code('src/queue/retry.ts'),
+    { path: 'tests/worker.test.ts', group: 'Tests' },
+  ];
+
+  expect(treePaths(files)).toEqual([
+    'Code/src › queue/worker.ts',
+    'Code/src › queue/retry.ts',
+    'Tests/tests/worker.test.ts',
+  ]);
+});
+
+test('a folder that also holds a file keeps its own row', () => {
+  expect(treePaths([code('src/ui/view.ts'), code('src/main.ts')])).toEqual([
+    'Code/src/ui/view.ts',
+    'Code/src/main.ts',
+  ]);
+});
+
+test('every changed file keeps its own row when paths collide', () => {
+  const files = [code('src/a/b.ts'), code('src/a'), code('one.ts'), code('one.ts'), code('sub/')];
+  const paths = treePaths(files);
+
+  expect(paths).toEqual([
+    'Code/src/a/b.ts',
+    'Code/src/a (2)',
+    'Code/one.ts',
+    'Code/one.ts (2)',
+    'Code/sub',
+  ]);
+});

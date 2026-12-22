@@ -38,14 +38,6 @@
   padding: var(--space-3) var(--space-5);
 }
 
-.buttonRow {
-  width: 100%;
-  overflow: hidden;
-  font-family: var(--font-mono);
-  font-weight: 400;
-  padding: 0 var(--space-4);
-}
-
 .buttonHeading {
   justify-content: space-between;
   width: 100%;

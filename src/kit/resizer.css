@@ -1,0 +1,14 @@
+.resizer {
+  position: absolute;
+  inset-block: 0;
+  right: -5px;
+  width: 8px;
+  z-index: 4;
+  cursor: col-resize;
+  touch-action: none;
+
+  &:hover,
+  &:active {
+    background: var(--color-control-edge);
+  }
+}

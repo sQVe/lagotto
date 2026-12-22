@@ -5,7 +5,6 @@ const variants = {
   link: 'buttonLink',
   small: 'buttonSmall',
   choice: 'buttonChoice',
-  row: 'buttonRow',
   heading: 'buttonHeading',
 } as const;
 

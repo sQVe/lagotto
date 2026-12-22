@@ -13,6 +13,7 @@ export interface FileEntry {
   readonly pages: readonly number[];
   readonly label: string;
   readonly kind: string;
+  readonly closed?: boolean;
   readonly markdown?: boolean;
   readonly breaks?: readonly number[];
 }

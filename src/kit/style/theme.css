@@ -18,6 +18,7 @@
   --color-control-hover: #f0f0f3;
   --color-control-selected: #dfeafe;
   --color-control-selected-text: #12306b;
+  --color-control-selected-mark: #2563eb;
   --color-action: #18181b;
   --color-action-text: #ffffff;
   --color-focus: #2563eb;
@@ -78,6 +79,7 @@
     --color-control-hover: #242428;
     --color-control-selected: #25395f;
     --color-control-selected-text: #ffffff;
+    --color-control-selected-mark: #7cb0ff;
     --color-action: #ececef;
     --color-action-text: #151517;
     --color-focus: #7cb0ff;

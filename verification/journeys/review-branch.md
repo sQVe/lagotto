@@ -10,9 +10,10 @@ pnpm dev:desktop --repo <path>
 
 Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in both windows.
 
-1. Expect `feature` against `main` and five files. The first diff shows `Committed` and
-   `Working tree` added to README.md. Save a screenshot.
-2. Scroll past README.md and check that the sidebar follows. Select guide.md and check the rename
+1. Expect `feature` against `main` and five files. The tree shows src/main.ts under Code and the
+   rest under Docs, and the diff starts with src/main.ts. README.md shows `Committed` and
+   `Working tree` added. Save a screenshot.
+2. Scroll past src/main.ts and check that the tree follows. Select guide.md and check the rename
    from manual.md. Select src/main.ts and look for `export const count = 1;`. Select notes draft.txt
    and check the untracked line `Untracked`.
 3. Select long.txt. Drag from Line 3 down the added side. Keep the button pressed, scroll past the
@@ -20,12 +21,30 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
    at Line 58 and includes no gutter numbers. Save a screenshot. Scroll to Line 2000.
 4. Scroll with the pointer over the docked header. Focus its title and use Page Down. Select a few
    words, collapse long.txt from the docked header and reopen it. The selection should be clear.
-   Collapse it again. Select it in the sidebar to expand it again. Jump back to README.md and check
+   Collapse it again. Select it in the tree to expand it again. Jump back to README.md and check
    that the original diff is visible at the top.
 5. Stop each runner and restart it with an empty temporary directory outside a repository. Expect a
    visible “This path is not a Git repository” error.
 
 Follow [cleanup](../README.md#cleanup), including the empty directory.
+
+## Find files in the tree
+
+In the fixture, add a test, a workflow under `.github/`, a `pnpm-lock.yaml`, and a source file that
+`.gitattributes` marks `linguist-generated`. Replace a committed file with a folder of the same
+name.
+
+1. Expect the groups Code, Tests, Docs, Config and Generated, in that order, with the diff in the
+   same order. Each row shows the lines added and removed. The replaced file and its folder both
+   have a row. Drag from the end of one file into the next and copy. Expect exactly the dragged
+   text.
+2. Scroll to the end. Expect both generated files closed, each with its reason in the header. Select
+   one in the tree and expect it to open.
+3. With the keyboard alone, tab to the tree. Use the arrow keys, Home and End to move, Left and
+   Right to close and open folders, and Enter to open a file. Expect one selected row, with a bar at
+   its left edge, also after Shift with an arrow key and Ctrl+A.
+4. Drag the edge of the panel, then focus it and use the arrow keys. Restart the app and expect the
+   same width. Make the window small and expect the diff to keep at least 40% of it.
 
 ## Follow the system theme
 

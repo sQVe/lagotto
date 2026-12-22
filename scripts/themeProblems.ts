@@ -37,7 +37,7 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Colors that never sit behind or inside text. */
-const lines = ['border', 'control-edge', 'focus'];
+const lines = ['border', 'control-edge', 'control-selected-mark', 'focus'];
 
 const backgrounds = Object.values(pairs).flat();
 const expected = new Set([...Object.keys(pairs), ...backgrounds, ...lines]);

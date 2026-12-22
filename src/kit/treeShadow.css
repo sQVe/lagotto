@@ -1,0 +1,39 @@
+/* The fill alone is hard to tell from the panel in light. */
+[data-item-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 3px;
+  background: var(--color-control-selected-mark);
+}
+
+[data-heading] {
+  font-weight: 600;
+}
+
+[data-item-section='decoration'] {
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+
+  > span {
+    display: inline-flex;
+    gap: var(--space-4);
+  }
+}
+
+[data-item-type='file'] [data-item-section='decoration'] > span > span:last-child {
+  min-width: 12px;
+  text-align: center;
+  font-weight: 600;
+}
+
+[data-kind='new'] [data-item-section='decoration'] > span > span:last-child {
+  color: var(--color-added);
+}
+
+[data-kind='deleted'] [data-item-section='decoration'] > span > span:last-child {
+  color: var(--color-removed);
+}

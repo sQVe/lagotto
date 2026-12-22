@@ -22,6 +22,8 @@ interface Entry {
   pages: number[];
   breaks?: number[];
   markdown?: boolean;
+  additions: number;
+  deletions: number;
 }
 
 export interface PatchIndex {
@@ -67,7 +69,8 @@ const readEntry = (names: string[], start: number, first: number) => {
   const record = names[cursor++]?.split(' ') ?? [];
   const status = record.at(-1)?.charAt(0) ?? '?';
   const from = status === 'R' || status === 'C' ? names[cursor++] : undefined;
-  const file: Entry = { path: names[cursor++] ?? '', status, first, pages: [] };
+  const path = names[cursor++] ?? '';
+  const file: Entry = { path, status, first, pages: [], additions: 0, deletions: 0 };
   const mode = modeChange(record, status);
 
   if (from !== undefined) {
@@ -81,6 +84,14 @@ const readEntry = (names: string[], start: number, first: number) => {
   const special = record.slice(0, 2).some((value) => /^:?(?:120000|160000)$/u.test(value));
 
   return { file, cursor, special };
+};
+
+const countLine = (file: Entry, marker: string) => {
+  if (marker === '+') {
+    file.additions++;
+  } else if (marker === '-') {
+    file.deletions++;
+  }
 };
 
 const separator = '\0\0';
@@ -215,6 +226,8 @@ export const indexPatch = (
     if (!file || marker === '\\') {
       return;
     }
+
+    countLine(file, marker);
 
     if (marker === ' ') {
       removed = Math.max(removed, added);

@@ -18,6 +18,7 @@ test('a replacement spanning many pages keeps the two columns aligned', () => {
 
   parser.finish();
   expect(index.files[0]?.pages).toEqual([96, 96, 96, 12]);
+  expect(index.files[0]).toMatchObject({ additions: 300, deletions: 300 });
 });
 
 test('records hunk breaks separately from virtual page boundaries', () => {

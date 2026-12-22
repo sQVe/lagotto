@@ -70,7 +70,7 @@ it.effect('prefers the remote default over local main and ignores files outside 
     yield* files.writeFileString(root + '/.git/info/exclude', 'notes*\n');
     const review = yield* readReview(root + '/src');
     expect(review.base).toBe('origin/trunk');
-    expect(review.files.map((file) => file.path)).toEqual(['README.md', 'guide.md']);
+    expect(review.files.map((file) => file.path)).toEqual(['guide.md', 'README.md']);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -377,7 +377,9 @@ it.effect('keeps empty context lines marked even when Git suppresses their prefi
     yield* run(root, ['branch', '-f', 'main', 'HEAD']);
     yield* files.writeFileString(root + '/README.md', 'before\n\nnew\n');
     const review = yield* readReview(root);
-    expect(yield* review.readPage(0)).toContain(' before\n \n-old\n+new\n');
+    const readme = review.files.find((file) => file.path === 'README.md');
+
+    expect(yield* review.readPage(readme?.first ?? -1)).toContain(' before\n \n-old\n+new\n');
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -402,5 +404,59 @@ it.effect('excludes its own snapshot when temporary storage is in the checkout',
     expect(other.files).toEqual(review.files);
     const paths = review.files.map((file) => file.path);
     expect(paths.filter((path) => path.endsWith('snapshot'))).toEqual(['snapshot']);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('orders files for reading, counts their lines and says which are generated', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.writeFileString(root + '/pnpm-lock.yaml', 'lockfileVersion: 1\n');
+    yield* files.writeFileString(root + '/src/client.ts', 'export {};\n');
+    yield* files.writeFileString(root + '/src/main.test.ts', 'test\n');
+    yield* files.writeFileString(root + '/.gitattributes', 'client.ts linguist-generated\n');
+    const review = yield* readReview(root);
+
+    const listed = review.files.map((file) => [file.path, file.group, file.reason]);
+
+    expect(listed).toEqual([
+      ['src/main.ts', 'code', undefined],
+      ['src/main.test.ts', 'tests', undefined],
+      ['guide.md', 'docs', undefined],
+      ['long.txt', 'docs', undefined],
+      ['notes draft.txt', 'docs', undefined],
+      ['README.md', 'docs', undefined],
+      ['.gitattributes', 'config', undefined],
+      ['src/client.ts', 'generated', 'marked as generated in .gitattributes'],
+      ['pnpm-lock.yaml', 'generated', 'lock file'],
+    ]);
+
+    const counts = review.files.map((file) => [file.path, file.additions, file.deletions]);
+
+    expect(counts).toContainEqual(['README.md', 2, 0]);
+    expect(counts).toContainEqual(['long.txt', 2000, 0]);
+    expect(counts).toContainEqual(['guide.md', 0, 0]);
+
+    const readme = review.files.findIndex((file) => file.path === 'README.md');
+
+    expect(yield* review.readBase(readme)).toBe('# Example\n');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('numbers pages in the order files are shown, so a selection can span files', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const review = yield* readReview(root);
+    let next = 0;
+
+    for (const file of review.files) {
+      expect(file.first).toBe(next);
+      next += file.pages.length;
+
+      expect(yield* review.readPage(file.first)).toContain(file.path);
+    }
   }).pipe(Effect.provide(NodeServices.layer)),
 );
