@@ -1,19 +1,11 @@
-import { Effect, Schema } from 'effect';
-import { Component, Mount } from 'effect/ui';
+import { Effect, Queue, Schema, Stream } from 'effect';
+import { Mount } from 'effect/ui';
 
 import { pixels } from './rowHeights.ts';
 
-const preference = 'lagotto.files-width.v1';
 const minimum = 180;
 const largestShare = 0.6;
 const step = 16;
-
-/** Reads a saved width. Anything but a plain number of pixels is ignored. */
-export const parseWidth = (saved: string | null): number | undefined => {
-  const width = saved !== null && /^\d{1,5}$/u.test(saved) ? Number(saved) : undefined;
-
-  return width !== undefined && width >= minimum ? width : undefined;
-};
 
 export const limitWidth = (width: number, available: number): number => {
   const maximum = Math.max(minimum, Math.floor(available * largestShare));
@@ -33,24 +25,12 @@ export const widthAfterKey = (key: string, width: number): number | undefined =>
   return widths[key];
 };
 
-// Storage can be blocked. The panel still resizes, but starts at its default width next time.
-const readSaved = () => {
-  try {
-    return parseWidth(localStorage.getItem(preference));
-  } catch {
-    return undefined;
-  }
-};
-
-const save = (width: number) => {
-  try {
-    localStorage.setItem(preference, String(width));
-  } catch {
-    return;
-  }
-};
-
-const attach = (handle: HTMLElement, signal: AbortSignal) => {
+const attach = (
+  handle: HTMLElement,
+  signal: AbortSignal,
+  saved: number | undefined,
+  resized: (width: number) => void,
+) => {
   const panel = handle.parentElement;
   const container = panel?.parentElement;
 
@@ -71,8 +51,6 @@ const attach = (handle: HTMLElement, signal: AbortSignal) => {
 
     return limited;
   };
-
-  const saved = readSaved();
 
   if (saved !== undefined) {
     container.style.setProperty('--files-width', pixels(saved));
@@ -119,7 +97,7 @@ const attach = (handle: HTMLElement, signal: AbortSignal) => {
       grab = undefined;
 
       if (dragged) {
-        save(panel.offsetWidth);
+        resized(panel.offsetWidth);
       }
     },
     { signal },
@@ -132,23 +110,25 @@ const attach = (handle: HTMLElement, signal: AbortSignal) => {
 
       if (width !== undefined) {
         event.preventDefault();
-        save(resize(width));
+        resized(resize(width));
       }
     },
     { signal },
   );
 };
 
-/** Lets the edge between two panels be dragged or moved by keyboard. */
-export const ResizePanel = Mount.make(
+/** Lets the edge between two panels be dragged or moved by keyboard, and sends each new width. */
+export const ResizePanel = Mount.makeStream(
   'ResizePanel',
-  { args: Schema.Struct({}) },
-  (handle: HTMLElement) =>
-    Effect.gen(function* () {
-      const signal = yield* Effect.abortSignal;
+  { args: { width: Schema.optionalKey(Schema.Int) } },
+  (handle: HTMLElement, { width }) =>
+    Stream.callback<number>(
+      Effect.fnUntraced(function* (queue) {
+        const signal = yield* Effect.abortSignal;
 
-      attach(handle, signal);
-
-      return Component.noop;
-    }),
+        attach(handle, signal, width, (next) => {
+          Queue.offerUnsafe(queue, next);
+        });
+      }),
+    ),
 );

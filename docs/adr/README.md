@@ -40,6 +40,7 @@ enough to understand the choice and why in one reading.
 - [0012: Isolate development servers and Electron state by worktree](./0012-worktree-development.md)
 - [0013: Keep repeatable review journeys with disposable repositories](./0013-verification.md)
 - [0014: Serve a review from a temporary patch snapshot](./0014-review-snapshot.md)
+- [0022: Let the host save the reader's choices in one file](./0022-saved-choices.md)
 
 ## Retired
 

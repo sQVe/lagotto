@@ -28,7 +28,7 @@ for (const mode of ['desktop', 'browser']) {
         const files = yield* FileSystem.FileSystem;
         const root = yield* files.makeTempDirectoryScoped();
         yield* createFixture(root);
-        const connections = yield* host(root);
+        const connections = yield* host(root, yield* files.makeTempDirectoryScoped());
         const channel = new MessageChannel();
 
         const socket =
@@ -49,10 +49,17 @@ for (const mode of ['desktop', 'browser']) {
         const transport = Layer.succeed(Socket.Socket)(socket);
         const protocol = clientProtocol.pipe(Layer.provide(transport));
 
-        const review = yield* RpcClient.make(Reviews).pipe(
-          Effect.flatMap((client) => client.readReview()),
-          Effect.provide(protocol),
-        );
+        const { review, saved } = yield* Effect.gen(function* () {
+          const client = yield* RpcClient.make(Reviews);
+          yield* client.saveChoices({ changes: { grouping: 'kind' } });
+          yield* client.saveChoices({ changes: { filesWidth: 320 } });
+
+          return { review: yield* client.readReview(), saved: yield* client.readChoices() };
+        }).pipe(Effect.provide(protocol));
+
+        expect(saved).toEqual({
+          choices: { grouping: 'kind', markdown: 'rendered', filesWidth: 320 },
+        });
 
         expect(review.branch).toBe('feature');
         expect(review.files).toHaveLength(5);
@@ -63,7 +70,8 @@ for (const mode of ['desktop', 'browser']) {
 
 it.live('rejects a WebSocket from another origin', () =>
   Effect.gen(function* () {
-    const connect = yield* host('.');
+    const files = yield* FileSystem.FileSystem;
+    const connect = yield* host('.', yield* files.makeTempDirectoryScoped());
     const server = yield* startBrowser(connect);
 
     const status = yield* Effect.callback<number>((resume) => {
@@ -88,7 +96,7 @@ it.live('retains the first browser request until the host starts reading', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
     const root = yield* files.makeTempDirectoryScoped();
-    const connect = yield* host(root);
+    const connect = yield* host(root, yield* files.makeTempDirectoryScoped());
 
     const server = yield* startBrowser((socket) => {
       connect(Effect.delay(socket, '100 millis'));
@@ -118,7 +126,7 @@ it.live('transfers the manifest before bounded patch pages', () =>
     const files = yield* FileSystem.FileSystem;
     const root = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
-    const connect = yield* host(root);
+    const connect = yield* host(root, yield* files.makeTempDirectoryScoped());
     const channel = new MessageChannel();
     connect(messageSocket(channel.port2));
     const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
@@ -170,7 +178,7 @@ it.live('overlapping reloads retain just one snapshot per client', () =>
     const directory = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
 
-    const connect = yield* host(root).pipe(
+    const connect = yield* host(root, root).pipe(
       Effect.updateService(FileSystem.FileSystem, (service) => ({
         ...service,
         makeTempDirectoryScoped: () => service.makeTempDirectoryScoped({ directory }),
@@ -216,7 +224,7 @@ it.live('releases the snapshot when a client disconnects during a reload', () =>
       .makeTempDirectoryScoped({ directory })
       .pipe(Effect.andThen(Deferred.succeed(started, undefined)), Effect.andThen(Effect.never));
 
-    const connect = yield* host(directory).pipe(
+    const connect = yield* host(directory, directory).pipe(
       Effect.updateService(FileSystem.FileSystem, (service) => ({
         ...service,
         makeTempDirectoryScoped: () => block,

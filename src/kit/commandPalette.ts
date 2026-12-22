@@ -35,7 +35,6 @@ interface Palette<M> {
   /** Keeps the content while the closed dialog fades out. */
   readonly drawn: boolean;
   readonly query: string;
-  readonly error: string | undefined;
   readonly groups: readonly {
     readonly name: string;
     readonly commands: readonly PaletteCommand<M>[];
@@ -196,11 +195,6 @@ export const commandPalette = <M>(
     );
   };
 
-  const error =
-    palette.error === undefined
-      ? null
-      : h.p.class('paletteError').attr('role', 'alert').children(palette.error);
-
   const content = palette.drawn ? search() : null;
   const hints = palette.drawn ? footer() : null;
 
@@ -210,5 +204,5 @@ export const commandPalette = <M>(
     .attr('closedby', 'any')
     .attr('aria-label', palette.label)
     .on('cancel', palette.closed)
-    .children(content, error, hints);
+    .children(content, hints);
 };

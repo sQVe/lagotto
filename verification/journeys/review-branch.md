@@ -4,9 +4,12 @@ Create a disposable repository with `pnpm fixture`. Use the printed absolute pat
 in separate terminals.
 
 ```sh
+export XDG_DATA_HOME=<empty folder>
 pnpm dev --repo <path>
 pnpm dev:desktop --repo <path>
 ```
+
+The empty folder keeps your own saved choices out of the journey.
 
 Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in both windows.
 
@@ -149,6 +152,20 @@ Read Ctrl as ⌘ on macOS.
    behind the menu. Press J, Ctrl+P and Ctrl+K with Filter by kind open and expect nothing to
    happen.
 
+## Keep the choices
+
+Start the browser and Electron with the same empty `XDG_DATA_HOME`, on two different repositories.
+
+1. In the browser, group by kind, drag the sidebar wider and open Markdown as source. Reload both
+   windows. Expect all three in both.
+2. Change the grouping in one window and the width in the other without reloading. Reload both and
+   expect both changes in both.
+3. Cut the end off `lagotto/choices.json` in that folder and reload. Expect the review with the
+   defaults and a message that names the file. Pick a grouping. Expect the message gone and a whole
+   file. Reload and expect the grouping.
+4. Set `version` in the file to 1000 and reload. Expect the review, the defaults and a message to
+   update Lagotto. Pick a grouping and expect the file unchanged. Close the message.
+
 ## Use the right-click menus
 
 Repeat in the browser and in Electron, in light and dark. Use a disposable clipboard.
@@ -216,12 +233,12 @@ with a link, 250 numbered paragraphs separated by blank lines, a fenced code sam
 comment. Include a remote image with a disposable URL. On a feature branch change one word near each
 end, the link destination and the comment. Run both hosts as above.
 
-1. With a fresh profile, check that the rendered view shows the old word struck through and the new
-   word underlined. Verify a dot on the eye button in the header marks hidden edits. Check the
-   network log for zero image requests. On a fresh load, tab from the file title to the eye button
-   while the rendered view is loading. Wait for the preview, press Enter and check that the source
-   opens with the exact edits and the button keeps focus. Switch back to the rendered view and
-   scroll into the next file before loading finishes. The dock should stay on that file. With an
+1. With an empty `XDG_DATA_HOME`, check that the rendered view shows the old word struck through and
+   the new word underlined. Verify a dot on the eye button in the header marks hidden edits. Check
+   the network log for zero image requests. On a fresh load, tab from the file title to the eye
+   button while the rendered view is loading. Wait for the preview, press Enter and check that the
+   source opens with the exact edits and the button keeps focus. Switch back to the rendered view
+   and scroll into the next file before loading finishes. The dock should stay on that file. With an
    earlier file docked, expand context in a Markdown file below it. The dock and scroll position
    should stay put.
 2. Return to the rendered view. Modify the working file without reloading. Expand from each end,
@@ -233,7 +250,7 @@ end, the link destination and the comment. Run both hosts as above.
    remains reachable when a loading page measures shorter than estimated.
 3. Press Ctrl+K, or ⌘K on macOS, search for `source` and run Open Markdown as source. Check that the
    selected file and scroll position stay the same. Reload to check the default. Switch just this
-   file to the rendered view and reload again. Expect the source. Restore the original preference.
+   file to the rendered view and reload again. Expect the source.
 4. Add an oversized Markdown document to the large branch journey. Check for an explicit source
    fallback, distant jumps and bounded mounted rows. Follow [cleanup](../README.md#cleanup).
 

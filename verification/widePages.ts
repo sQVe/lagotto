@@ -59,7 +59,7 @@ const view = viewport(
   [file],
   { page: read, base: empty, before: empty, after: empty },
   { active: () => undefined, closed: () => undefined, copying: () => undefined },
-  [0],
+  { listed: [0], rendered: true },
 );
 
 const columns = () =>
@@ -129,7 +129,7 @@ const largeView = viewport(
   [largeFile],
   { page: () => Promise.resolve(largePatch), base: empty, before: empty, after: empty },
   { active: () => undefined, closed: () => undefined, copying: () => undefined },
-  [0],
+  { listed: [0], rendered: true },
 );
 
 const tokenColors = () => {

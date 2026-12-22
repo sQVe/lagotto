@@ -1,7 +1,6 @@
 import { attachHeader, dockInput } from './fileHeader.ts';
 import { horizontal } from './horizontal.ts';
 import type { Row } from './markdown.ts';
-import { preferred } from './markdownPreference.ts';
 import { pageCache } from './pageCache.ts';
 import { pagePrefetch } from './pagePrefetch.ts';
 import { pageRenderer } from './pageRenderer.ts';
@@ -71,7 +70,7 @@ export const viewport = (
     closed: (indices: readonly number[]) => void;
     copying: (step: 'started' | 'failed') => void;
   },
-  initial: readonly number[],
+  initial: { listed: readonly number[]; rendered: boolean },
 ): {
   jump: (index: number) => void;
   visit: (index: number) => void;
@@ -100,7 +99,7 @@ export const viewport = (
 
   const heights = new Map<number, number>();
   const passages = new WeakMap<Element, Passage>();
-  let listed = initial;
+  let { listed } = initial;
 
   const { paint, retain, forget, copy } = selection(
     root,
@@ -127,14 +126,13 @@ export const viewport = (
   const failed = new Set<number>();
   const targets = new Map<number, number>();
   const rowNodes = new WeakMap<Element, Row>();
-  const defaultRendered = preferred();
 
   for (const [index, file] of files.entries()) {
     if (file.closed === true) {
       collapsed.add(index);
     }
 
-    const document = defaultRendered && file.markdown === true;
+    const document = initial.rendered && file.markdown === true;
 
     if (document || isPicture(file)) {
       documents.rendered.add(index);
