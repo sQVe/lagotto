@@ -16,6 +16,10 @@ interface Endpoint extends Passage {
   offset: number;
 }
 
+type SelectionState =
+  | { kind: 'code'; anchor: Point; focus: Point; side: Side; dragging: boolean }
+  | { kind: 'prose'; anchor: Endpoint; focus: Endpoint; dragging: boolean };
+
 const compare = (a: Point, b: Point) => a.page - b.page || a.line - b.line || a.offset - b.offset;
 
 const lines = (text: string, side: Side) => {
@@ -224,79 +228,76 @@ export const proseCopy = (a: Endpoint, b: Endpoint): string | undefined => {
   return rows.join('\n');
 };
 
+const codePaint = (node: HTMLElement, anchor: Point, focus: Point, side: Side) => {
+  const highlight = new Highlight();
+  const [first, last] = compare(anchor, focus) <= 0 ? [anchor, focus] : [focus, anchor];
+
+  for (const host of node.querySelectorAll('diffs-container')) {
+    const root = host.shadowRoot;
+    const page = Number(host.closest<HTMLElement>('[data-page]')?.dataset.page);
+
+    if (!root || page < first.page || page > last.page) {
+      continue;
+    }
+
+    nodes(root, side).forEach((row, line) => {
+      if (page === first.page && line < first.line) {
+        return;
+      }
+
+      if (page === last.page && line > last.line) {
+        return;
+      }
+
+      const range = document.createRange();
+
+      range.selectNodeContents(row);
+      const start = boundary(row, first.offset);
+      const end = boundary(row, last.offset);
+
+      if (start && page === first.page && line === first.line) {
+        range.setStart(start.text, start.remaining);
+      }
+
+      if (end && page === last.page && line === last.line) {
+        range.setEnd(end.text, end.remaining);
+      }
+
+      highlight.add(range);
+    });
+  }
+
+  CSS.highlights.set('review', highlight);
+};
+
 export const selection = (
+  pane: HTMLElement,
   node: HTMLElement,
   read: Read,
   signal: AbortSignal,
   passages: WeakMap<Element, Passage>,
 ): { paint: () => void; forget: (passage: Passage | undefined) => void } => {
-  let anchor: Point | undefined;
-  let focus: Point | undefined;
-  let side: Side = 'right';
-  let dragging = false;
-  let begin: Endpoint | undefined;
-  let finish: Endpoint | undefined;
+  let selected: SelectionState | undefined;
 
-  const paint = () => {
-    if (begin && finish) {
-      prosePaint(node, passages, begin, finish);
-    }
-
-    const highlight = new Highlight();
-
-    if (anchor && focus) {
-      const [first, last] = compare(anchor, focus) <= 0 ? [anchor, focus] : [focus, anchor];
-
-      for (const host of node.querySelectorAll('diffs-container')) {
-        const root = host.shadowRoot;
-        const page = Number(host.closest<HTMLElement>('[data-page]')?.dataset.page);
-
-        if (!root || page < first.page || page > last.page) {
-          continue;
-        }
-
-        nodes(root, side).forEach((row, line) => {
-          if (page === first.page && line < first.line) {
-            return;
-          }
-
-          if (page === last.page && line > last.line) {
-            return;
-          }
-
-          const range = document.createRange();
-
-          range.selectNodeContents(row);
-          const start = boundary(row, first.offset);
-          const end = boundary(row, last.offset);
-
-          if (start && page === first.page && line === first.line) {
-            range.setStart(start.text, start.remaining);
-          }
-
-          if (end && page === last.page && line === last.line) {
-            range.setEnd(end.text, end.remaining);
-          }
-
-          highlight.add(range);
-        });
-      }
-    }
-
-    CSS.highlights.set('review', highlight);
+  const clear = () => {
+    selected = undefined;
+    CSS.highlights.delete('prose');
+    CSS.highlights.delete('review');
   };
 
-  node.addEventListener(
+  const paint = () => {
+    if (selected?.kind === 'prose') {
+      prosePaint(node, passages, selected.anchor, selected.focus);
+    } else if (selected) {
+      codePaint(node, selected.anchor, selected.focus, selected.side);
+    }
+  };
+
+  pane.addEventListener(
     'click',
     (event) => {
       if (event.target instanceof Element && event.target.closest('button')) {
-        begin = undefined;
-        finish = undefined;
-        anchor = undefined;
-        focus = undefined;
-        dragging = false;
-        CSS.highlights.delete('prose');
-        CSS.highlights.delete('review');
+        clear();
       }
     },
     { signal, capture: true },
@@ -309,93 +310,110 @@ export const selection = (
         return;
       }
 
-      CSS.highlights.delete('prose');
-      begin = proseHit(event, passages);
-      finish = begin;
-      const target = hit(event);
+      clear();
+      const prose = proseHit(event, passages);
 
-      anchor = target?.point;
-      focus = anchor;
-      dragging = Boolean(target ?? begin);
-      paint();
+      if (prose) {
+        selected = { kind: 'prose', anchor: prose, focus: prose, dragging: true };
+      } else {
+        const target = hit(event);
 
-      if (!target && !begin) {
-        return;
+        if (!target) {
+          return;
+        }
+
+        selected = {
+          kind: 'code',
+          anchor: target.point,
+          focus: target.point,
+          side: target.side,
+          dragging: true,
+        };
       }
 
-      side = target?.side ?? side;
+      paint();
       event.preventDefault();
       node.focus({ preventScroll: true });
     },
     { signal },
   );
 
+  const stopDragging = () => {
+    if (selected) {
+      selected.dragging = false;
+    }
+  };
+
+  globalThis.addEventListener('pointerup', stopDragging, { signal });
+  globalThis.addEventListener('pointercancel', stopDragging, { signal });
+  globalThis.addEventListener('blur', stopDragging, { signal });
+
   node.addEventListener(
     'pointermove',
     (event) => {
-      if (!dragging) {
+      if (selected?.dragging !== true) {
         return;
       }
 
-      const target = hit(event);
+      if ((event.buttons & 1) === 0) {
+        stopDragging();
 
-      if (begin) {
+        return;
+      }
+
+      if (selected.kind === 'prose') {
         const point = proseHit(event, passages);
 
-        if (point?.rows === begin.rows) {
-          finish = point;
-          paint();
+        if (point?.rows !== selected.anchor.rows) {
+          return;
         }
 
-        return;
+        selected.focus = point;
+      } else {
+        const target = hit(event);
+
+        if (target?.side !== selected.side) {
+          return;
+        }
+
+        selected.focus = target.point;
       }
 
-      if (target?.side !== side) {
-        return;
-      }
-
-      focus = target.point;
       paint();
     },
     { signal },
   );
 
-  globalThis.addEventListener(
-    'pointerup',
-    () => {
-      dragging = false;
-    },
-    { signal },
-  );
+  const copyFailed = () => {
+    if (!signal.aborted) {
+      node.dataset.error = 'Could not copy selection';
+    }
+  };
 
   node.addEventListener(
     'keydown',
     (event) => {
-      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'c') {
+      const modifier = event.ctrlKey || event.metaKey;
+
+      if (!selected || !modifier || event.key.toLowerCase() !== 'c') {
         return;
       }
 
-      if (begin && finish) {
+      if (selected.kind === 'prose') {
         event.preventDefault();
+        const text = proseCopy(selected.anchor, selected.focus);
 
-        const text = proseCopy(begin, finish);
-
-        if (text === undefined) {
-          return;
+        if (text !== undefined) {
+          delete node.dataset.error;
+          navigator.clipboard.writeText(text).catch(copyFailed);
         }
 
-        delete node.dataset.error;
-
-        navigator.clipboard.writeText(text).catch(() => {
-          if (!signal.aborted) {
-            node.dataset.error = 'Could not copy selection';
-          }
-        });
-
         return;
       }
 
-      if (!anchor || !focus || !compare(anchor, focus)) {
+      const { anchor, focus, side } = selected;
+
+      if (!compare(anchor, focus)) {
         return;
       }
 
@@ -404,27 +422,19 @@ export const selection = (
       const text = selectedText(anchor, focus, side, (page) => read(page, signal));
       const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
 
-      navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch(() => {
-        if (!signal.aborted) {
-          node.dataset.error = 'Could not copy selection';
-        }
-      });
+      navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch(copyFailed);
     },
     { signal },
   );
 
   signal.addEventListener('abort', () => {
-    CSS.highlights.delete('review');
-    CSS.highlights.delete('prose');
+    clear();
     delete node.dataset.error;
   });
 
   const forget = (passage: Passage | undefined) => {
-    if (passage && begin?.rows === passage.rows) {
-      begin = undefined;
-      finish = undefined;
-      dragging = false;
-      CSS.highlights.delete('prose');
+    if (selected?.kind === 'prose' && selected.anchor.rows === passage?.rows) {
+      clear();
     }
   };
 

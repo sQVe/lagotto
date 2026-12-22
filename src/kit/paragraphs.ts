@@ -14,6 +14,7 @@ export interface Part {
 
 export interface Paragraph {
   bullet?: string;
+  continuesCode?: boolean;
   editPages: number[];
   start: number;
   end: number;
@@ -130,6 +131,8 @@ export const paragraphs = (
 
     rows.push(row);
     cursor = end;
+
+    return row;
   };
 
   const missing = (end: number) => {
@@ -159,7 +162,9 @@ export const paragraphs = (
 
       const editStart = index === 0 ? start : line;
 
-      add(line, line + 1, 'pre', [{ text, marks: [] }], editStart);
+      const row = add(line, line + 1, 'pre', [{ text, marks: [] }], editStart);
+
+      row.continuesCode = index > 0;
     }
 
     cursor = end;

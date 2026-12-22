@@ -35,21 +35,16 @@ const formatFiles = (review: typeof Review.Type) =>
     return { ...file, kind, label: status + from + mode };
   });
 
-const presentations = new WeakMap<typeof Review.Type, ReturnType<typeof formatFiles>>();
-
-const present = (review: typeof Review.Type) => {
-  const cached = presentations.get(review);
-
-  if (cached) {
-    return cached;
-  }
-
-  const files = formatFiles(review);
-
-  presentations.set(review, files);
-
-  return files;
-};
+const PresentedReview = Schema.Struct({
+  ...Review.fields,
+  files: Schema.Array(
+    Schema.Struct({
+      ...Review.fields.files.value.fields,
+      kind: Schema.String,
+      label: Schema.String,
+    }),
+  ),
+});
 
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: { review: Review },
@@ -135,7 +130,7 @@ export const ReviewViewNoDeps = Html.component({
     Schema.Struct({ state: Schema.Literal('failed'), error: Schema.String }),
     Schema.Struct({
       state: Schema.Literal('ready'),
-      review: Review,
+      review: PresentedReview,
       selected: Schema.Int,
       jump: Schema.Int,
       sequence: Schema.Int,
@@ -147,7 +142,14 @@ export const ReviewViewNoDeps = Html.component({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
     LoadedReview: (context, { review }) =>
-      context.set({ state: 'ready', review, selected: 0, jump: 0, sequence: 0, start: 0 }),
+      context.set({
+        state: 'ready',
+        review: { ...review, files: formatFiles(review) },
+        selected: 0,
+        jump: 0,
+        sequence: 0,
+        start: 0,
+      }),
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
     ScrolledList: ({ model }, { start }) => (model.state === 'ready' ? { ...model, start } : model),
     ViewedFile: ({ model }, { index }) =>
@@ -199,7 +201,7 @@ export const ReviewViewNoDeps = Html.component({
           h.h2(file.path, h.span(statusNames[file.status] ?? file.status)),
           DiffView(h, {
             onEmit: { Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }) },
-            props: { files: present(review), jump: model.jump, sequence: model.sequence },
+            props: { files: review.files, jump: model.jump, sequence: model.sequence },
             fallback: () => h.p('Cannot display changes.'),
           }),
         )

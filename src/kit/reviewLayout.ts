@@ -1,6 +1,11 @@
 import type { Row } from './markdown.ts';
 import type { DocumentView } from './prose.ts';
 
+interface ScrollLanding {
+  record: (physical: number, logical: number) => void;
+  read: (physical: number, scale: number, maximum: number) => number;
+}
+
 export interface FileEntry {
   readonly path: string;
   readonly first: number;
@@ -20,6 +25,8 @@ export interface Block {
   row?: Row;
   loading?: boolean;
   groupStart?: boolean;
+  hunkStart?: boolean;
+  codeContinuation?: boolean;
 }
 
 export interface Documents {
@@ -38,15 +45,22 @@ const proseLine = 26;
 const gapHeight = 32;
 const paragraphHeight = 48;
 
+const continuesCode = (row: Row, previous?: Row): boolean => {
+  const afterCode = previous?.style === 'pre' && !previous.gap;
+
+  return afterCode && !row.gap && row.continuesCode === true;
+};
+
 export const layout = (
   files: readonly FileEntry[],
   collapsed: Set<number>,
   heights: Map<number, number>,
   documents: Documents,
-): { blocks: Block[]; offsets: number[]; top: number } => {
+): { blocks: Block[]; headers: Block[]; top: number } => {
   const blocks: Block[] = [];
-  const offsets: number[] = [];
-  let top = 0;
+  const headers: Block[] = [];
+  // The first header starts in the dock, outside the scrollable content.
+  let top = files.length > 0 ? -headerHeight : 0;
 
   const addDocument = (file: FileEntry, index: number) => {
     const view = documents.loaded.get(index);
@@ -71,7 +85,17 @@ export const layout = (
         const previous = blocks.at(-1)?.row;
         const groupStart = row.block !== undefined && previous?.block !== row.block;
 
-        blocks.push({ top, height, file, index, page: file.first + row.page, row, groupStart });
+        blocks.push({
+          top,
+          height,
+          file,
+          index,
+          page: file.first + row.page,
+          row,
+          groupStart,
+          codeContinuation: continuesCode(row, previous),
+        });
+
         top += height;
       }
 
@@ -80,8 +104,10 @@ export const layout = (
   };
 
   for (const [index, file] of files.entries()) {
-    offsets.push(top);
-    blocks.push({ top, height: headerHeight, file, index, page: -1 });
+    const heading = { top, height: headerHeight, file, index, page: -1 };
+
+    headers.push(heading);
+    blocks.push(heading);
     top += headerHeight;
 
     if (collapsed.has(index)) {
@@ -94,15 +120,23 @@ export const layout = (
       continue;
     }
 
-    for (const [part, rows] of file.pages.entries()) {
-      const height = heights.get(file.first + part) ?? rows * lineHeight;
+    let nextBreak = 0;
 
-      blocks.push({ top, height, file, index, page: file.first + part });
+    for (const [part, rows] of file.pages.entries()) {
+      const hunkStart = file.breaks?.[nextBreak] === part;
+
+      if (hunkStart) {
+        nextBreak++;
+      }
+
+      const height = heights.get(file.first + part) ?? (rows + Number(hunkStart)) * lineHeight;
+
+      blocks.push({ top, height, file, index, page: file.first + part, hunkStart });
       top += height;
     }
   }
 
-  return { blocks, offsets, top };
+  return { blocks, headers, top };
 };
 
 export const locate = (blocks: Block[], top: number): number => {
@@ -121,4 +155,45 @@ export const locate = (blocks: Block[], top: number): number => {
   }
 
   return low;
+};
+
+export const dockedHeader = (headers: Block[], top: number): Block | undefined =>
+  headers[Math.max(0, locate(headers, top) - 1)];
+
+export const fileStart = (header: Block | undefined): number =>
+  header ? header.top + header.height : 0;
+
+// Leave room for fractional viewport heights and float32 scroll rounding at the last jump.
+const headroom = 3;
+
+export const canvasHeight = (content: number, last: number, viewport: number): number => {
+  const end = last > 0 ? Math.ceil(last) + headroom : 0;
+
+  return Math.max(content, viewport + end);
+};
+
+export const canvasScale = (height: number, viewport: number, available: number): number => {
+  const range = height - viewport;
+
+  return range > available + 1 ? range / Math.max(1, available - headroom) : 1;
+};
+
+// At low zoom several logical rows can share one representable browser scroll offset.
+export const scrollLanding = (): ScrollLanding => {
+  let target: { physical: number; logical: number } | undefined;
+
+  return {
+    record(physical, logical) {
+      target = { physical, logical };
+    },
+    read(physical, scale, maximum) {
+      if (target?.physical === physical && target.logical >= 0 && target.logical <= maximum) {
+        return target.logical;
+      }
+
+      target = undefined;
+
+      return Math.min(physical * scale, maximum);
+    },
+  };
 };

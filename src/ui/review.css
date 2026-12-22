@@ -1,3 +1,4 @@
+@import './fileHeader.css';
 @import './settings.css';
 :root {
   color-scheme: dark;
@@ -186,23 +187,14 @@ nav button span:last-child {
   position: relative;
   overflow-anchor: none;
 }
-.fileExtent,
+.canvas > .fileExtent,
 .page {
   position: absolute;
   width: 100%;
   left: 0;
-  overflow: hidden;
-}
-.fileHeader {
-  justify-content: space-between;
-  padding: 0 16px;
-  z-index: 2;
-  background: #1a2535;
-  border-radius: 0;
-  border-bottom: 1px solid var(--line);
-  font-weight: 600;
 }
 .page {
+  overflow: hidden;
   --diffs-gap-block: 0px;
   --diffs-min-number-column-width: 4ch;
   line-height: 20px;
@@ -218,7 +210,7 @@ nav button span:last-child {
   pointer-events: none;
   width: fit-content;
   z-index: 3;
-  top: 38px;
+  top: 0;
   color: white;
   background: #912;
 }
@@ -235,73 +227,12 @@ section > h2 {
   clip-path: inset(50%);
 }
 
-.fileHeader span:first-child {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.fileHeader span:last-child {
-  flex-shrink: 0;
-  max-width: 45%;
-  margin-left: 16px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--muted);
-  font: 12px system-ui;
-}
-.fileExtent {
-  overflow: visible;
-  pointer-events: none;
-  z-index: 2;
-}
-.fileHeader {
-  position: sticky;
-  top: 0;
-  pointer-events: auto;
-  overflow: hidden;
-}
 .hunkStart::before {
   content: '⋯';
   display: block;
   text-align: center;
   background: #1a293b;
   color: #9eb0ca;
-}
-.fileBar {
-  position: sticky;
-  top: 0;
-  display: flex;
-  align-items: center;
-  background: #1a2535;
-  pointer-events: auto;
-  border-bottom: 1px solid var(--line);
-  padding-right: 10px;
-}
-.fileBar .fileHeader {
-  align-self: flex-start;
-  position: static;
-  min-width: 0;
-  flex: 1;
-  border: 0;
-  height: 100%;
-}
-.fileBar button:not(.fileHeader),
-.documentRow button {
-  width: auto;
-  white-space: nowrap;
-  padding: 4px 9px;
-  font: 500 12px system-ui;
-  color: #aabed8;
-}
-.fileBar button[aria-pressed='true'] {
-  background: #354863;
-  color: #f1f6ff;
-}
-.fileBar small {
-  color: #f4c27a;
-  font: 12px system-ui;
 }
 .documentRow {
   white-space: normal;
@@ -383,17 +314,30 @@ section > h2 {
   border-bottom: 1px solid #344155;
 }
 .documentRow[data-change='ins'] {
-  background: #10251f;
+  --change-background: #10251f;
   --change-color: #63c995;
   --change-sign: '+';
 }
 .documentRow[data-change='del'] {
-  background: #2a191f;
+  --change-background: #2a191f;
   --change-color: #f38e91;
   --change-sign: '−';
 }
 .documentRow[data-change] {
-  box-shadow: inset 3px 0 var(--change-color);
+  background: linear-gradient(to right, var(--change-color) 3px, var(--change-background) 3px);
+}
+/* Adjacent fractional rows can rasterize with a one-pixel seam. */
+.documentRow.codeContinuation,
+.documentRow[data-change]:not(.groupStart) {
+  overflow: visible;
+}
+.documentRow[data-change]:not(.groupStart)::after {
+  content: '';
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  pointer-events: none;
+  background: inherit;
 }
 .documentRow[data-change].groupStart::before {
   content: var(--change-sign);
@@ -454,23 +398,19 @@ section > h2 {
 }
 .prose[data-style='pre'] {
   padding-block: 0;
+  position: relative;
+  z-index: 1;
   min-height: 1.6em;
   border-radius: 0;
+}
+.codeContinuation .prose {
+  box-shadow: 0 -1px #263142;
 }
 .prose .attributeEdit {
   text-decoration: underline dotted #ebba7f;
   text-underline-offset: 4px;
   cursor: help;
 }
-.sourceHint::after {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #ebba7f;
-  margin-left: -6px;
-}
-
 .prose[data-style='frontmatter'] {
   font:
     14px/1.6 ui-monospace,

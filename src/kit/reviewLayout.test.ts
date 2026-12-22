@@ -1,0 +1,195 @@
+import { expect, test } from 'vitest';
+
+import { compareDocuments } from './markdown.ts';
+import { reconstruct } from './reconstruct.ts';
+import {
+  canvasHeight,
+  canvasScale,
+  dockedHeader,
+  fileStart,
+  headerHeight,
+  layout,
+  scrollLanding,
+} from './reviewLayout.ts';
+
+const files = Array.from({ length: 4 }, (_, index) => ({
+  first: index,
+  path: String(index),
+  pages: [10],
+  label: 'Modified',
+  kind: 'change',
+}));
+
+const plan = layout(files, new Set([1, 2]), new Map([[0, 200.25]]), {
+  rendered: new Set(),
+  loaded: new Map(),
+  measured: new WeakMap(),
+  estimates: new Map(),
+});
+
+test('starts the first body at zero and reserves one boundary per later file', () => {
+  expect(plan.blocks[1]?.top).toBe(0);
+  expect(plan.headers.map(fileStart)).toEqual([0, 238.25, 276.25, 314.25]);
+  expect(plan.top).toBe(514.25);
+});
+
+test('keeps the dock on the previous file until the incoming header fully passes', () => {
+  for (const [index, top] of plan.headers.map(fileStart).entries()) {
+    expect(dockedHeader(plan.headers, top)?.index).toBe(index);
+    expect(dockedHeader(plan.headers, top)?.page).toBe(-1);
+  }
+
+  for (const [index, top] of plan.headers.map(fileStart).slice(1).entries()) {
+    expect(dockedHeader(plan.headers, top - 0.01)?.index).toBe(index);
+    expect(dockedHeader(plan.headers, top - headerHeight)?.index).toBe(index);
+  }
+});
+
+test('finds the last header at the end of the document and handles empty reviews', () => {
+  expect(dockedHeader(plan.headers, plan.top)?.index).toBe(3);
+  expect(dockedHeader([], 0)).toBeUndefined();
+  expect(fileStart(undefined)).toBe(0);
+});
+
+test('keeps the requested file when browser rounding lands before its start', () => {
+  const scale = 40_379_500 / 29_999_538;
+  const start = 8765 * 4038;
+  const physical = Math.fround(start / scale);
+  const landing = scrollLanding();
+
+  expect(physical * scale).toBeLessThan(start);
+  landing.record(physical, start);
+  expect(landing.read(physical, scale, 40_379_500)).toBe(start);
+});
+
+test('keeps short reviews free of empty scroll range', () => {
+  expect(canvasHeight(20, 0, 703)).toBe(703);
+  expect(canvasHeight(0, 0, 703)).toBe(703);
+  expect(canvasHeight(1010, 200, 703)).toBe(1010);
+});
+
+test('allows for browser clamping and rounding at the last file', () => {
+  const end = 60_000_000;
+  const height = canvasHeight(end + 20, end, 703);
+
+  expect(height).toBeGreaterThan(end + 703);
+
+  for (const available of [29_999_297, 25_810_397, 22_368_915]) {
+    const scale = canvasScale(height, 703, available);
+
+    expect((available - 2) * scale).toBeGreaterThanOrEqual(end);
+    expect(end / scale).toBeLessThanOrEqual(available);
+  }
+
+  expect(canvasScale(703, 703, 0)).toBe(1);
+  expect(canvasScale(1010, 703, 307)).toBe(1);
+});
+
+test('keeps the exact requested row until the browser scrolls away from the rounded jump', () => {
+  const landing = scrollLanding();
+  const physical = 26_294_378;
+  const logical = 52_590_001;
+
+  landing.record(physical, logical);
+  expect(landing.read(physical, 2, 60_000_000)).toBe(logical);
+  expect(landing.read(physical, 2, 60_000_000)).toBe(logical);
+  expect(landing.read(physical + 6, 2, 60_000_000)).toBe((physical + 6) * 2);
+  expect(landing.read(physical, 2, 60_000_000)).toBe(physical * 2);
+});
+
+test('distinguishes neighboring file jumps that share a browser pixel', () => {
+  const landing = scrollLanding();
+
+  landing.record(29_999_294, 500_000_000);
+  expect(landing.read(29_999_294, 16.67, 500_000_003)).toBe(500_000_000);
+  landing.record(29_999_294, 500_000_000 - headerHeight);
+  expect(landing.read(29_999_294, 16.67, 500_000_003)).toBe(500_000_000 - headerHeight);
+});
+
+test('discards an unreachable landing when the document shrinks', () => {
+  const landing = scrollLanding();
+
+  landing.record(0, 438);
+  expect(landing.read(0, 1, 0)).toBe(0);
+  expect(landing.read(0, 1, 600)).toBe(0);
+  landing.record(241, 676);
+  expect(landing.read(241, 1, 241)).toBe(241);
+  landing.record(0, -20);
+  expect(landing.read(0, 1, 241)).toBe(0);
+});
+
+test('preserves a reachable last file despite rounded physical scroll limits', () => {
+  const landing = scrollLanding();
+
+  landing.record(29_999_294, 500_000_000);
+  expect(landing.read(29_999_294, 16.66667, 500_000_003)).toBe(500_000_000);
+});
+
+test('bridges adjacent Markdown code lines but stops at a new fence or folded gap', () => {
+  const rows = compareDocuments(
+    reconstruct('~~~\na\nlet b = 1\nc\n~~~\n~~~\nd\ne\n~~~\n', [
+      '@@ -3 +3 @@\n-let b = 1\n+let b = 2\n',
+    ]),
+  );
+
+  const view = { rows, visible: rows, passages: new Map(), expanded: new Set<number>() };
+
+  const documents = {
+    rendered: new Set([0]),
+    loaded: new Map([[0, view]]),
+    measured: new WeakMap(),
+    estimates: new Map(),
+  };
+
+  const markers = () =>
+    layout(files, new Set(), new Map(), documents)
+      .blocks.filter((block) => block.row)
+      .map((block) => block.codeContinuation);
+
+  expect(markers()).toEqual([false, true, true, false, true]);
+
+  const folded = rows[1];
+
+  if (!folded) {
+    throw new Error('Expected a code row');
+  }
+
+  folded.gap = { first: 1, last: 1, trailing: false };
+  expect(markers()).toEqual([false, false, false, false, true]);
+});
+
+test('fractional anchor adjustments accumulate without rounding up each measurement', () => {
+  const landing = scrollLanding();
+  let top = 245;
+
+  for (let step = 0; step < 12; step++) {
+    const next = top + 0.25;
+    const physical = Math.round(next);
+
+    landing.record(physical, next);
+    top = landing.read(physical, 1, 1000);
+  }
+
+  expect(top).toBe(248);
+});
+
+test('reserves one extra row for each hunk break until the page is measured', () => {
+  const file = {
+    first: 7,
+    path: 'example',
+    pages: [96, 2, 1, 3],
+    breaks: [2, 3],
+    kind: 'change',
+    label: 'Modified',
+  };
+
+  const result = layout([file], new Set(), new Map([[10, 81]]), {
+    rendered: new Set(),
+    loaded: new Map(),
+    measured: new WeakMap(),
+    estimates: new Map(),
+  });
+
+  const heights = result.blocks.slice(1).map((block) => block.height);
+  expect(heights).toEqual([1920, 40, 40, 81]);
+});

@@ -15,6 +15,10 @@ Effect UI mount owns the scroll position and recycles pages. Keep the two endpoi
 as page, side, line and character offsets. Rebuild highlights from those positions and read the
 selected text from the same snapshot when copying.
 
+Reserve a fixed row outside the scroll container for the active file. Move its actual header into
+that row when the inline header has scrolled past the top. This keeps the visible controls and their
+click targets together without switching positioning rules based on scroll speed.
+
 For Markdown, compare parsed blocks from both revisions with markdown-it and use diff for inline
 word changes. Build DOM nodes from a small set of formatting tokens. Keep HTML inert, represent
 images by text and expose link destinations without navigation. Retain the source renderer for

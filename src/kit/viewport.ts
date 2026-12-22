@@ -1,11 +1,20 @@
 import { FileDiff, parsePatchFiles } from '@pierre/diffs';
 
-import { attachHeader } from './fileHeader.ts';
+import { attachHeader, dockInput } from './fileHeader.ts';
 import { horizontal } from './horizontal.ts';
 import type { Row } from './markdown.ts';
 import { preferred } from './markdownPreference.ts';
 import { loadDocument, renderRow, reveal } from './prose.ts';
-import { headerHeight as header, layout, locate } from './reviewLayout.ts';
+import {
+  canvasHeight,
+  canvasScale,
+  dockedHeader,
+  fileStart,
+  headerHeight,
+  layout,
+  locate,
+  scrollLanding,
+} from './reviewLayout.ts';
 import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { selection, visibleReader } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
@@ -17,7 +26,7 @@ interface Mounted {
 }
 
 const margin = 260;
-// Chromium clamps layout dimensions near 33.5 million CSS pixels.
+// Zoom can lower Chromium’s canvas limit. Scale against the scroll range it actually exposes.
 const canvasLimit = 30_000_000;
 
 const key = (block: Block) => {
@@ -62,12 +71,16 @@ const show = (mounted: Mounted, block: Block, text: string, paint: () => void) =
     fileDiff.type = 'deleted';
   }
 
+  const continuation = block.page + 1 < block.file.first + block.file.pages.length;
+  const scrollbar = continuation ? 'pre > code { scrollbar-width: none; }' : '';
+
   const viewer = new FileDiff({
     diffStyle: 'split',
     theme: 'github-dark',
     disableFileHeader: true,
     unsafeCSS:
-      '[data-separator], [data-hunk-separator]{display:none!important} [data-line], [data-column-number]{line-height:20px!important} ::highlight(review){background:#285aa5;color:white}',
+      '[data-separator], [data-hunk-separator]{display:none!important} [data-line], [data-column-number]{line-height:20px!important} ::highlight(review){background:#285aa5;color:white}' +
+      scrollbar,
     onPostRender: () => {
       paint();
     },
@@ -80,7 +93,7 @@ const show = (mounted: Mounted, block: Block, text: string, paint: () => void) =
 };
 
 export const viewport = (
-  node: HTMLElement,
+  root: HTMLElement,
   files: readonly FileEntry[],
   read: Read,
   active: (index: number) => void,
@@ -88,10 +101,20 @@ export const viewport = (
 ): { jump: (index: number) => void; close: () => void } => {
   const controller = new AbortController();
   const { signal } = controller;
+  const dock = document.createElement('div');
+  const node = document.createElement('div');
+
+  dock.className = 'fileDock';
+  dock.style.height = headerHeight + 'px';
+  node.className = 'diff';
+  node.tabIndex = 0;
+  root.replaceChildren(dock, node);
+  dockInput(dock, node, signal);
+
   const hidden = new Set<number>();
   const heights = new Map<number, number>();
   const passages = new WeakMap<Element, Passage>();
-  const { paint, forget } = selection(node, visibleReader(read, hidden), signal, passages);
+  const { paint, forget } = selection(root, node, visibleReader(read, hidden), signal, passages);
   const pan = horizontal();
   const collapsed = new Set<number>();
 
@@ -142,6 +165,7 @@ export const viewport = (
 
   canvas.className = 'canvas';
   node.replaceChildren(canvas);
+
   let current = -1;
 
   const headerState = (index: number) => {
@@ -226,7 +250,7 @@ export const viewport = (
 
     element.dataset.page = String(block.page);
 
-    if (block.file.breaks?.includes(block.page - block.file.first) === true) {
+    if (block.hunkStart === true) {
       element.classList.add('hunkStart');
     }
 
@@ -238,9 +262,9 @@ export const viewport = (
       .then((text) => {
         if (mounted.get(key(block)) === item) {
           show(item, block, text, () => {
-            const root = element.querySelector('diffs-container')?.shadowRoot;
+            const shadow = element.querySelector('diffs-container')?.shadowRoot;
 
-            root?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
+            shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
               const side = code.hasAttribute('data-additions') ? 'right' : 'left';
 
               pan(code, block.index + ':' + side, item.controller.signal);
@@ -264,6 +288,10 @@ export const viewport = (
         continue;
       }
 
+      if (item.element.contains(document.activeElement)) {
+        node.focus({ preventScroll: true });
+      }
+
       item.controller.abort();
       item.viewer?.cleanUp();
       observer.unobserve(item.element);
@@ -273,27 +301,31 @@ export const viewport = (
   };
 
   let scale = 1;
+  let maximum = 0;
   let pinned: { row: Row; scroll: number } | undefined;
   let extra = 0;
-  const scrollPosition = () => Math.round(node.scrollTop * scale);
+  const landing = scrollLanding();
+  const scrollPosition = () => landing.read(node.scrollTop, scale, maximum);
 
   const seek = (top: number) => {
-    node.scrollTop = Math.ceil(top / scale);
+    node.scrollTop = top / scale;
+    landing.record(node.scrollTop, top);
   };
 
   const resize = () => {
-    const last = plan.offsets.at(-1) ?? 0;
+    const last = fileStart(plan.headers.at(-1));
     const viewportHeight = node.clientHeight;
-    const logical = Math.max(plan.top - viewportHeight, last + extra);
-    const physical = Math.min(logical, canvasLimit - viewportHeight);
+    const height = canvasHeight(plan.top, last + extra, viewportHeight);
 
-    scale = physical > 0 ? logical / physical : 1;
-    canvas.style.height = physical + viewportHeight + 'px';
+    maximum = height - viewportHeight;
+    canvas.style.height = Math.min(height, canvasLimit) + 'px';
+    scale = canvasScale(height, viewportHeight, node.scrollHeight - viewportHeight);
   };
 
   const keepPosition = (block: Block, delta: number) => {
-    const top = block.top + delta;
-    const last = plan.offsets.at(-1) ?? 0;
+    const start = block.page < 0 ? 0 : fileStart(plan.headers[block.index]);
+    const top = Math.max(start, block.top + delta);
+    const last = fileStart(plan.headers.at(-1));
 
     if (block.row && pinned?.row === block.row) {
       extra = Math.max(0, top - last);
@@ -306,19 +338,16 @@ export const viewport = (
 
   const position = (block: Block, element: HTMLElement) => {
     const shift = scrollPosition() - node.scrollTop;
-    const offset = Math.max(block.top - shift, -margin);
 
-    element.style.top = (block.page < 0 ? offset : block.top - shift) + 'px';
+    element.style.top = block.top - shift + 'px';
 
     if (block.page >= 0) {
       element.classList.toggle('groupStart', block.groupStart === true);
+      element.classList.toggle('codeContinuation', block.codeContinuation === true);
 
       return;
     }
 
-    const end = plan.offsets[block.index + 1] ?? plan.top;
-
-    element.style.height = Math.min(canvasLimit, end - shift - offset) + 'px';
     const button = element.querySelector('button');
     const path = button?.firstElementChild;
     const expanded = !collapsed.has(block.index);
@@ -355,6 +384,30 @@ export const viewport = (
     }
   };
 
+  const dockHeader = (block: Block) => {
+    const heading = mounted.get(key(block))?.element;
+
+    if (heading && heading.parentElement !== dock) {
+      const previous = dock.firstElementChild;
+      const focused = document.activeElement;
+      const incoming = focused instanceof HTMLElement && heading.contains(focused);
+
+      if (previous) {
+        if (previous.contains(focused)) {
+          node.focus({ preventScroll: true });
+        }
+
+        canvas.append(previous);
+      }
+
+      dock.append(heading);
+
+      if (incoming) {
+        focused.focus({ preventScroll: true });
+      }
+    }
+  };
+
   const draw = () => {
     const previousScale = scale;
     const previousTop = scrollPosition();
@@ -366,7 +419,7 @@ export const viewport = (
     }
 
     const top = scrollPosition();
-    const visible = plan.blocks[locate(plan.blocks, top)];
+    const visible = dockedHeader(plan.headers, top);
 
     if (visible === undefined) {
       return;
@@ -374,18 +427,14 @@ export const viewport = (
 
     const first = locate(plan.blocks, top - margin);
     const last = locate(plan.blocks, top + node.clientHeight + margin);
-    const needed = new Set(plan.blocks.slice(first, last + 1));
-    const leading = plan.blocks[first] ?? visible;
-    const heading = plan.blocks[locate(plan.blocks, plan.offsets[leading.index] ?? 0)];
-
-    if (heading) {
-      needed.add(heading);
-    }
+    const needed = new Set([visible, ...plan.blocks.slice(first, last + 1)]);
 
     const keys = new Set(Array.from(needed, key));
 
     evict(needed);
     prune(keys);
+
+    let cursor: Element | null = null;
 
     for (const block of needed) {
       if (!mounted.has(key(block))) {
@@ -394,8 +443,21 @@ export const viewport = (
 
       const item = mounted.get(key(block));
 
-      if (item) {
-        position(block, item.element);
+      if (!item) {
+        continue;
+      }
+
+      position(block, item.element);
+
+      if (block === visible) {
+        dockHeader(visible);
+        cursor = canvas.firstElementChild;
+      } else {
+        if (item.element !== cursor) {
+          canvas.insertBefore(item.element, cursor);
+        }
+
+        cursor = item.element.nextElementSibling;
       }
     }
 
@@ -410,7 +472,8 @@ export const viewport = (
   const rebuild = (anchor: number, delta: number) => {
     plan = layout(files, collapsed, heights, documents);
     resize();
-    seek((plan.offsets[anchor] ?? 0) + delta);
+    seek(fileStart(plan.headers[anchor]) + delta);
+
     draw();
   };
 
@@ -485,11 +548,11 @@ export const viewport = (
     const retained = anchor && plan.blocks.find((block) => key(block) === key(anchor));
 
     if (target) {
-      seek(target.top - header);
+      seek(target.top);
     } else if (retained) {
       keepPosition(retained, delta);
     } else if (current === index) {
-      seek(plan.offsets[index] ?? 0);
+      seek(fileStart(plan.headers[index]));
     }
 
     draw();
@@ -502,8 +565,8 @@ export const viewport = (
       return;
     }
 
-    const focus = plan.blocks[locate(plan.blocks, scrollPosition() + header)];
-    const destination = focus?.index === index ? focus.page : undefined;
+    const focus = plan.blocks[locate(plan.blocks, scrollPosition())];
+    const destination = focus?.index === index && focus.page >= 0 ? focus.page : undefined;
 
     if (rich) {
       failed.delete(index);
@@ -552,7 +615,7 @@ export const viewport = (
       return;
     }
 
-    const pin = upwards ? view.rows[last + 1] : undefined;
+    const pin = upwards && index === current ? view.rows[last + 1] : undefined;
 
     const trigger = document.activeElement;
     const restore = trigger instanceof HTMLButtonElement && trigger.closest('.fold') !== null;
@@ -607,14 +670,14 @@ export const viewport = (
   const toggle = (index: number) => {
     extra = 0;
     changeVisibility(index);
-    const delta = scrollPosition() - (plan.offsets[current] ?? 0);
+    const delta = scrollPosition() - fileStart(plan.headers[current]);
 
     const offset = index === current ? 0 : delta;
 
     rebuild(current, offset);
   };
 
-  canvas.addEventListener(
+  root.addEventListener(
     'click',
     (event) => {
       if (!(event.target instanceof Element)) {
@@ -644,7 +707,7 @@ export const viewport = (
       }
 
       const page = Number(element.dataset.page);
-      const height = element.offsetHeight;
+      const height = entry.borderBoxSize[0]?.blockSize ?? element.getBoundingClientRect().height;
 
       if (height > 0 && height !== Number(element.dataset.height)) {
         element.dataset.height = String(height);
@@ -691,7 +754,7 @@ export const viewport = (
         return;
       }
 
-      seek(plan.offsets[index] ?? 0);
+      seek(fileStart(plan.headers[index]));
       draw();
     },
     close(): void {
@@ -699,7 +762,7 @@ export const viewport = (
       controller.abort();
 
       prune(new Set());
-      node.replaceChildren();
+      root.replaceChildren();
     },
   };
 };

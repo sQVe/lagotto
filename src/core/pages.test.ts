@@ -53,6 +53,26 @@ test('keeps zero-length Git ranges anchored before the next line across pages', 
   ]);
 });
 
+test('indexes a long unterminated Markdown line with a split UTF-8 character', () => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch(['M', 'example.md'], index.files, index.slices, 0);
+  const header = Buffer.from('diff --git a/example.md b/example.md\n@@ -0,0 +1 @@\n+');
+  const chunk = Buffer.alloc(8192, 97);
+  const emoji = Buffer.from('🦊');
+  parser.push(header);
+
+  for (let part = 0; part < 32; part++) {
+    parser.push(chunk);
+  }
+
+  parser.push(emoji.subarray(0, 2));
+  parser.push(emoji.subarray(2));
+  const size = header.length + 32 * chunk.length + emoji.length;
+  expect(parser.finish()).toBe(size);
+  expect(index.files[0]?.markdown).toBe(true);
+  expect(index.slices[0]?.spans).toEqual([{ offset: 0, size }]);
+});
+
 test('keeps the raw Git separator across empty chunks and split UTF-8 filenames', () => {
   const names: Uint8Array[] = [];
   const bytes = Buffer.from('M\0🦊.md\0');

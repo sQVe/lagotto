@@ -75,11 +75,44 @@ it.effect('a successful review replaces an earlier failure', () =>
 
     expect(story.model).toEqual({
       state: 'ready',
-      review,
+      review: {
+        ...review,
+        files: [
+          { ...review.files[0], kind: 'change', label: 'Modified' },
+          { ...review.files[1], kind: 'new', label: 'Added' },
+        ],
+      },
       selected: 0,
       jump: 0,
       sequence: 0,
       start: 0,
     });
+  }),
+);
+
+it.effect('keeps the same files mounted through navigation until a new review loads', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    story.resolve(ReadReview, loaded);
+
+    const files = () => {
+      const model = story.model;
+
+      if (model.state !== 'ready') {
+        throw new Error('Expected a loaded review');
+      }
+
+      return model.review.files;
+    };
+
+    const initial = files();
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    story.send(ReviewMessage.ViewedFile({ index: 0 }));
+    story.send(ReviewMessage.ScrolledList({ start: 1 }));
+    expect(files()).toBe(initial);
+
+    story.send(ReviewMessage.LoadedReview({ review: { ...review, files: [] } }));
+    expect(files()).toEqual([]);
   }),
 );

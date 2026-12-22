@@ -38,7 +38,7 @@ const until = (done: () => boolean) =>
     check();
   });
 
-pane.className = 'diff';
+pane.className = 'reviewPane';
 pane.style.cssText = 'position:fixed;inset:0;width:800px;height:500px';
 document.body.append(pane);
 
