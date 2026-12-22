@@ -24,6 +24,15 @@ export const horizontal = () => {
           return;
         }
 
+        // Widening a short page can clamp its offset without a pan.
+        const maximum = element.scrollWidth - element.clientWidth;
+
+        if (restored > maximum && element.scrollLeft >= maximum - 1) {
+          restored = element.scrollLeft;
+
+          return;
+        }
+
         restored = element.scrollLeft;
         offsets.set(key, restored);
 

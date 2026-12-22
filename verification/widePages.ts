@@ -1,0 +1,72 @@
+import type { Read } from '../src/kit/selection.ts';
+import { viewport } from '../src/kit/viewport.ts';
+
+const pane = document.createElement('div');
+const file = { path: 'example.ts', first: 0, pages: [1, 1, 1], kind: 'new', label: 'Added' };
+const words = 60;
+const offset = 120;
+const timeout = 5000;
+const pending = { aborted: false };
+
+const read: Read = async (index, signal) => {
+  if (index === 2) {
+    return new Promise<string>((_resolve, reject) => {
+      signal?.addEventListener('abort', () => {
+        pending.aborted = true;
+        reject(new Error('Closed'));
+      });
+    });
+  }
+
+  return '@@ -0,0 +' + (index + 1) + ' @@\n+' + 'wide line '.repeat(words) + '\n';
+};
+
+const until = (done: () => boolean) =>
+  new Promise<void>((resolve, reject) => {
+    const end = performance.now() + timeout;
+
+    const check = () => {
+      if (done()) {
+        resolve();
+      } else if (performance.now() > end) {
+        reject(new Error('Timed out waiting for synchronized pages'));
+      } else {
+        requestAnimationFrame(check);
+      }
+    };
+
+    check();
+  });
+
+pane.className = 'diff';
+pane.style.cssText = 'position:fixed;inset:0;width:800px;height:500px';
+document.body.append(pane);
+
+const view = viewport(pane, [file], read, () => undefined);
+
+const columns = () =>
+  Array.from(pane.querySelectorAll('diffs-container'), (host) =>
+    host.shadowRoot?.querySelector<HTMLElement>('pre > code'),
+  );
+
+try {
+  await until(
+    () => columns().filter((code) => code?.textContent.includes('wide line') === true).length === 2,
+  );
+
+  const [first, second] = columns();
+
+  if (!first || !second) {
+    throw new Error('Missing diff pages');
+  }
+
+  first.scrollLeft = offset;
+  await until(() => second.scrollLeft === offset);
+} finally {
+  view.close();
+  pane.remove();
+}
+
+if (!pending.aborted) {
+  throw new Error('Closing the viewport did not cancel its pending page');
+}

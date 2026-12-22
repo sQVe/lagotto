@@ -253,13 +253,18 @@ export const selection = (node: HTMLElement, read: Read, signal: AbortSignal): (
       const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
 
       navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch(() => {
-        node.dataset.error = 'Could not copy selection';
+        if (!signal.aborted) {
+          node.dataset.error = 'Could not copy selection';
+        }
       });
     },
     { signal },
   );
 
-  signal.addEventListener('abort', () => CSS.highlights.delete('review'));
+  signal.addEventListener('abort', () => {
+    delete node.dataset.error;
+    CSS.highlights.delete('review');
+  });
 
   return paint;
 };
