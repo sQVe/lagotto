@@ -531,3 +531,26 @@ it.effect('opens the review when a picture disappears before it is copied', () =
     expect(yield* review.readPage(review.files[gone]?.first ?? -1)).toContain('gone.gif');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.effect('streams multi-chunk UTF-8 patch pages without corrupting characters', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+
+    // Build a single long line > 70 KiB with multi-byte UTF-8 characters spanning the 64 KiB chunk edge.
+    const wide = 'åäöéü🚀'.repeat(8000);
+
+    yield* files.writeFileString(root + '/wide.txt', wide + '\n');
+    const review = yield* readReview(root);
+    const file = review.files.find((entry) => entry.path === 'wide.txt');
+
+    if (!file) {
+      throw new Error('Missing wide.txt');
+    }
+
+    const page = yield* review.readPage(file.first);
+
+    expect(page).toContain('+' + wide + '\n');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

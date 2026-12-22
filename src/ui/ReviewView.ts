@@ -6,7 +6,7 @@ import { Html, HtmlSubscription } from 'effect/ui/html';
 import { folderOrder } from '../core/fileGroups.ts';
 import { isFiltering, matchFiles } from '../core/narrow.ts';
 import type { Filter } from '../core/narrow.ts';
-import { Review, ReviewError, Reviews } from '../core/review.ts';
+import { pageBatchLimit, Review, ReviewError, Reviews } from '../core/review.ts';
 import { button } from '../kit/button.ts';
 import { menuFor } from '../kit/contextMenu.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
@@ -457,6 +457,7 @@ const pages = Layer.effect(
 
         return requests[content]().pipe(Effect.timeout('30 seconds'));
       },
+      batchLimit: pageBatchLimit,
       readPages: (indices: readonly number[]) =>
         client.readPages({ indices }).pipe(Effect.timeout('30 seconds')),
     };

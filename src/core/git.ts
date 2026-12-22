@@ -10,8 +10,8 @@ import { gitEnvironment } from './gitEnvironment.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 import { pictureAddress } from './pictures.ts';
-import { ReviewError } from './review.ts';
-import type { Side } from './review.ts';
+import { pageBatchLimit, ReviewError } from './review.ts';
+import type { PageResult, Side } from './review.ts';
 
 const execute = Effect.fn('execute')(
   function* (root: string, args: string[], input?: string) {
@@ -322,27 +322,39 @@ const build = Effect.fn('build')(
 
     const pictures = yield* capturePictures(root, folder, files);
     const snapshot = yield* fs.open(target, { flag: 'r' });
+    const readChunkSize = 65_536;
 
     const readSpan = Effect.fn('readSpan')(function* (offset: number, size: number) {
       if (size <= 0) {
         return '';
       }
 
-      const buffer = new Uint8Array(size);
-      let filled = 0;
+      const buffer = new Uint8Array(Math.min(size, readChunkSize));
+      const decoder = new TextDecoder('utf-8');
+      const chunks: string[] = [];
+      let remaining = size;
+      let position = offset;
 
-      while (filled < size) {
-        const chunk = buffer.subarray(filled);
-        const read = yield* snapshot.read(chunk, { position: BigInt(offset + filled) });
+      while (remaining > 0) {
+        const targetSlice = remaining < buffer.length ? buffer.subarray(0, remaining) : buffer;
+        const read = yield* snapshot.read(targetSlice, { position: BigInt(position) });
 
         if (read === 0) {
           break;
         }
 
-        filled += read;
+        chunks.push(decoder.decode(targetSlice.subarray(0, read), { stream: true }));
+        position += read;
+        remaining -= read;
       }
 
-      return Buffer.from(buffer.buffer, buffer.byteOffset, filled).toString('utf8');
+      const tail = decoder.decode();
+
+      if (tail.length > 0) {
+        chunks.push(tail);
+      }
+
+      return chunks.join('');
     });
 
     const readPage = Effect.fn('readPage')(
@@ -391,7 +403,18 @@ const build = Effect.fn('build')(
     );
 
     const readPages = Effect.fn('readPages')(function* (indices: readonly number[]) {
-      return yield* Effect.forEach(indices, readPage);
+      if (indices.length > pageBatchLimit) {
+        return yield* new ReviewError({ message: 'Too many pages requested.' });
+      }
+
+      return yield* Effect.forEach(indices, (page): Effect.Effect<typeof PageResult.Type> =>
+        readPage(page).pipe(
+          Effect.match({
+            onFailure: (error) => ({ ok: false as const, message: error.message }),
+            onSuccess: (text) => ({ ok: true as const, text }),
+          }),
+        ),
+      );
     });
 
     const readBase = Effect.fn('readBase')(function* (id: number) {

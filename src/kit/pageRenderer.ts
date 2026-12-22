@@ -13,6 +13,7 @@ import { pixels, rowHeights } from './rowHeights.ts';
 export interface DiffSlot {
   readonly viewer: FileDiff;
   container?: HTMLElement | undefined;
+  drawn: boolean;
   onRender: () => void;
 }
 
@@ -125,6 +126,7 @@ export const pageRenderer = (): PageRenderer => {
     }
 
     const slot: DiffSlot = {
+      drawn: false,
       onRender: noop,
       viewer: new FileDiff(
         {
@@ -209,9 +211,12 @@ export const pageRenderer = (): PageRenderer => {
     const slot = acquire();
     let pendingDraw = true;
 
+    slot.drawn = false;
+
     slot.onRender = () => {
       if (pendingDraw) {
         pendingDraw = false;
+        slot.drawn = true;
         drawn();
       }
 
@@ -247,6 +252,12 @@ export const pageRenderer = (): PageRenderer => {
     }
 
     slot.container.remove();
+
+    if (!slot.drawn) {
+      recycleOrDispose(slot);
+
+      return;
+    }
 
     const lines = block.file.pages[block.page - block.file.first] ?? 1;
     const previous = rendered.get(block.page);

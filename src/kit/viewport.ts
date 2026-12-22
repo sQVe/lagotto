@@ -46,7 +46,6 @@ interface Readers {
 
 const immediateOverscan = { behind: 240, ahead: 240, maxCodeRows: 360 };
 const overscan = { behind: 500, ahead: 1000, maxCodeRows: 360 };
-const activeReportDelay = 48;
 // Zoom can lower Chromium’s canvas limit. Scale against the scroll range it actually exposes.
 const canvasLimit = 30_000_000;
 
@@ -160,13 +159,12 @@ export const viewport = (
   };
 
   let pendingVisible = 0;
-  let pendingActive = -1;
-  let activeTimer: ReturnType<typeof setTimeout> | undefined;
   let scrollDirection: 1 | -1 = 1;
   let lastScrollTop = 0;
   let lastDrawnTop = -1;
   let lastDrawnHeight = -1;
   let lastDrawnPlan: typeof plan | undefined;
+  let needsResize = false;
 
   const prefetcher = pagePrefetch({
     signal,
@@ -181,7 +179,17 @@ export const viewport = (
     isVisibleLoading: () => pendingVisible > 0,
   });
 
-  const finishVisibleLoad = (item: Mounted) => {
+  const startForeground = (item: Mounted) => {
+    if (item.loading === true) {
+      return;
+    }
+
+    item.loading = true;
+    pendingVisible++;
+    prefetcher.pause();
+  };
+
+  const finishForeground = (item: Mounted) => {
     if (item.loading !== true) {
       return;
     }
@@ -209,21 +217,29 @@ export const viewport = (
       paint();
     };
 
+    const status = { drawn: false };
+
     const drawn = () => {
+      status.drawn = true;
       element.style.height = 'auto';
       observer.observe(element);
+      finishForeground(item);
     };
 
     // The first diff waits for the highlighter. Until it is drawn, keep the reserved height.
     item.slot = renderer.mount(element, block, text, { paint: repaint, drawn });
+
+    if (!status.drawn) {
+      startForeground(item);
+    }
   };
 
   const loadPreview = (block: Block, item: Mounted) => {
     const { index, file } = block;
-    const preloaded = prefetcher.takeDoc(index);
+    const preloaded = prefetcher.adoptDoc(index, item.controller.signal);
 
     if (preloaded) {
-      return Promise.resolve(preloaded);
+      return preloaded;
     }
 
     if (file.picture === true) {
@@ -247,8 +263,17 @@ export const viewport = (
     element.textContent = 'Reading preview…';
     element.style.height = block.height + 'px';
 
-    loadPreview(block, item)
+    const ready = prefetcher.takeDoc(index);
+    const loading = ready ? Promise.resolve(ready) : loadPreview(block, item);
+
+    if (!ready) {
+      startForeground(item);
+    }
+
+    loading
       .then((view) => {
+        finishForeground(item);
+
         if (item.controller.signal.aborted) {
           return;
         }
@@ -260,6 +285,8 @@ export const viewport = (
         actions.refresh(index, destination);
       })
       .catch(() => {
+        finishForeground(item);
+
         if (item.controller.signal.aborted) {
           return;
         }
@@ -318,20 +345,19 @@ export const viewport = (
 
     element.textContent = 'Loading…';
     element.classList.add('pageLoading');
-    item.loading = true;
-    pendingVisible++;
+    startForeground(item);
 
     cache
       .load(block.page, item.controller.signal)
       .then((text) => {
-        finishVisibleLoad(item);
-
         if (mounted.get(key(block)) === item) {
           displayCode(item, block, text);
+        } else {
+          finishForeground(item);
         }
       })
       .catch(() => {
-        finishVisibleLoad(item);
+        finishForeground(item);
         element.classList.remove('pageLoading');
         element.textContent = 'Cannot load diff. Reload the review.';
       });
@@ -371,7 +397,7 @@ export const viewport = (
         node.focus({ preventScroll: true });
       }
 
-      finishVisibleLoad(item);
+      finishForeground(item);
       item.controller.abort();
 
       if (item.slot) {
@@ -553,47 +579,53 @@ export const viewport = (
     }
   };
 
-  const reportActive = (next: number, immediate = false) => {
-    pendingActive = next;
-
-    if (reported === next) {
-      return;
-    }
-
-    if (immediate || reported === -1) {
-      if (activeTimer !== undefined) {
-        globalThis.clearTimeout(activeTimer);
-        activeTimer = undefined;
-      }
-
+  const reportActive = (next: number) => {
+    if (reported !== next) {
       reported = next;
       report.active(reported);
-
-      return;
     }
-
-    if (activeTimer !== undefined) {
-      globalThis.clearTimeout(activeTimer);
-    }
-
-    activeTimer = globalThis.setTimeout(() => {
-      activeTimer = undefined;
-
-      if (!signal.aborted && reported !== pendingActive && pendingActive >= 0) {
-        reported = pendingActive;
-        report.active(reported);
-      }
-    }, activeReportDelay);
   };
 
-  const promotePrefetchedBelow = (bottom: number, overscanEnd: number) => {
-    if (!prefetcher.hasPrefetchedDocs()) {
+  const restoreFocus = (index: number, focused: Element | null) => {
+    if (focused) {
+      const mode = focused.getAttribute('value');
+      const fallback = focused.matches('.fileHeader') ? '.fileHeader' : '[aria-pressed=true]';
+      const selector = mode === null ? fallback : `button[value="${CSS.escape(mode)}"]`;
+
+      mounted
+        .get(-1 - index)
+        ?.element.querySelector<HTMLButtonElement>(selector)
+        ?.focus({ preventScroll: true });
+    }
+  };
+
+  const refreshHeader = (index: number) => {
+    const item = mounted.get(-1 - index);
+
+    if (!item) {
       return;
     }
 
+    const focused = item.element.querySelector(':focus');
+
+    item.element.replaceChildren();
+    item.headerButton = undefined;
+    item.headerPath = undefined;
+    item.expanded = undefined;
+    attachHeader(item.block, item.element, headerState(index));
+    positionHeader(item.block, item);
+    restoreFocus(index, focused);
+  };
+
+  const promotePrefetchedBelow = (top: number, viewportHeight: number): boolean => {
+    if (!prefetcher.hasPrefetchedDocs() || plan.blocks.length === 0) {
+      return false;
+    }
+
+    const bottom = top + viewportHeight;
     const first = locate(plan.blocks, bottom);
-    const last = Math.min(plan.blocks.length - 1, locate(plan.blocks, overscanEnd));
-    let promoted = false;
+    const last = Math.min(plan.blocks.length - 1, locate(plan.blocks, bottom + overscan.ahead));
+    const promoted: number[] = [];
 
     for (let index = first; index <= last; index++) {
       const block = plan.blocks[index];
@@ -606,14 +638,28 @@ export const viewport = (
 
       if (view) {
         documents.loaded.set(block.index, view);
-        promoted = true;
+        promoted.push(block.index);
       }
     }
 
-    if (promoted) {
-      plan = layout(files, collapsed, heights, documents, listed);
-      resize(true);
+    if (promoted.length === 0) {
+      return false;
     }
+
+    const previousScale = scale;
+
+    plan = layout(files, collapsed, heights, documents, listed);
+    resize(true);
+
+    if (previousScale !== scale) {
+      seek(top);
+    }
+
+    for (const index of promoted) {
+      refreshHeader(index);
+    }
+
+    return true;
   };
 
   const dockHeader = (block: Block) => {
@@ -708,15 +754,16 @@ export const viewport = (
     const previousScale = scale;
     const previousTop = scrollPosition();
 
-    resize();
+    resize(needsResize);
+    needsResize = false;
 
     if (previousScale !== scale) {
       seek(previousTop);
     }
 
-    const physicalTop = node.scrollTop;
+    let physicalTop = node.scrollTop;
     const viewportHeight = node.clientHeight;
-    const top = landing.read(physicalTop, scale, maximum);
+    let top = landing.read(physicalTop, scale, maximum);
     const unchangedView = top === lastDrawnTop && viewportHeight === lastDrawnHeight;
 
     if (unchangedView && plan === lastDrawnPlan && !prefetcher.hasPrefetchedDocs()) {
@@ -726,6 +773,11 @@ export const viewport = (
     if (top !== lastScrollTop) {
       scrollDirection = top > lastScrollTop ? 1 : -1;
       lastScrollTop = top;
+    }
+
+    if (promotePrefetchedBelow(top, viewportHeight)) {
+      physicalTop = node.scrollTop;
+      top = landing.read(physicalTop, scale, maximum);
     }
 
     const visible = dockedHeader(plan.headers, top);
@@ -741,7 +793,6 @@ export const viewport = (
       return;
     }
 
-    promotePrefetchedBelow(top + viewportHeight, top + viewportHeight + overscan.ahead);
     lastDrawnTop = top;
     lastDrawnHeight = viewportHeight;
     lastDrawnPlan = plan;
@@ -758,7 +809,7 @@ export const viewport = (
     current = visible.index;
     const next = chosen?.index ?? current;
 
-    reportActive(next, chosen !== undefined);
+    reportActive(next);
     paint();
     prefetcher.schedule();
   };
@@ -823,19 +874,6 @@ export const viewport = (
 
     keep.delete(-1 - index);
     prune(keep);
-  };
-
-  const restoreFocus = (index: number, focused: Element | null) => {
-    if (focused) {
-      const mode = focused.getAttribute('value');
-      const fallback = focused.matches('.fileHeader') ? '.fileHeader' : '[aria-pressed=true]';
-      const selector = mode === null ? fallback : `button[value="${CSS.escape(mode)}"]`;
-
-      mounted
-        .get(-1 - index)
-        ?.element.querySelector<HTMLButtonElement>(selector)
-        ?.focus({ preventScroll: true });
-    }
   };
 
   const refresh = (index: number, page?: number, pin?: Row) => {
@@ -1053,7 +1091,7 @@ export const viewport = (
       resize(true);
       holdPosition(anchor, delta);
     } else if (resizedViewport) {
-      resize(true);
+      needsResize = true;
     }
 
     if (changed || resizedViewport) {
@@ -1130,12 +1168,6 @@ export const viewport = (
       observer.disconnect();
       controller.abort();
       prefetcher.close();
-
-      if (activeTimer !== undefined) {
-        globalThis.clearTimeout(activeTimer);
-        activeTimer = undefined;
-      }
-
       prune(new Set());
       cache.clear();
       renderer.close();

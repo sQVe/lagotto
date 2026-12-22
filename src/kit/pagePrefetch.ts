@@ -19,11 +19,19 @@ interface PrefetchOptions {
   readonly isVisibleLoading: () => boolean;
 }
 
+interface ActiveDoc {
+  readonly controller: AbortController;
+  readonly promise: Promise<DocumentView>;
+  adopted: boolean;
+}
+
 export interface PagePrefetch {
   readonly update: (top: number, height: number, direction: 1 | -1) => void;
   readonly schedule: () => void;
+  readonly pause: () => void;
   readonly hasPrefetchedDocs: () => boolean;
   readonly takeDoc: (index: number) => DocumentView | undefined;
+  readonly adoptDoc: (index: number, signal: AbortSignal) => Promise<DocumentView> | undefined;
   readonly close: () => void;
 }
 
@@ -35,6 +43,7 @@ const docLimit = 4;
 const pageBatch = 8;
 const docConcurrency = 1;
 const storedDocLimit = 48;
+const primeQueueLimit = 32;
 const idleTimeout = 120;
 const idleFallbackDelay = 16;
 const idleTimeSlice = 6;
@@ -57,11 +66,10 @@ const cancelIdle = (handle: IdleHandle) => {
   }
 };
 
-const cancelOutside = (active: Map<number, AbortController>, desired: Set<number>) => {
-  for (const [id, task] of active) {
-    if (!desired.has(id)) {
-      task.abort();
-      active.delete(id);
+const pruneAttempts = (attempted: Set<number>, windowIds: Set<number>) => {
+  for (const id of attempted) {
+    if (!windowIds.has(id)) {
+      attempted.delete(id);
     }
   }
 };
@@ -84,6 +92,49 @@ const windowBounds = (
   return { first, last, center: view.top + view.height / 2 };
 };
 
+const shouldYieldIdle = (deadline: IdleDeadline | undefined, processed: number): boolean => {
+  if (!deadline || deadline.timeRemaining() >= idleTimeSlice) {
+    return false;
+  }
+
+  return !deadline.didTimeout || processed > 0;
+};
+
+const followAdopted = (entry: ActiveDoc, signal: AbortSignal): Promise<DocumentView> => {
+  if (signal.aborted) {
+    entry.controller.abort();
+
+    return Promise.reject(new Error('Preview aborted'));
+  }
+
+  const { promise, resolve, reject } = Promise.withResolvers<DocumentView>();
+
+  const cancel = () => {
+    entry.controller.abort();
+    reject(new Error('Preview aborted'));
+  };
+
+  signal.addEventListener('abort', cancel, { once: true });
+
+  entry.promise
+    .then((loaded) => {
+      signal.removeEventListener('abort', cancel);
+
+      if (!signal.aborted) {
+        resolve(loaded);
+      }
+    })
+    .catch((error: unknown) => {
+      signal.removeEventListener('abort', cancel);
+
+      if (!signal.aborted) {
+        reject(error);
+      }
+    });
+
+  return promise;
+};
+
 export const pagePrefetch = ({
   signal,
   cache,
@@ -98,7 +149,9 @@ export const pagePrefetch = ({
 }: PrefetchOptions): PagePrefetch => {
   const storedDocs = new Map<number, DocumentView>();
   const activePages = new Map<number, AbortController>();
-  const activeDocs = new Map<number, AbortController>();
+  const activeDocs = new Map<number, ActiveDoc>();
+  const attemptedPages = new Set<number>();
+  const attemptedDocs = new Set<number>();
   const primeQueue: { readonly block: Block; readonly text: string }[] = [];
 
   let frameHandle: number | undefined;
@@ -126,14 +179,41 @@ export const pagePrefetch = ({
     }
   };
 
-  const selectDocTargets = (blocks: Block[]): Block[] => {
+  const cancelOutsidePages = (desired: Set<number>) => {
+    for (const [page, task] of activePages) {
+      if (!desired.has(page)) {
+        activePages.delete(page);
+        attemptedPages.delete(page);
+        task.abort();
+      }
+    }
+  };
+
+  const cancelOutsideDocs = (desired: Set<number>) => {
+    for (const [index, entry] of activeDocs) {
+      if (!entry.adopted && !desired.has(index)) {
+        activeDocs.delete(index);
+        attemptedDocs.delete(index);
+        entry.controller.abort();
+      }
+    }
+  };
+
+  const selectDocTargets = (blocks: Block[]): { chosen: Block[]; windowIds: Set<number> } => {
     const { first, last, center } = windowBounds(blocks, view);
+    const windowIds = new Set<number>();
     const targets: Block[] = [];
 
     for (let index = first; index <= last; index++) {
       const block = blocks[index];
 
-      if (block?.loading !== true || isMounted(block)) {
+      if (block?.loading !== true) {
+        continue;
+      }
+
+      windowIds.add(block.index);
+
+      if (isMounted(block) || attemptedDocs.has(block.index)) {
         continue;
       }
 
@@ -144,21 +224,30 @@ export const pagePrefetch = ({
       }
     }
 
+    pruneAttempts(attemptedDocs, windowIds);
+
     targets.sort(
       (a, b) => Math.abs(a.top + a.height / 2 - center) - Math.abs(b.top + b.height / 2 - center),
     );
 
-    return targets.slice(0, docLimit);
+    return { chosen: targets.slice(0, docLimit), windowIds };
   };
 
-  const selectCodeTargets = (blocks: Block[]): Block[] => {
+  const selectCodeTargets = (blocks: Block[]): { chosen: Block[]; windowIds: Set<number> } => {
     const { first, last, center } = windowBounds(blocks, view);
+    const windowIds = new Set<number>();
     const targets: Block[] = [];
 
     for (let index = first; index <= last; index++) {
       const block = blocks[index];
 
-      if (!block || !isCodeBlock(block) || isMounted(block)) {
+      if (!block || !isCodeBlock(block)) {
+        continue;
+      }
+
+      windowIds.add(block.page);
+
+      if (isMounted(block) || attemptedPages.has(block.page)) {
         continue;
       }
 
@@ -169,51 +258,96 @@ export const pagePrefetch = ({
       }
     }
 
+    pruneAttempts(attemptedPages, windowIds);
+
     targets.sort(
       (a, b) => Math.abs(a.top + a.height / 2 - center) - Math.abs(b.top + b.height / 2 - center),
     );
 
-    return targets.slice(0, pageLimit);
+    return { chosen: targets.slice(0, pageLimit), windowIds };
   };
 
-  const drainPrimeQueue = (deadline?: IdleDeadline): boolean => {
+  const prunePrimeQueue = (blocks: Block[]) => {
+    if (primeQueue.length === 0 || blocks.length === 0) {
+      return;
+    }
+
+    const { first, last } = windowBounds(blocks, view);
+    const nearby = new Set<number>();
+
+    for (let index = first; index <= last; index++) {
+      const block = blocks[index];
+
+      if (block && isCodeBlock(block)) {
+        nearby.add(block.page);
+      }
+    }
+
+    let kept = 0;
+
+    for (const item of primeQueue) {
+      if (nearby.has(item.block.page)) {
+        primeQueue[kept] = item;
+        kept++;
+      }
+    }
+
+    primeQueue.length = kept;
+  };
+
+  const drainPrimeQueue = (blocks: Block[], deadline?: IdleDeadline): number => {
+    prunePrimeQueue(blocks);
+    let processed = 0;
+
     while (primeQueue.length > 0) {
-      if (deadline && deadline.timeRemaining() < idleTimeSlice) {
-        return false;
+      if (shouldYieldIdle(deadline, processed)) {
+        return processed;
       }
 
       const item = primeQueue.shift();
 
       if (item) {
         renderer.prime(item.block, item.text);
+        processed++;
       }
     }
 
-    return true;
+    return processed;
   };
 
   const startDocPrefetch = (block: Block, onDone: () => void) => {
-    const task = new AbortController();
+    const controller = new AbortController();
     const { index, file } = block;
 
-    activeDocs.set(index, task);
+    attemptedDocs.add(index);
 
-    const load =
+    const promise =
       file.picture === true
-        ? loadPictures(index, readers.before, readers.after, task.signal)
-        : loadDocument(index, file, readers.base, cache.load, task.signal, expansions.get(index));
+        ? loadPictures(index, readers.before, readers.after, controller.signal)
+        : loadDocument(
+            index,
+            file,
+            readers.base,
+            cache.load,
+            controller.signal,
+            expansions.get(index),
+          );
 
-    load
+    const entry: ActiveDoc = { controller, promise, adopted: false };
+
+    activeDocs.set(index, entry);
+
+    promise
       .then((loaded) => {
-        const usable = !signal.aborted && !task.signal.aborted;
+        const usable = !signal.aborted && !controller.signal.aborted;
 
-        if (usable && !documents.loaded.has(index)) {
+        if (usable && !entry.adopted && !documents.loaded.has(index)) {
           rememberDoc(index, loaded);
         }
       })
       .catch(() => undefined)
       .finally(() => {
-        if (activeDocs.get(index) === task) {
+        if (activeDocs.get(index) === entry) {
           activeDocs.delete(index);
         }
 
@@ -235,27 +369,32 @@ export const pagePrefetch = ({
       }
     };
 
-    if (!drainPrimeQueue(deadline)) {
-      reschedule();
-
-      return;
-    }
-
     const blocks = getBlocks();
+    const processed = drainPrimeQueue(blocks, deadline);
 
-    if (activeDocs.size >= docConcurrency || blocks.length === 0) {
-      return;
-    }
-
-    if (deadline && deadline.timeRemaining() < idleTimeSlice) {
+    if (primeQueue.length > 0) {
       reschedule();
 
       return;
     }
 
-    const chosen = selectDocTargets(blocks);
+    if (blocks.length === 0) {
+      return;
+    }
 
-    cancelOutside(activeDocs, new Set(chosen.map((block) => block.index)));
+    const { chosen, windowIds } = selectDocTargets(blocks);
+
+    cancelOutsideDocs(windowIds);
+
+    if (activeDocs.size >= docConcurrency || chosen.length === 0) {
+      return;
+    }
+
+    if (shouldYieldIdle(deadline, processed)) {
+      reschedule();
+
+      return;
+    }
 
     for (const block of chosen) {
       if (activeDocs.size >= docConcurrency) {
@@ -274,9 +413,20 @@ export const pagePrefetch = ({
     }
   };
 
+  const enqueuePrime = (block: Block, text: string) => {
+    primeQueue.push({ block, text });
+
+    if (primeQueue.length > primeQueueLimit) {
+      primeQueue.splice(0, primeQueue.length - primeQueueLimit);
+    }
+
+    triggerIdle();
+  };
+
   const startPagePrefetch = (block: Block, onDone: () => void) => {
     const task = new AbortController();
 
+    attemptedPages.add(block.page);
     activePages.set(block.page, task);
 
     cache
@@ -285,8 +435,7 @@ export const pagePrefetch = ({
         const usable = !signal.aborted && !task.signal.aborted;
 
         if (text !== undefined && usable) {
-          primeQueue.push({ block, text });
-          triggerIdle();
+          enqueuePrime(block, text);
         }
       })
       .catch(() => undefined)
@@ -325,9 +474,9 @@ export const pagePrefetch = ({
       });
     };
 
-    const chosen = selectCodeTargets(blocks);
+    const { chosen, windowIds } = selectCodeTargets(blocks);
 
-    cancelOutside(activePages, new Set(chosen.map((block) => block.page)));
+    cancelOutsidePages(windowIds);
 
     let started = 0;
 
@@ -362,6 +511,37 @@ export const pagePrefetch = ({
     });
   };
 
+  const pause = () => {
+    if (frameHandle !== undefined) {
+      cancelAnimationFrame(frameHandle);
+      frameHandle = undefined;
+    }
+
+    if (timerHandle !== undefined) {
+      globalThis.clearTimeout(timerHandle);
+      timerHandle = undefined;
+    }
+
+    if (idleHandle !== undefined) {
+      cancelIdle(idleHandle);
+      idleHandle = undefined;
+    }
+
+    for (const [page, task] of activePages) {
+      activePages.delete(page);
+      attemptedPages.delete(page);
+      task.abort();
+    }
+
+    for (const [index, entry] of activeDocs) {
+      if (!entry.adopted) {
+        activeDocs.delete(index);
+        attemptedDocs.delete(index);
+        entry.controller.abort();
+      }
+    }
+  };
+
   const update = (top: number, height: number, direction: 1 | -1) => {
     view = { top, height, direction };
   };
@@ -378,36 +558,40 @@ export const pagePrefetch = ({
     return loaded;
   };
 
-  const close = () => {
-    if (frameHandle !== undefined) {
-      cancelAnimationFrame(frameHandle);
-      frameHandle = undefined;
+  const adoptDoc = (
+    index: number,
+    callerSignal: AbortSignal,
+  ): Promise<DocumentView> | undefined => {
+    const completed = takeDoc(index);
+
+    if (completed) {
+      return Promise.resolve(completed);
     }
 
-    if (timerHandle !== undefined) {
-      globalThis.clearTimeout(timerHandle);
-      timerHandle = undefined;
+    const active = activeDocs.get(index);
+
+    if (!active) {
+      return undefined;
     }
 
-    if (idleHandle !== undefined) {
-      cancelIdle(idleHandle);
-      idleHandle = undefined;
-    }
+    active.adopted = true;
 
-    primeQueue.length = 0;
-
-    for (const task of activePages.values()) {
-      task.abort();
-    }
-
-    for (const task of activeDocs.values()) {
-      task.abort();
-    }
-
-    activePages.clear();
-    activeDocs.clear();
-    storedDocs.clear();
+    return followAdopted(active, callerSignal);
   };
 
-  return { update, schedule: triggerPrefetch, hasPrefetchedDocs, takeDoc, close };
+  const close = () => {
+    pause();
+    primeQueue.length = 0;
+
+    for (const entry of activeDocs.values()) {
+      entry.controller.abort();
+    }
+
+    activeDocs.clear();
+    storedDocs.clear();
+    attemptedPages.clear();
+    attemptedDocs.clear();
+  };
+
+  return { update, schedule: triggerPrefetch, pause, hasPrefetchedDocs, takeDoc, adoptDoc, close };
 };

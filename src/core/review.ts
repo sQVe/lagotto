@@ -33,6 +33,15 @@ export class ReviewError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('ReviewError', { message: Schema.String }) {}
 
+export const pageBatchLimit = 16;
+
+export const PageResult = Schema.Union([
+  Schema.Struct({ ok: Schema.Literal(true), text: Schema.String }),
+  Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
+]);
+
+const PageBatch = Schema.Array(Schema.Int).check(Schema.isMaxLength(pageBatchLimit));
+
 export class Reviews extends RpcGroup.make(
   Rpc.make('readReview', { success: Review, error: ReviewError }),
   Rpc.make('readBase', {
@@ -51,8 +60,8 @@ export class Reviews extends RpcGroup.make(
     error: ReviewError,
   }),
   Rpc.make('readPages', {
-    payload: { indices: Schema.Array(Schema.Int) },
-    success: Schema.Array(Schema.String),
+    payload: { indices: PageBatch },
+    success: Schema.Array(PageResult),
     error: ReviewError,
   }),
 ) {}

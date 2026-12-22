@@ -1,25 +1,27 @@
 export const horizontal = () => {
   const offsets = new Map<string, number>();
   const mounted = new Map<HTMLElement, { key: string; follow: () => void }>();
-  const known = new WeakMap<HTMLElement, number>();
+  const seen = new WeakSet<HTMLElement>();
 
   return (element: HTMLElement, key: string, signal: AbortSignal): void => {
     if (signal.aborted || mounted.has(element)) {
       return;
     }
 
-    let restored = known.get(element) ?? 0;
+    const reused = seen.has(element);
+
+    seen.add(element);
+    let restored = 0;
 
     const follow = () => {
       element.scrollLeft = offsets.get(key) ?? 0;
       restored = element.scrollLeft;
-      known.set(element, restored);
     };
 
     mounted.set(element, { key, follow });
 
-    // Reading scrollLeft on a freshly inserted shadow DOM column forces a synchronous layout.
-    if ((offsets.get(key) ?? 0) !== restored) {
+    // Avoid reading scrollLeft on a first-time zero-offset column, which forces layout.
+    if (reused || (offsets.get(key) ?? 0) !== 0) {
       follow();
     }
 
@@ -37,13 +39,11 @@ export const horizontal = () => {
 
         if (desired > maximum && element.scrollLeft >= maximum - 1) {
           restored = element.scrollLeft;
-          known.set(element, restored);
 
           return;
         }
 
         restored = element.scrollLeft;
-        known.set(element, restored);
         offsets.set(key, restored);
 
         for (const [other, group] of mounted) {

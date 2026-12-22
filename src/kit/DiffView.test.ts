@@ -1,10 +1,10 @@
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Deferred, Effect, Fiber } from 'effect';
 import { HtmlPlay, HtmlScene } from 'effect/ui/html/testing';
 import { TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { DiffView, Pages, RenderDiff, pageRequest } from './DiffView.ts';
+import { DiffView, Pages, RenderDiff, pageRequest, serveBatch } from './DiffView.ts';
 
 const props = {
   files: [
@@ -45,3 +45,126 @@ it('settles queued reads on eviction and skips work after unmount', async () => 
 
   await expect(late).rejects.toThrow('Page evicted');
 });
+
+it.effect('settles each page in a batch independently when one page fails', () =>
+  Effect.gen(function* () {
+    const first = Promise.withResolvers<string>();
+    const second = Promise.withResolvers<string>();
+
+    yield* serveBatch([
+      { index: 1, content: 'page', resolve: first.resolve, reject: first.reject },
+      { index: -1, content: 'page', resolve: second.resolve, reject: second.reject },
+    ]);
+
+    expect(yield* Effect.promise(() => first.promise)).toBe('ok-1');
+    const caught = yield* Effect.promise(() => second.promise.catch((error: unknown) => error));
+
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toContain('Unknown');
+  }).pipe(
+    Effect.provideService(Pages, {
+      read: () => Effect.never,
+      readPages: (indices) =>
+        Effect.succeed(
+          indices.map((index) =>
+            index < 0
+              ? { ok: false as const, message: 'Unknown review page.' }
+              : { ok: true as const, text: 'ok-' + index },
+          ),
+        ),
+    }),
+  ),
+);
+
+const makeController = () => new AbortController();
+
+it.effect('interrupts a batch RPC only after all waiters abort', () =>
+  Effect.gen(function* () {
+    const interrupted = yield* Deferred.make<boolean>();
+    const started = yield* Deferred.make<undefined>();
+    const secondStarted = yield* Deferred.make<undefined>();
+    const releaseSecond = yield* Deferred.make<string>();
+    let calls = 0;
+
+    const service = {
+      read: () => Effect.never,
+      readPages: (indices: readonly number[]) =>
+        Effect.gen(function* () {
+          calls++;
+
+          if (calls === 1) {
+            yield* Deferred.succeed(started, undefined);
+
+            return yield* Effect.never.pipe(
+              Effect.onInterrupt(() => Deferred.succeed(interrupted, true)),
+            );
+          }
+
+          yield* Deferred.succeed(secondStarted, undefined);
+          const text = yield* Deferred.await(releaseSecond);
+
+          return indices.map((index) => ({ ok: true as const, text: text + '-' + index }));
+        }),
+    };
+
+    const firstA = makeController();
+    const firstB = makeController();
+    const settledA = Promise.withResolvers<string>();
+    const settledB = Promise.withResolvers<string>();
+
+    const firstFiber = yield* serveBatch([
+      {
+        index: 1,
+        content: 'page',
+        signal: firstA.signal,
+        resolve: settledA.resolve,
+        reject: settledA.reject,
+      },
+      {
+        index: 2,
+        content: 'page',
+        signal: firstB.signal,
+        resolve: settledB.resolve,
+        reject: settledB.reject,
+      },
+    ]).pipe(Effect.provideService(Pages, service), Effect.forkChild);
+
+    yield* Deferred.await(started);
+    firstA.abort();
+    yield* Effect.yieldNow;
+    expect(yield* Deferred.isDone(interrupted)).toBe(false);
+
+    firstB.abort();
+    expect(yield* Deferred.await(interrupted)).toBe(true);
+    yield* Fiber.join(firstFiber);
+
+    const secondA = makeController();
+    const secondB = makeController();
+    const resultA = Promise.withResolvers<string>();
+    const resultB = Promise.withResolvers<string>();
+
+    const secondFiber = yield* serveBatch([
+      {
+        index: 3,
+        content: 'page',
+        signal: secondA.signal,
+        resolve: resultA.resolve,
+        reject: resultA.reject,
+      },
+      {
+        index: 4,
+        content: 'page',
+        signal: secondB.signal,
+        resolve: resultB.resolve,
+        reject: resultB.reject,
+      },
+    ]).pipe(Effect.provideService(Pages, service), Effect.forkChild);
+
+    yield* Deferred.await(secondStarted);
+    secondA.abort();
+    yield* Deferred.succeed(releaseSecond, 'fresh');
+    yield* Fiber.join(secondFiber);
+
+    expect(yield* Effect.promise(() => resultB.promise)).toBe('fresh-4');
+  }),
+);

@@ -128,6 +128,10 @@ export const pageCache = (
       entry.waiters--;
 
       if (entry.waiters <= 0) {
+        if (pending.get(page) === entry) {
+          pending.delete(page);
+        }
+
         entry.controller.abort();
       }
 

@@ -1,6 +1,6 @@
 import { FileTree as Tree, preparePresortedFileTreeInput } from '@pierre/trees';
 import type { FileTreeRowDecoration, FileTreeVisibleRow } from '@pierre/trees';
-import { Effect, Queue, Schema, Stream } from 'effect';
+import { Effect, Fiber, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
@@ -306,6 +306,8 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
   };
 };
 
+const selectDelay = '48 millis';
+
 const RenderTree = Mount.makeStream(
   'RenderTree',
   { args: props },
@@ -318,26 +320,57 @@ const RenderTree = Mount.makeStream(
 
         let view: View = initial;
         let active: number | undefined;
+        let pendingSelect: Fiber.Fiber<void> | undefined;
         const tree = draw(node, files, view, open);
 
         const close = () => {
           tree.close();
         };
 
-        const follow = ({ selected, ...next }: View & { selected: number }) =>
-          Effect.sync(() => {
-            const arranged = next.listed !== view.listed;
+        const cancelPending = Effect.suspend(() => {
+          const fiber = pendingSelect;
 
-            if (arranged) {
-              view = next;
-              tree.arrange(view);
-            }
+          pendingSelect = undefined;
 
-            if (arranged || selected !== active) {
-              active = selected;
-              tree.select(selected);
-            }
-          });
+          return fiber ? Fiber.interrupt(fiber) : Effect.void;
+        });
+
+        const selectLater = (index: number) =>
+          Effect.sleep(selectDelay).pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                pendingSelect = undefined;
+                tree.select(index);
+              }),
+            ),
+          );
+
+        const follow = Effect.fnUntraced(function* ({
+          selected,
+          ...next
+        }: View & { selected: number }) {
+          const arranged = next.listed !== view.listed;
+          const initialMount = active === undefined;
+
+          if (arranged) {
+            view = next;
+            tree.arrange(view);
+          }
+
+          if (arranged || initialMount) {
+            yield* cancelPending;
+            active = selected;
+            tree.select(selected);
+
+            return;
+          }
+
+          if (selected !== active) {
+            yield* cancelPending;
+            active = selected;
+            pendingSelect = yield* selectLater(selected).pipe(Effect.forkScoped);
+          }
+        });
 
         yield* Effect.addFinalizer(() => Effect.sync(close));
         yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);

@@ -88,3 +88,65 @@ try {
 if (!pending.aborted) {
   throw new Error('Closing the viewport did not cancel its pending page');
 }
+
+// Verify that diffs larger than the main-thread highlight limit render highlighted spans via workers.
+const largePane = document.createElement('div');
+const largeLines = 450;
+const commentPadding = 30;
+
+const largePatch =
+  '@@ -0,0 +1,' +
+  largeLines +
+  ' @@\n' +
+  Array.from(
+    { length: largeLines },
+    (_, index) =>
+      '+export const item' +
+      index +
+      ': string = "value-' +
+      index +
+      '"; // comment ' +
+      'x'.repeat(commentPadding),
+  ).join('\n') +
+  '\n';
+
+const largeFile = {
+  path: 'worker-check.ts',
+  first: 0,
+  pages: [largeLines],
+  kind: 'new',
+  label: 'Added',
+  additions: largeLines,
+  deletions: 0,
+};
+
+largePane.className = 'reviewPane';
+largePane.style.cssText = 'position:fixed;inset:0;width:800px;height:500px';
+document.body.append(largePane);
+
+const largeView = viewport(
+  largePane,
+  [largeFile],
+  { page: () => Promise.resolve(largePatch), base: empty, before: empty, after: empty },
+  { active: () => undefined, closed: () => undefined },
+  [0],
+);
+
+const tokenColors = () => {
+  const shadow = largePane.querySelector('diffs-container')?.shadowRoot;
+
+  if (!shadow) {
+    return new Set<string>();
+  }
+
+  return new Set(
+    Array.from(shadow.querySelectorAll('pre > code span'), (span) => getComputedStyle(span).color),
+  );
+};
+
+try {
+  await until(() => tokenColors().size >= 2);
+} finally {
+  largeView.close();
+  largePane.remove();
+}
