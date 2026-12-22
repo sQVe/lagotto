@@ -1,4 +1,5 @@
 import { buttonElement } from './button.ts';
+import { pictureRow, renderPictures, svgAddress } from './imagePreview.ts';
 import { compareDocuments, contextRows } from './markdown.ts';
 import type { Row } from './markdown.ts';
 import { reconstruct } from './reconstruct.ts';
@@ -29,9 +30,28 @@ const passages = (visible: Row[]) => {
   return result;
 };
 
+const pictureView = (before: string, after: string): DocumentView => {
+  const rows = [pictureRow(before, after)];
+
+  return { rows, visible: rows, expanded: new Set(), passages: new Map() };
+};
+
+export const loadPictures = async (
+  index: number,
+  before: Read,
+  after: Read,
+  signal: AbortSignal,
+): Promise<DocumentView> => {
+  const [old, next] = await Promise.all([before(index, signal), after(index, signal)]);
+
+  signal.throwIfAborted();
+
+  return pictureView(old, next);
+};
+
 export const loadDocument = async (
   index: number,
-  file: { first: number; pages: readonly number[] },
+  file: { first: number; pages: readonly number[]; image?: boolean },
   base: Read,
   read: Read,
   signal: AbortSignal,
@@ -45,6 +65,10 @@ export const loadDocument = async (
 
   signal.throwIfAborted();
   const snapshot = reconstruct(original, patches);
+
+  if (file.image === true) {
+    return pictureView(svgAddress(snapshot.base), svgAddress(snapshot.after));
+  }
 
   const rows = compareDocuments(snapshot);
 
@@ -203,6 +227,13 @@ export const renderRow = (
   row: Row,
   expand: (first: number, last: number, upward: boolean) => void,
 ): void => {
+  if (row.pictures) {
+    node.className = 'page pictures';
+    renderPictures(node, row.pictures);
+
+    return;
+  }
+
   node.className = 'page documentRow';
 
   if (row.gap) {

@@ -3,6 +3,8 @@ export const rowHeights = {
   line: 20,
   fileHeader: 26,
   fileRow: 24,
+  image: 240,
+  picture: 200,
 } as const;
 
 export const pixels = (height: number): string => height + 'px';

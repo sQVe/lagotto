@@ -9,6 +9,8 @@ export interface Row extends Paragraph {
   block?: 'ins' | 'del';
   changed: boolean;
   hidden: boolean;
+  /** The addresses of both versions of a picture, in place of text. */
+  pictures?: { before?: string; after?: string };
   gap?: { first: number; last: number; trailing: boolean };
 }
 

@@ -6,7 +6,7 @@ import { toggleElement } from './toggle.ts';
 
 interface Header {
   index: number;
-  file: { label: string; markdown?: boolean };
+  file: { label: string; markdown?: boolean; image?: boolean; picture?: boolean };
 }
 
 interface Actions {
@@ -18,10 +18,10 @@ interface Actions {
   switchMode: (index: number, rich: boolean) => void;
 }
 
-const viewToggle = ({ index }: Header, { rendered, hidden, switchMode }: Actions) => {
+const viewToggle = ({ index, file }: Header, { rendered, hidden, switchMode }: Actions) => {
   const action = rendered ? 'Show source' : 'Show rendered';
   const setting = '. ' + commandKeys + ' sets the default for Markdown';
-  const title = action + setting;
+  const title = file.image === true ? action : action + setting;
   const icon = rendered ? icons.eye : icons.code;
 
   const hint = rendered && hidden ? 'Some changes are only visible in source' : undefined;
@@ -67,7 +67,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
     bar.append(warning);
   }
 
-  if (block.file.markdown === true) {
+  if (block.file.markdown === true || block.file.image === true) {
     const index = block.index;
     const rendered = actions.rendered;
 

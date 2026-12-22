@@ -9,6 +9,7 @@ import type { Filter } from '../core/narrow.ts';
 import { Review, ReviewError, Reviews } from '../core/review.ts';
 import { button } from '../kit/button.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
+import type { Content } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { pixels, rowHeights } from '../kit/rowHeights.ts';
@@ -360,10 +361,16 @@ const pages = Layer.effect(
     const client = yield* RpcClient.make(Reviews);
 
     return {
-      read: (index: number, base: boolean) =>
-        (base ? client.readBase({ index }) : client.readPage({ index })).pipe(
-          Effect.timeout('30 seconds'),
-        ),
+      read: (index: number, content: Content) => {
+        const requests = {
+          page: () => client.readPage({ index }),
+          base: () => client.readBase({ index }),
+          before: () => client.readPicture({ index, side: 'before' }),
+          after: () => client.readPicture({ index, side: 'after' }),
+        };
+
+        return requests[content]().pipe(Effect.timeout('30 seconds'));
+      },
     };
   }),
 );

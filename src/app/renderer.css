@@ -15,6 +15,7 @@
 @import '../kit/fileHeader.css' layer(kit);
 @import '../kit/viewport.css' layer(kit);
 @import '../kit/fileTree.css' layer(kit);
+@import '../kit/imagePreview.css' layer(kit);
 @import '../kit/resizer.css' layer(kit);
 @import '../kit/prose.css' layer(kit);
 @import '../ui/review.css' layer(views);

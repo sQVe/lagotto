@@ -1,5 +1,7 @@
 import { Buffer, isUtf8 } from 'node:buffer';
 
+import { isPicturePath } from './pictures.ts';
+
 interface Span {
   offset: number;
   size: number;
@@ -22,6 +24,8 @@ interface Entry {
   pages: number[];
   breaks?: number[];
   markdown?: boolean;
+  image?: boolean;
+  picture?: boolean;
   additions: number;
   deletions: number;
 }
@@ -34,6 +38,8 @@ export interface PatchIndex {
 const newline = 10;
 const limit = 96;
 const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?/u;
+
+const previewOf = (path: string) => (/\.svg$/iu.test(path) ? 'image' : 'markdown');
 
 const append = (slice: Slice, offset: number, size: number) => {
   const previous = slice.spans.at(-1);
@@ -178,8 +184,13 @@ export const indexPatch = (
       cursor = read.cursor;
       file = read.file;
 
-      regular =
-        !read.special && file.status !== 'T' && /\.(?:md|markdown|mdown)$/iu.test(file.path);
+      const plain = !read.special && file.status !== 'T';
+
+      if (plain && isPicturePath(file.path)) {
+        file.picture = true;
+      }
+
+      regular = plain && /\.(?:md|markdown|mdown|svg)$/iu.test(file.path);
 
       const { status } = file;
 
@@ -216,7 +227,7 @@ export const indexPatch = (
     inHunk = true;
 
     if (regular) {
-      file.markdown = true;
+      file[previewOf(file.path)] = true;
     }
 
     // An empty Git range names the line before the insertion point.
@@ -297,6 +308,7 @@ export const indexPatch = (
 
       if (file) {
         delete file.markdown;
+        delete file.image;
       }
     }
 

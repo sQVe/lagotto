@@ -15,6 +15,10 @@ export interface FileEntry {
   readonly kind: string;
   readonly closed?: boolean;
   readonly markdown?: boolean;
+  /** Text that draws a picture. */
+  readonly image?: boolean;
+  /** A picture without readable source. */
+  readonly picture?: boolean;
   readonly breaks?: readonly number[];
 }
 
@@ -59,6 +63,21 @@ const continuesCode = (row: Row, previous?: Row): boolean => {
   return afterCode && !row.gap && row.continuesCode === true;
 };
 
+export const isPicture = (file: FileEntry): boolean => file.image === true || file.picture === true;
+
+const estimateFile = (file: FileEntry): number =>
+  isPicture(file)
+    ? rowHeights.image
+    : Math.max(previewMin, Math.min(previewMax, (file.pages[0] ?? 1) * proseLine));
+
+const estimateRow = (row: Row): number => {
+  if (row.pictures) {
+    return rowHeights.image;
+  }
+
+  return row.gap ? gapHeight : paragraphHeight;
+};
+
 export const layout = (
   files: readonly FileEntry[],
   collapsed: Set<number>,
@@ -77,9 +96,7 @@ export const layout = (
     const view = documents.loaded.get(index);
 
     if (!view) {
-      const height =
-        documents.estimates.get(index) ??
-        Math.max(previewMin, Math.min(previewMax, (file.pages[0] ?? 1) * proseLine));
+      const height = documents.estimates.get(index) ?? estimateFile(file);
 
       blocks.push({ top, height, file, index, page: file.first, loading: true });
       top += height;
@@ -91,7 +108,7 @@ export const layout = (
           continue;
         }
 
-        const height = documents.measured.get(row) ?? (row.gap ? gapHeight : paragraphHeight);
+        const height = documents.measured.get(row) ?? estimateRow(row);
 
         const previous = blocks.at(-1)?.row;
         const groupStart = row.block !== undefined && previous?.block !== row.block;
