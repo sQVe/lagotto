@@ -4,7 +4,7 @@ import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import { gitEnvironment } from './gitEnvironment.ts';
-import { indexPatch } from './pages.ts';
+import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 import { ReviewError } from './review.ts';
 
@@ -41,6 +41,8 @@ const git = Effect.fn('git')(function* (root: string, args: string[], message?: 
 });
 
 const options = [
+  '-c',
+  'diff.suppressBlankEmpty=false',
   'diff',
   '--no-ext-diff',
   '--no-textconv',
@@ -99,6 +101,8 @@ const build = Effect.fn('build')(
 
     yield* Effect.scoped(
       Effect.gen(function* () {
+        // A checkout-local temp directory can hold snapshots from several live reviews.
+        yield* fs.writeFileString(folder + '/.gitignore', '*\n');
         const output = yield* fs.open(target, { flag: 'w' });
         let offset = 0;
 
@@ -110,7 +114,7 @@ const build = Effect.fn('build')(
               { ...gitEnvironment, stderr: 'ignore' },
             );
 
-            let names = Buffer.alloc(0);
+            const names: Uint8Array[] = [];
 
             let parser =
               path === undefined
@@ -121,18 +125,14 @@ const build = Effect.fn('build')(
               let data = chunk;
 
               if (!parser) {
-                names = Buffer.concat([names, chunk]);
-                const split = names.indexOf('\0\0');
+                const header = readNames(names, chunk);
 
-                if (split === -1) {
+                if (!header) {
                   return Effect.void;
                 }
 
-                const entries = names.toString('utf8', 0, split).split('\0');
-
-                parser = indexPatch(entries, index.files, index.slices, offset);
-
-                data = names.subarray(split + 2);
+                parser = indexPatch(header.entries, index.files, index.slices, offset);
+                data = header.patch;
               }
 
               parser.push(data);
@@ -156,6 +156,7 @@ const build = Effect.fn('build')(
         );
 
         yield* capture(['--find-renames', '--raw', '-z', '-p', ancestor.trim(), '--']);
+
         const others = yield* git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
 
         for (const path of others.split('\0').filter(Boolean)) {

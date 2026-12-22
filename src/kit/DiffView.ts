@@ -37,6 +37,10 @@ const serve = Effect.fn('serve')(function* (request: Request) {
   const source = yield* Pages;
   const { signal } = request;
 
+  if (signal?.aborted === true) {
+    return yield* Effect.void;
+  }
+
   const load = source
     .read(request.index)
     .pipe(Effect.match({ onFailure: request.reject, onSuccess: request.resolve }));
@@ -47,7 +51,6 @@ const serve = Effect.fn('serve')(function* (request: Request) {
 
   const cancelled = Effect.callback<undefined>((resume) => {
     const stop = () => {
-      request.reject(new Error('Page evicted'));
       resume(Effect.undefined);
     };
 
@@ -67,6 +70,26 @@ const serve = Effect.fn('serve')(function* (request: Request) {
   return yield* Effect.raceFirst(cancelled, load);
 });
 
+export const pageRequest = (
+  signal: AbortSignal | undefined,
+  enqueue: (resolve: Request['resolve'], reject: Request['reject']) => void,
+): Promise<string> => {
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+
+  const cancel = () => {
+    reject(new Error('Page evicted'));
+  };
+
+  if (signal?.aborted === true) {
+    cancel();
+  } else {
+    signal?.addEventListener('abort', cancel);
+    enqueue(resolve, reject);
+  }
+
+  return promise.finally(() => signal?.removeEventListener('abort', cancel));
+};
+
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
@@ -76,7 +99,7 @@ export const RenderDiff = Mount.makeStream(
         const requests = yield* Queue.unbounded<Request>();
 
         const read = (index: number, signal?: AbortSignal) =>
-          new Promise<string>((resolve, reject) => {
+          pageRequest(signal, (resolve, reject) => {
             Queue.offerUnsafe(requests, { index, resolve, reject, signal });
           });
 

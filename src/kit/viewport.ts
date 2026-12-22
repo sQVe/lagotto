@@ -1,5 +1,6 @@
 import { FileDiff, parsePatchFiles } from '@pierre/diffs';
 
+import { horizontal } from './horizontal.ts';
 import { selection, visibleReader } from './selection.ts';
 import type { Read } from './selection.ts';
 
@@ -136,6 +137,7 @@ export const viewport = (
   const { signal } = controller;
   const hidden = new Set<number>();
   const heights = new Map<number, number>();
+  const pan = horizontal();
   const paint = selection(node, visibleReader(read, hidden), signal);
   const collapsed = new Set<number>();
   let plan = layout(files, collapsed, heights);
@@ -185,7 +187,16 @@ export const viewport = (
     read(block.page, item.controller.signal)
       .then((text) => {
         if (mounted.get(key(block)) === item) {
-          show(item, block, text, paint);
+          show(item, block, text, () => {
+            const root = element.querySelector('diffs-container')?.shadowRoot;
+
+            root?.querySelectorAll<HTMLElement>('pre > code').forEach((code, side) => {
+              pan(code, block.index + ':' + side, item.controller.signal);
+            });
+
+            paint();
+          });
+
           element.style.height = 'auto';
           observer.observe(element);
         }

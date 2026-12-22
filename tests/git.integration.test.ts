@@ -290,3 +290,53 @@ it.effect('keeps a/ and b/ prefixes when the repository turns them off', () =>
     expect(patches).toContain('+++ b/notes draft.txt');
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect('keeps empty context lines marked even when Git suppresses their prefix', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* run(root, ['config', 'diff.suppressBlankEmpty', 'true']);
+    yield* files.writeFileString(root + '/README.md', 'before\n\nold\n');
+    yield* run(root, ['add', 'README.md']);
+
+    yield* run(root, [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-m',
+      'Blank context',
+    ]);
+
+    yield* run(root, ['branch', '-f', 'main', 'HEAD']);
+    yield* files.writeFileString(root + '/README.md', 'before\n\nnew\n');
+    const review = yield* readReview(root);
+    expect(yield* review.readPage(0)).toContain(' before\n \n-old\n+new\n');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('excludes its own snapshot when temporary storage is in the checkout', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.makeDirectory(root + '/scratch');
+    yield* files.writeFileString(root + '/snapshot', 'user file');
+
+    const load = readReview(root).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        makeTempDirectoryScoped: () =>
+          service.makeTempDirectoryScoped({ directory: root + '/scratch' }),
+      })),
+    );
+
+    const review = yield* load;
+    const other = yield* load;
+    expect(other.files).toEqual(review.files);
+    const paths = review.files.map((file) => file.path);
+    expect(paths.filter((path) => path.endsWith('snapshot'))).toEqual(['snapshot']);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

@@ -80,6 +80,37 @@ const readEntry = (names: string[], start: number, first: number) => {
   return { file, cursor };
 };
 
+const separator = '\0\0';
+
+export const readNames = (
+  names: Uint8Array[],
+  chunk: Uint8Array,
+): { entries: string[]; patch: Uint8Array } | undefined => {
+  if (chunk.length === 0) {
+    return undefined;
+  }
+
+  const bytes = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+  const across = names.at(-1)?.at(-1) === 0 && bytes[0] === 0;
+  const split = bytes.indexOf(separator);
+
+  if (!across && split === -1) {
+    names.push(bytes);
+
+    return undefined;
+  }
+
+  const end = across ? 1 : split + separator.length;
+
+  names.push(bytes.subarray(0, end));
+
+  const entries = Buffer.concat(names).toString('utf8').slice(0, -separator.length).split('\0');
+
+  names.length = 0;
+
+  return { entries, patch: bytes.subarray(end) };
+};
+
 export const indexPatch = (
   names: string[],
   files: Entry[],
@@ -87,7 +118,7 @@ export const indexPatch = (
   start: number,
 ): { push: (chunk: Uint8Array) => void; finish: () => number } => {
   let position = start;
-  let remainder = Buffer.alloc(0);
+  const fragments: Uint8Array[] = [];
   let file: Entry | undefined;
   let cursor = 0;
   let secondHalf = false;
@@ -206,21 +237,32 @@ export const indexPatch = (
 
   return {
     push(chunk: Uint8Array): void {
-      const data = Buffer.concat([remainder, chunk]);
+      const data = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
       let offset = 0;
       let end = data.indexOf(newline);
 
       while (end >= 0) {
-        line(data.subarray(offset, end + 1));
+        const part = data.subarray(offset, end + 1);
+
+        if (fragments.length === 0) {
+          line(part);
+        } else {
+          fragments.push(part);
+          line(Buffer.concat(fragments));
+          fragments.length = 0;
+        }
+
         offset = end + 1;
         end = data.indexOf(newline, offset);
       }
 
-      remainder = data.subarray(offset);
+      if (offset < data.length) {
+        fragments.push(data.subarray(offset));
+      }
     },
     finish(): number {
-      if (remainder.length > 0) {
-        line(remainder);
+      if (fragments.length > 0) {
+        line(Buffer.concat(fragments));
       }
 
       return position;

@@ -210,8 +210,12 @@ nav button span:last-child {
 .diff[data-error]::before {
   content: attr(data-error);
   position: sticky;
-  top: 0;
-  background: #912;
+  display: block;
+  height: 0;
+  z-index: 3;
+  top: 38px;
+  color: #ffbaba;
+  text-shadow: 0 0 3px #000;
 }
 
 section:not(.notice) {

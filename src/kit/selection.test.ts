@@ -43,3 +43,14 @@ test('starts at the hunk header, not after a Unicode line separator in a header'
 
   expect(await selectedText(point, { ...point, offset: 1 }, 'right', read)).toBe('b');
 });
+
+test('forwards the viewport lifetime to copy reads', async () => {
+  const { signal } = new AbortController();
+
+  const read = visibleReader(
+    async (_, lifetime) => (lifetime === signal ? 'owned' : 'lost'),
+    new Set(),
+  );
+
+  expect(await read(0, signal)).toBe('owned');
+});

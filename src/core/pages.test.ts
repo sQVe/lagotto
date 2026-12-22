@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 
 import { test, expect } from 'vitest';
 
-import { indexPatch } from './pages.ts';
+import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 
 test('a replacement spanning many pages keeps the two columns aligned', () => {
@@ -32,4 +32,20 @@ test('records hunk breaks separately from virtual page boundaries', () => {
 
   parser.finish();
   expect(index.files[0]?.breaks).toEqual([1]);
+});
+
+test('keeps the raw Git separator across empty chunks and split UTF-8 filenames', () => {
+  const names: Uint8Array[] = [];
+  const bytes = Buffer.from('M\0🦊.md\0');
+
+  for (const byte of bytes) {
+    expect(readNames(names, Buffer.from([byte]))).toBeUndefined();
+  }
+
+  expect(readNames(names, Buffer.alloc(0))).toBeUndefined();
+
+  expect(readNames(names, Buffer.from('\0diff --git'))).toEqual({
+    entries: ['M', '🦊.md'],
+    patch: Buffer.from('diff --git'),
+  });
 });
