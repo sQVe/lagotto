@@ -325,6 +325,8 @@ it.effect('says when copying failed for a while, or until the next menu opens', 
     scene.childEmit(ActionMenu, { _tag: 'FailedCopy' }).expect(alert).toHaveText('Could not copy');
     scene.childEmit(ActionMenu, { _tag: 'OpenedMenu' }).expect(alert).toBeAbsent();
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
+    scene.childEmit(ActionMenu, { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
+    scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
     scene.childEmit(DiffView, { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
     scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice());

@@ -1,4 +1,5 @@
 import { setMenu } from './contextMenu.ts';
+import { latestCopy } from './latestCopy.ts';
 import { onMac } from './platform.ts';
 
 interface Point {
@@ -479,7 +480,7 @@ export const selection = (
     if (selected.kind === 'prose') {
       const prose = proseCopy(selected.anchor, selected.focus) ?? '';
 
-      navigator.clipboard.writeText(prose).catch(copyFailed);
+      latestCopy(navigator.clipboard.writeText(prose)).catch(copyFailed);
 
       return true;
     }
@@ -488,7 +489,9 @@ export const selection = (
     const text = selectedText(anchor, focus, side, { pages: pages(), read, signal });
     const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
 
-    navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch(copyFailed);
+    const item = new ClipboardItem({ 'text/plain': blob });
+
+    latestCopy(navigator.clipboard.write([item])).catch(copyFailed);
 
     return true;
   };

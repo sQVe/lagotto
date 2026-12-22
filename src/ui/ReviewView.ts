@@ -442,6 +442,7 @@ export const ReviewViewNoDeps = Html.component({
           ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
           CopiedSelection: () => ReviewMessage.CopiedSelection(),
           OpenedMenu: () => ReviewMessage.CompletedNotice(),
+          StartedCopy: () => ReviewMessage.CompletedNotice(),
           FailedCopy: () => ReviewMessage.FailedCopy(),
         },
         props: {

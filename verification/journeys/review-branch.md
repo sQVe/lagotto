@@ -168,6 +168,10 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    selection with Shift+F10. Expect it beside what it is for, with its first action marked. Press
    Escape and expect the focus back where it was. Select the start of a long line, scroll it out of
    view sideways and expect the menu inside the diff.
+6. Make the clipboard refuse, for example by replacing `navigator.clipboard.write` and `writeText`
+   in the console. Copy selected code, rendered Markdown and the branch name. Expect “Could not
+   copy” each time, gone after four seconds. Let the clipboard work, copy again right after a
+   failure and expect the message to go at once.
 
 ## Read the tooltips
 

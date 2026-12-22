@@ -3,6 +3,7 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { contextMenu, OpenedMenu } from '../kit/contextMenu.ts';
+import { latestCopy } from '../kit/latestCopy.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
 
 type OpenedMenu = typeof OpenedMenu.Type;
@@ -11,6 +12,7 @@ const Events = UiSchema.TaggedEnum({
   OpenedMenu: {},
   ToggledFile: { index: Schema.Int },
   CopiedSelection: {},
+  StartedCopy: {},
   FailedCopy: {},
 });
 
@@ -24,7 +26,7 @@ export const ActionMenuMessage = UiSchema.TaggedEnum({
 });
 
 export const CopyText = Command.make('CopyText', { args: { text: Schema.String } }, ({ text }) =>
-  Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
+  Effect.tryPromise(() => latestCopy(navigator.clipboard.writeText(text))).pipe(
     Effect.match({
       onSuccess: () => ActionMenuMessage.CopiedText(),
       onFailure: () => ActionMenuMessage.FailedCopy(),
@@ -73,11 +75,15 @@ export const ActionMenu = Html.component({
 
       switch (action) {
         case 'path':
-          return context.run(CopyText.make({ text: path }));
+          return context.run(CopyText.make({ text: path })).emit(Events.StartedCopy());
         case 'name':
-          return context.run(CopyText.make({ text: path.slice(path.lastIndexOf('/') + 1) }));
+          return context
+            .run(CopyText.make({ text: path.slice(path.lastIndexOf('/') + 1) }))
+            .emit(Events.StartedCopy());
         case 'branch':
-          return context.run(CopyText.make({ text: context.props.branch }));
+          return context
+            .run(CopyText.make({ text: context.props.branch }))
+            .emit(Events.StartedCopy());
         case 'fold':
           return context.emit(Events.ToggledFile({ index }));
         default:

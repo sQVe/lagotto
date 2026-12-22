@@ -24,6 +24,7 @@ it.effect.each([
 
     story.send(open(kind, index)).emitted({ _tag: 'OpenedMenu' });
     story.send(ActionMenuMessage.PickedAction({ action }));
+    story.emitted({ _tag: 'StartedCopy' });
     story.expectExact(CopyText.make({ text })).resolve(CopyText, ActionMenuMessage.CopiedText());
   }),
 );
@@ -47,6 +48,7 @@ it.effect('reports a new menu and a failed copy', () =>
 
     story.send(open('branch')).emitted({ _tag: 'OpenedMenu' });
     story.send(ActionMenuMessage.PickedAction({ action: 'branch' }));
+    story.emitted({ _tag: 'StartedCopy' });
     story.resolve(CopyText, ActionMenuMessage.FailedCopy()).emitted({ _tag: 'FailedCopy' });
   }),
 );
