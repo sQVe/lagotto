@@ -22,7 +22,7 @@
 .brand {
   font-size: var(--text-large);
   letter-spacing: -0.6px;
-  color: var(--color-brand);
+  color: var(--color-text);
 }
 
 .branch,
@@ -35,14 +35,13 @@
 }
 
 .branch {
-  border-left: 1px solid var(--color-border-strong);
+  border-left: 1px solid var(--color-border);
   padding-left: var(--space-7);
   margin-left: var(--space-4);
-  color: var(--color-attention);
+  color: var(--color-text);
 }
 
 .base {
-  color: var(--color-control-text);
   font-weight: 400;
 }
 
@@ -91,7 +90,7 @@
 }
 
 .status {
-  color: var(--color-attention);
+  color: var(--color-text-quiet);
   font-weight: 600;
   min-width: 16px;
   text-align: center;
@@ -99,10 +98,6 @@
   &[data-status='A'],
   &[data-status='?'] {
     color: var(--color-added);
-  }
-
-  &[data-status='R'] {
-    color: var(--color-renamed);
   }
 
   &[data-status='D'] {
@@ -137,7 +132,6 @@
 }
 
 .noticeHeading {
-  color: var(--color-brand);
   font-size: var(--text-title);
 }
 

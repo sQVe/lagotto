@@ -29,6 +29,14 @@ describe('themes', () => {
     expect(themeProblems(text)).toEqual([]);
   });
 
+  test('the theme has a light and a dark scheme', () => {
+    const background = /--color-surface: (#\w{6});/gu;
+    const [light = '', dark = ''] = Array.from(theme.matchAll(background), ([, color]) => color);
+
+    expect(theme).toContain('color-scheme: light dark;');
+    expect([light, dark]).toEqual(['#ffffff', '#151517']);
+  });
+
   test('a missing color is reported', () => {
     expect(replaceColor('--color-link', '')).toContain('Add --color-link');
   });
@@ -43,8 +51,8 @@ describe('themes', () => {
   });
 
   test('text that is hard to read is reported', () => {
-    expect(replaceColor('--color-syntax-comment', '--color-syntax-comment: #6a737d;')).toContain(
-      '--color-syntax-comment on --color-code is 3.05:1. Text needs 4.5:1.',
+    expect(replaceColor('--color-syntax-comment', '--color-syntax-comment: #82828b;')).toContain(
+      '--color-syntax-comment on --color-code is 3.81:1. Text needs 4.5:1.',
     );
   });
 

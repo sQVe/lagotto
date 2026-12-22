@@ -1,5 +1,9 @@
 {
-  "ignoreDependencies": ["@effect/language-service"],
+  "ignoreDependencies": [
+    "@effect/language-service",
+    "@fontsource-variable/ibm-plex-sans",
+    "@fontsource/ibm-plex-mono"
+  ],
   "entry": ["src/app/{main,preload,renderer}.ts"],
   "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
 }

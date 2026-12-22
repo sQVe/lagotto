@@ -20,7 +20,7 @@
 }
 
 .buttonOutline {
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-control-edge);
   padding: var(--space-3) var(--space-5);
 }
 

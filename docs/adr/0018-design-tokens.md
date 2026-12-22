@@ -13,7 +13,11 @@ mean editing every view.
 
 Name every color, font, text size, space and corner radius as a CSS custom property. Name colors by
 purpose. Keep all colors in one theme file, which holds nothing else. Pierre reads its colors from
-the same properties, because custom properties reach into a shadow DOM.
+the same properties, because custom properties reach into a shadow DOM. A theme sets a light and a
+dark value for each color, and the window follows the system.
+
+Ship IBM Plex Sans and Mono with the app, so the text looks the same on every machine and needs no
+network.
 
 Row heights stay in TypeScript, because scrolling depends on them. The code passes them to the
 styles.
