@@ -2,8 +2,9 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlPlay, HtmlScene } from 'effect/ui/html/testing';
 import { TestHost } from 'effect/ui/testing';
+import { expect } from 'vitest';
 
-import { DiffView, Pages, RenderDiff } from './DiffView.ts';
+import { DiffView, Pages, RenderDiff, pageRequest } from './DiffView.ts';
 
 const props = {
   files: [{ path: 'a', first: 0, pages: [1], kind: 'new', label: 'Added' }],
@@ -27,3 +28,16 @@ it.effect('mounts the diff viewer', () =>
     Effect.provideService(Pages, { read: () => Effect.never }),
   ),
 );
+
+it('settles queued reads on eviction and skips work after unmount', async () => {
+  const controller = new AbortController();
+  const pending = pageRequest(controller.signal, () => undefined);
+  controller.abort();
+  await expect(pending).rejects.toThrow('Page evicted');
+
+  const late = pageRequest(controller.signal, () => {
+    throw new Error('Already cancelled');
+  });
+
+  await expect(late).rejects.toThrow('Page evicted');
+});

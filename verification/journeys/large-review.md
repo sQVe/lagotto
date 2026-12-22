@@ -37,3 +37,48 @@ Chromium context and an isolated display for Electron. Use a disposable clipboar
 
 Record the revision, machine, browser and results. Save screenshots and follow
 [cleanup](../README.md#cleanup).
+
+## Rendering and cancellation
+
+In a fresh browser context on the dev URL, run this in the console. It mounts two wide pages and
+leaves a third read pending until the viewport closes. Expect no assertion failures.
+
+```js
+const { viewport } = await import('/src/kit/viewport.ts');
+const pane = document.createElement('div');
+pane.className = 'diff';
+pane.style.cssText = 'position:fixed;inset:0;width:800px;height:500px';
+document.body.append(pane);
+let pending;
+const file = { path: 'example.ts', first: 0, pages: [1, 1, 1], kind: 'new', label: 'Added' };
+const read = async (index, signal) => {
+  if (index === 2) {
+    pending = signal;
+    return new Promise(() => {});
+  }
+  return '@@ -0,0 +' + (index + 1) + ' @@\n+' + 'wide line '.repeat(60) + '\n';
+};
+const view = viewport(
+  pane,
+  [file],
+  read,
+  () => {},
+  async () => '',
+);
+try {
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const pages = Array.from(pane.querySelectorAll('diffs-container'), (host) =>
+    host.shadowRoot.querySelector('pre > code'),
+  );
+  console.assert(
+    pages.length === 2 && pages.every((code) => code.textContent.includes('wide line')),
+  );
+  pages[0].scrollLeft = 120;
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  console.assert(pages[1].scrollLeft === 120);
+} finally {
+  view.close();
+  pane.remove();
+}
+console.assert(pending.aborted);
+```

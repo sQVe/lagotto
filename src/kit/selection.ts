@@ -139,8 +139,8 @@ const boundary = (row: HTMLElement, offset: number) => {
 
 export const visibleReader =
   (read: Read, hidden: ReadonlySet<number>): Read =>
-  (index) =>
-    hidden.has(index) ? Promise.resolve('') : read(index);
+  (index, signal) =>
+    hidden.has(index) ? Promise.resolve('') : read(index, signal);
 
 const proseHit = (event: PointerEvent, passages: WeakMap<Element, Passage>) => {
   const row = event.target instanceof Element ? event.target.closest('.prose') : null;
@@ -399,7 +399,7 @@ export const selection = (
 
       event.preventDefault();
       delete node.dataset.error;
-      const text = selectedText(anchor, focus, side, read);
+      const text = selectedText(anchor, focus, side, (page) => read(page, signal));
       const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
 
       navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch(() => {

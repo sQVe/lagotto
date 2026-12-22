@@ -1,6 +1,7 @@
 import { FileDiff, parsePatchFiles } from '@pierre/diffs';
 
 import { attachHeader } from './fileHeader.ts';
+import { horizontal } from './horizontal.ts';
 import type { Row } from './markdown.ts';
 import { preferred } from './markdownPreference.ts';
 import { loadDocument, renderRow, reveal } from './prose.ts';
@@ -91,6 +92,7 @@ export const viewport = (
   const heights = new Map<number, number>();
   const passages = new WeakMap<Element, Passage>();
   const paint = selection(node, visibleReader(read, hidden), signal, passages);
+  const pan = horizontal();
   const collapsed = new Set<number>();
 
   const documents: Documents = {
@@ -232,7 +234,16 @@ export const viewport = (
     read(block.page, item.controller.signal)
       .then((text) => {
         if (mounted.get(key(block)) === item) {
-          show(item, block, text, paint);
+          show(item, block, text, () => {
+            const root = element.querySelector('diffs-container')?.shadowRoot;
+
+            root?.querySelectorAll<HTMLElement>('pre > code').forEach((code, side) => {
+              pan(code, block.index + ':' + side, item.controller.signal);
+            });
+
+            paint();
+          });
+
           element.style.height = 'auto';
           observer.observe(element);
         }

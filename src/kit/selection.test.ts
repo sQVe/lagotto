@@ -50,3 +50,14 @@ test('ignores a caret and copies a reverse prose selection without controls', ()
   expect(proseCopy(start, { ...start })).toBeUndefined();
   expect(proseCopy({ rows, line: 1, offset: 2 }, start)).toBe('ne\ntw');
 });
+
+test('forwards the viewport lifetime to copy reads', async () => {
+  const { signal } = new AbortController();
+
+  const read = visibleReader(
+    async (_, lifetime) => (lifetime === signal ? 'owned' : 'lost'),
+    new Set(),
+  );
+
+  expect(await read(0, signal)).toBe('owned');
+});
