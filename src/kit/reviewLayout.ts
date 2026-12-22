@@ -43,10 +43,12 @@ export const layout = (
   collapsed: Set<number>,
   heights: Map<number, number>,
   documents: Documents,
-): { blocks: Block[]; offsets: number[]; top: number } => {
+): { blocks: Block[]; headers: Block[]; offsets: number[]; top: number } => {
   const blocks: Block[] = [];
   const offsets: number[] = [];
-  let top = 0;
+  const headers: Block[] = [];
+  // The first header starts in the dock, outside the scrollable content.
+  let top = files.length > 0 ? -headerHeight : 0;
 
   const addDocument = (file: FileEntry, index: number) => {
     const view = documents.loaded.get(index);
@@ -80,9 +82,12 @@ export const layout = (
   };
 
   for (const [index, file] of files.entries()) {
-    offsets.push(top);
-    blocks.push({ top, height: headerHeight, file, index, page: -1 });
+    const heading = { top, height: headerHeight, file, index, page: -1 };
+
+    headers.push(heading);
+    blocks.push(heading);
     top += headerHeight;
+    offsets.push(top);
 
     if (collapsed.has(index)) {
       continue;
@@ -102,7 +107,7 @@ export const layout = (
     }
   }
 
-  return { blocks, offsets, top };
+  return { blocks, headers, offsets, top };
 };
 
 export const locate = (blocks: Block[], top: number): number => {
@@ -122,3 +127,6 @@ export const locate = (blocks: Block[], top: number): number => {
 
   return low;
 };
+
+export const dockedHeader = (headers: Block[], top: number): Block | undefined =>
+  headers[Math.max(0, locate(headers, top) - 1)];

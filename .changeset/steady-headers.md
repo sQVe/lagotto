@@ -2,5 +2,5 @@
 'lagotto': patch
 ---
 
-Keep file headers visible during rapid scrolling and smooth the switch between files. Remove thin
-gaps between adjacent changes in rendered Markdown.
+Keep the active file and its controls in a fixed row above the diff. Remove scrollbar gaps between
+code pages and thin seams between adjacent changes in rendered Markdown.

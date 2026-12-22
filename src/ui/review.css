@@ -187,7 +187,7 @@ nav button span:last-child {
   position: relative;
   overflow-anchor: none;
 }
-.fileExtent,
+.canvas > .fileExtent,
 .page {
   position: absolute;
   width: 100%;

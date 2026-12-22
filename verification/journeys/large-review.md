@@ -26,26 +26,19 @@ Chromium context and an isolated display for Electron. Use a disposable clipboar
    sampled peak JS heap and heap after garbage collection before and after repeated passes. Compare
    two runs on the same machine. Check that retained memory levels off. At 130% scale, scroll
    quickly in both directions within a long file. Its header must stay flush with the top of the
-   review pane. Check that the next header pushes it out at the file boundary. Jump to the file
-   immediately after a long file and scroll up 100 pixels in one step. Before the next scroll event,
-   the previous header should already cover the top of the pane. Fling across several files and
-   reverse direction before the next page loads. The bar should stay opaque, skip intermediate names
-   and fade to the correct file on settling. Reverse again during the fade. Check captured frames
-   for blank headers or a flash of the old filename. During a fast downward scroll, land half a
-   header height before a file boundary and immediately cross it. The filename should stay
-   vertically centered throughout the handoff. Stop halfway through that boundary from both
-   directions. Repeat with a slow final step. Check that the lower half of the header targets the
-   same file during and after the fade. Wait 300 ms and click the bottom half of the title. The
-   header should stay still and collapse the displayed file. Collapse the next file or let Markdown
-   finish loading above or below the viewport. The current header should stay in place. If a shorter
-   measured page moves the next file to the top, check that its header and click target match the
-   sidebar without another scroll. Approach the same boundary slowly and check for immediate native
-   push-away. Repeat over a rendered Markdown code block and check that no code paints over the
-   header. Keep the pointer still over the header during a fling and click as it settles. Check that
-   the button under the pointer toggles on the first click. With reduced motion enabled or on
-   sidebar jumps, expect an immediate switch. Check collapse on the final file. In a new Markdown
-   changeset, check the left border and background between the metadata table and paragraph at 125%,
-   130% and 150% display scale. Neither should have a seam.
+   review pane. Scroll slowly across a boundary, fling across multiple files, then reverse
+   direction. Capture frames at 100%, 125%, 130% and 150% scale. The dock should stay at the same
+   vertical position throughout, including while deferred pages load. Each inline header should
+   scroll out of sight before its file takes over the dock. Check that the sidebar follows it. Stop
+   halfway through a boundary from both directions. Repeat with a slow final step. Click the lower
+   half of the dock and check that the displayed file collapses on the first click. Expand it again,
+   then collapse the next file from its inline header. Repeat with reduced motion enabled. Jump to
+   the last file while Markdown above it is still loading. Its first line should sit below the dock.
+   Check the dock controls and keyboard focus after switching Markdown views. Check lines 96 and 97
+   in a continuous addition with classic scrollbars. There should be no scrollbar track between the
+   two pages. Scroll a long line sideways using Shift+wheel. In a new Markdown changeset, check the
+   left border and background between the metadata table and paragraph at 125%, 130% and 150%
+   display scale. Neither should have a seam.
 4. Drag from mid-line through several screens while scrolling, then copy with Ctrl+C or Cmd+C.
    Compare against the exact substring of the generated lines joined by newlines. Repeat backwards,
    across a file boundary and after scrolling back to the anchor. Exclude gutters and file headers.

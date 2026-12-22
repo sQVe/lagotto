@@ -18,7 +18,7 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
 3. Select long.txt. Drag from Line 3 down the added side. Keep the button pressed, scroll past the
    first screen, then extend through Line 58. Check that the selection still starts at Line 3, ends
    at Line 58 and includes no gutter numbers. Save a screenshot. Scroll to Line 2000.
-4. Collapse long.txt from its sticky header. Select it in the sidebar to expand it again. Jump back
+4. Collapse long.txt from the docked header. Select it in the sidebar to expand it again. Jump back
    to README.md and check that the original diff is visible at the top.
 5. Stop each runner and restart it with an empty temporary directory outside a repository. Expect a
    visible “This path is not a Git repository” error.

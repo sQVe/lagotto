@@ -1,9 +1,7 @@
 .fileBar .fileHeader {
   justify-content: space-between;
   padding: 0 16px;
-  z-index: 2;
   border-radius: 0;
-  border-bottom: 1px solid var(--line);
   font-weight: 600;
 }
 .fileHeader span:first-child {
@@ -22,58 +20,27 @@
   color: var(--muted);
   font: 12px system-ui;
 }
-.fileExtent {
-  top: var(--file-top);
-  height: var(--extent);
-  overflow: visible;
-  pointer-events: none;
-  z-index: 3;
+.reviewPane {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-width: 0;
+}
+.fileDock {
+  min-width: 0;
 }
 .fileHeader {
-  position: sticky;
-  top: 0;
-  pointer-events: auto;
   overflow: hidden;
 }
-.headerBase,
-.headerBackdrop {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  pointer-events: none;
-  background: #1a2535;
-  overflow: clip;
-}
-.headerBase .fileBar,
-.headerBase .fileHeader,
-.headerBackdrop .fileBar,
-.headerBackdrop .fileHeader {
-  pointer-events: none;
-}
-.fileExtent.rapid {
-  top: 0;
-  height: 100%;
-  z-index: 4;
-}
-.headerBase {
-  z-index: 4;
-}
-.headerBackdrop.holding {
-  z-index: 5;
-}
 .fileBar {
-  position: sticky;
-  top: 0;
   display: flex;
   align-items: center;
   background: #1a2535;
-  pointer-events: auto;
   border-bottom: 1px solid var(--line);
   padding-right: 10px;
 }
 .fileBar .fileHeader {
   align-self: flex-start;
-  position: static;
   min-width: 0;
   flex: 1;
   border: 0;

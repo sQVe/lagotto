@@ -128,7 +128,6 @@ export const DiffView = Html.component({
   update: { Scrolled: (context, message) => context.emit(message) },
   view: (h) =>
     h.div
-      .class('diff')
-      .attr('tabindex', '0')
+      .class('reviewPane')
       .onMount(RenderDiff(h.props).pipe(Mount.map((index) => Messages.Scrolled({ index })))),
 });
