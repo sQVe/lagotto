@@ -130,3 +130,10 @@ export const locate = (blocks: Block[], top: number): number => {
 
 export const dockedHeader = (headers: Block[], top: number): Block | undefined =>
   headers[Math.max(0, locate(headers, top) - 1)];
+
+// Above 2^24, Chromium can round a requested odd scroll offset down to the previous pixel.
+export const scrollTarget = (top: number, scale: number): number => {
+  const offset = Math.ceil(top / scale);
+
+  return Math.fround(offset) < offset ? offset + 1 : offset;
+};

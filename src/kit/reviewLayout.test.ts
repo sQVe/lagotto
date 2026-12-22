@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { dockedHeader, headerHeight, layout } from './reviewLayout.ts';
+import { dockedHeader, headerHeight, layout, scrollTarget } from './reviewLayout.ts';
 
 const files = Array.from({ length: 4 }, (_, index) => ({
   first: index,
@@ -38,4 +38,15 @@ test('keeps the dock on the previous file until the incoming header fully passes
 test('finds the last header at the end of the document and handles empty reviews', () => {
   expect(dockedHeader(plan.headers, plan.top)?.index).toBe(3);
   expect(dockedHeader([], 0)).toBeUndefined();
+});
+
+test('rounds jumps forward when large scroll offsets lose single-pixel precision', () => {
+  const scale = 40_379_500 / 29_999_538;
+  const start = 8765 * 4038;
+  const target = scrollTarget(start, scale);
+
+  expect(Math.fround(target) * scale).toBeGreaterThanOrEqual(start);
+  expect(Math.fround(target) * scale).toBeLessThan(start + headerHeight);
+  expect(scrollTarget(38, 1)).toBe(38);
+  expect(scrollTarget(38.25, 1)).toBe(39);
 });

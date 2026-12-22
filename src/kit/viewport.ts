@@ -4,7 +4,7 @@ import { attachHeader } from './fileHeader.ts';
 import type { Row } from './markdown.ts';
 import { preferred } from './markdownPreference.ts';
 import { loadDocument, renderRow, reveal } from './prose.ts';
-import { dockedHeader, headerHeight, layout, locate } from './reviewLayout.ts';
+import { dockedHeader, headerHeight, layout, locate, scrollTarget } from './reviewLayout.ts';
 import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { selection, visibleReader } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
@@ -276,7 +276,7 @@ export const viewport = (
   const scrollPosition = () => node.scrollTop * scale;
 
   const seek = (top: number) => {
-    node.scrollTop = Math.ceil(top / scale);
+    node.scrollTop = scrollTarget(top, scale);
   };
 
   const resize = () => {
@@ -302,7 +302,7 @@ export const viewport = (
 
     const start = block.page < 0 ? 0 : (plan.offsets[block.index] ?? 0);
 
-    node.scrollTop = Math.max(top / scale, Math.ceil(start / scale));
+    node.scrollTop = Math.max(top / scale, scrollTarget(start, scale));
   };
 
   const position = (block: Block, element: HTMLElement) => {
