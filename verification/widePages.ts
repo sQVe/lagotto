@@ -42,7 +42,13 @@ pane.className = 'diff';
 pane.style.cssText = 'position:fixed;inset:0;width:800px;height:500px';
 document.body.append(pane);
 
-const view = viewport(pane, [file], read, () => undefined);
+const view = viewport(
+  pane,
+  [file],
+  read,
+  () => undefined,
+  () => Promise.resolve(''),
+);
 
 const columns = () =>
   Array.from(pane.querySelectorAll('diffs-container'), (host) =>

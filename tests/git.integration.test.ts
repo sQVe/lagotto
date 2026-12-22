@@ -291,6 +291,70 @@ it.effect('keeps a/ and b/ prefixes when the repository turns them off', () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect('reads Markdown context from the original base even after the branch moves', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const review = yield* readReview(root);
+    const index = review.files.findIndex((file) => file.path === 'README.md');
+    yield* run(root, ['branch', '-f', 'main', 'HEAD']);
+    yield* files.writeFileString(root + '/README.md', 'later');
+    expect(yield* review.readBase(index)).toBe('# Example\n');
+    expect((yield* Effect.flip(review.readBase(-1))).message).toContain('Markdown');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  'offers Markdown for regular files only and preserves a literal replacement character',
+  () =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const root = yield* files.makeTempDirectoryScoped();
+      yield* createFixture(root);
+      yield* files.symlink('README.md', root + '/link.md');
+      yield* files.writeFileString(root + '/text.md', 'A \uFFFD character\n');
+      const review = yield* readReview(root);
+      const link = review.files.findIndex((file) => file.path === 'link.md');
+      expect((yield* Effect.flip(review.readBase(link))).message).toContain('Markdown');
+      const text = review.files.findIndex((file) => file.path === 'text.md');
+      expect(yield* review.readBase(text)).toBe('');
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('validates original Markdown bytes before decoding and preserves a UTF-8 BOM', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const tail = '\n1\n2\n3\n4\n5\n';
+    const good = '\uFEFF# Title' + tail;
+    yield* files.writeFileString(root + '/bom.md', good);
+    const invalid = Buffer.concat([Buffer.from([0xf0, 0x90, 0x80]), Buffer.from(tail)]);
+    yield* files.writeFile(root + '/invalid.md', invalid);
+    yield* run(root, ['add', 'bom.md', 'invalid.md']);
+
+    yield* run(root, [
+      '-c',
+      'user.name=Lagotto',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-m',
+      'documents',
+    ]);
+
+    yield* run(root, ['branch', '-f', 'main', 'HEAD']);
+    yield* files.writeFileString(root + '/bom.md', good + 'new\n');
+    yield* files.writeFile(root + '/invalid.md', Buffer.concat([invalid, Buffer.from('new\n')]));
+    const review = yield* readReview(root);
+    const bom = review.files.findIndex((file) => file.path === 'bom.md');
+    const bad = review.files.findIndex((file) => file.path === 'invalid.md');
+    expect(yield* review.readBase(bom)).toBe(good);
+    expect((yield* Effect.flip(review.readBase(bad))).message).toContain('Markdown');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect('keeps empty context lines marked even when Git suppresses their prefix', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;

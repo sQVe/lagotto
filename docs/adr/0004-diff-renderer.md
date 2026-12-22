@@ -15,6 +15,11 @@ Effect UI mount owns the scroll position and recycles pages. Keep the two endpoi
 as page, side, line and character offsets. Rebuild highlights from those positions and read the
 selected text from the same snapshot when copying.
 
+For Markdown, compare parsed blocks from both revisions with markdown-it and use diff for inline
+word changes. Build DOM nodes from a small set of formatting tokens. Keep HTML inert, represent
+images by text and expose link destinations without navigation. Retain the source renderer for
+hidden changes and when document comparison exceeds its budget.
+
 ## Consequences
 
 The number of mounted rows is independent of the total patch size. We depend on Pierre’s shadow DOM

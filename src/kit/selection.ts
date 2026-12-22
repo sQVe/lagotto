@@ -7,6 +7,15 @@ interface Point {
 type Side = 'left' | 'right';
 export type Read = (index: number, signal?: AbortSignal) => Promise<string>;
 
+export interface Passage {
+  rows: readonly string[];
+  line: number;
+}
+
+interface Endpoint extends Passage {
+  offset: number;
+}
+
 const compare = (a: Point, b: Point) => a.page - b.page || a.line - b.line || a.offset - b.offset;
 
 const lines = (text: string, side: Side) => {
@@ -133,13 +142,106 @@ export const visibleReader =
   (index, signal) =>
     hidden.has(index) ? Promise.resolve('') : read(index, signal);
 
-export const selection = (node: HTMLElement, read: Read, signal: AbortSignal): (() => void) => {
+const proseHit = (event: PointerEvent, passages: WeakMap<Element, Passage>) => {
+  const row = event.target instanceof Element ? event.target.closest('.prose') : null;
+
+  if (!row) {
+    return undefined;
+  }
+
+  const passage = passages.get(row);
+  const caret = document.caretPositionFromPoint(event.clientX, event.clientY);
+
+  if (!passage || !caret || !row.contains(caret.offsetNode)) {
+    return undefined;
+  }
+
+  const range = document.createRange();
+
+  range.selectNodeContents(row);
+  range.setEnd(caret.offsetNode, caret.offset);
+
+  return { ...passage, offset: range.toString().length };
+};
+
+const proseRange = (a: Endpoint, b: Endpoint) => {
+  const sameLine = a.line === b.line && a.offset <= b.offset;
+  const forward = a.line < b.line || sameLine;
+  const first = forward ? a : b;
+  const last = forward ? b : a;
+
+  return { first, last };
+};
+
+const prosePaint = (
+  node: HTMLElement,
+  passages: WeakMap<Element, Passage>,
+  a: Endpoint,
+  b: Endpoint,
+) => {
+  const { first, last } = proseRange(a, b);
+  const highlight = new Highlight();
+
+  for (const row of node.querySelectorAll<HTMLElement>('.prose')) {
+    const passage = passages.get(row);
+
+    if (passage?.rows !== a.rows || passage.line < first.line || passage.line > last.line) {
+      continue;
+    }
+
+    const range = document.createRange();
+
+    range.selectNodeContents(row);
+    const start = boundary(row, first.offset);
+    const end = boundary(row, last.offset);
+
+    if (passage.line === first.line && start) {
+      range.setStart(start.text, start.remaining);
+    }
+
+    if (passage.line === last.line && end) {
+      range.setEnd(end.text, end.remaining);
+    }
+
+    highlight.add(range);
+  }
+
+  CSS.highlights.set('prose', highlight);
+};
+
+export const proseCopy = (a: Endpoint, b: Endpoint): string | undefined => {
+  if (a.line === b.line && a.offset === b.offset) {
+    return undefined;
+  }
+
+  const { first, last } = proseRange(a, b);
+  const rows = a.rows.slice(first.line, last.line + 1);
+  const end = rows.length - 1;
+
+  rows[end] = rows[end]?.slice(0, last.offset) ?? '';
+  rows[0] = rows[0]?.slice(first.offset) ?? '';
+
+  return rows.join('\n');
+};
+
+export const selection = (
+  node: HTMLElement,
+  read: Read,
+  signal: AbortSignal,
+  passages: WeakMap<Element, Passage>,
+): { paint: () => void; forget: (passage: Passage | undefined) => void } => {
   let anchor: Point | undefined;
   let focus: Point | undefined;
   let side: Side = 'right';
   let dragging = false;
+  let begin: Endpoint | undefined;
+  let finish: Endpoint | undefined;
 
   const paint = () => {
+    if (begin && finish) {
+      prosePaint(node, passages, begin, finish);
+    }
+
     const highlight = new Highlight();
 
     if (anchor && focus) {
@@ -185,24 +287,43 @@ export const selection = (node: HTMLElement, read: Read, signal: AbortSignal): (
   };
 
   node.addEventListener(
+    'click',
+    (event) => {
+      if (event.target instanceof Element && event.target.closest('button')) {
+        begin = undefined;
+        finish = undefined;
+        anchor = undefined;
+        focus = undefined;
+        dragging = false;
+        CSS.highlights.delete('prose');
+        CSS.highlights.delete('review');
+      }
+    },
+    { signal, capture: true },
+  );
+
+  node.addEventListener(
     'pointerdown',
     (event) => {
       if (event.button !== 0) {
         return;
       }
 
+      CSS.highlights.delete('prose');
+      begin = proseHit(event, passages);
+      finish = begin;
       const target = hit(event);
 
       anchor = target?.point;
       focus = anchor;
-      dragging = Boolean(target);
+      dragging = Boolean(target ?? begin);
       paint();
 
-      if (!target) {
+      if (!target && !begin) {
         return;
       }
 
-      side = target.side;
+      side = target?.side ?? side;
       event.preventDefault();
       node.focus({ preventScroll: true });
     },
@@ -217,6 +338,17 @@ export const selection = (node: HTMLElement, read: Read, signal: AbortSignal): (
       }
 
       const target = hit(event);
+
+      if (begin) {
+        const point = proseHit(event, passages);
+
+        if (point?.rows === begin.rows) {
+          finish = point;
+          paint();
+        }
+
+        return;
+      }
 
       if (target?.side !== side) {
         return;
@@ -243,6 +375,26 @@ export const selection = (node: HTMLElement, read: Read, signal: AbortSignal): (
         return;
       }
 
+      if (begin && finish) {
+        event.preventDefault();
+
+        const text = proseCopy(begin, finish);
+
+        if (text === undefined) {
+          return;
+        }
+
+        delete node.dataset.error;
+
+        navigator.clipboard.writeText(text).catch(() => {
+          if (!signal.aborted) {
+            node.dataset.error = 'Could not copy selection';
+          }
+        });
+
+        return;
+      }
+
       if (!anchor || !focus || !compare(anchor, focus)) {
         return;
       }
@@ -262,9 +414,19 @@ export const selection = (node: HTMLElement, read: Read, signal: AbortSignal): (
   );
 
   signal.addEventListener('abort', () => {
-    delete node.dataset.error;
     CSS.highlights.delete('review');
+    CSS.highlights.delete('prose');
+    delete node.dataset.error;
   });
 
-  return paint;
+  const forget = (passage: Passage | undefined) => {
+    if (passage && begin?.rows === passage.rows) {
+      begin = undefined;
+      finish = undefined;
+      dragging = false;
+      CSS.highlights.delete('prose');
+    }
+  };
+
+  return { paint, forget };
 };

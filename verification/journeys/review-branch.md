@@ -24,3 +24,23 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
    visible “This path is not a Git repository” error.
 
 Follow [cleanup](../README.md#cleanup), including the empty directory.
+
+## Review Markdown
+
+In a fresh disposable repository, commit a README.md on main with a heading, a paragraph, a list
+with a link, 250 numbered paragraphs separated by blank lines, a fenced code sample and an HTML
+comment. Include a remote image with a disposable URL. On a feature branch change one word near each
+end, the link destination and the comment. Run both hosts as above.
+
+1. With a fresh profile, check that Rendered shows the old word struck through and the new word
+   underlined. Verify Source in the header indicates hidden edits. Check the network log for zero
+   image requests. Select Source and check the exact edits.
+2. Return to Rendered. Modify the working file without reloading. Expand from each end, then open
+   the whole gap. Expect the original snapshot. Check that the header stays put and only nearby
+   paragraphs are mounted. Drag between partial words across the gap and copy in a disposable
+   clipboard. Check the text in both directions, excluding controls. Fold context.
+3. Open Settings, choose Source and return to the review. Check that the selected file and scroll
+   position stay the same. Reload to check the default. Switch just this file to Rendered and reload
+   again. Expect Source. Restore the original preference.
+4. Add an oversized Markdown document to the large branch journey. Check for an explicit source
+   fallback, distant jumps and bounded mounted rows. Follow [cleanup](../README.md#cleanup).

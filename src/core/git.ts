@@ -1,3 +1,5 @@
+import { isUtf8 } from 'node:buffer';
+
 import { Effect, Predicate, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
@@ -15,10 +17,12 @@ const execute = Effect.fn('execute')(
       stderr: 'ignore',
     });
 
-    const output = yield* Stream.mkString(Stream.decodeText(child.stdout));
+    const chunks = yield* Stream.runCollect(child.stdout);
+    const bytes = Buffer.concat(chunks);
+    const output = bytes.toString('utf8');
     const code = yield* child.exitCode;
 
-    return { code, output };
+    return { code, output, valid: isUtf8(bytes) };
   },
   Effect.scoped,
   Effect.mapError((error) => {
@@ -166,7 +170,13 @@ const build = Effect.fn('build')(
           if (info.type === 'SymbolicLink') {
             const link = yield* fs.readLink(absolute);
             const data = linkPatch(path, link);
-            const parser = indexPatch(['?', path], index.files, index.slices, offset);
+
+            const parser = indexPatch(
+              [':000000 120000 0 0 ?', path],
+              index.files,
+              index.slices,
+              offset,
+            );
 
             parser.push(data);
             yield* output.writeAll(data);
@@ -234,7 +244,52 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
-    return { branch: branch.trim(), base, files: index.files, readPage };
+    const readBase = Effect.fn('readBase')(function* (id: number) {
+      const file = index.files[id];
+      const unavailable = new ReviewError({ message: 'Markdown preview unavailable. Use source.' });
+
+      const maxPages = 96;
+
+      if (!file) {
+        return yield* unavailable;
+      }
+
+      if (file.markdown !== true || file.pages.length > maxPages) {
+        return yield* unavailable;
+      }
+
+      const limit = 524_288;
+      const slices = index.slices.slice(file.first, file.first + file.pages.length);
+
+      const bytes = slices
+        .flatMap((slice) => slice.spans)
+        .reduce((sum, span) => sum + span.size, 0);
+
+      if (bytes > limit || !slices.some((slice) => slice.additions + slice.deletions > 0)) {
+        return yield* unavailable;
+      }
+
+      if (file.status === 'A' || file.status === '?') {
+        return '';
+      }
+
+      const object = ancestor.trim() + ':' + (file.from ?? file.path);
+      const size = Number(yield* git(root, ['cat-file', '-s', object]));
+
+      if (size > limit) {
+        return yield* unavailable;
+      }
+
+      const blob = yield* execute(root, ['cat-file', 'blob', object]);
+
+      if (blob.code !== 0 || !blob.valid) {
+        return yield* unavailable;
+      }
+
+      return blob.output;
+    });
+
+    return { branch: branch.trim(), base, files: index.files, readPage, readBase };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),
 );

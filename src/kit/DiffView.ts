@@ -6,6 +6,7 @@ import { viewport } from './viewport.ts';
 
 interface Request {
   signal?: AbortSignal | undefined;
+  base: boolean;
   index: number;
   resolve: (text: string) => void;
   reject: (error: unknown) => void;
@@ -13,7 +14,7 @@ interface Request {
 
 export class Pages extends Context.Service<
   Pages,
-  { read: (index: number) => Effect.Effect<string, unknown> }
+  { read: (index: number, base: boolean) => Effect.Effect<string, unknown> }
 >()('lagotto/kit/Pages') {}
 
 const props = {
@@ -22,6 +23,7 @@ const props = {
       path: Schema.String,
       first: Schema.Int,
       pages: Schema.Array(Schema.Int),
+      markdown: Schema.optionalKey(Schema.Boolean),
       breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
       label: Schema.String,
       kind: Schema.String,
@@ -42,7 +44,7 @@ const serve = Effect.fn('serve')(function* (request: Request) {
   }
 
   const load = source
-    .read(request.index)
+    .read(request.index, request.base)
     .pipe(Effect.match({ onFailure: request.reject, onSuccess: request.resolve }));
 
   if (!signal) {
@@ -98,9 +100,9 @@ export const RenderDiff = Mount.makeStream(
       Effect.fnUntraced(function* (queue) {
         const requests = yield* Queue.unbounded<Request>();
 
-        const read = (index: number, signal?: AbortSignal) =>
+        const reader = (base: boolean) => (index: number, signal?: AbortSignal) =>
           pageRequest(signal, (resolve, reject) => {
-            Queue.offerUnsafe(requests, { index, resolve, reject, signal });
+            Queue.offerUnsafe(requests, { index, resolve, reject, signal, base });
           });
 
         const active = (index: number) => {
@@ -108,7 +110,7 @@ export const RenderDiff = Mount.makeStream(
         };
 
         let previous = files;
-        let view = viewport(node, files, read, active);
+        let view = viewport(node, files, reader(false), active, reader(true));
 
         const dispose = () => {
           view.close();
@@ -121,7 +123,7 @@ export const RenderDiff = Mount.makeStream(
             if (previous !== next) {
               view.close();
               previous = next;
-              view = viewport(node, next, read, active);
+              view = viewport(node, next, reader(false), active, reader(true));
             }
 
             view.jump(jump);

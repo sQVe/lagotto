@@ -1,0 +1,124 @@
+import type { Row } from './markdown.ts';
+import type { DocumentView } from './prose.ts';
+
+export interface FileEntry {
+  readonly path: string;
+  readonly first: number;
+  readonly pages: readonly number[];
+  readonly label: string;
+  readonly kind: string;
+  readonly markdown?: boolean;
+  readonly breaks?: readonly number[];
+}
+
+export interface Block {
+  top: number;
+  height: number;
+  file: FileEntry;
+  index: number;
+  page: number;
+  row?: Row;
+  loading?: boolean;
+  groupStart?: boolean;
+}
+
+export interface Documents {
+  rendered: Set<number>;
+  loaded: Map<number, DocumentView>;
+  measured: WeakMap<Row, number>;
+  estimates: Map<number, number>;
+}
+
+export const headerHeight = 38;
+
+const lineHeight = 20;
+const previewMin = 64;
+const previewMax = 800;
+const proseLine = 26;
+const gapHeight = 32;
+const paragraphHeight = 48;
+
+export const layout = (
+  files: readonly FileEntry[],
+  collapsed: Set<number>,
+  heights: Map<number, number>,
+  documents: Documents,
+): { blocks: Block[]; offsets: number[]; top: number } => {
+  const blocks: Block[] = [];
+  const offsets: number[] = [];
+  let top = 0;
+
+  const addDocument = (file: FileEntry, index: number) => {
+    const view = documents.loaded.get(index);
+
+    if (!view) {
+      const height =
+        documents.estimates.get(index) ??
+        Math.max(previewMin, Math.min(previewMax, (file.pages[0] ?? 1) * proseLine));
+
+      blocks.push({ top, height, file, index, page: file.first, loading: true });
+      top += height;
+    } else {
+      const start = top;
+
+      for (const row of view.visible) {
+        if (!row.gap && row.style === 'metadata') {
+          continue;
+        }
+
+        const height = documents.measured.get(row) ?? (row.gap ? gapHeight : paragraphHeight);
+
+        const previous = blocks.at(-1)?.row;
+        const groupStart = row.block !== undefined && previous?.block !== row.block;
+
+        blocks.push({ top, height, file, index, page: file.first + row.page, row, groupStart });
+        top += height;
+      }
+
+      documents.estimates.set(index, top - start);
+    }
+  };
+
+  for (const [index, file] of files.entries()) {
+    offsets.push(top);
+    blocks.push({ top, height: headerHeight, file, index, page: -1 });
+    top += headerHeight;
+
+    if (collapsed.has(index)) {
+      continue;
+    }
+
+    if (documents.rendered.has(index)) {
+      addDocument(file, index);
+
+      continue;
+    }
+
+    for (const [part, rows] of file.pages.entries()) {
+      const height = heights.get(file.first + part) ?? rows * lineHeight;
+
+      blocks.push({ top, height, file, index, page: file.first + part });
+      top += height;
+    }
+  }
+
+  return { blocks, offsets, top };
+};
+
+export const locate = (blocks: Block[], top: number): number => {
+  let low = 0;
+  let high = blocks.length;
+
+  while (low < high) {
+    const mid = Math.floor((high + low) / 2);
+    const block = blocks[mid];
+
+    if (block && block.top + block.height <= top) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+
+  return low;
+};
