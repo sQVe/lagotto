@@ -6,15 +6,18 @@
   background: var(--color-surface-sunken);
   padding: var(--space-1);
 }
+
 .choiceSmall {
   border: none;
   background: none;
   padding: 0;
+
+  > .button {
+    font-size: var(--text-small);
+    padding: var(--space-2) var(--space-4);
+  }
 }
-.choiceSmall > .button {
-  font-size: var(--text-small);
-  padding: var(--space-2) var(--space-4);
-}
+
 .choiceHint::after {
   content: '';
   width: 5px;

@@ -85,10 +85,12 @@ describe('styles', () => {
     ['.a { --color-own: inherit; }', 'property-disallowed-list'],
     ['.a { --size-line: 30px; }', 'property-disallowed-list'],
     ['h2 { margin: 0; }', 'selector-disallowed-list'],
+    ['.a {\n  margin: 0;\n}\n.b {\n  margin: 0;\n}', 'rule-empty-line-before'],
+    ['.a { & .b { &:hover { margin: 0; } } }', 'max-nesting-depth'],
     ['.a, h2 { margin: 0; }', 'selector-disallowed-list'],
-    ['.a { @apply flex; }', 'at-rule-disallowed-list'],
+    ['@tailwind base;', 'at-rule-no-unknown'],
   ] as const)('%s breaks a rule', async ([code, rule]) => {
-    expect(await brokenRules(code)).toEqual([rule]);
+    expect(await brokenRules(code)).toContain(rule);
   });
 
   test('a theme sets only colors', async () => {

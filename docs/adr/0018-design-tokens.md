@@ -21,9 +21,9 @@ styles.
 Wrap each control once and draw every instance through the wrapper. Do not use Tailwind or another
 styling library.
 
-Check the styles with Stylelint and its built-in rules, as part of the full check. A small check of
-our own confirms that each theme is complete and its text is readable. Both exist to catch honest
-mistakes, not every way around the rules. Written guidance alone is easy to miss.
+Check the styles with Stylelint, its standard rules and our token rules, as part of the full check.
+A small check of our own confirms that each theme is complete and its text is readable. Both exist
+to catch honest mistakes, not every way around the rules. Written guidance alone is easy to miss.
 
 Leave the code to the [design system guide](../design-system.md) and review. That covers inline
 styles, unwrapped controls and styling libraries.

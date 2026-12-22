@@ -4,9 +4,11 @@
   height: 100%;
   min-width: 0;
 }
+
 .fileDock {
   min-width: 0;
 }
+
 .diff {
   height: 100%;
   overflow-anchor: none;
@@ -39,41 +41,50 @@
   --diffs-token-link: var(--color-syntax-string);
   --diffs-token-inserted: var(--color-code-added-sign);
   --diffs-token-deleted: var(--color-code-removed-sign);
+
+  &[data-error]::before {
+    content: attr(data-error);
+    position: sticky;
+    display: block;
+    height: 1lh;
+    margin-bottom: -1lh;
+    pointer-events: none;
+    width: fit-content;
+    z-index: 3;
+    top: 0;
+    color: var(--color-alert-text);
+    background: var(--color-alert);
+  }
 }
+
 .canvas {
   overflow: clip;
   position: relative;
   overflow-anchor: none;
+
+  > .fileExtent {
+    position: absolute;
+    width: 100%;
+    left: 0;
+  }
 }
-.canvas > .fileExtent,
+
 .page {
   position: absolute;
   width: 100%;
   left: 0;
-}
-.page {
   overflow: hidden;
-  --diffs-gap-block: 0px;
-  --diffs-min-number-column-width: 4ch;
   line-height: var(--size-line);
   overflow-x: auto;
+
+  --diffs-gap-block: 0px;
+  --diffs-min-number-column-width: 4ch;
 }
+
 .pageContinues {
   --page-scrollbar: none;
 }
-.diff[data-error]::before {
-  content: attr(data-error);
-  position: sticky;
-  display: block;
-  height: 1lh;
-  margin-bottom: -1lh;
-  pointer-events: none;
-  width: fit-content;
-  z-index: 3;
-  top: 0;
-  color: var(--color-alert-text);
-  background: var(--color-alert);
-}
+
 .hunkStart::before {
   content: '⋯';
   display: block;

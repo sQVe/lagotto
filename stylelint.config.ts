@@ -43,16 +43,19 @@ const colorFunctions = [
 ];
 
 const config: Config = {
+  extends: ['stylelint-config-standard'],
   referenceFiles: ['src/**/*.css'],
   reportNeedlessDisables: true,
   reportDescriptionlessDisables: true,
   rules: {
-    'at-rule-no-unknown': true,
-    'at-rule-disallowed-list': [['apply', 'tailwind'], { message: 'Write plain CSS.' }],
-    'property-no-unknown': true,
+    // Our class names use camelCase, themes need six-digit colors, and tokens sit in groups.
+    'selector-class-pattern': null,
+    'color-hex-length': 'long',
+    'custom-property-empty-line-before': null,
+    'import-notation': 'string',
+    'max-nesting-depth': 1,
     'no-unknown-custom-properties': true,
     'declaration-no-important': true,
-    'declaration-block-no-duplicate-custom-properties': true,
     'color-no-hex': [true, useColor],
     'color-named': ['never', useColor],
     'function-disallowed-list': [colorFunctions, useColor],

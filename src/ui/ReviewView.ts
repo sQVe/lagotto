@@ -209,7 +209,7 @@ export const ReviewViewNoDeps = Html.component({
           DiffView(h, {
             onEmit: { Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }) },
             props: { files: review.files, jump: model.jump, sequence: model.sequence },
-            fallback: () => h.p('Cannot display changes.'),
+            fallback: () => h.p.class('notice').children('Cannot display changes.'),
           }),
         )
       : h.section.class('notice').children('No changes since the merge base.');

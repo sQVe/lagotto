@@ -8,29 +8,36 @@
   font-size: var(--text-code);
   font-weight: 500;
   white-space: nowrap;
+
+  &:hover {
+    background: var(--color-control-hover);
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--color-control-selected);
+    color: var(--color-control-selected-text);
+  }
 }
-.button:hover {
-  background: var(--color-control-hover);
-}
-.button[aria-pressed='true'] {
-  background: var(--color-control-selected);
-  color: var(--color-control-selected-text);
-}
+
 .buttonOutline {
   border: 1px solid var(--color-border-strong);
   padding: var(--space-3) var(--space-5);
 }
+
 .buttonLink {
   color: var(--color-link);
   padding: var(--space-3) var(--space-5);
 }
+
 .buttonSmall {
   font-size: var(--text-small);
   padding: var(--space-2) var(--space-4);
 }
+
 .buttonChoice {
   padding: var(--space-3) var(--space-5);
 }
+
 .buttonRow {
   width: 100%;
   overflow: hidden;
@@ -38,6 +45,7 @@
   font-weight: 400;
   padding: 0 var(--space-4);
 }
+
 .buttonHeading {
   justify-content: space-between;
   width: 100%;

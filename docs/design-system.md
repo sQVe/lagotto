@@ -16,6 +16,7 @@ check those yourself. When it fails, fix the style. Do not loosen the check to m
   [choice.ts](../src/kit/choice.ts) to pick one of a few options.
 - Style a class. Only [base.css](../src/kit/style/base.css) styles bare tags.
 - Style a state through its attribute, such as `[aria-pressed='true']`, not through another class.
+- Nest a control's states and parts inside its class, one level deep.
 - Use inline styles only for sizes and positions that code calculates.
 - Take row heights from [rowHeights.ts](../src/kit/rowHeights.ts).
 
