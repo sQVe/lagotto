@@ -39,8 +39,11 @@
 }
 
 .branch {
+  width: fit-content;
+  max-width: 100%;
   font-size: var(--text-code);
   font-weight: 600;
+  -webkit-app-region: no-drag;
 }
 
 .base,

@@ -14,6 +14,10 @@ check those yourself. When it fails, fix the style. Do not loosen the check to m
 - Use `button` in views and `buttonElement` in code that builds DOM nodes. Both are in
   [button.ts](../src/kit/button.ts). Use `toggleElement` from [toggle.ts](../src/kit/toggle.ts) to
   turn one thing on or off.
+- Give a control a tooltip with `tip` in views and `setTip` in code that builds DOM nodes. Both are
+  in [Tooltip.ts](../src/kit/Tooltip.ts). Name the control first, then add at most one line about
+  its state. Add one when an icon stands alone, or when text can be cut off. Keep the accessible
+  name, because screen readers do not get the tooltip.
 - Style a class. Only [base.css](../src/kit/style/base.css) styles bare tags.
 - Style a state through its attribute, such as `[aria-pressed='true']`, not through another class.
 - Nest a control's states and parts inside its class, one level deep.
@@ -35,5 +39,6 @@ check those yourself. When it fails, fix the style. Do not loosen the check to m
 ## Never
 
 - Add Tailwind, another styling library or a style preprocessor.
+- Use the `title` attribute for a tooltip.
 - Put colors, sizes or library themes in TypeScript.
 - Let a theme change anything but colors.

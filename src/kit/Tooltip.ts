@@ -1,0 +1,224 @@
+import { Effect, Queue, Schema, Stream } from 'effect';
+import { Command, Mount, UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import { Tooltip as Popup } from 'effect/ui/kit';
+
+type TipAttributes = Readonly<Record<'data-tip' | 'data-tip-detail', string | undefined>>;
+
+const Tip = Schema.Struct({
+  name: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
+  /** Where the control is in the window. */
+  anchor: Schema.Struct({
+    x: Schema.Finite,
+    y: Schema.Finite,
+    width: Schema.Finite,
+    height: Schema.Finite,
+  }),
+});
+
+type Tip = typeof Tip.Type;
+
+/** What the tooltip says about an element: its name, then at most one line about its state. */
+export const tip = (name: string, detail?: string): TipAttributes => ({
+  'data-tip': name,
+  'data-tip-detail': detail,
+});
+
+export const setTip = (element: HTMLElement, name: string, detail?: string): void => {
+  element.dataset.tip = name;
+
+  if (detail === undefined) {
+    delete element.dataset.tipDetail;
+  } else {
+    element.dataset.tipDetail = detail;
+  }
+};
+
+export const TooltipMessage = UiSchema.TaggedEnum({
+  PointedAt: { tip: Schema.NullOr(Tip) },
+  FocusedByKey: { tip: Tip },
+  Dismissed: {},
+  CompletedRest: {},
+});
+
+const restTime = '700 millis';
+
+export const WaitForRest = Command.make('WaitForRest', { args: {}, mode: 'switch' }, () =>
+  Effect.as(Effect.sleep(restTime), TooltipMessage.CompletedRest()),
+);
+
+const moves = new Set([
+  'Tab',
+  'ArrowDown',
+  'ArrowUp',
+  'ArrowLeft',
+  'ArrowRight',
+  'Home',
+  'End',
+  'PageDown',
+  'PageUp',
+]);
+
+const opensMenu = (element: HTMLElement) =>
+  element.hasAttribute('aria-haspopup') && element.getAttribute('aria-expanded') === 'true';
+
+const holder = (event: Event) => {
+  const element = event
+    .composedPath()
+    .find((item) => item instanceof HTMLElement && item.dataset['tip'] !== undefined);
+
+  return element instanceof HTMLElement && opensMenu(element) ? undefined : element;
+};
+
+const movesCaret = (event: KeyboardEvent) =>
+  event.key !== 'Tab' && event.target instanceof HTMLInputElement;
+
+const read = (element: EventTarget | undefined): Tip | null => {
+  if (!(element instanceof HTMLElement)) {
+    return null;
+  }
+
+  const { x, y, width, height } = element.getBoundingClientRect();
+  const { tip: name = '', tipDetail: detail } = element.dataset;
+
+  return { name, ...(detail === undefined ? {} : { detail }), anchor: { x, y, width, height } };
+};
+
+// A document only hears of moves between two elements of one shadow root through events that do not
+// name both, which rules out `mouseover` and `focusin`.
+const watch = (send: (message: typeof TooltipMessage.Type) => void, signal: AbortSignal) => {
+  const options = { signal, capture: true, passive: true };
+  let pointed: EventTarget | undefined;
+  let focused: EventTarget | undefined;
+
+  const point = (element: EventTarget | undefined) => {
+    if (element !== pointed) {
+      pointed = element;
+      send(TooltipMessage.PointedAt({ tip: read(element) }));
+    }
+  };
+
+  const dismiss = () => {
+    send(TooltipMessage.Dismissed());
+  };
+
+  const restart = () => {
+    pointed = undefined;
+    dismiss();
+  };
+
+  document.addEventListener(
+    'mousemove',
+    (event) => {
+      if (event.buttons === 0) {
+        point(holder(event));
+      }
+    },
+    options,
+  );
+
+  document.documentElement.addEventListener(
+    'mouseleave',
+    () => {
+      point(undefined);
+    },
+    { signal },
+  );
+
+  document.addEventListener(
+    'keyup',
+    (event) => {
+      const element = holder(event);
+      const found = element === focused ? null : read(element);
+
+      focused = element;
+
+      if (found && moves.has(event.key) && !movesCaret(event)) {
+        send(TooltipMessage.FocusedByKey({ tip: found }));
+      }
+    },
+    options,
+  );
+
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      focused = undefined;
+      dismiss();
+    },
+    options,
+  );
+
+  document.addEventListener('keydown', restart, options);
+  // The tree scrolls in its shadow root, and only `wheel` is heard outside it.
+  document.addEventListener('wheel', restart, options);
+  window.addEventListener('blur', restart, { signal });
+};
+
+const WatchTips = Mount.makeStream('WatchTips', { args: {} }, (_node: HTMLElement) =>
+  Stream.callback<typeof TooltipMessage.Type>(
+    Effect.fnUntraced(function* (queue) {
+      const signal = yield* Effect.abortSignal;
+
+      watch((message) => {
+        Queue.offerUnsafe(queue, message);
+      }, signal);
+    }),
+  ),
+);
+
+/** The window's one tooltip. It speaks for whatever element carries a `tip`. */
+export const Tooltip = Html.component({
+  name: 'Tooltip',
+  props: Schema.Struct({}),
+  model: Schema.Struct({
+    waiting: Schema.NullOr(Tip),
+    shown: Schema.NullOr(Tip),
+  }),
+  message: TooltipMessage,
+}).make({
+  init: () => ({ waiting: null, shown: null }),
+  update: {
+    PointedAt: (context, { tip: next }) => {
+      const hidden = context.set({ waiting: next, shown: null });
+
+      return next ? hidden.run(WaitForRest.make({})) : hidden.run(Command.interrupt(WaitForRest));
+    },
+    FocusedByKey: (context, { tip: next }) =>
+      context.set({ waiting: null, shown: next }).run(Command.interrupt(WaitForRest)),
+    Dismissed: (context) =>
+      context.set({ waiting: null, shown: null }).run(Command.interrupt(WaitForRest)),
+    CompletedRest: ({ model }) => (model.waiting ? { waiting: null, shown: model.waiting } : model),
+  },
+  view: (h, { shown }) =>
+    Popup(h, {
+      props: {
+        open: shown !== null,
+        side: 'bottom',
+        align: 'start',
+        sideOffset: 4,
+        collisionAvoidance: { align: 'shift' },
+        disableHoverablePopup: true,
+        ...(shown ? { anchor: shown.anchor } : {}),
+      },
+      onEmit: {
+        RequestedOpen: () => undefined,
+        RequestedClose: () => TooltipMessage.Dismissed(),
+      },
+      view: (parts) => {
+        const detail =
+          shown?.detail === undefined ? null : h.div.class('tooltipDetail').children(shown.detail);
+
+        const popup = parts
+          .popup(h.div)
+          .class('tooltip')
+          .attr('aria-hidden', 'true')
+          .children(h.span.class('tooltipName').children(shown?.name ?? ''), detail);
+
+        return h.div
+          .onMount(WatchTips({}))
+          .children(parts.positioner(h.div).class('tooltipPlace').children(popup));
+      },
+    }),
+});

@@ -3,6 +3,7 @@ import type { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 
 import { plainButton } from './button.ts';
+import { tip } from './Tooltip.ts';
 
 interface Option {
   readonly name: string;
@@ -12,8 +13,10 @@ interface Option {
 
 interface OptionMenu<M> {
   readonly label: string;
-  /** Says what is picked, for the tooltip and for screen readers. */
+  /** Says what is picked, for screen readers. */
   readonly description: string;
+  /** Says what is picked, below the label in the tooltip. */
+  readonly state: string;
   readonly icon: string;
   /** Marks the button while the options change what is shown. */
   readonly active?: boolean;
@@ -60,7 +63,7 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
         .trigger({ element: plainButton(h, 'icon') })
         .class('optionMenuButton')
         .attr('aria-label', menu.description)
-        .attr('title', menu.description)
+        .attrs(tip(menu.label, menu.state))
         .attr('data-active', active)
         .children(icon);
 
