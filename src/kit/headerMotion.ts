@@ -3,6 +3,7 @@ import { headerHeight } from './reviewLayout.ts';
 interface Motion {
   update: (extent: HTMLElement, index: number, remaining: number) => void;
   reset: () => void;
+  rebase: () => void;
 }
 
 interface Crossing {
@@ -57,8 +58,14 @@ export const handoff = ({
   return 'hold';
 };
 
-export const pinHeader = (delay: number, pinned: boolean, remaining: number): boolean => {
-  const stoppedInside = pinned && remaining < headerHeight;
+export const pinHeader = (
+  delay: number,
+  pinned: boolean,
+  remaining: number,
+  transitioning = false,
+): boolean => {
+  const steady = pinned || transitioning;
+  const stoppedInside = steady && remaining < headerHeight;
 
   return delay > 0 || stoppedInside;
 };
@@ -152,9 +159,13 @@ export const headerMotion = (
     animation.onfinish = sync;
   };
 
+  const rebase = () => {
+    top = node.scrollTop;
+  };
+
   const reset = () => {
     unpin();
-    top = node.scrollTop;
+    rebase();
     time = performance.now();
     current = -1;
     displayed = -1;
@@ -175,10 +186,11 @@ export const headerMotion = (
 
     if (node.scrollTop !== top) {
       const retain = pinned === extent && inBoundary;
+      const transitioning = started !== undefined;
 
       unpin();
 
-      if (pinHeader(delay, retain, remaining)) {
+      if (pinHeader(delay, retain, remaining, transitioning)) {
         pinned = extent;
         inBoundary = remaining < headerHeight;
         extent.classList.add('rapid');
@@ -248,5 +260,5 @@ export const headerMotion = (
   signal.addEventListener('abort', unpin, { once: true });
   signal.addEventListener('abort', cancel, { once: true });
 
-  return { update, reset };
+  return { update, reset, rebase };
 };

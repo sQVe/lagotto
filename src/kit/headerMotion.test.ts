@@ -64,3 +64,11 @@ test('keeps the live header pinned until it leaves a fast push zone', () => {
   expect(pinHeader(handoffDelay(45, 33, false), false, 18)).toBe(false);
   expect(pinHeader(handoffDelay(220, 32, true), false, 18)).toBe(false);
 });
+
+test('keeps the click target under the fading title on a slow final step', () => {
+  const delay = handoffDelay(-30, 20, false);
+
+  expect(pinHeader(delay, false, 18, true)).toBe(true);
+  expect(pinHeader(delay, false, 40, true)).toBe(false);
+  expect(pinHeader(delay, false, 18, false)).toBe(false);
+});

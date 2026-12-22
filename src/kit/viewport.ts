@@ -265,6 +265,7 @@ export const viewport = (
 
   const seek = (top: number) => {
     node.scrollTop = Math.ceil(top / scale);
+    motion.rebase();
   };
 
   const resize = () => {
@@ -391,7 +392,11 @@ export const viewport = (
     plan = layout(files, collapsed, heights, documents);
     resize();
     seek((plan.offsets[anchor] ?? 0) + delta);
-    motion.reset();
+
+    if (delta === 0) {
+      motion.reset();
+    }
+
     draw();
   };
 
