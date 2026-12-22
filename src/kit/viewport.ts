@@ -7,7 +7,7 @@ import { pageCache } from './pageCache.ts';
 import { pagePrefetch } from './pagePrefetch.ts';
 import { pageRenderer } from './pageRenderer.ts';
 import type { DiffSlot } from './pageRenderer.ts';
-import { placeIn } from './place.ts';
+import { firstPlace, placeIn } from './place.ts';
 import type { Layout } from './place.ts';
 import { loadDocument, loadPictures, renderRow, reveal } from './prose.ts';
 import {
@@ -516,8 +516,18 @@ export const viewport = (
     trackChosen();
   };
 
+  /** The held line, unless the reader has scrolled since. */
+  const checkHeld = () => {
+    if (held?.scroll !== scrollPosition()) {
+      held = undefined;
+    }
+
+    return held;
+  };
+
   const keepPosition = (block: Block, delta: number) => {
     const start = block.page < 0 ? 0 : startOf(block.index);
+    const line = checkHeld();
     const top = Math.max(start, block.top + delta);
 
     seek(top);
@@ -526,8 +536,8 @@ export const viewport = (
       pinned.scroll = scrollPosition();
     }
 
-    if (held) {
-      held.scroll = scrollPosition();
+    if (line) {
+      line.scroll = scrollPosition();
     }
   };
 
@@ -928,23 +938,15 @@ export const viewport = (
       return undefined;
     }
 
-    const { page, index, top } = block;
+    const { file, page, index, top } = block;
     const drawn = drawnPage(page);
     const line = drawn && lineBelow(drawn, page, node.getBoundingClientRect().top);
 
     return {
-      ...(line ?? { place: { page, side: 'left', line: 0 }, top: top - scroll }),
+      ...(line ?? { place: firstPlace(file, page, arrangement), top: top - scroll }),
       index,
       scroll,
     };
-  };
-
-  const checkHeld = () => {
-    if (held?.scroll !== scrollPosition()) {
-      held = undefined;
-    }
-
-    return held;
   };
 
   /** Moves the held line back once its page is drawn, because until then its place is a guess. */
@@ -1074,7 +1076,7 @@ export const viewport = (
     let destination: number | undefined;
 
     if (file && focus?.index === index && focus.page >= 0) {
-      const place = lineAtTop()?.place ?? { page: focus.page, side: 'left', line: 0 };
+      const place = lineAtTop()?.place ?? firstPlace(file, focus.page, 'split');
       const target = rich ? 'split' : arrangement;
 
       destination = placeIn(file, place, target).page;

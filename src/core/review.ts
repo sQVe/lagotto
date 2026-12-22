@@ -26,7 +26,7 @@ export const Review = Schema.Struct({
       unified: Schema.optionalKey(
         Schema.Struct({
           ...Pages.fields,
-          /** Where each page starts, to find a line again in the other layout. */
+          /** Where each page starts and the last one ends, to find a line in the other layout. */
           starts: Schema.Struct({ split: Schema.Array(Start), unified: Schema.Array(Start) }),
         }),
       ),

@@ -180,11 +180,13 @@ test('a long rewrite in one column shows every removed line before the added one
     split: [
       [1, 1],
       [97, 97],
+      [101, 101],
     ],
     unified: [
       [1, 1],
       [97, 1],
       [101, 93],
+      [101, 101],
     ],
   });
 });

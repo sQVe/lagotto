@@ -11,7 +11,7 @@ interface Unified {
   first: number;
   pages: number[];
   breaks?: number[];
-  /** Where each page starts, to find a line again in the other layout. */
+  /** Where each page starts and the last one ends, to find a line in the other layout. */
   starts: { split: Start[]; unified: Start[] };
 }
 
@@ -84,11 +84,19 @@ const countLine = (file: Entry, marker: string) => {
 
 const sum = (rows: readonly number[]) => rows.reduce((total, count) => total + count, 0);
 
-const startsOf = (slices: readonly Slice[]) =>
-  slices.map(({ left, right, deletions, additions }): Start => [
-    deletions > 0 ? left : left + 1,
-    additions > 0 ? right : right + 1,
-  ]);
+const startsOf = (slices: readonly Slice[]) => {
+  const starts: Start[] = [];
+  let end: Start = [1, 1];
+
+  for (const { left, right, deletions, additions } of slices) {
+    const start: Start = [deletions > 0 ? left : left + 1, additions > 0 ? right : right + 1];
+
+    starts.push(start);
+    end = [start[0] + deletions, start[1] + additions];
+  }
+
+  return [...starts, end];
+};
 
 const separator = '\0\0';
 

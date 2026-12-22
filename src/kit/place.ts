@@ -21,7 +21,10 @@ export interface Pages {
 
 export interface PagedFile extends Pages {
   /** The pages in one column, when they differ from those in two. */
-  readonly unified?: Pages & { readonly starts: Readonly<Record<Layout, readonly Start[]>> };
+  readonly unified?: Pages & {
+    /** Where each page starts and the last one ends. */
+    readonly starts: Readonly<Record<Layout, readonly Start[]>>;
+  };
 }
 
 export const pagesIn = (file: PagedFile, layout: Layout): Pages =>
@@ -29,6 +32,16 @@ export const pagesIn = (file: PagedFile, layout: Layout): Pages =>
 
 const holds = ({ first, pages }: Pages, page: number) =>
   page >= first && page < first + pages.length;
+
+/** The first old line of a page, or the first new one when it has no old lines. */
+export const firstPlace = (file: PagedFile, page: number, layout: Layout): Place => {
+  const part = page - pagesIn(file, layout).first;
+  const starts = file.unified?.starts[layout];
+  const start = starts?.[part]?.[0];
+  const side = start !== undefined && start === starts?.[part + 1]?.[0] ? 'right' : 'left';
+
+  return { page, side, line: 0 };
+};
 
 /** Finds the same line in the pages of a layout. */
 export const placeIn = (file: PagedFile, place: Place, layout: Layout): Place => {
@@ -44,10 +57,8 @@ export const placeIn = (file: PagedFile, place: Place, layout: Layout): Place =>
   const start = starts[from][place.page - pagesIn(file, from).first]?.[version] ?? 1;
   const line = start + place.line;
 
-  const part = Math.max(
-    0,
-    starts[layout].findLastIndex((other) => other[version] <= line),
-  );
+  const before = starts[layout].findLastIndex((other) => other[version] <= line);
+  const part = Math.min(Math.max(0, before), target.pages.length - 1);
 
   return {
     page: target.first + part,

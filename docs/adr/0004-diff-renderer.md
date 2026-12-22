@@ -18,8 +18,9 @@ version, so it skips the lines of the other.
 
 Draw two columns when each fits 80 characters at the current text size, and one column otherwise,
 unless the reader picks one. Let the browser measure that width, because a number of pixels would be
-wrong for another text size. Change the layout only once a resize has stopped and the pointer is let
-go, so it never flickers.
+wrong for another text size. It allows for line numbers of four digits, so one very long file does
+not decide the layout of the whole review. Change the layout only once a resize has stopped and the
+pointer is let go, so it never flickers.
 
 When the layout changes, find the line at the top in the new pages by its line number, and move it
 back to its place once it is drawn. Row counts alone cannot place it, because a page can be measured
