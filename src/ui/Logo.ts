@@ -1,0 +1,50 @@
+import { Schema } from 'effect';
+import { UiSchema } from 'effect/ui';
+import { Html, HtmlCommand } from 'effect/ui/html';
+
+export const LogoMessage = UiSchema.TaggedEnum({
+  ClickedLogo: {},
+  CompletedSniff: {},
+});
+
+const drawing = '/assets/icons/lagotto.svg';
+const Dog = Html.ref('Dog', 'svg');
+
+/** The dog sniffs when clicked. That is only for fun, so it is an image and not a button. */
+export const Logo = Html.component({
+  name: 'Logo',
+  model: Schema.Struct({ sniffing: Schema.Boolean }),
+  message: LogoMessage,
+}).make({
+  init: () => ({ sniffing: false }),
+  update: {
+    ClickedLogo: (context) =>
+      context.model.sniffing
+        ? context.model
+        : context
+            .set({ sniffing: true })
+            .run(HtmlCommand.waitForAnimations(Dog, () => LogoMessage.CompletedSniff())),
+    CompletedSniff: () => ({ sniffing: false }),
+  },
+  view: (h, model) => {
+    const sniffing = model.sniffing ? '' : undefined;
+
+    return h.svg
+      .class('logo')
+      .ref(Dog)
+      .attr('viewBox', '0 0 590 590')
+      .attr('role', 'img')
+      .attr('aria-label', 'Lagotto')
+      .attr('data-sniffing', sniffing)
+      .on('click', LogoMessage.ClickedLogo())
+      .children(
+        h.use.attr('href', drawing + '#tile-color'),
+        h.g
+          .class('logoHead')
+          .children(
+            h.use.attr('href', drawing + '#head'),
+            h.use.class('logoNose').attr('href', drawing + '#nose'),
+          ),
+      );
+  },
+});

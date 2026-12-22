@@ -79,6 +79,15 @@ Use the repository from the previous section.
 4. With the keyboard alone, pick By kind again. Expect the groups back and the focus on the button.
    Reload and expect By kind to still be picked.
 
+## Click the logo
+
+1. Click the logo. Expect the dog to dip its head, sniff twice and come back up in under a second,
+   with nothing around the logo moving. Click again during the sniff and expect it to finish without
+   starting over. Click once it is done and expect a new sniff.
+2. Emulate `prefers-reduced-motion: reduce` and click. Expect the logo to stay still. Turn the
+   setting off and expect no late sniff.
+3. In Electron, drag the window by the branch name beside the logo and expect it to move.
+
 ## Follow the system theme
 
 Use a repository whose changes include code with a changed word in a comment and in a string, and a
