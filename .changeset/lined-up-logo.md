@@ -2,4 +2,4 @@
 'lagotto': patch
 ---
 
-Line up the logo with the search field below it.
+Give the logo, branch and search field more room, and line them up.

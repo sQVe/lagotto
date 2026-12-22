@@ -1,6 +1,8 @@
 .logo {
   flex: none;
-  width: 28px;
+
+  /* The branch name beside it starts where the text of the search field below does. */
+  width: 24px;
 
   /* The rounded tile in lagotto.svg, which must stay still while the head moves. */
   clip-path: inset(4.07% round 20%);
@@ -14,7 +16,7 @@
   -webkit-app-region: no-drag;
 }
 
-/* Lengths below are in the drawing's own units, where 21 make one pixel. */
+/* Lengths below are in the drawing's own units, where 25 make one pixel. */
 .logoHead {
   transform-origin: 150px 560px;
 }
