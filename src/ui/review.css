@@ -26,10 +26,6 @@
   -webkit-app-region: drag;
 }
 
-.logo {
-  width: 28px;
-}
-
 .compared {
   flex: 1;
   min-width: 0;

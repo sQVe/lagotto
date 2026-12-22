@@ -14,6 +14,7 @@ import { ResizePanel } from '../kit/resizer.ts';
 import { pixels, rowHeights } from '../kit/rowHeights.ts';
 import { FileFilter } from './FileFilter.ts';
 import { FileGrouping, Grouping, savedGrouping, saveGrouping } from './FileGrouping.ts';
+import { Logo } from './Logo.ts';
 import { Settings } from './Settings.ts';
 
 const statusNames: Record<string, string> = {
@@ -274,7 +275,7 @@ export const ReviewViewNoDeps = Html.component({
           .class('sidebarHeader')
           .style({ height: pixels(rowHeights.windowHeader) })
           .children(
-            h.img.class('logo').attr('src', '/assets/icons/lagotto-48.png').attr('alt', 'Lagotto'),
+            Logo(h, {}),
             h.div.class('compared').children(
               h.h1.class('branch').attr('title', review.branch).children(review.branch),
               h.p
