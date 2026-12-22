@@ -79,11 +79,17 @@ const selectedRanges = () =>
     .filter((range) => range instanceof Range);
 
 const rowOf = ({ commonAncestorContainer: node }: Range) =>
-  node instanceof Text ? (node.parentElement ?? node) : node;
+  node instanceof Element ? node : node.parentElement;
 
-const contains = ({ left, right, top, bottom }: DOMRect, { x, y }: OpenedMenu['anchor']) => {
+// A selected line is painted in its full height, but its boxes only reach around the letters.
+const contains = (
+  { left, right, top, bottom, height }: DOMRect,
+  { x, y }: OpenedMenu['anchor'],
+  lineHeight: number,
+) => {
+  const gap = Math.max(0, lineHeight - height) / 2;
   const across = x >= left && x <= right;
-  const down = y >= top && y <= bottom;
+  const down = y >= top - gap && y <= bottom + gap;
 
   return across && down;
 };
@@ -92,9 +98,17 @@ const contains = ({ left, right, top, bottom }: DOMRect, { x, y }: OpenedMenu['a
 const isOnSelection = (event: Event, point: OpenedMenu['anchor']) => {
   const path = event.composedPath();
 
-  return selectedRanges()
-    .filter((range) => path.includes(rowOf(range)))
-    .some((range) => Array.from(range.getClientRects()).some((box) => contains(box, point)));
+  return selectedRanges().some((range) => {
+    const row = rowOf(range);
+
+    if (!row || !path.includes(row)) {
+      return false;
+    }
+
+    const lineHeight = Number.parseFloat(getComputedStyle(row).lineHeight);
+
+    return Array.from(range.getClientRects()).some((box) => contains(box, point, lineHeight));
+  });
 };
 
 /** Where a menu opened from the keyboard goes: at the selection if it is in view, or the element. */

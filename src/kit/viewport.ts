@@ -645,8 +645,7 @@ export const viewport = (
 
     pinned = pin ? { row: pin, scroll: scrollPosition() } : undefined;
     invalidate(index);
-    plan = layout(files, collapsed, heights, documents, listed);
-    resize();
+    showFiles();
 
     const target = plan.blocks.find((block) => {
       const changed = !block.row || block.row.changed;
