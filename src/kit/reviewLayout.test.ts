@@ -3,8 +3,6 @@ import { expect, test } from 'vitest';
 import { compareDocuments } from './markdown.ts';
 import { reconstruct } from './reconstruct.ts';
 import {
-  arrange,
-  pagesInOrder,
   canvasHeight,
   canvasScale,
   dockedHeader,
@@ -13,7 +11,6 @@ import {
   scrollLanding,
 } from './reviewLayout.ts';
 import { rowHeights } from './rowHeights.ts';
-import { selectedText } from './selection.ts';
 
 const files = Array.from({ length: 4 }, (_, index) => ({
   first: index,
@@ -218,26 +215,19 @@ test('leaves out files that do not match and keeps the numbers of the rest', () 
   ]);
 });
 
-test('draws only the files that match, in the order asked for', () => {
-  expect(arrange(4, { order: null, shown: null })).toEqual([0, 1, 2, 3]);
-  expect(arrange(4, { order: null, shown: [1, 3] })).toEqual([1, 3]);
-  expect(arrange(4, { order: [3, 0, 2, 1], shown: [1, 3] })).toEqual([3, 1]);
-});
+test('lists the code pages down the screen, without closed files or files left out', () => {
+  const { pages } = layout(
+    [
+      { ...files[0]!, first: 0, pages: [1, 1] },
+      { ...files[1]!, first: 2 },
+      { ...files[2]!, first: 3 },
+      { ...files[3]!, first: 4 },
+    ],
+    new Set([1]),
+    new Map(),
+    { rendered: new Set(), loaded: new Map(), measured: new WeakMap(), estimates: new Map() },
+    [3, 1, 0],
+  );
 
-test('lists pages down the screen, so a selection across reordered files reads them in order', async () => {
-  const listed = [
-    { first: 0, pages: [1, 1] },
-    { first: 2, pages: [1] },
-    { first: 3, pages: [1] },
-  ];
-
-  const pages = pagesInOrder(listed, [2, 0, 1]);
-
-  expect(pages).toEqual([3, 0, 1, 2]);
-
-  const read = async (place: number) => '@@ -0,0 +1 @@\n+page ' + pages[place] + '\n';
-  const start = { page: 0, line: 0, offset: 0 };
-  const end = { page: 2, line: 0, offset: 6 };
-
-  expect(await selectedText(start, end, 'right', read)).toBe('page 3\npage 0\npage 1');
+  expect(pages).toEqual([4, 0, 1]);
 });

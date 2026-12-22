@@ -9,9 +9,11 @@ const files = [
   { path: 'docs/panel.md', group: 'Docs' },
 ];
 
+const order = [0, 1, 2, 3];
+
 test.for([
-  ['', [], null],
-  ['  ', [], null],
+  ['', [], [0, 1, 2, 3]],
+  ['  ', [], [0, 1, 2, 3]],
   ['panel', [], [0, 2, 3]],
   ['PANEL ui', [], [0, 2]],
   ['worker', [], [1]],
@@ -21,9 +23,13 @@ test.for([
   ['src', ['Tests'], [2]],
   ['missing', [], []],
 ] as const)('"%s" in %j finds %j', ([name, kinds, expected]) => {
-  expect(matchFiles(files, { name, kinds })).toEqual(expected);
+  expect(matchFiles(files, order, { name, kinds })).toEqual(expected);
 });
 
 test('matches a renamed file by either path, but not by words split across both', () => {
-  expect(matchFiles(files, { name: 'queue worker', kinds: [] })).toEqual([]);
+  expect(matchFiles(files, order, { name: 'queue worker', kinds: [] })).toEqual([]);
+});
+
+test('lists the matches in the order asked for', () => {
+  expect(matchFiles(files, [3, 2, 1, 0], { name: 'panel', kinds: [] })).toEqual([3, 2, 0]);
 });

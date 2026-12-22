@@ -2,7 +2,6 @@ import { Context, Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import type { Arrangement } from './reviewLayout.ts';
 import { viewport } from './viewport.ts';
 
 interface Request {
@@ -31,8 +30,8 @@ const props = {
       kind: Schema.String,
     }),
   ),
-  order: Schema.NullOr(Schema.Array(Schema.Int)),
-  shown: Schema.NullOr(Schema.Array(Schema.Int)),
+  /** Which files to draw, and in what order. */
+  listed: Schema.Array(Schema.Int),
   jump: Schema.Int,
   sequence: Schema.Int,
 };
@@ -99,7 +98,7 @@ export const pageRequest = (
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, { files, order, shown, sequence }, changes) =>
+  (node: HTMLElement, { files, listed, sequence }, changes) =>
     Stream.callback<number, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const requests = yield* Queue.unbounded<Request>();
@@ -113,14 +112,9 @@ export const RenderDiff = Mount.makeStream(
           Queue.offerUnsafe(queue, index);
         };
 
-        let previous = files;
         let jumped = sequence;
-        let arrangement: Arrangement = { order, shown };
-
-        const open = () =>
-          viewport(node, previous, reader(false), active, reader(true), arrangement);
-
-        let view = open();
+        let arranged = listed;
+        const view = viewport(node, files, reader(false), active, reader(true), listed);
 
         const dispose = () => {
           view.close();
@@ -129,25 +123,11 @@ export const RenderDiff = Mount.makeStream(
         yield* Effect.addFinalizer(() => Effect.sync(dispose));
 
         // A jump opens a closed file, so only jump when the reviewer picks one.
-        const follow = (next: {
-          jump: number;
-          sequence: number;
-          files: typeof files;
-          order: typeof order;
-          shown: typeof shown;
-        }) =>
+        const follow = (next: { jump: number; sequence: number; listed: typeof listed }) =>
           Effect.sync(() => {
-            if (previous !== next.files) {
-              view.close();
-              previous = next.files;
-              arrangement = { order: next.order, shown: next.shown };
-              view = open();
-              jumped = next.sequence;
-            }
-
-            if (arrangement.order !== next.order || arrangement.shown !== next.shown) {
-              arrangement = { order: next.order, shown: next.shown };
-              view.arrange(arrangement);
+            if (next.listed !== arranged) {
+              arranged = next.listed;
+              view.arrange(arranged);
             }
 
             if (next.sequence !== jumped) {

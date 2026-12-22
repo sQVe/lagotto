@@ -115,9 +115,9 @@ it.effect('a successful review replaces an earlier failure', () =>
       ],
       name: '',
       kinds: [],
-      shown: null,
       grouping: 'kind',
-      order: null,
+      order: [0, 1],
+      listed: [0, 1],
       selected: 0,
       jump: 0,
       sequence: 0,
@@ -177,9 +177,9 @@ it.effect('picking a kind twice shows every file again', () =>
     const story = yield* Story.make(ReviewViewNoDeps, {});
     story.resolve(ReadReview, loaded);
     story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
-    expect(story.model).toMatchObject({ kinds: ['Generated'], shown: [1] });
+    expect(story.model).toMatchObject({ kinds: ['Generated'], listed: [1] });
     story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
-    expect(story.model).toMatchObject({ kinds: [], shown: null });
+    expect(story.model).toMatchObject({ kinds: [], listed: [0, 1] });
   }),
 );
 
@@ -212,12 +212,12 @@ it.effect('regrouping keeps the open file and the filter, and is saved', () =>
       grouping: 'folder',
       order: [2, 1, 0],
       selected: 1,
-      shown: [0, 1],
+      listed: [1, 0],
     });
 
     story.send(ReviewMessage.PickedGrouping({ grouping: 'kind' }));
     story.resolve(SaveGrouping, Component.noop);
-    expect(story.model).toMatchObject({ grouping: 'kind', order: null, selected: 1 });
+    expect(story.model).toMatchObject({ grouping: 'kind', listed: [0, 1], selected: 1 });
   }),
 );
 

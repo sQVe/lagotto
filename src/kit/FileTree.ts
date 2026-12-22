@@ -4,14 +4,15 @@ import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { arrange } from './reviewLayout.ts';
-import type { Arrangement } from './reviewLayout.ts';
 import { rowHeights } from './rowHeights.ts';
 import { treePaths } from './treePaths.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
-type View = Arrangement & { readonly grouped: boolean };
+interface View {
+  readonly grouped: boolean;
+  readonly listed: readonly number[];
+}
 
 const TreeFile = Schema.Struct({
   path: Schema.String,
@@ -27,8 +28,8 @@ const props = {
   files: Schema.Array(TreeFile),
   /** Whether each group gets a heading of its own. */
   grouped: Schema.Boolean,
-  order: Schema.NullOr(Schema.Array(Schema.Int)),
-  shown: Schema.NullOr(Schema.Array(Schema.Int)),
+  /** Which files to list, and in what order. */
+  listed: Schema.Array(Schema.Int),
   selected: Schema.Int,
 };
 
@@ -71,24 +72,22 @@ const blockSelectionKeys = (event: KeyboardEvent) => {
   }
 };
 
-const list = (files: Files, view: View) => {
-  const { grouped } = view;
-  const positions = arrange(files.length, view);
-  const listed = positions.flatMap((index) => files[index] ?? []);
-  const placed = grouped ? listed : listed.map(({ path }) => ({ path }));
+const list = (files: Files, { grouped, listed }: View) => {
+  const shown = listed.flatMap((index) => files[index] ?? []);
+  const placed = grouped ? shown : shown.map(({ path }) => ({ path }));
   const paths = treePaths(placed);
   const indices = new Map<string, number>();
   const pathOf = new Map<number, string>();
   const totals = new Map<string, number>();
 
   for (const [row, path] of paths.entries()) {
-    const index = positions[row] ?? -1;
+    const index = listed[row] ?? -1;
 
     indices.set(path, index);
     pathOf.set(index, path);
   }
 
-  for (const { group } of listed) {
+  for (const { group } of shown) {
     totals.set(group, (totals.get(group) ?? 0) + 1);
   }
 
@@ -217,29 +216,19 @@ const RenderTree = Mount.makeStream(
           Queue.offerUnsafe(queue, index);
         };
 
-        let drawn = files;
         let view: View = initial;
-        let tree = draw(node, files, view, open);
+        const tree = draw(node, files, view, open);
 
         const close = () => {
           tree.close();
         };
 
-        const follow = ({
-          files: next,
-          selected,
-          ...to
-        }: View & { files: Files; selected: number }) =>
+        const follow = ({ selected, ...next }: View & { selected: number }) =>
           Effect.sync(() => {
-            if (next !== drawn) {
-              tree.close();
-              drawn = next;
-              tree = draw(node, next, to, open);
-            } else if (to.order !== view.order || to.shown !== view.shown) {
-              tree.arrange(to);
+            if (next.listed !== view.listed) {
+              view = next;
+              tree.arrange(view);
             }
-
-            view = to;
 
             tree.select(selected);
           });

@@ -1,5 +1,4 @@
 interface Point {
-  /** Counts pages down the screen, whatever their own numbers are. */
   page: number;
   line: number;
   offset: number;
@@ -7,17 +6,18 @@ interface Point {
 
 type Side = 'left' | 'right';
 
-/** Turns page numbers into places down the screen and back. */
-export interface PagePlaces {
-  readonly placeOf: (page: number) => number;
-  readonly pageAt: (place: number) => number;
-}
-
 export type Read = (index: number, signal?: AbortSignal) => Promise<string>;
 
 export interface Passage {
   rows: readonly string[];
   line: number;
+}
+
+interface Copyable {
+  /** The pages on screen, from the top down. */
+  readonly pages: readonly number[];
+  readonly read: Read;
+  readonly signal?: AbortSignal;
 }
 
 interface Endpoint extends Passage {
@@ -28,7 +28,17 @@ type SelectionState =
   | { kind: 'code'; anchor: Point; focus: Point; side: Side; dragging: boolean }
   | { kind: 'prose'; anchor: Endpoint; focus: Endpoint; dragging: boolean };
 
-const compare = (a: Point, b: Point) => a.page - b.page || a.line - b.line || a.offset - b.offset;
+// Page numbers do not rise down the screen when files are regrouped, so `pages` says which is first.
+const inOrder = (a: Point, b: Point, pages: readonly number[]) => {
+  const distance = pages.indexOf(a.page) - pages.indexOf(b.page);
+
+  return (distance || a.line - b.line || a.offset - b.offset) <= 0
+    ? ([a, b] as const)
+    : ([b, a] as const);
+};
+
+const isEmpty = (a: Point, b: Point) =>
+  a.page === b.page && a.line === b.line && a.offset === b.offset;
 
 const lines = (text: string, side: Side) => {
   // Search by LF only: a multiline regex also starts lines after U+2028 and U+2029.
@@ -49,9 +59,9 @@ const lines = (text: string, side: Side) => {
     .map((line) => line.slice(1));
 };
 
-const readRange = async function* (first: number, last: number, read: Read) {
-  for (let page = first; page <= last; page++) {
-    yield read(page);
+const readRange = async function* ({ pages, read, signal }: Copyable) {
+  for (const page of pages) {
+    yield read(page, signal);
   }
 };
 
@@ -59,14 +69,18 @@ export const selectedText = async (
   anchor: Point,
   focus: Point,
   side: Side,
-  read: Read,
+  copyable: Copyable,
 ): Promise<string> => {
-  const [first, last] = compare(anchor, focus) <= 0 ? [anchor, focus] : [focus, anchor];
+  const { pages } = copyable;
+  const [first, last] = inOrder(anchor, focus, pages);
+  // Taken before the first read, so a filter used while pages load cannot change what is copied.
+  const range = pages.slice(pages.indexOf(first.page), pages.indexOf(last.page) + 1);
   const result: string[] = [];
 
-  let page = first.page;
+  let place = 0;
 
-  for await (const source of readRange(first.page, last.page, read)) {
+  for await (const source of readRange({ ...copyable, pages: range })) {
+    const page = range[place];
     const rows = lines(source, side);
 
     for (const [line, text] of rows.entries()) {
@@ -84,7 +98,7 @@ export const selectedText = async (
       result.push(text.slice(from, to));
     }
 
-    page++;
+    place++;
   }
 
   return result.join('\n');
@@ -99,7 +113,7 @@ const nodes = (root: ShadowRoot, side: Side) => {
 const pageOf = (element: Element) =>
   Number(element.closest<HTMLElement>('[data-page]')?.dataset.page);
 
-const hit = (event: PointerEvent, places: PagePlaces) => {
+const hit = (event: PointerEvent) => {
   const row = event
     .composedPath()
     .find((item) => item instanceof HTMLElement && item.hasAttribute('data-line'));
@@ -114,7 +128,7 @@ const hit = (event: PointerEvent, places: PagePlaces) => {
     return undefined;
   }
 
-  const page = places.placeOf(pageOf(root.host));
+  const page = pageOf(root.host);
   const side: Side = row.closest('[data-deletions]') ? 'left' : 'right';
   const line = Array.from(nodes(root, side)).indexOf(row);
 
@@ -151,11 +165,6 @@ const boundary = (row: HTMLElement, offset: number) => {
 
   return undefined;
 };
-
-export const visibleReader =
-  (read: Read, hidden: ReadonlySet<number>): Read =>
-  (index, signal) =>
-    hidden.has(index) ? Promise.resolve('') : read(index, signal);
 
 const proseHit = (event: PointerEvent, passages: WeakMap<Element, Passage>) => {
   const row = event.target instanceof Element ? event.target.closest('.prose') : null;
@@ -242,16 +251,19 @@ export const proseCopy = (a: Endpoint, b: Endpoint): string | undefined => {
 const codePaint = (
   node: HTMLElement,
   { anchor, focus, side }: { anchor: Point; focus: Point; side: Side },
-  places: PagePlaces,
+  pages: readonly number[],
 ) => {
   const highlight = new Highlight();
-  const [first, last] = compare(anchor, focus) <= 0 ? [anchor, focus] : [focus, anchor];
+  const [first, last] = inOrder(anchor, focus, pages);
+  const start = pages.indexOf(first.page);
+  const end = pages.indexOf(last.page);
 
   for (const host of node.querySelectorAll('diffs-container')) {
     const root = host.shadowRoot;
-    const page = places.placeOf(pageOf(host));
+    const page = pageOf(host);
+    const place = pages.indexOf(page);
 
-    if (!root || page < first.page || page > last.page) {
+    if (!root || place < start || place > end) {
       continue;
     }
 
@@ -267,15 +279,15 @@ const codePaint = (
       const range = document.createRange();
 
       range.selectNodeContents(row);
-      const start = boundary(row, first.offset);
-      const end = boundary(row, last.offset);
+      const from = boundary(row, first.offset);
+      const to = boundary(row, last.offset);
 
-      if (start && page === first.page && line === first.line) {
-        range.setStart(start.text, start.remaining);
+      if (from && page === first.page && line === first.line) {
+        range.setStart(from.text, from.remaining);
       }
 
-      if (end && page === last.page && line === last.line) {
-        range.setEnd(end.text, end.remaining);
+      if (to && page === last.page && line === last.line) {
+        range.setEnd(to.text, to.remaining);
       }
 
       highlight.add(range);
@@ -291,12 +303,11 @@ export const selection = (
   read: Read,
   signal: AbortSignal,
   passages: WeakMap<Element, Passage>,
-  places: PagePlaces,
+  pages: () => readonly number[],
 ): {
   paint: () => void;
   clear: () => void;
   forget: (passage: Passage | undefined) => void;
-  drop: (hidden: ReadonlySet<number>) => void;
 } => {
   let selected: SelectionState | undefined;
 
@@ -310,7 +321,7 @@ export const selection = (
     if (selected?.kind === 'prose') {
       prosePaint(node, passages, selected.anchor, selected.focus);
     } else if (selected) {
-      codePaint(node, selected, places);
+      codePaint(node, selected, pages());
     }
   };
 
@@ -337,7 +348,7 @@ export const selection = (
       if (prose) {
         selected = { kind: 'prose', anchor: prose, focus: prose, dragging: true };
       } else {
-        const target = hit(event, places);
+        const target = hit(event);
 
         if (!target) {
           return;
@@ -391,7 +402,7 @@ export const selection = (
 
         selected.focus = point;
       } else {
-        const target = hit(event, places);
+        const target = hit(event);
 
         if (target?.side !== selected.side) {
           return;
@@ -434,13 +445,13 @@ export const selection = (
 
       const { anchor, focus, side } = selected;
 
-      if (!compare(anchor, focus)) {
+      if (isEmpty(anchor, focus)) {
         return;
       }
 
       event.preventDefault();
       delete node.dataset.error;
-      const text = selectedText(anchor, focus, side, (place) => read(places.pageAt(place), signal));
+      const text = selectedText(anchor, focus, side, { pages: pages(), read, signal });
       const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
 
       navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch(copyFailed);
@@ -459,17 +470,5 @@ export const selection = (
     }
   };
 
-  const drop = (hidden: ReadonlySet<number>) => {
-    if (selected?.kind !== 'code') {
-      return;
-    }
-
-    const ends = [selected.anchor.page, selected.focus.page].map(places.pageAt);
-
-    if (ends.some((page) => hidden.has(page))) {
-      clear();
-    }
-  };
-
-  return { paint, clear, forget, drop };
+  return { paint, clear, forget };
 };

@@ -4,7 +4,7 @@ import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { folderOrder } from '../core/fileGroups.ts';
-import { matchFiles } from '../core/narrow.ts';
+import { isFiltering, matchFiles } from '../core/narrow.ts';
 import type { Filter } from '../core/narrow.ts';
 import { Review, ReviewError, Reviews } from '../core/review.ts';
 import { button } from '../kit/button.ts';
@@ -60,7 +60,7 @@ const formatFiles = (review: typeof Review.Type) =>
     };
   });
 
-const noFilter = { name: '', kinds: [], shown: null };
+const noFilter: Filter = { name: '', kinds: [] };
 
 const countKinds = (files: readonly { group: string }[]) => {
   const counts = new Map<string, number>();
@@ -72,22 +72,24 @@ const countKinds = (files: readonly { group: string }[]) => {
   return Array.from(counts, ([name, count]) => ({ name, count }));
 };
 
-const countFiles = (total: number, shown: readonly number[] | null) =>
-  (shown === null ? '' : shown.length + ' of ') + total + (total === 1 ? ' file' : ' files');
+const countFiles = (total: number, matching: number | undefined) =>
+  (matching === undefined ? '' : matching + ' of ') + total + (total === 1 ? ' file' : ' files');
 
 const toggle = (kinds: readonly string[], kind: string) =>
   kinds.includes(kind) ? kinds.filter((other) => other !== kind) : [...kinds, kind];
 
-const narrow = <M extends { review: typeof PresentedReview.Type }>(model: M, filter: Filter) => ({
-  ...model,
-  ...filter,
-  shown: matchFiles(model.review.files, filter),
-});
-
 // The host lists files by kind, so only the other grouping needs an order of its own.
-const groupBy = (files: readonly { path: string }[], grouping: typeof Grouping.Type) => ({
-  grouping,
-  order: grouping === 'folder' ? folderOrder(files) : null,
+const orderBy = (files: readonly { path: string }[], grouping: typeof Grouping.Type) =>
+  grouping === 'folder' ? folderOrder(files) : Array.from(files.keys());
+
+const narrow = <M extends { review: typeof PresentedReview.Type; order: readonly number[] }>(
+  model: M,
+  { name, kinds }: Filter,
+) => ({
+  ...model,
+  name,
+  kinds,
+  listed: matchFiles(model.review.files, model.order, { name, kinds }),
 });
 
 const PresentedReview = Schema.Struct({
@@ -165,9 +167,9 @@ export const ReviewViewNoDeps = Html.component({
       groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
       name: Schema.String,
       kinds: Schema.Array(Schema.String),
-      shown: Schema.NullOr(Schema.Array(Schema.Int)),
       grouping: Grouping,
-      order: Schema.NullOr(Schema.Array(Schema.Int)),
+      order: Schema.Array(Schema.Int),
+      listed: Schema.Array(Schema.Int),
       selected: Schema.Int,
       jump: Schema.Int,
       sequence: Schema.Int,
@@ -179,15 +181,17 @@ export const ReviewViewNoDeps = Html.component({
   update: {
     LoadedReview: (context, { review, grouping }) => {
       const files = formatFiles(review);
-      const grouped = groupBy(files, grouping);
-      const first = grouped.order?.[0] ?? 0;
+      const order = orderBy(files, grouping);
+      const first = order[0] ?? 0;
 
       return context.set({
         state: 'ready',
         review: { ...review, files },
         groups: countKinds(files),
         ...noFilter,
-        ...grouped,
+        grouping,
+        order,
+        listed: order,
         selected: first,
         jump: first,
         sequence: 0,
@@ -211,11 +215,13 @@ export const ReviewViewNoDeps = Html.component({
 
       return model.state === 'ready'
         ? context
-            .set({ ...model, ...groupBy(model.review.files, grouping) })
+            .set(
+              narrow({ ...model, grouping, order: orderBy(model.review.files, grouping) }, model),
+            )
             .run(SaveGrouping.make({ grouping }))
         : model;
     },
-    ClickedShowAll: ({ model }) => (model.state === 'ready' ? { ...model, ...noFilter } : model),
+    ClickedShowAll: ({ model }) => (model.state === 'ready' ? narrow(model, noFilter) : model),
   },
   view: (h, model) => {
     if (model.state === 'failed') {
@@ -231,24 +237,25 @@ export const ReviewViewNoDeps = Html.component({
       return h.main.class('notice', 'noticePage').children('Reading changes…');
     }
 
-    const { review, selected, shown, order, grouping } = model;
-    const counted = countFiles(review.files.length, shown);
+    const { review, selected, listed, grouping } = model;
+    const filtering = isFiltering(model);
+    const matching = filtering ? listed.length : undefined;
+    const counted = countFiles(review.files.length, matching);
     const file = review.files[selected];
 
-    const showAll =
-      shown === null
-        ? null
-        : button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all');
+    const showAll = filtering
+      ? button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all')
+      : null;
 
     const heading =
-      file && shown?.length !== 0
+      file && listed.length > 0
         ? h.h2
             .class('detailHeading')
             .children(file.path, h.span(statusNames[file.status] ?? file.status))
         : null;
 
     const noMatches =
-      shown?.length === 0 ? h.div.class('notice', 'noMatches').children('No files match.') : null;
+      listed.length === 0 ? h.div.class('notice', 'noMatches').children('No files match.') : null;
 
     const detail = file
       ? h.section.class('detail').children(
@@ -257,8 +264,7 @@ export const ReviewViewNoDeps = Html.component({
             onEmit: { Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }) },
             props: {
               files: review.files,
-              order,
-              shown,
+              listed,
               jump: model.jump,
               sequence: model.sequence,
             },
@@ -309,7 +315,7 @@ export const ReviewViewNoDeps = Html.component({
         ),
         FileTree(h, {
           onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
-          props: { files: review.files, grouped: grouping === 'kind', order, shown, selected },
+          props: { files: review.files, grouped: grouping === 'kind', listed, selected },
           fallback: () => h.p.class('notice').children('Cannot display the files.'),
         }),
         h.footer
