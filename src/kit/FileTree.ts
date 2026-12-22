@@ -9,6 +9,11 @@ import { treePaths } from './treePaths.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
+interface View {
+  readonly grouped: boolean;
+  readonly listed: readonly number[];
+}
+
 const TreeFile = Schema.Struct({
   path: Schema.String,
   group: Schema.String,
@@ -21,12 +26,14 @@ const TreeFile = Schema.Struct({
 
 const props = {
   files: Schema.Array(TreeFile),
-  shown: Schema.NullOr(Schema.Array(Schema.Int)),
+  /** Whether each group gets a heading of its own. */
+  grouped: Schema.Boolean,
+  /** Which files to list, and in what order. */
+  listed: Schema.Array(Schema.Int),
   selected: Schema.Int,
 };
 
 type Files = typeof props.files.Type;
-type Shown = typeof props.shown.Type;
 
 const Messages = UiSchema.TaggedEnum({ Selected: { index: Schema.Int } });
 
@@ -52,8 +59,6 @@ export const describeRow = (
   return { counts: [...added, ...removed].join(' '), status, title: words.join(', ') };
 };
 
-const isHeading = (row: FileTreeVisibleRow) => row.kind === 'directory' && row.depth === 0;
-
 // The tree can select several rows, but a review shows one file at a time.
 const selectionKeys = new Set(['a', ' ', 'arrowup', 'arrowdown']);
 
@@ -67,34 +72,37 @@ const blockSelectionKeys = (event: KeyboardEvent) => {
   }
 };
 
-const list = (files: Files, shown: Shown) => {
-  const positions = shown ?? Array.from(files.keys());
-  const listed = positions.flatMap((index) => files[index] ?? []);
-  const paths = treePaths(listed);
+const list = (files: Files, { grouped, listed }: View) => {
+  const shown = listed.flatMap((index) => files[index] ?? []);
+  const placed = grouped ? shown : shown.map(({ path }) => ({ path }));
+  const paths = treePaths(placed);
   const indices = new Map<string, number>();
   const pathOf = new Map<number, string>();
   const totals = new Map<string, number>();
 
   for (const [row, path] of paths.entries()) {
-    const index = positions[row] ?? -1;
+    const index = listed[row] ?? -1;
 
     indices.set(path, index);
     pathOf.set(index, path);
   }
 
-  for (const { group } of listed) {
+  for (const { group } of shown) {
     totals.set(group, (totals.get(group) ?? 0) + 1);
   }
 
-  return { indices, pathOf, totals, input: preparePresortedFileTreeInput(paths) };
+  return { grouped, indices, pathOf, totals, input: preparePresortedFileTreeInput(paths) };
 };
 
-const draw = (node: HTMLElement, files: Files, shown: Shown, open: (index: number) => void) => {
-  let rows = list(files, shown);
+const draw = (node: HTMLElement, files: Files, view: View, open: (index: number) => void) => {
+  let rows = list(files, view);
   let current: string | undefined;
   let marking = false;
 
   const fileAt = (path: string) => files[rows.indices.get(path) ?? -1];
+
+  const isHeading = (row: FileTreeVisibleRow) =>
+    rows.grouped && row.kind === 'directory' && row.depth === 0;
 
   const decorate = (row: FileTreeVisibleRow): FileTreeRowDecoration | null => {
     if (isHeading(row)) {
@@ -176,8 +184,8 @@ const draw = (node: HTMLElement, files: Files, shown: Shown, open: (index: numbe
   tree.render({ containerWrapper: node });
 
   return {
-    narrow(matches: Shown): void {
-      rows = list(files, matches);
+    arrange(next: View): void {
+      rows = list(files, next);
       current = undefined;
       tree.resetPaths({ preparedInput: rows.input });
     },
@@ -201,40 +209,26 @@ const draw = (node: HTMLElement, files: Files, shown: Shown, open: (index: numbe
 const RenderTree = Mount.makeStream(
   'RenderTree',
   { args: props },
-  (node: HTMLElement, { files, shown }, changes) =>
+  (node: HTMLElement, { files, ...initial }, changes) =>
     Stream.callback<number>(
       Effect.fnUntraced(function* (queue) {
         const open = (index: number) => {
           Queue.offerUnsafe(queue, index);
         };
 
-        let drawn = files;
-        let narrowed = shown;
-        let tree = draw(node, files, shown, open);
+        let view: View = initial;
+        const tree = draw(node, files, view, open);
 
         const close = () => {
           tree.close();
         };
 
-        const follow = ({
-          files: next,
-          shown: matches,
-          selected,
-        }: {
-          files: Files;
-          shown: Shown;
-          selected: number;
-        }) =>
+        const follow = ({ selected, ...next }: View & { selected: number }) =>
           Effect.sync(() => {
-            if (next !== drawn) {
-              tree.close();
-              drawn = next;
-              tree = draw(node, next, matches, open);
-            } else if (matches !== narrowed) {
-              tree.narrow(matches);
+            if (next.listed !== view.listed) {
+              view = next;
+              tree.arrange(view);
             }
-
-            narrowed = matches;
 
             tree.select(selected);
           });

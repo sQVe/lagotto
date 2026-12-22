@@ -53,6 +53,13 @@
   font-size: var(--text-small);
 }
 
+.fileTools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-4) var(--space-3);
+}
+
 .sidebarFooter {
   display: flex;
   align-items: center;
@@ -107,7 +114,7 @@
 @media (width <= 640px) {
   .review {
     grid-template-columns: 1fr;
-    grid-template-rows: 32% minmax(0, 1fr);
+    grid-template-rows: max(32%, 200px) minmax(0, 1fr);
   }
 
   .fileEdge {

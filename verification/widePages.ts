@@ -48,6 +48,7 @@ const view = viewport(
   read,
   () => undefined,
   () => Promise.resolve(''),
+  [0],
 );
 
 const columns = () =>

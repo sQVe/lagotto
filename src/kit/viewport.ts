@@ -16,7 +16,7 @@ import {
 } from './reviewLayout.ts';
 import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
-import { selection, visibleReader } from './selection.ts';
+import { selection } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
 
 interface Mounted {
@@ -58,8 +58,12 @@ const show = (
 
   if (!fileDiff || fileDiff.hunks.length === 0) {
     node.classList.remove('pageLoading');
+    node.classList.add('pageSummary');
     node.textContent = text.trim().replaceAll('\n', '  ·  ');
     node.title = text;
+    // A long summary wraps, and a short one keeps the space reserved for it.
+    node.style.minHeight = pixels(rowHeights.line + rowHeights.scrollbar);
+    drawn();
 
     return;
   }
@@ -108,9 +112,10 @@ export const viewport = (
   read: Read,
   active: (index: number) => void,
   base: Read,
+  initial: readonly number[],
 ): {
   jump: (index: number) => void;
-  narrow: (matches: readonly number[] | null) => void;
+  arrange: (next: readonly number[]) => void;
   close: () => void;
 } => {
   const controller = new AbortController();
@@ -127,13 +132,14 @@ export const viewport = (
   root.replaceChildren(dock, node);
   dockInput(dock, node, signal);
 
-  const hidden = new Set<number>();
   const heights = new Map<number, number>();
   const passages = new WeakMap<Element, Passage>();
-  const { paint, forget } = selection(root, node, visibleReader(read, hidden), signal, passages);
+  let listed = initial;
+
+  const { paint, clear, forget } = selection(root, node, read, signal, passages, () => plan.pages);
+
   const pan = horizontal();
   const collapsed = new Set<number>();
-  let shown: ReadonlySet<number> | undefined;
 
   const documents: Documents = {
     rendered: new Set(),
@@ -143,27 +149,6 @@ export const viewport = (
   };
 
   const expansions = new Map<number, Set<number>>();
-
-  const syncHidden = (index: number) => {
-    const file = files[index];
-
-    if (!file) {
-      return;
-    }
-
-    const left = shown?.has(index) === false;
-    const invisible = left || collapsed.has(index) || documents.rendered.has(index);
-
-    for (const part of file.pages.keys()) {
-      const page = file.first + part;
-
-      if (invisible) {
-        hidden.add(page);
-      } else {
-        hidden.delete(page);
-      }
-    }
-  };
 
   const failed = new Set<number>();
   const targets = new Map<number, number>();
@@ -178,11 +163,9 @@ export const viewport = (
     if (defaultRendered && file.markdown === true) {
       documents.rendered.add(index);
     }
-
-    syncHidden(index);
   }
 
-  let plan = layout(files, collapsed, heights, documents, shown);
+  let plan = layout(files, collapsed, heights, documents, listed);
   const startOf = (index: number) => plan.starts.get(index) ?? 0;
   const mounted = new Map<ReturnType<typeof key>, Mounted>();
   const canvas = document.createElement('div');
@@ -454,7 +437,7 @@ export const viewport = (
       }
 
       if (evicted) {
-        plan = layout(files, collapsed, heights, documents, shown);
+        plan = layout(files, collapsed, heights, documents, listed);
         resize();
       }
     }
@@ -555,7 +538,7 @@ export const viewport = (
   };
 
   const rebuild = (anchor: number, delta: number) => {
-    plan = layout(files, collapsed, heights, documents, shown);
+    plan = layout(files, collapsed, heights, documents, listed);
     resize();
     seek(startOf(anchor) + delta);
 
@@ -619,7 +602,7 @@ export const viewport = (
 
     pinned = pin ? { row: pin, scroll: scrollPosition() } : undefined;
     invalidate(index);
-    plan = layout(files, collapsed, heights, documents, shown);
+    plan = layout(files, collapsed, heights, documents, listed);
     resize();
 
     const target = plan.blocks.find((block) => {
@@ -664,7 +647,6 @@ export const viewport = (
     }
 
     stopSettling();
-    syncHidden(index);
     refresh(index, destination);
   };
 
@@ -747,8 +729,6 @@ export const viewport = (
     if (!opening) {
       collapsed.add(index);
     }
-
-    syncHidden(index);
   };
 
   const toggle = (index: number) => {
@@ -813,7 +793,7 @@ export const viewport = (
     if (changed && anchor) {
       const delta = scrollPosition() - anchor.top;
 
-      plan = layout(files, collapsed, heights, documents, shown);
+      plan = layout(files, collapsed, heights, documents, listed);
       resize();
       holdPosition(anchor, delta);
     }
@@ -825,11 +805,17 @@ export const viewport = (
     });
   });
 
+  root.inert = files.length > 0 && listed.length === 0;
   observer.observe(node);
   draw();
 
   return {
     jump(index: number): void {
+      // A pick can arrive together with a filter that leaves its file out.
+      if (!plan.starts.has(index)) {
+        return;
+      }
+
       chosen = { index, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
 
       if (collapsed.has(index)) {
@@ -842,23 +828,36 @@ export const viewport = (
       seek(startOf(index));
       draw();
     },
-    // Files and pages keep their numbers, so a selection and the open diffs survive.
-    narrow(matches: readonly number[] | null): void {
+    // Files and pages keep their numbers, so the reading position and the open diffs survive.
+    arrange(next: readonly number[]): void {
+      checkChosen();
+      clear();
+
       const anchor = anchorAtTop();
       const delta = scrollPosition() - (anchor?.top ?? 0);
 
-      chosen = undefined;
-      shown = matches === null ? undefined : new Set(matches);
-
-      for (const index of files.keys()) {
-        syncHidden(index);
+      // A picked file that never reached the top must not pull the reader away from the one there.
+      if (chosen && scrollPosition() !== startOf(chosen.index)) {
+        stopSettling();
       }
 
-      plan = layout(files, collapsed, heights, documents, shown);
+      listed = next;
+      root.inert = files.length > 0 && listed.length === 0;
+      plan = layout(files, collapsed, heights, documents, listed);
       resize();
 
+      if (chosen && !plan.starts.has(chosen.index)) {
+        chosen = undefined;
+      }
+
+      const picked = chosen ? startOf(chosen.index) : 0;
+
       if (!holdPosition(anchor, delta)) {
-        seek(0);
+        seek(picked);
+      }
+
+      if (picked > scrollPosition() + node.clientHeight) {
+        chosen = undefined;
       }
 
       draw();

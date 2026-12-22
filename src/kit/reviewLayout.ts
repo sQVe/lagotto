@@ -38,6 +38,15 @@ export interface Documents {
   estimates: Map<number, number>;
 }
 
+interface Plan {
+  blocks: Block[];
+  headers: Block[];
+  starts: Map<number, number>;
+  /** The pages drawn as code, down the screen. Only these can be selected and copied. */
+  pages: number[];
+  top: number;
+}
+
 const previewMin = 64;
 const previewMax = 800;
 const proseLine = 26;
@@ -55,11 +64,12 @@ export const layout = (
   collapsed: Set<number>,
   heights: Map<number, number>,
   documents: Documents,
-  shown?: ReadonlySet<number>,
-): { blocks: Block[]; headers: Block[]; starts: Map<number, number>; top: number } => {
+  listed: readonly number[] = Array.from(files.keys()),
+): Plan => {
   const blocks: Block[] = [];
   const headers: Block[] = [];
   const starts = new Map<number, number>();
+  const pages: number[] = [];
   // The first header starts in the dock, outside the scrollable content.
   let top = files.length > 0 ? -rowHeights.fileHeader : 0;
 
@@ -104,8 +114,10 @@ export const layout = (
     }
   };
 
-  for (const [index, file] of files.entries()) {
-    if (shown?.has(index) === false) {
+  for (const index of listed) {
+    const file = files[index];
+
+    if (!file) {
       continue;
     }
 
@@ -140,11 +152,12 @@ export const layout = (
       const height = heights.get(file.first + part) ?? lines + scrollbar;
 
       blocks.push({ top, height, file, index, page: file.first + part, hunkStart });
+      pages.push(file.first + part);
       top += height;
     }
   }
 
-  return { blocks, headers, starts, top };
+  return { blocks, headers, starts, pages, top };
 };
 
 export const locate = (blocks: Block[], top: number): number => {

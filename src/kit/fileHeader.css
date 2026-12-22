@@ -36,5 +36,6 @@
 
 .fileWarning {
   color: var(--color-attention);
+  font-family: var(--font-sans);
   font-size: var(--text-small);
 }

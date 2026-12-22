@@ -211,7 +211,7 @@ test('leaves out files that do not match and keeps the numbers of the rest', () 
     estimates: new Map(),
   };
 
-  const narrowed = layout(files, new Set(), new Map(), documents, new Set([1, 3]));
+  const narrowed = layout(files, new Set(), new Map(), documents, [1, 3]);
   const pages = narrowed.blocks.filter((block) => block.page >= 0);
   const height = 10 * rowHeights.line + rowHeights.scrollbar;
 
@@ -222,4 +222,21 @@ test('leaves out files that do not match and keeps the numbers of the rest', () 
     [1, 0],
     [3, height + rowHeights.fileHeader],
   ]);
+});
+
+test('lists the code pages down the screen, without closed files or files left out', () => {
+  const { pages } = layout(
+    [
+      { ...files[0]!, first: 0, pages: [1, 1] },
+      { ...files[1]!, first: 2 },
+      { ...files[2]!, first: 3 },
+      { ...files[3]!, first: 4 },
+    ],
+    new Set([1]),
+    new Map(),
+    { rendered: new Set(), loaded: new Map(), measured: new WeakMap(), estimates: new Map() },
+    [3, 1, 0],
+  );
+
+  expect(pages).toEqual([4, 0, 1]);
 });

@@ -114,6 +114,11 @@
   }
 }
 
+.pageSummary {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .pageContinues {
   --page-scrollbar: none;
 }

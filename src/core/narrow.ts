@@ -9,29 +9,37 @@ export interface Filter {
   readonly kinds: readonly string[];
 }
 
-/**
- * The positions of the files that match, or null when the filter leaves nothing out. Every word has
- * to be somewhere in the path. A renamed file also matches by its old path.
- */
-export const matchFiles = (files: readonly Listed[], { name, kinds }: Filter): number[] | null => {
-  const words = name.toLowerCase().split(/\s+/u).filter(Boolean);
+export const isFiltering = ({ name, kinds }: Filter): boolean =>
+  name.trim() !== '' || kinds.length > 0;
 
-  if (words.length === 0 && kinds.length === 0) {
-    return null;
+/**
+ * The positions in `order` of the files that match. Every word has to be somewhere in the path. A
+ * renamed file also matches by its old path.
+ */
+export const matchFiles = (
+  files: readonly Listed[],
+  order: readonly number[],
+  filter: Filter,
+): readonly number[] => {
+  if (!isFiltering(filter)) {
+    return order;
   }
 
-  const matches: number[] = [];
+  const { name, kinds } = filter;
+  const words = name.toLowerCase().split(/\s+/u).filter(Boolean);
 
-  for (const [index, { path, from, group }] of files.entries()) {
+  const matches = ({ path, from, group }: Listed) => {
     const paths = [path, from ?? ''].map((value) => value.toLowerCase());
     const named = paths.some((value) => words.every((word) => value.includes(word)));
 
     const ofKind = kinds.length === 0 || kinds.includes(group);
 
-    if (named && ofKind) {
-      matches.push(index);
-    }
-  }
+    return named && ofKind;
+  };
 
-  return matches;
+  return order.filter((index) => {
+    const file = files[index];
+
+    return file !== undefined && matches(file);
+  });
 };

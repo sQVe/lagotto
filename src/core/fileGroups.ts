@@ -98,17 +98,9 @@ const compareNames = (left: string, right: string) => {
   return left < right ? -1 : 1;
 };
 
-/** Orders files as the tree shows them: by group, then folders before files. */
-export const byReadingOrder = (
-  left: { path: string; group: Name },
-  right: { path: string; group: Name },
-): number => {
-  if (left.group !== right.group) {
-    return readingOrder.indexOf(left.group) - readingOrder.indexOf(right.group);
-  }
-
-  const first = left.path.split('/');
-  const second = right.path.split('/');
+const comparePaths = (left: string, right: string) => {
+  const first = left.split('/');
+  const second = right.split('/');
   const shared = Math.min(first.length, second.length) - 1;
   const different = first.findIndex((segment, index) => segment !== second[index]);
   // One path can name a file where the other has a folder, so compare no deeper than both reach.
@@ -122,3 +114,18 @@ export const byReadingOrder = (
 
   return compareNames(first[depth] ?? '', second[depth] ?? '');
 };
+
+/** Orders files as the tree shows them: by group, then folders before files. */
+export const byReadingOrder = (
+  left: { path: string; group: Name },
+  right: { path: string; group: Name },
+): number =>
+  left.group === right.group
+    ? comparePaths(left.path, right.path)
+    : readingOrder.indexOf(left.group) - readingOrder.indexOf(right.group);
+
+/** The positions of the files in one tree without groups, with folders before files. */
+export const folderOrder = (files: readonly { path: string }[]): number[] =>
+  Array.from(files.entries())
+    .toSorted(([, left], [, right]) => comparePaths(left.path, right.path))
+    .map(([index]) => index);
