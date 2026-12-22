@@ -10,8 +10,8 @@ pnpm dev:desktop --repo <path>
 
 Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in both windows.
 
-1. Expect `feature` against `main` and five files. The tree shows src/main.ts under Code and the
-   rest under Docs, and the diff starts with src/main.ts. README.md shows `Committed` and
+1. Expect `feature` against `main` and five files. The tree shows src/main.ts in its folder and the
+   rest below it, and the diff starts with src/main.ts. README.md shows `Committed` and
    `Working tree` added. Save a screenshot.
 2. Scroll past src/main.ts and check that the tree follows. Select guide.md and check the rename
    from manual.md. Select src/main.ts and look for `export const count = 1;`. Select notes draft.txt
@@ -34,10 +34,10 @@ In the fixture, add a test, a workflow under `.github/`, a `pnpm-lock.yaml`, and
 `.gitattributes` marks `linguist-generated`. Replace a committed file with a folder of the same
 name.
 
-1. Expect the groups Code, Tests, Docs, Config and Generated, in that order, with the diff in the
-   same order. Each row shows the lines added and removed. The replaced file and its folder both
-   have a row. Drag from the end of one file into the next and copy. Expect exactly the dragged
-   text.
+1. Open Group files, right of the search field, and pick By kind. Expect the groups Code, Tests,
+   Docs, Config and Generated, in that order, with the diff in the same order. Each row shows the
+   lines added and removed. The replaced file and its folder both have a row. Drag from the end of
+   one file into the next and copy. Expect exactly the dragged text.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
    and expect it to open and stay selected, also after making the window taller. Scroll up and
@@ -52,16 +52,32 @@ name.
 
 Use the fixture from the previous section, with a few more source files.
 
-1. Type part of a path in Filter files. Expect the tree, the diff and the count, such as “3 of 12
+1. Type part of a path in Search files. Expect the tree, the diff and the count, such as “3 of 12
    files”, to follow each letter, and the field to keep focus. Two words match in any order.
 2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
    put, also after Escape clears the field.
-3. With the keyboard alone, tab to Filter by kind, open it and pick Tests. Expect only tests, and
-   the button to look active and name the kind. Pick Tests again and expect every file.
+3. With the keyboard alone, tab to Filter by kind, open it and pick Tests. Expect only tests, the
+   other kinds to fade, and the button to get a dot and name the kind. Pick Docs too and expect it
+   to darken and its files to join. Pick Docs again. Pick Tests again and expect every file.
 4. Leave out a file between two others. Drag from one into the next and copy. Expect no text from
-   the file that is left out.
+   the file that is left out. Select text in one file, search for another and copy. Expect the
+   clipboard to stay as it was.
 5. Type something that matches nothing. Expect “No files match.” and “0 of” in the count. Press Show
-   all and expect every file and an empty field.
+   all and expect every file and an empty field. While nothing matches, Tab should skip the diff.
+
+## Group the files
+
+Use the repository from the previous section.
+
+1. With By kind picked, scroll into a source file and close another one. Open Group files and pick
+   By folder, the first option and the default in a fresh profile. Expect one tree without group
+   headings, folders before files, and the diff in the same order. The line at the top should stay
+   put and the closed file should stay closed.
+2. Drag from the end of one file into the next and copy. Expect exactly the dragged text.
+3. Search for a file and pick a kind. Expect the matches in the same order. Reload and expect the
+   diff at the first file in the tree.
+4. With the keyboard alone, pick By kind again. Expect the groups back and the focus on the button.
+   Reload and expect By kind to still be picked.
 
 ## Follow the system theme
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { byReadingOrder, classify } from './fileGroups.ts';
+import { byReadingOrder, classify, folderOrder } from './fileGroups.ts';
 
 test.for([
   ['src/queue.ts', 'code'],
@@ -98,4 +98,12 @@ test('a folder that replaced a file of the same name stays with the other folder
   for (const { order, expected } of pairs) {
     expect(order).toBe(Math.sign(expected));
   }
+});
+
+test('folder order mixes the groups and keeps folders before files', () => {
+  const files = ['src/view.ts', 'main.ts', 'docs/guide.md', 'src/view.test.ts'].map((path) => ({
+    path,
+  }));
+
+  expect(folderOrder(files)).toEqual([2, 3, 0, 1]);
 });

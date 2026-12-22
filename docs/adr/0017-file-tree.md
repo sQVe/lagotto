@@ -13,9 +13,13 @@ navigation and screen reader support, and must stay responsive with thousands of
 Draw the changed files with Pierre Trees’ JavaScript API in an Effect UI mount. Lagotto owns the
 file order, the current file and the details shown on each row.
 
-Group the files as code, tests, docs, config and generated, in that order, and show the diff in the
-same order. Reviewers find fewer defects in files that come late. Decide the group from the path.
-Let `linguist-generated` in `.gitattributes` overrule it, because hosting sites already read it.
+Show one tree of folders by default, because it matches the project reviewers know. Let them switch
+to groups of code, tests, docs, config and generated, in that order, because reviewers find fewer
+defects in files that come late. Decide the group from the path. Let `linguist-generated` in
+`.gitattributes` overrule it, because hosting sites already read it.
+
+The diff always follows the order of the tree. Files and pages keep their numbers when the order
+changes, so the reading position, closed files and the filter survive.
 
 ## Consequences
 

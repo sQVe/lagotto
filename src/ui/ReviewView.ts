@@ -3,6 +3,7 @@ import { RpcClient } from 'effect/rpc';
 import { Command, Component, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { folderOrder } from '../core/fileGroups.ts';
 import { matchFiles } from '../core/narrow.ts';
 import type { Filter } from '../core/narrow.ts';
 import { Review, ReviewError, Reviews } from '../core/review.ts';
@@ -12,6 +13,7 @@ import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { pixels, rowHeights } from '../kit/rowHeights.ts';
 import { FileFilter } from './FileFilter.ts';
+import { FileGrouping, Grouping, savedGrouping, saveGrouping } from './FileGrouping.ts';
 import { Settings } from './Settings.ts';
 
 const statusNames: Record<string, string> = {
@@ -70,6 +72,9 @@ const countKinds = (files: readonly { group: string }[]) => {
   return Array.from(counts, ([name, count]) => ({ name, count }));
 };
 
+const countFiles = (total: number, shown: readonly number[] | null) =>
+  (shown === null ? '' : shown.length + ' of ') + total + (total === 1 ? ' file' : ' files');
+
 const toggle = (kinds: readonly string[], kind: string) =>
   kinds.includes(kind) ? kinds.filter((other) => other !== kind) : [...kinds, kind];
 
@@ -77,6 +82,12 @@ const narrow = <M extends { review: typeof PresentedReview.Type }>(model: M, fil
   ...model,
   ...filter,
   shown: matchFiles(model.review.files, filter),
+});
+
+// The host lists files by kind, so only the other grouping needs an order of its own.
+const groupBy = (files: readonly { path: string }[], grouping: typeof Grouping.Type) => ({
+  grouping,
+  order: grouping === 'folder' ? folderOrder(files) : null,
 });
 
 const PresentedReview = Schema.Struct({
@@ -93,13 +104,14 @@ const PresentedReview = Schema.Struct({
 });
 
 export const ReviewMessage = UiSchema.TaggedEnum({
-  LoadedReview: { review: Review },
+  LoadedReview: { review: Review, grouping: Grouping },
   FailedReview: { message: Schema.String },
   ViewedFile: { index: Schema.Int },
   ClickedFile: { index: Schema.Int },
   TypedName: { name: Schema.String },
   PickedKind: { kind: Schema.String },
   ClickedShowAll: {},
+  PickedGrouping: { grouping: Grouping },
 });
 
 export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadReview', {
@@ -114,7 +126,8 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
         client.readReview().pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
-            onSuccess: (review) => ReviewMessage.LoadedReview({ review }),
+            onSuccess: (review) =>
+              ReviewMessage.LoadedReview({ review, grouping: savedGrouping() }),
             onFailure: (error) => {
               const message =
                 error instanceof ReviewError
@@ -129,6 +142,17 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
   );
 }
 
+export const SaveGrouping = Command.make(
+  'SaveGrouping',
+  { args: { grouping: Grouping } },
+  ({ grouping }) =>
+    Effect.sync(() => {
+      saveGrouping(grouping);
+
+      return Component.noop;
+    }),
+);
+
 export const ReviewViewNoDeps = Html.component({
   name: 'ReviewView',
   props: Schema.Struct({}),
@@ -142,6 +166,8 @@ export const ReviewViewNoDeps = Html.component({
       name: Schema.String,
       kinds: Schema.Array(Schema.String),
       shown: Schema.NullOr(Schema.Array(Schema.Int)),
+      grouping: Grouping,
+      order: Schema.NullOr(Schema.Array(Schema.Int)),
       selected: Schema.Int,
       jump: Schema.Int,
       sequence: Schema.Int,
@@ -151,16 +177,19 @@ export const ReviewViewNoDeps = Html.component({
 }).make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
-    LoadedReview: (context, { review }) => {
+    LoadedReview: (context, { review, grouping }) => {
       const files = formatFiles(review);
+      const grouped = groupBy(files, grouping);
+      const first = grouped.order?.[0] ?? 0;
 
       return context.set({
         state: 'ready',
         review: { ...review, files },
         groups: countKinds(files),
         ...noFilter,
-        selected: 0,
-        jump: 0,
+        ...grouped,
+        selected: first,
+        jump: first,
         sequence: 0,
       });
     },
@@ -177,6 +206,15 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready'
         ? narrow(model, { name: model.name, kinds: toggle(model.kinds, kind) })
         : model,
+    PickedGrouping: (context, { grouping }) => {
+      const { model } = context;
+
+      return model.state === 'ready'
+        ? context
+            .set({ ...model, ...groupBy(model.review.files, grouping) })
+            .run(SaveGrouping.make({ grouping }))
+        : model;
+    },
     ClickedShowAll: ({ model }) => (model.state === 'ready' ? { ...model, ...noFilter } : model),
   },
   view: (h, model) => {
@@ -193,10 +231,8 @@ export const ReviewViewNoDeps = Html.component({
       return h.main.class('notice', 'noticePage').children('Reading changes…');
     }
 
-    const { review, selected, shown } = model;
-    const total = review.files.length;
-    const noun = total === 1 ? ' file' : ' files';
-    const counted = (shown === null ? '' : shown.length + ' of ') + total + noun;
+    const { review, selected, shown, order, grouping } = model;
+    const counted = countFiles(review.files.length, shown);
     const file = review.files[selected];
 
     const showAll =
@@ -204,17 +240,28 @@ export const ReviewViewNoDeps = Html.component({
         ? null
         : button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all');
 
+    const heading =
+      file && shown?.length !== 0
+        ? h.h2
+            .class('detailHeading')
+            .children(file.path, h.span(statusNames[file.status] ?? file.status))
+        : null;
+
     const noMatches =
       shown?.length === 0 ? h.div.class('notice', 'noMatches').children('No files match.') : null;
 
     const detail = file
       ? h.section.class('detail').children(
-          h.h2
-            .class('detailHeading')
-            .children(file.path, h.span(statusNames[file.status] ?? file.status)),
+          heading,
           DiffView(h, {
             onEmit: { Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }) },
-            props: { files: review.files, shown, jump: model.jump, sequence: model.sequence },
+            props: {
+              files: review.files,
+              order,
+              shown,
+              jump: model.jump,
+              sequence: model.sequence,
+            },
             fallback: () => h.p.class('notice').children('Cannot display changes.'),
           }),
           noMatches,
@@ -236,23 +283,33 @@ export const ReviewViewNoDeps = Html.component({
                 .children('against ' + review.base),
             ),
           ),
-        FileFilter(h, {
-          onEmit: {
-            TypedName: ({ name }) => ReviewMessage.TypedName({ name }),
-            PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
-          },
-          props: {
-            name: model.name,
-            kinds: model.groups.map((group) => ({
-              ...group,
-              picked: model.kinds.includes(group.name),
-            })),
-          },
-          fallback: () => h.p.class('notice').children('Cannot filter the files.'),
-        }),
+        h.div.class('fileTools').children(
+          FileFilter(h, {
+            onEmit: {
+              TypedName: ({ name }) => ReviewMessage.TypedName({ name }),
+              PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
+            },
+            props: {
+              name: model.name,
+              kinds: model.groups.map((group) => ({
+                ...group,
+                picked: model.kinds.includes(group.name),
+              })),
+            },
+            fallback: () => h.p.class('notice').children('Cannot filter the files.'),
+          }),
+          FileGrouping(h, {
+            onEmit: {
+              PickedGrouping: ({ grouping: next }) =>
+                ReviewMessage.PickedGrouping({ grouping: next }),
+            },
+            props: { grouping },
+            fallback: () => h.span('Cannot group the files.'),
+          }),
+        ),
         FileTree(h, {
           onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
-          props: { files: review.files, shown, selected },
+          props: { files: review.files, grouped: grouping === 'kind', order, shown, selected },
           fallback: () => h.p.class('notice').children('Cannot display the files.'),
         }),
         h.footer

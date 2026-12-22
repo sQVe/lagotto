@@ -8,6 +8,7 @@ import { DiffView, Pages, RenderDiff, pageRequest } from './DiffView.ts';
 
 const props = {
   files: [{ path: 'a', first: 0, pages: [1], kind: 'new', label: 'Added' }],
+  order: null,
   shown: null,
   jump: 0,
   sequence: 0,

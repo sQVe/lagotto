@@ -2,6 +2,7 @@ import { Context, Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import type { Arrangement } from './reviewLayout.ts';
 import { viewport } from './viewport.ts';
 
 interface Request {
@@ -30,6 +31,7 @@ const props = {
       kind: Schema.String,
     }),
   ),
+  order: Schema.NullOr(Schema.Array(Schema.Int)),
   shown: Schema.NullOr(Schema.Array(Schema.Int)),
   jump: Schema.Int,
   sequence: Schema.Int,
@@ -97,7 +99,7 @@ export const pageRequest = (
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, { files, shown, sequence }, changes) =>
+  (node: HTMLElement, { files, order, shown, sequence }, changes) =>
     Stream.callback<number, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const requests = yield* Queue.unbounded<Request>();
@@ -113,8 +115,12 @@ export const RenderDiff = Mount.makeStream(
 
         let previous = files;
         let jumped = sequence;
-        let narrowed: typeof shown = null;
-        let view = viewport(node, files, reader(false), active, reader(true));
+        let arrangement: Arrangement = { order, shown };
+
+        const open = () =>
+          viewport(node, previous, reader(false), active, reader(true), arrangement);
+
+        let view = open();
 
         const dispose = () => {
           view.close();
@@ -127,20 +133,21 @@ export const RenderDiff = Mount.makeStream(
           jump: number;
           sequence: number;
           files: typeof files;
+          order: typeof order;
           shown: typeof shown;
         }) =>
           Effect.sync(() => {
             if (previous !== next.files) {
               view.close();
               previous = next.files;
-              view = viewport(node, previous, reader(false), active, reader(true));
-              narrowed = null;
+              arrangement = { order: next.order, shown: next.shown };
+              view = open();
               jumped = next.sequence;
             }
 
-            if (narrowed !== next.shown) {
-              narrowed = next.shown;
-              view.narrow(narrowed);
+            if (arrangement.order !== next.order || arrangement.shown !== next.shown) {
+              arrangement = { order: next.order, shown: next.shown };
+              view.arrange(arrangement);
             }
 
             if (next.sequence !== jumped) {

@@ -38,6 +38,38 @@ export interface Documents {
   estimates: Map<number, number>;
 }
 
+/** Which files to draw, and in what order. Null draws them all, or as the review lists them. */
+export interface Arrangement {
+  readonly order: readonly number[] | null;
+  readonly shown: readonly number[] | null;
+}
+
+export const arrange = (count: number, { order, shown }: Arrangement): readonly number[] => {
+  const all = order ?? Array.from({ length: count }, (_, index) => index);
+
+  if (shown === null) {
+    return all;
+  }
+
+  const matches = new Set(shown);
+
+  return all.filter((index) => matches.has(index));
+};
+
+/**
+ * Selecting and copying across files needs numbers that rise down the screen. Page numbers only do
+ * so in the review's own order, so this lists the pages as they are drawn.
+ */
+export const pagesInOrder = (
+  files: readonly { first: number; pages: readonly number[] }[],
+  order: readonly number[] | null,
+): number[] =>
+  arrange(files.length, { order, shown: null }).flatMap((index) => {
+    const file = files[index];
+
+    return file ? Array.from(file.pages, (_, part) => file.first + part) : [];
+  });
+
 const previewMin = 64;
 const previewMax = 800;
 const proseLine = 26;
@@ -55,7 +87,7 @@ export const layout = (
   collapsed: Set<number>,
   heights: Map<number, number>,
   documents: Documents,
-  shown?: ReadonlySet<number>,
+  listed: readonly number[] = Array.from(files.keys()),
 ): { blocks: Block[]; headers: Block[]; starts: Map<number, number>; top: number } => {
   const blocks: Block[] = [];
   const headers: Block[] = [];
@@ -104,8 +136,10 @@ export const layout = (
     }
   };
 
-  for (const [index, file] of files.entries()) {
-    if (shown?.has(index) === false) {
+  for (const index of listed) {
+    const file = files[index];
+
+    if (!file) {
       continue;
     }
 

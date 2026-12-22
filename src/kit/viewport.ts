@@ -7,14 +7,16 @@ import type { Row } from './markdown.ts';
 import { preferred } from './markdownPreference.ts';
 import { loadDocument, renderRow, reveal } from './prose.ts';
 import {
+  arrange,
   canvasHeight,
   canvasScale,
   dockedHeader,
   layout,
   locate,
+  pagesInOrder,
   scrollLanding,
 } from './reviewLayout.ts';
-import type { Block, Documents, FileEntry } from './reviewLayout.ts';
+import type { Arrangement, Block, Documents, FileEntry } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
 import { selection, visibleReader } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
@@ -108,9 +110,10 @@ export const viewport = (
   read: Read,
   active: (index: number) => void,
   base: Read,
+  initial: Arrangement,
 ): {
   jump: (index: number) => void;
-  narrow: (matches: readonly number[] | null) => void;
+  arrange: (next: Arrangement) => void;
   close: () => void;
 } => {
   const controller = new AbortController();
@@ -130,10 +133,23 @@ export const viewport = (
   const hidden = new Set<number>();
   const heights = new Map<number, number>();
   const passages = new WeakMap<Element, Passage>();
-  const { paint, forget } = selection(root, node, visibleReader(read, hidden), signal, passages);
+  let arrangement = initial;
+  let listed = arrange(files.length, arrangement);
+  let shown = new Set(listed);
+  let pageAt = pagesInOrder(files, arrangement.order);
+  let placeOf = new Map(pageAt.map((page, place) => [page, place]));
+
+  const { paint, clear, forget, drop } = selection(
+    root,
+    node,
+    visibleReader(read, hidden),
+    signal,
+    passages,
+    { placeOf: (page) => placeOf.get(page) ?? page, pageAt: (place) => pageAt[place] ?? place },
+  );
+
   const pan = horizontal();
   const collapsed = new Set<number>();
-  let shown: ReadonlySet<number> | undefined;
 
   const documents: Documents = {
     rendered: new Set(),
@@ -151,7 +167,7 @@ export const viewport = (
       return;
     }
 
-    const left = shown?.has(index) === false;
+    const left = !shown.has(index);
     const invisible = left || collapsed.has(index) || documents.rendered.has(index);
 
     for (const part of file.pages.keys()) {
@@ -182,7 +198,7 @@ export const viewport = (
     syncHidden(index);
   }
 
-  let plan = layout(files, collapsed, heights, documents, shown);
+  let plan = layout(files, collapsed, heights, documents, listed);
   const startOf = (index: number) => plan.starts.get(index) ?? 0;
   const mounted = new Map<ReturnType<typeof key>, Mounted>();
   const canvas = document.createElement('div');
@@ -454,7 +470,7 @@ export const viewport = (
       }
 
       if (evicted) {
-        plan = layout(files, collapsed, heights, documents, shown);
+        plan = layout(files, collapsed, heights, documents, listed);
         resize();
       }
     }
@@ -555,7 +571,7 @@ export const viewport = (
   };
 
   const rebuild = (anchor: number, delta: number) => {
-    plan = layout(files, collapsed, heights, documents, shown);
+    plan = layout(files, collapsed, heights, documents, listed);
     resize();
     seek(startOf(anchor) + delta);
 
@@ -619,7 +635,7 @@ export const viewport = (
 
     pinned = pin ? { row: pin, scroll: scrollPosition() } : undefined;
     invalidate(index);
-    plan = layout(files, collapsed, heights, documents, shown);
+    plan = layout(files, collapsed, heights, documents, listed);
     resize();
 
     const target = plan.blocks.find((block) => {
@@ -813,7 +829,7 @@ export const viewport = (
     if (changed && anchor) {
       const delta = scrollPosition() - anchor.top;
 
-      plan = layout(files, collapsed, heights, documents, shown);
+      plan = layout(files, collapsed, heights, documents, listed);
       resize();
       holdPosition(anchor, delta);
     }
@@ -825,11 +841,17 @@ export const viewport = (
     });
   });
 
+  root.inert = files.length > 0 && listed.length === 0;
   observer.observe(node);
   draw();
 
   return {
     jump(index: number): void {
+      // A pick can arrive together with a filter that leaves its file out.
+      if (!shown.has(index)) {
+        return;
+      }
+
       chosen = { index, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
 
       if (collapsed.has(index)) {
@@ -842,19 +864,46 @@ export const viewport = (
       seek(startOf(index));
       draw();
     },
-    // Files and pages keep their numbers, so a selection and the open diffs survive.
-    narrow(matches: readonly number[] | null): void {
+    // Files and pages keep their numbers, so the reading position and the open diffs survive.
+    arrange(next: Arrangement): void {
+      checkChosen();
+
       const anchor = anchorAtTop();
       const delta = scrollPosition() - (anchor?.top ?? 0);
 
-      chosen = undefined;
-      shown = matches === null ? undefined : new Set(matches);
+      listed = arrange(files.length, next);
+      shown = new Set(listed);
+
+      if (chosen && !shown.has(chosen.index)) {
+        chosen = undefined;
+      }
+
+      if (next.order !== arrangement.order) {
+        clear();
+        pageAt = pagesInOrder(files, next.order);
+        placeOf = new Map(pageAt.map((page, place) => [page, place]));
+      }
+
+      arrangement = next;
 
       for (const index of files.keys()) {
         syncHidden(index);
       }
 
-      plan = layout(files, collapsed, heights, documents, shown);
+      // Copying must never include a file that is no longer on screen.
+      drop(hidden);
+
+      for (const [index, document] of documents.loaded) {
+        if (!shown.has(index)) {
+          const passage = document.passages.values().next().value;
+
+          forget(passage);
+        }
+      }
+
+      root.inert = files.length > 0 && listed.length === 0;
+
+      plan = layout(files, collapsed, heights, documents, listed);
       resize();
 
       if (!holdPosition(anchor, delta)) {

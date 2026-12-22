@@ -1,5 +1,6 @@
 import { it } from '@effect/vitest';
 import { Effect, Schema } from 'effect';
+import { Component } from 'effect/ui';
 import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
@@ -8,7 +9,7 @@ import type { Review } from '../core/review.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { FileFilter } from './FileFilter.ts';
-import { ReadReview, ReviewMessage, ReviewViewNoDeps } from './ReviewView.ts';
+import { ReadReview, ReviewMessage, ReviewViewNoDeps, SaveGrouping } from './ReviewView.ts';
 
 const review: typeof Review.Type = {
   branch: 'topic',
@@ -36,7 +37,7 @@ const review: typeof Review.Type = {
   ],
 };
 
-const loaded = ReviewMessage.LoadedReview({ review });
+const loaded = ReviewMessage.LoadedReview({ review, grouping: 'kind' });
 
 it.effect('selects the first change and follows file selection', () =>
   Effect.gen(function* () {
@@ -115,6 +116,8 @@ it.effect('a successful review replaces an earlier failure', () =>
       name: '',
       kinds: [],
       shown: null,
+      grouping: 'kind',
+      order: null,
       selected: 0,
       jump: 0,
       sequence: 0,
@@ -143,7 +146,7 @@ it.effect('keeps the same files mounted through navigation until a new review lo
     story.send(ReviewMessage.ViewedFile({ index: 0 }));
     expect(files()).toBe(initial);
 
-    story.send(ReviewMessage.LoadedReview({ review: { ...review, files: [] } }));
+    story.send(ReviewMessage.LoadedReview({ review: { ...review, files: [] }, grouping: 'kind' }));
     expect(files()).toEqual([]);
   }),
 );
@@ -162,6 +165,7 @@ it.effect('narrows by name and kind, counts the files and shows all again', () =
     scene.childEmit(FileFilter, { _tag: 'PickedKind', kind: 'Generated' });
     scene.expect(count).toHaveText('0 of 2 files');
     scene.expect(Locator.text('No files match.')).toExist();
+    scene.expect(HtmlLocator.role('heading', { level: 2 })).toHaveCount(0);
 
     scene.click('Show all');
     scene.expect(count).toHaveText('2 files');
@@ -176,5 +180,51 @@ it.effect('picking a kind twice shows every file again', () =>
     expect(story.model).toMatchObject({ kinds: ['Generated'], shown: [1] });
     story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
     expect(story.model).toMatchObject({ kinds: [], shown: null });
+  }),
+);
+
+const mixed = {
+  ...review,
+  files: ['src/a.ts', 'src/a.test.ts', 'docs/guide.md'].map((path, index) => ({
+    path,
+    status: 'M',
+    first: index,
+    pages: [1],
+    group: 'code' as const,
+    additions: 1,
+    deletions: 0,
+  })),
+};
+
+it.effect('regrouping keeps the open file and the filter, and is saved', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ review: mixed, grouping: 'kind' }));
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    story.send(ReviewMessage.TypedName({ name: 'src' }));
+    story.send(ReviewMessage.PickedGrouping({ grouping: 'folder' }));
+
+    story
+      .expectExact(SaveGrouping.make({ grouping: 'folder' }))
+      .resolve(SaveGrouping, Component.noop);
+
+    expect(story.model).toMatchObject({
+      grouping: 'folder',
+      order: [2, 1, 0],
+      selected: 1,
+      shown: [0, 1],
+    });
+
+    story.send(ReviewMessage.PickedGrouping({ grouping: 'kind' }));
+    story.resolve(SaveGrouping, Component.noop);
+    expect(story.model).toMatchObject({ grouping: 'kind', order: null, selected: 1 });
+  }),
+);
+
+it.effect('a review opened by folder starts at the first file in the tree', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ review: mixed, grouping: 'folder' }));
+    expect(story.model).toMatchObject({ order: [2, 1, 0], selected: 2 });
   }),
 );

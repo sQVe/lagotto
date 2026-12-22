@@ -4,10 +4,14 @@ import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { arrange } from './reviewLayout.ts';
+import type { Arrangement } from './reviewLayout.ts';
 import { rowHeights } from './rowHeights.ts';
 import { treePaths } from './treePaths.ts';
 
 import shadowStyles from './treeShadow.css?inline';
+
+type View = Arrangement & { readonly grouped: boolean };
 
 const TreeFile = Schema.Struct({
   path: Schema.String,
@@ -21,12 +25,14 @@ const TreeFile = Schema.Struct({
 
 const props = {
   files: Schema.Array(TreeFile),
+  /** Whether each group gets a heading of its own. */
+  grouped: Schema.Boolean,
+  order: Schema.NullOr(Schema.Array(Schema.Int)),
   shown: Schema.NullOr(Schema.Array(Schema.Int)),
   selected: Schema.Int,
 };
 
 type Files = typeof props.files.Type;
-type Shown = typeof props.shown.Type;
 
 const Messages = UiSchema.TaggedEnum({ Selected: { index: Schema.Int } });
 
@@ -52,8 +58,6 @@ export const describeRow = (
   return { counts: [...added, ...removed].join(' '), status, title: words.join(', ') };
 };
 
-const isHeading = (row: FileTreeVisibleRow) => row.kind === 'directory' && row.depth === 0;
-
 // The tree can select several rows, but a review shows one file at a time.
 const selectionKeys = new Set(['a', ' ', 'arrowup', 'arrowdown']);
 
@@ -67,10 +71,12 @@ const blockSelectionKeys = (event: KeyboardEvent) => {
   }
 };
 
-const list = (files: Files, shown: Shown) => {
-  const positions = shown ?? Array.from(files.keys());
+const list = (files: Files, view: View) => {
+  const { grouped } = view;
+  const positions = arrange(files.length, view);
   const listed = positions.flatMap((index) => files[index] ?? []);
-  const paths = treePaths(listed);
+  const placed = grouped ? listed : listed.map(({ path }) => ({ path }));
+  const paths = treePaths(placed);
   const indices = new Map<string, number>();
   const pathOf = new Map<number, string>();
   const totals = new Map<string, number>();
@@ -86,15 +92,18 @@ const list = (files: Files, shown: Shown) => {
     totals.set(group, (totals.get(group) ?? 0) + 1);
   }
 
-  return { indices, pathOf, totals, input: preparePresortedFileTreeInput(paths) };
+  return { grouped, indices, pathOf, totals, input: preparePresortedFileTreeInput(paths) };
 };
 
-const draw = (node: HTMLElement, files: Files, shown: Shown, open: (index: number) => void) => {
-  let rows = list(files, shown);
+const draw = (node: HTMLElement, files: Files, view: View, open: (index: number) => void) => {
+  let rows = list(files, view);
   let current: string | undefined;
   let marking = false;
 
   const fileAt = (path: string) => files[rows.indices.get(path) ?? -1];
+
+  const isHeading = (row: FileTreeVisibleRow) =>
+    rows.grouped && row.kind === 'directory' && row.depth === 0;
 
   const decorate = (row: FileTreeVisibleRow): FileTreeRowDecoration | null => {
     if (isHeading(row)) {
@@ -176,8 +185,8 @@ const draw = (node: HTMLElement, files: Files, shown: Shown, open: (index: numbe
   tree.render({ containerWrapper: node });
 
   return {
-    narrow(matches: Shown): void {
-      rows = list(files, matches);
+    arrange(next: View): void {
+      rows = list(files, next);
       current = undefined;
       tree.resetPaths({ preparedInput: rows.input });
     },
@@ -201,7 +210,7 @@ const draw = (node: HTMLElement, files: Files, shown: Shown, open: (index: numbe
 const RenderTree = Mount.makeStream(
   'RenderTree',
   { args: props },
-  (node: HTMLElement, { files, shown }, changes) =>
+  (node: HTMLElement, { files, ...initial }, changes) =>
     Stream.callback<number>(
       Effect.fnUntraced(function* (queue) {
         const open = (index: number) => {
@@ -209,8 +218,8 @@ const RenderTree = Mount.makeStream(
         };
 
         let drawn = files;
-        let narrowed = shown;
-        let tree = draw(node, files, shown, open);
+        let view: View = initial;
+        let tree = draw(node, files, view, open);
 
         const close = () => {
           tree.close();
@@ -218,23 +227,19 @@ const RenderTree = Mount.makeStream(
 
         const follow = ({
           files: next,
-          shown: matches,
           selected,
-        }: {
-          files: Files;
-          shown: Shown;
-          selected: number;
-        }) =>
+          ...to
+        }: View & { files: Files; selected: number }) =>
           Effect.sync(() => {
             if (next !== drawn) {
               tree.close();
               drawn = next;
-              tree = draw(node, next, matches, open);
-            } else if (matches !== narrowed) {
-              tree.narrow(matches);
+              tree = draw(node, next, to, open);
+            } else if (to.order !== view.order || to.shown !== view.shown) {
+              tree.arrange(to);
             }
 
-            narrowed = matches;
+            view = to;
 
             tree.select(selected);
           });

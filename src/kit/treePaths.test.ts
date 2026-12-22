@@ -37,3 +37,14 @@ test('every changed file keeps its own row when paths collide', () => {
     'Code/sub',
   ]);
 });
+
+test('without groups, files and joined folders sit directly in the tree', () => {
+  const files = ['src/queue/worker.ts', 'src/queue/retry.ts', 'docs/guide.md', 'README.md'];
+
+  expect(treePaths(files.map((path) => ({ path })))).toEqual([
+    'src › queue/worker.ts',
+    'src › queue/retry.ts',
+    'docs/guide.md',
+    'README.md',
+  ]);
+});
