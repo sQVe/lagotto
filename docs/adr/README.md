@@ -11,12 +11,14 @@ enough to understand the choice and why in one reading.
 - [0002: Build the application interface with Effect UI](./0002-effect-ui.md)
 - [0003: Support Linux and macOS only](./0003-supported-platforms.md)
 - [0004: Render diffs with Pierre Diffs](./0004-diff-renderer.md)
+- [0017: Draw the file tree with Pierre Trees](./0017-file-tree.md)
 
 ### Repository access
 
 - [0005: Read local repositories through the installed Git CLI](./0005-git-cli.md)
 - [0006: Access GitHub through the installed GitHub CLI](./0006-github-cli.md)
 - [0015: Trust the selected checkout as Git does](./0015-checkout-trust.md)
+- [0016: Read code structure from syntax trees](./0016-code-structure.md)
 
 ### AI review
 
