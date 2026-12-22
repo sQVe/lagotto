@@ -39,6 +39,7 @@ const props = {
       picture: Schema.optionalKey(Schema.Boolean),
       breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
       label: Schema.String,
+      note: Schema.optionalKey(Schema.String),
       kind: Schema.String,
       additions: Schema.Int,
       deletions: Schema.Int,

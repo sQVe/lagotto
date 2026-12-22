@@ -14,7 +14,6 @@ import type { Content } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
-import { pixels, rowHeights } from '../kit/rowHeights.ts';
 import { tip, Tooltip } from '../kit/Tooltip.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
@@ -58,11 +57,15 @@ const formatFiles = (review: typeof Review.Type) =>
 
     const why = file.reason === undefined ? '' : ' · Starts closed: ' + file.reason;
 
+    // Each part leads with a separator that the first one shown does not need.
+    const note = (from + mode + why).replace(/^ (?:· )?/u, '');
+
     return {
       ...file,
       group: groupNames[file.group],
       kind,
       label: status + from + mode + why,
+      ...(note === '' ? {} : { note }),
       ...(file.reason === undefined ? {} : { closed: true }),
     };
   });
@@ -127,6 +130,7 @@ const PresentedReview = Schema.Struct({
       group: Schema.String,
       kind: Schema.String,
       label: Schema.String,
+      note: Schema.optionalKey(Schema.String),
       closed: Schema.optionalKey(Schema.Boolean),
     }),
   ),
@@ -337,24 +341,21 @@ export const ReviewViewNoDeps = Html.component({
 
     return h.main.class('review').children(
       h.aside.class('sidebar').children(
-        h.header
-          .class('sidebarHeader')
-          .style({ height: pixels(rowHeights.windowHeader) })
-          .children(
-            Logo(h, {}),
-            h.div.class('compared').children(
-              h.h1
-                .class('branch')
-                .attrs(tip(review.branch, 'Current branch'))
-                .attrs(menuFor('branch'))
-                .attr('tabindex', '0')
-                .children(review.branch),
-              h.p
-                .class('base')
-                .attrs(tip(review.base, 'What the branch is compared with'))
-                .children('against ' + review.base),
-            ),
+        h.header.class('sidebarHeader').children(
+          Logo(h, {}),
+          h.div.class('compared').children(
+            h.h1
+              .class('branch')
+              .attrs(tip(review.branch, 'Current branch'))
+              .attrs(menuFor('branch'))
+              .attr('tabindex', '0')
+              .children(review.branch),
+            h.p
+              .class('base')
+              .attrs(tip(review.base, 'What the branch is compared with'))
+              .children('against ' + review.base),
           ),
+        ),
         h.div.class('fileTools').children(
           FileFilter(h, {
             onEmit: {

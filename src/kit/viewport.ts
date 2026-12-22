@@ -11,6 +11,7 @@ import {
   canvasHeight,
   canvasScale,
   dockedHeader,
+  fileStart,
   isPicture,
   layout,
   locate,
@@ -32,8 +33,8 @@ interface Mounted {
   top?: number | undefined;
   groupStart?: boolean | undefined;
   codeContinuation?: boolean | undefined;
+  cardEnd?: boolean | undefined;
   headerButton?: HTMLButtonElement | undefined;
-  headerPath?: Element | undefined;
   expanded?: boolean | undefined;
 }
 
@@ -81,7 +82,7 @@ export const viewport = (
   const node = document.createElement('div');
 
   dock.className = 'fileDock';
-  dock.style.height = pixels(rowHeights.fileHeader);
+  dock.style.height = pixels(rowHeights.windowHeader);
   node.className = 'diff';
   node.style.setProperty('--size-line', pixels(rowHeights.line));
   node.tabIndex = 0;
@@ -503,6 +504,10 @@ export const viewport = (
   };
 
   const positionHeader = (block: Block, item: Mounted) => {
+    item.element.toggleAttribute('data-closed', block.closed === true);
+    item.element.toggleAttribute('data-joins-previous', block.joinsPrevious === true);
+    item.element.toggleAttribute('data-joins-next', block.joinsNext === true);
+
     const expanded = !collapsed.has(block.index);
 
     if (item.expanded === expanded) {
@@ -510,21 +515,20 @@ export const viewport = (
     }
 
     item.headerButton ??= item.element.querySelector('button') ?? undefined;
-    item.headerPath ??= item.headerButton?.firstElementChild ?? undefined;
     const button = item.headerButton;
-    const path = item.headerPath;
     const action = expanded ? 'Collapse file' : 'Expand file';
 
-    if (button && path) {
+    if (button) {
       item.expanded = expanded;
       button.setAttribute('aria-expanded', String(expanded));
       setTip(button, action, block.file.path);
-      path.textContent = (expanded ? '▾  ' : '▸  ') + block.file.path;
     }
   };
 
   const position = (block: Block, item: Mounted, shift: number) => {
     const { element } = item;
+
+    item.block = block;
     const targetTop = block.top - shift;
 
     if (item.top !== targetTop) {
@@ -550,6 +554,13 @@ export const viewport = (
     if (item.codeContinuation !== codeContinuation) {
       item.codeContinuation = codeContinuation;
       element.classList.toggle('codeContinuation', codeContinuation);
+    }
+
+    const cardEnd = block.cardEnd === true;
+
+    if (item.cardEnd !== cardEnd) {
+      item.cardEnd = cardEnd;
+      element.classList.toggle('cardEnd', cardEnd);
     }
   };
 
@@ -610,7 +621,6 @@ export const viewport = (
 
     item.element.replaceChildren();
     item.headerButton = undefined;
-    item.headerPath = undefined;
     item.expanded = undefined;
     attachHeader(item.block, item.element, headerState(index));
     positionHeader(item.block, item);
@@ -797,6 +807,7 @@ export const viewport = (
     lastDrawnHeight = viewportHeight;
     lastDrawnPlan = plan;
 
+    dock.toggleAttribute('data-scrolled', top > fileStart(visible));
     const needed = collectNeeded(visible, top, viewportHeight);
     const keys = new Set(Array.from(needed, key));
     const shift = top - physicalTop;

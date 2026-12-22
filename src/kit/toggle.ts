@@ -1,4 +1,5 @@
 import { buttonElement } from './button.ts';
+import { iconElement } from './iconElement.ts';
 import { setTip } from './Tooltip.ts';
 
 interface Toggle {
@@ -15,19 +16,11 @@ interface Toggle {
   readonly pick: () => void;
 }
 
-const svg = 'http://www.w3.org/2000/svg';
-
 /** An icon button that turns one thing on or off. */
 export const toggleElement = (toggle: Toggle): HTMLButtonElement => {
   const element = buttonElement('toggle', '', toggle.pick);
-  const icon = document.createElementNS(svg, 'svg');
-  const path = document.createElementNS(svg, 'path');
 
-  icon.setAttribute('viewBox', '0 0 16 16');
-  icon.setAttribute('aria-hidden', 'true');
-  path.setAttribute('d', toggle.icon);
-  icon.append(path);
-  element.append(icon);
+  element.append(iconElement(toggle.icon));
   element.value = toggle.label;
   element.setAttribute('aria-label', toggle.label);
   element.setAttribute('aria-pressed', String(toggle.pressed));

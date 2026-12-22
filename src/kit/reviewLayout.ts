@@ -12,6 +12,8 @@ export interface FileEntry {
   readonly first: number;
   readonly pages: readonly number[];
   readonly label: string;
+  /** What the label says besides the status, such as the old name. */
+  readonly note?: string;
   readonly kind: string;
   readonly additions: number;
   readonly deletions: number;
@@ -35,6 +37,11 @@ export interface Block {
   groupStart?: boolean;
   hunkStart?: boolean;
   codeContinuation?: boolean;
+  cardEnd?: boolean;
+  /** The header of a file that shows nothing below it. */
+  closed?: boolean;
+  joinsPrevious?: boolean;
+  joinsNext?: boolean;
 }
 
 export interface Documents {
@@ -66,6 +73,17 @@ const continuesCode = (row: Row, previous?: Row): boolean => {
 };
 
 export const isPicture = (file: FileEntry): boolean => file.image === true || file.picture === true;
+
+/** Closes the card of the file added last. */
+const closeCard = (blocks: readonly Block[]) => {
+  const last = blocks.at(-1);
+
+  if (last && last.page >= 0) {
+    last.cardEnd = true;
+  } else if (last) {
+    last.closed = true;
+  }
+};
 
 const estimateFile = (file: FileEntry): number =>
   isPicture(file)
@@ -133,30 +151,7 @@ export const layout = (
     }
   };
 
-  for (const index of listed) {
-    const file = files[index];
-
-    if (!file) {
-      continue;
-    }
-
-    const heading = { top, height: rowHeights.fileHeader, file, index, page: -1 };
-
-    headers.push(heading);
-    blocks.push(heading);
-    top += rowHeights.fileHeader;
-    starts.set(index, top);
-
-    if (collapsed.has(index)) {
-      continue;
-    }
-
-    if (documents.rendered.has(index)) {
-      addDocument(file, index);
-
-      continue;
-    }
-
+  const addPages = (file: FileEntry, index: number) => {
     let nextBreak = 0;
 
     for (const [part, rows] of file.pages.entries()) {
@@ -173,6 +168,38 @@ export const layout = (
       pages.push(file.first + part);
       top += height;
     }
+  };
+
+  for (const index of listed) {
+    const file = files[index];
+
+    if (!file) {
+      continue;
+    }
+
+    const heading: Block = { top, height: rowHeights.fileHeader, file, index, page: -1 };
+    const previous = blocks.at(-1);
+    const closed = collapsed.has(index);
+
+    if (previous && closed && collapsed.has(previous.index)) {
+      previous.joinsNext = true;
+      heading.joinsPrevious = true;
+    } else if (previous) {
+      heading.top += rowHeights.fileGap;
+    }
+
+    headers.push(heading);
+    blocks.push(heading);
+    top = heading.top + heading.height;
+    starts.set(index, top);
+
+    if (!closed) {
+      const add = documents.rendered.has(index) ? addDocument : addPages;
+
+      add(file, index);
+    }
+
+    closeCard(blocks);
   }
 
   return { blocks, headers, starts, pages, top };

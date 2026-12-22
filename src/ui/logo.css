@@ -1,9 +1,14 @@
 .logo {
   flex: none;
-  width: 28px;
+
+  /* The branch name beside it starts where the names in the file tree do. */
+  width: 22px;
 
   /* The rounded tile in lagotto.svg, which must stay still while the head moves. */
   clip-path: inset(4.07% round 20%);
+
+  /* Keeps the tile at the edge of the header's padding, past the empty edge of the drawing. */
+  translate: -4.07%;
 
   /* Clips the dog and its tile as one layer. Otherwise the dark tile shows along the dog's edge. */
   will-change: opacity;
@@ -11,7 +16,7 @@
   -webkit-app-region: no-drag;
 }
 
-/* Lengths below are in the drawing's own units, where 21 make one pixel. */
+/* Lengths below are in the drawing's own units, where 27 make one pixel. */
 .logoHead {
   transform-origin: 150px 560px;
 }

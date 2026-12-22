@@ -19,8 +19,8 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   'action-text': ['action'],
   'selection-text': ['selection'],
   'alert-text': ['alert'],
-  added: ['surface-panel', 'surface-sidebar', 'control-hover', 'control-selected'],
-  removed: ['surface-panel', 'surface-sidebar', 'control-hover', 'control-selected'],
+  added: ['surface', 'surface-sidebar', 'control-hover', 'control-selected'],
+  removed: ['surface', 'surface-sidebar', 'control-hover', 'control-selected'],
   'document-added-text': ['document-added-word'],
   'document-removed-text': ['document-removed-word'],
   'document-added-sign': ['document-added'],
@@ -39,6 +39,9 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
 
 /** Colors that never sit behind or inside text. */
 const lines = [
+  'added-bar',
+  'removed-bar',
+  'edited-bar',
   'border',
   'shadow',
   'shadow-dialog',

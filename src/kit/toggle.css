@@ -9,7 +9,14 @@
   background-clip: padding-box;
   color: var(--color-control-icon);
 
+  /* The icon shows the state, so the fill of a pressed button is left out. */
+  &[aria-pressed='true'] {
+    background-color: transparent;
+    color: var(--color-control-icon);
+  }
+
   &:hover {
+    background-color: var(--color-control-hover);
     color: var(--color-control-text);
   }
 

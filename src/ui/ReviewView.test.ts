@@ -105,6 +105,7 @@ it.effect('a successful review replaces an earlier failure', () =>
             group: 'Generated',
             kind: 'new',
             label: 'Added · Starts closed: lock file',
+            note: 'Starts closed: lock file',
             closed: true,
           },
         ],

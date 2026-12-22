@@ -22,8 +22,8 @@
 .sidebarHeader {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  padding-inline: calc(var(--space-6) + var(--buttons-left)) var(--space-7);
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-4) calc(var(--space-4) + var(--buttons-left));
   -webkit-app-region: drag;
 }
 
@@ -53,11 +53,13 @@
   font-size: var(--text-small);
 }
 
+/* A row like those of the file tree below, with its icon, text and last button in their columns. */
 .fileTools {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: 0 var(--space-4) var(--space-2);
+  margin: var(--space-2) var(--space-3) var(--space-4) 0;
+  padding-right: var(--space-2);
 }
 
 .sidebarFooter {
@@ -72,6 +74,9 @@
 
 .detail {
   --dock-end: var(--buttons-right);
+
+  /* The file list already leaves room beside the cards. */
+  --card-start: 0px;
 
   position: relative;
   min-height: 0;
@@ -104,7 +109,7 @@
 .noMatches {
   position: absolute;
   inset: 0;
-  background: var(--color-surface);
+  background: var(--color-surface-sidebar);
 }
 
 .noticePage {
@@ -145,5 +150,6 @@
 
   .detail {
     --dock-end: 0px;
+    --card-start: var(--space-4);
   }
 }

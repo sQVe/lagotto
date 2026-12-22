@@ -35,6 +35,9 @@
 
   --color-added: #11643a;
   --color-removed: #b0241d;
+  --color-added-bar: #8fd4a9;
+  --color-removed-bar: #f0a5a5;
+  --color-edited-bar: #f0b48f;
 
   --color-document: #ffffff;
   --color-document-edited: #fafafa;
@@ -101,6 +104,9 @@
 
     --color-added: #74dc9b;
     --color-removed: #ff9c9c;
+    --color-added-bar: #2f7d4e;
+    --color-removed-bar: #94474a;
+    --color-edited-bar: #8f5535;
 
     --color-document: #151517;
     --color-document-edited: #121214;

@@ -12,17 +12,17 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding-inline: var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
+  padding-inline: var(--space-5) var(--space-3);
+  border-top-right-radius: var(--radius-control);
+  border-bottom-right-radius: var(--radius-control);
   color: var(--color-control-icon);
 
   &:hover {
     background: var(--color-control-hover);
   }
 
-  &:has(.filterName:focus-visible) {
-    outline: 1px solid var(--color-focus);
+  /* Only a field in use looks like the cards. */
+  &:has(.filterName:focus-visible, .filterName:not(:placeholder-shown)) {
     background: var(--color-surface);
   }
 }

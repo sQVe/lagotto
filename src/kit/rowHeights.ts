@@ -1,7 +1,8 @@
 export const rowHeights = {
   windowHeader: 40,
   line: 20,
-  fileHeader: 26,
+  fileHeader: 32,
+  fileGap: 12,
   fileRow: 24,
   image: 240,
   picture: 200,
