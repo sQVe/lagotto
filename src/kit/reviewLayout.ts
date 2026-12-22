@@ -1,5 +1,6 @@
 import type { Row } from './markdown.ts';
 import type { DocumentView } from './prose.ts';
+import { rowHeights } from './rowHeights.ts';
 
 interface ScrollLanding {
   record: (physical: number, logical: number) => void;
@@ -36,9 +37,6 @@ export interface Documents {
   estimates: Map<number, number>;
 }
 
-export const headerHeight = 38;
-
-const lineHeight = 20;
 const previewMin = 64;
 const previewMax = 800;
 const proseLine = 26;
@@ -60,7 +58,7 @@ export const layout = (
   const blocks: Block[] = [];
   const headers: Block[] = [];
   // The first header starts in the dock, outside the scrollable content.
-  let top = files.length > 0 ? -headerHeight : 0;
+  let top = files.length > 0 ? -rowHeights.fileHeader : 0;
 
   const addDocument = (file: FileEntry, index: number) => {
     const view = documents.loaded.get(index);
@@ -104,11 +102,11 @@ export const layout = (
   };
 
   for (const [index, file] of files.entries()) {
-    const heading = { top, height: headerHeight, file, index, page: -1 };
+    const heading = { top, height: rowHeights.fileHeader, file, index, page: -1 };
 
     headers.push(heading);
     blocks.push(heading);
-    top += headerHeight;
+    top += rowHeights.fileHeader;
 
     if (collapsed.has(index)) {
       continue;
@@ -129,7 +127,7 @@ export const layout = (
         nextBreak++;
       }
 
-      const height = heights.get(file.first + part) ?? (rows + Number(hunkStart)) * lineHeight;
+      const height = heights.get(file.first + part) ?? (rows + Number(hunkStart)) * rowHeights.line;
 
       blocks.push({ top, height, file, index, page: file.first + part, hunkStart });
       top += height;

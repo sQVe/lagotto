@@ -1,0 +1,39 @@
+.fileBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  overflow: hidden;
+  background: var(--color-surface-raised);
+  border-bottom: 1px solid var(--color-border);
+  padding-right: var(--space-4);
+}
+
+.fileHeader {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.filePath {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fileLabel {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-quiet);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.fileWarning {
+  color: var(--color-attention);
+  font-size: var(--text-small);
+}

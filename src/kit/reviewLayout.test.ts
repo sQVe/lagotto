@@ -7,10 +7,10 @@ import {
   canvasScale,
   dockedHeader,
   fileStart,
-  headerHeight,
   layout,
   scrollLanding,
 } from './reviewLayout.ts';
+import { rowHeights } from './rowHeights.ts';
 
 const files = Array.from({ length: 4 }, (_, index) => ({
   first: index,
@@ -41,7 +41,7 @@ test('keeps the dock on the previous file until the incoming header fully passes
 
   for (const [index, top] of plan.headers.map(fileStart).slice(1).entries()) {
     expect(dockedHeader(plan.headers, top - 0.01)?.index).toBe(index);
-    expect(dockedHeader(plan.headers, top - headerHeight)?.index).toBe(index);
+    expect(dockedHeader(plan.headers, top - rowHeights.fileHeader)?.index).toBe(index);
   }
 });
 
@@ -102,8 +102,8 @@ test('distinguishes neighboring file jumps that share a browser pixel', () => {
 
   landing.record(29_999_294, 500_000_000);
   expect(landing.read(29_999_294, 16.67, 500_000_003)).toBe(500_000_000);
-  landing.record(29_999_294, 500_000_000 - headerHeight);
-  expect(landing.read(29_999_294, 16.67, 500_000_003)).toBe(500_000_000 - headerHeight);
+  landing.record(29_999_294, 500_000_000 - rowHeights.fileHeader);
+  expect(landing.read(29_999_294, 16.67, 500_000_003)).toBe(500_000_000 - rowHeights.fileHeader);
 });
 
 test('discards an unreachable landing when the document shrinks', () => {

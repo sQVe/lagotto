@@ -1,3 +1,4 @@
+import { buttonElement } from './button.ts';
 import { compareDocuments, contextRows } from './markdown.ts';
 import type { Row } from './markdown.ts';
 import { reconstruct } from './reconstruct.ts';
@@ -58,16 +59,6 @@ export const loadDocument = async (
   const visible = contextRows(rows, expanded);
 
   return { rows, expanded, visible, passages: passages(visible) };
-};
-
-export const control = (label: string, action: () => void): HTMLButtonElement => {
-  const button = document.createElement('button');
-
-  button.type = 'button';
-  button.textContent = label;
-  button.addEventListener('click', action);
-
-  return button;
 };
 
 export const reveal = (view: DocumentView, first: number, last: number): void => {
@@ -223,21 +214,21 @@ export const renderRow = (
 
     if (first > 0 && last - first >= 2) {
       node.append(
-        control('↓ More below', () => {
+        buttonElement('small', '↓ More below', () => {
           expand(first, Math.min(first + step, last), false);
         }),
       );
     }
 
     node.append(
-      control(label, () => {
+      buttonElement('small', label, () => {
         expand(first, last, first === 0);
       }),
     );
 
     if (!trailing && last - first >= 2) {
       node.append(
-        control('↑ More above', () => {
+        buttonElement('small', '↑ More above', () => {
           expand(Math.max(first, last - step), last, true);
         }),
       );

@@ -1,0 +1,32 @@
+/* Pierre forces dark for a theme made of CSS variables. */
+:host {
+  color-scheme: inherit;
+}
+
+[data-separator],
+[data-hunk-separator] {
+  display: none;
+}
+
+[data-line],
+[data-column-number] {
+  line-height: var(--size-line);
+}
+
+[data-code] {
+  scrollbar-width: var(--page-scrollbar, auto);
+}
+
+/* Pierre mixes its own line colors, so replace the result with the exact token. */
+[data-line-type='change-addition'] {
+  --diffs-computed-diff-line-bg: var(--color-code-added);
+}
+
+[data-line-type='change-deletion'] {
+  --diffs-computed-diff-line-bg: var(--color-code-removed);
+}
+
+::highlight(review) {
+  background: var(--color-selection);
+  color: var(--color-selection-text);
+}

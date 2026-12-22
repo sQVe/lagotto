@@ -1,0 +1,40 @@
+:root {
+  --font-sans: system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+
+  --text-small: 12px;
+  --text-code: 13px;
+  --text-body: 14px;
+  --text-reading: 16px;
+  --text-large: 18px;
+  --text-title: 20px;
+  --text-display: 26px;
+
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 20px;
+  --space-8: 24px;
+  --space-9: 32px;
+  --space-10: 64px;
+
+  --radius-small: 4px;
+  --radius-control: 6px;
+  --radius-group: 9px;
+}
+
+/* rowHeights.ts sets the row heights, because scrolling depends on them. */
+@property --size-line {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --size-file-row {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}

@@ -1,0 +1,144 @@
+import { parse } from 'postcss';
+
+const minimum = 4.5;
+
+const windows = ['surface', 'surface-panel', 'surface-raised', 'surface-sunken'];
+const documents = ['document', 'document-edited', 'document-added', 'document-removed'];
+const code = ['code', 'code-added', 'code-added-word', 'code-removed', 'code-removed-word'];
+
+/** The backgrounds each text color appears on. */
+const pairs: Readonly<Record<string, readonly string[]>> = {
+  brand: ['surface', 'surface-panel'],
+  text: [...windows, ...documents, 'surface-inset'],
+  'text-quiet': [...windows, ...documents, 'surface-inset'],
+  link: [...windows, ...documents, 'control-hover'],
+  attention: [...windows, 'control-hover', 'control-selected'],
+  danger: ['surface'],
+  'control-text': [...windows, 'control-hover'],
+  'control-selected-text': ['control-selected'],
+  'selection-text': ['selection'],
+  'alert-text': ['alert'],
+  added: ['surface-panel', 'control-hover', 'control-selected'],
+  removed: ['surface-panel', 'control-hover', 'control-selected'],
+  renamed: ['surface-panel', 'control-hover', 'control-selected'],
+  'document-added-text': ['document-added-word'],
+  'document-removed-text': ['document-removed-word'],
+  'document-added-sign': ['document-added'],
+  'document-removed-sign': ['document-removed'],
+  'code-text': code,
+  'code-number': ['code'],
+  'code-added-sign': ['code-added'],
+  'code-removed-sign': ['code-removed'],
+  'syntax-keyword': code,
+  'syntax-string': code,
+  'syntax-comment': code,
+  'syntax-constant': code,
+  'syntax-function': code,
+  'syntax-parameter': code,
+};
+
+/** Colors that never sit behind or inside text. */
+const lines = ['border', 'border-strong'];
+
+const backgrounds = Object.values(pairs).flat();
+const expected = new Set([...Object.keys(pairs), ...backgrounds, ...lines]);
+
+const channelMaximum = 255;
+const linearLimit = 0.04045;
+const linearDivisor = 12.92;
+const curveOffset = 0.055;
+const curveExponent = 2.4;
+const redWeight = 0.2126;
+const greenWeight = 0.7152;
+const blueWeight = 0.0722;
+const flare = 0.05;
+
+const linear = (pair: string) => {
+  const channel = Number.parseInt(pair, 16) / channelMaximum;
+
+  return channel <= linearLimit
+    ? channel / linearDivisor
+    : ((channel + curveOffset) / (1 + curveOffset)) ** curveExponent;
+};
+
+/** Relative luminance as WCAG 2.2 defines it. */
+const luminance = (hex: string) => {
+  const [red = 0, green = 0, blue = 0] = Array.from(hex.matchAll(/[\da-f]{2}/giu), ([pair]) =>
+    linear(pair),
+  );
+
+  return redWeight * red + greenWeight * green + blueWeight * blue;
+};
+
+const contrast = (first: string, second: string) => {
+  const [dark = 0, light = 0] = [luminance(first), luminance(second)].toSorted((a, b) => a - b);
+
+  return (light + flare) / (dark + flare);
+};
+
+const colorProblems = (colors: ReadonlyMap<string, string>): string[] => {
+  const problems: string[] = [];
+
+  for (const name of expected) {
+    if (!colors.has(name)) {
+      problems.push(`Add --color-${name}. Every theme and color scheme defines every color.`);
+    }
+  }
+
+  for (const [name, value] of colors) {
+    if (!expected.has(name)) {
+      problems.push(`List --color-${name} in scripts/themeProblems.ts, with its backgrounds.`);
+    }
+
+    if (!/^#[\da-f]{6}$/iu.test(value)) {
+      problems.push(`Write --color-${name} as a six-digit hex color, so contrast can be checked.`);
+    }
+  }
+
+  return problems;
+};
+
+const contrastProblems = (colors: ReadonlyMap<string, string>): string[] => {
+  const problems: string[] = [];
+
+  for (const [name, behind] of Object.entries(pairs)) {
+    for (const background of behind) {
+      const ratio = contrast(colors.get(name) ?? '', colors.get(background) ?? '');
+
+      if (ratio < minimum) {
+        const pair = `--color-${name} on --color-${background}`;
+
+        problems.push(`${pair} is ${ratio.toFixed(2)}:1. Text needs ${String(minimum)}:1.`);
+      }
+    }
+  }
+
+  return problems;
+};
+
+/** Checks that each block of colors in a theme is complete and its text is readable. */
+export const themeProblems = (theme: string): string[] => {
+  const problems: string[] = [];
+  const blocks = new Map<unknown, Map<string, string>>();
+
+  // A color scheme can also sit inside a rule, so group by the block that holds the color.
+  parse(theme).walkDecls(/^--color-/u, ({ parent, prop, value }) => {
+    const colors = blocks.get(parent) ?? new Map<string, string>();
+
+    colors.set(prop.slice('--color-'.length), value);
+    blocks.set(parent, colors);
+  });
+
+  for (const colors of blocks.values()) {
+    const found = colorProblems(colors);
+
+    problems.push(...found);
+
+    // Contrast means nothing until every color is there and can be read.
+    if (found.length === 0) {
+      problems.push(...contrastProblems(colors));
+    }
+  }
+
+  return problems;
+};

@@ -53,11 +53,12 @@ The check runs these steps in order and stops at the first step that fails:
 1. `pnpm run typecheck`: `tsc --noEmit`, or the type checker a layer sets in its place
 2. `stomme-style`
 3. `vp fmt --check`
-4. `knip` checks for unused files, exports and dependencies
-5. `vp test`
-6. `pnpm run --if-present "/^check:layer:/"`: the checks that layers add as `check:layer:<layer>`
+4. `pnpm run css:check`: Stylelint checks the styles against the [design system](design-system.md)
+5. `knip` checks for unused files, exports and dependencies
+6. `vp test`
+7. `pnpm run --if-present "/^check:layer:/"`: the checks that layers add as `check:layer:<layer>`
    scripts
-7. `stomme check`
+8. `stomme check`
 
 Fix style and format problems with `pnpm run style:fix`.
 

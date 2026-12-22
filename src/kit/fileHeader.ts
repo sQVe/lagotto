@@ -1,5 +1,6 @@
-import { control } from './prose.ts';
-import { headerHeight } from './reviewLayout.ts';
+import { buttonElement } from './button.ts';
+import { choiceElement } from './choice.ts';
+import { pixels, rowHeights } from './rowHeights.ts';
 
 interface Header {
   index: number;
@@ -17,20 +18,22 @@ interface Actions {
 
 export const attachHeader = (block: Header, element: HTMLElement, actions: Actions): void => {
   element.className = 'fileExtent';
-  const button = document.createElement('button');
+  const button = buttonElement('heading', '');
 
-  button.className = 'fileHeader';
+  button.classList.add('fileHeader');
   button.dataset.file = String(block.index);
   const path = document.createElement('span');
   const status = document.createElement('span');
 
+  path.className = 'filePath';
+  status.className = 'fileLabel';
   status.textContent = block.file.label;
   status.title = block.file.label;
   button.append(path, status);
   const bar = document.createElement('div');
 
   bar.className = 'fileBar';
-  bar.style.height = headerHeight + 'px';
+  bar.style.height = pixels(rowHeights.fileHeader);
   bar.append(button);
   element.append(bar);
 
@@ -41,36 +44,40 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
     if (actions.failed) {
       const warning = document.createElement('small');
 
+      warning.className = 'fileWarning';
       warning.textContent = 'Preview unavailable';
       bar.append(warning);
     }
 
     if (rendered && actions.expanded) {
       bar.append(
-        control('Fold context', () => {
+        buttonElement('small', 'Fold context', () => {
           actions.fold(index);
         }),
       );
     }
 
-    for (const mode of ['Source', 'Rendered']) {
-      const rich = mode === 'Rendered';
+    const hidden = rendered && actions.hidden;
 
-      const option = control(mode, () => {
-        actions.switchMode(index, rich);
-      });
-
-      option.value = mode;
-      option.setAttribute('aria-pressed', String(rendered === rich));
-
-      if (!rich && rendered && actions.hidden) {
-        option.className = 'sourceHint';
-        option.title = 'Some changes are only visible in source';
-        option.setAttribute('aria-description', option.title);
-      }
-
-      bar.append(option);
-    }
+    bar.append(
+      choiceElement('Markdown view', [
+        {
+          label: 'Source',
+          selected: !rendered,
+          action: () => {
+            actions.switchMode(index, false);
+          },
+          ...(hidden ? { hint: 'Some changes are only visible in source' } : {}),
+        },
+        {
+          label: 'Rendered',
+          selected: rendered,
+          action: () => {
+            actions.switchMode(index, true);
+          },
+        },
+      ]),
+    );
   }
 };
 
@@ -82,8 +89,7 @@ export const dockInput = (dock: HTMLElement, node: HTMLElement, signal: AbortSig
         return;
       }
 
-      const lineHeight = 20;
-      const units = [1, lineHeight, node.clientHeight];
+      const units = [1, rowHeights.line, node.clientHeight];
       const unit = units[event.deltaMode] ?? 1;
 
       node.scrollBy(0, event.deltaY * unit);

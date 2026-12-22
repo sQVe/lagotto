@@ -1,0 +1,94 @@
+.reviewPane {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-width: 0;
+}
+
+.fileDock {
+  min-width: 0;
+}
+
+.diff {
+  height: 100%;
+  overflow-anchor: none;
+  background: var(--color-surface-sunken);
+  min-height: 0;
+  overflow: auto;
+  white-space: pre;
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  line-height: 1.6;
+
+  --diffs-font-family: var(--font-mono);
+  --diffs-font-size: var(--text-code);
+  --diffs-line-height: var(--size-line);
+  --diffs-foreground: var(--color-code-text);
+  --diffs-background: var(--color-code);
+  --diffs-fg-number-override: var(--color-code-number);
+  --diffs-addition-color-override: var(--color-code-added-sign);
+  --diffs-deletion-color-override: var(--color-code-removed-sign);
+  --diffs-bg-addition-emphasis-override: var(--color-code-added-word);
+  --diffs-bg-deletion-emphasis-override: var(--color-code-removed-word);
+  --diffs-token-keyword: var(--color-syntax-keyword);
+  --diffs-token-string: var(--color-syntax-string);
+  --diffs-token-string-expression: var(--color-syntax-string);
+  --diffs-token-comment: var(--color-syntax-comment);
+  --diffs-token-constant: var(--color-syntax-constant);
+  --diffs-token-function: var(--color-syntax-function);
+  --diffs-token-parameter: var(--color-syntax-parameter);
+  --diffs-token-punctuation: var(--color-code-text);
+  --diffs-token-link: var(--color-syntax-string);
+  --diffs-token-inserted: var(--color-code-added-sign);
+  --diffs-token-deleted: var(--color-code-removed-sign);
+
+  &[data-error]::before {
+    content: attr(data-error);
+    position: sticky;
+    display: block;
+    height: 1lh;
+    margin-bottom: -1lh;
+    pointer-events: none;
+    width: fit-content;
+    z-index: 3;
+    top: 0;
+    color: var(--color-alert-text);
+    background: var(--color-alert);
+  }
+}
+
+.canvas {
+  overflow: clip;
+  position: relative;
+  overflow-anchor: none;
+
+  > .fileExtent {
+    position: absolute;
+    width: 100%;
+    left: 0;
+  }
+}
+
+.page {
+  position: absolute;
+  width: 100%;
+  left: 0;
+  overflow: hidden;
+  line-height: var(--size-line);
+  overflow-x: auto;
+
+  --diffs-gap-block: 0px;
+  --diffs-min-number-column-width: 4ch;
+}
+
+.pageContinues {
+  --page-scrollbar: none;
+}
+
+.hunkStart::before {
+  content: '⋯';
+  display: block;
+  text-align: center;
+  background: var(--color-surface-raised);
+  color: var(--color-text-quiet);
+}
