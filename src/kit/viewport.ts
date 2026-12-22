@@ -247,7 +247,7 @@ export const viewport = (
 
     element.dataset.page = String(block.page);
 
-    if (block.file.breaks?.includes(block.page - block.file.first) === true) {
+    if (block.hunkStart === true) {
       element.classList.add('hunkStart');
     }
 
@@ -406,6 +406,8 @@ export const viewport = (
     evict(needed);
     prune(keys);
 
+    let cursor: Element | null = null;
+
     for (const block of needed) {
       if (!mounted.has(key(block))) {
         attach(block);
@@ -413,12 +415,23 @@ export const viewport = (
 
       const item = mounted.get(key(block));
 
-      if (item) {
-        position(block, item.element);
+      if (!item) {
+        continue;
+      }
+
+      position(block, item.element);
+
+      if (block === visible) {
+        dockHeader(visible);
+        cursor = canvas.firstElementChild;
+      } else {
+        if (item.element !== cursor) {
+          canvas.insertBefore(item.element, cursor);
+        }
+
+        cursor = item.element.nextElementSibling;
       }
     }
-
-    dockHeader(visible);
 
     if (current !== visible.index) {
       current = visible.index;

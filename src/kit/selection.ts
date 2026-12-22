@@ -338,10 +338,26 @@ export const selection = (
     { signal },
   );
 
+  const stopDragging = () => {
+    if (selected) {
+      selected.dragging = false;
+    }
+  };
+
+  globalThis.addEventListener('pointerup', stopDragging, { signal });
+  globalThis.addEventListener('pointercancel', stopDragging, { signal });
+  globalThis.addEventListener('blur', stopDragging, { signal });
+
   node.addEventListener(
     'pointermove',
     (event) => {
       if (selected?.dragging !== true) {
+        return;
+      }
+
+      if ((event.buttons & 1) === 0) {
+        stopDragging();
+
         return;
       }
 
@@ -364,16 +380,6 @@ export const selection = (
       }
 
       paint();
-    },
-    { signal },
-  );
-
-  globalThis.addEventListener(
-    'pointerup',
-    () => {
-      if (selected) {
-        selected.dragging = false;
-      }
     },
     { signal },
   );

@@ -25,6 +25,7 @@ export interface Block {
   row?: Row;
   loading?: boolean;
   groupStart?: boolean;
+  hunkStart?: boolean;
   codeContinuation?: boolean;
 }
 
@@ -119,10 +120,18 @@ export const layout = (
       continue;
     }
 
-    for (const [part, rows] of file.pages.entries()) {
-      const height = heights.get(file.first + part) ?? rows * lineHeight;
+    let nextBreak = 0;
 
-      blocks.push({ top, height, file, index, page: file.first + part });
+    for (const [part, rows] of file.pages.entries()) {
+      const hunkStart = file.breaks?.[nextBreak] === part;
+
+      if (hunkStart) {
+        nextBreak++;
+      }
+
+      const height = heights.get(file.first + part) ?? (rows + Number(hunkStart)) * lineHeight;
+
+      blocks.push({ top, height, file, index, page: file.first + part, hunkStart });
       top += height;
     }
   }

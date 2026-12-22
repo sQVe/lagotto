@@ -172,3 +172,24 @@ test('fractional anchor adjustments accumulate without rounding up each measurem
 
   expect(top).toBe(248);
 });
+
+test('reserves one extra row for each hunk break until the page is measured', () => {
+  const file = {
+    first: 7,
+    path: 'example',
+    pages: [96, 2, 1, 3],
+    breaks: [2, 3],
+    kind: 'change',
+    label: 'Modified',
+  };
+
+  const result = layout([file], new Set(), new Map([[10, 81]]), {
+    rendered: new Set(),
+    loaded: new Map(),
+    measured: new WeakMap(),
+    estimates: new Map(),
+  });
+
+  const heights = result.blocks.slice(1).map((block) => block.height);
+  expect(heights).toEqual([1920, 40, 40, 81]);
+});
