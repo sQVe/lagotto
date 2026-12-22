@@ -22,6 +22,7 @@ import { commands, hotkey } from './commands.ts';
 import { FileFilter } from './FileFilter.ts';
 import { FileGrouping } from './FileGrouping.ts';
 import { Logo } from './Logo.ts';
+import { DrawnLayout, ViewMenu } from './ViewMenu.ts';
 
 const statusNames: Record<string, string> = {
   A: 'Added',
@@ -158,6 +159,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ToggledFile: { index: Schema.Int },
   CopiedSelection: {},
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
+  ChangedLayout: { layout: DrawnLayout },
   FailedCopy: {},
   CompletedNotice: {},
 });
@@ -252,6 +254,7 @@ export const ReviewViewNoDeps = Html.component({
       sequence: Schema.Int,
       closed: Schema.Array(Schema.Int),
       copyFailed: Schema.Boolean,
+      drawn: DrawnLayout,
     }),
   ]),
   message: ReviewMessage,
@@ -259,6 +262,8 @@ export const ReviewViewNoDeps = Html.component({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
     LoadedReview: (context, { review, choices, problem }) => {
+      // The diff says which one it draws once it has measured its width.
+      const drawn = choices.layout === 'unified' ? 'unified' : 'split';
       const files = formatFiles(review);
       const order = orderBy(files, choices.grouping);
       const first = order[0] ?? 0;
@@ -279,6 +284,7 @@ export const ReviewViewNoDeps = Html.component({
         sequence: 0,
         closed: closedAtFirst(files),
         copyFailed: false,
+        drawn,
       });
     },
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
@@ -309,6 +315,8 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
     ChangedClosed: ({ model }, { closed }) =>
       model.state === 'ready' ? { ...model, closed } : model,
+    ChangedLayout: ({ model }, { layout }) =>
+      model.state === 'ready' ? { ...model, drawn: layout } : model,
     FailedCopy: (context) =>
       context.model.state === 'ready'
         ? context.set({ ...context.model, copyFailed: true }).run(WaitForNotice.make({}))
@@ -373,7 +381,7 @@ export const ReviewViewNoDeps = Html.component({
     }
 
     const { review, selected, listed, choices } = model;
-    const { grouping, markdown, filesWidth } = choices;
+    const { grouping, layout, markdown, filesWidth } = choices;
     const filtering = isFiltering(model);
     const filteringMark = filtering ? '' : undefined;
     const matching = filtering ? listed.length : undefined;
@@ -412,6 +420,7 @@ export const ReviewViewNoDeps = Html.component({
             onEmit: {
               Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }),
               ChangedClosed: ({ closed }) => ReviewMessage.ChangedClosed({ closed }),
+              ChangedLayout: (changed) => ReviewMessage.ChangedLayout({ layout: changed.layout }),
               StartedCopy: () => ReviewMessage.CompletedNotice(),
               FailedCopy: () => ReviewMessage.FailedCopy(),
             },
@@ -419,6 +428,7 @@ export const ReviewViewNoDeps = Html.component({
               files: review.files,
               listed,
               rendered: markdown === 'rendered',
+              layout,
               act: model.act,
               target: model.target,
               sequence: model.sequence,
@@ -445,6 +455,14 @@ export const ReviewViewNoDeps = Html.component({
               .attrs(tip(review.base, 'What the branch is compared with'))
               .children('against ' + review.base),
           ),
+          ViewMenu(h, {
+            onEmit: {
+              PickedLayout: (picked) =>
+                ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
+            },
+            props: { layout, drawn: model.drawn },
+            fallback: () => h.span('Cannot change the view.'),
+          }),
         ),
         h.div.class('fileTools').children(
           FileFilter(h, {
@@ -489,6 +507,8 @@ export const ReviewViewNoDeps = Html.component({
               onEmit: {
                 PickedGrouping: (picked) =>
                   ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
+                PickedLayout: (picked) =>
+                  ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
                 PickedMarkdown: (picked) =>
                   ReviewMessage.PickedChoices({ changes: { markdown: picked.markdown } }),
                 PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
@@ -497,6 +517,8 @@ export const ReviewViewNoDeps = Html.component({
               },
               props: {
                 grouping,
+                layout,
+                drawn: model.drawn,
                 markdown,
                 kinds,
                 filtering,

@@ -2,10 +2,11 @@ import { Effect, Schema } from 'effect';
 import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 
-import { Grouping, Markdown } from '../core/choices.ts';
+import { Grouping, Layout, Markdown } from '../core/choices.ts';
 import { commandPalette } from '../kit/commandPalette.ts';
 import { icons } from '../kit/icons.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
+import { describeDrawn, DrawnLayout, layouts } from './ViewMenu.ts';
 
 const hotkeys = Object.values(commands).map((command) => ({
   label: command.name,
@@ -13,10 +14,11 @@ const hotkeys = Object.values(commands).map((command) => ({
   icon: icons.keyboard,
 }));
 
-const Submenu = Schema.Literals(['kind', 'grouping', 'markdown', 'hotkeys']);
+const Submenu = Schema.Literals(['kind', 'grouping', 'layout', 'markdown', 'hotkeys']);
 
 const Events = UiSchema.TaggedEnum({
   PickedGrouping: { grouping: Grouping },
+  PickedLayout: { layout: Layout },
   PickedMarkdown: { markdown: Markdown },
   PickedKind: { kind: Schema.String },
   PickedAll: {},
@@ -30,6 +32,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   LeftSubmenu: {},
   TypedQuery: { query: Schema.String },
   PickedGrouping: { grouping: Grouping },
+  PickedLayout: { layout: Layout },
   PickedMarkdown: { markdown: Markdown },
   PickedKind: { kind: Schema.String },
   PickedAll: {},
@@ -46,6 +49,8 @@ export const CommandMenu = Html.component({
   name: 'CommandMenu',
   props: Schema.Struct({
     grouping: Grouping,
+    layout: Layout,
+    drawn: DrawnLayout,
     markdown: Markdown,
     kinds: Schema.Array(
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),
@@ -86,6 +91,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedGrouping({ grouping })),
+    PickedLayout: (context, { layout }) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedLayout({ layout })),
     PickedMarkdown: (context, { markdown }) =>
       context
         .set({ ...context.model, open: false })
@@ -109,7 +119,7 @@ export const CommandMenu = Html.component({
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
   view: (h, model) => {
-    const { grouping, markdown, kinds, filtering, files, order } = h.props;
+    const { grouping, layout, drawn, markdown, kinds, filtering, files, order } = h.props;
     const reload = 'After reload';
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
@@ -148,6 +158,19 @@ export const CommandMenu = Html.component({
             message: CommandMenuMessage.PickedGrouping({ grouping: 'kind' }),
           },
         ],
+      },
+      {
+        id: 'layout' as const,
+        name: 'Diff layout',
+        now: layouts.find(([value]) => value === layout)?.[1] ?? '',
+        icon: icons.columns,
+        choices: layouts.map(([value, name]) => ({
+          label: 'Diff layout: ' + name,
+          short: name,
+          detail: value === 'automatic' && layout === value ? describeDrawn(drawn) : undefined,
+          current: value === layout,
+          message: CommandMenuMessage.PickedLayout({ layout: value }),
+        })),
       },
       {
         id: 'markdown' as const,

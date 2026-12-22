@@ -12,6 +12,7 @@ const props = {
   ],
   listed: [0],
   rendered: true,
+  layout: 'automatic' as const,
   act: 'jump' as const,
   target: 0,
   sequence: 0,

@@ -1,10 +1,14 @@
 import { attachHeader, dockInput } from './fileHeader.ts';
+import { lineBelow, movedBy } from './heldLine.ts';
+import type { HeldLine } from './heldLine.ts';
 import { horizontal } from './horizontal.ts';
 import type { Row } from './markdown.ts';
 import { pageCache } from './pageCache.ts';
 import { pagePrefetch } from './pagePrefetch.ts';
 import { pageRenderer } from './pageRenderer.ts';
 import type { DiffSlot } from './pageRenderer.ts';
+import { placeIn } from './place.ts';
+import type { Layout } from './place.ts';
 import { loadDocument, loadPictures, renderRow, reveal } from './prose.ts';
 import {
   canvasHeight,
@@ -21,6 +25,7 @@ import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
 import { selection } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
+import { afterResize } from './settle.ts';
 import { setTip } from './Tooltip.ts';
 
 interface Mounted {
@@ -44,6 +49,8 @@ interface Readers {
   readonly after: Read;
 }
 
+type LayoutChoice = Layout | 'automatic';
+
 const immediateOverscan = { behind: 240, ahead: 240, maxCodeRows: 360 };
 const overscan = { behind: 500, ahead: 1000, maxCodeRows: 360 };
 // Zoom can lower Chromium’s canvas limit. Scale against the scroll range it actually exposes.
@@ -59,6 +66,17 @@ const key = (block: Block) => {
   return block.row ?? page;
 };
 
+/** An unseen card that measures whether each of two columns fits 80 characters. */
+const columnRuler = () => {
+  const card = document.createElement('div');
+  const columns = document.createElement('div');
+
+  card.className = 'columnRuler';
+  card.append(columns);
+
+  return { card, columns, fits: () => columns.getBoundingClientRect().width <= card.clientWidth };
+};
+
 const cacheSize = 64;
 
 export const viewport = (
@@ -68,13 +86,15 @@ export const viewport = (
   report: {
     active: (index: number) => void;
     closed: (indices: readonly number[]) => void;
+    layout: (drawn: Layout) => void;
     copying: (step: 'started' | 'failed') => void;
   },
-  initial: { listed: readonly number[]; rendered: boolean },
+  initial: { listed: readonly number[]; rendered: boolean; layout: LayoutChoice },
 ): {
   jump: (index: number) => void;
   visit: (index: number) => void;
   arrange: (next: readonly number[]) => void;
+  choose: (next: LayoutChoice) => void;
   toggle: (index: number) => void;
   copy: () => void;
   close: () => void;
@@ -93,7 +113,22 @@ export const viewport = (
   dockInput(dock, node, signal);
 
   const cache = pageCache(read);
-  const renderer = pageRenderer();
+  const ruler = columnRuler();
+
+  node.append(ruler.card);
+
+  let choice = initial.layout;
+
+  const wantedLayout = (): Layout => {
+    if (choice !== 'automatic') {
+      return choice;
+    }
+
+    return ruler.fits() ? 'split' : 'unified';
+  };
+
+  let arrangement = wantedLayout();
+  const renderer = pageRenderer(arrangement);
 
   renderer.preload(files.map((file) => file.path));
 
@@ -101,7 +136,7 @@ export const viewport = (
   const passages = new WeakMap<Element, Passage>();
   let { listed } = initial;
 
-  const { paint, retain, forget, copy } = selection(
+  const { paint, clear, retain, forget, copy } = selection(
     root,
     node,
     cache.load,
@@ -139,13 +174,14 @@ export const viewport = (
     }
   }
 
-  let plan = layout(files, collapsed, heights, documents, listed);
+  const makePlan = () => layout(files, collapsed, heights, documents, listed, arrangement);
+  let plan = makePlan();
   const startOf = (index: number) => plan.starts.get(index) ?? 0;
   const mounted = new Map<ReturnType<typeof key>, Mounted>();
   const canvas = document.createElement('div');
 
   canvas.className = 'canvas';
-  node.replaceChildren(canvas);
+  node.append(canvas);
 
   let current = -1;
   let reported = -1;
@@ -213,7 +249,7 @@ export const viewport = (
       const shadow = element.querySelector('diffs-container')?.shadowRoot;
 
       shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
-        const side = code.hasAttribute('data-additions') ? 'right' : 'left';
+        const side = code.hasAttribute('data-deletions') ? 'left' : 'right';
 
         pan(code, block.index + ':' + side, item.controller.signal);
       });
@@ -356,6 +392,7 @@ export const viewport = (
       .then((text) => {
         if (mounted.get(key(block)) === item) {
           displayCode(item, block, text);
+          actions.settleLine();
         } else {
           finishForeground(item);
         }
@@ -417,6 +454,7 @@ export const viewport = (
   let scale = 1;
   let maximum = 0;
   let pinned: { row: Row; scroll: number } | undefined;
+  let held: (HeldLine & { readonly index: number; scroll: number }) | undefined;
   // A file near the end cannot reach the top, so the picked file stays the active one until the
   // reader scrolls away.
   let chosen: { index: number; settling: boolean; scroll: number; viewport: number } | undefined;
@@ -486,6 +524,10 @@ export const viewport = (
 
     if (block.row && pinned?.row === block.row) {
       pinned.scroll = scrollPosition();
+    }
+
+    if (held) {
+      held.scroll = scrollPosition();
     }
   };
 
@@ -587,7 +629,7 @@ export const viewport = (
       }
 
       if (evicted) {
-        plan = layout(files, collapsed, heights, documents, listed);
+        plan = makePlan();
         resize(true);
       }
     }
@@ -661,7 +703,7 @@ export const viewport = (
 
     const previousScale = scale;
 
-    plan = layout(files, collapsed, heights, documents, listed);
+    plan = makePlan();
     resize(true);
 
     if (previousScale !== scale) {
@@ -842,7 +884,7 @@ export const viewport = (
   const showFiles = () => {
     const { pages } = plan;
 
-    plan = layout(files, collapsed, heights, documents, listed);
+    plan = makePlan();
     retain(pages, plan.pages);
     forgetHidden();
     resize(true);
@@ -873,6 +915,106 @@ export const viewport = (
     }
 
     return plan.blocks[first + 1] ?? plan.blocks[first - 1];
+  };
+
+  const drawnPage = (page: number) =>
+    mounted.get(page)?.element.querySelector('diffs-container')?.shadowRoot;
+
+  const lineAtTop = (): typeof held => {
+    const scroll = scrollPosition();
+    const block = plan.blocks[locate(plan.blocks, scroll)];
+
+    if (block?.rows === undefined) {
+      return undefined;
+    }
+
+    const { page, index, top } = block;
+    const drawn = drawnPage(page);
+    const line = drawn && lineBelow(drawn, page, node.getBoundingClientRect().top);
+
+    return {
+      ...(line ?? { place: { page, side: 'left', line: 0 }, top: top - scroll }),
+      index,
+      scroll,
+    };
+  };
+
+  const checkHeld = () => {
+    if (held?.scroll !== scrollPosition()) {
+      held = undefined;
+    }
+
+    return held;
+  };
+
+  /** Moves the held line back once its page is drawn, because until then its place is a guess. */
+  const settleLine = () => {
+    const line = checkHeld();
+    const drawn = line && drawnPage(line.place.page);
+
+    if (!line || !drawn) {
+      return;
+    }
+
+    const moved = movedBy(drawn, line, node.getBoundingClientRect().top) ?? 0;
+
+    if (Math.abs(moved) >= 1) {
+      seek(scrollPosition() + moved);
+      line.scroll = scrollPosition();
+      draw();
+    }
+  };
+
+  const seekLine = (line: NonNullable<typeof held>): boolean => {
+    const file = files[line.index];
+
+    if (!file) {
+      return false;
+    }
+
+    const place = placeIn(file, line.place, arrangement);
+    const target = plan.blocks.find(({ page, rows }) => rows !== undefined && page === place.page);
+
+    if (!target) {
+      return false;
+    }
+
+    seek(target.top + place.line * rowHeights.line - line.top);
+    held = { ...line, place, scroll: scrollPosition() };
+
+    return true;
+  };
+
+  const arrangeCode = () => {
+    const next = wantedLayout();
+
+    if (next === arrangement) {
+      return;
+    }
+
+    checkChosen();
+
+    const line = checkHeld() ?? lineAtTop();
+    const anchor = anchorAtTop();
+    const delta = scrollPosition() - (anchor?.top ?? 0);
+    const kept = Array.from(mounted).filter(([, { block }]) => block.rows === undefined);
+
+    clear();
+    prune(new Set(kept.map(([id]) => id)));
+    arrangement = next;
+    renderer.arrange(arrangement);
+    heights.clear();
+    held = undefined;
+    plan = makePlan();
+    resize(true);
+
+    if (chosen?.settling === true || !line || !seekLine(line)) {
+      holdPosition(anchor, delta);
+    }
+
+    draw();
+    settleLine();
+    report.layout(arrangement);
   };
 
   const invalidate = (index: number) => {
@@ -928,7 +1070,15 @@ export const viewport = (
     }
 
     const focus = plan.blocks[locate(plan.blocks, scrollPosition())];
-    const destination = focus?.index === index && focus.page >= 0 ? focus.page : undefined;
+    const file = files[index];
+    let destination: number | undefined;
+
+    if (file && focus?.index === index && focus.page >= 0) {
+      const place = lineAtTop()?.place ?? { page: focus.page, side: 'left', line: 0 };
+      const target = rich ? 'split' : arrangement;
+
+      destination = placeIn(file, place, target).page;
+    }
 
     if (rich) {
       failed.delete(index);
@@ -1011,7 +1161,7 @@ export const viewport = (
     refresh(index);
   };
 
-  const actions = { refresh, switchMode, expand, fold };
+  const actions = { refresh, switchMode, expand, fold, settleLine };
 
   const changeVisibility = (index: number) => {
     const file = files[index];
@@ -1101,7 +1251,7 @@ export const viewport = (
     if (changed && anchor) {
       const delta = scrollPosition() - anchor.top;
 
-      plan = layout(files, collapsed, heights, documents, listed);
+      plan = makePlan();
       resize(true);
       holdPosition(anchor, delta);
     } else if (resizedViewport) {
@@ -1112,6 +1262,7 @@ export const viewport = (
       requestAnimationFrame(() => {
         if (!signal.aborted) {
           draw();
+          settleLine();
         }
       });
     }
@@ -1132,6 +1283,12 @@ export const viewport = (
   root.inert = files.length > 0 && listed.length === 0;
   observer.observe(node);
   draw();
+  report.layout(arrangement);
+
+  const widthObserver = new ResizeObserver(afterResize(globalThis.window, signal, arrangeCode));
+
+  widthObserver.observe(ruler.card);
+  widthObserver.observe(ruler.columns);
 
   return {
     toggle,
@@ -1145,6 +1302,12 @@ export const viewport = (
       visit(index);
     },
     visit,
+    choose(next: LayoutChoice): void {
+      if (choice !== next) {
+        choice = next;
+        arrangeCode();
+      }
+    },
     // Files and pages keep their numbers, so the reading position and the open diffs survive.
     arrange(next: readonly number[]): void {
       checkChosen();
@@ -1180,6 +1343,7 @@ export const viewport = (
     },
     close(): void {
       observer.disconnect();
+      widthObserver.disconnect();
       controller.abort();
       prefetcher.close();
       prune(new Set());

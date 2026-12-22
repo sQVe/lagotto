@@ -1,5 +1,6 @@
 import { setMenu } from './contextMenu.ts';
 import { latestCopy } from './latestCopy.ts';
+import type { Side } from './place.ts';
 import { onMac } from './platform.ts';
 
 interface Point {
@@ -7,8 +8,6 @@ interface Point {
   line: number;
   offset: number;
 }
-
-type Side = 'left' | 'right';
 
 export type Read = (index: number, signal?: AbortSignal) => Promise<string>;
 
@@ -114,16 +113,24 @@ export const selectedText = async (
   return result.join('\n');
 };
 
-const nodes = (root: ShadowRoot, side: Side) => {
-  const selector = side === 'right' ? '[data-additions]' : '[data-deletions]';
-
-  return root.querySelectorAll<HTMLElement>(selector + ' [data-line]');
+const drawnLines = {
+  left: '[data-deletions] [data-line], [data-unified] [data-line]:not([data-line-type="change-addition"])',
+  right:
+    '[data-additions] [data-line], [data-unified] [data-line]:not([data-line-type="change-deletion"])',
 };
+
+/** The lines of one version on a drawn page, from the top down. */
+export const linesOf = (root: ShadowRoot, side: Side): HTMLElement[] =>
+  Array.from(root.querySelectorAll<HTMLElement>(drawnLines[side]));
 
 const pageOf = (element: Element) =>
   Number(element.closest<HTMLElement>('[data-page]')?.dataset.page);
 
-const hit = (event: PointerEvent) => {
+const sideOf = (row: HTMLElement): Side =>
+  row.closest('[data-deletions]') || row.dataset.lineType === 'change-deletion' ? 'left' : 'right';
+
+/** The character under the pointer. A selection skips the lines that its version does not have. */
+const hit = (event: PointerEvent, selecting?: Side) => {
   const row = event
     .composedPath()
     .find((item) => item instanceof HTMLElement && item.hasAttribute('data-line'));
@@ -139,8 +146,12 @@ const hit = (event: PointerEvent) => {
   }
 
   const page = pageOf(root.host);
-  const side: Side = row.closest('[data-deletions]') ? 'left' : 'right';
-  const line = Array.from(nodes(root, side)).indexOf(row);
+  const side = selecting ?? sideOf(row);
+  const line = linesOf(root, side).indexOf(row);
+
+  if (line === -1) {
+    return undefined;
+  }
 
   const caret = document.caretPositionFromPoint(event.clientX, event.clientY, {
     shadowRoots: [root],
@@ -277,7 +288,7 @@ const codePaint = (
       continue;
     }
 
-    nodes(root, side).forEach((row, line) => {
+    linesOf(root, side).forEach((row, line) => {
       if (page === first.page && line < first.line) {
         return;
       }
@@ -325,6 +336,7 @@ export const selection = (
   copying: (step: 'started' | 'failed') => void,
 ): {
   paint: () => void;
+  clear: () => void;
   retain: (before: readonly number[], after: readonly number[]) => void;
   forget: (passage: Passage | undefined) => void;
   /** Copies the selected text, and says whether there was any. */
@@ -450,9 +462,9 @@ export const selection = (
 
         selected.focus = point;
       } else {
-        const target = hit(event);
+        const target = hit(event, selected.side);
 
-        if (target?.side !== selected.side) {
+        if (!target) {
           return;
         }
 
@@ -531,5 +543,5 @@ export const selection = (
     }
   };
 
-  return { paint, retain, forget, copy };
+  return { paint, clear, retain, forget, copy };
 };

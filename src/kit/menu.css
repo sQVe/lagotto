@@ -51,9 +51,15 @@
   flex: 1;
 }
 
-.menuCount {
+.menuNote {
   font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
+}
+
+.menuHeading {
+  padding: var(--space-2) var(--space-4) var(--space-1) var(--space-6);
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
 }
 
 /* Nothing is checked here, so leave no room for the mark. */

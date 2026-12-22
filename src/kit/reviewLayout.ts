@@ -1,4 +1,6 @@
 import type { Row } from './markdown.ts';
+import { pagesIn } from './place.ts';
+import type { Layout, PagedFile } from './place.ts';
 import type { DocumentView } from './prose.ts';
 import { rowHeights } from './rowHeights.ts';
 
@@ -7,10 +9,8 @@ interface ScrollLanding {
   read: (physical: number, scale: number, maximum: number) => number;
 }
 
-export interface FileEntry {
+export interface FileEntry extends PagedFile {
   readonly path: string;
-  readonly first: number;
-  readonly pages: readonly number[];
   readonly label: string;
   /** What the label says besides the status, such as the old name. */
   readonly note?: string;
@@ -23,7 +23,6 @@ export interface FileEntry {
   readonly image?: boolean;
   /** A picture without readable source. */
   readonly picture?: boolean;
-  readonly breaks?: readonly number[];
 }
 
 export interface Block {
@@ -31,7 +30,10 @@ export interface Block {
   height: number;
   file: FileEntry;
   index: number;
+  /** Negative for a header. A document row names its page in two columns, whatever is drawn. */
   page: number;
+  /** How many rows of code to expect. */
+  rows?: number;
   row?: Row;
   loading?: boolean;
   groupStart?: boolean;
@@ -104,6 +106,7 @@ export const layout = (
   heights: Map<number, number>,
   documents: Documents,
   listed: readonly number[] = Array.from(files.keys()),
+  arrangement: Layout = 'split',
 ): Plan => {
   const blocks: Block[] = [];
   const headers: Block[] = [];
@@ -152,20 +155,22 @@ export const layout = (
   };
 
   const addPages = (file: FileEntry, index: number) => {
+    const { first, pages: counts, breaks } = pagesIn(file, arrangement);
     let nextBreak = 0;
 
-    for (const [part, rows] of file.pages.entries()) {
-      const hunkStart = file.breaks?.[nextBreak] === part;
+    for (const [part, rows] of counts.entries()) {
+      const page = first + part;
+      const hunkStart = breaks?.[nextBreak] === part;
 
       if (hunkStart) {
         nextBreak++;
       }
 
       const lines = (rows + Number(hunkStart)) * rowHeights.line;
-      const height = heights.get(file.first + part) ?? lines;
+      const height = heights.get(page) ?? lines;
 
-      blocks.push({ top, height, file, index, page: file.first + part, hunkStart });
-      pages.push(file.first + part);
+      blocks.push({ top, height, file, index, page, rows, hunkStart });
+      pages.push(page);
       top += height;
     }
   };
@@ -223,14 +228,6 @@ export const locate = (blocks: Block[], top: number): number => {
   return low;
 };
 
-const codeRows = (block: Block): number => {
-  if (block.page < 0 || block.row !== undefined || block.loading === true) {
-    return 0;
-  }
-
-  return block.file.pages[block.page - block.file.first] ?? 1;
-};
-
 /**
  * Picks the blocks to keep mounted: every visible block plus directional overscan bounded by a
  * code-row budget so mounted DOM stays small on large reviews.
@@ -254,7 +251,7 @@ export const windowBlocks = (
     const block = blocks[index];
 
     if (block) {
-      rows += codeRows(block);
+      rows += block.rows ?? 0;
     }
   }
 
@@ -274,7 +271,7 @@ export const windowBlocks = (
         break;
       }
 
-      const added = codeRows(next);
+      const added = next.rows ?? 0;
 
       if (added > 0 && rows + added > limits.maxCodeRows) {
         break;
@@ -293,7 +290,7 @@ export const windowBlocks = (
         break;
       }
 
-      const added = codeRows(previous);
+      const added = previous.rows ?? 0;
 
       if (added > 0 && rows + added > limits.maxCodeRows) {
         break;

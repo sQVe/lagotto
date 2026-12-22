@@ -135,3 +135,82 @@ test('offers a picture of an SVG and not a Markdown preview', () => {
   expect(index.files[0]).toMatchObject({ image: true });
   expect(index.files[0]?.markdown).toBeUndefined();
 });
+
+const indexed = (body: string) => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch(['M', 'example'], index.files, index.slices, 0);
+  const data = Buffer.from('diff --git a/example b/example\n' + body);
+
+  parser.push(data);
+  parser.finish();
+
+  const file = index.files[0];
+
+  const read = (page: number) =>
+    index.slices[page]?.spans
+      .map(({ offset, size }) => data.subarray(offset, offset + size).toString())
+      .join('') ?? '';
+
+  return { file, slices: index.slices, read };
+};
+
+test('a long rewrite in one column shows every removed line before the added ones', () => {
+  const old = Array.from({ length: 100 }, (_, i) => '-old ' + i + '\n').join('');
+  const added = Array.from({ length: 100 }, (_, i) => '+new ' + i + '\n').join('');
+  const { file, slices, read } = indexed('@@ -1,100 +1,100 @@\n' + old + added);
+  const unified = file?.unified;
+
+  expect(file?.pages).toEqual([96, 4]);
+  expect(unified?.pages).toEqual([96, 96, 8]);
+
+  const first = unified?.first ?? 0;
+  const lines = [0, 1, 2].map((part) => read(first + part)).join('');
+
+  expect(lines.endsWith(old + added)).toBe(true);
+
+  const ranges = slices.slice(first).map((s) => [s.left, s.deletions, s.right, s.additions]);
+
+  expect(ranges).toEqual([
+    [1, 96, 0, 0],
+    [97, 4, 1, 92],
+    [100, 0, 93, 8],
+  ]);
+
+  expect(unified?.starts).toEqual({
+    split: [
+      [1, 1],
+      [97, 97],
+    ],
+    unified: [
+      [1, 1],
+      [97, 1],
+      [101, 93],
+    ],
+  });
+});
+
+test('keeps the hunks apart in one column', () => {
+  const { file } = indexed('@@ -1 +1 @@\n-a\n+b\n@@ -100 +100 @@\n-c\n+d\n');
+
+  expect(file?.unified).toMatchObject({ pages: [2, 2], breaks: [1] });
+});
+
+const unifiedRows = (body: string) => indexed('@@ -1,9 +1,9 @@\n' + body).file?.unified?.pages;
+
+test('counts a row in one column for each missing final newline', () => {
+  const note = '\\ No newline at end of file\n';
+
+  expect(unifiedRows('-a\n' + note + '+b\n')).toEqual([3]);
+  expect(unifiedRows('-a\n' + note + '+b\n' + note)).toEqual([4]);
+  expect(unifiedRows('-a\n' + note + '+b\n'.repeat(100))).toEqual([97, 5]);
+});
+
+test('lists pages once for a file that never replaces a line', () => {
+  const { file, slices } = indexed(
+    '@@ -1,2 +1,102 @@\n a\n' + '+b\n'.repeat(100) + ' c\n@@ -9,2 +109 @@\n d\n-e\n',
+  );
+
+  expect(file?.pages).toEqual([96, 6, 2]);
+  expect(file?.unified).toBeUndefined();
+  expect(slices).toHaveLength(3);
+});

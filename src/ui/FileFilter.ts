@@ -89,7 +89,11 @@ export const FileFilter = Html.component({
         active: picked.length > 0,
         several: true,
         open: model.open,
-        options: kinds,
+        options: kinds.map((kind) => ({
+          name: kind.name,
+          picked: kind.picked,
+          note: String(kind.count),
+        })),
         opened: Messages.OpenedKinds(),
         closed: Messages.ClosedKinds(),
         picked: (kind) => Messages.PickedKind({ kind }),

@@ -4,26 +4,36 @@ export const Grouping = Schema.Literals(['folder', 'kind']);
 
 export const Markdown = Schema.Literals(['rendered', 'source']);
 
+export const Layout = Schema.Literals(['automatic', 'split', 'unified']);
+
 /** What the reader chose, the same for every repository. */
 export const Choices = Schema.Struct({
   grouping: Grouping,
   markdown: Markdown,
+  layout: Layout,
   /** In pixels. The style sheet sizes the sidebar until the reader does. */
   filesWidth: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
 });
 
-export const defaultChoices: typeof Choices.Type = { grouping: 'folder', markdown: 'rendered' };
+export const defaultChoices: typeof Choices.Type = {
+  grouping: 'folder',
+  markdown: 'rendered',
+  layout: 'automatic',
+};
 
 /** Only the choices that changed, so a window never saves over what another one chose. */
 export const ChoiceChanges = Schema.Struct(Struct.map(Choices.fields, Schema.optionalKey));
 
-const version = 1;
+const version = 2;
 
 /**
  * The formats that can be read: the current one and the one before it. Every change to the saved
  * fields, a new choice too, needs a new version.
  */
-const formats = new Map([[version, ChoiceChanges]]);
+const formats = new Map<number, Schema.Decoder<typeof ChoiceChanges.Type>>([
+  [version, ChoiceChanges],
+  [version - 1, ChoiceChanges.mapFields(Struct.omit(['layout']))],
+]);
 
 const Record = Schema.fromJsonString(
   Schema.StructWithRest(Schema.Struct({ version: Schema.Int }), [

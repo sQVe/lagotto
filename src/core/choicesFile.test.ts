@@ -11,7 +11,7 @@ import { savedChoices } from './choicesFile.ts';
 const save = (folder: string, changes: typeof ChoiceChanges.Type) =>
   savedChoices(folder).save(changes);
 
-const defaults = { grouping: 'folder', markdown: 'rendered' };
+const defaults = { grouping: 'folder', markdown: 'rendered', layout: 'automatic' };
 
 it.live('starts with the defaults and no complaint, then keeps what was saved', () =>
   Effect.gen(function* () {
@@ -50,7 +50,7 @@ it.live('keeps every choice when windows save at the same time', () =>
       );
 
       expect(yield* savedChoices(folder).read).toEqual({
-        choices: { grouping: 'kind', markdown: 'source', filesWidth },
+        choices: { ...defaults, grouping: 'kind', markdown: 'source', filesWidth },
       });
     }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -185,7 +185,7 @@ it.live.each(steps)('keeps both choices when a save stalls before file step %s',
     yield* Fiber.join(slow);
 
     expect(yield* savedChoices(folder).read).toEqual({
-      choices: { grouping: 'kind', markdown: 'source' },
+      choices: { ...defaults, grouping: 'kind', markdown: 'source' },
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

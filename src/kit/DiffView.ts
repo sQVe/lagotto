@@ -27,17 +27,29 @@ export class Pages extends Context.Service<
   }
 >()('lagotto/kit/Pages') {}
 
+const Start = Schema.Tuple([Schema.Int, Schema.Int]);
+
+const pages = {
+  first: Schema.Int,
+  pages: Schema.Array(Schema.Int),
+  breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
+};
+
 const props = {
   files: Schema.Array(
     Schema.Struct({
       path: Schema.String,
       closed: Schema.optionalKey(Schema.Boolean),
-      first: Schema.Int,
-      pages: Schema.Array(Schema.Int),
+      ...pages,
+      unified: Schema.optionalKey(
+        Schema.Struct({
+          ...pages,
+          starts: Schema.Struct({ split: Schema.Array(Start), unified: Schema.Array(Start) }),
+        }),
+      ),
       markdown: Schema.optionalKey(Schema.Boolean),
       image: Schema.optionalKey(Schema.Boolean),
       picture: Schema.optionalKey(Schema.Boolean),
-      breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
       label: Schema.String,
       note: Schema.optionalKey(Schema.String),
       kind: Schema.String,
@@ -49,6 +61,7 @@ const props = {
   listed: Schema.Array(Schema.Int),
   /** Whether Markdown files open rendered. A change applies the next time the diff is mounted. */
   rendered: Schema.Boolean,
+  layout: Schema.Literals(['automatic', 'split', 'unified']),
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals(['jump', 'visit', 'toggle', 'copy']),
   target: Schema.Int,
@@ -60,6 +73,8 @@ const Props = Schema.Struct(props);
 const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
+  /** Which layout is drawn, at first and after each change. */
+  ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
   StartedCopy: {},
   FailedCopy: {},
 });
@@ -210,12 +225,12 @@ export const pageRequest = (
   return promise.finally(() => signal?.removeEventListener('abort', cancel));
 };
 
-type Followed = Pick<typeof Props.Type, 'act' | 'target' | 'sequence' | 'listed'>;
+type Followed = Pick<typeof Props.Type, 'act' | 'target' | 'sequence' | 'listed' | 'layout'>;
 
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, { files, listed, rendered, sequence }, changes) =>
+  (node: HTMLElement, { files, listed, rendered, layout, sequence }, changes) =>
     Stream.callback<typeof Messages.Type, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const source = yield* Pages;
@@ -259,6 +274,9 @@ export const RenderDiff = Mount.makeStream(
           closed: (closed: readonly number[]) => {
             Queue.offerUnsafe(queue, Messages.ChangedClosed({ closed }));
           },
+          layout: (drawn: 'split' | 'unified') => {
+            Queue.offerUnsafe(queue, Messages.ChangedLayout({ layout: drawn }));
+          },
           copying: (step: 'started' | 'failed') => {
             const message = step === 'started' ? Messages.StartedCopy() : Messages.FailedCopy();
 
@@ -279,7 +297,7 @@ export const RenderDiff = Mount.makeStream(
             after: reader('after'),
           },
           report,
-          { listed, rendered },
+          { listed, rendered, layout },
         );
 
         const dispose = () => {
@@ -302,6 +320,8 @@ export const RenderDiff = Mount.makeStream(
               arranged = next.listed;
               view.arrange(arranged);
             }
+
+            view.choose(next.layout);
 
             if (next.sequence !== performed) {
               perform[next.act](next.target);
@@ -338,6 +358,7 @@ export const DiffView = Html.component({
   update: {
     Scrolled: (context, message) => context.emit(message),
     ChangedClosed: (context, message) => context.emit(message),
+    ChangedLayout: (context, message) => context.emit(message),
     StartedCopy: (context, message) => context.emit(message),
     FailedCopy: (context, message) => context.emit(message),
   },
