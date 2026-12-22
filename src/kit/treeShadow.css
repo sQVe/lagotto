@@ -43,3 +43,16 @@
   width: 10px;
   height: 10px;
 }
+
+/* Pierre turns hover off until scrolling settles, so it would blink on every step of a wheel. */
+[data-file-tree-virtualized-list='true'][data-is-scrolling]::after {
+  content: none;
+}
+
+[data-is-scrolling] [data-type='item'][data-file-tree-sticky-row='true'] {
+  pointer-events: auto;
+
+  &:hover:not([data-item-selected='true']) {
+    background-color: var(--color-control-hover);
+  }
+}

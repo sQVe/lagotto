@@ -48,6 +48,9 @@ name.
    its left edge, also after Shift with an arrow key and Ctrl+A.
 4. Drag the edge of the panel, then focus it and use the arrow keys. Restart the app and expect the
    same width. Make the window small and expect the diff to keep at least 40% of it.
+5. In a repository with more files than fit in the panel, rest the pointer on the tree and turn the
+   wheel one step at a time. Expect the highlight to stay under the pointer without blinking, also
+   on a folder pinned to the top. Expect each row to keep its own counts and status.
 
 ## Filter the files
 

@@ -3,3 +3,5 @@ minimumReleaseAgeExclude:
   - '@sqve/stomme-style@5.0.4'
 overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.3.8001
+patchedDependencies:
+  '@pierre/trees@1.4.0': patches/@pierre__trees@1.4.0.patch
