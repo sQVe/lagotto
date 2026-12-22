@@ -39,6 +39,9 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
 
 /** Colors that never sit behind or inside text. */
 const lines = [
+  'added-bar',
+  'removed-bar',
+  'edited-bar',
   'border',
   'shadow',
   'shadow-dialog',

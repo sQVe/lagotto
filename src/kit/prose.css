@@ -10,25 +10,27 @@
   &.edited {
     background: linear-gradient(
       to right,
-      var(--color-attention) 3px,
+      var(--color-edited-bar) 3px,
       var(--color-document-edited) 3px
     );
   }
 
   &[data-change='ins'] {
     --change-background: var(--color-document-added);
+    --change-bar: var(--color-added-bar);
     --change-color: var(--color-document-added-sign);
     --change-sign: '+';
   }
 
   &[data-change='del'] {
     --change-background: var(--color-document-removed);
+    --change-bar: var(--color-removed-bar);
     --change-color: var(--color-document-removed-sign);
     --change-sign: '−';
   }
 
   &[data-change] {
-    background: linear-gradient(to right, var(--change-color) 3px, var(--change-background) 3px);
+    background: linear-gradient(to right, var(--change-bar) 3px, var(--change-background) 3px);
   }
 
   /* Adjacent fractional rows can rasterize with a one-pixel seam. */

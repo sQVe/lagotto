@@ -27,6 +27,15 @@
   --diffs-computed-diff-line-bg: var(--color-code-removed);
 }
 
+/* Pierre paints the bar in the color of the line number, which has to be dark enough to read. */
+[data-column-number][data-line-type='change-addition']::before {
+  --diffs-addition-base: var(--color-added-bar);
+}
+
+[data-column-number][data-line-type='change-deletion']::before {
+  --diffs-deletion-base: var(--color-removed-bar);
+}
+
 ::highlight(review) {
   background: var(--color-selection);
   color: var(--color-selection-text);
