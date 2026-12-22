@@ -5,6 +5,9 @@
   /* The rounded tile in lagotto.svg, which must stay still while the head moves. */
   clip-path: inset(4.07% round 20%);
 
+  /* Lines the tile up with the search field below, past the empty edge of the drawing. */
+  translate: -4.07%;
+
   /* Clips the dog and its tile as one layer. Otherwise the dark tile shows along the dog's edge. */
   will-change: opacity;
   cursor: pointer;
