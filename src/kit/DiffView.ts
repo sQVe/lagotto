@@ -110,9 +110,8 @@ export const RenderDiff = Mount.makeStream(
           Queue.offerUnsafe(queue, index);
         };
 
-        let previous = files;
         let jumped = sequence;
-        let view = viewport(node, files, reader(false), active, reader(true));
+        const view = viewport(node, files, reader(false), active, reader(true));
 
         const dispose = () => {
           view.close();
@@ -121,13 +120,9 @@ export const RenderDiff = Mount.makeStream(
         yield* Effect.addFinalizer(() => Effect.sync(dispose));
 
         // A jump opens a closed file, so only jump when the reviewer picks one.
-        const follow = (next: { jump: number; sequence: number; files: typeof files }) =>
+        const follow = (next: { jump: number; sequence: number }) =>
           Effect.sync(() => {
-            if (previous !== next.files) {
-              view.close();
-              previous = next.files;
-              view = viewport(node, previous, reader(false), active, reader(true));
-            } else if (next.sequence !== jumped) {
+            if (next.sequence !== jumped) {
               view.jump(next.jump);
             }
 

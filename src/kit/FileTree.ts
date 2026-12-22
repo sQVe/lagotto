@@ -182,21 +182,14 @@ const RenderTree = Mount.makeStream(
           Queue.offerUnsafe(queue, index);
         };
 
-        let drawn = files;
-        let tree = draw(node, files, open);
+        const tree = draw(node, files, open);
 
         const close = () => {
           tree.close();
         };
 
-        const follow = ({ files: next, selected }: { files: Files; selected: number }) =>
+        const follow = ({ selected }: { selected: number }) =>
           Effect.sync(() => {
-            if (next !== drawn) {
-              tree.close();
-              drawn = next;
-              tree = draw(node, next, open);
-            }
-
             tree.select(selected);
           });
 

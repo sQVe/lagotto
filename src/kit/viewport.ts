@@ -59,8 +59,12 @@ const show = (
 
   if (!fileDiff || fileDiff.hunks.length === 0) {
     node.classList.remove('pageLoading');
+    node.classList.add('pageSummary');
     node.textContent = text.trim().replaceAll('\n', '  ·  ');
     node.title = text;
+    // A long summary wraps, and a short one keeps the space reserved for it.
+    node.style.minHeight = pixels(rowHeights.line + rowHeights.scrollbar);
+    drawn();
 
     return;
   }
