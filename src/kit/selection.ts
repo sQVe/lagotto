@@ -229,7 +229,7 @@ export const selection = (
   read: Read,
   signal: AbortSignal,
   passages: WeakMap<Element, Passage>,
-): (() => void) => {
+): { paint: () => void; forget: (passage: Passage | undefined) => void } => {
   let anchor: Point | undefined;
   let focus: Point | undefined;
   let side: Side = 'right';
@@ -414,5 +414,14 @@ export const selection = (
     CSS.highlights.delete('prose');
   });
 
-  return paint;
+  const forget = (passage: Passage | undefined) => {
+    if (passage && begin?.rows === passage.rows) {
+      begin = undefined;
+      finish = undefined;
+      dragging = false;
+      CSS.highlights.delete('prose');
+    }
+  };
+
+  return { paint, forget };
 };

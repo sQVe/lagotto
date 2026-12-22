@@ -144,7 +144,7 @@ const phrases = (old: Paragraph, next: Paragraph, words: WordChange[]) => {
 };
 
 const splitsColumns = (style: string, words: WordChange[]) => {
-  if (style !== 'yamlTable') {
+  if (style !== 'yamlTable' && !style.startsWith('table')) {
     return false;
   }
 
@@ -182,11 +182,18 @@ const detail = (old: Paragraph, next: Paragraph) => {
   return { ...next, parts, changed: true, hidden, editPages, page };
 };
 
+const concealed = (row: Paragraph) => {
+  const invisible = row.style !== 'rule' && !prose(row).trim();
+  const image = row.parts.some((part) => Boolean(part.resource) && part.text.length > 0);
+
+  return invisible || image || row.raw.includes('<!--');
+};
+
 const whole = (row: Paragraph, tag: 'ins' | 'del'): Row => ({
   block: tag,
   ...row,
   changed: true,
-  hidden: row.style === 'metadata' || row.raw.includes('<!--'),
+  hidden: concealed(row),
   parts: row.parts.map((part) => ({ ...part, tag })),
 });
 
@@ -279,12 +286,13 @@ export const compareDocuments = ({
   edits,
   oldEdits,
   whitespace,
+  editPages,
 }: Snapshot): Row[] => {
   const before = paragraphs(base, oldPages, oldEdits);
   const next = paragraphs(after, pages, edits);
 
   const changes = diffArrays(before, next, {
-    comparator: (a, b) => a.raw === b.raw && a.style === b.style,
+    comparator: (a, b) => a.raw === b.raw && a.style === b.style && resources(a) === resources(b),
     maxEditLength: 2048,
   });
 
@@ -324,6 +332,11 @@ export const compareDocuments = ({
   }
 
   markHidden(rows, edits, whitespace);
+
+  for (const row of rows) {
+    row.editPages = row.editPages.map((id) => editPages[id] ?? row.page);
+    row.page = row.editPages[0] ?? row.page;
+  }
 
   return rows.filter((row) => row.changed || row.style !== 'metadata');
 };

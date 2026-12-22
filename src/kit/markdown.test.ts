@@ -34,16 +34,31 @@ test('marks only the changed word and folds distant paragraphs', () => {
   expect(open.some((row) => row.gap)).toBe(false);
 });
 
+const replacement = (before: string, after: string) => {
+  const left = before.split('\n');
+  const right = after.split('\n');
+
+  return (
+    '@@ -1,' +
+    left.length +
+    ' +1,' +
+    right.length +
+    ' @@\n-' +
+    left.join('\n-') +
+    '\n+' +
+    right.join('\n+') +
+    '\n'
+  );
+};
+
 test('signals changed destinations, comments and reflows that prose can conceal', () => {
   for (const [a, b] of [
     ['[doc](a)', '[doc](b)'],
     ['<!-- old -->', '<!-- new -->'],
     ['one two', 'one\ntwo'],
     ['one two three', 'one\ntwo\nthree'],
-  ]) {
-    const rows = compareDocuments(
-      reconstruct(a + '\n', ['@@ -1 +1 @@\n-' + a + '\n+' + b?.replaceAll('\n', '\n+') + '\n']),
-    );
+  ] as const) {
+    const rows = compareDocuments(reconstruct(a + '\n', [replacement(a, b)]));
 
     expect(rows.some((row) => row.hidden)).toBe(true);
   }
@@ -272,8 +287,7 @@ test('flags concealed changes alongside word edits', () => {
     ['```js\nline\n```', '```ts\nedit\n```'],
     ['old', 'new\n\n```ts\n```'],
   ] as const) {
-    const patch =
-      '@@ -1 +1 @@\n-' + a.replaceAll('\n', '\n-') + '\n+' + b.replaceAll('\n', '\n+') + '\n';
+    const patch = replacement(a, b);
 
     const rows = compareDocuments(reconstruct(a + '\n', [patch]));
 
@@ -411,4 +425,81 @@ test('retains Markdown between thematic breaks even when it contains a colon', (
 
   expect(rows[0]?.style).toBe('rule');
   expect(rows.at(-1)?.style).toBe('h2');
+});
+
+test('keeps the newline of the retained prefix after deleting an unterminated tail', () => {
+  const snapshot = reconstruct('first\nlast', [
+    '@@ -2 +1,0 @@\n-last\n\\ No newline at end of file\n',
+  ]);
+
+  expect(snapshot.after).toBe('first\n');
+});
+
+test('rejects truncated, misaligned and multiple hunks in a single page', () => {
+  for (const patch of [
+    '@@ -1,2 +1,2 @@\n-a\n+A\n',
+    '@@ -1 +2 @@\n-a\n+A\n',
+    '@@ -1 +1 @@\n-a\n+A\n@@ -2 +2 @@\n-b\n+B\n',
+    '@@ -1 +1 @@\n-a\n?bad\n+A\n',
+  ]) {
+    expect(() => reconstruct('a\nb\n', [patch])).toThrow('Use source');
+  }
+});
+
+test('shows inserted and removed Markdown columns as separate rows', () => {
+  const old = '| A | B |\n|---|---|\n| a | b |';
+  const next = '| A | X | B |\n|---|---|---|\n| a | x | b |';
+
+  for (const [a, b] of [
+    [old, next],
+    [next, old],
+  ] as const) {
+    const patch =
+      '@@ -1,3 +1,3 @@\n-' + a.replaceAll('\n', '\n-') + '\n+' + b.replaceAll('\n', '\n+') + '\n';
+
+    const rows = compareDocuments(reconstruct(a + '\n', [patch]));
+    const cells = rows.filter((row) => row.style === 'tableRow').map((row) => row.block);
+    expect(cells).toEqual(['del', 'ins']);
+  }
+});
+
+test('flags image destinations and empty headings in an added document', () => {
+  const rows = compareDocuments(reconstruct('', ['@@ -0,0 +1,3 @@\n+![logo](/a)\n+\n+#\n']));
+  expect(rows[0]?.hidden).toBe(true);
+  expect(rows[1]?.hidden).toBe(true);
+});
+
+test('recognizes a resolved destination edit even when the link source stays unchanged', () => {
+  const rows = compareDocuments(
+    reconstruct('Read [docs][g].\n\n[g]: /old\n', ['@@ -3 +3 @@\n-[g]: /old\n+[g]: /new\n']),
+  );
+
+  expect(rows[0]?.changed).toBe(true);
+  expect(rows[0]?.parts.find((part) => Boolean(part.href))?.tooltip).toContain('/old');
+});
+
+test('does not parse indented code as a front matter opener', () => {
+  const rows = compareDocuments(
+    reconstruct('', ['@@ -0,0 +1,3 @@\n+    ---\n+title: Review\n+---\n']),
+  );
+
+  expect(rows[0]?.style).toBe('pre');
+});
+
+test('numbers ordered lists from their parsed start across nested lists', () => {
+  const rows = compareDocuments(
+    reconstruct('', ['@@ -0,0 +1,4 @@\n+3. First\n+   1. Inner\n+   1. Next\n+1. Last\n']),
+  );
+
+  expect(rows.map((row) => row.bullet)).toEqual(['3.', '1.', '2.', '4.']);
+});
+
+test('flags a closing fence edit beside a visible edit on the same page', () => {
+  const rows = compareDocuments(
+    reconstruct('old\n\n~~~\nx\n~~~\n', [
+      '@@ -1,5 +1,5 @@\n-old\n+new\n \n ~~~\n x\n-~~~\n+~~~~\n',
+    ]),
+  );
+
+  expect(rows.some((row) => row.hidden)).toBe(true);
 });

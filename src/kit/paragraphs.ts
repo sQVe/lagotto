@@ -14,6 +14,7 @@ export interface Part {
 
 export interface Paragraph {
   bullet?: string;
+  tableStart?: number;
   editPages: number[];
   start: number;
   end: number;
@@ -83,7 +84,7 @@ const inline = (tokens: Token[]) => {
 };
 
 const frontMatterEnd = (lines: string[]) => {
-  if (lines[0]?.trim() !== '---') {
+  if (lines[0]?.trimEnd() !== '---') {
     return 0;
   }
 
@@ -108,6 +109,7 @@ export const paragraphs = (
   const changes = Array.from(edits);
   const rows: Paragraph[] = [];
   let cursor = 0;
+  const counters: number[] = [];
 
   const add = (start: number, end: number, style: string, parts: Part[], editStart = start) => {
     const raw = lines.slice(start, end).join('\n');
@@ -123,7 +125,7 @@ export const paragraphs = (
       const marker = /^[\s>]*(\d+[.)]|[*+-])\s/u.exec(raw)?.[1];
 
       if (marker !== undefined) {
-        row.bullet = marker.length > 1 ? marker : '•';
+        row.bullet = marker.length > 1 ? String(counters.at(-1)) + marker.slice(-1) : '•';
       }
     }
 
@@ -167,6 +169,7 @@ export const paragraphs = (
   const stack: string[] = [];
   let table: Paragraph | undefined;
   let cells = 0;
+  let tableStart = 0;
 
   const cell = (token: Token) => {
     if (token.type === 'tr_open' && token.map) {
@@ -177,6 +180,15 @@ export const paragraphs = (
 
       add(token.map[0], end, style, []);
       table = rows.at(-1);
+
+      if (style === 'tableHead') {
+        tableStart = token.map[0];
+      }
+
+      if (table) {
+        table.tableStart = tableStart;
+      }
+
       cells = 0;
     }
 
@@ -223,6 +235,14 @@ export const paragraphs = (
   let headingEnd: number | undefined;
 
   const track = (token: Token) => {
+    if (token.type === 'ordered_list_open') {
+      counters.push(Number(token.attrGet('start') ?? 1) - 1);
+    } else if (token.type === 'ordered_list_close') {
+      counters.pop();
+    } else if (token.type === 'list_item_open' && stack.at(-1) === 'ol') {
+      counters[counters.length - 1] = (counters.at(-1) ?? 0) + 1;
+    }
+
     if (token.type === 'heading_open') {
       headingEnd = token.map?.[1];
     }

@@ -61,6 +61,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
         actions.switchMode(index, rich);
       });
 
+      option.value = mode;
       option.setAttribute('aria-pressed', String(rendered === rich));
 
       if (!rich && rendered && actions.hidden) {

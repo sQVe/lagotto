@@ -68,3 +68,15 @@ test('keeps the raw Git separator across empty chunks and split UTF-8 filenames'
     patch: Buffer.from('diff --git'),
   });
 });
+
+test('anchors a deletion-only continuation after late additions on the previous page', () => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch(['M', 'example'], index.files, index.slices, 0);
+
+  parser.push(
+    Buffer.from('diff --git a/example b/example\n@@ -1,97 +1 @@\n' + '-a\n'.repeat(97) + '+b\n'),
+  );
+
+  parser.finish();
+  expect(index.slices[1]?.right).toBe(1);
+});
