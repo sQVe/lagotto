@@ -42,7 +42,13 @@ const key = (block: Block) => {
 
 const cacheSize = 8;
 
-const show = (mounted: Mounted, block: Block, text: string, paint: () => void) => {
+const show = (
+  mounted: Mounted,
+  block: Block,
+  text: string,
+  paint: () => void,
+  drawn: () => void,
+) => {
   const node = mounted.element;
 
   const patch = text.startsWith('@@ ')
@@ -52,6 +58,7 @@ const show = (mounted: Mounted, block: Block, text: string, paint: () => void) =
   const fileDiff = parsePatchFiles(patch)[0]?.files[0];
 
   if (!fileDiff || fileDiff.hunks.length === 0) {
+    node.classList.remove('pageLoading');
     node.textContent = text.trim().replaceAll('\n', '  ·  ');
     node.title = text;
 
@@ -80,12 +87,17 @@ const show = (mounted: Mounted, block: Block, text: string, paint: () => void) =
     diffStyle: 'split',
     ...diffTheme,
     disableFileHeader: true,
-    onPostRender: () => {
+    onPostRender: (_container, _viewer, phase) => {
+      if (phase === 'mount') {
+        drawn();
+      }
+
       paint();
     },
   });
 
   mounted.viewer = viewer;
+  node.classList.remove('pageLoading');
   node.replaceChildren();
   viewer.render({ fileDiff, containerWrapper: node });
   paint();
@@ -107,6 +119,7 @@ export const viewport = (
   dock.style.height = pixels(rowHeights.fileHeader);
   node.className = 'diff';
   node.style.setProperty('--size-line', pixels(rowHeights.line));
+  node.style.setProperty('--diffs-scrollbar-gutter-override', pixels(rowHeights.scrollbar));
   node.tabIndex = 0;
   root.replaceChildren(dock, node);
   dockInput(dock, node, signal);
@@ -172,6 +185,7 @@ export const viewport = (
   node.replaceChildren(canvas);
 
   let current = -1;
+  let reported = -1;
 
   const headerState = (index: number) => {
     const hasHiddenEdits = documents.loaded.get(index)?.rows.some((row) => row.hidden) ?? false;
@@ -262,11 +276,12 @@ export const viewport = (
     element.dataset.height = String(block.height);
     element.style.height = block.height + 'px';
     element.textContent = 'Loading…';
+    element.classList.add('pageLoading');
 
     read(block.page, item.controller.signal)
       .then((text) => {
         if (mounted.get(key(block)) === item) {
-          show(item, block, text, () => {
+          const repaint = () => {
             const shadow = element.querySelector('diffs-container')?.shadowRoot;
 
             shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
@@ -276,13 +291,17 @@ export const viewport = (
             });
 
             paint();
-          });
+          };
 
-          element.style.height = 'auto';
-          observer.observe(element);
+          // The first diff waits for the highlighter. Until it is drawn, keep the reserved height.
+          show(item, block, text, repaint, () => {
+            element.style.height = 'auto';
+            observer.observe(element);
+          });
         }
       })
       .catch(() => {
+        element.classList.remove('pageLoading');
         element.textContent = 'Cannot load diff. Reload the review.';
       });
   };
@@ -308,37 +327,83 @@ export const viewport = (
   let scale = 1;
   let maximum = 0;
   let pinned: { row: Row; scroll: number } | undefined;
-  let extra = 0;
+  // A file near the end cannot reach the top, so the picked file stays the active one until the
+  // reader scrolls away.
+  let chosen: { index: number; settling: boolean; scroll: number; viewport: number } | undefined;
+
   const landing = scrollLanding();
   const scrollPosition = () => landing.read(node.scrollTop, scale, maximum);
+
+  const trackChosen = () => {
+    if (chosen) {
+      chosen.scroll = node.scrollTop;
+      chosen.viewport = node.clientHeight;
+    }
+  };
+
+  const checkChosen = () => {
+    if (!chosen || node.scrollTop === chosen.scroll) {
+      return;
+    }
+
+    // A taller window pulls the end of the review down without the reader scrolling.
+    const resized = node.clientHeight !== chosen.viewport;
+    const atEnd = node.scrollTop >= node.scrollHeight - node.clientHeight - 1;
+
+    if (!resized || !atEnd) {
+      chosen = undefined;
+    }
+  };
+
+  // Once the reader works inside a file, content that loads later must not move it.
+  const stopSettling = () => {
+    if (chosen) {
+      chosen.settling = false;
+    }
+  };
 
   const seek = (top: number) => {
     node.scrollTop = top / scale;
     landing.record(node.scrollTop, top);
+    trackChosen();
   };
 
   const resize = () => {
-    const last = fileStart(plan.headers.at(-1));
     const viewportHeight = node.clientHeight;
-    const height = canvasHeight(plan.top, last + extra, viewportHeight);
+    const height = canvasHeight(plan.top, viewportHeight);
 
     maximum = height - viewportHeight;
     canvas.style.height = Math.min(height, canvasLimit) + 'px';
     scale = canvasScale(height, viewportHeight, node.scrollHeight - viewportHeight);
+    trackChosen();
   };
 
   const keepPosition = (block: Block, delta: number) => {
     const start = block.page < 0 ? 0 : fileStart(plan.headers[block.index]);
     const top = Math.max(start, block.top + delta);
-    const last = fileStart(plan.headers.at(-1));
-
-    if (block.row && pinned?.row === block.row) {
-      extra = Math.max(0, top - last);
-      resize();
-      pinned.scroll = top;
-    }
 
     seek(top);
+
+    if (block.row && pinned?.row === block.row) {
+      pinned.scroll = scrollPosition();
+    }
+  };
+
+  // Holds the content still after a new layout, or moves a picked file as near the top as it can be.
+  const holdPosition = (anchor: Block | undefined, delta: number): boolean => {
+    if (chosen?.settling === true) {
+      seek(fileStart(plan.headers[chosen.index]));
+
+      return true;
+    }
+
+    const retained = anchor && plan.blocks.find((block) => key(block) === key(anchor));
+
+    if (retained) {
+      keepPosition(retained, delta);
+    }
+
+    return retained !== undefined;
   };
 
   const position = (block: Block, element: HTMLElement) => {
@@ -414,6 +479,8 @@ export const viewport = (
   };
 
   const draw = () => {
+    checkChosen();
+
     const previousScale = scale;
     const previousTop = scrollPosition();
 
@@ -466,9 +533,12 @@ export const viewport = (
       }
     }
 
-    if (current !== visible.index) {
-      current = visible.index;
-      active(current);
+    current = visible.index;
+    const next = chosen?.index ?? current;
+
+    if (reported !== next) {
+      reported = next;
+      active(next);
     }
 
     paint();
@@ -531,6 +601,8 @@ export const viewport = (
   };
 
   const refresh = (index: number, page?: number, pin?: Row) => {
+    checkChosen();
+
     const anchor = pin ? plan.blocks.find((block) => block.row === pin) : anchorAtTop();
     const focused = mounted.get(-1 - index)?.element.querySelector(':focus') ?? null;
     const delta = scrollPosition() - (anchor?.top ?? 0);
@@ -550,13 +622,9 @@ export const viewport = (
       return block.page === page || block.row?.editPages.includes(page - block.file.first) === true;
     });
 
-    const retained = anchor && plan.blocks.find((block) => key(block) === key(anchor));
-
     if (target) {
       seek(target.top);
-    } else if (retained) {
-      keepPosition(retained, delta);
-    } else if (current === index) {
+    } else if (!holdPosition(anchor, delta) && current === index) {
       seek(fileStart(plan.headers[index]));
     }
 
@@ -585,7 +653,7 @@ export const viewport = (
       targets.delete(index);
     }
 
-    extra = 0;
+    stopSettling();
     syncHidden(index);
     refresh(index, destination);
   };
@@ -625,6 +693,7 @@ export const viewport = (
     const trigger = document.activeElement;
     const restore = trigger instanceof HTMLButtonElement && trigger.closest('.fold') !== null;
 
+    stopSettling();
     reveal(view, first, last);
     expansions.set(index, view.expanded);
     refresh(index, undefined, pin);
@@ -643,7 +712,7 @@ export const viewport = (
   const fold = (index: number) => {
     const view = documents.loaded.get(index);
 
-    extra = 0;
+    stopSettling();
     expansions.get(index)?.clear();
     expansions.delete(index);
 
@@ -673,7 +742,8 @@ export const viewport = (
   };
 
   const toggle = (index: number) => {
-    extra = 0;
+    checkChosen();
+    stopSettling();
     changeVisibility(index);
     const delta = scrollPosition() - fileStart(plan.headers[current]);
 
@@ -701,8 +771,10 @@ export const viewport = (
   node.addEventListener('scroll', draw, { signal });
 
   const observer = new ResizeObserver((entries) => {
+    checkChosen();
+
     const anchor = anchorAtTop();
-    let changed = false;
+    let changed = chosen !== undefined && chosen.viewport !== node.clientHeight;
 
     for (const entry of entries) {
       const element = entry.target;
@@ -733,11 +805,7 @@ export const viewport = (
 
       plan = layout(files, collapsed, heights, documents);
       resize();
-      const next = plan.blocks.find((block) => key(block) === key(anchor));
-
-      if (next) {
-        keepPosition(next, delta);
-      }
+      holdPosition(anchor, delta);
     }
 
     requestAnimationFrame(() => {
@@ -752,6 +820,8 @@ export const viewport = (
 
   return {
     jump(index: number): void {
+      chosen = { index, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
+
       if (collapsed.has(index)) {
         changeVisibility(index);
         rebuild(index, 0);

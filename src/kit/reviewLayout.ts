@@ -128,7 +128,9 @@ export const layout = (
         nextBreak++;
       }
 
-      const height = heights.get(file.first + part) ?? (rows + Number(hunkStart)) * rowHeights.line;
+      const lines = (rows + Number(hunkStart)) * rowHeights.line;
+      const scrollbar = part === file.pages.length - 1 ? rowHeights.scrollbar : 0;
+      const height = heights.get(file.first + part) ?? lines + scrollbar;
 
       blocks.push({ top, height, file, index, page: file.first + part, hunkStart });
       top += height;
@@ -162,14 +164,11 @@ export const dockedHeader = (headers: Block[], top: number): Block | undefined =
 export const fileStart = (header: Block | undefined): number =>
   header ? header.top + header.height : 0;
 
-// Leave room for fractional viewport heights and float32 scroll rounding at the last jump.
+export const canvasHeight = (content: number, viewport: number): number =>
+  Math.max(content, viewport);
+
+// Leave room for float32 scroll rounding at the end of a scaled canvas.
 const headroom = 3;
-
-export const canvasHeight = (content: number, last: number, viewport: number): number => {
-  const end = last > 0 ? Math.ceil(last) + headroom : 0;
-
-  return Math.max(content, viewport + end);
-};
 
 export const canvasScale = (height: number, viewport: number, available: number): number => {
   const range = height - viewport;

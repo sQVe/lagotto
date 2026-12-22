@@ -8,6 +8,7 @@
   font-size: var(--text-code);
   font-weight: 500;
   white-space: nowrap;
+  -webkit-app-region: no-drag;
 
   &:hover {
     background: var(--color-control-hover);
@@ -19,9 +20,13 @@
   }
 }
 
-.buttonOutline {
-  border: 1px solid var(--color-control-edge);
-  padding: var(--space-3) var(--space-5);
+.buttonIcon {
+  padding: var(--space-3);
+  color: var(--color-control-icon);
+
+  &:hover {
+    color: var(--color-control-text);
+  }
 }
 
 .buttonLink {

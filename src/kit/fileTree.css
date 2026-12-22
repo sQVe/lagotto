@@ -1,7 +1,7 @@
 .fileTree {
   min-height: 0;
 
-  --trees-bg-override: var(--color-surface-panel);
+  --trees-bg-override: var(--color-surface-sidebar);
   --trees-bg-muted-override: var(--color-control-hover);
   --trees-fg-override: var(--color-control-text);
   --trees-fg-muted-override: var(--color-text-quiet);

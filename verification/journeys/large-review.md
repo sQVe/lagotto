@@ -15,8 +15,10 @@ fixture has one file. The mixed fixture has 9,999 short files and 900,010 lines 
 Run `pnpm dev --repo <path>` and `pnpm dev:desktop --repo <path>`. Use T3 or a fresh headless
 Chromium context and an isolated display for Electron. Use a disposable clipboard for copy checks.
 
-1. Time navigation to the first readable line. Inspect review RPC frames. The first viewport should
-   load without receiving the rest of the patch. Record the initial payload size.
+1. Reload a small review a few times and record the frames. No file should move or change size after
+   it first appears. Time navigation to the first readable line. Inspect review RPC frames. The
+   first viewport should load without receiving the rest of the patch. Record the initial payload
+   size.
 2. Scroll the file tree to the end and time a jump to change-09999.txt. Repeat with a 703px-tall
    diff at 67%, 75%, 100%, 125%, 130% and 150% browser zoom, including a review larger than 30
    million CSS pixels. Confirm the last file in the tree stays selected after the jump. Check the
@@ -35,13 +37,14 @@ Chromium context and an isolated display for Electron. Use a disposable clipboar
    scroll out of sight before its file takes over the dock. Check that the sidebar follows it. Stop
    halfway through a boundary from both directions. Repeat with a slow final step. Click the lower
    half of the dock and check that the displayed file collapses on the first click. Expand it again,
-   then collapse the next file from its inline header. Repeat with reduced motion enabled. Jump to
-   the last file while Markdown above it is still loading. Its first line should sit below the dock.
-   Check the dock controls and keyboard focus after switching Markdown views. Check lines 96 and 97
-   in a continuous addition with classic scrollbars. There should be no scrollbar track between the
-   two pages. Scroll a long line sideways using Shift+wheel. In a new Markdown changeset, check the
-   left border and background between the metadata table and paragraph at 125%, 130% and 150%
-   display scale. Neither should have a seam.
+   then collapse the next file from its inline header. Repeat with reduced motion enabled. Jump to a
+   last file taller than the window while Markdown above it is still loading. Its first line should
+   sit below the dock. Repeat with a short last file, which should end at the bottom edge. Check the
+   dock controls and keyboard focus after switching Markdown views. Check lines 96 and 97 in a
+   continuous addition with classic scrollbars. There should be no scrollbar track between the two
+   pages. Scroll a long line sideways using Shift+wheel. In a new Markdown changeset, check the left
+   border and background between the metadata table and paragraph at 125%, 130% and 150% display
+   scale. Neither should have a seam.
 4. Drag from mid-line through several screens while scrolling, then copy with Ctrl+C or Cmd+C.
    Compare against the exact substring of the generated lines joined by newlines. Repeat backwards,
    across a file boundary and after scrolling back to the anchor. Exclude gutters and file headers.

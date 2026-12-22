@@ -38,8 +38,10 @@ name.
    same order. Each row shows the lines added and removed. The replaced file and its folder both
    have a row. Drag from the end of one file into the next and copy. Expect exactly the dragged
    text.
-2. Scroll to the end. Expect both generated files closed, each with its reason in the header. Select
-   one in the tree and expect it to open.
+2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
+   Expect both generated files closed, each with its reason in the header. Select one in the tree
+   and expect it to open and stay selected, also after making the window taller. Scroll up and
+   expect the tree to follow again.
 3. With the keyboard alone, tab to the tree. Use the arrow keys, Home and End to move, Left and
    Right to close and open folders, and Enter to open a file. Expect one selected row, with a bar at
    its left edge, also after Shift with an arrow key and Ctrl+A.
@@ -52,7 +54,7 @@ Use a repository whose changes include code with a changed word in a comment and
 Markdown file. In Electron, change the system theme. In a browser, emulate `prefers-color-scheme`.
 
 1. Scroll into a diff, select a few lines and switch the theme. Expect the whole window to change at
-   once: the top bar, files, code, changed words and scrollbars. The scroll position and the
+   once: the sidebar, file headers, code, changed words and scrollbars. The scroll position and the
    selection should stay, and no element in the diff should be replaced.
 2. Read the computed text and background colors on a changed word in both themes. Expect the
    `--color-syntax-*` and `--color-code-*-word` values from `theme.css` for that theme, and at least
@@ -60,6 +62,9 @@ Markdown file. In Electron, change the system theme. In a browser, emulate `pref
 3. Repeat the switch on rendered Markdown and on Settings. Save a screenshot of each theme.
 4. Check that text renders in IBM Plex Sans and code in IBM Plex Mono with the network offline.
 5. In Electron, resize the window after the switch. The edge should not flash the old background.
+   The window buttons should match the file header and not cover its controls. Drag the window by
+   the top of the sidebar, then check that Settings and its Back to review button still respond to a
+   click.
 
 ## Review Markdown
 
@@ -79,9 +84,9 @@ end, the link destination and the comment. Run both hosts as above.
    the whole gap. Expect the original snapshot. Check that the header stays put and only nearby
    paragraphs are mounted. Drag between partial words across the gap and copy in a disposable
    clipboard. Check the text in both directions, excluding controls. Scroll down and fold context.
-   If the file now fits, its first row should sit directly below the dock. Repeat by switching from
-   a lower source hunk to Rendered. Check that the top remains reachable when a loading page
-   measures shorter than estimated.
+   If the file now fits and another file follows it, its first row should sit directly below the
+   dock. Repeat by switching from a lower source hunk to Rendered. Check that the top remains
+   reachable when a loading page measures shorter than estimated.
 3. Open Settings, choose Source and return to the review. Check that the selected file and scroll
    position stay the same. Reload to check the default. Switch just this file to Rendered and reload
    again. Expect Source. Restore the original preference.

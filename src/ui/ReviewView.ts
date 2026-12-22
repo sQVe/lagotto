@@ -7,6 +7,7 @@ import { Review, ReviewError, Reviews } from '../core/review.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
+import { pixels, rowHeights } from '../kit/rowHeights.ts';
 import { Settings } from './Settings.ts';
 
 const statusNames: Record<string, string> = {
@@ -140,7 +141,7 @@ export const ReviewViewNoDeps = Html.component({
         .class('notice', 'noticePage')
         .children(
           h.h1.class('noticeHeading').children('Review unavailable'),
-          h.p.attr('role', 'alert').children(model.error),
+          h.p.class('noticeText').attr('role', 'alert').children(model.error),
         );
     }
 
@@ -165,39 +166,39 @@ export const ReviewViewNoDeps = Html.component({
       : h.section.class('notice').children('No changes since the merge base.');
 
     return h.main.class('review').children(
-      h.header
-        .class('topBar')
-        .children(
-          h.img.class('logo').attr('src', '/assets/icons/lagotto-48.png').attr('alt', ''),
-          h.strong.class('brand').children('Lagotto'),
-          h.span.class('branch').children(review.branch),
-          h.span('against'),
-          h.b.class('base').children(review.base),
-          Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
-        ),
-      h.div.class('workspace').children(
-        h.aside.class('files').children(
-          h.h2
-            .class('filesHeading')
-            .children(
-              'Changed files',
-              h.span.class('filesCount').children(String(review.files.length)),
+      h.aside.class('sidebar').children(
+        h.header
+          .class('sidebarHeader')
+          .style({ height: pixels(rowHeights.windowHeader) })
+          .children(
+            h.img.class('logo').attr('src', '/assets/icons/lagotto-48.png').attr('alt', 'Lagotto'),
+            h.div.class('compared').children(
+              h.h1.class('branch').attr('title', review.branch).children(review.branch),
+              h.p
+                .class('base')
+                .attr('title', review.base)
+                .children('against ' + review.base),
             ),
-          FileTree(h, {
-            onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
-            props: { files: review.files, selected },
-            fallback: () => h.p.class('notice').children('Cannot display the files.'),
-          }),
-          h.div
-            .class('resizer', 'fileEdge')
-            .attr('role', 'separator')
-            .attr('aria-orientation', 'vertical')
-            .attr('aria-label', 'Width of changed files')
-            .attr('tabindex', '0')
-            .onMount(ResizePanel()),
-        ),
-        detail,
+            h.span
+              .class('filesCount')
+              .attr('title', 'Changed files')
+              .children(String(review.files.length)),
+          ),
+        FileTree(h, {
+          onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
+          props: { files: review.files, selected },
+          fallback: () => h.p.class('notice').children('Cannot display the files.'),
+        }),
+        Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
+        h.div
+          .class('resizer', 'fileEdge')
+          .attr('role', 'separator')
+          .attr('aria-orientation', 'vertical')
+          .attr('aria-label', 'Width of changed files')
+          .attr('tabindex', '0')
+          .onMount(ResizePanel()),
       ),
+      detail,
     );
   },
 });

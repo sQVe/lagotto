@@ -37,3 +37,9 @@
 [data-kind='deleted'] [data-item-section='decoration'] > span > span:last-child {
   color: var(--color-removed);
 }
+
+/* Smaller than its slot, so names stay in line with file icons. */
+[data-icon-name='file-tree-icon-chevron'] {
+  width: 10px;
+  height: 10px;
+}

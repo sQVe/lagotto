@@ -1,6 +1,15 @@
 .settings {
-  margin-left: auto;
-  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-4);
+}
+
+.settingsIcon {
+  width: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
 }
 
 .settingsPage {
@@ -18,7 +27,7 @@
 .settingsBody {
   margin: 0 auto;
   max-width: 760px;
-  padding: var(--space-9) var(--space-8);
+  padding: var(--space-10) var(--space-8) var(--space-9);
 }
 
 .settingsBack {

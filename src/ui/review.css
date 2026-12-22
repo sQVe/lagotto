@@ -1,85 +1,61 @@
+/* The window has no title bar of its own. Its buttons sit on top of the sidebar or the diff. */
 .review {
   height: 100dvh;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.topBar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-  height: 60px;
-  padding: 0 var(--space-7);
-  background: var(--color-surface-panel);
-  border-bottom: 1px solid var(--color-border);
-  color: var(--color-text-quiet);
-}
-
-.logo {
-  width: 32px;
-}
-
-.brand {
-  font-size: var(--text-large);
-  letter-spacing: -0.6px;
-  color: var(--color-text);
-}
-
-.branch,
-.base {
-  font-family: var(--font-mono);
-  font-size: var(--text-code);
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.branch {
-  border-left: 1px solid var(--color-border);
-  padding-left: var(--space-7);
-  margin-left: var(--space-4);
-  color: var(--color-text);
-}
-
-.base {
-  font-weight: 400;
-}
-
-.workspace {
   display: grid;
   grid-template-columns: clamp(180px, var(--files-width), 60%) minmax(0, 1fr);
 
   --files-width: clamp(210px, 23vw, 340px);
-
-  min-height: 0;
+  --buttons-left: env(titlebar-area-x, 0px);
+  --buttons-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
 }
 
-.files {
+.sidebar {
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
   min-width: 0;
-  background: var(--color-surface-panel);
-  border-right: 1px solid var(--color-border);
+  background: var(--color-surface-sidebar);
 }
 
-.filesHeading {
+.sidebarHeader {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-5);
-  padding: var(--space-6) var(--space-7);
-  border-bottom: 1px solid var(--color-border);
+  gap: var(--space-4);
+  padding-inline: calc(var(--space-6) + var(--buttons-left)) var(--space-7);
+  -webkit-app-region: drag;
 }
 
+.logo {
+  width: 28px;
+}
+
+.compared {
+  flex: 1;
+  min-width: 0;
+}
+
+.branch,
+.base {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch {
+  font-size: var(--text-code);
+  font-weight: 600;
+}
+
+.base,
 .filesCount {
   color: var(--color-text-quiet);
   font-size: var(--text-small);
-  font-weight: 500;
 }
 
 .detail {
+  --dock-end: var(--buttons-right);
+
   min-height: 0;
   min-width: 0;
 }
@@ -94,6 +70,7 @@
 
 .noticePage {
   height: 100dvh;
+  -webkit-app-region: drag;
 }
 
 .notice {
@@ -105,12 +82,16 @@
   color: var(--color-text-quiet);
 }
 
+.noticeText {
+  -webkit-app-region: no-drag;
+}
+
 .noticeHeading {
   font-size: var(--text-title);
 }
 
 @media (width <= 640px) {
-  .workspace {
+  .review {
     grid-template-columns: 1fr;
     grid-template-rows: 32% minmax(0, 1fr);
   }
@@ -119,17 +100,11 @@
     display: none;
   }
 
-  .topBar {
-    gap: var(--space-4);
-    padding: 0 var(--space-4);
+  .sidebarHeader {
+    padding-right: calc(var(--space-7) + var(--buttons-right));
   }
 
-  .branch {
-    padding-left: var(--space-4);
-    margin: 0;
-  }
-
-  .filesHeading {
-    padding: var(--space-4) var(--space-5);
+  .detail {
+    --dock-end: 0px;
   }
 }
