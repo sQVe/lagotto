@@ -36,9 +36,11 @@ end, the link destination and the comment. Run both hosts as above.
 
 1. With a fresh profile, check that Rendered shows the old word struck through and the new word
    underlined. Verify Source in the header indicates hidden edits. Check the network log for zero
-   image requests. Select Source and check the exact edits. Switch back to Rendered and scroll into
-   the next file before loading finishes. The dock should stay on that file. With an earlier file
-   docked, expand context in a Markdown file below it. The dock and scroll position should stay put.
+   image requests. On a fresh load, tab from the file title to Source while Rendered is loading.
+   Wait for the preview, press Enter and check that Source opens with the exact edits. Switch back
+   to Rendered and scroll into the next file before loading finishes. The dock should stay on that
+   file. With an earlier file docked, expand context in a Markdown file below it. The dock and
+   scroll position should stay put.
 2. Return to Rendered. Modify the working file without reloading. Expand from each end, then open
    the whole gap. Expect the original snapshot. Check that the header stays put and only nearby
    paragraphs are mounted. Drag between partial words across the gap and copy in a disposable

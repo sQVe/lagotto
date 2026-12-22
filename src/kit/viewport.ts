@@ -478,7 +478,9 @@ export const viewport = (
 
   const restoreFocus = (index: number, focused: Element | null) => {
     if (focused) {
-      const selector = focused.matches('.fileHeader') ? '.fileHeader' : '[aria-pressed=true]';
+      const mode = focused.getAttribute('value');
+      const fallback = focused.matches('.fileHeader') ? '.fileHeader' : '[aria-pressed=true]';
+      const selector = mode === null ? fallback : `button[value="${CSS.escape(mode)}"]`;
 
       mounted
         .get(-1 - index)
