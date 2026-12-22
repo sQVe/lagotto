@@ -264,7 +264,9 @@ export const viewport = (
           show(item, block, text, () => {
             const shadow = element.querySelector('diffs-container')?.shadowRoot;
 
-            shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code, side) => {
+            shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
+              const side = code.hasAttribute('data-additions') ? 'right' : 'left';
+
               pan(code, block.index + ':' + side, item.controller.signal);
             });
 

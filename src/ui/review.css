@@ -205,11 +205,14 @@ nav button span:last-child {
   content: attr(data-error);
   position: sticky;
   display: block;
-  height: 0;
+  height: 1lh;
+  margin-bottom: -1lh;
+  pointer-events: none;
+  width: fit-content;
   z-index: 3;
   top: 38px;
-  color: #ffbaba;
-  text-shadow: 0 0 3px #000;
+  color: white;
+  background: #912;
 }
 
 section:not(.notice) {

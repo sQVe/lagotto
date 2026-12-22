@@ -385,7 +385,9 @@ export const selection = (
   );
 
   const copyFailed = () => {
-    node.dataset.error = 'Could not copy selection';
+    if (!signal.aborted) {
+      node.dataset.error = 'Could not copy selection';
+    }
   };
 
   node.addEventListener(
@@ -425,7 +427,10 @@ export const selection = (
     { signal },
   );
 
-  signal.addEventListener('abort', clear);
+  signal.addEventListener('abort', () => {
+    clear();
+    delete node.dataset.error;
+  });
 
   const forget = (passage: Passage | undefined) => {
     if (selected?.kind === 'prose' && selected.anchor.rows === passage?.rows) {
