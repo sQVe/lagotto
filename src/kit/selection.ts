@@ -37,6 +37,12 @@ const inOrder = (a: Point, b: Point, pages: readonly number[]) => {
     : ([b, a] as const);
 };
 
+const pagesBetween = (a: Point, b: Point, pages: readonly number[]) => {
+  const [first, last] = inOrder(a, b, pages);
+
+  return pages.slice(pages.indexOf(first.page), pages.indexOf(last.page) + 1);
+};
+
 const isEmpty = (a: Point, b: Point) =>
   a.page === b.page && a.line === b.line && a.offset === b.offset;
 
@@ -74,7 +80,7 @@ export const selectedText = async (
   const { pages } = copyable;
   const [first, last] = inOrder(anchor, focus, pages);
   // Taken before the first read, so a filter used while pages load cannot change what is copied.
-  const range = pages.slice(pages.indexOf(first.page), pages.indexOf(last.page) + 1);
+  const range = pagesBetween(anchor, focus, pages);
   const result: string[] = [];
 
   let place = 0;
@@ -306,7 +312,7 @@ export const selection = (
   pages: () => readonly number[],
 ): {
   paint: () => void;
-  clear: () => void;
+  retain: (before: readonly number[], after: readonly number[]) => void;
   forget: (passage: Passage | undefined) => void;
 } => {
   let selected: SelectionState | undefined;
@@ -470,5 +476,20 @@ export const selection = (
     }
   };
 
-  return { paint, clear, forget };
+  // Clears a selection that would cover other code once the pages change.
+  const retain = (before: readonly number[], after: readonly number[]) => {
+    if (selected?.kind !== 'code') {
+      return;
+    }
+
+    const { anchor, focus } = selected;
+    const kept = pagesBetween(anchor, focus, after);
+    const covered = pagesBetween(anchor, focus, before);
+
+    if (kept.join(',') !== covered.join(',')) {
+      clear();
+    }
+  };
+
+  return { paint, retain, forget };
 };
