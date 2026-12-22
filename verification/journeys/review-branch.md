@@ -44,7 +44,10 @@ end, the link destination and the comment. Run both hosts as above.
 2. Return to Rendered. Modify the working file without reloading. Expand from each end, then open
    the whole gap. Expect the original snapshot. Check that the header stays put and only nearby
    paragraphs are mounted. Drag between partial words across the gap and copy in a disposable
-   clipboard. Check the text in both directions, excluding controls. Fold context.
+   clipboard. Check the text in both directions, excluding controls. Scroll down and fold context.
+   If the file now fits, its first row should sit directly below the dock. Repeat by switching from
+   a lower source hunk to Rendered. Check that the top remains reachable when a loading page
+   measures shorter than estimated.
 3. Open Settings, choose Source and return to the review. Check that the selected file and scroll
    position stay the same. Reload to check the default. Switch just this file to Rendered and reload
    again. Expect Source. Restore the original preference.

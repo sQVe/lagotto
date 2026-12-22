@@ -287,10 +287,11 @@ export const viewport = (
   };
 
   let scale = 1;
+  let maximum = 0;
   let pinned: { row: Row; scroll: number } | undefined;
   let extra = 0;
   const landing = scrollLanding();
-  const scrollPosition = () => landing.read(node.scrollTop, scale);
+  const scrollPosition = () => landing.read(node.scrollTop, scale, maximum);
 
   const seek = (top: number) => {
     node.scrollTop = scrollTarget(top, scale);
@@ -302,6 +303,7 @@ export const viewport = (
     const viewportHeight = node.clientHeight;
     const height = canvasHeight(plan.top, last + extra, viewportHeight);
 
+    maximum = height - viewportHeight;
     canvas.style.height = Math.min(height, canvasLimit) + 'px';
     scale = canvasScale(height, viewportHeight, node.scrollHeight - viewportHeight);
   };

@@ -88,17 +88,36 @@ test('keeps the exact requested row until the browser scrolls away from the roun
   const logical = 52_590_001;
 
   landing.record(physical, logical);
-  expect(landing.read(physical, 2)).toBe(logical);
-  expect(landing.read(physical, 2)).toBe(logical);
-  expect(landing.read(physical + 6, 2)).toBe((physical + 6) * 2);
-  expect(landing.read(physical, 2)).toBe(physical * 2);
+  expect(landing.read(physical, 2, 60_000_000)).toBe(logical);
+  expect(landing.read(physical, 2, 60_000_000)).toBe(logical);
+  expect(landing.read(physical + 6, 2, 60_000_000)).toBe((physical + 6) * 2);
+  expect(landing.read(physical, 2, 60_000_000)).toBe(physical * 2);
 });
 
 test('distinguishes neighboring file jumps that share a browser pixel', () => {
   const landing = scrollLanding();
 
   landing.record(29_999_294, 500_000_000);
-  expect(landing.read(29_999_294, 16.67)).toBe(500_000_000);
+  expect(landing.read(29_999_294, 16.67, 500_000_003)).toBe(500_000_000);
   landing.record(29_999_294, 500_000_000 - headerHeight);
-  expect(landing.read(29_999_294, 16.67)).toBe(500_000_000 - headerHeight);
+  expect(landing.read(29_999_294, 16.67, 500_000_003)).toBe(500_000_000 - headerHeight);
+});
+
+test('discards an unreachable landing when the document shrinks', () => {
+  const landing = scrollLanding();
+
+  landing.record(0, 438);
+  expect(landing.read(0, 1, 0)).toBe(0);
+  expect(landing.read(0, 1, 600)).toBe(0);
+  landing.record(241, 676);
+  expect(landing.read(241, 1, 241)).toBe(241);
+  landing.record(0, -20);
+  expect(landing.read(0, 1, 241)).toBe(0);
+});
+
+test('preserves a reachable last file despite rounded physical scroll limits', () => {
+  const landing = scrollLanding();
+
+  landing.record(29_999_294, 500_000_000);
+  expect(landing.read(29_999_294, 16.66667, 500_000_003)).toBe(500_000_000);
 });

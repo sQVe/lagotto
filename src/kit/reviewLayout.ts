@@ -3,7 +3,7 @@ import type { DocumentView } from './prose.ts';
 
 interface ScrollLanding {
   record: (physical: number, logical: number) => void;
-  read: (physical: number, scale: number) => number;
+  read: (physical: number, scale: number, maximum: number) => number;
 }
 
 export interface FileEntry {
@@ -166,14 +166,14 @@ export const scrollLanding = (): ScrollLanding => {
     record(physical, logical) {
       target = { physical, logical };
     },
-    read(physical, scale) {
-      if (target?.physical === physical) {
+    read(physical, scale, maximum) {
+      if (target?.physical === physical && target.logical >= 0 && target.logical <= maximum) {
         return target.logical;
       }
 
       target = undefined;
 
-      return physical * scale;
+      return Math.min(physical * scale, maximum);
     },
   };
 };
