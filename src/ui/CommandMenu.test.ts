@@ -195,4 +195,17 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       expect(play.root.emitted).toEqual([{ _tag: 'PickedKind', kind: 'Tests' }]);
     }),
   );
+
+  it.effect('moves with the arrow keys and says when a choice turns a filter off', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(menuSaving(true), props);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'by kind:');
+      yield* play.expect(option(/^Stop filtering by kind: Code/u)).toExist();
+      yield* play.keydown(search, 'ArrowDown');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedKind', kind: 'Docs' }]);
+    }),
+  );
 });
