@@ -11,11 +11,11 @@
   -webkit-app-region: no-drag;
 
   &:hover {
-    background: var(--color-control-hover);
+    background-color: var(--color-control-hover);
   }
 
   &[aria-pressed='true'] {
-    background: var(--color-control-selected);
+    background-color: var(--color-control-selected);
     color: var(--color-control-selected-text);
   }
 }
@@ -36,11 +36,7 @@
 
 .buttonSmall {
   font-size: var(--text-small);
-  padding: var(--space-2) var(--space-4);
-}
-
-.buttonChoice {
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-1) var(--space-4);
 }
 
 .buttonHeading {

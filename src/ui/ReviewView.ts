@@ -12,10 +12,10 @@ import { DiffView, Pages } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { pixels, rowHeights } from '../kit/rowHeights.ts';
+import { CommandMenu } from './CommandMenu.ts';
 import { FileFilter } from './FileFilter.ts';
 import { FileGrouping, Grouping, savedGrouping, saveGrouping } from './FileGrouping.ts';
 import { Logo } from './Logo.ts';
-import { Settings } from './Settings.ts';
 
 const statusNames: Record<string, string> = {
   A: 'Added',
@@ -244,6 +244,11 @@ export const ReviewViewNoDeps = Html.component({
     const counted = countFiles(review.files.length, matching);
     const file = review.files[selected];
 
+    const kinds = model.groups.map((group) => ({
+      ...group,
+      picked: model.kinds.includes(group.name),
+    }));
+
     const showAll = filtering
       ? button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all')
       : null;
@@ -298,10 +303,7 @@ export const ReviewViewNoDeps = Html.component({
             },
             props: {
               name: model.name,
-              kinds: model.groups.map((group) => ({
-                ...group,
-                picked: model.kinds.includes(group.name),
-              })),
+              kinds,
             },
             fallback: () => h.p.class('notice').children('Cannot filter the files.'),
           }),
@@ -319,13 +321,20 @@ export const ReviewViewNoDeps = Html.component({
           props: { files: review.files, grouped: grouping === 'kind', listed, selected },
           fallback: () => h.p.class('notice').children('Cannot display the files.'),
         }),
-        h.footer
-          .class('sidebarFooter')
-          .children(
-            h.p.class('filesCount').attr('role', 'status').children(counted),
-            showAll,
-            Settings(h, { props: {}, fallback: () => h.span('Settings unavailable') }),
-          ),
+        h.footer.class('sidebarFooter').children(
+          h.p.class('filesCount').attr('role', 'status').children(counted),
+          showAll,
+          CommandMenu(h, {
+            onEmit: {
+              PickedGrouping: ({ grouping: next }) =>
+                ReviewMessage.PickedGrouping({ grouping: next }),
+              PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
+              PickedAll: () => ReviewMessage.ClickedShowAll(),
+            },
+            props: { grouping, kinds, filtering },
+            fallback: () => h.span('Commands unavailable'),
+          }),
+        ),
         h.div
           .class('resizer', 'fileEdge')
           .attr('role', 'separator')

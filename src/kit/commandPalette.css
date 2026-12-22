@@ -1,0 +1,77 @@
+.palette {
+  width: min(480px, calc(100vw - 2 * var(--space-6)));
+  margin: var(--space-10) auto auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-group);
+  padding: 0;
+  background: var(--color-surface);
+  box-shadow: 0 4px 18px var(--color-shadow);
+  color: var(--color-text);
+  font-size: var(--text-code);
+}
+
+.paletteInput {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  outline: none;
+  padding: var(--space-4) var(--space-5);
+  background: none;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+
+  &::placeholder {
+    color: var(--color-text-quiet);
+  }
+}
+
+.paletteList {
+  max-height: 50vh;
+  overflow: auto;
+  padding: var(--space-2);
+
+  &[data-empty] {
+    display: none;
+  }
+}
+
+.paletteItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+
+  &[data-highlighted] {
+    background: var(--color-surface-inset);
+  }
+
+  &[data-current] {
+    font-weight: 600;
+  }
+}
+
+.paletteName {
+  flex: 1;
+}
+
+.paletteCurrent,
+.paletteDetail {
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.paletteEmpty:not(:empty) {
+  padding: var(--space-4) var(--space-5);
+  color: var(--color-text-quiet);
+}
+
+.paletteError {
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-4) var(--space-5);
+  color: var(--color-danger);
+}

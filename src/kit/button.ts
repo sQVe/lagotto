@@ -4,7 +4,7 @@ const variants = {
   icon: 'buttonIcon',
   link: 'buttonLink',
   small: 'buttonSmall',
-  choice: 'buttonChoice',
+  toggle: 'buttonToggle',
   heading: 'buttonHeading',
 } as const;
 
