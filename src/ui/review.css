@@ -103,6 +103,9 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+.noticePage {
+  height: 100dvh;
+}
 .notice {
   display: flex;
   flex-direction: column;

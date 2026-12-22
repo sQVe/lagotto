@@ -164,7 +164,7 @@ export const ReviewViewNoDeps = Html.component({
   view: (h, model) => {
     if (model.state === 'failed') {
       return h.main
-        .class('notice')
+        .class('notice', 'noticePage')
         .children(
           h.h1.class('noticeHeading').children('Review unavailable'),
           h.p.attr('role', 'alert').children(model.error),
@@ -172,7 +172,7 @@ export const ReviewViewNoDeps = Html.component({
     }
 
     if (model.state === 'loading') {
-      return h.main.class('notice').children('Reading changes…');
+      return h.main.class('notice', 'noticePage').children('Reading changes…');
     }
 
     const { review, selected } = model;

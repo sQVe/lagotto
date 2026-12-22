@@ -2,6 +2,7 @@ export const themePath = /^src\/kit\/style\/theme\w*\.css$/u;
 export const tokensPath = 'src/kit/style/tokens.css';
 export const basePath = 'src/kit/style/base.css';
 export const buttonPath = 'src/kit/button.ts';
+export const diffThemePath = 'src/kit/diffTheme.ts';
 
 const distance = (from: string, to: string): number => {
   let row = Array.from({ length: to.length + 1 }, (_, index) => index);

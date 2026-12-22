@@ -1,8 +1,8 @@
 import { Predicate } from 'effect';
 import { parseSync } from 'vite-plus';
 
-import { literalColor, valueColor } from './colors.ts';
-import { buttonPath, unknownNames } from './names.ts';
+import { textColor, valueColor } from './colors.ts';
+import { buttonPath, diffThemePath, unknownNames } from './names.ts';
 
 type Syntax = Readonly<Record<string, unknown>> & { readonly type: string };
 
@@ -21,11 +21,31 @@ interface CallRule {
 const isSyntax = (value: unknown): value is Syntax =>
   Predicate.hasProperty(value, 'type') && Predicate.isString(value.type);
 
+const visit = (value: unknown, enter: (node: Syntax) => void) => {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      visit(item, enter);
+    }
+  } else if (isSyntax(value)) {
+    enter(value);
+
+    for (const child of Object.values(value)) {
+      visit(child, enter);
+    }
+  }
+};
+
 const calculated = new Set([
   'height',
   'width',
   'top',
   'left',
+  'bottom',
+  'right',
+  'maxHeight',
+  'minHeight',
+  'maxWidth',
+  'minWidth',
   'transform',
   'translate',
   'paddingTop',
@@ -48,9 +68,9 @@ const literalText = (node: unknown): string | undefined => {
   }
 
   const { expressions, quasis } = node;
-  const fixed = Array.isArray(expressions) && expressions.length === 0 && Array.isArray(quasis);
+  const whole = Array.isArray(expressions) && expressions.length === 0 && Array.isArray(quasis);
 
-  return node.type === 'TemplateLiteral' && fixed ? literalText(quasis[0]) : undefined;
+  return node.type === 'TemplateLiteral' && whole ? literalText(quasis[0]) : undefined;
 };
 
 const keyName = (key: unknown): string => {
@@ -65,13 +85,34 @@ const keyName = (key: unknown): string => {
 const member = (node: unknown): string =>
   isSyntax(node) && node.type === 'MemberExpression' ? keyName(node['property']) : '';
 
+/** Whether a value is written out, such as `30 + 'px'` or `pixels(30)`. */
+const fixed = (node: unknown): boolean => {
+  if (literalText(node) !== undefined) {
+    return true;
+  }
+
+  if (!isSyntax(node)) {
+    return false;
+  }
+
+  const values: unknown = node['arguments'];
+
+  if (node.type === 'CallExpression' && Array.isArray(values)) {
+    return values.length > 0 && values.every(fixed);
+  }
+
+  return node.type === 'BinaryExpression' && fixed(node['left']) && fixed(node['right']);
+};
+
 const styleValue = (name: string, value: unknown): boolean => {
   const text = literalText(value);
-  const fixed = text !== undefined && text !== 'auto' && text !== '';
+  const reset = text === 'auto' || text === '';
 
   const permitted = calculated.has(name) || name.startsWith('--size-');
 
-  return permitted && !fixed;
+  const free = reset || !fixed(value);
+
+  return permitted && free;
 };
 
 const styleObject = (value: unknown): boolean => {
@@ -85,6 +126,16 @@ const styleObject = (value: unknown): boolean => {
       property.type === 'Property' &&
       styleValue(keyName(property['key']), property['value']),
   );
+};
+
+const valueProblems = (name: string, value: unknown): string[] => {
+  const text = literalText(value);
+
+  const painted = /color|^(?:fill|stroke)(?:Style)?$/iu.test(name);
+  const color = painted ? valueColor(text ?? '') : undefined;
+  const reported = color === undefined || textColor(color) !== undefined;
+
+  return reported ? [] : [`Replace ${color} with a --color-* token from src/kit/style/theme.css.`];
 };
 
 const button =
@@ -120,9 +171,20 @@ const callProblems = (node: Syntax): string[] => {
   const values: unknown[] = Array.isArray(node['arguments']) ? node['arguments'] : [];
   const call = { method, values, text: literalText(values[0]) };
 
-  return callRules
+  const problems = callRules
     .filter(({ methods, breaks }) => methods.includes(method) && breaks(call))
     .map(({ message }) => message);
+
+  if (method === 'attr' || method === 'setAttribute') {
+    problems.push(...valueProblems(call.text ?? '', values[1]));
+  }
+
+  // Calling `.button(...)` or chaining from `.button` builds one, whatever the builder is named.
+  if (method === 'button') {
+    problems.push(button);
+  }
+
+  return problems;
 };
 
 const memberProblems = (node: Syntax): string[] => {
@@ -133,46 +195,36 @@ const memberProblems = (node: Syntax): string[] => {
     return [inline];
   }
 
-  const builder = isSyntax(object) && object['name'] === 'h';
-  const element = builder && name === 'style';
+  const element = isSyntax(object) && object['name'] === 'h' && name === 'style';
 
   if (element || name === 'adoptedStyleSheets') {
     return [hidden];
   }
 
-  return builder && name === 'button' ? [button] : [];
-};
-
-const valueProblems = (name: string, value: unknown): string[] => {
-  const text = literalText(value);
-
-  if (name === 'unsafeCSS' && isSyntax(value) && value.type !== 'Identifier') {
-    return ['Put the library styles in a .css file and import it with ?inline.'];
-  }
-
-  if (name === 'theme' && text !== undefined) {
-    return ['Use diffTheme from src/kit/diffTheme.ts, so the diff follows the theme file.'];
-  }
-
-  const painted = /color|^fillStyle$|^strokeStyle$/iu.test(name);
-  const color = painted ? valueColor(text ?? '') : undefined;
-  const reported = color === undefined || literalColor(color) !== undefined;
-
-  return reported ? [] : [`Replace ${color} with a --color-* token from src/kit/style/theme.css.`];
+  return member(object) === 'button' ? [button] : [];
 };
 
 const importProblems = (node: Syntax): string[] => {
   const source = literalText(node['source']) ?? '';
   const list: unknown[] = Array.isArray(node['specifiers']) ? node['specifiers'] : [];
   const imported = list.map((item) => (isSyntax(item) ? keyName(item['imported']) : ''));
-  const kit = source === 'effect/ui/kit' && imported.includes('Button');
+  const problems: string[] = [];
 
-  return kit ? [button] : [];
+  if (source === 'effect/ui/kit' && imported.includes('Button')) {
+    problems.push(button);
+  }
+
+  if (!source.startsWith('.') && source.includes('.css')) {
+    problems.push(`Remove ${source}. Lagotto styles with its own plain CSS.`);
+  }
+
+  return problems;
 };
 
 const assignmentProblems = (node: Syntax): string[] => {
   const left = node['left'];
-  const target = isSyntax(left) ? member(left['object']) : '';
+  const object = isSyntax(left) ? left['object'] : undefined;
+  const target = isSyntax(object) ? (object['name'] ?? member(object)) : '';
   const misplaced = target === 'style' && !styleValue(member(left), node['right']);
 
   return misplaced ? [inline] : valueProblems(member(left), node['right']);
@@ -180,7 +232,7 @@ const assignmentProblems = (node: Syntax): string[] => {
 
 const textProblems = (node: Syntax, names: ReadonlySet<string>): string[] => {
   const text = literalText(node) ?? '';
-  const color = literalColor(text);
+  const color = Predicate.hasProperty(node, 'regex') ? undefined : textColor(text);
   const problems = unknownNames(text, names);
 
   if (color !== undefined) {
@@ -188,6 +240,59 @@ const textProblems = (node: Syntax, names: ReadonlySet<string>): string[] => {
   }
 
   return problems;
+};
+
+const properties = (node: unknown): Syntax[] => {
+  const list: unknown = isSyntax(node) ? node['properties'] : undefined;
+
+  return Array.isArray(list) ? list.filter(isSyntax) : [];
+};
+
+const declaratorProblems = (node: Syntax): string[] => {
+  const source = node['init'];
+  const builder = isSyntax(source) && source['name'] === 'h';
+  const taken = properties(node['id']).some((property) => keyName(property['key']) === 'button');
+
+  return builder && taken ? [button] : [];
+};
+
+const diff = 'Use diffTheme from src/kit/diffTheme.ts, so the diff follows the theme file.';
+
+/** Only one file may give Pierre a theme or styles, and its styles come from a checked file. */
+const libraryProblems = (path: string, program: Syntax): string[] => {
+  const styles = new Set<string>();
+  const keys: Syntax[] = [];
+  const sources: string[] = [];
+
+  visit(program, (node) => {
+    if (node.type === 'Property') {
+      keys.push(node);
+    }
+
+    if (node.type === 'ImportDeclaration') {
+      const source = literalText(node['source']) ?? '';
+      const list: unknown[] = Array.isArray(node['specifiers']) ? node['specifiers'] : [];
+
+      sources.push(source);
+
+      if (/^\.{1,2}\/.*\.css\?inline$/u.test(source)) {
+        list.filter(isSyntax).forEach((item) => styles.add(keyName(item['local'])));
+      }
+    }
+  });
+
+  const unsafe = keys.filter((node) => keyName(node['key']) === 'unsafeCSS');
+
+  if (path === diffThemePath) {
+    return unsafe.every((node) => styles.has(keyName(node['value'])))
+      ? []
+      : [`${path}: Import the library styles from a .css file with ?inline.`];
+  }
+
+  const library = sources.some((source) => source.startsWith('@pierre/'));
+  const themed = library && keys.some((node) => keyName(node['key']) === 'theme');
+
+  return themed || unsafe.length > 0 ? [`${path}: ${diff}`] : [];
 };
 
 const nodeProblems = (node: Syntax, names: ReadonlySet<string>): string[] => {
@@ -202,6 +307,8 @@ const nodeProblems = (node: Syntax, names: ReadonlySet<string>): string[] => {
       return valueProblems(keyName(node['key']), node['value']);
     case 'AssignmentExpression':
       return assignmentProblems(node);
+    case 'VariableDeclarator':
+      return declaratorProblems(node);
     case 'Literal':
       return textProblems(node, names);
     case 'TemplateElement':
@@ -211,26 +318,16 @@ const nodeProblems = (node: Syntax, names: ReadonlySet<string>): string[] => {
   }
 };
 
-const visit = (value: unknown, enter: (node: Syntax) => void) => {
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      visit(item, enter);
-    }
-  } else if (isSyntax(value)) {
-    enter(value);
-
-    for (const child of Object.values(value)) {
-      visit(child, enter);
-    }
-  }
-};
-
 export const codeProblems = (path: string, text: string, names: ReadonlySet<string>): string[] => {
   const problems: string[] = [];
   const { program, errors } = parseSync(path, text);
 
   if (errors.length > 0) {
     throw new Error('Cannot parse ' + path);
+  }
+
+  if (isSyntax(program)) {
+    problems.push(...libraryProblems(path, program));
   }
 
   visit(program, (node) => {

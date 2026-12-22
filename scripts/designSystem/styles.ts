@@ -6,22 +6,26 @@ import { basePath, themePath, tokensPath, unknownNames } from './names.ts';
 
 interface Family {
   readonly property: RegExp;
-  readonly token: string;
+  readonly tokens: readonly string[];
   readonly plain: RegExp;
 }
 
 const families: readonly Family[] = [
-  { property: /^font-family$/u, token: '--font-', plain: /^inherit$/u },
-  { property: /^font-size$/u, token: '--text-', plain: /^inherit$/u },
-  { property: /^font$/u, token: '--font-', plain: /^inherit$/u },
+  { property: /^font-family$/u, tokens: ['--font-'], plain: /^inherit$/u },
+  { property: /^font-size$/u, tokens: ['--text-'], plain: /^inherit$/u },
+  {
+    property: /^font$/u,
+    tokens: ['--text-', '--font-'],
+    plain: /^(?:inherit|normal|italic|bold|\d+(?:\.\d+)?)$/u,
+  },
   {
     property: /^(?:margin|padding|(?:row-|column-)?gap)/u,
-    token: '--space-',
-    plain: /^(?:0|auto|inherit|-?\d+(?:\.\d+)?%?|-?1lh)$/u,
+    tokens: ['--space-'],
+    plain: /^(?:0(?:px)?|auto|inherit|-?\d+(?:\.\d+)?%?|-?1lh)$/u,
   },
   {
     property: /^border-(?:\w+-)*radius$/u,
-    token: '--radius-',
+    tokens: ['--radius-'],
     plain: /^(?:0|inherit|\d+%)$/u,
   },
 ];
@@ -38,10 +42,14 @@ export const definedNames = (entries: readonly (readonly [string, string])[]): S
   const names = new Set<string>();
 
   for (const [path, text] of entries) {
-    const pattern = path.endsWith('.css') ? /(--[\w-]+)\s*:/gu : /['"](--size-[\w-]+)['"]/gu;
-
-    for (const [, name = ''] of text.matchAll(pattern)) {
-      names.add(name);
+    if (path.endsWith('.css')) {
+      parse(text, { from: path }).walkDecls(/^--/u, ({ prop }) => {
+        names.add(prop);
+      });
+    } else {
+      for (const [, name = ''] of text.matchAll(/['"](--size-[\w-]+)['"]/gu)) {
+        names.add(name);
+      }
     }
   }
 
@@ -50,28 +58,30 @@ export const definedNames = (entries: readonly (readonly [string, string])[]): S
 
 const words = (value: string) =>
   value
-    .replaceAll(/var\([^()]*\)/gu, ' ')
+    .replaceAll(/var\(\s*--[\w-]+/gu, ' ')
     .replaceAll(/\b(?:calc|clamp|min|max)\(|[()*,/+]|\s-\s/gu, ' ')
     .split(/\s+/u)
     .filter(Boolean);
 
 const familyProblems = ({ prop, value }: Declaration): string[] => {
-  const family = families.find(({ property }) => property.test(prop));
+  const styled = prop.replace(library, '').replace(/-override$/u, '');
+  const family = families.find(({ property }) => property.test(styled));
 
   if (!family) {
     return [];
   }
 
   const problems: string[] = [];
+  const wanted = family.tokens.map((token) => token + '*').join(' or ');
   const raw = words(value).find((word) => !family.plain.test(word));
 
   if (raw !== undefined) {
-    problems.push(`Replace ${raw} in ${prop} with a ${family.token}* token from ${tokensPath}.`);
+    problems.push(`Replace ${raw} in ${prop} with a ${wanted} token from ${tokensPath}.`);
   }
 
   for (const [, name = ''] of value.matchAll(/var\(\s*(--[\w-]+)/gu)) {
-    if (namespaces.test(name) && !name.startsWith(family.token)) {
-      problems.push(`${name} does not fit ${prop}. Use a ${family.token}* token.`);
+    if (!family.tokens.some((token) => name.startsWith(token))) {
+      problems.push(`${name} does not fit ${prop}. Use a ${wanted} token.`);
     }
   }
 
@@ -172,7 +182,7 @@ const selectorProblems = (rule: Rule): string[] => {
   }
 
   const bare = rule.selectors.find((selector) => {
-    const plain = plainSelector(selector);
+    const plain = plainSelector(selector.replaceAll(/:(?:not|has)\([^)]*\)/gu, ''));
 
     return !plain.includes('.') && /(?:^|[\s>+~,(])(?:[a-z]|\*)/iu.test(plain);
   });

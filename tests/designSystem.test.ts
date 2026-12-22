@@ -42,7 +42,7 @@ describe('rejects what goes around the design system', () => {
     ['.a { color: var(--color-missing, white); }', 'Replace white with a --color-* token'],
     ['.a { --color-own: #123456; }', 'Define --color-own in src/kit/style/theme.css'],
     ['.a { font-family: Arial; }', 'Replace Arial in font-family with a --font-* token'],
-    ['.a { font: 13px serif; }', 'in font with a --font-* token'],
+    ['.a { font: 13px serif; }', 'Replace 13px in font with a --text-* or --font-* token'],
     ['.a { font-size: 15px; }', 'Replace 15px in font-size with a --text-* token'],
     ['.a { padding: 0 7px; }', 'Replace 7px in padding with a --space-* token'],
     ['.a { margin-left: calc(-1 * 3px); }', 'Replace 3px in margin-left with a --space-* token'],
@@ -57,6 +57,13 @@ describe('rejects what goes around the design system', () => {
     ['.a { @apply flex; }', 'Remove @apply flex'],
     ["@import 'tailwindcss';", "Remove @import 'tailwindcss'"],
     ['.a { --size-line: 30px; }', 'Set --size-line from src/kit/rowHeights.ts'],
+    ['.a { --face: Arial; font-family: var(--face); }', '--face does not fit font-family'],
+    ['.a { padding: var(--space-2, 7px); }', 'Replace 7px in padding with a --space-* token'],
+    ['.a { --diffs-font-size: 17px; }', 'Replace 17px in --diffs-font-size with a --text-* token'],
+    ['.a { --diffs-gap-block: 12px; }', 'Replace 12px in --diffs-gap-block with a --space-* token'],
+    ['.a { --diffs-font-family: Arial; }', 'in --diffs-font-family with a --font-* token'],
+    ['/* --space-11: 4px; */ .a { gap: var(--space-11); }', '--space-11 does not exist'],
+    ['button:not(.button) { margin: 0; }', 'Style a class instead of button:not(.button)'],
     ['.a { color: var(--color-border); }', 'List the backgrounds of --color-border'],
   ] as const)('style %s', ([text, message]) => {
     const problems = css(text).join('\n');
@@ -82,24 +89,37 @@ describe('rejects what goes around the design system', () => {
     ['Object.assign(element.style, shared);', 'Style a class instead'],
     ["document.createElement('style');", 'Put styles in a .css file'],
     ['sheet.insertRule(text);', 'Put styles in a .css file'],
-    ["new FileDiff({ unsafeCSS: 'pre {}' });", 'Put the library styles in a .css file'],
-    ["new FileDiff({ theme: 'github-dark' });", 'Use diffTheme'],
+    ["html.button.children('Save');", 'Use button or buttonElement'],
+    ["const { button } = h; button.children('Save');", 'Use button or buttonElement'],
+    ["h.path.attr('fill', 'red');", 'Replace red with a --color-* token'],
+    ["const style = element.style; style.display = 'none';", 'Style a class instead'],
+    ['element.style.height = pixels(30);', 'Style a class instead'],
+    ["element.style.height = 30 + 'px';", 'Style a class instead'],
+    ["const text = '1px solid #123456';", 'Replace #123456 with a --color-* token'],
+    ["import 'open-props/style.css';", 'Remove open-props/style.css'],
+    ["new FileDiff({ unsafeCSS: 'pre {}' });", 'Use diffTheme'],
+    ["import { FileDiff } from '@pierre/diffs'; new FileDiff({ unsafeCSS });", 'Use diffTheme'],
+    ["import { FileDiff } from '@pierre/diffs'; new FileDiff({ theme });", 'Use diffTheme'],
   ] as const)('code %s', ([text, message]) => {
     const problems = code(text).join('\n');
 
     expect(problems).toContain(message);
   });
 
-  test.for(['tailwindcss', '@tailwindcss/vite', '@stylexjs/stylex', '@emotion/css', 'sass'])(
-    'the styling library %s',
-    (name) => {
-      const manifest = JSON.stringify({ devDependencies: { [name]: '1.0.0' } });
+  test.for([
+    'tailwindcss',
+    '@tailwindcss/vite',
+    '@stylexjs/stylex',
+    '@emotion/css',
+    'sass',
+    'bulma',
+  ])('the styling library %s', (name) => {
+    const manifest = JSON.stringify({ devDependencies: { [name]: '1.0.0' } });
 
-      expect(added({ 'package.json': manifest })).toEqual([
-        `package.json: Remove ${name}. Lagotto styles with plain CSS and design tokens.`,
-      ]);
-    },
-  );
+    expect(added({ 'package.json': manifest })).toEqual([
+      `package.json: Remove ${name}. Lagotto styles with plain CSS and design tokens.`,
+    ]);
+  });
 
   test('styles in HTML and preprocessed styles', () => {
     expect(added({ 'index.html': '<p style="color: red">' })).toHaveLength(1);
@@ -133,6 +153,16 @@ describe('keeps themes complete and readable', () => {
     expect(problems).toContain('Move --space-1 out of the theme');
   });
 
+  test.for([
+    ':root { @media (prefers-contrast: more) { --color-text: #10151e; } }',
+    '@media (prefers-contrast: more) { :root { --color-text: #10151e; } }',
+    '[data-theme="night"] { --color-text: #10151e; }',
+  ])('a theme with colors the checks would miss: %s', (text) => {
+    const problems = added({ [themePath]: theme + text }).join('\n');
+
+    expect(problems).toContain('Set theme colors in :root');
+  });
+
   test('a color whose contrast cannot be checked', () => {
     const problems = replaceColor('--color-link', '--color-link: var(--color-text);').join('\n');
 
@@ -140,8 +170,33 @@ describe('keeps themes complete and readable', () => {
   });
 });
 
-test('allows calculated sizes and positions', () => {
-  expect(code('h.div.style({ height: rows * 38 + "px" }); element.style.top = offset;')).toEqual(
-    [],
-  );
+describe('allows legitimate work', () => {
+  test.for([
+    'h.div.style({ height: rows * 38 + "px" }); element.style.top = offset;',
+    'element.style.bottom = pixels(offset); element.style.maxHeight = pixels(space);',
+    "element.style.height = 'auto';",
+    "const label = 'Fix #1234'; const pattern = /#123/u;",
+    'if (event.button === 0) { start(); }',
+    'const settings = { theme };',
+  ])('code %s', (text) => {
+    expect(code(text)).toEqual([]);
+  });
+
+  test.for([
+    '.a { font: 600 var(--text-code) var(--font-mono); }',
+    '.a:not(.b) > span { margin: 0 auto; }',
+    '.a { --diffs-min-number-column-width: 4ch; --diffs-gap-block: 0px; }',
+    '.a { padding: calc(2 * var(--space-2)) 4%; }',
+  ])('style %s', (text) => {
+    expect(css(text)).toEqual([]);
+  });
+});
+
+test('the diff theme takes its styles from a checked file', () => {
+  const problems = added({
+    'src/kit/diffTheme.ts':
+      "const styles = 'pre {}'; export const diffTheme = { unsafeCSS: styles };",
+  });
+
+  expect(problems.join('\n')).toContain('Import the library styles from a .css file');
 });

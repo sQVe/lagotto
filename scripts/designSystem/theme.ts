@@ -1,4 +1,4 @@
-import type { Container } from 'postcss';
+import type { Container, Declaration } from 'postcss';
 import { parse } from 'postcss';
 
 import { themePath } from './names.ts';
@@ -47,6 +47,36 @@ export const schemes = (entries: readonly (readonly [string, string])[]): Scheme
   return found;
 };
 
+const readable = ({ parent }: Declaration): boolean => {
+  if (parent?.type !== 'rule' || !parent.toString().startsWith(':root {')) {
+    return false;
+  }
+
+  const outer = parent.parent;
+
+  if (outer?.type === 'atrule') {
+    return outer.toString().startsWith('@media (prefers-color-scheme:');
+  }
+
+  return outer?.type === 'root';
+};
+
+const misplaced = (path: string, text: string): string[] => {
+  const problems: string[] = [];
+
+  parse(text, { from: path }).walkDecls((declaration) => {
+    if (!readable(declaration)) {
+      const line = String(declaration.source?.start?.line ?? 1);
+
+      problems.push(
+        `${path}:${line}: Move ${declaration.prop}. Set theme colors in :root, directly or in @media (prefers-color-scheme), so the checks can read them.`,
+      );
+    }
+  });
+
+  return problems;
+};
+
 export const themeProblems = (entries: readonly (readonly [string, string])[]): string[] => {
   const all = schemes(entries);
   const names = new Set(all.flatMap(({ colors }) => Array.from(colors.keys())));
@@ -54,6 +84,12 @@ export const themeProblems = (entries: readonly (readonly [string, string])[]): 
 
   if (all.length === 0) {
     problems.push('src/kit/style/theme.css: Add the theme that holds every color.');
+  }
+
+  for (const [path, text] of entries) {
+    if (themePath.test(path)) {
+      problems.push(...misplaced(path, text));
+    }
   }
 
   for (const { label, colors } of all) {

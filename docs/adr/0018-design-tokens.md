@@ -28,7 +28,8 @@ checks that each theme is complete and its text is readable. Written guidance al
 
 Replacing the theme file changes the window and the diff. Each failure says what to use instead, so
 an agent can correct itself. We maintain the check and its list of text and background pairs. It
-cannot tell when a valid token is used for the wrong purpose, so review still covers that.
+cannot tell when a valid token is used for the wrong purpose, and it knows only common styling
+libraries, so review still covers both.
 
 Theme colors must be plain hex values, because the contrast check cannot resolve other forms.
 

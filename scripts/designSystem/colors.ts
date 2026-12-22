@@ -7,11 +7,20 @@ const literal =
 const namedColor = new RegExp(`(?<![\\w-])(?:${named.replaceAll(' ', '|')})(?![\\w-])`, 'iu');
 
 /** Finds a hex value or color function anywhere in a string. */
-export const literalColor = (text: string): string | undefined => literal.exec(text)?.[0];
+const literalColor = (text: string): string | undefined => literal.exec(text)?.[0];
 
 /** Finds any color in a CSS value, including names such as `red`. */
 export const valueColor = (value: string): string | undefined => {
   const plain = value.replaceAll(/"[^"]*"|'[^']*'|url\([^)]*\)|--[\w-]+/gu, ' ');
 
   return literalColor(plain) ?? namedColor.exec(plain)?.[0];
+};
+
+/** Finds a color in text from code, where `#1234` can also be an issue number. */
+export const textColor = (text: string): string | undefined => {
+  const color = literalColor(text);
+  const short = color?.startsWith('#') === true && color.length < '#123456'.length;
+  const styled = text.trim() === color || /[:;(]|\d(?:px|rem|em|%)/u.test(text);
+
+  return short && !styled ? undefined : color;
 };
