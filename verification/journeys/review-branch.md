@@ -13,9 +13,10 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
 1. Expect `feature` against `main` and five files. The tree shows src/main.ts in its folder and the
    rest below it, and the diff starts with src/main.ts. README.md shows `Committed` and
    `Working tree` added. Save a screenshot.
-2. Scroll past src/main.ts and check that the tree follows. Select guide.md and check the rename
-   from manual.md. Select src/main.ts and look for `export const count = 1;`. Select notes draft.txt
-   and check the untracked line `Untracked`.
+2. Scroll past src/main.ts and check that the tree follows. Expect the status in the docked header
+   to line up with the status in the headers below it, or to stop left of any window buttons. Select
+   guide.md and check the rename from manual.md. Select src/main.ts and look for
+   `export const count = 1;`. Select notes draft.txt and check the untracked line `Untracked`.
 3. Select long.txt. Drag from Line 3 down the added side. Keep the button pressed, scroll past the
    first screen, then extend through Line 58. Check that the selection still starts at Line 3, ends
    at Line 58 and includes no gutter numbers. Save a screenshot. Scroll to Line 2000.
