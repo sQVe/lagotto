@@ -29,8 +29,17 @@ const plan = layout(files, new Set([1, 2]), new Map([[0, 200.25]]), {
 
 test('starts the first body at zero and reserves one boundary per later file', () => {
   expect(plan.blocks[1]?.top).toBe(0);
-  expect(plan.headers.map(fileStart)).toEqual([0, 238.25, 276.25, 314.25]);
-  expect(plan.top).toBe(514.25 + rowHeights.scrollbar);
+
+  const boundary = rowHeights.fileHeader;
+
+  expect(plan.headers.map(fileStart)).toEqual([
+    0,
+    200.25 + boundary,
+    200.25 + 2 * boundary,
+    200.25 + 3 * boundary,
+  ]);
+
+  expect(plan.top).toBe(400.25 + 3 * boundary + rowHeights.scrollbar);
 });
 
 test('keeps the dock on the previous file until the incoming header fully passes', () => {

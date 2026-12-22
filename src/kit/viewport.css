@@ -17,8 +17,11 @@
   }
 }
 
+/* Reserves the width of the scrollbar beside the diff, so its header lines up with those below. */
 .fileDock {
   min-width: 0;
+  overflow: hidden;
+  scrollbar-gutter: stable;
   padding-right: var(--dock-end, 0);
   background: var(--color-surface-panel);
 }
@@ -29,6 +32,7 @@
   background: var(--color-surface);
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   white-space: pre;
   font-family: var(--font-mono);
   font-size: var(--text-code);
