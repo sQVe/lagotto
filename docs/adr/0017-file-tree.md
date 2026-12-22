@@ -18,9 +18,10 @@ to groups of code, tests, docs, config and generated, in that order, because rev
 defects in files that come late. Decide the group from the path. Let `linguist-generated` in
 `.gitattributes` overrule it, because hosting sites already read it.
 
-Closing folders is how reviewers make room, so only they open and close them. The diff can scroll
-into a closed folder without opening it, and the folder then stands in for the current file. A
-filter opens every folder with a match until it is cleared.
+Closing folders is how reviewers make room, so only they close them. The diff can scroll into a
+closed folder without opening it, and the folder then stands in for the current file. A filter opens
+every folder with a match, and clearing it closes them again. Reviewers can still close a folder
+while filtering, to skip its matches. That lasts only until the filter changes.
 
 The diff always follows the order of the tree. Files and pages keep their numbers when the order
 changes, so the reading position, closed files and the filter survive.
