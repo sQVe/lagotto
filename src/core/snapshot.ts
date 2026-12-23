@@ -12,11 +12,14 @@ interface Pages {
   readonly pages: readonly number[];
 }
 
+/** An open file, as far as it is read. */
+export type Readable = Pick<FileSystem.File, 'read'>;
+
 /** What Git wrote when the review opened. Later edits of the working files do not reach it. */
 export interface Snapshot {
   readonly slices: readonly Slice[];
   /** The file that holds the patch of a page. */
-  readonly fileOf: (page: number) => FileSystem.File;
+  readonly fileOf: (page: number) => Readable;
 }
 
 type Failure = PlatformError.PlatformError | ReviewError;
@@ -24,7 +27,7 @@ type Failure = PlatformError.PlatformError | ReviewError;
 const readChunkSize = 65_536;
 
 export const fillFrom: (
-  file: FileSystem.File,
+  file: Readable,
   into: Uint8Array,
   offset: number,
 ) => Effect.Effect<number, PlatformError.PlatformError> = Effect.fn('fillFrom')(
@@ -47,7 +50,7 @@ export const fillFrom: (
 );
 
 const readSpan = Effect.fn('readSpan')(function* (
-  snapshot: FileSystem.File,
+  snapshot: Readable,
   { offset, size }: Slice['spans'][number],
 ) {
   if (size <= 0) {

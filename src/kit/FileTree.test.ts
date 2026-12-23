@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { describeFolder, describeFolders, describeRow } from './FileTree.ts';
+import { describeFolder, describeFolders, describeRow, topRow } from './FileTree.ts';
 
 test.for([
   ['M', ''],
@@ -59,4 +59,12 @@ test.for([
 test('files without folders have none open or closed', () => {
   expect(describeFolders([], new Set(), false)).toEqual({ open: false, closed: false });
   expect(describeFolders(['Code/'], new Set(), true)).toEqual({ open: false, closed: false });
+});
+
+test.for([
+  ['src/ui/button.ts', 'src/'],
+  ['README.md', 'README.md'],
+  ['', ''],
+] as const)('the first row above %s is “%s”', ([path, row]) => {
+  expect(topRow(path)).toBe(row);
 });

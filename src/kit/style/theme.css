@@ -39,6 +39,11 @@
   --color-removed-bar: #f0a5a5;
   --color-edited-bar: #f0b48f;
 
+  --color-match: #fde58a;
+  --color-match-text: #18181b;
+  --color-match-current: #f5a524;
+  --color-match-current-text: #18181b;
+
   --color-document: #ffffff;
   --color-document-edited: #fafafa;
   --color-document-added: #e8f7ed;
@@ -111,6 +116,11 @@
     --color-added-bar: #2f7d4e;
     --color-removed-bar: #94474a;
     --color-edited-bar: #8f5535;
+
+    --color-match: #5c4a12;
+    --color-match-text: #ececef;
+    --color-match-current: #f5b83d;
+    --color-match-current-text: #18181b;
 
     --color-document: #151517;
     --color-document-edited: #121214;

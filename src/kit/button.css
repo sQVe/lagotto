@@ -80,3 +80,17 @@
     transform: rotate(-90deg);
   }
 }
+
+.buttonRow {
+  width: 100%;
+  overflow: hidden;
+  gap: var(--space-3);
+  border-radius: 0;
+  font-weight: 400;
+  text-align: left;
+
+  /* The edges of the list would cut off a ring outside the row. */
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}

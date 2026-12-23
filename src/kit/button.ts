@@ -6,6 +6,7 @@ const variants = {
   small: 'buttonSmall',
   toggle: 'buttonToggle',
   heading: 'buttonHeading',
+  row: 'buttonRow',
 } as const;
 
 export type ButtonVariant = keyof typeof variants;

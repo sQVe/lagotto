@@ -6,8 +6,18 @@ import { Html, HtmlSubscription } from 'effect/ui/html';
 import { ChoiceChanges, Choices } from '../core/choices.ts';
 import { folderOrder } from '../core/fileGroups.ts';
 import { isFiltering, matchFiles } from '../core/narrow.ts';
-import type { Filter } from '../core/narrow.ts';
-import { Mark, Marks, pageBatchLimit, Part, Review, ReviewError, Reviews } from '../core/review.ts';
+import {
+  Found,
+  Mark,
+  Marks,
+  OpenedLines,
+  pageBatchLimit,
+  Part,
+  Review,
+  ReviewError,
+  Reviews,
+  SearchedFiles,
+} from '../core/review.ts';
 import { button } from '../kit/button.ts';
 import { menuFor } from '../kit/contextMenu.ts';
 import { DiffView, Pages, Shown } from '../kit/DiffView.ts';
@@ -17,16 +27,27 @@ import { hidesCode } from '../kit/gaps.ts';
 import type { HiddenLines } from '../kit/gaps.ts';
 import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
+import { RowKeys } from '../kit/rowKeys.ts';
 import { tip, Tooltip } from '../kit/Tooltip.ts';
-import { Lines } from '../lineRanges.ts';
+import { LineRanges, Lines } from '../lineRanges.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
-import { FileFilter } from './FileFilter.ts';
+import { FileFilter, Mode } from './FileFilter.ts';
 import { FileGrouping } from './FileGrouping.ts';
 import { describeFiles, foldersButton } from './folding.ts';
 import { Logo } from './Logo.ts';
+import { matchList } from './matchList.ts';
 import { sidebarButton } from './sidebarButton.ts';
+import {
+  countMatches,
+  describeMatches,
+  firstMatchFrom,
+  isTextSearch,
+  matchAt,
+  matchIn,
+  openAtFirst,
+} from './textSearch.ts';
 import {
   isSelectedViewed,
   turnLines,
@@ -37,6 +58,8 @@ import {
   withoutSaved,
 } from './viewed.ts';
 import { DrawnLayout, ViewMenu } from './ViewMenu.ts';
+import { isQuiet } from './whitespace.ts';
+import type { Hiding } from './whitespace.ts';
 
 const statusNames: Record<string, string> = {
   A: 'Added',
@@ -92,7 +115,7 @@ const formatFiles = (review: typeof Review.Type, { viewed, changed }: typeof Mar
   });
 };
 
-const noFilter = { name: '', kinds: [], pinned: undefined } satisfies Filter;
+const noFilter = { query: '', kinds: [], pinned: undefined };
 
 const countKinds = (files: readonly { group: string }[]) => {
   const counts = new Map<string, number>();
@@ -107,23 +130,56 @@ const countKinds = (files: readonly { group: string }[]) => {
 const countFiles = (total: number, matching: number | undefined) =>
   (matching === undefined ? '' : matching + ' of ') + plural(total, 'file');
 
-const toggle = (kinds: readonly string[], kind: string) =>
-  kinds.includes(kind) ? kinds.filter((other) => other !== kind) : [...kinds, kind];
+const toggle = <T>(all: readonly T[], one: T) =>
+  all.includes(one) ? all.filter((other) => other !== one) : [...all, one];
 
 // The host lists files by kind, so only the other grouping needs an order of its own.
 const orderBy = (files: readonly { path: string }[], grouping: (typeof Choices.Type)['grouping']) =>
   grouping === 'folder' ? folderOrder(files) : Array.from(files.keys());
 
-const narrow = <M extends { review: typeof PresentedReview.Type; order: readonly number[] }>(
-  model: M,
-  { name, kinds, pinned }: Filter,
-) => ({
-  ...model,
-  name,
-  kinds,
-  pinned,
-  listed: matchFiles(model.review.files, model.order, { name, kinds, pinned }),
+/** The matches, with the text they were found for. */
+const Answer = Schema.Struct({
+  ...Found.fields,
+  query: Schema.String,
+  /** The matches are of a diff that is no longer drawn, until the next answer. */
+  outdated: Schema.optionalKey(Schema.Boolean),
 });
+
+const outdate = (found: typeof Answer.Type | undefined) => found && { ...found, outdated: true };
+
+/** What decides which files are listed. */
+interface Narrowed extends Hiding {
+  readonly review: typeof PresentedReview.Type;
+  readonly order: readonly number[];
+  readonly query: string;
+  readonly mode: typeof Mode.Type;
+  readonly kinds: readonly string[];
+  readonly pinned: number | undefined;
+  readonly found: typeof Answer.Type | undefined;
+  readonly opened: readonly (typeof OpenedLines.Type)[];
+}
+
+const nameIn = ({ mode, query }: Pick<Narrowed, 'mode' | 'query'>) =>
+  mode === 'name' ? query : '';
+
+/** The files that a text search goes through. */
+const searched = ({ review, order, kinds, pinned }: Narrowed) =>
+  matchFiles(review.files, order, { name: '', kinds, pinned });
+
+/** Lists the files that match. Until the first answer to a text search, that is all it goes through. */
+const narrow = <M extends Narrowed>(
+  model: M,
+  change: Partial<Pick<Narrowed, 'query' | 'mode' | 'kinds' | 'pinned' | 'order' | 'found'>>,
+) => {
+  const next = { ...model, ...change };
+  const found = isTextSearch(next) ? next.found : undefined;
+  const { kinds, pinned } = next;
+  const named = matchFiles(next.review.files, next.order, { name: nameIn(next), kinds, pinned });
+  const holding = found && new Set(found.lines.map(({ file }) => file));
+  const listed = holding ? named.filter((index) => holding.has(index)) : named;
+
+  return { ...next, found, listed };
+};
 
 type Diff = (typeof PresentedReview.Type)['files'][number];
 
@@ -145,7 +201,7 @@ const shownAtFirst = (
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
-  act: 'jump' | 'visit' | 'pick' | 'space' | 'part',
+  act: 'jump' | 'visit' | 'match' | 'pick' | 'space' | 'part',
   index: number,
 ) => ({
   ...model,
@@ -155,14 +211,20 @@ const moveTo = <M extends { sequence: number }>(
   sequence: model.sequence + 1,
 });
 
+/** The files last jumped from, once the reader goes to another one. */
+const recentAfter = (
+  { selected, recent }: { selected: number; recent: readonly number[] },
+  index: number,
+) => {
+  const others = recent.filter((other) => other !== selected && other !== index);
+
+  return selected === index ? recent : [selected, ...others];
+};
+
 /** Goes to a file, out of the search and past the filter when those leave it out. */
 const openFile = <
-  M extends {
-    review: typeof PresentedReview.Type;
-    order: readonly number[];
+  M extends Narrowed & {
     listed: readonly number[];
-    name: string;
-    kinds: readonly string[];
     selected: number;
     recent: readonly number[];
     sequence: number;
@@ -171,22 +233,127 @@ const openFile = <
   model: M,
   index: number,
 ) => {
-  const { selected } = model;
-  const others = model.recent.filter((other) => other !== selected && other !== index);
-  const recent = selected === index ? model.recent : [selected, ...others];
+  const recent = recentAfter(model, index);
 
   if (model.listed.includes(index)) {
     return moveTo({ ...model, recent }, 'jump', index);
   }
 
-  const { name, kinds } = model;
-  const pinned = narrow(model, { name, kinds, pinned: index });
+  const pinned = narrow(model, { pinned: index });
 
-  const revealed = pinned.listed.includes(index)
-    ? pinned
-    : narrow(model, { name: '', kinds, pinned: index });
+  // An answer that is still on its way knows nothing of this file, and would hide it again.
+  const revealed =
+    pinned.listed.includes(index) && !isTextSearch(model)
+      ? pinned
+      : narrow(model, { query: '', pinned: index });
 
   return moveTo({ ...revealed, recent }, 'jump', index);
+};
+
+/** The line that holds the current match, which need not be in the file on screen. */
+const lineAt = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
+  const lines = found?.lines ?? [];
+
+  return lines[matchAt(lines, at)?.row ?? 0];
+};
+
+/** Whether a line has its number in the old version. */
+const isOld = ({ kind }: { readonly kind: string }) => kind === 'removed';
+
+/**
+ * Keeps the reader where they are when the same search has a new answer, because the diff now shows
+ * other lines. When the current match is gone, the first one of its file takes over, or else of the
+ * file on screen.
+ */
+const keepMatch = (
+  model: Pick<Narrowed, 'found' | 'order'> & {
+    readonly at: number;
+    readonly selected: number;
+    readonly closed: readonly number[];
+    readonly openMatches: readonly number[];
+  },
+  { found }: Pick<Narrowed, 'found'>,
+) => {
+  const line = lineAt(model);
+
+  if (!found || !line || model.found?.query !== found.query) {
+    return undefined;
+  }
+
+  const { lines } = found;
+
+  const near = [line.file, model.selected].find((index) =>
+    lines.some(({ file }) => file === index),
+  );
+
+  if (near === undefined) {
+    return undefined;
+  }
+
+  const nth = matchAt(model.found.lines, model.at)?.nth ?? 0;
+
+  const row = lines.findIndex(
+    (other) => other.file === line.file && isOld(other) === isOld(line) && other.line === line.line,
+  );
+
+  // The limit can cut the last line short.
+  const isGone = nth >= (lines[row]?.count ?? 0);
+  const at = isGone ? firstMatchFrom(lines, model.order, near) : matchIn(lines, row) + nth;
+  const known = new Set(model.found.lines.map(({ file }) => file));
+  const added = openAtFirst(lines, model.closed).filter((file) => !known.has(file));
+
+  return { at, openMatches: [...model.openMatches, ...added] };
+};
+
+/** Makes a match the current one and goes to it, or only to its file while that stays closed. */
+const showMatch = <M extends Narrowed & { selected: number; sequence: number }>(
+  model: M,
+  at: number,
+  closed: readonly number[] = [],
+) => {
+  const line = lineAt({ ...model, at });
+
+  if (!line) {
+    return { ...model, at };
+  }
+
+  const act = closed.includes(line.file) ? 'visit' : 'match';
+
+  return moveTo({ ...model, at }, act, line.file);
+};
+
+/** Goes to a match, round and round, and opens its file. Leaves out what the filter now hides. */
+const goToMatch = <
+  M extends Narrowed & {
+    selected: number;
+    sequence: number;
+    listed: readonly number[];
+    recent: readonly number[];
+    openMatches: readonly number[];
+  },
+>(
+  model: M,
+  at: number,
+) => {
+  const lines = model.found?.lines ?? [];
+  const total = countMatches(lines);
+
+  if (total === 0 || model.found?.outdated === true) {
+    return model;
+  }
+
+  const shown = showMatch(model, (at + total) % total);
+  const { selected } = shown;
+
+  if (!model.listed.includes(selected)) {
+    return model;
+  }
+
+  const openMatches = model.openMatches.includes(selected)
+    ? model.openMatches
+    : [...model.openMatches, selected];
+
+  return { ...shown, openMatches, recent: recentAfter(model, selected) };
 };
 
 const stepChange = <M extends { sequence: number }>(model: M, direction: 1 | -1) => ({
@@ -230,7 +397,19 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ViewedFile: { index: Schema.Int },
   ClickedFile: { index: Schema.Int },
   PickedFile: { index: Schema.Int },
-  TypedName: { name: Schema.String },
+  TypedQuery: { query: Schema.String },
+  PickedMode: { mode: Mode },
+  PressedSearch: { again: Schema.Boolean, selected: Schema.optionalKey(Schema.String) },
+  PressedEnter: { back: Schema.Boolean },
+  FoundText: { query: Schema.String, found: Found },
+  FailedSearch: { query: Schema.String, message: Schema.String },
+  ClosedSearchProblem: {},
+  ClickedMatch: { row: Schema.Int },
+  ToggledMatches: { file: Schema.Int },
+  ClearedSearch: {},
+  PressedDown: {},
+  LeftList: {},
+  MovedFocus: {},
   PickedKind: { kind: Schema.String },
   ClickedShowAll: {},
   PickedChoices: { changes: ChoiceChanges },
@@ -268,7 +447,9 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ChangedFolders: { folders: Folds },
   CopiedSelection: {},
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
-  ChangedShown: { files: Schema.Array(Schema.Struct({ index: Schema.Int, shown: Shown })) },
+  ChangedShown: {
+    files: Schema.Array(Schema.Struct({ index: Schema.Int, shown: Shown, opened: LineRanges })),
+  },
   ChangedLayout: { layout: DrawnLayout },
   FailedCopy: {},
   CompletedNotice: {},
@@ -339,6 +520,28 @@ export class SaveMarks extends Command.Service<SaveMarks>()('lagotto/ui/SaveMark
   );
 }
 
+/** Finds text in the changes. A newer search stops this one. */
+export class SearchText extends Command.Service<SearchText>()('lagotto/ui/SearchText', {
+  args: { query: Schema.String, ...SearchedFiles.fields },
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* RpcClient.make(Reviews);
+
+      return ({ query, ...where }) =>
+        client.searchText({ query, ...where }).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: (found) => ReviewMessage.FoundText({ query, found }),
+            onFailure: (error) => ReviewMessage.FailedSearch({ query, message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
 export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'switch' }, () =>
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
 );
@@ -353,6 +556,29 @@ export const LeaveSidebar = Command.make('LeaveSidebar', { args: {} }, () =>
     return ReviewMessage.LeftSidebar();
   }),
 );
+
+/** Changes what the reader chose, and saves it with what could not be saved before. */
+const choose = <M extends { choices: typeof Choices.Type; unsaved: typeof ChoiceChanges.Type }>(
+  model: M,
+  changes: typeof ChoiceChanges.Type,
+) => ({
+  chosen: { ...model, choices: { ...model.choices, ...changes }, unsaved: {} },
+  save: SaveChoices.make({ changes: { ...model.unsaved, ...changes } }),
+});
+
+/** The search to run once the files or the text to find have changed. */
+const searchesFor = (model: Narrowed) => {
+  const { query, opened } = model;
+
+  if (!isTextSearch(model)) {
+    return [];
+  }
+
+  const files = searched(model);
+  const quiet = files.filter((index) => isQuiet(model, index));
+
+  return [SearchText.make({ query, files, opened, quiet })];
+};
 
 const nextFrame = Effect.callback<number>((resume) => {
   const frame = requestAnimationFrame((time) => {
@@ -371,6 +597,23 @@ export const FocusDiff = Command.make('FocusDiff', { args: {} }, () =>
 
     return ReviewMessage.FocusedDiff();
   }),
+);
+
+const focusFirst = (selector: string) => {
+  const place = document.querySelector<HTMLElement>(selector);
+
+  (place?.shadowRoot?.querySelector<HTMLElement>('[tabindex="0"]') ?? place)?.focus();
+
+  return ReviewMessage.MovedFocus();
+};
+
+/** Goes from the search field to what it found: a match, or a file in the tree. */
+const FocusList = Command.make('FocusList', { args: {} }, () =>
+  Effect.sync(() => focusFirst('.matchList [tabindex="0"], .fileTree > :first-child')),
+);
+
+const FocusSearch = Command.make('FocusSearch', { args: {} }, () =>
+  Effect.sync(() => focusFirst('.searchQuery')),
 );
 
 const turnSidebar = (open: boolean) => ReviewMessage.PickedChoices({ changes: { sidebar: open } });
@@ -392,8 +635,14 @@ const drawAlerts = (
   {
     problem,
     marksProblem,
+    searchProblem,
     copyFailed,
-  }: { problem: string | undefined; marksProblem: string | undefined; copyFailed: boolean },
+  }: {
+    problem: string | undefined;
+    marksProblem: string | undefined;
+    searchProblem: string | undefined;
+    copyFailed: boolean;
+  },
 ) => {
   const drawProblem = (text: string | undefined, close: typeof ReviewMessage.Type) =>
     text === undefined
@@ -407,12 +656,90 @@ const drawAlerts = (
 
   const wrong = drawProblem(problem, ReviewMessage.ClosedProblem());
   const wrongMarks = drawProblem(marksProblem, ReviewMessage.ClosedMarksProblem());
+  const wrongSearch = drawProblem(searchProblem, ReviewMessage.ClosedSearchProblem());
 
   const copyFailure = copyFailed
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
     : null;
 
-  return h.div.class('alerts').children(wrong, wrongMarks, copyFailure);
+  return h.div.class('alerts').children(wrong, wrongMarks, wrongSearch, copyFailure);
+};
+
+/** What the diff marks. */
+const searchIn = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
+  const place = found && matchAt(found.lines, at);
+
+  return place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
+};
+
+const isNarrowed = (model: Pick<Narrowed, 'mode' | 'query' | 'kinds'>) =>
+  isTextSearch(model) || isFiltering({ name: nameIn(model), kinds: model.kinds });
+
+/** Counts what the search left, and says what the button for folders can do. */
+const describeSearch = (
+  model: Narrowed & { listed: readonly number[]; at: number; folders: typeof Folds.Type },
+) => {
+  const { found, listed, at } = model;
+  const total = model.review.files.length;
+  const matching = isNarrowed(model) ? listed.length : undefined;
+  const counted = countFiles(total, matching);
+
+  if (!found) {
+    return { counted, status: counted, folds: model.folders };
+  }
+
+  // The matches cover the tree, which keeps its folders for later.
+  const folds = { open: false, closed: false };
+
+  return { counted, status: describeMatches(found, at, total), folds };
+};
+
+const drawNoMatches = (
+  h: Html.H<typeof ReviewMessage.Type>,
+  { query, found, listed }: Pick<Narrowed, 'query' | 'found'> & { listed: readonly number[] },
+) => {
+  if (listed.length > 0) {
+    return null;
+  }
+
+  const nothing = found ? 'No matches.' : 'No files match.';
+
+  const clear =
+    query === ''
+      ? null
+      : button(h, 'small', ReviewMessage.ClearedSearch()).children('Clear search');
+
+  return h.div.class('notice', 'noMatches').children(nothing, clear);
+};
+
+const drawMatches = (
+  h: Html.H<typeof ReviewMessage.Type>,
+  {
+    review,
+    found,
+    at,
+    openMatches,
+  }: Pick<Narrowed, 'review' | 'found'> & {
+    at: number;
+    openMatches: readonly number[];
+  },
+) => {
+  if (!found) {
+    return null;
+  }
+
+  const keys = RowKeys({ current: at }).pipe(
+    Mount.map((key) => (key === 'left' ? ReviewMessage.LeftList() : ReviewMessage.ClearedSearch())),
+  );
+
+  return matchList(h, {
+    files: review.files,
+    lines: found.lines,
+    at,
+    open: openMatches,
+    turned: (file) => ReviewMessage.ToggledMatches({ file }),
+    picked: (row) => ReviewMessage.ClickedMatch({ row }),
+  }).onMount(keys);
 };
 
 export const ReviewViewNoDeps = Html.component({
@@ -425,9 +752,17 @@ export const ReviewViewNoDeps = Html.component({
       state: Schema.Literal('ready'),
       review: PresentedReview,
       groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
-      name: Schema.String,
+      query: Schema.String,
+      mode: Mode,
       kinds: Schema.Array(Schema.String),
       pinned: Schema.UndefinedOr(Schema.Int),
+      /** The last answer to a text search, while there is one. */
+      found: Schema.UndefinedOr(Answer),
+      /** The match the reader is at, among all of them. */
+      at: Schema.Int,
+      /** The files that show their matches in the list. */
+      openMatches: Schema.Array(Schema.Int),
+      searchProblem: Schema.UndefinedOr(Schema.String),
       choices: Choices,
       /** Choices that could not be saved. They go with the next save. */
       unsaved: ChoiceChanges,
@@ -455,6 +790,7 @@ export const ReviewViewNoDeps = Html.component({
         'space',
         'part',
         'step',
+        'match',
         'toggle',
         'turnWhole',
         'collapseAll',
@@ -467,6 +803,8 @@ export const ReviewViewNoDeps = Html.component({
       reached: Schema.String,
       closed: Schema.Array(Schema.Int),
       shown: Schema.Array(Shown),
+      /** The hidden code that the reader opened, which a text search goes through too. */
+      opened: Schema.Array(OpenedLines),
       folders: Folds,
       foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
       copyFailed: Schema.Boolean,
@@ -489,6 +827,11 @@ export const ReviewViewNoDeps = Html.component({
         review: { ...review, files },
         groups: countKinds(files),
         ...noFilter,
+        mode: 'name' as const,
+        found: undefined,
+        at: 0,
+        openMatches: [],
+        searchProblem: undefined,
         choices,
         unsaved: {},
         exposed: [],
@@ -508,6 +851,7 @@ export const ReviewViewNoDeps = Html.component({
         reached: '',
         closed: closedAtFirst(files),
         shown: files.map((file) => shownAtFirst(file, choices)),
+        opened: [],
         folders: { open: false, closed: false },
         foldFolders: { closed: false, sequence: 0 },
         copyFailed: false,
@@ -542,12 +886,126 @@ export const ReviewViewNoDeps = Html.component({
     },
     PressedNextFile: ({ model }) => (model.state === 'ready' ? stepFile(model, 1) : model),
     PressedPreviousFile: ({ model }) => (model.state === 'ready' ? stepFile(model, -1) : model),
-    TypedName: ({ model }, { name }) =>
-      model.state === 'ready' ? narrow(model, { name, kinds: model.kinds }) : model,
-    PickedKind: ({ model }, { kind }) =>
-      model.state === 'ready'
-        ? narrow(model, { name: model.name, kinds: toggle(model.kinds, kind) })
+    TypedQuery: (context, { query }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const next = narrow(model, { query, pinned: undefined });
+
+      return context.set(next).run(...searchesFor(next));
+    },
+    PickedMode: (context, { mode }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const next = narrow(model, { mode, pinned: undefined });
+
+      return context.set(next).run(...searchesFor(next));
+    },
+    PressedSearch: (context, { again, selected = '' }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      if (again) {
+        const mode = model.mode === 'text' ? 'name' : 'text';
+        const switched = narrow(model, { mode, pinned: undefined });
+
+        return context.set(switched).run(...searchesFor(switched));
+      }
+
+      const isNew = selected !== '';
+      const query = isNew ? selected : model.query;
+      const starts = isNew || query === '';
+      const next = starts ? narrow(model, { query, mode: 'text', pinned: undefined }) : model;
+      const searches = isNew ? searchesFor(next) : [];
+
+      if (model.choices.sidebar) {
+        return context.set(next).run(...searches);
+      }
+
+      const { chosen, save } = choose(next, { sidebar: true });
+
+      return context.set(chosen).run(...searches, save);
+    },
+    FoundText: ({ model }, { query, found }) => {
+      if (model.state !== 'ready' || query !== model.query || !isTextSearch(model)) {
+        return model;
+      }
+
+      const next = narrow(model, { found: { ...found, query } });
+      const kept = keepMatch(model, next);
+
+      if (kept) {
+        return { ...next, ...kept, searchProblem: undefined };
+      }
+
+      const at = firstMatchFrom(found.lines, model.order, model.selected);
+      const openMatches = openAtFirst(found.lines, model.closed);
+
+      // Only going to a match opens its file.
+      return showMatch({ ...next, openMatches, searchProblem: undefined }, at, model.closed);
+    },
+    FailedSearch: ({ model }, { query, message }) =>
+      model.state === 'ready' && query === model.query && isTextSearch(model)
+        ? { ...narrow(model, { found: undefined }), searchProblem: message }
         : model,
+    ClosedSearchProblem: ({ model }) =>
+      model.state === 'ready' ? { ...model, searchProblem: undefined } : model,
+    PressedEnter: ({ model }, { back }) => {
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      if (isTextSearch(model)) {
+        // A match in a closed file is only seen once the reader goes to it.
+        const file = lineAt(model)?.file;
+        const isUnseen = file !== undefined && model.closed.includes(file);
+        const forward = isUnseen ? 0 : 1;
+        const step = back ? -1 : forward;
+
+        // The answer to what is typed now goes to its first match itself.
+        return model.found?.query === model.query ? goToMatch(model, model.at + step) : model;
+      }
+
+      const first = model.listed[0];
+
+      return model.mode === 'name' && model.query.trim() !== '' && first !== undefined
+        ? openFile(model, first)
+        : model;
+    },
+    ClickedMatch: ({ model }, { row }) =>
+      model.state === 'ready' && model.found
+        ? goToMatch(model, matchIn(model.found.lines, row))
+        : model,
+    ToggledMatches: ({ model }, { file }) =>
+      model.state === 'ready' ? { ...model, openMatches: toggle(model.openMatches, file) } : model,
+    ClearedSearch: (context) =>
+      context.model.state === 'ready'
+        ? context.set(narrow(context.model, { query: '' })).run(FocusDiff.make({}))
+        : context.model,
+    PressedDown: (context) => context.set(context.model).run(FocusList.make({})),
+    LeftList: (context) => context.set(context.model).run(FocusSearch.make({})),
+    MovedFocus: ({ model }) => model,
+    PickedKind: (context, { kind }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const next = narrow(model, { kinds: toggle(model.kinds, kind), pinned: undefined });
+
+      return context.set(next).run(...searchesFor(next));
+    },
     ToggledFile: ({ model }, { index }) =>
       model.state === 'ready'
         ? { ...model, act: 'toggle', target: index, sequence: model.sequence + 1 }
@@ -570,21 +1028,36 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
     ChangedClosed: ({ model }, { closed }) =>
       model.state === 'ready' ? { ...model, closed } : model,
-    ChangedShown: ({ model }, { files }) => {
+    ChangedShown: (context, { files }) => {
+      const { model } = context;
+
       if (model.state !== 'ready') {
         return model;
       }
 
-      const changed = new Map(files.map(({ index, shown }) => [index, shown]));
+      const changed = new Map(files.map((file) => [file.index, file]));
+      const before = new Map(model.opened.map(({ index, lines }) => [index, lines]));
+      const others = model.opened.filter(({ index }) => !changed.has(index));
 
-      return {
-        ...model,
-        shown: model.shown.map((before, index) => {
-          const now = changed.get(index);
+      const added = files.flatMap(({ index, opened: lines }) =>
+        lines.length > 0 ? [{ index, lines }] : [],
+      );
 
-          return now === undefined ? before : now;
-        }),
-      };
+      const shown = model.shown.map((known, index) => {
+        const now = changed.get(index);
+
+        return now ? now.shown : known;
+      });
+
+      const next = { ...model, shown, opened: [...others, ...added] };
+
+      const isSame = files.every(
+        ({ index, opened }) => String(before.get(index) ?? []) === String(opened),
+      );
+
+      const searches = isSame ? [] : searchesFor(next);
+
+      return context.set(next).run(...searches);
     },
     ChangedLayout: ({ model }, { layout }) =>
       model.state === 'ready' ? { ...model, drawn: layout } : model,
@@ -605,16 +1078,19 @@ export const ReviewViewNoDeps = Html.component({
 
       return context.set(moveTo(turned, 'pick', next ?? index)).run(SaveMarks.make({ marks }));
     },
-    ToggledWhitespace: ({ model }, { index }) => {
+    ToggledWhitespace: (context, { index }) => {
+      const { model } = context;
+
       if (model.state !== 'ready') {
         return model;
       }
 
       const { exposed } = model;
       const others = exposed.filter((other) => other !== index);
-      const next = { ...model, exposed: exposed.includes(index) ? others : [...others, index] };
+      const turned = exposed.includes(index) ? others : [...others, index];
+      const next = withLeft({ ...model, exposed: turned, found: outdate(model.found) });
 
-      return withLeft(next);
+      return context.set(next).run(...searchesFor(next));
     },
     PressedSpace: (context, { index }) => {
       const { model } = context;
@@ -673,19 +1149,24 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = { ...model, choices: { ...model.choices, ...changes }, unsaved: {} };
+      const { chosen, save } = choose(model, changes);
       const { grouping, hideWhitespace } = changes;
 
-      const turned = hideWhitespace === undefined ? next : withLeft({ ...next, exposed: [] });
+      const turned =
+        hideWhitespace === undefined
+          ? chosen
+          : withLeft({ ...chosen, exposed: [], found: outdate(chosen.found) });
 
       const regrouped =
         grouping === undefined
           ? turned
-          : narrow({ ...turned, order: orderBy(model.review.files, grouping) }, model);
+          : narrow(turned, { order: orderBy(model.review.files, grouping) });
 
-      const saving = context
-        .set(regrouped)
-        .run(SaveChoices.make({ changes: { ...model.unsaved, ...changes } }));
+      // The host finds matches in the order of the tree, and in the diff that is drawn.
+      const isOther = grouping !== undefined || hideWhitespace !== undefined;
+      const searches = isOther ? searchesFor(regrouped) : [];
+
+      const saving = context.set(regrouped).run(...searches, save);
 
       return changes.sidebar === false ? saving.run(LeaveSidebar.make({})) : saving;
     },
@@ -731,11 +1212,10 @@ export const ReviewViewNoDeps = Html.component({
 
     const { review, selected, listed, choices } = model;
     const { grouping, layout, wrap, hideWhitespace, markdown, sidebar } = choices;
-    const filtering = isFiltering(model);
+    const filtering = isNarrowed(model);
     const fileFolds = describeFiles(model);
     const filteringMark = filtering ? '' : undefined;
-    const matching = filtering ? listed.length : undefined;
-    const counted = countFiles(review.files.length, matching);
+    const { counted, status, folds } = describeSearch(model);
     const file = review.files[selected];
     const total = review.files.length;
     const counts = viewedCount(h, model.viewed.length, total);
@@ -756,8 +1236,7 @@ export const ReviewViewNoDeps = Html.component({
             .children(file.path, h.span(statusNames[file.status] ?? file.status))
         : null;
 
-    const noMatches =
-      listed.length === 0 ? h.div.class('notice', 'noMatches').children('No files match.') : null;
+    const noMatches = drawNoMatches(h, model);
 
     const resizing = resizePanel(choices);
 
@@ -790,6 +1269,7 @@ export const ReviewViewNoDeps = Html.component({
               rendered: markdown === 'rendered',
               layout,
               wrap,
+              ...searchIn(model),
               hideWhitespace,
               exposed: model.exposed,
               act: model.act,
@@ -849,12 +1329,17 @@ export const ReviewViewNoDeps = Html.component({
           h.div.class('fileTools').children(
             FileFilter(h, {
               onEmit: {
-                TypedName: ({ name }) => ReviewMessage.TypedName({ name }),
+                TypedQuery: ({ query }) => ReviewMessage.TypedQuery({ query }),
+                PickedMode: ({ mode }) => ReviewMessage.PickedMode({ mode }),
                 PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
-                PressedSearch: () => (sidebar ? undefined : turnSidebar(true)),
+                PressedSearch: ({ _tag, ...pressed }) => ReviewMessage.PressedSearch(pressed),
+                PressedEnter: ({ back }) => ReviewMessage.PressedEnter({ back }),
+                PressedDown: () => ReviewMessage.PressedDown(),
+                PressedEscape: () => ReviewMessage.ClearedSearch(),
               },
               props: {
-                name: model.name,
+                query: model.query,
+                mode: model.mode,
                 kinds,
                 total: review.files.length,
               },
@@ -868,16 +1353,19 @@ export const ReviewViewNoDeps = Html.component({
               props: { grouping },
               fallback: () => h.span('Cannot group the files.'),
             }),
-            foldersButton(h, model.folders, (closed) => ReviewMessage.FoldedFolders({ closed })),
+            foldersButton(h, folds, (closed) => ReviewMessage.FoldedFolders({ closed })),
           ),
+          drawMatches(h, model),
           FileTree(h, {
             onEmit: {
               Selected: ({ index }) => ReviewMessage.ClickedFile({ index }),
               ChangedFolders: ({ folders }) => ReviewMessage.ChangedFolders({ folders }),
+              LeftTop: () => ReviewMessage.LeftList(),
+              PressedEscape: () => ReviewMessage.ClearedSearch(),
             },
             props: {
               files: review.files,
-              open: sidebar,
+              open: sidebar && !model.found,
               grouped: grouping === 'kind',
               filtering,
               listed,
@@ -892,7 +1380,7 @@ export const ReviewViewNoDeps = Html.component({
             .class('sidebarFooter')
             .attr('data-filtering', filteringMark)
             .children(
-              h.p.class('filesCount').attr('role', 'status').children(counted),
+              h.p.class('filesCount').attr('role', 'status').children(status),
               showAll,
               counts,
             ),
@@ -1015,5 +1503,7 @@ const pages = Layer.effect(
 );
 
 export const ReviewView = ReviewViewNoDeps.pipe(
-  Component.provide(Layer.mergeAll(ReadReview.layer, SaveChoices.layer, SaveMarks.layer, pages)),
+  Component.provide(
+    Layer.mergeAll(ReadReview.layer, SaveChoices.layer, SaveMarks.layer, SearchText.layer, pages),
+  ),
 );

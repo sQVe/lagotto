@@ -65,6 +65,8 @@ export interface Gaps {
   readonly open: (index: number, gap: number, from: From) => void;
   readonly openAll: (index: number) => void;
   readonly closeAll: (index: number) => void;
+  /** The hidden lines that are open, by their numbers in the new version. */
+  readonly openedIn: (index: number) => readonly LineRange[];
   /** Opens the same lines again after a file shows its other diff, as far as they join its code. */
   readonly turn: (index: number) => void;
   /** The opened lines with a page number, or nothing for a page of the review. */
@@ -348,6 +350,10 @@ export const gapStore = (
       opened.delete(index);
       ranges.delete(index);
     },
+    openedIn: (index) =>
+      partsIn(index)
+        .flatMap(({ above, below }) => above.concat(below))
+        .map(({ next, lines }) => [next, next + lines - 1]),
     turn,
     openedAt: (page) => pages.get(page),
     shown: (index) => {

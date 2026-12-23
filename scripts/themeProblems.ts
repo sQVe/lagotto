@@ -19,6 +19,8 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   'action-text': ['action'],
   'selection-text': ['selection'],
   'alert-text': ['alert'],
+  'match-text': ['match'],
+  'match-current-text': ['match-current'],
   added: ['surface', 'surface-sidebar', 'control-hover', 'control-selected'],
   removed: ['surface', 'surface-sidebar', 'control-hover', 'control-selected'],
   'document-added-text': ['document-added-word'],

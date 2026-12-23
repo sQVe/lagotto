@@ -1,0 +1,107 @@
+.matchList {
+  overflow: auto;
+  padding-bottom: var(--space-4);
+  background: var(--color-surface-sidebar);
+
+  /* The tree stays in the page below the matches, so it keeps its folders. */
+  + .fileTree {
+    visibility: hidden;
+  }
+}
+
+.matchFile,
+.matchLine {
+  position: relative;
+  height: 24px;
+
+  &[aria-current] {
+    background-color: var(--color-control-selected);
+    color: var(--color-control-selected-text);
+  }
+
+  &[aria-current]::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 3px;
+    background: var(--color-control-selected-mark);
+  }
+}
+
+.matchFile {
+  padding: 0 var(--space-5) 0 var(--space-4);
+
+  > svg {
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    fill: none;
+    stroke: var(--color-text-quiet);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  &[aria-expanded='false'] > svg {
+    transform: rotate(-90deg);
+  }
+}
+
+.matchName,
+.matchFolder,
+.matchText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.matchFolder,
+.matchCount {
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+}
+
+/* The folder gives way before the name does. */
+.matchFolder {
+  flex: 1 1 0;
+}
+
+.matchCount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.matchLine {
+  padding: 0 var(--space-4) 0 0;
+  gap: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+
+  > .matchText > .matchFound {
+    border-radius: var(--radius-small);
+    background: var(--color-match);
+    color: var(--color-match-text);
+  }
+
+  &[aria-current] .matchFound {
+    background: var(--color-match-current);
+    color: var(--color-match-current-text);
+  }
+}
+
+.matchNumber {
+  flex-shrink: 0;
+  min-width: 42px;
+  color: var(--color-text-quiet);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.matchLine[data-kind='added'] .matchNumber {
+  color: var(--color-added);
+}
+
+.matchLine[data-kind='removed'] .matchNumber {
+  color: var(--color-removed);
+}

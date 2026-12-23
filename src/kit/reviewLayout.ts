@@ -43,6 +43,8 @@ export interface Block {
   groupStart?: boolean;
   /** Which gap of the file this row of hidden lines, or this page of opened lines, belongs to. */
   gap?: number;
+  /** The new line that a page of opened lines starts with. */
+  next?: number;
   codeContinuation?: boolean;
   cardEnd?: boolean;
   /** The header of a file that shows nothing below it. */
@@ -77,6 +79,9 @@ const continuesCode = (row: Row, previous?: Row): boolean => {
 
   return afterCode && !row.gap && row.continuesCode === true;
 };
+
+/** Front matter is drawn as a table of its own, so its source is left out. */
+export const isDrawn = (row: Row): boolean => row.gap !== undefined || row.style !== 'metadata';
 
 /** Whether a block stands for hidden lines. Those that the reader opened are pages. */
 export const isGap = ({ gap, rows }: Block): boolean => gap !== undefined && rows === undefined;
@@ -150,7 +155,7 @@ export const layout = (
       const start = top;
 
       for (const row of view.visible) {
-        if (!row.gap && row.style === 'metadata') {
+        if (!isDrawn(row)) {
           continue;
         }
 
@@ -182,10 +187,10 @@ export const layout = (
     const hunks = [0, ...(breaks ?? [])];
     let nextHunk = 0;
 
-    const addPage = (page: number, rows: number, gap?: number) => {
+    const addPage = (page: number, rows: number, opened?: Pick<Block, 'gap' | 'next'>) => {
       const height = heights.get(page) ?? rows * rowHeights.line;
 
-      blocks.push({ top, height, file, index, page, rows, ...(gap === undefined ? {} : { gap }) });
+      blocks.push({ top, height, file, index, page, rows, ...opened });
       pages.push(page);
       top += height;
     };
@@ -194,7 +199,7 @@ export const layout = (
       const parts = gaps?.partsOf(index, gap);
 
       const addOpened = (opened: OpenedPage) => {
-        addPage(opened.page, opened.lines, gap);
+        addPage(opened.page, opened.lines, { gap, next: opened.next });
       };
 
       parts?.above.forEach(addOpened);

@@ -1,84 +1,165 @@
-import { Schema } from 'effect';
-import { UiSchema } from 'effect/ui';
+import { Effect, Schema } from 'effect';
+import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
+import { button } from '../kit/button.ts';
 import { icons } from '../kit/icons.ts';
 import { optionMenu } from '../kit/optionMenu.ts';
 import { plural } from '../kit/plural.ts';
+import { selectedLine } from '../kit/selection.ts';
 import { commands, commandTip, hotkey } from './commands.ts';
 
+export const Mode = Schema.Literals(['name', 'text']);
+
 const Events = UiSchema.TaggedEnum({
-  TypedName: { name: Schema.String },
+  TypedQuery: { query: Schema.String },
+  PickedMode: { mode: Mode },
   PickedKind: { kind: Schema.String },
-  PressedSearch: {},
+  /**
+   * The hotkey was pressed. `again` says that the field had the focus already, and `selected` what is
+   * selected in the diff.
+   */
+  PressedSearch: { again: Schema.Boolean, selected: Schema.optionalKey(Schema.String) },
+  PressedEnter: { back: Schema.Boolean },
+  PressedDown: {},
+  PressedEscape: {},
 });
 
 const Messages = UiSchema.TaggedEnum({
-  TypedName: { name: Schema.String },
+  TypedQuery: { query: Schema.String },
+  PickedMode: { mode: Mode },
   PickedKind: { kind: Schema.String },
   OpenedKinds: {},
   ClosedKinds: {},
+  EnteredField: {},
+  LeftField: {},
   PressedSearch: {},
+  TookSelection: { text: Schema.String },
+  PressedEnter: { back: Schema.Boolean },
+  PressedDown: {},
+  PressedEscape: {},
   CompletedFocus: {},
 });
 
-const NameField = Html.ref('NameField', 'input');
+/** Reads what is selected in the diff, to search for it. */
+export const TakeSelection = Command.make('TakeSelection', { args: {} }, () =>
+  Effect.sync(() => Messages.TookSelection({ text: selectedLine() })),
+);
+
+const QueryField = Html.ref('QueryField', 'input');
+
+const selectField = () => HtmlCommand.select(QueryField, () => Messages.CompletedFocus());
+
+const modes = [
+  { mode: 'name', name: 'Name', searches: 'Search file names' },
+  { mode: 'text', name: 'Text', searches: 'Search text in the changes' },
+] as const;
+
+const pressKey = ({ key, shift, ctrl, alt, meta, composing }: Html.KeyPayload) => {
+  // Together with another key, Down moves or selects inside the field.
+  const isPlain = ![shift, ctrl, alt, meta].includes(true);
+
+  if (composing) {
+    return undefined;
+  }
+
+  switch (key) {
+    case 'Enter':
+      return Messages.PressedEnter({ back: shift });
+    case 'ArrowDown':
+      return isPlain ? Messages.PressedDown() : undefined;
+    case 'Escape':
+      return Messages.PressedEscape();
+    default:
+      return undefined;
+  }
+};
 
 export const FileFilter = Html.component({
   name: 'FileFilter',
   props: Schema.Struct({
-    name: Schema.String,
+    query: Schema.String,
+    mode: Mode,
     /** How many files there are to search. */
     total: Schema.Int,
     kinds: Schema.Array(
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),
     ),
   }),
-  model: Schema.Struct({ open: Schema.Boolean }),
+  model: Schema.Struct({ open: Schema.Boolean, focused: Schema.Boolean }),
   message: Messages,
   events: Events,
 }).make({
-  init: () => ({ open: false }),
+  init: () => ({ open: false, focused: false }),
   update: {
-    TypedName: (context, { name }) => context.emit(Events.TypedName({ name })),
-    PickedKind: (context, { kind }) => context.emit(Events.PickedKind({ kind })),
-    OpenedKinds: () => ({ open: true }),
-    ClosedKinds: () => ({ open: false }),
+    TypedQuery: (context, message) => context.emit(message),
+    PickedMode: (context, message) => context.emit(message),
+    PickedKind: (context, message) => context.emit(message),
+    OpenedKinds: ({ model }) => ({ ...model, open: true }),
+    ClosedKinds: ({ model }) => ({ ...model, open: false }),
+    EnteredField: ({ model }) => ({ ...model, focused: true }),
+    LeftField: ({ model }) => ({ ...model, focused: false }),
     PressedSearch: (context) =>
-      context.emit(Events.PressedSearch()).run(
-        HtmlCommand.focus(NameField, () => Messages.CompletedFocus()),
-        HtmlCommand.select(NameField, () => Messages.CompletedFocus()),
+      context.model.focused
+        ? context.emit(Events.PressedSearch({ again: true })).run(selectField())
+        : context.run(TakeSelection.make({})),
+    TookSelection: (context, { text }) =>
+      context.emit(Events.PressedSearch({ again: false, selected: text })).run(
+        HtmlCommand.focus(QueryField, () => Messages.CompletedFocus()),
+        selectField(),
       ),
+    PressedEnter: (context, message) => context.emit(message),
+    PressedDown: (context, message) => context.emit(message),
+    PressedEscape: (context, message) => context.emit(message),
     CompletedFocus: (context) => context.model,
   },
   view: (h, model) => {
-    const { name, kinds, total } = h.props;
+    const { query, mode, kinds, total } = h.props;
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
     const shown = picked.length === 0 ? 'all kinds' : picked.join(', ');
+    const searches = modes.find((other) => other.mode === mode)?.searches ?? '';
+    const placeholder = mode === 'text' ? 'Search text' : 'Search ' + plural(total, 'file');
 
-    const field = h.div
-      .class('searchField')
-      .attrs(commandTip(commands.search))
-      .children(
-        h.svg
-          .class('searchIcon')
-          .attr('viewBox', '0 0 16 16')
-          .attr('aria-hidden', 'true')
-          .children(h.path.attr('d', icons.search)),
-        Input(h, {
-          props: { value: name },
-          onUpdate: ({ value }) => Messages.TypedName({ name: value }),
-        })
-          .ref(NameField)
-          .class('filterName')
-          .attr('type', 'search')
-          .attr('aria-label', 'Search files')
-          .attr('placeholder', 'Search ' + plural(total, 'file'))
-          .attr('autocomplete', 'off')
-          .attr('spellcheck', 'false'),
-      );
+    const drawMode = (option: (typeof modes)[number]) => {
+      const pressed = option.mode === mode ? 'true' : 'false';
+
+      return button(h, 'small', Messages.PickedMode({ mode: option.mode }))
+        .class('searchMode')
+        .attr('aria-pressed', pressed)
+        .attrs(commandTip({ ...commands.search, name: option.searches }))
+        .children(option.name);
+    };
+
+    const field = h.div.class('searchField').children(
+      h.svg
+        .class('searchIcon')
+        .attr('viewBox', '0 0 16 16')
+        .attr('aria-hidden', 'true')
+        .children(h.path.attr('d', icons.search)),
+      Input(h, {
+        props: { value: query },
+        onUpdate: ({ value }) => Messages.TypedQuery({ query: value }),
+      })
+        .ref(QueryField)
+        .class('searchQuery')
+        .attr('type', 'search')
+        .attr('aria-label', searches)
+        .attr('placeholder', placeholder)
+        .attr('autocomplete', 'off')
+        .attr('spellcheck', 'false')
+        .on('focus', Messages.EnteredField())
+        .on('blur', Messages.LeftField())
+        .on('keydown', pressKey, { preventDefault: true }),
+      h.div
+        .class('searchModes')
+        .attr('role', 'group')
+        .attr('aria-label', 'What to search')
+        .children(modes.map(drawMode)),
+      // The field keeps the focus when the hotkey switches, so nothing else says what it searches.
+      h.span.class('searchSaid').attr('aria-live', 'polite').children(searches),
+    );
 
     return h.div.class('fileFilter').children(
       field,

@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 
 import { expect, test } from 'vitest';
 
-import { contextPage, indexOldFile } from './oldFile.ts';
+import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { WrittenHeading } from './oldFile.ts';
 
 const read = (text: string, headings: readonly WrittenHeading[] = [], size = text.length) => {
@@ -66,4 +66,35 @@ test('writes lines as unchanged, whatever ends the last one', () => {
   expect(contextPage('+a\n\n\tb\r\n', { old: 4, next: 6, lines: 3 })).toBe(page);
   expect(contextPage('a', { old: 1, next: 1, lines: 1 })).toBe('@@ -1,1 +1,1 @@\n a\n');
   expect(contextPage('\n', { old: 1, next: 1, lines: 1 })).toBe('@@ -1,1 +1,1 @@\n \n');
+});
+
+test('opens only what the diff hides', () => {
+  const { starts } = read('a\nb\nc\nd\ne\nf\ng\nh\n');
+  const old = { starts, isNew: false };
+
+  const gaps = [
+    [1, 1, 2],
+    [4, 5, 2],
+    [6, 9, 0],
+    [7, 9],
+  ] as const;
+
+  expect(openedIn(old, gaps, [[2, 6]])).toEqual([
+    { old: 2, next: 2, start: 2, end: 4 },
+    { old: 4, next: 5, start: 6, end: 10 },
+  ]);
+
+  const rest = { old: 7, next: 9, start: 12, end: 16 };
+
+  expect(
+    openedIn(old, gaps, [
+      [3, 3],
+      [8, 99],
+    ]),
+  ).toEqual([rest]);
+
+  // The new version has a line more before the second gap.
+  const next = { starts: [0, 2, 4, 6, 9, 11, 13], isNew: true };
+
+  expect(openedIn(next, [[4, 5, 2]], [[6, 6]])).toEqual([{ old: 5, next: 6, start: 11, end: 13 }]);
 });

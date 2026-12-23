@@ -337,6 +337,18 @@ const codePaint = (
   CSS.highlights.set('review', highlight);
 };
 
+/** The selected text, when it is within one line on screen, or nothing. */
+export const selectedLine = (): string => {
+  const [range, ...others] = ['review', 'prose'].flatMap((name) =>
+    Array.from(CSS.highlights.get(name) ?? []),
+  );
+
+  const text = range instanceof Range && others.length === 0 ? range.toString() : '';
+  const line = text.replace(/\n$/u, '');
+
+  return line.includes('\n') ? '' : line;
+};
+
 const hasText = (selected: SelectionState | undefined) => {
   if (selected?.kind === 'prose') {
     return proseCopy(selected.anchor, selected.focus) !== undefined;

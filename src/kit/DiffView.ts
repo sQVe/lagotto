@@ -2,7 +2,7 @@ import { Context, Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { Lines } from '../lineRanges.ts';
+import { LineRanges, Lines } from '../lineRanges.ts';
 import type { HiddenLines, OldFile } from './gaps.ts';
 import { viewport } from './viewport.ts';
 
@@ -64,6 +64,21 @@ const Picked = Schema.Struct({
   quiet: Schema.optionalKey(Schema.Boolean),
 });
 
+const Search = Schema.Struct({
+  query: Schema.String,
+  lines: Schema.Array(
+    Schema.Struct({
+      file: Schema.Int,
+      kind: Schema.Literals(['added', 'removed', 'unchanged']),
+      line: Schema.Int,
+      places: Schema.optionalKey(Schema.Tuple([Start, Start])),
+      count: Schema.Int,
+    }),
+  ),
+  row: Schema.Int,
+  nth: Schema.Int,
+});
+
 const props = {
   files: Schema.Array(
     Schema.Struct({
@@ -102,6 +117,8 @@ const props = {
   parts: Schema.Array(Schema.Struct({ ...Picked.fields, left: Schema.Int })),
   /** Which files changed after they were viewed. */
   changed: Schema.Array(Schema.Int),
+  /** The text searched for, the lines that hold it and the match the reader is at. */
+  search: Schema.optionalKey(Search),
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals([
     'jump',
@@ -110,6 +127,7 @@ const props = {
     'space',
     'part',
     'step',
+    'match',
     'toggle',
     'turnWhole',
     'collapseAll',
@@ -130,7 +148,10 @@ const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
-  ChangedShown: { files: Schema.Array(Schema.Struct({ index: Schema.Int, shown: Shown })) },
+  /** How much each file shows, and the new numbers of the hidden lines that are open. */
+  ChangedShown: {
+    files: Schema.Array(Schema.Struct({ index: Schema.Int, shown: Shown, opened: LineRanges })),
+  },
   /** Which layout is drawn, at first and after each change. */
   ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
   StartedCopy: {},
@@ -296,20 +317,13 @@ export const pageRequest = <A = string>(
   return promise.finally(() => signal?.removeEventListener('abort', cancel));
 };
 
-type Followed = Pick<
-  typeof Props.Type,
-  | 'act'
-  | 'target'
-  | 'sequence'
-  | 'listed'
-  | 'viewed'
-  | 'parts'
-  | 'changed'
-  | 'layout'
-  | 'wrap'
-  | 'hideWhitespace'
-  | 'exposed'
->;
+type Followed = Omit<typeof Props.Type, 'files' | 'rendered'>;
+
+const isSameSearch = (a?: typeof Search.Type, b?: typeof Search.Type) => {
+  const isSameMatch = a?.row === b?.row && a?.nth === b?.nth;
+
+  return isSameMatch && a?.query === b?.query && a?.lines === b?.lines;
+};
 
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
@@ -371,8 +385,17 @@ export const RenderDiff = Mount.makeStream(
           closed: (closed: readonly number[]) => {
             Queue.offerUnsafe(queue, Messages.ChangedClosed({ closed }));
           },
-          shown: (now: ReadonlyMap<number, 'part' | 'whole' | undefined>) => {
-            const changed = Array.from(now, ([index, shown]) => ({ index, shown: shown ?? null }));
+          shown: (
+            now: ReadonlyMap<
+              number,
+              { readonly shown?: 'part' | 'whole'; readonly opened: typeof LineRanges.Type }
+            >,
+          ) => {
+            const changed = Array.from(now, ([index, { shown = null, opened }]) => ({
+              index,
+              shown,
+              opened,
+            }));
 
             Queue.offerUnsafe(queue, Messages.ChangedShown({ files: changed }));
           },
@@ -399,6 +422,7 @@ export const RenderDiff = Mount.makeStream(
         };
 
         let performed = sequence;
+        let searched: typeof Search.Type | undefined;
         let { listed: arranged, viewed, parts, changed } = first;
 
         const view = viewport(
@@ -430,6 +454,7 @@ export const RenderDiff = Mount.makeStream(
           space: view.space,
           part: view.part,
           step: view.step,
+          match: view.match,
           toggle: view.toggle,
           turnWhole: view.turnWhole,
           collapseAll: () => {
@@ -443,6 +468,11 @@ export const RenderDiff = Mount.makeStream(
 
         const follow = (next: Followed) =>
           Effect.sync(() => {
+            if (!isSameSearch(next.search, searched)) {
+              searched = next.search;
+              view.search(searched);
+            }
+
             if (next.listed !== arranged) {
               arranged = next.listed;
               view.arrange(arranged);
