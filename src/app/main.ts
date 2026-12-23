@@ -37,6 +37,8 @@ const readFrame = `(() => {
   };
 })()`;
 
+let released = false;
+
 const main = Effect.gen(function* () {
   const root = yield* Config.String('LAGOTTO_REPO');
   const url = yield* Config.String('LAGOTTO_URL');
@@ -78,6 +80,13 @@ const main = Effect.gen(function* () {
     }
 
     connect(mainSocket(port));
+  });
+
+  // Electron quits once the window closes. Wait for running saves and the temporary files first.
+  app.on('will-quit', (event) => {
+    if (!released) {
+      event.preventDefault();
+    }
   });
 
   let closing = false;
@@ -148,6 +157,7 @@ const main = Effect.gen(function* () {
   Effect.provide(NodeServices.layer),
   Effect.ensuring(
     Effect.sync(() => {
+      released = true;
       app.quit();
     }),
   ),
