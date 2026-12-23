@@ -30,6 +30,14 @@ Marks belong to lines, not to changes. A change can split or join with another w
 or when the layout or the whitespace shown is different. A rendered document does not show every
 changed line, such as one in a comment. Only a mark on the whole file covers those.
 
+Fingerprint the diff with its whitespace changes, whatever is on screen, so that hiding them never
+changes a mark. When code moves into a block, the diff without them can show a brace as added that
+the other one finds unchanged. Save such lines apart, after the others. They keep their marks, but
+do not decide whether a file is still viewed.
+
+While whitespace changes are hidden, the lines on screen finish a file. That mark covers the hidden
+changes too, because the header of the file says that there are some.
+
 Take the fingerprints from the snapshot of [ADR 0014](./0014-review-snapshot.md), which holds what
 the reviewer saw. The working file can be newer.
 

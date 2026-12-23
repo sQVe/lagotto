@@ -17,6 +17,8 @@ const props = {
   rendered: true,
   layout: 'automatic' as const,
   wrap: true,
+  hideWhitespace: true,
+  exposed: [],
   act: 'jump' as const,
   target: 0,
   sequence: 0,

@@ -5,7 +5,7 @@ import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import type { ChoiceChanges } from '../core/choices.ts';
-import type { Review } from '../core/review.ts';
+import type { Marks, Review } from '../core/review.ts';
 import { DiffView } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
@@ -56,6 +56,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   markdown: 'rendered' as const,
   layout: 'automatic' as const,
   wrap: true,
+  hideWhitespace: true,
   sidebar: true,
 });
 
@@ -141,6 +142,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       kinds: [],
       choices: choices('kind'),
       unsaved: {},
+      exposed: [],
       problem: undefined,
       viewed: [],
       parts: [],
@@ -447,7 +449,7 @@ it.effect('remembers how much a file shows, for its menus', () =>
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
     story.resolve(ReadReview, loaded);
-    story.send(ReviewMessage.ChangedShown({ index: 1, shown: 'whole' }));
+    story.send(ReviewMessage.ChangedShown({ files: [{ index: 1, shown: 'whole' }] }));
 
     expect(story.model).toMatchObject({ shown: [null, 'whole'] });
   }),
@@ -677,6 +679,83 @@ it.effect('saves whether long lines wrap, from either menu', () =>
         scene.childEmit(menu, { _tag: 'PickedWrap', wrap });
         scene.expectExact(SaveChoices.make({ changes: { wrap } }));
         scene.resolve(SaveChoices, saved({ wrap }));
+      }
+    }
+  }),
+);
+
+// Three lines of the whole diff change only in whitespace. A gap hides code on both sides.
+const spaced: typeof Review.Type = {
+  ...review,
+  files: [
+    {
+      path: 'one.ts',
+      status: 'M',
+      first: 0,
+      pages: [4],
+      gaps: [[1, 1, 4]],
+      group: 'code',
+      additions: 2,
+      deletions: 2,
+      quiet: {
+        first: 1,
+        pages: [1],
+        additions: 1,
+        deletions: 0,
+        shown: { old: [], new: [[6, 6]] },
+        all: { old: [[5, 6]], new: [[5, 6]] },
+        starts: { quiet: [[5, 5]], whole: [[5, 5]] },
+      },
+    },
+  ],
+};
+
+const five: typeof Marks.Type = {
+  viewed: [],
+  parts: [{ index: 0, lines: { old: [], new: [[5, 5]] }, left: 3 }],
+  changed: [],
+};
+
+const spacedReview = ReviewMessage.LoadedReview({
+  review: spaced,
+  marks: five,
+  choices: choices('kind'),
+});
+
+it.effect('one file can show its whitespace changes until the choice for all changes', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const turn = ReviewMessage.ToggledWhitespace({ index: 0 });
+    const hiding = { exposed: [], parts: [{ left: 1 }], shown: [null] };
+
+    story.resolve(ReadReview, spacedReview);
+    expect(story.model).toMatchObject(hiding);
+    story.send(turn);
+    // Only the diff knows when it is drawn anew, so what it shows stays until it says so.
+    expect(story.model).toMatchObject({ exposed: [0], parts: [{ left: 3 }], shown: [null] });
+    story.send(turn);
+    expect(story.model).toMatchObject(hiding);
+    story.send(turn).send(pick({ hideWhitespace: false }));
+    story.expectExact(SaveChoices.make({ changes: { hideWhitespace: false } }));
+    story.resolve(SaveChoices, saved({ hideWhitespace: false }));
+    expect(story.model).toMatchObject({ exposed: [], parts: [{ left: 3 }] });
+    story.send(pick({ hideWhitespace: true }));
+    story.resolve(SaveChoices, saved({ hideWhitespace: true }));
+    expect(story.model).toMatchObject(hiding);
+  }),
+);
+
+it.effect('saves whether whitespace changes hide, from either menu', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+
+    for (const menu of [ViewMenu, CommandMenu]) {
+      for (const hide of [false, true]) {
+        scene.childEmit(menu, { _tag: 'PickedWhitespace', hide });
+        scene.expectExact(SaveChoices.make({ changes: { hideWhitespace: hide } }));
+        scene.resolve(SaveChoices, saved({ hideWhitespace: hide }));
       }
     }
   }),

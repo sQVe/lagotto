@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 
 import { gapStore } from './gaps.ts';
 import type { From, HiddenLines, OldFile } from './gaps.ts';
+import type { PagedFile } from './place.ts';
 
 const file = {
   first: 4,
@@ -228,4 +229,138 @@ test('tries again to open a whole file after its length could not be read', asyn
   await expect.poll(() => learned).toEqual([0, 0]);
   expect(gaps.partsOf(0, 2)).toMatchObject({ above: [{ lines: 21 }], hidden: undefined });
   expect(gaps.shown(0)).toBe('whole');
+});
+
+// The hunk in the middle changes only whitespace, so the other diff hides it too.
+const spaced = {
+  ...file,
+  quiet: {
+    first: 20,
+    pages: [8],
+    gaps: [
+      [1, 1, 71],
+      [80, 83],
+    ],
+    additions: 1,
+    deletions: 0,
+    starts: { quiet: [[72, 73]], whole: [] },
+  },
+} satisfies PagedFile;
+
+const twoHeadings = async () => ({
+  ...facts,
+  quietHeadings: [{ gap: 0, line: 45, text: 'quiet()' }],
+});
+
+const spacedStore = () => {
+  const { quiet } = spaced;
+  const drawn: PagedFile[] = [spaced];
+  const asked: HiddenLines[] = [];
+
+  const hidden = async (lines: HiddenLines) => {
+    asked.push(lines);
+
+    return 'opened';
+  };
+
+  const { signal } = new AbortController();
+  const readers = { old: twoHeadings, hidden };
+  const gaps = gapStore(drawn, page, readers, signal, () => undefined);
+
+  const turn = (isQuiet: boolean) => {
+    drawn[0] = isQuiet ? { ...spaced, ...quiet, isQuiet } : spaced;
+    gaps.turn(0);
+  };
+
+  return { gaps, asked, turn };
+};
+
+test('opened lines stay open in the other diff, and read as the new version there', async () => {
+  const { gaps, asked, turn } = spacedStore();
+
+  gaps.open(0, 0, 'above');
+  turn(true);
+
+  const [opened] = gaps.partsOf(0, 0).above;
+
+  expect(placeOf(opened)).toEqual([1, 1, 20]);
+  expect(opened?.page).toBeGreaterThan(20);
+  expect(placeOf(gaps.partsOf(0, 0).hidden)).toEqual([21, 21, 51]);
+  await gaps.read(opened?.page ?? 0);
+  expect(asked).toMatchObject([{ old: 1, quiet: true }]);
+});
+
+test('turning back opens the lines that the other diff could not', () => {
+  const { gaps, turn } = spacedStore();
+
+  // These lines are in the middle of what the other diff hides.
+  gaps.open(0, 0, 'below');
+  turn(true);
+  expect(gaps.partsOf(0, 0)).toMatchObject({ above: [], below: [] });
+  turn(false);
+
+  const { below } = gaps.partsOf(0, 0);
+
+  expect(below.map(placeOf)).toEqual([[31, 31, 20]]);
+});
+
+test('a whole file stays whole in either diff', () => {
+  const { gaps, turn } = spacedStore();
+
+  gaps.openAll(0);
+  turn(true);
+  expect(gaps.shown(0)).toBe('whole');
+  gaps.closeAll(0);
+  turn(false);
+  expect(gaps.shown(0)).toBe('part');
+});
+
+test('names the code below a gap as the diff that is drawn has it', async () => {
+  const { gaps, turn } = spacedStore();
+
+  const heading = () => {
+    const { hidden } = gaps.partsOf(0, 0);
+
+    return hidden && gaps.headingOf(hidden);
+  };
+
+  gaps.follow(new Set([0]));
+  await expect.poll(heading).toBe('near()');
+  turn(true);
+  expect(heading()).toBe('quiet()');
+});
+
+test('opens lines again at the end of a file once its length is known', async () => {
+  const drawn: PagedFile[] = [
+    {
+      first: 0,
+      pages: [5, 5],
+      gaps: [
+        [1, 1, 10],
+        [20, 20, 30],
+        [60, 60],
+      ],
+    },
+  ];
+
+  const readers = { old: async () => ({ lines: 80, headings: [] }), hidden: async () => '' };
+  const { signal } = new AbortController();
+  const gaps = gapStore(drawn, page, readers, signal, () => undefined);
+
+  gaps.open(0, 1, 'above');
+
+  drawn[0] = {
+    first: 2,
+    pages: [5],
+    isQuiet: true,
+    gaps: [
+      [1, 1, 10],
+      [20, 20],
+    ],
+  };
+
+  gaps.turn(0);
+  expect(gaps.partsOf(0, 1).above).toEqual([]);
+  gaps.follow(new Set([0]));
+  await expect.poll(() => gaps.partsOf(0, 1).above.map(placeOf)).toEqual([[20, 20, 20]]);
 });
