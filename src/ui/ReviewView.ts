@@ -611,7 +611,7 @@ export const ReviewViewNoDeps = Html.component({
       open: sidebar,
       compared: review.branch + ' against ' + review.base,
       counted,
-      filtering,
+      partial: listed.length < review.files.length,
       pressed: turnSidebar(!sidebar),
     });
 
@@ -675,6 +675,7 @@ export const ReviewViewNoDeps = Html.component({
             onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
             props: {
               files: review.files,
+              open: sidebar,
               grouped: grouping === 'kind',
               filtering,
               listed,

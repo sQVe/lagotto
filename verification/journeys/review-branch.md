@@ -163,11 +163,13 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    to leave room for it.
 2. Drag the edge far to the left and back before you let go. Expect the sidebar to go and come back.
    Let go while it is gone, open it and expect the width from before the drag.
-3. Close the sidebar and rest on the button. Expect the branch, its base and Ctrl and B. Filter by
-   kind with Ctrl+K. Expect a dot, and a count such as “2 of 12 files shown”. Filter until no file
-   matches and expect the button to stay. Run Show all files with Ctrl+K and expect every file.
+3. Close the sidebar with Ctrl+B and rest on the button. Expect the branch, its base and Ctrl and B.
+   Filter by kind with Ctrl+K. Expect a dot, and a count such as “2 of 12 files shown”. Filter until
+   no file matches and expect the button to stay. Run Show all files with Ctrl+K and expect every
+   file.
 4. Press Ctrl+P. Expect the sidebar open with the focus in the field. Close it, go to a file far
    down with N, open it and expect the tree at that file, with its closed folders still closed.
+   Scroll the tree away, close and open the sidebar and expect the same.
 5. Tab to the tree and press Ctrl+B. Expect the focus on the button, and Space to press it. Repeat
    with Ctrl+K. Click the button and press Space. Expect the file marked as viewed.
 6. Reload with the sidebar closed. Expect it closed. Make the window 600 pixels wide and expect the

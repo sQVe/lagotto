@@ -650,6 +650,8 @@ it.effect('the button of a closed sidebar says how many files a filter shows', (
     const plain = HtmlLocator.role('button', { name: shows });
 
     scene.expect(plain).toHaveAttribute('data-marked', false);
+    scene.childEmit(FileFilter, { _tag: 'TypedName', name: 'n' });
+    scene.expect(plain).toHaveAttribute('data-marked', false);
   }),
 );
 
