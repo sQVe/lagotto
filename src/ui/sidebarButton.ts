@@ -16,15 +16,12 @@ interface SidebarButton<M> {
   readonly pressed: M;
 }
 
-/** What a press does while the sidebar is open or closed. */
-export const sidebarAction = (open: boolean): string => (open ? 'Hide sidebar' : 'Show sidebar');
-
 /** Opens and closes the sidebar, and says what the closed one would. */
 export const sidebarButton = <M>(
   h: Html.H<M>,
   { open, compared, counted, partial, pressed }: SidebarButton<M>,
 ): Html.Element<M, never, Html.Events, HTMLButtonElement, 'button'> => {
-  const action = sidebarAction(open);
+  const action = open ? 'Hide sidebar' : 'Show sidebar';
   const count = partial ? [counted + ' shown'] : [];
   const state = open ? [] : [compared, ...count];
   const detail = open ? undefined : state.join(' · ');

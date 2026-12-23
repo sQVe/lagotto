@@ -615,7 +615,7 @@ it.effect('closes and opens the sidebar, and saves it', () =>
     scene.fireDocument('keydown', { key: 'b', ctrl, meta, editable: true }).expectHandled();
     opened();
     scene.expect(HtmlLocator.role('button', hide)).toHaveAttribute('aria-expanded', 'true');
-    scene.childEmit(CommandMenu, { _tag: 'PickedSidebar', ...closed });
+    scene.childEmit(CommandMenu, { _tag: 'PickedSidebar' });
     left();
     scene.childEmit(FileFilter, { _tag: 'PressedSearch' });
     opened();

@@ -715,7 +715,7 @@ export const ReviewViewNoDeps = Html.component({
             PickedAll: () => ReviewMessage.ClickedShowAll(),
             PickedFile: ({ index }) => ReviewMessage.ClickedFile({ index }),
             PickedViewed: () => ReviewMessage.PickedViewed(),
-            PickedSidebar: (picked) => turnSidebar(picked.sidebar),
+            PickedSidebar: () => turnSidebar(!sidebar),
           },
           props: {
             grouping,
@@ -723,7 +723,6 @@ export const ReviewViewNoDeps = Html.component({
             drawn: model.drawn,
             wrap,
             markdown,
-            sidebar,
             kinds,
             filtering,
             viewed: isSelectedViewed(model),

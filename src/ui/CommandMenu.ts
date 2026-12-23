@@ -6,7 +6,6 @@ import { Grouping, Layout, Markdown } from '../core/choices.ts';
 import { commandPalette } from '../kit/commandPalette.ts';
 import { icons } from '../kit/icons.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
-import { sidebarAction } from './sidebarButton.ts';
 import { describeDrawn, DrawnLayout, layouts, wrapName } from './ViewMenu.ts';
 
 const hotkeys = Object.values(commands).map((command) => ({
@@ -26,10 +25,10 @@ const Events = UiSchema.TaggedEnum({
   PickedAll: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
-  PickedSidebar: { sidebar: Schema.Boolean },
+  PickedSidebar: {},
 });
 
-export const CommandMenuMessage = UiSchema.TaggedEnum({
+const CommandMenuMessage = UiSchema.TaggedEnum({
   RequestedMenu: {},
   ClosedMenu: {},
   OpenedSubmenu: { submenu: Submenu },
@@ -43,13 +42,13 @@ export const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedAll: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
-  PickedSidebar: { sidebar: Schema.Boolean },
-  ReturnedFocus: { sidebar: Schema.Boolean },
+  PickedSidebar: {},
+  ReturnedFocus: {},
   FadedOut: {},
 });
 
 /** Waits until the closing menu can no longer be seen. Its style sheet sets a shorter fade. */
-export const FadeOut = Command.make('FadeOut', { args: {}, mode: 'switch' }, () =>
+const FadeOut = Command.make('FadeOut', { args: {}, mode: 'switch' }, () =>
   Effect.sleep('200 millis').pipe(Effect.as(CommandMenuMessage.FadedOut())),
 );
 
@@ -61,8 +60,6 @@ export const CommandMenu = Html.component({
     drawn: DrawnLayout,
     wrap: Schema.Boolean,
     markdown: Markdown,
-    /** Whether the sidebar is open. */
-    sidebar: Schema.Boolean,
     kinds: Schema.Array(
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),
     ),
@@ -140,17 +137,17 @@ export const CommandMenu = Html.component({
         .run(FadeOut.make({}))
         .emit(Events.PickedViewed()),
     // The closed dialog gives the focus back, which it can only do while the sidebar still shows.
-    PickedSidebar: (context, { sidebar }) =>
+    PickedSidebar: (context) =>
       context.set({ ...context.model, open: false }).run(
         FadeOut.make({}),
-        HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus({ sidebar })),
+        HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus()),
       ),
-    ReturnedFocus: (context, { sidebar }) => context.emit(Events.PickedSidebar({ sidebar })),
+    ReturnedFocus: (context) => context.emit(Events.PickedSidebar()),
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
   view: (h, model) => {
-    const { grouping, layout, drawn, wrap, markdown, sidebar } = h.props;
-    const { kinds, filtering, viewed, files, order } = h.props;
+    const { grouping, layout, drawn, wrap, markdown, kinds, filtering, viewed, files, order } =
+      h.props;
 
     const reload = 'After reload';
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
@@ -250,10 +247,10 @@ export const CommandMenu = Html.component({
     };
 
     const changeSidebar = {
-      label: sidebarAction(sidebar),
+      label: commands.sidebar.name,
       icon: icons.sidebar,
       keys: keysOf(commands.sidebar),
-      message: CommandMenuMessage.PickedSidebar({ sidebar: !sidebar }),
+      message: CommandMenuMessage.PickedSidebar(),
     };
 
     const markFile =

@@ -1,12 +1,11 @@
 import { layer } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 import { TestClock } from 'effect/testing';
-import { HtmlCommand } from 'effect/ui/html';
-import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
-import { Locator, Story, TestHost } from 'effect/ui/testing';
+import { HtmlLocator, HtmlPlay, TestAnimationFrames } from 'effect/ui/html/testing';
+import { Locator, TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { CommandMenu, CommandMenuMessage, FadeOut } from './CommandMenu.ts';
+import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 
 const props = {
@@ -14,7 +13,6 @@ const props = {
   layout: 'automatic' as const,
   drawn: 'unified' as const,
   wrap: true,
-  sidebar: true,
   markdown: 'rendered' as const,
   kinds: [
     { name: 'Code', count: 2, picked: true },
@@ -32,7 +30,7 @@ const option = (name: RegExp) => HtmlLocator.role('option', { name });
 const [{ ctrl = false, meta = false } = {}] = hotkey(commands.menu, undefined);
 const shortcut = { ctrl, meta };
 
-layer(TestHost.layer())('CommandMenu', (it) => {
+layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (it) => {
   it.effect('closes after saving the Markdown default', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, props);
@@ -233,27 +231,20 @@ layer(TestHost.layer())('CommandMenu', (it) => {
     }),
   );
 
-  it.effect.each([
-    [true, 'Hide sidebar'],
-    [false, 'Show sidebar'],
-  ] as const)(
-    'with the sidebar open %s, offers to %s and waits for the closed menu',
-    ([sidebar, name]) =>
-      Effect.gen(function* () {
-        const story = yield* Story.make(CommandMenu, { ...props, sidebar });
+  it.effect('gives the focus back before the sidebar can close', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
 
-        const play = yield* HtmlPlay.make(CommandMenu, { ...props, sidebar });
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Show or hide sidebar/u));
+      yield* play.expect(search).toBeAbsent();
+      expect(play.root.emitted).toEqual([]);
 
-        yield* play.press('k', shortcut);
-        yield* play.expect(option(new RegExp('^' + name, 'u'))).toExist();
-
-        story.send(CommandMenuMessage.PickedSidebar({ sidebar: !sidebar }));
-        expect(story.model).toMatchObject({ open: false });
-        story.expectExact(FadeOut, HtmlCommand.WaitForPaint);
-        story.resolve(FadeOut, CommandMenuMessage.FadedOut());
-        story.resolve(HtmlCommand.WaitForPaint, undefined);
-        story.emitted({ _tag: 'PickedSidebar', sidebar: !sidebar });
-      }),
+      yield* TestAnimationFrames.fire();
+      yield* TestAnimationFrames.fire();
+      yield* TestHost.settle;
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedSidebar' }]);
+    }),
   );
 
   it.effect('opens a file named like a hotkey', () =>
