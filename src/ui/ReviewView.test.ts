@@ -415,19 +415,27 @@ it.effect('shows a whole file from its menu', () =>
 );
 
 it.effect.each([
-  ['rendered', [null, 'part']],
-  ['source', ['part', 'part']],
+  ['rendered', [null, 'part', null]],
+  ['source', ['part', 'part', null]],
 ] as const)('knows at first which files hide code, with Markdown %s', ([markdown, shown]) =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
     const gaps = [[1, 1, 9] as const, [12, 12] as const];
 
-    const files = review.files.map((file, index) => ({ ...file, gaps, markdown: index === 0 }));
+    const files = review.files.flatMap((file, index) => [
+      { ...file, gaps, markdown: index === 0 },
+      ...(index === 1 ? [{ ...file, gaps, path: 'a.png', picture: true }] : []),
+    ]);
+
     const saved = { ...choices('kind'), markdown };
 
     story.resolve(
       ReadReview,
-      ReviewMessage.LoadedReview({ review: { ...review, files }, marks, choices: saved }),
+      ReviewMessage.LoadedReview({
+        review: { ...review, files },
+        marks,
+        choices: saved,
+      }),
     );
 
     expect(story.model).toMatchObject({ shown });

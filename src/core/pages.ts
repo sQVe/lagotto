@@ -48,7 +48,7 @@ export interface PatchIndex {
 }
 
 const newline = 10;
-const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?(?: @@ ?(.*))?/u;
+const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?(?: @@ ?([^\n]*))?/u;
 
 const previewOf = (path: string) => (/\.svg$/iu.test(path) ? 'image' : 'markdown');
 

@@ -94,6 +94,8 @@ export const gapStore = (
   const numbers = new Map<string, number>();
   /** The files to open to the end once their length is known. */
   const whole = new Set<number>();
+  /** The files whose length could not be read. */
+  const unanswered = new Set<number>();
   const known = new Map<number, OldFile>();
   const asked = new Map<number, AbortController>();
 
@@ -177,9 +179,7 @@ export const gapStore = (
     opened.set(index, (opened.get(index) ?? new Map<number, GapParts>()).set(gap, parts));
   };
 
-  const openAll = (index: number) => {
-    whole.add(index);
-
+  const openGaps = (index: number) => {
     gapsOf(index).forEach((_, gap) => {
       open(index, gap, 'all');
     });
@@ -197,14 +197,33 @@ export const gapStore = (
           known.set(index, file);
 
           if (whole.has(index)) {
-            openAll(index);
+            openGaps(index);
           }
 
           learned(index);
         }
       })
-      // Without an answer the end of the file stays as it was. Coming back here asks again.
-      .catch(() => undefined);
+      // Without an answer the end of the file stays as it was. Coming back here asks again, and so
+      // does another try to open the whole file.
+      .catch(() => {
+        if (!signal.aborted && !controller.signal.aborted) {
+          unanswered.add(index);
+
+          if (whole.delete(index)) {
+            learned(index);
+          }
+        }
+      });
+  };
+
+  const openAll = (index: number) => {
+    whole.add(index);
+
+    if (unanswered.delete(index)) {
+      ask(index);
+    }
+
+    openGaps(index);
   };
 
   return {
@@ -232,11 +251,15 @@ export const gapStore = (
       opened.delete(index);
     },
     shown: (index) => {
-      if (partsIn(index).some(({ hidden }) => hidden)) {
+      const isEndKnown = known.has(index) || whole.has(index);
+      const isOpened = opened.has(index);
+      const hasMore = isOpened && !isEndKnown;
+
+      if (hasMore || partsIn(index).some(({ hidden }) => hidden)) {
         return 'part';
       }
 
-      return opened.has(index) ? 'whole' : undefined;
+      return isOpened ? 'whole' : undefined;
     },
     read: (number, reading) => {
       const lines = pages.get(number);
@@ -248,6 +271,7 @@ export const gapStore = (
         if (!near.has(index) && !known.has(index)) {
           controller.abort();
           asked.delete(index);
+          unanswered.delete(index);
         }
       }
 

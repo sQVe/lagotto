@@ -1012,7 +1012,13 @@ export const viewport = (
   const lineAtTop = (): typeof held => {
     const scroll = scrollPosition();
     const block = plan.blocks[locate(plan.blocks, scroll)];
-    const drawn = block && drawnPage(block.page);
+
+    // A row of hidden lines names the page beside it, which can be further down.
+    if (!block || isGap(block)) {
+      return undefined;
+    }
+
+    const drawn = drawnPage(block.page);
     const line = drawn && lineBelow(drawn, block.page, node.getBoundingClientRect().top);
 
     return line && { ...line, index: block.index, scroll };
@@ -2005,7 +2011,13 @@ export const viewport = (
     gaps.open(index, gap, from);
     redrawGaps(index, hold);
 
-    if (hadFocus) {
+    const page = opened();
+    const code = page === undefined ? undefined : mounted.get(page)?.element;
+
+    if (hadFocus && !gaps.partsOf(index, gap).hidden && code) {
+      code.tabIndex = -1;
+      code.focus({ preventScroll: true });
+    } else if (hadFocus) {
       keepFocus(key(block), from);
     }
   };

@@ -24,6 +24,9 @@ const newline = 10;
 /** Git cuts a heading after this many bytes. */
 const longest = 80;
 
+/** How much of a line can hold a heading, with room for spaces before it. */
+const longestStart = 4096;
+
 /** The bytes of a line as Git writes them in a heading. */
 const headingOf = (line: string) => line.trimStart().slice(0, longest).trimEnd();
 
@@ -48,6 +51,7 @@ export const indexOldFile = (
   const lastLines = new Map<string, number>();
   const headings: Heading[] = [];
   const fragments: Buffer[] = [];
+  let kept = 0;
   let position = 0;
   let next = 0;
 
@@ -65,15 +69,24 @@ export const indexOldFile = (
     }
   };
 
+  /** Keeps the start of a line, while a heading is still to be found. */
+  const keep = (part: Buffer) => {
+    if (wanted.size > 0 && next < written.length && kept < longestStart) {
+      fragments.push(part.subarray(0, longestStart - kept));
+      kept += part.length;
+    }
+  };
+
   const readLine = (end: Buffer) => {
     const line = starts.length;
 
     noteHeadings(line);
 
-    if (wanted.size > 0) {
-      fragments.push(end);
-      const whole = Buffer.concat(fragments).toString('latin1');
-      const text = headingOf(whole);
+    keep(end);
+
+    if (fragments.length > 0) {
+      const start = Buffer.concat(fragments).toString('latin1');
+      const text = headingOf(start);
 
       if (wanted.has(text)) {
         lastLines.set(text, line);
@@ -81,6 +94,7 @@ export const indexOldFile = (
     }
 
     fragments.length = 0;
+    kept = 0;
     starts.push(position);
   };
 
@@ -98,9 +112,7 @@ export const indexOldFile = (
 
       position = before + data.length;
 
-      if (offset < data.length && wanted.size > 0) {
-        fragments.push(data.subarray(offset));
-      }
+      keep(data.subarray(offset));
     },
     finish: () => {
       if (position > (starts.at(-1) ?? 0)) {

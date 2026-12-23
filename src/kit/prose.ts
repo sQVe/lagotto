@@ -283,8 +283,9 @@ export const renderRow = (
     const lines = row.end - row.start;
 
     node.className = 'page gapRow';
-    node.style.height = pixels(rowHeights.gap);
-    drawGap(node, { next, lines, above: first > 0, below: !trailing }, open);
+    // A height of its own would look like the place kept for a page that is not drawn yet.
+    node.style.minHeight = pixels(rowHeights.gap);
+    drawGap(node, { next, lines, above: first > 0, below: !trailing, inBlocks: true }, open);
 
     return;
   }

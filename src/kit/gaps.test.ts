@@ -200,3 +200,32 @@ test('a file opened before its length is known opens to the end', async () => {
   expect(gaps.partsOf(0, 2)).toMatchObject({ above: [{ lines: 21 }], hidden: undefined });
   expect(gaps.shown(0)).toBe('whole');
 });
+
+test('offers the rest of a file while its end is unknown', () => {
+  const { gaps } = store();
+
+  gaps.open(0, 0, 'all');
+  gaps.open(0, 1, 'all');
+  expect(gaps.shown(0)).toBe('part');
+  gaps.openAll(0);
+  expect(gaps.shown(0)).toBe('whole');
+});
+
+test('tries again to open a whole file after its length could not be read', async () => {
+  let attempts = 0;
+
+  const { gaps, learned } = store(() => {
+    attempts++;
+
+    return attempts === 1 ? Promise.reject(new Error('Busy')) : Promise.resolve(facts);
+  });
+
+  gaps.openAll(0);
+  gaps.follow(new Set([0]));
+  await expect.poll(() => learned).toEqual([0]);
+  expect(gaps.shown(0)).toBe('part');
+  gaps.openAll(0);
+  await expect.poll(() => learned).toEqual([0, 0]);
+  expect(gaps.partsOf(0, 2)).toMatchObject({ above: [{ lines: 21 }], hidden: undefined });
+  expect(gaps.shown(0)).toBe('whole');
+});

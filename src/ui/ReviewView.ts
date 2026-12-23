@@ -131,12 +131,13 @@ const shownAtFirst = (
     readonly gaps?: readonly (readonly [number, number, number?])[];
     readonly markdown?: boolean;
     readonly image?: boolean;
+    readonly picture?: boolean;
   }[],
   isRendered: boolean,
 ) =>
-  files.map(({ gaps = [], markdown, image }) => {
+  files.map(({ gaps = [], markdown, image, picture }) => {
     const isText = isRendered && markdown === true;
-    const isDocument = isText || image === true;
+    const isDocument = isText || image === true || picture === true;
 
     return !isDocument && gaps.some((gap) => (gap[2] ?? 0) > 0) ? 'part' : null;
   });

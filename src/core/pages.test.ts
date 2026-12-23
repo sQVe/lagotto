@@ -345,7 +345,7 @@ test('both halves of a changed file type have a stop', () => {
 test('says which lines each file hides before, between and after its hunks', () => {
   const patch =
     'diff --git a/a b/a\n--- a/a\n+++ b/a\n' +
-    '@@ -11,3 +11,4 @@ first line above\n a\n+b\n c\n d\n' +
+    '@@ -11,3 +11,4 @@ first\rline above\n a\n+b\n c\n d\n' +
     '@@ -40,2 +41 @@\n a\n-b\n';
 
   const index: PatchIndex = { files: [], slices: [] };
@@ -361,7 +361,7 @@ test('says which lines each file hides before, between and after its hunks', () 
       [14, 15, 26],
       [42, 42],
     ],
-    headings: ['first line above', ''],
+    headings: ['first\rline above', ''],
   });
 });
 

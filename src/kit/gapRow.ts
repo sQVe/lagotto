@@ -13,6 +13,8 @@ interface GapRow {
   /** Whether the file has code above and below the hidden lines. */
   readonly above: boolean;
   readonly below: boolean;
+  /** Whether an arrow opens whole paragraphs, which can have more lines than a step. */
+  readonly inBlocks?: boolean;
   /** The part of the file that the code below starts in. */
   readonly heading?: string | undefined;
 }
@@ -35,21 +37,22 @@ const arrow = (from: From, action: string, open: (from: From) => void) => {
 /** Fills a row that stands for hidden lines. It keeps the focus on the button that had it. */
 export const drawGap = (
   element: HTMLElement,
-  { next, lines, above, below, heading }: GapRow,
+  { next, lines, above, below, heading, inBlocks = false }: GapRow,
   open: (from: From) => void,
 ): void => {
   const focused = element.querySelector<HTMLButtonElement>('button:focus')?.value;
   const arrows = document.createElement('span');
   const isLong = lines > gapStep;
+  const some = inBlocks ? 'more' : gapStep + ' lines';
 
   arrows.className = 'gapArrows';
 
   if (isLong && above) {
-    arrows.append(arrow('above', `Show ${gapStep} lines after line ${next - 1}`, open));
+    arrows.append(arrow('above', `Show ${some} after line ${next - 1}`, open));
   }
 
   if (isLong && below) {
-    arrows.append(arrow('below', `Show ${gapStep} lines before line ${next + lines}`, open));
+    arrows.append(arrow('below', `Show ${some} before line ${next + lines}`, open));
   }
 
   const all = buttonElement('small', 'Show ' + plural(lines, 'line'), () => {

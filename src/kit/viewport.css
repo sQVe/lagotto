@@ -4,17 +4,18 @@
   height: 100%;
   min-width: 0;
   position: relative;
+}
 
-  /* Code covers an outline on the diff itself. */
-  :root:not([data-pointing]) &:has(> .diff:focus-visible)::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 3;
-    outline: 2px solid var(--color-focus);
-    outline-offset: -2px;
-    pointer-events: none;
-  }
+/* Code covers an outline on the diff itself, or on lines that the reader opened. */
+:root:not([data-pointing]) .reviewPane:has(> .diff:focus-visible)::after,
+:root:not([data-pointing]) .page:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+  pointer-events: none;
 }
 
 /* Reserves the width of the scrollbar beside the diff, so its header lines up with those below. */
@@ -116,6 +117,10 @@
     box-shadow: 0 1px var(--color-border);
     border-bottom-left-radius: var(--radius-control);
     border-bottom-right-radius: var(--radius-control);
+  }
+
+  &:focus {
+    outline: none;
   }
 }
 

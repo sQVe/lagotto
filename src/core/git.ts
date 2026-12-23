@@ -630,18 +630,18 @@ const build = Effect.fn('build')(
     const copying = Semaphore.makeUnsafe(1);
     const oldCopy = (id: number) => folder + '/old-' + id;
 
-    const openOldFile = Effect.fn('openOldFile')(
+    /** One at a time, so two requests for the same file never write its copy together. */
+    const copyOnce = Effect.fn('copyOnce')(
       function* (id: number) {
         const file = files[id];
-
-        if (file?.gaps === undefined || file.old === undefined) {
-          return yield* new ReviewError({ message: 'This file has no hidden lines.' });
-        }
-
         const known = oldFiles.get(id);
 
         if (known) {
           return known;
+        }
+
+        if (file?.gaps === undefined || file.old === undefined) {
+          return yield* new ReviewError({ message: 'This file has no hidden lines.' });
         }
 
         const copied = yield* copyOldFile(root, { object: file.old, target: oldCopy(id) }, file);
@@ -652,6 +652,10 @@ const build = Effect.fn('build')(
       },
       (effect) => copying.withPermit(effect),
     );
+
+    const openOldFile = Effect.fn('openOldFile')(function* (id: number) {
+      return oldFiles.get(id) ?? (yield* copyOnce(id));
+    });
 
     const readOldFile = Effect.fn('readOldFile')(
       function* (id: number) {
