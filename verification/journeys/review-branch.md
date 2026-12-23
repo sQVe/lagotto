@@ -103,8 +103,9 @@ Use the fixture from the previous section, with a few more source files.
    all and expect every file and an empty field. While nothing matches, Tab should skip the diff.
 7. Scroll into a file. Open Filter files and type `*.snap, docs/` in Hide, one letter at a time.
    Expect the tree and the diff to follow, and the same line at the top once its file is back, also
-   after `*` hid everything. Type a folder in Only and expect what is in both to stay hidden. Press
-   Escape and expect the focus on the button.
+   after `*` hid everything. Type a folder in Only and expect what is in both to stay hidden. Expect
+   “Commas between patterns” below the fields only while one has the focus. Press Escape and expect
+   the focus on the button.
 8. Reload, and open another worktree of the repository. Expect the same files hidden, and Only
    empty. Open another repository and expect nothing hidden. Press Show all, reload and expect every
    file.

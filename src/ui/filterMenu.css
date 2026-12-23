@@ -48,6 +48,19 @@
   }
 }
 
+/* It keeps its room, because a click on what is below takes the focus and would miss a row that moves. */
+.filterHint {
+  visibility: hidden;
+  padding: 0 var(--space-4) var(--space-1);
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+  text-align: end;
+
+  .filterMenu:has(.filterPatterns:focus) & {
+    visibility: visible;
+  }
+}
+
 .filterElsewhere {
   display: flex;
   gap: var(--space-4);

@@ -160,6 +160,8 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
             value: menu.hide,
             typed: menu.typedHide,
           }),
+          // The fields describe their syntax themselves, so a screen reader needs no second text.
+          h.p.class('filterHint').attr('aria-hidden', 'true').children('Commas between patterns'),
           alsoHidden,
         );
 
