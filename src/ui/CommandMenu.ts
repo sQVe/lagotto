@@ -4,8 +4,10 @@ import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { Grouping, Layout, Markdown } from '../core/choices.ts';
 import { commandPalette } from '../kit/commandPalette.ts';
+import { Folds } from '../kit/FileTree.ts';
 import { icons } from '../kit/icons.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
+import { foldFilesNames, foldFoldersNames } from './folding.ts';
 import { describeDrawn, DrawnLayout, layouts, wrapName } from './ViewMenu.ts';
 
 const hotkeys = Object.values(commands).map((command) => ({
@@ -26,6 +28,8 @@ const Events = UiSchema.TaggedEnum({
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
   PickedSidebar: {},
+  FoldedFiles: { closed: Schema.Boolean },
+  FoldedFolders: { closed: Schema.Boolean },
 });
 
 const CommandMenuMessage = UiSchema.TaggedEnum({
@@ -44,6 +48,8 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedViewed: {},
   PickedSidebar: {},
   ReturnedFocus: {},
+  FoldedFiles: { closed: Schema.Boolean },
+  FoldedFolders: { closed: Schema.Boolean },
   FadedOut: {},
 });
 
@@ -70,6 +76,8 @@ export const CommandMenu = Html.component({
       Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
     ),
     order: Schema.Array(Schema.Int),
+    fileFolds: Folds,
+    folderFolds: Folds,
   }),
   model: Schema.Struct({
     open: Schema.Boolean,
@@ -136,6 +144,16 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedViewed()),
+    FoldedFiles: (context, { closed }) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.FoldedFiles({ closed })),
+    FoldedFolders: (context, { closed }) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.FoldedFolders({ closed })),
     // The closed dialog gives the focus back, which it can only do while the sidebar still shows.
     PickedSidebar: (context) =>
       context.set({ ...context.model, open: false }).run(
@@ -146,8 +164,8 @@ export const CommandMenu = Html.component({
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
   view: (h, model) => {
-    const { grouping, layout, drawn, wrap, markdown, kinds, filtering, viewed, files, order } =
-      h.props;
+    const { grouping, layout, drawn, wrap, markdown, kinds } = h.props;
+    const { filtering, viewed, files, order, fileFolds, folderFolds } = h.props;
 
     const reload = 'After reload';
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
@@ -265,6 +283,33 @@ export const CommandMenu = Html.component({
             },
           ];
 
+    const foldAll = [
+      {
+        label: foldFilesNames.collapse,
+        icon: icons.collapse,
+        disabled: !fileFolds.open,
+        message: CommandMenuMessage.FoldedFiles({ closed: true }),
+      },
+      {
+        label: foldFilesNames.expand,
+        icon: icons.expand,
+        disabled: !fileFolds.closed,
+        message: CommandMenuMessage.FoldedFiles({ closed: false }),
+      },
+      {
+        label: foldFoldersNames.collapse,
+        icon: icons.collapse,
+        disabled: !folderFolds.open,
+        message: CommandMenuMessage.FoldedFolders({ closed: true }),
+      },
+      {
+        label: foldFoldersNames.expand,
+        icon: icons.expand,
+        disabled: !folderFolds.closed,
+        message: CommandMenuMessage.FoldedFolders({ closed: false }),
+      },
+    ];
+
     const showHotkeys = {
       label: 'Hotkeys…',
       icon: icons.keyboard,
@@ -318,7 +363,15 @@ export const CommandMenu = Html.component({
       return [
         {
           name: 'Actions',
-          commands: [...showAll, ...actions, changeWrap, changeSidebar, ...markFile, showHotkeys],
+          commands: [
+            ...showAll,
+            ...actions,
+            changeWrap,
+            changeSidebar,
+            ...markFile,
+            ...foldAll,
+            showHotkeys,
+          ],
         },
         { name: 'Files', commands: order.map(openFile) },
       ];

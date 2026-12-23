@@ -22,6 +22,8 @@ const props = {
   viewed: false,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
+  fileFolds: { open: true, closed: true },
+  folderFolds: { open: true, closed: true },
 };
 
 const search = HtmlLocator.role('combobox');
@@ -84,7 +86,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(search).toBeAbsent();
 
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(11);
+      yield* play.expect(options).toHaveCount(15);
       yield* play.click(option(/^Show all files/u));
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
     }),
@@ -143,10 +145,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expectIgnored();
       yield* play.expect(options).toHaveCount(2);
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(11);
+      yield* play.expect(options).toHaveCount(15);
       yield* play.press('k', shortcut);
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(11);
+      yield* play.expect(options).toHaveCount(15);
     }),
   );
 
@@ -175,7 +177,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
       yield* play.press('k', shortcut);
       yield* play.expect(options).toHaveCount(100);
-      yield* play.expect(Locator.text('59 more. Type to find them.')).toExist();
+      yield* play.expect(Locator.text('63 more. Type to find them.')).toExist();
       yield* play.type(search, 'file14');
       yield* play.expect(options).toHaveCount(11);
       yield* play.expect(Locator.className('paletteMore')).toBeAbsent();
@@ -227,7 +229,42 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(options).toHaveText('Next fileN');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(11);
+      yield* play.expect(options).toHaveCount(15);
+    }),
+  );
+
+  it.effect.each([
+    ['Collapse all files', { _tag: 'FoldedFiles', closed: true }],
+    ['Expand all files', { _tag: 'FoldedFiles', closed: false }],
+    ['Collapse all folders', { _tag: 'FoldedFolders', closed: true }],
+    ['Expand all folders', { _tag: 'FoldedFolders', closed: false }],
+  ] as const)('runs %s, and dims it when it would do nothing', ([name, event]) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.click(HtmlLocator.role('option', { name }));
+      expect(play.root.emitted).toEqual([event]);
+      yield* play.expect(search).toBeAbsent();
+
+      const folds = { open: !event.closed, closed: event.closed };
+
+      const idle = yield* HtmlPlay.make(CommandMenu, {
+        ...props,
+        fileFolds: folds,
+        folderFolds: folds,
+      });
+
+      yield* idle.press('k', shortcut);
+      yield* idle.type(search, name);
+
+      yield* idle
+        .expect(HtmlLocator.role('option', { name }))
+        .toHaveAttribute('aria-disabled', 'true');
+
+      yield* idle.keydown(search, 'Enter');
+      expect(idle.root.emitted).toEqual([]);
+      yield* idle.expect(search).toExist();
     }),
   );
 

@@ -3,20 +3,24 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { contextMenu, OpenedMenu } from '../kit/contextMenu.ts';
+import { Folds } from '../kit/FileTree.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
+import { foldFilesNames } from './folding.ts';
 
 type OpenedMenu = typeof OpenedMenu.Type;
 
 interface Marked {
   readonly closed: readonly number[];
   readonly viewed: readonly number[];
+  readonly folds: typeof Folds.Type;
 }
 
 const Events = UiSchema.TaggedEnum({
   OpenedMenu: {},
   ToggledFile: { index: Schema.Int },
   ToggledViewed: { index: Schema.Int },
+  FoldedFiles: { closed: Schema.Boolean },
   CopiedSelection: {},
   StartedCopy: {},
   FailedCopy: {},
@@ -42,7 +46,7 @@ export const CopyText = Command.make('CopyText', { args: { text: Schema.String }
 
 const labels = { file: 'File', selection: 'Selection', branch: 'Branch' };
 
-const actionsFor = (menu: OpenedMenu | null, { closed, viewed }: Marked) => {
+const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) => {
   if (menu?.kind === 'file') {
     const fold = closed.includes(menu.index) ? 'Expand file' : 'Collapse file';
     const mark = viewed.includes(menu.index) ? 'Mark as not viewed' : 'Mark as viewed';
@@ -52,6 +56,8 @@ const actionsFor = (menu: OpenedMenu | null, { closed, viewed }: Marked) => {
       { value: 'name', label: 'Copy file name' },
       { value: 'viewed', label: mark, apart: true },
       { value: 'fold', label: fold },
+      { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },
+      { value: 'expandAll', label: foldFilesNames.expand, disabled: !folds.closed },
     ];
   }
 
@@ -69,6 +75,7 @@ export const ActionMenu = Html.component({
     branch: Schema.String,
     closed: Schema.Array(Schema.Int),
     viewed: Schema.Array(Schema.Int),
+    folds: Folds,
   }),
   model: Schema.Struct({ menu: Schema.NullOr(OpenedMenu) }),
   message: ActionMenuMessage,
@@ -95,6 +102,9 @@ export const ActionMenu = Html.component({
             .emit(Events.StartedCopy());
         case 'fold':
           return context.emit(Events.ToggledFile({ index }));
+        case 'collapseAll':
+        case 'expandAll':
+          return context.emit(Events.FoldedFiles({ closed: action === 'collapseAll' }));
         case 'viewed':
           return context.emit(Events.ToggledViewed({ index }));
         default:

@@ -3,8 +3,10 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { Layout } from '../core/choices.ts';
+import { Folds } from '../kit/FileTree.ts';
 import { icons } from '../kit/icons.ts';
 import { optionMenu } from '../kit/optionMenu.ts';
+import { foldFilesNames } from './folding.ts';
 
 export const DrawnLayout = Schema.Literals(['split', 'unified']);
 
@@ -22,6 +24,7 @@ export const wrapName = 'Wrap long lines';
 const Events = UiSchema.TaggedEnum({
   PickedLayout: { layout: Layout },
   PickedWrap: { wrap: Schema.Boolean },
+  FoldedFiles: { closed: Schema.Boolean },
 });
 
 const Messages = UiSchema.TaggedEnum({
@@ -32,7 +35,12 @@ const Messages = UiSchema.TaggedEnum({
 
 export const ViewMenu = Html.component({
   name: 'ViewMenu',
-  props: Schema.Struct({ layout: Layout, drawn: DrawnLayout, wrap: Schema.Boolean }),
+  props: Schema.Struct({
+    layout: Layout,
+    drawn: DrawnLayout,
+    wrap: Schema.Boolean,
+    folds: Folds,
+  }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: Messages,
   events: Events,
@@ -44,6 +52,10 @@ export const ViewMenu = Html.component({
         return context.emit(Events.PickedWrap({ wrap: !context.props.wrap }));
       }
 
+      if (option === foldFilesNames.collapse || option === foldFilesNames.expand) {
+        return context.emit(Events.FoldedFiles({ closed: option === foldFilesNames.collapse }));
+      }
+
       const picked = layouts.find(([, name]) => name === option);
 
       return picked ? context.emit(Events.PickedLayout({ layout: picked[0] })) : context.model;
@@ -52,7 +64,7 @@ export const ViewMenu = Html.component({
     ClosedOptions: () => ({ open: false }),
   },
   view: (h, model) => {
-    const { layout, drawn, wrap } = h.props;
+    const { layout, drawn, wrap, folds } = h.props;
 
     const now = layout === 'automatic' ? describeDrawn(drawn) : undefined;
     const name = layouts.find(([value]) => value === layout)?.[1] ?? '';
@@ -75,6 +87,10 @@ export const ViewMenu = Html.component({
       open: model.open,
       options,
       switches: [{ name: wrapName, picked: wrap }],
+      actions: [
+        { name: foldFilesNames.collapse, disabled: !folds.open },
+        { name: foldFilesNames.expand, disabled: !folds.closed },
+      ],
       opened: Messages.OpenedOptions(),
       closed: Messages.ClosedOptions(),
       picked: (option) => Messages.PickedOption({ option }),

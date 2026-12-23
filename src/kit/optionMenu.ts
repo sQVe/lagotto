@@ -12,6 +12,12 @@ interface Option {
   readonly note?: string | undefined;
 }
 
+interface Action {
+  readonly name: string;
+  /** Dims the action while it would do nothing. */
+  readonly disabled: boolean;
+}
+
 interface OptionMenu<M> {
   readonly label: string;
   /** What the options are for, when the label does not say it. */
@@ -29,6 +35,8 @@ interface OptionMenu<M> {
   readonly options: readonly Option[];
   /** Turned on and off on their own, below the options. */
   readonly switches?: readonly Option[];
+  /** Done once, below the switches. */
+  readonly actions?: readonly Action[];
   readonly opened: M;
   readonly closed: M;
   readonly picked: (name: string) => M;
@@ -41,18 +49,21 @@ const drawText = <M>(h: Html.H<M>, { name, note }: Option) => [
 
 /** An icon button that opens a list of options to check. */
 export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> => {
-  const { switches = [] } = menu;
+  const { switches = [], actions = [] } = menu;
 
   return Menu(h, {
     props: {
       open: menu.open,
       align: 'end',
       sideOffset: 4,
-      items: [...menu.options, ...switches].map(({ name, picked }) => ({
-        value: name,
-        label: name,
-        checked: picked,
-      })),
+      items: [
+        ...[...menu.options, ...switches].map(({ name, picked }) => ({
+          value: name,
+          label: name,
+          checked: picked,
+        })),
+        ...actions.map(({ name, disabled }) => ({ value: name, label: name, disabled })),
+      ],
     },
     onEmit: {
       RequestedOpen: () => menu.opened,
@@ -98,8 +109,14 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
         ? items
         : parts.radioGroup(h.div).attr('aria-label', menu.heading).children(items);
 
-      const separator =
-        switches.length === 0 ? null : parts.separator(h.div).class('menuSeparator');
+      const drawAction = ({ name }: Action) =>
+        parts
+          .item({ element: h.div, value: name })
+          .class('menuItem')
+          .children(h.span.class('menuName').children(name));
+
+      const separate = (below: readonly unknown[]) =>
+        below.length === 0 ? null : parts.separator(h.div).class('menuSeparator');
 
       const heading =
         menu.heading === undefined
@@ -110,7 +127,14 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
         .popup(h.div)
         .class('menu')
         .attr('aria-label', menu.label)
-        .children(heading, content, separator, switches.map(drawSwitch));
+        .children(
+          heading,
+          content,
+          separate(switches),
+          switches.map(drawSwitch),
+          separate(actions),
+          actions.map(drawAction),
+        );
 
       return h.div(trigger, parts.positioner(h.div).class('menuPlace').children(popup));
     },

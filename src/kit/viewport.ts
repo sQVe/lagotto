@@ -131,6 +131,8 @@ export const viewport = (
   arrange: (next: readonly number[]) => void;
   choose: (next: Choice) => void;
   toggle: (index: number) => void;
+  /** Closes or opens every listed file. */
+  foldAll: (closed: boolean) => void;
   mark: (next: Viewed) => void;
   copy: () => void;
   close: () => void;
@@ -524,6 +526,8 @@ export const viewport = (
         change?: Change;
         /** The line jumped to, which another layout can join with the change above it. */
         line?: number;
+        /** How far below the top the header stays, when it does not go to the top. */
+        below?: number;
         settling: boolean;
         scroll: number;
         viewport: number;
@@ -673,6 +677,10 @@ export const viewport = (
   const landingOf = (stop: Stop) => Math.max(startOf(stop.block.index), topOf(stop) - lead);
 
   const chosenTop = (index: number) => {
+    if (chosen?.below !== undefined) {
+      return startOf(index) - chosen.below;
+    }
+
     const stop = chosenStop();
 
     return stop ? landingOf(stop) : startOf(index);
@@ -1762,6 +1770,43 @@ export const viewport = (
     reportActive(index);
   };
 
+  /** Closes or opens every listed file, and keeps the header of the current one where it is. */
+  const foldAll = (closed: boolean) => {
+    checkChosen();
+
+    const turned = listed.filter((index) => collapsed.has(index) !== closed);
+    const index = chosen?.index ?? current;
+    const isTurned = turned.includes(index);
+    const keepsLines = index === current && !isTurned;
+    const isAway = index !== current && !isBelow(index);
+
+    if (turned.length === 0) {
+      return;
+    }
+
+    pick(index);
+
+    // The reader can be far below the header of a file that stays as it is.
+    if (!chosen || keepsLines || isAway) {
+      fold(turned, () => closed);
+
+      return;
+    }
+
+    stopSettling();
+
+    if (isTurned) {
+      forgetChange(index);
+    }
+
+    chosen.below = Math.max(0, startOf(index) - scrollPosition());
+    chosen.settling = true;
+    setClosed(turned, () => closed);
+    showFiles();
+    seek(chosenTop(index));
+    draw();
+  };
+
   /** A file picked with its checkbox above can be off screen. The reader has to see it first. */
   const pressSpace = () => {
     checkChosen();
@@ -1862,6 +1907,7 @@ export const viewport = (
 
   return {
     toggle,
+    foldAll,
     mark,
     pick,
     space: pressSpace,

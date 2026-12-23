@@ -12,6 +12,8 @@ interface Action {
   readonly value: string;
   readonly label: string;
   readonly keys?: readonly string[];
+  /** Dims the action while it would do nothing. */
+  readonly disabled?: boolean;
   /** Sets the action apart from those above it. */
   readonly apart?: boolean;
 }
@@ -279,7 +281,7 @@ export const contextMenu = <M>(h: Html.H<M>, options: ContextMenu<M>): View.Node
       sideOffset: 2,
       collisionAvoidance: { align: 'shift' },
       finalFocus: false,
-      items: actions.map(({ value, label: name }) => ({ value, label: name })),
+      items: actions.map(({ value, label: name, disabled }) => ({ value, label: name, disabled })),
       ...(menu ? { anchor: menu.anchor } : {}),
     },
     onEmit: {

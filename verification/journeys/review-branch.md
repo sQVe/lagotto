@@ -178,6 +178,28 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    with no matching file by the empty page. Click the file name and expect the file to close. Click
    the button, the checkbox and the window buttons, and expect each to work.
 
+## Collapse and expand all
+
+Use a repository with a lock file, a Markdown file and folders inside folders.
+
+1. Scroll to the middle of a file. Run Collapse all files and Expand all files from the View menu,
+   from the right-click menu of a file and with Ctrl+K. Expect the same file marked as the current
+   one each time. Expect its header at the top after collapsing, or as high as the review is long.
+   Expect it not to move while the files above it load.
+2. Click a file header further down, then run both. Expect that header to stay where it is, or as
+   near as the review allows.
+3. Expect Expand all files to open the lock file and viewed files too, and viewed files to keep
+   their mark. Expect each command dimmed while it would do nothing, and both dimmed when no file
+   matches a filter.
+4. Filter to a few files, collapse all and clear the filter. Expect the other files as they were.
+5. Press the button beside Filter and Group. Expect only the outermost folders, with the one that
+   holds the current file marked. Open one and expect the folders inside it closed. Press again and
+   expect it closed, then once more and expect every folder open. Repeat with Ctrl+K, and grouped by
+   kind, where the headings stay open.
+6. Press the button during a filter, then clear it. Expect the folders as they were before.
+7. In the combined fixture of [the large review](large-review.md), run both commands for files. Then
+   use a review with 2,000 folders. Expect each to take under 200 ms.
+
 ## Use the command menu
 
 Use the repository from the previous sections.

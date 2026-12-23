@@ -14,6 +14,13 @@
     background-color: var(--color-control-hover);
   }
 
+  &:disabled,
+  &:disabled:hover {
+    background: none;
+    color: var(--color-text-faded);
+    cursor: default;
+  }
+
   &[aria-pressed='true'] {
     background-color: var(--color-control-selected);
     color: var(--color-control-selected-text);
