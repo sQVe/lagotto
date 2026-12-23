@@ -2,6 +2,8 @@ import { addLines, countLines, everyLine, noLines, removeLines } from '../lineRa
 import type { Lines } from '../lineRanges.ts';
 import { buttonElement } from './button.ts';
 import { isChanged, joinKnown, linesBetween, readRows, selectedRows } from './changedRows.ts';
+import { iconElement } from './iconElement.ts';
+import { icons } from './icons.ts';
 import type { PageCache } from './pageCache.ts';
 import type { PageRenderer } from './pageRenderer.ts';
 import type { Layout } from './place.ts';
@@ -281,19 +283,26 @@ export const partMarks = ({
   };
 };
 
-export const describePart = (lines: number | undefined, viewed: boolean): string => {
-  if (lines === undefined) {
-    return viewed ? '✓ Viewed' : 'Mark viewed';
-  }
+export const describeLines = (lines: number, viewed: boolean): string =>
+  viewed ? 'Unmark ' + plural(lines, 'line') : 'Mark ' + plural(lines, 'line') + ' viewed';
 
-  return viewed ? 'Unmark ' + plural(lines, 'line') : 'Mark ' + plural(lines, 'line') + ' viewed';
-};
-
-export const partButton = (press: () => void): HTMLButtonElement => {
+/** Marks the lines that are selected. */
+export const linesButton = (press: () => void): HTMLButtonElement => {
   const button = buttonElement('small', '', press);
 
   button.classList.add('partButton');
   // Shift+Space does the same, so Tab does not have to pass every change.
+  button.tabIndex = -1;
+
+  return button;
+};
+
+/** Marks one change, in place of its sign or its first line number. */
+export const changeButton = (press: () => void): HTMLButtonElement => {
+  const button = buttonElement('icon', '', press);
+
+  button.append(iconElement(icons.check));
+  button.classList.add('partButton', 'changeButton');
   button.tabIndex = -1;
 
   return button;

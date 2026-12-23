@@ -1,7 +1,7 @@
 .fileBar {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--space-2);
   overflow: hidden;
   background: var(--color-surface);
   margin-inline: var(--card-start, var(--space-4)) var(--space-4);

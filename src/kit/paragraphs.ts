@@ -83,6 +83,12 @@ const inline = (tokens: Token[]) => {
   return parts;
 };
 
+const emptyFrontMatter = 'emptyFrontmatter';
+
+/** Whether a row shows something of its own, and has no text to show. */
+export const showsWithoutText = (style: string): boolean =>
+  style === 'rule' || style === emptyFrontMatter;
+
 const frontMatterEnd = (lines: string[]) => {
   if (lines[0]?.trimEnd() !== '---') {
     return 0;
@@ -90,13 +96,15 @@ const frontMatterEnd = (lines: string[]) => {
 
   const closing = lines.findIndex((line, i) => i > 0 && /^(?:---|\.\.\.)\s*$/u.test(line));
 
-  if (closing < 2) {
+  if (closing === -1) {
     return 0;
   }
 
-  const mapping = lines.slice(1, closing).some((line) => /^[^\s:][^:]*:(?:\s|$)/u.test(line));
+  const inside = lines.slice(1, closing);
+  const isEmpty = inside.every((line) => line.trim() === '');
+  const isMapping = inside.some((line) => /^[^\s:][^:]*:(?:\s|$)/u.test(line));
 
-  return mapping ? closing + 1 : 0;
+  return isEmpty || isMapping ? closing + 1 : 0;
 };
 
 export const paragraphs = (
@@ -212,6 +220,12 @@ export const paragraphs = (
     }
 
     const text = lines.slice(1, end - 1).join('\n');
+
+    if (text.trim() === '') {
+      add(0, end, emptyFrontMatter, [{ text: '', marks: [] }]);
+
+      return '\n'.repeat(end) + lines.slice(end).join('\n');
+    }
 
     const fields = frontMatter(text);
 

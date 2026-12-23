@@ -97,7 +97,7 @@ const noteElement = (note: string) => {
 
 const viewToggle = ({ index, file }: Header, { rendered, hidden, switchMode }: Actions) => {
   const action = rendered ? 'Show source' : 'Show rendered';
-  const icon = rendered ? icons.eye : icons.code;
+  const icon = rendered ? icons.code : icons.rendered;
 
   const hidesEdits = rendered && hidden;
 

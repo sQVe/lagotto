@@ -17,7 +17,7 @@ import { pageCache } from './pageCache.ts';
 import { pagePrefetch } from './pagePrefetch.ts';
 import { pageRenderer } from './pageRenderer.ts';
 import type { DiffSlot, Drawing } from './pageRenderer.ts';
-import { describePart, partButton, partMarks, pickIn } from './partMarks.ts';
+import { changeButton, describeLines, linesButton, partMarks, pickIn } from './partMarks.ts';
 import type { Part, Picked, PickedLines } from './partMarks.ts';
 import { pagesIn, placeIn } from './place.ts';
 import type { Layout } from './place.ts';
@@ -51,6 +51,7 @@ import {
   rowFrom,
   rowTop,
   showViewedLines,
+  startsInNew,
   stopIn,
   stopsIn,
 } from './stops.ts';
@@ -1023,7 +1024,7 @@ export const viewport = (
     let button = item.buttons.get(stop.row);
 
     if (!button) {
-      button = partButton(() => {
+      button = changeButton(() => {
         actions.pressStop(stop.block.index, stop.row, item);
       });
 
@@ -1033,9 +1034,21 @@ export const viewport = (
 
     const isViewed = marks.isStopViewed(stop);
 
-    button.textContent = describePart(undefined, isViewed);
-    button.ariaLabel = isViewed ? 'Mark change as not viewed' : 'Mark change as viewed';
+    const action = isViewed ? 'Mark change as not viewed' : 'Mark change as viewed';
+
+    button.ariaLabel = action;
+    setTip(button, action);
     button.style.top = pixels(depthOf(stop));
+
+    const drawn = drawnPage(stop.block.page);
+    const isNew = drawn !== undefined && startsInNew(drawn, drawing.layout, stop.row);
+
+    if (isNew) {
+      button.dataset.side = 'new';
+    } else {
+      delete button.dataset.side;
+    }
+
     button.toggleAttribute('data-viewed', isViewed);
     button.toggleAttribute('data-shown', isCurrent);
   };
@@ -1106,7 +1119,7 @@ export const viewport = (
     }
   };
 
-  const selectedButton = partButton(() => {
+  const selectedButton = linesButton(() => {
     actions.pressSelected(false);
   });
 
@@ -1152,7 +1165,7 @@ export const viewport = (
     const isViewed = marks.isViewed(found.picked);
     const size = found.picked.reduce((total, { lines }) => total + countLines(lines), 0);
 
-    selectedButton.textContent = describePart(size, isViewed);
+    selectedButton.textContent = describeLines(size, isViewed);
     node.dataset.menuIndex = isViewed ? '2' : '1';
     canvas.append(selectedButton);
     placeSelected();

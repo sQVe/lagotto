@@ -396,8 +396,9 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    and the rest as before. Select them again and expect the button to take the marks back. Select
    upwards, within one line, over unchanged lines only and from one file into the next.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
-4. Point at a change that is not current and expect its button. Click it, then click ✓ Viewed and
-   expect the mark gone. In a viewed file, expect that to leave only this change.
+4. Point at a change that is not current and expect a check at its left edge, in place of its first
+   line number, or of its sign in rendered Markdown. Click it and expect the check to stay. Click it
+   again and expect the mark gone. In a viewed file, expect that to leave only this change.
 5. Scroll until the current change is off screen, still in its file. Press Shift+Space and expect
    either a change that is on screen marked, or the review to go to the change without a mark.
 6. Do the second step in a rendered Markdown file.
@@ -505,8 +506,8 @@ light and dark.
    Scroll and expect the tooltip to go. Rest on a closed folder and expect how many files it holds.
    Read the branch name, a file header, its old name, its line counts and a link in rendered
    Markdown the same way.
-3. Rest on a file header and on the eye button of a Markdown file, at the right. Expect both
-   tooltips inside the window.
+3. Rest on a file header and on the button for the source of a Markdown file, at the right. Expect
+   both tooltips inside the window.
 4. With the keyboard alone, tab through the sidebar and move along the tree. Expect a tooltip for
    each control and file, gone after Escape. Go back with Shift+Tab, letting go of Shift first, and
    expect the same tooltips.
@@ -544,9 +545,10 @@ so one gap is shorter than 20 lines. Let another file end without a newline.
 3. Drag from one change across opened lines into the next, copy and compare. Press Shift+Space. Only
    changed lines should count as viewed. Press J and K. They should skip the opened lines.
 4. Open gaps with the keyboard alone. The focus should stay on the gap while there is one.
-5. Show a whole file from its middle, from its header and from its right-click menu, and hide the
-   unchanged code again. The line at the top should stay where it can. Collapse and expand a file
-   with open gaps. They should still be open.
+5. Close a file and expect no button for the whole file or its source in its header. Open it. Show a
+   whole file from its middle, from its header and from its right-click menu, and hide the unchanged
+   code again. The line at the top should stay where it can. Collapse and expand a file with open
+   gaps. They should still be open.
 6. Show the whole file of a million lines. Jump to its start, middle and end. The number of mounted
    rows should stay in the hundreds.
 
@@ -581,13 +583,13 @@ comment. Include a remote image with a disposable URL. On a feature branch chang
 end, the link destination and the comment. Run both hosts as above.
 
 1. With an empty `XDG_DATA_HOME`, check that the rendered view shows the old word struck through and
-   the new word underlined. Verify a dot on the eye button in the header marks hidden edits. Check
-   the network log for zero image requests. On a fresh load, tab from the file title to the eye
-   button while the rendered view is loading. Wait for the preview, press Enter and check that the
-   source opens with the exact edits and the button keeps focus. Switch back to the rendered view
-   and scroll into the next file before loading finishes. The dock should stay on that file. With an
-   earlier file docked, open hidden lines in a Markdown file below it. The dock and scroll position
-   should stay put.
+   the new word underlined. Verify a dot on the source button in the header marks hidden edits, and
+   that the background of an edited block is as that of the others. Check the network log for zero
+   image requests. On a fresh load, tab from the file title to the source button while the rendered
+   view is loading. Wait for the preview, press Enter and check that the source opens with the exact
+   edits and the button keeps focus. Switch back to the rendered view and scroll into the next file
+   before loading finishes. The dock should stay on that file. With an earlier file docked, open
+   hidden lines in a Markdown file below it. The dock and scroll position should stay put.
 2. Return to the rendered view. Modify the working file without reloading. Open lines from each end,
    then the rest of the gap. Expect the original snapshot. Check that the header stays put and only
    nearby paragraphs are mounted. Drag between partial words across the gap and copy in a disposable

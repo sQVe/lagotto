@@ -141,6 +141,18 @@ export const markLines = (root: ShadowRoot, layout: Layout, from: number, to: nu
   }
 };
 
+/** Whether a change on a drawn page side by side has its first line in the new version only. */
+export const startsInNew = (root: ShadowRoot, layout: Layout, row: number): boolean => {
+  // A file that is all new or all gone has one column in either layout.
+  if (layout !== 'split' || !root.querySelector('[data-deletions]')) {
+    return false;
+  }
+
+  return !rowsOf(root, '[data-column-number]', layout).some(
+    (line) => line.row === row && line.element.dataset.lineType === 'change-deletion',
+  );
+};
+
 export const showViewedLines = (root: ShadowRoot, viewed: Lines): void => {
   for (const element of root.querySelectorAll<HTMLElement>('[data-line-type^="change-"]')) {
     const removed = element.dataset.lineType === 'change-deletion';

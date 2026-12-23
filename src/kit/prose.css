@@ -5,13 +5,13 @@
   font-family: var(--font-sans);
   font-size: var(--text-reading);
   line-height: 1.5;
-  padding: var(--space-3) clamp(var(--space-6), 4%, var(--space-10));
+  padding: var(--space-3) clamp(var(--space-8), 4%, var(--space-10));
 
   &.edited {
     background: linear-gradient(
       to right,
       var(--edited-bar, var(--color-edited-bar)) 3px,
-      var(--color-document-edited) 3px
+      var(--color-document) 3px
     );
   }
 
@@ -216,6 +216,12 @@
     padding: var(--space-3) var(--space-5);
     background: var(--color-surface-sunken);
     border-radius: var(--radius-small);
+  }
+
+  &[data-style='emptyFrontmatter']::before {
+    content: 'Empty front matter';
+    color: var(--color-text-quiet);
+    font-size: var(--text-code);
   }
 
   &[data-style='yamlTable'] {

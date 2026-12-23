@@ -376,6 +376,26 @@ test('keeps changeset front matter literal without a leading rule or a heading',
   );
 });
 
+test.for([
+  ['---\n---\n', '+---\n+---\n', 2],
+  ['---\n\n---\n', '+---\n+\n+---\n', 3],
+] as const)('takes %j at the top for front matter without content', ([, added, lines]) => {
+  const patch = '@@ -0,0 +1,' + (lines + 2) + ' @@\n' + added + '+\n+Text\n';
+  const rows = compareDocuments(reconstruct('', [patch]));
+
+  expect(rows.map((row) => row.style)).toEqual(['emptyFrontmatter', 'p']);
+  expect(rows[0]).toMatchObject({ block: 'ins', hidden: false });
+});
+
+test('shows front matter that stays without content after an edit', () => {
+  const rows = compareDocuments(
+    reconstruct('---\n---\n\nText\n', ['@@ -1,2 +1,3 @@\n ---\n+\n ---\n']),
+  );
+
+  expect(rows[0]).toMatchObject({ style: 'emptyFrontmatter', changed: true });
+  expect(rows[0]?.parts).toHaveLength(1);
+});
+
 test('keeps ordinary thematic breaks around prose', () => {
   const patch = '@@ -0,0 +1,5 @@\n+---\n+\n+Hello there\n+\n+---\n';
   const rows = compareDocuments(reconstruct('', [patch]));

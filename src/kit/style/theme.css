@@ -45,7 +45,6 @@
   --color-match-current-text: #18181b;
 
   --color-document: #ffffff;
-  --color-document-edited: #fafafa;
   --color-document-added: #e8f7ed;
   --color-document-added-word: #bae7c9;
   --color-document-added-text: #18181b;
@@ -169,7 +168,6 @@
     --color-match-current-text: #18181b;
 
     --color-document: #151517;
-    --color-document-edited: #121214;
     --color-document-added: #14301f;
     --color-document-added-word: #1c4d30;
     --color-document-added-text: #ececef;
