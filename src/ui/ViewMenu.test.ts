@@ -98,4 +98,14 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
       yield* idle.expect(action).toHaveAttribute('aria-disabled', 'true');
     }),
   );
+
+  it.effect('closes and asks for Settings', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ViewMenu, { ...split, wrap: true });
+
+      yield* play.click(HtmlLocator.role('button', { name: 'View, Side by side' }));
+      yield* play.click(HtmlLocator.role('menuitem', { name: 'Settings…' }));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedSettings' }]);
+    }),
+  );
 });

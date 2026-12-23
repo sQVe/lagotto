@@ -19,6 +19,7 @@ layer(TestHost.layer(), { buildPerTest: true })('the filter menu', (it) => {
     mode: 'name' as const,
     total: 9,
     hidden: 6,
+    hiddenBy: { lagottoFile: 0, everywhere: 0 },
   };
 
   it.effect('says what is hidden, and takes more to filter by while it stays open', () =>
@@ -40,6 +41,19 @@ layer(TestHost.layer(), { buildPerTest: true })('the filter menu', (it) => {
         { _tag: 'TypedOnly', patterns: 'src/' },
         { _tag: 'TypedHide', patterns: 'docs/' },
       ]);
+    }),
+  );
+
+  it.effect('names what the places in Settings hide, and goes there', () =>
+    Effect.gen(function* () {
+      const hiddenBy = { lagottoFile: 2, everywhere: 1 };
+      const play = yield* HtmlPlay.make(FileFilter, { ...props, hiddenBy });
+
+      const name = 'Filter files, 6 of 9 files hidden, 2 by lagotto.json, 1 in all repositories';
+
+      yield* play.click(HtmlLocator.role('button', { name }));
+      yield* play.click(HtmlLocator.role('button', { name: 'Open Settings' }));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedSettings' }]);
     }),
   );
 });

@@ -416,6 +416,31 @@ Start the browser and Electron with the same empty `XDG_DATA_HOME`, on two diffe
 4. Set `version` in the file to 1000 and reload. Expect the review, the defaults and a message to
    update Lagotto. Pick a grouping and expect the file unchanged. Close the message.
 
+## Change the settings
+
+Use the same fixture. Commit `{ "hide": ["*.snap", "docs/"] }` as `lagotto.json` on its `main`, and
+change files that match on the branch.
+
+1. Open Settings with Ctrl+, or ⌘, on macOS, from the View menu, with Ctrl+K and from Filter files.
+   Close it with Escape, with the hotkey and with a click outside. Expect the focus back where it
+   was.
+2. Change each setting with the keyboard alone. Expect the diff behind to follow at once, and the
+   View menu to say the same. Press the arrow beside a changed setting. Expect the default, no arrow
+   and the focus on the setting. Reload and expect what you chose.
+3. Hide a file in all repositories and another in this one. Expect the bottom of the sidebar to
+   count all of them, and to say how many are hidden by lagotto.json and in all repositories. Expect
+   Filter files to say so too. Close the sidebar and expect a row below the diff to say it.
+4. Type a pattern in this repository that brings a file back, such as `!one.snap` or one file from
+   the hidden `docs/`. Expect that file.
+5. Press Show all. Expect every file, and Settings to say that they show until you reload. Reload
+   and expect the files that lagotto.json and all repositories hide to be gone again.
+6. Change `lagotto.json` on the branch, also without a commit. Reload and expect no difference.
+7. Commit a `lagotto.json` on `main` with an unknown name, then one that is no JSON, and then a link
+   to another file. Expect each review to open and to name what is wrong, also in Settings. Expect
+   the message not to cover how many files are hidden.
+8. Repeat in a window under 640 pixels, in light and dark. Expect the pages in a row at the top and
+   each control below its text.
+
 ## Use the right-click menus
 
 Repeat in the browser and in Electron, in light and dark. Use a disposable clipboard.
@@ -514,8 +539,9 @@ empty `XDG_DATA_HOME`.
    at the top should stay both times. Scroll to a moved line far from an edit and hide whitespace
    again. The nearest line below it should come to the top. Repeat in both layouts, and with a gap
    at the top.
-3. Turn off Hide whitespace changes in the View menu, turn it on in Ctrl+K and expect the same. The
-   choice should clear a selection and the choices for single files. Reload and expect it kept.
+3. Turn off Hide whitespace changes in the View menu, turn it on in Ctrl+K and expect the same.
+   Repeat in Settings, and put it back with the arrow. The choice should clear a selection and the
+   choices for single files. Reload and expect it kept.
 4. Open a gap in the moved block, edit the working file without reloading and copy across the gap.
    Expect the text of the new version as it was when the review opened.
 5. Press J and K. They should pass the file where only whitespace changed. N should stop there.

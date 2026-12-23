@@ -1,6 +1,14 @@
 import { expect, test } from 'vitest';
 
-import { addPattern, patternFor, patternForEnding, patternsIn } from './pathPatterns.ts';
+import {
+  addPattern,
+  pathMatcher,
+  listPatterns,
+  patternJudge,
+  patternFor,
+  patternForEnding,
+  patternsIn,
+} from './pathPatterns.ts';
 
 test.for([
   ['', []],
@@ -44,4 +52,55 @@ test.for([
   ['end\\', '*.ts', '*.ts'],
 ] as const)('adds to "%s" the pattern %s', ([list, pattern, added]) => {
   expect(addPattern(list, pattern)).toBe(added);
+});
+
+test.for([
+  ['src/a.ts', undefined],
+  ['src/a.snap', 'hidden'],
+  ['docs/a.snap', 'hidden'],
+  ['docs/keep.snap', 'hidden'],
+  ['src/keep.snap', 'shown'],
+] as const)('tells what patterns say about %s', ([path, verdict]) => {
+  const judge = patternJudge(['*.snap', '!keep.snap', 'docs/']);
+
+  expect(judge(path)).toBe(verdict);
+});
+
+test.for([
+  ['?.ts', '😀.ts', true],
+  ['??.ts', '😀.ts', false],
+  ['?.ts', 'é.ts', true],
+  ['[😀].ts', '😀.ts', true],
+  ['[😀].ts', '😁.ts', false],
+  ['[😀-😃]*.ts', 'a/😁b.ts', true],
+  ['😀*', '😀.ts', true],
+] as const)('takes a letter as one, so %s on %s gives %s', ([pattern, path, isHidden]) => {
+  const matches = pathMatcher([pattern]);
+
+  expect(matches(path)).toBe(isHidden);
+});
+
+test.for([
+  ['stars in a name', '*a'.repeat(5000) + 'b', 'a'.repeat(5000)],
+  ['stars for folders', '**/a/'.repeat(500) + 'b', 'a/'.repeat(1000) + 'c'],
+  ['sets', '*[a-b]'.repeat(2000) + 'c', 'ab'.repeat(2000)],
+] as const)('is quick with many %s', ([, pattern, path]) => {
+  const matches = pathMatcher([pattern]);
+  const start = performance.now();
+
+  expect(matches(path)).toBe(false);
+  expect(performance.now() - start).toBeLessThan(2000);
+});
+
+test.for([
+  [['a', 'b'], 'a, b'],
+  [['a, b'], String.raw`a\, b`],
+  [[String.raw`a\,b`, '*.ts'], String.raw`a\,b, *.ts`],
+] as const)('writes %j as a list that reads back the same', ([patterns, list]) => {
+  expect(listPatterns(patterns)).toBe(list);
+
+  const paths = ['a', 'b', 'a, b', 'a,b', 'c.ts'];
+  const written = pathMatcher(patternsIn(list));
+
+  expect(paths.filter(written)).toEqual(paths.filter(pathMatcher(patterns)));
 });

@@ -190,7 +190,10 @@ export const host = Effect.fn('host')(function* (
 
         sessions.set(client.id, { scope, review, opened });
 
-        return { review: { branch: review.branch, base: review.base, files: review.files }, marks };
+        const { branch, base, files, lagottoFile } = review;
+        const file = lagottoFile === undefined ? {} : { lagottoFile };
+
+        return { review: { branch, base, files, ...file }, marks };
       });
 
       return gate.withPermit(Effect.uninterruptibleMask(reload));

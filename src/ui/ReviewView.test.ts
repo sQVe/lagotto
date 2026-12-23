@@ -62,6 +62,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   hideWhitespace: true,
   sidebar: true,
   hide: '',
+  hideEverywhere: '',
 });
 
 const marks = { viewed: [], parts: [], changed: [] };
@@ -164,6 +165,10 @@ it.effect('a successful review replaces an earlier failure', () =>
       order: [0, 1],
       listed: [0, 1],
       hidden: [],
+      hiddenBy: { lagottoFile: 0, everywhere: 0 },
+      passed: [],
+      settings: { open: false, page: undefined },
+      fileProblem: undefined,
       selected: 0,
       recent: [],
       act: 'jump',
@@ -1414,6 +1419,23 @@ it.effect('searches the diff that is drawn, for all files or for one', () =>
     story.resolve(SaveChoices, saved({ hideWhitespace: false }));
     searches([]);
     expect(story.model).toMatchObject({ sequence: before });
+  }),
+);
+
+it.effect('searches a file that lagotto.json hides in the diff that it would draw', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const hiding = { ...spaced, lagottoFile: { hide: ['*'] } };
+
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...spacedReview, review: hiding }));
+    story.send(ReviewMessage.PickedMode({ mode: 'text' }));
+    story.send(ReviewMessage.TypedQuery({ query: 'retry' }));
+
+    story.expectExact(
+      SearchText.make({ query: 'retry', files: [], hidden: [0], opened: [], quiet: [0] }),
+    );
+
+    story.resolve(SearchText, answer('retry', []));
   }),
 );
 

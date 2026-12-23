@@ -43,6 +43,7 @@ enough to understand the choice and why in one reading.
 - [0014: Serve a review from a temporary patch snapshot](./0014-review-snapshot.md)
 - [0022: Let the host save the reader's choices in one file](./0022-saved-choices.md)
 - [0023: Recognize viewed files and lines by what they change](./0023-viewed-files.md)
+- [0025: Read what a repository hides from its base](./0025-repository-file.md)
 
 ## Retired
 

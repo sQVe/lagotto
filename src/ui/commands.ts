@@ -19,6 +19,7 @@ export const commands = {
   menu: { name: 'Search commands', key: 'k', modified: true },
   files: { name: 'Go to file', key: 'p', modified: true },
   sidebar: { name: 'Show or hide sidebar', key: 'b', modified: true },
+  settings: { name: 'Settings', key: ',', modified: true },
   search: { name: 'Search text or files', key: 'f', modified: true },
   nextChange: { name: 'Next change', key: 'j', modified: false },
   previousChange: { name: 'Previous change', key: 'k', modified: false },
@@ -51,7 +52,8 @@ export const hotkey = <M>(
   message: M,
   { onMac = mac, whileModal = false }: { onMac?: boolean; whileModal?: boolean } = {},
 ): readonly HtmlKeyboard.Shortcut<M>[] =>
-  [key, key.toUpperCase()].map((typed) => ({
+  // A key without a capital must not run its command twice.
+  Array.from(new Set([key, key.toUpperCase()]), (typed) => ({
     key: typed,
     message,
     ctrl: modified && !onMac,

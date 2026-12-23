@@ -1,4 +1,8 @@
-import ignore from 'ignore';
+import { readGlob } from './pathGlob.ts';
+import type { Letters } from './pathGlob.ts';
+
+/** What patterns say about a path. */
+export type Verdict = 'hidden' | 'shown';
 
 /** Trims a pattern. A space at the end counts when it is escaped, as in Git. */
 const trimPattern = (text: string) => {
@@ -16,16 +20,62 @@ const trimPattern = (text: string) => {
 
 const listed = /(?:\\.|[^,])+/gsu;
 
+export const trimPatterns = (patterns: readonly string[]): readonly string[] =>
+  patterns.map(trimPattern).filter(Boolean);
+
 /** The patterns in a list with commas between. `\,` is a comma in a pattern. */
 export const patternsIn = (list: string): readonly string[] =>
-  (list.match(listed) ?? []).map(trimPattern).filter(Boolean);
+  trimPatterns(list.match(listed) ?? []);
+
+const lettersOf = (name: string): Letters =>
+  /[\uD800-\uDFFF]/.test(name) ? Array.from(name) : name;
+
+/**
+ * Tells what patterns say about a path, by the rules of .gitignore. The last one that matches
+ * decides, but nothing comes back from a folder that is hidden.
+ */
+export const patternJudge = (
+  patterns: readonly string[],
+): ((path: string) => Verdict | undefined) => {
+  const globs = patterns.flatMap((pattern) => readGlob(pattern) ?? []).toReversed();
+
+  return (path) => {
+    const parts = path.split('/').map(lettersOf);
+    const matched = globs.map((glob) => glob.matches(parts));
+    let verdict: Verdict | undefined;
+
+    for (const depth of parts.keys()) {
+      const isFolder = depth < parts.length - 1;
+
+      const last = globs.find(({ onlyFolders }, glob) => {
+        const isMeant = isFolder || !onlyFolders;
+
+        return isMeant && matched[glob]?.[depth] === true;
+      });
+
+      if (last && !last.negated) {
+        return 'hidden';
+      }
+
+      verdict = last ? 'shown' : verdict;
+    }
+
+    return verdict;
+  };
+};
 
 /** Tells whether a path matches, by the rules of .gitignore. */
 export const pathMatcher = (patterns: readonly string[]): ((path: string) => boolean) => {
-  const rules = ignore({ ignorecase: false }).add(patterns);
+  const judge = patternJudge(patterns);
 
-  return (path) => rules.ignores(path);
+  return (path) => judge(path) === 'hidden';
 };
+
+/** Writes patterns as one list, as a reader would type it. */
+export const listPatterns = (patterns: readonly string[]): string =>
+  patterns
+    .map((pattern) => pattern.replaceAll(/\\.|,/gsu, (part) => (part === ',' ? '\\,' : part)))
+    .join(', ');
 
 const escape = (text: string) =>
   text.replaceAll(/[\\*?[,]/gu, String.raw`\$&`).replaceAll(/^[\s#!]|\s$/gu, String.raw`\$&`);

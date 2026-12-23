@@ -13,7 +13,10 @@
 @import '../kit/checkbox.css' layer(kit);
 @import '../kit/menu.css' layer(kit);
 @import '../kit/optionMenu.css' layer(kit);
+@import '../kit/dialog.css' layer(kit);
 @import '../kit/commandPalette.css' layer(kit);
+@import '../kit/switch.css' layer(kit);
+@import '../kit/select.css' layer(kit);
 @import '../kit/tooltip.css' layer(kit);
 @import '../kit/keyHints.css' layer(kit);
 @import '../kit/fileHeader.css' layer(kit);
@@ -26,4 +29,5 @@
 @import '../ui/fileFilter.css' layer(views);
 @import '../ui/filterMenu.css' layer(views);
 @import '../ui/matchList.css' layer(views);
+@import '../ui/settings.css' layer(views);
 @import '../ui/logo.css' layer(views);

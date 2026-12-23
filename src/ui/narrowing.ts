@@ -1,16 +1,18 @@
 import { Schema } from 'effect';
 
-import type { Choices } from '../core/choices.ts';
 import { matchFiles } from '../core/narrow.ts';
 import { Found } from '../core/review.ts';
 import type { Folds } from '../kit/FileTree.ts';
 import { plural } from '../kit/plural.ts';
+import { countHidden, hiddenFiles } from './hiding.ts';
+import type { HiddenBy, Hiding } from './hiding.ts';
 import { describeMatches, isTextSearch } from './textSearch.ts';
 
 /** What a filter and a search leave, and what the filter alone leaves out. */
 interface Left {
   readonly listed: readonly number[];
   readonly hidden: readonly number[];
+  readonly hiddenBy: typeof HiddenBy.Type;
 }
 
 /** The matches, with the text they were found for. */
@@ -22,8 +24,8 @@ export const Answer = Schema.Struct({
 });
 
 /** What decides which files are listed. */
-export interface Narrowed {
-  readonly review: { readonly files: Parameters<typeof matchFiles>[0] };
+export interface Narrowed extends Hiding {
+  readonly review: Hiding['review'] & { readonly files: Parameters<typeof matchFiles>[0] };
   readonly order: readonly number[];
   readonly query: string;
   readonly mode: 'name' | 'text';
@@ -31,7 +33,6 @@ export interface Narrowed {
   readonly only: string;
   readonly hideViewed: boolean;
   readonly viewed: readonly number[];
-  readonly choices: Pick<typeof Choices.Type, 'hide'>;
   readonly pinned: number | undefined;
   readonly found: typeof Answer.Type | undefined;
 }
@@ -43,23 +44,24 @@ const nameIn = ({ mode, query }: Pick<Narrowed, 'mode' | 'query'>) =>
 export const narrow = <M extends Narrowed>(
   model: M,
   change: Partial<Omit<Narrowed, 'review' | 'choices'>> = {},
-): Omit<M, 'listed' | 'hidden'> & M & Left => {
+): Omit<M, 'listed' | 'hidden' | 'hiddenBy'> & M & Left => {
   const next = { ...model, ...change };
-  const { review, order, kinds, only, hideViewed, viewed, choices, pinned } = next;
+  const { review, order, kinds, only, hideViewed, viewed, pinned } = next;
 
-  const without = hideViewed ? viewed : [];
+  const places = hiddenFiles(next);
+  const without = [...places.keys(), ...(hideViewed ? viewed : [])];
 
   const kept = matchFiles(review.files, order, {
     name: '',
     kinds,
     only,
-    hide: choices.hide,
     without,
     pinned,
   });
 
   const isKept = new Set(kept);
   const hidden = order.filter((index) => !isKept.has(index));
+  const hiddenBy = countHidden(places, hidden);
   const found = isTextSearch(next) ? next.found : undefined;
   const holding = found && new Set(found.lines.map(({ file }) => file));
 
@@ -67,10 +69,10 @@ export const narrow = <M extends Narrowed>(
     ? kept.filter((index) => holding.has(index))
     : matchFiles(review.files, kept, { name: nameIn(next), kinds: [] });
 
-  return { ...next, found, listed, hidden };
+  return { ...next, found, listed, hidden, hiddenBy };
 };
 
-/** Whether what is saved to hide has files to hide in this review. */
+/** Whether what is saved to hide in this repository has files to hide in this review. */
 export const hidesSome = ({ review, order, choices }: Narrowed): boolean => {
   const { hide } = choices;
 
