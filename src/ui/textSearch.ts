@@ -80,7 +80,7 @@ export const openAtFirst = (lines: Lines, closed: readonly number[]): readonly n
 
 /** Says where the reader is among the matches. */
 export const describeMatches = (
-  { lines, more }: typeof Found.Type,
+  { lines, more }: Pick<typeof Found.Type, 'lines' | 'more'>,
   at: number,
   total: number,
 ): string => {

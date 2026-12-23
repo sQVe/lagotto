@@ -2,8 +2,8 @@ import { Effect, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 
 import { defaultChoices, formatChoices, parseChoices } from './choices.ts';
-import type { ChoiceChanges, Choices } from './choices.ts';
-import type { ReviewError } from './review.ts';
+import type { ChoiceChanges, Choices, SavedChoices } from './choices.ts';
+import { ReviewError } from './review.ts';
 import { changeSaved, readSaved } from './savedFile.ts';
 import type { SavedFile } from './savedFile.ts';
 
@@ -12,16 +12,24 @@ interface ReadChoices {
   readonly problem?: string;
 }
 
+const withHide = (hidden: Readonly<Record<string, string>>, repository: string, hide: string) => {
+  const { [repository]: _, ...others } = hidden;
+
+  return hide === '' ? others : { ...others, [repository]: hide };
+};
+
 /** The choices saved in a folder. Each host makes one, and the file's lock covers the others. */
 export const savedChoices = (
   folder: string,
 ): {
-  read: Effect.Effect<ReadChoices, never, FileSystem.FileSystem>;
+  /** Without a repository, what is hidden in it is left out. */
+  read: (repository?: string) => Effect.Effect<ReadChoices, never, FileSystem.FileSystem>;
   save: (
     changes: typeof ChoiceChanges.Type,
+    repository?: string,
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
 } => {
-  const file: SavedFile<typeof ChoiceChanges.Type> = {
+  const file: SavedFile<SavedChoices> = {
     folder,
     name: 'choices.json',
     format: { parse: parseChoices, format: formatChoices },
@@ -36,11 +44,28 @@ export const savedChoices = (
   };
 
   return {
-    read: Effect.gen(function* () {
+    read: Effect.fn('read')(function* (repository = '') {
       const { saved, ...rest } = yield* readSaved(file);
+      const { hidden = {}, ...choices } = saved;
+      const hide = hidden[repository] ?? defaultChoices.hide;
 
-      return { choices: { ...defaultChoices, ...saved }, ...rest };
+      return { choices: { ...defaultChoices, ...choices, hide }, ...rest };
     }),
-    save: (changes) => changeSaved(file, (saved) => ({ ...saved, ...changes })),
+    save: ({ hide, ...changes }, repository) => {
+      if (hide === undefined) {
+        return changeSaved(file, (saved) => ({ ...saved, ...changes }));
+      }
+
+      // A review that loads again has no repository for a moment.
+      if (repository === undefined) {
+        return Effect.fail(new ReviewError({ message: 'Reload the review.' }));
+      }
+
+      return changeSaved(file, (saved) => {
+        const hidden = withHide(saved.hidden ?? {}, repository, hide);
+
+        return { ...saved, ...changes, hidden };
+      });
+    },
   };
 };

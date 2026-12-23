@@ -47,7 +47,6 @@ export const FileGrouping = Html.component({
       description: 'Group files, ' + current,
       state: current,
       icon: icons.group,
-      several: false,
       open: model.open,
       options,
       opened: Messages.OpenedOptions(),

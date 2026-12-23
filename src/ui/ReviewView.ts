@@ -5,7 +5,7 @@ import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { ChoiceChanges, Choices } from '../core/choices.ts';
 import { folderOrder } from '../core/fileGroups.ts';
-import { isFiltering, matchFiles } from '../core/narrow.ts';
+import { addPattern } from '../core/pathPatterns.ts';
 import {
   Found,
   Mark,
@@ -25,7 +25,6 @@ import type { Content } from '../kit/DiffView.ts';
 import { FileTree, Folds } from '../kit/FileTree.ts';
 import { hidesCode } from '../kit/gaps.ts';
 import type { HiddenLines } from '../kit/gaps.ts';
-import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { RowKeys } from '../kit/rowKeys.ts';
 import { tip, Tooltip } from '../kit/Tooltip.ts';
@@ -35,13 +34,23 @@ import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 import { FileFilter, Mode } from './FileFilter.ts';
 import { FileGrouping } from './FileGrouping.ts';
+import { describeHidden } from './filterMenu.ts';
 import { describeFiles, foldersButton } from './folding.ts';
 import { Logo } from './Logo.ts';
 import { matchList } from './matchList.ts';
+import {
+  Answer,
+  describeSearch,
+  hidesSome,
+  isPicking,
+  isSearching,
+  narrow,
+  searchedIn,
+} from './narrowing.ts';
+import type { Narrowed } from './narrowing.ts';
 import { sidebarButton } from './sidebarButton.ts';
 import {
   countMatches,
-  describeMatches,
   firstMatchFrom,
   isTextSearch,
   matchAt,
@@ -60,6 +69,8 @@ import {
 import { DrawnLayout, ViewMenu } from './ViewMenu.ts';
 import { isQuiet } from './whitespace.ts';
 import type { Hiding } from './whitespace.ts';
+
+type Opened = readonly (typeof OpenedLines.Type)[];
 
 const statusNames: Record<string, string> = {
   A: 'Added',
@@ -115,7 +126,7 @@ const formatFiles = (review: typeof Review.Type, { viewed, changed }: typeof Mar
   });
 };
 
-const noFilter = { query: '', kinds: [], pinned: undefined };
+const noFilter = { kinds: [], only: '', hideViewed: false, pinned: undefined };
 
 const countKinds = (files: readonly { group: string }[]) => {
   const counts = new Map<string, number>();
@@ -127,9 +138,6 @@ const countKinds = (files: readonly { group: string }[]) => {
   return Array.from(counts, ([name, count]) => ({ name, count }));
 };
 
-const countFiles = (total: number, matching: number | undefined) =>
-  (matching === undefined ? '' : matching + ' of ') + plural(total, 'file');
-
 const toggle = <T>(all: readonly T[], one: T) =>
   all.includes(one) ? all.filter((other) => other !== one) : [...all, one];
 
@@ -137,49 +145,7 @@ const toggle = <T>(all: readonly T[], one: T) =>
 const orderBy = (files: readonly { path: string }[], grouping: (typeof Choices.Type)['grouping']) =>
   grouping === 'folder' ? folderOrder(files) : Array.from(files.keys());
 
-/** The matches, with the text they were found for. */
-const Answer = Schema.Struct({
-  ...Found.fields,
-  query: Schema.String,
-  /** The matches are of a diff that is no longer drawn, until the next answer. */
-  outdated: Schema.optionalKey(Schema.Boolean),
-});
-
 const outdate = (found: typeof Answer.Type | undefined) => found && { ...found, outdated: true };
-
-/** What decides which files are listed. */
-interface Narrowed extends Hiding {
-  readonly review: typeof PresentedReview.Type;
-  readonly order: readonly number[];
-  readonly query: string;
-  readonly mode: typeof Mode.Type;
-  readonly kinds: readonly string[];
-  readonly pinned: number | undefined;
-  readonly found: typeof Answer.Type | undefined;
-  readonly opened: readonly (typeof OpenedLines.Type)[];
-}
-
-const nameIn = ({ mode, query }: Pick<Narrowed, 'mode' | 'query'>) =>
-  mode === 'name' ? query : '';
-
-/** The files that a text search goes through. */
-const searched = ({ review, order, kinds, pinned }: Narrowed) =>
-  matchFiles(review.files, order, { name: '', kinds, pinned });
-
-/** Lists the files that match. Until the first answer to a text search, that is all it goes through. */
-const narrow = <M extends Narrowed>(
-  model: M,
-  change: Partial<Pick<Narrowed, 'query' | 'mode' | 'kinds' | 'pinned' | 'order' | 'found'>>,
-) => {
-  const next = { ...model, ...change };
-  const found = isTextSearch(next) ? next.found : undefined;
-  const { kinds, pinned } = next;
-  const named = matchFiles(next.review.files, next.order, { name: nameIn(next), kinds, pinned });
-  const holding = found && new Set(found.lines.map(({ file }) => file));
-  const listed = holding ? named.filter((index) => holding.has(index)) : named;
-
-  return { ...next, found, listed };
-};
 
 type Diff = (typeof PresentedReview.Type)['files'][number];
 
@@ -356,6 +322,26 @@ const goToMatch = <
   return { ...shown, openMatches, recent: recentAfter(model, selected) };
 };
 
+/** Goes to the first file that a search by name found, unless the current one is among them. */
+const goToFirst = <
+  M extends Narrowed & { listed: readonly number[]; selected: number; sequence: number },
+>(
+  model: M,
+) => {
+  const [first] = model.listed;
+
+  return first === undefined || model.listed.includes(model.selected)
+    ? model
+    : moveTo(model, 'visit', first);
+};
+
+/** Goes to a file that is still listed. With the last one viewed and hidden, nothing is. */
+const goOn = <M extends { listed: readonly number[]; sequence: number }>(
+  model: M,
+  act: 'pick' | 'visit',
+  index: number,
+) => (model.listed.includes(index) ? moveTo(model, act, index) : model);
+
 const stepChange = <M extends { sequence: number }>(model: M, direction: 1 | -1) => ({
   ...model,
   act: 'step' as const,
@@ -411,6 +397,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   LeftList: {},
   MovedFocus: {},
   PickedKind: { kind: Schema.String },
+  PickedHideViewed: { on: Schema.Boolean },
+  TypedOnly: { patterns: Schema.String },
   ClickedShowAll: {},
   PickedChoices: { changes: ChoiceChanges },
   SavedChoices: { changes: ChoiceChanges },
@@ -469,7 +457,8 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
       const client = yield* RpcClient.make(Reviews);
 
       return () =>
-        Effect.all([client.readReview(), client.readChoices()], { concurrency: 'unbounded' }).pipe(
+        // The host knows the repository, which some choices belong to, once it has read the review.
+        Effect.all([client.readReview(), client.readChoices()]).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: ([opened, saved]) => ReviewMessage.LoadedReview({ ...opened, ...saved }),
@@ -567,17 +556,35 @@ const choose = <M extends { choices: typeof Choices.Type; unsaved: typeof Choice
 });
 
 /** The search to run once the files or the text to find have changed. */
-const searchesFor = (model: Narrowed) => {
+const searchesFor = (model: Narrowed & Hiding & { hidden: readonly number[]; opened: Opened }) => {
   const { query, opened } = model;
 
   if (!isTextSearch(model)) {
     return [];
   }
 
-  const files = searched(model);
-  const quiet = files.filter((index) => isQuiet(model, index));
+  const { files, hidden } = searchedIn(model);
+  const quiet = [...files, ...hidden].filter((index) => isQuiet(model, index));
 
-  return [SearchText.make({ query, files, opened, quiet })];
+  return [SearchText.make({ query, files, hidden, opened, quiet })];
+};
+
+/** Leaves out the files that are viewed now, when those are to be hidden. */
+const withoutViewed = <M extends Narrowed & Hiding & { hidden: readonly number[]; opened: Opened }>(
+  { viewed: before }: Pick<Narrowed, 'viewed'>,
+  turned: M,
+) => {
+  const { hideViewed, viewed, pinned } = turned;
+
+  if (!hideViewed) {
+    return { left: turned, searches: [] };
+  }
+
+  const isNew = viewed.some((index) => index === pinned && !before.includes(index));
+  const kept = isNew ? undefined : pinned;
+  const left = narrow(turned, { pinned: kept });
+
+  return { left, searches: searchesFor(left) };
 };
 
 const nextFrame = Effect.callback<number>((resume) => {
@@ -672,34 +679,39 @@ const searchIn = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
   return place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
 };
 
-const isNarrowed = (model: Pick<Narrowed, 'mode' | 'query' | 'kinds'>) =>
-  isTextSearch(model) || isFiltering({ name: nameIn(model), kinds: model.kinds });
-
-/** Counts what the search left, and says what the button for folders can do. */
-const describeSearch = (
-  model: Narrowed & { listed: readonly number[]; at: number; folders: typeof Folds.Type },
+const drawShowAll = (
+  h: Html.H<typeof ReviewMessage.Type>,
+  model: Parameters<typeof describeSearch>[0],
 ) => {
-  const { found, listed, at } = model;
-  const total = model.review.files.length;
-  const matching = isNarrowed(model) ? listed.length : undefined;
-  const counted = countFiles(total, matching);
+  const hidden = model.hidden.length;
+  const showAll = button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all');
 
-  if (!found) {
-    return { counted, status: counted, folds: model.folders };
+  if (hidden > 0) {
+    const words = describeHidden(hidden, model.review.files.length);
+
+    return h.p.class('filesHidden').children(words, showAll);
   }
 
-  // The matches cover the tree, which keeps its folders for later.
-  const folds = { open: false, closed: false };
-
-  return { counted, status: describeMatches(found, at, total), folds };
+  return isSearching(model) ? showAll : null;
 };
 
 const drawNoMatches = (
   h: Html.H<typeof ReviewMessage.Type>,
-  { query, found, listed }: Pick<Narrowed, 'query' | 'found'> & { listed: readonly number[] },
+  model: Pick<Narrowed, 'mode' | 'query' | 'found'> & { listed: readonly number[] },
 ) => {
+  const { query, found, listed } = model;
+
   if (listed.length > 0) {
     return null;
+  }
+
+  if (!isSearching(model)) {
+    return h.div
+      .class('notice', 'noMatches')
+      .children(
+        'Every file is hidden.',
+        button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all files'),
+      );
   }
 
   const nothing = found ? 'No matches.' : 'No files match.';
@@ -755,6 +767,8 @@ export const ReviewViewNoDeps = Html.component({
       query: Schema.String,
       mode: Mode,
       kinds: Schema.Array(Schema.String),
+      only: Schema.String,
+      hideViewed: Schema.Boolean,
       pinned: Schema.UndefinedOr(Schema.Int),
       /** The last answer to a text search, while there is one. */
       found: Schema.UndefinedOr(Answer),
@@ -780,6 +794,8 @@ export const ReviewViewNoDeps = Html.component({
       marksProblem: Schema.UndefinedOr(Schema.String),
       order: Schema.Array(Schema.Int),
       listed: Schema.Array(Schema.Int),
+      /** The files that the filter leaves out. */
+      hidden: Schema.Array(Schema.Int),
       selected: Schema.Int,
       /** The files last jumped from, the newest first. */
       recent: Schema.Array(Schema.Int),
@@ -820,13 +836,13 @@ export const ReviewViewNoDeps = Html.component({
       const drawn: typeof DrawnLayout.Type = choices.layout === 'unified' ? 'unified' : 'split';
       const files = formatFiles(review, marks);
       const order = orderBy(files, choices.grouping);
-      const first = order[0] ?? 0;
 
-      const opened = withLeft({
+      const opened = narrow({
         state: 'ready' as const,
         review: { ...review, files },
         groups: countKinds(files),
         ...noFilter,
+        query: '',
         mode: 'name' as const,
         found: undefined,
         at: 0,
@@ -842,11 +858,10 @@ export const ReviewViewNoDeps = Html.component({
         unsavedMarks: [],
         marksProblem: marks.problem,
         order,
-        listed: order,
-        selected: first,
+        selected: 0,
         recent: [],
         act: 'jump' as const,
-        target: first,
+        target: 0,
         sequence: 0,
         reached: '',
         closed: closedAtFirst(files),
@@ -858,7 +873,9 @@ export const ReviewViewNoDeps = Html.component({
         drawn,
       });
 
-      return context.set(opened);
+      const first = opened.listed[0] ?? order[0] ?? 0;
+
+      return context.set({ ...withLeft(opened), selected: first, target: first });
     },
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
     ViewedFile: ({ model }, { index }) =>
@@ -893,7 +910,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = narrow(model, { query, pinned: undefined });
+      const next = goToFirst(narrow(model, { query, pinned: undefined }));
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -904,7 +921,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = narrow(model, { mode, pinned: undefined });
+      const next = goToFirst(narrow(model, { mode, pinned: undefined }));
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -917,7 +934,7 @@ export const ReviewViewNoDeps = Html.component({
 
       if (again) {
         const mode = model.mode === 'text' ? 'name' : 'text';
-        const switched = narrow(model, { mode, pinned: undefined });
+        const switched = goToFirst(narrow(model, { mode, pinned: undefined }));
 
         return context.set(switched).run(...searchesFor(switched));
       }
@@ -1006,6 +1023,28 @@ export const ReviewViewNoDeps = Html.component({
 
       return context.set(next).run(...searchesFor(next));
     },
+    PickedHideViewed: (context, { on }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const next = narrow(model, { hideViewed: on, pinned: undefined });
+
+      return context.set(next).run(...searchesFor(next));
+    },
+    TypedOnly: (context, { patterns }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const next = narrow(model, { only: patterns, pinned: undefined });
+
+      return context.set(next).run(...searchesFor(next));
+    },
     ToggledFile: ({ model }, { index }) =>
       model.state === 'ready'
         ? { ...model, act: 'toggle', target: index, sequence: model.sequence + 1 }
@@ -1076,7 +1115,10 @@ export const ReviewViewNoDeps = Html.component({
 
       const { model: turned, marks, next } = turnViewed(model, index);
 
-      return context.set(moveTo(turned, 'pick', next ?? index)).run(SaveMarks.make({ marks }));
+      const { left, searches } = withoutViewed(model, turned);
+      const moved = goOn(left, 'pick', next ?? index);
+
+      return context.set(moved).run(...searches, SaveMarks.make({ marks }));
     },
     ToggledWhitespace: (context, { index }) => {
       const { model } = context;
@@ -1102,10 +1144,11 @@ export const ReviewViewNoDeps = Html.component({
 
       const { model: turned, marks, next } = turnViewed(model, index);
 
-      const moved =
-        next === undefined ? moveTo(turned, 'pick', index) : moveTo(turned, 'visit', next);
+      const { left, searches } = withoutViewed(model, turned);
 
-      return context.set(moved).run(SaveMarks.make({ marks }));
+      const moved = next === undefined ? goOn(left, 'pick', index) : goOn(left, 'visit', next);
+
+      return context.set(moved).run(...searches, SaveMarks.make({ marks }));
     },
     MarkedLines: (context, { picked, viewed, go }) => {
       const { model } = context;
@@ -1117,9 +1160,10 @@ export const ReviewViewNoDeps = Html.component({
       const { model: turned, marks, next } = turnLines(model, picked, viewed);
       // Within a file, the diff goes to the next change itself.
       const act = go ? 'visit' : 'pick';
-      const moved = next === undefined ? turned : moveTo(turned, act, next);
+      const { left, searches } = withoutViewed(model, turned);
+      const moved = next === undefined ? left : goOn(left, act, next);
 
-      return context.set(moved).run(SaveMarks.make({ marks }));
+      return context.set(moved).run(...searches, SaveMarks.make({ marks }));
     },
     PickedLines: ({ model }) =>
       model.state === 'ready' ? moveTo(model, 'part', model.selected) : model,
@@ -1150,23 +1194,23 @@ export const ReviewViewNoDeps = Html.component({
       }
 
       const { chosen, save } = choose(model, changes);
-      const { grouping, hideWhitespace } = changes;
+      const { grouping, hide, hideWhitespace } = changes;
 
       const turned =
         hideWhitespace === undefined
           ? chosen
           : withLeft({ ...chosen, exposed: [], found: outdate(chosen.found) });
 
-      const regrouped =
-        grouping === undefined
-          ? turned
-          : narrow(turned, { order: orderBy(model.review.files, grouping) });
+      const order = grouping === undefined ? model.order : orderBy(model.review.files, grouping);
+
+      const pinned = hide === undefined ? model.pinned : undefined;
+      const isRearranged = grouping !== undefined || hide !== undefined;
+      const next = isRearranged ? narrow(turned, { order, pinned }) : turned;
 
       // The host finds matches in the order of the tree, and in the diff that is drawn.
-      const isOther = grouping !== undefined || hideWhitespace !== undefined;
-      const searches = isOther ? searchesFor(regrouped) : [];
+      const searches = isRearranged || hideWhitespace !== undefined ? searchesFor(next) : [];
 
-      const saving = context.set(regrouped).run(...searches, save);
+      const saving = context.set(next).run(...searches, save);
 
       return changes.sidebar === false ? saving.run(LeaveSidebar.make({})) : saving;
     },
@@ -1194,7 +1238,24 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, problem: undefined } : model,
     LeftSidebar: ({ model }) => model,
     FocusedDiff: ({ model }) => model,
-    ClickedShowAll: ({ model }) => (model.state === 'ready' ? narrow(model, noFilter) : model),
+    ClickedShowAll: (context) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const { chosen, save } = choose(model, { hide: '' });
+      // What hides nothing here can hide files in another branch.
+      const isHiding = hidesSome(model);
+      const shown = isHiding ? chosen : model;
+      const saves = isHiding ? [save] : [];
+      // The reader wants to see the matches in the files that are hidden.
+      const query = isTextSearch(model) && model.hidden.length > 0 ? model.query : '';
+      const next = narrow(shown, { ...noFilter, query });
+
+      return context.set(next).run(...searchesFor(next), ...saves);
+    },
   },
   view: (h, model) => {
     if (model.state === 'failed') {
@@ -1212,9 +1273,11 @@ export const ReviewViewNoDeps = Html.component({
 
     const { review, selected, listed, choices } = model;
     const { grouping, layout, wrap, hideWhitespace, markdown, sidebar } = choices;
-    const filtering = isNarrowed(model);
+    const hidden = model.hidden.length;
+    const searching = isSearching(model);
+    const filtering = searching || hidden > 0;
     const fileFolds = describeFiles(model);
-    const filteringMark = filtering ? '' : undefined;
+    const searchingMark = searching ? '' : undefined;
     const { counted, status, folds } = describeSearch(model);
     const file = review.files[selected];
     const total = review.files.length;
@@ -1224,10 +1287,6 @@ export const ReviewViewNoDeps = Html.component({
       ...group,
       picked: model.kinds.includes(group.name),
     }));
-
-    const showAll = filtering
-      ? button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all')
-      : null;
 
     const heading =
       file && listed.length > 0
@@ -1332,6 +1391,10 @@ export const ReviewViewNoDeps = Html.component({
                 TypedQuery: ({ query }) => ReviewMessage.TypedQuery({ query }),
                 PickedMode: ({ mode }) => ReviewMessage.PickedMode({ mode }),
                 PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
+                PickedHideViewed: ({ on }) => ReviewMessage.PickedHideViewed({ on }),
+                TypedOnly: ({ patterns }) => ReviewMessage.TypedOnly({ patterns }),
+                TypedHide: ({ patterns }) =>
+                  ReviewMessage.PickedChoices({ changes: { hide: patterns } }),
                 PressedSearch: ({ _tag, ...pressed }) => ReviewMessage.PressedSearch(pressed),
                 PressedEnter: ({ back }) => ReviewMessage.PressedEnter({ back }),
                 PressedDown: () => ReviewMessage.PressedDown(),
@@ -1341,7 +1404,12 @@ export const ReviewViewNoDeps = Html.component({
                 query: model.query,
                 mode: model.mode,
                 kinds,
-                total: review.files.length,
+                total,
+                hideViewed: model.hideViewed,
+                viewed: model.viewed.length,
+                only: model.only,
+                hide: choices.hide,
+                hidden,
               },
               fallback: () => h.p.class('notice').children('Cannot filter the files.'),
             }),
@@ -1367,7 +1435,7 @@ export const ReviewViewNoDeps = Html.component({
               files: review.files,
               open: sidebar && !model.found,
               grouped: grouping === 'kind',
-              filtering,
+              filtering: isPicking(model),
               listed,
               viewed: model.viewed,
               parts: model.parts.map(({ index, left }) => ({ index, left })),
@@ -1378,10 +1446,10 @@ export const ReviewViewNoDeps = Html.component({
           }),
           h.footer
             .class('sidebarFooter')
-            .attr('data-filtering', filteringMark)
+            .attr('data-searching', searchingMark)
             .children(
               h.p.class('filesCount').attr('role', 'status').children(status),
-              showAll,
+              drawShowAll(h, model),
               counts,
             ),
           h.div
@@ -1439,6 +1507,10 @@ export const ReviewViewNoDeps = Html.component({
             TurnedWhole: ({ index }) => ReviewMessage.TurnedWhole({ index }),
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
+            HidFiles: ({ pattern }) =>
+              ReviewMessage.PickedChoices({
+                changes: { hide: addPattern(choices.hide, pattern) },
+              }),
             CopiedSelection: () => ReviewMessage.CopiedSelection(),
             MarkedSelection: () => ReviewMessage.PickedLines(),
             OpenedMenu: () => ReviewMessage.CompletedNotice(),

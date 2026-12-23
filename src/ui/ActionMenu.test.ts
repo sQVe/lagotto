@@ -1,6 +1,7 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
+import { Menu } from 'effect/ui/kit';
 import { Story } from 'effect/ui/testing';
 
 import { WatchMenus } from '../kit/contextMenu.ts';
@@ -92,7 +93,7 @@ it.effect.each([
 ] as const)('a file that shows %s of its code offers the other', ([shown, names]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, { ...props, shown: [shown] });
-    const others = 6;
+    const others = 8;
 
     scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
@@ -130,5 +131,44 @@ it.effect('the hotkey copies the selection and closes the menu', () =>
     scene.fireDocument('keydown', press);
     scene.emitted({ _tag: 'CopiedSelection' });
     scene.expect(HtmlLocator.role('menu')).toHaveCount(0);
+  }),
+);
+
+it.effect.each([
+  ['src/ui/view.test.ts', 'hide', 'src/ui/view.test.ts'],
+  ['src/ui/view.test.ts', 'hideAlike', '*.test.ts'],
+  ['README.md', 'hide', '/README.md'],
+] as const)('hides from the menu of the file %s with %s', ([path, action, pattern]) =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ActionMenu, { ...props, paths: [path] });
+
+    story.send(open('file')).emitted({ _tag: 'OpenedMenu' });
+    story.send(ActionMenuMessage.PickedAction({ action }));
+    story.emitted({ _tag: 'HidFiles', pattern });
+  }),
+);
+
+it.effect('offers to hide a folder, and nothing else', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, props);
+    const menu = { kind: 'folder' as const, index: 0, path: 'src/ui/', byKey: false, anchor };
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, menu).emitted({ _tag: 'OpenedMenu' });
+    scene.expect(HtmlLocator.role('menuitem')).toHaveCount(1);
+    scene.expect(HtmlLocator.role('menuitem', { name: 'Hide this folder' })).toExist();
+    scene.childEmit(Menu, { _tag: 'Picked', value: 'hide' });
+    scene.emitted({ _tag: 'HidFiles', pattern: 'src/ui/' });
+  }),
+);
+
+it.effect('offers to hide files alike only when the name has an ending', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, { ...props, paths: ['LICENSE'] });
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
+    scene.emitted({ _tag: 'OpenedMenu' });
+    scene.expect(HtmlLocator.role('menuitem', { name: /^Hide/u })).toHaveCount(1);
   }),
 );

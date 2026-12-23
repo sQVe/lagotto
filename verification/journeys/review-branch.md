@@ -84,14 +84,23 @@ Use the fixture from the previous section, with a few more source files.
    of 12 files”, to follow each letter, and the field to keep focus. Two words match in any order.
 2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
    put, also after Escape clears the field.
-3. With the keyboard alone, tab to Filter by kind, open it and pick Tests. Expect only tests, the
-   other kinds to fade, and the button to get a dot and name the kind. Pick Docs too and expect it
-   to darken and its files to join. Pick Docs again. Pick Tests again and expect every file.
+3. With the keyboard alone, tab to Filter files, open it and pick Tests. Expect only tests, the
+   other kinds to fade, the button to get a dot and say how many files are hidden, and the bottom of
+   the sidebar to say it too. Pick Docs too and expect it to darken and its files to join. Pick Docs
+   again. Pick Tests again and expect every file.
 4. Leave out a file between two others. Drag from one into the next and copy. Expect no text from
    the file that is left out. Select text in one file, search for another and copy. Expect the
    clipboard to stay as it was.
 5. Type something that matches nothing. Expect “No files match.” and “0 of” in the count. Press Show
    all and expect every file and an empty field. While nothing matches, Tab should skip the diff.
+6. Scroll into a file. Open Filter files and type `*.snap, docs/` in Hide, one letter at a time.
+   Expect the tree and the diff to follow, and the same line at the top once its file is back, also
+   after `*` hid everything. Type a folder in Only and expect what is in both to stay hidden. Press
+   Escape and expect the focus on the button.
+7. Reload, and open another worktree of the repository. Expect the same files hidden, and Only
+   empty. Open another repository and expect nothing hidden. Press Show all, reload and expect every
+   file.
+8. Hide everything. Expect “Every file is hidden.” with Show all files. Press it.
 
 ## Search the text
 
@@ -109,7 +118,7 @@ Use the same fixture, with a word that is in several files, on added, removed an
 4. Press Down. Expect the focus on the current line, and Up from the first row to return to the
    field. Press Ctrl+F in the field twice. Expect Name, then Text, with what you typed selected. Do
    the same with Name on and the tree.
-5. Reach Name, Text and Filter by kind with Tab, and switch with Space. Pick a kind and expect only
+5. Reach Name, Text and Filter files with Tab, and switch with Space. Pick a kind and expect only
    matches of that kind.
 6. Look at the diff while you do this. Expect every match yellow and the current one orange, in
    light and dark, in both layouts, on lines marked as viewed and where a match crosses two code
@@ -125,15 +134,17 @@ Use the same fixture, with a word that is in several files, on added, removed an
    several lines changes nothing.
 10. Search for something absent. Expect “No matches.” with Clear search. Press Escape in the field,
     in the list and in the tree. Expect every file and the focus in the diff each time.
-11. Make the sidebar 180 pixels wide, in light and dark. Expect to read what you type and to see
+11. Hide a folder with matches. Expect the count to say how many hidden files match. Press Show all
+    and expect the search to stay, with the same match current.
+12. Make the sidebar 180 pixels wide, in light and dark. Expect to read what you type and to see
     where each line matches.
-12. With a screen reader, press Ctrl+F twice. Expect it to say what the field searches, then the
+13. With a screen reader, press Ctrl+F twice. Expect it to say what the field searches, then the
     number of matches.
-13. Search for a word that is in changed lines and in hidden lines of the same file. Expect only the
+14. Search for a word that is in changed lines and in hidden lines of the same file. Expect only the
     changed ones. Open the hidden lines that hold it. Expect them in the list too, in the order of
     the file, and the diff to stay where it is. Go to one with Enter. Hide the lines again and
     expect their matches to go. Repeat in rendered Markdown.
-14. In a file with some lines that only changed their indentation, search for a word in one of those
+15. In a file with some lines that only changed their indentation, search for a word in one of those
     lines. Expect no match while whitespace changes hide. Show them for that file, and expect the
     old and the new line in the list. Hide them again and expect both to go, and the diff to stay
     where it is. Do the same for all files with Ctrl+K. Go to a match after each switch. In Unified,
@@ -272,7 +283,8 @@ Use the repository from the previous section, with a closed lock file. Repeat in
 2. Press Enter. Expect the dialog to close, the diff at that file and the focus in the diff, so that
    N goes on from there. Press Ctrl+P and Enter and expect the file you came from. Repeat and expect
    the other one again.
-3. Start from the search field, with a search that leaves out the file. Expect it marked Hidden, and
+3. Hide a folder, then go to a file in it. Expect it marked Hidden, and shown beside the others.
+   Start from the search field, with a search that leaves out the file. Expect it marked Hidden, and
    the search gone once you go there. Pick a kind, then go to a file of another kind. Expect that
    file beside the ones of the kind, until you change the filter.
 4. Go to the lock file and expect it open. Close the sidebar and go to another file.
@@ -305,8 +317,8 @@ Read Ctrl as ⌘ on macOS.
    expect them in the field. Rest the pointer on Name or Text and expect a tooltip with Ctrl and F.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then
    clear the field and press Backspace for the first list. Press Ctrl+F there and expect no change
-   behind the menu. Press J with Filter by kind open and expect nothing to happen. Press Ctrl+P
-   there and expect the files.
+   behind the menu. Press J with Filter files open and expect nothing to happen. Press Ctrl+P there
+   and expect the files.
 
 ## Go from change to change
 
@@ -353,6 +365,9 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    press them instead. Type a space in the search field and in the command menu.
 5. Pick a kind, then press Space at its last file. Expect to go on at its first file that is not
    viewed. The count still covers every file. Mark a file from its right-click menu and with Ctrl+K.
+   Turn on Hide viewed files. Expect Space to take the file away and bring the next one to the top,
+   and the checkbox of a file further down to take it away without a scroll. Go on until every file
+   is hidden, then press Show all.
 6. Reload both windows and expect the same marks, with the viewed files closed. Mark one file in
    each window, reload both and expect both marks. Open another worktree on the same branch and
    expect them there too. Switch to another branch and expect none.
@@ -411,9 +426,9 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    stay put. Open the menu again and expect Expand file. Repeat from a file header.
 3. Select code and right-click it. Expect the selection to stay and Copy to copy it. Repeat with
    rendered Markdown. On macOS, use Ctrl with a click too. Click to clear the selection, right-click
-   and expect no menu of ours. Expect none on a folder either. With code selected, collapse its file
-   from the menu and expect the selection to go. Select code again, collapse another file from the
-   tree and expect the selection to stay. Right-click a line outside it and expect no menu of ours.
+   and expect no menu of ours. With code selected, collapse its file from the menu and expect the
+   selection to go. Select code again, collapse another file from the tree and expect the selection
+   to stay. Right-click a line outside it and expect no menu of ours.
 4. Right-click the branch name and copy it. With a menu open, right-click a file and expect its menu
    instead. Open the menu of a selection, press Ctrl+C and expect the menu gone and the text copied.
 5. With the keyboard alone, open the menu of the branch name, of a file in the tree and of a
@@ -424,13 +439,16 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    in the console. Copy selected code, rendered Markdown and the branch name. Expect “Could not
    copy” each time, gone after four seconds. Let the clipboard work, copy again right after a
    failure and expect the message to go at once.
+7. Hide a file, files like it and a folder from their menus, also a folder that shares its row, and
+   a file from its header and from the matches of a text search. Expect each in the Hide field.
+   Group by kind and expect a menu on a folder, but none on a heading.
 
 ## Read the tooltips
 
 Use a repository with more files than the tree can show. Repeat in the browser and in Electron, in
 light and dark.
 
-1. Rest the pointer on Filter by kind. Expect its name and what it shows after a short wait. Move to
+1. Rest the pointer on Filter files. Expect its name and what it shows after a short wait. Move to
    Group files and along the tree and expect the same wait each time. Sweep the pointer across the
    tree without stopping and expect no tooltip.
 2. Rest on files in the tree. Expect the full path and the status of each file, and no stutter.
@@ -442,7 +460,7 @@ light and dark.
 4. With the keyboard alone, tab through the sidebar and move along the tree. Expect a tooltip for
    each control and file, gone after Escape. Go back with Shift+Tab, letting go of Shift first, and
    expect the same tooltips.
-5. Press Filter by kind. Expect the tooltip to go and stay away while the menu is open.
+5. Press Filter files. Expect the tooltip to go and stay away while the menu is open.
 
 ## Follow the system theme
 

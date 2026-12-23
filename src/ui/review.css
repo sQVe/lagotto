@@ -90,7 +90,8 @@
 }
 
 .base,
-.filesCount {
+.filesCount,
+.filesHidden {
   color: var(--color-text-quiet);
   font-size: var(--text-small);
 }
@@ -115,6 +116,14 @@
   gap: var(--space-2);
   grid-row: 4;
   padding: var(--space-3) var(--space-5) var(--space-4) var(--space-6);
+}
+
+.filesHidden {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .viewedCount {
@@ -152,7 +161,7 @@
    text at the bottom edge would make the page scroll. */
 .detailHeading,
 .reachedChange,
-.sidebarFooter:not([data-filtering]) .filesCount {
+.sidebarFooter:not([data-searching]) .filesCount {
   position: absolute;
   top: 0;
   width: 1px;

@@ -2,6 +2,7 @@ import type { Html } from 'effect/ui/html';
 
 import type { Found } from '../core/review.ts';
 import { plainButton } from '../kit/button.ts';
+import { menuFor } from '../kit/contextMenu.ts';
 import { icons } from '../kit/icons.ts';
 import { plural } from '../kit/plural.ts';
 import { tip } from '../kit/Tooltip.ts';
@@ -69,6 +70,7 @@ export const matchList = <M>(
       .attr('aria-label', path + ', ' + matches)
       .attr('tabindex', tabIndex(stops))
       .attrs(tip(path, matches))
+      .attrs(menuFor('file', file))
       .children(
         h.svg
           .attr('viewBox', '0 0 16 16')

@@ -34,7 +34,7 @@ export const listFiles = <M>(
       },
       icon: icons.file,
       detail: shown.has(index) ? undefined : 'Hidden',
-      current: index === selected,
+      current: index === selected && shown.has(index),
       message: pick(index),
     };
   };

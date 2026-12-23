@@ -99,6 +99,13 @@ interface Choice {
   readonly wrap: boolean;
 }
 
+/** What is at the top of the screen, and how far it is scrolled past. */
+interface Place {
+  readonly anchor: Block | undefined;
+  readonly delta: number;
+  readonly order: readonly number[];
+}
+
 /** Whether whitespace changes are hidden, and the files that show them all the same. */
 interface Whitespace {
   readonly hideWhitespace: boolean;
@@ -726,6 +733,9 @@ export const viewport = (
         viewport: number;
       }
     | undefined;
+
+  /** What was at the top before it was left out, while the reader stays where that led. */
+  let lost: (Place & { scroll: number }) | undefined;
 
   let announced: typeof chosen;
   let marked: Stop | undefined;
@@ -2355,6 +2365,7 @@ export const viewport = (
     turnFiles(turned);
     followed = undefined;
     held = undefined;
+    lost = undefined;
     showFiles();
 
     if (stop && turned.has(stop.block.index)) {
@@ -2592,8 +2603,34 @@ export const viewport = (
     }
   };
 
+  const placeAtTop = (): Place => {
+    if (lost?.scroll === node.scrollTop) {
+      return lost;
+    }
+
+    const anchor = anchorAtTop();
+
+    return { anchor, delta: scrollPosition() - (anchor?.top ?? 0), order: listed };
+  };
+
+  /** The file to show in a place whose own file is left out: the next one, or else the last. */
+  const nextListed = ({ anchor, order }: Place) => {
+    if (!anchor) {
+      return listed[0] ?? -1;
+    }
+
+    const isListed = new Set(listed);
+
+    return (
+      order.slice(order.indexOf(anchor.index)).find((index) => isListed.has(index)) ??
+      listed.at(-1) ??
+      -1
+    );
+  };
+
   const choose = (picked: { index: number; change?: Change; match?: 'found' }) => {
     lastDrawnPlan = undefined;
+    lost = undefined;
     chosen = { ...picked, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
     seek(chosenTop(picked.index));
     draw();
@@ -3151,8 +3188,7 @@ export const viewport = (
     arrange(next: readonly number[]): void {
       checkChosen();
 
-      const anchor = anchorAtTop();
-      const delta = scrollPosition() - (anchor?.top ?? 0);
+      const place = placeAtTop();
 
       // A picked file that never reached the top must not pull the reader away from the one there.
       if (chosen && Math.abs(scrollPosition() - chosenTop(chosen.index)) >= 1) {
@@ -3168,10 +3204,13 @@ export const viewport = (
         chosen = undefined;
       }
 
-      const picked = chosen ? chosenTop(chosen.index) : 0;
+      const picked = chosenTop(chosen?.index ?? nextListed(place));
 
-      if (!holdPosition(anchor, delta)) {
+      lost = undefined;
+
+      if (!holdPosition(place.anchor, place.delta)) {
         seek(picked);
+        lost = place.anchor && { ...place, scroll: node.scrollTop };
       }
 
       if (picked > scrollPosition() + node.clientHeight) {

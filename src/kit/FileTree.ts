@@ -4,11 +4,11 @@ import { Effect, Fiber, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { menuFor } from './contextMenu.ts';
+import { menuFor, menuForFolder } from './contextMenu.ts';
 import { plural } from './plural.ts';
 import { rowHeights } from './rowHeights.ts';
 import { tip } from './Tooltip.ts';
-import { countFiles, treePaths } from './treePaths.ts';
+import { countFiles, folderPath, treePaths } from './treePaths.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
@@ -35,7 +35,7 @@ const props = {
   open: Schema.Boolean,
   /** Whether each group gets a heading of its own. */
   grouped: Schema.Boolean,
-  /** Whether some files are left out. Every folder then opens to show its matches. */
+  /** Whether the reader asks for some files. Every folder then opens to show its matches. */
   filtering: Schema.Boolean,
   /** Which files to list, and in what order. */
   listed: Schema.Array(Schema.Int),
@@ -245,8 +245,14 @@ const draw = (
   };
 
   const about = (row: FileTreeVisibleRow) => {
+    if (isHeading(row)) {
+      return tip(row.name, folderFor(row).words);
+    }
+
     if (row.kind === 'directory') {
-      return row.isExpanded && !isHeading(row) ? {} : tip(row.name, folderFor(row).words);
+      const said = row.isExpanded ? {} : tip(row.name, folderFor(row).words);
+
+      return { ...said, ...menuForFolder(folderPath(row.path, shown.grouped)) };
     }
 
     const file = fileAt(row.path);

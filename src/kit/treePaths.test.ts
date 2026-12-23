@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { countFiles, treePaths } from './treePaths.ts';
+import { countFiles, folderPath, treePaths } from './treePaths.ts';
 
 const code = (path: string) => ({ path, group: 'Code' });
 
@@ -53,4 +53,14 @@ test('each folder counts every file below it', () => {
   const counts = countFiles(['src/ui/view.ts', 'src/ui/style/tokens.css', 'src/main.ts', 'one.ts']);
 
   expect(Object.fromEntries(counts)).toEqual({ 'src/': 3, 'src/ui/': 2, 'src/ui/style/': 1 });
+});
+
+test.each([
+  [false, 'src/queue/'],
+  [true, 'src/queue/'],
+])('a folder that shares its row has a path, also below a heading: %s', (grouped, path) => {
+  const file = { path: 'src/queue/worker.ts', ...(grouped ? { group: 'Code' } : {}) };
+  const [place = ''] = treePaths([file]);
+
+  expect(folderPath(place.slice(0, place.lastIndexOf('/') + 1), grouped)).toBe(path);
 });
