@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 
+import { printOf } from '../changedLines.ts';
 import type { ChangedLines } from '../changedLines.ts';
 
 /** A file that Git no longer tracks can be back as a new one, so the path alone is not enough. */
@@ -9,7 +10,8 @@ export interface MarkedFile {
 }
 
 export type PlacedFile = MarkedFile & {
-  readonly place: 'review' | 'files';
+  /** Undoing a clear only takes the file off the list of cleared ones. */
+  readonly place: 'review' | 'files' | 'cleared' | 'uncleared';
   readonly off?: boolean | undefined;
   /** What the reader saw it change, unless that cannot be read. */
   readonly changes?: ChangedLines | undefined;
@@ -23,7 +25,16 @@ export const QueuedFile = Schema.Struct({
   off: Schema.optionalKey(Schema.Boolean),
 });
 
+/** A file that the reader cleared without reading it. */
+export const ClearedFile = Schema.Struct({
+  path: Schema.String,
+  deleted: Schema.Boolean,
+  /** A fingerprint of everything it changed by then. */
+  print: Schema.String,
+});
+
 type Queue = readonly (typeof QueuedFile.Type)[];
+type Cleared = readonly (typeof ClearedFile.Type)[];
 
 export const keyOf = ({ path, deleted }: MarkedFile): string => JSON.stringify([path, deleted]);
 
@@ -53,6 +64,18 @@ export const placeFiles = (queue: Queue, places: readonly PlacedFile[]): Queue =
 
     return place === 'review' ? [file] : [];
   });
+
+  return [...left, ...added];
+};
+
+/** Adds the files that were cleared, and takes out those that are somewhere else now. */
+export const clearFiles = (cleared: Cleared, places: readonly PlacedFile[]): Cleared => {
+  const moved = new Set(places.map(keyOf));
+  const left = cleared.filter((file) => !moved.has(keyOf(file)));
+
+  const added = places.flatMap(({ path, deleted, place, changes }) =>
+    place === 'cleared' && changes ? [{ path, deleted, print: printOf(changes) }] : [],
+  );
 
   return [...left, ...added];
 };

@@ -6,6 +6,7 @@ import { icons } from '../../../kit/icons/icons.ts';
 import { setMenu } from '../../../kit/overlays/contextMenu.ts';
 import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { plural } from '../../../kit/plural.ts';
+import { sinceWords } from '../../../kit/sinceWords.ts';
 import { pixels, rowHeights } from '../../../kit/style/rowHeights.ts';
 import { wholeActions } from '../gaps/gaps.ts';
 import type { Shown } from '../gaps/gaps.ts';
@@ -32,8 +33,8 @@ interface Actions {
   /** How much of the file is on screen, when the diff hides some of it. */
   shown: Shown | undefined;
   viewed: boolean;
-  /** Whether the file changed after it was viewed. */
-  changed: boolean;
+  /** What the reader did with the file before it changed. */
+  changed: keyof typeof sinceWords | undefined;
   /** Whether the file waits in Review, and whether it is the last one there. */
   waiting: boolean;
   last: boolean;
@@ -216,8 +217,10 @@ export const showViewed = (
 
   if (box && since) {
     box.checked = viewed;
-    since.hidden = !changed;
-    box.ariaDescription = changed ? since.textContent : null;
+    since.hidden = changed === undefined;
+    since.textContent = changed ? sinceWords[changed] : '';
+    setTip(since, since.textContent);
+    box.ariaDescription = since.textContent || null;
   }
 };
 
@@ -293,9 +296,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
     },
   });
 
-  const since = span('fileSince', 'Changed since viewed');
-
-  setTip(since, 'Changed since viewed');
+  const since = span('fileSince', '');
 
   const off = moveButton('putOff', () => {
     actions.putOff(index);

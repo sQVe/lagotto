@@ -97,6 +97,7 @@ interface Viewed {
   readonly viewed: readonly number[];
   readonly parts: readonly (typeof Part.Type)[];
   readonly changed: readonly number[];
+  readonly cleared: readonly { readonly index: number; readonly changed: boolean }[];
   /** The files in Review, in order. */
   readonly waiting: readonly number[];
 }
@@ -190,6 +191,16 @@ const focusRow = (target: HTMLElement) => {
   if (!isPointing()) {
     target.scrollIntoView({ block: 'nearest' });
   }
+};
+
+/** What the reader did with each file that changed after that. */
+const sinceOf = ({ changed, cleared }: Viewed) => {
+  const again = cleared.filter((file) => file.changed);
+
+  return new Map([
+    ...changed.map((index) => [index, 'viewed'] as const),
+    ...again.map(({ index }) => [index, 'cleared'] as const),
+  ]);
 };
 
 /** Whether some of the diff could not be read. Unchanged code that the reader opened does not count. */
@@ -365,7 +376,7 @@ export const viewport = (
   const pan = horizontal();
   const collapsed = new Set<number>();
   let viewed = new Set(initial.viewed);
-  let outdated = new Set(initial.changed);
+  let outdated = sinceOf(initial);
   let queued = initial.waiting;
 
   const documents: Documents = {
@@ -496,7 +507,7 @@ export const viewport = (
       hidden: hasHiddenEdits,
       shown: shownOf(index),
       viewed: viewed.has(index),
-      changed: outdated.has(index),
+      changed: outdated.get(index),
       waiting: queued.includes(index),
       last: queued.at(-1) === index,
       left: marks.left(index),
@@ -2981,7 +2992,7 @@ export const viewport = (
 
     viewedVersion++;
     viewed = new Set(next.viewed);
-    outdated = new Set(next.changed);
+    outdated = sinceOf(next);
     marks.set(viewed, next.parts);
     queued = next.waiting;
 

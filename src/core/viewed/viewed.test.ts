@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { printOf } from '../changedLines.ts';
 import type { LineRange } from '../lineRanges.ts';
 import { markViewed as markAt, placeViewed, readViewed, viewedFormat } from './viewed.ts';
 import type { NewMark, ViewedFiles } from './viewed.ts';
@@ -254,7 +255,7 @@ test('reads back the files to review, which the format before does not have', ()
 
   expect(viewedFormat.parse(text)).toEqual({ state: 'saved', saved: waiting });
 
-  expect(viewedFormat.parse(text.replace('"version":4', '"version":3'))).toEqual({
+  expect(viewedFormat.parse(text.replace('"version":5', '"version":3'))).toEqual({
     state: 'damaged',
   });
 });
@@ -309,6 +310,42 @@ test('a file that another window has viewed does not wait for review again', () 
   ]);
 });
 
+test('reads back the cleared files, which the format before does not have', () => {
+  const some = { files: [], cleared: [{ ...file, print: 'p' }] };
+  const text = viewedFormat.format(some);
+
+  expect(viewedFormat.parse(text)).toEqual({ state: 'saved', saved: some });
+
+  expect(viewedFormat.parse(text.replace('"version":5', '"version":4'))).toEqual({
+    state: 'damaged',
+  });
+});
+
+test('a file stays cleared until it goes elsewhere or somebody marks it', () => {
+  const waiting = placeViewed(none, [{ ...file, place: 'review' }]);
+  const clear = { ...file, place: 'cleared' as const, changes: one };
+  const cleared = placeViewed(none, [clear]);
+
+  expect(cleared).toEqual({ files: [], cleared: [{ ...file, print: printOf(one) }] });
+  expect(placeViewed(cleared, [{ ...file, place: 'files' }])).toEqual(none);
+  expect(placeViewed(cleared, [{ ...file, place: 'uncleared' }])).toEqual(none);
+  expect(placeViewed(cleared, [{ ...file, place: 'review' }])).toEqual(waiting);
+
+  const part = { ...file, viewed: true, changes: one, lines: lines([[1, 1]]) };
+
+  expect(markViewed(cleared, [part]).cleared).toBeUndefined();
+  expect(markViewed(cleared, [{ ...part, deleted: true }]).cleared).toHaveLength(1);
+});
+
+test('clearing and undoing leave what another window viewed or put in Review', () => {
+  const clear = { ...file, place: 'cleared' as const, changes: added('a b c') };
+  const waiting = placeViewed(none, [{ ...file, place: 'review' }]);
+
+  expect(placeViewed(seen, [clear])).toEqual(seen);
+  expect(placeViewed(waiting, [clear])).toEqual(waiting);
+  expect(placeViewed(waiting, [{ ...clear, place: 'uncleared' }])).toEqual(waiting);
+});
+
 test('reads version 1', () => {
   expect(viewedFormat.parse('{"version":1,"files":[' + entry + '}]}')).toEqual({
     state: 'saved',
@@ -340,7 +377,7 @@ test.for([
   ['{"version":0,"files":[]}', 'retired'],
   ['{"version":2,"files":[' + entry + ',"extra":1}]}', 'damaged'],
   ['{"version":3,"files":[' + entry + ',"extra":3}]}', 'damaged'],
-  ['{"version":5,"files":[]}', 'newer'],
+  ['{"version":6,"files":[]}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
   expect(viewedFormat.parse(text)).toEqual({ state });
 });

@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 
 import { expect, test } from 'vitest';
 
-import { changedLines, withQuiet } from './changedLines.ts';
+import { changedLines, printOf, withQuiet } from './changedLines.ts';
 
 const read = (...lines: string[]) => {
   const { read: readPart, finish } = changedLines();
@@ -166,4 +166,24 @@ test('adds the lines that only the diff without whitespace changes shows', () =>
   expect(both.lines).toEqual([...whole.lines, quiet.lines[1]]);
   expect(both).toMatchObject({ rest: whole.rest, extra: 1 });
   expect(withQuiet(whole, whole)).toBe(whole);
+});
+
+test('one fingerprint tells two changes apart, but not where they are or what whitespace hides', () => {
+  const changes = { lines: ['a', 'b'], places: [1, 2], rest: 'r' };
+  const print = printOf(changes);
+  const quiet = { ...changes, lines: ['a', 'b', 'c'], extra: 1 };
+
+  expect(printOf({ ...changes, places: [7, 8] })).toBe(print);
+  expect(printOf(quiet)).toBe(print);
+
+  const others = [
+    { lines: ['a'] },
+    { lines: ['b', 'a'] },
+    { rest: 's' },
+    { lines: ['a', 'b', 'c'] },
+  ];
+
+  for (const other of others) {
+    expect(printOf({ ...changes, ...other })).not.toBe(print);
+  }
 });

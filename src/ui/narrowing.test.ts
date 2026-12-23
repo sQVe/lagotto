@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { defaultChoices } from '../core/choices/choices.ts';
-import { narrow, searchedIn } from './narrowing.ts';
+import { clearable, narrow, searchedIn } from './narrowing.ts';
 
 const files = [
   { path: 'src/main.ts', group: 'Code' },
@@ -20,6 +20,7 @@ const model = {
   viewed: [],
   selection: [],
   queue: [],
+  cleared: [],
   pinned: undefined,
   found: undefined,
 };
@@ -114,4 +115,41 @@ test('a viewed file that the filter leaves out is not among the done ones', () =
     sections: [{ files: [] }, { files: [1] }, { files: [] }],
     hidden: [0],
   });
+});
+
+test('a cleared file is done after the viewed ones, until it changes', () => {
+  const both = { ...model, kinds: [], viewed: [1], cleared: [{ index: 0, changed: false }] };
+
+  expect(narrow(both)).toMatchObject({
+    order: [1, 0],
+    sections: [{ files: [] }, { files: [] }, { files: [1, 0], note: '1 viewed, 1 not read' }],
+    listed: [],
+  });
+
+  expect(narrow({ ...both, cleared: [{ index: 0, changed: true }] })).toMatchObject({
+    sections: [{ files: [] }, { files: [0] }, { files: [1] }],
+    listed: [0],
+  });
+});
+
+test('a filter keeps files from being cleared, also the picked one that still shows', () => {
+  const picked = narrow(model, { pinned: 0 });
+
+  expect(clearable({ ...picked, parts: [] })).toEqual([1]);
+  expect(clearable({ ...picked, parts: [{ index: 1 }] })).toEqual([]);
+});
+
+test('selected files are not cleared with the rest', () => {
+  const selected = narrow(everything, { selection: [0] });
+
+  expect(clearable({ ...selected, parts: [] })).toEqual([1]);
+  expect(clearable({ ...selected, selection: [0, 1], parts: [] })).toEqual([]);
+});
+
+test('nothing can be cleared while a text search has no answer to what is typed', () => {
+  const searching = narrow({ ...model, kinds: [], mode: 'text' as const, query: 'main' });
+  const found = { query: 'mai', lines: [], hidden: 0, more: false };
+
+  expect(clearable({ ...searching, parts: [] })).toEqual([]);
+  expect(clearable({ ...searching, found, parts: [] })).toEqual([]);
 });

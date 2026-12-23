@@ -22,6 +22,7 @@ imports = ["core/choices"]
 [modules."app/host"]
 path = "src/app/host.ts"
 imports = [
+  "core/changedLines",
   "core/choices",
   "core/editor",
   "core/git",
@@ -137,6 +138,7 @@ imports = [
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
   "kit/plural",
+  "kit/sinceWords",
   "kit/style/rowHeights",
 ]
 
@@ -217,6 +219,10 @@ imports = ["kit/controls/button", "kit/icons", "kit/overlays/Tooltip", "kit/over
 path = "src/kit/plural.ts"
 imports = []
 
+[modules."kit/sinceWords"]
+path = "src/kit/sinceWords.ts"
+imports = []
+
 [modules."kit/style/codeStyle"]
 path = "src/kit/style/codeStyle.ts"
 imports = ["kit/style/rowHeights"]
@@ -252,10 +258,12 @@ imports = [
   "kit/FileTree",
   "kit/icons",
   "kit/overlays/commandPalette",
+  "kit/plural",
   "ui/DiffView/fileHeader",
   "ui/ViewMenu",
   "ui/commands",
   "ui/folding",
+  "ui/queue",
   "ui/settingsDialog",
 ]
 
@@ -285,6 +293,7 @@ imports = [
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
   "kit/plural",
+  "kit/sinceWords",
   "kit/style/rowHeights",
   "ui/DiffView/gaps",
 ]
@@ -547,11 +556,19 @@ imports = ["core/choices", "core/pathPatterns", "core/review", "kit/plural"]
 
 [modules."ui/narrowing"]
 path = "src/ui/narrowing.ts"
-imports = ["core/narrow", "core/review", "kit/FileTree", "kit/plural", "ui/hiding", "ui/textSearch"]
+imports = [
+  "core/narrow",
+  "core/review",
+  "kit/FileTree",
+  "kit/plural",
+  "ui/hiding",
+  "ui/textSearch",
+  "ui/viewed",
+]
 
 [modules."ui/queue"]
 path = "src/ui/queue.ts"
-imports = ["core/review", "ui/viewed"]
+imports = ["core/review", "kit/plural", "ui/viewed"]
 
 [modules."ui/settingsDialog"]
 path = "src/ui/settingsDialog"

@@ -29,6 +29,10 @@ const section = 'diff --git ';
 const range = /^@@ -(\d+)(?:,\d+)? \+(\d+)/u;
 const named = /^(?:(?:old|new|new file|deleted file) mode|(?:rename|copy) (?:from|to)) /u;
 
+/** One fingerprint of everything that a file changes in the whole diff. */
+export const printOf = ({ lines, rest, extra = 0 }: ChangedLines): string =>
+  fingerprint([rest, ...lines.slice(0, lines.length - extra)].join(' '));
+
 /**
  * Reads the diff of one file, a few whole lines at a time. Where the lines are and what surrounds them
  * does not count, so commits elsewhere in the file keep the fingerprints.

@@ -103,10 +103,17 @@ export const Queued = Schema.Struct({
   off: Schema.Boolean,
 });
 
+/** A file that the reader cleared without reading it. */
+export const Cleared = Schema.Struct({
+  index: Schema.Int,
+  /** Whether it changed since, and so is one to view again. */
+  changed: Schema.Boolean,
+});
+
 /** Where a file is now. One to review goes to the end of those that wait. */
 export const Placed = Schema.Struct({
   index: Schema.Int,
-  place: Schema.Literals(['review', 'files']),
+  place: Schema.Literals(['review', 'files', 'cleared', 'uncleared']),
   off: Schema.optionalKey(Schema.Boolean),
 });
 
@@ -117,6 +124,7 @@ export const Marks = Schema.Struct({
   changed: Schema.Array(Schema.Int),
   /** The files to review, in order. Those that changed after they were viewed come first. */
   queue: Schema.Array(Queued),
+  cleared: Schema.Array(Cleared),
   problem: Schema.optionalKey(Schema.String),
 });
 

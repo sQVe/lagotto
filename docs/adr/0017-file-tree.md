@@ -38,6 +38,13 @@ there if the review went on in Review.
 A viewed file that changes comes first in Review, because the reader has begun it, and says why it
 is back.
 
+Let the reader clear the rest of Files at once, after picking what to read. Those files go to Done
+as not read, apart from the viewed ones, because a mark on something nobody read is worse than none.
+Clearing leaves files that are viewed in part and files that a filter leaves out, since the reader
+does not see that they would go. It also leaves selected files, because the rest is what the reader
+did not pick. A cleared file that changes goes back to Files and says why, because nobody chose to
+read it. Clearing can be undone until the reader does something else.
+
 Closing folders is how reviewers make room, so only they close them. The diff can scroll into a
 closed folder without opening it, and the folder then stands in for the current file. A filter opens
 every folder with a match, and clearing it closes them again. Reviewers can still close a folder

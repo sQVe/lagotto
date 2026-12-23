@@ -92,6 +92,8 @@ const props = {
   parts: Schema.Array(Schema.Struct({ ...Picked.fields, left: Schema.Int })),
   /** Which files changed after they were viewed. */
   changed: Schema.Array(Schema.Int),
+  /** Which files were cleared without reading them, and which of them changed since. */
+  cleared: Schema.Array(Schema.Struct({ index: Schema.Int, changed: Schema.Boolean })),
   /** Which files wait in Review, in order. */
   waiting: Schema.Array(Schema.Int),
   search: Schema.optionalKey(Search),
@@ -442,7 +444,7 @@ export const RenderDiff = Mount.makeStream(
 
         let performed = sequence;
         let searched: typeof Search.Type | undefined;
-        let { listed: arranged, viewed, parts, changed, waiting } = first;
+        let { listed: arranged, viewed, parts, changed, cleared, waiting } = first;
 
         const view = viewport(
           node,
@@ -507,11 +509,11 @@ export const RenderDiff = Mount.makeStream(
 
             const isSameQueue = next.waiting === waiting;
 
-            const isSame =
-              next.viewed === viewed && next.parts === parts && next.changed === changed;
+            const isSame = next.viewed === viewed && next.parts === parts;
+            const isAsRead = next.changed === changed && next.cleared === cleared;
 
-            if (!isSame || !isSameQueue) {
-              ({ viewed, parts, changed, waiting } = next);
+            if (!isSame || !isAsRead || !isSameQueue) {
+              ({ viewed, parts, changed, cleared, waiting } = next);
               view.mark(next);
             }
 

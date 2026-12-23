@@ -141,7 +141,8 @@ Use a review with folders and enough files to scroll the tree.
    Press Show all files and expect every file that is left.
 9. Run Show only this file from the menu of a file and with Ctrl+K, then Show all files with Ctrl+K.
 10. Select several files. Press R and L on them, and expect each to move in Review and stay in the
-    diff. Show only one file, press R, and expect the next one in Files.
+    diff. Show only one file, press R, and expect the next one in Files. Clear the rest with files
+    selected. Expect the selected files to stay in Files and in the diff, and the others in Done.
 11. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
     Expect the tree to stay where you scroll it, and both files selected. Reload and expect none.
 
@@ -578,6 +579,35 @@ its right-click menu.
 7. Search, and pick a kind. Expect Review to keep its order and show only the files that match.
 8. Make `lagotto/viewed` read-only and press R. Expect a message. Make it writable, press R on
    another file, reload and expect both files in Review.
+
+## Clear the rest
+
+Go on with the same repository and data folder. Do the first three steps with the pointer, then
+again from Ctrl+K.
+
+1. Put two files in Review, view one, and view one change of a file with several. Point at the icon
+   on the Files heading and expect “Clear the rest” with the number of files. Click it. Expect the
+   file viewed in part alone in Files, and the others in Done, which counts viewed files and files
+   not read apart. The count at the bottom of the sidebar says only how many are viewed, and its bar
+   shows the cleared files in gray.
+2. Press Undo above that count. Expect every file back in its folder. Clear again, press R on a file
+   and expect Undo gone.
+3. Search or pick a kind and clear. Expect only the files that match to go. With more files than fit
+   in the panel, scroll the tree and click the icon on the heading that stays at the top.
+4. Open Done. Expect a check on viewed files and the icon of the button on the others. Click one
+   that is not read and expect it open in the diff. Press R and expect it in Review. Press V on
+   another and expect its check.
+5. Reload, and open another worktree on the same branch. Expect the same files in Done.
+6. Edit a file that is not read and reload. Expect it in Files, with “Changed since cleared” in its
+   header and arrows on its row.
+7. Clear every file. Expect the diff to say that nothing is left to view, and Undo to bring back the
+   file that was on screen.
+8. Tab from the tree to the icon on the Files heading. Expect a focus ring and the same tooltip.
+   Press Enter, undo, and do it again with Space. Expect no file marked as viewed. Press Down in the
+   search field, with the tree at the top. Expect the current file to get the focus, not the icon.
+9. Close the sidebar and clear with Ctrl+K. Expect the number of files and Undo below the diff.
+   Press Undo and expect that line gone. Open the sidebar, make it as narrow as it goes and expect
+   Done to keep its name, with the counts cut off and in full in the tooltip.
 
 ## Keep the choices
 

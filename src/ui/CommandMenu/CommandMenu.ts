@@ -6,9 +6,11 @@ import { Grouping, Layout } from '../../core/choices/choices.ts';
 import { Folds } from '../../kit/FileTree/FileTree.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';
+import { plural } from '../../kit/plural.ts';
 import { commands, hotkey, keysOf, onlyName } from '../commands.ts';
 import { moveNames } from '../DiffView/fileHeader/fileHeader.ts';
 import { foldFilesNames, foldFoldersNames } from '../folding.ts';
+import { clearNames } from '../queue.ts';
 import { foundSettings, Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import {
   describeDrawn,
@@ -41,6 +43,9 @@ const HotkeyCommand = Schema.Literals([
   'editor',
   'copy',
 ]);
+
+const whenUsable = <Row extends { readonly disabled: boolean }>(row: Row): readonly Row[] =>
+  row.disabled ? [] : [row];
 
 const describeSwitch = (isOn: boolean) => (isOn ? 'On' : 'Off');
 
@@ -80,6 +85,8 @@ const Events = UiSchema.TaggedEnum({
   PickedViewed: {},
   PickedReview: {},
   PickedPutOff: {},
+  PickedClear: {},
+  PickedUndo: {},
   PickedSidebar: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   FoldedFiles: { closed: Schema.Boolean },
@@ -107,6 +114,8 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedViewed: {},
   PickedReview: {},
   PickedPutOff: {},
+  PickedClear: {},
+  PickedUndo: {},
   PickedSidebar: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   ReturnedFocus: {},
@@ -148,6 +157,9 @@ export const CommandMenu = Html.component({
     copyable: Schema.Boolean,
     /** The files in Review, in order. */
     waiting: Schema.Array(Schema.Int),
+    /** How many files Clear the rest takes, and whether it can be undone. */
+    clearable: Schema.Int,
+    undoable: Schema.Boolean,
     files: Schema.Array(
       Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
     ),
@@ -255,6 +267,16 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedPutOff()),
+    PickedClear: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedClear()),
+    PickedUndo: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedUndo()),
     FoldedFiles: (context, { closed }) =>
       context
         .set({ ...context.model, open: false })
@@ -451,6 +473,23 @@ export const CommandMenu = Html.component({
       copy: runHotkey('copy', icons.copy, !h.props.copyable),
     };
 
+    const clearRest = {
+      label: clearNames.clear,
+      synonyms: synonyms.clear,
+      note: plural(h.props.clearable, 'file'),
+      icon: icons.toDone,
+      disabled: h.props.clearable === 0,
+      message: CommandMenuMessage.PickedClear(),
+    };
+
+    const undoClear = {
+      label: clearNames.undo,
+      synonyms: synonyms.undoClear,
+      icon: icons.undo,
+      disabled: !h.props.undoable,
+      message: CommandMenuMessage.PickedUndo(),
+    };
+
     const foldAll = [
       {
         label: foldFilesNames.collapse,
@@ -561,7 +600,9 @@ export const CommandMenu = Html.component({
         message: CommandMenuMessage.PickedOnly(),
       };
 
-      const idle = [showAll, showOnly, markFile, moveFile].filter(({ disabled }) => disabled);
+      const idle = [showAll, showOnly, markFile, moveFile, undoClear].filter(
+        ({ disabled }) => disabled,
+      );
 
       // Typing reaches every choice at once, so nobody has to know which list holds it.
       const isTyping = model.query.trim() !== '';
@@ -578,9 +619,9 @@ export const CommandMenu = Html.component({
         : submenus.flatMap(({ icon, choices }) => choices.map((choice) => ({ ...choice, icon })));
 
       const listed = [
-        ...(showAll.disabled ? [] : [showAll]),
+        ...whenUsable(showAll),
         goToFile,
-        ...(showOnly.disabled ? [] : [showOnly]),
+        ...whenUsable(showOnly),
         ...actions,
         changeOneFile,
         changeWrap,
@@ -588,6 +629,8 @@ export const CommandMenu = Html.component({
         changeRendered,
         changeSidebar,
         ...(hasFile ? [markFile, moveFile, putOffFile] : []),
+        clearRest,
+        ...whenUsable(undoClear),
         ...foldAll,
         openSettings,
         showHotkeys,

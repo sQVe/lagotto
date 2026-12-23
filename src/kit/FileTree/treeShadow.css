@@ -42,6 +42,11 @@
   display: none;
 }
 
+/* What Done says can be longer than the panel, and its tooltip says it in full. */
+[data-noted] [data-truncate-container] {
+  flex: none;
+}
+
 [data-item-type='folder']:not([data-heading]) [data-item-section='content'] {
   color: var(--color-text-quiet);
 }
@@ -55,6 +60,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+[data-noted] [data-item-section='decoration'] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+[data-noted] [data-item-section='decoration'] > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 [data-item-type='file'] [data-item-section='decoration'] > span {
   white-space: pre;
 }
@@ -64,6 +82,11 @@
   align-self: center;
   margin-right: var(--space-2);
   color: var(--color-text-quiet);
+}
+
+/* Below the check of a viewed file. */
+[data-item-section='decoration'] > span > [data-icon-name='lagotto-unread']:only-child {
+  margin-right: 0;
 }
 
 /* The letter. As wide as the widest one, so that they line up. */
@@ -116,5 +139,22 @@
 
   &:hover:not([data-item-selected='true']) {
     background-color: var(--color-control-hover);
+  }
+}
+
+/* The button that clears the rest. */
+[data-clears] [data-item-section='decoration'] > span > svg {
+  box-sizing: content-box;
+  margin: 0 var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--radius-small);
+
+  &:hover {
+    color: var(--color-text);
+    background: var(--color-control-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-focus);
   }
 }

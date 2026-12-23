@@ -21,6 +21,7 @@ import {
   ReviewMessage,
   ReviewViewNoDeps,
   SaveChoices,
+  SaveMarks,
 } from '../ReviewView.ts';
 import { ViewMenu } from '../ViewMenu.ts';
 
@@ -51,7 +52,7 @@ const start = Effect.fn('start')(function* (
     ReadReview,
     ReviewMessage.LoadedReview({
       review,
-      marks: { viewed: [], parts: [], changed: [], queue: [] },
+      marks: { viewed: [], parts: [], changed: [], queue: [], cleared: [] },
       choices: { ...defaultChoices, ...choices },
       repositories: [
         { folder: '/code/lagotto/.git', name: 'lagotto', path: '~/code/lagotto', current: true },
@@ -246,6 +247,23 @@ it.effect('says what lagotto.json hides while the sidebar is closed too', () =>
   }),
 );
 
+it.effect('clearing can be undone while the sidebar is closed', () =>
+  Effect.gen(function* () {
+    const scene = yield* start({ sidebar: false });
+    const below = Locator.className('hiddenBelow');
+    const undo = Locator.text('Undo').pipe(Locator.inside(below));
+
+    scene.expect(below).toBeAbsent();
+    scene.childEmit(CommandMenu, { _tag: 'PickedClear' });
+    scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
+    scene.expect(below).toHaveText('3 files not readUndo');
+
+    scene.click(undo);
+    scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
+    scene.expect(below).toBeAbsent();
+  }),
+);
+
 it.effect('Show all passes over the other places without changing them, until the reload', () =>
   Effect.gen(function* () {
     const scene = yield* start({ hideEverywhere: '*.yaml' }, { hide: ['*.snap'] });
@@ -379,7 +397,7 @@ it.effect('keeps what one repository hides unsaved while another one is saved', 
       ReadReview,
       ReviewMessage.LoadedReview({
         review: { branch: 'topic', base: 'origin/main', files: [file('view.ts')] },
-        marks: { viewed: [], parts: [], changed: [], queue: [] },
+        marks: { viewed: [], parts: [], changed: [], queue: [], cleared: [] },
         choices: defaultChoices,
         repositories: [],
       }),
