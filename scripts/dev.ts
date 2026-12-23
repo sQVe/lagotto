@@ -176,4 +176,9 @@ const main = Effect.gen(function* () {
   return yield* Effect.never;
 }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
+// A closing terminal can send SIGHUP more than once, and `runMain` handles only SIGINT and SIGTERM.
+process.on('SIGHUP', () => {
+  process.kill(process.pid, 'SIGTERM');
+});
+
 NodeRuntime.runMain(main);
