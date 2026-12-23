@@ -60,6 +60,9 @@ type Files = typeof props.files.Type;
 const Messages = UiSchema.TaggedEnum({
   Selected: { index: Schema.Int },
   ChangedFolders: { folders: Folds },
+  /** The reader went up from the first row. */
+  LeftTop: {},
+  PressedEscape: {},
 });
 
 // Most files are modified, so those show nothing. An untracked file is new to the reviewer.
@@ -106,6 +109,13 @@ const blockSelectionKeys = (event: KeyboardEvent) => {
   }
 };
 
+/** The row at the top of the tree: the first folder, or a file outside any. */
+export const topRow = (first: string): string => {
+  const end = first.indexOf('/');
+
+  return end === -1 ? first : first.slice(0, end + 1);
+};
+
 const list = (files: Files, { grouped, listed }: View) => {
   const shown = listed.flatMap((index) => files[index] ?? []);
   const placed = grouped ? shown : shown.map(({ path }) => ({ path }));
@@ -122,7 +132,7 @@ const list = (files: Files, { grouped, listed }: View) => {
 
   const input = preparePresortedFileTreeInput(paths);
 
-  return { indices, pathOf, counts: countFiles(paths), input };
+  return { indices, pathOf, counts: countFiles(paths), input, top: topRow(paths[0] ?? '') };
 };
 
 // The tree passes on no ARIA attributes for a row, so say what changed once it has drawn the row.
@@ -166,7 +176,12 @@ const draw = (
   node: HTMLElement,
   files: Files,
   view: View,
-  report: { open: (index: number) => void; folders: (folders: Folds) => void },
+  report: {
+    open: (index: number) => void;
+    folders: (folders: Folds) => void;
+    left: () => void;
+    escaped: () => void;
+  },
 ) => {
   let shown = view;
   let rows = list(files, view);
@@ -337,9 +352,21 @@ const draw = (
     }
   };
 
+  const leave = (event: KeyboardEvent) => {
+    const row = shadow?.activeElement;
+    const isTop = row instanceof HTMLElement && row.dataset.itemPath === rows.top;
+
+    if (event.key === 'ArrowUp' && isTop) {
+      report.left();
+    } else if (event.key === 'Escape') {
+      report.escaped();
+    }
+  };
+
   // Capture, so the new file is known before the tree reports its selection.
   node.addEventListener('click', click, { capture: true });
   node.addEventListener('keydown', blockSelectionKeys, { capture: true });
+  node.addEventListener('keydown', leave, { capture: true });
   tree.render({ containerWrapper: node });
   reportFolders();
 
@@ -396,6 +423,7 @@ const draw = (
     close(): void {
       node.removeEventListener('click', click, { capture: true });
       node.removeEventListener('keydown', blockSelectionKeys, { capture: true });
+      node.removeEventListener('keydown', leave, { capture: true });
       described.disconnect();
       tree.cleanUp();
       node.replaceChildren();
@@ -417,6 +445,12 @@ const RenderTree = Mount.makeStream(
           },
           folders: (folders: Folds) => {
             Queue.offerUnsafe(queue, Messages.ChangedFolders({ folders }));
+          },
+          left: () => {
+            Queue.offerUnsafe(queue, Messages.LeftTop());
+          },
+          escaped: () => {
+            Queue.offerUnsafe(queue, Messages.PressedEscape());
           },
         };
 
@@ -505,6 +539,8 @@ export const FileTree = Html.component({
   update: {
     Selected: (context, message) => context.emit(message),
     ChangedFolders: (context, message) => context.emit(message),
+    LeftTop: (context, message) => context.emit(message),
+    PressedEscape: (context, message) => context.emit(message),
   },
   view: (h) =>
     h.nav.class('fileTree').attr('aria-label', 'Changed files').onMount(RenderTree(h.props)),

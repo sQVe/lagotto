@@ -13,8 +13,10 @@ import { gitEnvironment } from './gitEnvironment.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 import { pictureAddress } from './pictures.ts';
-import { pageBatchLimit, ReviewError } from './review.ts';
+import { matchLimit, pageBatchLimit, ReviewError } from './review.ts';
 import type { PageResult, Side } from './review.ts';
+import { searchDiff } from './searchDiff.ts';
+import { isSearchable, textPattern } from './textPattern.ts';
 
 const execute = Effect.fn('execute')(
   function* (root: string, args: string[], input?: string) {
@@ -532,6 +534,26 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
+    let searches = 0;
+
+    const searchText = Effect.fn('searchText')(
+      function* (query: string, among: readonly number[]) {
+        const search = ++searches;
+
+        if (!isSearchable(query)) {
+          return { lines: [], more: false };
+        }
+
+        return yield* searchDiff({ files, slices }, readInto, {
+          pattern: textPattern(query),
+          files: among,
+          limit: matchLimit,
+          isCurrent: () => search === searches,
+        });
+      },
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
     const readBase = Effect.fn('readBase')(function* (id: number) {
       const file = files[id];
 
@@ -629,6 +651,7 @@ const build = Effect.fn('build')(
       readBase,
       readPicture,
       readChanges,
+      searchText,
     };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),

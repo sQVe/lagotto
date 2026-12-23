@@ -89,6 +89,28 @@ export const PageResult = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
 ]);
 
+/** A line of the diff that holds the text searched for. */
+export const FoundLine = Schema.Struct({
+  file: Schema.Int,
+  kind: Schema.Literals(['added', 'removed', 'unchanged']),
+  /** Its number in the old version when it is removed, and in the new one otherwise. */
+  line: Schema.Int,
+  /** Its row, counted from the start of the file, in two columns and in one. */
+  rows: Schema.Tuple([Schema.Int, Schema.Int]),
+  /** How many times the text is in it. */
+  count: Schema.Int,
+  /** The first match, between a little of the text before and after it. */
+  excerpt: Schema.Tuple([Schema.String, Schema.String, Schema.String]),
+});
+
+export const Found = Schema.Struct({
+  lines: Schema.Array(FoundLine),
+  /** Whether there are more matches than the limit. */
+  more: Schema.Boolean,
+});
+
+export const matchLimit = 1000;
+
 const PageBatch = Schema.Array(Schema.Int).check(Schema.isMaxLength(pageBatchLimit));
 
 export class Reviews extends RpcGroup.make(
@@ -119,6 +141,12 @@ export class Reviews extends RpcGroup.make(
   Rpc.make('readPages', {
     payload: { indices: PageBatch },
     success: Schema.Array(PageResult),
+    error: ReviewError,
+  }),
+  /** Finds text in these files, in their order. A newer search stops an older one. */
+  Rpc.make('searchText', {
+    payload: { query: Schema.String, files: Schema.Array(Schema.Int) },
+    success: Found,
     error: ReviewError,
   }),
 ) {}

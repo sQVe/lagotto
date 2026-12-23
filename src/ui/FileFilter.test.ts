@@ -9,10 +9,10 @@ it.effect.each([
   [56, 'Search 56 files'],
 ] as const)('with a total of %i, the empty search field shows the count', ([total, placeholder]) =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(FileFilter, { name: '', kinds: [], total });
+    const scene = yield* HtmlScene.make(FileFilter, { query: '', mode: 'name', kinds: [], total });
 
     scene
-      .expect(HtmlLocator.role('searchbox', { name: 'Search files' }))
+      .expect(HtmlLocator.role('searchbox', { name: 'Search file names' }))
       .toHaveAttribute('placeholder', placeholder);
   }),
 );
