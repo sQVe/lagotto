@@ -152,3 +152,41 @@
   background: var(--color-surface-sunken);
   color: var(--color-text-quiet);
 }
+
+/* Marks a change or the selected lines as viewed. It covers the end of the row it starts in. */
+.partButton {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: var(--space-2);
+  height: var(--size-line);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  visibility: hidden;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &[data-shown],
+  &[data-hovered],
+  &[data-viewed],
+  .canvas > & {
+    visibility: visible;
+  }
+
+  &[data-viewed]:not(:hover) {
+    background: var(--color-code);
+    box-shadow: none;
+    color: var(--color-text-quiet);
+  }
+
+  .canvas > & {
+    right: calc(var(--space-4) + var(--space-2));
+  }
+
+  /* One button at a time, and the selection comes first. */
+  .diff[data-selected-lines] .page > & {
+    visibility: hidden;
+  }
+}

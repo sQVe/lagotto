@@ -9,6 +9,7 @@ import type { Review } from '../core/review.ts';
 import { DiffView } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
+import { linesFrom } from '../lineRanges.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
@@ -59,7 +60,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   sidebar: true,
 });
 
-const marks = { viewed: [], changed: [] };
+const marks = { viewed: [], parts: [], changed: [] };
 const loaded = ReviewMessage.LoadedReview({ review, marks, choices: choices('kind') });
 
 it.effect('selects the first change and follows file selection', () =>
@@ -144,6 +145,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       unsaved: {},
       problem: undefined,
       viewed: [],
+      parts: [],
       changed: [],
       unsavedMarks: [],
       marksProblem: undefined,
@@ -772,7 +774,7 @@ it.effect('Space marks the current file and goes to the next one not viewed, aro
       story.expectExact(command).resolve(command, ReviewMessage.SavedMarks({ marks: sent }));
     };
 
-    const folders = { review: mixed, marks: { viewed: [0], changed: [] } };
+    const folders = { review: mixed, marks: { viewed: [0], parts: [], changed: [] } };
 
     story.resolve(
       ReadReview,
@@ -841,7 +843,7 @@ it.effect('a filter leaves the count alone, and Space stays among the files list
 it.effect('viewed files start closed, and one that changed since starts open and says so', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
-    const known = { viewed: [0], changed: [1] };
+    const known = { viewed: [0], parts: [], changed: [1] };
 
     story.resolve(
       ReadReview,
@@ -852,6 +854,32 @@ it.effect('viewed files start closed, and one that changed since starts open and
     story.send(ReviewMessage.ToggledViewed({ index: 1 }));
     story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 1, viewed: true }] }));
     expect(story.model).toMatchObject({ viewed: [0, 1], changed: [] });
+  }),
+);
+
+it.effect('lines show what is left, and the last ones finish the file', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const known = { viewed: [], parts: [{ index: 0, lines: linesFrom([], [2]), left: 1 }] };
+    const rest = { index: 0, lines: linesFrom([1], []) };
+    const sent = [{ ...rest, viewed: true }];
+
+    scene.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({
+        review,
+        marks: { ...known, changed: [] },
+        choices: choices('kind'),
+      }),
+    );
+
+    scene.expectMount(ResizePanel({})).expect(Locator.text('0 of 2 viewed')).toExist();
+    scene.childEmit(DiffView, { _tag: 'MarkedLines', picked: [rest], viewed: true, go: true });
+
+    scene.expectExact(SaveMarks.make({ marks: sent }));
+    scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
+    scene.expect(Locator.text('1 of 2 viewed')).toExist();
+    scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' })).toExist();
   }),
 );
 
@@ -915,5 +943,8 @@ it.effect('leaves marking from the command menu to the diff, which knows what is
 
     story.send(ReviewMessage.PickedViewed());
     expect(story.model).toMatchObject({ viewed: [], act: 'space' });
+
+    story.send(ReviewMessage.PickedLines());
+    expect(story.model).toMatchObject({ viewed: [], parts: [], act: 'part' });
   }),
 );

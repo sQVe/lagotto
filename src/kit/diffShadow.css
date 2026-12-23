@@ -48,7 +48,7 @@
 }
 
 /* The change last jumped to. */
-[data-column-number][data-current] {
+[data-column-number][data-current]:not([data-viewed]) {
   font-weight: 600;
 
   &[data-line-type='change-addition'] {
@@ -72,4 +72,38 @@
 ::highlight(review) {
   background: var(--color-selection);
   color: var(--color-selection-text);
+}
+
+/* Lines that the reader has viewed stay in place, but quieter. */
+[data-viewed] {
+  --diffs-foreground: var(--color-code-number);
+  --diffs-token-keyword: var(--color-code-number);
+  --diffs-token-string: var(--color-code-number);
+  --diffs-token-string-expression: var(--color-code-number);
+  --diffs-token-comment: var(--color-code-number);
+  --diffs-token-constant: var(--color-code-number);
+  --diffs-token-function: var(--color-code-number);
+  --diffs-token-parameter: var(--color-code-number);
+  --diffs-token-punctuation: var(--color-code-number);
+  --diffs-token-link: var(--color-code-number);
+  --diffs-token-inserted: var(--color-code-number);
+  --diffs-token-deleted: var(--color-code-number);
+
+  color: var(--color-code-number);
+
+  & [data-line-number-content] {
+    color: inherit;
+  }
+
+  & [data-diff-span] {
+    background: none;
+  }
+
+  &[data-line-type='change-addition'] {
+    --diffs-computed-diff-line-bg: var(--color-code-added-viewed);
+  }
+
+  &[data-line-type='change-deletion'] {
+    --diffs-computed-diff-line-bg: var(--color-code-removed-viewed);
+  }
 }

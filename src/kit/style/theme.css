@@ -56,10 +56,12 @@
   --color-code-added: #e8f7ed;
   --color-code-added-word: #bae7c9;
   --color-code-added-current: #c6dfd0;
+  --color-code-added-viewed: #f6fcf8;
   --color-code-added-sign: #11643a;
   --color-code-removed: #fdeeee;
   --color-code-removed-word: #f8cbcb;
   --color-code-removed-current: #f1cecd;
+  --color-code-removed-viewed: #fef8f8;
   --color-code-removed-sign: #b0241d;
 
   --color-syntax-keyword: #6d28d9;
@@ -127,10 +129,12 @@
     --color-code-added: #14301f;
     --color-code-added-word: #1c4d30;
     --color-code-added-current: #234b33;
+    --color-code-added-viewed: #15201a;
     --color-code-added-sign: #74dc9b;
     --color-code-removed: #381d1f;
     --color-code-removed-word: #5e292c;
     --color-code-removed-current: #583133;
+    --color-code-removed-viewed: #23181a;
     --color-code-removed-sign: #ff9c9c;
 
     --color-syntax-keyword: #c4a7ff;

@@ -1,3 +1,5 @@
+import { linesFrom } from '../lineRanges.ts';
+import type { Lines } from '../lineRanges.ts';
 import { splitLines } from './paragraphs.ts';
 
 export interface Snapshot {
@@ -9,6 +11,8 @@ export interface Snapshot {
   oldEdits: Map<number, number>;
   whitespace: Set<number>;
   editPages: number[];
+  /** The changed lines of each version. */
+  changed: Lines;
 }
 
 const unsupported = () => new Error('Use source for this document');
@@ -44,6 +48,8 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
   const edits = new Map<number, number>();
   const whitespace = new Set<number>();
   const editPages: number[] = [];
+  const removed: number[] = [];
+  const added: number[] = [];
   let cursor = 0;
   let ending = base.endsWith('\n');
 
@@ -75,6 +81,8 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
       positions.set(id, position);
       anchored.add(marker);
     }
+
+    (removal ? removed : added).push(position + 1);
 
     if (/^[+-][ \t]+$/u.test(line)) {
       whitespace.add(id);
@@ -152,5 +160,7 @@ export const reconstruct = (base: string, patches: string[]): Snapshot => {
   const newline = ending && output.length > 0;
   const after = output.join('\n') + (newline ? '\n' : '');
 
-  return { base, after, pages, oldPages, edits, oldEdits, whitespace, editPages };
+  const changed = linesFrom(removed, added);
+
+  return { base, after, pages, oldPages, edits, oldEdits, whitespace, editPages, changed };
 };

@@ -1,8 +1,10 @@
 import { diffArrays, diffWordsWithSpace } from 'diff';
 
+import type { Lines } from '../lineRanges.ts';
 import { paragraphs } from './paragraphs.ts';
 import type { Paragraph, Part } from './paragraphs.ts';
 import type { Snapshot } from './reconstruct.ts';
+import { assignLines } from './rowLines.ts';
 
 export interface Row extends Paragraph {
   tableStart?: number;
@@ -14,6 +16,10 @@ export interface Row extends Paragraph {
    * not exist, and empty if it cannot be drawn.
    */
   pictures?: { before?: string; after?: string };
+  /** Where its earlier version was, when one row shows both. */
+  before?: { start: number; end: number };
+  /** The changed lines that it shows. */
+  lines?: Lines;
   gap?: { first: number; last: number; trailing: boolean };
 }
 
@@ -185,7 +191,9 @@ const detail = (old: Paragraph, next: Paragraph) => {
   const editPages = [...next.editPages, ...old.editPages];
   const page = editPages[0] ?? next.page;
 
-  return { ...next, parts, changed: true, hidden, editPages, page };
+  const { start, end } = old;
+
+  return { ...next, parts, changed: true, hidden, editPages, page, before: { start, end } };
 };
 
 const concealed = (row: Paragraph) => {
@@ -310,6 +318,7 @@ export const compareDocuments = ({
   oldEdits,
   whitespace,
   editPages,
+  changed,
 }: Snapshot): Row[] => {
   const before = paragraphs(base, oldPages, oldEdits);
   const next = paragraphs(after, pages, edits);
@@ -357,6 +366,7 @@ export const compareDocuments = ({
   markHidden(rows, edits, whitespace);
 
   assignLocations(rows, editPages);
+  assignLines(rows, changed);
 
   return rows.filter((row) => row.changed || row.style !== 'metadata');
 };

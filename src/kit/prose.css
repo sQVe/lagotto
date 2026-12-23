@@ -35,6 +35,17 @@
     --edited-bar: var(--color-attention);
   }
 
+  &[data-viewed] {
+    --change-background: var(--color-document);
+
+    color: var(--color-text-quiet);
+  }
+
+  &[data-viewed] :is(ins, del) {
+    color: inherit;
+    background: none;
+  }
+
   &[data-change] {
     background: linear-gradient(to right, var(--change-bar) 3px, var(--change-background) 3px);
   }

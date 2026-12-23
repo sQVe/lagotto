@@ -8,6 +8,7 @@ interface Command {
   readonly key: string;
   /** Pressed together with Ctrl, or with ⌘ on macOS. */
   readonly modified: boolean;
+  readonly shifted?: boolean;
 }
 
 /**
@@ -24,14 +25,18 @@ export const commands = {
   nextFile: { name: 'Next file', key: 'n', modified: false },
   previousFile: { name: 'Previous file', key: 'p', modified: false },
   viewed: { name: 'Mark file as viewed', key: ' ', modified: false },
+  viewedLines: { name: 'Mark lines as viewed', key: ' ', modified: false, shifted: true },
   copy: { name: 'Copy selection', key: 'c', modified: true },
 } as const satisfies Record<string, Command>;
 
-export const keysOf = ({ key, modified }: Command, onMac: boolean = mac): readonly string[] => {
+export const keysOf = (
+  { key, modified, shifted = false }: Command,
+  onMac: boolean = mac,
+): readonly string[] => {
   const modifier = onMac ? '⌘' : 'Ctrl';
   const written = key === ' ' ? 'Space' : key.toUpperCase();
 
-  return modified ? [modifier, written] : [written];
+  return [...(modified ? [modifier] : []), ...(shifted ? ['Shift'] : []), written];
 };
 
 export const commandTip = (command: Command): ReturnType<typeof tip> =>

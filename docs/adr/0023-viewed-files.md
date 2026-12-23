@@ -1,4 +1,4 @@
-# ADR 0023: Recognize viewed files by what they change
+# ADR 0023: Recognize viewed files and lines by what they change
 
 **Date**: 2026-12-23\
 **Status**: Accepted
@@ -16,6 +16,20 @@ still viewed when the review loads if it changes exactly those lines. Line numbe
 lines do not count, so commits elsewhere in the file keep the mark. Renames and modes count too, and
 so does the content of a file whose lines Git does not show, such as a picture.
 
+A file viewed in part keeps the fingerprints of all its changed lines too, and says which of them
+are viewed. When the diff changes, a mark goes to a new line only when it is certain which line it
+was. A line that occurs once in both diffs is certain, as long as the order stays. Between two such
+lines, or between one and the start or end of the diff, the others are certain when none of them
+changed. All other marks are dropped.
+
+The host adds a mark to what is saved, and says itself when a file is complete, because another
+window can have changed the marks since. Each file keeps the time when its review was opened. A
+window opened earlier adds its marks to the later diff instead of replacing it.
+
+Marks belong to lines, not to changes. A change can split or join with another when lines are added,
+or when the layout or the whitespace shown is different. A rendered document does not show every
+changed line, such as one in a comment. Only a mark on the whole file covers those.
+
 Take the fingerprints from the snapshot of [ADR 0014](./0014-review-snapshot.md), which holds what
 the reviewer saw. The working file can be newer.
 
@@ -31,12 +45,18 @@ Marks survive a rebase, a merge and an amended commit. Moving or renaming the re
 renaming the branch, loses them. An older Lagotto on the same machine stops saving marks on a branch
 that a newer one has saved.
 
+Moving code within a file can drop the marks on it. So does an edit between lines that look alike,
+such as closing braces.
+
 A review with many viewed lines opens more slowly, by about two seconds for a million of them. The
 file grows with the lines viewed, and each new mark writes all of it again.
 
 ## Alternatives considered
 
 One fingerprint for each file is smaller, but a small edit would then hide which lines are new.
+
+A mark could go to any line with the same text. In a file with three equal changes, that would show
+one as viewed that nobody read.
 
 Saving the commit that was viewed needs no fingerprints. It misses edits that are not committed, and
 a rebase can remove the commit.

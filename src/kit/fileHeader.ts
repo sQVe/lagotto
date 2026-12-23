@@ -31,6 +31,8 @@ interface Actions {
   viewed: boolean;
   /** Whether the file changed after it was viewed. */
   changed: boolean;
+  /** How many changed lines are left, when some are viewed. */
+  left: number | undefined;
   view: (index: number) => void;
   fold: (index: number) => void;
   switchMode: (index: number, rich: boolean) => void;
@@ -114,10 +116,18 @@ const viewToggle = ({ index, file }: Header, { rendered, hidden, switchMode }: A
 /** Shows whether the reviewer has viewed the file, without a new header that would lose the focus. */
 export const showViewed = (
   element: HTMLElement,
-  { viewed, changed }: Pick<Actions, 'viewed' | 'changed'>,
+  { viewed, changed, left }: Pick<Actions, 'viewed' | 'changed' | 'left'>,
 ): void => {
   const box = element.querySelector<HTMLInputElement>('.checkbox > input');
   const since = element.querySelector<HTMLElement>('.fileSince');
+
+  const rest = element.querySelector<HTMLElement>('.fileLeft');
+
+  if (rest) {
+    rest.hidden = left === undefined || left === 0;
+    rest.textContent = left === undefined ? '' : left + ' left';
+    setTip(rest, plural(left ?? 0, 'changed line') + ' not viewed');
+  }
 
   if (box && since) {
     box.checked = viewed;
@@ -204,7 +214,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   const since = span('fileSince', 'Changed since viewed');
 
   setTip(since, 'Changed since viewed');
-  bar.append(since, viewed);
+  bar.append(since, span('fileLeft'), viewed);
   showViewed(element, actions);
 };
 

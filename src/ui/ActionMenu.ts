@@ -22,6 +22,7 @@ const Events = UiSchema.TaggedEnum({
   ToggledViewed: { index: Schema.Int },
   FoldedFiles: { closed: Schema.Boolean },
   CopiedSelection: {},
+  MarkedSelection: {},
   StartedCopy: {},
   FailedCopy: {},
 });
@@ -44,6 +45,9 @@ export const CopyText = Command.make('CopyText', { args: { text: Schema.String }
   ),
 );
 
+/** What a selection says about itself: 0 without changed lines, 1 with some, 2 if all are viewed. */
+const viewedLines = 2;
+
 const labels = { file: 'File', selection: 'Selection', branch: 'Branch' };
 
 const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) => {
@@ -62,7 +66,11 @@ const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) 
   }
 
   if (menu?.kind === 'selection') {
-    return [{ value: 'selection', label: 'Copy', keys: keysOf(commands.copy) }];
+    const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
+    const label = menu.index === viewedLines ? 'Mark lines as not viewed' : 'Mark lines as viewed';
+    const mark = { value: 'lines', label, keys: keysOf(commands.viewedLines), apart: true };
+
+    return menu.index === 0 ? [copy] : [copy, mark];
   }
 
   return menu ? [{ value: 'branch', label: 'Copy branch name' }] : [];
@@ -107,6 +115,8 @@ export const ActionMenu = Html.component({
           return context.emit(Events.FoldedFiles({ closed: action === 'collapseAll' }));
         case 'viewed':
           return context.emit(Events.ToggledViewed({ index }));
+        case 'lines':
+          return context.emit(Events.MarkedSelection());
         default:
           return context.emit(Events.CopiedSelection());
       }

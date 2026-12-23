@@ -44,7 +44,7 @@ test('does not mind where the lines are and what surrounds them', () => {
     '+new',
   );
 
-  expect(moved).toEqual(edited);
+  expect(moved).toEqual({ ...edited, places: [-90, 195] });
 });
 
 test('tells a line that starts with dashes from the header', () => {
@@ -69,6 +69,21 @@ test.for([
   ['a final newline that is gone', ['-old', '+new', '\\ No newline at end of file']],
 ] as const)('sees %s', ([, lines]) => {
   expect(read(...head, '@@ -1 +1 @@', ...lines).lines).not.toEqual(edited.lines);
+});
+
+test('numbers the lines of each version', () => {
+  const hunks = [
+    '@@ -3,3 +3,4 @@',
+    ' same',
+    '-old',
+    '+new',
+    '+more',
+    ' same',
+    '@@ -9,0 +11 @@',
+    '+last',
+  ];
+
+  expect(read(...head, ...hunks).places).toEqual([-4, 4, 5, 11]);
 });
 
 const rename = ['similarity index 90%', 'rename from old.ts', 'rename to one.ts'];
