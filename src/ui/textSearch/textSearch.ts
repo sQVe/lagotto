@@ -1,6 +1,6 @@
-import type { Found } from '../core/review.ts';
-import { isSearchable } from '../core/textPattern.ts';
-import { plural } from '../kit/plural.ts';
+import type { Found } from '../../core/review.ts';
+import { isSearchable } from '../../core/textPattern.ts';
+import { plural } from '../../kit/plural.ts';
 
 type Lines = (typeof Found.Type)['lines'];
 

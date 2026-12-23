@@ -5,7 +5,7 @@ import { Found } from '../core/review.ts';
 import { plural } from '../kit/plural.ts';
 import { countHidden, hiddenFiles } from './hiding.ts';
 import type { HiddenBy, Hiding } from './hiding.ts';
-import { describeMatches, isTextSearch } from './textSearch.ts';
+import { describeMatches, isTextSearch } from './textSearch/textSearch.ts';
 
 /** What a filter and a search leave, and what the filter alone leaves out. */
 interface Left {

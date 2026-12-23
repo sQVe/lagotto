@@ -11,7 +11,7 @@ import { ResizePanel } from '../kit/controls/resizer.ts';
 import { FileTree } from '../kit/FileTree/FileTree.ts';
 import { RowKeys } from '../kit/keyboard/rowKeys.ts';
 import { ActionMenu } from './ActionMenu.ts';
-import { CommandMenu } from './CommandMenu.ts';
+import { CommandMenu } from './CommandMenu/CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 import { DiffView } from './DiffView/DiffView.ts';
 import { FileFilter } from './FileFilter.ts';

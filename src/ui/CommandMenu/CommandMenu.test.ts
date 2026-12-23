@@ -5,8 +5,8 @@ import { HtmlLocator, HtmlPlay, TestAnimationFrames } from 'effect/ui/html/testi
 import { Locator, TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
+import { commands, hotkey } from '../commands.ts';
 import { CommandMenu } from './CommandMenu.ts';
-import { commands, hotkey } from './commands.ts';
 
 const props = {
   grouping: 'folder' as const,

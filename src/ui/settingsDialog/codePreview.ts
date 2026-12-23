@@ -1,8 +1,8 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 
-import { codeStyle } from '../kit/style/codeStyle.ts';
-import type { CodeStyle } from '../kit/style/codeStyle.ts';
+import { codeStyle } from '../../kit/style/codeStyle.ts';
+import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 
 type Token =
   | 'plain'
