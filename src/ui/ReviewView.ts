@@ -1,7 +1,7 @@
 import { Effect, Layer, Schema, Struct } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
-import { Html, HtmlSubscription } from 'effect/ui/html';
+import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { ChoiceChanges, Choices } from '../core/choices.ts';
 import { folderOrder } from '../core/fileGroups.ts';
@@ -392,6 +392,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedSave: { changes: ChoiceChanges, message: Schema.String },
   ClosedProblem: {},
   ClosedFileProblem: {},
+  RequestedSettings: { page: Schema.optionalKey(Page) },
   OpenedSettings: { page: Schema.optionalKey(Page) },
   ClosedSettings: {},
   ToggledViewed: { index: Schema.Int },
@@ -1211,6 +1212,11 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, problem: undefined } : model,
     ClosedFileProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, fileProblem: undefined } : model,
+    // The closed menu gives the focus back first, so that Settings can give it back to the same place.
+    RequestedSettings: (context, asked) =>
+      context
+        .set(context.model)
+        .run(HtmlCommand.waitForPaint(() => ReviewMessage.OpenedSettings(asked))),
     OpenedSettings: ({ model }, { page }) =>
       model.state === 'ready'
         ? { ...model, settings: { open: true, page: page ?? model.settings.page ?? 'diff' } }
@@ -1357,7 +1363,7 @@ export const ReviewViewNoDeps = Html.component({
                 PickedWrap: (picked) =>
                   ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
                 FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
-                PickedSettings: () => ReviewMessage.OpenedSettings({}),
+                PickedSettings: () => ReviewMessage.RequestedSettings({}),
               },
               props: { layout, drawn: model.drawn, wrap, folds: fileFolds },
               fallback: () => h.span('Cannot change the view.'),
@@ -1377,7 +1383,7 @@ export const ReviewViewNoDeps = Html.component({
                 PressedEnter: ({ back }) => ReviewMessage.PressedEnter({ back }),
                 PressedDown: () => ReviewMessage.PressedDown(),
                 PressedEscape: () => ReviewMessage.ClearedSearch(),
-                PickedSettings: () => ReviewMessage.OpenedSettings({ page: 'files' }),
+                PickedSettings: () => ReviewMessage.RequestedSettings({ page: 'files' }),
               },
               props: {
                 query: model.query,
@@ -1456,7 +1462,7 @@ export const ReviewViewNoDeps = Html.component({
             PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
             PickedViewed: () => ReviewMessage.PickedViewed(),
             PickedSidebar: () => turnSidebar(!sidebar),
-            PickedSettings: () => ReviewMessage.OpenedSettings({}),
+            PickedSettings: () => ReviewMessage.RequestedSettings({}),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
           },

@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
-import { Html, HtmlCommand } from 'effect/ui/html';
+import { Html } from 'effect/ui/html';
 
 import { Layout } from '../core/choices.ts';
 import { Folds } from '../kit/FileTree.ts';
@@ -34,7 +34,6 @@ const Messages = UiSchema.TaggedEnum({
   PickedOption: { option: Schema.String },
   OpenedOptions: {},
   ClosedOptions: {},
-  ReturnedFocus: {},
 });
 
 export const ViewMenu = Html.component({
@@ -60,9 +59,8 @@ export const ViewMenu = Html.component({
         return context.emit(Events.FoldedFiles({ closed: option === foldFilesNames.collapse }));
       }
 
-      // The closed menu gives the focus back first, so that Settings can do so later.
       if (option === settingsName) {
-        return context.run(HtmlCommand.waitForPaint(() => Messages.ReturnedFocus()));
+        return context.emit(Events.PickedSettings());
       }
 
       const picked = layouts.find(([, name]) => name === option);
@@ -71,7 +69,6 @@ export const ViewMenu = Html.component({
     },
     OpenedOptions: () => ({ open: true }),
     ClosedOptions: () => ({ open: false }),
-    ReturnedFocus: (context) => context.emit(Events.PickedSettings()),
   },
   view: (h, model) => {
     const { layout, drawn, wrap, folds } = h.props;

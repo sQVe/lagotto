@@ -48,7 +48,6 @@ const Messages = UiSchema.TaggedEnum({
   PressedDown: {},
   PressedEscape: {},
   PickedSettings: {},
-  ReturnedFocus: {},
   CompletedFocus: {},
 });
 
@@ -134,12 +133,8 @@ export const FileFilter = Html.component({
     PressedEnter: (context, message) => context.emit(message),
     PressedDown: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
-    // The closed menu gives the focus back first, so that Settings can do so later.
     PickedSettings: (context) =>
-      context
-        .set({ ...context.model, open: false })
-        .run(HtmlCommand.waitForPaint(() => Messages.ReturnedFocus())),
-    ReturnedFocus: (context) => context.emit(Events.PickedSettings()),
+      context.set({ ...context.model, open: false }).emit(Events.PickedSettings()),
     CompletedFocus: (context) => context.model,
   },
   view: (h, model) => {

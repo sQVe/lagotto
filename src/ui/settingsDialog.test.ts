@@ -1,5 +1,6 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
+import { HtmlCommand } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 
@@ -60,6 +61,7 @@ it.effect('changes the same choices as the menus, at once', () =>
     const scene = yield* start();
 
     scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.expect(HtmlLocator.role('button', { name: 'Put back Wrap long lines' })).toBeAbsent();
     scene.click(HtmlLocator.role('switch', { name: 'Wrap long lines' }));
     scene.expectExact(SaveChoices.make({ changes: { wrap: false } }));
@@ -87,6 +89,7 @@ it.effect('hides files from all three places, and says by which', () =>
 
     scene.expect(Locator.text('2 of 3 files hidden, 1 by lagotto.json')).toExist();
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.expect(field('In this repository')).toHaveValue('view.ts');
     scene.type(field('In all repositories'), '*.yaml');
     scene.expectExact(SaveChoices.make({ changes: { hideEverywhere: '*.yaml' } }));
@@ -115,6 +118,7 @@ it.effect('Show all passes over the other places without changing them, until th
     scene.expect(HtmlLocator.role('status')).toHaveText('3 files');
 
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.expect(field('In all repositories')).toHaveValue('*.yaml');
     scene.type(field('In all repositories'), '*.lock, *.yaml');
     scene.resolve(SaveChoices, saved({ hideEverywhere: '*.lock, *.yaml' }));
@@ -132,6 +136,7 @@ it.effect('opens the review when lagotto.json is wrong, and says what is', () =>
     scene.click('Close');
     scene.expect(HtmlLocator.role('alert')).toBeAbsent();
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.expect(Locator.text(problem)).toExist();
   }),
 );
@@ -141,6 +146,7 @@ it.effect('says where lagotto.json would be when there is none', () =>
     const scene = yield* start();
 
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.expect(Locator.text('There is no lagotto.json on origin/main.')).toExist();
   }),
 );

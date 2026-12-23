@@ -71,7 +71,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedViewed: {},
   PickedSidebar: {},
   PickedSettings: {},
-  ReturnedFocus: { to: Schema.Literals(['sidebar', 'settings']) },
+  ReturnedFocus: {},
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
   FadedOut: {},
@@ -190,19 +190,14 @@ export const CommandMenu = Html.component({
     PickedSidebar: (context) =>
       context.set({ ...context.model, open: false }).run(
         FadeOut.make({}),
-        HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus({ to: 'sidebar' })),
+        HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus()),
       ),
-    // It also has to come first, or Settings would give the focus back to this dialog.
     PickedSettings: (context) =>
-      context.set({ ...context.model, open: false }).run(
-        FadeOut.make({}),
-        HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus({ to: 'settings' })),
-      ),
-    ReturnedFocus: (context, { to }) => {
-      const picked = to === 'sidebar' ? Events.PickedSidebar() : Events.PickedSettings();
-
-      return context.emit(picked);
-    },
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedSettings()),
+    ReturnedFocus: (context) => context.emit(Events.PickedSidebar()),
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
   view: (h, model) => {

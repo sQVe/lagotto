@@ -95,16 +95,13 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
-  it.effect('opens Settings once the closed menu has given the focus back', () =>
+  it.effect('closes and asks for Settings', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
       yield* play.click(option(/^Settings/u));
       yield* play.expect(search).toBeAbsent();
-      yield* TestAnimationFrames.fire();
-      yield* TestAnimationFrames.fire();
-      yield* TestHost.settle;
       expect(play.root.emitted).toEqual([{ _tag: 'PickedSettings' }]);
     }),
   );
