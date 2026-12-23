@@ -1849,9 +1849,12 @@ export const viewport = (
       }
     }
 
-    const turned = [...next.viewed, ...earlier].filter(
-      (index) => viewed.has(index) !== earlier.has(index),
-    );
+    // A file that the reader opened or closed already stays as it is, also where it is scrolled.
+    const turned = [...next.viewed, ...earlier].filter((index) => {
+      const isViewed = viewed.has(index);
+
+      return isViewed !== earlier.has(index) && isViewed !== collapsed.has(index);
+    });
 
     if (turned.length > 0) {
       fold(turned, (index) => viewed.has(index));
@@ -2134,21 +2137,32 @@ export const viewport = (
     });
   };
 
-  /** Whether some of the current change is on screen. */
-  const isCurrentShown = () => {
+  /** What the screen has of the current change: some of it, only its place, or nothing. */
+  const shownOfCurrent = (): 'some' | 'place' | 'nothing' => {
     const { top, bottom } = node.getBoundingClientRect();
 
-    return Array.from(mounted.values()).some(({ element, block }) => {
+    const isOnScreen = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      const isCurrent = element.hasAttribute('data-current');
+
+      return isCurrent && box.bottom > top + 1 && box.top < bottom - 1;
+    };
+
+    let isPlaced = false;
+
+    for (const { element, block, loading } of mounted.values()) {
       const drawn = block.row ? undefined : drawnPage(block.page);
       const lines = drawn?.querySelectorAll('[data-current]') ?? [];
+      const shown = [...lines, element].filter(isOnScreen);
 
-      return [...lines, element].some((shown) => {
-        const box = shown.getBoundingClientRect();
-        const isCurrent = shown.hasAttribute('data-current');
+      if (loading !== true && shown.length > 0) {
+        return 'some';
+      }
 
-        return isCurrent && box.bottom > top + 1 && box.top < bottom - 1;
-      });
-    });
+      isPlaced ||= shown.length > 0;
+    }
+
+    return isPlaced ? 'place' : 'nothing';
   };
 
   const pressStop = (index: number, row: number, { block }: Mounted) => {
@@ -2233,11 +2247,17 @@ export const viewport = (
 
     if (!stop || isRead) {
       pressSpace();
-    } else if (!isCurrentShown()) {
-      moveToChange(stop.block.index, changeNumber(stop), true);
-    } else if (!isPending(stop)) {
-      // Nobody has seen the changes of a preview that still loads.
+
+      return;
+    }
+
+    const shown = shownOfCurrent();
+
+    // Nobody has seen a change that still loads, so then it does nothing.
+    if (shown === 'some') {
       markStop(stop, true);
+    } else if (shown === 'nothing') {
+      moveToChange(stop.block.index, changeNumber(stop), true);
     }
   };
 
