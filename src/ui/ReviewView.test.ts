@@ -1118,6 +1118,11 @@ it.effect('code that opens is searched too, and the reader stays where they are'
 
     expect(story.model).toMatchObject({ at: 2, openMatches: [0, 1], sequence: before });
 
+    // The limit left room for only one of the two matches in the line.
+    story.send(ReviewMessage.ChangedShown({ index: 0, shown: 'part', opened: [[1, 25]] }));
+    story.resolve(SearchText, answer('retry', [foundLine(0, 6), foundLine(0, 30)], true));
+    expect(story.model).toMatchObject({ at: 0, sequence: before });
+
     story.send(ReviewMessage.ChangedShown({ index: 0, shown: 'part', opened: [] }));
     story.resolve(SearchText, answer('retry', [foundLine(0, 31), foundLine(2, 5)]));
     expect(story.model).toMatchObject({ at: 0, opened: [], sequence: before });
@@ -1497,25 +1502,30 @@ it.effect(
     }),
 );
 
-it.effect('hiding the current match goes nowhere, and one past the limit is not counted', () =>
-  Effect.gen(function* () {
-    const story = yield* startTextSearch('retry');
+it.effect(
+  'hiding other files goes nowhere, and hiding the current match goes to the next one',
+  () =>
+    Effect.gen(function* () {
+      const story = yield* startTextSearch('retry');
 
-    story.resolve(SearchText, answer('retry', [foundLine(0, 3, 3), foundLine(2, 5)]));
-    story.send(ReviewMessage.PressedEnter({ back: false }));
-    story.send(ReviewMessage.PressedEnter({ back: false }));
-    expect(story.model).toMatchObject({ at: 2, selected: 0 });
+      story.resolve(SearchText, answer('retry', [foundLine(0, 3, 3), foundLine(2, 5)]));
+      story.send(ReviewMessage.PressedEnter({ back: false }));
+      story.send(ReviewMessage.PressedEnter({ back: false }));
+      expect(story.model).toMatchObject({ at: 2, selected: 0 });
 
-    const place = { selected: 0, sequence: story.model.state === 'ready' && story.model.sequence };
+      const place = {
+        selected: 0,
+        sequence: story.model.state === 'ready' && story.model.sequence,
+      };
 
-    story.send(ReviewMessage.TypedOnly({ patterns: 'src/' }));
-    story.resolve(SearchText, answer('retry', [foundLine(0, 3)]));
-    expect(story.model).toMatchObject({ at: 0, ...place });
+      story.send(ReviewMessage.TypedOnly({ patterns: 'src/' }));
+      story.resolve(SearchText, answer('retry', [foundLine(0, 3)]));
+      expect(story.model).toMatchObject({ at: 0, ...place });
 
-    story.send(ReviewMessage.TypedOnly({ patterns: 'docs/' }));
-    story.resolve(SearchText, answer('retry', [foundLine(2, 5)]));
-    expect(story.model).toMatchObject({ at: 0, listed: [2], ...place });
-  }),
+      story.send(ReviewMessage.TypedOnly({ patterns: 'docs/' }));
+      story.resolve(SearchText, answer('retry', [foundLine(2, 5)]));
+      expect(story.model).toMatchObject({ at: 0, listed: [2], selected: 2, act: 'match' });
+    }),
 );
 
 it.effect('hiding the current match elsewhere goes on from the file on screen', () =>

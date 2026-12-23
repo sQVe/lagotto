@@ -2,7 +2,7 @@ import { textPattern } from '../textPattern.ts';
 import type { Row } from './markdown.ts';
 import { pagesIn } from './place.ts';
 import type { Layout } from './place.ts';
-import { isDrawn } from './reviewLayout.ts';
+import { isDrawn, isGap } from './reviewLayout.ts';
 import type { Block } from './reviewLayout.ts';
 import { rowHeights } from './rowHeights.ts';
 import { oldSpan, newSpan } from './rowLines.ts';
@@ -185,7 +185,11 @@ export const placeOf = (
     return undefined;
   }
 
-  const own = blocks.filter(({ index, page }) => index === found.file && page >= 0);
+  // A row of hidden lines names the page beside it, but holds no match.
+  const own = blocks.filter(
+    (block) => block.index === found.file && block.page >= 0 && !isGap(block),
+  );
+
   const [first] = own;
 
   if (first?.rows === undefined) {

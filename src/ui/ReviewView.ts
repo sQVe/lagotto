@@ -212,13 +212,11 @@ const lineAt = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
 
 /**
  * Keeps the reader where they are when the same search has a new answer, because of code that opened
- * or closed or of files that were hidden. When the current match is gone, the first one of its file
- * takes over, and when the file is gone too, the first one from the file on screen.
+ * or closed. When the current match is gone, the first one of its file takes over.
  */
 const keepMatch = (
   model: Pick<Narrowed, 'found' | 'order'> & {
     readonly at: number;
-    readonly selected: number;
     readonly closed: readonly number[];
     readonly openMatches: readonly number[];
   },
@@ -232,15 +230,19 @@ const keepMatch = (
 
   const { lines } = found;
 
+  if (!lines.some(({ file }) => file === line.file)) {
+    return undefined;
+  }
+
+  const nth = matchAt(model.found.lines, model.at)?.nth ?? 0;
+
   const row = lines.findIndex(
     (other) => other.file === line.file && other.kind === line.kind && other.line === line.line,
   );
 
-  // The limit can leave out the last matches of a line.
-  const last = (lines[row]?.count ?? 1) - 1;
-  const nth = Math.min(matchAt(model.found.lines, model.at)?.nth ?? 0, last);
-  const from = lines.some(({ file }) => file === line.file) ? line.file : model.selected;
-  const at = row === -1 ? firstMatchFrom(lines, model.order, from) : matchIn(lines, row) + nth;
+  // The limit can cut the last line short.
+  const isGone = nth >= (lines[row]?.count ?? 0);
+  const at = isGone ? firstMatchFrom(lines, model.order, line.file) : matchIn(lines, row) + nth;
   const known = new Set(model.found.lines.map(({ file }) => file));
   const added = openAtFirst(lines, model.closed).filter((file) => !known.has(file));
 
