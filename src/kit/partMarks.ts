@@ -7,12 +7,12 @@ import { icons } from './icons.ts';
 import type { PageCache } from './pageCache.ts';
 import type { PageRenderer } from './pageRenderer.ts';
 import type { Layout } from './place.ts';
-import { plural } from './plural.ts';
 import { locate } from './reviewLayout.ts';
 import type { Block, Documents } from './reviewLayout.ts';
 import type { Selected } from './selection.ts';
 import { isPending, rowFrom } from './stops.ts';
 import type { Stop } from './stops.ts';
+import { setTip } from './Tooltip.ts';
 
 /** A file of which only some changed lines are viewed. */
 export interface Part {
@@ -283,13 +283,11 @@ export const partMarks = ({
   };
 };
 
-export const describeLines = (lines: number, viewed: boolean): string =>
-  viewed ? 'Unmark ' + plural(lines, 'line') : 'Mark ' + plural(lines, 'line') + ' viewed';
+/** Marks one change or the selected lines. */
+export const markButton = (press: () => void): HTMLButtonElement => {
+  const button = buttonElement('icon', '', press);
 
-/** Marks the lines that are selected. */
-export const linesButton = (press: () => void): HTMLButtonElement => {
-  const button = buttonElement('small', '', press);
-
+  button.append(iconElement(icons.check));
   button.classList.add('partButton');
   // Shift+Space does the same, so Tab does not have to pass every change.
   button.tabIndex = -1;
@@ -297,13 +295,10 @@ export const linesButton = (press: () => void): HTMLButtonElement => {
   return button;
 };
 
-/** Marks one change, in place of its sign or its first line number. */
-export const changeButton = (press: () => void): HTMLButtonElement => {
-  const button = buttonElement('icon', '', press);
+export const showMark = (button: HTMLButtonElement, subject: string, viewed: boolean): void => {
+  const action = 'Mark ' + subject + (viewed ? ' as not viewed' : ' as viewed');
 
-  button.append(iconElement(icons.check));
-  button.classList.add('partButton', 'changeButton');
-  button.tabIndex = -1;
-
-  return button;
+  button.ariaLabel = action;
+  setTip(button, action);
+  button.toggleAttribute('data-viewed', viewed);
 };
