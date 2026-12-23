@@ -83,6 +83,9 @@ const columnRuler = () => {
   return { card, columns, fits: () => columns.getBoundingClientRect().width <= card.clientWidth };
 };
 
+/** Whether a page still has the height planned for it, because it is not drawn. */
+const isReserved = (element: HTMLElement) => element.style.height.endsWith('px');
+
 const cacheSize = 64;
 
 export const viewport = (
@@ -601,7 +604,7 @@ export const viewport = (
 
       // Until it is drawn, a page keeps the height reserved for it at the old width. A page that
       // cannot load keeps it too.
-      if (!element.style.height.endsWith('px')) {
+      if (!isReserved(element)) {
         recordHeight(element, element.getBoundingClientRect().height);
       }
     }
@@ -677,6 +680,11 @@ export const viewport = (
       positionHeader(block, item);
 
       return;
+    }
+
+    // A new width can change the plan before the page is drawn, or when it cannot load.
+    if (block.row === undefined && isReserved(element)) {
+      element.style.height = block.height + 'px';
     }
 
     const groupStart = block.groupStart === true;
@@ -1034,9 +1042,16 @@ export const viewport = (
     return late;
   };
 
+  const lineToSettle = () => {
+    checkChosen();
+
+    // A picked file that is still finding its place comes before the row at the top.
+    return chosen?.settling === true ? undefined : checkHeld();
+  };
+
   /** Moves the held line back once its page is drawn, because until then its place is a guess. */
   const settleLine = () => {
-    const line = checkHeld();
+    const line = lineToSettle();
     const drawn = line && drawnPage(line.place.page);
     const element = line && mounted.get(line.place.page)?.element;
 
@@ -1345,13 +1360,6 @@ export const viewport = (
     { signal },
   );
 
-  const scrolled = () => {
-    draw();
-    resume();
-  };
-
-  node.addEventListener('scroll', scrolled, { signal });
-
   const recordHeights = (entries: readonly ResizeObserverEntry[]): boolean => {
     let changed = false;
 
@@ -1376,25 +1384,40 @@ export const viewport = (
     }
   };
 
-  let width = node.clientWidth;
+  // A part of a pixel can move a word to the next row, so whole pixels are not enough.
+  const cardWidth = () => ruler.card.getBoundingClientRect().width;
+
+  let width = cardWidth();
 
   const isChosenResized = () => chosen !== undefined && chosen.viewport !== node.clientHeight;
 
   const checkWidth = (): boolean => {
-    const changed = node.clientWidth !== width;
+    const next = cardWidth();
+    const changed = next !== width;
 
     if (changed) {
-      width = node.clientWidth;
+      width = next;
       forgetHeights();
     }
 
     return changed;
   };
 
-  const observer = new ResizeObserver((entries) => {
+  /** The held line, also when the reader scrolls in the frame that brings the new width. */
+  const lineToKeep = (): typeof held => {
+    if (held && cardWidth() !== width) {
+      const scroll = scrollPosition();
+
+      held = { ...held, top: held.top - (scroll - held.scroll), scroll };
+    }
+
+    return checkHeld();
+  };
+
+  const adjust = (entries: readonly ResizeObserverEntry[]) => {
     checkChosen();
 
-    const line = checkHeld();
+    const line = lineToKeep();
     const anchor = anchorAtTop();
     const rewrapped = checkWidth();
     const changed = recordHeights(entries) || rewrapped || isChosenResized();
@@ -1415,15 +1438,29 @@ export const viewport = (
       held = line;
     }
 
-    // At once after a new width, so no frame shows the text wrapped but not yet moved back.
-    if (rewrapped) {
+    // At once after a new height, so no frame shows the new place with the pages not yet moved.
+    if (changed) {
       redraw();
-    } else if (changed || needsResize) {
+    } else if (needsResize) {
       requestAnimationFrame(redraw);
     } else {
       noteLine();
     }
-  });
+  };
+
+  const observer = new ResizeObserver(adjust);
+
+  const scrolled = () => {
+    // Before drawing, because that takes the line at the top from the text at its new width.
+    if (cardWidth() !== width) {
+      adjust([]);
+    }
+
+    draw();
+    resume();
+  };
+
+  node.addEventListener('scroll', scrolled, { signal });
 
   const visit = (index: number) => {
     // A pick can arrive together with a filter that leaves its file out.

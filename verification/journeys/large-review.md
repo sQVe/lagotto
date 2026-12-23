@@ -66,4 +66,6 @@ the top to stay and the switch to take under 500 ms. Jump to the last file in bo
 Open a fresh browser context on the dev URL. In the console run
 `await import('/verification/widePages.ts')`. The check renders two wide pages, pans the first and
 closes the viewport while a third page is pending. Expect both pages to display the test line and
-pan together. The pending read should be aborted. Check the console for assertion failures.
+pan together. The pending read should be aborted. The check then wraps long lines, scrolls to the
+second row of one, and expects it to stay at the top through two widths and with wrapping off and
+on. Check the console for assertion failures.
