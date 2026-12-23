@@ -168,6 +168,23 @@ test('reads a few files ahead at a time, in their order, and drops those left be
   expect(asked).toEqual([3, 4, 5, 6, 7, 8]);
 });
 
+test('asks again near the screen for a file that failed while it was ahead', async () => {
+  let attempts = 0;
+
+  const { gaps, learned } = store(() => {
+    attempts++;
+
+    return attempts === 1 ? Promise.reject(new Error('Busy')) : Promise.resolve(facts);
+  });
+
+  gaps.follow(new Set(), [0]);
+  await expect.poll(() => gaps.isAsking(0)).toBe(false);
+  gaps.follow(new Set([0]));
+  await expect.poll(() => learned).toEqual([0]);
+  gaps.follow(new Set([0]));
+  expect(attempts).toBe(2);
+});
+
 test('names the code below a gap until the line with that name shows', async () => {
   const { gaps } = await learnedStore();
 

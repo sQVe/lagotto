@@ -150,6 +150,7 @@ export const gapStore = (
   const asked = new Map<number, AbortController>();
   const asking = new Set<AbortController>();
   let ahead: readonly number[] = [];
+  let lastNear: ReadonlySet<number> = new Set();
 
   // Opened lines get numbers after all pages of the review, in both layouts.
   const firstPage = files.reduce((most, file) => {
@@ -418,11 +419,17 @@ export const gapStore = (
       }
 
       for (const index of near) {
-        if (files[index]?.gaps && !asked.has(index)) {
+        // It can have failed while the file was still ahead.
+        const isRetry = !lastNear.has(index) && unanswered.delete(index);
+
+        const isDue = isRetry || !asked.has(index);
+
+        if (files[index]?.gaps && isDue) {
           ask(index, askAhead);
         }
       }
 
+      lastNear = near;
       askAhead();
     },
   };

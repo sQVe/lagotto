@@ -575,6 +575,8 @@ export const viewport = (
     } finally {
       activeView = undefined;
     }
+
+    actions.placeAfterDraw();
   };
 
   const scheduleRepaint = (item: Mounted) => {
@@ -1316,6 +1318,25 @@ export const viewport = (
     return drawn !== undefined && hasTwoColumns(drawn);
   };
 
+  /** Pages with long lines whose buttons were drawn at a guess, until the draw is done. */
+  const unplaced = new Set<Mounted>();
+
+  const knownDepths = (item: Mounted): Map<number, number> | undefined => {
+    if (item.block.rows === undefined) {
+      return undefined;
+    }
+
+    if (activeView === undefined) {
+      return measureItemStops(item);
+    }
+
+    if (item.stopDepths === undefined && !isUnwrapped(item)) {
+      unplaced.add(item);
+    }
+
+    return item.stopDepths;
+  };
+
   const showButtons = (item: Mounted, currentOne: Stop | undefined) => {
     const { block } = item;
     const isCurrentBlock = currentOne !== undefined && key(currentOne.block) === key(block);
@@ -1328,8 +1349,7 @@ export const viewport = (
     }
 
     const ownStops = stopsOfBlock(block);
-    const shouldMeasure = activeView === undefined && block.rows !== undefined;
-    const depths = shouldMeasure ? measureItemStops(item) : item.stopDepths;
+    const depths = knownDepths(item);
     const isNew = isSideBySide(block);
     const rows = new Set<number>();
 
@@ -2088,16 +2108,39 @@ export const viewport = (
     show();
   };
 
-  const drawVisible = (visible: Block, top: number, physicalTop: number, currentHeight: number) => {
+  /** Measures once after a draw, because each read during it would lay out the pages again. */
+  const placeAfterDraw = () => {
+    const items = Array.from(unplaced).filter((item) => mounted.get(key(item.block)) === item);
+
+    unplaced.clear();
+
+    if (items.length > 0) {
+      actions.placeButtons(items);
+      reportChange();
+    }
+
+    placeSelected();
+  };
+
+  const drawVisible = (docked: Block, top: number, physicalTop: number, currentHeight: number) => {
     activeView = { top, physicalTop, height: currentHeight };
 
     try {
-      dock.toggleAttribute('data-scrolled', top > fileStart(visible));
-      const needed = collectNeeded(visible, top, currentHeight);
+      const drawnFor = plan;
+      let visible = docked;
+      let needed = collectNeeded(visible, top, currentHeight);
       const shift = top - physicalTop;
 
       prefetcher.update(top, currentHeight, scrollDirection);
       evict(needed);
+
+      // Dropping a preview makes a new plan, and changes are found by the blocks of that plan.
+      if (plan !== drawnFor) {
+        visible = dockedHeader(plan.headers, top) ?? docked;
+        needed = collectNeeded(visible, top, currentHeight);
+      }
+
+      dock.toggleAttribute('data-scrolled', top > fileStart(visible));
 
       const near = Array.from(needed).filter(
         ({ rows, gap }) => rows !== undefined || gap !== undefined,
@@ -2116,7 +2159,6 @@ export const viewport = (
       reportChange();
       reportActive(chosen?.index ?? current);
       paint();
-      placeSelected();
 
       prefetcher.schedule();
 
@@ -2124,6 +2166,8 @@ export const viewport = (
     } finally {
       activeView = undefined;
     }
+
+    placeAfterDraw();
   };
 
   const updateScroll = (top: number) => {
@@ -3089,7 +3133,16 @@ export const viewport = (
     const isSettled = scale === previousScale && chosen?.settling !== true;
 
     if (!isInView && !isMoved && isSettled) {
-      // Only what is further down moved, so the stage stays as it is.
+      // Only what is further down moved, so the stage stays as it is. Changes are found by their
+      // block, so the drawn pages take theirs from the new plan.
+      for (const block of plan.blocks) {
+        const item = mounted.get(key(block));
+
+        if (item) {
+          item.block = block;
+        }
+      }
+
       staged = { ...staged, plan };
       reportShown(Array.from(indices));
 
@@ -3582,6 +3635,8 @@ export const viewport = (
     settleLine,
     arrangeCode,
     markChange,
+    placeButtons,
+    placeAfterDraw,
     followWidth,
     showSelected,
     pressStop,
