@@ -126,19 +126,20 @@ const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
   files.flatMap((file, index) => (file.closed === true ? [index] : []));
 
 /** A document says what it hides once it is drawn, and a file that hides only its end once it is read. */
-const shownAtFirst = ({
-  gaps = [],
-  markdown,
-  image,
-}: {
-  gaps?: readonly (readonly [number, number, number?])[];
-  markdown?: boolean;
-  image?: boolean;
-}) => {
-  const isDocument = markdown === true || image === true;
+const shownAtFirst = (
+  files: readonly {
+    readonly gaps?: readonly (readonly [number, number, number?])[];
+    readonly markdown?: boolean;
+    readonly image?: boolean;
+  }[],
+  isRendered: boolean,
+) =>
+  files.map(({ gaps = [], markdown, image }) => {
+    const isText = isRendered && markdown === true;
+    const isDocument = isText || image === true;
 
-  return !isDocument && gaps.some((gap) => (gap[2] ?? 0) > 0) ? 'part' : null;
-};
+    return !isDocument && gaps.some((gap) => (gap[2] ?? 0) > 0) ? 'part' : null;
+  });
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
@@ -435,7 +436,7 @@ export const ReviewViewNoDeps = Html.component({
         sequence: 0,
         reached: '',
         closed: closedAtFirst(files),
-        shown: files.map(shownAtFirst),
+        shown: shownAtFirst(files, choices.markdown === 'rendered'),
         folders: { open: false, closed: false },
         foldFolders: { closed: false, sequence: 0 },
         copyFailed: false,

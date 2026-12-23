@@ -1777,6 +1777,7 @@ export const viewport = (
 
     invalidate(index);
     showFiles();
+    reportShown(index);
 
     const target = plan.blocks.find((block) => {
       const changed = block.row ? block.row.changed : block.gap === undefined;
