@@ -15,12 +15,7 @@ import { clientProtocol, messageSocket } from '../src/app/transport.ts';
 import { pageBatchLimit, Reviews } from '../src/core/review.ts';
 import type { Lines } from '../src/lineRanges.ts';
 
-const startBrowser = Effect.fn('startBrowser')(function* (connect: Connect) {
-  const files = yield* FileSystem.FileSystem;
-  const cacheDir = yield* files.makeTempDirectoryScoped();
-
-  return yield* serveBrowser(connect, 0, { cacheDir });
-});
+const startBrowser = (connect: Connect) => serveBrowser(connect, 0, { prebundle: false });
 
 for (const mode of ['desktop', 'browser']) {
   it.live(
