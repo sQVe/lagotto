@@ -25,9 +25,9 @@
   &::backdrop {
     opacity: 0;
     transition:
-      opacity 140ms ease-in,
-      overlay 140ms allow-discrete,
-      display 140ms allow-discrete;
+      opacity 100ms ease-out,
+      overlay 100ms allow-discrete,
+      display 100ms allow-discrete;
   }
 
   &:not([open]) {
@@ -37,8 +37,6 @@
   &[open],
   &[open]::backdrop {
     opacity: 1;
-    transition-duration: 160ms;
-    transition-timing-function: ease-out;
   }
 }
 
