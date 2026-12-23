@@ -5,6 +5,8 @@ import type { HeldLine } from './heldLine.ts';
 import { horizontal } from './horizontal.ts';
 import { tabSize } from './indent.ts';
 import type { Row } from './markdown.ts';
+import { depthIn, matchMarks, panTo, placeOf } from './matchMarks.ts';
+import type { Search } from './matchMarks.ts';
 import { pageCache } from './pageCache.ts';
 import { pagePrefetch } from './pagePrefetch.ts';
 import { pageRenderer } from './pageRenderer.ts';
@@ -161,6 +163,12 @@ export const viewport = (
   /** Closes or opens every listed file. */
   foldAll: (closed: boolean) => void;
   mark: (next: Viewed) => void;
+  /** Marks what the reader searches for. */
+  search: (next: Search | undefined) => void;
+  /** Goes to the current match, or to its file while that is closed. */
+  visitMatch: () => void;
+  /** Goes to the current match, and opens its file. */
+  jumpMatch: () => void;
   copy: () => void;
   close: () => void;
 } => {
@@ -349,6 +357,7 @@ export const viewport = (
 
       paint();
       actions.markChange([item]);
+      matches.show(item);
     };
 
     const status = { drawn: false };
@@ -456,6 +465,7 @@ export const viewport = (
     }
 
     observer.observe(element);
+    matches.show(item);
   };
 
   const attachCode = (block: Block, item: Mounted) => {
@@ -535,6 +545,7 @@ export const viewport = (
 
       finishForeground(item);
       item.controller.abort();
+      matches.drop(item.element);
 
       if (item.slot) {
         renderer.release(item.slot, item.block);
@@ -545,6 +556,10 @@ export const viewport = (
       mounted.delete(block);
     }
   };
+
+  const matches = matchMarks();
+
+  let searching: Search | undefined;
 
   let scale = 1;
   let maximum = 0;
@@ -559,6 +574,9 @@ export const viewport = (
         change?: Change;
         /** The line jumped to, which another layout can join with the change above it. */
         line?: number;
+        /** The match gone to, and whether a long line was panned to show it. */
+        match?: Search;
+        panned?: boolean;
         /** How far below the top the header stays, when it does not go to the top. */
         below?: number;
         settling: boolean;
@@ -722,9 +740,34 @@ export const viewport = (
   /** Where to scroll for a change. The start of a file has no lines of its own above it. */
   const landingOf = (stop: Stop) => Math.max(startOf(stop.block.index), topOf(stop) - lead);
 
+  const matchPlace = () => chosen?.match && placeOf(chosen.match, plan.blocks, drawing.layout);
+
+  /** Where to scroll for the match last gone to. */
+  const matchTop = () => {
+    const place = matchPlace();
+
+    if (!chosen?.match || !place) {
+      return undefined;
+    }
+
+    const { block } = place;
+    const item = mounted.get(key(block));
+    const range = item && matches.rangeOf(chosen.match, item);
+    const guess = block.rows === undefined ? 0 : depthOf(place);
+    const depth = range ? depthIn(range, item.element) : guess;
+
+    return Math.max(startOf(block.index), block.top + depth - lead);
+  };
+
   const chosenTop = (index: number) => {
     if (chosen?.below !== undefined) {
       return startOf(index) - chosen.below;
+    }
+
+    const match = matchTop();
+
+    if (match !== undefined) {
+      return match;
     }
 
     const stop = chosenStop();
@@ -736,6 +779,7 @@ export const viewport = (
   const forgetChange = (index: number) => {
     if (chosen?.index === index) {
       delete chosen.change;
+      delete chosen.match;
     }
   };
 
@@ -761,9 +805,31 @@ export const viewport = (
     return top >= -1 && top < node.clientHeight;
   };
 
+  /** The last change that starts at or above a row. */
+  const stopAt = ({ block, row }: PickedLines['first']) => {
+    const stops = listStops();
+
+    const place = firstStop(stops, (stop) => {
+      const isHere = stop.block.top === block.top && stop.row <= row;
+
+      return isHere || stop.block.top < block.top;
+    });
+
+    return stops[place - 1];
+  };
+
+  /** The change that holds the match last gone to. */
+  const matchStop = (): Stop | undefined => {
+    const line = chosen?.match?.lines[chosen.match.row];
+    const place = matchPlace();
+    const stop = place && line?.kind !== 'unchanged' ? stopAt(place) : undefined;
+
+    return stop?.block.index === line?.file ? stop : undefined;
+  };
+
   /** The change that Shift+Space marks: the one last jumped to, or the first on screen. */
   const currentStop = (): Stop | undefined => {
-    const jumped = chosenStop();
+    const jumped = chosenStop() ?? matchStop();
 
     if (jumped) {
       return jumped;
@@ -1478,12 +1544,23 @@ export const viewport = (
     }
   };
 
-  /** Moves the chosen change back once its page is drawn. */
-  const settleChange = (index: number) => {
-    const page = chosenStop()?.block.page;
-    const element = page === undefined ? undefined : mounted.get(page)?.element;
+  const panToMatch = () => {
+    const place = matchPlace();
+    const item = place && mounted.get(key(place.block));
+    const range = item && chosen?.match && matches.rangeOf(chosen.match, item);
 
-    if (element && page !== undefined && drawnPage(page)) {
+    if (chosen && range && chosen.panned !== true) {
+      chosen.panned = true;
+      panTo(range);
+    }
+  };
+
+  /** Moves the chosen change or match back once its page is drawn. */
+  const settleChange = (index: number) => {
+    const block = matchPlace()?.block ?? chosenStop()?.block;
+    const element = block && mounted.get(key(block))?.element;
+
+    if (element && drawnPage(block.page)) {
       measurePage(element);
     }
 
@@ -1493,6 +1570,8 @@ export const viewport = (
       seek(top);
       draw();
     }
+
+    panToMatch();
   };
 
   /** Moves the held line back once its page is drawn, because until then its place is a guess. */
@@ -1531,7 +1610,7 @@ export const viewport = (
     // A pick that is still finding its place comes before the row at the top.
     if (chosen?.settling !== true) {
       restoreLine();
-    } else if (chosen.change !== undefined) {
+    } else if (chosen.change !== undefined || chosen.match) {
       settleChange(chosen.index);
     }
   };
@@ -1959,7 +2038,7 @@ export const viewport = (
     }
   };
 
-  const choose = (picked: { index: number; change?: Change }) => {
+  const choose = (picked: { index: number; change?: Change; match?: Search }) => {
     lastDrawnPlan = undefined;
     chosen = { ...picked, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
     seek(chosenTop(picked.index));
@@ -1970,6 +2049,24 @@ export const viewport = (
     // A pick can arrive together with a filter that leaves its file out.
     if (plan.starts.has(index)) {
       choose({ index });
+    }
+  };
+
+  const open = (index: number) => {
+    if (plan.starts.has(index) && collapsed.has(index)) {
+      setClosed([index], () => false);
+      showFiles();
+    }
+  };
+
+  const visitMatch = () => {
+    const index = searching?.lines[searching.row]?.file;
+
+    if (searching && index !== undefined && plan.starts.has(index)) {
+      const match = collapsed.has(index) ? {} : { match: searching };
+
+      choose({ index, ...match });
+      settleLine();
     }
   };
 
@@ -2071,19 +2168,6 @@ export const viewport = (
 
     // A page that cannot load marks nothing.
     action(holdPlace()).then(done).catch(done);
-  };
-
-  /** The last change that starts at or above a row. */
-  const stopAt = ({ block, row }: PickedLines['first']) => {
-    const stops = listStops();
-
-    const place = firstStop(stops, (stop) => {
-      const isHere = stop.block.top === block.top && stop.row <= row;
-
-      return isHere || stop.block.top < block.top;
-    });
-
-    return stops[place - 1];
   };
 
   const pressSelected = (go: boolean) => {
@@ -2465,14 +2549,24 @@ export const viewport = (
     part: pressPart,
     copy,
     jump(index: number): void {
-      if (plan.starts.has(index) && collapsed.has(index)) {
-        setClosed([index], () => false);
-        showFiles();
-      }
-
+      open(index);
       visit(index);
     },
     visit,
+    search(next: Search | undefined): void {
+      searching = next;
+      matches.set(next);
+      mounted.forEach(matches.show);
+    },
+    visitMatch,
+    jumpMatch(): void {
+      const line = searching?.lines[searching.row];
+
+      if (line) {
+        open(line.file);
+        visitMatch();
+      }
+    },
     step,
     choose(next: Choice): void {
       if (!isSame(next, choice)) {
@@ -2517,6 +2611,7 @@ export const viewport = (
       clearTimeout(noting);
       observer.disconnect();
       widthObserver.disconnect();
+      matches.set(undefined);
       controller.abort();
       prefetcher.close();
       prune(new Set());

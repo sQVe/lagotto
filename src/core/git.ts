@@ -7,6 +7,7 @@ import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
+import { isSearchable, textPattern } from '../textPattern.ts';
 import { changedLines } from './changedLines.ts';
 import { byReadingOrder, classify } from './fileGroups.ts';
 import { gitEnvironment } from './gitEnvironment.ts';
@@ -16,7 +17,6 @@ import { pictureAddress } from './pictures.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from './review.ts';
 import type { PageResult, Side } from './review.ts';
 import { searchDiff } from './searchDiff.ts';
-import { isSearchable, textPattern } from './textPattern.ts';
 
 const execute = Effect.fn('execute')(
   function* (root: string, args: string[], input?: string) {

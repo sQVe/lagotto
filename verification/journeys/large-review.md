@@ -53,7 +53,8 @@ Chromium context and an isolated display for Electron. Use a disposable clipboar
 
 5. Search the text of the combined fixture for `line 77`, then for something absent. Expect an
    answer within 500 ms, fewer than 1,000 mounted code lines, and the sidebar to scroll without
-   gaps. Type quickly and expect the matches of the last thing typed.
+   gaps. Type quickly and expect the matches of the last thing typed. Press Shift+Enter on the first
+   match, which goes to the last one far below. Expect the diff there at once.
 
 Record the revision, machine, browser and results. Save screenshots and follow
 [cleanup](../README.md#cleanup).

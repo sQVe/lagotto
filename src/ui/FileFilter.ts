@@ -1,5 +1,5 @@
-import { Schema } from 'effect';
-import { UiSchema } from 'effect/ui';
+import { Effect, Schema } from 'effect';
+import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
@@ -7,6 +7,7 @@ import { button } from '../kit/button.ts';
 import { icons } from '../kit/icons.ts';
 import { optionMenu } from '../kit/optionMenu.ts';
 import { plural } from '../kit/plural.ts';
+import { selectedLine } from '../kit/selection.ts';
 import { commands, commandTip, hotkey } from './commands.ts';
 
 export const Mode = Schema.Literals(['name', 'text']);
@@ -15,8 +16,11 @@ const Events = UiSchema.TaggedEnum({
   TypedQuery: { query: Schema.String },
   PickedMode: { mode: Mode },
   PickedKind: { kind: Schema.String },
-  /** The hotkey was pressed. `again` says that the field had the focus already. */
-  PressedSearch: { again: Schema.Boolean },
+  /**
+   * The hotkey was pressed. `again` says that the field had the focus already, and `selected` what is
+   * selected in the diff.
+   */
+  PressedSearch: { again: Schema.Boolean, selected: Schema.optionalKey(Schema.String) },
   PressedEnter: { back: Schema.Boolean },
   PressedDown: {},
   PressedEscape: {},
@@ -31,13 +35,21 @@ const Messages = UiSchema.TaggedEnum({
   EnteredField: {},
   LeftField: {},
   PressedSearch: {},
+  TookSelection: { text: Schema.String },
   PressedEnter: { back: Schema.Boolean },
   PressedDown: {},
   PressedEscape: {},
   CompletedFocus: {},
 });
 
+/** Reads what is selected in the diff, to search for it. */
+export const TakeSelection = Command.make('TakeSelection', { args: {} }, () =>
+  Effect.sync(() => Messages.TookSelection({ text: selectedLine() })),
+);
+
 const QueryField = Html.ref('QueryField', 'input');
+
+const selectField = () => HtmlCommand.select(QueryField, () => Messages.CompletedFocus());
 
 const modes = [
   { mode: 'name', name: 'Name', searches: 'Search file names' },
@@ -86,9 +98,13 @@ export const FileFilter = Html.component({
     EnteredField: ({ model }) => ({ ...model, focused: true }),
     LeftField: ({ model }) => ({ ...model, focused: false }),
     PressedSearch: (context) =>
-      context.emit(Events.PressedSearch({ again: context.model.focused })).run(
+      context.model.focused
+        ? context.emit(Events.PressedSearch({ again: true })).run(selectField())
+        : context.run(TakeSelection.make({})),
+    TookSelection: (context, { text }) =>
+      context.emit(Events.PressedSearch({ again: false, selected: text })).run(
         HtmlCommand.focus(QueryField, () => Messages.CompletedFocus()),
-        HtmlCommand.select(QueryField, () => Messages.CompletedFocus()),
+        selectField(),
       ),
     PressedEnter: (context, message) => context.emit(message),
     PressedDown: (context, message) => context.emit(message),

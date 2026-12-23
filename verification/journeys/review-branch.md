@@ -111,12 +111,24 @@ Use the same fixture, with a word that is in several files, on added, removed an
    the same with Name on and the tree.
 5. Reach Name, Text and Filter by kind with Tab, and switch with Space. Pick a kind and expect only
    matches of that kind.
-6. Search for something absent. Expect “No matches.” with Clear search. Press Escape in the field,
-   in the list and in the tree. Expect every file and the focus in the diff each time.
-7. Make the sidebar 180 pixels wide, in light and dark. Expect to read what you type and to see
-   where each line matches.
-8. With a screen reader, press Ctrl+F twice. Expect it to say what the field searches, then the
-   number of matches.
+6. Look at the diff while you do this. Expect every match yellow and the current one orange, in
+   light and dark, in both layouts, on lines marked as viewed and where a match crosses two code
+   colors. Expect typing to go to the first match at or after the current file, but never to open a
+   closed file. Expect Enter and a click to open it.
+7. Turn wrapping off and go to a match far to the right in a long line. Expect the line to move
+   sideways until you see it.
+8. Go to matches in rendered Markdown: in bold text, in a table and in the address of a link. Expect
+   the text marked, or the whole block when the text does not show the match. Expect the same of an
+   SVG image.
+9. Go to a match and press Escape. Expect its line in the same place, with every file around it.
+   Select a word in the diff and press Ctrl+F. Expect a text search for that word. A selection of
+   several lines changes nothing.
+10. Search for something absent. Expect “No matches.” with Clear search. Press Escape in the field,
+    in the list and in the tree. Expect every file and the focus in the diff each time.
+11. Make the sidebar 180 pixels wide, in light and dark. Expect to read what you type and to see
+    where each line matches.
+12. With a screen reader, press Ctrl+F twice. Expect it to say what the field searches, then the
+    number of matches.
 
 ## Group the files
 

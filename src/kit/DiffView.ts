@@ -41,6 +41,21 @@ const pages = {
 
 const Picked = Schema.Struct({ index: Schema.Int, lines: Lines });
 
+const Search = Schema.Struct({
+  query: Schema.String,
+  lines: Schema.Array(
+    Schema.Struct({
+      file: Schema.Int,
+      kind: Schema.Literals(['added', 'removed', 'unchanged']),
+      line: Schema.Int,
+      rows: Schema.Tuple([Schema.Int, Schema.Int]),
+      count: Schema.Int,
+    }),
+  ),
+  row: Schema.Int,
+  nth: Schema.Int,
+});
+
 const props = {
   files: Schema.Array(
     Schema.Struct({
@@ -76,6 +91,8 @@ const props = {
   parts: Schema.Array(Schema.Struct({ ...Picked.fields, left: Schema.Int })),
   /** Which files changed after they were viewed. */
   changed: Schema.Array(Schema.Int),
+  /** The text searched for, the lines that hold it and the match the reader is at. */
+  search: Schema.optionalKey(Search),
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals([
     'jump',
@@ -84,6 +101,8 @@ const props = {
     'space',
     'part',
     'step',
+    'visitMatch',
+    'jumpMatch',
     'toggle',
     'collapseAll',
     'expandAll',
@@ -257,10 +276,13 @@ export const pageRequest = (
   return promise.finally(() => signal?.removeEventListener('abort', cancel));
 };
 
-type Followed = Pick<
-  typeof Props.Type,
-  'act' | 'target' | 'sequence' | 'listed' | 'viewed' | 'parts' | 'changed' | 'layout' | 'wrap'
->;
+type Followed = Omit<typeof Props.Type, 'files' | 'rendered'>;
+
+const isSameSearch = (a?: typeof Search.Type, b?: typeof Search.Type) => {
+  const isSameMatch = a?.row === b?.row && a?.nth === b?.nth;
+
+  return isSameMatch && a?.query === b?.query && a?.lines === b?.lines;
+};
 
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
@@ -332,6 +354,7 @@ export const RenderDiff = Mount.makeStream(
         };
 
         let performed = sequence;
+        let searched: typeof Search.Type | undefined;
         let { listed: arranged, viewed, parts, changed } = first;
 
         const view = viewport(
@@ -361,6 +384,8 @@ export const RenderDiff = Mount.makeStream(
           space: view.space,
           part: view.part,
           step: view.step,
+          visitMatch: view.visitMatch,
+          jumpMatch: view.jumpMatch,
           toggle: view.toggle,
           collapseAll: () => {
             view.foldAll(true);
@@ -385,6 +410,11 @@ export const RenderDiff = Mount.makeStream(
             if (!same) {
               ({ viewed, parts, changed } = next);
               view.mark(next);
+            }
+
+            if (!isSameSearch(next.search, searched)) {
+              searched = next.search;
+              view.search(searched);
             }
 
             if (next.sequence !== performed) {

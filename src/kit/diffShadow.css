@@ -69,6 +69,16 @@
   --diffs-deletion-base: var(--color-removed-bar);
 }
 
+::highlight(match) {
+  background: var(--color-match);
+  color: var(--color-match-text);
+}
+
+::highlight(current-match) {
+  background: var(--color-match-current);
+  color: var(--color-match-current-text);
+}
+
 ::highlight(review) {
   background: var(--color-selection);
   color: var(--color-selection-text);

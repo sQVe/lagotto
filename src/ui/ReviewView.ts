@@ -130,6 +130,9 @@ const toggle = <T>(all: readonly T[], one: T) =>
 const orderBy = (files: readonly { path: string }[], grouping: (typeof Choices.Type)['grouping']) =>
   grouping === 'folder' ? folderOrder(files) : Array.from(files.keys());
 
+/** The matches, with the text they were found for. */
+const Answer = Schema.Struct({ ...Found.fields, query: Schema.String });
+
 /** What decides which files are listed. */
 interface Narrowed {
   readonly review: typeof PresentedReview.Type;
@@ -138,7 +141,7 @@ interface Narrowed {
   readonly mode: typeof Mode.Type;
   readonly kinds: readonly string[];
   readonly pinned: number | undefined;
-  readonly found: typeof Found.Type | undefined;
+  readonly found: typeof Answer.Type | undefined;
 }
 
 const nameIn = ({ mode, query }: Pick<Narrowed, 'mode' | 'query'>) =>
@@ -168,7 +171,7 @@ const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
-  act: 'jump' | 'visit' | 'pick' | 'space' | 'part',
+  act: 'jump' | 'visit' | 'visitMatch' | 'jumpMatch' | 'pick' | 'space' | 'part',
   index: number,
 ) => ({
   ...model,
@@ -216,17 +219,22 @@ const openFile = <
 };
 
 /** Makes a match the current one, and its file with it. */
-const showMatch = <M extends Narrowed & { selected: number }>(model: M, at: number) => {
+const showMatch = <M extends Narrowed & { selected: number; sequence: number }>(
+  model: M,
+  at: number,
+  act: 'visitMatch' | 'jumpMatch',
+) => {
   const lines = model.found?.lines ?? [];
   const line = lines[matchAt(lines, at)?.row ?? 0];
 
-  return { ...model, at, selected: line?.file ?? model.selected };
+  return line ? moveTo({ ...model, at }, act, line.file) : { ...model, at };
 };
 
 /** Goes to a match, round and round, and opens its file. */
 const goToMatch = <
   M extends Narrowed & {
     selected: number;
+    sequence: number;
     recent: readonly number[];
     openMatches: readonly number[];
   },
@@ -241,7 +249,7 @@ const goToMatch = <
     return model;
   }
 
-  const shown = showMatch(model, (at + total) % total);
+  const shown = showMatch(model, (at + total) % total, 'jumpMatch');
   const { selected } = shown;
 
   const openMatches = model.openMatches.includes(selected)
@@ -294,7 +302,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedFile: { index: Schema.Int },
   TypedQuery: { query: Schema.String },
   PickedMode: { mode: Mode },
-  PressedSearch: { again: Schema.Boolean },
+  PressedSearch: { again: Schema.Boolean, selected: Schema.optionalKey(Schema.String) },
   PressedEnter: { back: Schema.Boolean },
   FoundText: { query: Schema.String, found: Found },
   FailedSearch: { query: Schema.String, message: Schema.String },
@@ -539,6 +547,13 @@ const drawAlerts = (
   return h.div.class('alerts').children(wrong, wrongMarks, wrongSearch, copyFailure);
 };
 
+/** What the diff marks. */
+const searchIn = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
+  const place = found && matchAt(found.lines, at);
+
+  return place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
+};
+
 const isNarrowed = (model: Pick<Narrowed, 'mode' | 'query' | 'kinds'>) =>
   isTextSearch(model) || isFiltering({ name: nameIn(model), kinds: model.kinds });
 
@@ -624,7 +639,7 @@ export const ReviewViewNoDeps = Html.component({
       kinds: Schema.Array(Schema.String),
       pinned: Schema.UndefinedOr(Schema.Int),
       /** The last answer to a text search, while there is one. */
-      found: Schema.UndefinedOr(Found),
+      found: Schema.UndefinedOr(Answer),
       /** The match the reader is at, among all of them. */
       at: Schema.Int,
       /** The files that show their matches in the list. */
@@ -655,6 +670,8 @@ export const ReviewViewNoDeps = Html.component({
         'space',
         'part',
         'step',
+        'visitMatch',
+        'jumpMatch',
         'toggle',
         'collapseAll',
         'expandAll',
@@ -763,7 +780,7 @@ export const ReviewViewNoDeps = Html.component({
 
       return context.set(next).run(...searchesFor(next));
     },
-    PressedSearch: (context, { again }) => {
+    PressedSearch: (context, { again, selected = '' }) => {
       const { model } = context;
 
       if (model.state !== 'ready') {
@@ -777,26 +794,30 @@ export const ReviewViewNoDeps = Html.component({
         return context.set(switched).run(...searchesFor(switched));
       }
 
-      const next = model.query === '' ? narrow(model, { mode: 'text' }) : model;
+      const isNew = selected !== '';
+      const query = isNew ? selected : model.query;
+      const starts = isNew || query === '';
+      const next = starts ? narrow(model, { query, mode: 'text', pinned: undefined }) : model;
+      const searches = isNew ? searchesFor(next) : [];
 
       if (model.choices.sidebar) {
-        return next;
+        return context.set(next).run(...searches);
       }
 
       const { chosen, save } = choose(next, { sidebar: true });
 
-      return context.set(chosen).run(save);
+      return context.set(chosen).run(...searches, save);
     },
     FoundText: ({ model }, { query, found }) => {
       if (model.state !== 'ready' || query !== model.query || !isTextSearch(model)) {
         return model;
       }
 
-      const next = narrow(model, { found });
+      const next = narrow(model, { found: { ...found, query } });
       const at = firstMatchFrom(found.lines, model.order, model.selected);
       const openMatches = openAtFirst(found.lines, model.closed);
 
-      return showMatch({ ...next, openMatches, searchProblem: undefined }, at);
+      return showMatch({ ...next, openMatches, searchProblem: undefined }, at, 'visitMatch');
     },
     FailedSearch: ({ model }, { query, message }) =>
       model.state === 'ready' && query === model.query
@@ -1051,6 +1072,7 @@ export const ReviewViewNoDeps = Html.component({
               rendered: markdown === 'rendered',
               layout,
               wrap,
+              ...searchIn(model),
               act: model.act,
               target: model.target,
               sequence: model.sequence,
@@ -1109,7 +1131,7 @@ export const ReviewViewNoDeps = Html.component({
                 TypedQuery: ({ query }) => ReviewMessage.TypedQuery({ query }),
                 PickedMode: ({ mode }) => ReviewMessage.PickedMode({ mode }),
                 PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
-                PressedSearch: ({ again }) => ReviewMessage.PressedSearch({ again }),
+                PressedSearch: ({ _tag, ...pressed }) => ReviewMessage.PressedSearch(pressed),
                 PressedEnter: ({ back }) => ReviewMessage.PressedEnter({ back }),
                 PressedDown: () => ReviewMessage.PressedDown(),
                 PressedEscape: () => ReviewMessage.ClearedSearch(),

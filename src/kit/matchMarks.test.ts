@@ -1,0 +1,78 @@
+import { expect, test } from 'vitest';
+
+import { compareDocuments } from './markdown.ts';
+import { placeOf } from './matchMarks.ts';
+import { reconstruct } from './reconstruct.ts';
+import { layout } from './reviewLayout.ts';
+import type { Documents } from './reviewLayout.ts';
+
+const file = {
+  first: 0,
+  path: 'a',
+  pages: [96, 10],
+  unified: { first: 2, pages: [96, 30], starts: { split: [], unified: [] } },
+  label: 'Modified',
+  kind: 'change',
+  additions: 10,
+  deletions: 0,
+};
+
+const documents = (): Documents => ({
+  rendered: new Set(),
+  loaded: new Map(),
+  measured: new WeakMap(),
+  estimates: new Map(),
+});
+
+const at = (
+  line: number,
+  rows: readonly [number, number] = [0, 0],
+  kind: 'added' | 'removed' = 'added',
+) => ({
+  query: 'retry',
+  lines: [{ file: 1, kind, line, rows, count: 1 }],
+  row: 0,
+  nth: 0,
+});
+
+test.for([
+  ['split', 1, 4],
+  ['unified', 3, 20],
+] as const)('finds the page and the row of a match in %s', ([arrangement, page, row]) => {
+  const files = [file, { ...file, first: 10, unified: { ...file.unified, first: 12 } }];
+
+  const { blocks } = layout(files, new Set(), new Map(), documents(), undefined, arrangement);
+
+  const place = placeOf(at(100, [100, 116]), blocks, arrangement);
+
+  expect(place).toMatchObject({ block: { index: 1, page: 10 + page }, row });
+});
+
+test('a closed file has no place for its matches', () => {
+  const { blocks } = layout([file, file], new Set([1]), new Map(), documents());
+
+  expect(placeOf(at(3), blocks, 'split')).toBeUndefined();
+});
+
+test('finds the block of a document that shows a line of its source', () => {
+  const before = '# Guide\n\nFirst line\nsecond line\n\nOld end\n';
+  const patch = '@@ -3,4 +3,4 @@\n First line\n second line\n \n-Old end\n+New end\n';
+  const rows = compareDocuments(reconstruct(before, [patch]));
+  const loaded = documents();
+
+  loaded.rendered.add(1);
+  loaded.loaded.set(1, { rows, visible: rows, expanded: new Set(), passages: new Map() });
+
+  const { blocks } = layout([file, file], new Set(), new Map(), loaded);
+
+  const textAt = (line: number, kind: 'added' | 'removed' = 'added') =>
+    placeOf(at(line, [0, 0], kind), blocks, 'split')
+      ?.block.row?.parts.map(({ text }) => text)
+      .join('');
+
+  expect(textAt(4)).toContain('second line');
+  expect(textAt(6)).toContain('New');
+  expect(textAt(6, 'removed')).toContain('Old');
+  // The empty line shows nothing, so take what is above it.
+  expect(textAt(5)).toContain('second line');
+});

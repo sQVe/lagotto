@@ -244,6 +244,26 @@
   }
 }
 
+::highlight(match) {
+  background: var(--color-match);
+  color: var(--color-match-text);
+}
+
+::highlight(current-match) {
+  background: var(--color-match-current);
+  color: var(--color-match-current-text);
+}
+
+/* The source of a block can hold a match that its text does not show. */
+.page[data-match='match'] {
+  background: var(--color-match);
+}
+
+.page[data-match='current'] {
+  background: var(--color-match-current);
+  color: var(--color-match-current-text);
+}
+
 ::highlight(prose) {
   background: var(--color-selection);
   color: var(--color-selection-text);

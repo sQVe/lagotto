@@ -12,10 +12,12 @@ interface Shown {
 
 type Span = readonly [place: number, start: number, end: number];
 
-const oldSpan = ({ start, end, block, before }: Shown) =>
+/** The lines of the old version that a row shows. The first number is one less than its line. */
+export const oldSpan = ({ start, end, block, before }: Shown): Shown['before'] =>
   block === 'del' ? { start, end } : before;
 
-const newSpan = ({ start, end, block }: Shown) => (block === 'del' ? undefined : { start, end });
+export const newSpan = ({ start, end, block }: Shown): Shown['before'] =>
+  block === 'del' ? undefined : { start, end };
 
 const spansOf = (rows: readonly Shown[], spanOf: typeof oldSpan) =>
   rows

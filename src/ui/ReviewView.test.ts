@@ -993,6 +993,10 @@ it.effect('a text search lists the files that hold a match, and starts at the cu
     story.resolve(SearchText, answer('retry', [foundLine(0, 3, 2), foundLine(2, 5)]));
 
     expect(story.model).toMatchObject({ listed: [0, 2], at: 2, selected: 2, openMatches: [0, 2] });
+    // Only going to a match opens a closed file.
+    expect(story.model).toMatchObject({ act: 'visitMatch' });
+    story.send(ReviewMessage.PressedEnter({ back: false }));
+    expect(story.model).toMatchObject({ act: 'jumpMatch' });
   }),
 );
 
@@ -1048,6 +1052,19 @@ it.effect('the hotkey in the field switches what it searches and keeps the text'
     expect(story.model).toMatchObject({ mode: 'name', query: 'guide' });
     story.send(ReviewMessage.PressedEnter({ back: false }));
     expect(story.model).toMatchObject({ act: 'jump', target: 2, query: 'guide', listed: [2] });
+  }),
+);
+
+it.effect('searches for the text that is selected in the diff, in place of an earlier search', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('guide');
+
+    story.resolve(SearchText, answer('guide', []));
+    story.send(ReviewMessage.PickedMode({ mode: 'name' }));
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'retry' }));
+    story.expectExact(SearchText.make({ query: 'retry', files: [0, 1, 2] }));
+    story.resolve(SearchText, answer('retry', []));
+    expect(story.model).toMatchObject({ mode: 'text', query: 'retry' });
   }),
 );
 
