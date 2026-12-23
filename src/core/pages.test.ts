@@ -278,12 +278,15 @@ test('a long change is one stop, and each layout counts its own rows', () => {
 test('stops count on across hunks, also when Git shows no lines around an edit', () => {
   const note = '\\ No newline at end of file\n';
   const file = patchOf('@@ -1,4 +1,5 @@\n' + same(3) + '+a\n@@ -90 +91 @@\n-b\n+c\n' + note);
+  const removed = patchOf('@@ -5 +4,0 @@\n-a\n@@ -7,0 +7 @@\n+b\n');
   const bare = patchOf('@@ -5 +5 @@\n-a\n+b\n@@ -8 +8 @@\n-c\n+d\n@@ -20,0 +21 @@\n+e\n');
 
   expect(file?.stops).toEqual([
     [3, 4],
     [4, 91],
   ]);
+
+  expect(removed?.stops).toEqual([[0, 5, 5]]);
 
   expect(bare?.stops).toEqual([
     [0, 5],
@@ -300,16 +303,18 @@ test('a binary file that changed is one stop, and a pure rename is none', () => 
   expect(renamed).not.toHaveProperty('stops');
 });
 
-test('a change that only removes lines keeps its old line', () => {
+test('a change that starts with lines only removed keeps its old line', () => {
   const file = patchOf('@@ -1,5 +1,6 @@\n+a\n+b\n' + same(4) + '-last\n');
   const joined = patchOf('@@ -1,9 +1,9 @@\n-a\n' + same(2) + '+b\n');
+  const replaced = patchOf('@@ -1,9 +1,9 @@\n-a\n+b\n' + same(2) + '-c\n');
 
   expect(file?.stops).toEqual([
     [0, 1],
     [6, 7, 5],
   ]);
 
-  expect(joined?.stops).toEqual([[0, 1]]);
+  expect(joined?.stops).toEqual([[0, 1, 1]]);
+  expect(replaced?.stops).toEqual([[0, 1]]);
 });
 
 test('a binary file that becomes a link has a stop for each', () => {

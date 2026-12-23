@@ -8,7 +8,8 @@ export interface Slice {
 
 /**
  * Where the next change starts: the row, counted from the start of the file, and the line of the new
- * version, or 0 for a file without lines. A change that only removes lines has its old line too.
+ * version, or 0 for a file without lines. A change that starts with lines only removed has its old
+ * line too.
  */
 export type Stop = [row: number, line: number, removed?: number];
 
@@ -55,6 +56,8 @@ export const pager = (columns: 1 | 2): Pager => {
   let removed = 0;
   let added = 0;
   let rowsAbove = 0;
+  /** The stop that starts in the lines being read, until an unchanged line follows. */
+  let started: Stop | undefined;
   /** The old line after the last edit. */
   let edited: number | undefined;
 
@@ -81,6 +84,7 @@ export const pager = (columns: 1 | 2): Pager => {
 
   const nextPage = () => {
     finishHunk();
+    started = undefined;
     rowsAbove = rows.slice(first).reduce((total, count) => total + count, rowsAbove);
     first = slices.length;
     current = newSlice(0, 0);
@@ -115,11 +119,10 @@ export const pager = (columns: 1 | 2): Pager => {
     const hidden = unchanged > 0 && distance > reach;
 
     if (unchanged > nearby || hidden) {
-      const stop: Stop = isRemoval ? [row, right, left] : [row, right];
-
-      stops.push(stop);
+      started = isRemoval ? [row, right, left] : [row, right];
+      stops.push(started);
     } else if (!isRemoval) {
-      stops.at(-1)?.splice(2);
+      started?.splice(2);
     }
   };
 
@@ -163,7 +166,9 @@ export const pager = (columns: 1 | 2): Pager => {
       right++;
     }
 
-    if (marker !== ' ') {
+    if (marker === ' ') {
+      started = undefined;
+    } else {
       edited = left;
     }
   };

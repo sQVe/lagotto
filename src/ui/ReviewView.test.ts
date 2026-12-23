@@ -328,6 +328,16 @@ it.effect('J leaves a closed file closed, and picking it opens it', () =>
   }),
 );
 
+it.effect('J and K are handled when nothing is being typed', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.fireDocument('keydown', { key: 'j' }).expectHandled();
+    scene.fireDocument('keydown', { key: 'k' }).expectHandled();
+  }),
+);
+
 it.effect('J is ignored while typing and while a dialog is open', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});

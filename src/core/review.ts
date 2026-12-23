@@ -11,7 +11,7 @@ const Start = Schema.Tuple([Schema.Int, Schema.Int]);
 
 /**
  * The row of a file where a change starts, its line in the new version or 0 without lines, and the
- * old line when it only removes lines.
+ * old line when it starts with lines only removed.
  */
 const Stop = Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)]);
 

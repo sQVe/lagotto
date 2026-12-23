@@ -499,7 +499,15 @@ export const viewport = (
   // A file near the end cannot reach the top, so the picked file stays the active one until the
   // reader scrolls away.
   let chosen:
-    | { index: number; change?: Change; settling: boolean; scroll: number; viewport: number }
+    | {
+        index: number;
+        change?: Change;
+        /** The line jumped to, which another layout can join with the change above it. */
+        line?: number;
+        settling: boolean;
+        scroll: number;
+        viewport: number;
+      }
     | undefined;
 
   let announced: typeof chosen;
@@ -533,8 +541,15 @@ export const viewport = (
 
   // Once the reader works inside a file, content that loads later must not move it.
   const stopSettling = () => {
-    if (chosen) {
-      chosen.settling = false;
+    if (!chosen) {
+      return;
+    }
+
+    chosen.settling = false;
+
+    // A change that is not known yet would be marked without going there.
+    if (typeof chosen.change === 'string') {
+      delete chosen.change;
     }
   };
 
@@ -650,11 +665,16 @@ export const viewport = (
     }
   };
 
+  const stopAfter = (stop: Stop) => {
+    const stops = listStops();
+
+    return stops[stops.indexOf(stop) + 1];
+  };
+
   /** Marks the changed lines that belong to the change last jumped to. */
   const markChange = (items: Iterable<Mounted>) => {
     const stop = chosenStop();
-    const stops = listStops();
-    const next = stop && stops[stops.indexOf(stop) + 1];
+    const next = stop && stopAfter(stop);
 
     for (const { block, element } of items) {
       const inside = block.index === stop?.block.index;
@@ -1297,7 +1317,8 @@ export const viewport = (
   /** Finds the change jumped to among the stops of the layout now drawn. */
   const keepChange = (stop: Stop | undefined) => {
     if (chosen && stop?.block.rows !== undefined && stop.block.file.unified) {
-      chosen.change = stopIn(stop.block.file, stop.line, drawing.layout);
+      chosen.line ??= stop.line;
+      chosen.change = stopIn(stop.block.file, chosen.line, drawing.layout);
     }
   };
 

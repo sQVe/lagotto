@@ -10,7 +10,7 @@ export interface Stop {
   readonly row: number;
   /** Its line in the file, or 0 when the change has no lines. */
   line: number;
-  /** Its line in the old version, when it only removes lines. */
+  /** Its line in the old version, when it starts with lines only removed. */
   removed?: number | undefined;
 }
 
