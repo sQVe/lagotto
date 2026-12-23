@@ -1655,6 +1655,11 @@ export const viewport = (
 
   /** Finds the change jumped to among the stops of the layout now drawn. */
   const keepChange = (stop: Stop | undefined) => {
+    // The lines are drawn anew, so a long one has to be panned again.
+    if (chosen?.match) {
+      chosen.match = 'found';
+    }
+
     if (chosen && stop?.block.rows !== undefined && stop.block.file.unified) {
       chosen.line ??= stop.line;
       chosen.change = stopIn(stop.block.file, chosen.line, drawing.layout);
@@ -1685,6 +1690,7 @@ export const viewport = (
     drawing = next;
 
     keepChange(stop);
+
     renderer.arrange(drawing);
     heights.clear();
     held = undefined;

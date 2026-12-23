@@ -211,9 +211,11 @@ const openFile = <
 
   const pinned = narrow(model, { pinned: index });
 
-  const revealed = pinned.listed.includes(index)
-    ? pinned
-    : narrow(model, { query: '', pinned: index });
+  // An answer that is still on its way knows nothing of this file, and would hide it again.
+  const revealed =
+    pinned.listed.includes(index) && !isTextSearch(model)
+      ? pinned
+      : narrow(model, { query: '', pinned: index });
 
   return moveTo({ ...revealed, recent }, 'jump', index);
 };
@@ -831,7 +833,7 @@ export const ReviewViewNoDeps = Html.component({
       return showMatch({ ...next, openMatches, searchProblem: undefined }, at, model.closed);
     },
     FailedSearch: ({ model }, { query, message }) =>
-      model.state === 'ready' && query === model.query
+      model.state === 'ready' && query === model.query && isTextSearch(model)
         ? { ...narrow(model, { found: undefined }), searchProblem: message }
         : model,
     ClosedSearchProblem: ({ model }) =>
@@ -842,7 +844,10 @@ export const ReviewViewNoDeps = Html.component({
       }
 
       if (isTextSearch(model)) {
-        const step = back ? -1 : 1;
+        // A match in a closed file is only seen once the reader goes to it.
+        const isUnseen = model.closed.includes(model.selected);
+        const forward = isUnseen ? 0 : 1;
+        const step = back ? -1 : forward;
 
         // The answer to what is typed now goes to its first match itself.
         return model.found?.query === model.query ? goToMatch(model, model.at + step) : model;

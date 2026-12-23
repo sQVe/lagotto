@@ -80,7 +80,10 @@ it.effect('finds added, removed and unchanged lines, but no headers', () =>
         file: 0,
         kind: 'removed',
         line: 2,
-        rows: [1, 1],
+        places: [
+          [0, 1],
+          [0, 1],
+        ],
         count: 1,
         excerpt: ['const ', 'retry', ' = 5;'],
       },
@@ -88,7 +91,10 @@ it.effect('finds added, removed and unchanged lines, but no headers', () =>
         file: 0,
         kind: 'removed',
         line: 3,
-        rows: [2, 2],
+        places: [
+          [0, 2],
+          [0, 2],
+        ],
         count: 1,
         excerpt: ['…st old = ', 'retry', ';'],
       },
@@ -96,7 +102,10 @@ it.effect('finds added, removed and unchanged lines, but no headers', () =>
         file: 0,
         kind: 'unchanged',
         line: 40,
-        rows: [4, 6],
+        places: [
+          [1, 0],
+          [1, 0],
+        ],
         count: 1,
         excerpt: ['end(', 'retry', ');'],
       },
@@ -104,7 +113,10 @@ it.effect('finds added, removed and unchanged lines, but no headers', () =>
         file: 0,
         kind: 'added',
         line: 41,
-        rows: [5, 7],
+        places: [
+          [1, 1],
+          [1, 1],
+        ],
         count: 1,
         excerpt: ['finish(', 'Retry', ');'],
       },
@@ -118,11 +130,17 @@ it.effect('gives a line the same row as the stop of its change', () =>
     const { lines } = yield* search('const retry', { files: [0] });
     const last = yield* search('finish', { files: [0] });
     const found = [...lines, ...last.lines];
-    const rows = found.map((line) => line.rows[0]);
-    const inOne = found.map((line) => line.rows[1]);
+    const file = index.files[0];
 
-    expect(rows).toEqual(index.files[0]?.stops?.map(([row]) => row));
-    expect(inOne).toEqual(index.files[0]?.unified?.stops?.map(([row]) => row));
+    const rowsOf = (column: 0 | 1, pages: readonly number[] = []) =>
+      found.map(({ places }) => {
+        const [page, row] = places[column];
+
+        return pages.slice(0, page).reduce((above, rows) => above + rows, row);
+      });
+
+    expect(rowsOf(0, file?.pages)).toEqual(file?.stops?.map(([row]) => row));
+    expect(rowsOf(1, file?.unified?.pages)).toEqual(file?.unified?.stops?.map(([row]) => row));
   }),
 );
 
@@ -155,9 +173,9 @@ it.effect('finds text on both sides of a chunk without losing characters', () =>
     const patch = `diff --git a/w b/w\n@@ -0,0 +1,3 @@\n+${wide}needle${wide}\n+x\n+needle\n`;
     const { lines } = yield* search('needle', { patches: [patch], files: [0] });
 
-    expect(lines.map(({ line, rows }) => [line, rows[0]])).toEqual([
-      [1, 0],
-      [3, 2],
+    expect(lines.map(({ line, places }) => [line, places[0]])).toEqual([
+      [1, [0, 0]],
+      [3, [0, 2]],
     ]);
 
     expect(lines[0]?.excerpt.join('')).toMatch(/^…\P{Surrogate}+needle\P{Surrogate}+$/u);
@@ -169,5 +187,29 @@ it.effect('stops when it is out of date', () =>
     const exit = yield* Effect.exit(search('retry', { current: false }));
 
     expect(Exit.isFailure(exit)).toBe(true);
+  }),
+);
+
+it.effect('counts the row from its page, also after a note about a missing newline', () =>
+  Effect.gen(function* () {
+    const removed = '-old\n'.repeat(96);
+    const note = '\\ No newline at end of file\n';
+    const patch = `diff --git a/n b/n\n@@ -1,96 +1 @@\n${removed}${note}+needle\n`;
+    const { lines } = yield* search('needle', { patches: [patch], files: [0] });
+
+    expect(lines[0]?.places).toEqual([
+      [0, 0],
+      [1, 0],
+    ]);
+  }),
+);
+
+it.effect('sends only the start of a long match', () =>
+  Effect.gen(function* () {
+    const long = 'x'.repeat(5000);
+    const patch = `diff --git a/n b/n\n@@ -0,0 +1 @@\n+${long}\n`;
+    const { lines } = yield* search(long, { patches: [patch], files: [0] });
+
+    expect(lines[0]?.excerpt[1]).toHaveLength(160);
   }),
 );

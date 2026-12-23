@@ -48,7 +48,7 @@ const Search = Schema.Struct({
       file: Schema.Int,
       kind: Schema.Literals(['added', 'removed', 'unchanged']),
       line: Schema.Int,
-      rows: Schema.Tuple([Schema.Int, Schema.Int]),
+      places: Schema.Tuple([Start, Start]),
       count: Schema.Int,
     }),
   ),

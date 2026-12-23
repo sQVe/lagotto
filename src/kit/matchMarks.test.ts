@@ -24,13 +24,20 @@ const documents = (): Documents => ({
   estimates: new Map(),
 });
 
-const at = (
-  line: number,
-  rows: readonly [number, number] = [0, 0],
-  kind: 'added' | 'removed' = 'added',
-) => ({
+const at = (line: number, kind: 'added' | 'removed' = 'added') => ({
   query: 'retry',
-  lines: [{ file: 1, kind, line, rows, count: 1 }],
+  lines: [
+    {
+      file: 1,
+      kind,
+      line,
+      places: [
+        [1, 4],
+        [1, 20],
+      ] as const,
+      count: 1,
+    },
+  ],
   row: 0,
   nth: 0,
 });
@@ -43,7 +50,7 @@ test.for([
 
   const { blocks } = layout(files, new Set(), new Map(), documents(), undefined, arrangement);
 
-  const place = placeOf(at(100, [100, 116]), blocks, arrangement);
+  const place = placeOf(at(100), blocks, arrangement);
 
   expect(place).toMatchObject({ block: { index: 1, page: 10 + page }, row });
 });
@@ -66,7 +73,7 @@ test('finds the block of a document that shows a line of its source', () => {
   const { blocks } = layout([file, file], new Set(), new Map(), loaded);
 
   const textAt = (line: number, kind: 'added' | 'removed' = 'added') =>
-    placeOf(at(line, [0, 0], kind), blocks, 'split')
+    placeOf(at(line, kind), blocks, 'split')
       ?.block.row?.parts.map(({ text }) => text)
       .join('');
 

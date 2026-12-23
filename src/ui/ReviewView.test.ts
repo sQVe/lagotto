@@ -961,7 +961,10 @@ const foundLine = (file: number, line: number, count = 1) => ({
   line,
   count,
   kind: 'added' as const,
-  rows: [line, line] as const,
+  places: [
+    [0, line],
+    [0, line],
+  ] as const,
   excerpt: ['call ', 'retry', '();'] as const,
 });
 
@@ -1051,6 +1054,43 @@ it.effect('Enter waits for the answer to what is typed now', () =>
 
     story.resolve(SearchText, ReviewMessage.FailedSearch({ query: 'other', message: 'Gone' }));
     expect(story.model).toMatchObject({ found: undefined, listed: [0, 1, 2] });
+  }),
+);
+
+it.effect('Enter shows the current match first when its file is closed', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+
+    story.send(ReviewMessage.ChangedClosed({ closed: [0] }));
+    story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(2, 5)]));
+    story.send(ReviewMessage.PressedEnter({ back: false }));
+    expect(story.model).toMatchObject({ at: 0, act: 'match', target: 0 });
+    story.send(ReviewMessage.ChangedClosed({ closed: [] }));
+    story.send(ReviewMessage.PressedEnter({ back: false }));
+    expect(story.model).toMatchObject({ at: 1, act: 'match', target: 2 });
+  }),
+);
+
+it.effect('going to a file that the filter hides ends a text search that still runs', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+
+    story.resolve(SearchText, answer('retry', []));
+    story.send(ReviewMessage.PickedKind({ kind: 'Docs' }));
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    story.resolve(SearchText, answer('retry', []));
+    expect(story.model).toMatchObject({ query: '', act: 'jump', target: 0 });
+    expect(story.model).toHaveProperty('listed', expect.arrayContaining([0]));
+  }),
+);
+
+it.effect('a text search that fails after a switch to names says nothing', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+
+    story.send(ReviewMessage.PickedMode({ mode: 'name' }));
+    story.resolve(SearchText, ReviewMessage.FailedSearch({ query: 'retry', message: 'Gone' }));
+    expect(story.model).toMatchObject({ searchProblem: undefined });
   }),
 );
 

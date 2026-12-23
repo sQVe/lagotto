@@ -11,7 +11,22 @@
 
 .matchFile,
 .matchLine {
+  position: relative;
   height: 24px;
+
+  &[aria-current] {
+    background-color: var(--color-control-selected);
+    color: var(--color-control-selected-text);
+  }
+
+  &[aria-current]::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 3px;
+    background: var(--color-control-selected-mark);
+  }
 }
 
 .matchFile {
@@ -58,25 +73,10 @@
 }
 
 .matchLine {
-  position: relative;
   padding: 0 var(--space-4) 0 0;
   gap: var(--space-4);
   font-family: var(--font-mono);
   font-size: var(--text-small);
-
-  &[aria-current] {
-    background-color: var(--color-control-selected);
-    color: var(--color-control-selected-text);
-  }
-
-  &[aria-current]::after {
-    content: '';
-    position: absolute;
-    inset-block: 0;
-    left: 0;
-    width: 3px;
-    background: var(--color-control-selected-mark);
-  }
 
   > .matchText > .matchFound {
     border-radius: var(--radius-small);

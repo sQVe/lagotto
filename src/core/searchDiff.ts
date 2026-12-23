@@ -33,7 +33,7 @@ const excerptOf = (text: string, start: number, size: number): Found['excerpt'] 
 
   return [
     shown.toWellFormed(),
-    text.slice(start, end),
+    text.slice(start, Math.min(end, start + after)).toWellFormed(),
     text.slice(end, end + after).toWellFormed(),
   ];
 };
@@ -68,7 +68,7 @@ const lineFinder = (
 
   const readContent = (marker: '+' | '-' | ' ', content: string, room: number) => {
     const line = marker === '-' ? left : right;
-    const rows = [layouts[0].line(marker), layouts[1].line(marker)] as const;
+    const places = [layouts[0].line(marker), layouts[1].line(marker)] as const;
 
     left += Number(marker !== '+');
     right += Number(marker !== '-');
@@ -89,7 +89,7 @@ const lineFinder = (
     const kind = kinds.get(marker) ?? 'unchanged';
     const excerpt = excerptOf(content, first.index, first[0].length);
 
-    return { file, kind, line, rows, count, excerpt };
+    return { file, kind, line, places, count, excerpt };
   };
 
   const readLine = (line: string, room: number) => {

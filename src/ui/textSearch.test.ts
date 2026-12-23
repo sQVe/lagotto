@@ -15,7 +15,10 @@ const line = (file: number, count = 1): typeof FoundLine.Type => ({
   file,
   kind: 'added',
   line: 1,
-  rows: [0, 0],
+  places: [
+    [0, 0],
+    [0, 0],
+  ],
   count,
   excerpt: ['', 'text', ''],
 });

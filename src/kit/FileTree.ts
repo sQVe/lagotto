@@ -353,6 +353,10 @@ const draw = (
   };
 
   const leave = (event: KeyboardEvent) => {
+    if (event.defaultPrevented) {
+      return;
+    }
+
     const row = shadow?.activeElement;
     const isTop = row instanceof HTMLElement && row.dataset.itemPath === rows.top;
 

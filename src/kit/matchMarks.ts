@@ -1,5 +1,6 @@
 import { textPattern } from '../textPattern.ts';
 import type { Row } from './markdown.ts';
+import { pagesIn } from './place.ts';
 import type { Layout } from './place.ts';
 import { isDrawn } from './reviewLayout.ts';
 import type { Block } from './reviewLayout.ts';
@@ -7,14 +8,16 @@ import { rowHeights } from './rowHeights.ts';
 import { oldSpan, newSpan } from './rowLines.ts';
 import { linesOf } from './selection.ts';
 
+type Place = readonly [page: number, row: number];
+
 /** A line that holds the text searched for. */
 interface FoundLine {
   readonly file: number;
   readonly kind: 'added' | 'removed' | 'unchanged';
   /** Its number in the old version when it was removed, or else in the new one. */
   readonly line: number;
-  /** The row of the file it is drawn in, with two columns and with one. */
-  readonly rows: readonly [number, number];
+  /** The page of the file that holds it and its row there, in two columns and in one. */
+  readonly places: readonly [Place, Place];
   readonly count: number;
 }
 
@@ -190,19 +193,10 @@ export const placeOf = (
     return block && { block, row: 0 };
   }
 
-  let left = found.rows[layout === 'unified' ? 1 : 0];
+  const [part, below] = found.places[layout === 'unified' ? 1 : 0];
+  const block = own.find(({ file, page }) => page === pagesIn(file, layout).first + part);
 
-  for (const block of own) {
-    const rows = block.rows ?? 0;
-
-    if (left < rows) {
-      return { block, row: left };
-    }
-
-    left -= rows;
-  }
-
-  return undefined;
+  return block && { block, row: below };
 };
 
 export const matchMarks = (

@@ -58,12 +58,14 @@ export const matchList = <M>(
     const expanded = isOpen ? 'true' : 'false';
     // Tab stops at the current line, or at its file while that is closed.
     const stops = file === currentFile && !isOpen;
+    const marked = stops ? 'true' : undefined;
     const matches = plural(count, 'match', 'matches');
 
     const heading = plainButton(h, 'row')
       .class('matchFile')
       .on('click', turned(file))
       .attr('aria-expanded', expanded)
+      .attr('aria-current', marked)
       .attr('aria-label', path + ', ' + matches)
       .attr('tabindex', tabIndex(stops))
       .attrs(tip(path, matches))

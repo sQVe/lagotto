@@ -254,14 +254,15 @@
   color: var(--color-match-current-text);
 }
 
-/* The source of a block can hold a match that its text does not show. */
-.page[data-match='match'] {
-  background: var(--color-match);
+/* The source of a block can hold a match that its text does not show. A frame keeps the colors of
+   the text and of the change readable. */
+.page[data-match] {
+  outline: 3px solid var(--color-match);
+  outline-offset: -3px;
 }
 
 .page[data-match='current'] {
-  background: var(--color-match-current);
-  color: var(--color-match-current-text);
+  outline-color: var(--color-match-current);
 }
 
 ::highlight(prose) {

@@ -56,7 +56,10 @@ const modes = [
   { mode: 'text', name: 'Text', searches: 'Search text in the changes' },
 ] as const;
 
-const pressKey = ({ key, shift, composing }: Html.KeyPayload) => {
+const pressKey = ({ key, shift, ctrl, alt, meta, composing }: Html.KeyPayload) => {
+  // Together with another key, Down moves or selects inside the field.
+  const isPlain = ![shift, ctrl, alt, meta].includes(true);
+
   if (composing) {
     return undefined;
   }
@@ -65,7 +68,7 @@ const pressKey = ({ key, shift, composing }: Html.KeyPayload) => {
     case 'Enter':
       return Messages.PressedEnter({ back: shift });
     case 'ArrowDown':
-      return Messages.PressedDown();
+      return isPlain ? Messages.PressedDown() : undefined;
     case 'Escape':
       return Messages.PressedEscape();
     default:

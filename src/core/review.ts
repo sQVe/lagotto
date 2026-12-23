@@ -89,14 +89,16 @@ export const PageResult = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
 ]);
 
+const Place = Schema.Tuple([Schema.Int, Schema.Int]);
+
 /** A line of the diff that holds the text searched for. */
 export const FoundLine = Schema.Struct({
   file: Schema.Int,
   kind: Schema.Literals(['added', 'removed', 'unchanged']),
   /** Its number in the old version when it is removed, and in the new one otherwise. */
   line: Schema.Int,
-  /** Its row, counted from the start of the file, in two columns and in one. */
-  rows: Schema.Tuple([Schema.Int, Schema.Int]),
+  /** The page of the file that holds it and its row there, in two columns and in one. */
+  places: Schema.Tuple([Place, Place]),
   /** How many times the text is in it. */
   count: Schema.Int,
   /** The first match, between a little of the text before and after it. */
