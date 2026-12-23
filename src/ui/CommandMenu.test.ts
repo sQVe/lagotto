@@ -107,7 +107,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
-  it.effect('lists commands before files, in the order of the file tree', () =>
+  it.effect('lists only commands, and files on their own page in the order of the file tree', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, props);
 

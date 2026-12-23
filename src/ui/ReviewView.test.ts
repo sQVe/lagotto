@@ -322,7 +322,7 @@ it.effect('a picked file joins the ones a filter shows, until the filter changes
   }),
 );
 
-it.effect('opening a file that the filter hides shows every file again', () =>
+it.effect('a picked file that the search leaves out clears the search', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
     const focused = ReviewMessage.FocusedDiff();
