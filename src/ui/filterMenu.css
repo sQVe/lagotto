@@ -1,5 +1,10 @@
 .filterMenu {
   width: 232px;
+
+  /* It starts below the tools of the sidebar, and its last button has to stay in reach. */
+  max-height: calc(100dvh - 128px);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .filterOption {

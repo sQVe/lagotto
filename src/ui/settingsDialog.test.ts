@@ -9,9 +9,11 @@ import { defaultChoices } from '../core/choices.ts';
 import type { ChoiceChanges, Choices } from '../core/choices.ts';
 import type { LagottoFile } from '../core/review.ts';
 import { ResizePanel } from '../kit/resizer.ts';
+import { CommandMenu } from './CommandMenu.ts';
 import { FileFilter } from './FileFilter.ts';
 import {
   CheckFont,
+  FocusDiff,
   FocusSetting,
   ReadFonts,
   ReadReview,
@@ -182,6 +184,47 @@ it.effect('Show all passes over the other places without changing them, until th
     scene.type(field('In all repositories'), '*.lock, *.yaml');
     scene.resolve(SaveChoices, saved({ hideEverywhere: '*.lock, *.yaml' }));
     scene.expect(Locator.text('1 of 3 files hidden, 1 in all repositories')).toExist();
+  }),
+);
+
+it.effect('Show all only ends a search when no file is hidden', () =>
+  Effect.gen(function* () {
+    const scene = yield* start({ hide: '!*.snap' }, { hide: ['*.snap'] });
+
+    scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: 'view' });
+    scene.click('Show all').expectExact();
+    scene.childEmit(FileFilter, { _tag: 'TypedHide', patterns: '' });
+    scene.resolve(SaveChoices, saved({ hide: '' }));
+    scene.expect(Locator.text('1 of 3 files hidden, 1 by lagotto.json')).toExist();
+  }),
+);
+
+it.effect('Show all keeps a picked file that lagotto.json hides', () =>
+  Effect.gen(function* () {
+    const scene = yield* start({}, { hide: ['*.snap'] });
+
+    scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: 'view.ts.snap' });
+    scene.childEmit(CommandMenu, { _tag: 'PickedFile', index: 1 });
+    scene.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    scene.click('Show all').expectExact();
+    scene.expect(HtmlLocator.role('status')).toHaveText('3 files');
+  }),
+);
+
+it.effect('says in Settings that a choice is not saved', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+    const settings = HtmlLocator.role('dialog', { name: 'Settings' });
+    const alert = HtmlLocator.role('alert').pipe(Locator.inside(settings));
+    const changes = { wrap: false };
+    const message = 'The disk is full.';
+
+    scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.click(HtmlLocator.role('button', { name: 'Diff' }));
+    scene.click(HtmlLocator.role('switch', { name: 'Wrap long lines' }));
+    scene.resolve(SaveChoices, ReviewMessage.FailedSave({ changes, message }));
+    scene.expect(alert).toHaveText(message);
   }),
 );
 

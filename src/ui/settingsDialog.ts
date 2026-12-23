@@ -50,6 +50,8 @@ interface SettingsDialog<M> {
   readonly review: Pick<typeof Review.Type, 'base' | 'lagottoFile'>;
   readonly hiddenBy: typeof HiddenBy.Type;
   readonly passed: Hiding['passed'];
+  /** Why a choice is not saved. What the page says about it is out of reach while this is open. */
+  readonly problem: string | undefined;
   readonly closed: M;
   /** The reader went to the field for the font. */
   readonly focusedFont: M;
@@ -80,7 +82,7 @@ const themeNames: Record<typeof SyntaxTheme.Type, string> = {
 const fontList = 'installed-fonts';
 
 export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): View.Content<M> => {
-  const { open, page, choices, review, hiddenBy, passed } = settings;
+  const { open, page, choices, review, hiddenBy, passed, problem } = settings;
   const { base, lagottoFile } = review;
 
   const drawIcon = (path: string) =>
@@ -136,8 +138,8 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
       .attr('list', fontList)
       .on('focus', settings.focusedFont);
 
-    const problem = h.span.class('settingProblem').children(missing);
-    const shown = lacksFont ? problem : about;
+    const warning = h.span.class('settingProblem').children(missing);
+    const shown = lacksFont ? warning : about;
     const suggestions = fonts.map((name) => h.option.attr('value', name));
     const list = h.datalist.attr('id', fontList).children(suggestions);
 
@@ -164,10 +166,10 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
         .children(drawText('For everyone', 'There is no lagotto.json on ' + base + '.'));
     }
 
-    const { hide, problem } = lagottoFile;
+    const { hide, problem: fault } = lagottoFile;
     const patterns = hide.map((pattern) => plainText(pattern, patternLength));
 
-    const wrong = problem === undefined ? null : h.span.class('settingProblem').children(problem);
+    const wrong = fault === undefined ? null : h.span.class('settingProblem').children(fault);
 
     const shared =
       patterns.length > 0
@@ -297,12 +299,17 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
       .children(drawIcon(icon), name);
   };
 
+  const unsaved =
+    open && problem !== undefined
+      ? h.p.class('settingProblem', 'settingsUnsaved').attr('role', 'alert').children(problem)
+      : null;
+
   const content =
     page === undefined
       ? null
       : [
           h.nav.class('settingsPages').attr('aria-label', 'Settings').children(pages.map(drawTab)),
-          h.div.class('settingsContent').children(drawPage[page]()),
+          h.div.class('settingsContent').children(unsaved, drawPage[page]()),
           dialogFooter(h, []),
         ];
 

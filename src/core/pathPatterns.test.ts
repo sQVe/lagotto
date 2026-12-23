@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import {
   addPattern,
   pathMatcher,
-  patternFinder,
+  patternJudge,
   patternFor,
   patternForEnding,
   patternsIn,
@@ -55,14 +55,28 @@ test.for([
 
 test.for([
   ['src/a.ts', undefined],
-  ['src/a.snap', 0],
-  ['docs/a.snap', 2],
-  ['docs/keep.snap', 2],
-  ['src/keep.snap', undefined],
-] as const)('finds which pattern hides %s', ([path, index]) => {
-  const find = patternFinder(['*.snap', '!keep.snap', 'docs/']);
+  ['src/a.snap', 'hidden'],
+  ['docs/a.snap', 'hidden'],
+  ['docs/keep.snap', 'hidden'],
+  ['src/keep.snap', 'shown'],
+] as const)('tells what patterns say about %s', ([path, verdict]) => {
+  const judge = patternJudge(['*.snap', '!keep.snap', 'docs/']);
 
-  expect(find(path)).toBe(index);
+  expect(judge(path)).toBe(verdict);
+});
+
+test.for([
+  ['?.ts', '😀.ts', true],
+  ['??.ts', '😀.ts', false],
+  ['?.ts', 'é.ts', true],
+  ['[😀].ts', '😀.ts', true],
+  ['[😀].ts', '😁.ts', false],
+  ['[😀-😃]*.ts', 'a/😁b.ts', true],
+  ['😀*', '😀.ts', true],
+] as const)('takes a letter as one, so %s on %s gives %s', ([pattern, path, isHidden]) => {
+  const matches = pathMatcher([pattern]);
+
+  expect(matches(path)).toBe(isHidden);
 });
 
 test.for([

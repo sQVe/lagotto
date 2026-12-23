@@ -1,3 +1,6 @@
+/** A name by its letters, so that an emoji is one of them. */
+export type Letters = ArrayLike<string>;
+
 type Fits = (letter: string) => boolean;
 
 /** What a name has to hold at one place: any letters, a letter that fits, or this letter. */
@@ -19,7 +22,7 @@ export interface Glob {
   readonly negated: boolean;
   readonly onlyFolders: boolean;
   /** Tells for each folder on the way to a path, and then for the path itself, whether it matches. */
-  readonly matches: (parts: readonly string[]) => readonly boolean[];
+  readonly matches: (parts: readonly Letters[]) => readonly boolean[];
 }
 
 /** The named sets, each as pairs of a first and a last letter. */
@@ -43,7 +46,9 @@ const readLetter = (text: string, start: number): Read<string> => {
   const isEscaped = text[start] === '\\';
   const at = isEscaped ? start + 1 : start;
 
-  return { value: text[at] ?? '', end: at + 1 };
+  const [value = ''] = text.slice(at, at + 2);
+
+  return { value, end: at + Math.max(1, value.length) };
 };
 
 /** Reads one part of a set: a named one, a range or a letter. */
@@ -68,15 +73,15 @@ const readRanges = (text: string, start: number): Read<readonly string[]> | unde
   return { value: [from.value + from.value, from.value + to.value], end: to.end };
 };
 
-const escapeLetter = (letter: string) => letter.replace(/[\\\]^-]/u, String.raw`\$&`);
+const escapeLetter = (letter: string) => letter.replaceAll(/[\\\]^-]/gu, String.raw`\$&`);
 
 /** One lookup for a letter, however many ranges there are. */
 const holdsLetter = (ranges: readonly string[]): Fits => {
   const written = ranges
-    .filter(([low = '', high = '']) => low <= high)
+    .filter(([low = '', high = '']) => (low.codePointAt(0) ?? 0) <= (high.codePointAt(0) ?? 0))
     .map(([low = '', high = '']) => escapeLetter(low) + '-' + escapeLetter(high));
 
-  const letters = new RegExp('[' + written.join('') + ']');
+  const letters = new RegExp('[' + written.join('') + ']', 'u');
 
   return (letter) => letters.test(letter);
 };
@@ -182,7 +187,7 @@ const fits = (wanted: Place | undefined, letter: string) => {
  * Matches one name. Only the last star passed can be tried again, because what an earlier one would
  * reach, the last one reaches too. So the work never grows faster than the two lengths multiplied.
  */
-const matchName = (part: readonly Place[], name: string) => {
+const matchName = (part: readonly Place[], name: Letters) => {
   let at = 0;
   let star = -1;
   let tried = 0;
@@ -193,7 +198,7 @@ const matchName = (part: readonly Place[], name: string) => {
       star = at;
       tried = letter;
       at += 1;
-    } else if (fits(part[at], name.charAt(letter))) {
+    } else if (fits(part[at], name[letter] ?? '')) {
       at += 1;
       letter += 1;
     } else if (star === -1) {
@@ -225,7 +230,7 @@ const matchParts = (parts: readonly Part[]) => {
 
   const start = pass([0]);
 
-  return (names: readonly string[]) => {
+  return (names: readonly Letters[]) => {
     let open = start;
 
     return names.map((name) => {

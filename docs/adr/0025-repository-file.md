@@ -16,8 +16,9 @@ stores, so it never follows a link.
 
 A setting belongs either to how somebody reads or to the repository, and has one place. Only what to
 hide has several: `lagotto.json`, the choice for all repositories and the one for this repository.
-They add up in that order, and the last pattern that matches wins. So the reader can bring back what
-the repository hides, and the repository cannot do the opposite.
+They come in that order, and the last place that says anything about a file decides. So the reader
+can bring back what the repository hides, also one file from a folder, and the repository cannot do
+the opposite.
 
 Lagotto always says how many files are hidden and how many of them by `lagotto.json`. Show all
 passes over it until the next reload.

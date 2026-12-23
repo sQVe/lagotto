@@ -1295,7 +1295,10 @@ export const ReviewViewNoDeps = Html.component({
       const saves = isHiding ? [save] : [];
       // The reader wants to see the matches in the files that are hidden.
       const query = isTextSearch(model) && model.hidden.length > 0 ? model.query : '';
-      const next = narrow(shown, { ...noFilter, query, passed: ['lagottoFile', 'everywhere'] });
+      // A hidden file that was picked shows only until the filter goes.
+      const { hidden } = narrow(model, { pinned: undefined });
+      const passed = hidden.length > 0 ? Outside.literals : model.passed;
+      const next = narrow(shown, { ...noFilter, query, passed });
 
       return context.set(next).run(...searchesFor(next), ...saves);
     },
@@ -1554,6 +1557,7 @@ export const ReviewViewNoDeps = Html.component({
           review,
           hiddenBy: model.hiddenBy,
           passed: model.passed,
+          problem: model.problem,
           closed: ReviewMessage.ClosedSettings(),
           focusedFont: ReviewMessage.FocusedFont(),
           pickedPage: (page) => ReviewMessage.OpenedSettings({ page }),
