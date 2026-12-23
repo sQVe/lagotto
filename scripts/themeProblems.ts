@@ -26,7 +26,7 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   'document-added-sign': ['document-added'],
   'document-removed-sign': ['document-removed'],
   'code-text': code,
-  'code-number': ['code'],
+  'code-number': ['code', 'code-added-viewed', 'code-removed-viewed'],
   'code-added-sign': ['code-added', 'code-added-current'],
   'code-removed-sign': ['code-removed', 'code-removed-current'],
   'syntax-keyword': code,

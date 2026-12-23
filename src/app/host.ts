@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Queue, Scope, Exit, Semaphore } from 'effect';
+import { Clock, Effect, Layer, Option, Queue, Scope, Exit, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -9,10 +9,11 @@ import type { Socket } from 'effect/socket';
 import { savedChoices } from '../core/choicesFile.ts';
 import { readReview } from '../core/git.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
-import type { Mark } from '../core/review.ts';
-import { isStillViewed, keyOf } from '../core/viewed.ts';
+import type { Mark, Part } from '../core/review.ts';
+import { keyOf, readViewed } from '../core/viewed.ts';
 import type { MarkedFile, NewMark } from '../core/viewed.ts';
 import { savedViewed } from '../core/viewedFile.ts';
+import { countLines } from '../lineRanges.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
 
@@ -21,12 +22,35 @@ type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
 interface Session {
   readonly scope: Scope.Closeable;
   readonly review: OpenReview;
+  readonly opened: number;
+}
+
+interface ReadMarks {
+  readonly viewed: number[];
+  readonly parts: (typeof Part.Type)[];
+  readonly changed: number[];
 }
 
 const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile => ({
   path,
   deleted: status === 'D',
 });
+
+const addMark = (
+  marks: ReadMarks,
+  index: number,
+  { viewed, changed, lines, left }: ReturnType<typeof readViewed>,
+) => {
+  if (viewed) {
+    marks.viewed.push(index);
+  } else if (countLines(lines) > 0) {
+    marks.parts.push({ index, lines, left });
+  }
+
+  if (changed) {
+    marks.changed.push(index);
+  }
+};
 
 const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }));
 
@@ -65,7 +89,7 @@ export const host = Effect.fn('host')(function* (
   const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
     const { saved, problem } = yield* saving.withPermit(viewed.open(review.place));
     const known = new Map(saved.files.map((file) => [keyOf(file), file]));
-    const marks = { viewed: new Array<number>(), changed: new Array<number>() };
+    const marks: ReadMarks = { viewed: [], parts: [], changed: [] };
     let unread = problem;
 
     for (const [index, listed] of review.files.entries()) {
@@ -77,7 +101,7 @@ export const host = Effect.fn('host')(function* (
         if (Option.isNone(now)) {
           unread ??= 'Lagotto could not check every viewed file. Reload to try again.';
         } else {
-          marks[isStillViewed(file, now.value) ? 'viewed' : 'changed'].push(index);
+          addMark(marks, index, readViewed(file, now.value));
         }
       }
     }
@@ -88,10 +112,10 @@ export const host = Effect.fn('host')(function* (
   });
 
   const saveMarks = Effect.fn('saveMarks')(function* (
-    review: OpenReview,
+    { review, opened }: Session,
     marks: readonly (typeof Mark.Type)[],
   ) {
-    const read: NewMark[] = [];
+    const all: NewMark[] = [];
 
     for (const mark of marks) {
       const file = review.files[mark.index];
@@ -100,12 +124,17 @@ export const host = Effect.fn('host')(function* (
         return yield* new ReviewError({ message: 'Unknown file.' });
       }
 
-      const changes = mark.viewed ? yield* review.readChanges(mark.index) : undefined;
+      const { index, viewed: adding, lines } = mark;
+      const reading = review.readChanges(index);
+      const isCleared = !adding && !lines;
+      // A file that cannot be read must not keep its mark.
+      const read = isCleared ? yield* Effect.option(reading) : Option.some(yield* reading);
+      const changes = Option.getOrUndefined(read);
 
-      read.push({ ...markedFile(file), changes });
+      all.push({ ...markedFile(file), viewed: adding, changes, lines });
     }
 
-    return yield* viewed.save(review.place, read);
+    return yield* viewed.save(review.place, all, opened);
   });
 
   const reloads = new Map<number, Semaphore.Semaphore>();
@@ -142,6 +171,8 @@ export const host = Effect.fn('host')(function* (
 
         const scope = yield* Scope.fork(lifetime);
 
+        const opened = yield* Clock.currentTimeMillis;
+
         const review = yield* restore(Scope.provide(readReview(root), scope)).pipe(
           Effect.onError(() => Scope.close(scope, Exit.void)),
         );
@@ -156,7 +187,7 @@ export const host = Effect.fn('host')(function* (
           return yield* Effect.interrupt;
         }
 
-        sessions.set(client.id, { scope, review });
+        sessions.set(client.id, { scope, review, opened });
 
         return { review: { branch: review.branch, base: review.base, files: review.files }, marks };
       });
@@ -170,7 +201,7 @@ export const host = Effect.fn('host')(function* (
 
       // Reloading the page right after a mark must not stop the save.
       return session
-        ? Effect.uninterruptible(saving.withPermit(saveMarks(session.review, marks)))
+        ? Effect.uninterruptible(saving.withPermit(saveMarks(session, marks)))
         : reviewGone;
     },
     readBase: ({ index }, { client }) =>

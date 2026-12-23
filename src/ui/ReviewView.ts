@@ -7,7 +7,7 @@ import { ChoiceChanges, Choices } from '../core/choices.ts';
 import { folderOrder } from '../core/fileGroups.ts';
 import { isFiltering, matchFiles } from '../core/narrow.ts';
 import type { Filter } from '../core/narrow.ts';
-import { Mark, Marks, pageBatchLimit, Review, ReviewError, Reviews } from '../core/review.ts';
+import { Mark, Marks, pageBatchLimit, Part, Review, ReviewError, Reviews } from '../core/review.ts';
 import { button } from '../kit/button.ts';
 import { menuFor } from '../kit/contextMenu.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
@@ -16,6 +16,7 @@ import { FileTree, Folds } from '../kit/FileTree.ts';
 import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { tip, Tooltip } from '../kit/Tooltip.ts';
+import { Lines } from '../lineRanges.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
@@ -24,7 +25,14 @@ import { FileGrouping } from './FileGrouping.ts';
 import { describeFiles, foldersButton } from './folding.ts';
 import { Logo } from './Logo.ts';
 import { sidebarButton } from './sidebarButton.ts';
-import { isSelectedViewed, turnViewed, viewedCount, withFailed, withoutSaved } from './viewed.ts';
+import {
+  isSelectedViewed,
+  turnLines,
+  turnViewed,
+  viewedCount,
+  withFailed,
+  withoutSaved,
+} from './viewed.ts';
 import { DrawnLayout, ViewMenu } from './ViewMenu.ts';
 
 const statusNames: Record<string, string> = {
@@ -118,7 +126,7 @@ const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
-  act: 'jump' | 'visit' | 'pick' | 'space',
+  act: 'jump' | 'visit' | 'pick' | 'space' | 'part',
   index: number,
 ) => ({
   ...model,
@@ -178,6 +186,12 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ToggledViewed: { index: Schema.Int },
   PressedSpace: { index: Schema.Int },
   PickedViewed: {},
+  MarkedLines: {
+    picked: Schema.Array(Schema.Struct({ index: Schema.Int, lines: Lines })),
+    viewed: Schema.Boolean,
+    go: Schema.Boolean,
+  },
+  PickedLines: {},
   SavedMarks: { marks: Schema.Array(Mark) },
   FailedMarks: { marks: Schema.Array(Mark), message: Schema.String },
   ClosedMarksProblem: {},
@@ -336,6 +350,7 @@ export const ReviewViewNoDeps = Html.component({
       /** What is wrong with the saved choices, until it is fixed or closed. */
       problem: Schema.UndefinedOr(Schema.String),
       viewed: Schema.Array(Schema.Int),
+      parts: Schema.Array(Part),
       /** Files that changed after they were viewed. */
       changed: Schema.Array(Schema.Int),
       /** Marks that could not be saved. They go with the next save. */
@@ -350,6 +365,7 @@ export const ReviewViewNoDeps = Html.component({
         'visit',
         'pick',
         'space',
+        'part',
         'step',
         'toggle',
         'collapseAll',
@@ -387,6 +403,7 @@ export const ReviewViewNoDeps = Html.component({
         unsaved: {},
         problem,
         viewed: marks.viewed,
+        parts: marks.parts,
         changed: marks.changed,
         unsavedMarks: [],
         marksProblem: marks.problem,
@@ -491,6 +508,22 @@ export const ReviewViewNoDeps = Html.component({
 
       return context.set(moved).run(SaveMarks.make({ marks }));
     },
+    MarkedLines: (context, { picked, viewed, go }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const { model: turned, marks, next } = turnLines(model, picked, viewed);
+      // Within a file, the diff goes to the next change itself.
+      const act = go ? 'visit' : 'pick';
+      const moved = next === undefined ? turned : moveTo(turned, act, next);
+
+      return context.set(moved).run(SaveMarks.make({ marks }));
+    },
+    PickedLines: ({ model }) =>
+      model.state === 'ready' ? moveTo(model, 'part', model.selected) : model,
     // Only the diff knows whether the reader sees the file, so it presses Space itself.
     PickedViewed: ({ model }) =>
       model.state === 'ready' ? moveTo(model, 'space', model.selected) : model,
@@ -617,11 +650,14 @@ export const ReviewViewNoDeps = Html.component({
               FailedCopy: () => ReviewMessage.FailedCopy(),
               ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
               PressedSpace: ({ index }) => ReviewMessage.PressedSpace({ index }),
+              MarkedLines: ({ picked, viewed, go }) =>
+                ReviewMessage.MarkedLines({ picked, viewed, go }),
             },
             props: {
               files: review.files,
               listed,
               viewed: model.viewed,
+              parts: model.parts,
               changed: model.changed,
               rendered: markdown === 'rendered',
               layout,
@@ -714,6 +750,7 @@ export const ReviewViewNoDeps = Html.component({
               filtering,
               listed,
               viewed: model.viewed,
+              parts: model.parts.map(({ index, left }) => ({ index, left })),
               selected,
               fold: model.foldFolders,
             },
@@ -776,6 +813,7 @@ export const ReviewViewNoDeps = Html.component({
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             CopiedSelection: () => ReviewMessage.CopiedSelection(),
+            MarkedSelection: () => ReviewMessage.PickedLines(),
             OpenedMenu: () => ReviewMessage.CompletedNotice(),
             StartedCopy: () => ReviewMessage.CompletedNotice(),
             FailedCopy: () => ReviewMessage.FailedCopy(),

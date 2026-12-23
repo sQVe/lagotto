@@ -35,6 +35,8 @@ export const savedViewed = (
   save: (
     place: Place,
     marks: readonly NewMark[],
+    /** When the review was opened. */
+    opened: number,
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
   /** Forgets the branches that nobody opened for 90 days. */
   forgetOld: Effect.Effect<void, never, FileSystem.FileSystem>;
@@ -87,7 +89,11 @@ export const savedViewed = (
 
   return {
     open,
-    save: (place, marks) => changeSaved(fileOf(place), (saved) => markViewed(saved, marks)),
+    save: Effect.fn('save')(function* (place, marks, opened) {
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* changeSaved(fileOf(place), (saved) => markViewed(saved, marks, { opened, now }));
+    }),
     forgetOld,
   };
 };

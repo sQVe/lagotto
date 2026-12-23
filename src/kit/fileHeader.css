@@ -126,6 +126,13 @@
   font-size: var(--text-small);
 }
 
+.fileLeft {
+  flex-shrink: 0;
+  color: var(--color-text-quiet);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+}
+
 .fileWarning {
   color: var(--color-attention);
   font-family: var(--font-sans);

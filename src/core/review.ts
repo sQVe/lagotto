@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
+import { Lines } from '../lineRanges.ts';
 import { ChoiceChanges, Choices } from './choices.ts';
 import { Group } from './fileGroups.ts';
 
@@ -52,15 +53,29 @@ export const Review = Schema.Struct({
   ),
 });
 
+/** A file of which only some changed lines are viewed. */
+export const Part = Schema.Struct({
+  index: Schema.Int,
+  lines: Lines,
+  /** How many changed lines are not viewed. */
+  left: Schema.Int,
+});
+
 /** Which files the reviewer has viewed. */
 export const Marks = Schema.Struct({
   viewed: Schema.Array(Schema.Int),
+  parts: Schema.Array(Part),
   /** Files that changed after they were viewed. */
   changed: Schema.Array(Schema.Int),
   problem: Schema.optionalKey(Schema.String),
 });
 
-export const Mark = Schema.Struct({ index: Schema.Int, viewed: Schema.Boolean });
+export const Mark = Schema.Struct({
+  index: Schema.Int,
+  viewed: Schema.Boolean,
+  /** The changed lines it is about, when that is not the whole file. */
+  lines: Schema.optionalKey(Lines),
+});
 
 export class ReviewError extends Schema.TaggedError<
   ReviewError,

@@ -1,3 +1,5 @@
+import { holdsLine } from '../lineRanges.ts';
+import type { Lines } from '../lineRanges.ts';
 import { pagesIn } from './place.ts';
 import type { Layout, PagedFile } from './place.ts';
 import { isPicture } from './reviewLayout.ts';
@@ -135,6 +137,18 @@ export const markLines = (root: ShadowRoot, layout: Layout, from: number, to: nu
     const changed = element.dataset.lineType?.startsWith('change-') === true;
 
     element.toggleAttribute('data-current', changed && row >= from && row < to);
+  }
+};
+
+/** Sets the viewed lines of a drawn page apart from the others. */
+export const showViewedLines = (root: ShadowRoot, viewed: Lines): void => {
+  for (const element of root.querySelectorAll<HTMLElement>('[data-line-type^="change-"]')) {
+    const removed = element.dataset.lineType === 'change-deletion';
+    const number = Number(element.dataset.columnNumber ?? element.dataset.line);
+
+    const ranges = removed ? viewed.old : viewed.new;
+
+    element.toggleAttribute('data-viewed', holdsLine(ranges, number));
   }
 };
 

@@ -300,6 +300,30 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    message that names the file. Mark a file and expect the message gone. Set `version` in the file
    to 1000, reload, mark a file and expect the saved file unchanged.
 
+## Mark changes and lines as viewed
+
+Go on with the same repository, in Unified. Do the first three steps in Side by side too.
+
+1. Press Shift+Space until every file is viewed. Expect each change to turn quiet and the next one
+   to become current, and the last change of a file to finish it. The file header and the tree say
+   how many lines are left. Hold the keys and expect one change marked.
+2. Select code from the middle of one change to the middle of the next. Expect a button that counts
+   the changed lines of both versions, and no other. Press Shift+Space and expect those lines quiet
+   and the rest as before. Select them again and expect the button to take the marks back. Select
+   upwards, within one line, over unchanged lines only and from one file into the next.
+3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
+4. Point at a change that is not current and expect its button. Click it, then click ✓ Viewed and
+   expect the mark gone. In a viewed file, expect that to leave only this change.
+5. Scroll until the current change is off screen, still in its file. Press Shift+Space and expect
+   either a change that is on screen marked, or the review to go to the change without a mark.
+6. Do the second step in a rendered Markdown file.
+7. View one of three equal changes, then add a line above them and reload. Expect the mark on the
+   same change, and the header to say that the file changed. Edit that change, reload and expect it
+   without its mark. Mark lines in one window and other lines of that file in another, reload both
+   and expect both marks.
+8. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not viewed.
+   Press Shift+Space and expect it viewed.
+
 ## Keep the choices
 
 Start the browser and Electron with the same empty `XDG_DATA_HOME`, on two different repositories.

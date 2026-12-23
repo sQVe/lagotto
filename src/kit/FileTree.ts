@@ -18,6 +18,7 @@ interface View {
   readonly filtering: boolean;
   readonly listed: readonly number[];
   readonly viewed: readonly number[];
+  readonly parts: readonly { readonly index: number; readonly left: number }[];
 }
 
 const TreeFile = Schema.Struct({
@@ -40,6 +41,8 @@ const props = {
   listed: Schema.Array(Schema.Int),
   /** Which files the reviewer has viewed. */
   viewed: Schema.Array(Schema.Int),
+  /** Which files are viewed in part, and how many changed lines are left. */
+  parts: Schema.Array(Schema.Struct({ index: Schema.Int, left: Schema.Int })),
   selected: Schema.Int,
   /** What to do with every folder, once each time `sequence` changes. */
   fold: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
@@ -66,8 +69,15 @@ const letters: Readonly<Record<string, string>> = { M: '', '?': 'A' };
 export const describeRow = (
   { status, label }: Pick<typeof TreeFile.Type, 'status' | 'label'>,
   viewed: boolean,
+  left = 0,
 ): { text: string; words: string } => {
   const letter = letters[status] ?? status;
+
+  if (left > 0 && !viewed) {
+    const text = (letter + ' ' + left + ' left').trimStart();
+
+    return { text, words: label + ' · ' + plural(left, 'changed line') + ' not viewed' };
+  }
 
   return viewed
     ? { text: (letter + ' ✓').trimStart(), words: label + ' · Viewed' }
@@ -163,6 +173,7 @@ const draw = (
   let current: string | undefined;
   let marking = false;
   let viewed = new Set(view.viewed);
+  let left = new Map(view.parts.map((part) => [part.index, part.left]));
 
   // A group heading can hold the same folders as the plain tree, so each has its own closed ones.
   const closed = { grouped: new Set<string>(), plain: new Set<string>() };
@@ -188,6 +199,9 @@ const draw = (
 
   const isViewed = (row: FileTreeVisibleRow) => viewed.has(rows.indices.get(row.path) ?? -1);
 
+  const describeFile = (row: FileTreeVisibleRow, file: typeof TreeFile.Type) =>
+    describeRow(file, isViewed(row), left.get(rows.indices.get(row.path) ?? -1));
+
   const isHeading = (row: FileTreeVisibleRow) =>
     shown.grouped && row.kind === 'directory' && row.depth === 0;
 
@@ -212,7 +226,7 @@ const draw = (
 
     const file = fileAt(row.path);
 
-    return file ? { text: describeRow(file, isViewed(row)).text } : null;
+    return file ? { text: describeFile(row, file).text } : null;
   };
 
   const about = (row: FileTreeVisibleRow) => {
@@ -228,7 +242,7 @@ const draw = (
 
     const menu = menuFor('file', rows.indices.get(row.path));
 
-    return { ...tip(file.path, describeRow(file, isViewed(row)).words), ...menu };
+    return { ...tip(file.path, describeFile(row, file).words), ...menu };
   };
 
   // The selected row always is the file on screen, so undo selecting a folder.
@@ -349,8 +363,9 @@ const draw = (
 
   return {
     /** Draws the rows again, which the tree does not do for something only we know. */
-    view(next: readonly number[]): void {
-      viewed = new Set(next);
+    view(next: Pick<View, 'viewed' | 'parts'>): void {
+      viewed = new Set(next.viewed);
+      left = new Map(next.parts.map((part) => [part.index, part.left]));
       tree.setIcons('minimal');
     },
     arrange(next: View): void {
@@ -439,14 +454,14 @@ const RenderTree = Mount.makeStream(
           ...next
         }: View & Pick<typeof Props.Type, 'selected' | 'fold'>) {
           const arranged = next.listed !== view.listed;
-          const marked = next.viewed !== view.viewed;
+          const marked = next.viewed !== view.viewed || next.parts !== view.parts;
           const opened = next.open && !view.open;
           const initialMount = active === undefined;
 
           view = next;
 
           if (marked) {
-            tree.view(view.viewed);
+            tree.view(view);
           }
 
           if (arranged) {

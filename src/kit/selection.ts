@@ -27,6 +27,22 @@ interface Endpoint extends Passage {
   offset: number;
 }
 
+/** What is selected: code from one point to another in one version, or some rows of a document. */
+export type Selected =
+  | {
+      readonly kind: 'code';
+      readonly side: Side;
+      readonly first: Point;
+      readonly last: Point;
+      readonly pages: readonly number[];
+    }
+  | {
+      readonly kind: 'prose';
+      readonly rows: readonly string[];
+      readonly first: number;
+      readonly last: number;
+    };
+
 type SelectionState =
   | { kind: 'code'; anchor: Point; focus: Point; side: Side; dragging: boolean }
   | { kind: 'prose'; anchor: Endpoint; focus: Endpoint; dragging: boolean };
@@ -112,6 +128,9 @@ export const selectedText = async (
 
   return result.join('\n');
 };
+
+/** Matches a button that marks what is selected. */
+const partButton = '.partButton';
 
 const drawnLines = {
   left: '[data-deletions] [data-line], [data-unified] [data-line]:not([data-line-type="change-addition"])',
@@ -334,12 +353,17 @@ export const selection = (
   passages: WeakMap<Element, Passage>,
   pages: () => readonly number[],
   copying: (step: 'started' | 'failed') => void,
+  /** The reader finished a selection, or it is gone. */
+  selecting: () => void,
 ): {
   paint: () => void;
   retain: (before: readonly number[], after: readonly number[]) => void;
   forget: (passage: Passage | undefined) => void;
   /** Copies the selected text, and says whether there was any. */
   copy: () => boolean;
+  /** What is selected, once the reader has let go. */
+  selected: () => Selected | undefined;
+  clear: () => void;
 } => {
   let selected: SelectionState | undefined;
   let offered = false;
@@ -362,10 +386,16 @@ export const selection = (
   };
 
   const clear = () => {
+    const had = selected !== undefined;
+
     selected = undefined;
     offerCopy();
     CSS.highlights.delete('prose');
     CSS.highlights.delete('review');
+
+    if (had) {
+      selecting();
+    }
   };
 
   const paint = () => {
@@ -385,7 +415,10 @@ export const selection = (
   pane.addEventListener(
     'click',
     (event) => {
-      if (event.target instanceof Element && event.target.closest('button')) {
+      const button = event.target instanceof Element ? event.target.closest('button') : null;
+
+      // Marking needs to know what is selected.
+      if (button && !button.matches(partButton)) {
         clear();
       }
     },
@@ -396,8 +429,9 @@ export const selection = (
     'pointerdown',
     (event) => {
       const opensMenu = onMac && event.ctrlKey;
+      const onButton = event.target instanceof Element && event.target.closest(partButton) !== null;
 
-      if (event.button !== 0 || opensMenu) {
+      if (event.button !== 0 || opensMenu || onButton) {
         return;
       }
 
@@ -430,8 +464,9 @@ export const selection = (
   );
 
   const stopDragging = () => {
-    if (selected) {
+    if (selected?.dragging === true) {
       selected.dragging = false;
+      selecting();
     }
   };
 
@@ -542,5 +577,27 @@ export const selection = (
     }
   };
 
-  return { paint, retain, forget, copy };
+  const current = (): Selected | undefined => {
+    if (!selected || selected.dragging || !hasText(selected)) {
+      return undefined;
+    }
+
+    if (selected.kind === 'prose') {
+      const { first, last } = proseRange(selected.anchor, selected.focus);
+      const { rows } = selected.anchor;
+      const isOne = first.line === last.line;
+      const isPast = first.offset > 0 && first.offset === rows[first.line]?.length;
+      const start = first.line + Number(isPast && !isOne);
+      const end = last.line - Number(last.offset === 0 && !isOne);
+
+      return { kind: 'prose', rows, first: start, last: end };
+    }
+
+    const { anchor, focus, side } = selected;
+    const [first, last] = inOrder(anchor, focus, pages());
+
+    return { kind: 'code', side, first, last, pages: pagesBetween(anchor, focus, pages()) };
+  };
+
+  return { paint, retain, forget, copy, selected: current, clear };
 };
