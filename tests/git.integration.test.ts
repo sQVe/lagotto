@@ -195,6 +195,27 @@ for (const mode of ['log', 'diff']) {
   );
 }
 
+it.effect('pairs each diff with its file when Git does not refresh the index', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.writeFileString(root + '/A.txt', 'Same\n');
+    yield* run(root, ['add', 'A.txt']);
+    yield* run(root, ['-c', 'user.name=A', '-c', 'user.email=a@b.invalid', 'commit', '-qm', 'Add']);
+    yield* run(root, ['branch', '-f', 'main', 'HEAD']);
+    yield* files.writeFileString(root + '/README.md', '# Example\nLater\n');
+    yield* run(root, ['config', 'diff.autoRefreshIndex', 'false']);
+    yield* files.utimes(root + '/A.txt', 0, 0);
+
+    const review = yield* readReview(root);
+    const readme = review.files.find((file) => file.path === 'README.md');
+
+    expect(review.files.map((file) => file.path)).not.toContain('A.txt');
+    expect(yield* review.readPage(readme?.first ?? -1)).toContain('+Later');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect('lists empty untracked files', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
