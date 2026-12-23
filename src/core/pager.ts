@@ -21,7 +21,8 @@ export interface Pager {
   /** Starts the diff of a file. A changed file type has two. */
   readonly open: () => void;
   readonly hunk: (left: number, right: number, first: boolean) => void;
-  readonly line: (marker: string) => void;
+  /** Returns the page of the file that holds the line, and its row there. */
+  readonly line: (marker: string) => readonly [page: number, row: number];
   /** The note about a missing final newline. */
   readonly note: () => void;
   /** Says that the content differs, in place of lines. */
@@ -204,6 +205,8 @@ export const pager = (columns: 1 | 2): Pager => {
     } else {
       edited = left;
     }
+
+    return [index, row % limit] as const;
   };
 
   const note = () => {

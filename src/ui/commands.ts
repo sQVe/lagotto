@@ -19,7 +19,7 @@ export const commands = {
   menu: { name: 'Search commands', key: 'k', modified: true },
   files: { name: 'Go to file', key: 'p', modified: true },
   sidebar: { name: 'Show or hide sidebar', key: 'b', modified: true },
-  search: { name: 'Search files', key: 'f', modified: true },
+  search: { name: 'Search text or files', key: 'f', modified: true },
   nextChange: { name: 'Next change', key: 'j', modified: false },
   previousChange: { name: 'Previous change', key: 'k', modified: false },
   nextFile: { name: 'Next file', key: 'n', modified: false },

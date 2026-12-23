@@ -7,18 +7,20 @@ import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
+import { isSearchable, textPattern } from '../textPattern.ts';
 import { changedLines, withQuiet } from './changedLines.ts';
 import { byReadingOrder, classify } from './fileGroups.ts';
 import { gitEnvironment } from './gitEnvironment.ts';
 import { writeNewFile } from './newFile.ts';
-import { contextPage, indexOldFile } from './oldFile.ts';
+import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex, Quiet } from './pages.ts';
 import { pictureAddress } from './pictures.ts';
 import { addQuiet } from './quietDiff.ts';
-import { pageBatchLimit, ReviewError } from './review.ts';
-import type { HiddenLines, PageResult, Side } from './review.ts';
+import { matchLimit, pageBatchLimit, ReviewError } from './review.ts';
+import type { HiddenLines, PageResult, SearchedFiles, Side } from './review.ts';
+import { searchDiff } from './searchDiff.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
 
 /** Where a run of Git is written, and what is found in it. */
@@ -643,6 +645,15 @@ const build = Effect.fn('build')(
       (effect) => building.withPermit(effect),
     );
 
+    /** Opens the version that has the hidden lines of a file, as they are drawn. */
+    const openHidden = Effect.fn('openHidden')(function* (id: number, isNew: boolean) {
+      const starts = isNew ? yield* openNewFile(id) : (yield* openOldFile(id)).starts;
+      const path = isNew ? newCopy(id) : oldCopy(id);
+      const copy = yield* fs.open(path, { flag: 'r' });
+
+      return { starts, isNew, copy };
+    });
+
     /**
      * Reads hidden lines as a page. They are the same in both versions, except for whitespace that is
      * hidden too. Then the new version has them.
@@ -653,7 +664,7 @@ const build = Effect.fn('build')(
           return yield* new ReviewError({ message: 'The file hides no whitespace changes.' });
         }
 
-        const starts = isQuiet ? yield* openNewFile(id) : (yield* openOldFile(id)).starts;
+        const { starts, copy } = yield* openHidden(id, isQuiet);
         const first = isQuiet ? next : old;
         const start = starts[first - 1];
         const end = starts[first - 1 + lines];
@@ -662,9 +673,7 @@ const build = Effect.fn('build')(
           return yield* new ReviewError({ message: 'The file has no such lines.' });
         }
 
-        const path = isQuiet ? newCopy(id) : oldCopy(id);
         const part = Buffer.alloc(end - start);
-        const copy = yield* fs.open(path, { flag: 'r' });
 
         if ((yield* fillFrom(copy, part, start)) !== part.length) {
           return yield* new ReviewError({ message: 'Cannot read the hidden lines.' });
@@ -673,6 +682,46 @@ const build = Effect.fn('build')(
         return contextPage(part.toString('utf8'), { old, next, lines });
       },
       Effect.scoped,
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
+    let searches = 0;
+
+    const searchText = Effect.fn('searchText')(
+      function* (query: string, where: typeof SearchedFiles.Type) {
+        const search = ++searches;
+
+        if (!isSearchable(query)) {
+          return { lines: [], more: false };
+        }
+
+        const asked = new Map(where.opened.map(({ index: id, lines }) => [id, lines]));
+        const hiding = new Set(where.quiet);
+        const drawnOf = (id: number) => (hiding.has(id) ? files[id]?.quiet : undefined);
+
+        const openOpened = Effect.fn('openOpened')(function* (id: number) {
+          const lines = asked.get(id) ?? [];
+          const quietDiff = drawnOf(id);
+          const { gaps = [] } = quietDiff ?? files[id] ?? {};
+
+          if (lines.length === 0 || gaps.length === 0) {
+            return undefined;
+          }
+
+          const { copy, ...version } = yield* openHidden(id, quietDiff !== undefined);
+
+          return { copy, ranges: openedIn(version, gaps, lines) };
+        });
+
+        return yield* searchDiff(snapshot, {
+          pattern: textPattern(query),
+          files: where.files,
+          limit: matchLimit,
+          isCurrent: () => search === searches,
+          drawn: (id) => drawnOf(id) ?? files[id],
+          opened: openOpened,
+        });
+      },
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
@@ -733,6 +782,7 @@ const build = Effect.fn('build')(
       readOldFile,
       readHidden,
       readChanges,
+      searchText,
     };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),

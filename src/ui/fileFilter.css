@@ -1,12 +1,9 @@
 .fileFilter {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  display: contents;
 }
 
 .searchField {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -22,7 +19,7 @@
   }
 
   /* Only a field in use looks like the cards. */
-  &:has(.filterName:focus-visible, .filterName:not(:placeholder-shown)) {
+  &:has(.searchQuery:focus-visible, .searchQuery:not(:placeholder-shown)) {
     background: var(--color-surface);
   }
 }
@@ -37,7 +34,7 @@
   stroke-linecap: round;
 }
 
-.filterName {
+.searchQuery {
   flex: 1;
   min-width: 0;
   border: none;
@@ -62,5 +59,42 @@
 
   &::placeholder {
     color: var(--color-text-quiet);
+  }
+}
+
+.searchModes {
+  flex-shrink: 0;
+  display: flex;
+}
+
+.searchMode {
+  padding-inline: var(--space-3);
+  font-weight: 400;
+}
+
+.searchSaid {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Beside the buttons there would be too little room to read the text. */
+@container (width < 320px) {
+  .searchField {
+    flex-basis: 100%;
+  }
+}
+
+/* Escape clears the field too. */
+@container (width < 230px) {
+  .searchField {
+    gap: var(--space-1);
+  }
+
+  .searchIcon,
+  .searchQuery::-webkit-search-cancel-button {
+    display: none;
   }
 }

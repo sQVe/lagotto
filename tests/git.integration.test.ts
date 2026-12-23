@@ -750,6 +750,16 @@ it.effect('reads the hidden lines of a renamed file as they were when the review
 
     expect(shown.slice(1, -1)).toEqual(expected);
 
+    const query = lines[120] ?? '';
+
+    const search = (opened: readonly [number, number][]) =>
+      review.searchText(query, { files: [index], opened: [{ index, lines: opened }], quiet: [] });
+
+    const found = yield* search([[111, 131]]);
+
+    expect(found.lines.map(({ kind, line }) => [kind, line])).toContainEqual(['unchanged', 122]);
+    expect((yield* search([[126, 131]])).lines.map(({ line }) => line)).not.toContain(122);
+
     const past = yield* Effect.flip(review.readHidden({ index, old: 300, next: 301, lines: 2 }));
 
     expect(past.message).toContain('no such lines');
@@ -988,6 +998,59 @@ it.effect('offers to hide whitespace changes only where a line of code has one',
       ['order.ts', undefined],
       ['short.ts', undefined],
     ]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('searches the diff that is drawn when whitespace changes hide', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const old = Array.from({ length: 200 }, (_, index) => 'line é ' + (index + 1));
+    const next = ['first', ...old.map((line) => '\t' + line).with(120, 'changed')];
+
+    yield* commitBase(root, { 'long.ts': old.join('\n') + '\n', 'only.ts': 'a\n  only\n' });
+    yield* files.writeFileString(root + '/long.ts', next.join('\n'));
+    yield* files.writeFileString(root + '/only.ts', 'a\n\tonly\n');
+
+    const review = yield* readReview(root);
+
+    const find = (query: string, quiet: number[], opened: readonly [number, number][] = []) =>
+      review
+        .searchText(query, { files: [0, 1], opened: [{ index: 0, lines: opened }], quiet })
+        .pipe(Effect.map(({ lines }) => lines));
+
+    const places = (lines: Effect.Success<ReturnType<typeof find>>) =>
+      lines.map(({ kind, line }) => [kind, line]);
+
+    expect(places(yield* find('line é 40', []))).toEqual([
+      ['removed', 40],
+      ['added', 41],
+    ]);
+
+    expect(yield* find('line é 40', [0, 1])).toEqual([]);
+
+    const [opened, ...others] = yield* find('line é 40', [0, 1], [[30, 50]]);
+
+    expect(others).toEqual([]);
+    expect(opened).toMatchObject({ kind: 'unchanged', line: 41 });
+    expect(opened?.places).toBeUndefined();
+
+    const [changed] = yield* find('changed', [0, 1]);
+    const [, [part, row] = [0, 0]] = changed?.places ?? [];
+    const quiet = review.files[0]?.quiet;
+    const page = yield* review.readPage((quiet?.unified?.first ?? quiet?.first ?? 0) + part);
+    const rows = page.split('\n').filter((line) => /^[ +-](?!\+\+|--)/u.test(line));
+
+    expect(changed).toMatchObject({ kind: 'added', line: 122 });
+    expect(rows[row]).toBe('+changed');
+
+    expect(places(yield* find('only', [0]))).toEqual([
+      ['removed', 2],
+      ['added', 2],
+    ]);
+
+    // The page that says why nothing shows is no code.
+    expect(yield* find('only', [0, 1])).toEqual([]);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

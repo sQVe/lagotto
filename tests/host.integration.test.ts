@@ -12,7 +12,7 @@ import { serveBrowser } from '../src/app/browserHost.ts';
 import { host } from '../src/app/host.ts';
 import type { Connect } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
-import { pageBatchLimit, Reviews } from '../src/core/review.ts';
+import { matchLimit, pageBatchLimit, Reviews } from '../src/core/review.ts';
 import type { Lines } from '../src/lineRanges.ts';
 
 const startBrowser = Effect.fn('startBrowser')(function* (connect: Connect) {
@@ -179,6 +179,51 @@ it.live('transfers the manifest before bounded patch pages', () =>
 
       expect(Exit.isFailure(rejected)).toBe(true);
       expect((yield* Effect.flip(client.readPage({ index: -1 }))).message).toContain('page');
+    }).pipe(Effect.provide(protocol));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('searches the snapshot, and only a newer search stops an older one', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const connect = yield* host(root, yield* files.makeTempDirectoryScoped());
+    const channel = new MessageChannel();
+    connect(messageSocket(channel.port2));
+    const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
+    const protocol = clientProtocol.pipe(Layer.provide(transport));
+
+    yield* Effect.gen(function* () {
+      const client = yield* RpcClient.make(Reviews);
+
+      const early = yield* Effect.flip(
+        client.searchText({ query: 'line', files: [0], opened: [], quiet: [] }),
+      );
+
+      expect(early.message).toContain('Reload');
+
+      const { review } = yield* client.readReview();
+      const long = review.files.findIndex(({ path }) => path === 'long.txt');
+
+      yield* files.writeFileString(root + '/long.txt', 'changed');
+
+      const search = (query: string) =>
+        client.searchText({ query, files: [long], opened: [], quiet: [] });
+
+      const [old, page, last] = yield* Effect.all(
+        [Effect.exit(search('absent')), client.readPage({ index: 0 }), search('Line 2000')],
+        { concurrency: 'unbounded' },
+      );
+
+      expect(Exit.isFailure(old)).toBe(true);
+      expect(page).not.toBe('');
+      expect(last.lines).toMatchObject([{ file: long, kind: 'added', line: 2000, count: 1 }]);
+
+      const many = yield* search('line');
+
+      expect(many.more).toBe(true);
+      expect(many.lines).toHaveLength(matchLimit);
     }).pipe(Effect.provide(protocol));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
