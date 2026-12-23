@@ -24,7 +24,8 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
    draft.txt and check the untracked line `Untracked`.
 3. Select long.txt. Drag from Line 3 down the added side. Keep the button pressed, scroll past the
    first screen, then extend through Line 58. Check that the selection still starts at Line 3, ends
-   at Line 58 and includes no gutter numbers. Save a screenshot. Scroll to Line 2000.
+   at Line 58 and includes no gutter numbers. Save a screenshot. Double-click a word in code and in
+   rendered Markdown, then copy. Expect just that word each time. Scroll to Line 2000.
 4. Scroll with the pointer over the docked header. Focus its title and use Page Down. Select a few
    words, collapse long.txt from the docked header and reopen it. The selection should be clear.
    Collapse it again. Select it in the tree to expand it again. Jump back to README.md and check
