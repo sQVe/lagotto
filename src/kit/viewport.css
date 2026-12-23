@@ -151,14 +151,12 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 
-  /* The change last jumped to. */
   &[data-current] {
     color: var(--color-text);
     font-weight: 600;
   }
 }
 
-/* Stands for the lines that the diff hides. */
 .gapRow {
   display: flex;
   align-items: center;

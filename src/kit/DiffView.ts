@@ -26,7 +26,6 @@ export class Pages extends Context.Service<
     read: (index: number, content: Content) => Effect.Effect<string, unknown>;
     readPages?: (indices: readonly number[]) => Effect.Effect<readonly PageBatchItem[], unknown>;
     batchLimit?: number;
-    /** Tells about the old version of a file, which has the lines that the diff hides. */
     readOldFile?: (index: number) => Effect.Effect<OldFile, unknown>;
     readHidden?: (lines: HiddenLines) => Effect.Effect<string, unknown>;
   }
@@ -105,15 +104,12 @@ const props = {
   /** Whether Markdown files open rendered. A change applies the next time the diff is mounted. */
   rendered: Schema.Boolean,
   layout: Schema.Literals(['automatic', 'split', 'unified']),
-  /** Whether long lines continue on the next row, or run on sideways. */
   wrap: Schema.Boolean,
   /** The font of the code, or nothing for the one that comes with Lagotto. */
   font: Schema.String,
   /** The size of the code, in pixels. */
   textSize: Schema.Int,
-  /** How many characters wide a tab is. */
   tabWidth: Schema.Int,
-  /** Whether to hide whitespace changes. */
   hideWhitespace: Schema.Boolean,
   /** The files that show their whitespace changes all the same. */
   exposed: Schema.Array(Schema.Int),
@@ -123,7 +119,6 @@ const props = {
   parts: Schema.Array(Schema.Struct({ ...Picked.fields, left: Schema.Int })),
   /** Which files changed after they were viewed. */
   changed: Schema.Array(Schema.Int),
-  /** The text searched for, the lines that hold it and the match the reader is at. */
   search: Schema.optionalKey(Search),
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals([
@@ -164,13 +159,12 @@ const Messages = UiSchema.TaggedEnum({
   FailedCopy: {},
   ToggledViewed: { index: Schema.Int },
   ToggledWhitespace: { index: Schema.Int },
-  /** Space was pressed while this file was the current one and on screen. */
+  /** Space or marking the last individual change can toggle the whole current file. */
   PressedSpace: { index: Schema.Int },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
   MarkedLines: { picked: Schema.Array(Picked), viewed: Schema.Boolean, go: Schema.Boolean },
 });
 
-/** Does what someone waits for, until they stop waiting. */
 const answer = Effect.fn('answer')(function* (
   signal: AbortSignal | undefined,
   load: Effect.Effect<void>,
@@ -371,7 +365,6 @@ export const RenderDiff = Mount.makeStream(
             }
           });
 
-        /** Asks the host for something besides a page. Without that, there is no answer to wait for. */
         const ask = <A>(signal: AbortSignal | undefined, read: Effect.Effect<A, unknown>) =>
           pageRequest<A>(signal, (resolve, reject) => {
             const load = read.pipe(Effect.match({ onFailure: reject, onSuccess: resolve }));
@@ -452,7 +445,6 @@ export const RenderDiff = Mount.makeStream(
 
         yield* Effect.addFinalizer(() => Effect.sync(dispose));
 
-        // A jump opens a closed file, so only jump when the reviewer picks one.
         const perform = {
           jump: view.jump,
           visit: view.visit,

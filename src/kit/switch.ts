@@ -9,7 +9,6 @@ interface SwitchControl<M> {
   readonly turned: (on: boolean) => M;
 }
 
-/** Turns one setting on or off. */
 export const switchControl = <M>(
   h: Html.H<M>,
   { id, label, on, turned }: SwitchControl<M>,

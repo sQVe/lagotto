@@ -63,7 +63,7 @@
   font-weight: 600;
   padding: 0 var(--space-4) 0 var(--space-5);
 
-  /* The arrow of a folder in the file tree. */
+  /* Match the folder arrows in treeShadow.css. */
   > svg {
     flex-shrink: 0;
     width: 10px;

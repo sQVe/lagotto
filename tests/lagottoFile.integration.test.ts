@@ -24,7 +24,6 @@ const run = Effect.fn('run')(function* (root: string, args: string[]) {
   return output.trim();
 });
 
-/** A fixture under review, and a worktree of its base. */
 const start = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
   const folder = yield* files.makeTempDirectoryScoped();

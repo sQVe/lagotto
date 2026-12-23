@@ -36,7 +36,6 @@ interface FilterMenu<M> {
 
 export const syntax = 'Patterns as in .gitignore, with commas between';
 
-/** The button that opens what the files are filtered by. */
 export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> => {
   const { hidden, total, hiddenBy } = menu;
 

@@ -19,11 +19,9 @@ export interface OldFile {
   /** Where each line starts, and where the last one ends. */
   readonly starts: readonly number[];
   readonly headings: readonly Heading[];
-  /** The headings of the diff without whitespace changes, when the file has one. */
   readonly quietHeadings?: readonly Heading[] | undefined;
 }
 
-/** A version of a file: where its lines start, and whether it is the new one. */
 interface Version {
   readonly starts: readonly number[];
   readonly isNew: boolean;
@@ -67,7 +65,6 @@ export const indexOldFile = (
   const starts = [0];
   const names = written.map(({ bytes }) => headingOf(bytes));
   const wanted = new Set(names);
-  /** The last line so far with each heading. */
   const lastLines = new Map<string, number>();
   const headings: Heading[] = [];
   const fragments: Buffer[] = [];
@@ -89,7 +86,6 @@ export const indexOldFile = (
     }
   };
 
-  /** Keeps the start of a line, while a heading is still to be found. */
   const keep = (part: Buffer) => {
     if (wanted.size > 0 && next < written.length && kept < longestStart) {
       fragments.push(part.subarray(0, longestStart - kept));
@@ -146,7 +142,6 @@ export const indexOldFile = (
   };
 };
 
-/** Writes unchanged lines as a page of a diff. */
 export const contextPage = (
   text: string,
   { old, next, lines }: { old: number; next: number; lines: number },
@@ -157,7 +152,6 @@ export const contextPage = (
   return `@@ -${old},${lines} +${next},${lines} @@\n` + body.join('');
 };
 
-/** The part of a gap that some new lines cover. */
 const partIn = ({ starts, isNew }: Version, gap: Gap, [from, to]: LineRange): OpenedRange => {
   const [old, next] = gap;
   const first = isNew ? next : old;

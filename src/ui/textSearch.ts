@@ -72,13 +72,11 @@ export const groupByFile = (lines: Lines): readonly FoundFile[] => {
   return Array.from(files.values());
 };
 
-/** The files that show their lines in the list at first. */
 export const openAtFirst = (lines: Lines, closed: readonly number[]): readonly number[] =>
   groupByFile(lines)
     .filter(({ file, count }) => count < many && !closed.includes(file))
     .map(({ file }) => file);
 
-/** Says where the reader is among the matches. */
 export const describeMatches = (
   { lines, more }: Pick<typeof Found.Type, 'lines' | 'more'>,
   at: number,

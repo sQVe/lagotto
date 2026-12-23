@@ -22,7 +22,6 @@ interface MatchList<M> {
 
 const tabIndex = (stops: boolean) => (stops ? '0' : '-1');
 
-/** The lines that hold the text searched for, below the file each is in. */
 export const matchList = <M>(
   h: Html.H<M>,
   { files, lines, at, open, turned, picked }: MatchList<M>,

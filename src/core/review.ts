@@ -26,11 +26,9 @@ const pages = {
   first: Schema.Int,
   pages: Schema.Array(Schema.Int),
   breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
-  /** Where to stop on the way from change to change. */
   stops: Schema.optionalKey(Schema.Array(Stop)),
 };
 
-/** Both layouts of a diff. */
 const layouts = {
   ...pages,
   /** The pages in one column, when they differ from those in two. */
@@ -59,7 +57,6 @@ const Quiet = Schema.Struct({
 
 /** What lagotto.json in the base says, for everyone who reviews the repository. */
 export const LagottoFile = Schema.Struct({
-  /** Patterns for the files to hide. */
   hide: Schema.Array(Schema.String),
   problem: Schema.optionalKey(Schema.String),
 });
@@ -94,7 +91,6 @@ export const Part = Schema.Struct({
   left: Schema.Int,
 });
 
-/** Which files the reviewer has viewed. */
 export const Marks = Schema.Struct({
   viewed: Schema.Array(Schema.Int),
   parts: Schema.Array(Part),
@@ -126,7 +122,6 @@ export const PageResult = Schema.Union([
 
 const Place = Schema.Tuple([Schema.Int, Schema.Int]);
 
-/** A line of the diff that holds the text searched for. */
 export const FoundLine = Schema.Struct({
   file: Schema.Int,
   kind: Schema.Literals(['added', 'removed', 'unchanged']),
@@ -137,7 +132,6 @@ export const FoundLine = Schema.Struct({
    * that the reader opened has no page in the diff.
    */
   places: Schema.optionalKey(Schema.Tuple([Place, Place])),
-  /** How many times the text is in it. */
   count: Schema.Int,
   /** The first match, between a little of the text before and after it. */
   excerpt: Schema.Tuple([Schema.String, Schema.String, Schema.String]),
@@ -156,7 +150,6 @@ export const matchLimit = 1000;
 /** Hidden code of a file that the reader opened, by its line numbers in the new version. */
 export const OpenedLines = Schema.Struct({ index: Schema.Int, lines: LineRanges });
 
-/** The files to search, and how the reader sees them. */
 export const SearchedFiles = Schema.Struct({
   files: Schema.Array(Schema.Int),
   /** Files to look into without listing their matches. */
@@ -170,7 +163,6 @@ const Headings = Schema.Array(
   Schema.Struct({ gap: Schema.Int, line: Schema.Int, text: Schema.String }),
 );
 
-/** The old version of a file, as far as it tells about the hidden lines. */
 const OldFile = Schema.Struct({
   lines: Schema.Int,
   /** The part of the file that the code below a gap starts in, and the line where it starts. */

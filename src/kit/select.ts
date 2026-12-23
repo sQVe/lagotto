@@ -8,7 +8,6 @@ interface Select<A extends string | number, M> {
   readonly picked: (value: A) => M;
 }
 
-/** Picks one of a few values. */
 export const select = <A extends string | number, M>(
   h: Html.H<M>,
   { id, label, value, options, picked }: Select<A, M>,

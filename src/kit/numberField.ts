@@ -13,7 +13,6 @@ interface NumberControl<M> {
   readonly changed: (value: number) => M;
 }
 
-/** Picks a whole number, by typing it or one step at a time. */
 export const numberField = <M>(
   h: Html.H<M>,
   { id, label, value, min, max, changed }: NumberControl<M>,
@@ -21,7 +20,7 @@ export const numberField = <M>(
   NumberField(h, {
     props: { value, min, max, smallStep: 1, format: { maximumFractionDigits: 0 } },
     onEmit: {
-      // What is typed can still be empty, or a fraction.
+      // Clearing the field sends null. Keep the last value.
       Updated: ({ value: next }) => (next === null ? undefined : changed(Math.round(next))),
       Committed: () => undefined,
     },

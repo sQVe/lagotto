@@ -1,6 +1,5 @@
 import { rowHeights } from './rowHeights.ts';
 
-/** How the reader wants to see code. The names are those of the saved choices. */
 export interface CodeStyle {
   /** The name of a font on this computer, or nothing for the one that comes with Lagotto. */
   readonly font: string;
@@ -36,7 +35,6 @@ const quoted = (name: string) => {
 const fontFamily = (font: string) =>
   font.trim() === '' ? 'var(--font-mono)' : quoted(font) + ', var(--font-mono)';
 
-/** The styles that code below an element takes on. */
 export const codeStyle = ({ font, textSize, tabWidth }: CodeStyle): Record<string, string> => ({
   '--font-source': fontFamily(font),
   '--text-source': textSize + 'px',
@@ -88,7 +86,6 @@ export const spaceWidth = (font: string): number => {
   return widthIn(family, ' ') / widthIn(family, '0') || 1;
 };
 
-/** The names of the fonts on this computer, or none when the browser does not tell. */
 export const readFonts = async (): Promise<readonly string[]> => {
   const page: FontWindow = globalThis;
 

@@ -1,7 +1,6 @@
 import { readGlob } from './pathGlob.ts';
 import type { Letters } from './pathGlob.ts';
 
-/** What patterns say about a path. */
 export type Verdict = 'hidden' | 'shown';
 
 /** Trims a pattern. A space at the end counts when it is escaped, as in Git. */
@@ -64,7 +63,6 @@ export const patternJudge = (
   };
 };
 
-/** Tells whether a path matches, by the rules of .gitignore. */
 export const pathMatcher = (patterns: readonly string[]): ((path: string) => boolean) => {
   const judge = patternJudge(patterns);
 
@@ -87,7 +85,6 @@ export const patternFor = (path: string): string => {
   return (isRooted ? '' : '/') + escape(path);
 };
 
-/** The pattern for files whose names end like this one, if it has an ending. */
 export const patternForEnding = (path: string): string | undefined => {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const start = name.indexOf('.', 1);

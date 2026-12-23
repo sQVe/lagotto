@@ -128,7 +128,7 @@ export const host = Effect.fn('host')(function* (
       const shown = quiet === true ? file.quiet?.shown : undefined;
       const reading = review.readChanges(index);
       const isCleared = !adding && !lines;
-      // A file that cannot be read must not keep its mark.
+      // Clearing a mark must still work if we can't read the file's changes.
       const read = isCleared ? yield* Effect.option(reading) : Option.some(yield* reading);
       const changes = Option.getOrUndefined(read);
 

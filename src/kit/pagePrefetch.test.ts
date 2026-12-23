@@ -171,12 +171,10 @@ test('makes progress on didTimeout with zero remaining time and prunes stale pri
   await scheduler.flushFrame();
   await flushMicrotasks();
 
-  // Zero remaining time with didTimeout=true still primes one item and reschedules.
   scheduler.flushIdle({ didTimeout: true, timeRemaining: () => 0 });
   expect(primed).toHaveLength(1);
   expect(scheduler.idleCount()).toBe(1);
 
-  // Jumping far away prunes the remaining queued items outside the new window.
   prefetcher.update(50_000, 400, 1);
   scheduler.flushIdle({ didTimeout: true, timeRemaining: () => 0 });
   expect(primed).toHaveLength(1);

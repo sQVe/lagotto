@@ -7,7 +7,6 @@ interface Toggle {
   readonly label: string;
   /** Says what a click does. */
   readonly action: string;
-  /** Says one more thing about the button. */
   readonly detail?: string | undefined;
   readonly icon: string;
   readonly pressed: boolean;
@@ -16,7 +15,6 @@ interface Toggle {
   readonly pick: () => void;
 }
 
-/** An icon button that turns one thing on or off. */
 export const toggleElement = (toggle: Toggle): HTMLButtonElement => {
   const element = buttonElement('toggle', '', toggle.pick);
 

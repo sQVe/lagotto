@@ -13,7 +13,6 @@ interface Action {
   readonly value: string;
   readonly label: string;
   readonly keys?: readonly string[];
-  /** Dims the action while it would do nothing. */
   readonly disabled?: boolean;
   /** Sets the action apart from those above it. */
   readonly apart?: boolean;
@@ -21,7 +20,6 @@ interface Action {
 
 interface ContextMenu<M> {
   readonly label: string;
-  /** The menu that is open. */
   readonly menu: OpenedMenu | null;
   readonly actions: readonly Action[];
   readonly opened: (menu: OpenedMenu) => M;
@@ -33,7 +31,10 @@ const MenuKind = Schema.Literals(['file', 'folder', 'selection', 'branch']);
 
 type MenuKind = typeof MenuKind.Type;
 
-/** Which menu a right-click on an element opens. A file says which one it is. */
+/**
+ * For files, index identifies the file. For selections, 0 means no changed lines,
+ * 1 means some are unviewed and 2 means all are viewed.
+ */
 export const menuFor = (kind: MenuKind, index = 0): MenuAttributes => ({
   'data-menu': kind,
   'data-menu-index': String(index),

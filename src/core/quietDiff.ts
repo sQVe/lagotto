@@ -10,7 +10,6 @@ import { readPatch } from './snapshot.ts';
 import type { Snapshot } from './snapshot.ts';
 import { changesWhitespace, hidesWhitespace, isOnlyWhitespace } from './whitespace.ts';
 
-/** A page without lines, which says why. */
 const blank: Slice = {
   spans: [],
   left: 0,
@@ -20,7 +19,6 @@ const blank: Slice = {
   text: 'Only whitespace changed',
 };
 
-/** Whether whitespace changes of a file can be hidden, as far as its name and status tell. */
 const canHide = ({ path, from = path, status, old, additions, deletions }: Entry) => {
   const isKept = status === 'M' || status === 'R';
   // A link has no old code, and a space in its target is part of a name.

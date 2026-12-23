@@ -183,7 +183,6 @@ const moveTo = <M extends { sequence: number }>(
   sequence: model.sequence + 1,
 });
 
-/** The files last jumped from, once the reader goes to another one. */
 const recentAfter = (
   { selected, recent }: { selected: number; recent: readonly number[] },
   index: number,
@@ -294,7 +293,7 @@ const showMatch = <M extends Narrowed & { selected: number; sequence: number }>(
   return moveTo({ ...model, at }, act, line.file);
 };
 
-/** Goes to a match, round and round, and opens its file. Leaves out what the filter now hides. */
+/** Wrap in either direction and open the file. Stop on stale results or a hidden match. */
 const goToMatch = <
   M extends Narrowed & {
     selected: number;
@@ -328,7 +327,6 @@ const goToMatch = <
   return { ...shown, openMatches, recent: recentAfter(model, selected) };
 };
 
-/** Goes to the first file that a search by name found, unless the current one is among them. */
 const goToFirst = <
   M extends Narrowed & { listed: readonly number[]; selected: number; sequence: number },
 >(
@@ -522,7 +520,6 @@ export class SaveMarks extends Command.Service<SaveMarks>()('lagotto/ui/SaveMark
   );
 }
 
-/** Finds text in the changes. A newer search stops this one. */
 export class SearchText extends Command.Service<SearchText>()('lagotto/ui/SearchText', {
   args: { query: Schema.String, ...SearchedFiles.fields },
   success: ReviewMessage,
@@ -559,7 +556,6 @@ export const LeaveSidebar = Command.make('LeaveSidebar', { args: {} }, () =>
   }),
 );
 
-/** Changes what the reader chose, and saves it with what could not be saved before. */
 const choose = <M extends { choices: typeof Choices.Type; unsaved: typeof ChoiceChanges.Type }>(
   model: M,
   changes: typeof ChoiceChanges.Type,
@@ -568,7 +564,6 @@ const choose = <M extends { choices: typeof Choices.Type; unsaved: typeof Choice
   save: SaveChoices.make({ changes: { ...model.unsaved, ...changes } }),
 });
 
-/** The search to run once the files or the text to find have changed. */
 const searchesFor = (model: Narrowed & Hiding & { hidden: readonly number[]; opened: Opened }) => {
   const { query, opened } = model;
 
@@ -582,7 +577,6 @@ const searchesFor = (model: Narrowed & Hiding & { hidden: readonly number[]; ope
   return [SearchText.make({ query, files, hidden, opened, quiet })];
 };
 
-/** Leaves out the files that are viewed now, when those are to be hidden. */
 const withoutViewed = <M extends Narrowed & Hiding & { hidden: readonly number[]; opened: Opened }>(
   { viewed: before }: Pick<Narrowed, 'viewed'>,
   turned: M,
@@ -627,7 +621,6 @@ const focusFirst = (selector: string) => {
   return ReviewMessage.MovedFocus();
 };
 
-/** Goes from the search field to what it found: a match, or a file in the tree. */
 const FocusList = Command.make('FocusList', { args: {} }, () =>
   Effect.sync(() => focusFirst('.matchList [tabindex="0"], .fileTree > :first-child')),
 );
@@ -643,7 +636,6 @@ export const FocusSetting = Command.make(
   ({ setting }) => Effect.sync(() => focusFirst('#' + controlOf(setting))),
 );
 
-/** Finds out whether the font that the reader wants can draw code. */
 export const CheckFont = Command.make(
   'CheckFont',
   { args: { font: Schema.String }, mode: 'switch' },
@@ -653,7 +645,7 @@ export const CheckFont = Command.make(
 const checkFont = (font: string | undefined) =>
   font === undefined ? [] : [CheckFont.make({ font })];
 
-/** Reads which fonts to suggest. The browser can ask the reader first. */
+/** Wait for focus on the font field because the browser may ask for permission. */
 export const ReadFonts = Command.make('ReadFonts', { args: {} }, () =>
   Effect.map(Effect.promise(readFonts), (fonts) => ReviewMessage.FoundFonts({ fonts })),
 );
@@ -710,7 +702,6 @@ const drawAlerts = (
   return h.div.class('alerts').children(wrong, wrongFile, wrongMarks, wrongSearch, copyFailure);
 };
 
-/** What the diff marks. */
 const searchIn = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
   const place = found && matchAt(found.lines, at);
 
@@ -820,7 +811,6 @@ export const ReviewViewNoDeps = Html.component({
       only: Schema.String,
       hideViewed: Schema.Boolean,
       pinned: Schema.UndefinedOr(Schema.Int),
-      /** The last answer to a text search, while there is one. */
       found: Schema.UndefinedOr(Answer),
       /** The match the reader is at, among all of them. */
       at: Schema.Int,

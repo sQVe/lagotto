@@ -43,8 +43,8 @@ const joiner = '\u2009\u2215\u2009';
 const holdsOnlyOneFolder = ({ folders, files }: Folder) => files === 0 && folders.size === 1;
 
 /**
- * Places each file in the tree, under its group if it has one. Pierre can join folders that hold only one folder, but it would
- * also join a group heading to the folder below it, so they are joined here.
+ * Join folders here because Pierre would merge group headings into them too.
+ * Keep one path per file in input order so the tree can pair them by position.
  */
 export const treePaths = (files: readonly Listed[]): string[] => {
   const root = buildFolders(files);

@@ -11,7 +11,6 @@ interface PaletteCommand<M> {
   readonly label: string;
   /** Shown instead of the label. */
   readonly name?: string;
-  /** Follows the name quietly. */
   readonly note?: string;
   /** The letters to mark, because typing found them, counted in whole characters. */
   readonly marks?: { readonly name: readonly number[]; readonly note: readonly number[] };
@@ -22,7 +21,6 @@ interface PaletteCommand<M> {
   /** Marks a command that opens another list. */
   readonly opens?: boolean;
   readonly keys?: readonly string[];
-  /** Dims the command while it would do nothing. */
   readonly disabled?: boolean;
   /** Without one, the row is only there to read. */
   readonly message?: M;
@@ -35,7 +33,6 @@ export interface PaletteGroup<M> {
 
 interface Palette<M> {
   readonly label: string;
-  /** Says what the field searches. */
   readonly searches: string;
   /** Shown when nothing matches. */
   readonly nothing: string;
@@ -58,7 +55,6 @@ const mostRows = 100;
 // with one in front they always differ.
 const pickMark = '\n';
 
-/** A dialog that searches and runs commands. */
 export const commandPalette = <M>(
   h: Html.H<M>,
   palette: Palette<M>,

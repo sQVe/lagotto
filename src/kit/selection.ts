@@ -129,7 +129,6 @@ export const selectedText = async (
   return result.join('\n');
 };
 
-/** Matches a button that marks what is selected. */
 const partButton = '.partButton';
 
 const drawnLines = {

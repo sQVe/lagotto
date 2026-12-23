@@ -18,7 +18,6 @@ const firstRow = (line: HTMLElement): DOMRect => {
   return new DOMRect(left, top, width, lineHeightOf(line));
 };
 
-/** Where a character of a line is drawn. */
 const boundsAt = (line: HTMLElement, offset: number): DOMRect => {
   const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
   let remaining = offset;
@@ -45,7 +44,6 @@ const boundsAt = (line: HTMLElement, offset: number): DOMRect => {
   return firstRow(line);
 };
 
-/** The first character of a line that shows below the edge, or undefined when all are above it. */
 const offsetBelow = (line: HTMLElement, edge: number): number | undefined => {
   let low = 0;
   let high = line.textContent.length;
@@ -101,7 +99,6 @@ const indexBelow = (lines: readonly HTMLElement[], edge: number): number => {
   return low;
 };
 
-/** The first row of one side of a drawn page that shows below the edge. */
 const rowBelow = (
   root: ShadowRoot,
   page: number,

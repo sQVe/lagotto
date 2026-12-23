@@ -1,4 +1,3 @@
-/** How many columns the white space before the text takes. */
 export const indentOf = (text: string, tabWidth: number): number => {
   let column = 0;
 

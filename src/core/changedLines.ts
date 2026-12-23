@@ -1,7 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { hash } from 'node:crypto';
 
-/** What a file changes, short enough to keep and exact enough to recognize later. */
 export interface ChangedLines {
   /** A fingerprint of each removed and added line, in the order of the diff. */
   readonly lines: readonly string[];
@@ -65,7 +64,7 @@ export const changedLines = (): {
   const readHeader = (text: string) => {
     if (text.startsWith(section)) {
       closeSection();
-      // Two names can look the same once decoded.
+      // Invalid UTF-8 paths can share a mark key. Git's quoted header preserves the original bytes.
       rest.push(text);
     } else if (named.test(text)) {
       rest.push(text);
@@ -115,7 +114,6 @@ export const changedLines = (): {
       countLine(marker);
     } else if (!inHunk || marker === section.charCodeAt(0)) {
       inHunk = false;
-      // A name need not be UTF-8, and this keeps every byte apart.
       readHeader(line.toString('latin1'));
     } else {
       countLine(marker);

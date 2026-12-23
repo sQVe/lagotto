@@ -65,7 +65,6 @@ export const readRows = (diff: Drawn | null, layout: Layout): readonly PatchRow[
 export const isChanged = ({ old, new: next }: PatchRow): boolean =>
   old === undefined || next === undefined;
 
-/** The changed lines drawn in some rows of a page, in both versions. */
 export const linesBetween = (rows: readonly PatchRow[], from: number, to: number): Lines => {
   const changed = rows.filter((line) => isChanged(line) && line.row >= from && line.row < to);
 
@@ -110,6 +109,5 @@ export const selectedRows = (
   return from === undefined || to === undefined ? [0, 0] : [from, to + 1];
 };
 
-/** Puts together the lines of some parts, or says nothing when one of them is not known. */
 export const joinKnown = (parts: readonly (Lines | undefined)[]): Lines | undefined =>
   parts.every((part) => part !== undefined) ? addLines(...parts) : undefined;

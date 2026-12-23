@@ -24,7 +24,6 @@ import type { HiddenLines, PageResult, SearchedFiles, Side } from './review.ts';
 import { searchDiff } from './searchDiff.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
 
-/** Where a run of Git is written, and what is found in it. */
 interface Capture {
   readonly index: PatchIndex;
   readonly output: FileSystem.File;
@@ -136,7 +135,6 @@ const linkPatch = (path: string, target: Buffer) => {
   );
 };
 
-// Hosting sites read the same attribute to decide which files to fold.
 const generatedAttribute = 'linguist-generated';
 
 const generatedValues = new Map([
@@ -283,7 +281,6 @@ const orderFiles = (index: PatchIndex, marked: ReadonlyMap<string, boolean>) => 
 
 type Files = ReturnType<typeof orderFiles>['files'];
 
-/** The headings of a diff, for the lines above which it hides something. */
 const headingsIn = (group: Files[number]['group'], diff: Pick<Quiet, 'gaps' | 'headings'> = {}) => {
   const { gaps = [], headings = [] } = diff;
   // Git takes any line that starts with a letter for a heading, and prose is full of those.
@@ -296,7 +293,6 @@ const headingsIn = (group: Files[number]['group'], diff: Pick<Quiet, 'gaps' | 'h
   });
 };
 
-/** Copies a file from Git when its hidden lines are first needed, and finds its lines. */
 const copyOldFile = Effect.fn('copyOldFile')(function* (
   root: string,
   { object, target }: { object: string; target: string },
@@ -662,7 +658,6 @@ const build = Effect.fn('build')(
       (effect) => building.withPermit(effect),
     );
 
-    /** Opens the version that has the hidden lines of a file, as they are drawn. */
     const openHidden = Effect.fn('openHidden')(function* (id: number, isNew: boolean) {
       const starts = isNew ? yield* openNewFile(id) : (yield* openOldFile(id)).starts;
       const path = isNew ? newCopy(id) : oldCopy(id);

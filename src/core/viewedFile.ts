@@ -35,10 +35,8 @@ export const savedViewed = (
   save: (
     place: Place,
     marks: readonly NewMark[],
-    /** When the review was opened. */
     opened: number,
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
-  /** Forgets the branches that nobody opened for 90 days. */
   forgetOld: Effect.Effect<void, never, FileSystem.FileSystem>;
 } => {
   const folder = dataFolder + '/viewed';

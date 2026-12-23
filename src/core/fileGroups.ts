@@ -115,7 +115,10 @@ const comparePaths = (left: string, right: string) => {
   return compareNames(first[depth] ?? '', second[depth] ?? '');
 };
 
-/** Orders files as the tree shows them: by group, then folders before files. */
+/**
+ * The grouped tree expects presorted paths in the same order as the diff pages.
+ * Keep each folder together and put folders before files.
+ */
 export const byReadingOrder = (
   left: { path: string; group: Name },
   right: { path: string; group: Name },
@@ -124,7 +127,6 @@ export const byReadingOrder = (
     ? comparePaths(left.path, right.path)
     : readingOrder.indexOf(left.group) - readingOrder.indexOf(right.group);
 
-/** The positions of the files in one tree without groups, with folders before files. */
 export const folderOrder = (files: readonly { path: string }[]): number[] =>
   Array.from(files.entries())
     .toSorted(([, left], [, right]) => comparePaths(left.path, right.path))

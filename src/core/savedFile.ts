@@ -11,13 +11,11 @@ export interface SavedFile<A> {
   readonly folder: string;
   readonly name: string;
   readonly format: SavedFormat<A>;
-  /** What the file holds before the first save. */
   readonly empty: A;
   /** Keeps saves in the order the reader made them, and lets a reload see the one just before it. */
   readonly turn: Semaphore.Semaphore;
   /** How long the file counts after somebody last touched it. Without this, forever. */
   readonly keptFor?: Duration.Duration;
-  /** How to talk about it to the reader. */
   readonly words: {
     readonly all: string;
     readonly one: string;
@@ -46,7 +44,6 @@ const isTaken = (error: PlatformError.PlatformError) =>
 const lostLock = (error: PlatformError.PlatformError | ReviewError) =>
   Predicate.isTagged(error, 'PlatformError') && isMissing(error);
 
-/** Whether nobody has touched the file for a while. */
 export const isOlder = Effect.fn('isOlder')(
   function* (file: Pick<SavedFile<unknown>, 'folder' | 'name'>, than: Duration.Duration) {
     const files = yield* FileSystem.FileSystem;
@@ -96,7 +93,6 @@ const describe = (
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-/** What the file holds, or what is wrong with it. */
 export const readSaved = <A>(
   file: SavedFile<A>,
 ): Effect.Effect<Read<A>, never, FileSystem.FileSystem> => {

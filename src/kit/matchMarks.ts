@@ -10,7 +10,6 @@ import { linesOf } from './selection.ts';
 
 type Place = readonly [page: number, row: number];
 
-/** A line that holds the text searched for. */
 interface FoundLine {
   readonly file: number;
   readonly kind: 'added' | 'removed' | 'unchanged';
@@ -24,7 +23,6 @@ interface FoundLine {
   readonly count: number;
 }
 
-/** What the reader searches for, and the match they are at. */
 export interface Search {
   readonly query: string;
   readonly lines: readonly FoundLine[];
@@ -33,7 +31,6 @@ export interface Search {
   readonly nth: number;
 }
 
-/** Something drawn that can hold matches. */
 interface Drawn {
   readonly element: HTMLElement;
   readonly block: Block;
@@ -51,7 +48,6 @@ interface Marks {
 
 export interface MatchMarks {
   readonly set: (next: Search | undefined) => void;
-  /** Marks the matches in something that was just drawn. */
   readonly show: (drawn: Drawn) => void;
   readonly drop: (element: HTMLElement) => void;
   /** The current match, if it is drawn as text here. */
@@ -71,7 +67,6 @@ const room = 0.3;
 
 const sideOf = ({ kind }: FoundLine) => (kind === 'removed' ? 'left' : 'right');
 
-/** How many lines above a line a row starts, or nothing when it does not show that version. */
 const spanOf = (row: Row, found: FoundLine) =>
   sideOf(found) === 'left' ? oldSpan(row) : newSpan(row);
 
@@ -88,7 +83,6 @@ const rowFor = (rows: readonly Row[], found: FoundLine): Row | undefined => {
     return span ? [{ row, start: span.start, end: span.end }] : [];
   });
 
-  // A list item can hold others, so the shortest one is the one that shows the line.
   const [holding] = spans
     .filter(({ start, end }) => start < line && line <= end)
     .toSorted((a, b) => a.end - a.start - (b.end - b.start));
@@ -216,13 +210,9 @@ export const placeOf = (
   return block && { block, row: below };
 };
 
-export const matchMarks = (
-  /** The rows of a document that has loaded. */
-  rowsIn: (index: number) => readonly Row[],
-): MatchMarks => {
+export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMarks => {
   let search: Search | undefined;
   let byFile = new Map<number, FoundLine[]>();
-  /** The lines that each row of a document stands for. */
   let byRow = new WeakMap<readonly Row[], Map<Row | undefined, FoundLine[]>>();
   const shown = new Map<HTMLElement, Marks>();
 

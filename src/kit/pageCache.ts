@@ -91,7 +91,6 @@ export const pageCache = (
         }
       });
 
-    // Avoid unhandled rejection warnings when the last waiter aborts before the read settles.
     promise.catch(() => undefined);
 
     const entry: Pending = { controller, promise, waiters: 0 };

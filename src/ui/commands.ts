@@ -52,7 +52,6 @@ export const hotkey = <M>(
   message: M,
   { onMac = mac, whileModal = false }: { onMac?: boolean; whileModal?: boolean } = {},
 ): readonly HtmlKeyboard.Shortcut<M>[] =>
-  // A key without a capital must not run its command twice.
   Array.from(new Set([key, key.toUpperCase()]), (typed) => ({
     key: typed,
     message,

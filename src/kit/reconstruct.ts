@@ -11,7 +11,6 @@ export interface Snapshot {
   oldEdits: Map<number, number>;
   whitespace: Set<number>;
   editPages: number[];
-  /** The changed lines of each version. */
   changed: Lines;
 }
 

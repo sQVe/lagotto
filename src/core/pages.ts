@@ -20,7 +20,6 @@ interface Unified {
   starts: { split: Start[]; unified: Start[] };
 }
 
-/** The pages of a file, and what they leave out. */
 interface Paged {
   first: number;
   pages: number[];
@@ -73,7 +72,6 @@ const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?(?: @@ ?([^\n]*))?/u;
 
 const previewOf = (path: string) => (/\.svg$/iu.test(path) ? 'image' : 'markdown');
 
-/** What a file can be that existed before and still does. */
 const keptStatuses = new Set(['M', 'R', 'C']);
 
 const modeChange = (record: string[], status: string) => {

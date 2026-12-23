@@ -19,7 +19,6 @@ export interface Part {
   readonly left: number;
 }
 
-/** Changed lines of one file. */
 export interface Picked {
   readonly index: number;
   readonly lines: Lines;
@@ -27,7 +26,6 @@ export interface Picked {
   readonly quiet?: boolean;
 }
 
-/** Rows of a block that belong together. */
 interface Stretch {
   readonly block: Block;
   readonly from: number;
@@ -51,12 +49,11 @@ interface Context {
 
 export interface PartMarks {
   readonly set: (viewed: ReadonlySet<number>, parts: readonly Part[]) => void;
-  /** What is viewed of a file. */
   readonly viewed: (index: number) => Lines;
   /** How many changed lines are left of a file that is viewed in part. */
   readonly left: (index: number) => number | undefined;
   readonly isViewed: (picked: readonly Picked[]) => boolean;
-  /** Whether a change is viewed, as far as its pages are here. */
+  /** A missing page counts as unviewed unless the file has nothing left to view. */
   readonly isStopViewed: (stop: Stop) => boolean;
   readonly linesOf: (stop: Stop) => Promise<Lines>;
   readonly linesIn: (selected: Selected) => Promise<PickedLines | undefined>;
@@ -284,7 +281,6 @@ export const partMarks = ({
   };
 };
 
-/** What a button for some lines says. */
 export const describePart = (lines: number | undefined, viewed: boolean): string => {
   if (lines === undefined) {
     return viewed ? '✓ Viewed' : 'Mark viewed';

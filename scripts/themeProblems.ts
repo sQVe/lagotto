@@ -151,7 +151,6 @@ const contrastProblems = (
 const isSyntax = (block: Block) =>
   block instanceof Rule && block.selector.startsWith('[data-syntax=');
 
-/** Checks that each block of colors in a theme is complete and its text is readable. */
 export const themeProblems = (theme: string): string[] => {
   const problems: string[] = [];
   const blocks = new Map<Block, Map<string, string>>();
