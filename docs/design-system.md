@@ -1,9 +1,9 @@
 # Design system
 
 Follow these rules when you change anything a user sees. `pnpm run check` covers the CSS files and
-the themes. It does not look for inline styles, unwrapped controls or styling libraries in code, so
-check those yourself. When it fails, fix the style. Do not loosen the check to make a change pass.
-[ADR 0018](./adr/0018-design-tokens.md) holds the reasons.
+the themes. It does not look for motion, inline styles, unwrapped controls or styling libraries in
+code, so check those yourself. When it fails, fix the style. Do not loosen the check to make a
+change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons.
 
 ## Use what exists
 
@@ -34,6 +34,12 @@ check those yourself. When it fails, fix the style. Do not loosen the check to m
   from `lineHeight` in [codeStyle.ts](../src/kit/codeStyle.ts), because the reader picks its size.
 - Draw code under review with `--font-source` and `--text-source`. Use `--font-mono` for anything
   else, such as a key or a pattern. The reader changes only the first.
+
+## Motion
+
+Changes appear at once. Only dialogs and the blur behind them fade. Never delay input, and never
+animate navigation, scrolling or layout. Motion that is only for fun, such as the logo's, stays off
+with reduced motion.
 
 ## Add something new
 
