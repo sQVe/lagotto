@@ -1,7 +1,5 @@
 .logo {
   flex: none;
-
-  /* The branch name beside it starts where the names in the file tree do. */
   width: 22px;
 
   /* The rounded tile in lagotto.svg, which must stay still while the head moves. */

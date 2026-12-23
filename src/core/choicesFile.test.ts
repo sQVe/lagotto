@@ -11,7 +11,13 @@ import { savedChoices } from './choicesFile.ts';
 const save = (folder: string, changes: typeof ChoiceChanges.Type) =>
   savedChoices(folder).save(changes);
 
-const defaults = { grouping: 'folder', markdown: 'rendered', layout: 'automatic', wrap: true };
+const defaults = {
+  grouping: 'folder',
+  markdown: 'rendered',
+  layout: 'automatic',
+  wrap: true,
+  sidebar: true,
+};
 
 it.live('starts with the defaults and no complaint, then keeps what was saved', () =>
   Effect.gen(function* () {
@@ -79,15 +85,15 @@ it.live('keeps the choices of the previous format when the next one is saved', (
     const files = yield* FileSystem.FileSystem;
     const folder = yield* files.makeTempDirectoryScoped();
     const path = folder + '/choices.json';
-    const previous = '{"version":2,"grouping":"kind","markdown":"source","filesWidth":320}';
-    const kept = { grouping: 'kind', markdown: 'source', filesWidth: 320 };
+    const previous = '{"version":3,"grouping":"kind","wrap":false,"filesWidth":320}';
+    const kept = { grouping: 'kind', wrap: false, filesWidth: 320 };
 
     yield* files.writeFileString(path, previous);
     expect(yield* savedChoices(folder).read).toEqual({ choices: { ...defaults, ...kept } });
-    yield* save(folder, { wrap: false });
-    const saved = { ...defaults, ...kept, wrap: false };
+    yield* save(folder, { sidebar: false });
+    const saved = { ...defaults, ...kept, sidebar: false };
     expect(yield* savedChoices(folder).read).toEqual({ choices: saved });
-    expect(yield* files.readFileString(path)).toContain('"version": 3');
+    expect(yield* files.readFileString(path)).toContain('"version": 4');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

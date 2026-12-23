@@ -15,6 +15,8 @@ export const Choices = Schema.Struct({
   layout: Layout,
   /** Whether long lines of code continue on the next row. */
   wrap: Schema.Boolean,
+  /** Whether the sidebar is open. */
+  sidebar: Schema.Boolean,
   /** In pixels. The style sheet sizes the sidebar until the reader does. */
   filesWidth: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
 });
@@ -24,18 +26,19 @@ export const defaultChoices: typeof Choices.Type = {
   markdown: 'rendered',
   layout: 'automatic',
   wrap: true,
+  sidebar: true,
 };
 
 /** Only the choices that changed, so a window never saves over what another one chose. */
 export const ChoiceChanges = Schema.Struct(Struct.map(Choices.fields, Schema.optionalKey));
 
-const version = 3;
+const version = 4;
 
 export const { parse: parseChoices, format: formatChoices } = savedFormat(
   version,
   new Map<number, Schema.Decoder<typeof ChoiceChanges.Type>>([
     [version, ChoiceChanges],
-    [version - 1, ChoiceChanges.mapFields(Struct.omit(['wrap']))],
+    [version - 1, ChoiceChanges.mapFields(Struct.omit(['sidebar']))],
   ]),
   2,
 );

@@ -13,6 +13,7 @@ import { countFiles, treePaths } from './treePaths.ts';
 import shadowStyles from './treeShadow.css?inline';
 
 interface View {
+  readonly open: boolean;
   readonly grouped: boolean;
   readonly filtering: boolean;
   readonly listed: readonly number[];
@@ -30,6 +31,8 @@ const TreeFile = Schema.Struct({
 
 const props = {
   files: Schema.Array(TreeFile),
+  /** Whether the tree shows. It goes to the selected file each time it opens. */
+  open: Schema.Boolean,
   /** Whether each group gets a heading of its own. */
   grouped: Schema.Boolean,
   /** Whether some files are left out. Every folder then opens to show its matches. */
@@ -381,6 +384,7 @@ const RenderTree = Mount.makeStream(
         }: View & { selected: number }) {
           const arranged = next.listed !== view.listed;
           const marked = next.viewed !== view.viewed || next.parts !== view.parts;
+          const opened = next.open && !view.open;
           const initialMount = active === undefined;
 
           view = next;
@@ -393,7 +397,7 @@ const RenderTree = Mount.makeStream(
             tree.arrange(view);
           }
 
-          if (arranged || initialMount) {
+          if (arranged || opened || initialMount) {
             yield* cancelPending;
             active = selected;
             tree.select(selected);

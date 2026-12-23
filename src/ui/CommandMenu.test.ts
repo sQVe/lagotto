@@ -1,7 +1,7 @@
 import { layer } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 import { TestClock } from 'effect/testing';
-import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
+import { HtmlLocator, HtmlPlay, TestAnimationFrames } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
@@ -30,7 +30,7 @@ const option = (name: RegExp) => HtmlLocator.role('option', { name });
 const [{ ctrl = false, meta = false } = {}] = hotkey(commands.menu, undefined);
 const shortcut = { ctrl, meta };
 
-layer(TestHost.layer())('CommandMenu', (it) => {
+layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (it) => {
   it.effect('closes after saving the Markdown default', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, props);
@@ -84,7 +84,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expect(search).toBeAbsent();
 
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(10);
+      yield* play.expect(options).toHaveCount(11);
       yield* play.click(option(/^Show all files/u));
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
     }),
@@ -143,10 +143,10 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expectIgnored();
       yield* play.expect(options).toHaveCount(2);
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(10);
+      yield* play.expect(options).toHaveCount(11);
       yield* play.press('k', shortcut);
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(10);
+      yield* play.expect(options).toHaveCount(11);
     }),
   );
 
@@ -175,7 +175,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
       yield* play.press('k', shortcut);
       yield* play.expect(options).toHaveCount(100);
-      yield* play.expect(Locator.text('58 more. Type to find them.')).toExist();
+      yield* play.expect(Locator.text('59 more. Type to find them.')).toExist();
       yield* play.type(search, 'file14');
       yield* play.expect(options).toHaveCount(11);
       yield* play.expect(Locator.className('paletteMore')).toBeAbsent();
@@ -227,7 +227,23 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expect(options).toHaveText('Next fileN');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(10);
+      yield* play.expect(options).toHaveCount(11);
+    }),
+  );
+
+  it.effect('gives the focus back before the sidebar can close', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Show or hide sidebar/u));
+      yield* play.expect(search).toBeAbsent();
+      expect(play.root.emitted).toEqual([]);
+
+      yield* TestAnimationFrames.fire();
+      yield* TestAnimationFrames.fire();
+      yield* TestHost.settle;
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedSidebar' }]);
     }),
   );
 

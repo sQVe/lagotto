@@ -11,6 +11,7 @@ import { commands, commandTip, hotkey } from './commands.ts';
 const Events = UiSchema.TaggedEnum({
   TypedName: { name: Schema.String },
   PickedKind: { kind: Schema.String },
+  PressedSearch: {},
 });
 
 const Messages = UiSchema.TaggedEnum({
@@ -45,7 +46,7 @@ export const FileFilter = Html.component({
     OpenedKinds: () => ({ open: true }),
     ClosedKinds: () => ({ open: false }),
     PressedSearch: (context) =>
-      context.run(
+      context.emit(Events.PressedSearch()).run(
         HtmlCommand.focus(NameField, () => Messages.CompletedFocus()),
         HtmlCommand.select(NameField, () => Messages.CompletedFocus()),
       ),
