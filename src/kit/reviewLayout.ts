@@ -86,6 +86,14 @@ export const isDrawn = (row: Row): boolean => row.gap !== undefined || row.style
 /** Whether a block stands for hidden lines. Those that the reader opened are pages. */
 export const isGap = ({ gap, rows }: Block): boolean => gap !== undefined && rows === undefined;
 
+/** Where a page or a row of a document is among the blocks. A gap has the page beside it. */
+export const placeOfPart = (blocks: readonly Block[], part: number | Row): number =>
+  blocks.findIndex((block) => {
+    const isPage = block.page === part && !isGap(block);
+
+    return isPage || block.row === part;
+  });
+
 /** Tells blocks apart, also after everything is laid out anew. */
 export const blockKey = (block: Block): string | number | Row => {
   if (block.loading === true) {

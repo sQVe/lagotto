@@ -9,6 +9,7 @@ import {
   dockedHeader,
   fileStart,
   layout,
+  placeOfPart,
   scrollLanding,
   windowBlocks,
 } from './reviewLayout.ts';
@@ -348,4 +349,23 @@ test('keeps every visible block and bounds overscan by scroll direction and code
     .map((block) => block.page);
 
   expect(upPages).toEqual([4, 5]);
+});
+
+test('finds a page below the lines that were opened above it, and not at its gap', () => {
+  const [file] = files;
+
+  if (!file) {
+    throw new Error('There is no file');
+  }
+
+  const block = { top: 0, height: 20, file, index: 0 };
+
+  const blocks = [
+    { ...block, page: 5, gap: 1 },
+    { ...block, page: 90, gap: 1, rows: 20 },
+    { ...block, page: 5, rows: 3 },
+  ];
+
+  expect(placeOfPart(blocks, 90)).toBe(1);
+  expect(placeOfPart(blocks, 5)).toBe(2);
 });

@@ -1,4 +1,4 @@
-import type { Read } from './selection.ts';
+import type { Read } from './copiedText.ts';
 
 interface Pending {
   readonly controller: AbortController;

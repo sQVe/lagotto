@@ -1,3 +1,4 @@
+import type { Read } from './copiedText.ts';
 import { drawGap } from './gapRow.ts';
 import { gapStep } from './gaps.ts';
 import type { From } from './gaps.ts';
@@ -7,7 +8,7 @@ import type { Row } from './markdown.ts';
 import { showsWithoutText } from './paragraphs.ts';
 import { reconstruct } from './reconstruct.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
-import type { Read, Passage } from './selection.ts';
+import type { Passage } from './selection.ts';
 import { setTip } from './Tooltip.ts';
 
 export interface DocumentView {

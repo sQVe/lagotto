@@ -416,16 +416,23 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    number and expect the menu of the selection. Click in the code and expect the selection gone.
    Click the edge of a change that is longer than the screen, scroll to its end and expect it
    selected there too.
-6. Scroll until the current change is off screen, still in its file. Press Shift+Space and expect
+6. Select a line by its number. Hold Ctrl, or ⌘ on macOS, and click a number in another file and the
+   colored edge of a change. Expect all of them selected. Ctrl+click a line inside the change and
+   expect its row gone from both versions. Ctrl+click the edge and expect the change whole again,
+   and once more to take it out. Hold Ctrl and drag down the numbers, and expect those lines added.
+   Add a change in a rendered Markdown file. Copy and expect the parts in the order on screen, each
+   line once. Press Space and expect only the selected changes quiet. Click a number without Ctrl
+   and expect just that line. On macOS, expect Ctrl+click to open the menu.
+7. Scroll until the current change is off screen, still in its file. Press Shift+Space and expect
    either a change that is on screen marked, or the review to go to the change without a mark.
-7. Do the second step in a rendered Markdown file. Click the colored edge of a change there and
+8. Do the second step in a rendered Markdown file. Click the colored edge of a change there and
    expect all its blocks selected. Copy and expect the new text without the removed words.
-8. View one of three equal changes, then add a line above them and reload. Expect the mark on the
+9. View one of three equal changes, then add a line above them and reload. Expect the mark on the
    same change, and the header to say that the file changed. Edit that change, reload and expect it
    without its mark. Mark lines in one window and other lines of that file in another, reload both
    and expect both marks.
-9. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not viewed.
-   Press Shift+Space and expect it viewed.
+10. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not
+    viewed. Press Shift+Space and expect it viewed.
 
 ## Keep the choices
 

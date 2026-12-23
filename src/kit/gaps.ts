@@ -1,7 +1,7 @@
 import type { LineRange } from '../lineRanges.ts';
+import type { Read } from './copiedText.ts';
 import { pagesIn } from './place.ts';
 import type { PagedFile, Pages } from './place.ts';
-import type { Read } from './selection.ts';
 
 /** Unchanged lines of a file, from an old and a new line on. */
 export interface HiddenLines {

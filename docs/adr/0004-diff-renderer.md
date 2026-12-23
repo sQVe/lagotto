@@ -17,6 +17,10 @@ selected text from the same snapshot when copying. In one column a selection sti
 version, so it skips the lines of the other. A change selected by its colored edge has such a range
 in each version, so it needs only its first and last pages, however long it is.
 
+Keep whole lines as a list of picks, because Ctrl+click adds and removes them one by one. Taking a
+line out of a change takes its row out of both versions, since a row is viewed as a whole. Copy the
+picks in the order they have on screen, each line once.
+
 Draw two columns when each fits 80 characters at the current text size, and one column otherwise,
 unless the reader picks one. Let the browser measure that width, because a number of pixels would be
 wrong for another text size. It allows for line numbers of four digits, so one very long file does

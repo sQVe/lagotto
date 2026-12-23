@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 
 import { wholeLines } from './codeRange.ts';
-import { hunkText, proseCopy, selectedText, wordAt } from './selection.ts';
+import { pickedText, selectedText } from './copiedText.ts';
+import { proseCopy, wordAt } from './selection.ts';
 
 test('copies partial lines across recycled pages in either direction', async () => {
   const pages = ['@@ -1,2 +1,2 @@\n-a\n+hi🦊\n tab\there\n', '@@ -3 +3 @@\n-old\n+end!\n'];
@@ -93,7 +94,9 @@ test.each([
     wholeLines('right', at(0, 0), at(0, Infinity)),
   ];
 
-  expect(await hunkText(ranges, { pages: [0], read })).toBe(copied);
+  expect(
+    await pickedText([{ kind: 'code', ranges }], { pages: [0], read }, (page) => Number(page)),
+  ).toBe(copied);
 });
 
 test('copies the new version of a change that starts with a page of removed lines', async () => {
@@ -102,7 +105,9 @@ test('copies the new version of a change that starts with a page of removed line
 
   const ranges = [wholeLines('left', at(0, 1), at(1, -1)), wholeLines('right', at(0, 1), at(1, 0))];
 
-  expect(await hunkText(ranges, { pages: [0, 1], read })).toBe('new');
+  expect(
+    await pickedText([{ kind: 'code', ranges }], { pages: [0, 1], read }, (page) => Number(page)),
+  ).toBe('new');
 });
 
 const beforeAddition = async () => '@@ -1,2 +1,2 @@\n-old\n same\n+next\n';
@@ -110,7 +115,11 @@ const beforeAddition = async () => '@@ -1,2 +1,2 @@\n-old\n same\n+next\n';
 test('does not take lines added after a change for a part of it', async () => {
   const ranges = [wholeLines('left', at(0, 0), at(0, 1)), wholeLines('right', at(0, 0), at(0, 0))];
 
-  const copied = await hunkText(ranges, { pages: [0], read: beforeAddition });
+  const copied = await pickedText(
+    [{ kind: 'code', ranges }],
+    { pages: [0], read: beforeAddition },
+    (page) => Number(page),
+  );
 
   expect(copied).toBe('old\nsame');
 });
