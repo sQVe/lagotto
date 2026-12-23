@@ -77,6 +77,7 @@ const view = viewport(
     copying: () => undefined,
     view: () => undefined,
     space: () => undefined,
+    whitespace: () => undefined,
     lines: () => undefined,
   },
   {
@@ -88,6 +89,8 @@ const view = viewport(
     layout: 'split',
     wrap: false,
     ...style,
+    hideWhitespace: true,
+    exposed: [],
   },
 );
 
@@ -166,6 +169,7 @@ const largeView = viewport(
     copying: () => undefined,
     view: () => undefined,
     space: () => undefined,
+    whitespace: () => undefined,
     lines: () => undefined,
   },
   {
@@ -177,6 +181,8 @@ const largeView = viewport(
     layout: 'split',
     wrap: true,
     ...style,
+    hideWhitespace: true,
+    exposed: [],
   },
 );
 

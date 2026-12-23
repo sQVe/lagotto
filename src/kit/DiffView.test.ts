@@ -20,6 +20,8 @@ const props = {
   font: '',
   textSize: 13,
   tabWidth: 4,
+  hideWhitespace: true,
+  exposed: [],
   act: 'jump' as const,
   target: 0,
   sequence: 0,

@@ -5,7 +5,7 @@ import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import type { ChoiceChanges } from '../core/choices.ts';
-import type { Review } from '../core/review.ts';
+import type { Marks, Review } from '../core/review.ts';
 import { DiffView } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
@@ -59,6 +59,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   markdown: 'rendered' as const,
   layout: 'automatic' as const,
   wrap: true,
+  hideWhitespace: true,
   sidebar: true,
   hide: '',
   hideEverywhere: '',
@@ -158,6 +159,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       pinned: undefined,
       choices: choices('kind'),
       unsaved: {},
+      exposed: [],
       problem: undefined,
       viewed: [],
       parts: [],
@@ -531,7 +533,9 @@ it.effect('remembers how much a file shows, for its menus', () =>
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
     story.resolve(ReadReview, loaded);
-    story.send(ReviewMessage.ChangedShown({ index: 1, shown: 'whole', opened: [] }));
+    const files = [{ index: 1, shown: 'whole' as const, opened: [] }];
+
+    story.send(ReviewMessage.ChangedShown({ files }));
 
     expect(story.model).toMatchObject({ shown: [null, 'whole'] });
   }),
@@ -761,6 +765,83 @@ it.effect('saves whether long lines wrap, from either menu', () =>
         scene.childEmit(menu, { _tag: 'PickedWrap', wrap });
         scene.expectExact(SaveChoices.make({ changes: { wrap } }));
         scene.resolve(SaveChoices, saved({ wrap }));
+      }
+    }
+  }),
+);
+
+// Three lines of the whole diff change only in whitespace. A gap hides code on both sides.
+const spaced: typeof Review.Type = {
+  ...review,
+  files: [
+    {
+      path: 'one.ts',
+      status: 'M',
+      first: 0,
+      pages: [4],
+      gaps: [[1, 1, 4]],
+      group: 'code',
+      additions: 2,
+      deletions: 2,
+      quiet: {
+        first: 1,
+        pages: [1],
+        additions: 1,
+        deletions: 0,
+        shown: { old: [], new: [[6, 6]] },
+        all: { old: [[5, 6]], new: [[5, 6]] },
+        starts: { quiet: [[5, 5]], whole: [[5, 5]] },
+      },
+    },
+  ],
+};
+
+const five: typeof Marks.Type = {
+  viewed: [],
+  parts: [{ index: 0, lines: { old: [], new: [[5, 5]] }, left: 3 }],
+  changed: [],
+};
+
+const spacedReview = ReviewMessage.LoadedReview({
+  review: spaced,
+  marks: five,
+  choices: choices('kind'),
+});
+
+it.effect('one file can show its whitespace changes until the choice for all changes', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const turn = ReviewMessage.ToggledWhitespace({ index: 0 });
+    const hiding = { exposed: [], parts: [{ left: 1 }], shown: [null] };
+
+    story.resolve(ReadReview, spacedReview);
+    expect(story.model).toMatchObject(hiding);
+    story.send(turn);
+    // Only the diff knows when it is drawn anew, so what it shows stays until it says so.
+    expect(story.model).toMatchObject({ exposed: [0], parts: [{ left: 3 }], shown: [null] });
+    story.send(turn);
+    expect(story.model).toMatchObject(hiding);
+    story.send(turn).send(pick({ hideWhitespace: false }));
+    story.expectExact(SaveChoices.make({ changes: { hideWhitespace: false } }));
+    story.resolve(SaveChoices, saved({ hideWhitespace: false }));
+    expect(story.model).toMatchObject({ exposed: [], parts: [{ left: 3 }] });
+    story.send(pick({ hideWhitespace: true }));
+    story.resolve(SaveChoices, saved({ hideWhitespace: true }));
+    expect(story.model).toMatchObject(hiding);
+  }),
+);
+
+it.effect('saves whether whitespace changes hide, from either menu', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+
+    for (const menu of [ViewMenu, CommandMenu]) {
+      for (const hide of [false, true]) {
+        scene.childEmit(menu, { _tag: 'PickedWhitespace', hide });
+        scene.expectExact(SaveChoices.make({ changes: { hideWhitespace: hide } }));
+        scene.resolve(SaveChoices, saved({ hideWhitespace: hide }));
       }
     }
   }),
@@ -1056,7 +1137,7 @@ it.effect('a text search lists the files that hold a match, and starts at the cu
     const story = yield* startTextSearch('retry');
 
     story.expectExact(
-      SearchText.make({ query: 'retry', files: [0, 1, 2], hidden: [], opened: [] }),
+      SearchText.make({ query: 'retry', files: [0, 1, 2], hidden: [], opened: [], quiet: [] }),
     );
 
     expect(story.model).toMatchObject({ mode: 'text', listed: [0, 1, 2], found: undefined });
@@ -1115,8 +1196,13 @@ it.effect('code that opens is searched too, and the reader stays where they are'
 
     const before = story.model.state === 'ready' && story.model.sequence;
 
-    story.send(ReviewMessage.ChangedShown({ index: 0, shown: 'part', opened: shownLines }));
-    story.expectExact(SearchText.make({ query: 'retry', files: [0, 1, 2], hidden: [], opened }));
+    story.send(
+      ReviewMessage.ChangedShown({ files: [{ index: 0, shown: 'part', opened: shownLines }] }),
+    );
+
+    story.expectExact(
+      SearchText.make({ query: 'retry', files: [0, 1, 2], hidden: [], opened, quiet: [] }),
+    );
 
     const { places: _, ...line } = foundLine(0, 7);
     const hidden = { ...line, kind: 'unchanged' as const };
@@ -1130,11 +1216,14 @@ it.effect('code that opens is searched too, and the reader stays where they are'
     expect(story.model).toMatchObject({ at: 2, openMatches: [0, 1], sequence: before });
 
     // The limit left room for only one of the two matches in the line.
-    story.send(ReviewMessage.ChangedShown({ index: 0, shown: 'part', opened: [[1, 25]] }));
+    story.send(
+      ReviewMessage.ChangedShown({ files: [{ index: 0, shown: 'part', opened: [[1, 25]] }] }),
+    );
+
     story.resolve(SearchText, answer('retry', [foundLine(0, 6), foundLine(0, 30)], true));
     expect(story.model).toMatchObject({ at: 0, sequence: before });
 
-    story.send(ReviewMessage.ChangedShown({ index: 0, shown: 'part', opened: [] }));
+    story.send(ReviewMessage.ChangedShown({ files: [{ index: 0, shown: 'part', opened: [] }] }));
     story.resolve(SearchText, answer('retry', [foundLine(0, 31), foundLine(2, 5)]));
     expect(story.model).toMatchObject({ at: 0, opened: [], sequence: before });
   }),
@@ -1236,7 +1325,7 @@ it.effect('searches for the text that is selected in the diff, in place of an ea
     story.send(ReviewMessage.PressedSearch({ again: false, selected: 'retry' }));
 
     story.expectExact(
-      SearchText.make({ query: 'retry', files: [0, 1, 2], hidden: [], opened: [] }),
+      SearchText.make({ query: 'retry', files: [0, 1, 2], hidden: [], opened: [], quiet: [] }),
     );
 
     story.resolve(SearchText, answer('retry', []));
@@ -1271,7 +1360,7 @@ it.effect('changing the kinds or the order searches again', () =>
     story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { grouping: 'folder' } }));
 
     story.expectExact(
-      SearchText.make({ query: 'retry', files: [2, 1, 0], hidden: [], opened: [] }),
+      SearchText.make({ query: 'retry', files: [2, 1, 0], hidden: [], opened: [], quiet: [] }),
     );
 
     story.resolve(SearchText, answer('retry', []));
@@ -1279,7 +1368,77 @@ it.effect('changing the kinds or the order searches again', () =>
     story.send(ReviewMessage.PickedKind({ kind: 'Docs' }));
 
     story.expectExact(
-      SearchText.make({ query: 'retry', files: [], hidden: [2, 1, 0], opened: [] }),
+      SearchText.make({ query: 'retry', files: [], hidden: [2, 1, 0], opened: [], quiet: [] }),
+    );
+
+    story.resolve(SearchText, answer('retry', []));
+  }),
+);
+
+it.effect('stays in the file on screen when the file of the current match has none left', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+
+    story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(1, 4), foundLine(2, 5)]));
+    story.send(ReviewMessage.ViewedFile({ index: 2 }));
+
+    const before = story.model.state === 'ready' && story.model.sequence;
+
+    story.send(ReviewMessage.ToggledWhitespace({ index: 0 }));
+    // The places are in the diff that went away, so a press waits for the new ones.
+    story.send(ReviewMessage.PressedEnter({ back: false }));
+    expect(story.model).toMatchObject({ at: 0, sequence: before });
+
+    story.resolve(SearchText, answer('retry', [foundLine(1, 4), foundLine(2, 5)]));
+    expect(story.model).toMatchObject({ at: 1, selected: 2, sequence: before });
+
+    story.send(ReviewMessage.PressedEnter({ back: false }));
+    expect(story.model).toMatchObject({ at: 0, target: 1, act: 'match' });
+  }),
+);
+
+it.effect('searches the diff that is drawn, for all files or for one', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    const searches = (quiet: readonly number[]) => {
+      story.expectExact(
+        SearchText.make({ query: 'retry', files: [0], hidden: [], opened: [], quiet }),
+      );
+
+      story.resolve(SearchText, answer('retry', [foundLine(0, 3)]));
+    };
+
+    story.resolve(ReadReview, spacedReview);
+    story.send(ReviewMessage.PickedMode({ mode: 'text' }));
+    story.send(ReviewMessage.TypedQuery({ query: 'retry' }));
+    searches([0]);
+
+    const before = story.model.state === 'ready' && story.model.sequence;
+
+    story.send(ReviewMessage.ToggledWhitespace({ index: 0 }));
+    searches([]);
+    story.send(ReviewMessage.ToggledWhitespace({ index: 0 }));
+    searches([0]);
+
+    story.send(pick({ hideWhitespace: false }));
+    story.resolve(SaveChoices, saved({ hideWhitespace: false }));
+    searches([]);
+    expect(story.model).toMatchObject({ sequence: before });
+  }),
+);
+
+it.effect('searches a file that lagotto.json hides in the diff that it would draw', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const hiding = { ...spaced, lagottoFile: { hide: ['*'] } };
+
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...spacedReview, review: hiding }));
+    story.send(ReviewMessage.PickedMode({ mode: 'text' }));
+    story.send(ReviewMessage.TypedQuery({ query: 'retry' }));
+
+    story.expectExact(
+      SearchText.make({ query: 'retry', files: [], hidden: [0], opened: [], quiet: [0] }),
     );
 
     story.resolve(SearchText, answer('retry', []));
@@ -1374,7 +1533,13 @@ it.effect('Only and Hide work together, and only Hide is saved', () =>
     story.send(ReviewMessage.ClickedShowAll());
     story.expectExact(saveHide(''));
     story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
-    expect(story.model).toMatchObject({ only: '', listed: [0, 1, 2], hidden: [], opened: [] });
+
+    expect(story.model).toMatchObject({
+      only: '',
+      listed: [0, 1, 2],
+      hidden: [],
+      opened: [],
+    });
   }),
 );
 
@@ -1469,7 +1634,10 @@ it.effect('a text search says how many hidden files match, and Show all keeps th
     scene.resolve(ReadReview, some).expectMount(ResizePanel({}));
     scene.childEmit(FileFilter, { _tag: 'PickedMode', mode: 'text' });
     scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: 'retry' });
-    scene.expectExact(SearchText.make({ query: 'retry', files: [0], hidden: [1], opened: [] }));
+
+    scene.expectExact(
+      SearchText.make({ query: 'retry', files: [0], hidden: [1], opened: [], quiet: [] }),
+    );
 
     scene.resolve(
       SearchText,
@@ -1485,13 +1653,42 @@ it.effect('a text search says how many hidden files match, and Show all keeps th
     scene.click('Show all');
 
     scene.expectExact(
-      SearchText.make({ query: 'retry', files: [0, 1], hidden: [], opened: [] }),
+      SearchText.make({ query: 'retry', files: [0, 1], hidden: [], opened: [], quiet: [] }),
       saveHide(''),
     );
 
     scene.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(1, 8)]));
     scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
     scene.expect(HtmlLocator.role('status')).toHaveText('1 of 2 matches in 2 of 2 files');
+  }),
+);
+
+it.effect('filtering while whitespace switches searches hidden files as they are drawn', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    const searches = (where: { files: number[]; hidden: number[]; quiet: number[] }) =>
+      story.expectExact(SearchText.make({ query: 'retry', opened: [], ...where }));
+
+    story.resolve(ReadReview, spacedReview);
+    story.send(ReviewMessage.PickedMode({ mode: 'text' }));
+    story.send(ReviewMessage.TypedQuery({ query: 'retry' }));
+    story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(0, 5)]));
+    story.send(ReviewMessage.ToggledWhitespace({ index: 0 }));
+    searches({ files: [0], hidden: [], quiet: [] });
+
+    story.send(ReviewMessage.TypedOnly({ patterns: 'one.ts' }));
+    story.send(ReviewMessage.PressedEnter({ back: false }));
+    expect(story.model).toMatchObject({ at: 0, found: { outdated: true } });
+    story.resolve(SearchText, answer('retry', [foundLine(0, 4)]));
+    expect(story.model).toMatchObject({ listed: [0], found: { lines: [{ line: 4 }] } });
+    expect(story.model).not.toHaveProperty('found.outdated');
+
+    story.send(ReviewMessage.TypedOnly({ patterns: 'docs/' }));
+    searches({ files: [], hidden: [0], quiet: [] });
+    story.send(ReviewMessage.ToggledWhitespace({ index: 0 }));
+    searches({ files: [], hidden: [0], quiet: [0] });
+    story.resolve(SearchText, answer('retry', []));
   }),
 );
 

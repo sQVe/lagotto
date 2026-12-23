@@ -31,6 +31,8 @@ export const Choices = Schema.Struct({
   layout: Layout,
   /** Whether long lines of code continue on the next row. */
   wrap: Schema.Boolean,
+  /** Whether to hide whitespace changes, in the files where they have no meaning. */
+  hideWhitespace: Schema.Boolean,
   /** Whether the sidebar is open. */
   sidebar: Schema.Boolean,
   /** In pixels. The style sheet sizes the sidebar until the reader does. */
@@ -53,6 +55,7 @@ export const defaultChoices: typeof Choices.Type = {
   markdown: 'rendered',
   layout: 'automatic',
   wrap: true,
+  hideWhitespace: true,
   sidebar: true,
   hide: '',
   hideEverywhere: '',
@@ -73,16 +76,16 @@ const SavedChoices = Schema.Struct({
 
 export type SavedChoices = typeof SavedChoices.Type;
 
-const version = 7;
+const version = 8;
+
+const codeFields = ['font', 'textSize', 'tabWidth', 'syntaxTheme'] as const;
 
 export const { parse: parseChoices, format: formatChoices } = savedFormat(
   version,
   new Map<number, Schema.Decoder<SavedChoices>>([
     [version, SavedChoices],
-    [
-      version - 1,
-      SavedChoices.mapFields(Struct.omit(['font', 'textSize', 'tabWidth', 'syntaxTheme'])),
-    ],
+    [version - 1, SavedChoices.mapFields(Struct.omit(codeFields))],
+    [version - 2, SavedChoices.mapFields(Struct.omit([...codeFields, 'hideEverywhere']))],
   ]),
   2,
 );

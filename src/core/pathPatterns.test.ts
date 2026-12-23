@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import {
   addPattern,
   pathMatcher,
+  listPatterns,
   patternJudge,
   patternFor,
   patternForEnding,
@@ -89,4 +90,17 @@ test.for([
 
   expect(matches(path)).toBe(false);
   expect(performance.now() - start).toBeLessThan(2000);
+});
+
+test.for([
+  [['a', 'b'], 'a, b'],
+  [['a, b'], String.raw`a\, b`],
+  [[String.raw`a\,b`, '*.ts'], String.raw`a\,b, *.ts`],
+] as const)('writes %j as a list that reads back the same', ([patterns, list]) => {
+  expect(listPatterns(patterns)).toBe(list);
+
+  const paths = ['a', 'b', 'a, b', 'a,b', 'c.ts'];
+  const written = pathMatcher(patternsIn(list));
+
+  expect(paths.filter(written)).toEqual(paths.filter(pathMatcher(patterns)));
 });

@@ -71,6 +71,12 @@ export const pathMatcher = (patterns: readonly string[]): ((path: string) => boo
   return (path) => judge(path) === 'hidden';
 };
 
+/** Writes patterns as one list, as a reader would type it. */
+export const listPatterns = (patterns: readonly string[]): string =>
+  patterns
+    .map((pattern) => pattern.replaceAll(/\\.|,/gsu, (part) => (part === ',' ? '\\,' : part)))
+    .join(', ');
+
 const escape = (text: string) =>
   text.replaceAll(/[\\*?[,]/gu, String.raw`\$&`).replaceAll(/^[\s#!]|\s$/gu, String.raw`\$&`);
 

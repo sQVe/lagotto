@@ -66,6 +66,10 @@ nearly every line on a feature branch. Compare the time until the review opens w
 Scroll halfway into the long file and switch between Side by side and Unified. Expect the line at
 the top to stay and the switch to take under 500 ms. Jump to the last file in both layouts.
 
+Repeat with files that are only indented anew, apart from every fiftieth line. Opening should take
+about as long as on the base branch. Hide and show whitespace changes halfway into the long file and
+expect the same as for the layouts.
+
 Repeat the jumps and the scrolling at a text size of 10 and of 24. Change the text size halfway into
 the long file. Expect the line at the top to stay and the change to take under 500 ms.
 

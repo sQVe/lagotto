@@ -5,6 +5,7 @@ import { Input } from 'effect/ui/kit';
 
 import { defaultChoices, SyntaxTheme, TabWidth, textSizes } from '../core/choices.ts';
 import type { ChoiceChanges, Choices } from '../core/choices.ts';
+import { listPatterns } from '../core/pathPatterns.ts';
 import { plainText } from '../core/plainText.ts';
 import type { Review } from '../core/review.ts';
 import { button, plainButton } from '../kit/button.ts';
@@ -19,7 +20,7 @@ import { tip } from '../kit/Tooltip.ts';
 import { codePreview } from './codePreview.ts';
 import { syntax } from './filterMenu.ts';
 import type { HiddenBy, Hiding } from './hiding.ts';
-import { layouts, wrapName } from './ViewMenu.ts';
+import { layouts, whitespaceName, wrapName } from './ViewMenu.ts';
 
 export const Page = Schema.Literals(['appearance', 'diff', 'files']);
 
@@ -31,6 +32,7 @@ export const Setting = Schema.Literals([
   'syntaxTheme',
   'layout',
   'wrap',
+  'hideWhitespace',
   'markdown',
   'hideEverywhere',
   'hide',
@@ -173,7 +175,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
 
     const shared =
       patterns.length > 0
-        ? h.code.class('settingShared').children(patterns.join(', '))
+        ? h.code.class('settingShared').children(listPatterns(patterns))
         : h.span.class('settingAbout').children('Hides nothing');
 
     const about =
@@ -257,6 +259,16 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
             label: wrapName,
             on: choices.wrap,
             turned: (wrap) => settings.changed({ wrap }),
+          }),
+        }),
+        drawSetting('hideWhitespace', {
+          name: whitespaceName,
+          about: 'Only in languages that ignore them. A file says so when it hides some.',
+          control: switchControl(h, {
+            id: controlOf('hideWhitespace'),
+            label: whitespaceName,
+            on: choices.hideWhitespace,
+            turned: (hideWhitespace) => settings.changed({ hideWhitespace }),
           }),
         }),
       ]),

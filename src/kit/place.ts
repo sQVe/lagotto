@@ -10,7 +10,7 @@ export interface Place {
 }
 
 /** The first old and the first new line of a page, or the next ones when it has none. */
-type Start = readonly [number, number];
+export type Start = readonly [number, number];
 
 export interface Pages {
   readonly first: number;
@@ -24,7 +24,8 @@ export interface Pages {
   readonly stops?: readonly (readonly [number, number, number?])[];
 }
 
-export interface PagedFile extends Pages {
+/** Both layouts of a diff, and what it hides. */
+interface Diff extends Pages {
   /**
    * What the diff hides before each hunk and after the last one: the first old and new line, and how
    * many there are if the diff says so.
@@ -34,8 +35,30 @@ export interface PagedFile extends Pages {
   readonly unified?: Pages & { readonly starts: Readonly<Record<Layout, readonly Start[]>> };
 }
 
+/** The diff without whitespace changes. */
+interface Quiet extends Diff {
+  readonly additions: number;
+  readonly deletions: number;
+  /** Where each page starts in two columns, for this diff and the whole one. */
+  readonly starts: Readonly<Record<'quiet' | 'whole', readonly Start[]>>;
+}
+
+export interface PagedFile extends Diff {
+  /** The diff without whitespace changes, when that hides something. */
+  readonly quiet?: Quiet;
+  /** Whether the pages are those of the diff without whitespace changes. */
+  readonly isQuiet?: boolean;
+}
+
 export const pagesIn = (file: PagedFile, layout: Layout): Pages =>
   layout === 'unified' ? (file.unified ?? file) : file;
+
+/** Where the pages of a layout start. Only a file with two diffs or other pages in one column tells. */
+export const startsIn = (file: PagedFile, layout: Layout): readonly Start[] => {
+  const { unified, quiet, isQuiet = false } = file;
+
+  return unified?.starts[layout] ?? quiet?.starts[isQuiet ? 'quiet' : 'whole'] ?? [];
+};
 
 const holds = ({ first, pages }: Pages, page: number) =>
   page >= first && page < first + pages.length;

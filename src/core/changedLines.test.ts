@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 
 import { expect, test } from 'vitest';
 
-import { changedLines } from './changedLines.ts';
+import { changedLines, withQuiet } from './changedLines.ts';
 
 const read = (...lines: string[]) => {
   const { read: readPart, finish } = changedLines();
@@ -155,4 +155,15 @@ test('knows two files apart by bytes that are not text', () => {
 
 test('knows two old names apart by a space at the end', () => {
   expect(renamed('old ')).not.toEqual(renamed('old'));
+});
+
+test('adds the lines that only the diff without whitespace changes shows', () => {
+  const whole = read(...head, '@@ -1,2 +1,4 @@', '-a {', '+if {', '+  a {', '+  }', ' }');
+  const quiet = read(...head, '@@ -1,2 +1,4 @@', '+if {', '   a {', '   }', '+}');
+  const both = withQuiet(whole, quiet);
+
+  expect(both.places).toEqual([-1, 1, 2, 3, 4]);
+  expect(both.lines).toEqual([...whole.lines, quiet.lines[1]]);
+  expect(both).toMatchObject({ rest: whole.rest, extra: 1 });
+  expect(withQuiet(whole, whole)).toBe(whole);
 });

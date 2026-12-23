@@ -16,6 +16,7 @@ const defaults = {
   markdown: 'rendered',
   layout: 'automatic',
   wrap: true,
+  hideWhitespace: true,
   sidebar: true,
   hide: '',
   hideEverywhere: '',
@@ -121,7 +122,7 @@ it.live('keeps the choices of the previous format when the next one is saved', (
     yield* save(folder, { sidebar: false });
     const saved = { ...defaults, ...kept, sidebar: false };
     expect(yield* savedChoices(folder).read()).toEqual({ choices: saved });
-    expect(yield* files.readFileString(path)).toContain('"version": 7');
+    expect(yield* files.readFileString(path)).toContain('"version": 8');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

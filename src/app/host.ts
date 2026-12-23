@@ -124,14 +124,15 @@ export const host = Effect.fn('host')(function* (
         return yield* new ReviewError({ message: 'Unknown file.' });
       }
 
-      const { index, viewed: adding, lines } = mark;
+      const { index, viewed: adding, lines, quiet } = mark;
+      const shown = quiet === true ? file.quiet?.shown : undefined;
       const reading = review.readChanges(index);
       const isCleared = !adding && !lines;
       // A file that cannot be read must not keep its mark.
       const read = isCleared ? yield* Effect.option(reading) : Option.some(yield* reading);
       const changes = Option.getOrUndefined(read);
 
-      all.push({ ...markedFile(file), viewed: adding, changes, lines });
+      all.push({ ...markedFile(file), viewed: adding, changes, lines, shown });
     }
 
     return yield* viewed.save(review.place, all, opened);
