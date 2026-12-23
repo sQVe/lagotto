@@ -47,6 +47,19 @@
   --diffs-computed-diff-line-bg: var(--color-code-removed);
 }
 
+/* The change last jumped to. */
+[data-column-number][data-current] {
+  font-weight: 600;
+
+  &[data-line-type='change-addition'] {
+    --diffs-computed-diff-line-bg: var(--color-code-added-current);
+  }
+
+  &[data-line-type='change-deletion'] {
+    --diffs-computed-diff-line-bg: var(--color-code-removed-current);
+  }
+}
+
 /* Pierre paints the bar in the color of the line number, which has to be dark enough to read. */
 [data-column-number][data-line-type='change-addition']::before {
   --diffs-addition-base: var(--color-added-bar);

@@ -86,6 +86,7 @@
 /* Only screen readers need these. The search field shows the total. Kept at the top, because hidden
    text at the bottom edge would make the page scroll. */
 .detailHeading,
+.reachedChange,
 .sidebarFooter:not([data-filtering]) .filesCount {
   position: absolute;
   top: 0;

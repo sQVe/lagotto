@@ -143,6 +143,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       target: 0,
       sequence: 0,
       closed: [1],
+      reached: '',
       copyFailed: false,
       drawn: 'split',
     });
@@ -291,7 +292,7 @@ it.effect('opening a file that the filter hides shows every file again', () =>
   }),
 );
 
-it.effect('J and K follow the files listed, in their order, and stop at the ends', () =>
+it.effect('N and P follow the files listed, in their order, and stop at the ends', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
     const heading = scene.expect(HtmlLocator.role('heading', { level: 2 }));
@@ -299,15 +300,15 @@ it.effect('J and K follow the files listed, in their order, and stop at the ends
 
     scene.resolve(ReadReview, folders).expectMount(ResizePanel({}));
     heading.toHaveText('docs/guide.mdModified');
-    scene.fireDocument('keydown', { key: 'k' });
+    scene.fireDocument('keydown', { key: 'p' });
     heading.toHaveText('docs/guide.mdModified');
-    scene.fireDocument('keydown', { key: 'j' });
+    scene.fireDocument('keydown', { key: 'n' });
     heading.toHaveText('src/a.test.tsModified');
-    scene.fireDocument('keydown', { key: 'j' }).fireDocument('keydown', { key: 'j' });
+    scene.fireDocument('keydown', { key: 'n' }).fireDocument('keydown', { key: 'n' });
     heading.toHaveText('src/a.tsModified');
 
     scene.childEmit(FileFilter, { _tag: 'TypedName', name: '.ts' });
-    scene.fireDocument('keydown', { key: 'k' }).fireDocument('keydown', { key: 'k' });
+    scene.fireDocument('keydown', { key: 'p' }).fireDocument('keydown', { key: 'p' });
     heading.toHaveText('src/a.test.tsModified');
   }),
 );
@@ -316,10 +317,14 @@ it.effect('J leaves a closed file closed, and picking it opens it', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
-    story.resolve(ReadReview, loaded).send(ReviewMessage.PressedNextFile());
-    expect(story.model).toMatchObject({ selected: 1, act: 'visit', target: 1, sequence: 1 });
+    story.resolve(ReadReview, loaded).send(ReviewMessage.PressedNextChange());
+    expect(story.model).toMatchObject({ act: 'step', target: 1, sequence: 1 });
+    story.send(ReviewMessage.PressedPreviousChange());
+    expect(story.model).toMatchObject({ act: 'step', target: -1, sequence: 2 });
+    story.send(ReviewMessage.PressedNextFile());
+    expect(story.model).toMatchObject({ selected: 1, act: 'visit', target: 1, sequence: 3 });
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
-    expect(story.model).toMatchObject({ selected: 1, act: 'jump', target: 1, sequence: 2 });
+    expect(story.model).toMatchObject({ selected: 1, act: 'jump', target: 1, sequence: 4 });
   }),
 );
 
@@ -328,9 +333,31 @@ it.effect('J is ignored while typing and while a dialog is open', () =>
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
-    scene.fireDocument('keydown', { key: 'j', editable: true }).expectIgnored();
-    scene.fireDocument('keydown', { key: 'j', modal: true }).expectIgnored();
-    scene.fireDocument('keydown', { key: 'j', ctrl: true }).expectIgnored();
+
+    for (const key of ['j', 'k', 'n', 'p']) {
+      scene.fireDocument('keydown', { key, editable: true }).expectIgnored();
+      scene.fireDocument('keydown', { key, modal: true }).expectIgnored();
+      scene.fireDocument('keydown', { key, ctrl: true }).expectIgnored();
+    }
+  }),
+);
+
+it.effect('says the file and line of the change it reached', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story
+      .resolve(ReadReview, loaded)
+      .send(ReviewMessage.ReachedChange({ index: 0, line: 12, removed: false }));
+
+    expect(story.model).toMatchObject({ reached: 'one.ts, line 12' });
+
+    story.send(ReviewMessage.ReachedChange({ index: 0, line: 5, removed: true }));
+    expect(story.model).toMatchObject({ reached: 'one.ts, removed line 5' });
+    story.send(ReviewMessage.ReachedChange({ index: 1, line: 0, removed: false }));
+    expect(story.model).toMatchObject({ reached: 'pnpm-lock.yaml' });
+    story.send(ReviewMessage.ReachedChange({ index: 1, line: 0, removed: false }));
+    expect(story.model).toMatchObject({ reached: 'pnpm-lock.yaml\u00A0' });
   }),
 );
 

@@ -6,6 +6,12 @@ export interface Slice {
   additions: number;
 }
 
+/**
+ * Where the next change starts: the row, counted from the start of the file, and the line of the new
+ * version, or 0 for a file without lines. A change that only removes lines has its old line too.
+ */
+export type Stop = [row: number, line: number, removed?: number];
+
 export interface Pager {
   /** Starts the diff of a file. A changed file type has two. */
   readonly open: () => void;
@@ -13,11 +19,19 @@ export interface Pager {
   readonly line: (marker: string) => void;
   /** The note about a missing final newline. */
   readonly note: () => void;
+  /** Says that the content differs, in place of lines. */
+  readonly binary: () => void;
   readonly text: (offset: number, size: number) => void;
-  readonly close: () => { slices: Slice[]; rows: number[]; breaks: number[] };
+  readonly close: () => { slices: Slice[]; rows: number[]; breaks: number[]; stops: Stop[] };
 }
 
 const limit = 96;
+
+/** The most unchanged lines between two edits that share a stop. */
+const nearby = 3;
+
+/** How far below a stop an edit can start and still be on screen with it. */
+const reach = 30;
 
 const newSlice = (left: number, right: number): Slice => ({
   left,
@@ -33,12 +47,16 @@ export const pager = (columns: 1 | 2): Pager => {
   const rows: number[] = [];
   const breaks: number[] = [];
   const notes: Slice[] = [];
+  const stops: Stop[] = [];
   let current = newSlice(0, 0);
   let first = 0;
   let left = 0;
   let right = 0;
   let removed = 0;
   let added = 0;
+  let rowsAbove = 0;
+  /** The old line after the last edit. */
+  let edited: number | undefined;
 
   const finishHunk = () => {
     // Additions for an earlier page may arrive after deletions opened its continuation.
@@ -61,18 +79,24 @@ export const pager = (columns: 1 | 2): Pager => {
     notes.length = 0;
   };
 
-  const open = () => {
+  const nextPage = () => {
     finishHunk();
+    rowsAbove = rows.slice(first).reduce((total, count) => total + count, rowsAbove);
     first = slices.length;
     current = newSlice(0, 0);
     slices.push(current);
     rows.push(1);
   };
 
+  const open = () => {
+    nextPage();
+    edited = undefined;
+  };
+
   const hunk = (nextLeft: number, nextRight: number, isFirst: boolean) => {
     if (!isFirst) {
       breaks.push(slices.length);
-      open();
+      nextPage();
     }
 
     left = nextLeft;
@@ -81,6 +105,22 @@ export const pager = (columns: 1 | 2): Pager => {
     current.right = right - 1;
     removed = 0;
     added = 0;
+  };
+
+  /** Adds a stop when an edit starts here, unless the last stop shows it too. */
+  const noteEdit = (row: number, isRemoval: boolean) => {
+    const unchanged = edited === undefined ? Infinity : left - edited;
+    const distance = row - (stops.at(-1)?.[0] ?? 0);
+
+    const hidden = unchanged > 0 && distance > reach;
+
+    if (unchanged > nearby || hidden) {
+      const stop: Stop = isRemoval ? [row, right, left] : [row, right];
+
+      stops.push(stop);
+    } else if (!isRemoval) {
+      stops.at(-1)?.splice(2);
+    }
   };
 
   // Git writes all deletions before the corresponding additions. In two columns each side
@@ -98,6 +138,10 @@ export const pager = (columns: 1 | 2): Pager => {
     slices[index] = page;
     current = page;
     rows[index] = Math.max(rows[index] ?? 0, (row % limit) + 1);
+
+    if (marker !== ' ') {
+      noteEdit(rowsAbove + row, marker === '-');
+    }
 
     if (marker !== '+') {
       if (!page.deletions) {
@@ -118,10 +162,18 @@ export const pager = (columns: 1 | 2): Pager => {
       added++;
       right++;
     }
+
+    if (marker !== ' ') {
+      edited = left;
+    }
   };
 
   const note = () => {
     notes.push(current);
+  };
+
+  const binary = () => {
+    stops.push([rowsAbove, 0]);
   };
 
   const text = (offset: number, size: number) => {
@@ -137,8 +189,8 @@ export const pager = (columns: 1 | 2): Pager => {
   const close = () => {
     finishHunk();
 
-    return { slices, rows, breaks };
+    return { slices, rows, breaks, stops };
   };
 
-  return { open, hunk, line, note, text, close };
+  return { open, hunk, line, note, binary, text, close };
 };

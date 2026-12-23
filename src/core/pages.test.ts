@@ -214,3 +214,125 @@ test('lists pages once for a file that never replaces a line', () => {
   expect(file?.unified).toBeUndefined();
   expect(slices).toHaveLength(3);
 });
+
+const patchOf = (patch: string, names = ['M', 'example']) => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch(names, index.files, index.slices, 0);
+
+  parser.push(Buffer.from('diff --git a/example b/example\n' + patch));
+  parser.finish();
+
+  return index.files[0];
+};
+
+const same = (count: number) => ' same\n'.repeat(count);
+
+test('edits with at most three unchanged lines between them share a stop', () => {
+  const file = patchOf('@@ -10,20 +10,20 @@\n' + same(3) + '-a\n+b\n' + same(3) + '+c\n' + same(3));
+  const apart = patchOf('@@ -10,20 +10,20 @@\n' + same(3) + '-a\n+b\n' + same(4) + '+c\n');
+
+  expect(file?.stops).toEqual([[3, 13]]);
+
+  expect(apart?.stops).toEqual([
+    [3, 13],
+    [8, 18],
+  ]);
+});
+
+test('an edit more than 30 rows below the last stop gets its own', () => {
+  const file = patchOf('@@ -1,99 +1,99 @@\n+a\n' + (same(2) + '+b\n').repeat(12));
+
+  expect(file?.stops).toEqual([
+    [0, 1],
+    [33, 34],
+  ]);
+});
+
+test('a long change is one stop, and each layout counts its own rows', () => {
+  const file = patchOf(
+    '@@ -1,99 +1,99 @@\n' + '-a\n'.repeat(100) + '+b\n'.repeat(100) + same(2) + '-c\n+d\n',
+  );
+
+  const short = patchOf(
+    '@@ -1,99 +1,99 @@\n' + '-a\n'.repeat(20) + '+b\n'.repeat(20) + same(2) + '-c\n+d\n',
+  );
+
+  expect(file?.stops).toEqual([
+    [0, 1],
+    [102, 103],
+  ]);
+
+  expect(file?.unified?.stops).toEqual([
+    [0, 1],
+    [202, 103],
+  ]);
+
+  expect(short?.stops).toEqual([[0, 1]]);
+
+  expect(short?.unified?.stops).toEqual([
+    [0, 1],
+    [42, 23],
+  ]);
+});
+
+test('stops count on across hunks, also when Git shows no lines around an edit', () => {
+  const note = '\\ No newline at end of file\n';
+  const file = patchOf('@@ -1,4 +1,5 @@\n' + same(3) + '+a\n@@ -90 +91 @@\n-b\n+c\n' + note);
+  const bare = patchOf('@@ -5 +5 @@\n-a\n+b\n@@ -8 +8 @@\n-c\n+d\n@@ -20,0 +21 @@\n+e\n');
+
+  expect(file?.stops).toEqual([
+    [3, 4],
+    [4, 91],
+  ]);
+
+  expect(bare?.stops).toEqual([
+    [0, 5],
+    [2, 21],
+  ]);
+});
+
+test('a binary file that changed is one stop, and a pure rename is none', () => {
+  const names = ['R100', 'a', 'b'];
+  const binary = patchOf('index 1..2 100644\nBinary files a/example and b/example differ\n');
+  const renamed = patchOf('similarity index 100%\nrename from a\nrename to b\n', names);
+
+  expect(binary?.stops).toEqual([[0, 0]]);
+  expect(renamed).not.toHaveProperty('stops');
+});
+
+test('a change that only removes lines keeps its old line', () => {
+  const file = patchOf('@@ -1,5 +1,6 @@\n+a\n+b\n' + same(4) + '-last\n');
+  const joined = patchOf('@@ -1,9 +1,9 @@\n-a\n' + same(2) + '+b\n');
+
+  expect(file?.stops).toEqual([
+    [0, 1],
+    [6, 7, 5],
+  ]);
+
+  expect(joined?.stops).toEqual([[0, 1]]);
+});
+
+test('a binary file that becomes a link has a stop for each', () => {
+  const file = patchOf(
+    'Binary files a/example and /dev/null differ\n' +
+      'diff --git a/example b/example\n@@ -0,0 +1 @@\n+link\n',
+    ['T', 'example'],
+  );
+
+  expect(file?.stops).toEqual([
+    [0, 0],
+    [1, 1],
+  ]);
+});
+
+test('both halves of a changed file type have a stop', () => {
+  const file = patchOf(
+    '@@ -1 +0,0 @@\n-link\ndiff --git a/example b/example\n@@ -0,0 +1,2 @@\n+a\n+b\n',
+    ['T', 'example'],
+  );
+
+  expect(file?.stops).toEqual([
+    [0, 1, 1],
+    [1, 1],
+  ]);
+});

@@ -185,18 +185,42 @@ Use the repository from the previous sections.
 
 Read Ctrl as ⌘ on macOS.
 
-1. Press J and K. Expect the next and previous file in the tree and the diff, no further than the
-   first and last file. Search for a file, leave the field and expect J and K to visit only the
+1. Press N and P. Expect the next and previous file in the tree and the diff, no further than the
+   first and last file. Search for a file, leave the field and expect N and P to visit only the
    matches. Expect a generated file to stay closed, and picking it in the tree to open it. Turn on
-   Caps Lock and expect J and K to work the same. Click in the code first, then after a click on a
+   Caps Lock and expect N and P to work the same. Click in the code first, then after a click on a
    file header, and expect no outline around either. Tab to the diff and expect an outline around
-   it, also after J.
-2. Press Ctrl+P. Expect the focus in Search files with its text selected. Type j and k and expect
-   them in the field. Rest the pointer on the field and expect a tooltip with Ctrl and P.
-3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect one, then
+   it, also after N.
+2. Press Ctrl+P. Expect the focus in Search files with its text selected. Type j, k, n and p and
+   expect them in the field. Rest the pointer on the field and expect a tooltip with Ctrl and P.
+3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then
    clear the field and press Backspace for the first list. Press Ctrl+P there and expect no change
    behind the menu. Press J, Ctrl+P and Ctrl+K with Filter by kind open and expect nothing to
    happen.
+
+## Go from change to change
+
+Use a branch with rendered Markdown, a changed picture, a renamed file, a closed file and a source
+file longer than 100 lines with several changes. Repeat in both layouts.
+
+1. Press J until it stops. Expect each change near the top with three lines above it, or the start
+   of its file when that is closer. Expect bold line numbers on a slightly deeper shade, and nothing
+   else to change. Expect J to pass the closed and the renamed file, to visit each changed part of
+   the Markdown, and to stop once at the picture. Press K back to the first change and expect the
+   same stops.
+2. Change every third line over more than 30 rows. Expect one more stop about every 30 rows. Rewrite
+   40 lines in a row and expect a single stop.
+3. Scroll on by hand. Expect the mark to go. Press J and expect the first change below the top of
+   the screen. Scroll into the middle of a long change, press K and expect its start.
+4. Stop at a change, then switch layout, wrap long lines and resize the window. Expect the same
+   change to stay at its place, still marked. Close its file and open it again. Expect no mark, and
+   J to go to the first change of the file.
+5. Slow the page down with the developer tools and press J ten times quickly in code. Expect to end
+   ten changes further on, and scrolling by hand on the way to win over the jump.
+6. Select code, press J and copy. Expect the selected code.
+7. Press J twice while a Markdown file still loads. Expect its first change.
+8. With a screen reader on, press J. Expect it to say the file and the line, and “removed line”
+   where lines are only removed.
 
 ## Keep the choices
 

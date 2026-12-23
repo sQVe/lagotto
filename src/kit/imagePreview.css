@@ -4,6 +4,11 @@
   padding: var(--space-4) var(--space-6);
   background: var(--color-surface);
   font-family: var(--font-sans);
+
+  /* The change last jumped to. */
+  &[data-current] {
+    box-shadow: inset 3px 0 var(--color-attention);
+  }
 }
 
 .picture {

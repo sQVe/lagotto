@@ -219,11 +219,11 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.press('k', shortcut);
       yield* play.click(option(/^Hotkeys…/u));
       yield* play.expect(options).toHaveCount(Object.keys(commands).length);
-      yield* play.type(search, 'next');
-      yield* play.expect(options).toHaveText('Next fileJ');
+      yield* play.type(search, 'next file');
+      yield* play.expect(options).toHaveText('Next fileN');
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([]);
-      yield* play.expect(options).toHaveText('Next fileJ');
+      yield* play.expect(options).toHaveText('Next fileN');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
       yield* play.expect(options).toHaveCount(9);

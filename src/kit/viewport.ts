@@ -27,6 +27,8 @@ import { pixels, rowHeights } from './rowHeights.ts';
 import { selection } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
 import { afterResize } from './settle.ts';
+import { firstStop, isPending, markLines, rowFrom, rowTop, stopIn, stopsIn } from './stops.ts';
+import type { Stop } from './stops.ts';
 import { setTip } from './Tooltip.ts';
 
 interface Mounted {
@@ -54,6 +56,9 @@ interface Choice {
   readonly layout: Layout | 'automatic';
   readonly wrap: boolean;
 }
+
+/** One of the changes of a file, or its first or last one once its preview has loaded. */
+type Change = number | 'first' | 'last';
 
 const isSame = (a: Choice, b: Choice) => a.layout === b.layout && a.wrap === b.wrap;
 
@@ -88,12 +93,18 @@ const isReserved = (element: HTMLElement) => element.style.height.endsWith('px')
 
 const cacheSize = 64;
 
+/** The room above a change, for the lines that come before it. */
+const leadLines = 3;
+const lead = leadLines * rowHeights.line;
+
 export const viewport = (
   root: HTMLElement,
   files: readonly FileEntry[],
   { page: read, base, before, after }: Readers,
   report: {
     active: (index: number) => void;
+    /** A change was reached, at a line or a removed line of a file, or at 0 when it has none. */
+    reached: (index: number, line: number, removed: boolean) => void;
     closed: (indices: readonly number[]) => void;
     layout: (drawn: Layout) => void;
     copying: (step: 'started' | 'failed') => void;
@@ -102,6 +113,7 @@ export const viewport = (
 ): {
   jump: (index: number) => void;
   visit: (index: number) => void;
+  step: (direction: number) => void;
   arrange: (next: readonly number[]) => void;
   choose: (next: Choice) => void;
   toggle: (index: number) => void;
@@ -283,6 +295,7 @@ export const viewport = (
       }
 
       paint();
+      actions.markChange([item]);
     };
 
     const status = { drawn: false };
@@ -482,9 +495,17 @@ export const viewport = (
   let maximum = 0;
   let pinned: { row: Row; scroll: number } | undefined;
   let held: (HeldLine & { readonly index: number; scroll: number }) | undefined;
+
   // A file near the end cannot reach the top, so the picked file stays the active one until the
   // reader scrolls away.
-  let chosen: { index: number; settling: boolean; scroll: number; viewport: number } | undefined;
+  let chosen:
+    | { index: number; change?: Change; settling: boolean; scroll: number; viewport: number }
+    | undefined;
+
+  let announced: typeof chosen;
+  let marked = false;
+
+  let known: { readonly plan: typeof plan; readonly stops: readonly Stop[] } | undefined;
 
   const landing = scrollLanding();
   const scrollPosition = () => landing.read(node.scrollTop, scale, maximum);
@@ -548,6 +569,108 @@ export const viewport = (
 
   const drawnPage = (page: number) =>
     mounted.get(page)?.element.querySelector('diffs-container')?.shadowRoot ?? undefined;
+
+  const listStops = () => {
+    if (known?.plan !== plan) {
+      known = { plan, stops: stopsIn(plan.blocks, drawing.layout) };
+    }
+
+    return known.stops;
+  };
+
+  const firstStopIn = (index: number) => {
+    const start = startOf(index);
+
+    return firstStop(listStops(), ({ block }) => block.top < start);
+  };
+
+  /** The change last jumped to. A preview can turn out to have none, so then the search goes on. */
+  const chosenStop = (): Stop | undefined => {
+    if (chosen?.change === undefined) {
+      return undefined;
+    }
+
+    const { index, change } = chosen;
+    const stops = listStops();
+    const first = firstStopIn(index);
+
+    if (typeof change === 'number') {
+      const stop = stops[first + change];
+
+      return stop?.block.index === index ? stop : undefined;
+    }
+
+    const start = startOf(index);
+    const nextFile = firstStop(stops, ({ block }) => startOf(block.index) <= start);
+    const place = change === 'first' ? first : nextFile - 1;
+    const stop = stops[place];
+
+    if (stop) {
+      chosen.index = stop.block.index;
+
+      if (!isPending(stop)) {
+        chosen.change = place - firstStopIn(chosen.index);
+      }
+    }
+
+    return stop;
+  };
+
+  /** How far below the top of its block a change is. Until its page is drawn, that is a guess. */
+  const depthOf = ({ block, row }: Stop): number => {
+    const item = mounted.get(key(block));
+    const drawn = drawnPage(block.page);
+    const top = drawn && rowTop(drawn, drawing.layout, row);
+
+    if (item && top !== undefined) {
+      return top - item.element.getBoundingClientRect().top;
+    }
+
+    // A page that cannot load says so in its first row.
+    const isMissing = item?.loading === false && !drawn;
+
+    return isMissing ? 0 : (row + Number(block.hunkStart === true)) * rowHeights.line;
+  };
+
+  const topOf = (stop: Stop) => stop.block.top + depthOf(stop);
+
+  /** Where to scroll for a change. The start of a file has no lines of its own above it. */
+  const landingOf = (stop: Stop) => Math.max(startOf(stop.block.index), topOf(stop) - lead);
+
+  const chosenTop = (index: number) => {
+    const stop = chosenStop();
+
+    return stop ? landingOf(stop) : startOf(index);
+  };
+
+  /** Counts from the screen again, because the file is drawn in another way. */
+  const forgetChange = (index: number) => {
+    if (chosen?.index === index) {
+      delete chosen.change;
+    }
+  };
+
+  /** Marks the changed lines that belong to the change last jumped to. */
+  const markChange = (items: Iterable<Mounted>) => {
+    const stop = chosenStop();
+    const stops = listStops();
+    const next = stop && stops[stops.indexOf(stop) + 1];
+
+    for (const { block, element } of items) {
+      const inside = block.index === stop?.block.index;
+      const from = inside ? rowFrom(stop, block) : Infinity;
+      const to = rowFrom(next, block);
+      const drawn = block.row ? undefined : drawnPage(block.page);
+      const changed = block.row?.changed ?? block.page >= 0;
+      const whole = changed && !drawn;
+
+      element.toggleAttribute('data-current', whole && from === 0 && to > 0);
+
+      if (drawn) {
+        markLines(drawn, drawing.layout, from, to);
+      }
+    }
+  };
 
   const lineAtTop = (): typeof held => {
     const scroll = scrollPosition();
@@ -638,7 +761,7 @@ export const viewport = (
   // Holds the content still after a new layout, or moves a picked file as near the top as it can be.
   const holdPosition = (anchor: Block | undefined, delta: number): boolean => {
     if (chosen?.settling === true) {
-      seek(startOf(chosen.index));
+      seek(chosenTop(chosen.index));
 
       return true;
     }
@@ -748,6 +871,21 @@ export const viewport = (
     if (reported !== next) {
       reported = next;
       report.active(reported);
+    }
+  };
+
+  const reportChange = () => {
+    const stop = chosenStop();
+
+    // A page drawn later marks itself.
+    if (stop || marked) {
+      marked = stop !== undefined;
+      markChange(mounted.values());
+    }
+
+    if (stop && !isPending(stop) && announced !== chosen) {
+      announced = chosen;
+      report.reached(stop.block.index, stop.removed ?? stop.line, stop.removed !== undefined);
     }
   };
 
@@ -972,9 +1110,8 @@ export const viewport = (
     syncDom(needed, visible, shift);
 
     current = visible.index;
-    const next = chosen?.index ?? current;
-
-    reportActive(next);
+    reportChange();
+    reportActive(chosen?.index ?? current);
     paint();
     prefetcher.schedule();
     noteLine();
@@ -1051,16 +1188,34 @@ export const viewport = (
     return late;
   };
 
-  const lineToSettle = () => {
-    checkChosen();
+  // A line can be past the height planned for its page, where another page would show.
+  const measurePage = (element: HTMLElement) => {
+    if (recordHeight(element, element.getBoundingClientRect().height)) {
+      plan = makePlan();
+      resize(true);
+    }
+  };
 
-    // A picked file that is still finding its place comes before the row at the top.
-    return chosen?.settling === true ? undefined : checkHeld();
+  /** Moves the chosen change back once its page is drawn. */
+  const settleChange = (index: number) => {
+    const page = chosenStop()?.block.page;
+    const element = page === undefined ? undefined : mounted.get(page)?.element;
+
+    if (element && page !== undefined && drawnPage(page)) {
+      measurePage(element);
+    }
+
+    const top = chosenTop(index);
+
+    if (plan !== lastDrawnPlan || Math.abs(top - scrollPosition()) >= 1) {
+      seek(top);
+      draw();
+    }
   };
 
   /** Moves the held line back once its page is drawn, because until then its place is a guess. */
-  const settleLine = () => {
-    const line = lineToSettle();
+  const restoreLine = () => {
+    const line = checkHeld();
     const drawn = line && drawnPage(line.place.page);
     const element = line && mounted.get(line.place.page)?.element;
 
@@ -1068,11 +1223,7 @@ export const viewport = (
       return;
     }
 
-    // The line can be past the height planned for its page, where another page would show.
-    if (recordHeight(element, element.getBoundingClientRect().height)) {
-      plan = makePlan();
-      resize(true);
-    }
+    measurePage(element);
 
     const page = plan.blocks.find((block) => key(block) === line.place.page);
     const distance = distanceTo(drawn, line, element.getBoundingClientRect().top);
@@ -1090,6 +1241,17 @@ export const viewport = (
     seek(top);
     line.scroll = scrollPosition();
     draw();
+  };
+
+  const settleLine = () => {
+    checkChosen();
+
+    // A pick that is still finding its place comes before the row at the top.
+    if (chosen?.settling !== true) {
+      restoreLine();
+    } else if (chosen.change !== undefined) {
+      settleChange(chosen.index);
+    }
   };
 
   const seekLine = (line: NonNullable<typeof held>): boolean => {
@@ -1132,6 +1294,13 @@ export const viewport = (
     }
   };
 
+  /** Finds the change jumped to among the stops of the layout now drawn. */
+  const keepChange = (stop: Stop | undefined) => {
+    if (chosen && stop?.block.rows !== undefined && stop.block.file.unified) {
+      chosen.change = stopIn(stop.block.file, stop.line, drawing.layout);
+    }
+  };
+
   const arrangeCode = () => {
     const next = wantedDrawing();
 
@@ -1150,8 +1319,12 @@ export const viewport = (
     const delta = scrollPosition() - (anchor?.top ?? 0);
     const kept = Array.from(mounted).filter(([, { block }]) => block.rows === undefined);
 
+    const stop = chosenStop();
+
     prune(new Set(kept.map(([id]) => id)));
     drawing = next;
+
+    keepChange(stop);
     renderer.arrange(drawing);
     heights.clear();
     held = undefined;
@@ -1255,7 +1428,12 @@ export const viewport = (
       targets.delete(index);
     }
 
-    stopSettling();
+    // A preview that cannot be drawn gives way to the source by itself.
+    if (!failed.has(index)) {
+      stopSettling();
+      forgetChange(index);
+    }
+
     refresh(index, destination);
   };
 
@@ -1343,6 +1521,7 @@ export const viewport = (
   const toggle = (index: number) => {
     checkChosen();
     stopSettling();
+    forgetChange(index);
     changeVisibility(index);
     const delta = scrollPosition() - startOf(current);
 
@@ -1465,6 +1644,7 @@ export const viewport = (
     fold,
     settleLine,
     arrangeCode,
+    markChange,
     followWidth,
   };
 
@@ -1487,16 +1667,53 @@ export const viewport = (
 
   node.addEventListener('scroll', scrolled, { signal });
 
+  const choose = (picked: { index: number; change?: Change }) => {
+    lastDrawnPlan = undefined;
+    chosen = { ...picked, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
+    seek(chosenTop(picked.index));
+    draw();
+  };
+
   const visit = (index: number) => {
     // A pick can arrive together with a filter that leaves its file out.
-    if (!plan.starts.has(index)) {
+    if (plan.starts.has(index)) {
+      choose({ index });
+    }
+  };
+
+  /** The first change below the top of the screen, or the last one above it. */
+  const stopFromScreen = (direction: number) => {
+    // A picked file near the end can start further down than the top of the screen.
+    const start = chosen ? startOf(chosen.index) : 0;
+    const top = Math.max(scrollPosition(), start);
+    const below = firstStop(listStops(), (stop) => topOf(stop) < top - 1);
+
+    return direction > 0 ? below : below - 1;
+  };
+
+  /** Goes to the next change (1) or the previous one (-1), from the last one or from the screen. */
+  const step = (direction: number) => {
+    checkChosen();
+
+    const stops = listStops();
+    const last = chosenStop();
+    const end = direction > 0 ? 'first' : 'last';
+
+    // Its other changes are not known yet, and going on would pass them by.
+    if (last && isPending(last) && chosen?.change === end) {
       return;
     }
 
-    lastDrawnPlan = undefined;
-    chosen = { index, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
-    seek(startOf(index));
-    draw();
+    const place = last ? stops.indexOf(last) + direction : stopFromScreen(direction);
+    const stop = stops[place];
+
+    if (stop) {
+      const { index } = stop.block;
+      const change = isPending(stop) ? end : place - firstStopIn(index);
+
+      choose({ index, change });
+      settleLine();
+    }
   };
 
   root.inert = files.length > 0 && listed.length === 0;
@@ -1521,6 +1738,7 @@ export const viewport = (
       visit(index);
     },
     visit,
+    step,
     choose(next: Choice): void {
       if (!isSame(next, choice)) {
         choice = next;
@@ -1535,7 +1753,7 @@ export const viewport = (
       const delta = scrollPosition() - (anchor?.top ?? 0);
 
       // A picked file that never reached the top must not pull the reader away from the one there.
-      if (chosen && scrollPosition() !== startOf(chosen.index)) {
+      if (chosen && Math.abs(scrollPosition() - chosenTop(chosen.index)) >= 1) {
         stopSettling();
       }
 
@@ -1548,7 +1766,7 @@ export const viewport = (
         chosen = undefined;
       }
 
-      const picked = chosen ? startOf(chosen.index) : 0;
+      const picked = chosen ? chosenTop(chosen.index) : 0;
 
       if (!holdPosition(anchor, delta)) {
         seek(picked);

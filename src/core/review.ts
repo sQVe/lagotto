@@ -9,10 +9,18 @@ export const Side = Schema.Literals(['before', 'after']);
 /** The first old and the first new line of a page, or the next ones when it has none. */
 const Start = Schema.Tuple([Schema.Int, Schema.Int]);
 
+/**
+ * The row of a file where a change starts, its line in the new version or 0 without lines, and the
+ * old line when it only removes lines.
+ */
+const Stop = Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)]);
+
 const Pages = Schema.Struct({
   first: Schema.Int,
   pages: Schema.Array(Schema.Int),
   breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
+  /** Where to stop on the way from change to change. */
+  stops: Schema.optionalKey(Schema.Array(Stop)),
 });
 
 export const Review = Schema.Struct({

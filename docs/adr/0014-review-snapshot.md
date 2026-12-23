@@ -20,6 +20,9 @@ removed lines before the added ones, so it needs other pages than two columns do
 series, so a page number says all there is to know about a page. Leave out the second list for a
 file that replaces no lines, because its pages are the same.
 
+Note in the same pass where the changes start in each list, and send that with the file list. The
+hotkeys for the next and previous change can then go straight to a page that is not loaded.
+
 When rendering Markdown or an SVG image, address the base blob by merge-base commit and original
 path from the review manifest. Reconstruct the other revision from captured pages. Bound the base
 and patch sizes before transferring them. This preserves reference definitions and surrounding

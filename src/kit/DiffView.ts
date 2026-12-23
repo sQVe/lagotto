@@ -33,6 +33,9 @@ const pages = {
   first: Schema.Int,
   pages: Schema.Array(Schema.Int),
   breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
+  stops: Schema.optionalKey(
+    Schema.Array(Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)])),
+  ),
 };
 
 const props = {
@@ -65,7 +68,8 @@ const props = {
   /** Whether long lines continue on the next row, or run on sideways. */
   wrap: Schema.Boolean,
   /** What to do with which file, once each time `sequence` changes. */
-  act: Schema.Literals(['jump', 'visit', 'toggle', 'copy']),
+  act: Schema.Literals(['jump', 'visit', 'step', 'toggle', 'copy']),
+  /** A file, or for a step 1 for the next change and -1 for the previous one. */
   target: Schema.Int,
   sequence: Schema.Int,
 };
@@ -74,6 +78,7 @@ const Props = Schema.Struct(props);
 
 const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
+  ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
   /** Which layout is drawn, at first and after each change. */
   ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
@@ -276,6 +281,9 @@ export const RenderDiff = Mount.makeStream(
           active: (index: number) => {
             Queue.offerUnsafe(queue, Messages.Scrolled({ index }));
           },
+          reached: (index: number, line: number, removed: boolean) => {
+            Queue.offerUnsafe(queue, Messages.ReachedChange({ index, line, removed }));
+          },
           closed: (closed: readonly number[]) => {
             Queue.offerUnsafe(queue, Messages.ChangedClosed({ closed }));
           },
@@ -315,6 +323,7 @@ export const RenderDiff = Mount.makeStream(
         const perform = {
           jump: view.jump,
           visit: view.visit,
+          step: view.step,
           toggle: view.toggle,
           copy: view.copy,
         };
@@ -362,6 +371,7 @@ export const DiffView = Html.component({
   init: () => null,
   update: {
     Scrolled: (context, message) => context.emit(message),
+    ReachedChange: (context, message) => context.emit(message),
     ChangedClosed: (context, message) => context.emit(message),
     ChangedLayout: (context, message) => context.emit(message),
     StartedCopy: (context, message) => context.emit(message),
