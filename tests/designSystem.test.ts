@@ -1,5 +1,6 @@
 import { globSync, readFileSync } from 'node:fs';
 
+import { AtRule, parse } from 'postcss';
 import stylelint from 'stylelint';
 import { describe, expect, test } from 'vitest';
 
@@ -43,10 +44,15 @@ describe('themes', () => {
   test.for(SyntaxTheme.literals.filter((name) => name !== 'lagotto'))(
     'the syntax theme %s has a light and a dark version',
     (name) => {
-      const schemes = theme.split('@media (prefers-color-scheme: dark)');
-      const counts = schemes.map((part) => part.split(`[data-syntax='${name}'] {\n`).length - 1);
+      const schemes: string[] = [];
 
-      expect(counts).toEqual([1, 1]);
+      parse(theme).walkRules(`[data-syntax='${name}']`, ({ parent }) => {
+        const scheme = parent instanceof AtRule ? parent.params : 'light';
+
+        schemes.push(scheme);
+      });
+
+      expect(schemes).toEqual(['light', '(prefers-color-scheme: dark)']);
     },
   );
 
