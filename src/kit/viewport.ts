@@ -1562,6 +1562,13 @@ export const viewport = (
     report.closed([...collapsed]);
   };
 
+  /** Whether the header of a file is on screen, apart from the one at the top. */
+  const isBelow = (index: number) => {
+    const top = startOf(index) - scrollPosition();
+
+    return top >= 0 && top <= node.clientHeight;
+  };
+
   /** Closes or opens files, and keeps their headers where they are on screen. */
   const fold = (indices: readonly number[], isClosed: (index: number) => boolean) => {
     checkChosen();
@@ -1569,9 +1576,13 @@ export const viewport = (
     indices.forEach(forgetChange);
     setClosed(indices, isClosed);
 
-    const delta = indices.includes(current) ? 0 : scrollPosition() - startOf(current);
+    // The gap above a file goes when both files are closed, so the one at the top is no guide.
+    const [only] = indices;
+    const isAlone = indices.length === 1 && only !== undefined && isBelow(only);
+    const kept = isAlone ? only : current;
+    const delta = indices.includes(current) ? 0 : scrollPosition() - startOf(kept);
 
-    rebuild(current, delta);
+    rebuild(kept, delta);
   };
 
   const toggle = (index: number) => {
@@ -1758,11 +1769,8 @@ export const viewport = (
     draw();
 
     const index = chosen?.index ?? current;
-    const top = startOf(index) - scrollPosition();
 
-    const isBelow = top >= 0 && top <= node.clientHeight;
-
-    if (index === current || isBelow) {
+    if (index === current || isBelow(index)) {
       report.space(index);
     } else {
       visit(index);
