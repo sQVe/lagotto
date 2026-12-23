@@ -220,14 +220,20 @@ const openFile = <
   return moveTo({ ...revealed, recent }, 'jump', index);
 };
 
+/** The line that holds the current match, which need not be in the file on screen. */
+const lineAt = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
+  const lines = found?.lines ?? [];
+
+  return lines[matchAt(lines, at)?.row ?? 0];
+};
+
 /** Makes a match the current one and goes to it, or only to its file while that stays closed. */
 const showMatch = <M extends Narrowed & { selected: number; sequence: number }>(
   model: M,
   at: number,
   closed: readonly number[] = [],
 ) => {
-  const lines = model.found?.lines ?? [];
-  const line = lines[matchAt(lines, at)?.row ?? 0];
+  const line = lineAt({ ...model, at });
 
   if (!line) {
     return { ...model, at };
@@ -845,7 +851,8 @@ export const ReviewViewNoDeps = Html.component({
 
       if (isTextSearch(model)) {
         // A match in a closed file is only seen once the reader goes to it.
-        const isUnseen = model.closed.includes(model.selected);
+        const file = lineAt(model)?.file;
+        const isUnseen = file !== undefined && model.closed.includes(file);
         const forward = isUnseen ? 0 : 1;
         const step = back ? -1 : forward;
 

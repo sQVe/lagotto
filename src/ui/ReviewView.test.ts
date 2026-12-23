@@ -1065,7 +1065,9 @@ it.effect('Enter shows the current match first when its file is closed', () =>
     story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(2, 5)]));
     story.send(ReviewMessage.PressedEnter({ back: false }));
     expect(story.model).toMatchObject({ at: 0, act: 'match', target: 0 });
-    story.send(ReviewMessage.ChangedClosed({ closed: [] }));
+    // Only the file of the match counts, and not a closed one that the reader scrolled to.
+    story.send(ReviewMessage.ChangedClosed({ closed: [2] }));
+    story.send(ReviewMessage.ViewedFile({ index: 2 }));
     story.send(ReviewMessage.PressedEnter({ back: false }));
     expect(story.model).toMatchObject({ at: 1, act: 'match', target: 2 });
   }),
