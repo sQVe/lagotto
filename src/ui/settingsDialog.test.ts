@@ -2,6 +2,7 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlCommand } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
+import { NumberField } from 'effect/ui/kit';
 import { Locator } from 'effect/ui/testing';
 
 import { defaultChoices } from '../core/choices.ts';
@@ -10,7 +11,9 @@ import type { LagottoFile } from '../core/review.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { FileFilter } from './FileFilter.ts';
 import {
+  CheckFont,
   FocusSetting,
+  ReadFonts,
   ReadReview,
   ReviewMessage,
   ReviewViewNoDeps,
@@ -62,6 +65,7 @@ it.effect('changes the same choices as the menus, at once', () =>
 
     scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.click(HtmlLocator.role('button', { name: 'Diff' }));
     scene.expect(HtmlLocator.role('button', { name: 'Put back Wrap long lines' })).toBeAbsent();
     scene.click(HtmlLocator.role('switch', { name: 'Wrap long lines' }));
     scene.expectExact(SaveChoices.make({ changes: { wrap: false } }));
@@ -80,6 +84,55 @@ it.effect('changes the same choices as the menus, at once', () =>
     scene.resolve(SaveChoices, saved({ layout: 'automatic' }));
     scene.resolve(FocusSetting, ReviewMessage.MovedFocus());
     scene.expect(HtmlLocator.role('button', { name: 'Put back Layout' })).toBeAbsent();
+  }),
+);
+
+it.effect('changes how code looks, at once', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+
+    scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+
+    scene.childEmit(NumberField, { _tag: 'Updated', value: 14, reason: 'increment-press' });
+    scene.expectExact(SaveChoices.make({ changes: { textSize: 14 } }));
+    scene.resolve(SaveChoices, saved({ textSize: 14 }));
+
+    scene.change(HtmlLocator.role('combobox', { name: 'Tab width' }), '8');
+    scene.expectExact(SaveChoices.make({ changes: { tabWidth: 8 } }));
+    scene.resolve(SaveChoices, saved({ tabWidth: 8 }));
+
+    scene.change(HtmlLocator.role('combobox', { name: 'Syntax theme' }), 'gruvbox');
+    scene.expectExact(SaveChoices.make({ changes: { syntaxTheme: 'gruvbox' } }));
+    scene.resolve(SaveChoices, saved({ syntaxTheme: 'gruvbox' }));
+    scene.expect(Locator.className('review')).toHaveAttribute('data-syntax', 'gruvbox');
+  }),
+);
+
+it.effect('says when the font is not on this computer, also when it was chosen before', () =>
+  Effect.gen(function* () {
+    const scene = yield* start({ font: 'Gone' });
+    const font = HtmlLocator.role('combobox', { name: 'Font' });
+    const missing = 'Not found on this computer, so IBM Plex Mono is used.';
+
+    scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.expectExact(CheckFont.make({ font: 'Gone' }));
+    scene.resolve(CheckFont, ReviewMessage.CheckedFont({ lacksFont: true }));
+    scene.expect(Locator.text(missing)).toExist();
+
+    scene.focus(font);
+    scene.resolve(ReadFonts, ReviewMessage.FoundFonts({ fonts: ['Fira Code'] }));
+    scene.type(font, 'Fira Code');
+
+    scene.expectExact(
+      CheckFont.make({ font: 'Fira Code' }),
+      SaveChoices.make({ changes: { font: 'Fira Code' } }),
+    );
+
+    scene.resolve(CheckFont, ReviewMessage.CheckedFont({ lacksFont: false }));
+    scene.resolve(SaveChoices, saved({ font: 'Fira Code' }));
+    scene.expect(Locator.text(missing)).toBeAbsent();
   }),
 );
 

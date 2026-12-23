@@ -4,6 +4,7 @@ import stylelint from 'stylelint';
 import { describe, expect, test } from 'vitest';
 
 import { themeProblems } from '../scripts/themeProblems.ts';
+import { SyntaxTheme } from '../src/core/choices.ts';
 
 const theme = readFileSync('src/kit/style/theme.css', 'utf8');
 
@@ -37,6 +38,27 @@ describe('themes', () => {
     expect(light).not.toContain('@media');
     expect(dark).toContain('--color-surface: #151517;');
     expect(rest).toEqual([]);
+  });
+
+  test.for(SyntaxTheme.literals.filter((name) => name !== 'lagotto'))(
+    'the syntax theme %s has a light and a dark version',
+    (name) => {
+      expect(theme.split(`[data-syntax='${name}'] {`)).toHaveLength(3);
+    },
+  );
+
+  test('a syntax theme that changes more than the text of code is reported', () => {
+    const problems = themeProblems(theme + "[data-syntax='new'] { --color-surface: #ffffff; }");
+
+    expect(problems.join('\n')).toContain('Leave --color-surface out.');
+  });
+
+  test('a syntax theme that is hard to read is reported', () => {
+    const problems = themeProblems(theme.replace('#b51e28', '#cf222e'));
+
+    expect(problems).toContain(
+      '--color-syntax-keyword on --color-code-removed-word is 3.67:1. Text needs 4.5:1.',
+    );
   });
 
   test('a missing color is reported', () => {

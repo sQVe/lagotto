@@ -3,25 +3,38 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
-import { defaultChoices } from '../core/choices.ts';
+import { defaultChoices, SyntaxTheme, TabWidth, textSizes } from '../core/choices.ts';
 import type { ChoiceChanges, Choices } from '../core/choices.ts';
 import { plainText } from '../core/plainText.ts';
 import type { Review } from '../core/review.ts';
 import { button, plainButton } from '../kit/button.ts';
+import { ownFont } from '../kit/codeStyle.ts';
 import { dialog, dialogFooter } from '../kit/dialog.ts';
 import { icons } from '../kit/icons.ts';
+import { numberField } from '../kit/numberField.ts';
 import { plural } from '../kit/plural.ts';
 import { select } from '../kit/select.ts';
 import { switchControl } from '../kit/switch.ts';
 import { tip } from '../kit/Tooltip.ts';
+import { codePreview } from './codePreview.ts';
 import { syntax } from './filterMenu.ts';
 import type { HiddenBy, Hiding } from './hiding.ts';
 import { layouts, wrapName } from './ViewMenu.ts';
 
-export const Page = Schema.Literals(['diff', 'files']);
+export const Page = Schema.Literals(['appearance', 'diff', 'files']);
 
 /** The choices that have a place in Settings. */
-export const Setting = Schema.Literals(['layout', 'wrap', 'markdown', 'hideEverywhere', 'hide']);
+export const Setting = Schema.Literals([
+  'font',
+  'textSize',
+  'tabWidth',
+  'syntaxTheme',
+  'layout',
+  'wrap',
+  'markdown',
+  'hideEverywhere',
+  'hide',
+]);
 
 type Setting = typeof Setting.Type;
 
@@ -30,10 +43,16 @@ interface SettingsDialog<M> {
   /** Nothing before the dialog first opens. */
   readonly page: typeof Page.Type | undefined;
   readonly choices: typeof Choices.Type;
+  /** Whether the font that the reader wants is not on this computer. */
+  readonly lacksFont: boolean;
+  /** The fonts to suggest, once they are known. */
+  readonly fonts: readonly string[];
   readonly review: Pick<typeof Review.Type, 'base' | 'lagottoFile'>;
   readonly hiddenBy: typeof HiddenBy.Type;
   readonly passed: Hiding['passed'];
   readonly closed: M;
+  /** The reader went to the field for the font. */
+  readonly focusedFont: M;
   readonly pickedPage: (page: typeof Page.Type) => M;
   readonly changed: (changes: typeof ChoiceChanges.Type) => M;
   /** Puts a setting back to its default. */
@@ -41,6 +60,7 @@ interface SettingsDialog<M> {
 }
 
 const pages = [
+  { page: 'appearance', name: 'Appearance', icon: icons.appearance },
   { page: 'diff', name: 'Diff', icon: icons.diff },
   { page: 'files', name: 'Files', icon: icons.folder },
 ] as const;
@@ -48,6 +68,16 @@ const pages = [
 export const controlOf = (setting: Setting): string => 'setting-' + setting;
 
 const patternLength = 100;
+
+const themeNames: Record<typeof SyntaxTheme.Type, string> = {
+  lagotto: 'Lagotto',
+  github: 'GitHub',
+  catppuccin: 'Catppuccin',
+  gruvbox: 'Gruvbox',
+  solarized: 'Solarized',
+};
+
+const fontList = 'installed-fonts';
 
 export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): View.Content<M> => {
   const { open, page, choices, review, hiddenBy, passed } = settings;
@@ -66,7 +96,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
 
   const drawSetting = (
     setting: Setting,
-    { name, about, control }: { name: string; about: string; control: View.Content<M> },
+    { name, about, control }: { name: string; about: View.Input<M>; control: View.Input<M> },
   ) => {
     const label = 'Put back ' + name;
 
@@ -82,24 +112,45 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
     return h.div.class('setting').children(drawText(name, about, back), control);
   };
 
-  const drawPatterns = (setting: 'hide' | 'hideEverywhere', name: string, about: string) =>
-    drawSetting(setting, {
-      name,
-      about,
-      control: Input(h, {
-        props: { value: choices[setting] },
-        onUpdate: ({ value }) => settings.changed({ [setting]: value }),
-      })
-        .class('settingPatterns')
-        .attr('id', controlOf(setting))
-        .attr('type', 'text')
-        .attr('aria-label', 'Hide files, ' + name)
-        .attr('aria-description', about)
-        .attr('placeholder', '*.snap, docs/')
-        .attr('autocomplete', 'off')
-        .attr('autocapitalize', 'off')
-        .attr('spellcheck', 'false'),
-    });
+  const drawField = (setting: 'font' | 'hide' | 'hideEverywhere', label: string) =>
+    Input(h, {
+      props: { value: choices[setting] },
+      onUpdate: ({ value }) => settings.changed({ [setting]: value }),
+    })
+      .class('settingField')
+      .attr('id', controlOf(setting))
+      .attr('type', 'text')
+      .attr('aria-label', label)
+      .attr('autocomplete', 'off')
+      .attr('autocapitalize', 'off')
+      .attr('spellcheck', 'false');
+
+  const drawFont = () => {
+    const { lacksFont, fonts } = settings;
+    const missing = `Not found on this computer, so ${ownFont} is used.`;
+    const about = lacksFont ? missing : 'Any font on this computer.';
+
+    const field = drawField('font', 'Font')
+      .attr('aria-description', about)
+      .attr('placeholder', ownFont)
+      .attr('list', fontList)
+      .on('focus', settings.focusedFont);
+
+    const problem = h.span.class('settingProblem').children(missing);
+    const shown = lacksFont ? problem : about;
+    const suggestions = fonts.map((name) => h.option.attr('value', name));
+    const list = h.datalist.attr('id', fontList).children(suggestions);
+
+    return drawSetting('font', { name: 'Font', about: shown, control: [field, list] });
+  };
+
+  const drawPatterns = (setting: 'hide' | 'hideEverywhere', name: string, about: string) => {
+    const control = drawField(setting, 'Hide files, ' + name)
+      .attr('aria-description', about)
+      .attr('placeholder', '*.snap, docs/');
+
+    return drawSetting(setting, { name, about, control });
+  };
 
   const describeEffect = (place: 'lagottoFile' | 'everywhere') =>
     passed.includes(place)
@@ -132,18 +183,57 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
     return h.div.class('setting').children(drawText('For everyone', [about, wrong]), shared);
   };
 
-  const drawCard = (heading: string, rows: View.Children<M, never>) =>
+  const drawGroup = (heading: string, content: View.Content<M>) =>
     h.section
       .class('settingsGroup')
-      .children(
-        h.h2.class('settingsHeading').children(heading),
-        h.div.class('settingsCard').children(rows),
-      );
+      .children(h.h2.class('settingsHeading').children(heading), content);
+
+  const drawCard = (heading: string, rows: View.Children<M, never>) =>
+    drawGroup(heading, h.div.class('settingsCard').children(rows));
 
   const everywhere =
     syntax + '.' + (choices.hideEverywhere === '' ? '' : describeEffect('everywhere'));
 
   const drawPage = {
+    appearance: () => [
+      drawCard('Code', [
+        drawFont(),
+        drawSetting('textSize', {
+          name: 'Text size',
+          about: 'The height of a line follows.',
+          control: numberField(h, {
+            id: controlOf('textSize'),
+            label: 'Text size',
+            value: choices.textSize,
+            ...textSizes,
+            changed: (textSize) => settings.changed({ textSize }),
+          }),
+        }),
+        drawSetting('tabWidth', {
+          name: 'Tab width',
+          about: 'How wide a tab looks. Copied text keeps the tab.',
+          control: select(h, {
+            id: controlOf('tabWidth'),
+            label: 'Tab width',
+            value: choices.tabWidth,
+            options: TabWidth.literals.map((width) => [width, String(width)]),
+            picked: (tabWidth) => settings.changed({ tabWidth }),
+          }),
+        }),
+        drawSetting('syntaxTheme', {
+          name: 'Syntax theme',
+          about: 'Each has a light and a dark version.',
+          control: select(h, {
+            id: controlOf('syntaxTheme'),
+            label: 'Syntax theme',
+            value: choices.syntaxTheme,
+            options: SyntaxTheme.literals.map((theme) => [theme, themeNames[theme]]),
+            picked: (syntaxTheme) => settings.changed({ syntaxTheme }),
+          }),
+        }),
+      ]),
+      drawGroup('Preview', codePreview(h, choices)),
+    ],
     diff: () => [
       drawCard('Reading', [
         drawSetting('layout', {

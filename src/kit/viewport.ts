@@ -1,5 +1,7 @@
 import { addLines, countLines, noLines } from '../lineRanges.ts';
 import type { LineRange } from '../lineRanges.ts';
+import { codeStyle, isInstalled, isSameStyle, lineHeight } from './codeStyle.ts';
+import type { CodeStyle } from './codeStyle.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader.ts';
 import { drawGap } from './gapRow.ts';
 import { gapStore } from './gaps.ts';
@@ -7,7 +9,6 @@ import type { From, OldReaders, Shown } from './gaps.ts';
 import { lineBelow, distanceTo } from './heldLine.ts';
 import type { HeldLine } from './heldLine.ts';
 import { horizontal } from './horizontal.ts';
-import { tabSize } from './indent.ts';
 import { keptView } from './keptView.ts';
 import type { Row } from './markdown.ts';
 import { depthIn, matchMarks, panTo, placeOf } from './matchMarks.ts';
@@ -87,7 +88,7 @@ interface Viewed {
   readonly changed: readonly number[];
 }
 
-interface Choice {
+interface Choice extends CodeStyle {
   readonly layout: Layout | 'automatic';
   readonly wrap: boolean;
 }
@@ -108,12 +109,19 @@ interface Going {
 /** One of the changes of a file, or its first or last one once its preview has loaded. */
 type Change = number | 'first' | 'last';
 
-const isSame = (a: Choice, b: Choice) => a.layout === b.layout && a.wrap === b.wrap;
+const isSame = (a: Choice, b: Choice) =>
+  a.layout === b.layout && a.wrap === b.wrap && isSameStyle(a, b);
 
 const immediateOverscan = { behind: 240, ahead: 240, maxCodeRows: 360 };
 const overscan = { behind: 500, ahead: 1000, maxCodeRows: 360 };
 // Zoom can lower Chromium’s canvas limit. Scale against the scroll range it actually exposes.
 const canvasLimit = 30_000_000;
+
+const dress = (element: HTMLElement, style: CodeStyle) => {
+  for (const [name, value] of Object.entries(codeStyle(style))) {
+    element.style.setProperty(name, value);
+  }
+};
 
 /** An unseen card that measures whether each of two columns fits 80 characters. */
 const columnRuler = () => {
@@ -123,7 +131,16 @@ const columnRuler = () => {
   card.className = 'columnRuler';
   card.append(columns);
 
-  return { card, columns, fits: () => columns.getBoundingClientRect().width <= card.clientWidth };
+  return {
+    card,
+    columns,
+    fits: (style: CodeStyle) => {
+      // The card has a style of its own, so that asking does not move the code on screen.
+      dress(card, style);
+
+      return columns.getBoundingClientRect().width <= card.clientWidth;
+    },
+  };
 };
 
 /** Whether a page still has the height planned for it, because it is not drawn. */
@@ -157,7 +174,6 @@ const cacheSize = 64;
 
 /** The room above a change, for the lines that come before it. */
 const leadLines = 3;
-const lead = leadLines * rowHeights.line;
 
 export const viewport = (
   root: HTMLElement,
@@ -211,8 +227,6 @@ export const viewport = (
   dock.className = 'fileDock';
   dock.style.height = pixels(rowHeights.windowHeader);
   node.className = 'diff';
-  node.style.setProperty('--size-line', pixels(rowHeights.line));
-  node.style.setProperty('--diffs-tab-size', String(tabSize));
   node.tabIndex = 0;
   root.replaceChildren(dock, node);
   dockInput(dock, node, signal);
@@ -229,13 +243,20 @@ export const viewport = (
   let choice: Choice = initial;
 
   const wantedDrawing = (): Drawing => {
-    const { layout: wanted, wrap } = choice;
-    const fitting = ruler.fits() ? 'split' : 'unified';
+    const { layout: wanted, wrap, textSize, tabWidth } = choice;
+    // A name that is not a font looks the same as none, so the diff can stay as it is.
+    const style = { font: isInstalled(choice.font) ? choice.font : '', textSize, tabWidth };
+    const fitting = ruler.fits(style) ? 'split' : 'unified';
 
-    return { layout: wanted === 'automatic' ? fitting : wanted, wrap };
+    return { layout: wanted === 'automatic' ? fitting : wanted, wrap, ...style };
   };
 
   let drawing = wantedDrawing();
+
+  const rowHeight = () => lineHeight(drawing.textSize);
+
+  dress(node, drawing);
+
   const renderer = pageRenderer(drawing);
 
   renderer.preload(files.map((file) => file.path));
@@ -287,7 +308,8 @@ export const viewport = (
     }
   }
 
-  const makePlan = () => layout(files, collapsed, heights, documents, listed, drawing.layout, gaps);
+  const makePlan = () =>
+    layout(files, collapsed, heights, documents, listed, drawing.layout, gaps, rowHeight());
 
   let plan = makePlan();
   const startOf = (index: number) => plan.starts.get(index) ?? 0;
@@ -829,13 +851,14 @@ export const viewport = (
     // A page that cannot load says so in its first row.
     const isMissing = item?.loading === false && !drawn;
 
-    return isMissing ? 0 : row * rowHeights.line;
+    return isMissing ? 0 : row * rowHeight();
   };
 
   const topOf = (stop: Stop) => stop.block.top + depthOf(stop);
 
   /** Where to scroll for a change. The start of a file has no lines of its own above it. */
-  const landingOf = (stop: Stop) => Math.max(startOf(stop.block.index), topOf(stop) - lead);
+  const landingOf = (stop: Stop) =>
+    Math.max(startOf(stop.block.index), topOf(stop) - leadLines * rowHeight());
 
   const matchPlace = () =>
     chosen?.match && searching && placeOf(searching, plan.blocks, drawing.layout);
@@ -854,7 +877,7 @@ export const viewport = (
     const guess = block.rows === undefined ? 0 : depthOf(place);
     const depth = range ? depthIn(range, item.element) : guess;
 
-    return Math.max(startOf(block.index), block.top + depth - lead);
+    return Math.max(startOf(block.index), block.top + depth - leadLines * rowHeight());
   };
 
   const chosenTop = (index: number) => {
@@ -1121,10 +1144,15 @@ export const viewport = (
     return line && { ...line, index: block.index, scroll };
   };
 
-  // A part of a pixel can move a word to the next row, so whole pixels are not enough.
-  const cardWidth = () => ruler.card.getBoundingClientRect().width;
+  /**
+   * What decides where long lines wrap: the room for text, and how wide the text is, which changes
+   * when a font loads late. A part of a pixel can move a word to the next row, so whole pixels are
+   * not enough.
+   */
+  const measureWidth = () =>
+    [ruler.card, ruler.columns].map((part) => part.getBoundingClientRect().width).join(' ');
 
-  let width = cardWidth();
+  let width = measureWidth();
   let noting: ReturnType<typeof setTimeout> | undefined;
 
   const isOnScreen = (element: Element) => {
@@ -1157,7 +1185,7 @@ export const viewport = (
 
     // After the frame, when the browser has already laid out the text.
     noting = setTimeout(() => {
-      if (cardWidth() === width) {
+      if (measureWidth() === width) {
         actions.followFocus();
 
         const line = checkHeld() ?? lineAtTop();
@@ -1189,7 +1217,7 @@ export const viewport = (
     return true;
   };
 
-  /** Drops the heights of what is off screen, because another width wraps its text differently. */
+  /** Drops the heights of what is off screen, because its text now wraps or looks different. */
   const forgetHeights = () => {
     heights.clear();
     documents.measured = new WeakMap();
@@ -1797,7 +1825,7 @@ export const viewport = (
       return false;
     }
 
-    seek(target.top + place.line * rowHeights.line - line.top);
+    seek(target.top + place.line * rowHeight() - line.top);
     held = { ...line, place, scroll: scrollPosition() };
 
     return true;
@@ -1836,6 +1864,14 @@ export const viewport = (
     }
   };
 
+  const lineToKeep = (textSize: number) => {
+    const line = checkHeld() ?? lineAtTop();
+    // As much of the row stays hidden, so that a smaller one does not go out of sight.
+    const grown = lineHeight(textSize) / rowHeight();
+
+    return line && { ...line, top: line.top * grown };
+  };
+
   const arrangeCode = () => {
     const next = wantedDrawing();
 
@@ -1849,7 +1885,7 @@ export const viewport = (
 
     checkChosen();
 
-    const line = checkHeld() ?? lineAtTop();
+    const line = lineToKeep(next.textSize);
     const anchor = anchorAtTop();
     const delta = scrollPosition() - (anchor?.top ?? 0);
     const kept = Array.from(mounted).filter(([, { block }]) => block.rows === undefined);
@@ -1857,12 +1893,21 @@ export const viewport = (
     const stop = chosenStop();
 
     prune(new Set(kept.map(([id]) => id)));
+    const isRestyled = !isSameStyle(next, drawing);
+
     drawing = next;
 
     keepChange(stop);
 
     renderer.arrange(drawing);
     heights.clear();
+
+    if (isRestyled) {
+      dress(node, drawing);
+      width = measureWidth();
+      forgetHeights();
+    }
+
     held = undefined;
     showFiles();
 
@@ -2308,7 +2353,7 @@ export const viewport = (
   const isChosenResized = () => chosen !== undefined && chosen.viewport !== node.clientHeight;
 
   const checkWidth = (): boolean => {
-    const next = cardWidth();
+    const next = measureWidth();
     const changed = next !== width;
 
     if (changed) {
@@ -2719,7 +2764,7 @@ export const viewport = (
   };
 
   const observer = new ResizeObserver((entries) => {
-    if (cardWidth() === width) {
+    if (measureWidth() === width) {
       adjust(entries);
     } else {
       followWidth(entries);
@@ -2727,7 +2772,7 @@ export const viewport = (
   });
 
   const scrolled = () => {
-    if (cardWidth() !== width) {
+    if (measureWidth() !== width) {
       followWidth();
     }
 
@@ -2875,6 +2920,7 @@ export const viewport = (
 
   root.inert = files.length > 0 && listed.length === 0;
   observer.observe(node);
+  observer.observe(ruler.columns);
   draw();
   report.layout(drawing.layout);
 

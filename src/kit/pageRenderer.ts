@@ -6,11 +6,13 @@ import {
 } from '@pierre/diffs';
 import type { FileDiffMetadata, SupportedLanguages } from '@pierre/diffs';
 
+import { lineHeight } from './codeStyle.ts';
+import type { CodeStyle } from './codeStyle.ts';
 import { diffTheme, diffWorkerPool } from './diffTheme.ts';
 import { markIndents } from './indent.ts';
 import type { Layout } from './place.ts';
 import type { Block } from './reviewLayout.ts';
-import { pixels, rowHeights } from './rowHeights.ts';
+import { pixels } from './rowHeights.ts';
 import { summarize } from './summary.ts';
 
 export interface DiffSlot {
@@ -21,7 +23,7 @@ export interface DiffSlot {
 }
 
 /** How the code of every page is drawn. */
-export interface Drawing {
+export interface Drawing extends CodeStyle {
   readonly layout: Layout;
   readonly wrap: boolean;
 }
@@ -139,7 +141,7 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
       return recycled;
     }
 
-    const { layout, wrap } = drawing;
+    const { layout, wrap, tabWidth } = drawing;
     const overflow = wrap ? 'wrap' : 'scroll';
 
     const slot: DiffSlot = {
@@ -153,7 +155,7 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
           disableFileHeader: true,
           onPostRender: (container, _viewer, phase) => {
             if (wrap && phase !== 'unmount' && container.shadowRoot) {
-              markIndents(container.shadowRoot);
+              markIndents(container.shadowRoot, tabWidth);
             }
 
             slot.onRender();
@@ -224,7 +226,7 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
       node.classList.add('pageSummary');
       node.textContent = summarize(text);
       // A long summary wraps, and a short one keeps the space reserved for it.
-      node.style.minHeight = pixels(rowHeights.line);
+      node.style.minHeight = pixels(lineHeight(drawing.textSize));
       drawn();
 
       return undefined;

@@ -97,7 +97,7 @@
   color: var(--color-danger);
 }
 
-.settingPatterns,
+.settingField,
 .settingShared {
   flex: 0 1 220px;
   min-width: 0;
@@ -105,7 +105,7 @@
   font-size: var(--text-small);
 }
 
-.settingPatterns {
+.settingField {
   border: 1px solid var(--color-control-edge);
   border-radius: var(--radius-control);
   padding: var(--space-3) var(--space-4);
@@ -138,12 +138,13 @@
     gap: var(--space-3);
 
     > .switch,
-    > .select {
+    > .select,
+    > .numberField {
       align-self: start;
     }
   }
 
-  .settingPatterns,
+  .settingField,
   .settingShared {
     flex-basis: auto;
   }

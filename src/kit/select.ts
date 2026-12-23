@@ -1,6 +1,6 @@
 import type { Html } from 'effect/ui/html';
 
-interface Select<A extends string, M> {
+interface Select<A extends string | number, M> {
   readonly id: string;
   readonly label: string;
   readonly value: A;
@@ -9,7 +9,7 @@ interface Select<A extends string, M> {
 }
 
 /** Picks one of a few values. */
-export const select = <A extends string, M>(
+export const select = <A extends string | number, M>(
   h: Html.H<M>,
   { id, label, value, options, picked }: Select<A, M>,
 ): Html.Element<M, never, Html.EventsOf<'select'>, HTMLSelectElement, 'select'> =>
@@ -17,10 +17,10 @@ export const select = <A extends string, M>(
     .class('select')
     .attr('id', id)
     .attr('aria-label', label)
-    .value(value)
+    .value(String(value))
     .on('change', (chosen) => {
-      const option = options.find(([other]) => other === chosen.value);
+      const option = options.find(([other]) => String(other) === chosen.value);
 
       return option && picked(option[0]);
     })
-    .children(options.map(([other, name]) => h.option.attr('value', other).children(name)));
+    .children(options.map(([other, name]) => h.option.attr('value', String(other)).children(name)));

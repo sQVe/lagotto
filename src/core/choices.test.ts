@@ -3,11 +3,11 @@ import { expect, test } from 'vitest';
 import { formatChoices, parseChoices } from './choices.ts';
 
 test.for([
-  ['{"version":5}', {}],
-  ['{"version":5,"grouping":"kind"}', { grouping: 'kind' }],
-  ['{"version":5,"hidden":{"/a/.git":"*.snap"}}', { hidden: { '/a/.git': '*.snap' } }],
+  ['{"version":6}', {}],
+  ['{"version":6,"grouping":"kind"}', { grouping: 'kind' }],
+  ['{"version":6,"hidden":{"/a/.git":"*.snap"}}', { hidden: { '/a/.git': '*.snap' } }],
   [
-    '{"version":5,"grouping":"kind","markdown":"source","layout":"split","filesWidth":320}',
+    '{"version":6,"grouping":"kind","markdown":"source","layout":"split","filesWidth":320}',
     { grouping: 'kind', markdown: 'source', layout: 'split', filesWidth: 320 },
   ],
 ] as const)('reads the saved choices in %s', ([text, saved]) => {
@@ -16,14 +16,17 @@ test.for([
 
 test.for([
   ['', 'damaged'],
-  ['{"version":5,"grouping"', 'damaged'],
+  ['{"version":6,"grouping"', 'damaged'],
   ['{"grouping":"kind"}', 'damaged'],
-  ['{"version":5,"grouping":"size"}', 'damaged'],
-  ['{"version":5,"filesWidth":-320}', 'damaged'],
-  ['{"version":5,"hideEverywhere":""}', 'damaged'],
-  ['{"version":4,"grouping":"kind"}', 'retired'],
-  ['{"version":5,"sidebar":"yes"}', 'damaged'],
-  ['{"version":7,"tabs":4}', 'newer'],
+  ['{"version":6,"grouping":"size"}', 'damaged'],
+  ['{"version":6,"filesWidth":-320}', 'damaged'],
+  ['{"version":6,"tabWidth":4}', 'damaged'],
+  ['{"version":7,"tabWidth":5}', 'damaged'],
+  ['{"version":7,"textSize":9}', 'damaged'],
+  ['{"version":7,"textSize":25}', 'damaged'],
+  ['{"version":5,"grouping":"kind"}', 'retired'],
+  ['{"version":6,"sidebar":"yes"}', 'damaged'],
+  ['{"version":8,"tabs":4}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
   expect(parseChoices(text)).toEqual({ state });
 });
@@ -38,6 +41,10 @@ test('reads back what it writes', () => {
     filesWidth: 320,
     hidden: { '/a/.git': '*.snap, docs/' },
     hideEverywhere: 'dist/',
+    font: 'My "best" font',
+    textSize: 24,
+    tabWidth: 8,
+    syntaxTheme: 'solarized',
   } as const;
 
   expect(parseChoices(formatChoices(saved))).toEqual({ state: 'saved', saved });

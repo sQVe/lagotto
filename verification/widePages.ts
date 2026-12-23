@@ -54,6 +54,8 @@ document.body.append(pane);
 
 const empty = () => Promise.resolve('');
 
+const style = { font: '', textSize: 13, tabWidth: 4 };
+
 const others = {
   base: empty,
   before: empty,
@@ -77,7 +79,16 @@ const view = viewport(
     space: () => undefined,
     lines: () => undefined,
   },
-  { listed: [0], viewed: [], parts: [], changed: [], rendered: true, layout: 'split', wrap: false },
+  {
+    listed: [0],
+    viewed: [],
+    parts: [],
+    changed: [],
+    rendered: true,
+    layout: 'split',
+    wrap: false,
+    ...style,
+  },
 );
 
 const columns = () =>
@@ -157,7 +168,16 @@ const largeView = viewport(
     space: () => undefined,
     lines: () => undefined,
   },
-  { listed: [0], viewed: [], parts: [], changed: [], rendered: true, layout: 'split', wrap: true },
+  {
+    listed: [0],
+    viewed: [],
+    parts: [],
+    changed: [],
+    rendered: true,
+    layout: 'split',
+    wrap: true,
+    ...style,
+  },
 );
 
 const linesDrawn = () => {
@@ -229,9 +249,18 @@ const checkHeldRow = async () => {
   await expectHeld();
   largePane.style.width = '440px';
   await expectHeld();
-  largeView.choose({ layout: 'split', wrap: false });
+  largeView.choose({ layout: 'split', wrap: false, ...style });
   await expectHeld();
-  largeView.choose({ layout: 'split', wrap: true });
+  largeView.choose({ layout: 'split', wrap: true, ...style });
+  await expectHeld();
+
+  largeView.choose({ layout: 'split', wrap: true, ...style, textSize: 24 });
+  await expectHeld();
+  largeView.choose({ layout: 'split', wrap: true, ...style, textSize: 10 });
+  await expectHeld();
+  largeView.choose({ layout: 'split', wrap: true, ...style, font: 'serif' });
+  await expectHeld();
+  largeView.choose({ layout: 'split', wrap: true, ...style, tabWidth: 8 });
   await expectHeld();
 };
 
