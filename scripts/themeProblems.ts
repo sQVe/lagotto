@@ -137,8 +137,7 @@ const contrastProblems = (
     for (const background of pairs[name] ?? []) {
       const ratio = contrast(value, behind.get(background) ?? '');
 
-      // Without a background there is no ratio, which is a problem too.
-      if (!(ratio >= minimum)) {
+      if (ratio < minimum) {
         const pair = `--color-${name} on --color-${background}`;
 
         problems.push(`${pair} is ${ratio.toFixed(2)}:1. Text needs ${String(minimum)}:1.`);
@@ -176,9 +175,13 @@ export const themeProblems = (theme: string): string[] => {
 
     problems.push(...found);
 
+    if (!window) {
+      problems.push('Add the colors of the window in the color scheme of each syntax theme.');
+    }
+
     // Contrast means nothing until every color is there and can be read.
-    if (found.length === 0) {
-      problems.push(...contrastProblems(colors, window ?? new Map()));
+    if (window && found.length === 0) {
+      problems.push(...contrastProblems(colors, window));
     }
   }
 

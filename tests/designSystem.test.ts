@@ -68,6 +68,17 @@ describe('themes', () => {
     expect(themeProblems(theme.replace(light, '') + light)).toEqual([]);
   });
 
+  test('a syntax theme in a color scheme without a window is reported', () => {
+    const [light = '', dark = ''] = theme.split('@media (prefers-color-scheme: dark)');
+    const withoutWindow = dark.replace(/:root \{[^}]*\}/u, '');
+
+    expect(withoutWindow).not.toBe(dark);
+
+    expect(themeProblems(light + '@media (prefers-color-scheme: dark)' + withoutWindow)).toContain(
+      'Add the colors of the window in the color scheme of each syntax theme.',
+    );
+  });
+
   test('a missing color is reported', () => {
     expect(replaceColor('--color-link', '')).toContain('Add --color-link');
   });
