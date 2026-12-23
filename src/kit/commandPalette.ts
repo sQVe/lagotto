@@ -1,6 +1,7 @@
 import type { Html } from 'effect/ui/html';
 import { Autocomplete } from 'effect/ui/kit';
 
+import { dialog, dialogFooter } from './dialog.ts';
 import { icons } from './icons.ts';
 import { keyHints } from './keyHints.ts';
 import { tip } from './Tooltip.ts';
@@ -193,27 +194,13 @@ export const commandPalette = <M>(
       { keys: ['↑', '↓'], action: 'Navigate' },
       ...(runs ? [{ keys: ['Enter'], action: 'Select' }] : []),
       ...backHint,
-      { keys: ['Esc'], action: 'Close' },
     ];
 
-    return h.footer.class('paletteFooter').children(
-      hints.map(({ keys, action }) =>
-        h.span.class('paletteHint').children(
-          keys.map((key) => h.kbd.class('paletteKey').children(key)),
-          action,
-        ),
-      ),
-    );
+    return dialogFooter(h, hints);
   };
 
   const content = palette.drawn ? search() : null;
   const hints = palette.drawn ? footer() : null;
 
-  return h.dialog
-    .class('palette')
-    .modal(palette.open)
-    .attr('closedby', 'any')
-    .attr('aria-label', palette.label)
-    .on('cancel', palette.closed)
-    .children(content, hints);
+  return dialog(h, palette).class('palette').children(content, hints);
 };

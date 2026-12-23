@@ -1,6 +1,13 @@
 import { expect, test } from 'vitest';
 
-import { addPattern, patternFor, patternForEnding, patternsIn } from './pathPatterns.ts';
+import {
+  addPattern,
+  pathMatcher,
+  patternFinder,
+  patternFor,
+  patternForEnding,
+  patternsIn,
+} from './pathPatterns.ts';
 
 test.for([
   ['', []],
@@ -44,4 +51,28 @@ test.for([
   ['end\\', '*.ts', '*.ts'],
 ] as const)('adds to "%s" the pattern %s', ([list, pattern, added]) => {
   expect(addPattern(list, pattern)).toBe(added);
+});
+
+test.for([
+  ['src/a.ts', undefined],
+  ['src/a.snap', 0],
+  ['docs/a.snap', 2],
+  ['docs/keep.snap', 2],
+  ['src/keep.snap', undefined],
+] as const)('finds which pattern hides %s', ([path, index]) => {
+  const find = patternFinder(['*.snap', '!keep.snap', 'docs/']);
+
+  expect(find(path)).toBe(index);
+});
+
+test.for([
+  ['stars in a name', '*a'.repeat(5000) + 'b', 'a'.repeat(5000)],
+  ['stars for folders', '**/a/'.repeat(500) + 'b', 'a/'.repeat(1000) + 'c'],
+  ['sets', '*[a-b]'.repeat(2000) + 'c', 'ab'.repeat(2000)],
+] as const)('is quick with many %s', ([, pattern, path]) => {
+  const matches = pathMatcher([pattern]);
+  const start = performance.now();
+
+  expect(matches(path)).toBe(false);
+  expect(performance.now() - start).toBeLessThan(2000);
 });

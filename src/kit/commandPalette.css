@@ -1,52 +1,5 @@
 .palette {
-  --width: min(576px, 100vw - 2 * var(--space-6));
-
-  /* Whole pixels, or the icons jump when the fade ends. */
-  top: round(max(10vh, min(25vh, 90vh - 420px)), 1px);
-  left: round(50vw - var(--width) / 2, 1px);
-  width: var(--width);
-  margin: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-group);
-  padding: 0;
-  overflow: hidden;
-  background: var(--color-surface);
-
-  /* The page behind is dimmed, where the usual shadow would not show. */
-  box-shadow: 0 24px 64px -16px var(--color-shadow-dialog);
-  color: var(--color-text);
-  font-size: var(--text-code);
-
-  &::backdrop {
-    backdrop-filter: blur(4px);
-  }
-
-  &,
-  &::backdrop {
-    opacity: 0;
-    transition:
-      opacity 140ms ease-in,
-      overlay 140ms allow-discrete,
-      display 140ms allow-discrete;
-  }
-
-  &:not([open]) {
-    pointer-events: none;
-  }
-
-  &[open],
-  &[open]::backdrop {
-    opacity: 1;
-    transition-duration: 160ms;
-    transition-timing-function: ease-out;
-  }
-}
-
-@starting-style {
-  .palette[open],
-  .palette[open]::backdrop {
-    opacity: 0;
-  }
+  --dialog-width: 576px;
 }
 
 .paletteField {
@@ -183,31 +136,5 @@
 .paletteEmpty:not(:empty) {
   padding: var(--space-8);
   color: var(--color-text-quiet);
-  text-align: center;
-}
-
-.paletteFooter {
-  display: flex;
-  gap: var(--space-6);
-  border-top: 1px solid var(--color-border);
-  padding: var(--space-3) var(--space-5);
-  background: var(--color-surface-panel);
-  color: var(--color-text-quiet);
-  font-size: var(--text-small);
-}
-
-.paletteHint {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.paletteKey {
-  min-width: 18px;
-  border-radius: var(--radius-small);
-  padding: var(--space-1) var(--space-2);
-  background: var(--color-control-hover);
-  color: var(--color-text);
-  font-family: var(--font-sans);
   text-align: center;
 }

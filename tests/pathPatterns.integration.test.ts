@@ -112,6 +112,11 @@ const lists = [
   '/',
   '!',
   'a//b',
+  '[[:alpha:]][[:lower:]]?-[[:digit:]]',
+  '[^[:alnum:]]*',
+  '[[:unknown:]]*',
+  'src/***/view.ts',
+  'xyz-[!-0-9]',
 ];
 
 it.live.each(lists)('finds for %s what Git ignores', (list) =>

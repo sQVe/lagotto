@@ -1,0 +1,38 @@
+.switch {
+  flex-shrink: 0;
+  width: 30px;
+  padding: var(--space-1);
+  border-radius: var(--radius-group);
+  background: var(--color-control-edge);
+
+  &[data-checked] {
+    background: var(--color-control-selected-mark);
+  }
+
+  &:focus-visible {
+    outline-offset: 2px;
+  }
+}
+
+.switchThumb {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-surface);
+
+  &[data-checked] {
+    translate: 12px;
+  }
+}
+
+/* High contrast mode drops the backgrounds. */
+@media (forced-colors: active) {
+  .switch {
+    outline: 1px solid;
+  }
+
+  .switchThumb {
+    background: ButtonText;
+  }
+}

@@ -6,7 +6,15 @@ import { Story } from 'effect/ui/testing';
 
 import { FileFilter, TakeSelection } from './FileFilter.ts';
 
-const filter = { kinds: [], hideViewed: false, viewed: 0, only: '', hide: '', hidden: 0 };
+const filter = {
+  kinds: [],
+  hideViewed: false,
+  viewed: 0,
+  only: '',
+  hide: '',
+  hidden: 0,
+  hiddenBy: { lagottoFile: 0, everywhere: 0 },
+};
 
 it.effect.each([
   [1, 'Search 1 file'],

@@ -1,0 +1,222 @@
+import { Schema } from 'effect';
+import type { View } from 'effect/ui';
+import type { Html } from 'effect/ui/html';
+import { Input } from 'effect/ui/kit';
+
+import { defaultChoices } from '../core/choices.ts';
+import type { ChoiceChanges, Choices } from '../core/choices.ts';
+import { plainText } from '../core/plainText.ts';
+import type { Review } from '../core/review.ts';
+import { button, plainButton } from '../kit/button.ts';
+import { dialog, dialogFooter } from '../kit/dialog.ts';
+import { icons } from '../kit/icons.ts';
+import { plural } from '../kit/plural.ts';
+import { select } from '../kit/select.ts';
+import { switchControl } from '../kit/switch.ts';
+import { tip } from '../kit/Tooltip.ts';
+import { syntax } from './filterMenu.ts';
+import type { HiddenBy, Hiding } from './hiding.ts';
+import { layouts, wrapName } from './ViewMenu.ts';
+
+export const Page = Schema.Literals(['diff', 'files']);
+
+/** The choices that have a place in Settings. */
+export const Setting = Schema.Literals(['layout', 'wrap', 'markdown', 'hideEverywhere', 'hide']);
+
+type Setting = typeof Setting.Type;
+
+interface SettingsDialog<M> {
+  readonly open: boolean;
+  /** Nothing before the dialog first opens. */
+  readonly page: typeof Page.Type | undefined;
+  readonly choices: typeof Choices.Type;
+  readonly review: Pick<typeof Review.Type, 'base' | 'lagottoFile'>;
+  readonly hiddenBy: typeof HiddenBy.Type;
+  readonly passed: Hiding['passed'];
+  readonly closed: M;
+  readonly pickedPage: (page: typeof Page.Type) => M;
+  readonly changed: (changes: typeof ChoiceChanges.Type) => M;
+  /** Puts a setting back to its default. */
+  readonly restored: (setting: Setting, changes: typeof ChoiceChanges.Type) => M;
+}
+
+const pages = [
+  { page: 'diff', name: 'Diff', icon: icons.diff },
+  { page: 'files', name: 'Files', icon: icons.folder },
+] as const;
+
+export const controlOf = (setting: Setting): string => 'setting-' + setting;
+
+const patternLength = 100;
+
+export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): View.Content<M> => {
+  const { open, page, choices, review, hiddenBy, passed } = settings;
+  const { base, lagottoFile } = review;
+
+  const drawIcon = (path: string) =>
+    h.svg.attr('viewBox', '0 0 16 16').attr('aria-hidden', 'true').children(h.path.attr('d', path));
+
+  const drawText = (name: string, about: View.Input<M>, back: View.Input<M> = null) =>
+    h.div
+      .class('settingText')
+      .children(
+        h.div.class('settingName').children(name, back),
+        h.p.class('settingAbout').children(about),
+      );
+
+  const drawSetting = (
+    setting: Setting,
+    { name, about, control }: { name: string; about: string; control: View.Content<M> },
+  ) => {
+    const label = 'Put back ' + name;
+
+    const back =
+      choices[setting] === defaultChoices[setting]
+        ? null
+        : button(h, 'icon', settings.restored(setting, { [setting]: defaultChoices[setting] }))
+            .class('settingBack')
+            .attr('aria-label', label)
+            .attrs(tip('Put back to the default'))
+            .children(drawIcon(icons.reset));
+
+    return h.div.class('setting').children(drawText(name, about, back), control);
+  };
+
+  const drawPatterns = (setting: 'hide' | 'hideEverywhere', name: string, about: string) =>
+    drawSetting(setting, {
+      name,
+      about,
+      control: Input(h, {
+        props: { value: choices[setting] },
+        onUpdate: ({ value }) => settings.changed({ [setting]: value }),
+      })
+        .class('settingPatterns')
+        .attr('id', controlOf(setting))
+        .attr('type', 'text')
+        .attr('aria-label', 'Hide files, ' + name)
+        .attr('aria-description', about)
+        .attr('placeholder', '*.snap, docs/')
+        .attr('autocomplete', 'off')
+        .attr('autocapitalize', 'off')
+        .attr('spellcheck', 'false'),
+    });
+
+  const describeEffect = (place: 'lagottoFile' | 'everywhere') =>
+    passed.includes(place)
+      ? ' Its files show until you reload.'
+      : ' Hides ' + plural(hiddenBy[place], 'file') + ' here.';
+
+  const drawLagottoFile = () => {
+    if (!lagottoFile) {
+      return h.div
+        .class('setting')
+        .children(drawText('For everyone', 'There is no lagotto.json on ' + base + '.'));
+    }
+
+    const { hide, problem } = lagottoFile;
+    const patterns = hide.map((pattern) => plainText(pattern, patternLength));
+
+    const wrong = problem === undefined ? null : h.span.class('settingProblem').children(problem);
+
+    const shared =
+      patterns.length > 0
+        ? h.code.class('settingShared').children(patterns.join(', '))
+        : h.span.class('settingAbout').children('Hides nothing');
+
+    const about =
+      'From lagotto.json on ' +
+      base +
+      '. Changes count once they are merged.' +
+      (patterns.length > 0 ? describeEffect('lagottoFile') : '');
+
+    return h.div.class('setting').children(drawText('For everyone', [about, wrong]), shared);
+  };
+
+  const drawCard = (heading: string, rows: View.Children<M, never>) =>
+    h.section
+      .class('settingsGroup')
+      .children(
+        h.h2.class('settingsHeading').children(heading),
+        h.div.class('settingsCard').children(rows),
+      );
+
+  const everywhere =
+    syntax + '.' + (choices.hideEverywhere === '' ? '' : describeEffect('everywhere'));
+
+  const drawPage = {
+    diff: () => [
+      drawCard('Reading', [
+        drawSetting('layout', {
+          name: 'Layout',
+          about: 'Automatic picks side by side when there is room.',
+          control: select(h, {
+            id: controlOf('layout'),
+            label: 'Layout',
+            value: choices.layout,
+            options: layouts,
+            picked: (layout) => settings.changed({ layout }),
+          }),
+        }),
+        drawSetting('wrap', {
+          name: wrapName,
+          about: 'Continue long lines on the next row.',
+          control: switchControl(h, {
+            id: controlOf('wrap'),
+            label: wrapName,
+            on: choices.wrap,
+            turned: (wrap) => settings.changed({ wrap }),
+          }),
+        }),
+      ]),
+      drawCard('Markdown', [
+        drawSetting('markdown', {
+          name: 'Open Markdown as',
+          about: 'Counts after a reload. You can still switch in each file.',
+          control: select(h, {
+            id: controlOf('markdown'),
+            label: 'Open Markdown as',
+            value: choices.markdown,
+            options: [
+              ['rendered', 'Rendered'],
+              ['source', 'Source'],
+            ],
+            picked: (markdown) => settings.changed({ markdown }),
+          }),
+        }),
+      ]),
+    ],
+    files: () => [
+      drawCard('Hide files', [
+        drawPatterns('hideEverywhere', 'In all repositories', everywhere),
+        drawPatterns('hide', 'In this repository', 'Only for you. Also in the filter menu.'),
+        drawLagottoFile(),
+      ]),
+    ],
+  };
+
+  const drawTab = ({ page: other, name, icon }: (typeof pages)[number]) => {
+    const isCurrent = other === page;
+    const current = isCurrent ? 'page' : undefined;
+    const first = isCurrent ? '' : undefined;
+
+    return plainButton(h, 'icon')
+      .class('settingsPage')
+      .on('click', settings.pickedPage(other))
+      .attr('aria-current', current)
+      .attr('autofocus', first)
+      .children(drawIcon(icon), name);
+  };
+
+  const content =
+    page === undefined
+      ? null
+      : [
+          h.nav.class('settingsPages').attr('aria-label', 'Settings').children(pages.map(drawTab)),
+          h.div.class('settingsContent').children(drawPage[page]()),
+          dialogFooter(h, []),
+        ];
+
+  return dialog(h, { label: 'Settings', open, closed: settings.closed })
+    .class('settings')
+    .children(content);
+};

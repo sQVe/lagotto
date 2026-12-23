@@ -61,6 +61,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   wrap: true,
   sidebar: true,
   hide: '',
+  hideEverywhere: '',
 });
 
 const marks = { viewed: [], parts: [], changed: [] };
@@ -162,6 +163,10 @@ it.effect('a successful review replaces an earlier failure', () =>
       order: [0, 1],
       listed: [0, 1],
       hidden: [],
+      hiddenBy: { lagottoFile: 0, everywhere: 0 },
+      passed: [],
+      settings: { open: false, page: undefined },
+      fileProblem: undefined,
       selected: 0,
       recent: [],
       act: 'jump',

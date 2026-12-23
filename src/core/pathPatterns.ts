@@ -1,4 +1,4 @@
-import ignore from 'ignore';
+import { readGlob } from './pathGlob.ts';
 
 /** Trims a pattern. A space at the end counts when it is escaped, as in Git. */
 const trimPattern = (text: string) => {
@@ -20,11 +20,48 @@ const listed = /(?:\\.|[^,])+/gsu;
 export const patternsIn = (list: string): readonly string[] =>
   (list.match(listed) ?? []).map(trimPattern).filter(Boolean);
 
+/**
+ * Finds which pattern hides a path, by the rules of .gitignore. The last one that matches decides,
+ * but nothing comes back from a folder that is hidden.
+ */
+export const patternFinder = (
+  patterns: readonly string[],
+): ((path: string) => number | undefined) => {
+  const globs = patterns
+    .flatMap((pattern, index) => {
+      const glob = readGlob(pattern);
+
+      return glob ? [{ ...glob, index }] : [];
+    })
+    .toReversed();
+
+  return (path) => {
+    const parts = path.split('/');
+    const matched = globs.map((glob) => glob.matches(parts));
+
+    for (const depth of parts.keys()) {
+      const isFolder = depth < parts.length - 1;
+
+      const last = globs.find(({ onlyFolders }, glob) => {
+        const isMeant = isFolder || !onlyFolders;
+
+        return isMeant && matched[glob]?.[depth] === true;
+      });
+
+      if (last && !last.negated) {
+        return last.index;
+      }
+    }
+
+    return undefined;
+  };
+};
+
 /** Tells whether a path matches, by the rules of .gitignore. */
 export const pathMatcher = (patterns: readonly string[]): ((path: string) => boolean) => {
-  const rules = ignore({ ignorecase: false }).add(patterns);
+  const find = patternFinder(patterns);
 
-  return (path) => rules.ignores(path);
+  return (path) => find(path) !== undefined;
 };
 
 const escape = (text: string) =>

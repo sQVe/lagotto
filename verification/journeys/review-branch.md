@@ -411,6 +411,30 @@ Start the browser and Electron with the same empty `XDG_DATA_HOME`, on two diffe
 4. Set `version` in the file to 1000 and reload. Expect the review, the defaults and a message to
    update Lagotto. Pick a grouping and expect the file unchanged. Close the message.
 
+## Change the settings
+
+Use the same fixture. Commit `{ "hide": ["*.snap", "docs/"] }` as `lagotto.json` on its `main`, and
+change files that match on the branch.
+
+1. Open Settings with Ctrl+, or ⌘, on macOS, from the View menu, with Ctrl+K and from Filter files.
+   Close it with Escape, with the hotkey and with a click outside. Expect the focus back where it
+   was.
+2. Change each setting with the keyboard alone. Expect the diff behind to follow at once, and the
+   View menu to say the same. Press the arrow beside a changed setting. Expect the default, no arrow
+   and the focus on the setting. Reload and expect what you chose.
+3. Hide a file in all repositories and another in this one. Expect the bottom of the sidebar to
+   count all of them, and to say how many are hidden by lagotto.json and in all repositories. Expect
+   Filter files to say so too. Close the sidebar and expect the tooltip of its button to say it.
+4. Type a pattern in this repository that brings a file back, such as `!one.snap`. Expect that file.
+5. Press Show all. Expect every file, and Settings to say that they show until you reload. Reload
+   and expect the files that lagotto.json and all repositories hide to be gone again.
+6. Change `lagotto.json` on the branch, also without a commit. Reload and expect no difference.
+7. Commit a `lagotto.json` on `main` with an unknown name, then one that is no JSON, and then a link
+   to another file. Expect each review to open and to name what is wrong, also in Settings. Expect
+   the message not to cover how many files are hidden.
+8. Repeat in a window under 640 pixels, in light and dark. Expect the pages in a row at the top and
+   each control below its text.
+
 ## Use the right-click menus
 
 Repeat in the browser and in Electron, in light and dark. Use a disposable clipboard.

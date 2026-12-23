@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Html, HtmlCommand } from 'effect/ui/html';
 
 import { Layout } from '../core/choices.ts';
 import { Folds } from '../kit/FileTree.ts';
@@ -21,16 +21,20 @@ export const describeDrawn = (drawn: typeof DrawnLayout.Type): string =>
 
 export const wrapName = 'Wrap long lines';
 
+const settingsName = 'Settings…';
+
 const Events = UiSchema.TaggedEnum({
   PickedLayout: { layout: Layout },
   PickedWrap: { wrap: Schema.Boolean },
   FoldedFiles: { closed: Schema.Boolean },
+  PickedSettings: {},
 });
 
 const Messages = UiSchema.TaggedEnum({
   PickedOption: { option: Schema.String },
   OpenedOptions: {},
   ClosedOptions: {},
+  ReturnedFocus: {},
 });
 
 export const ViewMenu = Html.component({
@@ -56,12 +60,18 @@ export const ViewMenu = Html.component({
         return context.emit(Events.FoldedFiles({ closed: option === foldFilesNames.collapse }));
       }
 
+      // The closed menu gives the focus back first, so that Settings can do so later.
+      if (option === settingsName) {
+        return context.run(HtmlCommand.waitForPaint(() => Messages.ReturnedFocus()));
+      }
+
       const picked = layouts.find(([, name]) => name === option);
 
       return picked ? context.emit(Events.PickedLayout({ layout: picked[0] })) : context.model;
     },
     OpenedOptions: () => ({ open: true }),
     ClosedOptions: () => ({ open: false }),
+    ReturnedFocus: (context) => context.emit(Events.PickedSettings()),
   },
   view: (h, model) => {
     const { layout, drawn, wrap, folds } = h.props;
@@ -89,6 +99,7 @@ export const ViewMenu = Html.component({
       actions: [
         { name: foldFilesNames.collapse, disabled: !folds.open },
         { name: foldFilesNames.expand, disabled: !folds.closed },
+        { name: settingsName, disabled: false },
       ],
       opened: Messages.OpenedOptions(),
       closed: Messages.ClosedOptions(),

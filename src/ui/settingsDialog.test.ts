@@ -1,0 +1,146 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
+import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
+
+import { defaultChoices } from '../core/choices.ts';
+import type { ChoiceChanges, Choices } from '../core/choices.ts';
+import type { LagottoFile } from '../core/review.ts';
+import { ResizePanel } from '../kit/resizer.ts';
+import { FileFilter } from './FileFilter.ts';
+import {
+  FocusSetting,
+  ReadReview,
+  ReviewMessage,
+  ReviewViewNoDeps,
+  SaveChoices,
+} from './ReviewView.ts';
+import { ViewMenu } from './ViewMenu.ts';
+
+const file = (path: string) => ({
+  path,
+  status: 'M',
+  first: 0,
+  pages: [1],
+  group: 'code' as const,
+  additions: 1,
+  deletions: 0,
+});
+
+const start = Effect.fn('start')(function* (
+  choices: Partial<typeof Choices.Type> = {},
+  lagottoFile?: typeof LagottoFile.Type,
+) {
+  const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+  const review = {
+    branch: 'topic',
+    base: 'origin/main',
+    files: [file('view.ts'), file('view.ts.snap'), file('pnpm-lock.yaml')],
+    ...(lagottoFile === undefined ? {} : { lagottoFile }),
+  };
+
+  scene.resolve(
+    ReadReview,
+    ReviewMessage.LoadedReview({
+      review,
+      marks: { viewed: [], parts: [], changed: [] },
+      choices: { ...defaultChoices, ...choices },
+    }),
+  );
+
+  return scene.expectMount(ResizePanel({}));
+});
+
+const field = (name: string) => HtmlLocator.role('textbox', { name: 'Hide files, ' + name });
+const saved = (changes: typeof ChoiceChanges.Type) => ReviewMessage.SavedChoices({ changes });
+
+it.effect('changes the same choices as the menus, at once', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+
+    scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.expect(HtmlLocator.role('button', { name: 'Put back Wrap long lines' })).toBeAbsent();
+    scene.click(HtmlLocator.role('switch', { name: 'Wrap long lines' }));
+    scene.expectExact(SaveChoices.make({ changes: { wrap: false } }));
+    scene.resolve(SaveChoices, saved({ wrap: false }));
+    scene.childEmit(ViewMenu, { _tag: 'PickedLayout', layout: 'split' });
+    scene.resolve(SaveChoices, saved({ layout: 'split' }));
+    scene.expect(HtmlLocator.role('combobox', { name: 'Layout' })).toHaveValue('split');
+
+    scene.click(HtmlLocator.role('button', { name: 'Put back Layout' }));
+
+    scene.expectExact(
+      SaveChoices.make({ changes: { layout: 'automatic' } }),
+      FocusSetting.make({ setting: 'layout' }),
+    );
+
+    scene.resolve(SaveChoices, saved({ layout: 'automatic' }));
+    scene.resolve(FocusSetting, ReviewMessage.MovedFocus());
+    scene.expect(HtmlLocator.role('button', { name: 'Put back Layout' })).toBeAbsent();
+  }),
+);
+
+it.effect('hides files from all three places, and says by which', () =>
+  Effect.gen(function* () {
+    const scene = yield* start({ hide: 'view.ts' }, { hide: ['*.snap'] });
+
+    scene.expect(Locator.text('2 of 3 files hidden, 1 by lagotto.json')).toExist();
+    scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.expect(field('In this repository')).toHaveValue('view.ts');
+    scene.type(field('In all repositories'), '*.yaml');
+    scene.expectExact(SaveChoices.make({ changes: { hideEverywhere: '*.yaml' } }));
+    scene.resolve(SaveChoices, saved({ hideEverywhere: '*.yaml' }));
+
+    scene
+      .expect(Locator.text('3 of 3 files hidden, 1 by lagotto.json, 1 in all repositories'))
+      .toExist();
+  }),
+);
+
+it.effect('says what lagotto.json hides while the sidebar is closed too', () =>
+  Effect.gen(function* () {
+    const scene = yield* start({ sidebar: false }, { hide: ['*.snap'] });
+    const state = 'topic against origin/main, 2 of 3 files shown, hidden: 1 by lagotto.json';
+
+    scene.expect(HtmlLocator.role('button', { name: 'Show sidebar, ' + state })).toExist();
+  }),
+);
+
+it.effect('Show all passes over the other places without changing them, until the reload', () =>
+  Effect.gen(function* () {
+    const scene = yield* start({ hideEverywhere: '*.yaml' }, { hide: ['*.snap'] });
+
+    scene.click('Show all').expectExact();
+    scene.expect(HtmlLocator.role('status')).toHaveText('3 files');
+
+    scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.expect(field('In all repositories')).toHaveValue('*.yaml');
+    scene.type(field('In all repositories'), '*.lock, *.yaml');
+    scene.resolve(SaveChoices, saved({ hideEverywhere: '*.lock, *.yaml' }));
+    scene.expect(Locator.text('1 of 3 files hidden, 1 in all repositories')).toExist();
+  }),
+);
+
+it.effect('opens the review when lagotto.json is wrong, and says what is', () =>
+  Effect.gen(function* () {
+    const problem = 'lagotto.json on origin/main is not a JSON object.';
+    const scene = yield* start({}, { hide: [], problem });
+
+    scene.expect(HtmlLocator.role('alert')).toHaveText(problem);
+    scene.expect(HtmlLocator.role('status')).toHaveText('3 files');
+    scene.click('Close');
+    scene.expect(HtmlLocator.role('alert')).toBeAbsent();
+    scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.expect(Locator.text(problem)).toExist();
+  }),
+);
+
+it.effect('says where lagotto.json would be when there is none', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+
+    scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.expect(Locator.text('There is no lagotto.json on origin/main.')).toExist();
+  }),
+);

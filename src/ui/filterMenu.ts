@@ -2,10 +2,11 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Checkbox, Input, Popover } from 'effect/ui/kit';
 
-import { plainButton } from '../kit/button.ts';
+import { button, plainButton } from '../kit/button.ts';
 import { icons } from '../kit/icons.ts';
-import { plural } from '../kit/plural.ts';
 import { tip } from '../kit/Tooltip.ts';
+import { describeHidden } from './hiding.ts';
+import type { HiddenBy } from './hiding.ts';
 
 interface FilterMenu<M> {
   readonly open: boolean;
@@ -22,23 +23,22 @@ interface FilterMenu<M> {
   /** How many files the filter hides, of how many. */
   readonly hidden: number;
   readonly total: number;
+  /** How many of them the places in Settings hide. */
+  readonly hiddenBy: typeof HiddenBy.Type;
   readonly opened: M;
   readonly closed: M;
   readonly pickedKind: (kind: string) => M;
   readonly pickedHideViewed: (on: boolean) => M;
   readonly typedOnly: (patterns: string) => M;
   readonly typedHide: (patterns: string) => M;
+  readonly pickedSettings: M;
 }
 
-/** Says how many files a filter hides. */
-export const describeHidden = (hidden: number, total: number): string =>
-  `${hidden} of ${plural(total, 'file')} hidden`;
-
-const syntax = 'Patterns as in .gitignore, with commas between';
+export const syntax = 'Patterns as in .gitignore, with commas between';
 
 /** The button that opens what the files are filtered by. */
 export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> => {
-  const { hidden, total } = menu;
+  const { hidden, total, hiddenBy } = menu;
 
   const drawOption = (
     name: string,
@@ -81,6 +81,26 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
         .attrs(tip(field.about, syntax)),
     );
 
+  const elsewhere = [
+    { name: 'All repositories', count: hiddenBy.everywhere },
+    { name: 'lagotto.json', count: hiddenBy.lagottoFile },
+  ].filter(({ count }) => count > 0);
+
+  const drawElsewhere = () =>
+    h.div.children(
+      h.div.class('menuSeparator'),
+      h.p.class('menuHeading', 'filterAlso').children('Also hidden'),
+      elsewhere.map(({ name, count }) =>
+        h.p
+          .class('filterElsewhere')
+          .children(
+            h.span.class('menuName').children(name),
+            h.span.class('menuNote').children(String(count)),
+          ),
+      ),
+      button(h, 'small', menu.pickedSettings).class('filterSettings').children('Open Settings'),
+    );
+
   return Popover(h, {
     props: { open: menu.open, modal: true, align: 'end', sideOffset: 4 },
     onEmit: {
@@ -89,7 +109,7 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
       Settled: () => undefined,
     },
     view: (parts) => {
-      const state = hidden === 0 ? 'Showing all files' : describeHidden(hidden, total);
+      const state = hidden === 0 ? 'Showing all files' : describeHidden(hidden, total, hiddenBy);
       const label = hidden === 0 ? 'Filter files' : 'Filter files, ' + state;
       const active = hidden === 0 ? undefined : '';
 
@@ -109,6 +129,8 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
       const kinds = menu.kinds.map(({ name, count, picked }) =>
         drawOption(name, { count, checked: picked, toggled: () => menu.pickedKind(name) }),
       );
+
+      const alsoHidden = elsewhere.length > 0 ? drawElsewhere() : null;
 
       const popup = parts
         .popup(h.div)
@@ -141,6 +163,7 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
             value: menu.hide,
             typed: menu.typedHide,
           }),
+          alsoHidden,
         );
 
       const place = parts.positioner(h.div).class('menuPlace').children(popup);

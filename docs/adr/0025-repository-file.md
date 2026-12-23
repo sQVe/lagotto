@@ -1,0 +1,47 @@
+# ADR 0025: Read what a repository hides from its base
+
+**Date**: 2026-12-23\
+**Status**: Accepted
+
+## Context
+
+A team wants to hide the same files from everyone, such as snapshots. Then the repository decides
+what the reviewer sees at first, and the reviewer may not trust the branch or even the repository.
+
+## Decision
+
+A repository can have a `lagotto.json` in its root, with a list of patterns in `hide`. Lagotto reads
+it from the tip of the base branch, and never from the branch or the working tree. It reads what Git
+stores, so it never follows a link.
+
+A setting belongs either to how somebody reads or to the repository, and has one place. Only what to
+hide has several: `lagotto.json`, the choice for all repositories and the one for this repository.
+They add up in that order, and the last pattern that matches wins. So the reader can bring back what
+the repository hides, and the repository cannot do the opposite.
+
+Lagotto always says how many files are hidden and how many of them by `lagotto.json`. Show all
+passes over it until the next reload.
+
+The file has limits on its size, the number of patterns and their length. The patterns and the paths
+of a review also have a limit together. A file past a limit, or one that cannot be read, hides
+nothing. A name that Lagotto does not know is skipped. Each is named to the reader, and the review
+opens.
+
+Lagotto matches patterns with its own code. It never tries a way through a pattern twice, so a
+pattern with many stars takes no longer than its length explains. Tests compare it with Git.
+
+## Consequences
+
+A change to `lagotto.json` does nothing until it is in the base and fetched. The file has no
+version, because people write it by hand. A name that a newer Lagotto adds gives a message in an
+older one.
+
+## Alternatives considered
+
+Reading it from the merge base matches the diff, but an old branch would miss what the team hides
+now.
+
+A package for `.gitignore` patterns needs less code. It makes a regular expression of each pattern,
+and one with many stars can take minutes.
+
+JSON needs no new parser. YAML reads `*.snap` without quotes as an error, and TOML needs a package.

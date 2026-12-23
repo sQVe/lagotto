@@ -18,6 +18,7 @@ const defaults = {
   wrap: true,
   sidebar: true,
   hide: '',
+  hideEverywhere: '',
 };
 
 it.live('starts with the defaults and no complaint, then keeps what was saved', () =>
@@ -108,7 +109,7 @@ it.live('keeps the choices of the previous format when the next one is saved', (
     const files = yield* FileSystem.FileSystem;
     const folder = yield* files.makeTempDirectoryScoped();
     const path = folder + '/choices.json';
-    const previous = '{"version":4,"grouping":"kind","wrap":false,"filesWidth":320}';
+    const previous = '{"version":5,"grouping":"kind","wrap":false,"filesWidth":320}';
     const kept = { grouping: 'kind', wrap: false, filesWidth: 320 };
 
     yield* files.writeFileString(path, previous);
@@ -116,7 +117,7 @@ it.live('keeps the choices of the previous format when the next one is saved', (
     yield* save(folder, { sidebar: false });
     const saved = { ...defaults, ...kept, sidebar: false };
     expect(yield* savedChoices(folder).read()).toEqual({ choices: saved });
-    expect(yield* files.readFileString(path)).toContain('"version": 5');
+    expect(yield* files.readFileString(path)).toContain('"version": 6');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

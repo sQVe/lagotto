@@ -21,6 +21,8 @@ export const Choices = Schema.Struct({
   filesWidth: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   /** Patterns for the files to hide in this repository, as the reader wrote them. */
   hide: Schema.String,
+  /** Patterns for the files to hide in every repository. */
+  hideEverywhere: Schema.String,
 });
 
 export const defaultChoices: typeof Choices.Type = {
@@ -30,6 +32,7 @@ export const defaultChoices: typeof Choices.Type = {
   wrap: true,
   sidebar: true,
   hide: '',
+  hideEverywhere: '',
 };
 
 /** Only the choices that changed, so a window never saves over what another one chose. */
@@ -43,13 +46,13 @@ const SavedChoices = Schema.Struct({
 
 export type SavedChoices = typeof SavedChoices.Type;
 
-const version = 5;
+const version = 6;
 
 export const { parse: parseChoices, format: formatChoices } = savedFormat(
   version,
   new Map<number, Schema.Decoder<SavedChoices>>([
     [version, SavedChoices],
-    [version - 1, SavedChoices.mapFields(Struct.omit(['hidden']))],
+    [version - 1, SavedChoices.mapFields(Struct.omit(['hideEverywhere']))],
   ]),
   2,
 );

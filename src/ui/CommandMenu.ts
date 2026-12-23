@@ -49,6 +49,7 @@ const Events = UiSchema.TaggedEnum({
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
   PickedSidebar: {},
+  PickedSettings: {},
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
 });
@@ -69,7 +70,8 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
   PickedSidebar: {},
-  ReturnedFocus: {},
+  PickedSettings: {},
+  ReturnedFocus: { to: Schema.Literals(['sidebar', 'settings']) },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
   FadedOut: {},
@@ -188,9 +190,19 @@ export const CommandMenu = Html.component({
     PickedSidebar: (context) =>
       context.set({ ...context.model, open: false }).run(
         FadeOut.make({}),
-        HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus()),
+        HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus({ to: 'sidebar' })),
       ),
-    ReturnedFocus: (context) => context.emit(Events.PickedSidebar()),
+    // It also has to come first, or Settings would give the focus back to this dialog.
+    PickedSettings: (context) =>
+      context.set({ ...context.model, open: false }).run(
+        FadeOut.make({}),
+        HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus({ to: 'settings' })),
+      ),
+    ReturnedFocus: (context, { to }) => {
+      const picked = to === 'sidebar' ? Events.PickedSidebar() : Events.PickedSettings();
+
+      return context.emit(picked);
+    },
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
   view: (h, model) => {
@@ -293,6 +305,13 @@ export const CommandMenu = Html.component({
       icon: icons.sidebar,
       keys: keysOf(commands.sidebar),
       message: CommandMenuMessage.PickedSidebar(),
+    };
+
+    const openSettings = {
+      label: commands.settings.name,
+      icon: icons.settings,
+      keys: keysOf(commands.settings),
+      message: CommandMenuMessage.PickedSettings(),
     };
 
     const markFile =
@@ -401,6 +420,7 @@ export const CommandMenu = Html.component({
         changeSidebar,
         ...markFile,
         ...foldAll,
+        openSettings,
         showHotkeys,
       ];
 
