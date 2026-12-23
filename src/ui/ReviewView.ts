@@ -22,6 +22,7 @@ import { commands, hotkey } from './commands.ts';
 import { FileFilter } from './FileFilter.ts';
 import { FileGrouping } from './FileGrouping.ts';
 import { Logo } from './Logo.ts';
+import { sidebarButton } from './sidebarButton.ts';
 import { isSelectedViewed, turnViewed, viewedCount, withFailed, withoutSaved } from './viewed.ts';
 import { DrawnLayout, ViewMenu } from './ViewMenu.ts';
 
@@ -190,6 +191,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ChangedLayout: { layout: DrawnLayout },
   FailedCopy: {},
   CompletedNotice: {},
+  LeftSidebar: {},
 });
 
 const explain = (error: unknown) =>
@@ -258,6 +260,31 @@ export class SaveMarks extends Command.Service<SaveMarks>()('lagotto/ui/SaveMark
 export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'switch' }, () =>
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
 );
+
+/** Moves the focus out of the sidebar as it closes, because a hidden element cannot keep it. */
+export const LeaveSidebar = Command.make('LeaveSidebar', { args: {} }, () =>
+  Effect.sync(() => {
+    if (document.activeElement?.closest('.sidebar')) {
+      document.querySelector<HTMLElement>('.sidebarButton')?.focus({ preventScroll: true });
+    }
+
+    return ReviewMessage.LeftSidebar();
+  }),
+);
+
+const turnSidebar = (open: boolean) => ReviewMessage.PickedChoices({ changes: { sidebar: open } });
+
+const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
+  const width = filesWidth === undefined ? {} : { width: filesWidth };
+
+  return ResizePanel(width).pipe(
+    Mount.map((change) =>
+      'open' in change
+        ? turnSidebar(change.open)
+        : ReviewMessage.PickedChoices({ changes: { filesWidth: change.width } }),
+    ),
+  );
+};
 
 const drawAlerts = (
   h: Html.H<typeof ReviewMessage.Type>,
@@ -470,9 +497,11 @@ export const ReviewViewNoDeps = Html.component({
           ? next
           : narrow({ ...next, order: orderBy(model.review.files, grouping) }, model);
 
-      return context
+      const saving = context
         .set(regrouped)
         .run(SaveChoices.make({ changes: { ...model.unsaved, ...changes } }));
+
+      return changes.sidebar === false ? saving.run(LeaveSidebar.make({})) : saving;
     },
     SavedChoices: ({ model }, { changes }) => {
       if (model.state !== 'ready') {
@@ -496,6 +525,7 @@ export const ReviewViewNoDeps = Html.component({
     },
     ClosedProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, problem: undefined } : model,
+    LeftSidebar: ({ model }) => model,
     ClickedShowAll: ({ model }) => (model.state === 'ready' ? narrow(model, noFilter) : model),
   },
   view: (h, model) => {
@@ -513,7 +543,7 @@ export const ReviewViewNoDeps = Html.component({
     }
 
     const { review, selected, listed, choices } = model;
-    const { grouping, layout, wrap, markdown, filesWidth } = choices;
+    const { grouping, layout, wrap, markdown, sidebar } = choices;
     const filtering = isFiltering(model);
     const filteringMark = filtering ? '' : undefined;
     const matching = filtering ? listed.length : undefined;
@@ -541,11 +571,7 @@ export const ReviewViewNoDeps = Html.component({
     const noMatches =
       listed.length === 0 ? h.div.class('notice', 'noMatches').children('No files match.') : null;
 
-    const width = filesWidth === undefined ? {} : { width: filesWidth };
-
-    const resizing = ResizePanel(width).pipe(
-      Mount.map((next) => ReviewMessage.PickedChoices({ changes: { filesWidth: next } })),
-    );
+    const resizing = resizePanel(choices);
 
     const detail = file
       ? h.section.class('detail').children(
@@ -581,143 +607,163 @@ export const ReviewViewNoDeps = Html.component({
         )
       : h.section.class('notice').children('No changes since the merge base.');
 
-    return h.main.class('review').children(
-      h.aside.class('sidebar').children(
-        h.header.class('sidebarHeader').children(
-          Logo(h, {}),
-          h.div.class('compared').children(
-            h.h1
-              .class('branch')
-              .attrs(tip(review.branch, 'Current branch'))
-              .attrs(menuFor('branch'))
-              .attr('tabindex', '0')
-              .children(review.branch),
-            h.p
-              .class('base')
-              .attrs(tip(review.base, 'What the branch is compared with'))
-              .children('against ' + review.base),
-          ),
-          ViewMenu(h, {
-            onEmit: {
-              PickedLayout: (picked) =>
-                ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
-              PickedWrap: (picked) =>
-                ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
-            },
-            props: { layout, drawn: model.drawn, wrap },
-            fallback: () => h.span('Cannot change the view.'),
-          }),
-        ),
-        h.div.class('fileTools').children(
-          FileFilter(h, {
-            onEmit: {
-              TypedName: ({ name }) => ReviewMessage.TypedName({ name }),
-              PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
-            },
-            props: {
-              name: model.name,
-              kinds,
-              total: review.files.length,
-            },
-            fallback: () => h.p.class('notice').children('Cannot filter the files.'),
-          }),
-          FileGrouping(h, {
-            onEmit: {
-              PickedGrouping: (picked) =>
-                ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
-            },
-            props: { grouping },
-            fallback: () => h.span('Cannot group the files.'),
-          }),
-        ),
-        FileTree(h, {
-          onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
-          props: {
-            files: review.files,
-            grouped: grouping === 'kind',
-            filtering,
-            listed,
-            viewed: model.viewed,
-            selected,
-          },
-          fallback: () => h.p.class('notice').children('Cannot display the files.'),
-        }),
-        h.footer
-          .class('sidebarFooter')
-          .attr('data-filtering', filteringMark)
-          .children(
-            h.p.class('filesCount').attr('role', 'status').children(counted),
-            showAll,
-            counts,
-            CommandMenu(h, {
+    const showSidebar = sidebarButton(h, {
+      open: sidebar,
+      compared: review.branch + ' against ' + review.base,
+      counted,
+      filtering,
+      pressed: turnSidebar(!sidebar),
+    });
+
+    const collapsed = sidebar ? undefined : '';
+
+    return h.main
+      .class('review')
+      .attr('data-collapsed', collapsed)
+      .children(
+        showSidebar,
+        h.aside.class('sidebar').children(
+          h.header.class('sidebarHeader').children(
+            Logo(h, {}),
+            h.div.class('compared').children(
+              h.h1
+                .class('branch')
+                .attrs(tip(review.branch, 'Current branch'))
+                .attrs(menuFor('branch'))
+                .attr('tabindex', '0')
+                .children(review.branch),
+              h.p
+                .class('base')
+                .attrs(tip(review.base, 'What the branch is compared with'))
+                .children('against ' + review.base),
+            ),
+            ViewMenu(h, {
               onEmit: {
-                PickedGrouping: (picked) =>
-                  ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
                 PickedLayout: (picked) =>
                   ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
                 PickedWrap: (picked) =>
                   ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
-                PickedMarkdown: (picked) =>
-                  ReviewMessage.PickedChoices({ changes: { markdown: picked.markdown } }),
-                PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
-                PickedAll: () => ReviewMessage.ClickedShowAll(),
-                PickedFile: ({ index }) => ReviewMessage.ClickedFile({ index }),
-                PickedViewed: () => ReviewMessage.PickedViewed(),
               },
-              props: {
-                grouping,
-                layout,
-                drawn: model.drawn,
-                wrap,
-                markdown,
-                kinds,
-                filtering,
-                viewed: isSelectedViewed(model),
-                files: review.files,
-                order: model.order,
-              },
-              fallback: () => h.span('Commands unavailable'),
+              props: { layout, drawn: model.drawn, wrap },
+              fallback: () => h.span('Cannot change the view.'),
             }),
           ),
-        h.div
-          .class('resizer', 'fileEdge')
-          .attr('role', 'separator')
-          .attr('aria-orientation', 'vertical')
-          .attr('aria-label', 'Width of changed files')
-          .attr('tabindex', '0')
-          .onMount(resizing),
-      ),
-      detail,
-      Tooltip(h, {}),
-      ActionMenu(h, {
-        onEmit: {
-          ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
-          ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
-          CopiedSelection: () => ReviewMessage.CopiedSelection(),
-          OpenedMenu: () => ReviewMessage.CompletedNotice(),
-          StartedCopy: () => ReviewMessage.CompletedNotice(),
-          FailedCopy: () => ReviewMessage.FailedCopy(),
-        },
-        props: {
-          paths: review.files.map(({ path }) => path),
-          branch: review.branch,
-          closed: model.closed,
-          viewed: model.viewed,
-        },
-        fallback: () => h.span('Menus unavailable'),
-      }),
-      drawAlerts(h, model),
-    );
+          h.div.class('fileTools').children(
+            FileFilter(h, {
+              onEmit: {
+                TypedName: ({ name }) => ReviewMessage.TypedName({ name }),
+                PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
+                PressedSearch: () => (sidebar ? undefined : turnSidebar(true)),
+              },
+              props: {
+                name: model.name,
+                kinds,
+                total: review.files.length,
+              },
+              fallback: () => h.p.class('notice').children('Cannot filter the files.'),
+            }),
+            FileGrouping(h, {
+              onEmit: {
+                PickedGrouping: (picked) =>
+                  ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
+              },
+              props: { grouping },
+              fallback: () => h.span('Cannot group the files.'),
+            }),
+          ),
+          FileTree(h, {
+            onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
+            props: {
+              files: review.files,
+              grouped: grouping === 'kind',
+              filtering,
+              listed,
+              viewed: model.viewed,
+              selected,
+            },
+            fallback: () => h.p.class('notice').children('Cannot display the files.'),
+          }),
+          h.footer
+            .class('sidebarFooter')
+            .attr('data-filtering', filteringMark)
+            .children(
+              h.p.class('filesCount').attr('role', 'status').children(counted),
+              showAll,
+              counts,
+            ),
+          h.div
+            .class('resizer', 'fileEdge')
+            .attr('role', 'separator')
+            .attr('aria-orientation', 'vertical')
+            .attr('aria-label', 'Width of changed files')
+            .attr('tabindex', '0')
+            .onMount(resizing),
+        ),
+        detail,
+        Tooltip(h, {}),
+        CommandMenu(h, {
+          onEmit: {
+            PickedGrouping: (picked) =>
+              ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
+            PickedLayout: (picked) =>
+              ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
+            PickedWrap: (picked) => ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
+            PickedMarkdown: (picked) =>
+              ReviewMessage.PickedChoices({ changes: { markdown: picked.markdown } }),
+            PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
+            PickedAll: () => ReviewMessage.ClickedShowAll(),
+            PickedFile: ({ index }) => ReviewMessage.ClickedFile({ index }),
+            PickedViewed: () => ReviewMessage.PickedViewed(),
+            PickedSidebar: (picked) => turnSidebar(picked.sidebar),
+          },
+          props: {
+            grouping,
+            layout,
+            drawn: model.drawn,
+            wrap,
+            markdown,
+            sidebar,
+            kinds,
+            filtering,
+            viewed: isSelectedViewed(model),
+            files: review.files,
+            order: model.order,
+          },
+          fallback: () => h.span('Commands unavailable'),
+        }),
+        ActionMenu(h, {
+          onEmit: {
+            ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
+            ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
+            CopiedSelection: () => ReviewMessage.CopiedSelection(),
+            OpenedMenu: () => ReviewMessage.CompletedNotice(),
+            StartedCopy: () => ReviewMessage.CompletedNotice(),
+            FailedCopy: () => ReviewMessage.FailedCopy(),
+          },
+          props: {
+            paths: review.files.map(({ path }) => path),
+            branch: review.branch,
+            closed: model.closed,
+            viewed: model.viewed,
+          },
+          fallback: () => h.span('Menus unavailable'),
+        }),
+        drawAlerts(h, model),
+      );
   },
   subscriptions: ({ model }) =>
     model.state === 'ready'
       ? [
-          HtmlSubscription.shortcuts([
-            ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
-            ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
-            ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
-            ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
-          ]),
+          HtmlSubscription.shortcuts(
+            [
+              ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
+              ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
+              ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
+              ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
+              ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
+            ],
+            { preventDefault: true },
+          ),
         ]
       : [],
 });

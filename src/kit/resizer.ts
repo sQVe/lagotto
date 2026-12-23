@@ -3,6 +3,8 @@ import { Mount } from 'effect/ui';
 
 import { pixels } from './rowHeights.ts';
 
+type PanelChange = { readonly width: number } | { readonly open: boolean };
+
 const minimum = 180;
 const largestShare = 0.6;
 const step = 16;
@@ -12,6 +14,9 @@ export const limitWidth = (width: number, available: number): number => {
 
   return Math.min(maximum, Math.max(minimum, Math.round(width)));
 };
+
+/** Whether the edge is dragged so far that the panel closes. */
+export const isDraggedShut = (width: number): boolean => width < minimum / 2;
 
 /** Where a key moves the edge, or undefined when the key does nothing. */
 export const widthAfterKey = (key: string, width: number): number | undefined => {
@@ -29,7 +34,7 @@ const attach = (
   handle: HTMLElement,
   signal: AbortSignal,
   saved: number | undefined,
-  resized: (width: number) => void,
+  changed: (change: PanelChange) => void,
 ) => {
   const panel = handle.parentElement;
   const container = panel?.parentElement;
@@ -65,13 +70,16 @@ const attach = (
     observer.disconnect();
   });
 
-  let grab: { offset: number; width: number } | undefined;
+  let grab: { offset: number; width: number; property: string; shut: boolean } | undefined;
 
   handle.addEventListener(
     'pointerdown',
     (event) => {
       if (event.button === 0) {
-        grab = { offset: event.clientX - panel.offsetWidth, width: panel.offsetWidth };
+        const width = panel.offsetWidth;
+        const property = container.style.getPropertyValue('--files-width');
+
+        grab = { offset: event.clientX - width, width, property, shut: false };
         handle.setPointerCapture(event.pointerId);
       }
     },
@@ -82,7 +90,15 @@ const attach = (
     'pointermove',
     (event) => {
       if (grab) {
-        resize(event.clientX - grab.offset);
+        const width = event.clientX - grab.offset;
+        const shut = isDraggedShut(width);
+
+        resize(width);
+
+        if (shut !== grab.shut) {
+          grab.shut = shut;
+          changed({ open: !shut });
+        }
       }
     },
     { signal },
@@ -91,8 +107,10 @@ const attach = (
   handle.addEventListener(
     'lostpointercapture',
     () => {
-      if (grab && grab.width !== panel.offsetWidth) {
-        resized(panel.offsetWidth);
+      if (grab?.shut === true) {
+        container.style.setProperty('--files-width', grab.property);
+      } else if (grab && grab.width !== panel.offsetWidth) {
+        changed({ width: panel.offsetWidth });
       }
 
       grab = undefined;
@@ -114,24 +132,27 @@ const attach = (
       const limited = resize(width);
 
       if (limited !== before) {
-        resized(limited);
+        changed({ width: limited });
       }
     },
     { signal },
   );
 };
 
-/** Lets the edge between two panels be dragged or moved by keyboard, and sends each new width. */
+/**
+ * Lets the edge between two panels be dragged or moved by keyboard. Sends each new width, and
+ * whether the panel is open as a drag closes it and opens it again.
+ */
 export const ResizePanel = Mount.makeStream(
   'ResizePanel',
   { args: { width: Schema.optionalKey(Schema.Int) } },
   (handle: HTMLElement, { width }) =>
-    Stream.callback<number>(
+    Stream.callback<PanelChange>(
       Effect.fnUntraced(function* (queue) {
         const signal = yield* Effect.abortSignal;
 
-        attach(handle, signal, width, (next) => {
-          Queue.offerUnsafe(queue, next);
+        attach(handle, signal, width, (change) => {
+          Queue.offerUnsafe(queue, change);
         });
       }),
     ),

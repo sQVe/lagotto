@@ -16,6 +16,7 @@ interface Command {
  */
 export const commands = {
   menu: { name: 'Search commands and files', key: 'k', modified: true },
+  sidebar: { name: 'Show or hide sidebar', key: 'b', modified: true },
   search: { name: 'Search files', key: 'p', modified: true },
   nextChange: { name: 'Next change', key: 'j', modified: false },
   previousChange: { name: 'Previous change', key: 'k', modified: false },

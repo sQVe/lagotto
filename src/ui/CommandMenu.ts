@@ -1,11 +1,12 @@
 import { Effect, Schema } from 'effect';
 import { Command, UiSchema } from 'effect/ui';
-import { Html, HtmlSubscription } from 'effect/ui/html';
+import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { Grouping, Layout, Markdown } from '../core/choices.ts';
 import { commandPalette } from '../kit/commandPalette.ts';
 import { icons } from '../kit/icons.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
+import { sidebarAction } from './sidebarButton.ts';
 import { describeDrawn, DrawnLayout, layouts, wrapName } from './ViewMenu.ts';
 
 const hotkeys = Object.values(commands).map((command) => ({
@@ -25,9 +26,10 @@ const Events = UiSchema.TaggedEnum({
   PickedAll: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
+  PickedSidebar: { sidebar: Schema.Boolean },
 });
 
-const CommandMenuMessage = UiSchema.TaggedEnum({
+export const CommandMenuMessage = UiSchema.TaggedEnum({
   RequestedMenu: {},
   ClosedMenu: {},
   OpenedSubmenu: { submenu: Submenu },
@@ -41,11 +43,13 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedAll: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
+  PickedSidebar: { sidebar: Schema.Boolean },
+  ReturnedFocus: { sidebar: Schema.Boolean },
   FadedOut: {},
 });
 
 /** Waits until the closing menu can no longer be seen. Its style sheet sets a shorter fade. */
-const FadeOut = Command.make('FadeOut', { args: {}, mode: 'switch' }, () =>
+export const FadeOut = Command.make('FadeOut', { args: {}, mode: 'switch' }, () =>
   Effect.sleep('200 millis').pipe(Effect.as(CommandMenuMessage.FadedOut())),
 );
 
@@ -57,6 +61,8 @@ export const CommandMenu = Html.component({
     drawn: DrawnLayout,
     wrap: Schema.Boolean,
     markdown: Markdown,
+    /** Whether the sidebar is open. */
+    sidebar: Schema.Boolean,
     kinds: Schema.Array(
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),
     ),
@@ -133,11 +139,18 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedViewed()),
+    // The closed dialog gives the focus back, which it can only do while the sidebar still shows.
+    PickedSidebar: (context, { sidebar }) =>
+      context.set({ ...context.model, open: false }).run(
+        FadeOut.make({}),
+        HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus({ sidebar })),
+      ),
+    ReturnedFocus: (context, { sidebar }) => context.emit(Events.PickedSidebar({ sidebar })),
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
   view: (h, model) => {
-    const { grouping, layout, drawn, wrap, markdown, kinds, filtering, viewed, files, order } =
-      h.props;
+    const { grouping, layout, drawn, wrap, markdown, sidebar } = h.props;
+    const { kinds, filtering, viewed, files, order } = h.props;
 
     const reload = 'After reload';
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
@@ -236,6 +249,13 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedWrap({ wrap: !wrap }),
     };
 
+    const changeSidebar = {
+      label: sidebarAction(sidebar),
+      icon: icons.sidebar,
+      keys: keysOf(commands.sidebar),
+      message: CommandMenuMessage.PickedSidebar({ sidebar: !sidebar }),
+    };
+
     const markFile =
       viewed === undefined
         ? []
@@ -301,7 +321,7 @@ export const CommandMenu = Html.component({
       return [
         {
           name: 'Actions',
-          commands: [...showAll, ...actions, changeWrap, ...markFile, showHotkeys],
+          commands: [...showAll, ...actions, changeWrap, changeSidebar, ...markFile, showHotkeys],
         },
         { name: 'Files', commands: order.map(openFile) },
       ];

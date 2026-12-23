@@ -1,11 +1,12 @@
 import { layer } from '@effect/vitest';
 import { Effect } from 'effect';
 import { TestClock } from 'effect/testing';
+import { HtmlCommand } from 'effect/ui/html';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
-import { Locator, TestHost } from 'effect/ui/testing';
+import { Locator, Story, TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { CommandMenu } from './CommandMenu.ts';
+import { CommandMenu, CommandMenuMessage, FadeOut } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 
 const props = {
@@ -13,6 +14,7 @@ const props = {
   layout: 'automatic' as const,
   drawn: 'unified' as const,
   wrap: true,
+  sidebar: true,
   markdown: 'rendered' as const,
   kinds: [
     { name: 'Code', count: 2, picked: true },
@@ -84,7 +86,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expect(search).toBeAbsent();
 
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(10);
+      yield* play.expect(options).toHaveCount(11);
       yield* play.click(option(/^Show all files/u));
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
     }),
@@ -143,10 +145,10 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expectIgnored();
       yield* play.expect(options).toHaveCount(2);
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(10);
+      yield* play.expect(options).toHaveCount(11);
       yield* play.press('k', shortcut);
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(10);
+      yield* play.expect(options).toHaveCount(11);
     }),
   );
 
@@ -175,7 +177,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
       yield* play.press('k', shortcut);
       yield* play.expect(options).toHaveCount(100);
-      yield* play.expect(Locator.text('58 more. Type to find them.')).toExist();
+      yield* play.expect(Locator.text('59 more. Type to find them.')).toExist();
       yield* play.type(search, 'file14');
       yield* play.expect(options).toHaveCount(11);
       yield* play.expect(Locator.className('paletteMore')).toBeAbsent();
@@ -227,8 +229,31 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expect(options).toHaveText('Next fileN');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(10);
+      yield* play.expect(options).toHaveCount(11);
     }),
+  );
+
+  it.effect.each([
+    [true, 'Hide sidebar'],
+    [false, 'Show sidebar'],
+  ] as const)(
+    'with the sidebar open %s, offers to %s and waits for the closed menu',
+    ([sidebar, name]) =>
+      Effect.gen(function* () {
+        const story = yield* Story.make(CommandMenu, { ...props, sidebar });
+
+        const play = yield* HtmlPlay.make(CommandMenu, { ...props, sidebar });
+
+        yield* play.press('k', shortcut);
+        yield* play.expect(option(new RegExp('^' + name, 'u'))).toExist();
+
+        story.send(CommandMenuMessage.PickedSidebar({ sidebar: !sidebar }));
+        expect(story.model).toMatchObject({ open: false });
+        story.expectExact(FadeOut, HtmlCommand.WaitForPaint);
+        story.resolve(FadeOut, CommandMenuMessage.FadedOut());
+        story.resolve(HtmlCommand.WaitForPaint, undefined);
+        story.emitted({ _tag: 'PickedSidebar', sidebar: !sidebar });
+      }),
   );
 
   it.effect('opens a file named like a hotkey', () =>
