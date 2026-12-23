@@ -195,8 +195,9 @@ export const host = Effect.fn('host')(function* (
 
       return gate.withPermit(Effect.uninterruptibleMask(reload));
     },
-    readChoices: () => choices.read,
-    saveChoices: ({ changes }) => choices.save(changes),
+    readChoices: (_, { client }) => choices.read(sessions.get(client.id)?.review.repository),
+    saveChoices: ({ changes }, { client }) =>
+      choices.save(changes, sessions.get(client.id)?.review.repository),
     saveMarks: ({ marks }, { client }) => {
       const session = sessions.get(client.id);
 

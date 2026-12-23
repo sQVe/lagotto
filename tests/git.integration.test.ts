@@ -753,7 +753,12 @@ it.effect('reads the hidden lines of a renamed file as they were when the review
     const query = lines[120] ?? '';
 
     const search = (opened: readonly [number, number][]) =>
-      review.searchText(query, { files: [index], opened: [{ index, lines: opened }], quiet: [] });
+      review.searchText(query, {
+        files: [index],
+        hidden: [],
+        opened: [{ index, lines: opened }],
+        quiet: [],
+      });
 
     const found = yield* search([[111, 131]]);
 
@@ -1016,7 +1021,12 @@ it.effect('searches the diff that is drawn when whitespace changes hide', () =>
 
     const find = (query: string, quiet: number[], opened: readonly [number, number][] = []) =>
       review
-        .searchText(query, { files: [0, 1], opened: [{ index: 0, lines: opened }], quiet })
+        .searchText(query, {
+          files: [0, 1],
+          hidden: [],
+          opened: [{ index: 0, lines: opened }],
+          quiet,
+        })
         .pipe(Effect.map(({ lines }) => lines));
 
     const places = (lines: Effect.Success<ReturnType<typeof find>>) =>
@@ -1051,6 +1061,37 @@ it.effect('searches the diff that is drawn when whitespace changes hide', () =>
 
     // The page that says why nothing shows is no code.
     expect(yield* find('only', [0, 1])).toEqual([]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('counts the hidden files that match as they are drawn', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const old = Array.from({ length: 200 }, (_, index) => 'line ' + (index + 1) + ' of it');
+    const next = old.map((line) => '\t' + line).with(120, 'changed');
+
+    yield* commitBase(root, { 'long.ts': old.join('\n'), 'only.ts': 'a\n  line 40 of it\n' });
+    yield* files.writeFileString(root + '/long.ts', next.join('\n'));
+    yield* files.writeFileString(root + '/only.ts', 'a\n\tline 40 of it\n');
+
+    const review = yield* readReview(root);
+
+    const count = (query: string, quiet: number[], opened: readonly [number, number][] = []) =>
+      review
+        .searchText(query, {
+          files: [],
+          hidden: [0, 1],
+          opened: [{ index: 0, lines: opened }],
+          quiet,
+        })
+        .pipe(Effect.map(({ hidden }) => hidden));
+
+    expect(yield* count('line 40 of it', [])).toBe(2);
+    expect(yield* count('line 40 of it', [0])).toBe(1);
+    expect(yield* count('line 40 of it', [0, 1])).toBe(0);
+    expect(yield* count('line 40 of it', [0, 1], [[30, 50]])).toBe(1);
+    expect(yield* count('changed', [0, 1])).toBe(1);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

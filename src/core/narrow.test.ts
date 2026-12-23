@@ -40,3 +40,18 @@ test('shows a pinned file past the kinds, but not past the name', () => {
   expect(matchFiles(files, order, { name: '', ...tests })).toEqual([2, 3]);
   expect(matchFiles(files, order, { name: 'src', ...tests })).toEqual([2]);
 });
+
+test.for([
+  [{ only: 'src/' }, [0, 1, 2]],
+  [{ only: ' , ' }, [0, 1, 2, 3]],
+  [{ only: '# later' }, [0, 1, 2, 3]],
+  [{ hide: '*.test.ts, docs/' }, [0, 1]],
+  [{ only: 'src/', hide: 'src/core/' }, [0, 2]],
+  [{ without: [0, 3] }, [1, 2]],
+  [{ kinds: ['Code'], only: 'src/ui/', without: [2] }, [0]],
+  [{ hide: '*', pinned: 3 }, [3]],
+  [{ hide: '*', pinned: 3, name: 'src' }, []],
+  [{ hide: 'src/core/worker.ts' }, [0, 1, 2, 3]],
+] as const)('%j leaves %j', ([filter, expected]) => {
+  expect(matchFiles(files, order, { name: '', kinds: [], ...filter })).toEqual(expected);
+});

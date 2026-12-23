@@ -6,7 +6,8 @@ import { Menu } from 'effect/ui/kit';
 
 import { keyHints } from './keyHints.ts';
 
-type MenuAttributes = Readonly<Record<'data-menu' | 'data-menu-index', string>>;
+type MenuAttributes = Readonly<Record<'data-menu', string>> &
+  Readonly<Partial<Record<'data-menu-index' | 'data-menu-path', string>>>;
 
 interface Action {
   readonly value: string;
@@ -28,7 +29,7 @@ interface ContextMenu<M> {
   readonly picked: (value: string) => M;
 }
 
-const MenuKind = Schema.Literals(['file', 'selection', 'branch']);
+const MenuKind = Schema.Literals(['file', 'folder', 'selection', 'branch']);
 
 type MenuKind = typeof MenuKind.Type;
 
@@ -36,6 +37,12 @@ type MenuKind = typeof MenuKind.Type;
 export const menuFor = (kind: MenuKind, index = 0): MenuAttributes => ({
   'data-menu': kind,
   'data-menu-index': String(index),
+});
+
+/** The menu of a folder, which has a path instead. It ends in a slash. */
+export const menuForFolder = (path: string): MenuAttributes => ({
+  'data-menu': 'folder',
+  'data-menu-path': path,
 });
 
 export const setMenu = (element: HTMLElement, kind: MenuKind, index = 0): void => {
@@ -46,6 +53,8 @@ export const setMenu = (element: HTMLElement, kind: MenuKind, index = 0): void =
 export const OpenedMenu = Schema.Struct({
   kind: MenuKind,
   index: Schema.Int,
+  /** The path of a folder. */
+  path: Schema.optionalKey(Schema.String),
   byKey: Schema.Boolean,
   anchor: Schema.Struct({
     x: Schema.Finite,
@@ -154,6 +163,11 @@ const elementAt = ({ clientX, clientY }: MouseEvent) => {
   return element;
 };
 
+const readSubject = ({ dataset }: HTMLElement) => ({
+  index: Number(dataset.menuIndex ?? 0),
+  ...(dataset.menuPath === undefined ? {} : { path: dataset.menuPath }),
+});
+
 const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => {
   // Follows the menu on screen, which a quick second right-click can come before.
   let shown = false;
@@ -188,9 +202,13 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
     owner.dataset.menuOpen = '';
 
     const { x, y, width, height } = point ?? keyAnchor(element);
-    const index = Number(element.dataset.menuIndex);
 
-    send({ kind, index, byKey: point === undefined, anchor: { x, y, width, height } });
+    send({
+      kind,
+      ...readSubject(element),
+      byKey: point === undefined,
+      anchor: { x, y, width, height },
+    });
   };
 
   document.addEventListener(

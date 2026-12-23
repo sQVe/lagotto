@@ -24,5 +24,6 @@
 @import '../kit/prose.css' layer(kit);
 @import '../ui/review.css' layer(views);
 @import '../ui/fileFilter.css' layer(views);
+@import '../ui/filterMenu.css' layer(views);
 @import '../ui/matchList.css' layer(views);
 @import '../ui/logo.css' layer(views);
