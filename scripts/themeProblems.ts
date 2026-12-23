@@ -7,7 +7,17 @@ const minimum = 4.5;
 
 const windows = ['surface', 'surface-panel', 'surface-sidebar', 'surface-sunken'];
 const documents = ['document', 'document-added', 'document-removed'];
-const code = ['code', 'code-added', 'code-added-word', 'code-removed', 'code-removed-word'];
+
+const code = [
+  'code',
+  'code-added',
+  'code-added-word',
+  'code-added-current',
+  'code-removed',
+  'code-removed-word',
+  'code-removed-current',
+  'surface-inset',
+];
 
 /** The backgrounds each text color appears on. */
 const pairs: Readonly<Record<string, readonly string[]>> = {
@@ -30,8 +40,8 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   'document-removed-text': ['document-removed-word'],
   'document-added-sign': ['document-added'],
   'document-removed-sign': ['document-removed'],
-  'code-text': [...code, 'surface-inset'],
-  'code-number': ['code'],
+  'code-text': code,
+  'code-number': ['code', 'surface-inset'],
   'code-viewed': ['code', 'code-added-viewed', 'code-removed-viewed'],
   'code-added-sign': ['code-added', 'code-added-current'],
   'code-removed-sign': ['code-removed', 'code-removed-current'],

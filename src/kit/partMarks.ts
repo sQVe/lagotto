@@ -1,15 +1,23 @@
 import { addLines, countLines, everyLine, noLines, removeLines } from '../lineRanges.ts';
 import type { Lines } from '../lineRanges.ts';
 import { buttonElement } from './button.ts';
-import { isChanged, joinKnown, linesBetween, readRows, selectedRows } from './changedRows.ts';
+import {
+  isChanged,
+  joinKnown,
+  linesBetween,
+  rangesBetween,
+  readRows,
+  selectedRows,
+} from './changedRows.ts';
 import { iconElement } from './iconElement.ts';
 import { icons } from './icons.ts';
+import type { Row } from './markdown.ts';
 import type { PageCache } from './pageCache.ts';
 import type { PageRenderer } from './pageRenderer.ts';
 import type { Layout } from './place.ts';
 import { locate } from './reviewLayout.ts';
 import type { Block, Documents } from './reviewLayout.ts';
-import type { Selected } from './selection.ts';
+import type { Hunk, Selected } from './selection.ts';
 import { isPending, rowFrom } from './stops.ts';
 import type { Stop } from './stops.ts';
 import { setTip } from './Tooltip.ts';
@@ -58,7 +66,8 @@ export interface PartMarks {
   /** A missing page counts as unviewed unless the file has nothing left to view. */
   readonly isStopViewed: (stop: Stop) => boolean;
   readonly linesOf: (stop: Stop) => Promise<Lines>;
-  readonly linesIn: (selected: Selected) => Promise<PickedLines | undefined>;
+  readonly hunkOf: (stop: Stop) => Promise<Hunk | undefined>;
+  readonly linesIn: (selected: readonly Selected[]) => Promise<PickedLines | undefined>;
   /**
    * The next change of the same file that is not fully viewed, counted from the first one. Fails
    * when the file is drawn in another way meanwhile.
@@ -74,6 +83,29 @@ export const pickIn = ({ index, file }: Pick<Block, 'index' | 'file'>, lines: Li
 });
 
 const isEmpty = (lines: Lines) => countLines(lines) === 0;
+
+const textWithout = (tag: 'ins' | 'del', rows: readonly Row[]) =>
+  rows
+    .map(({ parts }) => parts.flatMap((part) => (part.tag === tag ? [] : part.text)).join(''))
+    .join('\n');
+
+/** The text of some rows in the new version, or in the old one when they are all removed. */
+const newText = (rows: readonly Row[]) => {
+  // A rule or a fence has no text, but a blank line of code is a line.
+  const written = rows.filter(
+    ({ parts, style }) => style === 'pre' || parts.some(({ text }) => text !== ''),
+  );
+
+  const added = written.filter(({ block }) => block !== 'del');
+
+  return added.length > 0 ? textWithout('del', added) : textWithout('ins', written);
+};
+
+const hunkInProse = (stretches: readonly Stretch[]): Hunk => {
+  const changed = stretches.flatMap(({ block: { row } }) => (row?.changed === true ? row : []));
+
+  return { kind: 'blocks', blocks: changed, text: newText(changed) };
+};
 
 export const partMarks = ({
   documents,
@@ -176,6 +208,49 @@ export const partMarks = ({
     return some;
   };
 
+  const rowsIn = async (block: Block) =>
+    readRows(diffOf(block, await cache.load(block.page)), layout());
+
+  /** The last changed row of some stretches, and the rows of its page. */
+  const lastChanged = async (
+    stretches: readonly Stretch[],
+  ): Promise<Parameters<typeof rangesBetween>[1] | undefined> => {
+    const stretch = stretches.at(-1);
+
+    if (!stretch) {
+      return undefined;
+    }
+
+    const { block, from, to } = stretch;
+    const rows = await rowsIn(block);
+    const last = rows.findLast((line) => isChanged(line) && line.row >= from && line.row < to);
+
+    // The start of a page can be only the unchanged lines before the next change.
+    return last
+      ? { page: block.page, rows, to: last.row + 1 }
+      : lastChanged(stretches.slice(0, -1));
+  };
+
+  const hunkInCode = async (stretches: readonly Stretch[]): Promise<Hunk | undefined> => {
+    const [first] = stretches;
+    const drawn = layout();
+    const end = await lastChanged(stretches);
+
+    if (!first || !end) {
+      return undefined;
+    }
+
+    const start = { page: first.block.page, rows: await rowsIn(first.block), from: first.from };
+
+    return layout() === drawn ? { kind: 'code', ranges: rangesBetween(start, end) } : undefined;
+  };
+
+  const hunkOf = async (stop: Stop) => {
+    const stretches = stretchesOf(stop);
+
+    return stop.block.row ? hunkInProse(stretches) : hunkInCode(stretches);
+  };
+
   const linesInCode = async (selected: Extract<Selected, { kind: 'code' }>) => {
     const drawn = layout();
     const pages = new Set(selected.pages);
@@ -217,6 +292,21 @@ export const partMarks = ({
       return inside && lines && !isEmpty(lines) ? [{ block, row: 0, lines }] : [];
     });
 
+  const linesInBlocks = (picked: ReadonlySet<Row>) =>
+    blocks().flatMap((block) => {
+      const lines = block.row && picked.has(block.row) ? block.row.lines : undefined;
+
+      return lines && !isEmpty(lines) ? [{ block, row: 0, lines }] : [];
+    });
+
+  const linesInPart = async (part: Selected) => {
+    if (part.kind === 'code') {
+      return linesInCode(part);
+    }
+
+    return part.kind === 'blocks' ? linesInBlocks(new Set(part.blocks)) : linesInProse(part);
+  };
+
   return {
     set: (nextWhole, nextParts) => {
       whole = nextWhole;
@@ -227,8 +317,10 @@ export const partMarks = ({
     isViewed,
     isStopViewed,
     linesOf,
+    hunkOf,
     linesIn: async (selected) => {
-      const found = selected.kind === 'code' ? await linesInCode(selected) : linesInProse(selected);
+      const read = await Promise.all(selected.map(linesInPart));
+      const found = read.flat().toSorted((a, b) => a.block.top - b.block.top || a.row - b.row);
 
       const [first] = found;
 
@@ -283,22 +375,21 @@ export const partMarks = ({
   };
 };
 
-/** Marks one change or the selected lines. */
+/** Marks the selected lines. */
 export const markButton = (press: () => void): HTMLButtonElement => {
   const button = buttonElement('icon', '', press);
 
   button.append(iconElement(icons.check));
   button.classList.add('partButton');
-  // Shift+Space does the same, so Tab does not have to pass every change.
+  // Shift+Space does the same, so Tab does not have to pass it.
   button.tabIndex = -1;
 
   return button;
 };
 
-export const showMark = (button: HTMLButtonElement, subject: string, viewed: boolean): void => {
-  const action = 'Mark ' + subject + (viewed ? ' as not viewed' : ' as viewed');
+export const showMark = (button: HTMLButtonElement, viewed: boolean): void => {
+  const action = 'Mark selected lines ' + (viewed ? 'as not viewed' : 'as viewed');
 
   button.ariaLabel = action;
   setTip(button, action);
-  button.toggleAttribute('data-viewed', viewed);
 };

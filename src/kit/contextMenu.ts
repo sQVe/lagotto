@@ -110,6 +110,11 @@ const contains = (
 const isOnSelection = (event: Event, point: OpenedMenu['anchor']) => {
   const path = event.composedPath();
 
+  // Whole lines are selected with their numbers.
+  if (path.some((item) => item instanceof Element && item.hasAttribute('data-selected'))) {
+    return true;
+  }
+
   return selectedRanges().some((range) => {
     const row = rowOf(range);
 
@@ -131,7 +136,13 @@ const keyAnchor = (element: HTMLElement) => {
     return whole;
   }
 
-  const visible = selectedRanges()
+  const lines = Array.from(element.querySelectorAll('diffs-container')).flatMap(({ shadowRoot }) =>
+    Array.from(shadowRoot?.querySelectorAll('[data-line][data-selected]') ?? []),
+  );
+
+  const blocks = element.querySelectorAll('.documentRow[data-selected]');
+
+  const visible = [...lines, ...blocks, ...selectedRanges()]
     .map((range) => range.getBoundingClientRect())
     .findLast(({ top, bottom, left, right }) => {
       const down = top >= whole.top && bottom <= whole.bottom;

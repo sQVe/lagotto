@@ -1,13 +1,22 @@
+import {
+  inOrder,
+  lineBeside,
+  linesOf,
+  markRanges,
+  numberAt,
+  pageOf,
+  pagesBetween,
+  sideOf,
+  spanOf,
+  wholeLines,
+} from './codeRange.ts';
+import type { CodeRange, Point } from './codeRange.ts';
 import { setMenu } from './contextMenu.ts';
 import { latestCopy } from './latestCopy.ts';
+import type { Row } from './markdown.ts';
 import type { Side } from './place.ts';
 import { onMac } from './platform.ts';
-
-interface Point {
-  page: number;
-  line: number;
-  offset: number;
-}
+import type { DocumentView } from './prose.ts';
 
 export type Read = (index: number, signal?: AbortSignal) => Promise<string>;
 
@@ -27,45 +36,43 @@ interface Endpoint extends Passage {
   offset: number;
 }
 
-/** What is selected: code from one point to another in one version, or some rows of a document. */
+/** A selected part: code from one point to another in one version, or some rows of a document. */
 export type Selected =
-  | {
-      readonly kind: 'code';
-      readonly side: Side;
-      readonly first: Point;
-      readonly last: Point;
-      readonly pages: readonly number[];
-    }
+  | (CodeRange & { readonly kind: 'code'; readonly pages: readonly number[] })
   | {
       readonly kind: 'prose';
       readonly rows: readonly string[];
       readonly first: number;
       readonly last: number;
-    };
+    }
+  | Blocks;
+
+/** Whole blocks of a document, also those without text, and what copying them gives. */
+interface Blocks {
+  readonly kind: 'blocks';
+  readonly blocks: readonly Row[];
+  readonly text: string;
+}
+
+/** All that J and K stop at as one change. Code has a range for each version. */
+export type Hunk = { readonly kind: 'code'; readonly ranges: readonly CodeRange[] } | Blocks;
 
 type SelectionState =
   | { kind: 'code'; anchor: Point; focus: Point; side: Side; dragging: boolean }
-  | { kind: 'prose'; anchor: Endpoint; focus: Endpoint; dragging: boolean };
+  | { kind: 'prose'; anchor: Endpoint; focus: Endpoint; dragging: boolean }
+  /** Whole lines of one version, stretched from an anchor, or a hunk with a range for each. */
+  | { kind: 'lines'; anchor?: CodeRange; ranges: readonly CodeRange[]; dragging: boolean }
+  | (Blocks & { dragging: false });
 
-// Page numbers do not rise down the screen when files are regrouped, so `pages` says which is first.
-const inOrder = (a: Point, b: Point, pages: readonly number[]) => {
-  const distance = pages.indexOf(a.page) - pages.indexOf(b.page);
-
-  return (distance || a.line - b.line || a.offset - b.offset) <= 0
-    ? ([a, b] as const)
-    : ([b, a] as const);
-};
-
-const pagesBetween = (a: Point, b: Point, pages: readonly number[]) => {
-  const [first, last] = inOrder(a, b, pages);
-
-  return pages.slice(pages.indexOf(first.page), pages.indexOf(last.page) + 1);
-};
+interface Pressed {
+  readonly state: Extract<SelectionState, { kind: 'code' | 'prose' }>;
+  readonly text: string;
+}
 
 const isEmpty = (a: Point, b: Point) =>
   a.page === b.page && a.line === b.line && a.offset === b.offset;
 
-const lines = (text: string, side: Side) => {
+const linesWithSigns = (text: string, side: Side) => {
   // Search by LF only: a multiline regex also starts lines after U+2028 and U+2029.
   const header = text.startsWith('@@ ') ? -1 : text.indexOf('\n@@ ');
 
@@ -80,9 +87,13 @@ const lines = (text: string, side: Side) => {
   return text
     .slice(start)
     .split('\n')
-    .filter((line) => line.startsWith(' ') || line.startsWith(marker))
-    .map((line) => line.slice(1));
+    .filter((line) => line.startsWith(' ') || line.startsWith(marker));
 };
+
+const lines = (text: string, side: Side) => linesWithSigns(text, side).map((line) => line.slice(1));
+
+/** Says for each line of the new version whether it is added. */
+const addedIn = (text: string) => linesWithSigns(text, 'right').map((line) => line.startsWith('+'));
 
 const readRange = async function* ({ pages, read, signal }: Copyable) {
   for (const page of pages) {
@@ -129,6 +140,41 @@ export const selectedText = async (
   return result.join('\n');
 };
 
+/** The text of a hunk in the new version, or in the old one when the hunk only removes lines. */
+export const hunkText = async (
+  ranges: readonly CodeRange[],
+  copyable: Copyable,
+): Promise<string> => {
+  const copyRange = async ({ first, last, side }: CodeRange) =>
+    selectedText(first, last, side, copyable);
+
+  const [left, right] = (['left', 'right'] as const).map((side) =>
+    ranges.find((range) => range.side === side),
+  );
+
+  if (!left || !right) {
+    const only = left ?? right;
+
+    return only ? copyRange(only) : '';
+  }
+
+  const { first, last } = right;
+  const range = pagesBetween(first, last, copyable.pages);
+  let place = 0;
+
+  for await (const source of readRange({ ...copyable, pages: range })) {
+    const page = range[place++];
+    const from = page === first.page ? first.line : 0;
+    const to = page === last.page ? last.line + 1 : Infinity;
+
+    if (addedIn(source).slice(from, to).includes(true)) {
+      return copyRange(right);
+    }
+  }
+
+  return copyRange(left);
+};
+
 // An apostrophe belongs to a word in a short ending such as “don't”, but not in f'text'.
 const runs =
   /[\p{L}\p{M}\p{N}_]+(?:['’]\p{L}{1,2}(?![\p{L}\p{M}\p{N}_'’]))?|[^\S\n]+|[^\p{L}\p{M}\p{N}_\s]+/gu;
@@ -150,22 +196,6 @@ const partButton = '.partButton';
 
 /** How many pixels the pointer can move during a double-click. */
 const stillWithin = 4;
-
-const drawnLines = {
-  left: '[data-deletions] [data-line], [data-unified] [data-line]:not([data-line-type="change-addition"])',
-  right:
-    '[data-additions] [data-line], [data-unified] [data-line]:not([data-line-type="change-deletion"])',
-};
-
-/** The lines of one version on a drawn page, from the top down. */
-export const linesOf = (root: ShadowRoot, side: Side): HTMLElement[] =>
-  Array.from(root.querySelectorAll<HTMLElement>(drawnLines[side]));
-
-const pageOf = (element: Element) =>
-  Number(element.closest<HTMLElement>('[data-page]')?.dataset.page);
-
-const sideOf = (row: HTMLElement): Side =>
-  row.closest('[data-deletions]') || row.dataset.lineType === 'change-deletion' ? 'left' : 'right';
 
 /** The character under the pointer. A selection skips the lines that its version does not have. */
 const hit = (event: MouseEvent, selecting?: Side) => {
@@ -382,12 +412,55 @@ export const selectedLine = (): string => {
   return line.includes('\n') ? '' : line;
 };
 
+/** The selected code. */
+const rangesOf = (
+  selected: SelectionState | undefined,
+  pages: readonly number[],
+): readonly CodeRange[] => {
+  if (!selected || selected.kind === 'prose' || selected.kind === 'blocks') {
+    return [];
+  }
+
+  if (selected.kind !== 'code') {
+    return selected.ranges;
+  }
+
+  const [first, last] = inOrder(selected.anchor, selected.focus, pages);
+
+  return [{ side: selected.side, first, last }];
+};
+
 const hasText = (selected: SelectionState | undefined) => {
+  if (selected?.kind === 'lines' || selected?.kind === 'blocks') {
+    return true;
+  }
+
   if (selected?.kind === 'prose') {
     return proseCopy(selected.anchor, selected.focus) !== undefined;
   }
 
   return selected !== undefined && !isEmpty(selected.anchor, selected.focus);
+};
+
+/** The lines that a selection stretches from, when the reader goes on with Shift. */
+const startOf = (
+  selected: SelectionState | undefined,
+  side: Side,
+  pages: readonly number[],
+): CodeRange | undefined => {
+  if (selected?.kind === 'lines') {
+    const { anchor, ranges } = selected;
+
+    return anchor ?? ranges.find((range) => range.side === side) ?? ranges[0];
+  }
+
+  if (selected?.kind !== 'code' || !hasText(selected)) {
+    return undefined;
+  }
+
+  const [first, last] = inOrder(selected.anchor, selected.focus, pages);
+
+  return wholeLines(selected.side, first, last);
 };
 
 export const selection = (
@@ -396,22 +469,34 @@ export const selection = (
   read: Read,
   signal: AbortSignal,
   passages: WeakMap<Element, Passage>,
+  /** The block of a document that an element draws. */
+  rowOf: (element: Element) => Row | undefined,
   pages: () => readonly number[],
   copying: (step: 'started' | 'failed') => void,
   /** The reader finished a selection, or it is gone. */
   selecting: () => void,
+  /** The hunk whose edge is under the pointer. */
+  hunkAt: (event: MouseEvent) => Promise<Hunk | undefined> | undefined,
 ): {
   paint: () => void;
+  /** Lights up what a click will select, or nothing. */
+  light: (hunk: Hunk | undefined) => void;
+  /** Whether a clicked hunk is still being read. */
+  isPicking: () => boolean;
   retain: (before: readonly number[], after: readonly number[]) => void;
-  forget: (passage: Passage | undefined) => void;
+  /** Clears a selection in a document that goes away. */
+  forget: (document: DocumentView) => void;
   /** Copies the selected text, and says whether there was any. */
   copy: () => boolean;
   /** What is selected, once the reader has let go. */
-  selected: () => Selected | undefined;
+  selected: () => readonly Selected[];
   clear: () => void;
 } => {
   let selected: SelectionState | undefined;
   let offered = false;
+  let lit: Hunk | undefined;
+  /** The hunk that was clicked last, until it is read. */
+  let picking: Promise<Hunk | undefined> | undefined;
 
   // A right-click offers to copy only while there is something to copy.
   const offerCopy = () => {
@@ -430,10 +515,44 @@ export const selection = (
     }
   };
 
+  const paintLines = () => {
+    const ranges = selected?.kind === 'lines' ? selected.ranges : [];
+    const litRanges = lit?.kind === 'code' ? lit.ranges : [];
+
+    for (const host of node.querySelectorAll('diffs-container')) {
+      markRanges(host, 'data-selected', ranges, pages());
+      markRanges(host, 'data-lit', litRanges, pages());
+    }
+  };
+
+  const paintBlocks = () => {
+    const picked = selected?.kind === 'blocks' ? selected.blocks : [];
+    const litBlocks = lit?.kind === 'blocks' ? lit.blocks : [];
+
+    for (const element of node.querySelectorAll('.documentRow')) {
+      const row = rowOf(element);
+
+      element.toggleAttribute('data-selected', row !== undefined && picked.includes(row));
+      element.toggleAttribute('data-lit', row !== undefined && litBlocks.includes(row));
+    }
+  };
+
+  const paintWhole = () => {
+    paintLines();
+    paintBlocks();
+  };
+
+  const light = (hunk: Hunk | undefined) => {
+    lit = hunk;
+    paintWhole();
+  };
+
   const clear = () => {
     const had = selected !== undefined;
 
     selected = undefined;
+    picking = undefined;
+    paintWhole();
     offerCopy();
     CSS.highlights.delete('prose');
     CSS.highlights.delete('review');
@@ -445,6 +564,7 @@ export const selection = (
 
   const paint = () => {
     offerCopy();
+    paintWhole();
 
     if (!selected) {
       return;
@@ -452,9 +572,64 @@ export const selection = (
 
     if (selected.kind === 'prose') {
       prosePaint(node, passages, selected.anchor, selected.focus);
-    } else {
+    } else if (selected.kind === 'code') {
       codePaint(node, selected, pages());
     }
+  };
+
+  // Its file can close while the hunk is read.
+  const isShown = ({ first, last }: CodeRange) =>
+    pages().includes(first.page) && pages().includes(last.page);
+
+  const showHunk = (hunk: Hunk) => {
+    if (hunk.kind === 'blocks') {
+      selected = { ...hunk, dragging: false };
+    } else if (hunk.ranges.every(isShown)) {
+      selected = { kind: 'lines', ranges: hunk.ranges, dragging: false };
+    } else {
+      return;
+    }
+
+    paint();
+    selecting();
+  };
+
+  const pickHunk = (reading: Promise<Hunk | undefined>) => {
+    picking = reading;
+
+    const finish = (hunk?: Hunk) => {
+      if (picking !== reading || signal.aborted) {
+        return;
+      }
+
+      picking = undefined;
+
+      if (hunk) {
+        showHunk(hunk);
+      }
+    };
+
+    reading.then(finish).catch(() => {
+      finish();
+    });
+  };
+
+  /** Selects the line whose number is under the pointer, or with Shift all lines up to it. */
+  const pressNumber = (
+    event: MouseEvent,
+    line: CodeRange,
+    before: SelectionState | undefined,
+  ): SelectionState => {
+    const start = event.shiftKey ? startOf(before, line.side, pages()) : undefined;
+    const end = start && lineBeside(event, start.side);
+    const anchor = start && end ? start : line;
+
+    return {
+      kind: 'lines',
+      anchor,
+      ranges: [spanOf(anchor, end ?? line, pages())],
+      dragging: true,
+    };
   };
 
   pane.addEventListener(
@@ -474,7 +649,7 @@ export const selection = (
   let down = { x: 0, y: 0 };
 
   /** An empty selection where the pointer is, and the text of that line. */
-  const pressed = (event: MouseEvent): { state: SelectionState; text: string } | undefined => {
+  const pressed = (event: MouseEvent): Pressed | undefined => {
     const prose = proseHit(event, passages);
 
     if (prose) {
@@ -507,9 +682,22 @@ export const selection = (
         return;
       }
 
+      const before = selected;
+      const line = numberAt(event);
+      const hunk = event.shiftKey ? undefined : hunkAt(event);
+
       clear();
       down = { x: event.clientX, y: event.clientY };
-      selected = pressed(event)?.state;
+
+      if (hunk) {
+        pickHunk(hunk);
+        event.preventDefault();
+        node.focus({ preventScroll: true });
+
+        return;
+      }
+
+      selected = line ? pressNumber(event, line, before) : pressed(event)?.state;
 
       if (!selected) {
         return;
@@ -571,7 +759,16 @@ export const selection = (
         return;
       }
 
-      if (selected.kind === 'prose') {
+      if (selected.kind === 'lines') {
+        const { anchor } = selected;
+        const line = anchor && lineBeside(event, anchor.side);
+
+        if (!line) {
+          return;
+        }
+
+        selected.ranges = [spanOf(anchor, line, pages())];
+      } else if (selected.kind === 'prose') {
         const point = proseHit(event, passages);
 
         if (point?.rows !== selected.anchor.rows) {
@@ -600,23 +797,37 @@ export const selection = (
     }
   };
 
+  const textOf = async (code: Extract<SelectionState, { kind: 'code' | 'lines' }>) => {
+    const copyable = { pages: pages(), read, signal };
+
+    if (code.kind === 'code') {
+      return selectedText(code.anchor, code.focus, code.side, copyable);
+    }
+
+    return hunkText(code.ranges, copyable);
+  };
+
   const copy = () => {
-    if (!selected || !hasText(selected)) {
+    const isTextless = selected?.kind === 'blocks' && selected.text === '';
+
+    if (!selected || !hasText(selected) || isTextless) {
       return false;
     }
 
     copying('started');
 
-    if (selected.kind === 'prose') {
-      const prose = proseCopy(selected.anchor, selected.focus) ?? '';
+    if (selected.kind === 'prose' || selected.kind === 'blocks') {
+      const prose =
+        selected.kind === 'blocks'
+          ? selected.text
+          : (proseCopy(selected.anchor, selected.focus) ?? '');
 
       latestCopy(navigator.clipboard.writeText(prose)).catch(copyFailed);
 
       return true;
     }
 
-    const { anchor, focus, side } = selected;
-    const text = selectedText(anchor, focus, side, { pages: pages(), read, signal });
+    const text = textOf(selected);
     const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
 
     const item = new ClipboardItem({ 'text/plain': blob });
@@ -640,30 +851,39 @@ export const selection = (
 
   signal.addEventListener('abort', clear);
 
-  const forget = (passage: Passage | undefined) => {
-    if (selected?.kind === 'prose' && selected.anchor.rows === passage?.rows) {
+  const forget = ({ rows, passages: texts }: DocumentView) => {
+    const passage = texts.values().next().value;
+    const isText = selected?.kind === 'prose' && selected.anchor.rows === passage?.rows;
+
+    const isBlocks =
+      selected?.kind === 'blocks' && selected.blocks.some((row) => rows.includes(row));
+
+    if (isText || isBlocks) {
       clear();
     }
   };
 
   // Clears a selection that would cover other code once the pages change.
   const retain = (before: readonly number[], after: readonly number[]) => {
-    if (selected?.kind !== 'code') {
-      return;
-    }
+    const isMoved = rangesOf(selected, before).some(({ first, last }) => {
+      const kept = pagesBetween(first, last, after);
+      const covered = pagesBetween(first, last, before);
 
-    const { anchor, focus } = selected;
-    const kept = pagesBetween(anchor, focus, after);
-    const covered = pagesBetween(anchor, focus, before);
+      return kept.join(',') !== covered.join(',');
+    });
 
-    if (kept.join(',') !== covered.join(',')) {
+    if (isMoved) {
       clear();
     }
   };
 
-  const current = (): Selected | undefined => {
+  const current = (): readonly Selected[] => {
     if (!selected || selected.dragging || !hasText(selected)) {
-      return undefined;
+      return [];
+    }
+
+    if (selected.kind === 'blocks') {
+      return [selected];
     }
 
     if (selected.kind === 'prose') {
@@ -674,14 +894,19 @@ export const selection = (
       const start = first.line + Number(isPast && !isOne);
       const end = last.line - Number(last.offset === 0 && !isOne);
 
-      return { kind: 'prose', rows, first: start, last: end };
+      return [{ kind: 'prose', rows, first: start, last: end }];
     }
 
-    const { anchor, focus, side } = selected;
-    const [first, last] = inOrder(anchor, focus, pages());
-
-    return { kind: 'code', side, first, last, pages: pagesBetween(anchor, focus, pages()) };
+    return rangesOf(selected, pages()).map(({ side, first, last }) => ({
+      kind: 'code',
+      side,
+      first,
+      last,
+      pages: pagesBetween(first, last, pages()),
+    }));
   };
 
-  return { paint, retain, forget, copy, selected: current, clear };
+  const isPicking = () => picking !== undefined;
+
+  return { paint, light, isPicking, retain, forget, copy, selected: current, clear };
 };

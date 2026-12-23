@@ -1,5 +1,6 @@
 import { addLines, countLines, noLines } from '../lineRanges.ts';
 import type { LineRange } from '../lineRanges.ts';
+import { numberCell } from './codeRange.ts';
 import { codeStyle, isSameStyle, lineHeight } from './codeStyle.ts';
 import type { CodeStyle } from './codeStyle.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader.ts';
@@ -41,12 +42,11 @@ import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
 import { newSpan } from './rowLines.ts';
 import { selection } from './selection.ts';
-import type { Read, Passage } from './selection.ts';
+import type { Hunk, Read, Passage } from './selection.ts';
 import { afterResize } from './settle.ts';
 import { watchSpace } from './spaceKey.ts';
 import {
   firstStop,
-  hasTwoColumns,
   isPending,
   markLines,
   rowDepths,
@@ -58,13 +58,6 @@ import {
 } from './stops.ts';
 import type { Stop } from './stops.ts';
 import { setTip } from './Tooltip.ts';
-
-interface ButtonLook {
-  readonly isCurrent: boolean;
-  /** Whether it sits beside the new version, on a page with two columns. */
-  readonly isNew: boolean;
-  readonly depth: number;
-}
 
 interface Mounted {
   element: HTMLElement;
@@ -78,16 +71,11 @@ interface Mounted {
   cardEnd?: boolean | undefined;
   headerButton?: HTMLButtonElement | undefined;
   expanded?: boolean | undefined;
-  /** The button of each change that starts here, by its row. */
-  buttons?: Map<number, HTMLButtonElement> | undefined;
   /** Measured vertical offsets of stops inside a wrapped page. */
   stopDepths?: Map<number, number> | undefined;
   markedFrom?: number | undefined;
   markedTo?: number | undefined;
   viewedMark?: number | undefined;
-  buttonsCurrentRow?: number | undefined;
-  buttonsViewed?: number | undefined;
-  buttonsReady?: boolean | undefined;
   /** Its page could not be read, so an error is in its place. */
   failed?: boolean | undefined;
 }
@@ -209,6 +197,9 @@ const lacksChanges = (item: Mounted | undefined) =>
 
 const cacheSize = 64;
 
+/** How far from the left the colored edge of a change reacts. The numbers start further in. */
+const edgeWidth = 12;
+
 /** The room above a change, for the lines that come before it. */
 const leadLines = 3;
 
@@ -315,16 +306,22 @@ export const viewport = (
   const passages = new WeakMap<Element, Passage>();
   let { listed } = initial;
 
-  const { paint, retain, forget, copy, selected, clear } = selection(
+  const { paint, light, isPicking, retain, forget, copy, selected, clear } = selection(
     root,
     node,
     cache.load,
     signal,
     passages,
+    (element) => rowNodes.get(element),
     () => plan.pages,
     report.copying,
     () => {
       actions.showSelected();
+    },
+    (event) => {
+      const stop = actions.edgeAt(event);
+
+      return stop && marks.hunkOf(stop);
     },
   );
 
@@ -634,7 +631,6 @@ export const viewport = (
       item.markedTo = undefined;
       item.viewedMark = undefined;
       item.stopDepths = undefined;
-      item.buttonsReady = false;
 
       if (!drawing.wrap) {
         shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
@@ -1102,6 +1098,16 @@ export const viewport = (
     return depths;
   };
 
+  /** Wrapped pages whose changes are at a guess, until the draw is done. */
+  const unmeasured = new Set<Mounted>();
+
+  const measureStops = (items: Iterable<Mounted>) => {
+    for (const item of items) {
+      item.stopDepths = undefined;
+      measureItemStops(item);
+    }
+  };
+
   const measuredDepth = (item: Mounted, drawn: ShadowRoot, row: number): number | undefined => {
     const measured = measureItemStops(item)?.get(row);
 
@@ -1259,118 +1265,6 @@ export const viewport = (
     return [above, next, first].find((stop) => stop?.block.index === index);
   };
 
-  const showButton = (item: Mounted, stop: Stop, look: ButtonLook) => {
-    const { isCurrent, isNew, depth } = look;
-
-    item.buttons ??= new Map();
-    let button = item.buttons.get(stop.row);
-
-    if (!button) {
-      button = markButton(() => {
-        actions.pressStop(stop.block.index, stop.row, item);
-      });
-
-      button.classList.add('changeButton');
-      item.buttons.set(stop.row, button);
-      item.element.append(button);
-    }
-
-    showMark(button, 'change', marks.isStopViewed(stop));
-    button.style.top = pixels(depth);
-
-    if (isNew) {
-      button.dataset.side = 'new';
-    } else {
-      delete button.dataset.side;
-    }
-
-    button.toggleAttribute('data-shown', isCurrent);
-  };
-
-  const updateCurrentButton = (item: Mounted, currentRow: number | undefined) => {
-    if (item.buttonsCurrentRow === currentRow) {
-      return;
-    }
-
-    if (item.buttonsCurrentRow !== undefined) {
-      item.buttons?.get(item.buttonsCurrentRow)?.removeAttribute('data-shown');
-    }
-
-    if (currentRow !== undefined) {
-      item.buttons?.get(currentRow)?.setAttribute('data-shown', '');
-    }
-
-    item.buttonsCurrentRow = currentRow;
-  };
-
-  const pruneButtons = (item: Mounted, rows: ReadonlySet<number>) => {
-    for (const [row, button] of item.buttons ?? []) {
-      if (!rows.has(row)) {
-        button.remove();
-        item.buttons?.delete(row);
-      }
-    }
-  };
-
-  const isSideBySide = (block: Block): boolean => {
-    const drawn = drawnPage(block.page);
-
-    return drawn !== undefined && hasTwoColumns(drawn);
-  };
-
-  /** Pages with long lines whose buttons were drawn at a guess, until the draw is done. */
-  const unplaced = new Set<Mounted>();
-
-  const knownDepths = (item: Mounted): Map<number, number> | undefined => {
-    if (item.block.rows === undefined) {
-      return undefined;
-    }
-
-    if (activeView === undefined) {
-      return measureItemStops(item);
-    }
-
-    if (item.stopDepths === undefined && !isUnwrapped(item)) {
-      unplaced.add(item);
-    }
-
-    return item.stopDepths;
-  };
-
-  const showButtons = (item: Mounted, currentOne: Stop | undefined) => {
-    const { block } = item;
-    const isCurrentBlock = currentOne !== undefined && key(currentOne.block) === key(block);
-    const currentRow = isCurrentBlock ? currentOne.row : undefined;
-
-    if (item.buttonsReady === true && item.buttonsViewed === viewedVersion) {
-      updateCurrentButton(item, currentRow);
-
-      return;
-    }
-
-    const ownStops = stopsOfBlock(block);
-    const depths = knownDepths(item);
-    const isNew = isSideBySide(block);
-    const rows = new Set<number>();
-
-    for (const stop of ownStops) {
-      rows.add(stop.row);
-      const depth = depths?.get(stop.row) ?? stop.row * rowHeight();
-
-      showButton(item, stop, {
-        isCurrent: stop.row === currentRow,
-        isNew,
-        depth,
-      });
-    }
-
-    pruneButtons(item, rows);
-
-    item.buttonsReady = true;
-    item.buttonsViewed = viewedVersion;
-    item.buttonsCurrentRow = currentRow;
-  };
-
   const isRowViewed = ({ index, row }: Block) => {
     if (row?.changed !== true) {
       return false;
@@ -1392,6 +1286,10 @@ export const viewport = (
       showViewedLines(drawn, marks.viewed(item.block.index));
       item.viewedMark = viewedVersion;
     }
+
+    if (activeView && item.stopDepths === undefined && !isUnwrapped(item)) {
+      unmeasured.add(item);
+    }
   };
 
   const markItem = (item: Mounted, stop: Stop | undefined, next: Stop | undefined) => {
@@ -1407,10 +1305,6 @@ export const viewport = (
 
     if (drawn) {
       markDrawnPage(item, drawn, from, to);
-    }
-
-    if (drawn || block.row) {
-      showButtons(item, stop);
     }
   };
 
@@ -1453,14 +1347,13 @@ export const viewport = (
   const readSelected = async () => {
     const turn = ++asked;
     const now = selected();
-    const found = now && (await marks.linesIn(now));
+    const found = await marks.linesIn(now);
 
     return { found, isLatest: turn === asked && !signal.aborted };
   };
 
   const showPicked = (found: PickedLines | undefined) => {
     selectedLines = found;
-    node.toggleAttribute('data-selected-lines', found !== undefined);
 
     if (!found) {
       selectedButton.remove();
@@ -1470,7 +1363,7 @@ export const viewport = (
 
     const isViewed = marks.isViewed(found.picked);
 
-    showMark(selectedButton, 'selected lines', isViewed);
+    showMark(selectedButton, isViewed);
     node.dataset.menuIndex = isViewed ? '2' : '1';
     canvas.append(selectedButton);
     placeSelected();
@@ -1593,7 +1486,6 @@ export const viewport = (
       const { element } = item;
 
       item.stopDepths = undefined;
-      item.buttonsReady = false;
 
       if (element.dataset.height === undefined) {
         continue;
@@ -1751,9 +1643,7 @@ export const viewport = (
         }
 
         if (!inView.has(index)) {
-          const passage = document.passages.values().next().value;
-
-          forget(passage);
+          forget(document);
           documents.loaded.delete(index);
           reportShown([index]);
           evicted = true;
@@ -2110,12 +2000,12 @@ export const viewport = (
 
   /** Measures once after a draw, because each read during it would lay out the pages again. */
   const placeAfterDraw = () => {
-    const items = Array.from(unplaced).filter((item) => mounted.get(key(item.block)) === item);
+    const items = Array.from(unmeasured).filter((item) => mounted.get(key(item.block)) === item);
 
-    unplaced.clear();
+    unmeasured.clear();
 
     if (items.length > 0) {
-      actions.placeButtons(items);
+      measureStops(items);
       reportChange();
     }
 
@@ -2232,9 +2122,7 @@ export const viewport = (
   const forgetHidden = () => {
     for (const [index, document] of documents.loaded) {
       if (!plan.starts.has(index) || collapsed.has(index)) {
-        const passage = document.passages.values().next().value;
-
-        forget(passage);
+        forget(document);
       }
     }
   };
@@ -2591,6 +2479,12 @@ export const viewport = (
         targets.set(index, destination);
       }
     } else {
+      const view = documents.loaded.get(index);
+
+      if (view) {
+        forget(view);
+      }
+
       documents.rendered.delete(index);
       targets.delete(index);
     }
@@ -3055,24 +2949,6 @@ export const viewport = (
     answer?.();
   };
 
-  const placeButtons = (items: readonly Mounted[]) => {
-    // Batch all geometry reads before updating button styles so wrapped pages do not thrash layout.
-    const updates: { readonly button: HTMLButtonElement; readonly depth: number }[] = [];
-
-    for (const item of items) {
-      item.stopDepths = undefined;
-      const depths = measureItemStops(item);
-
-      for (const [row, button] of item.buttons ?? []) {
-        updates.push({ button, depth: depths?.get(row) ?? row * rowHeight() });
-      }
-    }
-
-    for (const { button, depth } of updates) {
-      button.style.top = pixels(depth);
-    }
-  };
-
   const recordHeights = (entries: readonly ResizeObserverEntry[]): boolean => {
     let changed = false;
     const resizedItems: Mounted[] = [];
@@ -3092,7 +2968,7 @@ export const viewport = (
     }
 
     if (resizedItems.length > 0) {
-      placeButtons(resizedItems);
+      measureStops(resizedItems);
     }
 
     return changed;
@@ -3410,8 +3286,7 @@ export const viewport = (
 
   /** Marks the changed lines that are selected, or does something else when there are none. */
   const pressSelected = (go: boolean, otherwise?: () => void) => {
-    const now = selected();
-    const pages = now?.kind === 'code' ? now.pages : [];
+    const pages = selected().flatMap((part) => (part.kind === 'code' ? part.pages : []));
 
     if (pages.some((page) => lacksChanges(mounted.get(page)))) {
       return;
@@ -3458,7 +3333,7 @@ export const viewport = (
     });
   };
 
-  const markStop = (stop: Stop, go: boolean) => {
+  const markStop = (stop: Stop) => {
     // Reading the page again here would mark lines that nobody has seen.
     if (isMissing(stop)) {
       return;
@@ -3466,12 +3341,12 @@ export const viewport = (
 
     pressOnce(async (isHere) => {
       const { index } = stop.block;
-      // Read before the pages load, so a press does what the button says.
+      // Read before the pages load, so a press does what the change on screen says.
       const adding = !marks.isStopViewed(stop);
       const lines = await marks.linesOf(stop);
 
       const isEmpty = countLines(lines) === 0;
-      const isLeft = go && !adding && (marks.left(index) ?? 0) > 0;
+      const isLeft = !adding && (marks.left(index) ?? 0) > 0;
 
       if (isEmpty || isLeft) {
         const next = await marks.nextFrom(index, changeNumber(stop));
@@ -3485,14 +3360,14 @@ export const viewport = (
 
         if (isEmpty) {
           if (isHere()) {
-            moveToChange(index, next, go);
+            moveToChange(index, next, true);
           }
 
           return;
         }
       }
 
-      await markPicked([pickIn(stop.block, lines)], adding, stop, { go, isHere });
+      await markPicked([pickIn(stop.block, lines)], adding, stop, { go: true, isHere });
     });
   };
 
@@ -3505,16 +3380,6 @@ export const viewport = (
         (shown) => shown.hasAttribute('data-current') && isOnScreen(shown),
       );
     });
-
-  const pressStop = (index: number, row: number, { block }: Mounted) => {
-    const stop = listStops().find(
-      (other) => other.block.index === index && other.block === block && other.row === row,
-    );
-
-    if (stop) {
-      markStop(stop, false);
-    }
-  };
 
   /** Closes or opens every listed file, and keeps the header of the current one where it is. */
   const foldAll = (closed: boolean) => {
@@ -3574,7 +3439,7 @@ export const viewport = (
       return;
     }
 
-    if (selected()) {
+    if (selected().length > 0) {
       pressSelected(true);
 
       return;
@@ -3599,68 +3464,13 @@ export const viewport = (
     }
 
     if (isCurrentShown()) {
-      markStop(stop, true);
+      markStop(stop);
     } else {
       moveToChange(stop.block.index, changeNumber(stop), true);
     }
   };
 
-  const scrolled = () => {
-    if (swap) {
-      isBehind = true;
-
-      return;
-    }
-
-    if (measureWidth() !== width) {
-      followWidth();
-    }
-
-    isScrolling = true;
-
-    try {
-      draw();
-    } finally {
-      isScrolling = false;
-    }
-
-    resume();
-  };
-
-  const actions = {
-    refresh,
-    switchMode,
-    openRows,
-    openGap,
-    followFocus,
-    noteLine,
-    turnWhole,
-    noteLearned,
-    showLearned,
-    settleLine,
-    arrangeCode,
-    markChange,
-    placeButtons,
-    placeAfterDraw,
-    followWidth,
-    showSelected,
-    pressStop,
-    pressSelected,
-    finishSwap,
-    scrolled,
-  };
-
-  const observer = new ResizeObserver((entries) => {
-    if (measureWidth() === width) {
-      adjust(entries);
-    } else {
-      followWidth(entries);
-    }
-  });
-
-  node.addEventListener('scroll', scrolled, { signal, passive: true });
-
-  const changeAt = ({ block, element }: Mounted, event: PointerEvent) => {
+  const changeAt = ({ block, element }: Mounted, event: MouseEvent) => {
     const onLine = event.composedPath().some((item) => {
       const type = item instanceof HTMLElement ? item.dataset.lineType : undefined;
 
@@ -3687,6 +3497,76 @@ export const viewport = (
     return stop?.block.index === block.index ? stop : undefined;
   };
 
+  /** The change that the pointer is at the colored edge of. */
+  const edgeAt = (event: MouseEvent) => {
+    const { target } = event;
+    const items = Array.from(mounted.values());
+    const item = items.find(({ element }) => target instanceof Node && element.contains(target));
+    const colored = item?.block.row ? item.element : numberCell(event);
+
+    if (!item || !colored) {
+      return undefined;
+    }
+
+    const isNear = event.clientX - colored.getBoundingClientRect().left < edgeWidth;
+
+    return isNear ? changeAt(item, event) : undefined;
+  };
+
+  const scrolled = () => {
+    if (swap) {
+      isBehind = true;
+
+      return;
+    }
+
+    if (measureWidth() !== width) {
+      followWidth();
+    }
+
+    isScrolling = true;
+
+    try {
+      draw();
+    } finally {
+      isScrolling = false;
+    }
+
+    resume();
+  };
+
+  const actions = {
+    edgeAt,
+    refresh,
+    switchMode,
+    openRows,
+    openGap,
+    followFocus,
+    noteLine,
+    turnWhole,
+    noteLearned,
+    showLearned,
+    settleLine,
+    arrangeCode,
+    markChange,
+    placeAfterDraw,
+    followWidth,
+    showSelected,
+    pressSelected,
+    finishSwap,
+    scrolled,
+  };
+
+  const observer = new ResizeObserver((entries) => {
+    if (measureWidth() === width) {
+      adjust(entries);
+    } else {
+      followWidth(entries);
+    }
+  });
+
+  node.addEventListener('scroll', scrolled, { signal, passive: true });
+
   const pickChange = (item: Mounted, event: PointerEvent) => {
     const stop = changeAt(item, event);
 
@@ -3697,31 +3577,51 @@ export const viewport = (
     }
   };
 
-  let hovered: HTMLButtonElement | undefined;
+  let pointed: Stop | undefined;
+
+  const pointAt = (stop: Stop | undefined) => {
+    if (stop === pointed) {
+      return;
+    }
+
+    pointed = stop;
+    light(undefined);
+
+    const show = (hunk: Hunk | undefined) => {
+      if (pointed === stop) {
+        light(hunk);
+      }
+    };
+
+    if (stop) {
+      // A page that cannot load lights up nothing.
+      marks
+        .hunkOf(stop)
+        .then(show)
+        .catch(() => undefined);
+    }
+  };
 
   node.addEventListener(
     'pointermove',
     (event) => {
-      const { target } = event;
-
-      if (event.buttons !== 0 || !(target instanceof Node)) {
-        return;
-      }
-
-      const items = Array.from(mounted.values());
-      const item = items.find(({ element }) => element.contains(target));
-      const stop = item && changeAt(item, event);
-      const button = stop && mounted.get(key(stop.block))?.buttons?.get(stop.row);
-      const own = target instanceof Element ? target.closest('.partButton') : null;
-
-      if (button !== hovered && own !== hovered) {
-        hovered?.removeAttribute('data-hovered');
-        button?.setAttribute('data-hovered', '');
-        hovered = button;
+      if (event.buttons === 0) {
+        pointAt(edgeAt(event));
       }
     },
     { signal },
   );
+
+  // A scroll moves the hunk away from the pointer.
+  for (const event of ['pointerleave', 'scroll']) {
+    node.addEventListener(
+      event,
+      () => {
+        pointAt(undefined);
+      },
+      { signal },
+    );
+  }
 
   root.addEventListener(
     'pointerdown',
@@ -3787,9 +3687,14 @@ export const viewport = (
   };
 
   watchSpace((withShift) => {
+    // Otherwise a press right after the click would mark something else.
+    if (isPicking()) {
+      return;
+    }
+
     if (withShift) {
       pressPart();
-    } else if (selected()) {
+    } else if (selected().length > 0) {
       pressSelected(true, pressSpace);
     } else {
       pressSpace();

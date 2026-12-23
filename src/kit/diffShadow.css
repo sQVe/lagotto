@@ -48,7 +48,7 @@
 }
 
 /* The change last jumped to. */
-[data-column-number][data-current]:not([data-viewed]) {
+[data-column-number][data-current]:not([data-viewed], [data-selected]) {
   font-weight: 600;
 
   &[data-line-type='change-addition'] {
@@ -84,22 +84,39 @@
   color: var(--color-selection-text);
 }
 
-/* Lines that the reader has viewed stay in place, but quieter. */
-[data-viewed] {
-  --diffs-foreground: var(--color-code-viewed);
-  --diffs-token-keyword: var(--color-code-viewed);
-  --diffs-token-string: var(--color-code-viewed);
-  --diffs-token-string-expression: var(--color-code-viewed);
-  --diffs-token-comment: var(--color-code-viewed);
-  --diffs-token-constant: var(--color-code-viewed);
-  --diffs-token-function: var(--color-code-viewed);
-  --diffs-token-parameter: var(--color-code-viewed);
-  --diffs-token-punctuation: var(--color-code-viewed);
-  --diffs-token-link: var(--color-code-viewed);
-  --diffs-token-inserted: var(--color-code-viewed);
-  --diffs-token-deleted: var(--color-code-viewed);
+[data-column-number] {
+  cursor: pointer;
+}
 
-  color: var(--color-code-viewed);
+/* What a click on the colored edge selects. */
+[data-lit]:not([data-selected]) {
+  --diffs-line-bg: var(--color-surface-inset);
+
+  &[data-line-type='change-addition'] {
+    --diffs-line-bg: var(--color-code-added-current);
+  }
+
+  &[data-line-type='change-deletion'] {
+    --diffs-line-bg: var(--color-code-removed-current);
+  }
+}
+
+/* Lines whose code has one color instead of those of its syntax. */
+:is([data-viewed], [data-selected]) {
+  --diffs-foreground: var(--one-color);
+  --diffs-token-keyword: var(--one-color);
+  --diffs-token-string: var(--one-color);
+  --diffs-token-string-expression: var(--one-color);
+  --diffs-token-comment: var(--one-color);
+  --diffs-token-constant: var(--one-color);
+  --diffs-token-function: var(--one-color);
+  --diffs-token-parameter: var(--one-color);
+  --diffs-token-punctuation: var(--one-color);
+  --diffs-token-link: var(--one-color);
+  --diffs-token-inserted: var(--one-color);
+  --diffs-token-deleted: var(--one-color);
+
+  color: var(--one-color);
 
   & [data-line-number-content] {
     color: inherit;
@@ -107,6 +124,16 @@
 
   & [data-diff-span] {
     background: none;
+  }
+}
+
+/* Lines that the reader has viewed stay in place, but quieter. */
+[data-viewed] {
+  --one-color: var(--color-code-viewed);
+
+  /* The quiet color is hard to read on a deeper shade. */
+  &[data-lit] {
+    --one-color: var(--color-code-text);
   }
 
   &[data-line-type='change-addition'] {
@@ -116,4 +143,11 @@
   &[data-line-type='change-deletion'] {
     --diffs-computed-diff-line-bg: var(--color-code-removed-viewed);
   }
+}
+
+/* Whole lines, selected by their numbers or as a change. */
+[data-column-number][data-selected],
+[data-line][data-selected] {
+  --one-color: var(--color-selection-text);
+  --diffs-line-bg: var(--color-selection);
 }

@@ -168,11 +168,6 @@ export const markLines = (root: ShadowRoot, layout: Layout, from: number, to: nu
   }
 };
 
-/** Whether a drawn page has the versions side by side. A file that is all new or all gone has not. */
-export const hasTwoColumns = (root: ShadowRoot): boolean =>
-  root.querySelector('[data-deletions]') !== null &&
-  root.querySelector('[data-additions]') !== null;
-
 export const showViewedLines = (root: ShadowRoot, viewed: Lines): void => {
   for (const element of root.querySelectorAll<HTMLElement>('[data-line-type^="change-"]')) {
     const removed = element.dataset.lineType === 'change-deletion';

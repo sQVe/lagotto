@@ -1,4 +1,5 @@
 import { textPattern } from '../textPattern.ts';
+import { linesOf } from './codeRange.ts';
 import type { Row } from './markdown.ts';
 import { pagesIn } from './place.ts';
 import type { Layout } from './place.ts';
@@ -6,7 +7,6 @@ import { isDrawn, isGap } from './reviewLayout.ts';
 import type { Block } from './reviewLayout.ts';
 import { lineHeightOf } from './rowHeights.ts';
 import { oldSpan, newSpan } from './rowLines.ts';
-import { linesOf } from './selection.ts';
 
 type Place = readonly [page: number, row: number];
 
