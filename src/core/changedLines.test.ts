@@ -114,3 +114,10 @@ test('knows both parts of a file that became a link', () => {
 test('reads nothing where Git shows nothing', () => {
   expect(readChangedLines(Buffer.alloc(0)).lines).toEqual([]);
 });
+
+const renamed = (from: string) =>
+  read('diff --git a/' + from + ' b/new.ts', 'rename from ' + from, 'rename to new.ts');
+
+test('knows two old names apart by a space at the end', () => {
+  expect(renamed('old ')).not.toEqual(renamed('old'));
+});

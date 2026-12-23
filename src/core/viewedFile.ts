@@ -1,9 +1,9 @@
 import { hash } from 'node:crypto';
 
-import { Clock, Duration, Effect, FileSystem, Option, Semaphore } from 'effect';
+import { Clock, Duration, Effect, FileSystem, Semaphore } from 'effect';
 
 import type { ReviewError } from './review.ts';
-import { changeSaved, pathOf, readSaved } from './savedFile.ts';
+import { changeSaved, forgetSaved, pathOf, readSaved } from './savedFile.ts';
 import type { SavedFile } from './savedFile.ts';
 import { markViewed, viewedFormat } from './viewed.ts';
 import type { NewMark, ViewedFiles } from './viewed.ts';
@@ -60,7 +60,8 @@ export const savedViewed = (
     const now = new Date(yield* Clock.currentTimeMillis);
 
     // The time of the file says when its branch was last opened.
-    yield* Effect.ignore(files.utimes(pathOf(file), now, now)).pipe(
+    yield* forgetSaved(file, keptFor).pipe(
+      Effect.andThen(Effect.ignore(files.utimes(pathOf(file), now, now))),
       Effect.timeoutOption('5 seconds'),
     );
 
@@ -69,20 +70,10 @@ export const savedViewed = (
 
   const forgetOld = Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
-    const now = yield* Clock.currentTimeMillis;
     const names = yield* files.readDirectory(folder);
 
-    const forget = Effect.fnUntraced(function* (path: string) {
-      const { mtime } = yield* files.stat(path);
-      const opened = Option.getOrUndefined(mtime)?.getTime() ?? now;
-
-      if (now - opened > Duration.toMillis(keptFor)) {
-        yield* files.remove(path);
-      }
-    });
-
     for (const name of names.filter((entry) => ownName.test(entry))) {
-      yield* Effect.ignore(forget(folder + '/' + name));
+      yield* forgetSaved({ folder, name }, keptFor);
     }
   }).pipe(Effect.ignore);
 

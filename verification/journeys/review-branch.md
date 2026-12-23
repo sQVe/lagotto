@@ -232,8 +232,10 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    bottom of the sidebar counts along. Press Space once more and expect the last file back open,
    without its mark. Hold Space and expect one file marked. The diff should never scroll by a page.
 2. Click the checkbox of a file in the middle of the screen. Expect its header to stay put and the
-   next file to be the current one, with a blue edge in the diff and in the tree. Click it again and
-   expect the file back open in the same place. Scroll and expect the current file to follow.
+   next file to be the current one, with a blue edge in the diff and in the tree. When that one is
+   off screen, expect the first Space to go there and the next one to mark it. Click the checkbox
+   again and expect the file back open in the same place. Scroll and expect the current file to
+   follow.
 3. Scroll to the end and click in a file that does not reach the top. Press Space and expect that
    file marked.
 4. Click a file header, a row in the tree and the View button, closing its menu, and press Space

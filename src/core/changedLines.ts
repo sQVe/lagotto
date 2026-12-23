@@ -79,7 +79,8 @@ export const readChangedLines = (patch: Buffer): ChangedLines => {
       open = start;
     } else if (!inHunk || marker === section.charCodeAt(0)) {
       inHunk = false;
-      const text = patch.toString('utf8', start, end).trimEnd();
+      const endOfText = found === -1 ? end : found;
+      const text = patch.toString('utf8', start, endOfText);
 
       readHeader(text);
     }

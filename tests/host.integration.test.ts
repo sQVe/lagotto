@@ -312,15 +312,7 @@ it.live('keeps a mark made right before the window closes, until the file change
       client.readReview().pipe(Effect.map(({ marks }) => marks)),
     );
 
-    const isSaved = readMarks.pipe(
-      Effect.repeat({
-        until: ({ viewed }) => viewed.length > 0,
-        times: 50,
-        schedule: Schedule.spaced('20 millis'),
-      }),
-    );
-
-    expect(yield* isSaved).toEqual({ viewed: [indexOf], changed: [] });
+    expect(yield* readMarks).toEqual({ viewed: [indexOf], changed: [] });
 
     yield* files.writeFileString(root + '/long.txt', 'changed');
     expect(yield* readMarks).toEqual({ viewed: [], changed: [indexOf] });

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { Clock, Effect, FileSystem, Option, Predicate, Schedule } from 'effect';
+import { Clock, Duration, Effect, FileSystem, Option, Predicate, Schedule } from 'effect';
 import type { PlatformError, Semaphore } from 'effect';
 
 import { ReviewError } from './review.ts';
@@ -147,9 +147,20 @@ const takeLock = Effect.fn('takeLock')(function* (folder: string, lock: string) 
   return lock + name;
 });
 
+/** Holds the lock while the file is changed. `held` is a file in the lock that only this one uses. */
+const withLock = Effect.fn('withLock')(function* <E>(
+  file: Pick<SavedFile<unknown>, 'folder' | 'name'>,
+  use: (held: string) => Effect.Effect<void, E, FileSystem.FileSystem>,
+) {
+  const files = yield* FileSystem.FileSystem;
+
+  yield* Effect.acquireUseRelease(takeLock(file.folder, pathOf(file) + '.lock'), use, (held) =>
+    Effect.ignore(files.remove(held, { force: true })),
+  ).pipe(Effect.scoped);
+});
+
 const replace = Effect.fn('replace')(function* <A>(file: SavedFile<A>, change: (saved: A) => A) {
   const files = yield* FileSystem.FileSystem;
-  const path = pathOf(file);
 
   const merge = Effect.fnUntraced(function* (held: string) {
     const found = yield* read(file);
@@ -165,17 +176,35 @@ const replace = Effect.fn('replace')(function* <A>(file: SavedFile<A>, change: (
     yield* files.writeFileString(held, text, { flag: 'r+' });
 
     // Replaces the file and lets go of the lock in one step.
-    return yield* files.rename(held, path);
+    return yield* files.rename(held, pathOf(file));
   });
-
-  const save = Effect.acquireUseRelease(takeLock(file.folder, path + '.lock'), merge, (held) =>
-    Effect.ignore(files.remove(held, { force: true })),
-  ).pipe(Effect.scoped);
 
   yield* files.makeDirectory(file.folder, { recursive: true });
 
-  return yield* save.pipe(Effect.retry({ while: lostLock, times: 3 }));
+  return yield* withLock(file, merge).pipe(Effect.retry({ while: lostLock, times: 3 }));
 });
+
+/** Deletes a file that nobody touched for a while. A save made in the meantime stays. */
+export const forgetSaved = Effect.fn('forgetSaved')(
+  function* (file: Pick<SavedFile<unknown>, 'folder' | 'name'>, keptFor: Duration.Duration) {
+    const files = yield* FileSystem.FileSystem;
+    const path = pathOf(file);
+
+    const isOld = Effect.gen(function* () {
+      const { mtime } = yield* files.stat(path);
+      const now = yield* Clock.currentTimeMillis;
+
+      return now - (Option.getOrUndefined(mtime)?.getTime() ?? now) > Duration.toMillis(keptFor);
+    });
+
+    if (yield* isOld) {
+      const forget = isOld.pipe(Effect.flatMap((old) => (old ? files.remove(path) : Effect.void)));
+
+      yield* Effect.uninterruptible(withLock(file, () => forget));
+    }
+  },
+  (effect) => Effect.ignore(effect),
+);
 
 /** Changes what is saved now, which another window may have changed. */
 export const changeSaved = <A>(

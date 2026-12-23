@@ -1731,16 +1731,11 @@ export const viewport = (
     }
   };
 
-  /** Makes a file the current one, and goes there only if its header is not on screen. */
+  /** Makes a file the current one without going there. */
   const pick = (index: number) => {
     checkChosen();
 
-    const top = startOf(index) - scrollPosition();
-    const below = top >= 0 && top <= node.clientHeight - rowHeights.fileHeader;
-
-    if (!below && index !== current) {
-      visit(index);
-
+    if (!plan.starts.has(index)) {
       return;
     }
 
@@ -1750,6 +1745,22 @@ export const viewport = (
 
     reportChange();
     reportActive(index);
+  };
+
+  /** A file picked with its checkbox above can be off screen. The reader has to see it first. */
+  const pressSpace = () => {
+    checkChosen();
+
+    const index = chosen?.index ?? current;
+    const top = startOf(index) - scrollPosition();
+
+    const isBelow = top >= 0 && top <= node.clientHeight;
+
+    if (index === current || isBelow) {
+      report.space();
+    } else {
+      visit(index);
+    }
   };
 
   root.addEventListener(
@@ -1822,7 +1833,7 @@ export const viewport = (
     }
   };
 
-  watchSpace(report.space, signal);
+  watchSpace(pressSpace, signal);
   root.inert = files.length > 0 && listed.length === 0;
   observer.observe(node);
   draw();

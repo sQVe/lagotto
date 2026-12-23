@@ -131,5 +131,8 @@ it.effect('forgets a branch nobody opened for 90 days, and nothing else', () =>
     yield* TestClock.adjust(Duration.days(89));
     yield* viewed.forgetOld;
     expect((yield* viewed.open(topic)).saved.files).toHaveLength(1);
+
+    yield* TestClock.adjust(Duration.days(91));
+    expect((yield* viewed.open(topic)).saved.files).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
