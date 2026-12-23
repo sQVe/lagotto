@@ -73,6 +73,9 @@ const options = [
   'diff.suppressBlankEmpty=false',
   '-c',
   'core.quotePath=true',
+  '-c',
+  // Without it, Git lists files that were only touched but writes no patch for them.
+  'diff.autoRefreshIndex=true',
   'diff',
   '--no-ext-diff',
   '--no-textconv',
