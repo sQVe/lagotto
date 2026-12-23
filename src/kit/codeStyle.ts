@@ -47,8 +47,8 @@ export const codeStyle = ({ font, textSize, tabWidth }: CodeStyle): Record<strin
 export const isSameStyle = (a: CodeStyle, b: CodeStyle): boolean =>
   a.font === b.font && a.textSize === b.textSize && a.tabWidth === b.tabWidth;
 
-/** Text whose width differs from font to font. */
-const sample = 'mmmiiiWWW10';
+/** Latin letters, whose width differs from font to font. */
+const sample = 'mmmiiiWWW';
 
 const widthIn = (family: string, text: string) => {
   const canvas = document.createElement('canvas').getContext('2d');
