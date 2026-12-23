@@ -402,7 +402,8 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    expect those lines quiet and the rest as before. Select them again and expect the button to take
    the marks back. Select upwards, within one line, over unchanged lines only and from one file into
    the next. With only unchanged lines selected, expect Space to mark the file. Shift+Space does the
-   same as Space while changed lines are selected.
+   same as Space while changed lines are selected. Side by side, select a changed line in one
+   version and press Space. Expect the line beside it in the other version to stay as it was.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
 4. Expect nothing to cover a line number, also on viewed lines. Point at the colored edge left of
    the numbers and expect the whole change to light up in both versions, with the unchanged lines
@@ -417,12 +418,13 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    Click the edge of a change that is longer than the screen, scroll to its end and expect it
    selected there too.
 6. Select a line by its number. Hold Ctrl, or ⌘ on macOS, and click a number in another file and the
-   colored edge of a change. Expect all of them selected. Ctrl+click a line inside the change and
-   expect its row gone from both versions. Ctrl+click the edge and expect the change whole again,
-   and once more to take it out. Hold Ctrl and drag down the numbers, and expect those lines added.
-   Add a change in a rendered Markdown file. Copy and expect the parts in the order on screen, each
-   line once. Press Space and expect only the selected changes quiet. Click a number without Ctrl
-   and expect just that line. On macOS, expect Ctrl+click to open the menu.
+   colored edge of a change. Expect all of them selected. Ctrl+click an unchanged line inside the
+   change and expect it gone from both versions. Side by side, Ctrl+click a changed line and expect
+   the line beside it to stay selected. Ctrl+click the edge and expect the change whole again, and
+   once more to take it out. Hold Ctrl and drag down the numbers, and expect those lines added. Add
+   a change in a rendered Markdown file. Copy and expect the parts in the order on screen, each line
+   once. Press Space and expect only the selected changes quiet. Click a number without Ctrl and
+   expect just that line. On macOS, expect Ctrl+click to open the menu.
 7. Scroll until the current change is off screen, still in its file. Press Shift+Space and expect
    either a change that is on screen marked, or the review to go to the change without a mark.
 8. Do the second step in a rendered Markdown file. Click the colored edge of a change there and

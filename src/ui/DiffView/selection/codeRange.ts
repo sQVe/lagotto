@@ -18,15 +18,11 @@ export interface Line {
   readonly line: number;
 }
 
-/** Where a drawn row is among the lines of one version. */
-export interface RowPlace {
+/** One version of a drawn line: where it is among the lines of that version. */
+export interface LineCopy extends Line {
   readonly side: Side;
-  /** Whether the number that was asked for is a line of this version. */
-  readonly isIn: boolean;
-  /** The last line above the row, and the first one below it. */
-  readonly above: Line;
-  readonly below: Line;
-  /** Whether no line of this version is below the row on its page. */
+  /** Whether it is the one whose number was clicked. In one column both versions share a number. */
+  readonly isClicked: boolean;
   readonly isLast: boolean;
 }
 
@@ -124,33 +120,30 @@ export const numberAt = (event: Event): CodeRange | undefined => {
   return wholeLines(side, line, line);
 };
 
-/** Where the row of a number is in both versions. */
-export const rowPlaces = (cell: HTMLElement): readonly RowPlace[] => {
+/** The versions that have the line of a number. Only an unchanged line is in both. */
+export const lineCopies = (cell: HTMLElement): readonly LineCopy[] => {
   const root = cell.getRootNode();
 
   if (!(root instanceof ShadowRoot)) {
     return [];
   }
 
-  // Pierre numbers the rows for one column and for two, as “9,8”.
-  const column = root.querySelector('[data-unified]') ? 0 : 1;
-  const rowOf = ({ dataset }: HTMLElement) => Number(dataset.lineIndex?.split(',')[column]);
-  const row = rowOf(cell);
+  const { lineIndex, lineType } = cell.dataset;
+  const isChange = lineType?.startsWith('change-') === true;
   const page = pageOf(root.host);
 
-  return (['left', 'right'] as const).map((side) => {
+  return (['left', 'right'] as const).flatMap((side) => {
     const cells = numbersOf(root, side);
-    const rows = cells.map(rowOf);
-    const count = rows.filter((other) => other < row).length;
-    const next = count + Number(rows.includes(row));
+    const isClicked = cells.includes(cell);
 
-    return {
-      side,
-      isIn: cells.includes(cell),
-      above: { page, line: count - 1 },
-      below: { page, line: next },
-      isLast: next === cells.length,
-    };
+    // A changed line can share its row with another one of the other version.
+    if (isChange && !isClicked) {
+      return [];
+    }
+
+    const line = cells.findIndex((other) => other.dataset.lineIndex === lineIndex);
+
+    return line === -1 ? [] : { side, page, line, isClicked, isLast: line === cells.length - 1 };
   });
 };
 

@@ -7,20 +7,20 @@ import type { DocumentView } from '../prose/prose.ts';
 import {
   inOrder,
   lineBeside,
+  lineCopies,
   linesOf,
   markRanges,
   numberAt,
   numberCell,
   pageOf,
   pagesBetween,
-  rowPlaces,
   sideOf,
   wholeLines,
 } from './codeRange.ts';
 import type { CodeRange, Point } from './codeRange.ts';
 import { pickedText, selectedText } from './copiedText.ts';
 import type { Read } from './copiedText.ts';
-import { dropRow, pickLines, toggleHunk } from './picks.ts';
+import { dropLine, pickLines, toggleHunk } from './picks.ts';
 import type { Blocks, Hunk, Pick } from './picks.ts';
 
 export interface Passage {
@@ -618,7 +618,7 @@ export const selection = (
 
     const kept = adds ? picksOf(before, pages()) : [];
     const cell = adds && !event.shiftKey ? numberCell(event) : undefined;
-    const left = cell && dropRow(kept, rowPlaces(cell), pages());
+    const left = cell && dropLine(kept, lineCopies(cell), pages());
 
     if (left) {
       showPicks(left, line);

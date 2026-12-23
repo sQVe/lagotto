@@ -1,6 +1,6 @@
 import type { Row } from '../prose/markdown.ts';
 import { cut, isBefore, spanOf } from './codeRange.ts';
-import type { CodeRange, RowPlace } from './codeRange.ts';
+import type { CodeRange, LineCopy } from './codeRange.ts';
 
 /** Whole blocks of a document, also those without text, and what copying them gives. */
 export interface Blocks {
@@ -56,42 +56,41 @@ const without = (
     );
 
 /**
- * Takes a drawn row out of the picks that have the line whose number was clicked, or gives nothing
- * when none has. A row is viewed as a whole, so its line in the other version goes too.
+ * Takes a line out of the picks that have the version that was clicked, or gives nothing when none
+ * has. An unchanged line goes from both versions, because it is one line.
  */
-export const dropRow = (
+export const dropLine = (
   picks: readonly Pick[],
-  places: readonly RowPlace[],
+  copies: readonly LineCopy[],
   pages: readonly number[],
 ): readonly Pick[] | undefined => {
-  const placeIn = (range: CodeRange) => places.find(({ side }) => side === range.side);
+  const copyIn = (range: CodeRange) => copies.find(({ side }) => side === range.side);
 
-  const hasLine = (range: CodeRange) => {
-    const place = placeIn(range);
+  const hasClicked = (range: CodeRange) => {
+    const copy = copyIn(range);
 
-    if (place?.isIn !== true) {
-      return false;
-    }
-
-    const line = { page: place.above.page, line: place.above.line + 1 };
-
-    return !isBefore(line, range.first, pages) && !isBefore(range.last, line, pages);
+    return (
+      copy?.isClicked === true &&
+      !isBefore(copy, range.first, pages) &&
+      !isBefore(range.last, copy, pages)
+    );
   };
 
-  const has = (pick: Pick) => pick.kind === 'code' && pick.ranges.some(hasLine);
+  const has = (pick: Pick) => pick.kind === 'code' && pick.ranges.some(hasClicked);
 
   const dropFrom = (range: CodeRange) => {
-    const place = placeIn(range);
+    const copy = copyIn(range);
 
-    if (!place) {
+    if (!copy) {
       return [range];
     }
 
+    const { page, line, isLast } = copy;
     // Otherwise a range with no lines in it could stay behind.
-    const next = place.isLast ? pages[pages.indexOf(place.below.page) + 1] : undefined;
-    const below = next === undefined ? place.below : { page: next, line: 0 };
+    const next = isLast ? pages[pages.indexOf(page) + 1] : undefined;
+    const below = next === undefined ? { page, line: line + 1 } : { page: next, line: 0 };
 
-    return cut(range, place.above, below, pages);
+    return cut(range, { page, line: line - 1 }, below, pages);
   };
 
   return picks.some(has)

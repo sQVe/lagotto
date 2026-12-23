@@ -2,7 +2,7 @@ import { parsePatchFiles } from '@pierre/diffs';
 import { expect, test } from 'vitest';
 
 import { addLines, linesFrom } from '../../../core/lineRanges.ts';
-import { linesBetween, rangesBetween, readRows, selectedRows } from './changedRows.ts';
+import { linesBetween, linesOn, rangesBetween, readRows, selectedRows } from './changedRows.ts';
 
 const page = [
   'diff --git a/a.ts b/a.ts',
@@ -64,6 +64,21 @@ test('a header that looks like a hunk does not start one', () => {
   expect(rowsOf('diff --git a/@@ b/@@\nBinary files differ\n', 'split')).toEqual([]);
 });
 
+/** The lines that a selection in one version marks on a page. */
+const marked = (
+  rows: ReturnType<typeof rowsOf>,
+  side: 'left' | 'right',
+  first?: ReturnType<typeof edge>,
+  last?: ReturnType<typeof edge>,
+) => linesBetween(linesOn(rows, side), ...selectedRows(rows, side, first, last));
+
+test('marks only the version that is selected, also where both have a line on a row', () => {
+  const rows = rowsOf(page, 'split');
+
+  expect(marked(rows, 'right', edge(1, 0), edge(1, 7))).toEqual(linesFrom([], [21]));
+  expect(marked(rows, 'left', edge(1, 0), edge(1, 7))).toEqual(linesFrom([11], []));
+});
+
 test('follows the order on screen, where lines that look alike are side by side', () => {
   const moved = [
     '--- a/a.ts',
@@ -76,22 +91,20 @@ test('follows the order on screen, where lines that look alike are side by side'
     '',
   ].join('\n');
 
-  const all = selectedRows(rowsOf(moved, 'unified'), 'right', edge(1, 0), edge(2, 3));
+  const all = [edge(1, 0), edge(2, 3)] as const;
 
-  expect(linesBetween(rowsOf(moved, 'unified'), ...all)).toEqual(linesFrom([2], [2, 3]));
-
-  const second = selectedRows(rowsOf(moved, 'split'), 'right', edge(2, 0), edge(2, 3));
-
-  expect(linesBetween(rowsOf(moved, 'split'), ...second)).toEqual(linesFrom([2], [3]));
+  expect(marked(rowsOf(moved, 'unified'), 'right', ...all)).toEqual(linesFrom([], [2, 3]));
+  expect(marked(rowsOf(moved, 'split'), 'right', ...all)).toEqual(linesFrom([], [2, 3]));
+  expect(linesBetween(rowsOf(moved, 'split'), 1, 2)).toEqual(linesFrom([], [2]));
+  expect(linesBetween(rowsOf(moved, 'split'), 2, 3)).toEqual(linesFrom([2], [3]));
 });
 
-test('a page in the middle of a selection counts where only the other version has lines', () => {
+test('a page in the middle of a selection marks nothing where only the other version has lines', () => {
   const gone = '--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +0,0 @@\n-one\n-two\n';
   const rows = rowsOf(gone, 'split');
 
-  expect(linesBetween(rows, ...selectedRows(rows, 'right', undefined, undefined))).toEqual(
-    linesFrom([1, 2], []),
-  );
+  expect(marked(rows, 'right')).toEqual(linesFrom([], []));
+  expect(marked(rows, 'left')).toEqual(linesFrom([1, 2], []));
 });
 
 const linesOfRanges = (ranges: ReturnType<typeof rangesBetween>) =>
@@ -116,6 +129,21 @@ test('leaves out a version without lines in a change', () => {
   ).toEqual([['right', 7, 3, 7, 3]]);
 });
 
+test('leaves out a version without lines in a change over two pages, but not over more', () => {
+  const start = rowsOf('--- a/a.ts\n+++ b/a.ts\n@@ -1 +1,2 @@\n before\n+one\n', 'split');
+  const end = rowsOf('--- a/a.ts\n+++ b/a.ts\n@@ -2 +3,2 @@\n+two\n after\n', 'split');
+  const first = { page: 7, rows: start, from: 1 };
+
+  expect(linesOfRanges(rangesBetween(first, { page: 8, rows: end, to: 1 }))).toEqual([
+    ['right', 7, 1, 8, 0],
+  ]);
+
+  expect(linesOfRanges(rangesBetween(first, { page: 9, rows: end, to: 1 }))).toEqual([
+    ['left', 7, 1, 9, -1],
+    ['right', 7, 1, 9, 0],
+  ]);
+});
+
 test('marks every changed line of a change over several pages', () => {
   const removed = rowsOf('--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1 @@\n before\n-old\n', 'unified');
   const added = rowsOf('--- a/a.ts\n+++ b/a.ts\n@@ -3 +2,2 @@\n+new\n after\n', 'unified');
@@ -125,10 +153,10 @@ test('marks every changed line of a change over several pages', () => {
     { page: 2, rows: added, to: 1 },
   );
 
-  const marked = ranges.flatMap(({ side, first, last }) => [
-    linesBetween(removed, ...selectedRows(removed, side, first, undefined)),
-    linesBetween(added, ...selectedRows(added, side, undefined, last)),
+  const all = ranges.flatMap(({ side, first, last }) => [
+    marked(removed, side, first),
+    marked(added, side, undefined, last),
   ]);
 
-  expect(addLines(...marked)).toEqual(linesFrom([2], [2]));
+  expect(addLines(...all)).toEqual(linesFrom([2], [2]));
 });
