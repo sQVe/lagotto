@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
-import { it } from '@effect/vitest';
-import { Effect, FileSystem, Schema, Stream } from 'effect';
+import { layer } from '@effect/vitest';
+import { Context, Effect, FileSystem, Layer, Schema, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
 import { expect } from 'vitest';
 
@@ -114,39 +114,48 @@ const lists = [
   'a//b',
 ];
 
-it.live.each(lists)('finds for %s what Git ignores', (list) =>
-  Effect.gen(function* () {
-    const patterns = patternsIn(list);
-    const ignored = yield* askGit(yield* makeRepository, patterns);
-
-    expect(paths.filter(pathMatcher(patterns))).toEqual(ignored);
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
-
 const pieces = ['a', 'b', 'src', 'ui', 'docs', '*', '**', '?', '/', '.ts', '[a-z]'] as const;
 
-it.effect.prop(
-  'finds for any pattern what Git ignores',
-  [Schema.Array(Schema.Literals(pieces))],
-  ([made]) =>
+class Repository extends Context.Service<Repository, string>()('Repository') {}
+
+const repository = Layer.effect(Repository, makeRepository).pipe(
+  Layer.provideMerge(NodeServices.layer),
+);
+
+// A new repository for each pattern takes longer than all the rest.
+layer(repository)((it) => {
+  it.effect.each(lists)('finds for %s what Git ignores', (list) =>
     Effect.gen(function* () {
-      const patterns = patternsIn(made.join(''));
-      const ignored = yield* askGit(yield* makeRepository, patterns);
+      const patterns = patternsIn(list);
+      const ignored = yield* askGit(yield* Repository, patterns);
 
       expect(paths.filter(pathMatcher(patterns))).toEqual(ignored);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
+    }).pipe(Effect.scoped),
+  );
 
-it.live('hides one path by the pattern made for it, also for Git', () =>
-  Effect.gen(function* () {
-    const root = yield* makeRepository;
+  it.effect.prop(
+    'finds for any pattern what Git ignores',
+    [Schema.Array(Schema.Literals(pieces))],
+    ([made]) =>
+      Effect.gen(function* () {
+        const patterns = patternsIn(made.join(''));
+        const ignored = yield* askGit(yield* Repository, patterns);
 
-    // This one is a folder of another file too, and a pattern cannot tell them apart.
-    for (const path of paths.filter((other) => other !== 'src/docs')) {
-      const patterns = patternsIn(patternFor(path));
+        expect(paths.filter(pathMatcher(patterns))).toEqual(ignored);
+      }).pipe(Effect.scoped),
+  );
 
-      expect(paths.filter(pathMatcher(patterns))).toEqual([path]);
-      expect(yield* askGit(root, patterns)).toEqual([path]);
-    }
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
+  it.effect('hides one path by the pattern made for it, also for Git', () =>
+    Effect.gen(function* () {
+      const root = yield* Repository;
+
+      // This one is a folder of another file too, and a pattern cannot tell them apart.
+      for (const path of paths.filter((other) => other !== 'src/docs')) {
+        const patterns = patternsIn(patternFor(path));
+
+        expect(paths.filter(pathMatcher(patterns))).toEqual([path]);
+        expect(yield* askGit(root, patterns)).toEqual([path]);
+      }
+    }).pipe(Effect.scoped),
+  );
+});
