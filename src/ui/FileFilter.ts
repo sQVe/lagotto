@@ -8,6 +8,7 @@ import { drawIcon } from '../kit/iconElement.ts';
 import { icons } from '../kit/icons.ts';
 import { plural } from '../kit/plural.ts';
 import { selectedLine } from '../kit/selection.ts';
+import { tip } from '../kit/Tooltip.ts';
 import { commands, commandTip, hotkey } from './commands.ts';
 import { filterMenu } from './filterMenu.ts';
 import { HiddenBy } from './hiding.ts';
@@ -34,6 +35,7 @@ const Events = UiSchema.TaggedEnum({
 
 const Messages = UiSchema.TaggedEnum({
   TypedQuery: { query: Schema.String },
+  PressedClear: {},
   PickedMode: { mode: Mode },
   PickedKind: { kind: Schema.String },
   PickedHideViewed: { on: Schema.Boolean },
@@ -111,6 +113,10 @@ export const FileFilter = Html.component({
   init: () => ({ open: false, focused: false }),
   update: {
     TypedQuery: (context, message) => context.emit(message),
+    PressedClear: (context) =>
+      context
+        .emit(Events.TypedQuery({ query: '' }))
+        .run(HtmlCommand.focus(QueryField, () => Messages.CompletedFocus())),
     PickedMode: (context, message) => context.emit(message),
     PickedKind: (context, message) => context.emit(message),
     PickedHideViewed: (context, message) => context.emit(message),
@@ -151,6 +157,15 @@ export const FileFilter = Html.component({
         .children(option.name);
     };
 
+    const clear =
+      query === ''
+        ? null
+        : button(h, 'icon', Messages.PressedClear())
+            .class('searchClear')
+            .attr('aria-label', 'Clear search')
+            .attrs(tip('Clear search'))
+            .children(drawIcon(h, icons.clear));
+
     const field = h.div.class('searchField').children(
       drawIcon(h, icons.search).class('searchIcon'),
       Input(h, {
@@ -167,6 +182,7 @@ export const FileFilter = Html.component({
         .on('focus', Messages.EnteredField())
         .on('blur', Messages.LeftField())
         .on('keydown', pressKey, { preventDefault: true }),
+      clear,
       h.div
         .class('searchModes')
         .attr('role', 'group')

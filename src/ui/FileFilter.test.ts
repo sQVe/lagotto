@@ -29,6 +29,21 @@ it.effect.each([
   }),
 );
 
+it.effect('the button in the field clears the search and keeps the focus there', () =>
+  Effect.gen(function* () {
+    const props = { ...filter, query: 'src', mode: 'name' as const, total: 2 };
+    const scene = yield* HtmlScene.make(FileFilter, props);
+
+    scene.click(HtmlLocator.role('button', { name: 'Clear search' }));
+    scene.emitted({ _tag: 'TypedQuery', query: '' });
+    scene.resolve(HtmlCommand.Focus, { found: true });
+
+    const empty = yield* HtmlScene.make(FileFilter, { ...props, query: '' });
+
+    empty.expect(HtmlLocator.role('button', { name: 'Clear search' })).toHaveCount(0);
+  }),
+);
+
 it.effect('the hotkey takes what is selected in the diff, but only outside the field', () =>
   Effect.gen(function* () {
     const props = { ...filter, query: '', mode: 'text' as const, total: 2 };
