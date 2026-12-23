@@ -89,8 +89,8 @@ export const lineBelow = (root: ShadowRoot, page: number, edge: number): HeldLin
   return last && { place: last.place, offset: 0, top: boundsAt(last.element, 0).top - edge };
 };
 
-/** How far a held row has moved, or undefined while it is not drawn. */
-export const movedBy = (
+/** How far past an edge to scroll to put a held row back, or undefined while it is not drawn. */
+export const distanceTo = (
   root: ShadowRoot,
   { place, offset, top }: HeldLine,
   edge: number,

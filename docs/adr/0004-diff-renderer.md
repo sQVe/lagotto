@@ -28,12 +28,11 @@ Splitting lines into rows ourselves would give exact heights early, but copying 
 it.
 
 When the layout, the wrapping or the width changes, keep the row at the top in place. Remember its
-line and first character once the reader rests, because a new width has already moved the text by
-the time we hear of it. For a new layout or wrapping, wait until the page at the top is drawn. Find
-the line in the new pages by line number, and move it back once it is drawn. Row counts alone cannot
-place it, because wrapping makes pages taller than expected. A new width also drops the heights of
-pages off screen. Until they are drawn again their height is a guess, so the scrollbar can move a
-little.
+line and first character at every scroll, because a new width has already moved the text by the time
+we hear of it. For a new layout or wrapping, wait until the page at the top is drawn. Find the line
+in the new pages by line number, and move it back once it is drawn. Row counts alone cannot place
+it, because wrapping makes pages taller than expected. A new width also drops the heights of pages
+off screen. Until they are drawn again their height is a guess, so the scrollbar can move a little.
 
 Reserve a fixed row outside the scroll container for the active file. Move its actual header into
 that row when the inline header has scrolled past the top. This keeps the visible controls and their

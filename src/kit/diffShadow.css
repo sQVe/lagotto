@@ -29,12 +29,13 @@
 /* Keeps the first word beside its indentation, also when it has to split. */
 [data-indent] {
   white-space: pre;
+}
 
-  /* A word joiner takes no space. It lets the text move down when the indentation fills the row. */
-  &::after {
-    content: '\2060';
-    white-space: pre-wrap;
-  }
+/* Indentation that would fill the row starts past the left edge, so the first row has text. */
+[data-indent='first'] {
+  --excess: min(0px, calc(100% - (var(--indent, 0) + 8) * 1ch));
+
+  margin-inline-start: var(--excess);
 }
 
 /* Pierre mixes its own line colors, so replace the result with the exact token. */

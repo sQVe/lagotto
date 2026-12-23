@@ -139,12 +139,14 @@ Unicode, one indented by 70 spaces, an empty line, a long link and a word of 300
 1. Expect long lines to continue on the next row, two characters further in than their line, with a
    number on the first row only. Expect breaks between words, and a split only in the long word,
    which starts beside its indentation. Side by side, both versions of a line start level. The
-   deeply indented line leaves half the column for its text. Repeat in light and dark.
+   deeply indented line leaves half the column for its continued rows, and has text beside its
+   number in the narrowest window too. Repeat in light and dark.
 2. Drag from the middle of one wrapped line to the middle of another, and backwards, on both sides
    and in Unified. Copy and expect the exact text, with its tabs and without added breaks or spaces.
 3. Scroll until the second row of a wrapped line is at the top. Drag the edge of the sidebar slowly,
    resize the window, pick each layout and turn Wrap long lines off and on. Expect that line to stay
-   at the top the whole time, also after a jump to the last file and back.
+   at the top the whole time, also after a jump to the last file and back. Then go from the
+   narrowest window to the widest in one step, once at rest and once while scrolling.
 4. Turn Wrap long lines off in the View menu. Expect Shift with the wheel to scroll sideways, and a
    selection to stay. Turn it on with Ctrl+K. Reload after each and expect the same choice.
 5. Commit a line of a million characters. Expect a button with three dots after the first 1,000.

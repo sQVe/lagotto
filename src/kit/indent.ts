@@ -36,11 +36,11 @@ const spacesBefore = (line: HTMLElement): Text[] => {
   return [];
 };
 
-const keepTogether = (space: Text) => {
+const keepTogether = (space: Text, index: number) => {
   if (space.parentElement?.hasAttribute('data-indent') !== true) {
     const part = document.createElement('span');
 
-    part.dataset.indent = '';
+    part.dataset.indent = index === 0 ? 'first' : '';
     space.replaceWith(part);
     part.append(space);
   }

@@ -1,5 +1,5 @@
 import { attachHeader, dockInput } from './fileHeader.ts';
-import { lineBelow, movedBy } from './heldLine.ts';
+import { lineBelow, distanceTo } from './heldLine.ts';
 import type { HeldLine } from './heldLine.ts';
 import { horizontal } from './horizontal.ts';
 import { tabSize } from './indent.ts';
@@ -84,7 +84,6 @@ const columnRuler = () => {
 };
 
 const cacheSize = 64;
-const restingTime = 100;
 
 export const viewport = (
   root: HTMLElement,
@@ -562,18 +561,12 @@ export const viewport = (
     return line && { ...line, index: block.index, scroll };
   };
 
-  let noting: ReturnType<typeof setTimeout> | undefined;
-
   /**
-   * Holds the line at the top once the reader rests there. A new width has already moved the text by
-   * the time anything can ask where it was.
+   * Holds the line at the top. A new width has already moved the text by the time anything can ask
+   * where it was.
    */
   const noteLine = () => {
-    clearTimeout(noting);
-
-    noting = setTimeout(() => {
-      held = checkHeld() ?? lineAtTop();
-    }, restingTime);
+    held = checkHeld() ?? lineAtTop();
   };
 
   const recordHeight = (element: HTMLElement, height: number): boolean => {
@@ -599,9 +592,15 @@ export const viewport = (
     documents.measured = new WeakMap();
     documents.estimates.clear();
 
-    for (const { element } of mounted.values()) {
-      if (element.dataset.height !== undefined) {
-        delete element.dataset.height;
+    for (const { element, loading } of mounted.values()) {
+      if (element.dataset.height === undefined) {
+        continue;
+      }
+
+      delete element.dataset.height;
+
+      // Until it is drawn, a page keeps the height reserved for it at the old width.
+      if (loading !== true) {
         recordHeight(element, element.getBoundingClientRect().height);
       }
     }
@@ -1044,18 +1043,23 @@ export const viewport = (
       return;
     }
 
-    const moved = movedBy(drawn, line, node.getBoundingClientRect().top) ?? 0;
-
-    if (Math.abs(moved) < 1) {
-      return;
-    }
-
-    const top = scrollPosition() + moved;
-
     // The line can be past the height planned for its page, where another page would show.
     if (recordHeight(element, element.getBoundingClientRect().height)) {
       plan = makePlan();
       resize(true);
+    }
+
+    const page = plan.blocks.find((block) => key(block) === line.place.page);
+    const distance = distanceTo(drawn, line, element.getBoundingClientRect().top);
+
+    if (!page || distance === undefined) {
+      return;
+    }
+
+    const top = page.top + distance;
+
+    if (plan === lastDrawnPlan && Math.abs(top - scrollPosition()) < 1) {
+      return;
     }
 
     seek(top);
@@ -1363,8 +1367,11 @@ export const viewport = (
 
   const redraw = () => {
     if (!signal.aborted) {
+      // Before the page is drawn anew, because its old place can now belong to another page.
+      settleLine();
       draw();
       settleLine();
+      noteLine();
     }
   };
 
@@ -1412,9 +1419,9 @@ export const viewport = (
       redraw();
     } else if (changed || needsResize) {
       requestAnimationFrame(redraw);
+    } else {
+      noteLine();
     }
-
-    noteLine();
   });
 
   const visit = (index: number) => {
@@ -1491,7 +1498,6 @@ export const viewport = (
       draw();
     },
     close(): void {
-      clearTimeout(noting);
       observer.disconnect();
       widthObserver.disconnect();
       controller.abort();
