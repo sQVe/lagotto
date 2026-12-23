@@ -3,7 +3,9 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { contextMenu, OpenedMenu } from '../kit/contextMenu.ts';
+import { Shown } from '../kit/DiffView.ts';
 import { Folds } from '../kit/FileTree.ts';
+import { wholeActions } from '../kit/gaps.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
 import { foldFilesNames } from './folding.ts';
@@ -13,12 +15,14 @@ type OpenedMenu = typeof OpenedMenu.Type;
 interface Marked {
   readonly closed: readonly number[];
   readonly viewed: readonly number[];
+  readonly shown: readonly (typeof Shown.Type)[];
   readonly folds: typeof Folds.Type;
 }
 
 const Events = UiSchema.TaggedEnum({
   OpenedMenu: {},
   ToggledFile: { index: Schema.Int },
+  TurnedWhole: { index: Schema.Int },
   ToggledViewed: { index: Schema.Int },
   FoldedFiles: { closed: Schema.Boolean },
   CopiedSelection: {},
@@ -50,9 +54,10 @@ const viewedLines = 2;
 
 const labels = { file: 'File', selection: 'Selection', branch: 'Branch' };
 
-const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) => {
+const actionsFor = (menu: OpenedMenu | null, { closed, viewed, shown, folds }: Marked) => {
   if (menu?.kind === 'file') {
     const fold = closed.includes(menu.index) ? 'Expand file' : 'Collapse file';
+    const now = shown[menu.index];
     const mark = viewed.includes(menu.index) ? 'Mark as not viewed' : 'Mark as viewed';
 
     return [
@@ -60,6 +65,7 @@ const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) 
       { value: 'name', label: 'Copy file name' },
       { value: 'viewed', label: mark, apart: true },
       { value: 'fold', label: fold },
+      ...(now ? [{ value: 'whole', label: wholeActions[now] }] : []),
       { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },
       { value: 'expandAll', label: foldFilesNames.expand, disabled: !folds.closed },
     ];
@@ -76,6 +82,13 @@ const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) 
   return menu ? [{ value: 'branch', label: 'Copy branch name' }] : [];
 };
 
+const copyable = ({ path, branch }: { path: string; branch: string }) =>
+  new Map([
+    ['path', path],
+    ['name', path.slice(path.lastIndexOf('/') + 1)],
+    ['branch', branch],
+  ]);
+
 export const ActionMenu = Html.component({
   name: 'ActionMenu',
   props: Schema.Struct({
@@ -83,6 +96,7 @@ export const ActionMenu = Html.component({
     branch: Schema.String,
     closed: Schema.Array(Schema.Int),
     viewed: Schema.Array(Schema.Int),
+    shown: Schema.Array(Shown),
     folds: Folds,
   }),
   model: Schema.Struct({ menu: Schema.NullOr(OpenedMenu) }),
@@ -96,20 +110,17 @@ export const ActionMenu = Html.component({
     PickedAction: (context, { action }) => {
       const index = context.model.menu?.index ?? -1;
       const path = context.props.paths[index] ?? '';
+      const copied = copyable({ path, branch: context.props.branch }).get(action);
+
+      if (copied !== undefined) {
+        return context.run(CopyText.make({ text: copied })).emit(Events.StartedCopy());
+      }
 
       switch (action) {
-        case 'path':
-          return context.run(CopyText.make({ text: path })).emit(Events.StartedCopy());
-        case 'name':
-          return context
-            .run(CopyText.make({ text: path.slice(path.lastIndexOf('/') + 1) }))
-            .emit(Events.StartedCopy());
-        case 'branch':
-          return context
-            .run(CopyText.make({ text: context.props.branch }))
-            .emit(Events.StartedCopy());
         case 'fold':
           return context.emit(Events.ToggledFile({ index }));
+        case 'whole':
+          return context.emit(Events.TurnedWhole({ index }));
         case 'collapseAll':
         case 'expandAll':
           return context.emit(Events.FoldedFiles({ closed: action === 'collapseAll' }));

@@ -46,6 +46,13 @@ test.for([
   expect(placeIn(file, unified, 'unified')).toEqual(unified);
 });
 
+test('keeps the place in lines that the reader opened', () => {
+  const place = { page: 40, side: 'right', line: 5 } as const;
+
+  expect(placeIn(file, place, 'unified')).toEqual(place);
+  expect(placeIn(file, place, 'split')).toEqual(place);
+});
+
 test('keeps the place in a file with the same pages in both layouts', () => {
   const place = { page: 3, side: 'right', line: 5 } as const;
 

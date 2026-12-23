@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { gapStore } from './gaps.ts';
 import { compareDocuments } from './markdown.ts';
 import { reconstruct } from './reconstruct.ts';
 import {
@@ -12,6 +13,8 @@ import {
   windowBlocks,
 } from './reviewLayout.ts';
 import { rowHeights } from './rowHeights.ts';
+
+const never = () => Promise.withResolvers<never>().promise;
 
 const files = Array.from({ length: 4 }, (_, index) => ({
   first: index,
@@ -193,21 +196,27 @@ test('reserves one extra row for each hunk break until the page is measured', ()
     path: 'example',
     pages: [96, 2, 1, 3],
     breaks: [2, 3],
+    gaps: [[1, 1, 0] as const, [100, 100, 5] as const, [110, 110, 1] as const, [112, 112] as const],
     kind: 'change',
     label: 'Modified',
     additions: 102,
     deletions: 0,
   };
 
-  const result = layout([file], new Set(), new Map([[10, 81]]), {
-    rendered: new Set(),
+  const documents = {
+    rendered: new Set<number>(),
     loaded: new Map(),
     measured: new WeakMap(),
     estimates: new Map(),
-  });
+  };
+
+  const readers = { old: never, hidden: never };
+  const gaps = gapStore([file], never, readers, new AbortController().signal, () => undefined);
+  const drawn = new Map([[10, 81]]);
+  const result = layout([file], new Set(), drawn, documents, [0], 'split', gaps);
 
   const heights = result.blocks.slice(1).map((block) => block.height);
-  expect(heights).toEqual([1920, 40, 40, 81]);
+  expect(heights).toEqual([1920, 40, rowHeights.gap, 20, rowHeights.gap, 81]);
 });
 
 test('leaves out files that do not match and keeps the numbers of the rest', () => {

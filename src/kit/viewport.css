@@ -4,17 +4,18 @@
   height: 100%;
   min-width: 0;
   position: relative;
+}
 
-  /* Code covers an outline on the diff itself. */
-  :root:not([data-pointing]) &:has(> .diff:focus-visible)::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 3;
-    outline: 2px solid var(--color-focus);
-    outline-offset: -2px;
-    pointer-events: none;
-  }
+/* Code covers an outline on the diff itself, or on lines that the reader opened. */
+:root:not([data-pointing]) .reviewPane:has(> .diff:focus-visible)::after,
+:root:not([data-pointing]) .page:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+  pointer-events: none;
 }
 
 /* Reserves the width of the scrollbar beside the diff, so its header lines up with those below. */
@@ -117,6 +118,10 @@
     border-bottom-left-radius: var(--radius-control);
     border-bottom-right-radius: var(--radius-control);
   }
+
+  &:focus {
+    outline: none;
+  }
 }
 
 /* Most pages load at once, so only a slow one says so. */
@@ -145,12 +150,63 @@
   }
 }
 
-.hunkStart::before {
-  content: '⋯';
-  display: block;
-  text-align: center;
+/* Stands for the lines that the diff hides. */
+.gapRow {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
   background: var(--color-surface-sunken);
   color: var(--color-text-quiet);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+
+  /* Inside the row, because scrolling relies on exact heights. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-block: 1px solid var(--color-border);
+    pointer-events: none;
+  }
+
+  > code {
+    min-width: 0;
+    margin-inline: var(--space-4) var(--space-5);
+    overflow: hidden;
+    font-family: var(--font-mono);
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+}
+
+/* As wide as the line numbers. */
+.gapArrows {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  gap: var(--space-1);
+  width: calc(7ch + var(--space-2));
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+
+  > .button {
+    padding: var(--space-1);
+    color: var(--color-control-icon);
+  }
+
+  > .button:hover {
+    color: var(--color-control-text);
+  }
+
+  & svg {
+    display: block;
+    width: 16px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
 }
 
 /* Marks a change or the selected lines as viewed. It covers the end of the row it starts in. */

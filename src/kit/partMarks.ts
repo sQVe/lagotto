@@ -119,6 +119,10 @@ export const partMarks = ({
         break;
       }
 
+      if (block.gap !== undefined) {
+        continue;
+      }
+
       stretches.push({ block, from, to });
     }
 
@@ -166,22 +170,27 @@ export const partMarks = ({
 
   const linesInCode = async (selected: Extract<Selected, { kind: 'code' }>) => {
     const drawn = layout();
-    const all = blocks();
+    const pages = new Set(selected.pages);
     const found: { block: Block; row: number; lines: Lines }[] = [];
 
-    const texts = await Promise.all(
-      selected.pages.map(async (page) => ({ page, text: await cache.load(page) })),
+    // Lines that the reader opened are unchanged, so nothing in them can be marked.
+    const changed = blocks().filter(
+      ({ rows, gap, page }) => rows !== undefined && gap === undefined && pages.has(page),
     );
 
-    for (const { page, text } of texts) {
-      const block = all.find((other) => other.rows !== undefined && other.page === page);
-      const rows = block ? readRows(diffOf(block, text), drawn) : [];
+    const texts = await Promise.all(
+      changed.map(async (block) => ({ block, text: await cache.load(block.page) })),
+    );
+
+    for (const { block, text } of texts) {
+      const { page } = block;
+      const rows = readRows(diffOf(block, text), drawn);
       const first = page === selected.first.page ? selected.first : undefined;
       const last = page === selected.last.page ? selected.last : undefined;
       const [from, to] = selectedRows(rows, selected.side, first, last);
       const lines = linesBetween(rows, from, to);
 
-      if (block && !isEmpty(lines)) {
+      if (!isEmpty(lines)) {
         const row = rows.find((other) => isChanged(other) && other.row >= from);
 
         found.push({ block, row: row?.row ?? from, lines });

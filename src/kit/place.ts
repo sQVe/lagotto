@@ -25,6 +25,11 @@ export interface Pages {
 }
 
 export interface PagedFile extends Pages {
+  /**
+   * What the diff hides before each hunk and after the last one: the first old and new line, and how
+   * many there are if the diff says so.
+   */
+  readonly gaps?: readonly (readonly [number, number, number?])[];
   /** The pages in one column, when they differ from those in two. */
   readonly unified?: Pages & { readonly starts: Readonly<Record<Layout, readonly Start[]>> };
 }
@@ -38,12 +43,13 @@ const holds = ({ first, pages }: Pages, page: number) =>
 /** Finds the same line in the pages of a layout. */
 export const placeIn = (file: PagedFile, place: Place, layout: Layout): Place => {
   const target = pagesIn(file, layout);
+  const from = layout === 'unified' ? 'split' : 'unified';
 
-  if (!file.unified || holds(target, place.page)) {
+  // Lines that the reader opened have the same pages in both layouts.
+  if (!file.unified || !holds(pagesIn(file, from), place.page)) {
     return place;
   }
 
-  const from = layout === 'unified' ? 'split' : 'unified';
   const { starts } = file.unified;
   const version = place.side === 'left' ? 0 : 1;
   const start = starts[from][place.page - pagesIn(file, from).first]?.[version] ?? 1;

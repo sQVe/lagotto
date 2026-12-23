@@ -687,3 +687,83 @@ it.effect(
       expect((yield* readReview(other)).place).not.toEqual(detached);
     }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect('reads the hidden lines of a renamed file as they were when the review opened', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* run(root, ['switch', '-qf', 'main']);
+    const lines = Array.from({ length: 300 }, (_, index) => '  🦊\t' + (index + 1) + '\r');
+
+    lines[9] = 'export const start = () => {';
+    yield* files.writeFileString(root + '/old name.ts', lines.join('\n'));
+    yield* run(root, ['add', '.']);
+
+    yield* run(root, [
+      '-c',
+      'user.name=Lagotto',
+      '-c',
+      'user.email=fixture@example.invalid',
+      'commit',
+      '-qm',
+      'Long file',
+      '--no-gpg-sign',
+    ]);
+
+    yield* run(root, ['switch', '-q', '-c', 'long']);
+    yield* run(root, ['mv', 'old name.ts', 'new.ts']);
+    const changed = ['first', ...lines.with(99, 'changed'), 'last'];
+
+    changed.splice(201, 1);
+    yield* files.writeFileString(root + '/new.ts', changed.join('\n'));
+
+    const review = yield* readReview(root);
+    const index = review.files.findIndex((file) => file.path === 'new.ts');
+
+    yield* files.writeFileString(root + '/new.ts', 'edited later');
+
+    expect(review.files[index]?.gaps).toEqual([
+      [1, 1, 0],
+      [4, 5, 93],
+      [104, 105, 94],
+      [205, 205, 92],
+      [301, 302],
+    ]);
+
+    expect(yield* review.readOldFile(index)).toEqual({
+      lines: 300,
+      headings: [
+        { gap: 1, line: 10, text: 'export const start = ()' },
+        { gap: 2, line: 10, text: 'export const start = ()' },
+        { gap: 3, line: 10, text: 'export const start = ()' },
+      ],
+    });
+
+    const page = yield* review.readHidden({ index, old: 104, next: 105, lines: 94 });
+    const shown = page.split('\n');
+
+    expect(shown[0]).toBe('@@ -104,94 +105,94 @@');
+    const expected = lines.slice(103, 197).map((line) => ' ' + line);
+
+    expect(shown.slice(1, -1)).toEqual(expected);
+
+    const past = yield* Effect.flip(review.readHidden({ index, old: 300, next: 301, lines: 2 }));
+
+    expect(past.message).toContain('no such lines');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('has no hidden lines to read in a file that was added', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const review = yield* readReview(root);
+    const index = review.files.findIndex((file) => file.path === 'long.txt');
+
+    expect(review.files[index]).not.toHaveProperty('gaps');
+    expect((yield* Effect.flip(review.readOldFile(index))).message).toContain('no hidden lines');
+    expect((yield* Effect.flip(review.readOldFile(-1))).message).toContain('no hidden lines');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
