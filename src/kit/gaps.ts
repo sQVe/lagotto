@@ -299,6 +299,7 @@ export const gapStore = (
       .old(index, AbortSignal.any([signal, controller.signal]))
       .then((file) => {
         asking.delete(controller);
+        queueMicrotask(done);
 
         if (!signal.aborted && !controller.signal.aborted) {
           known.set(index, file);
@@ -317,6 +318,7 @@ export const gapStore = (
       // does another try to open the whole file.
       .catch(() => {
         asking.delete(controller);
+        queueMicrotask(done);
 
         if (!signal.aborted && !controller.signal.aborted) {
           unanswered.add(index);
@@ -325,9 +327,7 @@ export const gapStore = (
             learned(index);
           }
         }
-      })
-      .finally(done)
-      .catch(() => undefined);
+      });
   };
 
   const askAhead = () => {

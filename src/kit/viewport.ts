@@ -3617,8 +3617,13 @@ export const viewport = (
     }
 
     isScrolling = true;
-    draw();
-    isScrolling = false;
+
+    try {
+      draw();
+    } finally {
+      isScrolling = false;
+    }
+
     resume();
   };
 
