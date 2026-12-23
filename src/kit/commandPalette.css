@@ -118,8 +118,13 @@
     background: var(--color-control-hover);
   }
 
-  &[data-plain] {
+  &[data-plain],
+  &[data-disabled] {
     cursor: default;
+  }
+
+  &[data-disabled] {
+    color: var(--color-text-quiet);
   }
 }
 

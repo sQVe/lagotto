@@ -12,6 +12,8 @@ interface Action {
   readonly value: string;
   readonly label: string;
   readonly keys?: readonly string[];
+  /** Dims the action while it would do nothing. */
+  readonly disabled?: boolean;
   /** Sets the action apart from those above it. */
   readonly apart?: boolean;
 }
@@ -158,6 +160,7 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
   let elsewhere: MouseEvent | undefined;
   let owner: HTMLElement | undefined;
   let focused: HTMLElement | undefined;
+  let around: HTMLElement | undefined;
 
   const open = (event: Event, point?: OpenedMenu['anchor']) => {
     const element = holder(event);
@@ -175,6 +178,13 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
     delete owner?.dataset.menuOpen;
     owner = element;
     focused = focusedElement();
+
+    // A header can be beside the area that scrolls, not only in it.
+    around =
+      focused
+        ?.closest(':has(> [tabindex="0"])')
+        ?.querySelector<HTMLElement>(':scope > [tabindex="0"]') ?? undefined;
+
     owner.dataset.menuOpen = '';
 
     const { x, y, width, height } = point ?? keyAnchor(element);
@@ -222,9 +232,14 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
     }
 
     delete owner?.dataset.menuOpen;
-    focused?.focus({ preventScroll: true });
+
+    // An action can take away what had the focus, such as a file header that moves off screen.
+    const target = focused?.isConnected === true ? focused : around;
+
+    target?.focus({ preventScroll: true });
     owner = undefined;
     focused = undefined;
+    around = undefined;
 
     const missed = elsewhere;
 
@@ -279,7 +294,7 @@ export const contextMenu = <M>(h: Html.H<M>, options: ContextMenu<M>): View.Node
       sideOffset: 2,
       collisionAvoidance: { align: 'shift' },
       finalFocus: false,
-      items: actions.map(({ value, label: name }) => ({ value, label: name })),
+      items: actions.map(({ value, label: name, disabled }) => ({ value, label: name, disabled })),
       ...(menu ? { anchor: menu.anchor } : {}),
     },
     onEmit: {

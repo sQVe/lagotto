@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { describeFolder, describeRow } from './FileTree.ts';
+import { describeFolder, describeFolders, describeRow } from './FileTree.ts';
 
 test.for([
   ['M', ''],
@@ -28,4 +28,28 @@ test('a closed folder says what it hides, and whether the current file is in it'
     text: '23 files',
     words: '23 files, including the current file',
   });
+});
+
+const folders = ['Code/', 'Code/src/', 'Code/src/ui/', 'Docs/', 'Docs/guides/'];
+
+test.for([
+  ['every folder is open', [], { open: true, closed: false }],
+  ['an inner folder is closed', ['Code/src/ui/'], { open: true, closed: true }],
+  ['an open folder is out of sight', ['Code/src/', 'Docs/guides/'], { open: false, closed: true }],
+  ['headings hide the open folders', ['Code/', 'Docs/'], { open: false, closed: true }],
+] as const)('with headings, %s', ([, closed, folds]) => {
+  expect(describeFolders(folders, new Set(closed), true)).toEqual(folds);
+});
+
+test.for([
+  ['every folder is open', [], { open: true, closed: false }],
+  ['the outermost are closed', ['Code/', 'Docs/'], { open: false, closed: true }],
+  ['one is open', ['Code/'], { open: true, closed: true }],
+] as const)('without headings, %s', ([, closed, folds]) => {
+  expect(describeFolders(folders, new Set(closed), false)).toEqual(folds);
+});
+
+test('files without folders have none open or closed', () => {
+  expect(describeFolders([], new Set(), false)).toEqual({ open: false, closed: false });
+  expect(describeFolders(['Code/'], new Set(), true)).toEqual({ open: false, closed: false });
 });
