@@ -55,6 +55,8 @@ const git = Effect.fn('git')(function* (root: string, args: string[], message?: 
 const options = [
   '-c',
   'diff.suppressBlankEmpty=false',
+  '-c',
+  'core.quotePath=true',
   'diff',
   '--no-ext-diff',
   '--no-textconv',
@@ -68,10 +70,39 @@ const options = [
   '--full-index',
 ];
 
+const escapes = new Map([
+  ['\u0007', '\\a'],
+  ['\b', '\\b'],
+  ['\t', '\\t'],
+  ['\n', '\\n'],
+  ['\v', '\\v'],
+  ['\f', '\\f'],
+  ['\r', '\\r'],
+  ['"', '\\"'],
+  ['\\', '\\\\'],
+]);
+
+const octal = 8;
+const octalLength = 3;
+
+const quoteByte = (byte: number) => {
+  const character = String.fromCharCode(byte);
+  const code = '\\' + byte.toString(octal).padStart(octalLength, '0');
+
+  return escapes.get(character) ?? (/[ -~]/u.test(character) ? character : code);
+};
+
+/** Writes a name as Git does in a diff, so a mark still counts once Git tracks the file. */
+const quoteName = (name: string) => {
+  const quoted = Array.from(Buffer.from(name), quoteByte).join('');
+
+  return quoted === name ? name : '"' + quoted + '"';
+};
+
 // Git's no-index comparison treats a directory symlink as a directory and looks for a child named null.
 const linkPatch = (path: string, link: string) => {
-  const source = JSON.stringify('a/' + path);
-  const destination = JSON.stringify('b/' + path);
+  const source = quoteName('a/' + path);
+  const destination = quoteName('b/' + path);
   const rows = link.split('\n');
   const ending = link.endsWith('\n') ? '' : '\\ No newline at end of file\n';
 
@@ -150,8 +181,7 @@ const readPlace = Effect.fn('readPlace')(function* (root: string) {
   }
 
   // A name need not be UTF-8, and decoding could make two of them the same.
-  const encoding = head.valid ? 'utf8' : 'latin1';
-  const branch = head.bytes.toString(encoding).slice(0, -1);
+  const branch = head.valid ? head.output.slice(0, -1) : head.bytes.toString('hex');
   const which = branch === '' ? '--absolute-git-dir' : '--git-common-dir';
   const folder = (yield* git(root, ['rev-parse', which])).slice(0, -1);
 

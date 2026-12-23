@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer';
+
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Effect, FileSystem, Stream } from 'effect';
@@ -586,6 +588,11 @@ it.effect('sees the same changes after commits that leave them alone', () =>
     yield* code(edited);
     yield* files.writeFileString(root + '/picture.bin', 'a\0c');
     yield* files.writeFileString(root + '/new.ts', 'new\n');
+
+    for (const name of ['link', 'a link', 'länk', 'a "link"\t\\']) {
+      yield* files.symlink('code.ts', root + '/' + name);
+    }
+
     const before = yield* describeChanges(root);
 
     yield* run(root, ['add', '.']);
@@ -605,6 +612,29 @@ it.effect('sees the same changes after commits that leave them alone', () =>
     expect(changes.get('code.ts')).not.toEqual(before.changes.get('code.ts'));
     expect(changes.get('picture.bin')).not.toEqual(before.changes.get('picture.bin'));
     expect(changes.get('new.ts')).toEqual(before.changes.get('new.ts'));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('tells two branches apart by bytes that are not text', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const commit = yield* run(root, ['rev-parse', 'HEAD']);
+    const branches: string[] = [];
+
+    for (const bytes of [[0xe9], [0xe8], [0xc3, 0xa9]]) {
+      const name = Buffer.concat([Buffer.from('refs/heads/caf'), Buffer.from(bytes)]);
+      const ref = Buffer.concat([Buffer.from(commit + ' '), name, Buffer.from('\n')]);
+      const head = Buffer.concat([Buffer.from('ref: '), name, Buffer.from('\n')]);
+
+      // Some file systems refuse such a name, but Git also reads it from this file.
+      yield* files.writeFile(root + '/.git/packed-refs', ref);
+      yield* files.writeFile(root + '/.git/HEAD', head);
+      branches.push((yield* readReview(root)).place.branch);
+    }
+
+    expect(new Set(branches).size).toBe(branches.length);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
