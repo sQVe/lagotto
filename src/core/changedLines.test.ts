@@ -2,9 +2,17 @@ import { Buffer } from 'node:buffer';
 
 import { expect, test } from 'vitest';
 
-import { readChangedLines } from './changedLines.ts';
+import { changedLines } from './changedLines.ts';
 
-const read = (...lines: string[]) => readChangedLines(Buffer.from(lines.join('\n') + '\n'));
+const read = (...lines: string[]) => {
+  const { read: readPart, finish } = changedLines();
+
+  for (const line of lines) {
+    readPart(Buffer.from(line + '\n'));
+  }
+
+  return finish();
+};
 
 const head = [
   'diff --git a/one.ts b/one.ts',
@@ -112,7 +120,7 @@ test('knows both parts of a file that became a link', () => {
 });
 
 test('reads nothing where Git shows nothing', () => {
-  expect(readChangedLines(Buffer.alloc(0)).lines).toEqual([]);
+  expect(read().lines).toEqual([]);
 });
 
 const renamed = (from: string) =>

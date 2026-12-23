@@ -115,7 +115,9 @@
 }
 
 .fileSince {
-  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-text);
   font-family: var(--font-sans);
   font-size: var(--text-small);

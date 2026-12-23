@@ -10,6 +10,7 @@ import { pageRenderer } from './pageRenderer.ts';
 import type { DiffSlot, Drawing } from './pageRenderer.ts';
 import { placeIn } from './place.ts';
 import type { Layout } from './place.ts';
+import { onMac } from './platform.ts';
 import { loadDocument, loadPictures, renderRow, reveal } from './prose.ts';
 import {
   canvasHeight,
@@ -117,7 +118,7 @@ export const viewport = (
     copying: (step: 'started' | 'failed') => void;
     /** The checkbox of a file was clicked. */
     view: (index: number) => void;
-    space: () => void;
+    space: (index: number) => void;
   },
   initial: Choice & Viewed & { listed: readonly number[]; rendered: boolean },
 ): {
@@ -937,12 +938,13 @@ export const viewport = (
   const restoreFocus = (index: number, focused: Element | null) => {
     if (focused) {
       const mode = focused.getAttribute('value');
-      const fallback = focused.matches('.fileHeader') ? '.fileHeader' : '[aria-pressed=true]';
-      const selector = mode === null ? fallback : `button[value="${CSS.escape(mode)}"]`;
+      const own = ['.fileHeader', '.checkbox > input'].find((name) => focused.matches(name));
+      const other = mode === null ? '[aria-pressed=true]' : `button[value="${CSS.escape(mode)}"]`;
+      const selector = own ?? other;
 
       mounted
         .get(-1 - index)
-        ?.element.querySelector<HTMLButtonElement>(selector)
+        ?.element.querySelector<HTMLElement>(selector)
         ?.focus({ preventScroll: true });
     }
   };
@@ -1752,6 +1754,8 @@ export const viewport = (
   /** A file picked with its checkbox above can be off screen. The reader has to see it first. */
   const pressSpace = () => {
     checkChosen();
+    // A scroll just before it can have made another file the current one.
+    draw();
 
     const index = chosen?.index ?? current;
     const top = startOf(index) - scrollPosition();
@@ -1759,7 +1763,7 @@ export const viewport = (
     const isBelow = top >= 0 && top <= node.clientHeight;
 
     if (index === current || isBelow) {
-      report.space();
+      report.space(index);
     } else {
       visit(index);
     }
@@ -1770,7 +1774,9 @@ export const viewport = (
     (event) => {
       const { target, button } = event;
 
-      if (button === 0 && target instanceof Node) {
+      const opensMenu = onMac && event.ctrlKey;
+
+      if (button === 0 && !opensMenu && target instanceof Node) {
         const item = Array.from(mounted.values()).find(({ element }) => element.contains(target));
 
         if (item) {

@@ -588,10 +588,11 @@ it.effect('saves whether long lines wrap, from either menu', () =>
 
 const saveMark = (index: number, viewed: boolean) => SaveMarks.make({ marks: [{ index, viewed }] });
 
+const press = (index: number) => ReviewMessage.PressedSpace({ index });
+
 it.effect('Space marks the current file and goes to the next one not viewed, around the end', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
-    const press = ReviewMessage.PressedSpace();
 
     const save = (index: number, viewed: boolean) => {
       const sent = [{ index, viewed }];
@@ -608,15 +609,15 @@ it.effect('Space marks the current file and goes to the next one not viewed, aro
     );
 
     // The tree lists 2, 1 and 0.
-    story.send(ReviewMessage.ClickedFile({ index: 1 })).send(press);
+    story.send(ReviewMessage.ClickedFile({ index: 1 })).send(press(1));
     save(1, true);
     expect(story.model).toMatchObject({ viewed: [0, 1], selected: 2, act: 'visit', target: 2 });
 
-    story.send(press);
+    story.send(press(2));
     save(2, true);
     expect(story.model).toMatchObject({ viewed: [0, 1, 2], selected: 2, act: 'pick', target: 2 });
 
-    story.send(press);
+    story.send(press(2));
     save(2, false);
     expect(story.model).toMatchObject({ viewed: [0, 1], selected: 2, act: 'pick', target: 2 });
   }),
@@ -644,7 +645,7 @@ it.effect('Space marks nothing while no file is listed', () =>
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.TypedName({ name: 'nothing' }));
-    story.send(ReviewMessage.PressedSpace());
+    story.send(press(0));
     expect(story.model).toMatchObject({ viewed: [] });
   }),
 );
@@ -660,7 +661,7 @@ it.effect('a filter leaves the count alone, and Space stays among the files list
 
     story.send(ReviewMessage.TypedName({ name: 'src' }));
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
-    story.send(ReviewMessage.PressedSpace());
+    story.send(press(1));
     story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 1, viewed: true }] }));
     expect(story.model).toMatchObject({ viewed: [1], listed: [0, 1], selected: 0 });
   }),
@@ -736,6 +737,10 @@ it.effect('leaves marking from the command menu to the diff, which knows what is
       ReadReview,
       ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('folder') }),
     );
+
+    // The diff saw another file as the current one.
+    story.send(press(0));
+    expect(story.model).toMatchObject({ viewed: [] });
 
     story.send(ReviewMessage.PickedViewed());
     expect(story.model).toMatchObject({ viewed: [], act: 'space' });

@@ -50,7 +50,7 @@ const actionsFor = (menu: OpenedMenu | null, { closed, viewed }: Marked) => {
     return [
       { value: 'path', label: 'Copy path' },
       { value: 'name', label: 'Copy file name' },
-      { value: 'viewed', label: mark, keys: keysOf(commands.viewed), apart: true },
+      { value: 'viewed', label: mark, apart: true },
       { value: 'fold', label: fold },
     ];
   }

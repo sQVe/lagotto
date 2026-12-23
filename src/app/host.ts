@@ -1,4 +1,4 @@
-import { Effect, Layer, Queue, Scope, Exit, Semaphore } from 'effect';
+import { Effect, Layer, Option, Queue, Scope, Exit, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -63,26 +63,28 @@ export const host = Effect.fn('host')(function* (
   const saving = Semaphore.makeUnsafe(1);
 
   const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
-    const { saved, ...rest } = yield* saving.withPermit(viewed.open(review.place));
+    const { saved, problem } = yield* saving.withPermit(viewed.open(review.place));
     const known = new Map(saved.files.map((file) => [keyOf(file), file]));
     const marks = { viewed: new Array<number>(), changed: new Array<number>() };
+    let unread = problem;
 
     for (const [index, listed] of review.files.entries()) {
       const file = known.get(keyOf(markedFile(listed)));
 
       if (file) {
-        const same = yield* review.readChanges(index).pipe(
-          Effect.map((now) => isStillViewed(file, now)),
-          Effect.orElseSucceed(() => false),
-        );
+        const now = yield* Effect.option(review.readChanges(index));
 
-        marks[same ? 'viewed' : 'changed'].push(index);
+        if (Option.isNone(now)) {
+          unread ??= 'Lagotto could not check every viewed file. Reload to try again.';
+        } else {
+          marks[isStillViewed(file, now.value) ? 'viewed' : 'changed'].push(index);
+        }
       }
     }
 
     yield* Effect.forkIn(viewed.forgetOld, lifetime);
 
-    return { ...marks, ...rest };
+    return { ...marks, ...(unread === undefined ? {} : { problem: unread }) };
   });
 
   const saveMarks = Effect.fn('saveMarks')(function* (
@@ -94,11 +96,13 @@ export const host = Effect.fn('host')(function* (
     for (const mark of marks) {
       const file = review.files[mark.index];
 
-      if (file) {
-        const changes = mark.viewed ? yield* review.readChanges(mark.index) : undefined;
-
-        read.push({ ...markedFile(file), changes });
+      if (!file) {
+        return yield* new ReviewError({ message: 'Unknown file.' });
       }
+
+      const changes = mark.viewed ? yield* review.readChanges(mark.index) : undefined;
+
+      read.push({ ...markedFile(file), changes });
     }
 
     return yield* viewed.save(review.place, read);
@@ -112,10 +116,7 @@ export const host = Effect.fn('host')(function* (
     sessions.delete(id);
 
     if (previous) {
-      yield* Effect.interruptible(saving.withPermit(Effect.void)).pipe(
-        Effect.timeoutOption('10 seconds'),
-      );
-
+      yield* saving.withPermit(Effect.void);
       yield* Scope.close(previous.scope, Exit.void);
     }
   });

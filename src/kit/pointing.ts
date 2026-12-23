@@ -1,4 +1,4 @@
-const treeKeys = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End']);
+const treeKeys = new Set(['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
 const movesInTree = (event: KeyboardEvent) =>
   treeKeys.has(event.key) &&

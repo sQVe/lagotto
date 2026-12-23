@@ -122,6 +122,7 @@ export const showViewed = (
   if (box && since) {
     box.checked = viewed;
     since.hidden = !changed;
+    box.ariaDescription = changed ? since.textContent : null;
   }
 };
 
@@ -193,6 +194,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
   const viewed = checkboxElement({
     label: 'Viewed',
+    subject: block.file.path,
     checked: actions.viewed,
     pick: () => {
       actions.view(index);

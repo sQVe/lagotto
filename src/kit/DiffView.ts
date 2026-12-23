@@ -89,7 +89,8 @@ const Messages = UiSchema.TaggedEnum({
   StartedCopy: {},
   FailedCopy: {},
   ToggledViewed: { index: Schema.Int },
-  PressedSpace: {},
+  /** Space was pressed while this file was the current one and on screen. */
+  PressedSpace: { index: Schema.Int },
 });
 
 const serve = Effect.fn('serve')(function* (request: Request) {
@@ -304,13 +305,13 @@ export const RenderDiff = Mount.makeStream(
           view: (index: number) => {
             Queue.offerUnsafe(queue, Messages.ToggledViewed({ index }));
           },
-          space: () => {
-            Queue.offerUnsafe(queue, Messages.PressedSpace());
+          space: (index: number) => {
+            Queue.offerUnsafe(queue, Messages.PressedSpace({ index }));
           },
         };
 
         let performed = sequence;
-        let { listed: arranged, viewed } = first;
+        let { listed: arranged, viewed, changed } = first;
 
         const view = viewport(
           node,
@@ -351,8 +352,8 @@ export const RenderDiff = Mount.makeStream(
 
             view.choose({ layout: next.layout, wrap: next.wrap });
 
-            if (next.viewed !== viewed) {
-              viewed = next.viewed;
+            if (next.viewed !== viewed || next.changed !== changed) {
+              ({ viewed, changed } = next);
               view.mark(next);
             }
 

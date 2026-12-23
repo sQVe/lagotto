@@ -6,7 +6,7 @@ import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
-import { readChangedLines } from './changedLines.ts';
+import { changedLines } from './changedLines.ts';
 import { byReadingOrder, classify } from './fileGroups.ts';
 import { gitEnvironment } from './gitEnvironment.ts';
 import { indexPatch, readNames } from './pages.ts';
@@ -143,7 +143,13 @@ const capturePictures = Effect.fn('capturePictures')(function* (
 const readPlace = Effect.fn('readPlace')(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
   const head = yield* execute(root, ['symbolic-ref', '--quiet', 'HEAD']);
-  const branch = head.code === 0 ? head.output.trim() : '';
+
+  // Git answers 1 without a branch.
+  if (head.code > 1) {
+    return yield* new ReviewError({ message: 'Git could not read the branch.' });
+  }
+
+  const branch = head.output.slice(0, -1);
   const which = branch === '' ? '--absolute-git-dir' : '--git-common-dir';
   const folder = (yield* git(root, ['rev-parse', which])).slice(0, -1);
 
@@ -473,19 +479,19 @@ const build = Effect.fn('build')(
           .flatMap((slice) => slice.spans)
           .toSorted((one, other) => one.offset - other.offset);
 
-        const size = spans.reduce((total, span) => total + span.size, 0);
-        const patch = Buffer.alloc(size);
-        let filled = 0;
+        const changes = changedLines();
 
-        for (const { offset, size: length } of spans) {
-          filled += yield* readInto(patch.subarray(filled, filled + length), offset);
+        for (const { offset, size } of spans) {
+          const part = Buffer.alloc(size);
+
+          if ((yield* readInto(part, offset)) !== size) {
+            return yield* new ReviewError({ message: 'Cannot read the changes of this file.' });
+          }
+
+          changes.read(part);
         }
 
-        if (filled !== size) {
-          return yield* new ReviewError({ message: 'Cannot read the changes of this file.' });
-        }
-
-        return readChangedLines(patch);
+        return changes.finish();
       },
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );

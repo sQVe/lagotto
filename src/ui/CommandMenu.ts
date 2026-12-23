@@ -301,7 +301,7 @@ export const CommandMenu = Html.component({
       return [
         {
           name: 'Actions',
-          commands: [...showAll, ...markFile, ...actions, changeWrap, showHotkeys],
+          commands: [...showAll, ...actions, changeWrap, ...markFile, showHotkeys],
         },
         { name: 'Files', commands: order.map(openFile) },
       ];

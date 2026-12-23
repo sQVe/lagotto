@@ -15,6 +15,8 @@ export interface SavedFile<A> {
   readonly empty: A;
   /** Keeps saves in the order the reader made them, and lets a reload see the one just before it. */
   readonly turn: Semaphore.Semaphore;
+  /** How long the file counts after somebody last touched it. Without this, forever. */
+  readonly keptFor?: Duration.Duration;
   /** How to talk about it to the reader. */
   readonly words: {
     readonly all: string;
@@ -44,7 +46,19 @@ const isTaken = (error: PlatformError.PlatformError) =>
 const lostLock = (error: PlatformError.PlatformError | ReviewError) =>
   Predicate.isTagged(error, 'PlatformError') && isMissing(error);
 
-const read = <A>(
+/** Whether nobody has touched the file for a while. */
+export const isOlder = Effect.fn('isOlder')(
+  function* (file: Pick<SavedFile<unknown>, 'folder' | 'name'>, than: Duration.Duration) {
+    const files = yield* FileSystem.FileSystem;
+    const { mtime } = yield* files.stat(pathOf(file));
+    const now = yield* Clock.currentTimeMillis;
+
+    return now - (Option.getOrUndefined(mtime)?.getTime() ?? now) > Duration.toMillis(than);
+  },
+  (effect) => Effect.orElseSucceed(effect, () => false),
+);
+
+const parse = <A>(
   file: SavedFile<A>,
 ): Effect.Effect<Parsed<A> | { readonly state: 'unreadable' }, never, FileSystem.FileSystem> =>
   FileSystem.FileSystem.pipe(
@@ -53,6 +67,13 @@ const read = <A>(
     Effect.catchIf(isMissing, () => Effect.succeed({ state: 'saved' as const, saved: file.empty })),
     Effect.orElseSucceed(() => ({ state: 'unreadable' as const })),
   );
+
+const read = Effect.fn('read')(function* <A>(file: SavedFile<A>) {
+  const isExpired = file.keptFor !== undefined && (yield* isOlder(file, file.keptFor));
+  const found = yield* parse(file);
+
+  return isExpired && found.state === 'saved' ? { ...found, saved: file.empty } : found;
+});
 
 const describe = (
   state: 'damaged' | 'retired' | 'newer' | 'unreadable',
@@ -185,34 +206,21 @@ const replace = Effect.fn('replace')(function* <A>(
   return yield* save.pipe(Effect.retry({ while: lostLock, times: 3 }));
 });
 
-/** Whether nobody has touched the file for a while. */
-export const isOld = Effect.fn('isOld')(
-  function* (file: Pick<SavedFile<unknown>, 'folder' | 'name'>, keptFor: Duration.Duration) {
-    const files = yield* FileSystem.FileSystem;
-    const { mtime } = yield* files.stat(pathOf(file));
-    const now = yield* Clock.currentTimeMillis;
-
-    return now - (Option.getOrUndefined(mtime)?.getTime() ?? now) > Duration.toMillis(keptFor);
-  },
-  (effect) => Effect.orElseSucceed(effect, () => false),
-);
-
 /**
- * Empties a file that nobody touched for a while. Deleting it could take a save made meanwhile along,
+ * Empties a file that nobody has read for a while. Deleting it could take a save made meanwhile along,
  * because only a replacement can tell that another window took over the lock.
  */
-export const forgetSaved = Effect.fn('forgetSaved')(function* <A>(
+export const forgetSaved = <A>(
   file: SavedFile<A>,
-  keptFor: Duration.Duration,
-) {
-  const old = isOld(file, keptFor);
+  after: Duration.Duration,
+): Effect.Effect<void, never, FileSystem.FileSystem> => {
+  const forget = file.turn.withPermit(replace(file, () => file.empty, isOlder(file, after)));
 
-  if (yield* old) {
-    const forget = file.turn.withPermit(replace(file, () => file.empty, old));
-
-    yield* Effect.ignore(Effect.uninterruptible(forget));
-  }
-});
+  return isOlder(file, after).pipe(
+    Effect.flatMap((old) => (old ? Effect.uninterruptible(forget) : Effect.void)),
+    Effect.ignore,
+  );
+};
 
 /** Changes what is saved now, which another window may have changed. */
 export const changeSaved = <A>(

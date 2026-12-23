@@ -41,11 +41,13 @@ export const turnViewed = <M extends Viewing>(
 
 /** The marks that still have to be saved after a save of some of them. */
 export const withoutSaved = (unsaved: Marks, saved: Marks): Marks =>
-  unsaved.filter(({ index }) => !saved.some((mark) => mark.index === index));
+  unsaved.filter(
+    ({ index, viewed }) => !saved.some((mark) => mark.index === index && mark.viewed === viewed),
+  );
 
 /** Keeps marks that could not be saved. The reader can have changed them since. */
 export const withFailed = ({ unsavedMarks, viewed }: Viewing, failed: Marks): Marks => [
-  ...withoutSaved(unsavedMarks, failed),
+  ...unsavedMarks.filter(({ index }) => !failed.some((mark) => mark.index === index)),
   ...failed.map(({ index }) => ({ index, viewed: viewed.includes(index) })),
 ];
 

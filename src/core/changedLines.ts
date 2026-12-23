@@ -1,4 +1,4 @@
-import type { Buffer } from 'node:buffer';
+import { Buffer } from 'node:buffer';
 import { hash } from 'node:crypto';
 
 /** What a file changes, short enough to keep and exact enough to recognize later. */
@@ -26,20 +26,22 @@ const section = 'diff --git ';
 const named = /^(?:(?:old|new|new file|deleted file) mode|(?:rename|copy) (?:from|to)) /u;
 
 /**
- * Reads the diff of one file. Where the lines are and what surrounds them does not count, so commits
- * elsewhere in the file keep the fingerprints.
+ * Reads the diff of one file, a few whole lines at a time. Where the lines are and what surrounds them
+ * does not count, so commits elsewhere in the file keep the fingerprints.
  */
-export const readChangedLines = (patch: Buffer): ChangedLines => {
+export const changedLines = (): {
+  readonly read: (part: Buffer) => void;
+  readonly finish: () => ChangedLines;
+} => {
   const lines: string[] = [];
   const rest: string[] = [];
   let content: string | undefined;
   let inHunk = false;
-  let start = 0;
-  let open: number | undefined;
+  let open: Buffer | undefined;
 
   const closeLine = () => {
-    if (open !== undefined) {
-      lines.push(fingerprint(patch.subarray(open, start)));
+    if (open) {
+      lines.push(fingerprint(open));
       open = undefined;
     }
   };
@@ -62,34 +64,45 @@ export const readChangedLines = (patch: Buffer): ChangedLines => {
     }
   };
 
-  while (start < patch.length) {
-    const found = patch.indexOf(newline, start);
-    const end = found === -1 ? patch.length : found + 1;
-    const marker = patch[start];
+  const readLine = (line: Buffer) => {
+    const marker = line[0];
 
     // The note about a missing final newline belongs to the line above it.
-    if (!inHunk || marker !== note) {
-      closeLine();
+    if (inHunk && marker === note) {
+      open = open && Buffer.concat([open, line]);
+
+      return;
     }
+
+    closeLine();
 
     if (marker === hunk) {
       inHunk = true;
       content = undefined;
     } else if (inHunk && isChanged(marker)) {
-      open = start;
+      open = line;
     } else if (!inHunk || marker === section.charCodeAt(0)) {
       inHunk = false;
-      const endOfText = found === -1 ? end : found;
-      const text = patch.toString('utf8', start, endOfText);
-
-      readHeader(text);
+      // A name need not be UTF-8, and this keeps every byte apart.
+      readHeader(line.toString('latin1'));
     }
+  };
 
-    start = end;
-  }
+  return {
+    read: (part) => {
+      for (let start = 0; start < part.length;) {
+        const found = part.indexOf(newline, start);
+        const end = found === -1 ? part.length : found + 1;
 
-  closeLine();
-  closeSection();
+        readLine(part.subarray(start, end));
+        start = end;
+      }
+    },
+    finish: () => {
+      closeLine();
+      closeSection();
 
-  return { lines, rest: fingerprint(rest.join('\n')) };
+      return { lines, rest: fingerprint(rest.join('')) };
+    },
+  };
 };

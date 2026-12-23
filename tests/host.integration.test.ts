@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Deferred, Effect, Exit, FileSystem, Layer, Schedule } from 'effect';
+import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Schedule } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import type { RpcClientError } from 'effect/rpc';
 import { Socket } from 'effect/socket';
@@ -271,7 +271,22 @@ it.live('keeps a mark made right before the window closes, until the file change
     const root = yield* files.makeTempDirectoryScoped();
     const data = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
-    const connect = yield* host(root, data);
+    const started = yield* Deferred.make<undefined>();
+    const release = yield* Deferred.make<undefined>();
+
+    // Holds each save until the test lets it go on.
+    const connect = yield* host(root, data).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        makeTempDirectoryScoped: (options) =>
+          options?.prefix === 'saving-'
+            ? Deferred.succeed(started, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.andThen(service.makeTempDirectoryScoped(options)),
+              )
+            : service.makeTempDirectoryScoped(options),
+      })),
+    );
 
     /** Uses the review in a window of its own, which closes at the end. */
     const inWindow = <A, E>(
@@ -302,7 +317,7 @@ it.live('keeps a mark made right before the window closes, until the file change
         const index = review.files.findIndex(({ path }) => path === 'long.txt');
 
         yield* Effect.forkDetach(client.saveMarks({ marks: [{ index, viewed: true }] }));
-        yield* Effect.sleep('1 millis');
+        yield* Deferred.await(started);
 
         return index;
       }),
@@ -312,7 +327,9 @@ it.live('keeps a mark made right before the window closes, until the file change
       client.readReview().pipe(Effect.map(({ marks }) => marks)),
     );
 
-    expect(yield* readMarks).toEqual({ viewed: [indexOf], changed: [] });
+    const reloaded = yield* Effect.forkChild(readMarks);
+    yield* Deferred.succeed(release, undefined);
+    expect(yield* Fiber.join(reloaded)).toEqual({ viewed: [indexOf], changed: [] });
 
     yield* files.writeFileString(root + '/long.txt', 'changed');
     expect(yield* readMarks).toEqual({ viewed: [], changed: [indexOf] });

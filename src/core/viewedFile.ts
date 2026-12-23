@@ -3,7 +3,7 @@ import { hash } from 'node:crypto';
 import { Clock, Duration, Effect, FileSystem, Semaphore } from 'effect';
 
 import type { ReviewError } from './review.ts';
-import { changeSaved, forgetSaved, isOld, pathOf, readSaved } from './savedFile.ts';
+import { changeSaved, forgetSaved, isOlder, pathOf, readSaved } from './savedFile.ts';
 import type { SavedFile } from './savedFile.ts';
 import { markViewed, viewedFormat } from './viewed.ts';
 import type { NewMark, ViewedFiles } from './viewed.ts';
@@ -23,6 +23,8 @@ interface Opened {
 
 const keptDays = 90;
 const keptFor = Duration.days(keptDays);
+/** A day later, so nobody can be opening a branch that still counts while its file is emptied. */
+const emptiedAfter = Duration.days(keptDays + 1);
 const ownName = /^[\da-f]{64}\.json$/u;
 
 /** The files marked as viewed, saved for each repository and branch. Each host makes one. */
@@ -46,6 +48,7 @@ export const savedViewed = (
     format: viewedFormat,
     empty: { files: [] },
     turn,
+    keptFor,
     words: {
       all: 'viewed files',
       one: 'mark',
@@ -62,16 +65,13 @@ export const savedViewed = (
     const file = fileOf(place);
     const now = new Date(yield* Clock.currentTimeMillis);
 
-    yield* forgetSaved(file, keptFor);
-
-    if (yield* isOld(file, keptFor)) {
-      return { ...(yield* readSaved(file)), saved: file.empty };
-    }
-
     // The time of the file says when its branch was last opened.
-    yield* Effect.ignore(files.utimes(pathOf(file), now, now)).pipe(
-      Effect.timeoutOption('5 seconds'),
+    const touch = isOlder(file, keptFor).pipe(
+      Effect.flatMap((old) => (old ? Effect.void : files.utimes(pathOf(file), now, now))),
+      Effect.ignore,
     );
+
+    yield* Effect.timeoutOption(touch, '5 seconds');
 
     return yield* readSaved(file);
   });
@@ -81,7 +81,7 @@ export const savedViewed = (
     const names = yield* files.readDirectory(folder);
 
     for (const name of names.filter((entry) => ownName.test(entry))) {
-      yield* forgetSaved(fileNamed(name), keptFor);
+      yield* forgetSaved(fileNamed(name), emptiedAfter);
     }
   }).pipe(Effect.ignore);
 

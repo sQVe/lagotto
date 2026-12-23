@@ -12,6 +12,13 @@ const elsewhere = { repository: '/code/two/.git', branch: 'refs/heads/topic' };
 const changes = { lines: ['a'], rest: 'r' };
 const mark = (path: string) => [{ path, deleted: false, changes }];
 
+const readName = Effect.fn('readName')(function* (folder: string) {
+  const files = yield* FileSystem.FileSystem;
+  const names = yield* files.readDirectory(folder + '/viewed');
+
+  return names.find((name) => name.endsWith('.json')) ?? '';
+});
+
 const paths = Effect.fn('paths')(function* (folder: string, place: typeof topic) {
   const { saved } = yield* savedViewed(folder).open(place);
 
@@ -60,7 +67,7 @@ it.live('says so when the file is damaged, and replaces it with the next mark', 
     const folder = yield* files.makeTempDirectoryScoped();
 
     yield* savedViewed(folder).save(topic, mark('one.ts'));
-    const [name = ''] = yield* files.readDirectory(folder + '/viewed');
+    const name = yield* readName(folder);
     const path = folder + '/viewed/' + name;
     const text = yield* files.readFileString(path);
 
@@ -80,7 +87,7 @@ it.live('leaves the file of a newer Lagotto alone', () =>
     const folder = yield* files.makeTempDirectoryScoped();
 
     yield* savedViewed(folder).save(topic, mark('one.ts'));
-    const [name = ''] = yield* files.readDirectory(folder + '/viewed');
+    const name = yield* readName(folder);
     const path = folder + '/viewed/' + name;
     const newer = '{"version":1000}';
 
@@ -100,63 +107,54 @@ it.effect('forgets a branch nobody opened for 90 days, and nothing else', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
     const folder = yield* files.makeTempDirectoryScoped();
-    const own = folder + '/viewed/';
     const viewed = savedViewed(folder);
+    const start = new Date(0);
 
-    yield* viewed.save(topic, mark('one.ts'));
     yield* viewed.save(other, mark('two.ts'));
-    yield* files.writeFileString(own + 'notes.json', '{}');
-    yield* files.writeFileString(folder + '/choices.json', '{}');
+    const old = folder + '/viewed/' + (yield* readName(folder));
 
-    for (const entry of yield* files.readDirectory(own)) {
-      yield* files.utimes(own + entry, new Date(0), new Date(0));
+    const untouched = [folder + '/viewed/notes.json', folder + '/choices.json'];
+
+    for (const path of untouched) {
+      yield* files.writeFileString(path, '{"files":["notes"]}');
     }
 
-    yield* files.utimes(folder + '/choices.json', new Date(0), new Date(0));
-    yield* viewed.open(other);
-
-    yield* TestClock.adjust(Duration.days(60));
+    yield* Effect.forEach([old, ...untouched], (path) => files.utimes(path, start, start));
+    yield* viewed.save(topic, mark('one.ts'));
     yield* viewed.open(topic);
-    yield* TestClock.adjust(Duration.days(30));
+
+    yield* TestClock.adjust(Duration.days(80));
+    yield* viewed.open(topic);
+    yield* TestClock.adjust(Duration.days(11));
     yield* viewed.forgetOld;
-    expect(yield* files.readDirectory(own)).toHaveLength(5);
+    expect(yield* files.readFileString(old)).toContain('two.ts');
 
     yield* TestClock.adjust('1 second');
     yield* viewed.forgetOld;
-    expect(yield* files.readFileString(own + 'notes.json')).toBe('{}');
-    expect(yield* files.exists(folder + '/choices.json')).toBe(true);
-    expect((yield* viewed.open(topic)).saved.files).toHaveLength(1);
-    expect((yield* viewed.open(other)).saved.files).toEqual([]);
-
-    yield* TestClock.adjust(Duration.days(89));
-    yield* viewed.forgetOld;
+    expect(yield* files.readFileString(old)).not.toContain('two.ts');
     expect((yield* viewed.open(topic)).saved.files).toHaveLength(1);
 
-    yield* TestClock.adjust(Duration.days(91));
-    expect((yield* viewed.open(topic)).saved.files).toEqual([]);
+    for (const path of untouched) {
+      expect(yield* files.readFileString(path)).toBe('{"files":["notes"]}');
+    }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.effect('shows no marks from 90 days ago, also when it cannot forget them', () =>
+it.effect('takes no mark from over 90 days ago along into a new save', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
     const folder = yield* files.makeTempDirectoryScoped();
     const viewed = savedViewed(folder);
 
     yield* viewed.save(topic, mark('one.ts'));
-    const [name = ''] = yield* files.readDirectory(folder + '/viewed');
+    yield* viewed.open(topic);
+    yield* TestClock.adjust(Duration.days(90));
+    expect((yield* viewed.open(topic)).saved.files).toHaveLength(1);
 
-    yield* files.utimes(folder + '/viewed/' + name, new Date(0), new Date(0));
     yield* TestClock.adjust(Duration.days(91));
-
-    const opened = yield* viewed.open(topic).pipe(
-      Effect.updateService(FileSystem.FileSystem, (service) => ({
-        ...service,
-        makeTempDirectoryScoped: () => service.makeTempDirectoryScoped({ directory: '/missing' }),
-      })),
-    );
-
-    expect(opened.saved.files).toEqual([]);
     expect((yield* viewed.open(topic)).saved.files).toEqual([]);
+
+    yield* viewed.save(topic, mark('two.ts'));
+    expect((yield* viewed.open(topic)).saved.files.map(({ path }) => path)).toEqual(['two.ts']);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

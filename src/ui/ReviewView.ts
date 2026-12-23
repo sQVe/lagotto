@@ -174,7 +174,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedSave: { changes: ChoiceChanges, message: Schema.String },
   ClosedProblem: {},
   ToggledViewed: { index: Schema.Int },
-  PressedSpace: {},
+  PressedSpace: { index: Schema.Int },
   PickedViewed: {},
   SavedMarks: { marks: Schema.Array(Mark) },
   FailedMarks: { marks: Schema.Array(Mark), message: Schema.String },
@@ -421,18 +421,18 @@ export const ReviewViewNoDeps = Html.component({
 
       return context.set(moveTo(turned, 'pick', next ?? index)).run(SaveMarks.make({ marks }));
     },
-    PressedSpace: (context) => {
+    PressedSpace: (context, { index }) => {
       const { model } = context;
 
-      // Without a match, the file read last is not on screen.
-      if (model.state !== 'ready' || !model.listed.includes(model.selected)) {
+      // Another file can be the current one since the key was pressed.
+      if (model.state !== 'ready' || index !== model.selected || !model.listed.includes(index)) {
         return model;
       }
 
-      const { model: turned, marks, next } = turnViewed(model, model.selected);
+      const { model: turned, marks, next } = turnViewed(model, index);
 
       const moved =
-        next === undefined ? moveTo(turned, 'pick', model.selected) : moveTo(turned, 'visit', next);
+        next === undefined ? moveTo(turned, 'pick', index) : moveTo(turned, 'visit', next);
 
       return context.set(moved).run(SaveMarks.make({ marks }));
     },
@@ -561,7 +561,7 @@ export const ReviewViewNoDeps = Html.component({
               StartedCopy: () => ReviewMessage.CompletedNotice(),
               FailedCopy: () => ReviewMessage.FailedCopy(),
               ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
-              PressedSpace: () => ReviewMessage.PressedSpace(),
+              PressedSpace: ({ index }) => ReviewMessage.PressedSpace({ index }),
             },
             props: {
               files: review.files,
