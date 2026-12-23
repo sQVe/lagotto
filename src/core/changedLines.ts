@@ -9,6 +9,8 @@ export interface ChangedLines {
   readonly places: readonly number[];
   /** A fingerprint of what the diff says without lines: a rename, a mode or other content. */
   readonly rest: string;
+  /** How many of the last lines only change in the diff without whitespace changes. */
+  readonly extra?: number;
 }
 
 const newline = 10;
@@ -136,5 +138,30 @@ export const changedLines = (): {
 
       return { lines, places, rest: fingerprint(rest.join('')) };
     },
+  };
+};
+
+/**
+ * Adds the lines that only the diff without whitespace changes shows as changed. When code moves into
+ * a block, that diff can add the last brace where the whole one finds it unchanged.
+ */
+export const withQuiet = (whole: ChangedLines, quiet: ChangedLines): ChangedLines => {
+  const known = new Set(whole.places);
+
+  const extra = Array.from(quiet.places.keys()).filter((index) => {
+    const place = quiet.places[index];
+
+    return place !== undefined && !known.has(place);
+  });
+
+  if (extra.length === 0) {
+    return whole;
+  }
+
+  return {
+    lines: [...whole.lines, ...extra.map((index) => quiet.lines[index] ?? '')],
+    places: [...whole.places, ...extra.map((index) => quiet.places[index] ?? 0)],
+    rest: whole.rest,
+    extra: extra.length,
   };
 };

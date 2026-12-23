@@ -3,6 +3,8 @@ import type { Html } from 'effect/ui/html';
 import type { Mark, Part } from '../core/review.ts';
 import { addLines, countLines, everyLine, noLines, removeLines } from '../lineRanges.ts';
 import type { Lines } from '../lineRanges.ts';
+import { isQuiet } from './whitespace.ts';
+import type { Hiding } from './whitespace.ts';
 
 type Marks = readonly (typeof Mark.Type)[];
 
@@ -12,9 +14,12 @@ interface Picked {
   readonly lines: Lines;
 }
 
-interface Viewing {
+interface Viewing extends Hiding {
   readonly review: {
-    readonly files: readonly { readonly additions: number; readonly deletions: number }[];
+    readonly files: readonly (Hiding['review']['files'][number] & {
+      readonly additions: number;
+      readonly deletions: number;
+    })[];
   };
   readonly listed: readonly number[];
   readonly viewed: readonly number[];
@@ -33,22 +38,51 @@ const nextUnviewed = ({ listed, viewed }: Pick<Viewing, 'listed' | 'viewed'>, in
   return [...after, ...before].find((other) => !done.has(other));
 };
 
-const totalOf = ({ review }: Pick<Viewing, 'review'>, index: number) => {
-  const file = review.files[index];
+/** The changed lines of a file with two diffs: those on screen, and those of either diff. */
+const changesOf = (model: Viewing, index: number) => {
+  const quiet = model.review.files[index]?.quiet;
 
-  return (file?.additions ?? 0) + (file?.deletions ?? 0);
+  return (
+    quiet && {
+      drawn: isQuiet(model, index) ? quiet.shown : quiet.all,
+      either: addLines(quiet.shown, quiet.all),
+    }
+  );
 };
 
+/** How many changed lines on screen are not viewed. */
+const leftOf = (model: Viewing, index: number, viewed: Lines) => {
+  const changes = changesOf(model, index);
+
+  if (changes) {
+    return countLines(removeLines(changes.drawn, viewed));
+  }
+
+  const { additions = 0, deletions = 0 } = model.review.files[index] ?? {};
+
+  return additions + deletions - countLines(viewed);
+};
+
+/** Counts what is left of each file again, after its whitespace changes hide or show. */
+export const withLeft = <M extends Viewing>(model: M): M => ({
+  ...model,
+  parts: model.parts.map((part) =>
+    model.review.files[part.index]?.quiet
+      ? { ...part, left: leftOf(model, part.index, part.lines) }
+      : part,
+  ),
+});
+
 /** What is viewed of a file, and how many changed lines are not. */
-const viewedOf = ({ review, viewed, parts }: Viewing, index: number) => {
-  if (viewed.includes(index)) {
+const viewedOf = (model: Viewing, index: number) => {
+  if (model.viewed.includes(index)) {
     return { lines: everyLine, left: 0 };
   }
 
   return (
-    parts.find((part) => part.index === index) ?? {
+    model.parts.find((part) => part.index === index) ?? {
       lines: noLines,
-      left: totalOf({ review }, index),
+      left: leftOf(model, index, noLines),
     }
   );
 };
@@ -59,14 +93,17 @@ const isWhole = ({ lines }: typeof Mark.Type) => lines === undefined;
 const covers = (saved: typeof Mark.Type, mark: typeof Mark.Type) => {
   const isAlike = saved.index === mark.index && saved.viewed === mark.viewed;
   const missing = removeLines(mark.lines ?? everyLine, saved.lines ?? everyLine);
+  // Without the lines that were hidden, the same lines can leave a file unfinished.
+  const canFinish = isWhole(saved) || saved.quiet === true || mark.quiet !== true;
 
-  return isAlike && countLines(missing) === 0;
+  return isAlike && canFinish && countLines(missing) === 0;
 };
 
 /** Says again what a mark was about. The reader can have changed it since. */
 const restate = (model: Viewing, mark: typeof Mark.Type): Marks => {
   const { index } = mark;
   const lines = mark.lines ?? everyLine;
+  const quiet = mark.quiet === true ? { quiet: true } : {};
   const missing = removeLines(lines, viewedOf(model, index).lines);
   const kept = removeLines(lines, missing);
 
@@ -75,8 +112,8 @@ const restate = (model: Viewing, mark: typeof Mark.Type): Marks => {
   }
 
   return [
-    { index, viewed: false, lines: missing },
-    { index, viewed: true, lines: kept },
+    { index, viewed: false, lines: missing, ...quiet },
+    { index, viewed: true, lines: kept, ...quiet },
   ].filter((other) => countLines(other.lines) > 0);
 };
 
@@ -105,13 +142,17 @@ const setWhole = <M extends Viewing>(model: M, index: number, adding: boolean): 
 
 const setPart = <M extends Viewing>(model: M, part: typeof Part.Type): M => {
   const { index, lines, left } = part;
-  const total = totalOf(model, index);
+  const either = changesOf(model, index)?.either;
   const parts = model.parts.filter((other) => other.index !== index);
+
+  const isAnyViewed = either
+    ? countLines(removeLines(either, lines)) < countLines(either)
+    : left < leftOf(model, index, noLines);
 
   return {
     ...model,
     viewed: model.viewed.filter((other) => other !== index),
-    parts: countLines(lines) > 0 && left < total ? [...parts, part] : parts,
+    parts: countLines(lines) > 0 && isAnyViewed ? [...parts, part] : parts,
   };
 };
 
@@ -129,22 +170,31 @@ export const turnViewed = <M extends Viewing>(
   };
 };
 
-const turnPart = <M extends Viewing>(model: M, { index, lines }: Picked, adding: boolean) => {
-  const known = viewedOf(model, index);
-  const missing = removeLines(lines, known.lines);
-
-  if (!adding) {
-    const left = known.left + countLines(removeLines(lines, missing));
-
-    return setPart(model, { index, lines: removeLines(known.lines, lines), left });
+/** How many changed lines on screen are left after marking some, or after taking marks away. */
+const leftAfter = (model: Viewing, { index, lines }: Picked, viewed: Lines) => {
+  if (changesOf(model, index)) {
+    return leftOf(model, index, viewed);
   }
 
-  const left = known.left - countLines(missing);
+  const known = viewedOf(model, index);
+  const more = countLines(removeLines(lines, known.lines));
+  const less = countLines(removeLines(lines, viewed));
+
+  return known.left - more + less;
+};
+
+const turnPart = <M extends Viewing>(model: M, picked: Picked, adding: boolean) => {
+  const { index, lines } = picked;
+  const known = viewedOf(model, index).lines;
+  const viewed = adding ? addLines(known, lines) : removeLines(known, lines);
+  const left = leftAfter(model, picked, viewed);
+
+  if (!adding) {
+    return setPart(model, { index, lines: viewed, left });
+  }
 
   // The last lines finish the file, together with what it changes besides lines.
-  return left > 0
-    ? setPart(model, { index, lines: addLines(known.lines, lines), left })
-    : setWhole(model, index, true);
+  return left > 0 ? setPart(model, { index, lines: viewed, left }) : setWhole(model, index, true);
 };
 
 /** Marks lines as viewed, or takes their marks away. The last lines of a file mark all of it. */
@@ -157,7 +207,12 @@ export const turnLines = <M extends Viewing>(
   const last = picked.at(-1)?.index ?? -1;
 
   // Another window can have taken marks away, so only the host knows whether a file is finished.
-  const marks = picked.map(({ index, lines }) => ({ index, viewed: adding, lines }));
+  const marks = picked.map(({ index, lines }) => ({
+    index,
+    viewed: adding,
+    lines,
+    ...(isQuiet(model, index) ? { quiet: true } : {}),
+  }));
 
   return {
     ...withUnsaved(turned, marks),

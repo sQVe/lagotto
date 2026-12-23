@@ -43,6 +43,21 @@ const pages = {
   ),
 };
 
+const diff = {
+  ...pages,
+  unified: Schema.optionalKey(
+    Schema.Struct({
+      ...pages,
+      starts: Schema.Struct({ split: Schema.Array(Start), unified: Schema.Array(Start) }),
+    }),
+  ),
+  gaps: Schema.optionalKey(
+    Schema.Array(Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)])),
+  ),
+  additions: Schema.Int,
+  deletions: Schema.Int,
+};
+
 const Picked = Schema.Struct({ index: Schema.Int, lines: Lines });
 
 const props = {
@@ -50,24 +65,20 @@ const props = {
     Schema.Struct({
       path: Schema.String,
       closed: Schema.optionalKey(Schema.Boolean),
-      ...pages,
-      unified: Schema.optionalKey(
+      ...diff,
+      /** The diff without whitespace changes, when that hides something. */
+      quiet: Schema.optionalKey(
         Schema.Struct({
-          ...pages,
-          starts: Schema.Struct({ split: Schema.Array(Start), unified: Schema.Array(Start) }),
+          ...diff,
+          starts: Schema.Struct({ quiet: Schema.Array(Start), whole: Schema.Array(Start) }),
         }),
       ),
       markdown: Schema.optionalKey(Schema.Boolean),
       image: Schema.optionalKey(Schema.Boolean),
       picture: Schema.optionalKey(Schema.Boolean),
-      gaps: Schema.optionalKey(
-        Schema.Array(Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)])),
-      ),
       label: Schema.String,
       note: Schema.optionalKey(Schema.String),
       kind: Schema.String,
-      additions: Schema.Int,
-      deletions: Schema.Int,
     }),
   ),
   /** Which files to draw, and in what order. */
@@ -77,6 +88,10 @@ const props = {
   layout: Schema.Literals(['automatic', 'split', 'unified']),
   /** Whether long lines continue on the next row, or run on sideways. */
   wrap: Schema.Boolean,
+  /** Whether to hide whitespace changes. */
+  hideWhitespace: Schema.Boolean,
+  /** The files that show their whitespace changes all the same. */
+  exposed: Schema.Array(Schema.Int),
   /** Which files the reviewer has viewed. A change closes or opens the file. */
   viewed: Schema.Array(Schema.Int),
   /** Which files are viewed in part. */
@@ -117,6 +132,7 @@ const Messages = UiSchema.TaggedEnum({
   StartedCopy: {},
   FailedCopy: {},
   ToggledViewed: { index: Schema.Int },
+  ToggledWhitespace: { index: Schema.Int },
   /** Space was pressed while this file was the current one and on screen. */
   PressedSpace: { index: Schema.Int },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
@@ -278,7 +294,17 @@ export const pageRequest = <A = string>(
 
 type Followed = Pick<
   typeof Props.Type,
-  'act' | 'target' | 'sequence' | 'listed' | 'viewed' | 'parts' | 'changed' | 'layout' | 'wrap'
+  | 'act'
+  | 'target'
+  | 'sequence'
+  | 'listed'
+  | 'viewed'
+  | 'parts'
+  | 'changed'
+  | 'layout'
+  | 'wrap'
+  | 'hideWhitespace'
+  | 'exposed'
 >;
 
 export const RenderDiff = Mount.makeStream(
@@ -355,6 +381,9 @@ export const RenderDiff = Mount.makeStream(
           view: (index: number) => {
             Queue.offerUnsafe(queue, Messages.ToggledViewed({ index }));
           },
+          whitespace: (index: number) => {
+            Queue.offerUnsafe(queue, Messages.ToggledWhitespace({ index }));
+          },
           space: (index: number) => {
             Queue.offerUnsafe(queue, Messages.PressedSpace({ index }));
           },
@@ -414,6 +443,7 @@ export const RenderDiff = Mount.makeStream(
             }
 
             view.choose({ layout: next.layout, wrap: next.wrap });
+            view.hide(next);
 
             const same = next.viewed === viewed && next.parts === parts && next.changed === changed;
 
@@ -463,6 +493,7 @@ export const DiffView = Html.component({
     StartedCopy: (context, message) => context.emit(message),
     FailedCopy: (context, message) => context.emit(message),
     ToggledViewed: (context, message) => context.emit(message),
+    ToggledWhitespace: (context, message) => context.emit(message),
     PressedSpace: (context, message) => context.emit(message),
     MarkedLines: (context, message) => context.emit(message),
   },

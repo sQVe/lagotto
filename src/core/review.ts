@@ -22,12 +22,39 @@ const Stop = Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int
  */
 const Gap = Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)]);
 
-const Pages = Schema.Struct({
+const pages = {
   first: Schema.Int,
   pages: Schema.Array(Schema.Int),
   breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
   /** Where to stop on the way from change to change. */
   stops: Schema.optionalKey(Schema.Array(Stop)),
+};
+
+/** Both layouts of a diff. */
+const layouts = {
+  ...pages,
+  /** The pages in one column, when they differ from those in two. */
+  unified: Schema.optionalKey(
+    Schema.Struct({
+      ...pages,
+      /** Where each page starts, to find a line again in the other layout. */
+      starts: Schema.Struct({ split: Schema.Array(Start), unified: Schema.Array(Start) }),
+    }),
+  ),
+  /** What is hidden before the first hunk, between the hunks and after the last one. */
+  gaps: Schema.optionalKey(Schema.Array(Gap)),
+  additions: Schema.Int,
+  deletions: Schema.Int,
+};
+
+const Quiet = Schema.Struct({
+  ...layouts,
+  /** The changed lines that it shows. Some of them can be unchanged in the whole diff. */
+  shown: Lines,
+  /** The changed lines of the whole diff. */
+  all: Lines,
+  /** Where each page starts in two columns, to find a line again in the other diff. */
+  starts: Schema.Struct({ quiet: Schema.Array(Start), whole: Schema.Array(Start) }),
 });
 
 export const Review = Schema.Struct({
@@ -36,27 +63,17 @@ export const Review = Schema.Struct({
   files: Schema.Array(
     Schema.Struct({
       path: Schema.String,
-      ...Pages.fields,
-      /** The pages in one column, when they differ from those in two. */
-      unified: Schema.optionalKey(
-        Schema.Struct({
-          ...Pages.fields,
-          /** Where each page starts, to find a line again in the other layout. */
-          starts: Schema.Struct({ split: Schema.Array(Start), unified: Schema.Array(Start) }),
-        }),
-      ),
+      ...layouts,
+      /** The diff without whitespace changes, when that hides something. */
+      quiet: Schema.optionalKey(Quiet),
       markdown: Schema.optionalKey(Schema.Boolean),
       image: Schema.optionalKey(Schema.Boolean),
       picture: Schema.optionalKey(Schema.Boolean),
-      /** What is hidden before the first hunk, between the hunks and after the last one. */
-      gaps: Schema.optionalKey(Schema.Array(Gap)),
       status: Schema.String,
       from: Schema.optionalKey(Schema.String),
       mode: Schema.optionalKey(Schema.String),
       group: Group,
       reason: Schema.optionalKey(Schema.String),
-      additions: Schema.Int,
-      deletions: Schema.Int,
     }),
   ),
 });
@@ -83,6 +100,8 @@ export const Mark = Schema.Struct({
   viewed: Schema.Boolean,
   /** The changed lines it is about, when that is not the whole file. */
   lines: Schema.optionalKey(Lines),
+  /** Whether whitespace changes were hidden, so that the lines on screen finish the file. */
+  quiet: Schema.optionalKey(Schema.Boolean),
 });
 
 export class ReviewError extends Schema.TaggedError<
@@ -97,11 +116,17 @@ export const PageResult = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
 ]);
 
+const Headings = Schema.Array(
+  Schema.Struct({ gap: Schema.Int, line: Schema.Int, text: Schema.String }),
+);
+
 /** The old version of a file, as far as it tells about the hidden lines. */
 const OldFile = Schema.Struct({
   lines: Schema.Int,
   /** The part of the file that the code below a gap starts in, and the line where it starts. */
-  headings: Schema.Array(Schema.Struct({ gap: Schema.Int, line: Schema.Int, text: Schema.String })),
+  headings: Headings,
+  /** The same for the diff without whitespace changes. */
+  quietHeadings: Schema.optionalKey(Headings),
 });
 
 const hiddenLimit = 96;
@@ -113,6 +138,8 @@ export const HiddenLines = Schema.Struct({
   old: firstLine,
   next: firstLine,
   lines: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: hiddenLimit })),
+  /** Whether whitespace changes are hidden too, so that the lines are those of the new version. */
+  quiet: Schema.optionalKey(Schema.Boolean),
 });
 
 const PageBatch = Schema.Array(Schema.Int).check(Schema.isMaxLength(pageBatchLimit));

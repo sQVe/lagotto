@@ -239,6 +239,10 @@ export const partMarks = ({
     },
     nextFrom: async (index, change) => {
       const drawn = layout();
+      const fileOf = () => stops().find(({ block }) => block.index === index)?.block.file;
+      const file = fileOf();
+
+      const isDrawnAnew = () => layout() !== drawn || fileOf() !== file;
 
       // One at a time, because the first or second one is nearly always the answer.
       const search = async (tried: number): Promise<number | undefined> => {
@@ -248,7 +252,7 @@ export const partMarks = ({
         const other = own[place];
 
         // Without an answer, nobody may take the rest of the file for viewed.
-        if (!other || isPending(other) || layout() !== drawn) {
+        if (!other || isPending(other) || isDrawnAnew()) {
           throw new Error('The file is drawn in another way now');
         }
 

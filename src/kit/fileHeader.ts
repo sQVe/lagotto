@@ -36,7 +36,10 @@ interface Actions {
   changed: boolean;
   /** How many changed lines are left, when some are viewed. */
   left: number | undefined;
+  /** What happens to whitespace changes, when the file has any that can hide. */
+  whitespace: 'hidden' | 'shown' | undefined;
   view: (index: number) => void;
+  turnWhitespace: (index: number) => void;
   turnWhole: (index: number) => void;
   switchMode: (index: number, rich: boolean) => void;
 }
@@ -133,6 +136,23 @@ const wholeToggle = (index: number, { shown, turnWhole }: Actions) => {
   });
 };
 
+const whitespaceButton = (index: number, { whitespace, turnWhitespace }: Actions) => {
+  const isShown = whitespace === 'shown';
+  const action = isShown ? 'Hide' : 'Show';
+
+  const button = buttonElement('small', 'Whitespace ' + whitespace, () => {
+    turnWhitespace(index);
+  });
+
+  button.classList.add('fileWhitespace');
+  // Finds the button again after a click, when the header is drawn anew.
+  button.value = 'whitespace';
+  button.setAttribute('aria-pressed', String(isShown));
+  setTip(button, action + ' whitespace changes in this file');
+
+  return button;
+};
+
 /** Shows whether the reviewer has viewed the file, without a new header that would lose the focus. */
 export const showViewed = (
   element: HTMLElement,
@@ -206,6 +226,10 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   }
 
   const { index } = block;
+
+  if (actions.whitespace) {
+    bar.append(whitespaceButton(index, actions));
+  }
 
   if (actions.shown) {
     bar.append(wholeToggle(index, actions));

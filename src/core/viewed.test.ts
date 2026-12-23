@@ -250,6 +250,7 @@ test('reads version 1', () => {
 test.for([
   ['{"version":2,"files":[' + entry + '}]}', {}],
   ['{"version":2,"files":[' + entry + ',"only":[[1,1]]}]}', { only: [[1, 1]] }],
+  ['{"version":3,"files":[' + entry + ',"extra":1}]}', { extra: 1 }],
 ] as const)('reads %s', ([text, more]) => {
   expect(viewedFormat.parse(text)).toEqual({
     state: 'saved',
@@ -268,7 +269,134 @@ test.for([
   ['{"version":2,"files":[' + entry + ',"only":[[1,1],[0,0]]}]}', 'damaged'],
   ['{"version":2,"files":[],"more":1}', 'damaged'],
   ['{"version":0,"files":[]}', 'retired'],
-  ['{"version":3,"files":[]}', 'newer'],
+  ['{"version":2,"files":[' + entry + ',"extra":1}]}', 'damaged'],
+  ['{"version":3,"files":[' + entry + ',"extra":3}]}', 'damaged'],
+  ['{"version":4,"files":[]}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
   expect(viewedFormat.parse(text)).toEqual({ state });
+});
+
+// Lines 1 to 4 change in the whole diff. Without whitespace changes, 1 and 5 do.
+const wrapped = { ...added('if a b end }'), extra: 1 };
+
+const shown = lines([
+  [1, 1],
+  [5, 5],
+]);
+
+test('the lines on screen finish a file while whitespace changes are hidden', () => {
+  const mark = { ...file, changes: wrapped, viewed: true };
+  const some = markViewed(none, [{ ...mark, shown, lines: lines([[1, 1]]) }]);
+  const [part] = some.files;
+
+  expect(part && readViewed(part, wrapped)).toEqual({
+    viewed: false,
+    changed: false,
+    lines: lines([[1, 1]]),
+    left: 3,
+  });
+
+  const [whole] = markViewed(some, [{ ...mark, shown, lines: lines([[5, 5]]) }]).files;
+
+  expect(whole && readViewed(whole, wrapped)).toMatchObject({ viewed: true });
+
+  // Only the whitespace of a line that nobody saw changed since.
+  expect(whole && readViewed(whole, { ...wrapped, ...added('if a c end }') })).toMatchObject({
+    viewed: false,
+    changed: true,
+    left: 1,
+  });
+});
+
+test('all lines of the whole diff finish a file, also when the other diff shows one more', () => {
+  const mark = { ...file, changes: wrapped, viewed: true, lines: lines([[1, 4]]) };
+  const [whole] = markViewed(none, [mark]).files;
+
+  expect(whole && readViewed(whole, wrapped)).toMatchObject({ viewed: true });
+});
+
+test('keeps a mark on a line that only one of the two diffs shows as changed', () => {
+  const mark = { ...file, changes: wrapped, viewed: true, shown, lines: lines([[5, 5]]) };
+  const [part] = markViewed(none, [mark]).files;
+
+  expect(part && readViewed(part, wrapped)).toMatchObject({ lines: lines([[5, 5]]), left: 4 });
+
+  expect(part && readViewed(part, added('if a b end'))).toMatchObject({
+    changed: false,
+    lines: lines([]),
+  });
+});
+
+test('a whole mark of the format before still counts with a line that only one diff shows', () => {
+  const [known] = markViewed(none, [{ ...file, changes: added('if a b end'), viewed: true }]).files;
+
+  expect(known && readViewed(known, wrapped)).toMatchObject({ viewed: true, changed: false });
+});
+
+test('a window opened earlier does not finish a later diff with what it hides', () => {
+  const later = { ...file, changes: { ...wrapped, ...added('if a b new }') }, viewed: true };
+  const first = markViewed(none, [{ ...later, lines: lines([[5, 5]]) }], 2);
+  const old = { ...file, changes: wrapped, viewed: true, shown, lines: shown };
+  const [both] = markViewed(first, [old], 1).files;
+
+  expect(both?.only).toEqual([
+    [0, 0],
+    [4, 4],
+  ]);
+});
+
+test('a window opened earlier takes the mark away from a line that only one diff shows', () => {
+  const mark = { ...file, changes: wrapped, viewed: true };
+  const later = markViewed(none, [mark], 2);
+  const old = { ...mark, viewed: false, shown, lines: lines([[5, 5]]) };
+  const [part] = markViewed(later, [old], 1).files;
+
+  expect(part?.only).toEqual([[0, 3]]);
+});
+
+test('the viewed lines are in order, also when only one diff shows some of them', () => {
+  const changes = {
+    ...added('a b }'),
+    places: [-7, -2, 1, 6, 3],
+    lines: ['x', 'y', 'a', 'b', '}'],
+    extra: 1,
+  };
+
+  const [part] = markViewed(none, [
+    { ...file, changes, viewed: true, shown, lines: { old: [[1, 9]], new: [[2, 9]] } },
+  ]).files;
+
+  expect(part && readViewed(part, changes).lines).toEqual({
+    old: [
+      [2, 2],
+      [7, 7],
+    ],
+    new: [
+      [3, 3],
+      [6, 6],
+    ],
+  });
+});
+
+test('taking one line off a whole mark of the format before keeps a line that only one diff shows', () => {
+  const known = markViewed(none, [{ ...file, changes: added('if a b end'), viewed: true }]);
+  const mark = { ...file, changes: wrapped, viewed: false, shown, lines: lines([[2, 2]]) };
+  const [part] = markViewed(known, [mark]).files;
+
+  expect(part && readViewed(part, wrapped)).toMatchObject({
+    lines: lines([
+      [1, 1],
+      [3, 5],
+    ]),
+    left: 1,
+  });
+});
+
+test('a window opened earlier keeps a line that only a later diff shows', () => {
+  const edited = { ...wrapped, lines: [...wrapped.lines.slice(0, 4), 'edited'] };
+  const later = markViewed(none, [{ ...file, changes: edited, viewed: true }], 2);
+  const mark = { ...file, changes: wrapped, viewed: false, shown, lines: lines([[1, 1]]) };
+  const [part] = markViewed(later, [mark], 1).files;
+
+  expect(part && readViewed(part, edited)).toMatchObject({ lines: lines([[2, 5]]), left: 1 });
 });

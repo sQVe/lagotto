@@ -1,7 +1,7 @@
 import { countLines, noLines } from '../lineRanges.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader.ts';
 import { drawGap } from './gapRow.ts';
-import { gapStore } from './gaps.ts';
+import { gapStore, hidesCode } from './gaps.ts';
 import type { From, OldReaders, Shown } from './gaps.ts';
 import { lineBelow, distanceTo } from './heldLine.ts';
 import type { HeldLine } from './heldLine.ts';
@@ -19,6 +19,7 @@ import { pagesIn, placeIn } from './place.ts';
 import type { Layout } from './place.ts';
 import { onMac } from './platform.ts';
 import { loadDocument, loadPictures, renderRow, reveal, rowsToOpen } from './prose.ts';
+import { blockWith, codeFrom, numberOf, stretchesIn, withoutWhitespace } from './quietDiff.ts';
 import {
   blockKey as key,
   canvasHeight,
@@ -88,6 +89,12 @@ interface Choice {
   readonly wrap: boolean;
 }
 
+/** Whether whitespace changes are hidden, and the files that show them all the same. */
+interface Whitespace {
+  readonly hideWhitespace: boolean;
+  readonly exposed: readonly number[];
+}
+
 /** Whether to go on after a press, and whether the reader is still where they pressed. */
 interface Going {
   readonly go: boolean;
@@ -150,7 +157,7 @@ const lead = leadLines * rowHeights.line;
 
 export const viewport = (
   root: HTMLElement,
-  files: readonly FileEntry[],
+  given: readonly FileEntry[],
   { page: read, base, before, after, ...old }: Readers,
   report: {
     active: (index: number) => void;
@@ -164,10 +171,12 @@ export const viewport = (
     /** The checkbox of a file was clicked. */
     view: (index: number) => void;
     space: (index: number) => void;
+    /** The button for whitespace changes of a file was clicked. */
+    whitespace: (index: number) => void;
     /** Lines were marked, or their marks were taken away. */
     lines: (picked: readonly Picked[], viewed: boolean, go: boolean) => void;
   },
-  initial: Choice & Viewed & { listed: readonly number[]; rendered: boolean },
+  initial: Choice & Viewed & Whitespace & { listed: readonly number[]; rendered: boolean },
 ): {
   jump: (index: number) => void;
   visit: (index: number) => void;
@@ -179,6 +188,8 @@ export const viewport = (
   step: (direction: number) => void;
   arrange: (next: readonly number[]) => void;
   choose: (next: Choice) => void;
+  /** Shows each file with or without its whitespace changes. */
+  hide: (next: Whitespace) => void;
   toggle: (index: number) => void;
   /** Shows all code of a file, or hides the unchanged code again. */
   turnWhole: (index: number) => void;
@@ -201,6 +212,17 @@ export const viewport = (
   node.tabIndex = 0;
   root.replaceChildren(dock, node);
   dockInput(dock, node, signal);
+
+  let whitespace: Whitespace = initial;
+
+  const isHiding = (index: number) =>
+    whitespace.hideWhitespace && !whitespace.exposed.includes(index);
+
+  const entryOf = (file: FileEntry, index: number) =>
+    isHiding(index) ? withoutWhitespace(file) : file;
+
+  /** The files with the diff that is drawn now. */
+  const files = given.map(entryOf);
 
   const gaps = gapStore(files, read, old, signal, (index) => {
     actions.learn(index);
@@ -310,6 +332,15 @@ export const viewport = (
     }
   };
 
+  /** Whether a file hides whitespace changes, or nothing when it has none to hide. */
+  const whitespaceOf = (index: number): 'hidden' | 'shown' | undefined => {
+    if (!whitespace.hideWhitespace || !files[index]?.quiet) {
+      return undefined;
+    }
+
+    return isHiding(index) ? 'hidden' : 'shown';
+  };
+
   const headerState = (index: number) => {
     const hasHiddenEdits = documents.loaded.get(index)?.rows.some((row) => row.hidden) ?? false;
 
@@ -322,7 +353,9 @@ export const viewport = (
       viewed: viewed.has(index),
       changed: outdated.has(index),
       left: marks.left(index),
+      whitespace: whitespaceOf(index),
       view: report.view,
+      turnWhitespace: report.whitespace,
     };
   };
 
@@ -1673,14 +1706,7 @@ export const viewport = (
     }
   };
 
-  const seekLine = (line: NonNullable<typeof held>): boolean => {
-    const file = files[line.index];
-
-    if (!file) {
-      return false;
-    }
-
-    const place = placeIn(file, line.place, drawing.layout);
+  const seekLine = (line: NonNullable<typeof held>, place = line.place): boolean => {
     const target = plan.blocks.find(({ page, rows }) => rows !== undefined && page === place.page);
 
     if (!target) {
@@ -1691,6 +1717,13 @@ export const viewport = (
     held = { ...line, place, scroll: scrollPosition() };
 
     return true;
+  };
+
+  /** Goes to a line of the other layout. */
+  const seekDrawn = (line: NonNullable<typeof held>) => {
+    const file = files[line.index];
+
+    return file !== undefined && seekLine(line, placeIn(file, line.place, drawing.layout));
   };
 
   const returnTo = (anchor: Block | undefined, delta: number) => {
@@ -1750,7 +1783,7 @@ export const viewport = (
     held = undefined;
     showFiles();
 
-    if (chosen?.settling === true || !line || !seekLine(line)) {
+    if (chosen?.settling === true || !line || !seekDrawn(line)) {
       returnTo(anchor, delta);
     }
 
@@ -2024,6 +2057,182 @@ export const viewport = (
     }
   };
 
+  const holdLine = (line: typeof held) => {
+    // A shorter review can end above the place of the line.
+    if (line && chosen?.settling !== true) {
+      line.scroll = scrollPosition();
+      held = line;
+    }
+  };
+
+  /** The first line on screen of a block of code, once it is drawn. */
+  const firstLineOf = (block: Block | undefined): typeof held => {
+    const drawn = block?.rows === undefined ? undefined : drawnPage(block.page);
+
+    if (!block || !drawn) {
+      return undefined;
+    }
+
+    const line = lineBelow(drawn, block.page, node.getBoundingClientRect().top);
+
+    return line && { ...line, index: block.index, scroll: scrollPosition() };
+  };
+
+  const stretchesOf = (index: number) => stretchesIn(plan.blocks, index, drawing.layout, gaps);
+
+  /** What to hold when hidden lines are at the top: the code below, or else those lines. */
+  const holdBelow = (stretches: ReturnType<typeof stretchesOf>) => {
+    const top = plan.blocks[locate(plan.blocks, scrollPosition())];
+
+    if (!top || !isGap(top)) {
+      return undefined;
+    }
+
+    const place = stretches.findIndex(({ block }) => block === top);
+    const { block = top, right } = codeFrom(stretches, place) ?? stretches[place] ?? {};
+
+    return { block, number: right, distance: block.top - scrollPosition() };
+  };
+
+  /** Remembers the line at the top of a file, to find it again in the other diff of the file. */
+  const holdNumber = (index: number, atTop: typeof held) => {
+    const stretches = stretchesOf(index);
+    const below = holdBelow(stretches);
+    const line = atTop ?? firstLineOf(below?.block);
+    const { side } = line?.place ?? { side: 'right' };
+    const number = line ? numberOf(stretches, line.place) : below?.number;
+    const distance = below?.distance ?? 0;
+    const own = line ?? { offset: 0, top: distance, index, scroll: 0 };
+
+    return () => {
+      const found = blockWith(stretchesOf(index), side, number ?? 0);
+      const target = found?.next ?? found?.block;
+
+      if (!found || !target) {
+        return false;
+      }
+
+      // Only the end of a file has no code after it.
+      return isGap(target)
+        ? below !== undefined && pin(key(target), distance)
+        : seekLine({ ...own, place: { page: target.page, side, line: found.line } });
+    };
+  };
+
+  /** Keeps the change jumped to only when the other diff starts one at the same line. */
+  const followChange = (stop: Stop) => {
+    const { index } = stop.block;
+    const stops = listStops();
+
+    const place = stops.findIndex(
+      ({ block, line, removed }) =>
+        block.index === index && line === stop.line && removed === stop.removed,
+    );
+
+    delete chosen?.line;
+
+    if (place === -1) {
+      stopSettling();
+      forgetChange(index);
+    } else if (chosen) {
+      chosen.change = place - firstStopIn(index);
+    }
+  };
+
+  /** The files that have to change to their other diff. */
+  const filesToTurn = () =>
+    files.flatMap((file, index) => {
+      const isTurned = file.quiet !== undefined && isHiding(index) !== (file.isQuiet === true);
+
+      return isTurned ? [index] : [];
+    });
+
+  const turnFiles = (indices: ReadonlySet<number>) => {
+    for (const index of indices) {
+      const file = given[index];
+
+      if (file) {
+        const drawn = entryOf(file, index);
+        const first = hidesCode(drawn.gaps) ? 'part' : undefined;
+
+        files[index] = drawn;
+        gaps.turn(index);
+        // The page works this out for itself, because many files can turn at once.
+        toldShown.set(index, first);
+      }
+    }
+  };
+
+  const refreshHeaders = () => {
+    for (const { block } of Array.from(mounted.values())) {
+      if (block.page < 0 && block.file.quiet) {
+        refreshHeader(block.index);
+      }
+    }
+  };
+
+  /** Remembers the place of the reader. Says how to go back once some files are drawn anew. */
+  const holdReader = (turned: ReadonlySet<number>) => {
+    const line = checkHeld() ?? lineAtTop();
+    const anchor = anchorAtTop();
+    const delta = scrollPosition() - (anchor?.top ?? 0);
+    const index = line?.index ?? anchor?.index ?? -1;
+    const hold = holdNumber(index, line);
+    const isHeader = anchor === undefined || anchor.page < 0;
+    const isMoved = turned.has(index) && !isHeader;
+
+    return () => {
+      if (chosen?.settling === true || !isMoved) {
+        returnTo(anchor, delta);
+        holdLine(line);
+      } else if (!hold()) {
+        seek(startOf(index));
+      }
+    };
+  };
+
+  /** Draws the files whose whitespace changes now hide or show, and keeps the line at the top. */
+  const arrangeWhitespace = () => {
+    const turned = new Set(filesToTurn());
+
+    if (turned.size === 0) {
+      refreshHeaders();
+
+      return;
+    }
+
+    if (!checkHeld() && waitForTop(arrangeWhitespace)) {
+      return;
+    }
+
+    checkChosen();
+
+    const goBack = holdReader(turned);
+    const stop = chosenStop();
+
+    clear();
+    turnFiles(turned);
+    followed = undefined;
+    held = undefined;
+    showFiles();
+
+    if (stop && turned.has(stop.block.index)) {
+      followChange(stop);
+    }
+
+    goBack();
+    draw();
+    refreshHeaders();
+
+    for (const index of turned) {
+      reportShown(index);
+      drawGaps(index);
+    }
+
+    settleLine();
+    noteLine();
+  };
+
   const setClosed = (indices: readonly number[], isClosed: (index: number) => boolean) => {
     for (const index of indices) {
       if (isClosed(index)) {
@@ -2161,14 +2370,6 @@ export const viewport = (
       draw();
       settleLine();
       noteLine();
-    }
-  };
-
-  const holdLine = (line: typeof held) => {
-    // A shorter review can end above the place of the line.
-    if (line && chosen?.settling !== true) {
-      line.scroll = scrollPosition();
-      held = line;
     }
   };
 
@@ -2770,6 +2971,15 @@ export const viewport = (
       if (!isSame(next, choice)) {
         choice = next;
         arrangeCode();
+      }
+    },
+    hide(next: Whitespace): void {
+      const isAlike =
+        next.hideWhitespace === whitespace.hideWhitespace && next.exposed === whitespace.exposed;
+
+      if (!isAlike) {
+        whitespace = next;
+        arrangeWhitespace();
       }
     },
     // Files and pages keep their numbers, so the reading position and the open diffs survive.

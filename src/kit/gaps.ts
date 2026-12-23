@@ -1,5 +1,7 @@
+import { holdsLine } from '../lineRanges.ts';
+import type { LineRange } from '../lineRanges.ts';
 import { pagesIn } from './place.ts';
-import type { PagedFile } from './place.ts';
+import type { PagedFile, Pages } from './place.ts';
 import type { Read } from './selection.ts';
 
 /** Unchanged lines of a file, from an old and a new line on. */
@@ -8,16 +10,22 @@ export interface HiddenLines {
   readonly old: number;
   readonly next: number;
   readonly lines: number;
+  /** Whether they are drawn as the new version has them, because whitespace changes are hidden. */
+  readonly quiet?: boolean;
+}
+
+interface Heading {
+  readonly gap: number;
+  readonly line: number;
+  readonly text: string;
 }
 
 /** The old version of a file, as far as it tells about the hidden lines. */
 export interface OldFile {
   readonly lines: number;
-  readonly headings: readonly {
-    readonly gap: number;
-    readonly line: number;
-    readonly text: string;
-  }[];
+  readonly headings: readonly Heading[];
+  /** The headings in the diff without whitespace changes. */
+  readonly quietHeadings?: readonly Heading[];
 }
 
 /** What a gap still hides, and whether the file has code on both sides of it. */
@@ -58,6 +66,10 @@ export interface Gaps {
   readonly open: (index: number, gap: number, from: From) => void;
   readonly openAll: (index: number) => void;
   readonly closeAll: (index: number) => void;
+  /** Opens the same lines again after a file shows its other diff, as far as they join its code. */
+  readonly turn: (index: number) => void;
+  /** The opened lines with a page number, or nothing for a page of the review. */
+  readonly openedAt: (page: number) => OpenedPage | undefined;
   /** Says nothing for a file that hides no code, as far as is known. */
   readonly shown: (index: number) => Shown | undefined;
   /** Reads a page of the review, or of opened lines. */
@@ -80,7 +92,33 @@ const none: GapParts = { above: [], hidden: undefined, below: [] };
 const linesIn = (pages: readonly OpenedPage[]) =>
   pages.reduce((total, { lines }) => total + lines, 0);
 
-/** Holds which hidden lines are open, until the review is reloaded. */
+/** Whether a diff is known to hide code before the old file is read. */
+export const hidesCode = (gaps: PagedFile['gaps'] = []): boolean =>
+  gaps.some((gap) => (gap[2] ?? 0) > 0);
+
+const endOf = ({ first, pages: { length } }: Pages) => first + length;
+
+/** How many of the hidden lines at one end were open in the other diff. */
+const countOpen = (before: readonly LineRange[], { old, lines }: Gap, from: 'above' | 'below') => {
+  let count = 0;
+
+  const isOpen = () => {
+    const line = from === 'above' ? old + count : old + lines - 1 - count;
+
+    return before.some((range) => holdsLine([range], line));
+  };
+
+  while (count < lines && isOpen()) {
+    count++;
+  }
+
+  return count;
+};
+
+/**
+ * Holds which hidden lines are open, until the review is reloaded. The files can be replaced by ones
+ * that show their other diff.
+ */
 export const gapStore = (
   files: readonly PagedFile[],
   readPage: Read,
@@ -89,6 +127,8 @@ export const gapStore = (
   learned: (index: number) => void,
 ): Gaps => {
   const opened = new Map<number, Map<number, GapParts>>();
+  /** The old lines that the reader opened in each file, in either diff. */
+  const ranges = new Map<number, LineRange[]>();
   /** Every page so far. A copy can still need lines that have closed since. */
   const pages = new Map<number, OpenedPage>();
   const numbers = new Map<string, number>();
@@ -101,12 +141,13 @@ export const gapStore = (
 
   // Opened lines get numbers after all pages of the review, in both layouts.
   const firstPage = files.reduce((most, file) => {
-    const ends = [pagesIn(file, 'split'), pagesIn(file, 'unified')].map(
-      ({ first, pages: { length } }) => first + length,
-    );
+    const diffs = [file, file.quiet ?? file];
+    const ends = diffs.flatMap((diff) => [endOf(diff), endOf(pagesIn(diff, 'unified'))]);
 
     return Math.max(most, ...ends);
   }, 0);
+
+  const isQuiet = (index: number) => files[index]?.isQuiet === true;
 
   const gapsOf = (index: number) => files[index]?.gaps ?? [];
 
@@ -142,9 +183,10 @@ export const gapStore = (
 
     for (let start = 0; start < lines; start += pageRows) {
       const size = Math.min(pageRows, lines - start);
-      const name = [index, old + start, size].join(':');
+      const name = [index, isQuiet(index), old + start, size].join(':');
       const page = numbers.get(name) ?? firstPage + pages.size;
-      const part = { index, old: old + start, next: next + start, lines: size, page };
+      const quiet = isQuiet(index) ? { quiet: true } : {};
+      const part = { index, old: old + start, next: next + start, lines: size, ...quiet, page };
 
       numbers.set(name, page);
       pages.set(page, part);
@@ -154,14 +196,20 @@ export const gapStore = (
     return added;
   };
 
-  const open = (index: number, gap: number, from: From) => {
+  /** Opens lines of a gap, and says which old lines those are. */
+  const openLines = (
+    index: number,
+    gap: number,
+    from: From,
+    size = gapStep,
+  ): LineRange | undefined => {
     const { above, hidden, below } = partsOf(index, gap);
 
-    if (!hidden) {
-      return;
+    if (!hidden || size === 0) {
+      return undefined;
     }
 
-    const lines = from === 'all' ? hidden.lines : Math.min(gapStep, hidden.lines);
+    const lines = from === 'all' ? hidden.lines : Math.min(size, hidden.lines);
     const skipped = from === 'below' ? hidden.lines - lines : 0;
 
     const added = addPages({
@@ -177,12 +225,50 @@ export const gapStore = (
         : { above: [...above, ...added], hidden: undefined, below };
 
     opened.set(index, (opened.get(index) ?? new Map<number, GapParts>()).set(gap, parts));
+
+    const first = hidden.old + skipped;
+
+    return [first, first + lines - 1];
+  };
+
+  const open = (index: number, gap: number, from: From) => {
+    const range = openLines(index, gap, from);
+
+    if (range) {
+      const own = ranges.get(index) ?? [];
+
+      own.push(range);
+      ranges.set(index, own);
+    }
   };
 
   const openGaps = (index: number) => {
     gapsOf(index).forEach((_, gap) => {
       open(index, gap, 'all');
     });
+  };
+
+  const turn = (index: number) => {
+    const before = ranges.get(index) ?? [];
+
+    opened.delete(index);
+
+    // Only what the reader opens is remembered, so turning back also finds what did not fit here.
+    for (const gap of gapsOf(index).keys()) {
+      if (whole.has(index)) {
+        openLines(index, gap, 'all');
+
+        continue;
+      }
+
+      for (const from of ['above', 'below'] as const) {
+        const { hidden } = partsOf(index, gap);
+
+        if (hidden) {
+          openLines(index, gap, from, countOpen(before, hidden, from));
+        }
+      }
+    }
   };
 
   const ask = (index: number) => {
@@ -229,7 +315,9 @@ export const gapStore = (
   return {
     partsOf,
     headingOf: ({ index, gap }) => {
-      const heading = known.get(index)?.headings.find((other) => other.gap === gap);
+      const { headings = [], quietHeadings = [] } = known.get(index) ?? {};
+      const own = isQuiet(index) ? quietHeadings : headings;
+      const heading = own.find((other) => other.gap === gap);
 
       if (!heading) {
         return undefined;
@@ -249,7 +337,10 @@ export const gapStore = (
     closeAll: (index) => {
       whole.delete(index);
       opened.delete(index);
+      ranges.delete(index);
     },
+    turn,
+    openedAt: (page) => pages.get(page),
     shown: (index) => {
       const isEndKnown = known.has(index) || whole.has(index);
       const isOpened = opened.has(index);
