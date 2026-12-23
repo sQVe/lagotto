@@ -59,8 +59,15 @@
   white-space: pre;
 }
 
+/* A clock on a file that was put off, or arrows on one that changed since it was viewed. */
+[data-item-section='decoration'] > span > svg {
+  align-self: center;
+  margin-right: var(--space-2);
+  color: var(--color-text-quiet);
+}
+
 /* The letter. As wide as the widest one, so that they line up. */
-[data-item-type='file'] [data-item-section='decoration'] > span > span:first-child {
+[data-item-type='file'] [data-item-section='decoration'] > span > span:first-of-type {
   display: inline-block;
   min-width: 12px;
   font-weight: 600;

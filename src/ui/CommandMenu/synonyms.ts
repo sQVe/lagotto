@@ -24,6 +24,9 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   previousFile:
     'last file, go back, move up, prior file, previous document, backward, previous path',
   viewed: 'reviewed, read, done, finished, checked, seen, complete',
+  review:
+    'read first, prioritize, priority, important, queue file, start with, put on top, move up list',
+  putOff: 'later, postpone, defer, snooze, delay, not now, come back',
   viewedChange:
     'reviewed selection, read lines, done selection, finished block, checked lines, seen lines, selected code, review range, partially reviewed',
   editor:
@@ -76,6 +79,7 @@ export const settingSynonyms: Record<FoundSetting, Synonyms> = {
 
 export const synonyms = {
   notViewed: 'unread, unviewed, unseen, unreviewed',
+  unreview: 'unqueue, not important, take off list, deprioritize',
   showAll:
     'clear filter, reset filter, remove filter, stop filtering, unhide files, show hidden files',
   showOnly:

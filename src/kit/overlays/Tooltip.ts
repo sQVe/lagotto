@@ -30,13 +30,22 @@ export const tip = (name: string, detail?: string, keys?: readonly string[]): Ti
   'data-tip-keys': keys?.join(' '),
 });
 
-export const setTip = (element: HTMLElement, name: string, detail?: string): void => {
+export const setTip = (
+  element: HTMLElement,
+  name: string,
+  detail?: string,
+  keys?: readonly string[],
+): void => {
   element.dataset.tip = name;
 
   if (detail === undefined) {
     delete element.dataset.tipDetail;
   } else {
     element.dataset.tipDetail = detail;
+  }
+
+  if (keys !== undefined) {
+    element.dataset.tipKeys = keys.join(' ');
   }
 };
 

@@ -4,6 +4,7 @@ import { Effect, Fiber, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { icons } from '../icons/icons.ts';
 import { menuFor, menuForFolder } from '../overlays/contextMenu.ts';
 import { tip } from '../overlays/Tooltip.ts';
 import { plural } from '../plural.ts';
@@ -26,6 +27,8 @@ interface View extends Whitespace {
   readonly sections: readonly Section[];
   readonly outside: number | undefined;
   readonly viewed: readonly number[];
+  readonly changed: readonly number[];
+  readonly queue: readonly { readonly index: number; readonly off: boolean }[];
   readonly parts: readonly { readonly index: number; readonly left: number }[];
   readonly selection: readonly number[];
 }
@@ -66,6 +69,10 @@ const props = {
   /** A listed file that the filter leaves out. */
   outside: Schema.UndefinedOr(Schema.Int),
   viewed: Schema.Array(Schema.Int),
+  /** Which files changed after they were viewed. */
+  changed: Schema.Array(Schema.Int),
+  /** The files to review, and which of them the reader put off. */
+  queue: Schema.Array(Schema.Struct({ index: Schema.Int, off: Schema.Boolean })),
   /** Which files are viewed in part, and how many changed lines are left. */
   parts: Schema.Array(Schema.Struct({ index: Schema.Int, left: Schema.Int })),
   hideWhitespace: Schema.Boolean,
@@ -148,12 +155,29 @@ export const describeRow = (
   return { text: letter, words: label + changed + more };
 };
 
+const treeIcon = (name: 'changed' | 'off') =>
+  `<symbol id="lagotto-${name}" viewBox="0 0 24 24"><path d="${icons[name]}" fill="none" ` +
+  'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>';
+
+const treeIcons = {
+  set: 'minimal' as const,
+  spriteSheet: `<svg width="0" height="0">${treeIcon('off')}${treeIcon('changed')}</svg>`,
+};
+
 /** Draws the letter apart, so that it stands out from what is beside it. */
-const decorateFile = (text: string, status: string): FileTreeRowDecoration => {
+const decorateFile = (
+  text: string,
+  status: string,
+  icon: 'changed' | 'off' | undefined,
+): FileTreeRowDecoration => {
+  const name = 'lagotto-' + icon;
+  const leading = icon && { leadingIcon: { name, width: 12, height: 12, viewBox: '0 0 24 24' } };
   const letter = letters[status] ?? status;
   const rest = { text: text.slice(letter.length), color: 'var(--color-text-quiet)' };
 
-  return letter === '' ? { text } : { text, parts: [{ text: letter, color: 'inherit' }, rest] };
+  return letter === ''
+    ? { text, ...leading }
+    : { text, ...leading, parts: [{ text: letter, color: 'inherit' }, rest] };
 };
 
 export const describeFolder = (
@@ -301,6 +325,13 @@ export const describeFolders = (
   return { open, closed: listed.some((row) => isClosed(row, closed)) };
 };
 
+const postponedIn = ({ queue, viewed }: View) => {
+  const done = new Set(viewed);
+  const postponed = queue.filter(({ index, off }) => off && !done.has(index));
+
+  return new Set(postponed.map(({ index }) => index));
+};
+
 /** Whether files only moved from one section to another. */
 const hasOnlyMoved = (one: View, other: View) => {
   const before = one.sections.flatMap(({ files }) => files);
@@ -331,6 +362,8 @@ const draw = (
   let marking = false;
   let viewed = new Set(view.viewed);
   let left = new Map(view.parts.map((part) => [part.index, part.left]));
+  let changed = new Set(view.changed);
+  let postponed = postponedIn(view);
   let selection = new Set(view.selection);
   /** How many selected files each folder holds. */
   let selectedIn = new Map<string, number>();
@@ -391,6 +424,25 @@ const draw = (
 
   const isViewed = (row: FileTreeVisibleRow) => viewed.has(rows.indices.get(row.path) ?? -1);
 
+  const reasonFor = (row: FileTreeVisibleRow) => {
+    const index = rows.indices.get(row.path) ?? -1;
+
+    return {
+      isOff: postponed.has(index),
+      isChanged: changed.has(index),
+    };
+  };
+
+  const iconFor = (row: FileTreeVisibleRow) => {
+    const { isOff, isChanged } = reasonFor(row);
+
+    if (isOff) {
+      return 'off';
+    }
+
+    return isChanged ? 'changed' : undefined;
+  };
+
   const isOutside = ({ path }: FileTreeVisibleRow) =>
     shown.outside !== undefined && rows.indices.get(path) === shown.outside;
 
@@ -398,7 +450,17 @@ const draw = (
     const index = rows.indices.get(row.path) ?? -1;
     const lines = changedLines(file, index, shown);
 
-    return describeRow({ ...file, lines }, isViewed(row), left.get(index), isOutside(row));
+    const { text, words } = describeRow(
+      { ...file, lines },
+      isViewed(row),
+      left.get(index),
+      isOutside(row),
+    );
+
+    const { isOff, isChanged } = reasonFor(row);
+    const why = (isChanged ? ' · Changed since viewed' : '') + (isOff ? ' · You put this off' : '');
+
+    return { text, words: words + why };
   };
 
   const isHeading = (row: FileTreeVisibleRow) =>
@@ -430,7 +492,7 @@ const draw = (
 
     const file = fileAt(row.path);
 
-    return file ? decorateFile(describeFile(row, file).text, file.status) : null;
+    return file ? decorateFile(describeFile(row, file).text, file.status, iconFor(row)) : null;
   };
 
   const about = (row: FileTreeVisibleRow) => {
@@ -480,7 +542,7 @@ const draw = (
     flattenEmptyDirectories: false,
     stickyFolders: true,
     itemHeight: rowHeights.fileRow,
-    icons: 'minimal',
+    icons: treeIcons,
     unsafeCSS: shadowStyles,
     getRowAttributes: (row) => ({
       'data-heading': isHeading(row) ? '' : undefined,
@@ -702,6 +764,8 @@ const draw = (
       shown = next;
       viewed = new Set(next.viewed);
       left = new Map(next.parts.map((part) => [part.index, part.left]));
+      changed = new Set(next.changed);
+      postponed = postponedIn(next);
       selection = new Set(next.selection);
 
       // The selection can end or move on without the tree.
@@ -710,7 +774,7 @@ const draw = (
       }
 
       countSelected();
-      tree.setIcons('minimal');
+      tree.setIcons(treeIcons);
     },
     arrange(next: View): void {
       const isMoving = next.filtering && shown.filtering && hasOnlyMoved(shown, next);
@@ -780,10 +844,11 @@ const sameParts = (first: View['parts'], second: View['parts']): boolean => {
 /** Whether some rows say something else about their files. */
 const looksDifferent = (next: View, view: View) => {
   const isRecounted = next.hideWhitespace !== view.hideWhitespace || next.exposed !== view.exposed;
+  const isMoved = next.queue !== view.queue || next.changed !== view.changed;
   const isViewedSame = next.viewed === view.viewed && sameParts(next.parts, view.parts);
   const isMarked = !isViewedSame || next.selection !== view.selection;
 
-  return isRecounted || isMarked;
+  return isRecounted || isMoved || isMarked;
 };
 
 const RenderTree = Mount.makeStream(
@@ -858,12 +923,12 @@ const RenderTree = Mount.makeStream(
 
           view = next;
 
-          if (redrawn) {
-            tree.view(view);
-          }
-
           if (arranged) {
             tree.arrange(view);
+          }
+
+          if (redrawn) {
+            tree.view(view);
           }
 
           if (fold.sequence !== folded) {

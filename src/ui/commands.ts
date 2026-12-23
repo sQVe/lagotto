@@ -30,6 +30,8 @@ export const commands = {
   viewedChange: { name: 'Mark change or selected lines as viewed', key: ' ', modified: false },
   viewed: { name: 'Mark file as viewed', key: 'v', modified: false },
   editor: { name: 'Open in editor', key: 'e', modified: false },
+  review: { name: 'Add file to Review, or put it back', key: 'r', modified: false },
+  putOff: { name: 'Put off file in Review', key: 'l', modified: false },
   copy: { name: 'Copy selection', key: 'c', modified: true },
 } as const satisfies Record<string, Command>;
 

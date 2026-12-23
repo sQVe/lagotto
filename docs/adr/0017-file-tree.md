@@ -25,6 +25,19 @@ another one in the review show the folders that tell them apart, so a name stays
 the file goes. Going to a viewed file puts it back in the diff, after the others, and so does a
 search, because whoever searches wants every match.
 
+Let the reader choose what to read first in a Review list above Files, which hides while it is
+empty. It is a list in the order of reading, not folders. Whoever is tired or needs an answer puts a
+file off to the end of it, and there is no list for later, because files in one tend to stay there.
+A clock tells such a file from one that was simply added last. Position alone says what comes first,
+because a label on some files makes the others look unimportant.
+
+After a file is viewed, go on in the list that it was in, and in the other list only when that one
+is done. Whoever sorts through Files marks the small ones on the way, and would lose their place
+there if the review went on in Review.
+
+A viewed file that changes comes first in Review, because the reader has begun it, and says why it
+is back.
+
 Closing folders is how reviewers make room, so only they close them. The diff can scroll into a
 closed folder without opening it, and the folder then stands in for the current file. A filter opens
 every folder with a match, and clearing it closes them again. Reviewers can still close a folder
@@ -42,8 +55,9 @@ file is then the only one in the diff, but it is not a selection: a search still
 Selecting several files shows those until the selection ends. All files stay the default, because
 the long scroll shows how a change fits together.
 
-The diff always follows the order of the tree, without the files that are done. Files and pages keep
-their numbers when the order changes, so the reading position, closed files and the filter survive.
+The diff always follows the order of the sidebar, without the files that are done. Files and pages
+keep their numbers when the order changes, so the reading position, closed files and the filter
+survive.
 
 ## Consequences
 

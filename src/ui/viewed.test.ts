@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { addLines, linesFrom } from '../core/lineRanges.ts';
-import type { Mark, Part } from '../core/review.ts';
+import type { Mark, Part, Queued } from '../core/review.ts';
 import { turnLines, turnViewed, withFailed, withLeft, withoutSaved } from './viewed.ts';
 
 const start = {
@@ -18,6 +18,7 @@ const start = {
   parts: new Array<typeof Part.Type>(),
   replaced: new Array<typeof Part.Type>(),
   changed: new Array<number>(),
+  queue: new Array<typeof Queued.Type>(),
   unsavedMarks: new Array<typeof Mark.Type>(),
 };
 

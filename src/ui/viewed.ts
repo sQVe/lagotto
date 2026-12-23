@@ -2,7 +2,7 @@ import type { Html } from 'effect/ui/html';
 
 import { addLines, countLines, everyLine, noLines, removeLines } from '../core/lineRanges.ts';
 import type { Lines } from '../core/lineRanges.ts';
-import type { Mark, Part } from '../core/review.ts';
+import type { Mark, Part, Queued } from '../core/review.ts';
 import { isQuiet } from './whitespace.ts';
 import type { Hiding } from './whitespace.ts';
 
@@ -28,21 +28,74 @@ interface Viewing extends Hiding {
   /** What was viewed of a file before all of it was, so that taking its mark back keeps that. */
   readonly replaced: readonly (typeof Part.Type)[];
   readonly changed: readonly number[];
+  /** The files to review, in order. */
+  readonly queue: readonly (typeof Queued.Type)[];
   readonly unsavedMarks: Marks;
 }
 
-/** The next file to read, in the order given and from the start again after the last. */
-export const nextUnviewed = (
-  files: readonly number[],
-  viewed: readonly number[],
+interface Turned<M> {
+  readonly model: M;
+  readonly marks: Marks;
+  /** The file to go on to. */
+  readonly next: number | undefined;
+  /** The file that takes the place on screen, for who stays there. */
+  readonly below: number | undefined;
+}
+
+export const isWaiting = ({ queue }: Pick<Viewing, 'queue'>, index: number): boolean =>
+  queue.some((queued) => queued.index === index);
+
+/** The next file that is not viewed in the order listed, and from the start again after the last. */
+const nextListed = (
+  { listed: files, viewed }: Pick<Viewing, 'listed' | 'viewed'>,
   index: number,
-): number | undefined => {
+) => {
   const done = new Set(viewed);
   const place = files.indexOf(index);
   const after = files.slice(place + 1);
   const before = files.slice(0, Math.max(0, place));
 
   return [...after, ...before].find((other) => !done.has(other));
+};
+
+/** The file that takes the place of another on screen: the one below it, or else the one above. */
+const nextOnScreen = ({ listed, viewed }: Pick<Viewing, 'listed' | 'viewed'>, index: number) => {
+  const done = new Set(viewed);
+  const place = listed.indexOf(index);
+  const below = listed.slice(place + 1).find((other) => !done.has(other));
+
+  return below ?? listed.slice(0, Math.max(0, place)).findLast((other) => !done.has(other));
+};
+
+/** The next file in Files, in the order listed and from the start again after the last. */
+export const nextInFiles = (
+  { listed, viewed, queue }: Pick<Viewing, 'listed' | 'viewed' | 'queue'>,
+  index: number,
+): number | undefined => {
+  const waiting = new Set(queue.map((queued) => queued.index));
+
+  return nextListed({ listed: listed.filter((other) => !waiting.has(other)), viewed }, index);
+};
+
+/** The next file to read: one in the same list, or else one in the other. */
+export const nextUnviewed = (
+  model: Pick<Viewing, 'listed' | 'viewed' | 'queue'>,
+  index: number,
+  wasWaiting: boolean,
+): number | undefined => {
+  const { listed, viewed, queue } = model;
+  const done = new Set(viewed);
+  const shown = new Set(listed);
+
+  const first = queue.find((queued) => {
+    const isOther = queued.index !== index && shown.has(queued.index);
+
+    return isOther && !done.has(queued.index);
+  });
+
+  const inFiles = nextInFiles(model, index);
+
+  return wasWaiting ? (first?.index ?? inFiles) : (inFiles ?? first?.index);
 };
 
 /** The changed lines of a file with two diffs: those on screen, and those of either diff. */
@@ -124,7 +177,10 @@ const restate = (model: Viewing, mark: typeof Mark.Type): Marks => {
 };
 
 /** Adds the marks that could not be saved before to new ones, and takes them off the model. */
-const withUnsaved = <M extends Viewing>(model: M, marks: Marks) => {
+export const withUnsaved = <M extends Viewing>(
+  model: M,
+  marks: Marks,
+): { model: M; marks: Marks } => {
   const replaced = marks.filter(isWhole).map(({ index }) => index);
   const whole = new Set(replaced);
   const unsaved = model.unsavedMarks.filter(({ index }) => !whole.has(index));
@@ -143,6 +199,7 @@ const setWhole = <M extends Viewing>(model: M, index: number, adding: boolean): 
     viewed: adding ? [...others, index] : others,
     parts: model.parts.filter((part) => part.index !== index),
     changed: model.changed.filter((other) => other !== index),
+    queue: adding ? model.queue.filter((queued) => queued.index !== index) : model.queue,
   };
 };
 
@@ -167,7 +224,7 @@ export const turnViewed = <M extends Viewing>(
   model: M,
   index: number,
   within: readonly number[] = model.listed,
-): { model: M; marks: Marks; next: number | undefined } => {
+): Turned<M> => {
   const adding = !model.viewed.includes(index);
   const isOwn = (part: typeof Part.Type) => part.index === index;
   const before = (adding ? model.parts : model.replaced).find(isOwn);
@@ -181,9 +238,12 @@ export const turnViewed = <M extends Viewing>(
     ? setPart(whole, { ...restored, left: leftOf(model, index, restored.lines) })
     : whole;
 
+  const reachable = { ...turned, listed: within };
+
   return {
     ...withUnsaved(turned, [{ index, viewed: adding }, ...kept]),
-    next: adding ? nextUnviewed(within, turned.viewed, index) : undefined,
+    next: adding ? nextUnviewed(reachable, index, isWaiting(model, index)) : undefined,
+    below: adding ? nextOnScreen(reachable, index) : undefined,
   };
 };
 
@@ -222,7 +282,7 @@ export const turnLines = <M extends Viewing>(
   picked: readonly Picked[],
   adding: boolean,
   within: readonly number[] = model.listed,
-): { model: M; marks: Marks; next: number | undefined } => {
+): Turned<M> => {
   const touched = new Set(picked.map(({ index }) => index));
   const replaced = model.replaced.filter(({ index }) => !touched.has(index));
   const start = { ...model, replaced };
@@ -233,10 +293,12 @@ export const turnLines = <M extends Viewing>(
   const marks = picked.map((part) => ({ ...part, viewed: adding }));
 
   const isDone = turned.viewed.includes(last);
+  const reachable = { ...turned, listed: within };
 
   return {
     ...withUnsaved(turned, marks),
-    next: isDone ? (nextUnviewed(within, turned.viewed, last) ?? last) : undefined,
+    next: isDone ? (nextUnviewed(reachable, last, isWaiting(model, last)) ?? last) : undefined,
+    below: isDone ? (nextOnScreen(reachable, last) ?? last) : undefined,
   };
 };
 

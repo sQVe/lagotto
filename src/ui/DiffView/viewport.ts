@@ -97,6 +97,8 @@ interface Viewed {
   readonly viewed: readonly number[];
   readonly parts: readonly (typeof Part.Type)[];
   readonly changed: readonly number[];
+  /** The files in Review, in order. */
+  readonly waiting: readonly number[];
 }
 
 /** How much a file shows, and which of its hidden lines are open. */
@@ -236,6 +238,9 @@ export const viewport = (
     offering: (available: boolean) => void;
     /** The checkbox of a file was clicked. */
     view: (index: number) => void;
+    /** The button that moves a file to or from Review was clicked. */
+    review: (index: number) => void;
+    putOff: (index: number) => void;
     turned: (index: number) => void;
     /** Space was pressed at a viewed file, which only V takes back. */
     skipped: (index: number) => void;
@@ -361,6 +366,7 @@ export const viewport = (
   const collapsed = new Set<number>();
   let viewed = new Set(initial.viewed);
   let outdated = new Set(initial.changed);
+  let queued = initial.waiting;
 
   const documents: Documents = {
     rendered: new Set(),
@@ -491,9 +497,13 @@ export const viewport = (
       shown: shownOf(index),
       viewed: viewed.has(index),
       changed: outdated.has(index),
+      waiting: queued.includes(index),
+      last: queued.at(-1) === index,
       left: marks.left(index),
       whitespace: whitespaceOf(index),
       view: report.view,
+      turnReview: report.review,
+      putOff: report.putOff,
       turnWhitespace: report.whitespace,
     };
   };
@@ -2973,6 +2983,7 @@ export const viewport = (
     viewed = new Set(next.viewed);
     outdated = new Set(next.changed);
     marks.set(viewed, next.parts);
+    queued = next.waiting;
 
     for (const { block, element } of mounted.values()) {
       if (block.page < 0) {

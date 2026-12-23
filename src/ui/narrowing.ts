@@ -2,6 +2,7 @@ import { Schema } from 'effect';
 
 import { matchFiles } from '../core/narrow.ts';
 import { Found } from '../core/review.ts';
+import type { Queued } from '../core/review.ts';
 import type { Section } from '../kit/FileTree/FileTree.ts';
 import { plural } from '../kit/plural.ts';
 import { countHidden, hiddenFiles } from './hiding.ts';
@@ -23,6 +24,8 @@ export interface Left {
    * ones, until the reader goes to one.
    */
   readonly listed: readonly number[];
+  /** The files in Review that the tree or the diff shows, in order. */
+  readonly waiting: readonly number[];
   readonly hidden: readonly number[];
   readonly hiddenBy: typeof HiddenBy.Type;
   /** The picked file, while only that keeps it in the list. */
@@ -51,6 +54,8 @@ export interface Narrowed extends Hiding {
   readonly viewed: readonly number[];
   /** The files that the reader selected to see alone. Without any, the review shows all. */
   readonly selection: readonly number[];
+  /** The files to review, in order. */
+  readonly queue: readonly (typeof Queued.Type)[];
   readonly pinned: number | undefined;
   readonly found: typeof Answer.Type | undefined;
 }
@@ -67,11 +72,18 @@ export const narrow = <M extends Narrowed>(
   change: Partial<Omit<Narrowed, 'review' | 'choices'>> = {},
 ): Omit<M, keyof Left> & M & Left => {
   const next = { ...model, ...change };
-  const { review, sorted, kinds, only, viewed, pinned, selection } = next;
+  const { review, sorted, kinds, only, viewed, queue, pinned, selection } = next;
 
   const done = new Set(viewed);
   const isDone = (index: number) => done.has(index);
-  const order = [...sorted.filter((index) => !isDone(index)), ...sorted.filter(isDone)];
+  const queued = queue.map(({ index }) => index).filter((index) => !isDone(index));
+  const taken = new Set([...viewed, ...queued]);
+
+  const order = [
+    ...queued,
+    ...sorted.filter((index) => !taken.has(index)),
+    ...sorted.filter(isDone),
+  ];
 
   const places = hiddenFiles(next);
   const filter = { name: '', kinds, only, without: Array.from(places.keys()) };
@@ -100,17 +112,41 @@ export const narrow = <M extends Narrowed>(
   const isSelected = new Set(selection);
   const listed = selection.length > 0 ? selectable.filter((index) => isSelected.has(index)) : all;
 
+  const inReview = new Set(queued);
+
+  // A search by name leaves selected files in the diff, where they are still in Review.
+  const present = new Set([...matching, ...listed]);
+  const waiting = queued.filter((index) => present.has(index));
+
   const sections = [
     {
+      name: 'Review',
+      files: matching.filter((index) => inReview.has(index)),
+      flat: true,
+      folded: false,
+    },
+    {
       name: 'Files',
-      files: matching.filter((index) => !isDone(index)),
+      files: matching.filter((index) => !taken.has(index)),
       flat: false,
       folded: false,
     },
     { name: 'Done', files: matching.filter(isDone), flat: true, folded: !searching },
   ];
 
-  return { ...next, order, found, sections, matching, rows, listed, hidden, hiddenBy, outside };
+  return {
+    ...next,
+    order,
+    found,
+    sections,
+    matching,
+    rows,
+    listed,
+    waiting,
+    hidden,
+    hiddenBy,
+    outside,
+  };
 };
 
 /** Whether what is saved to hide in this repository has files to hide in this review. */

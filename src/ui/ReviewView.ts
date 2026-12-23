@@ -16,6 +16,8 @@ import {
   OpenedLines,
   pageBatchLimit,
   Part,
+  Placed,
+  Queued,
   Repository,
   Review,
   ReviewError,
@@ -67,6 +69,7 @@ import {
   searchedIn,
 } from './narrowing.ts';
 import type { Left, Narrowed } from './narrowing.ts';
+import { placesOf, putOff, turnReview } from './queue.ts';
 import { controlOf, Page, Setting, settingsDialog } from './settingsDialog/settingsDialog.ts';
 import { sidebarButton } from './sidebarButton.ts';
 import { matchList } from './textSearch/matchList.ts';
@@ -468,6 +471,12 @@ const PresentedReview = Schema.Struct({
   ),
 });
 
+/** What the reader marked, and which files moved. */
+const changesToSave = {
+  marks: Schema.Array(Mark),
+  places: Schema.optionalKey(Schema.Array(Placed)),
+};
+
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: {
     review: Review,
@@ -524,6 +533,9 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   CheckedFont: { lacksFont: Schema.Boolean },
   FoundFonts: { fonts: Schema.Array(Schema.String) },
   ToggledViewed: { index: Schema.Int },
+  /** Without a file, these are about the current one. */
+  ToggledReview: { index: Schema.optionalKey(Schema.Int) },
+  PutOff: { index: Schema.optionalKey(Schema.Int) },
   ToggledWhitespace: { index: Schema.Int },
   TurnedFile: { index: Schema.Int },
   SkippedFile: { index: Schema.Int },
@@ -540,8 +552,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     go: Schema.Boolean,
   },
   PickedLines: {},
-  SavedMarks: { marks: Schema.Array(Mark) },
-  FailedMarks: { marks: Schema.Array(Mark), message: Schema.String },
+  SavedMarks: { ...changesToSave },
+  FailedMarks: { ...changesToSave, message: Schema.String },
   ClosedMarksProblem: {},
   PressedNextChange: {},
   PressedPreviousChange: {},
@@ -618,19 +630,20 @@ export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/Save
 }
 
 export class SaveMarks extends Command.Service<SaveMarks>()('lagotto/ui/SaveMarks', {
-  args: { marks: Schema.Array(Mark) },
+  args: changesToSave,
   success: ReviewMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* RpcClient.make(Reviews);
 
-      return ({ marks }) =>
-        client.saveMarks({ marks }).pipe(
+      return (changes) =>
+        client.saveMarks(changes).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
-            onSuccess: () => ReviewMessage.SavedMarks({ marks }),
-            onFailure: (error) => ReviewMessage.FailedMarks({ marks, message: explain(error) }),
+            onSuccess: () => ReviewMessage.SavedMarks(changes),
+            onFailure: (error) =>
+              ReviewMessage.FailedMarks({ ...changes, message: explain(error) }),
           }),
         );
     }),
@@ -731,16 +744,16 @@ const hasSame = (some: readonly number[], others: readonly number[]) => {
 };
 
 /**
- * Moves the files that were just viewed to those that are done, and out of the diff. Shift selects
+ * Lists the files again after some moved. A file that was just viewed leaves the diff. Shift selects
  * from the current file then, because a range from the old place would run across the lists.
  */
-const withoutViewed = <M extends Searched & { readonly anchor: readonly number[] }>(
-  { viewed: before }: Pick<Narrowed, 'viewed'>,
+const rearrange = <M extends Searched & { readonly anchor: readonly number[] }>(
+  { viewed: before, queue }: Pick<Narrowed, 'viewed' | 'queue'>,
   turned: M,
 ) => {
   const { viewed, pinned } = turned;
 
-  if (hasSame(viewed, before)) {
+  if (turned.queue === queue && hasSame(viewed, before)) {
     return { left: turned, searches: [] };
   }
 
@@ -751,7 +764,7 @@ const withoutViewed = <M extends Searched & { readonly anchor: readonly number[]
   return { left, searches: searchesFor(left) };
 };
 
-/** Goes on from a file that was marked. Without one to go to, the reader stays. */
+/** Goes on from a file that was marked or moved. Without one to go to, the reader stays. */
 const goAfter = <M extends Parameters<typeof select>[0] & Searched & { sequence: number }>(
   before: M,
   turned: M,
@@ -759,11 +772,25 @@ const goAfter = <M extends Parameters<typeof select>[0] & Searched & { sequence:
 ) => {
   const isShown = shownFiles(before).includes(from);
   const followed = isShown && to !== undefined ? giveWay(turned, to) : turned;
-  const { left, searches } = withoutViewed(before, followed);
+  const { left, searches } = rearrange(before, followed);
   const gone = isShown && to !== undefined ? goOn(left, act, to) : left;
   const moved = settle(gone);
 
   return { moved, searches: followed === turned ? searches : searchesFor(moved) };
+};
+
+/** Saves marks and moves, together with the moves that could not be saved before. */
+const saveChanges = <
+  M extends Pick<Narrowed, 'queue'> & { readonly unsavedPlaces: readonly number[] },
+>(
+  model: M,
+  marks: readonly (typeof Mark.Type)[],
+  moved: readonly number[] = [],
+) => {
+  const places = placesOf(model, [...model.unsavedPlaces, ...moved]);
+  const save = SaveMarks.make({ marks, ...(places.length > 0 ? { places } : {}) });
+
+  return { saving: { ...model, unsavedPlaces: [] }, save };
 };
 
 const nextFrame = Effect.callback<number>((resume) => {
@@ -1090,14 +1117,20 @@ export const ReviewViewNoDeps = Html.component({
       replaced: Schema.Array(Part),
       /** Files that changed after they were viewed. */
       changed: Schema.Array(Schema.Int),
+      /** The files to review, in order. */
+      queue: Schema.Array(Queued),
       /** Marks that could not be saved. They go with the next save. */
       unsavedMarks: Schema.Array(Mark),
+      /** Files whose move to or from Review could not be saved. They go with the next save too. */
+      unsavedPlaces: Schema.Array(Schema.Int),
       /** What is wrong with the saved marks, until it is fixed or closed. */
       marksProblem: Schema.UndefinedOr(Schema.String),
       /** Every file as it is sorted by folder or kind. */
       sorted: Schema.Array(Schema.Int),
       order: Schema.Array(Schema.Int),
       sections: Schema.Array(Section),
+      /** The files in Review that the tree or the diff shows, in order. */
+      waiting: Schema.Array(Schema.Int),
       /** The files in the tree, those of them that the reader can select, and those in the diff. */
       matching: Schema.Array(Schema.Int),
       rows: Schema.Array(Schema.Int),
@@ -1194,7 +1227,9 @@ export const ReviewViewNoDeps = Html.component({
         parts: marks.parts,
         replaced: [],
         changed: marks.changed,
+        queue: marks.queue,
         unsavedMarks: [],
+        unsavedPlaces: [],
         marksProblem: marks.problem,
         sorted,
         selected: 0,
@@ -1597,12 +1632,14 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const { model: turned, marks, next } = turnViewed(model, index, reachable(model));
+      const { model: turned, marks, below } = turnViewed(model, index, reachable(model));
 
-      const to = next ?? index;
+      const to = below ?? index;
       const { moved, searches } = goAfter(model, turned, { act: 'pick', from: index, to });
 
-      return context.set(moved).run(...searches, SaveMarks.make({ marks }));
+      const { saving, save } = saveChanges(moved, marks);
+
+      return context.set(saving).run(...searches, save);
     },
     ToggledWhitespace: (context, { index }) => {
       const { model } = context;
@@ -1632,7 +1669,55 @@ export const ReviewViewNoDeps = Html.component({
       const to = next ?? index;
       const { moved, searches } = goAfter(model, turned, { act, from: index, to });
 
-      return context.set(moved).run(...searches, SaveMarks.make({ marks }));
+      const { saving, save } = saveChanges(moved, marks);
+
+      return context.set(saving).run(...searches, save);
+    },
+    ToggledReview: (context, { index: picked }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const index = picked ?? model.selected;
+
+      if (!model.listed.includes(index) && picked === undefined) {
+        return model;
+      }
+
+      const { model: turned, marks, next } = turnReview(model, index, reachable(model));
+      const to = index === model.selected ? next : undefined;
+      const { moved, searches } = goAfter(model, turned, { act: 'visit', from: index, to });
+      const { saving, save } = saveChanges(moved, marks, [index]);
+
+      return context.set(saving).run(...searches, save);
+    },
+    PutOff: (context, { index: picked }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const index = picked ?? model.selected;
+      const turned = putOff(model, model.waiting, index, reachable(model));
+
+      if (!turned) {
+        return model;
+      }
+
+      const to = index === model.selected ? turned.next : undefined;
+
+      const { moved, searches } = goAfter(model, turned.model, {
+        act: 'visit',
+        from: index,
+        to,
+      });
+
+      const { saving, save } = saveChanges(moved, turned.marks, [index]);
+
+      return context.set(saving).run(...searches, save);
     },
     SkippedFile: (context, { index }) => {
       const { model } = context;
@@ -1642,7 +1727,8 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = nextUnviewed(reachable(model), model.viewed, index);
+      const within = { ...model, listed: reachable(model) };
+      const next = nextUnviewed(within, index, false);
       const { moved, searches } = goAfter(model, model, { act: 'visit', from: index, to: next });
 
       return context.set(moved).run(...searches);
@@ -1654,13 +1740,21 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const { model: turned, marks, next } = turnLines(model, picked, viewed, reachable(model));
+      const {
+        model: turned,
+        marks,
+        ...others
+      } = turnLines(model, picked, viewed, reachable(model));
       // Within a file, the diff goes to the next change itself.
-      const act = go ? 'visit' : 'pick';
-      const from = picked.at(-1)?.index ?? -1;
-      const { moved, searches } = goAfter(model, turned, { act, from, to: next });
 
-      return context.set(moved).run(...searches, SaveMarks.make({ marks }));
+      const [act, to] = go ? (['visit', others.next] as const) : (['pick', others.below] as const);
+
+      const from = picked.at(-1)?.index ?? -1;
+      const { moved, searches } = goAfter(model, turned, { act, from, to });
+
+      const { saving, save } = saveChanges(moved, marks);
+
+      return context.set(saving).run(...searches, save);
     },
     PickedLines: ({ model }) =>
       model.state === 'ready' ? moveTo(model, 'part', model.selected) : model,
@@ -1673,14 +1767,25 @@ export const ReviewViewNoDeps = Html.component({
       }
 
       const unsavedMarks = withoutSaved(model.unsavedMarks, marks);
-      const marksProblem = unsavedMarks.length === 0 ? undefined : model.marksProblem;
+      const isSaved = unsavedMarks.length === 0 && model.unsavedPlaces.length === 0;
+      const marksProblem = isSaved ? undefined : model.marksProblem;
 
       return { ...model, unsavedMarks, marksProblem };
     },
-    FailedMarks: ({ model }, { marks, message }) =>
-      model.state === 'ready'
-        ? { ...model, unsavedMarks: withFailed(model, marks), marksProblem: message }
-        : model,
+    FailedMarks: ({ model }, { marks, places = [], message }) => {
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const unsavedPlaces = [...model.unsavedPlaces, ...places.map(({ index }) => index)];
+
+      return {
+        ...model,
+        unsavedMarks: withFailed(model, marks),
+        unsavedPlaces,
+        marksProblem: message,
+      };
+    },
     ClosedMarksProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, marksProblem: undefined } : model,
     PickedChoices: (context, { changes, restored }) => {
@@ -1834,7 +1939,7 @@ export const ReviewViewNoDeps = Html.component({
       return h.main.class('notice', 'noticePage').children('Reading changes…');
     }
 
-    const { review, selected, listed, selection, choices } = model;
+    const { review, selected, listed, waiting, selection, choices } = model;
     const onScreen = shownFiles(model);
     const { grouping, layout, oneFile, wrap, hideWhitespace, sidebar } = choices;
     const { font, textSize, tabWidth } = choices;
@@ -1881,6 +1986,8 @@ export const ReviewViewNoDeps = Html.component({
               FailedCopy: () => ReviewMessage.FailedCopy(),
               OfferedCopy: ({ available }) => ReviewMessage.OfferedCopy({ available }),
               ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
+              ToggledReview: ({ index }) => ReviewMessage.ToggledReview({ index }),
+              PutOff: ({ index }) => ReviewMessage.PutOff({ index }),
               ToggledWhitespace: ({ index }) => ReviewMessage.ToggledWhitespace({ index }),
               TurnedFile: ({ index }) => ReviewMessage.TurnedFile({ index }),
               SkippedFile: ({ index }) => ReviewMessage.SkippedFile({ index }),
@@ -1897,6 +2004,7 @@ export const ReviewViewNoDeps = Html.component({
               viewed: model.viewed,
               parts: model.parts,
               changed: model.changed,
+              waiting,
               rendered: choices.rendered,
               layout,
               wrap,
@@ -2026,6 +2134,8 @@ export const ReviewViewNoDeps = Html.component({
               selection,
               outside: model.outside,
               viewed: model.viewed,
+              changed: model.changed,
+              queue: model.queue,
               parts: model.parts.map(({ index, left }) => ({ index, left })),
               hideWhitespace,
               exposed: model.exposed,
@@ -2072,6 +2182,8 @@ export const ReviewViewNoDeps = Html.component({
             PickedOnly: () => ReviewMessage.PickedOnly({ index: selected }),
             PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
             PickedViewed: () => ReviewMessage.PickedViewed(),
+            PickedReview: () => ReviewMessage.ToggledReview({}),
+            PickedPutOff: () => ReviewMessage.PutOff({}),
             PickedSidebar: () => turnSidebar(!sidebar),
             PickedSettings: ({ _tag, ...asked }) => ReviewMessage.RequestedSettings(asked),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
@@ -2091,6 +2203,7 @@ export const ReviewViewNoDeps = Html.component({
             viewed: isSelectedViewed(model),
             deleted: file?.status === 'D',
             copyable: model.copyable,
+            waiting,
             files: review.files,
             order: model.order,
             listed: offered(model),
@@ -2127,6 +2240,8 @@ export const ReviewViewNoDeps = Html.component({
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
             PickedOnly: ({ index }) => ReviewMessage.PickedOnly({ index }),
             PickedEditor: (picked) => ReviewMessage.PickedEditor(picked),
+            ToggledReview: ({ index }) => ReviewMessage.ToggledReview({ index }),
+            PutOff: ({ index }) => ReviewMessage.PutOff({ index }),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
             HidFiles: ({ pattern }) =>
@@ -2148,6 +2263,7 @@ export const ReviewViewNoDeps = Html.component({
             deleted: review.files.flatMap((one, index) => (one.status === 'D' ? [index] : [])),
             alone,
             listed,
+            waiting,
             folds: fileFolds,
             folderFolds: model.folders,
           },
@@ -2173,6 +2289,8 @@ export const ReviewViewNoDeps = Html.component({
           ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
           ...hotkey(commands.viewed, ReviewMessage.PickedViewed()),
           ...hotkey(commands.editor, ReviewMessage.PickedEditor({})),
+          ...hotkey(commands.review, ReviewMessage.ToggledReview({})),
+          ...hotkey(commands.putOff, ReviewMessage.PutOff({})),
           ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
           ...hotkey(commands.settings, turnSettings, { whileModal: open }),
         ],

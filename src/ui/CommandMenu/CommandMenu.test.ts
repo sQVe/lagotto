@@ -24,6 +24,7 @@ const props = {
   viewed: false,
   deleted: false,
   copyable: false,
+  waiting: [],
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
   listed: [1, 0],
@@ -115,7 +116,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(search).toBeAbsent();
 
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(18);
+      yield* play.expect(options).toHaveCount(20);
       yield* play.click(option(/^Show all files/u));
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
     }),
@@ -134,6 +135,29 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* alone.press('k', shortcut);
       yield* alone.expect(option(/^Show only this file/u)).toBeAbsent();
       yield* alone.expect(option(/^Show all files/u)).toHaveCount(1);
+    }),
+  );
+
+  it.effect('moves the current file in and out of Review, and puts it off', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.expect(option(/^Put off/u)).toHaveAttribute('aria-disabled', 'true');
+      yield* play.click(option(/^Add to Review/u));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedReview' }]);
+
+      const waiting = yield* HtmlPlay.make(CommandMenu, { ...props, waiting: [1, 0] });
+
+      yield* waiting.press('k', shortcut);
+      yield* waiting.expect(option(/^Remove from Review/u)).toHaveCount(1);
+      yield* waiting.click(option(/^Put off/u));
+      expect(waiting.root.emitted).toEqual([{ _tag: 'PickedPutOff' }]);
+
+      const last = yield* HtmlPlay.make(CommandMenu, { ...props, waiting: [0, 1] });
+
+      yield* last.press('k', shortcut);
+      yield* last.expect(option(/^Put off/u)).toHaveAttribute('aria-disabled', 'true');
     }),
   );
 
@@ -284,10 +308,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expectIgnored();
       yield* play.expect(options).toHaveCount(2);
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(18);
+      yield* play.expect(options).toHaveCount(20);
       yield* play.press('k', shortcut);
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(18);
+      yield* play.expect(options).toHaveCount(20);
     }),
   );
 
@@ -365,7 +389,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(options).toHaveText('Next fileN');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(18);
+      yield* play.expect(options).toHaveCount(20);
     }),
   );
 
@@ -390,6 +414,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     ['Previous file', { _tag: 'PickedHotkey', id: 'previousFile' }],
     ['Mark change or selected lines as viewed', { _tag: 'PickedHotkey', id: 'viewedChange' }],
     ['Mark file as viewed', { _tag: 'PickedViewed' }],
+    ['Add to Review', { _tag: 'PickedReview' }],
     ['Settings', { _tag: 'PickedSettings' }],
   ] as const)('runs %s from the list of hotkeys', ([name, event]) =>
     Effect.gen(function* () {

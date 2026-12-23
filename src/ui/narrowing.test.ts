@@ -19,6 +19,7 @@ const model = {
   only: '',
   viewed: [],
   selection: [],
+  queue: [],
   pinned: undefined,
   found: undefined,
 };
@@ -56,7 +57,7 @@ test('a text search looks only in the selected files, and does not count hidden 
 test('a selected file stays in the diff when it is viewed, and is done in the list', () => {
   expect(narrow(everything, { selection: [0, 1], viewed: [1] })).toMatchObject({
     listed: [0, 1],
-    sections: [{ files: [0] }, { files: [1] }],
+    sections: [{}, { files: [0] }, { files: [1] }],
   });
 
   expect(narrow(everything, { selection: [1], viewed: [1] })).toMatchObject({ listed: [1] });
@@ -65,13 +66,11 @@ test('a selected file stays in the diff when it is viewed, and is done in the li
 test('a viewed file is done and leaves the diff, until the reader goes to it or searches', () => {
   const viewed = { ...model, kinds: [], viewed: [0] };
   const [left, done] = [{ name: 'Files' }, { name: 'Done' }];
+  const review = { name: 'Review', files: [] };
 
   expect(narrow(viewed)).toMatchObject({
     order: [1, 0],
-    sections: [
-      { ...left, files: [1] },
-      { ...done, files: [0], folded: true },
-    ],
+    sections: [review, { ...left, files: [1] }, { ...done, files: [0], folded: true }],
     listed: [1],
     hidden: [],
   });
@@ -79,17 +78,40 @@ test('a viewed file is done and leaves the diff, until the reader goes to it or 
   expect(narrow(viewed, { pinned: 0 })).toMatchObject({ listed: [1, 0], outside: undefined });
 
   expect(narrow(viewed, { query: 'main' })).toMatchObject({
-    sections: [
-      { ...left, files: [] },
-      { ...done, files: [0], folded: false },
-    ],
+    sections: [review, { ...left, files: [] }, { ...done, files: [0], folded: false }],
+    listed: [0],
+  });
+});
+
+test('files in Review come first in their own order, as far as a filter shows them', () => {
+  const queue = [1, 0].map((index) => ({ index, off: false }));
+  const sorted = { ...everything, sorted: [0, 1], queue };
+
+  expect(narrow(sorted)).toMatchObject({
+    order: [1, 0],
+    sections: [{ files: [1, 0] }, { files: [] }, { files: [] }],
+    listed: [1, 0],
+  });
+
+  expect(narrow(sorted, { viewed: [1] })).toMatchObject({
+    sections: [{ files: [0] }, { files: [] }, { files: [1] }],
+    listed: [0],
+  });
+
+  expect(narrow(sorted, { kinds: ['Docs'] })).toMatchObject({
+    sections: [{ files: [1] }, { files: [] }, { files: [] }],
+    hidden: [0],
+  });
+
+  expect(narrow(sorted, { query: 'main' })).toMatchObject({
+    sections: [{ files: [0] }, { files: [] }, { files: [] }],
     listed: [0],
   });
 });
 
 test('a viewed file that the filter leaves out is not among the done ones', () => {
   expect(narrow(model, { viewed: [0] })).toMatchObject({
-    sections: [{ files: [1] }, { files: [] }],
+    sections: [{ files: [] }, { files: [1] }, { files: [] }],
     hidden: [0],
   });
 });

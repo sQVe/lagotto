@@ -41,8 +41,12 @@
     background: var(--color-attention);
   }
 
+  &[hidden] {
+    display: none;
+  }
+
   /* It changes nothing on screen while the file is closed. */
-  [data-closed] > .fileBar > & {
+  [data-closed] > .fileBar > &:not(.fileMove) {
     display: none;
   }
 }
