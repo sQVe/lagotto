@@ -1111,6 +1111,11 @@ it.effect('code that opens is searched too, and the reader stays where they are'
 
     expect(story.model).toMatchObject({ at: 2, openMatches: [0, 1], sequence: before });
 
+    // The limit left room for only one of the two matches in the line.
+    story.send(ReviewMessage.ChangedShown({ index: 0, shown: 'part', opened: [[1, 25]] }));
+    story.resolve(SearchText, answer('retry', [foundLine(0, 6), foundLine(0, 30)], true));
+    expect(story.model).toMatchObject({ at: 0, sequence: before });
+
     story.send(ReviewMessage.ChangedShown({ index: 0, shown: 'part', opened: [] }));
     story.resolve(SearchText, answer('retry', [foundLine(0, 31), foundLine(2, 5)]));
     expect(story.model).toMatchObject({ at: 0, opened: [], sequence: before });

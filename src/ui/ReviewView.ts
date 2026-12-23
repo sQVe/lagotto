@@ -271,12 +271,15 @@ const keepMatch = (
     return undefined;
   }
 
+  const nth = matchAt(model.found.lines, model.at)?.nth ?? 0;
+
   const row = lines.findIndex(
     (other) => other.file === line.file && other.kind === line.kind && other.line === line.line,
   );
 
-  const nth = matchAt(model.found.lines, model.at)?.nth ?? 0;
-  const at = row === -1 ? firstMatchFrom(lines, model.order, line.file) : matchIn(lines, row) + nth;
+  // The limit can cut the last line short.
+  const isGone = nth >= (lines[row]?.count ?? 0);
+  const at = isGone ? firstMatchFrom(lines, model.order, line.file) : matchIn(lines, row) + nth;
   const known = new Set(model.found.lines.map(({ file }) => file));
   const added = openAtFirst(lines, model.closed).filter((file) => !known.has(file));
 

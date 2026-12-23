@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { gapStore } from './gaps.ts';
 import { compareDocuments } from './markdown.ts';
 import { placeOf } from './matchMarks.ts';
+import type { Search } from './matchMarks.ts';
 import { reconstruct } from './reconstruct.ts';
 import { layout } from './reviewLayout.ts';
 import type { Documents } from './reviewLayout.ts';
@@ -63,7 +64,7 @@ test('finds a match in hidden code that is open', () => {
     ...file,
     breaks: [1],
     gaps: [
-      [1, 1, 0],
+      [1, 6, 4],
       [90, 95, 40],
       [140, 145],
     ] as const,
@@ -76,12 +77,19 @@ test('finds a match in hidden code that is open', () => {
 
   const { blocks } = layout([source], new Set(), new Map(), documents(), undefined, 'split', gaps);
 
-  const placeAt = (line: number) => {
-    const found = { file: 0, kind: 'unchanged' as const, line, count: 1 };
+  const placeAt = (line: number, places?: Search['lines'][number]['places']) => {
+    const own = places ? { places } : {};
+    const found = { file: 0, kind: 'unchanged' as const, line, count: 1, ...own };
 
     return placeOf({ query: 'retry', lines: [found], row: 0, nth: 0 }, blocks, 'split');
   };
 
+  const besideGap = [
+    [1, 0],
+    [1, 0],
+  ] as const;
+
+  expect(placeAt(135, besideGap)).toMatchObject({ block: { page: 1, rows: 10 }, row: 0 });
   expect(placeAt(114)).toBeUndefined();
   expect(placeAt(118)).toMatchObject({ block: { gap: 1, next: 115 }, row: 3 });
 });
