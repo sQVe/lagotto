@@ -8,8 +8,10 @@ import { defaultChoices } from '../core/choices.ts';
 import type { ChoiceChanges, Choices } from '../core/choices.ts';
 import type { LagottoFile } from '../core/review.ts';
 import { ResizePanel } from '../kit/resizer.ts';
+import { CommandMenu } from './CommandMenu.ts';
 import { FileFilter } from './FileFilter.ts';
 import {
+  FocusDiff,
   FocusSetting,
   ReadReview,
   ReviewMessage,
@@ -141,6 +143,18 @@ it.effect('Show all only ends a search when no file is hidden', () =>
     scene.childEmit(FileFilter, { _tag: 'TypedHide', patterns: '' });
     scene.resolve(SaveChoices, saved({ hide: '' }));
     scene.expect(Locator.text('1 of 3 files hidden, 1 by lagotto.json')).toExist();
+  }),
+);
+
+it.effect('Show all keeps a picked file that lagotto.json hides', () =>
+  Effect.gen(function* () {
+    const scene = yield* start({}, { hide: ['*.snap'] });
+
+    scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: 'view.ts.snap' });
+    scene.childEmit(CommandMenu, { _tag: 'PickedFile', index: 1 });
+    scene.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    scene.click('Show all').expectExact();
+    scene.expect(HtmlLocator.role('status')).toHaveText('3 files');
   }),
 );
 
