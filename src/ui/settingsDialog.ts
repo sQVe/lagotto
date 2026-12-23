@@ -3,9 +3,9 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
-import { defaultChoices, SyntaxTheme, TabWidth, textSizes } from '../core/choices.ts';
-import type { ChoiceChanges, Choices } from '../core/choices.ts';
-import { listPatterns, patternsIn } from '../core/pathPatterns.ts';
+import { defaultChoices, SyntaxTheme, TabWidth, textSizes } from '../core/choices/choices.ts';
+import type { ChoiceChanges, Choices } from '../core/choices/choices.ts';
+import { listPatterns, patternsIn } from '../core/pathPatterns/pathPatterns.ts';
 import { plainText } from '../core/plainText.ts';
 import type { Repository, Review } from '../core/review.ts';
 import { button, plainButton } from '../kit/button.ts';

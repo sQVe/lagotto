@@ -3,9 +3,9 @@ import { RpcClient } from 'effect/rpc';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
-import { applyChanges, ChoiceChanges, Choices, withoutChanges } from '../core/choices.ts';
+import { applyChanges, ChoiceChanges, Choices, withoutChanges } from '../core/choices/choices.ts';
 import { folderOrder } from '../core/fileGroups.ts';
-import { addPattern } from '../core/pathPatterns.ts';
+import { addPattern } from '../core/pathPatterns/pathPatterns.ts';
 import {
   Found,
   Mark,

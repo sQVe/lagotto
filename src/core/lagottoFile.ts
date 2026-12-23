@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from 'effect';
 
-import { trimPatterns } from './pathPatterns.ts';
+import { trimPatterns } from './pathPatterns/pathPatterns.ts';
 import { plainText } from './plainText.ts';
 import type { LagottoFile, ReviewError } from './review.ts';
 

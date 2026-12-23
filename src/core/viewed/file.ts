@@ -2,9 +2,9 @@ import { hash } from 'node:crypto';
 
 import { Clock, Duration, Effect, FileSystem, Semaphore } from 'effect';
 
-import type { ReviewError } from './review.ts';
-import { changeSaved, forgetSaved, isOlder, pathOf, readSaved } from './savedFile.ts';
-import type { SavedFile } from './savedFile.ts';
+import type { ReviewError } from '../review.ts';
+import { changeSaved, forgetSaved, isOlder, pathOf, readSaved } from '../savedFile/savedFile.ts';
+import type { SavedFile } from '../savedFile/savedFile.ts';
 import { markViewed, viewedFormat } from './viewed.ts';
 import type { NewMark, ViewedFiles } from './viewed.ts';
 

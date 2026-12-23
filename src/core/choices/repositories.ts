@@ -1,6 +1,6 @@
 import { basename, dirname, sep } from 'node:path';
 
-import type { Repository } from './review.ts';
+import type { Repository } from '../review.ts';
 
 /** Names a repository by the folder that people know it by, which is around a `.git` or `.bare`. */
 export const nameRepository = (

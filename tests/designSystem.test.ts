@@ -5,7 +5,7 @@ import stylelint from 'stylelint';
 import { describe, expect, test } from 'vitest';
 
 import { themeProblems } from '../scripts/themeProblems.ts';
-import { SyntaxTheme } from '../src/core/choices.ts';
+import { SyntaxTheme } from '../src/core/choices/choices.ts';
 
 const theme = readFileSync('src/kit/style/theme.css', 'utf8');
 

@@ -4,9 +4,9 @@ import { Duration, Effect, FileSystem } from 'effect';
 import { TestClock } from 'effect/testing';
 import { expect } from 'vitest';
 
+import { savedViewed as savedFor } from './file.ts';
+import type { Place } from './file.ts';
 import type { NewMark } from './viewed.ts';
-import { savedViewed as savedFor } from './viewedFile.ts';
-import type { Place } from './viewedFile.ts';
 
 const savedViewed = (folder: string) => {
   const viewed = savedFor(folder);

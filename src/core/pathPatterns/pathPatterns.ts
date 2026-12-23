@@ -1,5 +1,5 @@
-import { readGlob } from './pathGlob.ts';
-import type { Letters } from './pathGlob.ts';
+import { readGlob } from './glob.ts';
+import type { Letters } from './glob.ts';
 
 export type Verdict = 'hidden' | 'shown';
 

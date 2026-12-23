@@ -4,8 +4,8 @@ import { dirname, resolve } from 'node:path';
 import { Clock, Duration, Effect, FileSystem, Option, Predicate, Schedule } from 'effect';
 import type { PlatformError, Semaphore } from 'effect';
 
-import { ReviewError } from './review.ts';
-import type { Parsed, SavedFormat } from './savedFormat.ts';
+import { ReviewError } from '../review.ts';
+import type { Parsed, SavedFormat } from './format.ts';
 
 /** A file that every window of every host reads and changes. */
 export interface SavedFile<A> {

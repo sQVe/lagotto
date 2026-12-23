@@ -1,10 +1,10 @@
 import { Schema, Struct } from 'effect';
 
-import { everyLine, holdsLine, LineRanges, linesFrom, noLines } from '../lineRanges.ts';
-import type { Lines } from '../lineRanges.ts';
+import { everyLine, holdsLine, LineRanges, linesFrom, noLines } from '../../lineRanges.ts';
+import type { Lines } from '../../lineRanges.ts';
+import type { ChangedLines } from '../changedLines.ts';
+import { savedFormat } from '../savedFile/format.ts';
 import { carryOver } from './carryOver.ts';
-import type { ChangedLines } from './changedLines.ts';
-import { savedFormat } from './savedFormat.ts';
 
 /** A file that Git no longer tracks can be back as a new one, so the path alone is not enough. */
 export interface MarkedFile {

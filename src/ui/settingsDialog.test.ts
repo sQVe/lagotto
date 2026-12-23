@@ -6,8 +6,8 @@ import { NumberField } from 'effect/ui/kit';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { defaultChoices } from '../core/choices.ts';
-import type { ChoiceChanges, Choices } from '../core/choices.ts';
+import { defaultChoices } from '../core/choices/choices.ts';
+import type { ChoiceChanges, Choices } from '../core/choices/choices.ts';
 import type { LagottoFile } from '../core/review.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { CommandMenu } from './CommandMenu.ts';

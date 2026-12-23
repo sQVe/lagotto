@@ -1,5 +1,9 @@
 import { Effect, FileSystem, Semaphore, Struct } from 'effect';
 
+import { ReviewError } from '../review.ts';
+import type { Repository } from '../review.ts';
+import { changeSaved, readSaved } from '../savedFile/savedFile.ts';
+import type { SavedFile } from '../savedFile/savedFile.ts';
 import {
   defaultChoices,
   formatChoices,
@@ -12,10 +16,6 @@ import {
 } from './choices.ts';
 import type { ChoiceChanges, Choices, SavedChoices, SavedSettings } from './choices.ts';
 import { nameRepository } from './repositories.ts';
-import { ReviewError } from './review.ts';
-import type { Repository } from './review.ts';
-import { changeSaved, readSaved } from './savedFile.ts';
-import type { SavedFile } from './savedFile.ts';
 
 /** Where Lagotto saves things, for every repository, worktree and host. */
 export interface Folders {

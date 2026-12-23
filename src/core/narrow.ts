@@ -1,4 +1,4 @@
-import { pathMatcher, patternsIn } from './pathPatterns.ts';
+import { pathMatcher, patternsIn } from './pathPatterns/pathPatterns.ts';
 
 interface Listed {
   readonly path: string;

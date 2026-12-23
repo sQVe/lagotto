@@ -6,14 +6,14 @@ import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
-import { savedChoices } from '../core/choicesFile.ts';
-import type { Folders } from '../core/choicesFile.ts';
+import { savedChoices } from '../core/choices/file.ts';
+import type { Folders } from '../core/choices/file.ts';
 import { readReview } from '../core/git/git.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 import type { Mark, Part } from '../core/review.ts';
-import { keyOf, readViewed } from '../core/viewed.ts';
-import type { MarkedFile, NewMark } from '../core/viewed.ts';
-import { savedViewed } from '../core/viewedFile.ts';
+import { savedViewed } from '../core/viewed/file.ts';
+import { keyOf, readViewed } from '../core/viewed/viewed.ts';
+import type { MarkedFile, NewMark } from '../core/viewed/viewed.ts';
 import { countLines } from '../lineRanges.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;

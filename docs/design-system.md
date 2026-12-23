@@ -46,9 +46,9 @@ with reduced motion.
 - **A color**: first look for a token with the same purpose. Otherwise add one to every theme and
   color scheme, named for its purpose. List it in [themeProblems.ts](../scripts/themeProblems.ts),
   with its backgrounds if it colors text.
-- **A syntax theme**: add its name to [choices.ts](../src/core/choices.ts) and a light and a dark
-  block to theme.css. Set only the text of code. When the check says a color is hard to read, move
-  it toward black or white and keep its hue.
+- **A syntax theme**: add its name to [choices.ts](../src/core/choices/choices.ts) and a light and a
+  dark block to theme.css. Set only the text of code. When the check says a color is hard to read,
+  move it toward black or white and keep its hue.
 - **A size**: use the nearest token. Add one only when a design needs it in several places.
 - **A control**: put its function and its CSS file side by side in `src/kit/`, then import the CSS
   in [renderer.css](../src/app/renderer.css). Use an unstyled component from `effect/ui/kit` when
