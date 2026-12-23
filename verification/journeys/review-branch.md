@@ -395,10 +395,11 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    to become current, and the last change of a file to finish it. The file header and the tree say
    how many lines are left. Hold the keys and expect one change marked.
 2. Select code from the middle of one change to the middle of the next. Expect a check at the right
-   edge, and no other. Point at it and expect “Mark selected lines as viewed”. Press Shift+Space and
+   edge, and no other. Point at it and expect “Mark selected lines as viewed”. Press Space and
    expect those lines quiet and the rest as before. Select them again and expect the button to take
    the marks back. Select upwards, within one line, over unchanged lines only and from one file into
-   the next.
+   the next. With only unchanged lines selected, expect Space to mark the file. Shift+Space does the
+   same as Space while changed lines are selected.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
 4. Point at a change that is not current and expect a check in place of its first line number, or of
    its sign in rendered Markdown. Side by side, expect it on the side of the new version, also when
