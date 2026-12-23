@@ -116,7 +116,7 @@ const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
-  act: 'jump' | 'visit' | 'pick',
+  act: 'jump' | 'visit' | 'pick' | 'space',
   index: number,
 ) => ({
   ...model,
@@ -175,6 +175,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ClosedProblem: {},
   ToggledViewed: { index: Schema.Int },
   PressedSpace: {},
+  PickedViewed: {},
   SavedMarks: { marks: Schema.Array(Mark) },
   FailedMarks: { marks: Schema.Array(Mark), message: Schema.String },
   ClosedMarksProblem: {},
@@ -313,7 +314,7 @@ export const ReviewViewNoDeps = Html.component({
       order: Schema.Array(Schema.Int),
       listed: Schema.Array(Schema.Int),
       selected: Schema.Int,
-      act: Schema.Literals(['jump', 'visit', 'pick', 'step', 'toggle', 'copy']),
+      act: Schema.Literals(['jump', 'visit', 'pick', 'space', 'step', 'toggle', 'copy']),
       target: Schema.Int,
       sequence: Schema.Int,
       /** The file and line of the change last jumped to, for a screen reader. */
@@ -435,6 +436,9 @@ export const ReviewViewNoDeps = Html.component({
 
       return context.set(moved).run(SaveMarks.make({ marks }));
     },
+    // Only the diff knows whether the reader sees the file, so it presses Space itself.
+    PickedViewed: ({ model }) =>
+      model.state === 'ready' ? moveTo(model, 'space', model.selected) : model,
     SavedMarks: ({ model }, { marks }) => {
       if (model.state !== 'ready') {
         return model;
@@ -658,7 +662,7 @@ export const ReviewViewNoDeps = Html.component({
                 PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
                 PickedAll: () => ReviewMessage.ClickedShowAll(),
                 PickedFile: ({ index }) => ReviewMessage.ClickedFile({ index }),
-                PickedViewed: () => ReviewMessage.PressedSpace(),
+                PickedViewed: () => ReviewMessage.PickedViewed(),
               },
               props: {
                 grouping,

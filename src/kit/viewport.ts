@@ -124,6 +124,8 @@ export const viewport = (
   jump: (index: number) => void;
   visit: (index: number) => void;
   pick: (index: number) => void;
+  /** Does what Space does. */
+  space: () => void;
   step: (direction: number) => void;
   arrange: (next: readonly number[]) => void;
   choose: (next: Choice) => void;
@@ -1848,6 +1850,7 @@ export const viewport = (
     toggle,
     mark,
     pick,
+    space: pressSpace,
     copy,
     jump(index: number): void {
       if (plan.starts.has(index) && collapsed.has(index)) {

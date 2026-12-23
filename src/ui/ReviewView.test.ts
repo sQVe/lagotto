@@ -727,3 +727,17 @@ it.effect('says what is wrong with the saved marks beside other problems', () =>
     scene.expect(HtmlLocator.role('alert')).toHaveCount(2);
   }),
 );
+
+it.effect('leaves marking from the command menu to the diff, which knows what is on screen', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('folder') }),
+    );
+
+    story.send(ReviewMessage.PickedViewed());
+    expect(story.model).toMatchObject({ viewed: [], act: 'space' });
+  }),
+);

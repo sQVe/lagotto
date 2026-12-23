@@ -72,7 +72,7 @@ const props = {
   /** Which files changed after they were viewed. */
   changed: Schema.Array(Schema.Int),
   /** What to do with which file, once each time `sequence` changes. */
-  act: Schema.Literals(['jump', 'visit', 'pick', 'step', 'toggle', 'copy']),
+  act: Schema.Literals(['jump', 'visit', 'pick', 'space', 'step', 'toggle', 'copy']),
   /** A file, or for a step 1 for the next change and -1 for the previous one. */
   target: Schema.Int,
   sequence: Schema.Int,
@@ -336,6 +336,7 @@ export const RenderDiff = Mount.makeStream(
           jump: view.jump,
           visit: view.visit,
           pick: view.pick,
+          space: view.space,
           step: view.step,
           toggle: view.toggle,
           copy: view.copy,

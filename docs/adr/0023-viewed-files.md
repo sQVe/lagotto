@@ -22,7 +22,8 @@ the reviewer saw. The working file can be newer.
 The host keeps one versioned file for each repository and branch, saved like the choices in
 [ADR 0022](./0022-saved-choices.md). Worktrees share the repository's Git folder, so they share the
 marks. Without a branch, the marks belong to the worktree. The time of the file says when somebody
-last opened the branch, and the host deletes it after 90 days.
+last opened the branch, and the host empties it after 90 days. It never deletes the file, because
+another window could save a mark in between.
 
 ## Consequences
 

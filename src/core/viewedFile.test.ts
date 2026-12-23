@@ -123,7 +123,7 @@ it.effect('forgets a branch nobody opened for 90 days, and nothing else', () =>
 
     yield* TestClock.adjust('1 second');
     yield* viewed.forgetOld;
-    expect(yield* files.readDirectory(own)).toContain('notes.json');
+    expect(yield* files.readFileString(own + 'notes.json')).toBe('{}');
     expect(yield* files.exists(folder + '/choices.json')).toBe(true);
     expect((yield* viewed.open(topic)).saved.files).toHaveLength(1);
     expect((yield* viewed.open(other)).saved.files).toEqual([]);
@@ -133,6 +133,30 @@ it.effect('forgets a branch nobody opened for 90 days, and nothing else', () =>
     expect((yield* viewed.open(topic)).saved.files).toHaveLength(1);
 
     yield* TestClock.adjust(Duration.days(91));
+    expect((yield* viewed.open(topic)).saved.files).toEqual([]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('shows no marks from 90 days ago, also when it cannot forget them', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const viewed = savedViewed(folder);
+
+    yield* viewed.save(topic, mark('one.ts'));
+    const [name = ''] = yield* files.readDirectory(folder + '/viewed');
+
+    yield* files.utimes(folder + '/viewed/' + name, new Date(0), new Date(0));
+    yield* TestClock.adjust(Duration.days(91));
+
+    const opened = yield* viewed.open(topic).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        makeTempDirectoryScoped: () => service.makeTempDirectoryScoped({ directory: '/missing' }),
+      })),
+    );
+
+    expect(opened.saved.files).toEqual([]);
     expect((yield* viewed.open(topic)).saved.files).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
