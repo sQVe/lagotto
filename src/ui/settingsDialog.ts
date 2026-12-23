@@ -5,6 +5,7 @@ import { Input } from 'effect/ui/kit';
 
 import { defaultChoices } from '../core/choices.ts';
 import type { ChoiceChanges, Choices } from '../core/choices.ts';
+import { listPatterns } from '../core/pathPatterns.ts';
 import { plainText } from '../core/plainText.ts';
 import type { Review } from '../core/review.ts';
 import { button, plainButton } from '../kit/button.ts';
@@ -129,7 +130,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
 
     const shared =
       patterns.length > 0
-        ? h.code.class('settingShared').children(patterns.join(', '))
+        ? h.code.class('settingShared').children(listPatterns(patterns))
         : h.span.class('settingAbout').children('Hides nothing');
 
     const about =
