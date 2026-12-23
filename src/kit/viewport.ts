@@ -3138,10 +3138,13 @@ export const viewport = (
         next.hideWhitespace === whitespace.hideWhitespace && next.exposed === whitespace.exposed;
 
       if (!isAlike) {
+        const index = chosen?.index ?? -1;
+        const wasHiding = isHiding(index);
+
         whitespace = next;
 
         // The place of an earlier match is in the diff that goes away.
-        if (chosen?.match && isTurning(chosen.index)) {
+        if (chosen?.match && files[index]?.quiet && isHiding(index) !== wasHiding) {
           stopSettling();
           delete chosen.match;
         }
