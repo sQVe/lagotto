@@ -1,6 +1,6 @@
 import { addLines, countLines, noLines } from '../lineRanges.ts';
 import type { LineRange } from '../lineRanges.ts';
-import { codeStyle, isInstalled, isSameStyle, lineHeight } from './codeStyle.ts';
+import { codeStyle, isSameStyle, lineHeight } from './codeStyle.ts';
 import type { CodeStyle } from './codeStyle.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader.ts';
 import { drawGap } from './gapRow.ts';
@@ -243,9 +243,8 @@ export const viewport = (
   let choice: Choice = initial;
 
   const wantedDrawing = (): Drawing => {
-    const { layout: wanted, wrap, textSize, tabWidth } = choice;
-    // A name that is not a font looks the same as none, so the diff can stay as it is.
-    const style = { font: isInstalled(choice.font) ? choice.font : '', textSize, tabWidth };
+    const { layout: wanted, wrap, font, textSize, tabWidth } = choice;
+    const style = { font, textSize, tabWidth };
     const fitting = ruler.fits(style) ? 'split' : 'unified';
 
     return { layout: wanted === 'automatic' ? fitting : wanted, wrap, ...style };

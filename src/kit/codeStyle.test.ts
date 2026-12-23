@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { codeStyle, lineHeight } from './codeStyle.ts';
+import { codeStyle, isInstalled, lineHeight } from './codeStyle.ts';
 
 const usual = { font: '', textSize: 13, tabWidth: 4 };
 
@@ -22,3 +22,10 @@ test.for([
 ] as const)('asks for the font %j as %s', ([font, family]) => {
   expect(codeStyle({ ...usual, font })['--font-source']).toBe(family);
 });
+
+test.for(['', '  ', 'ibm plex mono'])(
+  'the font %j that comes with Lagotto is never missing',
+  (font) => {
+    expect(isInstalled(font)).toBe(true);
+  },
+);

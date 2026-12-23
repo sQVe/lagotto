@@ -445,8 +445,9 @@ Open a review with long lines, tabs and a Markdown file with code. Open Settings
    to stay.
 2. Look at Å at 10 and at 24 pixels. Expect nothing cut off.
 3. Type a font that is missing, one with letters of different widths and one with a quote in its
-   name. Expect Settings to say when it is missing, and the diff to stay readable. Reload with a
-   missing font and expect the review in IBM Plex Mono.
+   name. Expect Settings to say when it is missing, and the diff to stay readable, also in deeply
+   indented lines in a narrow window. Reload with a missing font and expect the review in IBM Plex
+   Mono.
 4. Go to the font field. Expect the fonts of the computer as suggestions, once the browser may read
    them.
 5. Copy lines with tabs at two tab widths. Expect the text of the file, with its tabs.

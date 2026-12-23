@@ -47,26 +47,43 @@ export const codeStyle = ({ font, textSize, tabWidth }: CodeStyle): Record<strin
 export const isSameStyle = (a: CodeStyle, b: CodeStyle): boolean =>
   a.font === b.font && a.textSize === b.textSize && a.tabWidth === b.tabWidth;
 
-/** Text whose width differs from font to font. */
-const sample = 'mmmiiiWWW10';
+/** Text whose width differs from font to font, also for a font without Latin letters. */
+const samples = ['mmmiiiWWW10', 'ΩλЖш', 'אבג', 'عربي', 'हिन्दी', 'ไทย', '←★■'];
+
+const widthIn = (family: string, text: string) => {
+  const canvas = document.createElement('canvas').getContext('2d');
+
+  if (!canvas) {
+    return 0;
+  }
+
+  canvas.font = '40px ' + family;
+
+  return canvas.measureText(text).width;
+};
 
 /** Whether a font is on this computer. A missing one is drawn as wide as each font after it. */
 export const isInstalled = (font: string): boolean => {
-  const canvas = document.createElement('canvas').getContext('2d');
+  const name = font.trim().toLowerCase();
 
-  if (!canvas || font.trim().toLowerCase() === ownFont.toLowerCase()) {
+  if (name === '' || name === ownFont.toLowerCase()) {
     return true;
   }
 
-  const widthIn = (family: string) => {
-    canvas.font = '40px ' + family;
+  const wanted = quoted(font);
 
-    return canvas.measureText(sample).width;
-  };
+  return ['monospace', 'serif'].some((other) => {
+    const family = wanted + ', ' + other;
 
-  return ['monospace', 'serif'].some(
-    (other) => widthIn(quoted(font) + ', ' + other) !== widthIn(other),
-  );
+    return samples.some((sample) => widthIn(family, sample) !== widthIn(other, sample));
+  });
+};
+
+/** How wide a space is in a font, in characters. It is narrower where letters differ in width. */
+export const spaceWidth = (font: string): number => {
+  const family = font.trim() === '' ? 'monospace' : quoted(font) + ', monospace';
+
+  return widthIn(family, ' ') / widthIn(family, '0') || 1;
 };
 
 /** The names of the fonts on this computer, or none when the browser does not tell. */

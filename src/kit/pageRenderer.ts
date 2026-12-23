@@ -6,7 +6,7 @@ import {
 } from '@pierre/diffs';
 import type { FileDiffMetadata, SupportedLanguages } from '@pierre/diffs';
 
-import { lineHeight } from './codeStyle.ts';
+import { lineHeight, spaceWidth } from './codeStyle.ts';
 import type { CodeStyle } from './codeStyle.ts';
 import { diffTheme, diffWorkerPool } from './diffTheme.ts';
 import { markIndents } from './indent.ts';
@@ -141,8 +141,9 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
       return recycled;
     }
 
-    const { layout, wrap, tabWidth } = drawing;
+    const { layout, wrap, font, tabWidth } = drawing;
     const overflow = wrap ? 'wrap' : 'scroll';
+    const space = spaceWidth(font);
 
     const slot: DiffSlot = {
       drawn: false,
@@ -155,7 +156,7 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
           disableFileHeader: true,
           onPostRender: (container, _viewer, phase) => {
             if (wrap && phase !== 'unmount' && container.shadowRoot) {
-              markIndents(container.shadowRoot, tabWidth);
+              markIndents(container.shadowRoot, tabWidth, space);
             }
 
             slot.onRender();

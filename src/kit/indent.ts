@@ -44,15 +44,18 @@ const keepTogether = (space: Text, index: number) => {
   }
 };
 
-/** Tells the style sheet how far in each line of a drawn page starts. */
-export const markIndents = (root: ShadowRoot, tabWidth: number): void => {
+/**
+ * Tells the style sheet how far in each line of a drawn page starts. It counts in characters, and a
+ * space can be narrower than one.
+ */
+export const markIndents = (root: ShadowRoot, tabWidth: number, space: number): void => {
   root.querySelectorAll<HTMLElement>('[data-line]').forEach((line) => {
     const spaces = spacesBefore(line);
 
     if (spaces.length > 0) {
       const indent = spaces.map(({ data }) => data).join('');
 
-      line.style.setProperty('--indent', String(indentOf(indent, tabWidth)));
+      line.style.setProperty('--indent', String(indentOf(indent, tabWidth) * space));
       spaces.forEach(keepTogether);
     }
   });
