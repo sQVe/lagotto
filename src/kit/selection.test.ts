@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
-import { proseCopy, selectedText, wordAt } from './selection.ts';
+import { wholeLines } from './codeRange.ts';
+import { hunkText, proseCopy, selectedText, wordAt } from './selection.ts';
 
 test('copies partial lines across recycled pages in either direction', async () => {
   const pages = ['@@ -1,2 +1,2 @@\n-a\n+hi🦊\n tab\there\n', '@@ -3 +3 @@\n-old\n+end!\n'];
@@ -73,6 +74,45 @@ test('starts at the hunk header, not after a Unicode line separator in a header'
   expect(await selectedText(point, { ...point, offset: 1 }, 'right', { pages: [0, 1], read })).toBe(
     'b',
   );
+});
+
+const at = (page: number, line: number) => ({ page, line });
+
+test.each([
+  ['the new version', ['@@ -1,2 +1,3 @@\n-old\n+new\n same\n+more\n'], 'new\nsame\nmore'],
+  [
+    'the old version when nothing is added',
+    ['@@ -1,2 +1 @@\n-old\n same\n-gone\n'],
+    'old\nsame\ngone',
+  ],
+])('copies %s of a change', async (_, pages, copied) => {
+  const read = async (page: number) => pages[page] ?? '';
+
+  const ranges = [
+    wholeLines('left', at(0, 0), at(0, Infinity)),
+    wholeLines('right', at(0, 0), at(0, Infinity)),
+  ];
+
+  expect(await hunkText(ranges, { pages: [0], read })).toBe(copied);
+});
+
+test('copies the new version of a change that starts with a page of removed lines', async () => {
+  const pages = ['@@ -1,2 +1 @@\n before\n-old\n', '@@ -3 +2,2 @@\n+new\n after\n'];
+  const read = async (page: number) => pages[page] ?? '';
+
+  const ranges = [wholeLines('left', at(0, 1), at(1, -1)), wholeLines('right', at(0, 1), at(1, 0))];
+
+  expect(await hunkText(ranges, { pages: [0, 1], read })).toBe('new');
+});
+
+const beforeAddition = async () => '@@ -1,2 +1,2 @@\n-old\n same\n+next\n';
+
+test('does not take lines added after a change for a part of it', async () => {
+  const ranges = [wholeLines('left', at(0, 0), at(0, 1)), wholeLines('right', at(0, 0), at(0, 0))];
+
+  const copied = await hunkText(ranges, { pages: [0], read: beforeAddition });
+
+  expect(copied).toBe('old\nsame');
 });
 
 test('ignores a caret and copies a reverse prose selection without controls', () => {

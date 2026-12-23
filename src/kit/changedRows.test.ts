@@ -1,8 +1,8 @@
 import { parsePatchFiles } from '@pierre/diffs';
 import { expect, test } from 'vitest';
 
-import { linesFrom } from '../lineRanges.ts';
-import { linesBetween, readRows, selectedRows } from './changedRows.ts';
+import { addLines, linesFrom } from '../lineRanges.ts';
+import { linesBetween, rangesBetween, readRows, selectedRows } from './changedRows.ts';
 
 const page = [
   'diff --git a/a.ts b/a.ts',
@@ -92,4 +92,43 @@ test('a page in the middle of a selection counts where only the other version ha
   expect(linesBetween(rows, ...selectedRows(rows, 'right', undefined, undefined))).toEqual(
     linesFrom([1, 2], []),
   );
+});
+
+const linesOfRanges = (ranges: ReturnType<typeof rangesBetween>) =>
+  ranges.map(({ side, first, last }) => [side, first.page, first.line, last.page, last.line]);
+
+test('finds the lines of a change in both versions, with the unchanged ones between', () => {
+  const rows = rowsOf(page, 'split');
+
+  expect(
+    linesOfRanges(rangesBetween({ page: 7, rows, from: 1 }, { page: 7, rows, to: 5 })),
+  ).toEqual([
+    ['left', 7, 1, 7, 3],
+    ['right', 7, 1, 7, 3],
+  ]);
+});
+
+test('leaves out a version without lines in a change', () => {
+  const rows = rowsOf(page, 'split');
+
+  expect(
+    linesOfRanges(rangesBetween({ page: 7, rows, from: 4 }, { page: 7, rows, to: 5 })),
+  ).toEqual([['right', 7, 3, 7, 3]]);
+});
+
+test('marks every changed line of a change over several pages', () => {
+  const removed = rowsOf('--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1 @@\n before\n-old\n', 'unified');
+  const added = rowsOf('--- a/a.ts\n+++ b/a.ts\n@@ -3 +2,2 @@\n+new\n after\n', 'unified');
+
+  const ranges = rangesBetween(
+    { page: 1, rows: removed, from: 1 },
+    { page: 2, rows: added, to: 1 },
+  );
+
+  const marked = ranges.flatMap(({ side, first, last }) => [
+    linesBetween(removed, ...selectedRows(removed, side, first, undefined)),
+    linesBetween(added, ...selectedRows(added, side, undefined, last)),
+  ]);
+
+  expect(addLines(...marked)).toEqual(linesFrom([2], [2]));
 });

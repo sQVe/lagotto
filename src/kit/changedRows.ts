@@ -2,15 +2,22 @@ import type { FileDiffMetadata } from '@pierre/diffs';
 
 import { addLines, linesFrom, noLines } from '../lineRanges.ts';
 import type { Lines } from '../lineRanges.ts';
+import { wholeLines } from './codeRange.ts';
+import type { CodeRange } from './codeRange.ts';
 import type { Layout, Side } from './place.ts';
 
 /** A line of a page: unchanged with both numbers, or changed with one. */
-interface PatchRow {
+export interface PatchRow {
   /** The row it is drawn in, counted from the start of the page. */
   readonly row: number;
   readonly old: number | undefined;
   readonly new: number | undefined;
   readonly length: number;
+}
+
+interface DrawnPage {
+  readonly page: number;
+  readonly rows: readonly PatchRow[];
 }
 
 interface Edge {
@@ -76,6 +83,9 @@ export const linesBetween = (rows: readonly PatchRow[], from: number, to: number
       );
 };
 
+const linesOn = (rows: readonly PatchRow[], side: Side) =>
+  rows.filter((row) => (side === 'left' ? row.old : row.new) !== undefined);
+
 const startRow = (own: readonly PatchRow[], first: Edge | undefined, isOne: boolean) => {
   // A page between two others is selected as a whole, also where only the other version has lines.
   if (!first) {
@@ -100,7 +110,7 @@ export const selectedRows = (
   first: Edge | undefined,
   last: Edge | undefined,
 ): readonly [number, number] => {
-  const own = rows.filter((row) => (side === 'left' ? row.old : row.new) !== undefined);
+  const own = linesOn(rows, side);
   // Within one line, any selected character counts.
   const isOne = first?.line === last?.line && first !== undefined;
   const from = startRow(own, first, isOne);
@@ -111,3 +121,23 @@ export const selectedRows = (
 
 export const joinKnown = (parts: readonly (Lines | undefined)[]): Lines | undefined =>
   parts.every((part) => part !== undefined) ? addLines(...parts) : undefined;
+
+/**
+ * The lines from one row to another, in each version that has some there. The pages between are not
+ * needed. On the first or last page a version can have none, so its range can start after the last
+ * line there, or end before the first one.
+ */
+export const rangesBetween = (
+  start: DrawnPage & { readonly from: number },
+  end: DrawnPage & { readonly to: number },
+): CodeRange[] =>
+  (['left', 'right'] as const).flatMap((side) => {
+    const count = (rows: readonly PatchRow[], below: number) =>
+      linesOn(rows, side).filter(({ row }) => row < below).length;
+
+    const first = { page: start.page, line: count(start.rows, start.from) };
+    const last = { page: end.page, line: count(end.rows, end.to) - 1 };
+    const isEmpty = first.page === last.page && first.line > last.line;
+
+    return isEmpty ? [] : [wholeLines(side, first, last)];
+  });

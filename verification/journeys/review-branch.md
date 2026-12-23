@@ -396,26 +396,35 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
 1. Press Shift+Space until every file is viewed. Expect each change to turn quiet and the next one
    to become current, and the last change of a file to finish it. The file header and the tree say
    how many lines are left. Hold the keys and expect one change marked.
-2. Select code from the middle of one change to the middle of the next. Expect a check at the right
-   edge, and no other. Point at it and expect “Mark selected lines as viewed”. Press Space and
+2. Select code from the middle of one change to the middle of the next. Expect a gray check without
+   a box at the right edge. On a long line that reaches it, expect the code to fade out before the
+   check, in light and dark. Point at it and expect “Mark selected lines as viewed”. Press Space and
    expect those lines quiet and the rest as before. Select them again and expect the button to take
    the marks back. Select upwards, within one line, over unchanged lines only and from one file into
    the next. With only unchanged lines selected, expect Space to mark the file. Shift+Space does the
    same as Space while changed lines are selected.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
-4. Point at a change that is not current and expect a check in place of its first line number, or of
-   its sign in rendered Markdown. Side by side, expect it on the side of the new version, also when
-   the change only removes lines. A new or deleted file has one column, with the check at the left.
-   Click it and expect the check to stay. Click it again and expect the mark gone. In a viewed file,
-   expect that to leave only this change.
-5. Scroll until the current change is off screen, still in its file. Press Shift+Space and expect
+4. Expect nothing to cover a line number, also on viewed lines. Point at the colored edge left of
+   the numbers and expect the whole change to light up in both versions, with the unchanged lines
+   between its parts. Click the edge and expect just that selected. Copy and expect the new version,
+   or the old one when the change only removes lines. Press Space and expect the change quiet.
+   Select it again and press Space, and expect the mark gone. In a viewed file, expect that to leave
+   only this change. Drag the sidebar by its own edge and expect that to work as before.
+5. Click a line number and expect the whole line selected, also a blank one. Click another with
+   Shift and expect every line between, also upwards. Drag down the numbers, scroll on and drag
+   further. Copy each and expect only the version whose numbers you clicked. Right-click a selected
+   number and expect the menu of the selection. Click in the code and expect the selection gone.
+   Click the edge of a change that is longer than the screen, scroll to its end and expect it
+   selected there too.
+6. Scroll until the current change is off screen, still in its file. Press Shift+Space and expect
    either a change that is on screen marked, or the review to go to the change without a mark.
-6. Do the second step in a rendered Markdown file.
-7. View one of three equal changes, then add a line above them and reload. Expect the mark on the
+7. Do the second step in a rendered Markdown file. Click the colored edge of a change there and
+   expect all its blocks selected. Copy and expect the new text without the removed words.
+8. View one of three equal changes, then add a line above them and reload. Expect the mark on the
    same change, and the header to say that the file changed. Edit that change, reload and expect it
    without its mark. Mark lines in one window and other lines of that file in another, reload both
    and expect both marks.
-8. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not viewed.
+9. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not viewed.
    Press Shift+Space and expect it viewed.
 
 ## Keep the choices

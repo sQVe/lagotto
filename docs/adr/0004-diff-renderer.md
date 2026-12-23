@@ -14,7 +14,8 @@ Use Pierre Diffs’ JavaScript FileDiff renderer for the visible pages of a cont
 Effect UI mount owns the scroll position and recycles pages. Keep the two endpoints of a selection
 as page, side, line and character offsets. Rebuild highlights from those positions and read the
 selected text from the same snapshot when copying. In one column a selection still belongs to one
-version, so it skips the lines of the other.
+version, so it skips the lines of the other. A change selected by its colored edge has such a range
+in each version, so it needs only its first and last pages, however long it is.
 
 Draw two columns when each fits 80 characters at the current text size, and one column otherwise,
 unless the reader picks one. Let the browser measure that width, because a number of pixels would be

@@ -1,8 +1,10 @@
 .resizer {
   position: absolute;
   inset-block: 0;
-  right: -5px;
-  width: 8px;
+
+  /* The colored edge of the diff starts right after it, and has to stay free. */
+  right: -1px;
+  width: 6px;
   z-index: 4;
   cursor: col-resize;
   touch-action: none;

@@ -1,6 +1,6 @@
+import { linesOf } from './codeRange.ts';
 import type { Place } from './place.ts';
 import { lineHeightOf } from './rowHeights.ts';
-import { linesOf } from './selection.ts';
 
 /** A character of code to keep where it is while the pages around it are drawn anew. */
 export interface HeldLine {
