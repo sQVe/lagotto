@@ -136,6 +136,12 @@
   font-family: var(--font-sans);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+
+  /* The change last jumped to. */
+  &[data-current] {
+    color: var(--color-text);
+    font-weight: 600;
+  }
 }
 
 .hunkStart::before {

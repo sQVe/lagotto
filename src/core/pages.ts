@@ -1,7 +1,7 @@
 import { Buffer, isUtf8 } from 'node:buffer';
 
 import { pager } from './pager.ts';
-import type { Slice } from './pager.ts';
+import type { Slice, Stop } from './pager.ts';
 import { isPicturePath } from './pictures.ts';
 
 /** The first old and the first new line of a page, or the next ones when it has none. */
@@ -11,6 +11,7 @@ interface Unified {
   first: number;
   pages: number[];
   breaks?: number[];
+  stops?: Stop[];
   /** Where each page starts, to find a line again in the other layout. */
   starts: { split: Start[]; unified: Start[] };
 }
@@ -23,6 +24,7 @@ interface Entry {
   first: number;
   pages: number[];
   breaks?: number[];
+  stops?: Stop[];
   unified?: Unified;
   markdown?: boolean;
   image?: boolean;
@@ -91,6 +93,7 @@ const startsOf = (slices: readonly Slice[]) =>
   ]);
 
 const separator = '\0\0';
+const binary = 'Binary files ';
 
 export const readNames = (
   names: Uint8Array[],
@@ -162,12 +165,17 @@ export const indexPatch = (
       file.breaks = two.breaks;
     }
 
+    if (two.stops.length > 0) {
+      file.stops = two.stops;
+    }
+
     // Both layouts have the same pages unless a line replaces another, which takes a row more.
     if (sum(one.rows) !== sum(two.rows)) {
       file.unified = {
         first: add(one.slices),
         pages: one.rows,
         ...(one.breaks.length > 0 ? { breaks: one.breaks } : {}),
+        stops: one.stops,
         starts: { split: startsOf(two.slices), unified: startsOf(one.slices) },
       };
     }
@@ -225,8 +233,13 @@ export const indexPatch = (
     inHunk = true;
   };
 
-  const read = (entry: Entry, marker: string) => {
-    if (marker === '\\') {
+  const read = (entry: Entry, marker: string, data: Buffer) => {
+    if (!inHunk) {
+      if (data.toString('utf8', 0, binary.length) === binary) {
+        split.binary();
+        unified.binary();
+      }
+    } else if (marker === '\\') {
       split.note();
       unified.note();
     } else {
@@ -243,8 +256,8 @@ export const indexPatch = (
       nextFile();
     } else if (marker === '@') {
       begin(data);
-    } else if (file && inHunk) {
-      read(file, marker);
+    } else if (file) {
+      read(file, marker, data);
     }
 
     if (regular && !isUtf8(data)) {

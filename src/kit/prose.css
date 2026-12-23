@@ -10,7 +10,7 @@
   &.edited {
     background: linear-gradient(
       to right,
-      var(--color-edited-bar) 3px,
+      var(--edited-bar, var(--color-edited-bar)) 3px,
       var(--color-document-edited) 3px
     );
   }
@@ -27,6 +27,12 @@
     --change-bar: var(--color-removed-bar);
     --change-color: var(--color-document-removed-sign);
     --change-sign: '−';
+  }
+
+  /* The change last jumped to. */
+  &[data-current] {
+    --change-bar: var(--change-color);
+    --edited-bar: var(--color-attention);
   }
 
   &[data-change] {

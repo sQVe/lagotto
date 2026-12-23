@@ -115,7 +115,14 @@ const show = <M extends { sequence: number }>(model: M, act: 'jump' | 'visit', i
   sequence: model.sequence + 1,
 });
 
-const step = <M extends { sequence: number; selected: number; listed: readonly number[] }>(
+const stepChange = <M extends { sequence: number }>(model: M, direction: 1 | -1) => ({
+  ...model,
+  act: 'step' as const,
+  target: direction,
+  sequence: model.sequence + 1,
+});
+
+const stepFile = <M extends { sequence: number; selected: number; listed: readonly number[] }>(
   model: M,
   distance: number,
 ) => {
@@ -154,6 +161,9 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   SavedChoices: { changes: ChoiceChanges },
   FailedSave: { changes: ChoiceChanges, message: Schema.String },
   ClosedProblem: {},
+  PressedNextChange: {},
+  PressedPreviousChange: {},
+  ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   PressedNextFile: {},
   PressedPreviousFile: {},
   ToggledFile: { index: Schema.Int },
@@ -249,9 +259,11 @@ export const ReviewViewNoDeps = Html.component({
       order: Schema.Array(Schema.Int),
       listed: Schema.Array(Schema.Int),
       selected: Schema.Int,
-      act: Schema.Literals(['jump', 'visit', 'toggle', 'copy']),
+      act: Schema.Literals(['jump', 'visit', 'step', 'toggle', 'copy']),
       target: Schema.Int,
       sequence: Schema.Int,
+      /** The file and line of the change last jumped to, for a screen reader. */
+      reached: Schema.String,
       closed: Schema.Array(Schema.Int),
       copyFailed: Schema.Boolean,
       drawn: DrawnLayout,
@@ -282,6 +294,7 @@ export const ReviewViewNoDeps = Html.component({
         act: 'jump',
         target: first,
         sequence: 0,
+        reached: '',
         closed: closedAtFirst(files),
         copyFailed: false,
         drawn,
@@ -299,8 +312,23 @@ export const ReviewViewNoDeps = Html.component({
 
       return show(revealed, 'jump', index);
     },
-    PressedNextFile: ({ model }) => (model.state === 'ready' ? step(model, 1) : model),
-    PressedPreviousFile: ({ model }) => (model.state === 'ready' ? step(model, -1) : model),
+    PressedNextChange: ({ model }) => (model.state === 'ready' ? stepChange(model, 1) : model),
+    PressedPreviousChange: ({ model }) => (model.state === 'ready' ? stepChange(model, -1) : model),
+    ReachedChange: ({ model }, { index, line, removed }) => {
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const path = model.review.files[index]?.path ?? '';
+
+      const place = removed ? ', removed line ' : ', line ';
+      const reached = line > 0 ? path + place + line : path;
+
+      // A screen reader only says a text that differs from the last one.
+      return { ...model, reached: reached === model.reached ? reached + '\u00A0' : reached };
+    },
+    PressedNextFile: ({ model }) => (model.state === 'ready' ? stepFile(model, 1) : model),
+    PressedPreviousFile: ({ model }) => (model.state === 'ready' ? stepFile(model, -1) : model),
     TypedName: ({ model }, { name }) =>
       model.state === 'ready' ? narrow(model, { name, kinds: model.kinds }) : model,
     PickedKind: ({ model }, { kind }) =>
@@ -416,9 +444,12 @@ export const ReviewViewNoDeps = Html.component({
     const detail = file
       ? h.section.class('detail').children(
           heading,
+          h.p.class('reachedChange').attr('aria-live', 'polite').children(model.reached),
           DiffView(h, {
             onEmit: {
               Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }),
+              ReachedChange: ({ index, line, removed }) =>
+                ReviewMessage.ReachedChange({ index, line, removed }),
               ChangedClosed: ({ closed }) => ReviewMessage.ChangedClosed({ closed }),
               ChangedLayout: (changed) => ReviewMessage.ChangedLayout({ layout: changed.layout }),
               StartedCopy: () => ReviewMessage.CompletedNotice(),
@@ -566,6 +597,8 @@ export const ReviewViewNoDeps = Html.component({
     model.state === 'ready'
       ? [
           HtmlSubscription.shortcuts([
+            ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
+            ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
             ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
             ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
           ]),

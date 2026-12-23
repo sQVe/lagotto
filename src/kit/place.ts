@@ -17,6 +17,11 @@ export interface Pages {
   readonly pages: readonly number[];
   /** The pages that start a hunk, apart from the first. */
   readonly breaks?: readonly number[];
+  /**
+   * The row of the file where each change starts, its line in the new version or 0, and the old line
+   * when it starts with lines only removed.
+   */
+  readonly stops?: readonly (readonly [number, number, number?])[];
 }
 
 export interface PagedFile extends Pages {

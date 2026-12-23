@@ -60,6 +60,7 @@ const view = viewport(
   { page: read, base: empty, before: empty, after: empty },
   {
     active: () => undefined,
+    reached: () => undefined,
     closed: () => undefined,
     layout: () => undefined,
     copying: () => undefined,
@@ -135,6 +136,7 @@ const largeView = viewport(
   { page: () => Promise.resolve(largePatch), base: empty, before: empty, after: empty },
   {
     active: () => undefined,
+    reached: () => undefined,
     closed: () => undefined,
     layout: () => undefined,
     copying: () => undefined,

@@ -14,8 +14,10 @@ interface Command {
 export const commands = {
   menu: { name: 'Search commands and files', key: 'k', modified: true },
   search: { name: 'Search files', key: 'p', modified: true },
-  nextFile: { name: 'Next file', key: 'j', modified: false },
-  previousFile: { name: 'Previous file', key: 'k', modified: false },
+  nextChange: { name: 'Next change', key: 'j', modified: false },
+  previousChange: { name: 'Previous change', key: 'k', modified: false },
+  nextFile: { name: 'Next file', key: 'n', modified: false },
+  previousFile: { name: 'Previous file', key: 'p', modified: false },
   copy: { name: 'Copy selection', key: 'c', modified: true },
 } as const satisfies Record<string, Command>;
 
