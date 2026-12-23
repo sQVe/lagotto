@@ -5,7 +5,7 @@ import { ChildProcess } from 'effect/process';
 import { expect } from 'vitest';
 
 import { createFixture } from '../scripts/fixture.ts';
-import { readReview } from '../src/core/git.ts';
+import { readReview } from '../src/core/git/git.ts';
 import { gitEnvironment } from '../src/core/gitEnvironment.ts';
 
 process.env.GIT_CONFIG_GLOBAL = '/dev/null';

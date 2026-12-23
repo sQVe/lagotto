@@ -8,7 +8,7 @@ import type { Socket } from 'effect/socket';
 
 import { savedChoices } from '../core/choicesFile.ts';
 import type { Folders } from '../core/choicesFile.ts';
-import { readReview } from '../core/git.ts';
+import { readReview } from '../core/git/git.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 import type { Mark, Part } from '../core/review.ts';
 import { keyOf, readViewed } from '../core/viewed.ts';

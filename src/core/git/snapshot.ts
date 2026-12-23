@@ -3,8 +3,8 @@ import { Buffer } from 'node:buffer';
 import { Effect } from 'effect';
 import type { FileSystem, PlatformError } from 'effect';
 
+import { ReviewError } from '../review.ts';
 import type { Slice } from './pager.ts';
-import { ReviewError } from './review.ts';
 
 interface Pages {
   readonly first: number;
