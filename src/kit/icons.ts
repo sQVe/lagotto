@@ -1,5 +1,6 @@
 /** Paths for icons drawn as lines in a 16 by 16 box. */
 export const icons = {
+  check: 'M3 8.5L6.5 12L13 4.5',
   code: 'M5.5 4.5L2 8L5.5 11.5M10.5 4.5L14 8L10.5 11.5',
   columns: 'M2 3.5H14V12.5H2ZM8 3.5V12.5',
   eye: 'M1.5 8C3 5 5.3 3.5 8 3.5S13 5 14.5 8C13 11 10.7 12.5 8 12.5S3 11 1.5 8ZM10 8A2 2 0 1 1 6 8A2 2 0 1 1 10 8Z',

@@ -1,4 +1,6 @@
-import { Option, Schema, Struct } from 'effect';
+import { Schema, Struct } from 'effect';
+
+import { savedFormat } from './savedFormat.ts';
 
 export const Grouping = Schema.Literals(['folder', 'kind']);
 
@@ -29,50 +31,11 @@ export const ChoiceChanges = Schema.Struct(Struct.map(Choices.fields, Schema.opt
 
 const version = 3;
 
-/**
- * The formats that can be read: the current one and the one before it. Every change to the saved
- * fields, a new choice too, needs a new version.
- */
-const formats = new Map<number, Schema.Decoder<typeof ChoiceChanges.Type>>([
-  [version, ChoiceChanges],
-  [version - 1, ChoiceChanges.mapFields(Struct.omit(['wrap']))],
-]);
-
-const Record = Schema.fromJsonString(
-  Schema.StructWithRest(Schema.Struct({ version: Schema.Int }), [
-    Schema.Record(Schema.String, Schema.Unknown),
+export const { parse: parseChoices, format: formatChoices } = savedFormat(
+  version,
+  new Map<number, Schema.Decoder<typeof ChoiceChanges.Type>>([
+    [version, ChoiceChanges],
+    [version - 1, ChoiceChanges.mapFields(Struct.omit(['wrap']))],
   ]),
+  2,
 );
-
-const decodeRecord = Schema.decodeOption(Record);
-
-type ParsedChoices =
-  | { readonly state: 'saved'; readonly saved: typeof ChoiceChanges.Type }
-  | { readonly state: 'damaged' | 'retired' | 'newer' };
-
-export const parseChoices = (text: string): ParsedChoices => {
-  const record = decodeRecord(text);
-
-  if (Option.isNone(record)) {
-    return { state: 'damaged' };
-  }
-
-  const { version: savedVersion, ...fields } = record.value;
-
-  if (savedVersion > version) {
-    return { state: 'newer' };
-  }
-
-  const format = formats.get(savedVersion);
-
-  if (!format) {
-    return { state: 'retired' };
-  }
-
-  const saved = Schema.decodeOption(format)(fields, { onExcessProperty: 'error' });
-
-  return Option.isSome(saved) ? { state: 'saved', saved: saved.value } : { state: 'damaged' };
-};
-
-export const formatChoices = (saved: typeof ChoiceChanges.Type): string =>
-  JSON.stringify({ version, ...saved }, null, 2) + '\n';

@@ -79,9 +79,9 @@ Use the repository from the previous section, grouped by folder.
 
 Use the fixture from the previous section, with a few more source files.
 
-1. Expect the empty field to show the total, as in “Search 12 files”, and neither a footer nor a
-   window scrollbar. Type part of a path in it. Expect the tree, the diff and the count, such as “3
-   of 12 files”, to follow each letter, and the field to keep focus. Two words match in any order.
+1. Expect the empty field to show the total, as in “Search 12 files”, and no window scrollbar. Type
+   part of a path in it. Expect the tree, the diff and the count, such as “3 of 12 files”, to follow
+   each letter, and the field to keep focus. Two words match in any order.
 2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
    put, also after Escape clears the field.
 3. With the keyboard alone, tab to Filter by kind, open it and pick Tests. Expect only tests, the
@@ -221,6 +221,37 @@ file longer than 100 lines with several changes. Repeat in both layouts.
 7. Press J twice while a Markdown file still loads. Expect its first change.
 8. With a screen reader on, press J. Expect it to say the file and the line, and “removed line”
    where lines are only removed.
+
+## Mark files as viewed
+
+Use the repository from Go from change to change, with a pure rename and a changed picture. Start
+the browser and Electron with the same empty `XDG_DATA_HOME`.
+
+1. Press Space until every file is viewed. Expect each file to close, its header to get a check mark
+   and its row to turn quiet with one too, and the review to go on in the order of the tree. The
+   bottom of the sidebar counts along. Press Space once more and expect the last file back open,
+   without its mark. Hold Space and expect one file marked. The diff should never scroll by a page.
+2. Click the checkbox of a file in the middle of the screen. Expect its header to stay put and the
+   next file to be the current one, with a blue edge in the diff and in the tree. When that one is
+   off screen, expect the first Space to go there and the next one to mark it. Click the checkbox
+   again and expect the file back open in the same place. Scroll and expect the current file to
+   follow.
+3. Scroll to the end and click in a file that does not reach the top. Press Space and expect that
+   file marked.
+4. Click a file header, a row in the tree and the View button, closing its menu, and press Space
+   after each. Expect the file marked. Reach a header and a checkbox with Tab and expect Space to
+   press them instead. Type a space in Search files and in the command menu.
+5. Pick a kind, then press Space at its last file. Expect to go on at its first file that is not
+   viewed. The count still covers every file. Mark a file from its right-click menu and with Ctrl+K.
+6. Reload both windows and expect the same marks, with the viewed files closed. Mark one file in
+   each window, reload both and expect both marks. Open another worktree on the same branch and
+   expect them there too. Switch to another branch and expect none.
+7. Edit a changed line of a viewed file and reload. Expect the file open, without its mark, and
+   “Changed since viewed” in its header. Undo the edit, reload and expect the mark back. Merge a
+   base that adds lines far above the change and expect the mark to stay.
+8. Cut the end off the file in `lagotto/viewed` and reload. Expect the review with no marks and a
+   message that names the file. Mark a file and expect the message gone. Set `version` in the file
+   to 1000, reload, mark a file and expect the saved file unchanged.
 
 ## Keep the choices
 

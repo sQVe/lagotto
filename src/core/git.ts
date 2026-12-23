@@ -1,10 +1,13 @@
 import { isUtf8 } from 'node:buffer';
+import { readlink } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 import { Effect, Predicate, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
+import { changedLines } from './changedLines.ts';
 import { byReadingOrder, classify } from './fileGroups.ts';
 import { gitEnvironment } from './gitEnvironment.ts';
 import { indexPatch, readNames } from './pages.ts';
@@ -53,6 +56,8 @@ const git = Effect.fn('git')(function* (root: string, args: string[], message?: 
 const options = [
   '-c',
   'diff.suppressBlankEmpty=false',
+  '-c',
+  'core.quotePath=true',
   'diff',
   '--no-ext-diff',
   '--no-textconv',
@@ -62,12 +67,45 @@ const options = [
   '--dst-prefix=b/',
   '--ignore-submodules=dirty',
   '--submodule=short',
+  // The short form of an id grows with the repository, and marks of viewed files keep some.
+  '--full-index',
 ];
 
+const escapes = new Map([
+  ['\u0007', '\\a'],
+  ['\b', '\\b'],
+  ['\t', '\\t'],
+  ['\n', '\\n'],
+  ['\v', '\\v'],
+  ['\f', '\\f'],
+  ['\r', '\\r'],
+  ['"', '\\"'],
+  ['\\', '\\\\'],
+]);
+
+const octal = 8;
+const octalLength = 3;
+
+const quoteByte = (byte: number) => {
+  const character = String.fromCharCode(byte);
+  const code = '\\' + byte.toString(octal).padStart(octalLength, '0');
+
+  return escapes.get(character) ?? (/[ -~]/u.test(character) ? character : code);
+};
+
+/** Writes a name as Git does in a diff, so a mark still counts once Git tracks the file. */
+const quoteName = (name: string) => {
+  const quoted = Array.from(Buffer.from(name), quoteByte).join('');
+
+  return quoted === name ? name : '"' + quoted + '"';
+};
+
 // Git's no-index comparison treats a directory symlink as a directory and looks for a child named null.
-const linkPatch = (path: string, link: string) => {
-  const source = JSON.stringify('a/' + path);
-  const destination = JSON.stringify('b/' + path);
+const linkPatch = (path: string, target: Buffer) => {
+  // A target need not be UTF-8, and this keeps every byte. The names are plain ASCII once quoted.
+  const link = target.toString('latin1');
+  const source = quoteName('a/' + path);
+  const destination = quoteName('b/' + path);
   const rows = link.split('\n');
   const ending = link.endsWith('\n') ? '' : '\\ No newline at end of file\n';
 
@@ -79,6 +117,7 @@ const linkPatch = (path: string, link: string) => {
 
   return Buffer.from(
     `diff --git ${source} ${destination}\nnew file mode 120000\n--- /dev/null\n+++ ${destination}\n@@ -0,0 +1,${rows.length} @@\n${body}${ending}`,
+    'latin1',
   );
 };
 
@@ -133,6 +172,24 @@ const capturePictures = Effect.fn('capturePictures')(function* (
   }
 
   return copies;
+});
+
+/** What marks of viewed files belong to. Without a branch, the worktree stands in for it. */
+const readPlace = Effect.fn('readPlace')(function* (root: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const head = yield* execute(root, ['symbolic-ref', '--quiet', 'HEAD']);
+
+  // Git answers 1 without a branch.
+  if (head.code > 1) {
+    return yield* new ReviewError({ message: 'Git could not read the branch.' });
+  }
+
+  // A name need not be UTF-8, and decoding could make two of them the same.
+  const branch = head.valid ? head.output.slice(0, -1) : head.bytes.toString('hex');
+  const which = branch === '' ? '--absolute-git-dir' : '--git-common-dir';
+  const folder = (yield* git(root, ['rev-parse', which])).slice(0, -1);
+
+  return { repository: yield* fs.realPath(resolve(root, folder)), branch };
 });
 
 const attributeFields = 3;
@@ -225,6 +282,7 @@ const build = Effect.fn('build')(
     );
 
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    const place = yield* readPlace(root);
 
     yield* Effect.scoped(
       Effect.gen(function* () {
@@ -291,7 +349,7 @@ const build = Effect.fn('build')(
           const info = yield* fs.lstat(absolute);
 
           if (info.type === 'SymbolicLink') {
-            const link = yield* fs.readLink(absolute);
+            const link = yield* Effect.tryPromise(() => readlink(absolute, { encoding: 'buffer' }));
             const data = linkPatch(path, link);
 
             const parser = indexPatch(
@@ -333,6 +391,23 @@ const build = Effect.fn('build')(
     const pictures = yield* capturePictures(root, folder, files);
     const snapshot = yield* fs.open(target, { flag: 'r' });
     const readChunkSize = 65_536;
+
+    const readInto = Effect.fn('readInto')(function* (into: Uint8Array, offset: number) {
+      let filled = 0;
+
+      while (filled < into.length) {
+        const position = BigInt(offset + filled);
+        const read = yield* snapshot.read(into.subarray(filled), { position });
+
+        if (read === 0) {
+          break;
+        }
+
+        filled += read;
+      }
+
+      return filled;
+    });
 
     const readSpan = Effect.fn('readSpan')(function* (offset: number, size: number) {
       if (size <= 0) {
@@ -427,6 +502,36 @@ const build = Effect.fn('build')(
       );
     });
 
+    const readChanges = Effect.fn('readChanges')(
+      function* (id: number) {
+        const file = files[id];
+
+        if (!file) {
+          return yield* new ReviewError({ message: 'Unknown file.' });
+        }
+
+        const spans = slices
+          .slice(file.first, file.first + file.pages.length)
+          .flatMap((slice) => slice.spans)
+          .toSorted((one, other) => one.offset - other.offset);
+
+        const changes = changedLines();
+
+        for (const { offset, size } of spans) {
+          const part = Buffer.alloc(size);
+
+          if ((yield* readInto(part, offset)) !== size) {
+            return yield* new ReviewError({ message: 'Cannot read the changes of this file.' });
+          }
+
+          changes.read(part);
+        }
+
+        return changes.finish();
+      },
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
     const readBase = Effect.fn('readBase')(function* (id: number) {
       const file = files[id];
 
@@ -514,7 +619,17 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
-    return { branch: branch.trim(), base, files, readPage, readPages, readBase, readPicture };
+    return {
+      branch: branch.trim(),
+      base,
+      place,
+      files,
+      readPage,
+      readPages,
+      readBase,
+      readPicture,
+      readChanges,
+    };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),
 );

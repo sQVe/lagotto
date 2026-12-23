@@ -24,6 +24,7 @@ const Events = UiSchema.TaggedEnum({
   PickedKind: { kind: Schema.String },
   PickedAll: {},
   PickedFile: { index: Schema.Int },
+  PickedViewed: {},
 });
 
 const CommandMenuMessage = UiSchema.TaggedEnum({
@@ -39,6 +40,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedKind: { kind: Schema.String },
   PickedAll: {},
   PickedFile: { index: Schema.Int },
+  PickedViewed: {},
   FadedOut: {},
 });
 
@@ -59,6 +61,8 @@ export const CommandMenu = Html.component({
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),
     ),
     filtering: Schema.Boolean,
+    /** Whether the current file is viewed, or nothing without one. */
+    viewed: Schema.UndefinedOr(Schema.Boolean),
     files: Schema.Array(
       Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
     ),
@@ -124,10 +128,17 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedFile({ index })),
+    PickedViewed: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedViewed()),
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
   view: (h, model) => {
-    const { grouping, layout, drawn, wrap, markdown, kinds, filtering, files, order } = h.props;
+    const { grouping, layout, drawn, wrap, markdown, kinds, filtering, viewed, files, order } =
+      h.props;
+
     const reload = 'After reload';
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
@@ -225,6 +236,18 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedWrap({ wrap: !wrap }),
     };
 
+    const markFile =
+      viewed === undefined
+        ? []
+        : [
+            {
+              label: viewed ? 'Mark file as not viewed' : commands.viewed.name,
+              icon: icons.check,
+              keys: keysOf(commands.viewed),
+              message: CommandMenuMessage.PickedViewed(),
+            },
+          ];
+
     const showHotkeys = {
       label: 'Hotkeys…',
       icon: icons.keyboard,
@@ -276,7 +299,10 @@ export const CommandMenu = Html.component({
           : submenus.flatMap(({ icon, choices }) => choices.map((choice) => ({ ...choice, icon })));
 
       return [
-        { name: 'Actions', commands: [...showAll, ...actions, changeWrap, showHotkeys] },
+        {
+          name: 'Actions',
+          commands: [...showAll, ...actions, changeWrap, ...markFile, showHotkeys],
+        },
         { name: 'Files', commands: order.map(openFile) },
       ];
     };

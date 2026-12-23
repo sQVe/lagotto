@@ -16,6 +16,7 @@ interface View {
   readonly grouped: boolean;
   readonly filtering: boolean;
   readonly listed: readonly number[];
+  readonly viewed: readonly number[];
 }
 
 const TreeFile = Schema.Struct({
@@ -34,6 +35,8 @@ const props = {
   filtering: Schema.Boolean,
   /** Which files to list, and in what order. */
   listed: Schema.Array(Schema.Int),
+  /** Which files the reviewer has viewed. */
+  viewed: Schema.Array(Schema.Int),
   selected: Schema.Int,
 };
 
@@ -45,13 +48,16 @@ const Messages = UiSchema.TaggedEnum({ Selected: { index: Schema.Int } });
 const letters: Readonly<Record<string, string>> = { M: '', '?': 'A' };
 
 /** What a row says about its file, in short for the eye and in words for a tooltip or a reader. */
-export const describeRow = ({
-  status,
-  label,
-}: Pick<typeof TreeFile.Type, 'status' | 'label'>): { text: string; words: string } => ({
-  text: letters[status] ?? status,
-  words: label,
-});
+export const describeRow = (
+  { status, label }: Pick<typeof TreeFile.Type, 'status' | 'label'>,
+  viewed: boolean,
+): { text: string; words: string } => {
+  const letter = letters[status] ?? status;
+
+  return viewed
+    ? { text: (letter + ' ✓').trimStart(), words: label + ' · Viewed' }
+    : { text: letter, words: label };
+};
 
 export const describeFolder = (
   files: number,
@@ -112,12 +118,15 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
   let rows = list(files, view);
   let current: string | undefined;
   let marking = false;
+  let viewed = new Set(view.viewed);
 
   // A group heading can hold the same folders as the plain tree, so each has its own closed ones.
   const closed = { grouped: new Set<string>(), plain: new Set<string>() };
   const closedNow = () => (shown.grouped ? closed.grouped : closed.plain);
 
   const fileAt = (path: string) => files[rows.indices.get(path) ?? -1];
+
+  const isViewed = (row: FileTreeVisibleRow) => viewed.has(rows.indices.get(row.path) ?? -1);
 
   const isHeading = (row: FileTreeVisibleRow) =>
     shown.grouped && row.kind === 'directory' && row.depth === 0;
@@ -143,7 +152,7 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
 
     const file = fileAt(row.path);
 
-    return file ? { text: describeRow(file).text } : null;
+    return file ? { text: describeRow(file, isViewed(row)).text } : null;
   };
 
   const about = (row: FileTreeVisibleRow) => {
@@ -159,7 +168,7 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
 
     const menu = menuFor('file', rows.indices.get(row.path));
 
-    return { ...tip(file.path, describeRow(file).words), ...menu };
+    return { ...tip(file.path, describeRow(file, isViewed(row)).words), ...menu };
   };
 
   // The selected row always is the file on screen, so undo selecting a folder.
@@ -191,6 +200,7 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
     getRowAttributes: (row) => ({
       'data-heading': isHeading(row) ? '' : undefined,
       'data-hides-current': hidesCurrent(row) ? '' : undefined,
+      'data-viewed': isViewed(row) ? '' : undefined,
       'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
       ...about(row),
     }),
@@ -275,6 +285,11 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
   }
 
   return {
+    /** Draws the rows again, which the tree does not do for something only we know. */
+    view(next: readonly number[]): void {
+      viewed = new Set(next);
+      tree.setIcons('minimal');
+    },
     arrange(next: View): void {
       shown = next;
       rows = list(files, next);
@@ -350,10 +365,16 @@ const RenderTree = Mount.makeStream(
           ...next
         }: View & { selected: number }) {
           const arranged = next.listed !== view.listed;
+          const marked = next.viewed !== view.viewed;
           const initialMount = active === undefined;
 
+          view = next;
+
+          if (marked) {
+            tree.view(view.viewed);
+          }
+
           if (arranged) {
-            view = next;
             tree.arrange(view);
           }
 

@@ -7,7 +7,7 @@ import { ChoiceChanges, Choices } from '../core/choices.ts';
 import { folderOrder } from '../core/fileGroups.ts';
 import { isFiltering, matchFiles } from '../core/narrow.ts';
 import type { Filter } from '../core/narrow.ts';
-import { pageBatchLimit, Review, ReviewError, Reviews } from '../core/review.ts';
+import { Mark, Marks, pageBatchLimit, Review, ReviewError, Reviews } from '../core/review.ts';
 import { button } from '../kit/button.ts';
 import { menuFor } from '../kit/contextMenu.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
@@ -22,6 +22,7 @@ import { commands, hotkey } from './commands.ts';
 import { FileFilter } from './FileFilter.ts';
 import { FileGrouping } from './FileGrouping.ts';
 import { Logo } from './Logo.ts';
+import { isSelectedViewed, turnViewed, viewedCount, withFailed, withoutSaved } from './viewed.ts';
 import { DrawnLayout, ViewMenu } from './ViewMenu.ts';
 
 const statusNames: Record<string, string> = {
@@ -41,8 +42,11 @@ const groupNames = {
   generated: 'Generated',
 };
 
-const formatFiles = (review: typeof Review.Type) =>
-  review.files.map((file) => {
+const formatFiles = (review: typeof Review.Type, { viewed, changed }: typeof Marks.Type) => {
+  const closed = new Set(viewed);
+  const opened = new Set(changed);
+
+  return review.files.map((file, index) => {
     let kind = 'change';
 
     if (file.status === 'A' || file.status === '?') {
@@ -57,7 +61,9 @@ const formatFiles = (review: typeof Review.Type) =>
     const from = file.from === undefined ? '' : ' from ' + file.from;
     const mode = file.mode === undefined ? '' : ' · ' + file.mode;
 
-    const why = file.reason === undefined ? '' : ' · Starts closed: ' + file.reason;
+    // A file that changed since it was viewed opens, so that the reviewer sees it.
+    const reason = opened.has(index) ? undefined : file.reason;
+    const why = reason === undefined ? '' : ' · Starts closed: ' + reason;
 
     // Each part leads with a separator that the first one shown does not need.
     const note = (from + mode + why).replace(/^ (?:· )?/u, '');
@@ -68,9 +74,10 @@ const formatFiles = (review: typeof Review.Type) =>
       kind,
       label: status + from + mode + why,
       ...(note === '' ? {} : { note }),
-      ...(file.reason === undefined ? {} : { closed: true }),
+      ...(reason === undefined && !closed.has(index) ? {} : { closed: true }),
     };
   });
+};
 
 const noFilter: Filter = { name: '', kinds: [] };
 
@@ -107,7 +114,11 @@ const narrow = <M extends { review: typeof PresentedReview.Type; order: readonly
 const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
   files.flatMap((file, index) => (file.closed === true ? [index] : []));
 
-const show = <M extends { sequence: number }>(model: M, act: 'jump' | 'visit', index: number) => ({
+const moveTo = <M extends { sequence: number }>(
+  model: M,
+  act: 'jump' | 'visit' | 'pick' | 'space',
+  index: number,
+) => ({
   ...model,
   selected: index,
   act,
@@ -128,7 +139,7 @@ const stepFile = <M extends { sequence: number; selected: number; listed: readon
 ) => {
   const next = model.listed[model.listed.indexOf(model.selected) + distance];
 
-  return next === undefined ? model : show(model, 'visit', next);
+  return next === undefined ? model : moveTo(model, 'visit', next);
 };
 
 const PresentedReview = Schema.Struct({
@@ -148,6 +159,7 @@ const PresentedReview = Schema.Struct({
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: {
     review: Review,
+    marks: Marks,
     choices: Choices,
     problem: Schema.optionalKey(Schema.String),
   },
@@ -161,6 +173,12 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   SavedChoices: { changes: ChoiceChanges },
   FailedSave: { changes: ChoiceChanges, message: Schema.String },
   ClosedProblem: {},
+  ToggledViewed: { index: Schema.Int },
+  PressedSpace: { index: Schema.Int },
+  PickedViewed: {},
+  SavedMarks: { marks: Schema.Array(Mark) },
+  FailedMarks: { marks: Schema.Array(Mark), message: Schema.String },
+  ClosedMarksProblem: {},
   PressedNextChange: {},
   PressedPreviousChange: {},
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
@@ -189,7 +207,7 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
         Effect.all([client.readReview(), client.readChoices()], { concurrency: 'unbounded' }).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
-            onSuccess: ([review, saved]) => ReviewMessage.LoadedReview({ review, ...saved }),
+            onSuccess: ([opened, saved]) => ReviewMessage.LoadedReview({ ...opened, ...saved }),
             onFailure: (error) => ReviewMessage.FailedReview({ message: explain(error) }),
           }),
         );
@@ -217,26 +235,56 @@ export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/Save
   );
 }
 
+export class SaveMarks extends Command.Service<SaveMarks>()('lagotto/ui/SaveMarks', {
+  args: { marks: Schema.Array(Mark) },
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* RpcClient.make(Reviews);
+
+      return ({ marks }) =>
+        client.saveMarks({ marks }).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: () => ReviewMessage.SavedMarks({ marks }),
+            onFailure: (error) => ReviewMessage.FailedMarks({ marks, message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
 export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'switch' }, () =>
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
 );
 
 const drawAlerts = (
   h: Html.H<typeof ReviewMessage.Type>,
-  { problem, copyFailed }: { problem: string | undefined; copyFailed: boolean },
+  {
+    problem,
+    marksProblem,
+    copyFailed,
+  }: { problem: string | undefined; marksProblem: string | undefined; copyFailed: boolean },
 ) => {
-  const close = button(h, 'small', ReviewMessage.ClosedProblem()).children('Close');
-
-  const wrong =
-    problem === undefined
+  const drawProblem = (text: string | undefined, close: typeof ReviewMessage.Type) =>
+    text === undefined
       ? null
-      : h.div.class('alert').children(h.p.attr('role', 'alert').children(problem), close);
+      : h.div
+          .class('alert')
+          .children(
+            h.p.attr('role', 'alert').children(text),
+            button(h, 'small', close).children('Close'),
+          );
+
+  const wrong = drawProblem(problem, ReviewMessage.ClosedProblem());
+  const wrongMarks = drawProblem(marksProblem, ReviewMessage.ClosedMarksProblem());
 
   const copyFailure = copyFailed
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
     : null;
 
-  return h.div.class('alerts').children(wrong, copyFailure);
+  return h.div.class('alerts').children(wrong, wrongMarks, copyFailure);
 };
 
 export const ReviewViewNoDeps = Html.component({
@@ -256,10 +304,17 @@ export const ReviewViewNoDeps = Html.component({
       unsaved: ChoiceChanges,
       /** What is wrong with the saved choices, until it is fixed or closed. */
       problem: Schema.UndefinedOr(Schema.String),
+      viewed: Schema.Array(Schema.Int),
+      /** Files that changed after they were viewed. */
+      changed: Schema.Array(Schema.Int),
+      /** Marks that could not be saved. They go with the next save. */
+      unsavedMarks: Schema.Array(Mark),
+      /** What is wrong with the saved marks, until it is fixed or closed. */
+      marksProblem: Schema.UndefinedOr(Schema.String),
       order: Schema.Array(Schema.Int),
       listed: Schema.Array(Schema.Int),
       selected: Schema.Int,
-      act: Schema.Literals(['jump', 'visit', 'step', 'toggle', 'copy']),
+      act: Schema.Literals(['jump', 'visit', 'pick', 'space', 'step', 'toggle', 'copy']),
       target: Schema.Int,
       sequence: Schema.Int,
       /** The file and line of the change last jumped to, for a screen reader. */
@@ -273,10 +328,10 @@ export const ReviewViewNoDeps = Html.component({
 }).make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
-    LoadedReview: (context, { review, choices, problem }) => {
+    LoadedReview: (context, { review, marks, choices, problem }) => {
       // The diff says which one it draws once it has measured its width.
       const drawn = choices.layout === 'unified' ? 'unified' : 'split';
-      const files = formatFiles(review);
+      const files = formatFiles(review, marks);
       const order = orderBy(files, choices.grouping);
       const first = order[0] ?? 0;
 
@@ -288,6 +343,10 @@ export const ReviewViewNoDeps = Html.component({
         choices,
         unsaved: {},
         problem,
+        viewed: marks.viewed,
+        changed: marks.changed,
+        unsavedMarks: [],
+        marksProblem: marks.problem,
         order,
         listed: order,
         selected: first,
@@ -310,7 +369,7 @@ export const ReviewViewNoDeps = Html.component({
 
       const revealed = model.listed.includes(index) ? model : narrow(model, noFilter);
 
-      return show(revealed, 'jump', index);
+      return moveTo(revealed, 'jump', index);
     },
     PressedNextChange: ({ model }) => (model.state === 'ready' ? stepChange(model, 1) : model),
     PressedPreviousChange: ({ model }) => (model.state === 'ready' ? stepChange(model, -1) : model),
@@ -351,6 +410,51 @@ export const ReviewViewNoDeps = Html.component({
         : context.model,
     CompletedNotice: ({ model }) =>
       model.state === 'ready' ? { ...model, copyFailed: false } : model,
+    ToggledViewed: (context, { index }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const { model: turned, marks, next } = turnViewed(model, index);
+
+      return context.set(moveTo(turned, 'pick', next ?? index)).run(SaveMarks.make({ marks }));
+    },
+    PressedSpace: (context, { index }) => {
+      const { model } = context;
+
+      // Another file can be the current one since the key was pressed.
+      if (model.state !== 'ready' || index !== model.selected || !model.listed.includes(index)) {
+        return model;
+      }
+
+      const { model: turned, marks, next } = turnViewed(model, index);
+
+      const moved =
+        next === undefined ? moveTo(turned, 'pick', index) : moveTo(turned, 'visit', next);
+
+      return context.set(moved).run(SaveMarks.make({ marks }));
+    },
+    // Only the diff knows whether the reader sees the file, so it presses Space itself.
+    PickedViewed: ({ model }) =>
+      model.state === 'ready' ? moveTo(model, 'space', model.selected) : model,
+    SavedMarks: ({ model }, { marks }) => {
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const unsavedMarks = withoutSaved(model.unsavedMarks, marks);
+      const marksProblem = unsavedMarks.length === 0 ? undefined : model.marksProblem;
+
+      return { ...model, unsavedMarks, marksProblem };
+    },
+    FailedMarks: ({ model }, { marks, message }) =>
+      model.state === 'ready'
+        ? { ...model, unsavedMarks: withFailed(model, marks), marksProblem: message }
+        : model,
+    ClosedMarksProblem: ({ model }) =>
+      model.state === 'ready' ? { ...model, marksProblem: undefined } : model,
     PickedChoices: (context, { changes }) => {
       const { model } = context;
 
@@ -415,6 +519,8 @@ export const ReviewViewNoDeps = Html.component({
     const matching = filtering ? listed.length : undefined;
     const counted = countFiles(review.files.length, matching);
     const file = review.files[selected];
+    const total = review.files.length;
+    const counts = viewedCount(h, model.viewed.length, total);
 
     const kinds = model.groups.map((group) => ({
       ...group,
@@ -454,10 +560,14 @@ export const ReviewViewNoDeps = Html.component({
               ChangedLayout: (changed) => ReviewMessage.ChangedLayout({ layout: changed.layout }),
               StartedCopy: () => ReviewMessage.CompletedNotice(),
               FailedCopy: () => ReviewMessage.FailedCopy(),
+              ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
+              PressedSpace: ({ index }) => ReviewMessage.PressedSpace({ index }),
             },
             props: {
               files: review.files,
               listed,
+              viewed: model.viewed,
+              changed: model.changed,
               rendered: markdown === 'rendered',
               layout,
               wrap,
@@ -527,6 +637,7 @@ export const ReviewViewNoDeps = Html.component({
             grouped: grouping === 'kind',
             filtering,
             listed,
+            viewed: model.viewed,
             selected,
           },
           fallback: () => h.p.class('notice').children('Cannot display the files.'),
@@ -537,6 +648,7 @@ export const ReviewViewNoDeps = Html.component({
           .children(
             h.p.class('filesCount').attr('role', 'status').children(counted),
             showAll,
+            counts,
             CommandMenu(h, {
               onEmit: {
                 PickedGrouping: (picked) =>
@@ -550,6 +662,7 @@ export const ReviewViewNoDeps = Html.component({
                 PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
                 PickedAll: () => ReviewMessage.ClickedShowAll(),
                 PickedFile: ({ index }) => ReviewMessage.ClickedFile({ index }),
+                PickedViewed: () => ReviewMessage.PickedViewed(),
               },
               props: {
                 grouping,
@@ -559,6 +672,7 @@ export const ReviewViewNoDeps = Html.component({
                 markdown,
                 kinds,
                 filtering,
+                viewed: isSelectedViewed(model),
                 files: review.files,
                 order: model.order,
               },
@@ -578,6 +692,7 @@ export const ReviewViewNoDeps = Html.component({
       ActionMenu(h, {
         onEmit: {
           ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
+          ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
           CopiedSelection: () => ReviewMessage.CopiedSelection(),
           OpenedMenu: () => ReviewMessage.CompletedNotice(),
           StartedCopy: () => ReviewMessage.CompletedNotice(),
@@ -587,6 +702,7 @@ export const ReviewViewNoDeps = Html.component({
           paths: review.files.map(({ path }) => path),
           branch: review.branch,
           closed: model.closed,
+          viewed: model.viewed,
         },
         fallback: () => h.span('Menus unavailable'),
       }),
@@ -630,5 +746,5 @@ const pages = Layer.effect(
 );
 
 export const ReviewView = ReviewViewNoDeps.pipe(
-  Component.provide(Layer.mergeAll(ReadReview.layer, SaveChoices.layer, pages)),
+  Component.provide(Layer.mergeAll(ReadReview.layer, SaveChoices.layer, SaveMarks.layer, pages)),
 );

@@ -52,6 +52,16 @@ export const Review = Schema.Struct({
   ),
 });
 
+/** Which files the reviewer has viewed. */
+export const Marks = Schema.Struct({
+  viewed: Schema.Array(Schema.Int),
+  /** Files that changed after they were viewed. */
+  changed: Schema.Array(Schema.Int),
+  problem: Schema.optionalKey(Schema.String),
+});
+
+export const Mark = Schema.Struct({ index: Schema.Int, viewed: Schema.Boolean });
+
 export class ReviewError extends Schema.TaggedError<
   ReviewError,
   { readonly brand: unique symbol }
@@ -67,7 +77,11 @@ export const PageResult = Schema.Union([
 const PageBatch = Schema.Array(Schema.Int).check(Schema.isMaxLength(pageBatchLimit));
 
 export class Reviews extends RpcGroup.make(
-  Rpc.make('readReview', { success: Review, error: ReviewError }),
+  Rpc.make('readReview', {
+    success: Schema.Struct({ review: Review, marks: Marks }),
+    error: ReviewError,
+  }),
+  Rpc.make('saveMarks', { payload: { marks: Schema.Array(Mark) }, error: ReviewError }),
   Rpc.make('readChoices', {
     success: Schema.Struct({ choices: Choices, problem: Schema.optionalKey(Schema.String) }),
   }),

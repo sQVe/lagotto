@@ -10,7 +10,10 @@ interface Command {
   readonly modified: boolean;
 }
 
-/** Every command with a hotkey. The diff handles Copy itself, because only it knows the selection. */
+/**
+ * Every command with a hotkey. The diff handles Copy itself, because only it knows the selection, and
+ * Space, because it depends on what has the focus.
+ */
 export const commands = {
   menu: { name: 'Search commands and files', key: 'k', modified: true },
   search: { name: 'Search files', key: 'p', modified: true },
@@ -18,13 +21,15 @@ export const commands = {
   previousChange: { name: 'Previous change', key: 'k', modified: false },
   nextFile: { name: 'Next file', key: 'n', modified: false },
   previousFile: { name: 'Previous file', key: 'p', modified: false },
+  viewed: { name: 'Mark file as viewed', key: ' ', modified: false },
   copy: { name: 'Copy selection', key: 'c', modified: true },
 } as const satisfies Record<string, Command>;
 
 export const keysOf = ({ key, modified }: Command, onMac: boolean = mac): readonly string[] => {
   const modifier = onMac ? '⌘' : 'Ctrl';
+  const written = key === ' ' ? 'Space' : key.toUpperCase();
 
-  return modified ? [modifier, key.toUpperCase()] : [key.toUpperCase()];
+  return modified ? [modifier, written] : [written];
 };
 
 export const commandTip = (command: Command): ReturnType<typeof tip> =>

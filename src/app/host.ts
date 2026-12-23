@@ -1,4 +1,4 @@
-import { Effect, Layer, Queue, Scope, Exit, Semaphore } from 'effect';
+import { Effect, Layer, Option, Queue, Scope, Exit, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -9,8 +9,26 @@ import type { Socket } from 'effect/socket';
 import { savedChoices } from '../core/choicesFile.ts';
 import { readReview } from '../core/git.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
+import type { Mark } from '../core/review.ts';
+import { isStillViewed, keyOf } from '../core/viewed.ts';
+import type { MarkedFile, NewMark } from '../core/viewed.ts';
+import { savedViewed } from '../core/viewedFile.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
+
+type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
+
+interface Session {
+  readonly scope: Scope.Closeable;
+  readonly review: OpenReview;
+}
+
+const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile => ({
+  path,
+  deleted: status === 'D',
+});
+
+const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }));
 
 export const host = Effect.fn('host')(function* (
   root: string,
@@ -37,12 +55,58 @@ export const host = Effect.fn('host')(function* (
 
   const lifetime = yield* Effect.scope;
 
-  const sessions = new Map<
-    number,
-    { scope: Scope.Closeable; review: Effect.Success<ReturnType<typeof readReview>> }
-  >();
+  const sessions = new Map<number, Session>();
 
   const choices = savedChoices(dataFolder);
+  const viewed = savedViewed(dataFolder);
+  /** Held by a save of marks. A reload waits for it, and so does deleting the snapshot it reads. */
+  const saving = Semaphore.makeUnsafe(1);
+
+  const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
+    const { saved, problem } = yield* saving.withPermit(viewed.open(review.place));
+    const known = new Map(saved.files.map((file) => [keyOf(file), file]));
+    const marks = { viewed: new Array<number>(), changed: new Array<number>() };
+    let unread = problem;
+
+    for (const [index, listed] of review.files.entries()) {
+      const file = known.get(keyOf(markedFile(listed)));
+
+      if (file) {
+        const now = yield* Effect.option(review.readChanges(index));
+
+        if (Option.isNone(now)) {
+          unread ??= 'Lagotto could not check every viewed file. Reload to try again.';
+        } else {
+          marks[isStillViewed(file, now.value) ? 'viewed' : 'changed'].push(index);
+        }
+      }
+    }
+
+    yield* Effect.forkIn(viewed.forgetOld, lifetime);
+
+    return { ...marks, ...(unread === undefined ? {} : { problem: unread }) };
+  });
+
+  const saveMarks = Effect.fn('saveMarks')(function* (
+    review: OpenReview,
+    marks: readonly (typeof Mark.Type)[],
+  ) {
+    const read: NewMark[] = [];
+
+    for (const mark of marks) {
+      const file = review.files[mark.index];
+
+      if (!file) {
+        return yield* new ReviewError({ message: 'Unknown file.' });
+      }
+
+      const changes = mark.viewed ? yield* review.readChanges(mark.index) : undefined;
+
+      read.push({ ...markedFile(file), changes });
+    }
+
+    return yield* viewed.save(review.place, read);
+  });
 
   const reloads = new Map<number, Semaphore.Semaphore>();
 
@@ -52,6 +116,7 @@ export const host = Effect.fn('host')(function* (
     sessions.delete(id);
 
     if (previous) {
+      yield* saving.withPermit(Effect.void);
       yield* Scope.close(previous.scope, Exit.void);
     }
   });
@@ -81,6 +146,10 @@ export const host = Effect.fn('host')(function* (
           Effect.onError(() => Scope.close(scope, Exit.void)),
         );
 
+        const marks = yield* restore(readMarks(review)).pipe(
+          Effect.onError(() => Scope.close(scope, Exit.void)),
+        );
+
         if (reloads.get(client.id) !== gate) {
           yield* Scope.close(scope, Exit.void);
 
@@ -89,25 +158,29 @@ export const host = Effect.fn('host')(function* (
 
         sessions.set(client.id, { scope, review });
 
-        return { branch: review.branch, base: review.base, files: review.files };
+        return { review: { branch: review.branch, base: review.base, files: review.files }, marks };
       });
 
       return gate.withPermit(Effect.uninterruptibleMask(reload));
     },
     readChoices: () => choices.read,
     saveChoices: ({ changes }) => choices.save(changes),
+    saveMarks: ({ marks }, { client }) => {
+      const session = sessions.get(client.id);
+
+      // Reloading the page right after a mark must not stop the save.
+      return session
+        ? Effect.uninterruptible(saving.withPermit(saveMarks(session.review, marks)))
+        : reviewGone;
+    },
     readBase: ({ index }, { client }) =>
-      sessions.get(client.id)?.review.readBase(index) ??
-      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
+      sessions.get(client.id)?.review.readBase(index) ?? reviewGone,
     readPicture: ({ index, side }, { client }) =>
-      sessions.get(client.id)?.review.readPicture(index, side) ??
-      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
+      sessions.get(client.id)?.review.readPicture(index, side) ?? reviewGone,
     readPage: ({ index }, { client }) =>
-      sessions.get(client.id)?.review.readPage(index) ??
-      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
+      sessions.get(client.id)?.review.readPage(index) ?? reviewGone,
     readPages: ({ indices }, { client }) =>
-      sessions.get(client.id)?.review.readPages(indices) ??
-      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
+      sessions.get(client.id)?.review.readPages(indices) ?? reviewGone,
   });
 
   const protocol = RpcServer.layerProtocolSocketServer.pipe(

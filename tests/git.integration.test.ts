@@ -1,3 +1,6 @@
+import { Buffer } from 'node:buffer';
+import { symlink } from 'node:fs/promises';
+
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Effect, FileSystem, Stream } from 'effect';
@@ -553,4 +556,130 @@ it.effect('streams multi-chunk UTF-8 patch pages without corrupting characters',
 
     expect(page).toContain('+' + wide + '\n');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+const describeChanges = Effect.fn('describeChanges')(function* (root: string) {
+  const { place, files, readChanges } = yield* readReview(root);
+  const paths = files.map(({ path }) => path);
+  const read = yield* Effect.forEach(paths, (_, index) => readChanges(index));
+
+  return { place, changes: new Map(paths.map((path, index) => [path, read[index]])) };
+});
+
+it.effect('sees the same changes after commits that leave them alone', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* run(root, ['init', '-q', '-b', 'main']);
+    yield* run(root, ['config', 'user.name', 'Lagotto']);
+    yield* run(root, ['config', 'user.email', 'fixture@example.invalid']);
+    yield* run(root, ['config', 'commit.gpgSign', 'false']);
+    const lines = Array.from({ length: 60 }, (_, index) => 'line ' + index);
+
+    const code = (all: readonly string[]) =>
+      files.writeFileString(root + '/code.ts', all.join('\n') + '\n');
+
+    yield* code(lines);
+    yield* files.writeFileString(root + '/picture.bin', 'a\0b');
+    yield* run(root, ['add', '.']);
+    yield* run(root, ['commit', '-qm', 'Base']);
+    yield* run(root, ['switch', '-qc', 'feature']);
+
+    const edited = lines.with(40, 'edited');
+    yield* code(edited);
+    yield* files.writeFileString(root + '/picture.bin', 'a\0c');
+    yield* files.writeFileString(root + '/new.ts', 'new\n');
+
+    for (const name of ['link', 'a link', 'länk', 'a "link"\t\\']) {
+      yield* files.symlink('code.ts', root + '/' + name);
+    }
+
+    const before = yield* describeChanges(root);
+
+    yield* run(root, ['add', '.']);
+    yield* run(root, ['commit', '-qm', 'Change']);
+    yield* run(root, ['switch', '-q', 'main']);
+    yield* code(['above', ...lines]);
+    yield* run(root, ['commit', '-qam', 'Move the lines']);
+    yield* run(root, ['switch', '-q', 'feature']);
+    yield* run(root, ['merge', '-q', '-m', 'Merge', 'main']);
+
+    expect(yield* describeChanges(root)).toEqual(before);
+
+    yield* code(['above', ...edited.with(40, 'edited again')]);
+    yield* files.writeFileString(root + '/picture.bin', 'a\0d');
+    const { changes } = yield* describeChanges(root);
+
+    expect(changes.get('code.ts')).not.toEqual(before.changes.get('code.ts'));
+    expect(changes.get('picture.bin')).not.toEqual(before.changes.get('picture.bin'));
+    expect(changes.get('new.ts')).toEqual(before.changes.get('new.ts'));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('tells two targets of a new link apart by bytes that are not text', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const read: unknown[] = [];
+
+    for (const byte of [0xe9, 0xe8]) {
+      const target = Buffer.concat([Buffer.from('caf'), Buffer.from([byte])]);
+      yield* Effect.promise(() => symlink(target, root + '/link'));
+      read.push((yield* describeChanges(root)).changes.get('link'));
+      yield* run(root, ['add', 'link']);
+      expect((yield* describeChanges(root)).changes.get('link')).toEqual(read.at(-1));
+      yield* run(root, ['rm', '-qf', 'link']);
+    }
+
+    expect(read[0]).not.toEqual(read[1]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('tells two branches apart by bytes that are not text', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const commit = yield* run(root, ['rev-parse', 'HEAD']);
+    const branches: string[] = [];
+
+    for (const bytes of [[0xe9], [0xe8], [0xc3, 0xa9]]) {
+      const name = Buffer.concat([Buffer.from('refs/heads/caf'), Buffer.from(bytes)]);
+      const ref = Buffer.concat([Buffer.from(commit + ' '), name, Buffer.from('\n')]);
+      const head = Buffer.concat([Buffer.from('ref: '), name, Buffer.from('\n')]);
+
+      // Some file systems refuse such a name, but Git also reads it from this file.
+      yield* files.writeFile(root + '/.git/packed-refs', ref);
+      yield* files.writeFile(root + '/.git/HEAD', head);
+      branches.push((yield* readReview(root)).place.branch);
+    }
+
+    expect(new Set(branches).size).toBe(branches.length);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  'names the same place from a worktree and a subfolder, and its own without a branch',
+  () =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const root = yield* files.makeTempDirectoryScoped();
+      const other = (yield* files.makeTempDirectoryScoped()) + '/other';
+      yield* createFixture(root);
+      yield* run(root, ['worktree', 'add', '-q', other, '-b', 'topic', 'feature']);
+      yield* run(root, ['switch', '-q', '--detach']);
+
+      const { place: detached } = yield* readReview(root);
+      const { place: topic } = yield* readReview(other);
+      yield* run(other, ['switch', '-q', 'feature']);
+      const { place: feature } = yield* readReview(other + '/src');
+      yield* run(other, ['switch', '-q', '--detach']);
+      yield* run(root, ['switch', '-q', 'feature']);
+
+      expect((yield* readReview(root)).place).toEqual(feature);
+      expect(topic).toEqual({ ...feature, branch: 'refs/heads/topic' });
+      expect(detached.branch).toBe('');
+      expect((yield* readReview(other)).place).not.toEqual(detached);
+    }).pipe(Effect.provide(NodeServices.layer)),
 );

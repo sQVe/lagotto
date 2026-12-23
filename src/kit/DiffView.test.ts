@@ -11,6 +11,8 @@ const props = {
     { path: 'a', first: 0, pages: [1], kind: 'new', label: 'Added', additions: 1, deletions: 0 },
   ],
   listed: [0],
+  viewed: [],
+  changed: [],
   rendered: true,
   layout: 'automatic' as const,
   wrap: true,

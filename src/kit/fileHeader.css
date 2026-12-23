@@ -16,6 +16,11 @@
   }
 }
 
+/* The file that Space marks, as its row in the tree. */
+[data-active] > .fileBar {
+  box-shadow: inset 3px 0 var(--color-control-selected-mark);
+}
+
 [data-closed] > .fileBar {
   border-bottom-color: var(--color-border);
 }
@@ -38,7 +43,9 @@
 
 .fileHeader {
   flex: 1;
-  min-width: 0;
+
+  /* Leaves some of the name when the controls beside it need the rest. */
+  min-width: min(96px, 20%);
   height: 100%;
 
   /* A fill would stop short of the controls beside the button. */
@@ -107,6 +114,16 @@
   > [data-kind='removed'] {
     color: var(--color-removed);
   }
+}
+
+.fileSince {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
 }
 
 .fileWarning {

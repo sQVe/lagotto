@@ -64,11 +64,29 @@
 
 .sidebarFooter {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) var(--space-4) var(--space-6);
+}
 
-  &[data-filtering] {
-    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-6);
+.viewedCount {
+  flex-basis: 100%;
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.viewedBar {
+  height: 3px;
+  margin-top: var(--space-2);
+  border-radius: var(--radius-small);
+  overflow: hidden;
+  background: var(--color-border);
+
+  > div {
+    height: 100%;
+    background: var(--color-control-selected-mark);
   }
 }
 

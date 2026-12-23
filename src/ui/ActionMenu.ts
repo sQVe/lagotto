@@ -8,9 +8,15 @@ import { commands, hotkey, keysOf } from './commands.ts';
 
 type OpenedMenu = typeof OpenedMenu.Type;
 
+interface Marked {
+  readonly closed: readonly number[];
+  readonly viewed: readonly number[];
+}
+
 const Events = UiSchema.TaggedEnum({
   OpenedMenu: {},
   ToggledFile: { index: Schema.Int },
+  ToggledViewed: { index: Schema.Int },
   CopiedSelection: {},
   StartedCopy: {},
   FailedCopy: {},
@@ -36,14 +42,16 @@ export const CopyText = Command.make('CopyText', { args: { text: Schema.String }
 
 const labels = { file: 'File', selection: 'Selection', branch: 'Branch' };
 
-const actionsFor = (menu: OpenedMenu | null, closed: readonly number[]) => {
+const actionsFor = (menu: OpenedMenu | null, { closed, viewed }: Marked) => {
   if (menu?.kind === 'file') {
     const fold = closed.includes(menu.index) ? 'Expand file' : 'Collapse file';
+    const mark = viewed.includes(menu.index) ? 'Mark as not viewed' : 'Mark as viewed';
 
     return [
       { value: 'path', label: 'Copy path' },
       { value: 'name', label: 'Copy file name' },
-      { value: 'fold', label: fold, apart: true },
+      { value: 'viewed', label: mark, apart: true },
+      { value: 'fold', label: fold },
     ];
   }
 
@@ -60,6 +68,7 @@ export const ActionMenu = Html.component({
     paths: Schema.Array(Schema.String),
     branch: Schema.String,
     closed: Schema.Array(Schema.Int),
+    viewed: Schema.Array(Schema.Int),
   }),
   model: Schema.Struct({ menu: Schema.NullOr(OpenedMenu) }),
   message: ActionMenuMessage,
@@ -86,6 +95,8 @@ export const ActionMenu = Html.component({
             .emit(Events.StartedCopy());
         case 'fold':
           return context.emit(Events.ToggledFile({ index }));
+        case 'viewed':
+          return context.emit(Events.ToggledViewed({ index }));
         default:
           return context.emit(Events.CopiedSelection());
       }
@@ -96,7 +107,7 @@ export const ActionMenu = Html.component({
   },
   view: (h, { menu }) => {
     const label = menu ? labels[menu.kind] : '';
-    const actions = actionsFor(menu, h.props.closed);
+    const actions = actionsFor(menu, h.props);
 
     return contextMenu(h, {
       label,
