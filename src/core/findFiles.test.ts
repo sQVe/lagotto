@@ -39,6 +39,7 @@ it.each([
   ['the file name', 'menu', ['menu/a.ts', 'a/menu.ts'], 'a/menu.ts'],
   ['the start of a word', 'b', ['a/xb.ts', 'a/x-b.ts'], 'a/x-b.ts'],
   ['letters side by side', 'abc', ['a/xaxbxc.ts', 'a/xxxabc.ts'], 'a/xxxabc.ts'],
+  ['a whole name', 'Button.ts', ['a/Button.tsx', 'long/Button.ts'], 'long/Button.ts'],
   ['the shorter path', 'a', ['long/a.ts', 'b/a.ts'], 'b/a.ts'],
 ])('prefers %s', (_, query, paths, first) => {
   expect(find(paths, query)).toEqual([first, ...paths.filter((path) => path !== first)]);
@@ -56,6 +57,18 @@ it('keeps the given order between equal matches', () => {
   expect(findFiles(files, [1, 0], 'x')).toMatchObject([{ index: 1 }, { index: 0 }]);
 });
 
+it('keeps the given order when the same gaps come at different letters', () => {
+  const paths = ['abcdxxe.ts', 'axxbcde.ts'];
+
+  expect(find(paths, 'abcde')).toEqual(paths);
+  expect(find(paths.toReversed(), 'abcde')).toEqual(paths.toReversed());
+});
+
+it('finds a letter in each of its forms', () => {
+  expect(find(['docs/ος.ts'], 'ΟΣ')).toEqual(['docs/ος.ts']);
+  expect(find(['docs/ΛΟΓΟΣ'], 'λογος')).toEqual(['docs/ΛΟΓΟΣ']);
+});
+
 it('marks the letters that matched best', () => {
   expect(marked('src/core/status.ts', 'stts')).toBe('---------st-----ts');
   expect(marked('src/ui/summary.ts', 'uisum')).toBe('----ui-sum-------');
@@ -67,6 +80,15 @@ it('finds a renamed file by its old path, with nothing to mark', () => {
   const files = [{ path: 'src/button.ts', from: 'src/press.ts' }];
 
   expect(findFiles(files, [0], 'press')).toMatchObject([{ index: 0, marks: [] }]);
+});
+
+it('ranks a renamed file by the better of its two paths', () => {
+  const files = [{ path: 'src/pressing.ts' }, { path: 'src/pre-s-s.ts', from: 'src/press.ts' }];
+
+  expect(findFiles(files, [0, 1], 'press.ts')).toMatchObject([
+    { index: 1, marks: [] },
+    { index: 0 },
+  ]);
 });
 
 it('matches whole characters, also those that take two places in a string', () => {

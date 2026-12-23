@@ -309,6 +309,8 @@ it.effect('a picked file joins the ones a filter shows, until the filter changes
 
     story.send(ReviewMessage.TypedName({ name: 'pnpm' }));
     expect(story.model).toMatchObject({ listed: [1] });
+    story.send(ReviewMessage.TypedName({ name: '' }));
+    expect(story.model).toMatchObject({ kinds: ['Generated'], listed: [1] });
     story.send(ReviewMessage.PickedKind({ kind: 'Docs' }));
     story.send(ReviewMessage.TypedName({ name: '' }));
     expect(story.model).toMatchObject({ listed: [1] });
@@ -359,6 +361,9 @@ it.effect('remembers the files jumped from, also after scrolling, the newest fir
     story.send(ReviewMessage.ClickedFile({ index: 0 }));
     expect(story.model).toMatchObject({ recent: [2] });
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ recent: [0, 2] });
+    story.send(ReviewMessage.ViewedFile({ index: 0 }));
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
     expect(story.model).toMatchObject({ recent: [0, 2] });
   }),
 );

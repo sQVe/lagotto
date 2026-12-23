@@ -147,7 +147,7 @@ const openFile = <
 ) => {
   const { selected } = model;
   const others = model.recent.filter((other) => other !== selected && other !== index);
-  const recent = selected === index ? others : [selected, ...others];
+  const recent = selected === index ? model.recent : [selected, ...others];
 
   if (model.listed.includes(index)) {
     return moveTo({ ...model, recent }, 'jump', index);
@@ -491,7 +491,7 @@ export const ReviewViewNoDeps = Html.component({
     PressedNextFile: ({ model }) => (model.state === 'ready' ? stepFile(model, 1) : model),
     PressedPreviousFile: ({ model }) => (model.state === 'ready' ? stepFile(model, -1) : model),
     TypedName: ({ model }, { name }) =>
-      model.state === 'ready' ? narrow(model, { ...model, name }) : model,
+      model.state === 'ready' ? narrow(model, { name, kinds: model.kinds }) : model,
     PickedKind: ({ model }, { kind }) =>
       model.state === 'ready'
         ? narrow(model, { name: model.name, kinds: toggle(model.kinds, kind) })

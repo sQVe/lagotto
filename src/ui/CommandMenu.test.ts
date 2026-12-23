@@ -186,6 +186,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* dialog('Go to file').toExist();
       yield* play.press('p', shortcut);
       yield* play.expect(search).toBeAbsent();
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Filter by kind…Code/u));
+      yield* play.press('p', shortcut);
+      yield* dialog('Go to file').toExist();
     }),
   );
 

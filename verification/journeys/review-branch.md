@@ -259,8 +259,8 @@ Read Ctrl as ⌘ on macOS.
    expect them in the field. Rest the pointer on the field and expect a tooltip with Ctrl and F.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then
    clear the field and press Backspace for the first list. Press Ctrl+F there and expect no change
-   behind the menu. Press J, Ctrl+P and Ctrl+K with Filter by kind open and expect nothing to
-   happen.
+   behind the menu. Press J with Filter by kind open and expect nothing to happen. Press Ctrl+P
+   there and expect the files.
 
 ## Go from change to change
 

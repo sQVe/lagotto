@@ -18,16 +18,27 @@ interface Step {
 
 type Steps = readonly (Step | undefined)[];
 
-const worth = { letter: 1, inName: 3, startOfName: 4, startOfWord: 5, nextToLast: 6 };
+// Whole numbers, so that equal matches get equal scores in whatever order they add up.
+const worth = {
+  letter: 50,
+  inName: 150,
+  startOfName: 200,
+  startOfWord: 250,
+  nextToLast: 300,
+  /** Puts a whole name before a longer one that starts with it. */
+  endOfName: 100,
+};
 
 /** Taken off for each letter skipped between two that match. */
-const skipped = 0.2;
+const skipped = 10;
 
 /** Taken off for each letter of the path, so that the shorter of two equal matches comes first. */
-const length = 0.02;
+const length = 1;
 
-// Lowercase can be longer than the letter it comes from, so change each on its own.
-const lower = (letters: readonly string[]) => letters.map((letter) => letter.toLowerCase());
+// Lowercase can be longer than the letter it comes from, so change each on its own. Some letters
+// have two lowercase forms, such as σ and ς, but share one capital.
+const lower = (letters: readonly string[]) =>
+  letters.map((letter) => letter.toUpperCase().toLowerCase());
 
 const separators = '/._- ';
 
@@ -36,12 +47,15 @@ const rate = (path: readonly string[], letters: readonly string[]) => {
 
   return letters.map((letter, index) => {
     const last = path[index - 1] ?? '/';
-    const isHump = path[index] !== letter && last === letters[index - 1];
+    const written = path[index];
+    const isCapital = written !== letter && written === written?.toUpperCase();
+    const isHump = isCapital && last === letters[index - 1];
 
     return (
       worth.letter +
       (index >= name ? worth.inName : 0) +
       (index === name ? worth.startOfName : 0) +
+      (index === letters.length - 1 ? worth.endOfName : 0) +
       (isHump || separators.includes(last) ? worth.startOfWord : 0)
     );
   });
@@ -148,7 +162,7 @@ const match = (text: string, words: readonly (readonly string[])[]): Match | und
 /**
  * The files whose path has the typed letters in this order, the best match first. The letters need
  * not be side by side. A space starts a new word, and words match in any order. A renamed file also
- * matches by its old path, which has nothing to mark.
+ * matches by its old path. When that is the better match, there is nothing to mark.
  */
 export const findFiles = (
   files: readonly Listed[],
@@ -163,9 +177,13 @@ export const findFiles = (
   const found = order.flatMap((index) => {
     const { path = '', from } = files[index] ?? {};
     const now = match(path, words);
-    const old = now ?? (from === undefined ? undefined : match(from, words));
+    const old = from === undefined ? undefined : match(from, words);
 
-    return old === undefined ? [] : [{ index, score: old.score, marks: now?.marks ?? [] }];
+    if (old && old.score > (now?.score ?? -Infinity)) {
+      return [{ index, score: old.score, marks: [] }];
+    }
+
+    return now ? [{ index, ...now }] : [];
   });
 
   return found.toSorted((one, other) => other.score - one.score);
