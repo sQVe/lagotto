@@ -79,9 +79,9 @@ Use the repository from the previous section, grouped by folder.
 
 Use the fixture from the previous section, with a few more source files.
 
-1. Expect the empty field to show the total, as in “Search 12 files”, and no window scrollbar. Type
-   part of a path in it. Expect the tree, the diff and the count, such as “3 of 12 files”, to follow
-   each letter, and the field to keep focus. Two words match in any order.
+1. Expect the empty field to show the total, as in “Search 12 files”, with Name on beside it, and no
+   window scrollbar. Type part of a path in it. Expect the tree, the diff and the count, such as “3
+   of 12 files”, to follow each letter, and the field to keep focus. Two words match in any order.
 2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
    put, also after Escape clears the field.
 3. With the keyboard alone, tab to Filter by kind, open it and pick Tests. Expect only tests, the
@@ -92,6 +92,31 @@ Use the fixture from the previous section, with a few more source files.
    clipboard to stay as it was.
 5. Type something that matches nothing. Expect “No files match.” and “0 of” in the count. Press Show
    all and expect every file and an empty field. While nothing matches, Tab should skip the diff.
+
+## Search the text
+
+Use the same fixture, with a word that is in several files, on added, removed and unchanged lines.
+
+1. Press Ctrl+F. Expect Text on, and an empty field with the focus. Type one letter and expect every
+   file. Type the rest of the word. Expect the lines that hold it below their files, in the order of
+   the tree, with green, red and gray numbers, and a count such as “1 of 13 matches in 2 of 52
+   files”. Expect a file with 10 matches or more, or one that is closed in the diff, to show only
+   its number.
+2. Type a capital letter and expect only the matches with that capital. Type something with a dot or
+   a bracket and expect just that text.
+3. Press Enter and Shift+Enter. Expect the current line and the count to follow, round and round.
+   Click a line and expect it to become the current one.
+4. Press Down. Expect the focus on the current line, and Up from the first row to return to the
+   field. Press Ctrl+F in the field twice. Expect Name, then Text, with what you typed selected. Do
+   the same with Name on and the tree.
+5. Reach Name, Text and Filter by kind with Tab, and switch with Space. Pick a kind and expect only
+   matches of that kind.
+6. Search for something absent. Expect “No matches.” with Clear search. Press Escape in the field,
+   in the list and in the tree. Expect every file and the focus in the diff each time.
+7. Make the sidebar 180 pixels wide, in light and dark. Expect to read what you type and to see
+   where each line matches.
+8. With a screen reader, press Ctrl+F twice. Expect it to say what the field searches, then the
+   number of matches.
 
 ## Group the files
 
@@ -255,8 +280,8 @@ Read Ctrl as ⌘ on macOS.
    Caps Lock and expect N and P to work the same. Click in the code first, then after a click on a
    file header, and expect no outline around either. Tab to the diff and expect an outline around
    it, also after N.
-2. Press Ctrl+F. Expect the focus in Search files with its text selected. Type j, k, n and p and
-   expect them in the field. Rest the pointer on the field and expect a tooltip with Ctrl and F.
+2. Press Ctrl+F. Expect the focus in the search field with its text selected. Type j, k, n and p and
+   expect them in the field. Rest the pointer on Name or Text and expect a tooltip with Ctrl and F.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then
    clear the field and press Backspace for the first list. Press Ctrl+F there and expect no change
    behind the menu. Press J with Filter by kind open and expect nothing to happen. Press Ctrl+P
@@ -304,7 +329,7 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    file marked.
 4. Click a file header, a row in the tree and the View button, closing its menu, and press Space
    after each. Expect the file marked. Reach a header and a checkbox with Tab and expect Space to
-   press them instead. Type a space in Search files and in the command menu.
+   press them instead. Type a space in the search field and in the command menu.
 5. Pick a kind, then press Space at its last file. Expect to go on at its first file that is not
    viewed. The count still covers every file. Mark a file from its right-click menu and with Ctrl+K.
 6. Reload both windows and expect the same marks, with the viewed files closed. Mark one file in

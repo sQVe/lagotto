@@ -16,7 +16,9 @@ it. The component that carries out a command listens for its hotkey, so the tabl
 The command menu lists the whole table, because some commands have no button whose tooltip could
 show their hotkey.
 
-Use Ctrl+P to go to one file and Ctrl+F for the search field, as in editors and browsers.
+Use Ctrl+P to go to one file and Ctrl+F for the search field, as in editors and browsers. Ctrl+F in
+the field switches between text and file names. Tab would be shorter, but people expect it to move
+on, above all with a screen reader.
 
 ## Consequences
 
