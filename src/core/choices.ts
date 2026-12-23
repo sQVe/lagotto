@@ -76,16 +76,18 @@ const SavedChoices = Schema.Struct({
 
 export type SavedChoices = typeof SavedChoices.Type;
 
-const version = 8;
+const versions = { beforeHiding: 5, hidden: 6, hiddenEverywhere: 7, code: 8 } as const;
 
-const codeFields = ['font', 'textSize', 'tabWidth', 'syntaxTheme'] as const;
+const sinceCode = ['font', 'textSize', 'tabWidth', 'syntaxTheme'] as const;
+const sinceEverywhere = [...sinceCode, 'hideEverywhere'] as const;
 
 export const { parse: parseChoices, format: formatChoices } = savedFormat(
-  version,
+  versions.code,
   new Map<number, Schema.Decoder<SavedChoices>>([
-    [version, SavedChoices],
-    [version - 1, SavedChoices.mapFields(Struct.omit(codeFields))],
-    [version - 2, SavedChoices.mapFields(Struct.omit([...codeFields, 'hideEverywhere']))],
+    [versions.code, SavedChoices],
+    [versions.hiddenEverywhere, SavedChoices.mapFields(Struct.omit(sinceCode))],
+    [versions.hidden, SavedChoices.mapFields(Struct.omit(sinceEverywhere))],
+    [versions.beforeHiding, SavedChoices.mapFields(Struct.omit([...sinceEverywhere, 'hidden']))],
   ]),
   2,
 );

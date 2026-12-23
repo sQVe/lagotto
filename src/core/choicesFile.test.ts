@@ -126,6 +126,31 @@ it.live('keeps the choices of the previous format when the next one is saved', (
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('keeps every choice of a file from before files could be hidden', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+
+    const old = {
+      grouping: 'kind',
+      markdown: 'source',
+      layout: 'unified',
+      wrap: false,
+      hideWhitespace: false,
+      sidebar: false,
+      filesWidth: 320,
+    };
+
+    yield* files.copyFile('src/core/fixtures/choicesVersion5.json', folder + '/choices.json');
+    expect(yield* savedChoices(folder).read()).toEqual({ choices: { ...defaults, ...old } });
+    yield* save(folder, { textSize: 16 });
+
+    expect(yield* savedChoices(folder).read()).toEqual({
+      choices: { ...defaults, ...old, textSize: 16 },
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('leaves the file of a newer Lagotto alone', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;

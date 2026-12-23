@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { formatChoices, parseChoices } from './choices.ts';
 
 test.for([
+  ['{"version":5,"grouping":"kind"}', { grouping: 'kind' }],
   ['{"version":6}', {}],
   ['{"version":6,"grouping":"kind"}', { grouping: 'kind' }],
   ['{"version":6,"sidebar":false}', { sidebar: false }],
@@ -28,7 +29,8 @@ test.for([
   ['{"version":8,"textSize":9}', 'damaged'],
   ['{"version":8,"textSize":25}', 'damaged'],
   ['{"version":6,"hideEverywhere":""}', 'damaged'],
-  ['{"version":5,"grouping":"kind"}', 'retired'],
+  ['{"version":5,"hidden":{}}', 'damaged'],
+  ['{"version":4,"grouping":"kind"}', 'retired'],
   ['{"version":6,"sidebar":"yes"}', 'damaged'],
   ['{"version":9,"tabs":4}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
