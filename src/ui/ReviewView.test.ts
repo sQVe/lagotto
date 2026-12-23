@@ -186,7 +186,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       fileProblem: undefined,
       selected: 0,
       recent: [],
-      act: 'jump',
+      act: 'visit',
       target: 0,
       sequence: 0,
       closed: [1],
@@ -351,7 +351,7 @@ it.effect('a picked file joins the ones a filter shows, until the filter changes
       kinds: ['Generated'],
       listed: [0, 1],
       selected: 0,
-      act: 'jump',
+      act: 'visit',
       target: 0,
     });
 
@@ -448,7 +448,7 @@ it.effect('N and P follow the files listed, in their order, and stop at the ends
   }),
 );
 
-it.effect('J leaves a closed file closed, and picking it opens it', () =>
+it.effect('goes to a closed file without opening it', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
@@ -459,7 +459,7 @@ it.effect('J leaves a closed file closed, and picking it opens it', () =>
     story.send(ReviewMessage.PressedNextFile());
     expect(story.model).toMatchObject({ selected: 1, act: 'visit', target: 1, sequence: 3 });
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
-    expect(story.model).toMatchObject({ selected: 1, act: 'jump', target: 1, sequence: 4 });
+    expect(story.model).toMatchObject({ selected: 1, act: 'visit', target: 1, sequence: 4 });
   }),
 );
 
@@ -1336,7 +1336,7 @@ it.effect('going to a file that the filter hides ends a text search that still r
     story.send(ReviewMessage.PickedKind({ kind: 'Docs' }));
     story.send(ReviewMessage.ClickedFile({ index: 0 }));
     story.resolve(SearchText, answer('retry', []));
-    expect(story.model).toMatchObject({ query: '', act: 'jump', target: 0 });
+    expect(story.model).toMatchObject({ query: '', act: 'visit', target: 0 });
     expect(story.model).toHaveProperty('listed', expect.arrayContaining([0]));
   }),
 );
@@ -1372,7 +1372,7 @@ it.effect('the hotkey in the field switches what it searches and keeps the text'
     story.send(ReviewMessage.PressedSearch({ again: false }));
     expect(story.model).toMatchObject({ mode: 'name', query: 'guide' });
     story.send(ReviewMessage.PressedEnter({ back: false }));
-    expect(story.model).toMatchObject({ act: 'jump', target: 2, query: 'guide', listed: [2] });
+    expect(story.model).toMatchObject({ act: 'visit', target: 2, query: 'guide', listed: [2] });
   }),
 );
 

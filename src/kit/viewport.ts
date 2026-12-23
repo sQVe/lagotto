@@ -234,7 +234,6 @@ export const viewport = (
   },
   initial: Choice & Viewed & Whitespace & { listed: readonly number[]; rendered: boolean },
 ): {
-  jump: (index: number) => void;
   visit: (index: number) => void;
   pick: (index: number) => void;
   space: () => void;
@@ -3816,10 +3815,6 @@ export const viewport = (
     space: pressSpace,
     part: pressPart,
     copy,
-    jump(index: number): void {
-      open(index);
-      visit(index);
-    },
     visit,
     search(next: Search | undefined): void {
       // The line on screen stays where it is once the search ends.

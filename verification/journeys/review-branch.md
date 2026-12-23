@@ -28,8 +28,8 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
    rendered Markdown, then copy. Expect just that word each time. Scroll to Line 2000.
 4. Scroll with the pointer over the docked header. Focus its title and use Page Down. Select a few
    words, collapse long.txt from the docked header and reopen it. The selection should be clear.
-   Collapse it again. Select it in the tree to expand it again. Jump back to README.md and check
-   that the original diff is visible at the top.
+   Collapse it again. Select it in the tree and expect it to stay closed. Click its header to expand
+   it. Jump back to README.md and check that the original diff is visible at the top.
 5. Stop each runner and restart it with an empty temporary directory outside a repository. Expect a
    visible “This path is not a Git repository” error.
 
@@ -50,8 +50,8 @@ name.
    the dragged text.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
-   and expect it to open and stay selected, also after making the window taller. Scroll up and
-   expect the tree to follow again.
+   and expect it to stay closed and selected, also after making the window taller. Click its header
+   and expect it to open. Scroll up and expect the tree to follow again.
 3. With the keyboard alone, tab to the tree. Use the arrow keys, Home and End to move, Left and
    Right to close and open folders, and Enter to open a file. Expect one selected row, with a bar at
    its left edge, also after Shift with an arrow key and Ctrl+A.
@@ -296,7 +296,7 @@ Use the repository from the previous section, with a closed lock file. Repeat in
    Start from the search field, with a search that leaves out the file. Expect it marked Hidden, and
    the search gone once you go there. Pick a kind, then go to a file of another kind. Expect that
    file beside the ones of the kind, until you change the filter.
-4. Go to the lock file and expect it open. Close the sidebar and go to another file.
+4. Go to the lock file and expect it to stay closed. Close the sidebar and go to another file.
 5. Press Ctrl+K, then Ctrl+P and Ctrl+K. Expect the dialog to switch each time. Press the key of the
    list that shows and expect it to close.
 6. In the combined fixture of [the large review](large-review.md), type a file name. Expect each
@@ -318,10 +318,10 @@ Read Ctrl as ⌘ on macOS.
 
 1. Press N and P. Expect the next and previous file in the tree and the diff, no further than the
    first and last file. Search for a file, leave the field and expect N and P to visit only the
-   matches. Expect a generated file to stay closed, and picking it in the tree to open it. Turn on
-   Caps Lock and expect N and P to work the same. Click in the code first, then after a click on a
-   file header, and expect no outline around either. Tab to the diff and expect an outline around
-   it, also after N.
+   matches. Expect a generated file to stay closed, also when picked in the tree or with Ctrl+P.
+   Turn on Caps Lock and expect N and P to work the same. Click in the code first, then after a
+   click on a file header, and expect no outline around either. Tab to the diff and expect an
+   outline around it, also after N.
 2. Press Ctrl+F. Expect the focus in the search field with its text selected. Type j, k, n and p and
    expect them in the field. Rest the pointer on Files or Text and expect a tooltip with Ctrl and F.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then
@@ -358,10 +358,12 @@ file longer than 100 lines with several changes. Repeat in both layouts.
 Use the repository from Go from change to change, with a pure rename and a changed picture. Start
 the browser and Electron with the same empty `XDG_DATA_HOME`.
 
-1. Press Space until every file is viewed. Expect each file to close, its header to get a check mark
-   and its row to turn quiet with one too, and the review to go on in the order of the tree. The
-   bottom of the sidebar counts along. Press Space once more and expect the last file back open,
-   without its mark. Hold Space and expect one file marked. The diff should never scroll by a page.
+1. Press Space, then click the viewed file in the tree and pick it with Ctrl+P. Expect it to stay
+   closed until you click its header. Close it again, press N, then press Space until every file is
+   viewed. Expect each file to close, its header to get a check mark and its row to turn quiet with
+   one too, and the review to go on in the order of the tree. The bottom of the sidebar counts
+   along. Press Space once more and expect the last file back open, without its mark. Hold Space and
+   expect one file marked. The diff should never scroll by a page.
 2. Click the checkbox of a file in the middle of the screen. Expect its header to stay put and the
    next file to be the current one, with a blue edge in the tree and no mark on its header. When
    that one is off screen, expect the first Space to go there and the next one to mark it. Click the

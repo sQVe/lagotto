@@ -172,7 +172,7 @@ const shownAtFirst = (
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
-  act: 'jump' | 'visit' | 'match' | 'pick' | 'space' | 'part',
+  act: 'visit' | 'match' | 'pick' | 'space' | 'part',
   index: number,
 ) => ({
   ...model,
@@ -206,7 +206,7 @@ const openFile = <
   const recent = recentAfter(model, index);
 
   if (model.listed.includes(index)) {
-    return moveTo({ ...model, recent }, 'jump', index);
+    return moveTo({ ...model, recent }, 'visit', index);
   }
 
   const pinned = narrow(model, { pinned: index });
@@ -217,7 +217,7 @@ const openFile = <
       ? pinned
       : narrow(model, { query: '', pinned: index });
 
-  return moveTo({ ...revealed, recent }, 'jump', index);
+  return moveTo({ ...revealed, recent }, 'visit', index);
 };
 
 /** The line that holds the current match, which need not be in the file on screen. */
@@ -859,7 +859,6 @@ export const ReviewViewNoDeps = Html.component({
       /** The files last jumped from, the newest first. */
       recent: Schema.Array(Schema.Int),
       act: Schema.Literals([
-        'jump',
         'visit',
         'pick',
         'space',
@@ -925,7 +924,7 @@ export const ReviewViewNoDeps = Html.component({
         order,
         selected: 0,
         recent: [],
-        act: 'jump' as const,
+        act: 'visit' as const,
         target: 0,
         sequence: 0,
         reached: '',

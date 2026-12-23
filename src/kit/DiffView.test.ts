@@ -22,7 +22,7 @@ const props = {
   tabWidth: 4,
   hideWhitespace: true,
   exposed: [],
-  act: 'jump' as const,
+  act: 'visit' as const,
   target: 0,
   sequence: 0,
 };
