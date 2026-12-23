@@ -17,6 +17,8 @@ export interface OldFile {
   /** Where each line starts, and where the last one ends. */
   readonly starts: readonly number[];
   readonly headings: readonly Heading[];
+  /** The headings of the diff without whitespace changes, when the file has one. */
+  readonly quietHeadings?: readonly Heading[] | undefined;
 }
 
 const newline = 10;

@@ -16,6 +16,7 @@ enough to understand the choice and why in one reading.
 - [0019: Show every tooltip through one shared tooltip](./0019-shared-tooltip.md)
 - [0020: Keep commands and hotkeys in one table](./0020-command-table.md)
 - [0021: Draw right-click menus in the window](./0021-right-click-menus.md)
+- [0024: Hide whitespace changes where a language ignores them](./0024-hidden-whitespace.md)
 
 ### Repository access
 

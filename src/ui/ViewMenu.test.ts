@@ -7,6 +7,7 @@ import { expect } from 'vitest';
 import { ViewMenu } from './ViewMenu.ts';
 
 const folds = { open: true, closed: true };
+const split = { layout: 'split', drawn: 'split', hideWhitespace: true, folds } as const;
 const option = (name: RegExp) => HtmlLocator.role('menuitemradio', { name });
 
 layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
@@ -20,6 +21,7 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
         layout: 'split',
         drawn: 'split',
         wrap: true,
+        hideWhitespace: true,
         folds,
       });
 
@@ -35,6 +37,7 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
         layout: 'automatic',
         drawn: 'unified',
         wrap: true,
+        hideWhitespace: true,
         folds,
       });
 
@@ -48,7 +51,7 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
 
   it.effect.each([true, false])('changes whether long lines wrap from %s', (wrap) =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(ViewMenu, { layout: 'split', drawn: 'split', wrap, folds });
+      const play = yield* HtmlPlay.make(ViewMenu, { ...split, wrap });
       const wraps = HtmlLocator.role('menuitemcheckbox', { name: 'Wrap long lines' });
 
       yield* play.click(HtmlLocator.role('button', { name: 'View, Side by side' }));
@@ -58,12 +61,25 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
     }),
   );
 
+  it.effect.each([true, false])('changes whether whitespace changes hide from %s', (hides) =>
+    Effect.gen(function* () {
+      const props = { ...split, wrap: true, hideWhitespace: hides };
+      const play = yield* HtmlPlay.make(ViewMenu, props);
+      const hiding = HtmlLocator.role('menuitemcheckbox', { name: 'Hide whitespace changes' });
+
+      yield* play.click(HtmlLocator.role('button', { name: 'View, Side by side' }));
+      yield* play.expect(hiding).toHaveAttribute('aria-checked', String(hides));
+      yield* play.click(hiding);
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedWhitespace', hide: !hides }]);
+    }),
+  );
+
   it.effect.each([
     ['Collapse all files', true],
     ['Expand all files', false],
   ] as const)('offers to %s, unless it would do nothing', ([name, closed]) =>
     Effect.gen(function* () {
-      const props = { layout: 'split', drawn: 'split', wrap: true } as const;
+      const props = { ...split, wrap: true };
       const view = HtmlLocator.role('button', { name: 'View, Side by side' });
       const action = HtmlLocator.role('menuitem', { name });
       const play = yield* HtmlPlay.make(ViewMenu, { ...props, folds });

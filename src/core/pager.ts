@@ -1,9 +1,13 @@
+import type { Lines } from '../lineRanges.ts';
+
 export interface Slice {
   spans: { offset: number; size: number }[];
   left: number;
   right: number;
   deletions: number;
   additions: number;
+  /** What the page says, when no part of the patch does. */
+  text?: string;
 }
 
 /**
@@ -23,7 +27,14 @@ export interface Pager {
   /** Says that the content differs, in place of lines. */
   readonly binary: () => void;
   readonly text: (offset: number, size: number) => void;
-  readonly close: () => { slices: Slice[]; rows: number[]; breaks: number[]; stops: Stop[] };
+  readonly close: () => {
+    slices: Slice[];
+    rows: number[];
+    breaks: number[];
+    stops: Stop[];
+    /** The changed lines of both versions. */
+    changed: Lines;
+  };
 }
 
 const limit = 96;
@@ -42,6 +53,17 @@ const newSlice = (left: number, right: number): Slice => ({
   spans: [],
 });
 
+/** Adds the next line to ranges that rise. */
+const addLine = (ranges: [number, number][], line: number) => {
+  const last = ranges.at(-1);
+
+  if (last?.[1] === line - 1) {
+    last[1] = line;
+  } else {
+    ranges.push([line, line]);
+  }
+};
+
 /** Divides the diff of one file into pages, drawn in two columns or in one. */
 export const pager = (columns: 1 | 2): Pager => {
   const slices: Slice[] = [];
@@ -49,6 +71,7 @@ export const pager = (columns: 1 | 2): Pager => {
   const breaks: number[] = [];
   const notes: Slice[] = [];
   const stops: Stop[] = [];
+  const changed = { old: new Array<[number, number]>(), new: new Array<[number, number]>() };
   let current = newSlice(0, 0);
   let first = 0;
   let left = 0;
@@ -126,6 +149,16 @@ export const pager = (columns: 1 | 2): Pager => {
     }
   };
 
+  const noteChange = (row: number, isRemoved: boolean) => {
+    noteEdit(row, isRemoved);
+
+    if (isRemoved) {
+      addLine(changed.old, left);
+    } else {
+      addLine(changed.new, right);
+    }
+  };
+
   // Git writes all deletions before the corresponding additions. In two columns each side
   // advances independently until a context line joins them again.
   const line = (marker: string) => {
@@ -143,7 +176,7 @@ export const pager = (columns: 1 | 2): Pager => {
     rows[index] = Math.max(rows[index] ?? 0, (row % limit) + 1);
 
     if (marker !== ' ') {
-      noteEdit(rowsAbove + row, marker === '-');
+      noteChange(rowsAbove + row, marker === '-');
     }
 
     if (marker !== '+') {
@@ -194,7 +227,7 @@ export const pager = (columns: 1 | 2): Pager => {
   const close = () => {
     finishHunk();
 
-    return { slices, rows, breaks, stops };
+    return { slices, rows, breaks, stops, changed };
   };
 
   return { open, hunk, line, note, binary, text, close };

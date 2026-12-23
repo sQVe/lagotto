@@ -1,5 +1,6 @@
 import { Buffer, isUtf8 } from 'node:buffer';
 
+import type { Lines } from '../lineRanges.ts';
 import { pager } from './pager.ts';
 import type { Slice, Stop } from './pager.ts';
 import { isPicturePath } from './pictures.ts';
@@ -19,27 +20,47 @@ interface Unified {
   starts: { split: Start[]; unified: Start[] };
 }
 
-interface Entry {
-  path: string;
-  status: string;
-  from?: string;
-  mode?: string;
+/** The pages of a file, and what they leave out. */
+interface Paged {
   first: number;
   pages: number[];
   breaks?: number[];
   stops?: Stop[];
   unified?: Unified;
-  markdown?: boolean;
-  image?: boolean;
-  picture?: boolean;
   /** What is hidden before each hunk and after the last one, which the patch cannot count. */
   gaps?: Gap[];
-  /** The id of the old version, for a file that can hide lines. */
-  old?: string;
   /** What Git wrote after the line numbers of each hunk, byte by byte. */
   headings?: string[];
   additions: number;
   deletions: number;
+}
+
+/** The diff of a file that leaves out whitespace changes, and how it compares with the whole one. */
+export interface Quiet extends Paged {
+  /** The changed lines that it shows. Some can be unchanged in the whole diff. */
+  shown: Lines;
+  /** The changed lines of the whole diff. */
+  all: Lines;
+  /** Where each page starts in two columns, for this diff and the whole one. */
+  starts: { quiet: Start[]; whole: Start[] };
+}
+
+export interface Entry extends Paged {
+  path: string;
+  status: string;
+  from?: string;
+  mode?: string;
+  quiet?: Quiet;
+  markdown?: boolean;
+  image?: boolean;
+  picture?: boolean;
+  /** The id of the old version, for a file that can hide lines. */
+  old?: string;
+  /** The line that starts the diff of the file, which names it byte by byte. */
+  header?: string;
+  /** The line with the ids of both versions. */
+  ids?: string;
+  changed?: Lines;
 }
 
 export interface PatchIndex {
@@ -86,6 +107,13 @@ const readEntry = (names: string[], start: number, first: number) => {
   return { file, cursor, special, old: record[2] };
 };
 
+/** Reads a file whose name nobody listed. Its header says which one it is. */
+const readUnlisted = (header: string, cursor: number, first: number) => {
+  const file: Entry = { path: header, status: 'M', first, pages: [], additions: 0, deletions: 0 };
+
+  return { file, cursor, special: false, old: '' };
+};
+
 const countLine = (file: Entry, marker: string) => {
   if (marker === '+') {
     file.additions++;
@@ -96,7 +124,7 @@ const countLine = (file: Entry, marker: string) => {
 
 const sum = (rows: readonly number[]) => rows.reduce((total, count) => total + count, 0);
 
-const startsOf = (slices: readonly Slice[]) =>
+export const startsOf = (slices: readonly Slice[]): Start[] =>
   slices.map(({ left, right, deletions, additions }): Start => [
     deletions > 0 ? left : left + 1,
     additions > 0 ? right : right + 1,
@@ -123,6 +151,7 @@ const noteHunk = (
 
 const separator = '\0\0';
 const binary = 'Binary files ';
+const ids = 'index ';
 
 export const readNames = (
   names: Uint8Array[],
@@ -153,8 +182,9 @@ export const readNames = (
   return { entries, patch: bytes.subarray(end) };
 };
 
+/** Finds the pages of a patch. Without names, the header of each file is its path. */
 export const indexPatch = (
-  names: string[],
+  names: string[] | undefined,
   files: Entry[],
   slices: Slice[],
   start: number,
@@ -198,6 +228,8 @@ export const indexPatch = (
       file.stops = two.stops;
     }
 
+    file.changed = two.changed;
+
     // Both layouts have the same pages unless a line replaces another, which takes a row more.
     if (sum(one.rows) !== sum(two.rows)) {
       file.unified = {
@@ -213,13 +245,18 @@ export const indexPatch = (
     unified = pager(1);
   };
 
-  const nextFile = () => {
+  const nextFile = (data: Buffer) => {
     if (!secondHalf) {
       closeFile();
-      const read = readEntry(names, cursor, slices.length);
+      const header = data.toString('latin1');
+
+      const read = names
+        ? readEntry(names, cursor, slices.length)
+        : readUnlisted(header, cursor, slices.length);
 
       cursor = read.cursor;
       file = read.file;
+      file.header = header;
 
       const plain = !read.special && file.status !== 'T';
 
@@ -279,6 +316,8 @@ export const indexPatch = (
       if (data.toString('utf8', 0, binary.length) === binary) {
         split.binary();
         unified.binary();
+      } else if (marker === 'i' && data.toString('utf8', 0, ids.length) === ids) {
+        entry.ids = data.toString('latin1');
       }
     } else if (marker === '\\') {
       split.note();
@@ -294,7 +333,7 @@ export const indexPatch = (
     const marker = String.fromCharCode(data[0] ?? 0);
 
     if (marker === 'd' && data.toString('utf8', 0, 'diff --git '.length) === 'diff --git ') {
-      nextFile();
+      nextFile(data);
     } else if (marker === '@') {
       begin(data);
     } else if (file) {

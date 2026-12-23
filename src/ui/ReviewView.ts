@@ -13,6 +13,7 @@ import { menuFor } from '../kit/contextMenu.ts';
 import { DiffView, Pages, Shown } from '../kit/DiffView.ts';
 import type { Content } from '../kit/DiffView.ts';
 import { FileTree, Folds } from '../kit/FileTree.ts';
+import { hidesCode } from '../kit/gaps.ts';
 import type { HiddenLines } from '../kit/gaps.ts';
 import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
@@ -32,6 +33,7 @@ import {
   turnViewed,
   viewedCount,
   withFailed,
+  withLeft,
   withoutSaved,
 } from './viewed.ts';
 import { DrawnLayout, ViewMenu } from './ViewMenu.ts';
@@ -123,25 +125,23 @@ const narrow = <M extends { review: typeof PresentedReview.Type; order: readonly
   listed: matchFiles(model.review.files, model.order, { name, kinds, pinned }),
 });
 
+type Diff = (typeof PresentedReview.Type)['files'][number];
+
 const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
   files.flatMap((file, index) => (file.closed === true ? [index] : []));
 
 /** A document says what it hides once it is drawn, and a file that hides only its end once it is read. */
 const shownAtFirst = (
-  files: readonly {
-    readonly gaps?: readonly (readonly [number, number, number?])[];
-    readonly markdown?: boolean;
-    readonly image?: boolean;
-    readonly picture?: boolean;
-  }[],
-  isRendered: boolean,
-) =>
-  files.map(({ gaps = [], markdown, image, picture }) => {
-    const isText = isRendered && markdown === true;
-    const isDocument = isText || image === true || picture === true;
+  { gaps: all, quiet, markdown, image, picture }: Diff,
+  { markdown: view, hideWhitespace }: typeof Choices.Type,
+) => {
+  const gaps = hideWhitespace && quiet ? quiet.gaps : all;
+  const isRendered = view === 'rendered';
+  const isText = isRendered && markdown === true;
+  const isDocument = isText || image === true || picture === true;
 
-    return !isDocument && gaps.some((gap) => (gap[2] ?? 0) > 0) ? 'part' : null;
-  });
+  return !isDocument && hidesCode(gaps) ? 'part' : null;
+};
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
@@ -238,10 +238,17 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedSave: { changes: ChoiceChanges, message: Schema.String },
   ClosedProblem: {},
   ToggledViewed: { index: Schema.Int },
+  ToggledWhitespace: { index: Schema.Int },
   PressedSpace: { index: Schema.Int },
   PickedViewed: {},
   MarkedLines: {
-    picked: Schema.Array(Schema.Struct({ index: Schema.Int, lines: Lines })),
+    picked: Schema.Array(
+      Schema.Struct({
+        index: Schema.Int,
+        lines: Lines,
+        quiet: Schema.optionalKey(Schema.Boolean),
+      }),
+    ),
     viewed: Schema.Boolean,
     go: Schema.Boolean,
   },
@@ -261,7 +268,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ChangedFolders: { folders: Folds },
   CopiedSelection: {},
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
-  ChangedShown: { index: Schema.Int, shown: Shown },
+  ChangedShown: { files: Schema.Array(Schema.Struct({ index: Schema.Int, shown: Shown })) },
   ChangedLayout: { layout: DrawnLayout },
   FailedCopy: {},
   CompletedNotice: {},
@@ -424,6 +431,8 @@ export const ReviewViewNoDeps = Html.component({
       choices: Choices,
       /** Choices that could not be saved. They go with the next save. */
       unsaved: ChoiceChanges,
+      /** The files that show their whitespace changes although the others hide them. */
+      exposed: Schema.Array(Schema.Int),
       /** What is wrong with the saved choices, until it is fixed or closed. */
       problem: Schema.UndefinedOr(Schema.String),
       viewed: Schema.Array(Schema.Int),
@@ -470,18 +479,19 @@ export const ReviewViewNoDeps = Html.component({
   update: {
     LoadedReview: (context, { review, marks, choices, problem }) => {
       // The diff says which one it draws once it has measured its width.
-      const drawn = choices.layout === 'unified' ? 'unified' : 'split';
+      const drawn: typeof DrawnLayout.Type = choices.layout === 'unified' ? 'unified' : 'split';
       const files = formatFiles(review, marks);
       const order = orderBy(files, choices.grouping);
       const first = order[0] ?? 0;
 
-      return context.set({
-        state: 'ready',
+      const opened = withLeft({
+        state: 'ready' as const,
         review: { ...review, files },
         groups: countKinds(files),
         ...noFilter,
         choices,
         unsaved: {},
+        exposed: [],
         problem,
         viewed: marks.viewed,
         parts: marks.parts,
@@ -492,17 +502,19 @@ export const ReviewViewNoDeps = Html.component({
         listed: order,
         selected: first,
         recent: [],
-        act: 'jump',
+        act: 'jump' as const,
         target: first,
         sequence: 0,
         reached: '',
         closed: closedAtFirst(files),
-        shown: shownAtFirst(files, choices.markdown === 'rendered'),
+        shown: files.map((file) => shownAtFirst(file, choices)),
         folders: { open: false, closed: false },
         foldFolders: { closed: false, sequence: 0 },
         copyFailed: false,
         drawn,
       });
+
+      return context.set(opened);
     },
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
     ViewedFile: ({ model }, { index }) =>
@@ -558,8 +570,22 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
     ChangedClosed: ({ model }, { closed }) =>
       model.state === 'ready' ? { ...model, closed } : model,
-    ChangedShown: ({ model }, { index, shown }) =>
-      model.state === 'ready' ? { ...model, shown: model.shown.with(index, shown) } : model,
+    ChangedShown: ({ model }, { files }) => {
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const changed = new Map(files.map(({ index, shown }) => [index, shown]));
+
+      return {
+        ...model,
+        shown: model.shown.map((before, index) => {
+          const now = changed.get(index);
+
+          return now === undefined ? before : now;
+        }),
+      };
+    },
     ChangedLayout: ({ model }, { layout }) =>
       model.state === 'ready' ? { ...model, drawn: layout } : model,
     FailedCopy: (context) =>
@@ -578,6 +604,17 @@ export const ReviewViewNoDeps = Html.component({
       const { model: turned, marks, next } = turnViewed(model, index);
 
       return context.set(moveTo(turned, 'pick', next ?? index)).run(SaveMarks.make({ marks }));
+    },
+    ToggledWhitespace: ({ model }, { index }) => {
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const { exposed } = model;
+      const others = exposed.filter((other) => other !== index);
+      const next = { ...model, exposed: exposed.includes(index) ? others : [...others, index] };
+
+      return withLeft(next);
     },
     PressedSpace: (context, { index }) => {
       const { model } = context;
@@ -637,12 +674,14 @@ export const ReviewViewNoDeps = Html.component({
       }
 
       const next = { ...model, choices: { ...model.choices, ...changes }, unsaved: {} };
-      const { grouping } = changes;
+      const { grouping, hideWhitespace } = changes;
+
+      const turned = hideWhitespace === undefined ? next : withLeft({ ...next, exposed: [] });
 
       const regrouped =
         grouping === undefined
-          ? next
-          : narrow({ ...next, order: orderBy(model.review.files, grouping) }, model);
+          ? turned
+          : narrow({ ...turned, order: orderBy(model.review.files, grouping) }, model);
 
       const saving = context
         .set(regrouped)
@@ -691,7 +730,7 @@ export const ReviewViewNoDeps = Html.component({
     }
 
     const { review, selected, listed, choices } = model;
-    const { grouping, layout, wrap, markdown, sidebar } = choices;
+    const { grouping, layout, wrap, hideWhitespace, markdown, sidebar } = choices;
     const filtering = isFiltering(model);
     const fileFolds = describeFiles(model);
     const filteringMark = filtering ? '' : undefined;
@@ -732,11 +771,12 @@ export const ReviewViewNoDeps = Html.component({
               ReachedChange: ({ index, line, removed }) =>
                 ReviewMessage.ReachedChange({ index, line, removed }),
               ChangedClosed: ({ closed }) => ReviewMessage.ChangedClosed({ closed }),
-              ChangedShown: ({ index, shown }) => ReviewMessage.ChangedShown({ index, shown }),
+              ChangedShown: ({ files }) => ReviewMessage.ChangedShown({ files }),
               ChangedLayout: (changed) => ReviewMessage.ChangedLayout({ layout: changed.layout }),
               StartedCopy: () => ReviewMessage.CompletedNotice(),
               FailedCopy: () => ReviewMessage.FailedCopy(),
               ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
+              ToggledWhitespace: ({ index }) => ReviewMessage.ToggledWhitespace({ index }),
               PressedSpace: ({ index }) => ReviewMessage.PressedSpace({ index }),
               MarkedLines: ({ picked, viewed, go }) =>
                 ReviewMessage.MarkedLines({ picked, viewed, go }),
@@ -750,6 +790,8 @@ export const ReviewViewNoDeps = Html.component({
               rendered: markdown === 'rendered',
               layout,
               wrap,
+              hideWhitespace,
+              exposed: model.exposed,
               act: model.act,
               target: model.target,
               sequence: model.sequence,
@@ -796,9 +838,11 @@ export const ReviewViewNoDeps = Html.component({
                   ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
                 PickedWrap: (picked) =>
                   ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
+                PickedWhitespace: ({ hide }) =>
+                  ReviewMessage.PickedChoices({ changes: { hideWhitespace: hide } }),
                 FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
               },
-              props: { layout, drawn: model.drawn, wrap, folds: fileFolds },
+              props: { layout, drawn: model.drawn, wrap, hideWhitespace, folds: fileFolds },
               fallback: () => h.span('Cannot change the view.'),
             }),
           ),
@@ -869,6 +913,8 @@ export const ReviewViewNoDeps = Html.component({
             PickedLayout: (picked) =>
               ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
             PickedWrap: (picked) => ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
+            PickedWhitespace: ({ hide }) =>
+              ReviewMessage.PickedChoices({ changes: { hideWhitespace: hide } }),
             PickedMarkdown: (picked) =>
               ReviewMessage.PickedChoices({ changes: { markdown: picked.markdown } }),
             PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
@@ -884,6 +930,7 @@ export const ReviewViewNoDeps = Html.component({
             layout,
             drawn: model.drawn,
             wrap,
+            hideWhitespace,
             markdown,
             kinds,
             filtering,

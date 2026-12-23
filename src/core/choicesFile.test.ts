@@ -16,6 +16,7 @@ const defaults = {
   markdown: 'rendered',
   layout: 'automatic',
   wrap: true,
+  hideWhitespace: true,
   sidebar: true,
 };
 
@@ -85,7 +86,7 @@ it.live('keeps the choices of the previous format when the next one is saved', (
     const files = yield* FileSystem.FileSystem;
     const folder = yield* files.makeTempDirectoryScoped();
     const path = folder + '/choices.json';
-    const previous = '{"version":3,"grouping":"kind","wrap":false,"filesWidth":320}';
+    const previous = '{"version":4,"grouping":"kind","wrap":false,"filesWidth":320}';
     const kept = { grouping: 'kind', wrap: false, filesWidth: 320 };
 
     yield* files.writeFileString(path, previous);
@@ -93,7 +94,7 @@ it.live('keeps the choices of the previous format when the next one is saved', (
     yield* save(folder, { sidebar: false });
     const saved = { ...defaults, ...kept, sidebar: false };
     expect(yield* savedChoices(folder).read).toEqual({ choices: saved });
-    expect(yield* files.readFileString(path)).toContain('"version": 4');
+    expect(yield* files.readFileString(path)).toContain('"version": 5');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
