@@ -1,6 +1,6 @@
 import { Effect, Schema } from 'effect';
 import { Command, UiSchema } from 'effect/ui';
-import { Html, HtmlSubscription } from 'effect/ui/html';
+import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { Grouping, Layout, Markdown } from '../core/choices.ts';
 import { commandPalette } from '../kit/commandPalette.ts';
@@ -25,6 +25,7 @@ const Events = UiSchema.TaggedEnum({
   PickedAll: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
+  PickedSidebar: {},
 });
 
 const CommandMenuMessage = UiSchema.TaggedEnum({
@@ -41,6 +42,8 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedAll: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
+  PickedSidebar: {},
+  ReturnedFocus: {},
   FadedOut: {},
 });
 
@@ -133,6 +136,13 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedViewed()),
+    // The closed dialog gives the focus back, which it can only do while the sidebar still shows.
+    PickedSidebar: (context) =>
+      context.set({ ...context.model, open: false }).run(
+        FadeOut.make({}),
+        HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus()),
+      ),
+    ReturnedFocus: (context) => context.emit(Events.PickedSidebar()),
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
   view: (h, model) => {
@@ -236,6 +246,13 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedWrap({ wrap: !wrap }),
     };
 
+    const changeSidebar = {
+      label: commands.sidebar.name,
+      icon: icons.sidebar,
+      keys: keysOf(commands.sidebar),
+      message: CommandMenuMessage.PickedSidebar(),
+    };
+
     const markFile =
       viewed === undefined
         ? []
@@ -301,7 +318,7 @@ export const CommandMenu = Html.component({
       return [
         {
           name: 'Actions',
-          commands: [...showAll, ...actions, changeWrap, ...markFile, showHotkeys],
+          commands: [...showAll, ...actions, changeWrap, changeSidebar, ...markFile, showHotkeys],
         },
         { name: 'Files', commands: order.map(openFile) },
       ];

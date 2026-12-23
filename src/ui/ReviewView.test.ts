@@ -11,8 +11,10 @@ import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
+import { commands, hotkey } from './commands.ts';
 import { FileFilter } from './FileFilter.ts';
 import {
+  LeaveSidebar,
   ReadReview,
   ReviewMessage,
   ReviewViewNoDeps,
@@ -53,6 +55,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   markdown: 'rendered' as const,
   layout: 'automatic' as const,
   wrap: true,
+  sidebar: true,
 });
 
 const marks = { viewed: [], changed: [] };
@@ -475,7 +478,7 @@ it.effect('starts with the saved width and saves a new one without moving the fi
     });
 
     scene.resolve(ReadReview, wide).expectMount(ResizePanel({ width: 320 }));
-    scene.mounted(ResizePanel, 400).expectMount(ResizePanel({ width: 400 }));
+    scene.mounted(ResizePanel, { width: 400 }).expectMount(ResizePanel({ width: 400 }));
     scene.expectExact(SaveChoices.make({ changes: { filesWidth: 400 } }));
     scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { filesWidth: 400 } }));
   }),
@@ -583,6 +586,72 @@ it.effect('saves whether long lines wrap, from either menu', () =>
         scene.resolve(SaveChoices, saved({ wrap }));
       }
     }
+  }),
+);
+
+it.effect('closes and opens the sidebar, and saves it', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const closed = { sidebar: false };
+    const hidden = HtmlLocator.role('button', { name: 'Show sidebar, topic against main' });
+    const [{ ctrl = false, meta = false } = {}] = hotkey(commands.sidebar, undefined);
+    const hide = { name: 'Hide sidebar' };
+
+    const opened = () => {
+      scene.expectExact(SaveChoices.make({ changes: { sidebar: true } }));
+      scene.resolve(SaveChoices, saved({ sidebar: true }));
+    };
+
+    const left = () => {
+      scene.expectExact(SaveChoices.make({ changes: closed }), LeaveSidebar.make({}));
+      scene.resolve(SaveChoices, saved(closed));
+      scene.resolve(LeaveSidebar, ReviewMessage.LeftSidebar());
+    };
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.click(HtmlLocator.role('button', hide));
+    left();
+    scene.expect(hidden).toHaveAttribute('aria-expanded', 'false');
+    scene.fireDocument('keydown', { key: 'b', ctrl, meta, editable: true }).expectHandled();
+    opened();
+    scene.expect(HtmlLocator.role('button', hide)).toHaveAttribute('aria-expanded', 'true');
+    scene.childEmit(CommandMenu, { _tag: 'PickedSidebar' });
+    left();
+    scene.childEmit(FileFilter, { _tag: 'PressedSearch' });
+    opened();
+    scene.childEmit(FileFilter, { _tag: 'PressedSearch' }).expectNone();
+    scene.mounted(ResizePanel, { open: false });
+    left();
+    scene.mounted(ResizePanel, { open: true });
+    opened();
+  }),
+);
+
+it.effect('the button of a closed sidebar says how many files a filter shows', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    const closed = ReviewMessage.LoadedReview({
+      review,
+      marks,
+      choices: { ...choices('kind'), sidebar: false },
+    });
+
+    const shows = 'Show sidebar, topic against main';
+
+    scene.resolve(ReadReview, closed).expectMount(ResizePanel({}));
+    scene.childEmit(CommandMenu, { _tag: 'PickedKind', kind: 'Generated' });
+
+    const counted = HtmlLocator.role('button', { name: shows + ', 1 of 2 files shown' });
+
+    scene.expect(counted).toHaveAttribute('data-marked', '');
+    scene.childEmit(CommandMenu, { _tag: 'PickedAll' });
+
+    const plain = HtmlLocator.role('button', { name: shows });
+
+    scene.expect(plain).toHaveAttribute('data-marked', false);
+    scene.childEmit(FileFilter, { _tag: 'TypedName', name: 'n' });
+    scene.expect(plain).toHaveAttribute('data-marked', false);
   }),
 );
 
