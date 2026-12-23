@@ -1,4 +1,7 @@
 import { parse, Rule } from 'postcss';
+import type { Declaration } from 'postcss';
+
+type Block = Declaration['parent'];
 
 const minimum = 4.5;
 
@@ -134,7 +137,8 @@ const contrastProblems = (
     for (const background of pairs[name] ?? []) {
       const ratio = contrast(value, behind.get(background) ?? '');
 
-      if (ratio < minimum) {
+      // Without a background there is no ratio, which is a problem too.
+      if (!(ratio >= minimum)) {
         const pair = `--color-${name} on --color-${background}`;
 
         problems.push(`${pair} is ${ratio.toFixed(2)}:1. Text needs ${String(minimum)}:1.`);
@@ -145,13 +149,13 @@ const contrastProblems = (
   return problems;
 };
 
-const isSyntax = (block: unknown) =>
+const isSyntax = (block: Block) =>
   block instanceof Rule && block.selector.startsWith('[data-syntax=');
 
 /** Checks that each block of colors in a theme is complete and its text is readable. */
 export const themeProblems = (theme: string): string[] => {
   const problems: string[] = [];
-  const blocks = new Map<unknown, Map<string, string>>();
+  const blocks = new Map<Block, Map<string, string>>();
 
   // A color scheme can also sit inside a rule, so group by the block that holds the color.
   parse(theme).walkDecls(/^--color-/u, ({ parent, prop, value }) => {
@@ -161,11 +165,12 @@ export const themeProblems = (theme: string): string[] => {
     blocks.set(parent, colors);
   });
 
-  let window: ReadonlyMap<string, string> = new Map();
+  // A syntax theme shows on the colors of the window in the same color scheme.
+  const windowOf = (block: Block) =>
+    Array.from(blocks).find(([other]) => !isSyntax(other) && other?.parent === block?.parent)?.[1];
 
   for (const [block, colors] of blocks) {
-    // A syntax theme shows on the colors of the window above it, in the same color scheme.
-    window = isSyntax(block) ? window : colors;
+    const window = isSyntax(block) ? windowOf(block) : colors;
     const wanted = isSyntax(block) ? syntax : expected;
     const found = colorProblems(colors, wanted);
 
@@ -173,7 +178,7 @@ export const themeProblems = (theme: string): string[] => {
 
     // Contrast means nothing until every color is there and can be read.
     if (found.length === 0) {
-      problems.push(...contrastProblems(colors, window));
+      problems.push(...contrastProblems(colors, window ?? new Map()));
     }
   }
 

@@ -61,6 +61,13 @@ describe('themes', () => {
     );
   });
 
+  test('a syntax theme is held against its own color scheme, wherever it stands', () => {
+    const [light = ''] = /\[data-syntax='github'\] \{[^}]*\}/u.exec(theme) ?? [];
+
+    expect(light).toContain('#1f2328');
+    expect(themeProblems(theme.replace(light, '') + light)).toEqual([]);
+  });
+
   test('a missing color is reported', () => {
     expect(replaceColor('--color-link', '')).toContain('Add --color-link');
   });

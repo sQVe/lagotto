@@ -137,7 +137,7 @@ const largePatch =
       index +
       ': string = "value-' +
       index +
-      '"; // comment ' +
+      '";\t// comment ' +
       'x'.repeat(commentPadding),
   ).join('\n') +
   '\n';

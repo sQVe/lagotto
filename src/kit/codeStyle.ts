@@ -69,7 +69,8 @@ const widthIn = (family: string, text: string) => {
 export const isUsable = (font: string): boolean => {
   const name = font.trim().toLowerCase();
 
-  if (name === '' || name === ownFont.toLowerCase()) {
+  // Without a width there is nothing to compare, and no reason to warn.
+  if (name === '' || name === ownFont.toLowerCase() || widthIn('serif', sample) === 0) {
     return true;
   }
 
