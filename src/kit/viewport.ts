@@ -244,23 +244,6 @@ export const viewport = (
     }
   };
 
-  let observing = false;
-
-  /** Follows the height of a page. The browser reports an error for one added while it reports. */
-  const measure = (element: HTMLElement) => {
-    if (!observing) {
-      observer.observe(element);
-
-      return;
-    }
-
-    requestAnimationFrame(() => {
-      if (element.isConnected) {
-        observer.observe(element);
-      }
-    });
-  };
-
   const startForeground = (item: Mounted) => {
     if (item.loading === true) {
       return;
@@ -307,7 +290,7 @@ export const viewport = (
     const drawn = () => {
       status.drawn = true;
       element.style.height = 'auto';
-      measure(element);
+      observer.observe(element);
       finishForeground(item);
     };
 
@@ -405,7 +388,7 @@ export const viewport = (
       passages.set(text, passage);
     }
 
-    measure(element);
+    observer.observe(element);
   };
 
   const attachCode = (block: Block, item: Mounted) => {
@@ -1461,11 +1444,7 @@ export const viewport = (
     }
   };
 
-  const observer = new ResizeObserver((entries) => {
-    observing = true;
-    adjust(entries);
-    observing = false;
-  });
+  const observer = new ResizeObserver(adjust);
 
   /** Handles a new width that comes in the same frame as a scroll, which would lose the held line. */
   const followWidth = () => {
