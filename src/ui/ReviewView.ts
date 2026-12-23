@@ -10,6 +10,7 @@ import {
   Found,
   Mark,
   Marks,
+  OpenedLines,
   pageBatchLimit,
   Part,
   Review,
@@ -26,7 +27,7 @@ import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { RowKeys } from '../kit/rowKeys.ts';
 import { tip, Tooltip } from '../kit/Tooltip.ts';
-import { Lines } from '../lineRanges.ts';
+import { LineRanges, Lines } from '../lineRanges.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
@@ -143,6 +144,7 @@ interface Narrowed {
   readonly kinds: readonly string[];
   readonly pinned: number | undefined;
   readonly found: typeof Answer.Type | undefined;
+  readonly opened: readonly (typeof OpenedLines.Type)[];
 }
 
 const nameIn = ({ mode, query }: Pick<Narrowed, 'mode' | 'query'>) =>
@@ -243,6 +245,42 @@ const lineAt = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
   const lines = found?.lines ?? [];
 
   return lines[matchAt(lines, at)?.row ?? 0];
+};
+
+/**
+ * Keeps the reader where they are when the same search has a new answer, because of code that opened
+ * or closed. When the current match is gone, the first one of its file takes over.
+ */
+const keepMatch = (
+  model: Pick<Narrowed, 'found' | 'order'> & {
+    readonly at: number;
+    readonly closed: readonly number[];
+    readonly openMatches: readonly number[];
+  },
+  { found }: Pick<Narrowed, 'found'>,
+) => {
+  const line = lineAt(model);
+
+  if (!found || !line || model.found?.query !== found.query) {
+    return undefined;
+  }
+
+  const { lines } = found;
+
+  if (!lines.some(({ file }) => file === line.file)) {
+    return undefined;
+  }
+
+  const row = lines.findIndex(
+    (other) => other.file === line.file && other.kind === line.kind && other.line === line.line,
+  );
+
+  const nth = matchAt(model.found.lines, model.at)?.nth ?? 0;
+  const at = row === -1 ? firstMatchFrom(lines, model.order, line.file) : matchIn(lines, row) + nth;
+  const known = new Set(model.found.lines.map(({ file }) => file));
+  const added = openAtFirst(lines, model.closed).filter((file) => !known.has(file));
+
+  return { at, openMatches: [...model.openMatches, ...added] };
 };
 
 /** Makes a match the current one and goes to it, or only to its file while that stays closed. */
@@ -380,7 +418,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ChangedFolders: { folders: Folds },
   CopiedSelection: {},
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
-  ChangedShown: { index: Schema.Int, shown: Shown },
+  ChangedShown: { index: Schema.Int, shown: Shown, opened: LineRanges },
   ChangedLayout: { layout: DrawnLayout },
   FailedCopy: {},
   CompletedNotice: {},
@@ -453,7 +491,11 @@ export class SaveMarks extends Command.Service<SaveMarks>()('lagotto/ui/SaveMark
 
 /** Finds text in the changes. A newer search stops this one. */
 export class SearchText extends Command.Service<SearchText>()('lagotto/ui/SearchText', {
-  args: { query: Schema.String, files: Schema.Array(Schema.Int) },
+  args: {
+    query: Schema.String,
+    files: Schema.Array(Schema.Int),
+    opened: Schema.Array(OpenedLines),
+  },
   success: ReviewMessage,
   mode: 'switch',
 }) {
@@ -461,8 +503,8 @@ export class SearchText extends Command.Service<SearchText>()('lagotto/ui/Search
     Effect.gen(function* () {
       const client = yield* RpcClient.make(Reviews);
 
-      return ({ query, files }) =>
-        client.searchText({ query, files }).pipe(
+      return ({ query, ...where }) =>
+        client.searchText({ query, ...where }).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: (found) => ReviewMessage.FoundText({ query, found }),
@@ -498,8 +540,11 @@ const choose = <M extends { choices: typeof Choices.Type; unsaved: typeof Choice
 });
 
 /** The search to run once the files or the text to find have changed. */
-const searchesFor = (model: Narrowed) =>
-  isTextSearch(model) ? [SearchText.make({ query: model.query, files: searched(model) })] : [];
+const searchesFor = (model: Narrowed) => {
+  const { query, opened } = model;
+
+  return isTextSearch(model) ? [SearchText.make({ query, files: searched(model), opened })] : [];
+};
 
 const nextFrame = Effect.callback<number>((resume) => {
   const frame = requestAnimationFrame((time) => {
@@ -722,6 +767,8 @@ export const ReviewViewNoDeps = Html.component({
       reached: Schema.String,
       closed: Schema.Array(Schema.Int),
       shown: Schema.Array(Shown),
+      /** The hidden code that the reader opened, which a text search goes through too. */
+      opened: Schema.Array(OpenedLines),
       folders: Folds,
       foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
       copyFailed: Schema.Boolean,
@@ -767,6 +814,7 @@ export const ReviewViewNoDeps = Html.component({
         reached: '',
         closed: closedAtFirst(files),
         shown: shownAtFirst(files, choices.markdown === 'rendered'),
+        opened: [],
         folders: { open: false, closed: false },
         foldFolders: { closed: false, sequence: 0 },
         copyFailed: false,
@@ -855,6 +903,12 @@ export const ReviewViewNoDeps = Html.component({
       }
 
       const next = narrow(model, { found: { ...found, query } });
+      const kept = keepMatch(model, next);
+
+      if (kept) {
+        return { ...next, ...kept, searchProblem: undefined };
+      }
+
       const at = firstMatchFrom(found.lines, model.order, model.selected);
       const openMatches = openAtFirst(found.lines, model.closed);
 
@@ -935,8 +989,23 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
     ChangedClosed: ({ model }, { closed }) =>
       model.state === 'ready' ? { ...model, closed } : model,
-    ChangedShown: ({ model }, { index, shown }) =>
-      model.state === 'ready' ? { ...model, shown: model.shown.with(index, shown) } : model,
+    ChangedShown: (context, { index, shown, opened: lines }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const before = model.opened.find((other) => other.index === index)?.lines ?? [];
+      const others = model.opened.filter((other) => other.index !== index);
+      const opened = lines.length > 0 ? [...others, { index, lines }] : others;
+      const next = { ...model, shown: model.shown.with(index, shown), opened };
+
+      const isSame = String(before) === String(lines);
+      const searches = isSame ? [] : searchesFor(next);
+
+      return context.set(next).run(...searches);
+    },
     ChangedLayout: ({ model }, { layout }) =>
       model.state === 'ready' ? { ...model, drawn: layout } : model,
     FailedCopy: (context) =>
@@ -1108,7 +1177,7 @@ export const ReviewViewNoDeps = Html.component({
               ReachedChange: ({ index, line, removed }) =>
                 ReviewMessage.ReachedChange({ index, line, removed }),
               ChangedClosed: ({ closed }) => ReviewMessage.ChangedClosed({ closed }),
-              ChangedShown: ({ index, shown }) => ReviewMessage.ChangedShown({ index, shown }),
+              ChangedShown: ({ _tag, ...now }) => ReviewMessage.ChangedShown(now),
               ChangedLayout: (changed) => ReviewMessage.ChangedLayout({ layout: changed.layout }),
               StartedCopy: () => ReviewMessage.CompletedNotice(),
               FailedCopy: () => ReviewMessage.FailedCopy(),

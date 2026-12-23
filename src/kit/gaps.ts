@@ -1,3 +1,4 @@
+import type { LineRange } from '../lineRanges.ts';
 import { pagesIn } from './place.ts';
 import type { PagedFile } from './place.ts';
 import type { Read } from './selection.ts';
@@ -58,6 +59,8 @@ export interface Gaps {
   readonly open: (index: number, gap: number, from: From) => void;
   readonly openAll: (index: number) => void;
   readonly closeAll: (index: number) => void;
+  /** The hidden lines that are open, by their numbers in the new version. */
+  readonly openedIn: (index: number) => readonly LineRange[];
   /** Says nothing for a file that hides no code, as far as is known. */
   readonly shown: (index: number) => Shown | undefined;
   /** Reads a page of the review, or of opened lines. */
@@ -250,6 +253,10 @@ export const gapStore = (
       whole.delete(index);
       opened.delete(index);
     },
+    openedIn: (index) =>
+      partsIn(index)
+        .flatMap(({ above, below }) => above.concat(below))
+        .map(({ next, lines }) => [next, next + lines - 1]),
     shown: (index) => {
       const isEndKnown = known.has(index) || whole.has(index);
       const isOpened = opened.has(index);

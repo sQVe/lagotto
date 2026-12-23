@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { gapStore } from './gaps.ts';
 import { compareDocuments } from './markdown.ts';
 import { placeOf } from './matchMarks.ts';
 import { reconstruct } from './reconstruct.ts';
@@ -53,6 +54,36 @@ test.for([
   const place = placeOf(at(100), blocks, arrangement);
 
   expect(place).toMatchObject({ block: { index: 1, page: 10 + page }, row });
+});
+
+const read = async () => '';
+
+test('finds a match in hidden code that is open', () => {
+  const source = {
+    ...file,
+    breaks: [1],
+    gaps: [
+      [1, 1, 0],
+      [90, 95, 40],
+      [140, 145],
+    ] as const,
+  };
+
+  const readers = { old: async () => ({ lines: 140, headings: [] }), hidden: read };
+  const gaps = gapStore([source], read, readers, new AbortController().signal, () => undefined);
+
+  gaps.open(0, 1, 'below');
+
+  const { blocks } = layout([source], new Set(), new Map(), documents(), undefined, 'split', gaps);
+
+  const placeAt = (line: number) => {
+    const found = { file: 0, kind: 'unchanged' as const, line, count: 1 };
+
+    return placeOf({ query: 'retry', lines: [found], row: 0, nth: 0 }, blocks, 'split');
+  };
+
+  expect(placeAt(114)).toBeUndefined();
+  expect(placeAt(118)).toMatchObject({ block: { gap: 1, next: 115 }, row: 3 });
 });
 
 test('a closed file has no place for its matches', () => {

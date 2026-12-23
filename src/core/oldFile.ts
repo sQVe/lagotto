@@ -1,5 +1,7 @@
 import { Buffer } from 'node:buffer';
 
+import type { LineRange } from '../lineRanges.ts';
+
 /** A part of a file that Git named in the diff, such as a function, and where that part starts. */
 interface Heading {
   readonly gap: number;
@@ -18,6 +20,16 @@ export interface OldFile {
   readonly starts: readonly number[];
   readonly headings: readonly Heading[];
 }
+
+/** Hidden lines that the reader opened, from an old and a new line on, and where their bytes are. */
+export interface OpenedRange {
+  readonly old: number;
+  readonly next: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+type Gap = readonly [old: number, next: number, lines?: number];
 
 const newline = 10;
 
@@ -135,4 +147,52 @@ export const contextPage = (
   const body = rows.split('\n').map((row) => ' ' + row + '\n');
 
   return `@@ -${old},${lines} +${next},${lines} @@\n` + body.join('');
+};
+
+/** The part of a gap that some new lines cover. */
+const partIn = (
+  { starts }: OldFile,
+  [old, next, lines = starts.length - old]: Gap,
+  [from, to]: LineRange,
+): OpenedRange => {
+  const above = Math.max(from - next, 0);
+  const below = Math.min(to - next + 1, lines);
+
+  return {
+    old: old + above,
+    next: next + above,
+    start: starts[old + above - 1] ?? 0,
+    end: starts[old + below - 1] ?? 0,
+  };
+};
+
+/** Finds the new lines among those asked for that the diff hides. It has the others itself. */
+export const openedIn = (
+  file: OldFile,
+  gaps: readonly Gap[],
+  asked: readonly LineRange[],
+): readonly OpenedRange[] => {
+  const ranges: OpenedRange[] = [];
+  let place = 0;
+
+  for (const [index, gap] of gaps.entries()) {
+    const end = gaps[index + 1]?.[1] ?? Infinity;
+
+    for (let range = asked[place]; range && range[0] < end; range = asked[place]) {
+      const part = partIn(file, gap, range);
+
+      if (part.start < part.end) {
+        ranges.push(part);
+      }
+
+      // The range can go on in the next gap.
+      if (range[1] >= end) {
+        break;
+      }
+
+      place++;
+    }
+  }
+
+  return ranges;
 };

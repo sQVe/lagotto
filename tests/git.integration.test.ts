@@ -748,6 +748,16 @@ it.effect('reads the hidden lines of a renamed file as they were when the review
 
     expect(shown.slice(1, -1)).toEqual(expected);
 
+    const query = lines[120] ?? '';
+
+    const search = (opened: readonly [number, number][]) =>
+      review.searchText(query, [index], [{ index, lines: opened }]);
+
+    const found = yield* search([[111, 131]]);
+
+    expect(found.lines.map(({ kind, line }) => [kind, line])).toContainEqual(['unchanged', 122]);
+    expect((yield* search([[126, 131]])).lines.map(({ line }) => line)).not.toContain(122);
+
     const past = yield* Effect.flip(review.readHidden({ index, old: 300, next: 301, lines: 2 }));
 
     expect(past.message).toContain('no such lines');

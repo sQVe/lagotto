@@ -43,6 +43,8 @@ export interface Block {
   groupStart?: boolean;
   /** Which gap of the file this row of hidden lines, or this page of opened lines, belongs to. */
   gap?: number;
+  /** The new line that a page of opened lines starts with. */
+  next?: number;
   codeContinuation?: boolean;
   cardEnd?: boolean;
   /** The header of a file that shows nothing below it. */
@@ -185,10 +187,10 @@ export const layout = (
     const hunks = [0, ...(breaks ?? [])];
     let nextHunk = 0;
 
-    const addPage = (page: number, rows: number, gap?: number) => {
+    const addPage = (page: number, rows: number, opened?: Pick<Block, 'gap' | 'next'>) => {
       const height = heights.get(page) ?? rows * rowHeights.line;
 
-      blocks.push({ top, height, file, index, page, rows, ...(gap === undefined ? {} : { gap }) });
+      blocks.push({ top, height, file, index, page, rows, ...opened });
       pages.push(page);
       top += height;
     };
@@ -197,7 +199,7 @@ export const layout = (
       const parts = gaps?.partsOf(index, gap);
 
       const addOpened = (opened: OpenedPage) => {
-        addPage(opened.page, opened.lines, gap);
+        addPage(opened.page, opened.lines, { gap, next: opened.next });
       };
 
       parts?.above.forEach(addOpened);

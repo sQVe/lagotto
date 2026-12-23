@@ -129,6 +129,10 @@ Use the same fixture, with a word that is in several files, on added, removed an
     where each line matches.
 12. With a screen reader, press Ctrl+F twice. Expect it to say what the field searches, then the
     number of matches.
+13. Search for a word that is in changed lines and in hidden lines of the same file. Expect only the
+    changed ones. Open the hidden lines that hold it. Expect them in the list too, in the order of
+    the file, and the diff to stay where it is. Go to one with Enter. Hide the lines again and
+    expect their matches to go. Repeat in rendered Markdown.
 
 ## Group the files
 

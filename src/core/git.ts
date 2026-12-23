@@ -11,13 +11,13 @@ import { isSearchable, textPattern } from '../textPattern.ts';
 import { changedLines } from './changedLines.ts';
 import { byReadingOrder, classify } from './fileGroups.ts';
 import { gitEnvironment } from './gitEnvironment.ts';
-import { contextPage, indexOldFile } from './oldFile.ts';
+import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 import { pictureAddress } from './pictures.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from './review.ts';
-import type { HiddenLines, PageResult, Side } from './review.ts';
+import type { HiddenLines, OpenedLines, PageResult, Side } from './review.ts';
 import { searchDiff } from './searchDiff.ts';
 
 const execute = Effect.fn('execute')(
@@ -586,28 +586,6 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
-    let searches = 0;
-
-    const searchText = Effect.fn('searchText')(
-      function* (query: string, among: readonly number[]) {
-        const search = ++searches;
-
-        if (!isSearchable(query)) {
-          return { lines: [], more: false };
-        }
-
-        const read = (into: Uint8Array, offset: number) => fillFrom(snapshot, into, offset);
-
-        return yield* searchDiff({ files, slices }, read, {
-          pattern: textPattern(query),
-          files: among,
-          limit: matchLimit,
-          isCurrent: () => search === searches,
-        });
-      },
-      Effect.mapError((error) => new ReviewError({ message: error.message })),
-    );
-
     const readBase = Effect.fn('readBase')(function* (id: number) {
       const file = files[id];
 
@@ -711,6 +689,53 @@ const build = Effect.fn('build')(
         return contextPage(part.toString('utf8'), { old, next, lines });
       },
       Effect.scoped,
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
+    let searches = 0;
+
+    const searchText = Effect.fn('searchText')(
+      function* (
+        query: string,
+        among: readonly number[],
+        opened: readonly (typeof OpenedLines.Type)[],
+      ) {
+        const search = ++searches;
+
+        if (!isSearchable(query)) {
+          return { lines: [], more: false };
+        }
+
+        const asked = new Map(opened.map(({ index: id, lines }) => [id, lines]));
+
+        const openOpened = Effect.fn('openOpened')(function* (id: number) {
+          const lines = asked.get(id) ?? [];
+
+          if (lines.length === 0) {
+            return undefined;
+          }
+
+          const old = yield* openOldFile(id);
+          const copy = yield* fs.open(oldCopy(id), { flag: 'r' });
+
+          return {
+            ranges: openedIn(old, files[id]?.gaps ?? [], lines),
+            read: (into: Uint8Array, offset: number) => fillFrom(copy, into, offset),
+          };
+        });
+
+        return yield* searchDiff(
+          { files, slices },
+          (into, offset) => fillFrom(snapshot, into, offset),
+          {
+            pattern: textPattern(query),
+            files: among,
+            limit: matchLimit,
+            isCurrent: () => search === searches,
+            opened: openOpened,
+          },
+        );
+      },
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 

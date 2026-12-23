@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
-import { Lines } from '../lineRanges.ts';
+import { LineRanges, Lines } from '../lineRanges.ts';
 import { ChoiceChanges, Choices } from './choices.ts';
 import { Group } from './fileGroups.ts';
 
@@ -105,8 +105,11 @@ export const FoundLine = Schema.Struct({
   kind: Schema.Literals(['added', 'removed', 'unchanged']),
   /** Its number in the old version when it is removed, and in the new one otherwise. */
   line: Schema.Int,
-  /** The page of the file that holds it and its row there, in two columns and in one. */
-  places: Schema.Tuple([Place, Place]),
+  /**
+   * The page of the file that holds it and its row there, in two columns and in one. Hidden code
+   * that the reader opened has no page in the diff.
+   */
+  places: Schema.optionalKey(Schema.Tuple([Place, Place])),
   /** How many times the text is in it. */
   count: Schema.Int,
   /** The first match, between a little of the text before and after it. */
@@ -120,6 +123,9 @@ export const Found = Schema.Struct({
 });
 
 export const matchLimit = 1000;
+
+/** Hidden code of a file that the reader opened, by its line numbers in the new version. */
+export const OpenedLines = Schema.Struct({ index: Schema.Int, lines: LineRanges });
 
 /** The old version of a file, as far as it tells about the hidden lines. */
 const OldFile = Schema.Struct({
@@ -179,7 +185,11 @@ export class Reviews extends RpcGroup.make(
   }),
   /** Finds text in these files, in their order. A newer search stops an older one. */
   Rpc.make('searchText', {
-    payload: { query: Schema.String, files: Schema.Array(Schema.Int) },
+    payload: {
+      query: Schema.String,
+      files: Schema.Array(Schema.Int),
+      opened: Schema.Array(OpenedLines),
+    },
     success: Found,
     error: ReviewError,
   }),

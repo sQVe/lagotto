@@ -168,6 +168,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       foldFolders: { closed: false, sequence: 0 },
       reached: '',
       shown: [null, null],
+      opened: [],
       copyFailed: false,
       drawn: 'split',
     });
@@ -515,7 +516,7 @@ it.effect('remembers how much a file shows, for its menus', () =>
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
     story.resolve(ReadReview, loaded);
-    story.send(ReviewMessage.ChangedShown({ index: 1, shown: 'whole' }));
+    story.send(ReviewMessage.ChangedShown({ index: 1, shown: 'whole', opened: [] }));
 
     expect(story.model).toMatchObject({ shown: [null, 'whole'] });
   }),
@@ -1039,7 +1040,7 @@ it.effect('a text search lists the files that hold a match, and starts at the cu
   Effect.gen(function* () {
     const story = yield* startTextSearch('retry');
 
-    story.expectExact(SearchText.make({ query: 'retry', files: [0, 1, 2] }));
+    story.expectExact(SearchText.make({ query: 'retry', files: [0, 1, 2], opened: [] }));
     expect(story.model).toMatchObject({ mode: 'text', listed: [0, 1, 2], found: undefined });
 
     story.send(ReviewMessage.ViewedFile({ index: 1 }));
@@ -1081,6 +1082,38 @@ it.effect('Enter goes through the matches, round and round', () =>
       [0, 0],
       [2, 2],
     ]);
+  }),
+);
+
+it.effect('code that opens is searched too, and the reader stays where they are', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+    const shownLines = [[1, 20]] as const;
+    const opened = [{ index: 0, lines: shownLines }];
+
+    story.resolve(SearchText, answer('retry', [foundLine(0, 30, 2), foundLine(2, 5)]));
+    story.send(ReviewMessage.PressedEnter({ back: false }));
+    story.send(ReviewMessage.ToggledMatches({ file: 2 }));
+
+    const before = story.model.state === 'ready' && story.model.sequence;
+
+    story.send(ReviewMessage.ChangedShown({ index: 0, shown: 'part', opened: shownLines }));
+    story.expectExact(SearchText.make({ query: 'retry', files: [0, 1, 2], opened }));
+
+    const { places: _, ...line } = foundLine(0, 7);
+    const hidden = { ...line, kind: 'unchanged' as const };
+    const lines = [hidden, foundLine(0, 30, 2), foundLine(1, 1), foundLine(2, 5)];
+
+    story.resolve(
+      SearchText,
+      ReviewMessage.FoundText({ query: 'retry', found: { lines, more: false } }),
+    );
+
+    expect(story.model).toMatchObject({ at: 2, openMatches: [0, 1], sequence: before });
+
+    story.send(ReviewMessage.ChangedShown({ index: 0, shown: 'part', opened: [] }));
+    story.resolve(SearchText, answer('retry', [foundLine(0, 31), foundLine(2, 5)]));
+    expect(story.model).toMatchObject({ at: 0, opened: [], sequence: before });
   }),
 );
 
@@ -1178,7 +1211,7 @@ it.effect('searches for the text that is selected in the diff, in place of an ea
     story.resolve(SearchText, answer('guide', []));
     story.send(ReviewMessage.PickedMode({ mode: 'name' }));
     story.send(ReviewMessage.PressedSearch({ again: false, selected: 'retry' }));
-    story.expectExact(SearchText.make({ query: 'retry', files: [0, 1, 2] }));
+    story.expectExact(SearchText.make({ query: 'retry', files: [0, 1, 2], opened: [] }));
     story.resolve(SearchText, answer('retry', []));
     expect(story.model).toMatchObject({ mode: 'text', query: 'retry' });
   }),
@@ -1209,11 +1242,11 @@ it.effect('changing the kinds or the order searches again', () =>
     story.resolve(SearchText, answer('retry', []));
     story.send(ReviewMessage.PickedChoices({ changes: { grouping: 'folder' } }));
     story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { grouping: 'folder' } }));
-    story.expectExact(SearchText.make({ query: 'retry', files: [2, 1, 0] }));
+    story.expectExact(SearchText.make({ query: 'retry', files: [2, 1, 0], opened: [] }));
     story.resolve(SearchText, answer('retry', []));
 
     story.send(ReviewMessage.PickedKind({ kind: 'Docs' }));
-    story.expectExact(SearchText.make({ query: 'retry', files: [] }));
+    story.expectExact(SearchText.make({ query: 'retry', files: [], opened: [] }));
     story.resolve(SearchText, answer('retry', []));
   }),
 );

@@ -2,7 +2,7 @@ import { Context, Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { Lines } from '../lineRanges.ts';
+import { LineRanges, Lines } from '../lineRanges.ts';
 import type { HiddenLines, OldFile } from './gaps.ts';
 import { viewport } from './viewport.ts';
 
@@ -52,7 +52,7 @@ const Search = Schema.Struct({
       file: Schema.Int,
       kind: Schema.Literals(['added', 'removed', 'unchanged']),
       line: Schema.Int,
-      places: Schema.Tuple([Start, Start]),
+      places: Schema.optionalKey(Schema.Tuple([Start, Start])),
       count: Schema.Int,
     }),
   ),
@@ -129,7 +129,8 @@ const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
-  ChangedShown: { index: Schema.Int, shown: Shown },
+  /** How much a file shows, and the new numbers of the hidden lines that are open. */
+  ChangedShown: { index: Schema.Int, shown: Shown, opened: LineRanges },
   /** Which layout is drawn, at first and after each change. */
   ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
   StartedCopy: {},
@@ -362,8 +363,14 @@ export const RenderDiff = Mount.makeStream(
           closed: (closed: readonly number[]) => {
             Queue.offerUnsafe(queue, Messages.ChangedClosed({ closed }));
           },
-          shown: (index: number, shown?: 'part' | 'whole') => {
-            Queue.offerUnsafe(queue, Messages.ChangedShown({ index, shown: shown ?? null }));
+          shown: (
+            index: number,
+            shown: 'part' | 'whole' | undefined,
+            opened: typeof LineRanges.Type,
+          ) => {
+            const now = { index, shown: shown ?? null, opened };
+
+            Queue.offerUnsafe(queue, Messages.ChangedShown(now));
           },
           layout: (drawn: 'split' | 'unified') => {
             Queue.offerUnsafe(queue, Messages.ChangedLayout({ layout: drawn }));

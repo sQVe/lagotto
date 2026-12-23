@@ -229,3 +229,17 @@ test('tries again to open a whole file after its length could not be read', asyn
   expect(gaps.partsOf(0, 2)).toMatchObject({ above: [{ lines: 21 }], hidden: undefined });
   expect(gaps.shown(0)).toBe('whole');
 });
+
+test('tells which hidden lines are open', () => {
+  const { gaps } = store();
+
+  gaps.open(0, 0, 'above');
+  gaps.open(0, 0, 'below');
+  gaps.open(0, 1, 'all');
+
+  expect(gaps.openedIn(0)).toEqual([
+    [1, 20],
+    [31, 50],
+    [61, 72],
+  ]);
+});

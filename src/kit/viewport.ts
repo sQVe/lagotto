@@ -1,4 +1,5 @@
-import { countLines, noLines } from '../lineRanges.ts';
+import { addLines, countLines, noLines } from '../lineRanges.ts';
+import type { LineRange } from '../lineRanges.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader.ts';
 import { drawGap } from './gapRow.ts';
 import { gapStore } from './gaps.ts';
@@ -36,6 +37,7 @@ import {
 } from './reviewLayout.ts';
 import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
+import { newSpan } from './rowLines.ts';
 import { selection } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
 import { afterResize } from './settle.ts';
@@ -159,8 +161,8 @@ export const viewport = (
     /** A change was reached, at a line or a removed line of a file, or at 0 when it has none. */
     reached: (index: number, line: number, removed: boolean) => void;
     closed: (indices: readonly number[]) => void;
-    /** How much a file shows, when that changed. */
-    shown: (index: number, now: Shown | undefined) => void;
+    /** How much a file shows and which hidden lines are open, when that changed. */
+    shown: (index: number, now: Shown | undefined, opened: readonly LineRange[]) => void;
     layout: (drawn: Layout) => void;
     copying: (step: 'started' | 'failed') => void;
     /** The checkbox of a file was clicked. */
@@ -305,14 +307,35 @@ export const viewport = (
     return documents.loaded.has(index) && isOpened ? 'whole' : undefined;
   };
 
-  const toldShown = new Map<number, Shown | undefined>();
+  /** The hidden lines of a file that are open, unless it is a document that is not here now. */
+  const openedOf = (index: number): readonly LineRange[] | undefined => {
+    if (!documents.rendered.has(index)) {
+      return addLines({ old: [], new: gaps.openedIn(index) }).new;
+    }
+
+    const view = documents.loaded.get(index);
+
+    const spans = Array.from(view?.expanded ?? []).flatMap((place): LineRange[] => {
+      const row = view?.rows[place];
+      const span = row && newSpan(row);
+
+      return span && span.start < span.end ? [[span.start + 1, span.end]] : [];
+    });
+
+    return view && addLines({ old: [], new: spans }).new;
+  };
+
+  const told = new Map<number, { readonly shown?: Shown; readonly opened: readonly LineRange[] }>();
 
   const reportShown = (index: number) => {
-    const now = shownOf(index);
+    const last = told.get(index);
+    const shown = shownOf(index);
+    const opened = openedOf(index) ?? last?.opened ?? [];
+    const isSameLines = String(last?.opened ?? []) === String(opened);
 
-    if (toldShown.get(index) !== now) {
-      toldShown.set(index, now);
-      report.shown(index, now);
+    if (last?.shown !== shown || !isSameLines) {
+      told.set(index, { ...(shown ? { shown } : {}), opened });
+      report.shown(index, shown, opened);
     }
   };
 

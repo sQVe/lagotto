@@ -216,8 +216,8 @@ export const host = Effect.fn('host')(function* (
       sessions.get(client.id)?.review.readPage(index) ?? reviewGone,
     readPages: ({ indices }, { client }) =>
       sessions.get(client.id)?.review.readPages(indices) ?? reviewGone,
-    searchText: ({ query, files }, { client }) =>
-      sessions.get(client.id)?.review.searchText(query, files) ?? reviewGone,
+    searchText: ({ query, files, opened }, { client }) =>
+      sessions.get(client.id)?.review.searchText(query, files, opened) ?? reviewGone,
   });
 
   const protocol = RpcServer.layerProtocolSocketServer.pipe(
