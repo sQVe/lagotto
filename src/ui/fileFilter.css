@@ -47,20 +47,19 @@
   font-size: var(--text-code);
   text-overflow: ellipsis;
 
+  /* The browser's own button is too small to hit. */
   &::-webkit-search-cancel-button {
-    filter: grayscale(1);
-    opacity: 0.6;
-    cursor: pointer;
-  }
-
-  /* Even unseen, it takes room from the file total. */
-  &:placeholder-shown::-webkit-search-cancel-button {
     display: none;
   }
 
   &::placeholder {
     color: var(--color-text-quiet);
   }
+}
+
+.searchClear {
+  flex-shrink: 0;
+  padding: var(--space-2);
 }
 
 .searchModes {

@@ -86,7 +86,8 @@ Use the fixture from the previous section, with a few more source files.
    tree, the diff and the count, such as “3 of 12 files”, to follow each letter, and the field to
    keep focus. Two words match in any order.
 2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
-   put, also after Escape clears the field.
+   put, also after Escape clears the field. Type again, press the cross in the field and expect an
+   empty field that keeps the focus, and every file.
 3. With the keyboard alone, tab to Filter files, open it and pick Tests. Expect only tests, the
    other kinds to fade, the button to get a dot and say how many files are hidden, a check at the
    end of the row, and the bottom of the sidebar to say it too. Pick Docs too and expect it to
