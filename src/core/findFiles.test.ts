@@ -67,6 +67,8 @@ it('keeps the given order when the same gaps come at different letters', () => {
 it('finds a letter in each of its forms', () => {
   expect(find(['docs/ος.ts'], 'ΟΣ')).toEqual(['docs/ος.ts']);
   expect(find(['docs/ΛΟΓΟΣ'], 'λογος')).toEqual(['docs/ΛΟΓΟΣ']);
+  expect(find(['Straße.ts'], 'STRAẞE')).toEqual(['Straße.ts']);
+  expect(find(['STRAẞE.ts'], 'straße')).toEqual(['STRAẞE.ts']);
 });
 
 it('marks the letters that matched best', () => {

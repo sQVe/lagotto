@@ -35,10 +35,10 @@ const skipped = 10;
 /** Taken off for each letter of the path, so that the shorter of two equal matches comes first. */
 const length = 1;
 
-// Lowercase can be longer than the letter it comes from, so change each on its own. Some letters
-// have two lowercase forms, such as σ and ς, but share one capital.
+// Lowercase can be longer than the letter it comes from, so change each on its own. By way of the
+// capital, σ and ς become the same. The capital ẞ has to become ß first for that.
 const lower = (letters: readonly string[]) =>
-  letters.map((letter) => letter.toUpperCase().toLowerCase());
+  letters.map((letter) => letter.toLowerCase().toUpperCase().toLowerCase());
 
 const separators = '/._- ';
 
