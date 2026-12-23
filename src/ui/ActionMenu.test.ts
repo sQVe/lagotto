@@ -11,6 +11,7 @@ const props = {
   branch: 'topic',
   closed: [],
   viewed: [],
+  shown: [],
   folds: { open: true, closed: false },
 };
 
@@ -85,17 +86,16 @@ it.effect.each([
 );
 
 it.effect.each([
-  [undefined, []],
+  [null, []],
   ['part', ['Show the whole file']],
   ['whole', ['Hide unchanged code']],
 ] as const)('a file that shows %s of its code offers the other', ([shown, names]) =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ActionMenu, props);
-    const known = shown ? { shown } : {};
+    const scene = yield* HtmlScene.make(ActionMenu, { ...props, shown: [shown] });
     const others = 6;
 
     scene.expectMount(WatchMenus({ open: false }));
-    scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor, ...known });
+    scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
     scene.emitted({ _tag: 'OpenedMenu' });
     scene.expect(HtmlLocator.role('menuitem')).toHaveCount(others + names.length);
 

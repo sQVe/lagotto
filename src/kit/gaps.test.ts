@@ -101,7 +101,6 @@ test('the end of a file shows once its length is known', async () => {
   const { gaps, learned } = store();
 
   expect(gaps.partsOf(0, 2).hidden).toBeUndefined();
-  expect(gaps.shown(0)).toBeUndefined();
   gaps.follow(new Set([0]));
   await expect.poll(() => learned).toEqual([0]);
   expect(gaps.partsOf(0, 2).hidden).toMatchObject({ lines: 21, above: true, below: false });
@@ -175,4 +174,29 @@ test('a copy that started before the lines closed can still read them', async ()
 
   gaps.closeAll(0);
   await expect(gaps.read(opened?.page ?? 0)).resolves.toBe('opened');
+});
+
+test('lines that open again keep their page', () => {
+  const { gaps } = store();
+
+  const openedPages = () => {
+    gaps.openAll(0);
+
+    return gaps.partsOf(0, 1).above.map((opened) => opened.page);
+  };
+
+  const first = openedPages();
+
+  gaps.closeAll(0);
+  expect(openedPages()).toEqual(first);
+});
+
+test('a file opened before its length is known opens to the end', async () => {
+  const { gaps, learned } = store();
+
+  gaps.openAll(0);
+  gaps.follow(new Set([0]));
+  await expect.poll(() => learned).toEqual([0]);
+  expect(gaps.partsOf(0, 2)).toMatchObject({ above: [{ lines: 21 }], hidden: undefined });
+  expect(gaps.shown(0)).toBe('whole');
 });

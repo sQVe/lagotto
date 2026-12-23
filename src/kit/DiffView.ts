@@ -104,10 +104,14 @@ const props = {
 
 const Props = Schema.Struct(props);
 
+/** Whether a file hides code, or shows all of it because the reader opened it. */
+export const Shown = Schema.NullOr(Schema.Literals(['part', 'whole']));
+
 const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
+  ChangedShown: { index: Schema.Int, shown: Shown },
   /** Which layout is drawn, at first and after each change. */
   ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
   StartedCopy: {},
@@ -337,6 +341,9 @@ export const RenderDiff = Mount.makeStream(
           closed: (closed: readonly number[]) => {
             Queue.offerUnsafe(queue, Messages.ChangedClosed({ closed }));
           },
+          shown: (index: number, shown?: 'part' | 'whole') => {
+            Queue.offerUnsafe(queue, Messages.ChangedShown({ index, shown: shown ?? null }));
+          },
           layout: (drawn: 'split' | 'unified') => {
             Queue.offerUnsafe(queue, Messages.ChangedLayout({ layout: drawn }));
           },
@@ -451,6 +458,7 @@ export const DiffView = Html.component({
     Scrolled: (context, message) => context.emit(message),
     ReachedChange: (context, message) => context.emit(message),
     ChangedClosed: (context, message) => context.emit(message),
+    ChangedShown: (context, message) => context.emit(message),
     ChangedLayout: (context, message) => context.emit(message),
     StartedCopy: (context, message) => context.emit(message),
     FailedCopy: (context, message) => context.emit(message),

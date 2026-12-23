@@ -3,6 +3,7 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { contextMenu, OpenedMenu } from '../kit/contextMenu.ts';
+import { Shown } from '../kit/DiffView.ts';
 import { Folds } from '../kit/FileTree.ts';
 import { wholeActions } from '../kit/gaps.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
@@ -14,6 +15,7 @@ type OpenedMenu = typeof OpenedMenu.Type;
 interface Marked {
   readonly closed: readonly number[];
   readonly viewed: readonly number[];
+  readonly shown: readonly (typeof Shown.Type)[];
   readonly folds: typeof Folds.Type;
 }
 
@@ -52,9 +54,10 @@ const viewedLines = 2;
 
 const labels = { file: 'File', selection: 'Selection', branch: 'Branch' };
 
-const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) => {
+const actionsFor = (menu: OpenedMenu | null, { closed, viewed, shown, folds }: Marked) => {
   if (menu?.kind === 'file') {
     const fold = closed.includes(menu.index) ? 'Expand file' : 'Collapse file';
+    const now = shown[menu.index];
     const mark = viewed.includes(menu.index) ? 'Mark as not viewed' : 'Mark as viewed';
 
     return [
@@ -62,7 +65,7 @@ const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) 
       { value: 'name', label: 'Copy file name' },
       { value: 'viewed', label: mark, apart: true },
       { value: 'fold', label: fold },
-      ...(menu.shown ? [{ value: 'whole', label: wholeActions[menu.shown] }] : []),
+      ...(now ? [{ value: 'whole', label: wholeActions[now] }] : []),
       { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },
       { value: 'expandAll', label: foldFilesNames.expand, disabled: !folds.closed },
     ];
@@ -93,6 +96,7 @@ export const ActionMenu = Html.component({
     branch: Schema.String,
     closed: Schema.Array(Schema.Int),
     viewed: Schema.Array(Schema.Int),
+    shown: Schema.Array(Shown),
     folds: Folds,
   }),
   model: Schema.Struct({ menu: Schema.NullOr(OpenedMenu) }),

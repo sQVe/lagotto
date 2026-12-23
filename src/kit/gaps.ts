@@ -58,7 +58,7 @@ export interface Gaps {
   readonly open: (index: number, gap: number, from: From) => void;
   readonly openAll: (index: number) => void;
   readonly closeAll: (index: number) => void;
-  /** Says nothing for a file that hides no code, or before its length is known. */
+  /** Says nothing for a file that hides no code, as far as is known. */
   readonly shown: (index: number) => Shown | undefined;
   /** Reads a page of the review, or of opened lines. */
   readonly read: Read;
@@ -83,18 +83,22 @@ const linesIn = (pages: readonly OpenedPage[]) =>
 /** Holds which hidden lines are open, until the review is reloaded. */
 export const gapStore = (
   files: readonly PagedFile[],
-  page: Read,
+  readPage: Read,
   readers: OldReaders,
   signal: AbortSignal,
   learned: (index: number) => void,
 ): Gaps => {
   const opened = new Map<number, Map<number, GapParts>>();
+  /** Every page so far. A copy can still need lines that have closed since. */
   const pages = new Map<number, OpenedPage>();
+  const numbers = new Map<string, number>();
+  /** The files to open to the end once their length is known. */
+  const whole = new Set<number>();
   const known = new Map<number, OldFile>();
   const asked = new Map<number, AbortController>();
 
   // Opened lines get numbers after all pages of the review, in both layouts.
-  let nextPage = files.reduce((most, file) => {
+  const firstPage = files.reduce((most, file) => {
     const ends = [pagesIn(file, 'split'), pagesIn(file, 'unified')].map(
       ({ first, pages: { length } }) => first + length,
     );
@@ -136,9 +140,12 @@ export const gapStore = (
 
     for (let start = 0; start < lines; start += pageRows) {
       const size = Math.min(pageRows, lines - start);
-      const part = { index, old: old + start, next: next + start, lines: size, page: nextPage++ };
+      const name = [index, old + start, size].join(':');
+      const page = numbers.get(name) ?? firstPage + pages.size;
+      const part = { index, old: old + start, next: next + start, lines: size, page };
 
-      pages.set(part.page, part);
+      numbers.set(name, page);
+      pages.set(page, part);
       added.push(part);
     }
 
@@ -170,6 +177,14 @@ export const gapStore = (
     opened.set(index, (opened.get(index) ?? new Map<number, GapParts>()).set(gap, parts));
   };
 
+  const openAll = (index: number) => {
+    whole.add(index);
+
+    gapsOf(index).forEach((_, gap) => {
+      open(index, gap, 'all');
+    });
+  };
+
   const ask = (index: number) => {
     const controller = new AbortController();
 
@@ -180,6 +195,11 @@ export const gapStore = (
       .then((file) => {
         if (!signal.aborted && !controller.signal.aborted) {
           known.set(index, file);
+
+          if (whole.has(index)) {
+            openAll(index);
+          }
+
           learned(index);
         }
       })
@@ -206,20 +226,12 @@ export const gapStore = (
       return isHidden ? heading.text : undefined;
     },
     open,
-    openAll: (index) => {
-      gapsOf(index).forEach((_, gap) => {
-        open(index, gap, 'all');
-      });
-    },
-    // A copy may still need the opened lines, so their pages stay readable.
+    openAll,
     closeAll: (index) => {
+      whole.delete(index);
       opened.delete(index);
     },
     shown: (index) => {
-      if (!known.has(index)) {
-        return undefined;
-      }
-
       if (partsIn(index).some(({ hidden }) => hidden)) {
         return 'part';
       }
@@ -229,7 +241,7 @@ export const gapStore = (
     read: (number, reading) => {
       const lines = pages.get(number);
 
-      return lines ? readers.hidden(lines, reading) : page(number, reading);
+      return lines ? readers.hidden(lines, reading) : readPage(number, reading);
     },
     follow: (near) => {
       for (const [index, controller] of asked) {

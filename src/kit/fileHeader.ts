@@ -193,7 +193,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
   bar.className = 'fileBar';
   bar.style.height = pixels(rowHeights.fileHeader);
-  setMenu(bar, 'file', block.index, actions.shown);
+  setMenu(bar, 'file', block.index);
   bar.append(button);
   element.append(bar);
 

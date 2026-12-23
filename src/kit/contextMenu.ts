@@ -38,31 +38,14 @@ export const menuFor = (kind: MenuKind, index = 0): MenuAttributes => ({
   'data-menu-index': String(index),
 });
 
-const Shown = Schema.Literals(['part', 'whole']);
-
-type Shown = typeof Shown.Type;
-
-export const setMenu = (element: HTMLElement, kind: MenuKind, index = 0, shown?: Shown): void => {
+export const setMenu = (element: HTMLElement, kind: MenuKind, index = 0): void => {
   element.dataset.menu = kind;
   element.dataset.menuIndex = String(index);
-
-  if (shown) {
-    element.dataset.menuShown = shown;
-  } else {
-    delete element.dataset.menuShown;
-  }
 };
-
-const isShown = Schema.is(Shown);
-
-const shownOn = ({ dataset: { menuShown } }: HTMLElement) =>
-  isShown(menuShown) ? { shown: menuShown } : {};
 
 export const OpenedMenu = Schema.Struct({
   kind: MenuKind,
   index: Schema.Int,
-  /** How much of a file is on screen, when the diff hides some of it. */
-  shown: Schema.optionalKey(Shown),
   byKey: Schema.Boolean,
   anchor: Schema.Struct({
     x: Schema.Finite,
@@ -205,9 +188,9 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
     owner.dataset.menuOpen = '';
 
     const { x, y, width, height } = point ?? keyAnchor(element);
-    const place = { byKey: point === undefined, anchor: { x, y, width, height } };
+    const index = Number(element.dataset.menuIndex);
 
-    send({ kind, index: Number(element.dataset.menuIndex), ...shownOn(element), ...place });
+    send({ kind, index, byKey: point === undefined, anchor: { x, y, width, height } });
   };
 
   document.addEventListener(

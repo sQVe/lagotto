@@ -129,12 +129,12 @@ const buttonOf = (gap: HTMLElement | undefined, from: From) =>
 
 const isPointing = () => 'pointing' in document.documentElement.dataset;
 
-/** Moves the focus to what is left of a gap, and shows it to a reader without a pointer. */
-const focusRow = (target: HTMLElement | undefined) => {
-  target?.focus({ preventScroll: true });
+/** Moves the focus to a row, and shows it to a reader without a pointer. */
+const focusRow = (target: HTMLElement) => {
+  target.focus({ preventScroll: true });
 
   if (!isPointing()) {
-    target?.scrollIntoView({ block: 'nearest' });
+    target.scrollIntoView({ block: 'nearest' });
   }
 };
 
@@ -157,6 +157,8 @@ export const viewport = (
     /** A change was reached, at a line or a removed line of a file, or at 0 when it has none. */
     reached: (index: number, line: number, removed: boolean) => void;
     closed: (indices: readonly number[]) => void;
+    /** How much a file shows, when that changed. */
+    shown: (index: number, now: Shown | undefined) => void;
     layout: (drawn: Layout) => void;
     copying: (step: 'started' | 'failed') => void;
     /** The checkbox of a file was clicked. */
@@ -292,7 +294,20 @@ export const viewport = (
       return 'part';
     }
 
-    return (expansions.get(index)?.size ?? 0) > 0 ? 'whole' : undefined;
+    const isOpened = (expansions.get(index)?.size ?? 0) > 0;
+
+    return documents.loaded.has(index) && isOpened ? 'whole' : undefined;
+  };
+
+  const toldShown = new Map<number, Shown | undefined>();
+
+  const reportShown = (index: number) => {
+    const now = shownOf(index);
+
+    if (toldShown.get(index) !== now) {
+      toldShown.set(index, now);
+      report.shown(index, now);
+    }
   };
 
   const headerState = (index: number) => {
@@ -541,6 +556,7 @@ export const viewport = (
         item.failed = true;
         element.classList.remove('pageLoading');
         element.textContent = 'Cannot load diff. Reload the review.';
+        actions.noteLine();
       });
   };
 
@@ -553,6 +569,7 @@ export const viewport = (
 
     if (block.page < 0) {
       attachHeader(block, element, headerState(block.index));
+      reportShown(block.index);
 
       return;
     }
@@ -1016,10 +1033,10 @@ export const viewport = (
 
   /** Whether the code on screen is drawn, and the plan knows how tall it is. */
   const isDrawn = () =>
-    Array.from(mounted.values()).every(({ element }) => {
+    Array.from(mounted.values()).every(({ element, failed: isBroken }) => {
       const planned = element.dataset.height;
 
-      if (planned === undefined || !isOnScreen(element)) {
+      if (isBroken === true || planned === undefined || !isOnScreen(element)) {
         return true;
       }
 
@@ -1038,6 +1055,8 @@ export const viewport = (
     // After the frame, when the browser has already laid out the text.
     noting = setTimeout(() => {
       if (cardWidth() === width) {
+        actions.followFocus();
+
         const line = checkHeld() ?? lineAtTop();
         const isPinned = pinned?.scroll === scrollPosition() && !(line && isDrawn());
 
@@ -1231,6 +1250,7 @@ export const viewport = (
 
           forget(passage);
           documents.loaded.delete(index);
+          reportShown(index);
           evicted = true;
         }
       }
@@ -1290,6 +1310,7 @@ export const viewport = (
   };
 
   const refreshHeader = (index: number) => {
+    reportShown(index);
     const item = mounted.get(-1 - index);
 
     if (!item) {
@@ -1864,30 +1885,47 @@ export const viewport = (
     };
   };
 
-  /** Finds a block. If it moved too far away to be drawn, a reader without a pointer goes there. */
-  const reach = (id: ReturnType<typeof key>) => {
-    const block = plan.blocks.find((other) => key(other) === id);
+  /** The gap that keeps the focus, until all code around it is drawn. */
+  let followed: { readonly id: ReturnType<typeof key>; readonly from: From } | undefined;
 
-    if (block && !mounted.has(id) && !isPointing()) {
-      pinned = undefined;
-      held = undefined;
-      seek(Math.max(0, block.top - lead));
+  /** Moves the focus to what is left of a gap, and goes there with a reader without a pointer. */
+  const focusGap = (id: ReturnType<typeof key>, from: From) => {
+    const block = plan.blocks.find((other) => key(other) === id);
+    const above = block ? block.top - scrollPosition() : 0;
+    const isSeen = above >= 0 && above + (block?.height ?? 0) <= node.clientHeight;
+
+    if (!isSeen && !isPointing() && pin(id, node.clientHeight / 2)) {
       draw();
     }
 
-    return mounted.get(id)?.element;
+    buttonOf(mounted.get(id)?.element, from)?.focus({ preventScroll: true });
   };
 
-  /** Moves the focus to what is left of a gap in a document, or else to the row that opened. */
-  const focusOpened = (gap: Row | undefined, row: Row | undefined, from: From) => {
-    const left = buttonOf(gap && reach(gap), from);
-    const opened = row && mounted.get(row)?.element;
+  /** Long lines can push a gap away once they are drawn, so the focus goes after it. */
+  const followFocus = () => {
+    const isStill = pinned?.scroll === scrollPosition();
 
-    if (opened) {
-      opened.tabIndex = -1;
+    const isWaiting = isStill && !isDrawn();
+
+    if (!followed || isWaiting) {
+      return;
     }
 
-    focusRow(left ?? opened);
+    const { id, from } = followed;
+    const active = document.activeElement;
+    const isLost = active === node || active === document.body;
+    const isFree = isLost || mounted.get(id)?.element.contains(active) === true;
+
+    followed = undefined;
+
+    if (isStill && isFree) {
+      focusGap(id, from);
+    }
+  };
+
+  const keepFocus = (id: ReturnType<typeof key>, from: From) => {
+    focusGap(id, from);
+    followed = { id, from };
   };
 
   const openRows = (block: Block, row: Row, from: From) => {
@@ -1913,9 +1951,15 @@ export const viewport = (
         ({ gap }) => gap?.last === first - 1 || gap?.first === last + 1,
       );
 
-      const revealed = isUpward ? last : first;
+      const revealed = view.rows[isUpward ? last : first];
+      const opened = revealed && mounted.get(revealed)?.element;
 
-      focusOpened(remaining, view.rows[revealed], from);
+      if (remaining) {
+        keepFocus(remaining, from);
+      } else if (opened) {
+        opened.tabIndex = -1;
+        focusRow(opened);
+      }
     }
   };
 
@@ -1961,7 +2005,7 @@ export const viewport = (
     redrawGaps(index, hold);
 
     if (hadFocus) {
-      focusRow(buttonOf(reach(key(block)), from));
+      keepFocus(key(block), from);
     }
   };
 
@@ -2510,6 +2554,8 @@ export const viewport = (
     switchMode,
     openRows,
     openGap,
+    followFocus,
+    noteLine,
     turnWhole,
     learn,
     settleLine,

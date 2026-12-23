@@ -157,6 +157,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       folders: { open: false, closed: false },
       foldFolders: { closed: false, sequence: 0 },
       reached: '',
+      shown: [null, null],
       copyFailed: false,
       drawn: 'split',
     });
@@ -410,6 +411,17 @@ it.effect('shows a whole file from its menu', () =>
     story.resolve(ReadReview, loaded).send(ReviewMessage.TurnedWhole({ index: 1 }));
 
     expect(story.model).toMatchObject({ selected: 0, act: 'turnWhole', target: 1, sequence: 1 });
+  }),
+);
+
+it.effect('remembers how much a file shows, for its menus', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded);
+    story.send(ReviewMessage.ChangedShown({ index: 1, shown: 'whole' }));
+
+    expect(story.model).toMatchObject({ shown: [null, 'whole'] });
   }),
 );
 
