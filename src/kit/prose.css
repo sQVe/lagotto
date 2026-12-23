@@ -231,19 +231,6 @@
   }
 }
 
-.fold {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-5);
-  background: var(--color-surface-sunken);
-  padding: var(--space-2);
-
-  > .button {
-    color: var(--color-link);
-  }
-}
-
 ::highlight(match) {
   background: var(--color-match);
   color: var(--color-match-text);

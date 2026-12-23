@@ -18,9 +18,10 @@ import {
 } from '../core/review.ts';
 import { button } from '../kit/button.ts';
 import { menuFor } from '../kit/contextMenu.ts';
-import { DiffView, Pages } from '../kit/DiffView.ts';
+import { DiffView, Pages, Shown } from '../kit/DiffView.ts';
 import type { Content } from '../kit/DiffView.ts';
 import { FileTree, Folds } from '../kit/FileTree.ts';
+import type { HiddenLines } from '../kit/gaps.ts';
 import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { RowKeys } from '../kit/rowKeys.ts';
@@ -168,6 +169,23 @@ const narrow = <M extends Narrowed>(
 
 const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
   files.flatMap((file, index) => (file.closed === true ? [index] : []));
+
+/** A document says what it hides once it is drawn, and a file that hides only its end once it is read. */
+const shownAtFirst = (
+  files: readonly {
+    readonly gaps?: readonly (readonly [number, number, number?])[];
+    readonly markdown?: boolean;
+    readonly image?: boolean;
+    readonly picture?: boolean;
+  }[],
+  isRendered: boolean,
+) =>
+  files.map(({ gaps = [], markdown, image, picture }) => {
+    const isText = isRendered && markdown === true;
+    const isDocument = isText || image === true || picture === true;
+
+    return !isDocument && gaps.some((gap) => (gap[2] ?? 0) > 0) ? 'part' : null;
+  });
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
@@ -356,11 +374,13 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PressedNextFile: {},
   PressedPreviousFile: {},
   ToggledFile: { index: Schema.Int },
+  TurnedWhole: { index: Schema.Int },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
   ChangedFolders: { folders: Folds },
   CopiedSelection: {},
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
+  ChangedShown: { index: Schema.Int, shown: Shown },
   ChangedLayout: { layout: DrawnLayout },
   FailedCopy: {},
   CompletedNotice: {},
@@ -691,6 +711,7 @@ export const ReviewViewNoDeps = Html.component({
         'step',
         'match',
         'toggle',
+        'turnWhole',
         'collapseAll',
         'expandAll',
         'copy',
@@ -700,6 +721,7 @@ export const ReviewViewNoDeps = Html.component({
       /** The file and line of the change last jumped to, for a screen reader. */
       reached: Schema.String,
       closed: Schema.Array(Schema.Int),
+      shown: Schema.Array(Shown),
       folders: Folds,
       foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
       copyFailed: Schema.Boolean,
@@ -744,6 +766,7 @@ export const ReviewViewNoDeps = Html.component({
         sequence: 0,
         reached: '',
         closed: closedAtFirst(files),
+        shown: shownAtFirst(files, choices.markdown === 'rendered'),
         folders: { open: false, closed: false },
         foldFolders: { closed: false, sequence: 0 },
         copyFailed: false,
@@ -894,6 +917,10 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready'
         ? { ...model, act: 'toggle', target: index, sequence: model.sequence + 1 }
         : model,
+    TurnedWhole: ({ model }, { index }) =>
+      model.state === 'ready'
+        ? { ...model, act: 'turnWhole', target: index, sequence: model.sequence + 1 }
+        : model,
     FoldedFiles: ({ model }, { closed }) =>
       model.state === 'ready'
         ? { ...model, act: closed ? 'collapseAll' : 'expandAll', sequence: model.sequence + 1 }
@@ -908,6 +935,8 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
     ChangedClosed: ({ model }, { closed }) =>
       model.state === 'ready' ? { ...model, closed } : model,
+    ChangedShown: ({ model }, { index, shown }) =>
+      model.state === 'ready' ? { ...model, shown: model.shown.with(index, shown) } : model,
     ChangedLayout: ({ model }, { layout }) =>
       model.state === 'ready' ? { ...model, drawn: layout } : model,
     FailedCopy: (context) =>
@@ -1079,6 +1108,7 @@ export const ReviewViewNoDeps = Html.component({
               ReachedChange: ({ index, line, removed }) =>
                 ReviewMessage.ReachedChange({ index, line, removed }),
               ChangedClosed: ({ closed }) => ReviewMessage.ChangedClosed({ closed }),
+              ChangedShown: ({ index, shown }) => ReviewMessage.ChangedShown({ index, shown }),
               ChangedLayout: (changed) => ReviewMessage.ChangedLayout({ layout: changed.layout }),
               StartedCopy: () => ReviewMessage.CompletedNotice(),
               FailedCopy: () => ReviewMessage.FailedCopy(),
@@ -1256,6 +1286,7 @@ export const ReviewViewNoDeps = Html.component({
         ActionMenu(h, {
           onEmit: {
             ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
+            TurnedWhole: ({ index }) => ReviewMessage.TurnedWhole({ index }),
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             CopiedSelection: () => ReviewMessage.CopiedSelection(),
@@ -1268,6 +1299,7 @@ export const ReviewViewNoDeps = Html.component({
             paths: review.files.map(({ path }) => path),
             branch: review.branch,
             closed: model.closed,
+            shown: model.shown,
             viewed: model.viewed,
             folds: fileFolds,
           },
@@ -1309,6 +1341,10 @@ const pages = Layer.effect(
 
         return requests[content]().pipe(Effect.timeout('30 seconds'));
       },
+      readOldFile: (index: number) =>
+        client.readOldFile({ index }).pipe(Effect.timeout('30 seconds')),
+      readHidden: (lines: HiddenLines) =>
+        client.readHidden(lines).pipe(Effect.timeout('30 seconds')),
       batchLimit: pageBatchLimit,
       readPages: (indices: readonly number[]) =>
         client.readPages({ indices }).pipe(Effect.timeout('30 seconds')),

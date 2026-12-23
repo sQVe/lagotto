@@ -175,3 +175,16 @@ test('a change covers the rows from its stop on, also on later pages', () => {
   expect(rows).toEqual([95, 0, 0]);
   expect(blocks.map((block) => rowFrom(undefined, block))).toEqual([Infinity, Infinity, Infinity]);
 });
+
+const count = (blocks: Block[]) => stopsIn(blocks, 'split').length;
+
+test('finds no change in lines that the reader opened', () => {
+  const [change, ...rest] = blocksOf({ listed: [0] }).filter(({ page }) => page >= 0);
+  const opened = change && { ...change, page: 40, gap: 0 };
+
+  const headers = blocksOf({ listed: [0] }).filter(({ page }) => page < 0);
+  const plain = [...headers, ...(change ? [change] : []), ...rest];
+  const withOpened = [...headers, ...(opened ? [opened] : []), ...plain.slice(headers.length)];
+
+  expect(count(withOpened)).toBe(count(plain));
+});

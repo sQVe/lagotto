@@ -54,14 +54,23 @@ document.body.append(pane);
 
 const empty = () => Promise.resolve('');
 
+const others = {
+  base: empty,
+  before: empty,
+  after: empty,
+  old: () => Promise.resolve({ lines: 0, headings: [] }),
+  hidden: empty,
+};
+
 const view = viewport(
   pane,
   [file],
-  { page: read, base: empty, before: empty, after: empty },
+  { page: read, ...others },
   {
     active: () => undefined,
     reached: () => undefined,
     closed: () => undefined,
+    shown: () => undefined,
     layout: () => undefined,
     copying: () => undefined,
     view: () => undefined,
@@ -136,11 +145,12 @@ document.body.append(largePane);
 const largeView = viewport(
   largePane,
   [largeFile],
-  { page: () => Promise.resolve(largePatch), base: empty, before: empty, after: empty },
+  { page: () => Promise.resolve(largePatch), ...others },
   {
     active: () => undefined,
     reached: () => undefined,
     closed: () => undefined,
+    shown: () => undefined,
     layout: () => undefined,
     copying: () => undefined,
     view: () => undefined,
