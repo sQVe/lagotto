@@ -1454,7 +1454,7 @@ export const viewport = (
     adjust(entries);
 
     if (scrolledBy !== 0) {
-      held = lineAtTop() ?? held;
+      held = lineAtTop();
     }
   };
 
