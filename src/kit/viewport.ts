@@ -2783,7 +2783,8 @@ export const viewport = (
     action(holdPlace()).then(done).catch(done);
   };
 
-  const pressSelected = (go: boolean) => {
+  /** Marks the changed lines that are selected, or does something else when there are none. */
+  const pressSelected = (go: boolean, otherwise?: () => void) => {
     const now = selected();
     const pages = now?.kind === 'code' ? now.pages : [];
 
@@ -2795,7 +2796,13 @@ export const viewport = (
       const { found, isLatest } = await readSelected();
       const last = found?.picked.at(-1);
 
-      if (!isLatest || !found || !last) {
+      if (!isLatest) {
+        return;
+      }
+
+      if (!found || !last) {
+        otherwise?.();
+
         return;
       }
 
@@ -3139,6 +3146,8 @@ export const viewport = (
   watchSpace((withShift) => {
     if (withShift) {
       pressPart();
+    } else if (selected()) {
+      pressSelected(true, pressSpace);
     } else {
       pressSpace();
     }
