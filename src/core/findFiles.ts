@@ -42,14 +42,14 @@ const lower = (letters: readonly string[]) =>
 
 const separators = '/._- ';
 
+const isCapital = (letter: string) => letter !== letter.toLowerCase();
+
 const rate = (path: readonly string[], letters: readonly string[]) => {
   const name = path.lastIndexOf('/') + 1;
 
-  return letters.map((letter, index) => {
+  return letters.map((_, index) => {
     const last = path[index - 1] ?? '/';
-    const written = path[index];
-    const isCapital = written !== letter && written === written?.toUpperCase();
-    const isHump = isCapital && last === letters[index - 1];
+    const isHump = isCapital(path[index] ?? '') && !isCapital(last);
 
     return (
       worth.letter +

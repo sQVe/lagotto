@@ -38,6 +38,7 @@ it.each([
 it.each([
   ['the file name', 'menu', ['menu/a.ts', 'a/menu.ts'], 'a/menu.ts'],
   ['the start of a word', 'b', ['a/xb.ts', 'a/x-b.ts'], 'a/x-b.ts'],
+  ['a capital after ß', 'b', ['maßband.ts', 'maßBand.ts'], 'maßBand.ts'],
   ['letters side by side', 'abc', ['a/xaxbxc.ts', 'a/xxxabc.ts'], 'a/xxxabc.ts'],
   ['a whole name', 'Button.ts', ['a/Button.tsx', 'long/Button.ts'], 'long/Button.ts'],
   ['the shorter path', 'a', ['long/a.ts', 'b/a.ts'], 'b/a.ts'],
