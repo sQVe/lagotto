@@ -544,13 +544,7 @@ export const viewport = (
   };
 
   /** The held line, unless the reader has scrolled since. */
-  const checkHeld = () => {
-    if (held?.scroll !== scrollPosition()) {
-      held = undefined;
-    }
-
-    return held;
-  };
+  const checkHeld = () => (held?.scroll === scrollPosition() ? held : undefined);
 
   const drawnPage = (page: number) =>
     mounted.get(page)?.element.querySelector('diffs-container')?.shadowRoot ?? undefined;
@@ -564,6 +558,10 @@ export const viewport = (
     return line && { ...line, index: block.index, scroll };
   };
 
+  // A part of a pixel can move a word to the next row, so whole pixels are not enough.
+  const cardWidth = () => ruler.card.getBoundingClientRect().width;
+
+  let width = cardWidth();
   let noting: ReturnType<typeof setTimeout> | undefined;
 
   /**
@@ -575,7 +573,11 @@ export const viewport = (
 
     // After the frame, when the browser has already laid out the text.
     noting = setTimeout(() => {
-      held = checkHeld() ?? lineAtTop();
+      if (cardWidth() === width) {
+        held = checkHeld() ?? lineAtTop();
+      } else {
+        actions.followWidth();
+      }
     });
   };
 
@@ -1322,8 +1324,6 @@ export const viewport = (
     refresh(index);
   };
 
-  const actions = { refresh, switchMode, expand, fold, settleLine, arrangeCode };
-
   const changeVisibility = (index: number) => {
     const file = files[index];
 
@@ -1391,11 +1391,6 @@ export const viewport = (
     }
   };
 
-  // A part of a pixel can move a word to the next row, so whole pixels are not enough.
-  const cardWidth = () => ruler.card.getBoundingClientRect().width;
-
-  let width = cardWidth();
-
   const isChosenResized = () => chosen !== undefined && chosen.viewport !== node.clientHeight;
 
   const checkWidth = (): boolean => {
@@ -1444,21 +1439,42 @@ export const viewport = (
     }
   };
 
-  const observer = new ResizeObserver(adjust);
+  /**
+   * Handles a new width. A scroll just before it has no line noted yet, so the held line moves along
+   * until the text is in place.
+   */
+  const followWidth = (entries: readonly ResizeObserverEntry[] = []) => {
+    const scroll = scrollPosition();
+    const scrolledBy = held ? scroll - held.scroll : 0;
 
-  /** Handles a new width that comes in the same frame as a scroll, which would lose the held line. */
-  const followWidth = () => {
-    if (held) {
-      const scroll = scrollPosition();
-
-      held = { ...held, top: held.top - (scroll - held.scroll), scroll };
+    if (held && scrolledBy !== 0) {
+      held = { ...held, top: held.top - scrolledBy, scroll };
     }
 
-    adjust([]);
+    adjust(entries);
 
-    // The reader has moved on from that line.
-    held = lineAtTop() ?? held;
+    if (scrolledBy !== 0) {
+      held = lineAtTop() ?? held;
+    }
   };
+
+  const actions = {
+    refresh,
+    switchMode,
+    expand,
+    fold,
+    settleLine,
+    arrangeCode,
+    followWidth,
+  };
+
+  const observer = new ResizeObserver((entries) => {
+    if (cardWidth() === width) {
+      adjust(entries);
+    } else {
+      followWidth(entries);
+    }
+  });
 
   const scrolled = () => {
     if (cardWidth() !== width) {
