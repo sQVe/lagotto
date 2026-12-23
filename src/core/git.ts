@@ -400,6 +400,8 @@ const capturePatch = Effect.fn('capturePatch')(function* (
   return parser.finish();
 });
 
+const unreadable = () => new ReviewError({ message: 'Cannot read an untracked file.' });
+
 const readUntracked = Effect.fn('readUntracked')(function* (
   root: string,
   into: Capture,
@@ -408,10 +410,14 @@ const readUntracked = Effect.fn('readUntracked')(function* (
   const fs = yield* FileSystem.FileSystem;
   const { files, slices } = into.index;
   const absolute = root + '/' + path;
-  const info = yield* fs.lstat(absolute);
+  const info = yield* fs.lstat(absolute).pipe(Effect.mapError(unreadable));
 
   if (info.type === 'SymbolicLink') {
-    const link = yield* Effect.tryPromise(() => readlink(absolute, { encoding: 'buffer' }));
+    const link = yield* Effect.tryPromise({
+      try: () => readlink(absolute, { encoding: 'buffer' }),
+      catch: unreadable,
+    });
+
     const names = [':000000 120000 0 0 ?', path];
 
     into.offset = yield* capturePatch(into, names, linkPatch(path, link));
@@ -454,9 +460,10 @@ const captureUntracked = Effect.fn('captureUntracked')(function* (
   });
 
   yield* readUntracked(root, into, path).pipe(
-    // Once part of the file is in the snapshot, nothing can stand in for it.
+    // Any other error is about Git or the snapshot, not the file. Once part of the file is in the
+    // snapshot, nothing can stand in for it.
     Effect.catchIf(
-      () => files.length === before,
+      (error) => Predicate.isTagged(error, 'ReviewError') && files.length === before,
       () => standIn,
     ),
   );

@@ -237,19 +237,22 @@ const readAll = Effect.fn('readAll')(function* (root: string) {
   return new Map(texts);
 });
 
-it.effect('lists an untracked file without read permission, beside the others', () =>
-  Effect.gen(function* () {
-    const files = yield* FileSystem.FileSystem;
-    const root = yield* files.makeTempDirectoryScoped();
-    yield* createFixture(root);
-    yield* files.writeFileString(root + '/locked.txt', 'Secret\n');
-    yield* files.chmod(root + '/locked.txt', 0);
+// Root can read any file.
+it.effect.runIf(process.getuid?.() !== 0)(
+  'lists an untracked file without read permission, beside the others',
+  () =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const root = yield* files.makeTempDirectoryScoped();
+      yield* createFixture(root);
+      yield* files.writeFileString(root + '/locked.txt', 'Secret\n');
+      yield* files.chmod(root + '/locked.txt', 0);
 
-    const texts = yield* readAll(root);
+      const texts = yield* readAll(root);
 
-    expect(texts.get('locked.txt')).toContain('This file cannot be read.');
-    expect(texts.get('notes draft.txt')).toContain('+Untracked');
-  }).pipe(Effect.provide(NodeServices.layer)),
+      expect(texts.get('locked.txt')).toContain('This file cannot be read.');
+      expect(texts.get('notes draft.txt')).toContain('+Untracked');
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 // Other platforms refuse such a name.
