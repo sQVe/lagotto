@@ -61,6 +61,22 @@ test('files without folders have none open or closed', () => {
   expect(describeFolders(['Code/'], new Set(), true)).toEqual({ open: false, closed: false });
 });
 
+const joined = 'src\u2009\u2215\u2009ui/';
+
+test.for([
+  ['the inner one', ['src/ui/']],
+  ['the outer one', ['src/']],
+] as const)('a row that two folders share is closed when %s is', ([, closed]) => {
+  expect(describeFolders([joined], new Set(closed), false)).toEqual({ open: false, closed: true });
+});
+
+test('a closed folder without listed files does not count', () => {
+  expect(describeFolders(['src/'], new Set(['docs/']), false)).toEqual({
+    open: true,
+    closed: false,
+  });
+});
+
 test.for([
   ['src/ui/button.ts', 'src/'],
   ['README.md', 'README.md'],

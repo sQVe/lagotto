@@ -8,7 +8,7 @@ import { menuFor, menuForFolder } from './contextMenu.ts';
 import { plural } from './plural.ts';
 import { rowHeights } from './rowHeights.ts';
 import { tip } from './Tooltip.ts';
-import { countFiles, folderPath, treePaths } from './treePaths.ts';
+import { countFiles, folderPath, foldersIn, treePaths } from './treePaths.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
@@ -148,26 +148,31 @@ const describe = (root: ShadowRoot) => {
 
 const depthOf = (folder: string) => folder.split('/').length - 1;
 
+/** Folders can start or stop sharing a row, so a row is closed when any folder in it is. */
+const isClosed = (row: string, closed: ReadonlySet<string>) =>
+  foldersIn(row).some((folder) => closed.has(folder));
+
 /** The folders that a tree can close. The headings stay, so the first folders of each show. */
 const foldable = (folders: Iterable<string>, grouped: boolean) =>
   Array.from(folders).filter((folder) => !grouped || depthOf(folder) > 1);
 
 /** A folder inside a closed folder doesn't count as open. */
 export const describeFolders = (
-  folders: Iterable<string>,
+  rows: Iterable<string>,
   closed: ReadonlySet<string>,
   grouped: boolean,
 ): Folds => {
   const first = grouped ? 2 : 1;
+  const listed = Array.from(rows);
 
   // A folder that shows as open has an open one around it, so the first ones tell.
-  const open = Array.from(folders).some((folder) => {
-    const heading = folder.slice(0, folder.indexOf('/') + 1);
+  const open = listed.some((row) => {
+    const heading = row.slice(0, row.indexOf('/') + 1);
 
-    return depthOf(folder) === first && !closed.has(folder) && !closed.has(heading);
+    return depthOf(row) === first && !isClosed(row, closed) && !isClosed(heading, closed);
   });
 
-  return { open, closed: closed.size > 0 };
+  return { open, closed: listed.some((row) => isClosed(row, closed)) };
 };
 
 const draw = (
@@ -188,7 +193,8 @@ const draw = (
   let viewed = new Set(view.viewed);
   let left = new Map(view.parts.map((part) => [part.index, part.left]));
 
-  // A group heading can hold the same folders as the plain tree, so each has its own closed ones.
+  // By the path in the repository, below any heading, because a row changes when folders join. A
+  // heading can hold the same folders as the plain tree, so each has its own closed ones.
   const closed = { grouped: new Set<string>(), plain: new Set<string>() };
 
   // A filter starts with every folder open and leaves the others alone.
@@ -299,10 +305,12 @@ const draw = (
     }),
     renderRowDecoration: ({ row }) => decorate(row),
     onExpandedChange: (path, expanded) => {
-      if (expanded) {
-        closedNow.delete(path);
-      } else {
-        closedNow.add(path);
+      for (const folder of foldersIn(path)) {
+        if (expanded) {
+          closedNow.delete(folder);
+        } else {
+          closedNow.add(folder);
+        }
       }
 
       reportFolders();
@@ -317,13 +325,13 @@ const draw = (
   /** The outermost closed folder around a file, which is the row that stands in for it. */
   const closedFolderAround = (path: string) =>
     Array.from(path.matchAll(/\//gu), ({ index }) => path.slice(0, index + 1)).find((folder) =>
-      closedNow.has(folder),
+      isClosed(folder, closedNow),
     );
 
   /** Report the folds here because setExpandedPaths skips onExpandedChange. */
   const fold = () => {
     const folders = Array.from(rows.counts.keys());
-    const open = folders.filter((path) => !closedNow.has(path));
+    const open = folders.filter((path) => !isClosed(path, closedNow));
 
     tree.setExpandedPaths(open);
     reportFolders();
@@ -414,7 +422,9 @@ const draw = (
     fold(isClosing: boolean): void {
       if (isClosing) {
         for (const path of foldable(rows.counts.keys(), shown.grouped)) {
-          closedNow.add(path);
+          for (const folder of foldersIn(path)) {
+            closedNow.add(folder);
+          }
         }
       } else {
         closedNow.clear();

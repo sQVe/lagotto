@@ -21,7 +21,8 @@ defects in files that come late. Decide the group from the path. Let `linguist-g
 Closing folders is how reviewers make room, so only they close them. The diff can scroll into a
 closed folder without opening it, and the folder then stands in for the current file. A filter opens
 every folder with a match, and clearing it closes them again. Reviewers can still close a folder
-while filtering, to skip its matches. That lasts only until the filter changes.
+while filtering, to skip its matches. That lasts only until the filter changes. Folders can start or
+stop sharing a row when files are hidden, so a row is closed when any folder in it was closed.
 
 The diff always follows the order of the tree. Files and pages keep their numbers when the order
 changes, so the reading position, closed files and the filter survive.
