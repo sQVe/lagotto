@@ -2635,7 +2635,7 @@ export const viewport = (
 
       if (!holdPosition(place.anchor, place.delta)) {
         seek(picked);
-        lost = { ...place, scroll: node.scrollTop };
+        lost = place.anchor && { ...place, scroll: node.scrollTop };
       }
 
       if (picked > scrollPosition() + node.clientHeight) {

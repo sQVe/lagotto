@@ -144,6 +144,17 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
+  it.effect('no file is the current one while every file is hidden', () =>
+    Effect.gen(function* () {
+      const files = [{ path: 'a.ts' }];
+      const none = { ...props, files, order: [0], listed: [], selected: 0, recent: [] };
+      const play = yield* HtmlPlay.make(CommandMenu, none);
+
+      yield* play.press('p', shortcut);
+      yield* play.expect(option(/^a.ts/u)).toHaveText('a.tsHidden');
+    }),
+  );
+
   it.effect('goes back to the file last jumped from with Enter alone', () =>
     Effect.gen(function* () {
       const files = ['a.ts', 'b.ts', 'c.ts'].map((path) => ({ path }));
