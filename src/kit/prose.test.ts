@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { svgAddress } from './imagePreview.ts';
-import { loadDocument, loadPictures } from './prose.ts';
+import { loadDocument, loadPictures, rowsToOpen } from './prose.ts';
 
 const fail = () => Promise.reject(new Error('Too large'));
 
@@ -98,4 +98,23 @@ test('does not read patch pages when the host rejects the base document', async 
 
   await expect(pending).rejects.toThrow('Too large');
   expect(pageReads).toBe(0);
+});
+
+test.for([
+  ['above', { first: 0, last: 6 }],
+  ['below', { first: 13, last: 19 }],
+  ['all', { first: 0, last: 19 }],
+] as const)('opens whole paragraphs from %s until that is enough lines', async ([from, rows]) => {
+  const lines = Array.from({ length: 21 }, (_, index) => `Paragraph ${index}\n\n\n`);
+  const text = lines.join('');
+
+  const view = await loadDocument(
+    0,
+    { first: 0, pages: [1] },
+    async () => text,
+    async () => '@@ -61 +61 @@\n-Paragraph 20\n+Paragraph twenty\n',
+    new AbortController().signal,
+  );
+
+  expect(rowsToOpen(view, { first: 0, last: 19, trailing: false }, from)).toEqual(rows);
 });

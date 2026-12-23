@@ -1,3 +1,4 @@
+import type { Gaps, OpenedPage } from './gaps.ts';
 import type { Row } from './markdown.ts';
 import { pagesIn } from './place.ts';
 import type { Layout, PagedFile } from './place.ts';
@@ -30,14 +31,18 @@ export interface Block {
   height: number;
   file: FileEntry;
   index: number;
-  /** Negative for a header. A document row names its page in two columns, whatever is drawn. */
+  /**
+   * Negative for a header. A document row names its page in two columns, whatever is drawn. A row of
+   * hidden lines names the page beside it.
+   */
   page: number;
-  /** How many rows of code to expect. */
+  /** How many rows of code to expect. A row of hidden lines has none. */
   rows?: number;
   row?: Row;
   loading?: boolean;
   groupStart?: boolean;
-  hunkStart?: boolean;
+  /** Which gap of the file this row of hidden lines, or this page of opened lines, belongs to. */
+  gap?: number;
   codeContinuation?: boolean;
   cardEnd?: boolean;
   /** The header of a file that shows nothing below it. */
@@ -65,13 +70,30 @@ interface Plan {
 const previewMin = 64;
 const previewMax = 800;
 const proseLine = 26;
-const gapHeight = 32;
 const paragraphHeight = 48;
 
 const continuesCode = (row: Row, previous?: Row): boolean => {
   const afterCode = previous?.style === 'pre' && !previous.gap;
 
   return afterCode && !row.gap && row.continuesCode === true;
+};
+
+/** Whether a block stands for hidden lines. Those that the reader opened are pages. */
+export const isGap = ({ gap, rows }: Block): boolean => gap !== undefined && rows === undefined;
+
+/** Tells blocks apart, also after everything is laid out anew. */
+export const blockKey = (block: Block): string | number | Row => {
+  if (block.loading === true) {
+    return 'loading' + block.index;
+  }
+
+  if (isGap(block)) {
+    return 'gap' + block.index + ':' + block.gap;
+  }
+
+  const page = block.page < 0 ? -1 - block.index : block.page;
+
+  return block.row ?? page;
 };
 
 export const isPicture = (file: FileEntry): boolean => file.image === true || file.picture === true;
@@ -97,7 +119,7 @@ const estimateRow = (row: Row): number => {
     return rowHeights.image;
   }
 
-  return row.gap ? gapHeight : paragraphHeight;
+  return row.gap ? rowHeights.gap : paragraphHeight;
 };
 
 export const layout = (
@@ -107,6 +129,7 @@ export const layout = (
   documents: Documents,
   listed: readonly number[] = Array.from(files.keys()),
   arrangement: Layout = 'split',
+  gaps?: Gaps,
 ): Plan => {
   const blocks: Block[] = [];
   const headers: Block[] = [];
@@ -156,23 +179,44 @@ export const layout = (
 
   const addPages = (file: FileEntry, index: number) => {
     const { first, pages: counts, breaks } = pagesIn(file, arrangement);
-    let nextBreak = 0;
+    const hunks = [0, ...(breaks ?? [])];
+    let nextHunk = 0;
 
-    for (const [part, rows] of counts.entries()) {
-      const page = first + part;
-      const hunkStart = breaks?.[nextBreak] === part;
+    const addPage = (page: number, rows: number, gap?: number) => {
+      const height = heights.get(page) ?? rows * rowHeights.line;
 
-      if (hunkStart) {
-        nextBreak++;
-      }
-
-      const lines = (rows + Number(hunkStart)) * rowHeights.line;
-      const height = heights.get(page) ?? lines;
-
-      blocks.push({ top, height, file, index, page, rows, hunkStart });
+      blocks.push({ top, height, file, index, page, rows, ...(gap === undefined ? {} : { gap }) });
       pages.push(page);
       top += height;
+    };
+
+    const addGap = (gap: number, page: number) => {
+      const parts = gaps?.partsOf(index, gap);
+
+      const addOpened = (opened: OpenedPage) => {
+        addPage(opened.page, opened.lines, gap);
+      };
+
+      parts?.above.forEach(addOpened);
+
+      if (parts?.hidden) {
+        blocks.push({ top, height: rowHeights.gap, file, index, page, gap });
+        top += rowHeights.gap;
+      }
+
+      parts?.below.forEach(addOpened);
+    };
+
+    for (const [part, rows] of counts.entries()) {
+      if (hunks[nextHunk] === part) {
+        addGap(nextHunk, first + part);
+        nextHunk++;
+      }
+
+      addPage(first + part, rows);
     }
+
+    addGap(nextHunk, first + counts.length - 1);
   };
 
   for (const index of listed) {

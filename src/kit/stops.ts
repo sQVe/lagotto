@@ -60,6 +60,8 @@ export const stopsIn = (blocks: readonly Block[], layout: Layout): Stop[] => {
       next = 0;
       rowsAbove = 0;
       changing = false;
+    } else if (block.gap !== undefined) {
+      continue;
     } else if (block.rows !== undefined) {
       rowsAbove += block.rows;
 

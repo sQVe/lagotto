@@ -3,6 +3,7 @@ import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { Lines } from '../lineRanges.ts';
+import type { HiddenLines, OldFile } from './gaps.ts';
 import { viewport } from './viewport.ts';
 
 export type Content = 'page' | 'base' | 'before' | 'after';
@@ -25,6 +26,9 @@ export class Pages extends Context.Service<
     read: (index: number, content: Content) => Effect.Effect<string, unknown>;
     readPages?: (indices: readonly number[]) => Effect.Effect<readonly PageBatchItem[], unknown>;
     batchLimit?: number;
+    /** Tells about the old version of a file, which has the lines that the diff hides. */
+    readOldFile?: (index: number) => Effect.Effect<OldFile, unknown>;
+    readHidden?: (lines: HiddenLines) => Effect.Effect<string, unknown>;
   }
 >()('lagotto/kit/Pages') {}
 
@@ -56,6 +60,9 @@ const props = {
       markdown: Schema.optionalKey(Schema.Boolean),
       image: Schema.optionalKey(Schema.Boolean),
       picture: Schema.optionalKey(Schema.Boolean),
+      gaps: Schema.optionalKey(
+        Schema.Array(Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)])),
+      ),
       label: Schema.String,
       note: Schema.optionalKey(Schema.String),
       kind: Schema.String,
@@ -85,6 +92,7 @@ const props = {
     'part',
     'step',
     'toggle',
+    'turnWhole',
     'collapseAll',
     'expandAll',
     'copy',
@@ -96,10 +104,14 @@ const props = {
 
 const Props = Schema.Struct(props);
 
+/** Whether a file hides code, or shows all of it because the reader opened it. */
+export const Shown = Schema.NullOr(Schema.Literals(['part', 'whole']));
+
 const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
+  ChangedShown: { index: Schema.Int, shown: Shown },
   /** Which layout is drawn, at first and after each change. */
   ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
   StartedCopy: {},
@@ -111,17 +123,14 @@ const Messages = UiSchema.TaggedEnum({
   MarkedLines: { picked: Schema.Array(Picked), viewed: Schema.Boolean, go: Schema.Boolean },
 });
 
-const serve = Effect.fn('serve')(function* (request: Request) {
-  const source = yield* Pages;
-  const { signal } = request;
-
+/** Does what someone waits for, until they stop waiting. */
+const answer = Effect.fn('answer')(function* (
+  signal: AbortSignal | undefined,
+  load: Effect.Effect<void>,
+) {
   if (signal?.aborted === true) {
     return yield* Effect.void;
   }
-
-  const load = source
-    .read(request.index, request.content)
-    .pipe(Effect.match({ onFailure: request.reject, onSuccess: request.resolve }));
 
   if (!signal) {
     return yield* load;
@@ -146,6 +155,16 @@ const serve = Effect.fn('serve')(function* (request: Request) {
   });
 
   return yield* Effect.raceFirst(cancelled, load);
+});
+
+const serve = Effect.fn('serve')(function* ({ signal, index, content, resolve, reject }: Request) {
+  const source = yield* Pages;
+
+  const load = source
+    .read(index, content)
+    .pipe(Effect.match({ onFailure: reject, onSuccess: resolve }));
+
+  return yield* answer(signal, load);
 });
 
 const allAborted = (requests: readonly Request[]) => {
@@ -237,11 +256,11 @@ export const serveBatch = Effect.fn('serveBatch')(function* (batch: readonly Req
 
 const batchSize = 16;
 
-export const pageRequest = (
+export const pageRequest = <A = string>(
   signal: AbortSignal | undefined,
-  enqueue: (resolve: Request['resolve'], reject: Request['reject']) => void,
-): Promise<string> => {
-  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  enqueue: (resolve: (answered: A) => void, reject: Request['reject']) => void,
+): Promise<A> => {
+  const { promise, resolve, reject } = Promise.withResolvers<A>();
 
   const cancel = () => {
     reject(new Error('Page evicted'));
@@ -270,7 +289,7 @@ export const RenderDiff = Mount.makeStream(
       Effect.fnUntraced(function* (queue) {
         const source = yield* Pages;
         const limit = source.batchLimit ?? batchSize;
-        const requests = yield* Queue.unbounded<Request>();
+        const requests = yield* Queue.unbounded<Effect.Effect<void, never, Pages>>();
         const batches = yield* Queue.unbounded<readonly Request[]>();
         let pendingPages: Request[] = [];
         let flushScheduled = false;
@@ -298,9 +317,19 @@ export const RenderDiff = Mount.makeStream(
                 queueMicrotask(flushPages);
               }
             } else {
-              Queue.offerUnsafe(requests, request);
+              Queue.offerUnsafe(requests, serve(request));
             }
           });
+
+        /** Asks the host for something besides a page. Without that, there is no answer to wait for. */
+        const ask = <A>(signal: AbortSignal | undefined, read: Effect.Effect<A, unknown>) =>
+          pageRequest<A>(signal, (resolve, reject) => {
+            const load = read.pipe(Effect.match({ onFailure: reject, onSuccess: resolve }));
+
+            Queue.offerUnsafe(requests, answer(signal, load));
+          });
+
+        const unknown = Effect.fail('The host has no hidden lines.');
 
         const report = {
           active: (index: number) => {
@@ -311,6 +340,9 @@ export const RenderDiff = Mount.makeStream(
           },
           closed: (closed: readonly number[]) => {
             Queue.offerUnsafe(queue, Messages.ChangedClosed({ closed }));
+          },
+          shown: (index: number, shown?: 'part' | 'whole') => {
+            Queue.offerUnsafe(queue, Messages.ChangedShown({ index, shown: shown ?? null }));
           },
           layout: (drawn: 'split' | 'unified') => {
             Queue.offerUnsafe(queue, Messages.ChangedLayout({ layout: drawn }));
@@ -342,6 +374,8 @@ export const RenderDiff = Mount.makeStream(
             base: reader('base'),
             before: reader('before'),
             after: reader('after'),
+            old: (index, signal) => ask(signal, source.readOldFile?.(index) ?? unknown),
+            hidden: (lines, signal) => ask(signal, source.readHidden?.(lines) ?? unknown),
           },
           report,
           { ...first, rendered },
@@ -362,6 +396,7 @@ export const RenderDiff = Mount.makeStream(
           part: view.part,
           step: view.step,
           toggle: view.toggle,
+          turnWhole: view.turnWhole,
           collapseAll: () => {
             view.foldAll(true);
           },
@@ -397,7 +432,7 @@ export const RenderDiff = Mount.makeStream(
         yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
 
         yield* Stream.fromQueue(requests).pipe(
-          Stream.mapEffect(serve, { concurrency: 8 }),
+          Stream.mapEffect((request) => request, { concurrency: 8 }),
           Stream.runDrain,
           Effect.forkScoped,
         );
@@ -423,6 +458,7 @@ export const DiffView = Html.component({
     Scrolled: (context, message) => context.emit(message),
     ReachedChange: (context, message) => context.emit(message),
     ChangedClosed: (context, message) => context.emit(message),
+    ChangedShown: (context, message) => context.emit(message),
     ChangedLayout: (context, message) => context.emit(message),
     StartedCopy: (context, message) => context.emit(message),
     FailedCopy: (context, message) => context.emit(message),

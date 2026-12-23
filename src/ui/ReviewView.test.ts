@@ -157,6 +157,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       folders: { open: false, closed: false },
       foldFolders: { closed: false, sequence: 0 },
       reached: '',
+      shown: [null, null],
       copyFailed: false,
       drawn: 'split',
     });
@@ -400,6 +401,55 @@ it.effect('closing a file from its menu keeps the reviewer in place', () =>
     story.resolve(ReadReview, loaded).send(ReviewMessage.ToggledFile({ index: 1 }));
 
     expect(story.model).toMatchObject({ selected: 0, act: 'toggle', target: 1, sequence: 1 });
+  }),
+);
+
+it.effect('shows a whole file from its menu', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.TurnedWhole({ index: 1 }));
+
+    expect(story.model).toMatchObject({ selected: 0, act: 'turnWhole', target: 1, sequence: 1 });
+  }),
+);
+
+it.effect.each([
+  ['rendered', [null, 'part', null]],
+  ['source', ['part', 'part', null]],
+] as const)('knows at first which files hide code, with Markdown %s', ([markdown, shown]) =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const gaps = [[1, 1, 9] as const, [12, 12] as const];
+
+    const files = review.files.flatMap((file, index) => [
+      { ...file, gaps, markdown: index === 0 },
+      ...(index === 1 ? [{ ...file, gaps, path: 'a.png', picture: true }] : []),
+    ]);
+
+    const saved = { ...choices('kind'), markdown };
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({
+        review: { ...review, files },
+        marks,
+        choices: saved,
+      }),
+    );
+
+    expect(story.model).toMatchObject({ shown });
+  }),
+);
+
+it.effect('remembers how much a file shows, for its menus', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded);
+    story.send(ReviewMessage.ChangedShown({ index: 1, shown: 'whole' }));
+
+    expect(story.model).toMatchObject({ shown: [null, 'whole'] });
   }),
 );
 
