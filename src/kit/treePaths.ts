@@ -93,6 +93,15 @@ export const folderPath = (place: string, grouped: boolean): string => {
   return path.replaceAll(joiner, '/');
 };
 
+/** The folders that a row stands for, from the outside in. Folders that share a row are several. */
+export const foldersIn = (row: string): string[] => {
+  const start = row.lastIndexOf('/', row.length - 2) + 1;
+  const around = row.slice(0, start).replaceAll(joiner, '/');
+  const names = row.slice(start, -1).split(joiner);
+
+  return names.map((_, index) => around + names.slice(0, index + 1).join('/') + '/');
+};
+
 /** How many files each folder holds, at any depth. Folder paths end in a slash. */
 export const countFiles = (paths: readonly string[]): Map<string, number> => {
   const counts = new Map<string, number>();

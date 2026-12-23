@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { countFiles, folderPath, treePaths } from './treePaths.ts';
+import { countFiles, folderPath, foldersIn, treePaths } from './treePaths.ts';
 
 const code = (path: string) => ({ path, group: 'Code' });
 
@@ -63,4 +63,15 @@ test.each([
   const [place = ''] = treePaths([file]);
 
   expect(folderPath(place.slice(0, place.lastIndexOf('/') + 1), grouped)).toBe(path);
+});
+
+test.for([
+  ['a folder', 'Code/src/ui/', ['Code/src/ui/']],
+  [
+    'folders that share a row',
+    'Code/src\u2009\u2215\u2009ui/kit\u2009\u2215\u2009style/',
+    ['Code/src/ui/kit/', 'Code/src/ui/kit/style/'],
+  ],
+] as const)('the row of %s stands for each of them', ([, row, folders]) => {
+  expect(foldersIn(row)).toEqual(folders);
 });
