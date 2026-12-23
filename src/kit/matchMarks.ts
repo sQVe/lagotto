@@ -230,7 +230,15 @@ export const matchMarks = (
     const pattern = textPattern(query);
     const found = lines[row];
     const own = found?.file === index ? linesOf(root, sideOf(found)) : [];
-    const line = own.find((element) => Number(element.dataset.line) === found?.line);
+    const isRemoved = found?.kind === 'removed';
+
+    // In one column, the unchanged lines above a removed one only have their new numbers.
+    const line = own.find(
+      ({ dataset }) =>
+        Number(dataset.line) === found?.line &&
+        (dataset.lineType === 'change-deletion') === isRemoved,
+    );
+
     let current: Match | undefined;
 
     const all = Array.from(root.querySelectorAll('[data-line]')).flatMap((element) => {

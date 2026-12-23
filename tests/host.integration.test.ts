@@ -71,6 +71,7 @@ for (const mode of ['desktop', 'browser']) {
             markdown: 'rendered',
             layout: 'automatic',
             wrap: true,
+            hideWhitespace: true,
             sidebar: true,
             filesWidth: 320,
             hide: '*.snap',
@@ -203,7 +204,7 @@ it.live('searches the snapshot, and only a newer search stops an older one', () 
       const client = yield* RpcClient.make(Reviews);
 
       const early = yield* Effect.flip(
-        client.searchText({ query: 'line', files: [0], hidden: [], opened: [] }),
+        client.searchText({ query: 'line', files: [0], hidden: [], opened: [], quiet: [] }),
       );
 
       expect(early.message).toContain('Reload');
@@ -216,7 +217,7 @@ it.live('searches the snapshot, and only a newer search stops an older one', () 
       const others = [...review.files.keys()].filter((index) => index !== long);
 
       const search = (query: string) =>
-        client.searchText({ query, files: [long], hidden: others, opened: [] });
+        client.searchText({ query, files: [long], hidden: others, opened: [], quiet: [] });
 
       const [old, page, last] = yield* Effect.all(
         [Effect.exit(search('absent')), client.readPage({ index: 0 }), search('Line 2000')],
@@ -237,6 +238,7 @@ it.live('searches the snapshot, and only a newer search stops an older one', () 
         files: others,
         hidden: [long],
         opened: [],
+        quiet: [],
       });
 
       expect(elsewhere.hidden).toBe(1);

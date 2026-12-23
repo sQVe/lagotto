@@ -21,11 +21,13 @@ export const describeDrawn = (drawn: typeof DrawnLayout.Type): string =>
 
 export const wrapName = 'Wrap long lines';
 
+export const whitespaceName = 'Hide whitespace changes';
 const settingsName = 'Settings…';
 
 const Events = UiSchema.TaggedEnum({
   PickedLayout: { layout: Layout },
   PickedWrap: { wrap: Schema.Boolean },
+  PickedWhitespace: { hide: Schema.Boolean },
   FoldedFiles: { closed: Schema.Boolean },
   PickedSettings: {},
 });
@@ -42,6 +44,7 @@ export const ViewMenu = Html.component({
     layout: Layout,
     drawn: DrawnLayout,
     wrap: Schema.Boolean,
+    hideWhitespace: Schema.Boolean,
     folds: Folds,
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
@@ -53,6 +56,10 @@ export const ViewMenu = Html.component({
     PickedOption: (context, { option }) => {
       if (option === wrapName) {
         return context.emit(Events.PickedWrap({ wrap: !context.props.wrap }));
+      }
+
+      if (option === whitespaceName) {
+        return context.emit(Events.PickedWhitespace({ hide: !context.props.hideWhitespace }));
       }
 
       if (option === foldFilesNames.collapse || option === foldFilesNames.expand) {
@@ -71,7 +78,7 @@ export const ViewMenu = Html.component({
     ClosedOptions: () => ({ open: false }),
   },
   view: (h, model) => {
-    const { layout, drawn, wrap, folds } = h.props;
+    const { layout, drawn, wrap, hideWhitespace, folds } = h.props;
 
     const now = layout === 'automatic' ? describeDrawn(drawn) : undefined;
     const name = layouts.find(([value]) => value === layout)?.[1] ?? '';
@@ -92,7 +99,10 @@ export const ViewMenu = Html.component({
       icon: icons.columns,
       open: model.open,
       options,
-      switches: [{ name: wrapName, picked: wrap }],
+      switches: [
+        { name: wrapName, picked: wrap },
+        { name: whitespaceName, picked: hideWhitespace },
+      ],
       actions: [
         { name: foldFilesNames.collapse, disabled: !folds.open },
         { name: foldFilesNames.expand, disabled: !folds.closed },

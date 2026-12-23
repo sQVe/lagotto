@@ -16,7 +16,12 @@ interface Left {
 }
 
 /** The matches, with the text they were found for. */
-export const Answer = Schema.Struct({ ...Found.fields, query: Schema.String });
+export const Answer = Schema.Struct({
+  ...Found.fields,
+  query: Schema.String,
+  /** The matches are of a diff that is no longer drawn, until the next answer. */
+  outdated: Schema.optionalKey(Schema.Boolean),
+});
 
 /** What decides which files are listed. */
 export interface Narrowed extends Hiding {

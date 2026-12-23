@@ -85,6 +85,34 @@ it.effect('changes the same choices as the menus, at once', () =>
   }),
 );
 
+it.effect('hides whitespace changes by the same choice as the View menu, and puts it back', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+    const whitespace = HtmlLocator.role('switch', { name: 'Hide whitespace changes' });
+    const back = HtmlLocator.role('button', { name: 'Put back Hide whitespace changes' });
+
+    scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.expect(whitespace).toBeChecked();
+    scene.click(whitespace);
+    scene.expectExact(SaveChoices.make({ changes: { hideWhitespace: false } }));
+    scene.resolve(SaveChoices, saved({ hideWhitespace: false }));
+    scene.expect(whitespace).toBeChecked(false);
+    scene.click(back);
+
+    scene.expectExact(
+      SaveChoices.make({ changes: { hideWhitespace: true } }),
+      FocusSetting.make({ setting: 'hideWhitespace' }),
+    );
+
+    scene.resolve(SaveChoices, saved({ hideWhitespace: true }));
+    scene.resolve(FocusSetting, ReviewMessage.MovedFocus());
+    scene.childEmit(ViewMenu, { _tag: 'PickedWhitespace', hide: false });
+    scene.resolve(SaveChoices, saved({ hideWhitespace: false }));
+    scene.expect(whitespace).toBeChecked(false);
+  }),
+);
+
 it.effect('hides files from all three places, and says by which', () =>
   Effect.gen(function* () {
     const scene = yield* start({ hide: 'view.ts' }, { hide: ['*.snap'] });

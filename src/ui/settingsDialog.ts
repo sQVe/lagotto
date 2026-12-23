@@ -16,12 +16,19 @@ import { switchControl } from '../kit/switch.ts';
 import { tip } from '../kit/Tooltip.ts';
 import { syntax } from './filterMenu.ts';
 import type { HiddenBy, Hiding } from './hiding.ts';
-import { layouts, wrapName } from './ViewMenu.ts';
+import { layouts, whitespaceName, wrapName } from './ViewMenu.ts';
 
 export const Page = Schema.Literals(['diff', 'files']);
 
 /** The choices that have a place in Settings. */
-export const Setting = Schema.Literals(['layout', 'wrap', 'markdown', 'hideEverywhere', 'hide']);
+export const Setting = Schema.Literals([
+  'layout',
+  'wrap',
+  'hideWhitespace',
+  'markdown',
+  'hideEverywhere',
+  'hide',
+]);
 
 type Setting = typeof Setting.Type;
 
@@ -167,6 +174,16 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
             label: wrapName,
             on: choices.wrap,
             turned: (wrap) => settings.changed({ wrap }),
+          }),
+        }),
+        drawSetting('hideWhitespace', {
+          name: whitespaceName,
+          about: 'Only in languages that ignore them. A file says so when it hides some.',
+          control: switchControl(h, {
+            id: controlOf('hideWhitespace'),
+            label: whitespaceName,
+            on: choices.hideWhitespace,
+            turned: (hideWhitespace) => settings.changed({ hideWhitespace }),
           }),
         }),
       ]),
