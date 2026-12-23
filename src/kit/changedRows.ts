@@ -77,6 +77,20 @@ export const linesBetween = (rows: readonly PatchRow[], from: number, to: number
       );
 };
 
+const startRow = (own: readonly PatchRow[], first: Edge | undefined, isOne: boolean) => {
+  // A page between two others is selected as a whole, also where only the other version has lines.
+  if (!first) {
+    return 0;
+  }
+
+  const isPast = first.offset > 0 && first.offset === own[first.line]?.length;
+
+  return own[first.line + Number(isPast && !isOne)]?.row;
+};
+
+const endRow = (own: readonly PatchRow[], last: Edge | undefined, isOne: boolean) =>
+  last ? own[last.line - Number(last.offset === 0 && !isOne)]?.row : Infinity;
+
 /**
  * The rows that a selection in one version touches, as the first and the one after the last. A
  * selection that stops before the first character of a line does not touch it.
@@ -88,15 +102,12 @@ export const selectedRows = (
   last: Edge | undefined,
 ): readonly [number, number] => {
   const own = rows.filter((row) => (side === 'left' ? row.old : row.new) !== undefined);
-  const start = first ?? { line: 0, offset: 0 };
-  const end = last ?? { line: own.length - 1, offset: Infinity };
   // Within one line, any selected character counts.
   const isOne = first?.line === last?.line && first !== undefined;
-  const isPast = start.offset > 0 && start.offset === own[start.line]?.length;
-  const from = own[start.line + Number(isPast && !isOne)];
-  const to = own[end.line - Number(end.offset === 0 && !isOne)];
+  const from = startRow(own, first, isOne);
+  const to = endRow(own, last, isOne);
 
-  return from && to ? [from.row, to.row + 1] : [0, 0];
+  return from === undefined || to === undefined ? [0, 0] : [from, to + 1];
 };
 
 /** Puts together the lines of some parts, or says nothing when one of them is not known. */

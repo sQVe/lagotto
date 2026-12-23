@@ -9,7 +9,7 @@ import { plural } from './plural.ts';
 import { locate } from './reviewLayout.ts';
 import type { Block, Documents } from './reviewLayout.ts';
 import type { Selected } from './selection.ts';
-import { rowFrom } from './stops.ts';
+import { isPending, rowFrom } from './stops.ts';
 import type { Stop } from './stops.ts';
 
 /** A file of which only some changed lines are viewed. */
@@ -58,7 +58,10 @@ export interface PartMarks {
   readonly isStopViewed: (stop: Stop) => boolean;
   readonly linesOf: (stop: Stop) => Promise<Lines>;
   readonly linesIn: (selected: Selected) => Promise<PickedLines | undefined>;
-  /** The next change of the same file that is not fully viewed, counted from the first one. */
+  /**
+   * The next change of the same file that is not fully viewed, counted from the first one. Fails
+   * when the file is drawn in another way meanwhile.
+   */
   readonly nextFrom: (index: number, change: number) => Promise<number | undefined>;
 }
 
@@ -226,21 +229,27 @@ export const partMarks = ({
       return { picked, first: { block: first.block, row: first.row } };
     },
     nextFrom: async (index, change) => {
-      const own = stops().filter(({ block }) => block.index === index);
-      const others = [...own.slice(change), ...own.slice(0, change)];
+      const drawn = layout();
 
       // One at a time, because the first or second one is nearly always the answer.
       const search = async (tried: number): Promise<number | undefined> => {
-        const other = others[tried];
+        // The stops are made again when a page turns out higher, but keep their numbers.
+        const own = stops().filter(({ block }) => block.index === index);
+        const place = (change + tried) % own.length;
+        const other = own[place];
 
-        if (!other) {
+        // Without an answer, nobody may take the rest of the file for viewed.
+        if (!other || isPending(other) || layout() !== drawn) {
+          throw new Error('The file is drawn in another way now');
+        }
+
+        if (tried === own.length) {
           return undefined;
         }
 
         const lines = await linesOf(other);
-        const isDone = isViewed([{ index, lines }]);
 
-        return isDone ? search(tried + 1) : own.indexOf(other);
+        return isViewed([{ index, lines }]) ? search(tried + 1) : place;
       };
 
       return search(0);

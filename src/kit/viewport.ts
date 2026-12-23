@@ -1,4 +1,4 @@
-import { countLines } from '../lineRanges.ts';
+import { countLines, noLines } from '../lineRanges.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader.ts';
 import { lineBelow, distanceTo } from './heldLine.ts';
 import type { HeldLine } from './heldLine.ts';
@@ -78,6 +78,12 @@ interface Viewed {
 interface Choice {
   readonly layout: Layout | 'automatic';
   readonly wrap: boolean;
+}
+
+/** Whether to go on after a press, and whether the reader is still where they pressed. */
+interface Going {
+  readonly go: boolean;
+  readonly isHere: () => boolean;
 }
 
 /** One of the changes of a file, or its first or last one once its preview has loaded. */
@@ -432,6 +438,7 @@ export const viewport = (
     };
 
     renderRow(element, row, expand, item.controller.signal);
+    fresh.push(item);
 
     const text = element.querySelector('.prose');
     const passage = documents.loaded.get(index)?.passages.get(row);
@@ -555,6 +562,8 @@ export const viewport = (
 
   let announced: typeof chosen;
   let marked: Stop | undefined;
+  /** Rows of documents that came on screen and do not show their marks yet. */
+  let fresh: Mounted[] = [];
 
   let known: { readonly plan: typeof plan; readonly stops: readonly Stop[] } | undefined;
 
@@ -810,8 +819,15 @@ export const viewport = (
     }
   };
 
-  const isRowViewed = ({ index, row }: Block) =>
-    row?.lines !== undefined && marks.isViewed([{ index, lines: row.lines }]);
+  const isRowViewed = ({ index, row }: Block) => {
+    if (row?.changed !== true) {
+      return false;
+    }
+
+    const lines = row.lines ?? noLines;
+
+    return countLines(lines) > 0 ? marks.isViewed([{ index, lines }]) : viewed.has(index);
+  };
 
   const markItem = (item: Mounted, stop: Stop | undefined, next: Stop | undefined) => {
     const { block, element } = item;
@@ -879,32 +895,38 @@ export const viewport = (
     return { found, isLatest: turn === asked && !signal.aborted };
   };
 
+  const showPicked = (found: PickedLines | undefined) => {
+    selectedLines = found;
+    node.toggleAttribute('data-selected-lines', found !== undefined);
+
+    if (!found) {
+      selectedButton.remove();
+
+      return;
+    }
+
+    const isViewed = marks.isViewed(found.picked);
+    const size = found.picked.reduce((total, { lines }) => total + countLines(lines), 0);
+
+    selectedButton.textContent = describePart(size, isViewed);
+    node.dataset.menuIndex = isViewed ? '2' : '1';
+    canvas.append(selectedButton);
+    placeSelected();
+  };
+
   const showSelected = () => {
+    const turn = asked + 1;
+
     readSelected()
       .then(({ found, isLatest }) => {
-        if (!isLatest) {
-          return;
+        if (isLatest) {
+          showPicked(found);
         }
-
-        selectedLines = found;
-        node.toggleAttribute('data-selected-lines', found !== undefined);
-
-        if (!found) {
-          selectedButton.remove();
-
-          return;
-        }
-
-        const isViewed = marks.isViewed(found.picked);
-        const size = found.picked.reduce((total, { lines }) => total + countLines(lines), 0);
-
-        selectedButton.textContent = describePart(size, isViewed);
-        node.dataset.menuIndex = isViewed ? '2' : '1';
-        canvas.append(selectedButton);
-        placeSelected();
       })
       .catch(() => {
-        selectedButton.remove();
+        if (turn === asked) {
+          showPicked(undefined);
+        }
       });
   };
 
@@ -1124,7 +1146,11 @@ export const viewport = (
     if (shown?.block !== marked?.block || shown?.row !== marked?.row) {
       marked = shown;
       markChange(mounted.values());
+    } else if (fresh.length > 0) {
+      markChange(fresh);
     }
+
+    fresh = [];
 
     if (stop && !isPending(stop) && announced !== chosen) {
       announced = chosen;
@@ -1958,6 +1984,19 @@ export const viewport = (
     reportChange();
   };
 
+  /** Remembers where the reader is. Tells later whether they are still there. */
+  const holdPlace = (): (() => boolean) => {
+    checkChosen();
+    const from = chosen;
+    const scroll = node.scrollTop;
+
+    return () => {
+      checkChosen();
+
+      return from ? chosen === from : !chosen && node.scrollTop === scroll;
+    };
+  };
+
   /**
    * Marks lines, or takes their marks away. After marking, the next change of the file that is not
    * fully viewed becomes the current one.
@@ -1966,7 +2005,7 @@ export const viewport = (
     picked: readonly Picked[],
     adding: boolean,
     stop: Stop,
-    go: boolean,
+    { go, isHere }: Going,
   ) => {
     const { index } = stop.block;
     const change = changeNumber(stop);
@@ -1976,7 +2015,7 @@ export const viewport = (
         answer = resolve;
       });
 
-      report.lines(picked, adding, go);
+      report.lines(picked, adding, go && isHere());
       await answered;
     }
 
@@ -1985,17 +2024,16 @@ export const viewport = (
       return;
     }
 
-    const scroll = node.scrollTop;
     const next = adding ? await marks.nextFrom(index, change) : change;
 
     // The reader can have gone elsewhere by now.
-    if (next !== undefined && node.scrollTop === scroll) {
+    if (next !== undefined && isHere()) {
       moveToChange(index, next, go && next !== change);
     }
   };
 
   /** Does one thing at a time, because each press depends on the marks of the one before it. */
-  const pressOnce = (action: () => Promise<void>) => {
+  const pressOnce = (action: (isHere: () => boolean) => Promise<void>) => {
     if (pressing) {
       return;
     }
@@ -2007,7 +2045,7 @@ export const viewport = (
     };
 
     // A page that cannot load marks nothing.
-    action().then(done).catch(done);
+    action(holdPlace()).then(done).catch(done);
   };
 
   /** The last change that starts at or above a row. */
@@ -2024,11 +2062,11 @@ export const viewport = (
   };
 
   const pressSelected = (go: boolean) => {
-    pressOnce(async () => {
-      const { found } = await readSelected();
+    pressOnce(async (isHere) => {
+      const { found, isLatest } = await readSelected();
       const last = found?.picked.at(-1);
 
-      if (!found || !last) {
+      if (!isLatest || !found || !last) {
         return;
       }
 
@@ -2039,22 +2077,41 @@ export const viewport = (
       clear();
 
       if (stop) {
-        await markPicked(found.picked, !marks.isViewed(found.picked), stop, go);
+        await markPicked(found.picked, !marks.isViewed(found.picked), stop, { go, isHere });
       }
     });
   };
 
   const markStop = (stop: Stop, go: boolean) => {
-    pressOnce(async () => {
+    pressOnce(async (isHere) => {
+      const { index } = stop.block;
       // Read before the pages load, so a press does what the button says.
       const adding = !marks.isStopViewed(stop);
       const lines = await marks.linesOf(stop);
 
-      if (countLines(lines) > 0) {
-        await markPicked([{ index: stop.block.index, lines }], adding, stop, go);
-      } else {
-        report.space(stop.block.index);
+      const isEmpty = countLines(lines) === 0;
+      const isLeft = go && !adding && (marks.left(index) ?? 0) > 0;
+
+      if (isEmpty || isLeft) {
+        const next = await marks.nextFrom(index, changeNumber(stop));
+
+        // A document does not show every line. Those that are left go with the whole file.
+        if (next === undefined) {
+          report.space(index);
+
+          return;
+        }
+
+        if (isEmpty) {
+          if (isHere()) {
+            moveToChange(index, next, go);
+          }
+
+          return;
+        }
       }
+
+      await markPicked([{ index, lines }], adding, stop, { go, isHere });
     });
   };
 
@@ -2118,14 +2175,13 @@ export const viewport = (
     // Something besides lines can change after all of them were viewed, such as the file's mode.
     const isRead = stop !== undefined && marks.left(stop.block.index) === 0;
 
-    if (!stop || isPending(stop) || isRead) {
+    if (!stop || isRead) {
       pressSpace();
-    } else if (isCurrentShown()) {
+    } else if (!isCurrentShown()) {
+      moveToChange(stop.block.index, changeNumber(stop), true);
+    } else if (!isPending(stop)) {
+      // Nobody has seen the changes of a preview that still loads.
       markStop(stop, true);
-    } else {
-      const number = changeNumber(stop);
-
-      moveToChange(stop.block.index, number, true);
     }
   };
 

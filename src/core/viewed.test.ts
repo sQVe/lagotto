@@ -145,6 +145,55 @@ test('a mark from a window opened earlier keeps what a later one marked', () => 
   expect(less.files[0]?.only).toEqual([[2, 2]]);
 });
 
+test('taking a mark away in a window opened earlier keeps the lines it does not show', () => {
+  const whole = markViewed(none, [{ ...file, changes: added('a b c'), viewed: true }], 2);
+  const old = { ...file, changes: added('a b'), viewed: false };
+  const [left] = markViewed(whole, [old], 1).files;
+
+  expect(left).toEqual({ ...file, lines: ['a', 'b', 'c'], rest: 'r', opened: 2, only: [[2, 2]] });
+
+  // The window that knows the line can take away all of it.
+  expect(markViewed(whole, [{ ...old, changes: added('a b c') }], 2)).toEqual(none);
+});
+
+test('a save from an older window does not make the saved lines older', () => {
+  const some = markViewed(none, [{ ...file, changes: added('a b c'), viewed: true }], 3);
+  const old = { ...file, changes: added('a b'), viewed: true };
+  const again = markViewed(markViewed(some, [old], 1), [{ ...old, lines: lines([[1, 1]]) }], 2);
+
+  expect(again).toEqual(some);
+});
+
+test('a mark for lines that the diff does not have changes nothing', () => {
+  const mark = { ...file, changes: added('a b'), lines: lines([[7, 9]]) };
+  const some = markViewed(none, [{ ...mark, lines: lines([[1, 1]]), viewed: true }]);
+
+  expect(markViewed(none, [{ ...mark, viewed: true }])).toEqual(none);
+  expect(markViewed(some, [{ ...mark, viewed: true }])).toEqual(some);
+  expect(markViewed(some, [{ ...mark, viewed: false }])).toEqual(some);
+});
+
+test('viewing a line does not cover a new mode, but viewing all of them does', () => {
+  const changes = added('a b');
+  const some = markViewed(none, [{ ...file, changes, viewed: true, lines: lines([[1, 1]]) }]);
+  const now = { ...file, changes: { ...changes, rest: 'new' }, viewed: true };
+
+  expect(markViewed(some, [{ ...now, lines: lines([[1, 1]]) }]).files[0]?.rest).toBe('r');
+
+  expect(markViewed(some, [{ ...now, lines: lines([[2, 2]]) }]).files[0]).toEqual({
+    ...file,
+    lines: ['a', 'b'],
+    rest: 'new',
+    opened: 1,
+  });
+});
+
+test('the mark of a file that cannot be read can be taken away', () => {
+  const some = markViewed(none, [{ ...file, changes: one, viewed: true }]);
+
+  expect(markViewed(some, [{ ...file, changes: undefined, viewed: false }])).toEqual(none);
+});
+
 test('a time in the future is a clock that went back, so the mark replaces it', () => {
   const later = markAt(none, [{ ...file, changes: added('a b'), viewed: true }], {
     opened: 9,

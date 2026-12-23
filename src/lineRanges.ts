@@ -5,10 +5,17 @@ export const LineRange = Schema.Tuple([Schema.Int, Schema.Int]);
 
 export type LineRange = typeof LineRange.Type;
 
-/** Lines of both versions of a file, by their line numbers. The ranges are in order and apart. */
+/** Ranges from 0 up, in order and apart. */
+export const LineRanges = Schema.Array(LineRange).check(
+  Schema.makeFilter((ranges) =>
+    ranges.every(([from, to], place) => from > (ranges[place - 1]?.[1] ?? -1) && from <= to),
+  ),
+);
+
+/** Lines of both versions of a file, by their line numbers. */
 export const Lines = Schema.Struct({
-  old: Schema.Array(LineRange),
-  new: Schema.Array(LineRange),
+  old: LineRanges,
+  new: LineRanges,
 });
 
 export type Lines = typeof Lines.Type;

@@ -115,7 +115,7 @@ export const host = Effect.fn('host')(function* (
     { review, opened }: Session,
     marks: readonly (typeof Mark.Type)[],
   ) {
-    const read: NewMark[] = [];
+    const all: NewMark[] = [];
 
     for (const mark of marks) {
       const file = review.files[mark.index];
@@ -125,12 +125,16 @@ export const host = Effect.fn('host')(function* (
       }
 
       const { index, viewed: adding, lines } = mark;
-      const changes = yield* review.readChanges(index);
+      const reading = review.readChanges(index);
+      const isCleared = !adding && !lines;
+      // A file that cannot be read must not keep its mark.
+      const read = isCleared ? yield* Effect.option(reading) : Option.some(yield* reading);
+      const changes = Option.getOrUndefined(read);
 
-      read.push({ ...markedFile(file), viewed: adding, changes, lines });
+      all.push({ ...markedFile(file), viewed: adding, changes, lines });
     }
 
-    return yield* viewed.save(review.place, read, opened);
+    return yield* viewed.save(review.place, all, opened);
   });
 
   const reloads = new Map<number, Semaphore.Semaphore>();

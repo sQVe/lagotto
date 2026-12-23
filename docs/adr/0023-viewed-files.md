@@ -19,14 +19,16 @@ so does the content of a file whose lines Git does not show, such as a picture.
 A file viewed in part keeps the fingerprints of all its changed lines too, and says which of them
 are viewed. When the diff changes, a mark goes to a new line only when it is certain which line it
 was. A line that occurs once in both diffs is certain, as long as the order stays. Between two such
-lines, the others are certain when none of them changed. All other marks are dropped.
+lines, or between one and the start or end of the diff, the others are certain when none of them
+changed. All other marks are dropped.
 
 The host adds a mark to what is saved, and says itself when a file is complete, because another
 window can have changed the marks since. Each file keeps the time when its review was opened. A
 window opened earlier adds its marks to the later diff instead of replacing it.
 
 Marks belong to lines, not to changes. A change can split or join with another when lines are added,
-or when the layout or the whitespace shown is different.
+or when the layout or the whitespace shown is different. A rendered document does not show every
+changed line, such as one in a comment. Only a mark on the whole file covers those.
 
 Take the fingerprints from the snapshot of [ADR 0014](./0014-review-snapshot.md), which holds what
 the reviewer saw. The working file can be newer.

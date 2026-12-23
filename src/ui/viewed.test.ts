@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 
 import type { Mark, Part } from '../core/review.ts';
-import { linesFrom } from '../lineRanges.ts';
-import { turnLines, turnViewed, withFailed } from './viewed.ts';
+import { addLines, linesFrom } from '../lineRanges.ts';
+import { turnLines, turnViewed, withFailed, withoutSaved } from './viewed.ts';
 
 const start = {
   review: {
@@ -86,4 +86,28 @@ test('a mark on the whole file replaces lines that were not saved', () => {
   const unsavedMarks = [{ index: 0, viewed: true, lines: middle }];
 
   expect(turnViewed({ ...start, unsavedMarks }, 0).marks).toEqual([{ index: 0, viewed: true }]);
+});
+
+test('taking away the last viewed line leaves a file without marks', () => {
+  const some = turnLines(start, [{ index: 0, lines: middle }], true);
+  const none = turnLines(some.model, [{ index: 0, lines: middle }], false);
+
+  expect(none.model).toMatchObject({ viewed: [], parts: [] });
+
+  // Nor does a rendered document keep one for the lines that it does not show.
+  const whole = turnViewed(start, 0).model;
+  const all = turnLines(whole, [{ index: 0, lines: addLines(removed, added) }], false);
+
+  expect(all.model).toMatchObject({ viewed: [], parts: [] });
+});
+
+test('a saved mark covers what it holds, and no more', () => {
+  const small = { index: 0, viewed: true, lines: middle };
+  const large = { index: 0, viewed: true, lines: added };
+
+  expect(withoutSaved([small], [large])).toEqual([]);
+  expect(withoutSaved([small], [{ index: 0, viewed: true }])).toEqual([]);
+  expect(withoutSaved([large], [small])).toEqual([large]);
+  expect(withoutSaved([{ index: 0, viewed: true }], [large])).toEqual([{ index: 0, viewed: true }]);
+  expect(withoutSaved([small], [{ index: 0, viewed: false }])).toEqual([small]);
 });

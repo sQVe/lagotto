@@ -1,4 +1,4 @@
-import { countLines, linesFrom } from '../lineRanges.ts';
+import { linesFrom } from '../lineRanges.ts';
 import type { LineRange, Lines } from '../lineRanges.ts';
 
 interface Shown {
@@ -28,7 +28,7 @@ const spansOf = (rows: readonly Shown[], spanOf: typeof oldSpan) =>
 
 /**
  * Gives each line to the changed row that shows it. A line that no row shows, such as a blank one,
- * goes to the row above it, or below it at the start.
+ * goes to a row beside it in the same edit. Without one, only a mark on the whole file covers it.
  */
 const share = (spans: readonly Span[], ranges: readonly LineRange[]) => {
   const shares = new Map<number, number[]>();
@@ -40,35 +40,26 @@ const share = (spans: readonly Span[], ranges: readonly LineRange[]) => {
         place++;
       }
 
-      const row = spans[place]?.[0] ?? -1;
-      const lines = shares.get(row) ?? [];
+      const near = [spans[place], spans[place + 1]];
+      const row = near.find((span) => span !== undefined && span[1] < to && span[2] >= from)?.[0];
 
-      lines.push(line);
-      shares.set(row, lines);
+      if (row !== undefined) {
+        shares.set(row, [...(shares.get(row) ?? []), line]);
+      }
     }
   }
 
   return shares;
 };
 
-/** Says which changed lines each changed row of a document stands for. Every line has one row. */
+/** Says which changed lines each changed row of a document stands for. No line has two rows. */
 export const assignLines = (rows: readonly Shown[], changed: Lines): void => {
   const old = share(spansOf(rows, oldSpan), changed.old);
   const added = share(spansOf(rows, newSpan), changed.new);
-  const spare = linesFrom(old.get(-1) ?? [], added.get(-1) ?? []);
-  const first = rows.findIndex((row) => row.changed);
 
   for (const [place, row] of rows.entries()) {
     if (row.changed) {
       row.lines = linesFrom(old.get(place) ?? [], added.get(place) ?? []);
-    }
-
-    // Nothing shows that side, so the first change stands for it.
-    if (place === first && countLines(spare) > 0 && row.lines) {
-      row.lines = {
-        old: [...row.lines.old, ...spare.old],
-        new: [...row.lines.new, ...spare.new],
-      };
     }
   }
 };

@@ -1,3 +1,4 @@
+import { Schema } from 'effect';
 import { expect, test } from 'vitest';
 
 import {
@@ -5,6 +6,7 @@ import {
   countLines,
   everyLine,
   holdsLine,
+  LineRanges,
   linesFrom,
   removeLines,
 } from './lineRanges.ts';
@@ -90,4 +92,35 @@ test('finds a line among the ranges', () => {
   const found = [1, 2, 3, 4, 7, 9, 10].filter((line) => holdsLine(ranges, line));
 
   expect(found).toEqual([2, 3, 7, 9]);
+});
+
+test.for([
+  [[], true],
+  [
+    [
+      [0, 2],
+      [4, 4],
+    ],
+    true,
+  ],
+  [
+    [
+      [4, 4],
+      [0, 2],
+    ],
+    false,
+  ],
+  [
+    [
+      [0, 2],
+      [2, 4],
+    ],
+    false,
+  ],
+  [[[2, 1]], false],
+  [[[-1, 1]], false],
+] as const)('takes %j for ranges: %s', ([ranges, valid]) => {
+  const isRanges = Schema.is(LineRanges);
+
+  expect(isRanges(ranges)).toBe(valid);
 });

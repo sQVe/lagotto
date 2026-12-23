@@ -54,8 +54,8 @@ test.for([
   ['the end of a line and all of the next one', edge(1, 7), edge(2, 4), [3, 4]],
   ['a part of three lines', edge(1, 3), edge(3, 1), [1, 5]],
   ['from an earlier page', undefined, edge(1, 2), [0, 2]],
-  ['on to a later page', edge(2, 0), undefined, [3, 5]],
-  ['all of a page between two others', undefined, undefined, [0, 5]],
+  ['on to a later page', edge(2, 0), undefined, [3, Infinity]],
+  ['all of a page between two others', undefined, undefined, [0, Infinity]],
 ] as const)('selecting %s touches the rows %j', ([, first, last, rows]) => {
   expect(selectedRows(rowsOf(page, 'split'), 'right', first, last)).toEqual(rows);
 });
@@ -83,4 +83,13 @@ test('follows the order on screen, where lines that look alike are side by side'
   const second = selectedRows(rowsOf(moved, 'split'), 'right', edge(2, 0), edge(2, 3));
 
   expect(linesBetween(rowsOf(moved, 'split'), ...second)).toEqual(linesFrom([2], [3]));
+});
+
+test('a page in the middle of a selection counts where only the other version has lines', () => {
+  const gone = '--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +0,0 @@\n-one\n-two\n';
+  const rows = rowsOf(gone, 'split');
+
+  expect(linesBetween(rows, ...selectedRows(rows, 'right', undefined, undefined))).toEqual(
+    linesFrom([1, 2], []),
+  );
 });

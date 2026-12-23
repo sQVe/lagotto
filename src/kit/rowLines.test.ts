@@ -37,10 +37,10 @@ test('gives each changed line to the paragraph that shows it, and a blank one to
   ]);
 });
 
-test('gives lines of a version that no row shows to the first change', () => {
+test('gives no row the lines of an edit that none of them shows', () => {
   const rows: Row[] = [{ start: 0, end: 1, block: 'ins', changed: true }];
 
-  expect(linesOf(rows, linesFrom([4], [1]))).toEqual([linesFrom([4], [1])]);
+  expect(linesOf(rows, linesFrom([4], [1, 5]))).toEqual([linesFrom([], [1])]);
 });
 
 test('covers every changed line of a document once', () => {

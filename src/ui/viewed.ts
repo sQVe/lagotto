@@ -33,23 +33,35 @@ const nextUnviewed = ({ listed, viewed }: Pick<Viewing, 'listed' | 'viewed'>, in
   return [...after, ...before].find((other) => !done.has(other));
 };
 
-/** What is viewed of a file, and how many changed lines are not. */
-const viewedOf = ({ review, viewed, parts }: Viewing, index: number) => {
+const totalOf = ({ review }: Pick<Viewing, 'review'>, index: number) => {
   const file = review.files[index];
 
+  return (file?.additions ?? 0) + (file?.deletions ?? 0);
+};
+
+/** What is viewed of a file, and how many changed lines are not. */
+const viewedOf = ({ review, viewed, parts }: Viewing, index: number) => {
   if (viewed.includes(index)) {
     return { lines: everyLine, left: 0 };
   }
 
-  const total = (file?.additions ?? 0) + (file?.deletions ?? 0);
-
-  return parts.find((part) => part.index === index) ?? { lines: noLines, left: total };
+  return (
+    parts.find((part) => part.index === index) ?? {
+      lines: noLines,
+      left: totalOf({ review }, index),
+    }
+  );
 };
 
 const isWhole = ({ lines }: typeof Mark.Type) => lines === undefined;
 
-const isSame = (a: typeof Mark.Type, b: typeof Mark.Type) =>
-  JSON.stringify(a) === JSON.stringify(b);
+/** Whether a mark that is saved says all that another one says. */
+const covers = (saved: typeof Mark.Type, mark: typeof Mark.Type) => {
+  const isAlike = saved.index === mark.index && saved.viewed === mark.viewed;
+  const missing = removeLines(mark.lines ?? everyLine, saved.lines ?? everyLine);
+
+  return isAlike && countLines(missing) === 0;
+};
 
 /** Says again what a mark was about. The reader can have changed it since. */
 const restate = (model: Viewing, mark: typeof Mark.Type): Marks => {
@@ -92,13 +104,14 @@ const setWhole = <M extends Viewing>(model: M, index: number, adding: boolean): 
 };
 
 const setPart = <M extends Viewing>(model: M, part: typeof Part.Type): M => {
-  const { index, lines } = part;
+  const { index, lines, left } = part;
+  const total = totalOf(model, index);
   const parts = model.parts.filter((other) => other.index !== index);
 
   return {
     ...model,
     viewed: model.viewed.filter((other) => other !== index),
-    parts: countLines(lines) > 0 ? [...parts, part] : parts,
+    parts: countLines(lines) > 0 && left < total ? [...parts, part] : parts,
   };
 };
 
@@ -154,7 +167,7 @@ export const turnLines = <M extends Viewing>(
 
 /** The marks that still have to be saved after a save of some of them. */
 export const withoutSaved = (unsaved: Marks, saved: Marks): Marks =>
-  unsaved.filter((mark) => !saved.some((other) => isSame(mark, other)));
+  unsaved.filter((mark) => !saved.some((other) => covers(other, mark)));
 
 /** Keeps marks that could not be saved, as the reader has them now. */
 export const withFailed = (model: Viewing, failed: Marks): Marks => {

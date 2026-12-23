@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 
-import { countLines, holdsLine, LineRange, linesFrom, noLines } from '../lineRanges.ts';
+import { countLines, everyLine, holdsLine, LineRanges, linesFrom, noLines } from '../lineRanges.ts';
 import type { Lines } from '../lineRanges.ts';
 import { carryOver } from './carryOver.ts';
 import type { ChangedLines } from './changedLines.ts';
@@ -17,7 +17,8 @@ export type ViewedFile = ViewedFiles['files'][number];
 /** Marks a file as viewed, or takes its mark away. */
 export type NewMark = MarkedFile & {
   readonly viewed: boolean;
-  readonly changes: ChangedLines;
+  /** Taking away the mark of a whole file does not need them. */
+  readonly changes: ChangedLines | undefined;
   /** The lines it is about, when that is not the whole file. */
   readonly lines?: Lines | undefined;
 };
@@ -42,16 +43,8 @@ const PartFile = Schema.Struct({
   /** When the review that these lines come from was opened. */
   opened: Schema.optionalKey(Schema.Finite),
   /** Which of the changed lines are viewed, counted from 0, when that is not all of them. */
-  only: Schema.optionalKey(Schema.Array(LineRange)),
-}).check(
-  Schema.makeFilter(({ lines, only = [] }) =>
-    only.every(([from, to], place) => {
-      const isInOrder = from > (only[place - 1]?.[1] ?? -1) && from <= to;
-
-      return isInOrder && to < lines.length;
-    }),
-  ),
-);
+  only: Schema.optionalKey(LineRanges),
+}).check(Schema.makeFilter(({ lines, only }) => (only?.at(-1)?.[1] ?? -1) < lines.length));
 
 /** The files a reviewer marked as viewed on one branch, each with what it changed at that time. */
 const ViewedFiles = Schema.Struct({ files: Schema.Array(PartFile) });
@@ -93,60 +86,73 @@ const isSame = (file: ViewedFile, now: ChangedLines) =>
   file.lines.length === now.lines.length &&
   file.lines.every((line, index) => line === now.lines[index]);
 
-/** What another window saved from a later diff. Its marks have to stay. */
-const newerThan = (
-  file: ViewedFile | undefined,
-  changes: ChangedLines,
-  { opened, now }: Times,
-): ViewedFile | undefined => {
+/** The clock of the computer can go back. Nobody opened a review in the future. */
+const latestOf = (file: ViewedFile | undefined, { opened, now }: Times) => {
   const time = file?.opened ?? 0;
-  // The clock of the computer can go back. Nobody opened a review in the future.
-  const isLater = time > opened && time <= now;
 
-  return file && isLater && !isSame(file, changes) ? file : undefined;
+  return time > opened && time <= now ? time : opened;
 };
 
 const holdsPlace = (lines: Lines, place: number) =>
   place < 0 ? holdsLine(lines.old, -place) : holdsLine(lines.new, place);
 
-const applyMark = (
-  file: ViewedFile | undefined,
-  { changes, viewed, lines, path, deleted }: NewMark,
-  times: Times,
-): ViewedFile | undefined => {
-  if (!viewed && !lines) {
-    return undefined;
-  }
+/** Which lines of a diff a mark is about. That diff can be newer than the one it was made on. */
+const pickedIn = (
+  all: readonly string[],
+  { lines, places }: ChangedLines,
+  picked: Lines = everyLine,
+) =>
+  carryOver(lines, all).map((from) => {
+    const place = places[from ?? -1];
 
-  const newer = newerThan(file, changes, times);
-  const { lines: all, rest } = newer ?? changes;
-  const source = carryOver(changes.lines, all);
-
-  const after = viewedLines(file, all).map((was, index) => {
-    const place = changes.places[source[index] ?? -1];
-
-    if (place === undefined) {
-      return was;
-    }
-
-    return !lines || holdsPlace(lines, place) ? viewed : was;
+    return place !== undefined && holdsPlace(picked, place);
   });
 
-  const indices = Array.from(after.keys()).filter((index) => after[index] === true);
+/** A file with the lines of it that are viewed. Nothing is known about one without any. */
+const partOf = (file: ViewedFile, viewed: readonly boolean[]): ViewedFile | undefined => {
+  const indices = Array.from(viewed.keys()).filter((index) => viewed[index] === true);
 
-  if (lines && indices.length === 0) {
+  return indices.length > 0 ? { ...file, only: linesFrom([], indices).new } : undefined;
+};
+
+/** Only somebody who saw all of the file knows what it changes besides lines. */
+const knowsRest = (newer: ViewedFile | undefined, changes: ChangedLines) =>
+  newer?.only === undefined || newer.rest === changes.rest;
+
+/** Taking away the mark of a whole file leaves nothing, except lines that a later window has. */
+const isCleared = (newer: ViewedFile | undefined, viewed: boolean, picked: Lines | undefined) => {
+  const isWhole = !viewed && !picked;
+
+  return isWhole && (newer?.lines.length ?? 0) === 0;
+};
+
+const applyMark = (
+  file: ViewedFile | undefined,
+  { changes, viewed, lines: picked, path, deleted }: NewMark,
+  times: Times,
+): ViewedFile | undefined => {
+  const opened = latestOf(file, times);
+  // Another window can have marked lines of a later diff. Those have to stay.
+  const newer = opened > times.opened ? file : undefined;
+
+  if (!changes || isCleared(newer, viewed, picked)) {
     return undefined;
   }
 
-  const opened = newer?.opened ?? times.opened;
-  const whole = { path, deleted, lines: all, rest, opened };
-  // Only somebody who saw all of the file knows what it changes besides lines.
-  const wasWhole = newer !== undefined && newer.only === undefined;
-  const isKnown = wasWhole || rest === changes.rest;
+  const { lines, rest } = newer ?? changes;
+  const isPicked = pickedIn(lines, changes, picked);
 
-  return isKnown && indices.length === after.length
-    ? whole
-    : { ...whole, only: linesFrom([], indices).new };
+  if (picked && !isPicked.includes(true)) {
+    return file;
+  }
+
+  const before = viewedLines(file, lines);
+  const after = before.map((was, index) => (isPicked[index] === true ? viewed : was));
+  const isWhole = knowsRest(newer, changes) && !after.includes(false);
+  const marked = { path, deleted, lines, rest, opened };
+
+  // Until all is viewed, a change of something else still counts as one since it was.
+  return isWhole ? marked : partOf({ ...marked, rest: file?.rest ?? rest }, after);
 };
 
 /** Changes what is known about some files. */

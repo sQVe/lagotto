@@ -584,9 +584,13 @@ export const selection = (
 
     if (selected.kind === 'prose') {
       const { first, last } = proseRange(selected.anchor, selected.focus);
-      const end = last.offset === 0 && last.line > first.line ? last.line - 1 : last.line;
+      const { rows } = selected.anchor;
+      const isOne = first.line === last.line;
+      const isPast = first.offset > 0 && first.offset === rows[first.line]?.length;
+      const start = first.line + Number(isPast && !isOne);
+      const end = last.line - Number(last.offset === 0 && !isOne);
 
-      return { kind: 'prose', rows: selected.anchor.rows, first: first.line, last: end };
+      return { kind: 'prose', rows, first: start, last: end };
     }
 
     const { anchor, focus, side } = selected;
