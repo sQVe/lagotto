@@ -18,7 +18,7 @@ import {
   Reviews,
 } from '../core/review.ts';
 import { button } from '../kit/button.ts';
-import { isInstalled, readFonts } from '../kit/codeStyle.ts';
+import { isUsable, readFonts } from '../kit/codeStyle.ts';
 import { menuFor } from '../kit/contextMenu.ts';
 import { DiffView, Pages, Shown } from '../kit/DiffView.ts';
 import type { Content } from '../kit/DiffView.ts';
@@ -614,11 +614,11 @@ export const FocusSetting = Command.make(
   ({ setting }) => Effect.sync(() => focusFirst('#' + controlOf(setting))),
 );
 
-/** Finds out whether the font that the reader wants is on this computer. */
+/** Finds out whether the font that the reader wants can draw code. */
 export const CheckFont = Command.make(
   'CheckFont',
   { args: { font: Schema.String }, mode: 'switch' },
-  ({ font }) => Effect.sync(() => ReviewMessage.CheckedFont({ lacksFont: !isInstalled(font) })),
+  ({ font }) => Effect.sync(() => ReviewMessage.CheckedFont({ lacksFont: !isUsable(font) })),
 );
 
 /** Reads which fonts to suggest. The browser can ask the reader first. */
@@ -818,7 +818,7 @@ export const ReviewViewNoDeps = Html.component({
       /** The places that Show all passes over until the next reload. */
       passed: Schema.Array(Outside),
       settings: Schema.Struct({ open: Schema.Boolean, page: Schema.UndefinedOr(Page) }),
-      /** Whether the font that the reader wants is not on this computer. */
+      /** Whether the font that the reader wants cannot draw code. */
       lacksFont: Schema.Boolean,
       /** The fonts to suggest, once the reader goes to the field for one. */
       fonts: Schema.Array(Schema.String),

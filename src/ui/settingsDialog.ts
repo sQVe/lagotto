@@ -43,7 +43,7 @@ interface SettingsDialog<M> {
   /** Nothing before the dialog first opens. */
   readonly page: typeof Page.Type | undefined;
   readonly choices: typeof Choices.Type;
-  /** Whether the font that the reader wants is not on this computer. */
+  /** Whether the font that the reader wants cannot draw code. */
   readonly lacksFont: boolean;
   /** The fonts to suggest, once they are known. */
   readonly fonts: readonly string[];
@@ -127,7 +127,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
 
   const drawFont = () => {
     const { lacksFont, fonts } = settings;
-    const missing = `Not found on this computer, so ${ownFont} is used.`;
+    const missing = `Not found, or without Latin letters, so ${ownFont} is used.`;
     const about = lacksFont ? missing : 'Any font on this computer.';
 
     const field = drawField('font', 'Font')

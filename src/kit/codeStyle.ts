@@ -47,8 +47,8 @@ export const codeStyle = ({ font, textSize, tabWidth }: CodeStyle): Record<strin
 export const isSameStyle = (a: CodeStyle, b: CodeStyle): boolean =>
   a.font === b.font && a.textSize === b.textSize && a.tabWidth === b.tabWidth;
 
-/** Text whose width differs from font to font, also for a font without Latin letters. */
-const samples = ['mmmiiiWWW10', 'ΩλЖш', 'אבג', 'عربي', 'हिन्दी', 'ไทย', '←★■'];
+/** Text whose width differs from font to font. */
+const sample = 'mmmiiiWWW10';
 
 const widthIn = (family: string, text: string) => {
   const canvas = document.createElement('canvas').getContext('2d');
@@ -62,8 +62,11 @@ const widthIn = (family: string, text: string) => {
   return canvas.measureText(text).width;
 };
 
-/** Whether a font is on this computer. A missing one is drawn as wide as each font after it. */
-export const isInstalled = (font: string): boolean => {
+/**
+ * Whether a font on this computer draws the letters of code. One that is missing, or has no Latin
+ * letters, is drawn as wide as each font after it.
+ */
+export const isUsable = (font: string): boolean => {
   const name = font.trim().toLowerCase();
 
   if (name === '' || name === ownFont.toLowerCase()) {
@@ -72,11 +75,9 @@ export const isInstalled = (font: string): boolean => {
 
   const wanted = quoted(font);
 
-  return ['monospace', 'serif'].some((other) => {
-    const family = wanted + ', ' + other;
-
-    return samples.some((sample) => widthIn(family, sample) !== widthIn(other, sample));
-  });
+  return ['monospace', 'serif'].some(
+    (other) => widthIn(wanted + ', ' + other, sample) !== widthIn(other, sample),
+  );
 };
 
 /** How wide a space is in a font, in characters. It is narrower where letters differ in width. */

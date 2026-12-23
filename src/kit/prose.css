@@ -108,6 +108,7 @@
     color: var(--color-code-text);
     font-family: var(--font-source);
     font-size: var(--text-source);
+    tab-size: var(--size-tab);
     line-height: 1.6;
     background: var(--color-surface-inset);
     border-radius: var(--radius-small);
@@ -120,7 +121,6 @@
 
   &[data-style='pre'] {
     white-space: pre;
-    tab-size: var(--size-tab);
     overflow: auto;
     max-width: 780px;
     position: relative;

@@ -113,7 +113,7 @@ it.effect('says when the font is not on this computer, also when it was chosen b
   Effect.gen(function* () {
     const scene = yield* start({ font: 'Gone' });
     const font = HtmlLocator.role('combobox', { name: 'Font' });
-    const missing = 'Not found on this computer, so IBM Plex Mono is used.';
+    const missing = 'Not found, or without Latin letters, so IBM Plex Mono is used.';
 
     scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
