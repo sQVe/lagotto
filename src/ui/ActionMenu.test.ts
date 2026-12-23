@@ -33,6 +33,7 @@ it.effect.each([
   ['file', 'fold', { _tag: 'ToggledFile', index: 1 }],
   ['file', 'viewed', { _tag: 'ToggledViewed', index: 1 }],
   ['selection', 'selection', { _tag: 'CopiedSelection' }],
+  ['selection', 'lines', { _tag: 'MarkedSelection' }],
 ] as const)('leaves the action of %s to the diff', ([kind, action, event]) =>
   Effect.gen(function* () {
     const story = yield* Story.make(ActionMenu, props);
@@ -51,6 +52,25 @@ it.effect('reports a new menu and a failed copy', () =>
     story.send(ActionMenuMessage.PickedAction({ action: 'branch' }));
     story.emitted({ _tag: 'StartedCopy' });
     story.resolve(CopyText, ActionMenuMessage.FailedCopy()).emitted({ _tag: 'FailedCopy' });
+  }),
+);
+
+it.effect.each([
+  [0, []],
+  [1, ['Mark lines as viewed']],
+  [2, ['Mark lines as not viewed']],
+] as const)('a selection of kind %i offers to mark its lines', ([index, labels]) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, props);
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'selection', index, byKey: false, anchor });
+    scene.emitted({ _tag: 'OpenedMenu' });
+    scene.expect(HtmlLocator.role('menuitem')).toHaveCount(1 + labels.length);
+
+    for (const name of labels) {
+      scene.expect(HtmlLocator.role('menuitem', { name: new RegExp(name, 'u') })).toExist();
+    }
   }),
 );
 

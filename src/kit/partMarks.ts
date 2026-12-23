@@ -143,8 +143,10 @@ export const partMarks = ({
   const isStopViewed = (stop: Stop) => {
     const { index } = stop.block;
 
-    if (whole.has(index) || !parts.has(index)) {
-      return whole.has(index);
+    const left = whole.has(index) ? 0 : parts.get(index)?.left;
+
+    if (left === undefined || left === 0) {
+      return left === 0;
     }
 
     const known = viewed(index);

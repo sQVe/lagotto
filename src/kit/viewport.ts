@@ -1965,11 +1965,15 @@ export const viewport = (
   };
 
   /**
-   * Marks lines, or takes their marks away when all of them are viewed. Then the next change of the
-   * file that is not fully viewed becomes the current one.
+   * Marks lines, or takes their marks away. After marking, the next change of the file that is not
+   * fully viewed becomes the current one.
    */
-  const markPicked = async (picked: readonly Picked[], stop: Stop, go: boolean) => {
-    const adding = !marks.isViewed(picked);
+  const markPicked = async (
+    picked: readonly Picked[],
+    adding: boolean,
+    stop: Stop,
+    go: boolean,
+  ) => {
     const { index } = stop.block;
     const change = changeNumber(stop);
     const scroll = node.scrollTop;
@@ -2035,17 +2039,19 @@ export const viewport = (
       clear();
 
       if (stop) {
-        await markPicked(found.picked, stop, go);
+        await markPicked(found.picked, !marks.isViewed(found.picked), stop, go);
       }
     });
   };
 
   const markStop = (stop: Stop, go: boolean) => {
     pressOnce(async () => {
+      // Read before the pages load, so a press does what the button says.
+      const adding = !marks.isStopViewed(stop);
       const lines = await marks.linesOf(stop);
 
       if (countLines(lines) > 0) {
-        await markPicked([{ index: stop.block.index, lines }], stop, go);
+        await markPicked([{ index: stop.block.index, lines }], adding, stop, go);
       } else {
         report.space(stop.block.index);
       }
@@ -2105,8 +2111,10 @@ export const viewport = (
     checkChosen();
     draw();
     const stop = currentStop();
+    // Something besides lines can change after all of them were viewed, such as the file's mode.
+    const isRead = stop !== undefined && !finishing && marks.left(stop.block.index) === 0;
 
-    if (!stop || isPending(stop)) {
+    if (!stop || isPending(stop) || isRead) {
       pressSpace();
     } else if (isCurrentShown()) {
       markStop(stop, true);

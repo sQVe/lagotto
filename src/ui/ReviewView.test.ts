@@ -9,6 +9,7 @@ import type { Review } from '../core/review.ts';
 import { DiffView } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
+import { linesFrom } from '../lineRanges.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { FileFilter } from './FileFilter.ts';
@@ -685,6 +686,30 @@ it.effect('viewed files start closed, and one that changed since starts open and
   }),
 );
 
+it.effect('lines show what is left, and the last ones finish the file', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const known = { viewed: [], parts: [{ index: 0, lines: linesFrom([], [2]), left: 1 }] };
+    const rest = [{ index: 0, lines: linesFrom([1], []) }];
+
+    scene.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({
+        review,
+        marks: { ...known, changed: [] },
+        choices: choices('kind'),
+      }),
+    );
+
+    scene.expectMount(ResizePanel({})).expect(Locator.text('0 of 2 viewed')).toExist();
+    scene.childEmit(DiffView, { _tag: 'MarkedLines', picked: rest, viewed: true, go: true });
+    scene.expectExact(saveMark(0, true));
+    scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+    scene.expect(Locator.text('1 of 2 viewed')).toExist();
+    scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' })).toExist();
+  }),
+);
+
 const failure = (index: number, viewed: boolean) =>
   ReviewMessage.FailedMarks({ marks: [{ index, viewed }], message: 'Disk full' });
 
@@ -745,5 +770,8 @@ it.effect('leaves marking from the command menu to the diff, which knows what is
 
     story.send(ReviewMessage.PickedViewed());
     expect(story.model).toMatchObject({ viewed: [], act: 'space' });
+
+    story.send(ReviewMessage.PickedLines());
+    expect(story.model).toMatchObject({ viewed: [], parts: [], act: 'part' });
   }),
 );

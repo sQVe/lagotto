@@ -9,10 +9,11 @@ import { WebSocket } from 'ws';
 
 import { createFixture } from '../scripts/fixture.ts';
 import { serveBrowser } from '../src/app/browserHost.ts';
-import type { Connect } from '../src/app/host.ts';
 import { host } from '../src/app/host.ts';
+import type { Connect } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
 import { pageBatchLimit, Reviews } from '../src/core/review.ts';
+import type { Lines } from '../src/lineRanges.ts';
 
 const startBrowser = Effect.fn('startBrowser')(function* (connect: Connect) {
   const files = yield* FileSystem.FileSystem;
@@ -265,6 +266,31 @@ it.live('releases the snapshot when a client disconnects during a reload', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+/** Uses the review in a window of its own, which closes at the end. */
+const windowsOf =
+  (connect: Connect) =>
+  <A, E>(
+    use: (
+      client: RpcClient.FromGroup<typeof Reviews, RpcClientError.RpcClientError>,
+    ) => Effect.Effect<A, E>,
+  ) =>
+    Effect.gen(function* () {
+      const channel = new MessageChannel();
+      connect(messageSocket(channel.port2));
+      const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
+      const protocol = clientProtocol.pipe(Layer.provide(transport));
+
+      const result = yield* RpcClient.make(Reviews).pipe(
+        Effect.flatMap(use),
+        Effect.scoped,
+        Effect.provide(protocol),
+      );
+
+      channel.port1.close();
+
+      return result;
+    });
+
 it.live('keeps a mark made right before the window closes, until the file changes', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
@@ -288,28 +314,7 @@ it.live('keeps a mark made right before the window closes, until the file change
       })),
     );
 
-    /** Uses the review in a window of its own, which closes at the end. */
-    const inWindow = <A, E>(
-      use: (
-        client: RpcClient.FromGroup<typeof Reviews, RpcClientError.RpcClientError>,
-      ) => Effect.Effect<A, E>,
-    ) =>
-      Effect.gen(function* () {
-        const channel = new MessageChannel();
-        connect(messageSocket(channel.port2));
-        const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
-        const protocol = clientProtocol.pipe(Layer.provide(transport));
-
-        const result = yield* RpcClient.make(Reviews).pipe(
-          Effect.flatMap(use),
-          Effect.scoped,
-          Effect.provide(protocol),
-        );
-
-        channel.port1.close();
-
-        return result;
-      });
+    const inWindow = windowsOf(connect);
 
     const indexOf = yield* inWindow((client) =>
       Effect.gen(function* () {
@@ -341,5 +346,60 @@ it.live('keeps a mark made right before the window closes, until the file change
     );
 
     expect(yield* readMarks).toEqual({ viewed: [], parts: [], changed: [] });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('keeps the viewed lines of a file at their lines while others are added', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const data = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, data));
+
+    const mark = (viewed: boolean, lines: Lines) =>
+      inWindow((client) =>
+        Effect.gen(function* () {
+          const { review } = yield* client.readReview();
+          const index = review.files.findIndex(({ path }) => path === 'long.txt');
+
+          yield* client.saveMarks({ marks: [{ index, viewed, lines }] });
+
+          return index;
+        }),
+      );
+
+    const readMarks = inWindow((client) =>
+      client.readReview().pipe(Effect.map(({ marks }) => marks)),
+    );
+
+    const index = yield* mark(true, { old: [], new: [[11, 20]] });
+    const lines = { old: [], new: [[11, 20]] };
+
+    expect(yield* readMarks).toEqual({
+      viewed: [],
+      parts: [{ index, lines, left: 1990 }],
+      changed: [],
+    });
+
+    const text = yield* files.readFileString(root + '/long.txt');
+    yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);
+
+    expect(yield* readMarks).toEqual({
+      viewed: [],
+      parts: [{ index, lines: { old: [], new: [[12, 21]] }, left: 1991 }],
+      changed: [index],
+    });
+
+    yield* mark(true, { old: [], new: [[1, 2001]] });
+    expect(yield* readMarks).toEqual({ viewed: [index], parts: [], changed: [] });
+
+    yield* mark(false, { old: [], new: [[1, 1]] });
+
+    expect(yield* readMarks).toEqual({
+      viewed: [],
+      parts: [{ index, lines: { old: [], new: [[2, 2001]] }, left: 1 }],
+      changed: [],
+    });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

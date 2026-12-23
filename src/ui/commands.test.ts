@@ -2,6 +2,10 @@ import { expect, test } from 'vitest';
 
 import { commands, hotkey, keysOf } from './commands.ts';
 
+test('Shift is written before its key', () => {
+  expect(keysOf(commands.viewedLines, false)).toEqual(['Shift', 'Space']);
+});
+
 test.for([
   [commands.search, false, ['Ctrl', 'P'], { ctrl: true, meta: false }],
   [commands.search, true, ['⌘', 'P'], { ctrl: false, meta: true }],
