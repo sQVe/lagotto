@@ -59,6 +59,8 @@ interface Mounted {
   expanded?: boolean | undefined;
   /** The button of each change that starts here, by its row. */
   buttons?: Map<number, HTMLButtonElement> | undefined;
+  /** Its page could not be read, so an error is in its place. */
+  failed?: boolean | undefined;
 }
 
 interface Readers {
@@ -491,6 +493,7 @@ export const viewport = (
       })
       .catch(() => {
         finishForeground(item);
+        item.failed = true;
         element.classList.remove('pageLoading');
         element.textContent = 'Cannot load diff. Reload the review.';
       });
@@ -2148,21 +2151,21 @@ export const viewport = (
       return isCurrent && box.bottom > top + 1 && box.top < bottom - 1;
     };
 
-    let isPlaced = false;
-
-    for (const { element, block, loading } of mounted.values()) {
+    const shown = Array.from(mounted.values()).filter(({ element, block }) => {
       const drawn = block.row ? undefined : drawnPage(block.page);
       const lines = drawn?.querySelectorAll('[data-current]') ?? [];
-      const shown = [...lines, element].filter(isOnScreen);
 
-      if (loading !== true && shown.length > 0) {
-        return 'some';
-      }
+      return [...lines, element].some(isOnScreen);
+    });
 
-      isPlaced ||= shown.length > 0;
+    if (shown.length === 0) {
+      return 'nothing';
     }
 
-    return isPlaced ? 'place' : 'nothing';
+    const isBroken = shown.some((item) => item.failed === true);
+    const isDrawn = shown.some((item) => item.loading !== true);
+
+    return isDrawn && !isBroken ? 'some' : 'place';
   };
 
   const pressStop = (index: number, row: number, { block }: Mounted) => {
@@ -2253,7 +2256,7 @@ export const viewport = (
 
     const shown = shownOfCurrent();
 
-    // Nobody has seen a change that still loads, so then it does nothing.
+    // Nobody has seen a change that still loads or that cannot load, so then it does nothing.
     if (shown === 'some') {
       markStop(stop, true);
     } else if (shown === 'nothing') {
