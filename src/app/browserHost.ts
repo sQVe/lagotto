@@ -87,7 +87,7 @@ const listen = Effect.fn('listen')(function* (port: number) {
 export const serveBrowser = Effect.fn('serveBrowser')(function* (
   connect: Connect | undefined,
   requestedPort: number,
-  options: { branch?: string; cacheDir?: string },
+  options: { branch?: string; prebundle?: boolean },
 ): Effect.fn.Return<{ url: string; port: number }, DevError, Scope.Scope> {
   const { server, port } = yield* listen(requestedPort);
   const url = 'http://127.0.0.1:' + port;
@@ -97,7 +97,9 @@ export const serveBrowser = Effect.fn('serveBrowser')(function* (
     Effect.tryPromise({
       try: () =>
         createServer({
-          cacheDir: options.cacheDir ?? 'node_modules/.vite/lagotto-' + port,
+          cacheDir: 'node_modules/.vite/lagotto-' + port,
+          // Vite can still write its bundles after close resolves, so a short-lived server turns them off.
+          ...(options.prebundle === false && { optimizeDeps: { noDiscovery: true, include: [] } }),
           server: {
             host: '127.0.0.1',
             port,
