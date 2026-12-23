@@ -244,6 +244,23 @@ export const viewport = (
     }
   };
 
+  let observing = false;
+
+  /** Follows the height of a page. The browser reports an error for one added while it reports. */
+  const measure = (element: HTMLElement) => {
+    if (!observing) {
+      observer.observe(element);
+
+      return;
+    }
+
+    requestAnimationFrame(() => {
+      if (element.isConnected) {
+        observer.observe(element);
+      }
+    });
+  };
+
   const startForeground = (item: Mounted) => {
     if (item.loading === true) {
       return;
@@ -290,7 +307,7 @@ export const viewport = (
     const drawn = () => {
       status.drawn = true;
       element.style.height = 'auto';
-      observer.observe(element);
+      measure(element);
       finishForeground(item);
     };
 
@@ -388,7 +405,7 @@ export const viewport = (
       passages.set(text, passage);
     }
 
-    observer.observe(element);
+    measure(element);
   };
 
   const attachCode = (block: Block, item: Mounted) => {
@@ -564,12 +581,19 @@ export const viewport = (
     return line && { ...line, index: block.index, scroll };
   };
 
+  let noting: ReturnType<typeof setTimeout> | undefined;
+
   /**
    * Holds the line at the top. A new width has already moved the text by the time anything can ask
    * where it was.
    */
   const noteLine = () => {
-    held = checkHeld() ?? lineAtTop();
+    clearTimeout(noting);
+
+    // After the frame, when the browser has already laid out the text.
+    noting = setTimeout(() => {
+      held = checkHeld() ?? lineAtTop();
+    });
   };
 
   const recordHeight = (element: HTMLElement, height: number): boolean => {
@@ -1403,21 +1427,10 @@ export const viewport = (
     return changed;
   };
 
-  /** The held line, also when the reader scrolls in the frame that brings the new width. */
-  const lineToKeep = (): typeof held => {
-    if (held && cardWidth() !== width) {
-      const scroll = scrollPosition();
-
-      held = { ...held, top: held.top - (scroll - held.scroll), scroll };
-    }
-
-    return checkHeld();
-  };
-
   const adjust = (entries: readonly ResizeObserverEntry[]) => {
     checkChosen();
 
-    const line = lineToKeep();
+    const line = checkHeld();
     const anchor = anchorAtTop();
     const rewrapped = checkWidth();
     const changed = recordHeights(entries) || rewrapped || isChosenResized();
@@ -1448,12 +1461,29 @@ export const viewport = (
     }
   };
 
-  const observer = new ResizeObserver(adjust);
+  const observer = new ResizeObserver((entries) => {
+    observing = true;
+    adjust(entries);
+    observing = false;
+  });
+
+  /** Handles a new width that comes in the same frame as a scroll, which would lose the held line. */
+  const followWidth = () => {
+    if (held) {
+      const scroll = scrollPosition();
+
+      held = { ...held, top: held.top - (scroll - held.scroll), scroll };
+    }
+
+    adjust([]);
+
+    // The reader has moved on from that line.
+    held = lineAtTop() ?? held;
+  };
 
   const scrolled = () => {
-    // Before drawing, because that takes the line at the top from the text at its new width.
     if (cardWidth() !== width) {
-      adjust([]);
+      followWidth();
     }
 
     draw();
@@ -1536,6 +1566,7 @@ export const viewport = (
       draw();
     },
     close(): void {
+      clearTimeout(noting);
       observer.disconnect();
       widthObserver.disconnect();
       controller.abort();
