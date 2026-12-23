@@ -22,12 +22,14 @@ export const describeDrawn = (drawn: typeof DrawnLayout.Type): string =>
 export const wrapName = 'Wrap long lines';
 
 export const whitespaceName = 'Hide whitespace changes';
+const settingsName = 'Settings…';
 
 const Events = UiSchema.TaggedEnum({
   PickedLayout: { layout: Layout },
   PickedWrap: { wrap: Schema.Boolean },
   PickedWhitespace: { hide: Schema.Boolean },
   FoldedFiles: { closed: Schema.Boolean },
+  PickedSettings: {},
 });
 
 const Messages = UiSchema.TaggedEnum({
@@ -62,6 +64,10 @@ export const ViewMenu = Html.component({
 
       if (option === foldFilesNames.collapse || option === foldFilesNames.expand) {
         return context.emit(Events.FoldedFiles({ closed: option === foldFilesNames.collapse }));
+      }
+
+      if (option === settingsName) {
+        return context.emit(Events.PickedSettings());
       }
 
       const picked = layouts.find(([, name]) => name === option);
@@ -100,6 +106,7 @@ export const ViewMenu = Html.component({
       actions: [
         { name: foldFilesNames.collapse, disabled: !folds.open },
         { name: foldFilesNames.expand, disabled: !folds.closed },
+        { name: settingsName, disabled: false },
       ],
       opened: Messages.OpenedOptions(),
       closed: Messages.ClosedOptions(),

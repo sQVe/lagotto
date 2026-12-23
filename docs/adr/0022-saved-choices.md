@@ -19,7 +19,8 @@ under a lock that all hosts share, and replaces the file in one step.
 
 What to hide depends on how a repository names its files, so the file keeps it for each repository.
 A repository goes by its shared Git folder, as for [viewed files](./0023-viewed-files.md), so all
-its worktrees hide the same. Every other choice is the same everywhere.
+its worktrees hide the same. Every other choice is the same everywhere, also what to hide in all
+repositories.
 
 A file that cannot be used never stops a review. The page uses the defaults and says what is wrong.
 The next choice replaces a damaged or too old file. A file from a newer Lagotto, or one that cannot

@@ -1,7 +1,7 @@
 import { Effect, Layer, Schema, Struct } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
-import { Html, HtmlSubscription } from 'effect/ui/html';
+import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { ChoiceChanges, Choices } from '../core/choices.ts';
 import { folderOrder } from '../core/fileGroups.ts';
@@ -34,8 +34,8 @@ import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 import { FileFilter, Mode } from './FileFilter.ts';
 import { FileGrouping } from './FileGrouping.ts';
-import { describeHidden } from './filterMenu.ts';
 import { describeFiles, foldersButton } from './folding.ts';
+import { describeHidden, describeOutside, HiddenBy, Outside } from './hiding.ts';
 import { Logo } from './Logo.ts';
 import { matchList } from './matchList.ts';
 import {
@@ -48,6 +48,7 @@ import {
   searchedIn,
 } from './narrowing.ts';
 import type { Narrowed } from './narrowing.ts';
+import { controlOf, Page, Setting, settingsDialog } from './settingsDialog.ts';
 import { sidebarButton } from './sidebarButton.ts';
 import {
   countMatches,
@@ -146,6 +147,10 @@ const orderBy = (files: readonly { path: string }[], grouping: (typeof Choices.T
   grouping === 'folder' ? folderOrder(files) : Array.from(files.keys());
 
 const outdate = (found: typeof Answer.Type | undefined) => found && { ...found, outdated: true };
+
+/** Every file follows the choice for whitespace again. */
+const redrawAll = <M extends Parameters<typeof withLeft>[0] & Pick<Narrowed, 'found'>>(model: M) =>
+  withLeft({ ...model, exposed: [], found: outdate(model.found) });
 
 type Diff = (typeof PresentedReview.Type)['files'][number];
 
@@ -400,10 +405,14 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedHideViewed: { on: Schema.Boolean },
   TypedOnly: { patterns: Schema.String },
   ClickedShowAll: {},
-  PickedChoices: { changes: ChoiceChanges },
+  PickedChoices: { changes: ChoiceChanges, restored: Schema.optionalKey(Setting) },
   SavedChoices: { changes: ChoiceChanges },
   FailedSave: { changes: ChoiceChanges, message: Schema.String },
   ClosedProblem: {},
+  ClosedFileProblem: {},
+  RequestedSettings: { page: Schema.optionalKey(Page) },
+  OpenedSettings: { page: Schema.optionalKey(Page) },
+  ClosedSettings: {},
   ToggledViewed: { index: Schema.Int },
   ToggledWhitespace: { index: Schema.Int },
   PressedSpace: { index: Schema.Int },
@@ -623,6 +632,13 @@ const FocusSearch = Command.make('FocusSearch', { args: {} }, () =>
   Effect.sync(() => focusFirst('.searchQuery')),
 );
 
+/** Goes from the button that put a setting back, which is gone then, to the setting. */
+export const FocusSetting = Command.make(
+  'FocusSetting',
+  { args: { setting: Setting } },
+  ({ setting }) => Effect.sync(() => focusFirst('#' + controlOf(setting))),
+);
+
 const turnSidebar = (open: boolean) => ReviewMessage.PickedChoices({ changes: { sidebar: open } });
 
 const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
@@ -641,11 +657,13 @@ const drawAlerts = (
   h: Html.H<typeof ReviewMessage.Type>,
   {
     problem,
+    fileProblem,
     marksProblem,
     searchProblem,
     copyFailed,
   }: {
     problem: string | undefined;
+    fileProblem: string | undefined;
     marksProblem: string | undefined;
     searchProblem: string | undefined;
     copyFailed: boolean;
@@ -662,6 +680,7 @@ const drawAlerts = (
           );
 
   const wrong = drawProblem(problem, ReviewMessage.ClosedProblem());
+  const wrongFile = drawProblem(fileProblem, ReviewMessage.ClosedFileProblem());
   const wrongMarks = drawProblem(marksProblem, ReviewMessage.ClosedMarksProblem());
   const wrongSearch = drawProblem(searchProblem, ReviewMessage.ClosedSearchProblem());
 
@@ -669,7 +688,7 @@ const drawAlerts = (
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
     : null;
 
-  return h.div.class('alerts').children(wrong, wrongMarks, wrongSearch, copyFailure);
+  return h.div.class('alerts').children(wrong, wrongFile, wrongMarks, wrongSearch, copyFailure);
 };
 
 /** What the diff marks. */
@@ -687,12 +706,24 @@ const drawShowAll = (
   const showAll = button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all');
 
   if (hidden > 0) {
-    const words = describeHidden(hidden, model.review.files.length);
+    const words = describeHidden(hidden, model.review.files.length, model.hiddenBy);
 
     return h.p.class('filesHidden').children(words, showAll);
   }
 
   return isSearching(model) ? showAll : null;
+};
+
+/** A repository must not hide a file in silence, also when the sidebar was closed long ago. */
+const drawHiddenBelow = (
+  h: Html.H<typeof ReviewMessage.Type>,
+  model: Parameters<typeof drawShowAll>[1] & { readonly choices: { readonly sidebar: boolean } },
+) => {
+  const isHiding = describeOutside(model.hiddenBy) !== undefined;
+
+  return isHiding && !model.choices.sidebar
+    ? h.footer.class('hiddenBelow').children(drawShowAll(h, model))
+    : null;
 };
 
 const drawNoMatches = (
@@ -784,6 +815,8 @@ export const ReviewViewNoDeps = Html.component({
       exposed: Schema.Array(Schema.Int),
       /** What is wrong with the saved choices, until it is fixed or closed. */
       problem: Schema.UndefinedOr(Schema.String),
+      /** What is wrong with lagotto.json, until it is closed. */
+      fileProblem: Schema.UndefinedOr(Schema.String),
       viewed: Schema.Array(Schema.Int),
       parts: Schema.Array(Part),
       /** Files that changed after they were viewed. */
@@ -796,6 +829,10 @@ export const ReviewViewNoDeps = Html.component({
       listed: Schema.Array(Schema.Int),
       /** The files that the filter leaves out. */
       hidden: Schema.Array(Schema.Int),
+      hiddenBy: HiddenBy,
+      /** The places that Show all passes over until the next reload. */
+      passed: Schema.Array(Outside),
+      settings: Schema.Struct({ open: Schema.Boolean, page: Schema.UndefinedOr(Page) }),
       selected: Schema.Int,
       /** The files last jumped from, the newest first. */
       recent: Schema.Array(Schema.Int),
@@ -852,6 +889,9 @@ export const ReviewViewNoDeps = Html.component({
         unsaved: {},
         exposed: [],
         problem,
+        fileProblem: review.lagottoFile?.problem,
+        passed: [],
+        settings: { open: false, page: undefined },
         viewed: marks.viewed,
         parts: marks.parts,
         changed: marks.changed,
@@ -1186,7 +1226,7 @@ export const ReviewViewNoDeps = Html.component({
         : model,
     ClosedMarksProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, marksProblem: undefined } : model,
-    PickedChoices: (context, { changes }) => {
+    PickedChoices: (context, { changes, restored }) => {
       const { model } = context;
 
       if (model.state !== 'ready') {
@@ -1194,23 +1234,29 @@ export const ReviewViewNoDeps = Html.component({
       }
 
       const { chosen, save } = choose(model, changes);
-      const { grouping, hide, hideWhitespace } = changes;
+      const { grouping, hide, hideEverywhere, hideWhitespace } = changes;
+      const isHidden = hide !== undefined || hideEverywhere !== undefined;
+      const turned = hideWhitespace === undefined ? chosen : redrawAll(chosen);
 
-      const turned =
-        hideWhitespace === undefined
-          ? chosen
-          : withLeft({ ...chosen, exposed: [], found: outdate(chosen.found) });
+      // What the reader types has to show at once, also after Show all.
+      const passed = model.passed.filter(
+        (place) => place !== 'everywhere' || hideEverywhere === undefined,
+      );
 
       const order = grouping === undefined ? model.order : orderBy(model.review.files, grouping);
 
-      const pinned = hide === undefined ? model.pinned : undefined;
-      const isRearranged = grouping !== undefined || hide !== undefined;
-      const next = isRearranged ? narrow(turned, { order, pinned }) : turned;
+      const pinned = isHidden ? undefined : model.pinned;
+      const isRearranged = grouping !== undefined || isHidden;
+      const next = isRearranged ? narrow(turned, { order, pinned, passed }) : turned;
 
       // The host finds matches in the order of the tree, and in the diff that is drawn.
       const searches = isRearranged || hideWhitespace !== undefined ? searchesFor(next) : [];
 
       const saving = context.set(next).run(...searches, save);
+
+      if (restored !== undefined) {
+        return saving.run(FocusSetting.make({ setting: restored }));
+      }
 
       return changes.sidebar === false ? saving.run(LeaveSidebar.make({})) : saving;
     },
@@ -1236,6 +1282,19 @@ export const ReviewViewNoDeps = Html.component({
     },
     ClosedProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, problem: undefined } : model,
+    ClosedFileProblem: ({ model }) =>
+      model.state === 'ready' ? { ...model, fileProblem: undefined } : model,
+    // The closed menu gives the focus back first, so that Settings can give it back to the same place.
+    RequestedSettings: (context, asked) =>
+      context
+        .set(context.model)
+        .run(HtmlCommand.waitForPaint(() => ReviewMessage.OpenedSettings(asked))),
+    OpenedSettings: ({ model }, { page }) =>
+      model.state === 'ready'
+        ? { ...model, settings: { open: true, page: page ?? model.settings.page ?? 'diff' } }
+        : model,
+    ClosedSettings: ({ model }) =>
+      model.state === 'ready' ? { ...model, settings: { ...model.settings, open: false } } : model,
     LeftSidebar: ({ model }) => model,
     FocusedDiff: ({ model }) => model,
     ClickedShowAll: (context) => {
@@ -1252,7 +1311,10 @@ export const ReviewViewNoDeps = Html.component({
       const saves = isHiding ? [save] : [];
       // The reader wants to see the matches in the files that are hidden.
       const query = isTextSearch(model) && model.hidden.length > 0 ? model.query : '';
-      const next = narrow(shown, { ...noFilter, query });
+      // A hidden file that was picked shows only until the filter goes.
+      const { hidden } = narrow(model, { pinned: undefined });
+      const passed = hidden.length > 0 ? Outside.literals : model.passed;
+      const next = narrow(shown, { ...noFilter, query, passed });
 
       return context.set(next).run(...searchesFor(next), ...saves);
     },
@@ -1345,6 +1407,7 @@ export const ReviewViewNoDeps = Html.component({
       open: sidebar,
       compared: review.branch + ' against ' + review.base,
       counted,
+      hiding: describeOutside(model.hiddenBy),
       partial: listed.length < review.files.length,
       pressed: turnSidebar(!sidebar),
     });
@@ -1380,6 +1443,7 @@ export const ReviewViewNoDeps = Html.component({
                 PickedWhitespace: ({ hide }) =>
                   ReviewMessage.PickedChoices({ changes: { hideWhitespace: hide } }),
                 FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
+                PickedSettings: () => ReviewMessage.RequestedSettings({}),
               },
               props: { layout, drawn: model.drawn, wrap, hideWhitespace, folds: fileFolds },
               fallback: () => h.span('Cannot change the view.'),
@@ -1399,6 +1463,7 @@ export const ReviewViewNoDeps = Html.component({
                 PressedEnter: ({ back }) => ReviewMessage.PressedEnter({ back }),
                 PressedDown: () => ReviewMessage.PressedDown(),
                 PressedEscape: () => ReviewMessage.ClearedSearch(),
+                PickedSettings: () => ReviewMessage.RequestedSettings({ page: 'files' }),
               },
               props: {
                 query: model.query,
@@ -1410,6 +1475,7 @@ export const ReviewViewNoDeps = Html.component({
                 only: model.only,
                 hide: choices.hide,
                 hidden,
+                hiddenBy: model.hiddenBy,
               },
               fallback: () => h.p.class('notice').children('Cannot filter the files.'),
             }),
@@ -1461,6 +1527,7 @@ export const ReviewViewNoDeps = Html.component({
             .onMount(resizing),
         ),
         detail,
+        drawHiddenBelow(h, model),
         Tooltip(h, {}),
         CommandMenu(h, {
           onEmit: {
@@ -1478,6 +1545,7 @@ export const ReviewViewNoDeps = Html.component({
             PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
             PickedViewed: () => ReviewMessage.PickedViewed(),
             PickedSidebar: () => turnSidebar(!sidebar),
+            PickedSettings: () => ReviewMessage.RequestedSettings({}),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
           },
@@ -1500,6 +1568,19 @@ export const ReviewViewNoDeps = Html.component({
             folderFolds: model.folders,
           },
           fallback: () => h.span('Commands unavailable'),
+        }),
+        settingsDialog(h, {
+          ...model.settings,
+          choices,
+          review,
+          hiddenBy: model.hiddenBy,
+          passed: model.passed,
+          problem: model.problem,
+          closed: ReviewMessage.ClosedSettings(),
+          pickedPage: (page) => ReviewMessage.OpenedSettings({ page }),
+          changed: (changes) => ReviewMessage.PickedChoices({ changes }),
+          restored: (setting, changes) =>
+            ReviewMessage.PickedChoices({ changes, restored: setting }),
         }),
         ActionMenu(h, {
           onEmit: {
@@ -1530,21 +1611,28 @@ export const ReviewViewNoDeps = Html.component({
         drawAlerts(h, model),
       );
   },
-  subscriptions: ({ model }) =>
-    model.state === 'ready'
-      ? [
-          HtmlSubscription.shortcuts(
-            [
-              ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
-              ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
-              ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
-              ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
-              ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
-            ],
-            { preventDefault: true },
-          ),
-        ]
-      : [],
+  subscriptions: ({ model }) => {
+    if (model.state !== 'ready') {
+      return [];
+    }
+
+    const { open } = model.settings;
+    const turnSettings = open ? ReviewMessage.ClosedSettings() : ReviewMessage.OpenedSettings({});
+
+    return [
+      HtmlSubscription.shortcuts(
+        [
+          ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
+          ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
+          ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
+          ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
+          ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
+          ...hotkey(commands.settings, turnSettings, { whileModal: open }),
+        ],
+        { preventDefault: true },
+      ),
+    ];
+  },
 });
 
 const pages = Layer.effect(

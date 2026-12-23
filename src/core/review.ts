@@ -57,9 +57,17 @@ const Quiet = Schema.Struct({
   starts: Schema.Struct({ quiet: Schema.Array(Start), whole: Schema.Array(Start) }),
 });
 
+/** What lagotto.json in the base says, for everyone who reviews the repository. */
+export const LagottoFile = Schema.Struct({
+  /** Patterns for the files to hide. */
+  hide: Schema.Array(Schema.String),
+  problem: Schema.optionalKey(Schema.String),
+});
+
 export const Review = Schema.Struct({
   branch: Schema.String,
   base: Schema.String,
+  lagottoFile: Schema.optionalKey(LagottoFile),
   files: Schema.Array(
     Schema.Struct({
       path: Schema.String,

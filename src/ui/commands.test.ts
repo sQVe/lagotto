@@ -32,3 +32,7 @@ test.for([
     },
   ]);
 });
+
+test('a key without a capital runs its command once', () => {
+  expect(hotkey(commands.settings, 'pressed')).toHaveLength(1);
+});

@@ -11,6 +11,8 @@ interface SidebarButton<M> {
   readonly compared: string;
   /** How many files the review shows. */
   readonly counted: string;
+  /** What hides files, when that is not only the filter. */
+  readonly hiding: string | undefined;
   /** Whether a filter leaves out files. */
   readonly partial: boolean;
   readonly pressed: M;
@@ -19,11 +21,12 @@ interface SidebarButton<M> {
 /** Opens and closes the sidebar, and says what the closed one would. */
 export const sidebarButton = <M>(
   h: Html.H<M>,
-  { open, compared, counted, partial, pressed }: SidebarButton<M>,
+  { open, compared, counted, hiding, partial, pressed }: SidebarButton<M>,
 ): Html.Element<M, never, Html.Events, HTMLButtonElement, 'button'> => {
   const action = open ? 'Hide sidebar' : 'Show sidebar';
   const count = partial ? [counted + ' shown'] : [];
-  const state = open ? [] : [compared, ...count];
+  const hidden = hiding === undefined ? [] : ['hidden: ' + hiding];
+  const state = open ? [] : [compared, ...count, ...hidden];
   const detail = open ? undefined : state.join(' · ');
   const expanded = open ? 'true' : 'false';
   const marked = partial && !open ? '' : undefined;

@@ -1,5 +1,10 @@
 .filterMenu {
   width: 232px;
+
+  /* It starts below the tools of the sidebar, and its last button has to stay in reach. */
+  max-height: calc(100dvh - 128px);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .filterOption {
@@ -50,4 +55,20 @@
   &::placeholder {
     color: var(--color-text-quiet);
   }
+}
+
+.filterAlso {
+  padding-left: var(--space-3);
+}
+
+.filterElsewhere {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
+  color: var(--color-text-quiet);
+}
+
+.filterSettings {
+  margin: var(--space-1) 0;
+  padding-inline: var(--space-3);
 }

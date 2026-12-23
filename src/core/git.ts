@@ -11,6 +11,7 @@ import { isSearchable, textPattern } from '../textPattern.ts';
 import { changedLines, withQuiet } from './changedLines.ts';
 import { byReadingOrder, classify } from './fileGroups.ts';
 import { gitEnvironment } from './gitEnvironment.ts';
+import { readLagottoFile } from './lagottoFile.ts';
 import { writeNewFile } from './newFile.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
@@ -495,6 +496,12 @@ const build = Effect.fn('build')(
     const paths = index.files.map((file) => file.path);
     const { files, slices } = orderFiles(index, yield* readGenerated(root, paths));
 
+    const lagottoFile = yield* readLagottoFile((args) => execute(root, args), {
+      ref: baseRef,
+      base,
+      paths,
+    });
+
     const pictures = yield* capturePictures(root, folder, files);
     const wholePatch = yield* fs.open(target, { flag: 'r' });
     const quietPatch = yield* fs.open(quietTarget, { flag: 'r' });
@@ -792,6 +799,7 @@ const build = Effect.fn('build')(
     return {
       branch: branch.trim(),
       base,
+      ...(lagottoFile === undefined ? {} : { lagottoFile }),
       place,
       repository,
       files,

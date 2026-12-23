@@ -70,6 +70,7 @@ for (const mode of ['desktop', 'browser']) {
             sidebar: true,
             filesWidth: 320,
             hide: '*.snap',
+            hideEverywhere: '',
           },
         });
 

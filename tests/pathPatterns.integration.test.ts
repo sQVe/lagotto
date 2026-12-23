@@ -112,6 +112,11 @@ const lists = [
   '/',
   '!',
   'a//b',
+  '[[:alpha:]][[:lower:]]?-[[:digit:]]',
+  '[^[:alnum:]]*',
+  '[[:unknown:]]*',
+  'src/***/view.ts',
+  'xyz-[!-0-9]',
 ];
 
 const pieces = ['a', 'b', 'src', 'ui', 'docs', '*', '**', '?', '/', '.ts', '[a-z]'] as const;

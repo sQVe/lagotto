@@ -9,6 +9,7 @@ import { plural } from '../kit/plural.ts';
 import { selectedLine } from '../kit/selection.ts';
 import { commands, commandTip, hotkey } from './commands.ts';
 import { filterMenu } from './filterMenu.ts';
+import { HiddenBy } from './hiding.ts';
 
 export const Mode = Schema.Literals(['name', 'text']);
 
@@ -27,6 +28,7 @@ const Events = UiSchema.TaggedEnum({
   PressedEnter: { back: Schema.Boolean },
   PressedDown: {},
   PressedEscape: {},
+  PickedSettings: {},
 });
 
 const Messages = UiSchema.TaggedEnum({
@@ -45,6 +47,7 @@ const Messages = UiSchema.TaggedEnum({
   PressedEnter: { back: Schema.Boolean },
   PressedDown: {},
   PressedEscape: {},
+  PickedSettings: {},
   CompletedFocus: {},
 });
 
@@ -99,6 +102,8 @@ export const FileFilter = Html.component({
     hide: Schema.String,
     /** How many files the filter hides. */
     hidden: Schema.Int,
+    /** How many of them the places in Settings hide. */
+    hiddenBy: HiddenBy,
   }),
   model: Schema.Struct({ open: Schema.Boolean, focused: Schema.Boolean }),
   message: Messages,
@@ -128,6 +133,8 @@ export const FileFilter = Html.component({
     PressedEnter: (context, message) => context.emit(message),
     PressedDown: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
+    PickedSettings: (context) =>
+      context.set({ ...context.model, open: false }).emit(Events.PickedSettings()),
     CompletedFocus: (context) => context.model,
   },
   view: (h, model) => {
@@ -185,6 +192,7 @@ export const FileFilter = Html.component({
         pickedHideViewed: (on) => Messages.PickedHideViewed({ on }),
         typedOnly: (patterns) => Messages.TypedOnly({ patterns }),
         typedHide: (patterns) => Messages.TypedHide({ patterns }),
+        pickedSettings: Messages.PickedSettings(),
       }),
     );
   },

@@ -52,6 +52,7 @@ const Events = UiSchema.TaggedEnum({
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
   PickedSidebar: {},
+  PickedSettings: {},
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
 });
@@ -73,6 +74,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
   PickedSidebar: {},
+  PickedSettings: {},
   ReturnedFocus: {},
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
@@ -200,6 +202,11 @@ export const CommandMenu = Html.component({
         FadeOut.make({}),
         HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus()),
       ),
+    PickedSettings: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedSettings()),
     ReturnedFocus: (context) => context.emit(Events.PickedSidebar()),
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
@@ -312,6 +319,13 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedSidebar(),
     };
 
+    const openSettings = {
+      label: commands.settings.name,
+      icon: icons.settings,
+      keys: keysOf(commands.settings),
+      message: CommandMenuMessage.PickedSettings(),
+    };
+
     const markFile =
       viewed === undefined
         ? []
@@ -419,6 +433,7 @@ export const CommandMenu = Html.component({
         changeSidebar,
         ...markFile,
         ...foldAll,
+        openSettings,
         showHotkeys,
       ];
 
