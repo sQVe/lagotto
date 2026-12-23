@@ -554,3 +554,81 @@ it.effect('streams multi-chunk UTF-8 patch pages without corrupting characters',
     expect(page).toContain('+' + wide + '\n');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+const describeChanges = Effect.fn('describeChanges')(function* (root: string) {
+  const { place, files, readChanges } = yield* readReview(root);
+  const paths = files.map(({ path }) => path);
+  const read = yield* Effect.forEach(paths, (_, index) => readChanges(index));
+
+  return { place, changes: new Map(paths.map((path, index) => [path, read[index]])) };
+});
+
+it.effect('sees the same changes after commits that leave them alone', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* run(root, ['init', '-q', '-b', 'main']);
+    yield* run(root, ['config', 'user.name', 'Lagotto']);
+    yield* run(root, ['config', 'user.email', 'fixture@example.invalid']);
+    yield* run(root, ['config', 'commit.gpgSign', 'false']);
+    const lines = Array.from({ length: 60 }, (_, index) => 'line ' + index);
+
+    const code = (all: readonly string[]) =>
+      files.writeFileString(root + '/code.ts', all.join('\n') + '\n');
+
+    yield* code(lines);
+    yield* files.writeFileString(root + '/picture.bin', 'a\0b');
+    yield* run(root, ['add', '.']);
+    yield* run(root, ['commit', '-qm', 'Base']);
+    yield* run(root, ['switch', '-qc', 'feature']);
+
+    const edited = lines.with(40, 'edited');
+    yield* code(edited);
+    yield* files.writeFileString(root + '/picture.bin', 'a\0c');
+    yield* files.writeFileString(root + '/new.ts', 'new\n');
+    const before = yield* describeChanges(root);
+
+    yield* run(root, ['add', '.']);
+    yield* run(root, ['commit', '-qm', 'Change']);
+    yield* run(root, ['switch', '-q', 'main']);
+    yield* code(['above', ...lines]);
+    yield* run(root, ['commit', '-qam', 'Move the lines']);
+    yield* run(root, ['switch', '-q', 'feature']);
+    yield* run(root, ['merge', '-q', '-m', 'Merge', 'main']);
+
+    expect(yield* describeChanges(root)).toEqual(before);
+
+    yield* code(['above', ...edited.with(40, 'edited again')]);
+    yield* files.writeFileString(root + '/picture.bin', 'a\0d');
+    const { changes } = yield* describeChanges(root);
+
+    expect(changes.get('code.ts')).not.toEqual(before.changes.get('code.ts'));
+    expect(changes.get('picture.bin')).not.toEqual(before.changes.get('picture.bin'));
+    expect(changes.get('new.ts')).toEqual(before.changes.get('new.ts'));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  'names the same place from a worktree and a subfolder, and its own without a branch',
+  () =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const root = yield* files.makeTempDirectoryScoped();
+      const other = (yield* files.makeTempDirectoryScoped()) + '/other';
+      yield* createFixture(root);
+      yield* run(root, ['worktree', 'add', '-q', other, '-b', 'topic', 'feature']);
+      yield* run(root, ['switch', '-q', '--detach']);
+
+      const { place: detached } = yield* readReview(root);
+      const { place: topic } = yield* readReview(other);
+      yield* run(other, ['switch', '-q', 'feature']);
+      const { place: feature } = yield* readReview(other + '/src');
+      yield* run(other, ['switch', '-q', '--detach']);
+      yield* run(root, ['switch', '-q', 'feature']);
+
+      expect((yield* readReview(root)).place).toEqual(feature);
+      expect(topic).toEqual({ ...feature, branch: 'refs/heads/topic' });
+      expect(detached.branch).toBe('');
+      expect((yield* readReview(other)).place).not.toEqual(detached);
+    }).pipe(Effect.provide(NodeServices.layer)),
+);

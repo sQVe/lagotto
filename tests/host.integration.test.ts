@@ -2,6 +2,7 @@ import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Deferred, Effect, Exit, FileSystem, Layer, Schedule } from 'effect';
 import { RpcClient } from 'effect/rpc';
+import type { RpcClientError } from 'effect/rpc';
 import { Socket } from 'effect/socket';
 import { expect } from 'vitest';
 import { WebSocket } from 'ws';
@@ -261,5 +262,75 @@ it.live('releases the snapshot when a client disconnects during a reload', () =>
 
       expect(remaining).toEqual([]);
     }).pipe(Effect.provide(protocol));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('keeps a mark made right before the window closes, until the file changes', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const data = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const connect = yield* host(root, data);
+
+    /** Uses the review in a window of its own, which closes at the end. */
+    const inWindow = <A, E>(
+      use: (
+        client: RpcClient.FromGroup<typeof Reviews, RpcClientError.RpcClientError>,
+      ) => Effect.Effect<A, E>,
+    ) =>
+      Effect.gen(function* () {
+        const channel = new MessageChannel();
+        connect(messageSocket(channel.port2));
+        const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
+        const protocol = clientProtocol.pipe(Layer.provide(transport));
+
+        const result = yield* RpcClient.make(Reviews).pipe(
+          Effect.flatMap(use),
+          Effect.scoped,
+          Effect.provide(protocol),
+        );
+
+        channel.port1.close();
+
+        return result;
+      });
+
+    const indexOf = yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview();
+        const index = review.files.findIndex(({ path }) => path === 'long.txt');
+
+        yield* Effect.forkDetach(client.saveMarks({ marks: [{ index, viewed: true }] }));
+        yield* Effect.sleep('1 millis');
+
+        return index;
+      }),
+    );
+
+    const readMarks = inWindow((client) =>
+      client.readReview().pipe(Effect.map(({ marks }) => marks)),
+    );
+
+    const isSaved = readMarks.pipe(
+      Effect.repeat({
+        until: ({ viewed }) => viewed.length > 0,
+        times: 50,
+        schedule: Schedule.spaced('20 millis'),
+      }),
+    );
+
+    expect(yield* isSaved).toEqual({ viewed: [indexOf], changed: [] });
+
+    yield* files.writeFileString(root + '/long.txt', 'changed');
+    expect(yield* readMarks).toEqual({ viewed: [], changed: [indexOf] });
+
+    yield* inWindow((client) =>
+      client
+        .readReview()
+        .pipe(Effect.andThen(client.saveMarks({ marks: [{ index: indexOf, viewed: false }] }))),
+    );
+
+    expect(yield* readMarks).toEqual({ viewed: [], changed: [] });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

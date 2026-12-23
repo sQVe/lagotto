@@ -38,8 +38,9 @@ show a character that only looks like one.
 
 We patch the library, because it redraws every row on each scroll event once rows have details of
 their own. The patch relies on those details changing only together with something the tree reports:
-its files, its closed folders or the selected file. Each upgrade needs a new patch until the library
-offers a way to keep the rows.
+its files, its closed folders or the selected file. After any other change, such as a file marked as
+viewed, we make it redraw by setting its icons again. Each upgrade needs a new patch until the
+library offers a way to keep the rows.
 
 ## Alternatives considered
 

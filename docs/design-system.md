@@ -13,7 +13,8 @@ check those yourself. When it fails, fix the style. Do not loosen the check to m
   another label needs the same red.
 - Use `button` in views and `buttonElement` in code that builds DOM nodes. Both are in
   [button.ts](../src/kit/button.ts). Use `toggleElement` from [toggle.ts](../src/kit/toggle.ts) to
-  turn one thing on or off.
+  turn one thing on or off, and `checkboxElement` from [checkbox.ts](../src/kit/checkbox.ts) when it
+  needs its name beside it.
 - Give a control a tooltip with `tip` in views and `setTip` in code that builds DOM nodes. Both are
   in [Tooltip.ts](../src/kit/Tooltip.ts). Name the control first, then add at most one line about
   its state. Add one when an icon stands alone, or when text can be cut off. Keep the accessible

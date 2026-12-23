@@ -20,10 +20,11 @@ Leave Ctrl+F free for a search through the change and the repository.
 
 ## Consequences
 
-A new command shows up in the list by itself. Two hotkeys are also written outside the table, so a
+A new command shows up in the list by itself. Three hotkeys are also written outside the table, so a
 change there has to be made in both places. The diff handles the keys that copy, because only it
-knows the selection. The Markdown button names the keys of the command menu, because `src/kit`
-cannot import from `src/ui`.
+knows the selection. It handles Space too, which a focused control or text field can need for
+itself. The Markdown button names the keys of the command menu, because `src/kit` cannot import from
+`src/ui`.
 
 ## Alternatives considered
 
