@@ -178,7 +178,13 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
     delete owner?.dataset.menuOpen;
     owner = element;
     focused = focusedElement();
-    around = focused?.parentElement?.closest<HTMLElement>('[tabindex="0"]') ?? undefined;
+
+    // A header can be beside the area that scrolls, not only in it.
+    around =
+      focused
+        ?.closest(':has(> [tabindex="0"])')
+        ?.querySelector<HTMLElement>(':scope > [tabindex="0"]') ?? undefined;
+
     owner.dataset.menuOpen = '';
 
     const { x, y, width, height } = point ?? keyAnchor(element);

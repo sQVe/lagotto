@@ -362,12 +362,12 @@ const draw = (
       fold();
     },
     fold(isClosing: boolean): void {
-      closedNow.clear();
-
       if (isClosing) {
         for (const path of foldable(rows.counts.keys(), shown.grouped)) {
           closedNow.add(path);
         }
+      } else {
+        closedNow.clear();
       }
 
       fold();

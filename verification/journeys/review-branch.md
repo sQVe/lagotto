@@ -195,7 +195,7 @@ Use a repository with a lock file, a Markdown file and folders inside folders.
 5. Press the button beside Filter and Group. Expect only the outermost folders, with the one that
    holds the current file marked. Open one and expect the folders inside it closed. Press again and
    expect it closed, then once more and expect every folder open. Repeat with Ctrl+K, and grouped by
-   kind, where the headings stay open.
+   kind, where the headings stay as they are when collapsing.
 6. Press the button during a filter, then clear it. Expect the folders as they were before.
 7. In the combined fixture of [the large review](large-review.md), run both commands for files. Then
    use a review with 2,000 folders. Expect each to take under 200 ms.
