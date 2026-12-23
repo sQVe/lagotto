@@ -1,4 +1,5 @@
 import { isUtf8 } from 'node:buffer';
+import { readlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { Effect, Predicate, Stream, FileSystem } from 'effect';
@@ -100,7 +101,9 @@ const quoteName = (name: string) => {
 };
 
 // Git's no-index comparison treats a directory symlink as a directory and looks for a child named null.
-const linkPatch = (path: string, link: string) => {
+const linkPatch = (path: string, target: Buffer) => {
+  // A target need not be UTF-8, and this keeps every byte. The names are plain ASCII once quoted.
+  const link = target.toString('latin1');
   const source = quoteName('a/' + path);
   const destination = quoteName('b/' + path);
   const rows = link.split('\n');
@@ -114,6 +117,7 @@ const linkPatch = (path: string, link: string) => {
 
   return Buffer.from(
     `diff --git ${source} ${destination}\nnew file mode 120000\n--- /dev/null\n+++ ${destination}\n@@ -0,0 +1,${rows.length} @@\n${body}${ending}`,
+    'latin1',
   );
 };
 
@@ -345,7 +349,7 @@ const build = Effect.fn('build')(
           const info = yield* fs.lstat(absolute);
 
           if (info.type === 'SymbolicLink') {
-            const link = yield* fs.readLink(absolute);
+            const link = yield* Effect.tryPromise(() => readlink(absolute, { encoding: 'buffer' }));
             const data = linkPatch(path, link);
 
             const parser = indexPatch(

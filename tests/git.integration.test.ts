@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { symlink } from 'node:fs/promises';
 
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
@@ -612,6 +613,26 @@ it.effect('sees the same changes after commits that leave them alone', () =>
     expect(changes.get('code.ts')).not.toEqual(before.changes.get('code.ts'));
     expect(changes.get('picture.bin')).not.toEqual(before.changes.get('picture.bin'));
     expect(changes.get('new.ts')).toEqual(before.changes.get('new.ts'));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('tells two targets of a new link apart by bytes that are not text', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const read: unknown[] = [];
+
+    for (const byte of [0xe9, 0xe8]) {
+      const target = Buffer.concat([Buffer.from('caf'), Buffer.from([byte])]);
+      yield* Effect.promise(() => symlink(target, root + '/link'));
+      read.push((yield* describeChanges(root)).changes.get('link'));
+      yield* run(root, ['add', 'link']);
+      expect((yield* describeChanges(root)).changes.get('link')).toEqual(read.at(-1));
+      yield* run(root, ['rm', '-qf', 'link']);
+    }
+
+    expect(read[0]).not.toEqual(read[1]);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
