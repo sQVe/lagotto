@@ -2151,19 +2151,25 @@ export const viewport = (
     }
   };
 
-  /** The files that have to change to their other diff. */
-  const filesToTurn = () =>
-    files.flatMap((file, index) => {
-      const isTurned = file.quiet !== undefined && isHiding(index) !== (file.isQuiet === true);
+  /** Whether a file has to change to its other diff. */
+  const isTurning = (index: number) => {
+    const file = files[index];
 
-      return isTurned ? [index] : [];
-    });
+    return file?.quiet !== undefined && isHiding(index) !== (file.isQuiet === true);
+  };
+
+  const filesToTurn = () => Array.from(files.keys()).filter(isTurning);
 
   const turnFiles = (indices: ReadonlySet<number>) => {
     for (const index of indices) {
       const file = given[index];
 
       if (file) {
+        // Until the diff says something, the page takes it to show what it did at first.
+        if (!toldShown.has(index)) {
+          toldShown.set(index, shownOf(index));
+        }
+
         files[index] = entryOf(file, index);
         gaps.turn(index);
       }
@@ -2757,6 +2763,12 @@ export const viewport = (
     checkChosen();
     draw();
     const stop = currentStop();
+
+    // What is left of the file is already counted for its other diff.
+    if (stop && isTurning(stop.block.index)) {
+      return;
+    }
+
     // Something besides lines can change after all of them were viewed, such as the file's mode.
     const isRead = stop !== undefined && marks.left(stop.block.index) === 0;
 
