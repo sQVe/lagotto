@@ -34,6 +34,8 @@ interface Entry {
   picture?: boolean;
   /** What is hidden before each hunk and after the last one, which the patch cannot count. */
   gaps?: Gap[];
+  /** The id of the old version, for a file that can hide lines. */
+  old?: string;
   /** What Git wrote after the line numbers of each hunk, byte by byte. */
   headings?: string[];
   additions: number;
@@ -81,7 +83,7 @@ const readEntry = (names: string[], start: number, first: number) => {
 
   const special = record.slice(0, 2).some((value) => /^:?(?:120000|160000)$/u.test(value));
 
-  return { file, cursor, special };
+  return { file, cursor, special, old: record[2] };
 };
 
 const countLine = (file: Entry, marker: string) => {
@@ -166,7 +168,6 @@ export const indexPatch = (
   let unified = pager(1);
   let inHunk = false;
   let regular = false;
-  let hides = false;
 
   const add = (added: readonly Slice[]) => {
     const first = slices.length;
@@ -230,7 +231,10 @@ export const indexPatch = (
 
       const { status } = file;
 
-      hides = !read.special && keptStatuses.has(status);
+      if (!read.special && keptStatuses.has(status) && read.old !== undefined) {
+        file.old = read.old;
+      }
+
       files.push(file);
       secondHalf = status === 'T';
     } else {
@@ -258,7 +262,7 @@ export const indexPatch = (
     const left = Number(match[1]) + Number(match[2] === '0');
     const right = Number(match[3]) + Number(match[4] === '0');
 
-    if (hides) {
+    if (file.old !== undefined) {
       const removed = Number(match[2] ?? 1);
       const added = Number(match[4] ?? 1);
 

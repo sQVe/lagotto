@@ -28,10 +28,10 @@ them. The patch does not say how long the old file is, so the lines after the la
 until someone reads that file.
 
 Copy the old version of a file into the temporary folder the first time its hidden lines are wanted.
-Find it by merge-base commit and original path, which edits cannot change, and note where each line
-starts. Serve the hidden lines as patch text, so they are drawn, selected and copied like any other
-page. Hidden lines are the same in both versions, so the old one is enough. Only the host relies on
-that.
+Find it by the id that Git lists for it, because two odd file names can decode to the same text.
+Note where each line starts. Serve the hidden lines as patch text, so they are drawn, selected and
+copied like any other page. Hidden lines are the same in both versions, so the old one is enough.
+Only the host relies on that.
 
 When rendering Markdown or an SVG image, address the base blob by merge-base commit and original
 path from the review manifest. Reconstruct the other revision from captured pages. Bound the base

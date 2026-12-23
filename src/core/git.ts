@@ -401,7 +401,15 @@ const build = Effect.fn('build')(
           (effect) => Effect.scoped(effect),
         );
 
-        yield* capture(['--find-renames', '--raw', '-z', '-p', ancestor.trim(), '--']);
+        yield* capture([
+          '--find-renames',
+          '--no-abbrev',
+          '--raw',
+          '-z',
+          '-p',
+          ancestor.trim(),
+          '--',
+        ]);
 
         const others = yield* git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
 
@@ -626,7 +634,7 @@ const build = Effect.fn('build')(
       function* (id: number) {
         const file = files[id];
 
-        if (!file?.gaps) {
+        if (file?.gaps === undefined || file.old === undefined) {
           return yield* new ReviewError({ message: 'This file has no hidden lines.' });
         }
 
@@ -636,8 +644,7 @@ const build = Effect.fn('build')(
           return known;
         }
 
-        const object = ancestor.trim() + ':' + (file.from ?? file.path);
-        const copied = yield* copyOldFile(root, { object, target: oldCopy(id) }, file);
+        const copied = yield* copyOldFile(root, { object: file.old, target: oldCopy(id) }, file);
 
         oldFiles.set(id, copied);
 

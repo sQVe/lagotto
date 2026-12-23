@@ -349,12 +349,13 @@ test('says which lines each file hides before, between and after its hunks', () 
     '@@ -40,2 +41 @@\n a\n-b\n';
 
   const index: PatchIndex = { files: [], slices: [] };
-  const parser = indexPatch([':100644 100644 0 0 M', 'a'], index.files, index.slices, 0);
+  const parser = indexPatch([':100644 100644 a1 b2 M', 'a'], index.files, index.slices, 0);
 
   parser.push(Buffer.from(patch));
   parser.finish();
 
   expect(index.files[0]).toMatchObject({
+    old: 'a1',
     gaps: [
       [1, 1, 10],
       [14, 15, 26],

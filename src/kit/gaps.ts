@@ -170,16 +170,6 @@ export const gapStore = (
     opened.set(index, (opened.get(index) ?? new Map<number, GapParts>()).set(gap, parts));
   };
 
-  const closeAll = (index: number) => {
-    for (const { above, below } of opened.get(index)?.values() ?? []) {
-      for (const { page: number } of [...above, ...below]) {
-        pages.delete(number);
-      }
-    }
-
-    opened.delete(index);
-  };
-
   const ask = (index: number) => {
     const controller = new AbortController();
 
@@ -221,7 +211,10 @@ export const gapStore = (
         open(index, gap, 'all');
       });
     },
-    closeAll,
+    // A copy may still need the opened lines, so their pages stay readable.
+    closeAll: (index) => {
+      opened.delete(index);
+    },
     shown: (index) => {
       if (!known.has(index)) {
         return undefined;

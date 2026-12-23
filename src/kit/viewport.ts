@@ -122,11 +122,18 @@ const isReserved = (element: HTMLElement) => element.style.height.endsWith('px')
 const opensUpward = (from: From, isFirst: boolean) =>
   isFirst ? from !== 'above' : from === 'below';
 
+const buttonOf = (gap: HTMLElement | undefined, from: From) =>
+  gap?.querySelector<HTMLElement>(`button[value='${from}']`) ??
+  gap?.querySelector<HTMLElement>('button') ??
+  undefined;
+
+const isPointing = () => 'pointing' in document.documentElement.dataset;
+
 /** Moves the focus to what is left of a gap, and shows it to a reader without a pointer. */
 const focusRow = (target: HTMLElement | undefined) => {
   target?.focus({ preventScroll: true });
 
-  if (!('pointing' in document.documentElement.dataset)) {
+  if (!isPointing()) {
     target?.scrollIntoView({ block: 'nearest' });
   }
 };
@@ -1000,6 +1007,27 @@ export const viewport = (
   let width = cardWidth();
   let noting: ReturnType<typeof setTimeout> | undefined;
 
+  const isOnScreen = (element: Element) => {
+    const { top, bottom } = node.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+
+    return box.bottom > top + 1 && box.top < bottom - 1;
+  };
+
+  /** Whether the code on screen is drawn, and the plan knows how tall it is. */
+  const isDrawn = () =>
+    Array.from(mounted.values()).every(({ element }) => {
+      const planned = element.dataset.height;
+
+      if (planned === undefined || !isOnScreen(element)) {
+        return true;
+      }
+
+      const { height } = element.getBoundingClientRect();
+
+      return !isReserved(element) && Math.abs(height - Number(planned)) < 1;
+    });
+
   /**
    * Holds the line at the top. A new width has already moved the text by the time anything can ask
    * where it was.
@@ -1010,9 +1038,12 @@ export const viewport = (
     // After the frame, when the browser has already laid out the text.
     noting = setTimeout(() => {
       if (cardWidth() === width) {
-        const isPinned = pinned?.scroll === scrollPosition();
+        const line = checkHeld() ?? lineAtTop();
+        const isPinned = pinned?.scroll === scrollPosition() && !(line && isDrawn());
 
-        held = isPinned ? undefined : (checkHeld() ?? lineAtTop());
+        // A line survives a new width, which a block that it is in does not.
+        pinned = isPinned ? pinned : undefined;
+        held = isPinned ? undefined : line;
       } else {
         actions.followWidth();
       }
@@ -1833,17 +1864,30 @@ export const viewport = (
     };
   };
 
+  /** Finds a block. If it moved too far away to be drawn, a reader without a pointer goes there. */
+  const reach = (id: ReturnType<typeof key>) => {
+    const block = plan.blocks.find((other) => key(other) === id);
+
+    if (block && !mounted.has(id) && !isPointing()) {
+      pinned = undefined;
+      held = undefined;
+      seek(Math.max(0, block.top - lead));
+      draw();
+    }
+
+    return mounted.get(id)?.element;
+  };
+
   /** Moves the focus to what is left of a gap in a document, or else to the row that opened. */
   const focusOpened = (gap: Row | undefined, row: Row | undefined, from: From) => {
-    const left = gap && mounted.get(gap)?.element;
+    const left = buttonOf(gap && reach(gap), from);
     const opened = row && mounted.get(row)?.element;
-    const same = left?.querySelector<HTMLElement>(`button[value='${from}']`);
 
     if (opened) {
       opened.tabIndex = -1;
     }
 
-    focusRow(same ?? left?.querySelector<HTMLElement>('button') ?? opened);
+    focusRow(left ?? opened);
   };
 
   const openRows = (block: Block, row: Row, from: From) => {
@@ -1917,9 +1961,7 @@ export const viewport = (
     redrawGaps(index, hold);
 
     if (hadFocus) {
-      const left = mounted.get(key(block))?.element;
-
-      focusRow(left?.querySelector<HTMLElement>(':focus') ?? undefined);
+      focusRow(buttonOf(reach(key(block)), from));
     }
   };
 
@@ -2304,13 +2346,6 @@ export const viewport = (
         await markPicked(found.picked, !marks.isViewed(found.picked), stop, { go, isHere });
       }
     });
-  };
-
-  const isOnScreen = (element: Element) => {
-    const { top, bottom } = node.getBoundingClientRect();
-    const box = element.getBoundingClientRect();
-
-    return box.bottom > top + 1 && box.top < bottom - 1;
   };
 
   /** Whether the reader sees an error or a page that still loads in the place of a change. */

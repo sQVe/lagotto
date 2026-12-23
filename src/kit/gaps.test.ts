@@ -165,3 +165,14 @@ test('opens a whole file in pages of a bounded size and closes it again', async 
   expect(gaps.partsOf(0, 0)).toMatchObject({ above: [], hidden: { lines: 200 }, below: [] });
   expect(gaps.shown(0)).toBe('part');
 });
+
+test('a copy that started before the lines closed can still read them', async () => {
+  const { gaps } = store();
+
+  gaps.open(0, 1, 'all');
+
+  const [opened] = gaps.partsOf(0, 1).above;
+
+  gaps.closeAll(0);
+  await expect(gaps.read(opened?.page ?? 0)).resolves.toBe('opened');
+});
