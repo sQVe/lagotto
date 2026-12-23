@@ -3,6 +3,7 @@ import type { LineRange } from '../lineRanges.ts';
 import { numberCell } from './codeRange.ts';
 import { codeStyle, isSameStyle, lineHeight } from './codeStyle.ts';
 import type { CodeStyle } from './codeStyle.ts';
+import type { Read } from './copiedText.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader.ts';
 import { drawGap } from './gapRow.ts';
 import { gapStore } from './gaps.ts';
@@ -20,6 +21,7 @@ import { pageRenderer } from './pageRenderer.ts';
 import type { DiffSlot, Drawing } from './pageRenderer.ts';
 import { markButton, partMarks, pickIn, showMark } from './partMarks.ts';
 import type { Part, Picked, PickedLines } from './partMarks.ts';
+import type { Hunk } from './picks.ts';
 import { pagesIn, placeIn } from './place.ts';
 import type { Layout } from './place.ts';
 import { onMac } from './platform.ts';
@@ -32,6 +34,7 @@ import {
   dockedHeader,
   fileStart,
   isGap,
+  placeOfPart,
   isPicture,
   layout,
   locate,
@@ -42,7 +45,7 @@ import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
 import { newSpan } from './rowLines.ts';
 import { selection } from './selection.ts';
-import type { Hunk, Read, Passage } from './selection.ts';
+import type { Passage } from './selection.ts';
 import { afterResize } from './settle.ts';
 import { watchSpace } from './spaceKey.ts';
 import {
@@ -314,6 +317,7 @@ export const viewport = (
     passages,
     (element) => rowNodes.get(element),
     () => plan.pages,
+    (part) => placeOfPart(plan.blocks, part),
     report.copying,
     () => {
       actions.showSelected();

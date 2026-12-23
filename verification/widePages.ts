@@ -1,4 +1,4 @@
-import type { Read } from '../src/kit/selection.ts';
+import type { Read } from '../src/kit/copiedText.ts';
 import { viewport } from '../src/kit/viewport.ts';
 
 const pane = document.createElement('div');

@@ -13,9 +13,21 @@ export interface CodeRange {
   readonly last: Point;
 }
 
-interface Line {
+export interface Line {
   readonly page: number;
   readonly line: number;
+}
+
+/** Where a drawn row is among the lines of one version. */
+export interface RowPlace {
+  readonly side: Side;
+  /** Whether the number that was asked for is a line of this version. */
+  readonly isIn: boolean;
+  /** The last line above the row, and the first one below it. */
+  readonly above: Line;
+  readonly below: Line;
+  /** Whether no line of this version is below the row on its page. */
+  readonly isLast: boolean;
 }
 
 /** From the start of one line to the end of another. */
@@ -48,6 +60,27 @@ export const spanOf = (a: CodeRange, b: CodeRange, pages: readonly number[]): Co
   first: inOrder(a.first, b.first, pages)[0],
   last: inOrder(a.last, b.last, pages)[1],
 });
+
+/** Whether a line is above another one of the same version. */
+export const isBefore = (a: Line, b: Line, pages: readonly number[]): boolean =>
+  (pages.indexOf(a.page) - pages.indexOf(b.page) || a.line - b.line) < 0;
+
+/** What is left of a range up to one line and from another one on. */
+export const cut = (
+  { side, first, last }: CodeRange,
+  before: Line,
+  after: Line,
+  pages: readonly number[],
+): CodeRange[] => {
+  const parts = [
+    { first, last: isBefore(before, last, pages) ? before : last },
+    { first: isBefore(first, after, pages) ? after : first, last },
+  ];
+
+  return parts
+    .filter((part) => !isBefore(part.last, part.first, pages))
+    .map((part) => wholeLines(side, part.first, part.last));
+};
 
 const drawn = (side: Side, part: string) =>
   side === 'left'
@@ -89,6 +122,36 @@ export const numberAt = (event: Event): CodeRange | undefined => {
   const line = { page: pageOf(root.host), line: numbersOf(root, side).indexOf(cell) };
 
   return wholeLines(side, line, line);
+};
+
+/** Where the row of a number is in both versions. */
+export const rowPlaces = (cell: HTMLElement): readonly RowPlace[] => {
+  const root = cell.getRootNode();
+
+  if (!(root instanceof ShadowRoot)) {
+    return [];
+  }
+
+  // Pierre numbers the rows for one column and for two, as “9,8”.
+  const column = root.querySelector('[data-unified]') ? 0 : 1;
+  const rowOf = ({ dataset }: HTMLElement) => Number(dataset.lineIndex?.split(',')[column]);
+  const row = rowOf(cell);
+  const page = pageOf(root.host);
+
+  return (['left', 'right'] as const).map((side) => {
+    const cells = numbersOf(root, side);
+    const rows = cells.map(rowOf);
+    const count = rows.filter((other) => other < row).length;
+    const next = count + Number(rows.includes(row));
+
+    return {
+      side,
+      isIn: cells.includes(cell),
+      above: { page, line: count - 1 },
+      below: { page, line: next },
+      isLast: next === cells.length,
+    };
+  });
 };
 
 /** The line of one version that is level with the pointer, or the last one above it. */

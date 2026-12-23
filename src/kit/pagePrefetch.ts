@@ -1,10 +1,10 @@
+import type { Read } from './copiedText.ts';
 import type { PageCache } from './pageCache.ts';
 import type { PageRenderer } from './pageRenderer.ts';
 import { loadDocument, loadPictures } from './prose.ts';
 import type { DocumentView } from './prose.ts';
 import { isGap, locate } from './reviewLayout.ts';
 import type { Block, Documents } from './reviewLayout.ts';
-import type { Read } from './selection.ts';
 
 interface PrefetchOptions {
   readonly signal: AbortSignal;
