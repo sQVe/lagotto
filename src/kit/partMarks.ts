@@ -1,7 +1,6 @@
 import { addLines, countLines, everyLine, noLines, removeLines } from '../lineRanges.ts';
 import type { Lines } from '../lineRanges.ts';
 import { buttonElement } from './button.ts';
-import type { PatchRow } from './changedRows.ts';
 import { isChanged, joinKnown, linesBetween, readRows, selectedRows } from './changedRows.ts';
 import type { PageCache } from './pageCache.ts';
 import type { PageRenderer } from './pageRenderer.ts';
@@ -65,18 +64,6 @@ export interface PartMarks {
 
 const isEmpty = (lines: Lines) => countLines(lines) === 0;
 
-/** Reads the changed lines of a stretch, or nothing when its page is not here. */
-const readStretch = (
-  { block, from, to }: Stretch,
-  rows: readonly PatchRow[] | undefined,
-): Lines | undefined => {
-  if (block.rows === undefined) {
-    return from === 0 ? (block.row?.lines ?? noLines) : noLines;
-  }
-
-  return rows && linesBetween(rows, from, to);
-};
-
 export const partMarks = ({
   documents,
   cache,
@@ -93,6 +80,21 @@ export const partMarks = ({
 
   const isViewed = (picked: readonly Picked[]) =>
     picked.every(({ index, lines }) => isEmpty(removeLines(lines, viewed(index))));
+
+  /** Reads the changed lines of a stretch, or nothing when its page is not here. */
+  const readStretch = (
+    { block, from, to }: Stretch,
+    text: string | undefined,
+    drawn: Layout,
+  ): Lines | undefined => {
+    if (block.rows === undefined) {
+      return from === 0 ? (block.row?.lines ?? noLines) : noLines;
+    }
+
+    return text === undefined
+      ? undefined
+      : linesBetween(readRows(diffOf(block, text), drawn), from, to);
+  };
 
   const stretchesOf = (stop: Stop): readonly Stretch[] => {
     const all = blocks();
@@ -125,9 +127,9 @@ export const partMarks = ({
 
     const read = stretchesOf(stop).map(async (stretch) => {
       const coded = stretch.block.rows !== undefined;
-      const text = coded ? await cache.load(stretch.block.page) : '';
+      const text = coded ? await cache.load(stretch.block.page) : undefined;
 
-      return readStretch(stretch, readRows(diffOf(stretch.block, text), drawn));
+      return readStretch(stretch, text, drawn);
     });
 
     return joinKnown(await Promise.all(read)) ?? noLines;
@@ -147,8 +149,7 @@ export const partMarks = ({
 
     for (const stretch of stretchesOf(stop)) {
       const text = cache.peek(stretch.block.page);
-      const rows = text === undefined ? undefined : readRows(diffOf(stretch.block, text), layout());
-      const lines = readStretch(stretch, rows);
+      const lines = readStretch(stretch, text, layout());
 
       if (!lines || !isEmpty(removeLines(lines, known))) {
         return false;

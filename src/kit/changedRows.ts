@@ -5,7 +5,7 @@ import type { Lines } from '../lineRanges.ts';
 import type { Layout, Side } from './place.ts';
 
 /** A line of a page: unchanged with both numbers, or changed with one. */
-export interface PatchRow {
+interface PatchRow {
   /** The row it is drawn in, counted from the start of the page. */
   readonly row: number;
   readonly old: number | undefined;

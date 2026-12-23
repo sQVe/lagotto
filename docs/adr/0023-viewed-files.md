@@ -21,6 +21,10 @@ are viewed. When the diff changes, a mark goes to a new line only when it is cer
 was. A line that occurs once in both diffs is certain, as long as the order stays. Between two such
 lines, the others are certain when none of them changed. All other marks are dropped.
 
+The host adds a mark to what is saved, and says itself when a file is complete, because another
+window can have changed the marks since. Each file keeps the time when its review was opened. A
+window opened earlier adds its marks to the later diff instead of replacing it.
+
 Marks belong to lines, not to changes. A change can split or join with another when lines are added,
 or when the layout or the whitespace shown is different.
 

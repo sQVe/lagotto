@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Queue, Scope, Exit, Semaphore } from 'effect';
+import { Clock, Effect, Layer, Option, Queue, Scope, Exit, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -22,6 +22,7 @@ type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
 interface Session {
   readonly scope: Scope.Closeable;
   readonly review: OpenReview;
+  readonly opened: number;
 }
 
 interface ReadMarks {
@@ -111,7 +112,7 @@ export const host = Effect.fn('host')(function* (
   });
 
   const saveMarks = Effect.fn('saveMarks')(function* (
-    review: OpenReview,
+    { review, opened }: Session,
     marks: readonly (typeof Mark.Type)[],
   ) {
     const read: NewMark[] = [];
@@ -129,7 +130,7 @@ export const host = Effect.fn('host')(function* (
       read.push({ ...markedFile(file), viewed: adding, changes, lines });
     }
 
-    return yield* viewed.save(review.place, read);
+    return yield* viewed.save(review.place, read, opened);
   });
 
   const reloads = new Map<number, Semaphore.Semaphore>();
@@ -166,6 +167,8 @@ export const host = Effect.fn('host')(function* (
 
         const scope = yield* Scope.fork(lifetime);
 
+        const opened = yield* Clock.currentTimeMillis;
+
         const review = yield* restore(Scope.provide(readReview(root), scope)).pipe(
           Effect.onError(() => Scope.close(scope, Exit.void)),
         );
@@ -180,7 +183,7 @@ export const host = Effect.fn('host')(function* (
           return yield* Effect.interrupt;
         }
 
-        sessions.set(client.id, { scope, review });
+        sessions.set(client.id, { scope, review, opened });
 
         return { review: { branch: review.branch, base: review.base, files: review.files }, marks };
       });
@@ -194,7 +197,7 @@ export const host = Effect.fn('host')(function* (
 
       // Reloading the page right after a mark must not stop the save.
       return session
-        ? Effect.uninterruptible(saving.withPermit(saveMarks(session.review, marks)))
+        ? Effect.uninterruptible(saving.withPermit(saveMarks(session, marks)))
         : reviewGone;
     },
     readBase: ({ index }, { client }) =>

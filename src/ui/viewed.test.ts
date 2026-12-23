@@ -32,7 +32,7 @@ test('the last lines of a file mark all of it, and the next file follows', () =>
   const rest = turnLines(some.model, [{ index: 0, lines: removed }], true);
 
   expect(rest.model).toMatchObject({ viewed: [0], parts: [] });
-  expect(rest.marks).toEqual([{ index: 0, viewed: true }]);
+  expect(rest.marks).toEqual([{ index: 0, viewed: true, lines: removed }]);
   expect(rest.next).toBe(1);
 });
 

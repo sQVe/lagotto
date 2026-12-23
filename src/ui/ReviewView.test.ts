@@ -690,7 +690,8 @@ it.effect('lines show what is left, and the last ones finish the file', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
     const known = { viewed: [], parts: [{ index: 0, lines: linesFrom([], [2]), left: 1 }] };
-    const rest = [{ index: 0, lines: linesFrom([1], []) }];
+    const rest = { index: 0, lines: linesFrom([1], []) };
+    const sent = [{ ...rest, viewed: true }];
 
     scene.resolve(
       ReadReview,
@@ -702,9 +703,10 @@ it.effect('lines show what is left, and the last ones finish the file', () =>
     );
 
     scene.expectMount(ResizePanel({})).expect(Locator.text('0 of 2 viewed')).toExist();
-    scene.childEmit(DiffView, { _tag: 'MarkedLines', picked: rest, viewed: true, go: true });
-    scene.expectExact(saveMark(0, true));
-    scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+    scene.childEmit(DiffView, { _tag: 'MarkedLines', picked: [rest], viewed: true, go: true });
+
+    scene.expectExact(SaveMarks.make({ marks: sent }));
+    scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
     scene.expect(Locator.text('1 of 2 viewed')).toExist();
     scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' })).toExist();
   }),

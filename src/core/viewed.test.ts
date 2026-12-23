@@ -1,14 +1,17 @@
 import { expect, test } from 'vitest';
 
 import type { LineRange } from '../lineRanges.ts';
-import { markViewed, readViewed, viewedFormat } from './viewed.ts';
-import type { ViewedFiles } from './viewed.ts';
+import { markViewed as markAt, readViewed, viewedFormat } from './viewed.ts';
+import type { NewMark, ViewedFiles } from './viewed.ts';
 
 const file = { path: 'one.ts', deleted: false };
 const one = { lines: ['a', 'b'], places: [-1, 1], rest: 'r' };
 const two = { lines: ['c'], places: [1], rest: 'r' };
 const saved = { lines: ['a', 'b'], rest: 'r' };
 const none: ViewedFiles = { files: [] };
+
+const markViewed = (files: ViewedFiles, marks: readonly NewMark[], opened = 1) =>
+  markAt(files, marks, { opened, now: 5 });
 
 const lines = (added: LineRange[], old: LineRange[] = []) => ({ old, new: added });
 
@@ -25,7 +28,7 @@ test('marks a deleted file and a new one at its path, replaces a mark and takes 
     { ...file, deleted: true, viewed: false, changes: two },
   ]);
 
-  expect(next).toEqual({ files: [{ ...file, lines: ['c'], rest: 'r' }] });
+  expect(next).toEqual({ files: [{ ...file, lines: ['c'], rest: 'r', opened: 1 }] });
 });
 
 test.for([
@@ -65,7 +68,7 @@ test('marks some lines, then the rest, and takes some marks away again', () => {
     },
   ]);
 
-  expect(whole.files).toEqual([{ ...file, lines: changes.lines, rest: 'r' }]);
+  expect(whole.files).toEqual([{ ...file, lines: changes.lines, rest: 'r', opened: 1 }]);
 
   const less = markViewed(whole, [{ ...mark, viewed: false, lines: lines([[4, 4]]) }]);
 
@@ -112,6 +115,66 @@ test('a mark made on an older diff takes along what is still the same', () => {
   ]);
 });
 
+test('a mark from a window opened earlier keeps what a later one marked', () => {
+  const older = { ...file, changes: added('a b c'), viewed: true };
+  const newer = { ...file, changes: added('a b new c'), viewed: true };
+  const first = markViewed(none, [{ ...newer, lines: lines([[3, 3]]) }], 2);
+  const both = markViewed(first, [{ ...older, lines: lines([[1, 1]]) }], 1);
+
+  expect(both.files).toMatchObject([
+    {
+      lines: newer.changes.lines,
+      only: [
+        [0, 0],
+        [2, 2],
+      ],
+    },
+  ]);
+
+  // The older window never showed the new line, so its mark on the whole file does not cover it.
+  const part = markViewed(none, [{ ...newer, lines: lines([[1, 1]]) }], 2);
+  const [rest] = markViewed(part, [older], 1).files;
+
+  expect(rest?.only).toEqual([
+    [0, 1],
+    [3, 3],
+  ]);
+
+  const less = markViewed(first, [{ ...older, viewed: false, lines: lines([[1, 3]]) }], 1);
+
+  expect(less.files[0]?.only).toEqual([[2, 2]]);
+});
+
+test('a time in the future is a clock that went back, so the mark replaces it', () => {
+  const later = markAt(none, [{ ...file, changes: added('a b'), viewed: true }], {
+    opened: 9,
+    now: 9,
+  });
+
+  const [now] = markViewed(later, [{ ...file, changes: added('a c'), viewed: true }], 1).files;
+
+  expect(now).toEqual({ ...file, lines: ['a', 'c'], rest: 'r', opened: 1 });
+});
+
+test('a window opened earlier does not cover a new mode or picture', () => {
+  const part = markViewed(
+    none,
+    [{ ...file, changes: { ...one, rest: 'new' }, viewed: true, lines: lines([[1, 1]]) }],
+    2,
+  );
+
+  const [all] = markViewed(part, [{ ...file, changes: one, viewed: true }], 1).files;
+
+  expect(all && readViewed(all, { ...one, rest: 'new' })).toMatchObject({ viewed: false, left: 0 });
+
+  const picture = { lines: [], places: [], rest: 'new' };
+  const seen = markViewed(none, [{ ...file, changes: picture, viewed: true }], 2);
+
+  const old = { ...file, changes: { ...picture, rest: 'old' }, viewed: true };
+
+  expect(markViewed(seen, [old], 1)).toEqual(seen);
+});
+
 test('reads back what it writes, whatever the name of the file', () => {
   const written = {
     files: [
@@ -150,6 +213,10 @@ test.for([
   ['{"version":2,"files":[{"path":"one.ts"', 'damaged'],
   ['{"version":2,"files":[{"path":"one.ts","deleted":false,"lines":["a"]}]}', 'damaged'],
   ['{"version":1,"files":[' + entry + ',"only":[[1,1]]}]}', 'damaged'],
+  ['{"version":2,"files":[' + entry + ',"only":[[-1,1]]}]}', 'damaged'],
+  ['{"version":2,"files":[' + entry + ',"only":[[0,2]]}]}', 'damaged'],
+  ['{"version":2,"files":[' + entry + ',"only":[[1,0]]}]}', 'damaged'],
+  ['{"version":2,"files":[' + entry + ',"only":[[1,1],[0,0]]}]}', 'damaged'],
   ['{"version":2,"files":[],"more":1}', 'damaged'],
   ['{"version":0,"files":[]}', 'retired'],
   ['{"version":3,"files":[]}', 'newer'],

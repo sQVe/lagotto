@@ -143,9 +143,8 @@ export const turnLines = <M extends Viewing>(
   const turned = picked.reduce((result, part) => turnPart(result, part, adding), model);
   const last = picked.at(-1)?.index ?? -1;
 
-  const marks = picked.map(({ index, lines }) =>
-    turned.viewed.includes(index) ? { index, viewed: true } : { index, viewed: adding, lines },
-  );
+  // Another window can have taken marks away, so only the host knows whether a file is finished.
+  const marks = picked.map(({ index, lines }) => ({ index, viewed: adding, lines }));
 
   return {
     ...withUnsaved(turned, marks),

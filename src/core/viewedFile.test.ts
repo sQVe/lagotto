@@ -4,7 +4,16 @@ import { Duration, Effect, FileSystem } from 'effect';
 import { TestClock } from 'effect/testing';
 import { expect } from 'vitest';
 
-import { savedViewed } from './viewedFile.ts';
+import type { NewMark } from './viewed.ts';
+import { savedViewed as savedFor } from './viewedFile.ts';
+import type { Place } from './viewedFile.ts';
+
+const savedViewed = (folder: string) => {
+  const viewed = savedFor(folder);
+  const save = (place: Place, marks: readonly NewMark[]) => viewed.save(place, marks, 1);
+
+  return { ...viewed, save };
+};
 
 const topic = { repository: '/code/one/.git', branch: 'refs/heads/topic' };
 const other = { repository: '/code/one/.git', branch: 'refs/heads/other' };
