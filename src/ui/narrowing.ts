@@ -65,6 +65,13 @@ export const narrow = <M extends Narrowed>(
   return { ...next, found, listed, hidden };
 };
 
+/** Whether what is saved to hide has files to hide in this review. */
+export const hidesSome = ({ review, order, choices }: Narrowed): boolean => {
+  const { hide } = choices;
+
+  return matchFiles(review.files, order, { name: '', kinds: [], hide }).length < order.length;
+};
+
 /** The files that a text search goes through. Among the others it only looks. */
 export const searchedIn = ({
   order,

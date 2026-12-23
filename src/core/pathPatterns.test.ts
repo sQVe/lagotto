@@ -10,7 +10,7 @@ test.for([
   [String.raw`a\,b , c`, [String.raw`a\,b`, 'c']],
   [String.raw`end\ `, [String.raw`end\ `]],
   [String.raw`end\\  `, [String.raw`end\\`]],
-  ['end\\', ['end\\']],
+  ['end\\', []],
 ] as const)('reads the patterns in "%s"', ([list, patterns]) => {
   expect(patternsIn(list)).toEqual(patterns);
 });
@@ -41,6 +41,7 @@ test.for([
   ['docs/ ,', '*.snap', 'docs/, *.snap'],
   ['*.snap, docs/', 'docs/', '*.snap, docs/'],
   ['*.ts, !keep.ts', '*.ts', '!keep.ts, *.ts'],
+  ['end\\', '*.ts', '*.ts'],
 ] as const)('adds to "%s" the pattern %s', ([list, pattern, added]) => {
   expect(addPattern(list, pattern)).toBe(added);
 });

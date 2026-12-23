@@ -1548,6 +1548,8 @@ it.effect('Show all keeps what is saved to hide when it hides nothing here', () 
 
     story.send(ReviewMessage.TypedQuery({ query: 'src' })).send(ReviewMessage.ClickedShowAll());
     expect(story.model).toMatchObject({ query: '', choices: { hide: '*.snap' } });
+    story.send(ReviewMessage.TypedOnly({ patterns: 'docs/' })).send(ReviewMessage.ClickedShowAll());
+    expect(story.model).toMatchObject({ listed: [0, 1, 2], choices: { hide: '*.snap' } });
   }),
 );
 
@@ -1562,5 +1564,18 @@ it.effect('a file comes back when its mark goes while viewed files are hidden', 
     story.send(ReviewMessage.ToggledViewed({ index: 0 }));
     story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: false }] }));
     expect(story.model).toMatchObject({ listed: [0, 1, 2] });
+  }),
+);
+
+it.effect('Show all keeps a hidden file that was picked, and shows the rest', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('src/a.ts');
+
+    story.send(ReviewMessage.TypedQuery({ query: 'src' }));
+    story.send(ReviewMessage.PickedFile({ index: 0 }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    story.send(ReviewMessage.ClickedShowAll());
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
+    expect(story.model).toMatchObject({ listed: [0, 1, 2], hidden: [] });
   }),
 );

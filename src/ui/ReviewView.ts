@@ -36,7 +36,15 @@ import { describeHidden } from './filterMenu.ts';
 import { describeFiles, foldersButton } from './folding.ts';
 import { Logo } from './Logo.ts';
 import { matchList } from './matchList.ts';
-import { Answer, describeSearch, isPicking, isSearching, narrow, searchedIn } from './narrowing.ts';
+import {
+  Answer,
+  describeSearch,
+  hidesSome,
+  isPicking,
+  isSearching,
+  narrow,
+  searchedIn,
+} from './narrowing.ts';
 import type { Narrowed } from './narrowing.ts';
 import { sidebarButton } from './sidebarButton.ts';
 import {
@@ -1178,7 +1186,7 @@ export const ReviewViewNoDeps = Html.component({
 
       const { chosen, save } = choose(model, { hide: '' });
       // What hides nothing here can hide files in another branch.
-      const isHiding = model.choices.hide !== '' && model.hidden.length > 0;
+      const isHiding = hidesSome(model);
       const shown = isHiding ? chosen : model;
       const saves = isHiding ? [save] : [];
       // The reader wants to see the matches in the files that are hidden.

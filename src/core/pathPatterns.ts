@@ -6,7 +6,12 @@ const trimPattern = (text: string) => {
   const trimmed = started.trimEnd();
   const isEscaped = /(?<!\\)(?:\\\\)*\\$/u.test(trimmed);
 
-  return isEscaped ? started.slice(0, trimmed.length + 1) : trimmed;
+  if (!isEscaped) {
+    return trimmed;
+  }
+
+  // Nothing after the backslash leaves a pattern that matches nothing.
+  return started === trimmed ? '' : started.slice(0, trimmed.length + 1);
 };
 
 const listed = /(?:\\.|[^,])+/gsu;
