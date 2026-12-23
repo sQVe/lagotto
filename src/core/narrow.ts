@@ -12,7 +12,6 @@ export interface Filter {
   /** Lists of patterns. A file has to match the first, if it has any, and not the second. */
   readonly only?: string;
   readonly hide?: string;
-  /** Files to leave out, whatever they are. */
   readonly without?: readonly number[];
   /** A file the reader went to, which shows even when only its name matches. */
   readonly pinned?: number | undefined;

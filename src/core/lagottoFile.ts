@@ -9,7 +9,6 @@ type Content = Omit<typeof LagottoFile.Type, 'problem'> & {
   readonly fault?: string;
 };
 
-/** Runs Git in the root of the repository. */
 type RunGit<R> = (
   args: string[],
 ) => Effect.Effect<
@@ -25,8 +24,8 @@ const patternLimit = 100;
 const lengthLimit = 100;
 
 /**
- * Every letter of a pattern may be compared with every letter of a path. The slowest patterns take up
- * to about three seconds.
+ * Matching runs on the UI thread. A hostile pattern could freeze it by comparing every
+ * pattern character with every path character.
  */
 const workLimit = 200_000_000;
 

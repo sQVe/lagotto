@@ -8,13 +8,11 @@ import { tip } from './Tooltip.ts';
 interface Option {
   readonly name: string;
   readonly picked: boolean;
-  /** Said in small text after the name. */
   readonly note?: string | undefined;
 }
 
 interface Action {
   readonly name: string;
-  /** Dims the action while it would do nothing. */
   readonly disabled: boolean;
 }
 
@@ -44,7 +42,6 @@ const drawText = <M>(h: Html.H<M>, { name, note }: Option) => [
   note === undefined ? null : h.span.class('menuNote').children(note),
 ];
 
-/** An icon button that opens a list of options to pick one from. */
 export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> => {
   const { switches = [], actions = [] } = menu;
 

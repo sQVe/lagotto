@@ -12,7 +12,6 @@ export const foldFoldersNames = {
   expand: 'Expand all folders',
 };
 
-/** Whether some of the listed files are open, and whether some are closed. */
 export const describeFiles = ({
   listed,
   closed,

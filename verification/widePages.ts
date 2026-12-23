@@ -192,7 +192,6 @@ const linesDrawn = () => {
   return Array.from(shadow?.querySelectorAll<HTMLElement>('[data-line]') ?? []);
 };
 
-/** How far a character of a line is below the top of the diff. */
 const topOf = (line: number, character: number): number => {
   const element = linesDrawn()[line];
   const scroller = largePane.querySelector('.diff');

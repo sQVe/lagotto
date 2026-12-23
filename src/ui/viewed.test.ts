@@ -96,7 +96,6 @@ test('taking away the last viewed line leaves a file without marks', () => {
 
   expect(none.model).toMatchObject({ viewed: [], parts: [] });
 
-  // Nor does a rendered document keep one for the lines that it does not show.
   const whole = turnViewed(start, 0).model;
   const all = turnLines(whole, [{ index: 0, lines: addLines(removed, added) }], false);
 

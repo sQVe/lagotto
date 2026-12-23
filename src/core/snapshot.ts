@@ -6,19 +6,16 @@ import type { FileSystem, PlatformError } from 'effect';
 import type { Slice } from './pager.ts';
 import { ReviewError } from './review.ts';
 
-/** The pages of one file in one diff. */
 interface Pages {
   readonly first: number;
   readonly pages: readonly number[];
 }
 
-/** An open file, as far as it is read. */
 export type Readable = Pick<FileSystem.File, 'read'>;
 
 /** What Git wrote when the review opened. Later edits of the working files do not reach it. */
 export interface Snapshot {
   readonly slices: readonly Slice[];
-  /** The file that holds the patch of a page. */
   readonly fileOf: (page: number) => Readable;
 }
 

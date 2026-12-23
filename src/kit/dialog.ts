@@ -23,7 +23,6 @@ export const dialog = <M>(
     .attr('aria-label', label)
     .on('cancel', closed);
 
-/** The bar at the bottom of a dialog that says what its keys do. */
 export const dialogFooter = <M>(
   h: Html.H<M>,
   hints: readonly Hint[],

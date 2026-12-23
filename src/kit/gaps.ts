@@ -79,10 +79,9 @@ export interface Gaps {
   readonly follow: (near: ReadonlySet<number>) => void;
 }
 
-/** What a reader can do about a file that shows part or all of its code. */
 export const wholeActions = { part: 'Show the whole file', whole: 'Hide unchanged code' };
 
-/** How many lines an arrow opens. A shorter gap has no arrows. */
+/** Each arrow reveals this many lines. Only larger gaps have arrows. */
 export const gapStep = 20;
 
 /** As many rows as a page of the review has at most. */

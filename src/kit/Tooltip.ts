@@ -13,7 +13,6 @@ const Tip = Schema.Struct({
   name: Schema.String,
   detail: Schema.optionalKey(Schema.String),
   keys: Schema.Array(Schema.String),
-  /** Where the control is in the window. */
   anchor: Schema.Struct({
     x: Schema.Finite,
     y: Schema.Finite,

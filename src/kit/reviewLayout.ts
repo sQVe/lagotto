@@ -103,7 +103,6 @@ export const blockKey = (block: Block): string | number | Row => {
 
 export const isPicture = (file: FileEntry): boolean => file.image === true || file.picture === true;
 
-/** Closes the card of the file added last. */
 const closeCard = (blocks: readonly Block[]) => {
   const last = blocks.at(-1);
 

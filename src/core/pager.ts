@@ -33,7 +33,6 @@ export interface Pager {
     rows: number[];
     breaks: number[];
     stops: Stop[];
-    /** The changed lines of both versions. */
     changed: Lines;
   };
 }
@@ -65,7 +64,6 @@ const addLine = (ranges: [number, number][], line: number) => {
   }
 };
 
-/** Divides the diff of one file into pages, drawn in two columns or in one. */
 export const pager = (columns: 1 | 2): Pager => {
   const slices: Slice[] = [];
   const rows: number[] = [];

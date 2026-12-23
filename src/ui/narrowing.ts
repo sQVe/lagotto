@@ -15,7 +15,6 @@ interface Left {
   readonly hiddenBy: typeof HiddenBy.Type;
 }
 
-/** The matches, with the text they were found for. */
 export const Answer = Schema.Struct({
   ...Found.fields,
   query: Schema.String,
@@ -23,7 +22,6 @@ export const Answer = Schema.Struct({
   outdated: Schema.optionalKey(Schema.Boolean),
 });
 
-/** What decides which files are listed. */
 export interface Narrowed extends Hiding {
   readonly review: Hiding['review'] & { readonly files: Parameters<typeof matchFiles>[0] };
   readonly order: readonly number[];
@@ -79,7 +77,6 @@ export const hidesSome = ({ review, order, choices }: Narrowed): boolean => {
   return matchFiles(review.files, order, { name: '', kinds: [], hide }).length < order.length;
 };
 
-/** The files that a text search goes through. Among the others it only looks. */
 export const searchedIn = ({
   order,
   hidden,
@@ -92,7 +89,6 @@ export const searchedIn = ({
   return { files: order.filter((index) => !left.has(index)), hidden };
 };
 
-/** Whether a search leaves out files. */
 export const isSearching = (model: Pick<Narrowed, 'mode' | 'query'>): boolean =>
   isTextSearch(model) || nameIn(model).trim() !== '';
 
@@ -103,7 +99,6 @@ export const isPicking = (model: Pick<Narrowed, 'mode' | 'query' | 'kinds' | 'on
 const countFiles = (total: number, matching: number | undefined) =>
   (matching === undefined ? '' : matching + ' of ') + plural(total, 'file');
 
-/** Counts what the search left, and says what the button for folders can do. */
 export const describeSearch = (
   model: Narrowed & Left & { readonly at: number; readonly folders: typeof Folds.Type },
 ): { counted: string; status: string; folds: typeof Folds.Type } => {

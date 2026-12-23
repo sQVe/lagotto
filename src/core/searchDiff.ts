@@ -13,7 +13,6 @@ type Found = typeof FoundLine.Type;
 
 type Pages = Pick<Quiet, 'first' | 'pages'>;
 
-/** Takes the next line of a text, and says what it found there. */
 type ReadLine = (line: string, room: number) => Found | undefined;
 
 const newline = 10;
@@ -33,7 +32,6 @@ const isContent = (marker: string): marker is '+' | '-' | ' ' =>
 const before = 10;
 const after = 160;
 
-/** A short piece of a line: the text before the match, the match and the text after it. */
 const excerptOf = (text: string, start: number, size: number): Found['excerpt'] => {
   const lead = text.slice(0, start).trimStart();
   const shown = lead.length > before ? '…' + lead.slice(1 - before) : lead;
@@ -46,7 +44,6 @@ const excerptOf = (text: string, start: number, size: number): Found['excerpt'] 
   ];
 };
 
-/** Finds the text in a line, as often as there is room for. */
 const matchIn = (content: string, pattern: RegExp, room: number) => {
   pattern.lastIndex = 0;
 
@@ -65,7 +62,6 @@ const matchIn = (content: string, pattern: RegExp, room: number) => {
   return { count, excerpt: excerptOf(content, first.index, first[0].length) };
 };
 
-/** Reads the diff of one file. */
 const diffReader = (file: number, pattern: RegExp): ReadLine => {
   const layouts = [pager(2), pager(1)] as const;
   let inHunk = false;
@@ -127,7 +123,6 @@ const diffReader = (file: number, pattern: RegExp): ReadLine => {
   };
 };
 
-/** Reads hidden code that the reader opened. */
 const openedReader = (file: number, pattern: RegExp, { next }: OpenedRange): ReadLine => {
   let line = next;
 
@@ -142,7 +137,6 @@ const openedReader = (file: number, pattern: RegExp, { next }: OpenedRange): Rea
 
 const countIn = (lines: readonly Found[]) => lines.reduce((total, { count }) => total + count, 0);
 
-/** Reads whole lines of a text until there is no room for more matches. */
 const readLines = (text: string, readLine: ReadLine, room: number) => {
   const lines: Found[] = [];
   let left = room;
@@ -163,7 +157,6 @@ const readLines = (text: string, readLine: ReadLine, room: number) => {
   return lines;
 };
 
-/** Keeps the first matches. */
 const cutTo = (lines: readonly Found[], limit: number) => {
   const kept: Found[] = [];
   let room = limit;

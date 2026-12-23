@@ -33,13 +33,11 @@ const props = {
   files: Schema.Array(TreeFile),
   /** Whether the tree shows. It goes to the selected file each time it opens. */
   open: Schema.Boolean,
-  /** Whether each group gets a heading of its own. */
   grouped: Schema.Boolean,
   /** Whether the reader asks for some files. Every folder then opens to show its matches. */
   filtering: Schema.Boolean,
   /** Which files to list, and in what order. */
   listed: Schema.Array(Schema.Int),
-  /** Which files the reviewer has viewed. */
   viewed: Schema.Array(Schema.Int),
   /** Which files are viewed in part, and how many changed lines are left. */
   parts: Schema.Array(Schema.Struct({ index: Schema.Int, left: Schema.Int })),
@@ -154,7 +152,7 @@ const depthOf = (folder: string) => folder.split('/').length - 1;
 const foldable = (folders: Iterable<string>, grouped: boolean) =>
   Array.from(folders).filter((folder) => !grouped || depthOf(folder) > 1);
 
-/** Says which folders show as open and closed. One inside a closed folder does not show. */
+/** A folder inside a closed folder doesn't count as open. */
 export const describeFolders = (
   folders: Iterable<string>,
   closed: ReadonlySet<string>,
@@ -322,7 +320,7 @@ const draw = (
       closedNow.has(folder),
     );
 
-  /** Closes the folders that are closed and opens the rest, all in one go. */
+  /** Report the folds here because setExpandedPaths skips onExpandedChange. */
   const fold = () => {
     const folders = Array.from(rows.counts.keys());
     const open = folders.filter((path) => !closedNow.has(path));

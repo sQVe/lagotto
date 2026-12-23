@@ -22,7 +22,6 @@ export interface DiffSlot {
   onRender: () => void;
 }
 
-/** How the code of every page is drawn. */
 export interface Drawing extends CodeStyle {
   readonly layout: Layout;
   readonly wrap: boolean;

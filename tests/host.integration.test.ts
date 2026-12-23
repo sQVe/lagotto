@@ -331,7 +331,6 @@ it.live('releases the snapshot when a client disconnects during a reload', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-/** Uses the review in a window of its own, which closes at the end. */
 const windowsOf =
   (connect: Connect) =>
   <A, E>(

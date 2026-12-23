@@ -1,4 +1,4 @@
-// Git hooks export these even when the child names a different checkout with -C.
+// A hook's GIT_DIR or GIT_INDEX_FILE can override -C and point Git at another checkout.
 export const gitEnvironment = {
   extendEnv: true,
   env: {
@@ -13,6 +13,7 @@ export const gitEnvironment = {
     GIT_GRAFT_FILE: undefined,
     GIT_CONFIG_PARAMETERS: undefined,
     GIT_CONFIG_COUNT: undefined,
+    // Avoid locking the index for a refresh that could block the reader's Git commands.
     GIT_OPTIONAL_LOCKS: '0',
   },
 };

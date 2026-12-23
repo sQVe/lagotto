@@ -24,7 +24,6 @@ export interface Pages {
   readonly stops?: readonly (readonly [number, number, number?])[];
 }
 
-/** Both layouts of a diff, and what it hides. */
 interface Diff extends Pages {
   /**
    * What the diff hides before each hunk and after the last one: the first old and new line, and how

@@ -46,7 +46,6 @@ const notePart = (stops: Stop[], block: Block, isMore: boolean) => {
   }
 };
 
-/** The stops of everything drawn, from the top down. */
 export const stopsIn = (blocks: readonly Block[], layout: Layout): Stop[] => {
   const stops: Stop[] = [];
   let next = 0;
@@ -142,7 +141,6 @@ export const markLines = (root: ShadowRoot, layout: Layout, from: number, to: nu
   }
 };
 
-/** Sets the viewed lines of a drawn page apart from the others. */
 export const showViewedLines = (root: ShadowRoot, viewed: Lines): void => {
   for (const element of root.querySelectorAll<HTMLElement>('[data-line-type^="change-"]')) {
     const removed = element.dataset.lineType === 'change-deletion';

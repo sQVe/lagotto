@@ -44,7 +44,6 @@ interface Actions {
   switchMode: (index: number, rich: boolean) => void;
 }
 
-/** How many lines a file gained and lost. A side without any is left out. */
 export const countLines = ({
   additions,
   deletions,

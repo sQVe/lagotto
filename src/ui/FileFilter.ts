@@ -51,7 +51,6 @@ const Messages = UiSchema.TaggedEnum({
   CompletedFocus: {},
 });
 
-/** Reads what is selected in the diff, to search for it. */
 export const TakeSelection = Command.make('TakeSelection', { args: {} }, () =>
   Effect.sync(() => Messages.TookSelection({ text: selectedLine() })),
 );
@@ -90,7 +89,6 @@ export const FileFilter = Html.component({
   props: Schema.Struct({
     query: Schema.String,
     mode: Mode,
-    /** How many files there are to search. */
     total: Schema.Int,
     kinds: Schema.Array(
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),

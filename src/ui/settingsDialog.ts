@@ -55,11 +55,9 @@ interface SettingsDialog<M> {
   /** Why a choice is not saved. What the page says about it is out of reach while this is open. */
   readonly problem: string | undefined;
   readonly closed: M;
-  /** The reader went to the field for the font. */
   readonly focusedFont: M;
   readonly pickedPage: (page: typeof Page.Type) => M;
   readonly changed: (changes: typeof ChoiceChanges.Type) => M;
-  /** Puts a setting back to its default. */
   readonly restored: (setting: Setting, changes: typeof ChoiceChanges.Type) => M;
 }
 

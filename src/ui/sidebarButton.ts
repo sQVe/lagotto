@@ -13,7 +13,7 @@ interface SidebarButton<M> {
   readonly counted: string;
   /** What hides files, when that is not only the filter. */
   readonly hiding: string | undefined;
-  /** Whether a filter leaves out files. */
+  /** A filter or search has hidden some files. */
   readonly partial: boolean;
   readonly pressed: M;
 }

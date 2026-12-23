@@ -26,7 +26,6 @@ export const Outside = Schema.Literals(['lagottoFile', 'everywhere']);
 
 type Outside = typeof Outside.Type;
 
-/** How many files each place hides. */
 export const HiddenBy = Schema.Struct({ lagottoFile: Schema.Int, everywhere: Schema.Int });
 
 const judged = new WeakMap<Hiding['review']['files'], Map<Outside | 'here', Judged>>();
@@ -85,7 +84,6 @@ export const hiddenFiles = ({
   return new Map(found);
 };
 
-/** Counts what each place outside the filter hides, among the files that are hidden. */
 export const countHidden = (
   places: ReadonlyMap<number, Outside | 'here'>,
   hidden: readonly number[],
@@ -95,7 +93,6 @@ export const countHidden = (
   return { lagottoFile: count('lagottoFile'), everywhere: count('everywhere') };
 };
 
-/** Says how many files each place outside the filter hides, if any. */
 export const describeOutside = ({
   lagottoFile,
   everywhere,
@@ -107,7 +104,6 @@ export const describeOutside = ({
   return parts.length === 0 ? undefined : parts.join(', ');
 };
 
-/** Says how many files are hidden, and how many of them by a place outside the filter. */
 export const describeHidden = (
   hidden: number,
   total: number,

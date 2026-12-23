@@ -15,10 +15,8 @@ export const limitWidth = (width: number, available: number): number => {
   return Math.min(maximum, Math.max(minimum, Math.round(width)));
 };
 
-/** Whether the edge is dragged so far that the panel closes. */
 export const isDraggedShut = (width: number): boolean => width < minimum / 2;
 
-/** Where a key moves the edge, or undefined when the key does nothing. */
 export const widthAfterKey = (key: string, width: number): number | undefined => {
   const widths: Record<string, number> = {
     ArrowLeft: width - step,

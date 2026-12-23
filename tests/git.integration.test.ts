@@ -543,7 +543,7 @@ it.effect('streams multi-chunk UTF-8 patch pages without corrupting characters',
     const root = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
 
-    // Build a single long line > 70 KiB with multi-byte UTF-8 characters spanning the 64 KiB chunk edge.
+    // Keep the line long enough to split a UTF-8 character across two 64 KiB reads.
     const wide = 'åäöéü🚀'.repeat(8000);
 
     yield* files.writeFileString(root + '/wide.txt', wide + '\n');
@@ -564,7 +564,7 @@ const describeChanges = Effect.fn('describeChanges')(function* (root: string) {
   const { place, files, readChanges } = yield* readReview(root);
   const paths = files.map(({ path }) => path);
 
-  // Where the lines are can change without a new mark.
+  // Ignore places because unrelated edits can move the same changes to other lines.
   const read = yield* Effect.forEach(paths, (_, index) =>
     readChanges(index).pipe(Effect.map(({ lines, rest }) => ({ lines, rest }))),
   );
@@ -735,7 +735,7 @@ it.effect('reads the hidden lines of a renamed file as they were when the review
 
     const headings = [1, 2, 3].map((gap) => ({ gap, line: 10, text: 'export const start = ()' }));
 
-    // The last line only loses its line feed, which the diff without whitespace changes hides.
+    // The old last line gains only a newline, so ignoring whitespace gives us quietHeadings.
     expect(yield* review.readOldFile(index)).toEqual({
       lines: 300,
       headings,
@@ -805,7 +805,6 @@ const commitBase = Effect.fn('commitBase')(function* (
   yield* run(root, ['switch', '-qc', 'feature']);
 });
 
-/** The rows of a diff without whitespace changes, or nothing when a file hides none. */
 const readQuiet = (review: Reading, path: string) => {
   const quiet = review.files.find((file) => file.path === path)?.quiet;
 

@@ -170,7 +170,6 @@ const buttonOf = (gap: HTMLElement | undefined, from: From) =>
 
 const isPointing = () => 'pointing' in document.documentElement.dataset;
 
-/** Moves the focus to a row, and shows it to a reader without a pointer. */
 const focusRow = (target: HTMLElement) => {
   target.focus({ preventScroll: true });
 
@@ -197,7 +196,6 @@ export const viewport = (
     /** A change was reached, at a line or a removed line of a file, or at 0 when it has none. */
     reached: (index: number, line: number, removed: boolean) => void;
     closed: (indices: readonly number[]) => void;
-    /** How much files show and which hidden lines are open, when that changed. */
     shown: (now: ReadonlyMap<number, Told>) => void;
     layout: (drawn: Layout) => void;
     copying: (step: 'started' | 'failed') => void;
@@ -214,7 +212,6 @@ export const viewport = (
   jump: (index: number) => void;
   visit: (index: number) => void;
   pick: (index: number) => void;
-  /** Does what Space does. */
   space: () => void;
   /** Does what Shift+Space does. */
   part: () => void;
@@ -226,10 +223,8 @@ export const viewport = (
   toggle: (index: number) => void;
   /** Shows all code of a file, or hides the unchanged code again. */
   turnWhole: (index: number) => void;
-  /** Closes or opens every listed file. */
   foldAll: (closed: boolean) => void;
   mark: (next: Viewed) => void;
-  /** Marks what the reader searches for. */
   search: (next: Search | undefined) => void;
   /** Goes to the current match, and opens its file. */
   match: () => void;
@@ -383,7 +378,7 @@ export const viewport = (
 
   const told = new Map<number, Told>();
 
-  /** What the page knows about a file. Until it hears something, no lines are open there. */
+  /** Until the document loads, keep the last reported open lines, if any. */
   const toldNow = (index: number): Told => {
     const shown = shownOf(index);
     const opened = openedOf(index) ?? told.get(index)?.opened ?? [];
@@ -411,7 +406,6 @@ export const viewport = (
     }
   };
 
-  /** Whether a file hides whitespace changes, or nothing when it has none to hide. */
   const whitespaceOf = (index: number): 'hidden' | 'shown' | undefined => {
     if (!whitespace.hideWhitespace || !files[index]?.quiet) {
       return undefined;
@@ -917,7 +911,6 @@ export const viewport = (
   const matchPlace = () =>
     chosen?.match && searching && placeOf(searching, plan.blocks, drawing.layout);
 
-  /** Where to scroll for the match last gone to. */
   const matchTop = () => {
     const place = matchPlace();
 
@@ -950,7 +943,7 @@ export const viewport = (
     return stop ? landingOf(stop) : startOf(index);
   };
 
-  /** Counts from the screen again, because the file is drawn in another way. */
+  /** Folding or redrawing can move a change or match. Resume navigation from the visible lines. */
   const forgetChange = (index: number) => {
     if (chosen?.index === index) {
       delete chosen.change;
@@ -993,7 +986,6 @@ export const viewport = (
     return stops[place - 1];
   };
 
-  /** The change that holds the match last gone to. */
   const matchStop = (): Stop | undefined => {
     const line = searching?.lines[searching.row];
     const place = matchPlace();
@@ -1102,7 +1094,6 @@ export const viewport = (
     }
   };
 
-  /** Sets apart the lines that are viewed, and those of the current change. */
   const markChange = (items: Iterable<Mounted>) => {
     const stop = currentStop();
     const next = stop && stopAfter(stop);
@@ -1115,11 +1106,11 @@ export const viewport = (
     }
   };
 
-  /** The button for the selected lines. A newer selection makes an older answer worthless. */
   const selectedButton = partButton(() => {
     actions.pressSelected(false);
   });
 
+  /** Only the latest read of the selected lines may update the button. */
   let asked = 0;
   let selectedLines: PickedLines | undefined;
 
@@ -1878,7 +1869,6 @@ export const viewport = (
     return true;
   };
 
-  /** Goes to a line of the other layout. */
   const seekDrawn = (line: NonNullable<typeof held>) => {
     const file = files[line.index];
 
@@ -2193,7 +2183,6 @@ export const viewport = (
     }
   };
 
-  /** Draws a file anew after some of its unchanged code opened or closed. */
   const redrawGaps = (index: number, hold: () => boolean) => {
     showFiles();
 
@@ -2247,7 +2236,6 @@ export const viewport = (
     }
   };
 
-  /** The first line on screen of a block of code, once it is drawn. */
   const firstLineOf = (block: Block | undefined): typeof held => {
     const drawn = block?.rows === undefined ? undefined : drawnPage(block.page);
 
@@ -2396,7 +2384,7 @@ export const viewport = (
 
     checkChosen();
 
-    // This match came while the pages loaded, and its place is in the diff that is drawn now.
+    // A match chosen while the top page loaded needs to be found again in the new diff.
     if (chosen?.match && turned.has(chosen.index)) {
       chosen.match = 'found';
       chosen.settling = true;
@@ -2513,7 +2501,6 @@ export const viewport = (
   /** Continues what waits for new marks. */
   let answer: (() => void) | undefined;
 
-  /** Closes the files that are now viewed and opens those that are not any more. */
   const mark = (next: Viewed) => {
     const earlier = viewed;
 
@@ -2875,7 +2862,6 @@ export const viewport = (
     });
   };
 
-  /** Whether some of the current change is on screen. */
   const isCurrentShown = () =>
     Array.from(mounted.values()).some(({ element, block }) => {
       const drawn = block.row ? undefined : drawnPage(block.page);
@@ -3022,7 +3008,6 @@ export const viewport = (
 
   node.addEventListener('scroll', scrolled, { signal });
 
-  /** The change under the pointer, if that is on one of its lines. */
   const changeAt = ({ block, element }: Mounted, event: PointerEvent) => {
     const onLine = event.composedPath().some((item) => {
       const type = item instanceof HTMLElement ? item.dataset.lineType : undefined;
@@ -3050,7 +3035,6 @@ export const viewport = (
     return stop?.block.index === block.index ? stop : undefined;
   };
 
-  /** Makes the change under the pointer the current one. */
   const pickChange = (item: Mounted, event: PointerEvent) => {
     const stop = changeAt(item, event);
 

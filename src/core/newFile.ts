@@ -12,7 +12,6 @@ export type Piece = { readonly from: number; readonly to: number } | { readonly 
 
 const range = /^@@ -(\d+)(?:,(\d+))? /u;
 
-/** Lists what a new file is made of, from the patch that turns the old file into it. */
 export const piecesOf = (patch: Buffer, oldLines: number): readonly Piece[] => {
   const pieces: Piece[] = [];
   /** The next old line that is not used yet. */

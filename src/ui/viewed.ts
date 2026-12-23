@@ -8,7 +8,6 @@ import type { Hiding } from './whitespace.ts';
 
 type Marks = readonly (typeof Mark.Type)[];
 
-/** Changed lines of one file. */
 interface Picked {
   readonly index: number;
   readonly lines: Lines;
@@ -75,7 +74,6 @@ export const withLeft = <M extends Viewing>(model: M): M => ({
   ),
 });
 
-/** What is viewed of a file, and how many changed lines are not. */
 const viewedOf = (model: Viewing, index: number) => {
   if (model.viewed.includes(index)) {
     return { lines: everyLine, left: 0 };
@@ -158,7 +156,6 @@ const setPart = <M extends Viewing>(model: M, part: typeof Part.Type): M => {
   };
 };
 
-/** Marks a file as viewed, or takes its mark away. Says what to save and which file comes next. */
 export const turnViewed = <M extends Viewing>(
   model: M,
   index: number,
@@ -172,7 +169,6 @@ export const turnViewed = <M extends Viewing>(
   };
 };
 
-/** How many changed lines on screen are left after marking some, or after taking marks away. */
 const leftAfter = (model: Viewing, { index, lines }: Picked, viewed: Lines) => {
   if (changesOf(model, index)) {
     return leftOf(model, index, viewed);
@@ -220,7 +216,6 @@ export const turnLines = <M extends Viewing>(
   };
 };
 
-/** The marks that still have to be saved after a save of some of them. */
 export const withoutSaved = (unsaved: Marks, saved: Marks): Marks =>
   unsaved.filter((mark) => !saved.some((other) => covers(other, mark)));
 
@@ -239,7 +234,6 @@ export const isSelectedViewed = ({
 }: Pick<Viewing, 'listed' | 'viewed'> & { readonly selected: number }): boolean | undefined =>
   listed.includes(selected) ? viewed.includes(selected) : undefined;
 
-/** How much of the review is viewed, in words and as a bar. */
 export const viewedCount = <M>(
   h: Html.H<M>,
   viewed: number,

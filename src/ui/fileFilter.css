@@ -18,7 +18,6 @@
     background: var(--color-control-hover);
   }
 
-  /* Only a field in use looks like the cards. */
   &:has(.searchQuery:focus-visible, .searchQuery:not(:placeholder-shown)) {
     background: var(--color-surface);
   }

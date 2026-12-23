@@ -14,7 +14,6 @@ export interface MarkedFile {
 
 export type ViewedFile = ViewedFiles['files'][number];
 
-/** Marks a file as viewed, or takes its mark away. */
 export type NewMark = MarkedFile & {
   readonly viewed: boolean;
   /** Taking away the mark of a whole file does not need them. */
@@ -25,7 +24,6 @@ export type NewMark = MarkedFile & {
   readonly shown?: Lines | undefined;
 };
 
-/** When a review was opened, and when its marks are saved. */
 interface Times {
   readonly opened: number;
   readonly now: number;
@@ -63,7 +61,6 @@ const QuietFile = Schema.Struct({
   extra: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
 }).check(Schema.makeFilter((file) => isInside(file) && (file.extra ?? 0) <= file.lines.length));
 
-/** The files a reviewer marked as viewed on one branch, each with what it changed at that time. */
 const ViewedFiles = Schema.Struct({ files: Schema.Array(QuietFile) });
 
 export type ViewedFiles = typeof ViewedFiles.Type;
@@ -112,7 +109,6 @@ const hasSameLines = (one: DiffLines, other: DiffLines) => {
   return own.length === others.length && own.every((line, index) => line === others[index]);
 };
 
-/** Whether each changed line of a diff was viewed. */
 const viewedLines = (file: ViewedFile | undefined, diff: DiffLines): readonly boolean[] => {
   if (!file) {
     return diff.lines.map(() => false);
@@ -176,7 +172,6 @@ const isCleared = (newer: ViewedFile | undefined, viewed: boolean, picked: Lines
 const isRead = (viewed: readonly boolean[], { lines, extra = 0 }: DiffLines) =>
   !viewed.slice(0, lines.length - extra).includes(false);
 
-/** Whether everything that a reader has to view is viewed. */
 const isFinished = (
   viewed: readonly boolean[],
   { changes, shown }: { changes: ChangedLines; shown?: Lines | undefined },
@@ -218,13 +213,12 @@ const applyMark = (
   const isDone = viewed && isFinished(after, { changes, shown }, newer);
   const marked = { path, deleted, ...diff, rest, opened };
 
-  // Until all is viewed, a change of something else still counts as one since it was.
+  // Keep the first mark's rest until completion so later renames and mode changes stay visible.
   return isDone && knowsRest(newer, changes)
     ? marked
     : partOf({ ...marked, rest: file?.rest ?? rest }, after);
 };
 
-/** Changes what is known about some files. */
 export const markViewed = (
   { files }: ViewedFiles,
   marks: readonly NewMark[],
@@ -248,14 +242,11 @@ export const markViewed = (
 
 const byNumber = (one: number, other: number) => one - other;
 
-/** What is left of the marks of a file, now that it can have changed. */
 export const readViewed = (
   file: ViewedFile,
   now: ChangedLines,
 ): {
-  /** Whether all of it is viewed. */
   viewed: boolean;
-  /** Whether it changed since. */
   changed: boolean;
   lines: Lines;
   /** How many changed lines of the whole diff are not viewed. */

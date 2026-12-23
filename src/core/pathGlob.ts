@@ -13,12 +13,10 @@ type Part = 'folders' | readonly Place[];
 
 interface Read<A> {
   readonly value: A;
-  /** The place after what was read. */
   readonly end: number;
 }
 
 export interface Glob {
-  /** Brings back what the patterns before it hid. */
   readonly negated: boolean;
   readonly onlyFolders: boolean;
   /** Tells for each folder on the way to a path, and then for the path itself, whether it matches. */
@@ -41,7 +39,6 @@ const namedSets = new Map([
   ['xdigit', '09AFaf'],
 ]);
 
-/** Reads one letter of a set, which a backslash can come before. */
 const readLetter = (text: string, start: number): Read<string> => {
   const isEscaped = text[start] === '\\';
   const at = isEscaped ? start + 1 : start;
@@ -51,7 +48,6 @@ const readLetter = (text: string, start: number): Read<string> => {
   return { value, end: at + Math.max(1, value.length) };
 };
 
-/** Reads one part of a set: a named one, a range or a letter. */
 const readRanges = (text: string, start: number): Read<readonly string[]> | undefined => {
   const [whole = '', name = ''] = /^\[:([^\]]*):\]/u.exec(text.slice(start)) ?? [];
 

@@ -1,6 +1,5 @@
 type Pair = readonly [before: number, after: number];
 
-/** Where each line that occurs once is. */
 const singles = (lines: readonly string[]) => {
   const places = new Map<string, number>();
   const repeated = new Set<string>();

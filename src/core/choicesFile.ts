@@ -18,7 +18,10 @@ const withHide = (hidden: Readonly<Record<string, string>>, repository: string, 
   return hide === '' ? others : { ...others, [repository]: hide };
 };
 
-/** The choices saved in a folder. Each host makes one, and the file's lock covers the others. */
+/**
+ * Share one instance per host so saves stay in order and reloads see the preceding save.
+ * The file lock alone gives no ordering guarantee.
+ */
 export const savedChoices = (
   folder: string,
 ): {

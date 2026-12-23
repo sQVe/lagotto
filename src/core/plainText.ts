@@ -1,4 +1,4 @@
-/** Shortens text from a repository, and drops what could change how the text around it reads. */
+/** Replace controls and separators so untrusted text can't reorder or split surrounding text. */
 export const plainText = (text: string, limit: number): string => {
   const letters = Array.from(text.replaceAll(/[\p{C}\p{Zl}\p{Zp}]/gu, '\uFFFD'));
 

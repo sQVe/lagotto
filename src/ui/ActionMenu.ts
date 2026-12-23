@@ -96,7 +96,6 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
   return menu ? [{ value: 'branch', label: 'Copy branch name' }] : [];
 };
 
-/** The file or folder that a menu is for. */
 const subjectOf = (menu: OpenedMenu | null, paths: readonly string[]) => {
   const index = menu?.index ?? -1;
 
