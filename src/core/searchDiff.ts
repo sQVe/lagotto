@@ -4,13 +4,14 @@ import { Effect } from 'effect';
 
 import type { OpenedRange } from './oldFile.ts';
 import { pager } from './pager.ts';
-import type { PatchIndex } from './pages.ts';
+import type { Quiet } from './pages.ts';
 import type { FoundLine } from './review.ts';
+import { fillFrom } from './snapshot.ts';
+import type { Readable, Snapshot } from './snapshot.ts';
 
 type Found = typeof FoundLine.Type;
 
-/** Reads some bytes from an offset on, and says how many it got. */
-type ReadBytes<E> = (into: Uint8Array, offset: number) => Effect.Effect<number, E>;
+type Pages = Pick<Quiet, 'first' | 'pages'>;
 
 /** Takes the next line of a text, and says what it found there. */
 type ReadLine = (line: string, room: number) => Found | undefined;
@@ -184,8 +185,8 @@ const cutTo = (lines: readonly Found[], limit: number) => {
 const isAbove = ({ kind, line }: Found, { old, next }: OpenedRange) =>
   line < (kind === 'removed' ? old : next);
 
-/** Where the diff of a file is in the snapshot, which has it in one piece. */
-const rangeOf = ({ first, pages }: PatchIndex['files'][number], slices: PatchIndex['slices']) => {
+/** Where the diff of a file is in its patch, which has it in one piece. */
+const rangeOf = ({ first, pages }: Pages, slices: Snapshot['slices']) => {
   let start = Infinity;
   let end = 0;
 
@@ -200,20 +201,21 @@ const rangeOf = ({ first, pages }: PatchIndex['files'][number], slices: PatchInd
 };
 
 /** Finds text in the given files, in their order. Stops at the limit, or once it is out of date. */
-export const searchDiff = Effect.fn('searchDiff')(function* <E, F, R>(
-  { files, slices }: PatchIndex,
-  read: ReadBytes<E>,
+export const searchDiff = Effect.fn('searchDiff')(function* <E, R>(
+  { slices, fileOf }: Snapshot,
   search: {
     readonly pattern: RegExp;
     readonly files: readonly number[];
     readonly limit: number;
     readonly isCurrent: () => boolean;
+    /** The pages of a file as the reader sees them. */
+    readonly drawn: (index: number) => Pages | undefined;
     /** The hidden code of a file that the reader opened, from top to bottom. */
     readonly opened: (
       index: number,
     ) => Effect.Effect<
-      { readonly ranges: readonly OpenedRange[]; readonly read: ReadBytes<F> } | undefined,
-      F,
+      { readonly ranges: readonly OpenedRange[]; readonly copy: Readable } | undefined,
+      E,
       R
     >;
   },
@@ -221,8 +223,8 @@ export const searchDiff = Effect.fn('searchDiff')(function* <E, F, R>(
   const lines: Found[] = [];
   let room = search.limit;
 
-  const readPart = Effect.fnUntraced(function* <G>(
-    readBytes: ReadBytes<G>,
+  const readPart = Effect.fnUntraced(function* (
+    file: Readable,
     { start, end }: { readonly start: number; readonly end: number },
     readLine: ReadLine,
   ) {
@@ -235,7 +237,7 @@ export const searchDiff = Effect.fn('searchDiff')(function* <E, F, R>(
       const part = Buffer.alloc(Math.min(chunkSize, end - offset));
 
       const size = yield* Effect.filterOrElse(
-        readBytes(part, offset),
+        fillFrom(file, part, offset),
         search.isCurrent,
         () => Effect.interrupt,
       );
@@ -263,9 +265,10 @@ export const searchDiff = Effect.fn('searchDiff')(function* <E, F, R>(
     return found;
   });
 
-  const readFile = Effect.fnUntraced(function* (index: number, file: PatchIndex['files'][number]) {
+  const readFile = Effect.fnUntraced(function* (index: number, pages: Pages) {
     const { pattern } = search;
-    const inDiff = yield* readPart(read, rangeOf(file, slices), diffReader(index, pattern));
+    const patch = fileOf(pages.first);
+    const inDiff = yield* readPart(patch, rangeOf(pages, slices), diffReader(index, pattern));
     const opened = yield* search.opened(index);
     const found: Found[] = [];
     let above = 0;
@@ -277,7 +280,7 @@ export const searchDiff = Effect.fn('searchDiff')(function* <E, F, R>(
       }
 
       if (opened && countIn(found) <= room) {
-        found.push(...(yield* readPart(opened.read, range, openedReader(index, pattern, range))));
+        found.push(...(yield* readPart(opened.copy, range, openedReader(index, pattern, range))));
       }
     }
 
@@ -285,10 +288,10 @@ export const searchDiff = Effect.fn('searchDiff')(function* <E, F, R>(
   }, Effect.scoped);
 
   for (const index of search.files) {
-    const file = files[index];
+    const pages = search.drawn(index);
 
-    if (file && room >= 0) {
-      const found = yield* readFile(index, file);
+    if (pages && room >= 0) {
+      const found = yield* readFile(index, pages);
 
       lines.push(...found);
       room -= countIn(found);

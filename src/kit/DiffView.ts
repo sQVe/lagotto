@@ -43,7 +43,26 @@ const pages = {
   ),
 };
 
-const Picked = Schema.Struct({ index: Schema.Int, lines: Lines });
+const diff = {
+  ...pages,
+  unified: Schema.optionalKey(
+    Schema.Struct({
+      ...pages,
+      starts: Schema.Struct({ split: Schema.Array(Start), unified: Schema.Array(Start) }),
+    }),
+  ),
+  gaps: Schema.optionalKey(
+    Schema.Array(Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)])),
+  ),
+  additions: Schema.Int,
+  deletions: Schema.Int,
+};
+
+const Picked = Schema.Struct({
+  index: Schema.Int,
+  lines: Lines,
+  quiet: Schema.optionalKey(Schema.Boolean),
+});
 
 const Search = Schema.Struct({
   query: Schema.String,
@@ -65,24 +84,20 @@ const props = {
     Schema.Struct({
       path: Schema.String,
       closed: Schema.optionalKey(Schema.Boolean),
-      ...pages,
-      unified: Schema.optionalKey(
+      ...diff,
+      /** The diff without whitespace changes, when that hides something. */
+      quiet: Schema.optionalKey(
         Schema.Struct({
-          ...pages,
-          starts: Schema.Struct({ split: Schema.Array(Start), unified: Schema.Array(Start) }),
+          ...diff,
+          starts: Schema.Struct({ quiet: Schema.Array(Start), whole: Schema.Array(Start) }),
         }),
       ),
       markdown: Schema.optionalKey(Schema.Boolean),
       image: Schema.optionalKey(Schema.Boolean),
       picture: Schema.optionalKey(Schema.Boolean),
-      gaps: Schema.optionalKey(
-        Schema.Array(Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)])),
-      ),
       label: Schema.String,
       note: Schema.optionalKey(Schema.String),
       kind: Schema.String,
-      additions: Schema.Int,
-      deletions: Schema.Int,
     }),
   ),
   /** Which files to draw, and in what order. */
@@ -92,6 +107,10 @@ const props = {
   layout: Schema.Literals(['automatic', 'split', 'unified']),
   /** Whether long lines continue on the next row, or run on sideways. */
   wrap: Schema.Boolean,
+  /** Whether to hide whitespace changes. */
+  hideWhitespace: Schema.Boolean,
+  /** The files that show their whitespace changes all the same. */
+  exposed: Schema.Array(Schema.Int),
   /** Which files the reviewer has viewed. A change closes or opens the file. */
   viewed: Schema.Array(Schema.Int),
   /** Which files are viewed in part. */
@@ -129,13 +148,16 @@ const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
-  /** How much a file shows, and the new numbers of the hidden lines that are open. */
-  ChangedShown: { index: Schema.Int, shown: Shown, opened: LineRanges },
+  /** How much each file shows, and the new numbers of the hidden lines that are open. */
+  ChangedShown: {
+    files: Schema.Array(Schema.Struct({ index: Schema.Int, shown: Shown, opened: LineRanges })),
+  },
   /** Which layout is drawn, at first and after each change. */
   ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
   StartedCopy: {},
   FailedCopy: {},
   ToggledViewed: { index: Schema.Int },
+  ToggledWhitespace: { index: Schema.Int },
   /** Space was pressed while this file was the current one and on screen. */
   PressedSpace: { index: Schema.Int },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
@@ -364,13 +386,18 @@ export const RenderDiff = Mount.makeStream(
             Queue.offerUnsafe(queue, Messages.ChangedClosed({ closed }));
           },
           shown: (
-            index: number,
-            shown: 'part' | 'whole' | undefined,
-            opened: typeof LineRanges.Type,
+            now: ReadonlyMap<
+              number,
+              { readonly shown?: 'part' | 'whole'; readonly opened: typeof LineRanges.Type }
+            >,
           ) => {
-            const now = { index, shown: shown ?? null, opened };
+            const changed = Array.from(now, ([index, { shown = null, opened }]) => ({
+              index,
+              shown,
+              opened,
+            }));
 
-            Queue.offerUnsafe(queue, Messages.ChangedShown(now));
+            Queue.offerUnsafe(queue, Messages.ChangedShown({ files: changed }));
           },
           layout: (drawn: 'split' | 'unified') => {
             Queue.offerUnsafe(queue, Messages.ChangedLayout({ layout: drawn }));
@@ -382,6 +409,9 @@ export const RenderDiff = Mount.makeStream(
           },
           view: (index: number) => {
             Queue.offerUnsafe(queue, Messages.ToggledViewed({ index }));
+          },
+          whitespace: (index: number) => {
+            Queue.offerUnsafe(queue, Messages.ToggledWhitespace({ index }));
           },
           space: (index: number) => {
             Queue.offerUnsafe(queue, Messages.PressedSpace({ index }));
@@ -449,6 +479,7 @@ export const RenderDiff = Mount.makeStream(
             }
 
             view.choose({ layout: next.layout, wrap: next.wrap });
+            view.hide(next);
 
             const same = next.viewed === viewed && next.parts === parts && next.changed === changed;
 
@@ -498,6 +529,7 @@ export const DiffView = Html.component({
     StartedCopy: (context, message) => context.emit(message),
     FailedCopy: (context, message) => context.emit(message),
     ToggledViewed: (context, message) => context.emit(message),
+    ToggledWhitespace: (context, message) => context.emit(message),
     PressedSpace: (context, message) => context.emit(message),
     MarkedLines: (context, message) => context.emit(message),
   },
