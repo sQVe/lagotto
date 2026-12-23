@@ -117,6 +117,16 @@ const quoteName = (name: string) => {
   return quoted === name ? name : '"' + quoted + '"';
 };
 
+/** Stands in for an untracked file that cannot be read. src/kit/summary.ts looks for the words. */
+const unreadablePatch = (path: string) =>
+  Buffer.from(
+    `diff --git ${quoteName('a/' + path)} ${quoteName('b/' + path)}\nThis file cannot be read.\n`,
+    'latin1',
+  );
+
+// Git's names are decoded with this in place of bytes that are not UTF-8.
+const replacement = '\uFFFD';
+
 // Git's no-index comparison treats a directory symlink as a directory and looks for a child named null.
 const linkPatch = (path: string, target: Buffer) => {
   // A target need not be UTF-8, and this keeps every byte. The names are plain ASCII once quoted.
@@ -377,6 +387,88 @@ const captureDiff = Effect.fn('captureDiff')(
   (effect) => Effect.scoped(effect),
 );
 
+const capturePatch = Effect.fn('capturePatch')(function* (
+  { index, output, ...into }: Capture,
+  names: string[],
+  data: Buffer,
+) {
+  const parser = indexPatch(names, index.files, index.slices, into.offset);
+
+  parser.push(data);
+  yield* output.writeAll(data);
+
+  return parser.finish();
+});
+
+const unreadable = () => new ReviewError({ message: 'Cannot read an untracked file.' });
+
+const readUntracked = Effect.fn('readUntracked')(function* (
+  root: string,
+  into: Capture,
+  path: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const { files, slices } = into.index;
+  const absolute = root + '/' + path;
+  const info = yield* fs.lstat(absolute).pipe(Effect.mapError(unreadable));
+
+  if (info.type === 'SymbolicLink') {
+    const link = yield* Effect.tryPromise({
+      try: () => readlink(absolute, { encoding: 'buffer' }),
+      catch: unreadable,
+    });
+
+    const names = [':000000 120000 0 0 ?', path];
+
+    into.offset = yield* capturePatch(into, names, linkPatch(path, link));
+
+    return;
+  }
+
+  const before = files.length;
+  // Git reads a bare - as standard input, even after --.
+  const operand = path === '-' ? './-' : path;
+
+  yield* captureDiff(root, into, ['--no-index', '--', '/dev/null', operand], ['?', path]);
+
+  if (files.length === before) {
+    files.push({
+      path,
+      status: '?',
+      first: slices.length,
+      pages: [],
+      additions: 0,
+      deletions: 0,
+    });
+  }
+});
+
+/** Adds an untracked file. One that cannot be read says so, and one that is gone is left out. */
+const captureUntracked = Effect.fn('captureUntracked')(function* (
+  root: string,
+  into: Capture,
+  path: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const { files } = into.index;
+  const before = files.length;
+
+  const standIn = Effect.gen(function* () {
+    if (path.includes(replacement) || (yield* fs.exists(root + '/' + path))) {
+      into.offset = yield* capturePatch(into, ['?', path], unreadablePatch(path));
+    }
+  });
+
+  yield* readUntracked(root, into, path).pipe(
+    // Any other error is about Git or the snapshot, not the file. Once part of the file is in the
+    // snapshot, nothing can stand in for it.
+    Effect.catchIf(
+      (error) => Predicate.isTagged(error, 'ReviewError') && files.length === before,
+      () => standIn,
+    ),
+  );
+});
+
 const build = Effect.fn('build')(
   function* (directory: string) {
     const fs = yield* FileSystem.FileSystem;
@@ -448,44 +540,7 @@ const build = Effect.fn('build')(
         const others = yield* git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
 
         for (const path of others.split('\0').filter(Boolean)) {
-          const absolute = root + '/' + path;
-          const info = yield* fs.lstat(absolute);
-
-          if (info.type === 'SymbolicLink') {
-            const link = yield* Effect.tryPromise(() => readlink(absolute, { encoding: 'buffer' }));
-            const data = linkPatch(path, link);
-
-            const parser = indexPatch(
-              [':000000 120000 0 0 ?', path],
-              index.files,
-              index.slices,
-              whole.offset,
-            );
-
-            parser.push(data);
-            yield* output.writeAll(data);
-            whole.offset = parser.finish();
-          } else {
-            const before = index.files.length;
-
-            // Git reads a bare - as standard input, even after --.
-            const operand = path === '-' ? './-' : path;
-
-            const args = ['--no-index', '--', '/dev/null', operand];
-
-            yield* captureDiff(root, whole, args, ['?', path]);
-
-            if (index.files.length === before) {
-              index.files.push({
-                path,
-                status: '?',
-                first: index.slices.length,
-                pages: [],
-                additions: 0,
-                deletions: 0,
-              });
-            }
-          }
+          yield* captureUntracked(root, whole, path);
         }
 
         return isQuietRead;
