@@ -3148,11 +3148,6 @@ export const viewport = (
       searching = next;
       matches.set(next);
       mounted.forEach(matches.show);
-
-      // A new answer can have the match in another place.
-      if (chosen?.match) {
-        settleLine();
-      }
     },
     match(): void {
       const index = searching?.lines[searching.row]?.file;
