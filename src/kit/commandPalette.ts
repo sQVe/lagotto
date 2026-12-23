@@ -21,6 +21,8 @@ interface PaletteCommand<M> {
   /** Marks a command that opens another list. */
   readonly opens?: boolean;
   readonly keys?: readonly string[];
+  /** Dims the command while it would do nothing. */
+  readonly disabled?: boolean;
   /** Without one, the row is only there to read. */
   readonly message?: M;
 }
@@ -106,7 +108,12 @@ export const commandPalette = <M>(
         keepHighlight: true,
         filter: 'none',
         value: palette.query,
-        items: found.map(({ id, group }) => ({ value: id, label: pickMark + id, group })),
+        items: found.map(({ id, group, disabled }) => ({
+          value: id,
+          label: pickMark + id,
+          group,
+          disabled,
+        })),
       },
       onEmit: {
         Updated: ({ value, reason }) =>

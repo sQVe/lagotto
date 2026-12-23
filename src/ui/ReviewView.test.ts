@@ -154,6 +154,8 @@ it.effect('a successful review replaces an earlier failure', () =>
       target: 0,
       sequence: 0,
       closed: [1],
+      folders: { open: false, closed: false },
+      foldFolders: { closed: false, sequence: 0 },
       reached: '',
       copyFailed: false,
       drawn: 'split',
@@ -398,6 +400,45 @@ it.effect('closing a file from its menu keeps the reviewer in place', () =>
     story.resolve(ReadReview, loaded).send(ReviewMessage.ToggledFile({ index: 1 }));
 
     expect(story.model).toMatchObject({ selected: 0, act: 'toggle', target: 1, sequence: 1 });
+  }),
+);
+
+it.effect('collapses and expands all files without leaving the current one', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.FoldedFiles({ closed: true }));
+    expect(story.model).toMatchObject({ selected: 0, act: 'collapseAll', sequence: 1 });
+    story.send(ReviewMessage.FoldedFiles({ closed: false }));
+    expect(story.model).toMatchObject({ selected: 0, act: 'expandAll', sequence: 2, viewed: [] });
+  }),
+);
+
+it.effect('one button collapses the folders while any is open, and otherwise expands them', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const button = (name: string) => scene.expect(HtmlLocator.role('button', { name }));
+
+    const changed = (open: boolean, closed: boolean) =>
+      scene.childEmit(FileTree, { _tag: 'ChangedFolders', folders: { open, closed } });
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    button('Expand all folders').toBeDisabled();
+    changed(true, true);
+    button('Collapse all folders').toBeDisabled(false);
+    changed(false, true);
+    button('Expand all folders').toBeDisabled(false);
+  }),
+);
+
+it.effect('asks the tree to fold its folders once for each press', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.FoldedFolders({ closed: true }));
+    expect(story.model).toMatchObject({ foldFolders: { closed: true, sequence: 1 }, sequence: 0 });
+    story.send(ReviewMessage.FoldedFolders({ closed: false }));
+    expect(story.model).toMatchObject({ foldFolders: { closed: false, sequence: 2 } });
   }),
 );
 

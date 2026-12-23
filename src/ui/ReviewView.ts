@@ -12,7 +12,7 @@ import { button } from '../kit/button.ts';
 import { menuFor } from '../kit/contextMenu.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
 import type { Content } from '../kit/DiffView.ts';
-import { FileTree } from '../kit/FileTree.ts';
+import { FileTree, Folds } from '../kit/FileTree.ts';
 import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { tip, Tooltip } from '../kit/Tooltip.ts';
@@ -22,6 +22,7 @@ import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 import { FileFilter } from './FileFilter.ts';
 import { FileGrouping } from './FileGrouping.ts';
+import { describeFiles, foldersButton } from './folding.ts';
 import { Logo } from './Logo.ts';
 import { sidebarButton } from './sidebarButton.ts';
 import {
@@ -200,6 +201,9 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PressedNextFile: {},
   PressedPreviousFile: {},
   ToggledFile: { index: Schema.Int },
+  FoldedFiles: { closed: Schema.Boolean },
+  FoldedFolders: { closed: Schema.Boolean },
+  ChangedFolders: { folders: Folds },
   CopiedSelection: {},
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
   ChangedLayout: { layout: DrawnLayout },
@@ -356,12 +360,25 @@ export const ReviewViewNoDeps = Html.component({
       order: Schema.Array(Schema.Int),
       listed: Schema.Array(Schema.Int),
       selected: Schema.Int,
-      act: Schema.Literals(['jump', 'visit', 'pick', 'space', 'part', 'step', 'toggle', 'copy']),
+      act: Schema.Literals([
+        'jump',
+        'visit',
+        'pick',
+        'space',
+        'part',
+        'step',
+        'toggle',
+        'collapseAll',
+        'expandAll',
+        'copy',
+      ]),
       target: Schema.Int,
       sequence: Schema.Int,
       /** The file and line of the change last jumped to, for a screen reader. */
       reached: Schema.String,
       closed: Schema.Array(Schema.Int),
+      folders: Folds,
+      foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
       copyFailed: Schema.Boolean,
       drawn: DrawnLayout,
     }),
@@ -398,6 +415,8 @@ export const ReviewViewNoDeps = Html.component({
         sequence: 0,
         reached: '',
         closed: closedAtFirst(files),
+        folders: { open: false, closed: false },
+        foldFolders: { closed: false, sequence: 0 },
         copyFailed: false,
         drawn,
       });
@@ -441,6 +460,16 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready'
         ? { ...model, act: 'toggle', target: index, sequence: model.sequence + 1 }
         : model,
+    FoldedFiles: ({ model }, { closed }) =>
+      model.state === 'ready'
+        ? { ...model, act: closed ? 'collapseAll' : 'expandAll', sequence: model.sequence + 1 }
+        : model,
+    FoldedFolders: ({ model }, { closed }) =>
+      model.state === 'ready'
+        ? { ...model, foldFolders: { closed, sequence: model.foldFolders.sequence + 1 } }
+        : model,
+    ChangedFolders: ({ model }, { folders }) =>
+      model.state === 'ready' ? { ...model, folders } : model,
     CopiedSelection: ({ model }) =>
       model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
     ChangedClosed: ({ model }, { closed }) =>
@@ -577,6 +606,7 @@ export const ReviewViewNoDeps = Html.component({
     const { review, selected, listed, choices } = model;
     const { grouping, layout, wrap, markdown, sidebar } = choices;
     const filtering = isFiltering(model);
+    const fileFolds = describeFiles(model);
     const filteringMark = filtering ? '' : undefined;
     const matching = filtering ? listed.length : undefined;
     const counted = countFiles(review.files.length, matching);
@@ -678,8 +708,9 @@ export const ReviewViewNoDeps = Html.component({
                   ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
                 PickedWrap: (picked) =>
                   ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
+                FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
               },
-              props: { layout, drawn: model.drawn, wrap },
+              props: { layout, drawn: model.drawn, wrap, folds: fileFolds },
               fallback: () => h.span('Cannot change the view.'),
             }),
           ),
@@ -705,9 +736,13 @@ export const ReviewViewNoDeps = Html.component({
               props: { grouping },
               fallback: () => h.span('Cannot group the files.'),
             }),
+            foldersButton(h, model.folders, (closed) => ReviewMessage.FoldedFolders({ closed })),
           ),
           FileTree(h, {
-            onEmit: { Selected: ({ index }) => ReviewMessage.ClickedFile({ index }) },
+            onEmit: {
+              Selected: ({ index }) => ReviewMessage.ClickedFile({ index }),
+              ChangedFolders: ({ folders }) => ReviewMessage.ChangedFolders({ folders }),
+            },
             props: {
               files: review.files,
               open: sidebar,
@@ -717,6 +752,7 @@ export const ReviewViewNoDeps = Html.component({
               viewed: model.viewed,
               parts: model.parts.map(({ index, left }) => ({ index, left })),
               selected,
+              fold: model.foldFolders,
             },
             fallback: () => h.p.class('notice').children('Cannot display the files.'),
           }),
@@ -752,6 +788,8 @@ export const ReviewViewNoDeps = Html.component({
             PickedFile: ({ index }) => ReviewMessage.ClickedFile({ index }),
             PickedViewed: () => ReviewMessage.PickedViewed(),
             PickedSidebar: () => turnSidebar(!sidebar),
+            FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
+            FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
           },
           props: {
             grouping,
@@ -764,6 +802,8 @@ export const ReviewViewNoDeps = Html.component({
             viewed: isSelectedViewed(model),
             files: review.files,
             order: model.order,
+            fileFolds,
+            folderFolds: model.folders,
           },
           fallback: () => h.span('Commands unavailable'),
         }),
@@ -771,6 +811,7 @@ export const ReviewViewNoDeps = Html.component({
           onEmit: {
             ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
+            FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             CopiedSelection: () => ReviewMessage.CopiedSelection(),
             MarkedSelection: () => ReviewMessage.PickedLines(),
             OpenedMenu: () => ReviewMessage.CompletedNotice(),
@@ -782,6 +823,7 @@ export const ReviewViewNoDeps = Html.component({
             branch: review.branch,
             closed: model.closed,
             viewed: model.viewed,
+            folds: fileFolds,
           },
           fallback: () => h.span('Menus unavailable'),
         }),

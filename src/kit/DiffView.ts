@@ -77,7 +77,18 @@ const props = {
   /** Which files changed after they were viewed. */
   changed: Schema.Array(Schema.Int),
   /** What to do with which file, once each time `sequence` changes. */
-  act: Schema.Literals(['jump', 'visit', 'pick', 'space', 'part', 'step', 'toggle', 'copy']),
+  act: Schema.Literals([
+    'jump',
+    'visit',
+    'pick',
+    'space',
+    'part',
+    'step',
+    'toggle',
+    'collapseAll',
+    'expandAll',
+    'copy',
+  ]),
   /** A file, or for a step 1 for the next change and -1 for the previous one. */
   target: Schema.Int,
   sequence: Schema.Int,
@@ -351,6 +362,12 @@ export const RenderDiff = Mount.makeStream(
           part: view.part,
           step: view.step,
           toggle: view.toggle,
+          collapseAll: () => {
+            view.foldAll(true);
+          },
+          expandAll: () => {
+            view.foldAll(false);
+          },
           copy: view.copy,
         };
 

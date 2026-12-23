@@ -44,11 +44,23 @@ const props = {
   /** Which files are viewed in part, and how many changed lines are left. */
   parts: Schema.Array(Schema.Struct({ index: Schema.Int, left: Schema.Int })),
   selected: Schema.Int,
+  /** What to do with every folder, once each time `sequence` changes. */
+  fold: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
 };
+
+/** Whether some show as open, and some as closed. */
+export const Folds = Schema.Struct({ open: Schema.Boolean, closed: Schema.Boolean });
+
+type Folds = typeof Folds.Type;
+
+const Props = Schema.Struct(props);
 
 type Files = typeof props.files.Type;
 
-const Messages = UiSchema.TaggedEnum({ Selected: { index: Schema.Int } });
+const Messages = UiSchema.TaggedEnum({
+  Selected: { index: Schema.Int },
+  ChangedFolders: { folders: Folds },
+});
 
 // Most files are modified, so those show nothing. An untracked file is new to the reviewer.
 const letters: Readonly<Record<string, string>> = { M: '', '?': 'A' };
@@ -126,7 +138,36 @@ const describe = (root: ShadowRoot) => {
   }
 };
 
-const draw = (node: HTMLElement, files: Files, view: View, open: (index: number) => void) => {
+const depthOf = (folder: string) => folder.split('/').length - 1;
+
+/** The folders that a tree can close. The headings stay, so the first folders of each show. */
+const foldable = (folders: Iterable<string>, grouped: boolean) =>
+  Array.from(folders).filter((folder) => !grouped || depthOf(folder) > 1);
+
+/** Says which folders show as open and closed. One inside a closed folder does not show. */
+export const describeFolders = (
+  folders: Iterable<string>,
+  closed: ReadonlySet<string>,
+  grouped: boolean,
+): Folds => {
+  const first = grouped ? 2 : 1;
+
+  // A folder that shows as open has an open one around it, so the first ones tell.
+  const open = Array.from(folders).some((folder) => {
+    const heading = folder.slice(0, folder.indexOf('/') + 1);
+
+    return depthOf(folder) === first && !closed.has(folder) && !closed.has(heading);
+  });
+
+  return { open, closed: closed.size > 0 };
+};
+
+const draw = (
+  node: HTMLElement,
+  files: Files,
+  view: View,
+  report: { open: (index: number) => void; folders: (folders: Folds) => void },
+) => {
   let shown = view;
   let rows = list(files, view);
   let current: string | undefined;
@@ -136,7 +177,23 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
 
   // A group heading can hold the same folders as the plain tree, so each has its own closed ones.
   const closed = { grouped: new Set<string>(), plain: new Set<string>() };
-  const closedNow = () => (shown.grouped ? closed.grouped : closed.plain);
+
+  // A filter starts with every folder open and leaves the others alone.
+  const closedIn = ({ filtering, grouped }: View) =>
+    filtering ? new Set<string>() : closed[grouped ? 'grouped' : 'plain'];
+
+  let closedNow = closedIn(view);
+
+  let reported: Folds | undefined;
+
+  const reportFolders = () => {
+    const next = describeFolders(rows.counts.keys(), closedNow, shown.grouped);
+
+    if (next.open !== reported?.open || next.closed !== reported.closed) {
+      reported = next;
+      report.folders(next);
+    }
+  };
 
   const fileAt = (path: string) => files[rows.indices.get(path) ?? -1];
 
@@ -223,15 +280,13 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
     }),
     renderRowDecoration: ({ row }) => decorate(row),
     onExpandedChange: (path, expanded) => {
-      if (shown.filtering) {
-        return;
+      if (expanded) {
+        closedNow.delete(path);
+      } else {
+        closedNow.add(path);
       }
 
-      if (expanded) {
-        closedNow().delete(path);
-      } else {
-        closedNow().add(path);
-      }
+      reportFolders();
     },
     onSelectionChange: () => {
       if (!marking) {
@@ -240,23 +295,27 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
     },
   });
 
-  const isClosed = (path: string) => {
-    const item = tree.getItem(path);
-
-    return item !== null && 'isExpanded' in item && !item.isExpanded();
-  };
-
   /** The outermost closed folder around a file, which is the row that stands in for it. */
   const closedFolderAround = (path: string) =>
-    Array.from(path.matchAll(/\//gu), ({ index }) => path.slice(0, index + 1)).find(isClosed);
+    Array.from(path.matchAll(/\//gu), ({ index }) => path.slice(0, index + 1)).find((folder) =>
+      closedNow.has(folder),
+    );
 
-  const closeAgain = () => {
-    for (const path of closedNow()) {
-      const item = tree.getItem(path);
+  /** Closes the folders that are closed and opens the rest, all in one go. */
+  const fold = () => {
+    const folders = Array.from(rows.counts.keys());
+    const open = folders.filter((path) => !closedNow.has(path));
 
-      if (item !== null && 'collapse' in item) {
-        item.collapse();
-      }
+    tree.setExpandedPaths(open);
+    reportFolders();
+  };
+
+  const showCurrent = () => {
+    if (current !== undefined) {
+      tree.scrollToPath(closedFolderAround(current) ?? current, {
+        focus: !node.matches(':focus-within'),
+        offset: 'nearest',
+      });
     }
   };
 
@@ -274,7 +333,7 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
 
     if (index !== undefined) {
       current = path;
-      open(index);
+      report.open(index);
     }
   };
 
@@ -282,6 +341,7 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
   node.addEventListener('click', click, { capture: true });
   node.addEventListener('keydown', blockSelectionKeys, { capture: true });
   tree.render({ containerWrapper: node });
+  reportFolders();
 
   const shadow = node.firstElementChild?.shadowRoot;
 
@@ -310,24 +370,28 @@ const draw = (node: HTMLElement, files: Files, view: View, open: (index: number)
     },
     arrange(next: View): void {
       shown = next;
+      closedNow = closedIn(next);
       rows = list(files, next);
       current = undefined;
       tree.resetPaths({ preparedInput: rows.input });
-
-      if (!next.filtering) {
-        closeAgain();
+      fold();
+    },
+    fold(isClosing: boolean): void {
+      if (isClosing) {
+        for (const path of foldable(rows.counts.keys(), shown.grouped)) {
+          closedNow.add(path);
+        }
+      } else {
+        closedNow.clear();
       }
+
+      fold();
+      showCurrent();
     },
     select(index: number): void {
       current = rows.pathOf.get(index);
       mark();
-
-      if (current !== undefined) {
-        tree.scrollToPath(closedFolderAround(current) ?? current, {
-          focus: !node.matches(':focus-within'),
-          offset: 'nearest',
-        });
-      }
+      showCurrent();
     },
     close(): void {
       node.removeEventListener('click', click, { capture: true });
@@ -344,17 +408,23 @@ const selectDelay = '48 millis';
 const RenderTree = Mount.makeStream(
   'RenderTree',
   { args: props },
-  (node: HTMLElement, { files, ...initial }, changes) =>
-    Stream.callback<number>(
+  (node: HTMLElement, { files, fold: firstFold, ...initial }, changes) =>
+    Stream.callback<typeof Messages.Type>(
       Effect.fnUntraced(function* (queue) {
-        const open = (index: number) => {
-          Queue.offerUnsafe(queue, index);
+        const report = {
+          open: (index: number) => {
+            Queue.offerUnsafe(queue, Messages.Selected({ index }));
+          },
+          folders: (folders: Folds) => {
+            Queue.offerUnsafe(queue, Messages.ChangedFolders({ folders }));
+          },
         };
 
         let view: View = initial;
+        let folded = firstFold.sequence;
         let active: number | undefined;
         let pendingSelect: Fiber.Fiber<void> | undefined;
-        const tree = draw(node, files, view, open);
+        const tree = draw(node, files, view, report);
 
         const close = () => {
           tree.close();
@@ -380,8 +450,9 @@ const RenderTree = Mount.makeStream(
 
         const follow = Effect.fnUntraced(function* ({
           selected,
+          fold,
           ...next
-        }: View & { selected: number }) {
+        }: View & Pick<typeof Props.Type, 'selected' | 'fold'>) {
           const arranged = next.listed !== view.listed;
           const marked = next.viewed !== view.viewed || next.parts !== view.parts;
           const opened = next.open && !view.open;
@@ -395,6 +466,11 @@ const RenderTree = Mount.makeStream(
 
           if (arranged) {
             tree.arrange(view);
+          }
+
+          if (fold.sequence !== folded) {
+            folded = fold.sequence;
+            tree.fold(fold.closed);
           }
 
           if (arranged || opened || initialMount) {
@@ -420,16 +496,16 @@ const RenderTree = Mount.makeStream(
 
 export const FileTree = Html.component({
   name: 'FileTree',
-  props: Schema.Struct(props),
+  props: Props,
   model: Schema.Null,
   message: Messages,
   events: Messages,
 }).make({
   init: () => null,
-  update: { Selected: (context, message) => context.emit(message) },
+  update: {
+    Selected: (context, message) => context.emit(message),
+    ChangedFolders: (context, message) => context.emit(message),
+  },
   view: (h) =>
-    h.nav
-      .class('fileTree')
-      .attr('aria-label', 'Changed files')
-      .onMount(RenderTree(h.props).pipe(Mount.map((index) => Messages.Selected({ index })))),
+    h.nav.class('fileTree').attr('aria-label', 'Changed files').onMount(RenderTree(h.props)),
 });

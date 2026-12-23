@@ -6,7 +6,14 @@ import { Story } from 'effect/ui/testing';
 import { WatchMenus } from '../kit/contextMenu.ts';
 import { ActionMenu, ActionMenuMessage, CopyText } from './ActionMenu.ts';
 
-const props = { paths: ['src/one.ts', 'two.ts'], branch: 'topic', closed: [], viewed: [] };
+const props = {
+  paths: ['src/one.ts', 'two.ts'],
+  branch: 'topic',
+  closed: [],
+  viewed: [],
+  folds: { open: true, closed: false },
+};
+
 const anchor = { x: 0, y: 0, width: 0, height: 0 };
 
 const open = (kind: 'file' | 'selection' | 'branch', index = 0) =>
@@ -32,6 +39,8 @@ it.effect.each([
 it.effect.each([
   ['file', 'fold', { _tag: 'ToggledFile', index: 1 }],
   ['file', 'viewed', { _tag: 'ToggledViewed', index: 1 }],
+  ['file', 'collapseAll', { _tag: 'FoldedFiles', closed: true }],
+  ['file', 'expandAll', { _tag: 'FoldedFiles', closed: false }],
   ['selection', 'selection', { _tag: 'CopiedSelection' }],
   ['selection', 'lines', { _tag: 'MarkedSelection' }],
 ] as const)('leaves the action of %s to the diff', ([kind, action, event]) =>
@@ -71,6 +80,19 @@ it.effect.each([
     for (const name of labels) {
       scene.expect(HtmlLocator.role('menuitem', { name: new RegExp(name, 'u') })).toExist();
     }
+  }),
+);
+
+it.effect('dims the command for all files that would do nothing', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, props);
+    const action = (name: string) => scene.expect(HtmlLocator.role('menuitem', { name }));
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
+    scene.emitted({ _tag: 'OpenedMenu' });
+    action('Collapse all files').toHaveAttribute('aria-disabled', false);
+    action('Expand all files').toHaveAttribute('aria-disabled', 'true');
   }),
 );
 
