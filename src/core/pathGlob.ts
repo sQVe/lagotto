@@ -68,7 +68,7 @@ const readRanges = (text: string, start: number): Read<readonly string[]> | unde
   return { value: [from.value + from.value, from.value + to.value], end: to.end };
 };
 
-const escapeLetter = (letter: string) => letter.replace(/[\\\]^-]/u, String.raw`\$&`);
+const escapeLetter = (letter: string) => letter.replaceAll(/[\\\]^-]/gu, String.raw`\$&`);
 
 /** One lookup for a letter, however many ranges there are. */
 const holdsLetter = (ranges: readonly string[]): Fits => {
