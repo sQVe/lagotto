@@ -75,14 +75,22 @@ export interface Gaps {
   readonly shown: (index: number) => Shown | undefined;
   /** Reads a page of the review, or of opened lines. */
   readonly read: Read;
-  /** Reads the old versions of the files near the screen, and stops reading the others. */
-  readonly follow: (near: ReadonlySet<number>) => void;
+  /**
+   * Reads the old versions of the files near the screen, then a few at a time of those ahead, in
+   * their order. Stops reading the others.
+   */
+  readonly follow: (near: ReadonlySet<number>, ahead?: readonly number[]) => void;
+  /** Whether the old version of a file is still being read. */
+  readonly isAsking: (index: number) => boolean;
 }
 
 export const wholeActions = { part: 'Show the whole file', whole: 'Hide unchanged code' };
 
 /** Each arrow reveals this many lines. Only larger gaps have arrows. */
 export const gapStep = 20;
+
+/** How many old versions to read at once, besides those near the screen. */
+const aheadLimit = 4;
 
 /** As many rows as a page of the review has at most. */
 const pageRows = 96;
@@ -140,6 +148,9 @@ export const gapStore = (
   const unanswered = new Set<number>();
   const known = new Map<number, OldFile>();
   const asked = new Map<number, AbortController>();
+  const asking = new Set<AbortController>();
+  let ahead: readonly number[] = [];
+  let lastNear: ReadonlySet<number> = new Set();
 
   // Opened lines get numbers after all pages of the review, in both layouts.
   const firstPage = files.reduce((most, file) => {
@@ -278,14 +289,18 @@ export const gapStore = (
     }
   };
 
-  const ask = (index: number) => {
+  const ask = (index: number, done: () => void) => {
     const controller = new AbortController();
 
     asked.set(index, controller);
+    asking.add(controller);
 
     readers
       .old(index, AbortSignal.any([signal, controller.signal]))
       .then((file) => {
+        asking.delete(controller);
+        queueMicrotask(done);
+
         if (!signal.aborted && !controller.signal.aborted) {
           known.set(index, file);
 
@@ -302,6 +317,9 @@ export const gapStore = (
       // Without an answer the end of the file stays as it was. Coming back here asks again, and so
       // does another try to open the whole file.
       .catch(() => {
+        asking.delete(controller);
+        queueMicrotask(done);
+
         if (!signal.aborted && !controller.signal.aborted) {
           unanswered.add(index);
 
@@ -312,11 +330,21 @@ export const gapStore = (
       });
   };
 
+  const askAhead = () => {
+    const next = ahead.filter((index) => files[index]?.gaps !== undefined && !asked.has(index));
+
+    if (!signal.aborted) {
+      next.slice(0, Math.max(0, aheadLimit - asking.size)).forEach((index) => {
+        ask(index, askAhead);
+      });
+    }
+  };
+
   const openAll = (index: number) => {
     whole.add(index);
 
     if (unanswered.delete(index)) {
-      ask(index);
+      ask(index, askAhead);
     }
 
     openGaps(index);
@@ -371,20 +399,38 @@ export const gapStore = (
 
       return lines ? readers.hidden(lines, reading) : readPage(number, reading);
     },
-    follow: (near) => {
+    isAsking: (index) => {
+      const controller = asked.get(index);
+
+      return controller !== undefined && asking.has(controller);
+    },
+    follow: (near, next = []) => {
+      const wanted = new Set([...near, ...next]);
+
+      ahead = next;
+
       for (const [index, controller] of asked) {
-        if (!near.has(index) && !known.has(index)) {
+        if (!wanted.has(index) && !known.has(index)) {
           controller.abort();
+          asking.delete(controller);
           asked.delete(index);
           unanswered.delete(index);
         }
       }
 
       for (const index of near) {
-        if (files[index]?.gaps && !asked.has(index)) {
-          ask(index);
+        // It can have failed while the file was still ahead.
+        const isRetry = !lastNear.has(index) && unanswered.delete(index);
+
+        const isDue = isRetry || !asked.has(index);
+
+        if (files[index]?.gaps && isDue) {
+          ask(index, askAhead);
         }
       }
+
+      lastNear = near;
+      askAhead();
     },
   };
 };

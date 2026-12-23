@@ -42,6 +42,11 @@ reload.
 Opening lines keeps the row beside the click in place until the reader scrolls. Long lines can wrap,
 so the height of a new page above that row is a guess until it is drawn.
 
+Chromium scrolls ahead of the code that draws pages. Keep the drawn pages in a sticky layer that
+stops at their ends, so a fast scroll never shows an empty pane. When a scroll reaches pages that
+are not read yet, or hidden lines that are not known yet, keep the last code in view for a short
+while and swap once they are. A slower read shows that it loads.
+
 Reserve a fixed row outside the scroll container for the active file. Move its actual header into
 that row when the inline header has scrolled past the top. This keeps the visible controls and their
 click targets together without switching positioning rules based on scroll speed.

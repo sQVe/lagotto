@@ -463,6 +463,22 @@ const draw = (
 
 const selectDelay = '48 millis';
 
+const sameParts = (first: View['parts'], second: View['parts']): boolean => {
+  if (first === second) {
+    return true;
+  }
+
+  if (first.length !== second.length) {
+    return false;
+  }
+
+  return first.every((part, position) => {
+    const other = second[position];
+
+    return other !== undefined && part.index === other.index && part.left === other.left;
+  });
+};
+
 const RenderTree = Mount.makeStream(
   'RenderTree',
   { args: props },
@@ -518,7 +534,7 @@ const RenderTree = Mount.makeStream(
           ...next
         }: View & Pick<typeof Props.Type, 'selected' | 'fold'>) {
           const arranged = next.listed !== view.listed;
-          const marked = next.viewed !== view.viewed || next.parts !== view.parts;
+          const marked = next.viewed !== view.viewed || !sameParts(next.parts, view.parts);
           const opened = next.open && !view.open;
           const initialMount = active === undefined;
 

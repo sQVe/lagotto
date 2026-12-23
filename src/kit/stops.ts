@@ -115,19 +115,43 @@ export const rowFrom = (stop: Stop | undefined, { top }: Block): number => {
   return top === stop.block.top ? stop.row : 0;
 };
 
+const lineIndexOf = (element: HTMLElement, place: 0 | 1): number => {
+  const value = element.dataset.lineIndex;
+
+  if (value === undefined) {
+    return Number.NaN;
+  }
+
+  const comma = value.indexOf(',');
+
+  if (comma === -1) {
+    return Number(value);
+  }
+
+  const part = place === 0 ? value.slice(0, comma) : value.slice(comma + 1);
+
+  return Number(part);
+};
+
 /**
  * The elements of a drawn page with their rows. Pierre numbers rows as `<in one column>,<in two>`,
  * counted from the start of the file as far as the page tells.
  */
 const rowsOf = (root: ShadowRoot, selector: string, layout: Layout) => {
   const place = layout === 'unified' ? 0 : 1;
+  const elements = root.querySelectorAll<HTMLElement>(selector);
+  const rows: { element: HTMLElement; index: number }[] = [];
+  let first = Infinity;
 
-  const rows = Array.from(root.querySelectorAll<HTMLElement>(selector), (element) => ({
-    element,
-    index: Number(element.dataset.lineIndex?.split(',')[place]),
-  }));
+  for (const element of elements) {
+    const index = lineIndexOf(element, place);
 
-  const first = rows.reduce((least, { index }) => Math.min(least, index), Infinity);
+    if (index < first) {
+      first = index;
+    }
+
+    rows.push({ element, index });
+  }
 
   return rows.map(({ element, index }) => ({ element, row: index - first }));
 };
@@ -136,8 +160,11 @@ const rowsOf = (root: ShadowRoot, selector: string, layout: Layout) => {
 export const markLines = (root: ShadowRoot, layout: Layout, from: number, to: number): void => {
   for (const { element, row } of rowsOf(root, '[data-column-number]', layout)) {
     const changed = element.dataset.lineType?.startsWith('change-') === true;
+    const isCurrent = changed && row >= from && row < to;
 
-    element.toggleAttribute('data-current', changed && row >= from && row < to);
+    if (element.hasAttribute('data-current') !== isCurrent) {
+      element.toggleAttribute('data-current', isCurrent);
+    }
   }
 };
 
@@ -150,11 +177,39 @@ export const showViewedLines = (root: ShadowRoot, viewed: Lines): void => {
   for (const element of root.querySelectorAll<HTMLElement>('[data-line-type^="change-"]')) {
     const removed = element.dataset.lineType === 'change-deletion';
     const number = Number(element.dataset.columnNumber ?? element.dataset.line);
-
     const ranges = removed ? viewed.old : viewed.new;
+    const isViewed = holdsLine(ranges, number);
 
-    element.toggleAttribute('data-viewed', holdsLine(ranges, number));
+    if (element.hasAttribute('data-viewed') !== isViewed) {
+      element.toggleAttribute('data-viewed', isViewed);
+    }
   }
+};
+
+/** How far below a container top each requested row of a drawn page sits. */
+export const rowDepths = (
+  root: ShadowRoot,
+  layout: Layout,
+  targets: ReadonlySet<number>,
+  containerTop: number,
+): Map<number, number> => {
+  const depths = new Map<number, number>();
+
+  if (targets.size === 0) {
+    return depths;
+  }
+
+  for (const { element, row } of rowsOf(root, '[data-line]', layout)) {
+    if (targets.has(row) && !depths.has(row)) {
+      depths.set(row, element.getBoundingClientRect().top - containerTop);
+
+      if (depths.size === targets.size) {
+        break;
+      }
+    }
+  }
+
+  return depths;
 };
 
 /** Where a row of a drawn page is in the window, or undefined when the page lacks it. */

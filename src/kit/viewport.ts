@@ -49,6 +49,7 @@ import {
   hasTwoColumns,
   isPending,
   markLines,
+  rowDepths,
   rowFrom,
   rowTop,
   showViewedLines,
@@ -57,6 +58,13 @@ import {
 } from './stops.ts';
 import type { Stop } from './stops.ts';
 import { setTip } from './Tooltip.ts';
+
+interface ButtonLook {
+  readonly isCurrent: boolean;
+  /** Whether it sits beside the new version, on a page with two columns. */
+  readonly isNew: boolean;
+  readonly depth: number;
+}
 
 interface Mounted {
   element: HTMLElement;
@@ -72,6 +80,14 @@ interface Mounted {
   expanded?: boolean | undefined;
   /** The button of each change that starts here, by its row. */
   buttons?: Map<number, HTMLButtonElement> | undefined;
+  /** Measured vertical offsets of stops inside a wrapped page. */
+  stopDepths?: Map<number, number> | undefined;
+  markedFrom?: number | undefined;
+  markedTo?: number | undefined;
+  viewedMark?: number | undefined;
+  buttonsCurrentRow?: number | undefined;
+  buttonsViewed?: number | undefined;
+  buttonsReady?: boolean | undefined;
   /** Its page could not be read, so an error is in its place. */
   failed?: boolean | undefined;
 }
@@ -127,9 +143,17 @@ const isSame = (a: Choice, b: Choice) =>
   a.layout === b.layout && a.wrap === b.wrap && isSameStyle(a, b);
 
 const immediateOverscan = { behind: 240, ahead: 240, maxCodeRows: 360 };
-const overscan = { behind: 500, ahead: 1000, maxCodeRows: 360 };
+const overscan = { behind: 600, ahead: 1600, maxCodeRows: 480 };
 // Zoom can lower Chromium’s canvas limit. Scale against the scroll range it actually exposes.
 const canvasLimit = 30_000_000;
+// Below this height Chromium does not clamp the canvas at normal zoom, avoiding a layout read.
+const safeCanvasHeight = 4_000_000;
+const noteDelay = 80;
+const idleDelay = 120;
+/** How many files to read the old version of before they come near the screen. */
+const filesAhead = { onward: 60, back: 20 };
+const holdLimit = 300;
+const subpixel = 0.5;
 
 const dress = (element: HTMLElement, style: CodeStyle) => {
   for (const [name, value] of Object.entries(codeStyle(style))) {
@@ -236,12 +260,15 @@ export const viewport = (
   const { signal } = controller;
   const dock = document.createElement('div');
   const node = document.createElement('div');
+  const focusRing = document.createElement('div');
 
   dock.className = 'fileDock';
   dock.style.height = pixels(rowHeights.windowHeader);
   node.className = 'diff';
   node.tabIndex = 0;
-  root.replaceChildren(dock, node);
+  focusRing.className = 'diffFocus';
+  focusRing.setAttribute('aria-hidden', 'true');
+  root.replaceChildren(dock, node, focusRing);
   dockInput(dock, node, signal);
 
   let whitespace: Whitespace = initial;
@@ -256,7 +283,7 @@ export const viewport = (
   const files = given.map(entryOf);
 
   const gaps = gapStore(files, read, old, signal, (index) => {
-    actions.learn(index);
+    actions.noteLearned(index);
   });
 
   const cache = pageCache(gaps.read);
@@ -339,10 +366,17 @@ export const viewport = (
   let plan = makePlan();
   const startOf = (index: number) => plan.starts.get(index) ?? 0;
   const mounted = new Map<ReturnType<typeof key>, Mounted>();
+  const track = document.createElement('div');
+  const spacer = document.createElement('div');
+  const stage = document.createElement('div');
   const canvas = document.createElement('div');
 
+  track.className = 'track';
+  stage.className = 'stage';
   canvas.className = 'canvas';
-  node.append(canvas);
+  stage.append(canvas);
+  track.append(spacer, stage);
+  node.append(track);
 
   let current = -1;
   let reported = -1;
@@ -439,9 +473,11 @@ export const viewport = (
   let scrollDirection: 1 | -1 = 1;
   let lastScrollTop = 0;
   let lastDrawnTop = -1;
+  let lastDrawnPhysicalTop = 0;
   let lastDrawnHeight = -1;
   let lastDrawnPlan: typeof plan | undefined;
   let needsResize = false;
+  let settleScheduled = false;
 
   const prefetcher = pagePrefetch({
     signal,
@@ -466,9 +502,23 @@ export const viewport = (
   };
 
   const settle = () => {
+    settleScheduled = false;
+
     if (!signal.aborted) {
-      actions.settleLine();
+      actions.finishSwap();
+
+      if (chosen?.settling === true || held !== undefined) {
+        actions.settleLine();
+      }
+
       resume();
+    }
+  };
+
+  const scheduleSettle = () => {
+    if (!settleScheduled) {
+      settleScheduled = true;
+      queueMicrotask(settle);
     }
   };
 
@@ -488,7 +538,7 @@ export const viewport = (
     }
 
     item.loading = false;
-    queueMicrotask(settle);
+    scheduleSettle();
     pendingVisible = Math.max(0, pendingVisible - 1);
 
     if (pendingVisible === 0) {
@@ -496,11 +546,95 @@ export const viewport = (
     }
   };
 
+  const pendingRepaint = new Set<Mounted>();
+  let repaintScheduled = false;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const flushRepaint = () => {
+    repaintScheduled = false;
+
+    if (signal.aborted || pendingRepaint.size === 0) {
+      pendingRepaint.clear();
+
+      return;
+    }
+
+    const items = Array.from(pendingRepaint);
+
+    pendingRepaint.clear();
+
+    const height = lastDrawnHeight >= 0 ? lastDrawnHeight : node.clientHeight;
+    const physicalTop = lastDrawnHeight >= 0 ? lastDrawnPhysicalTop : node.scrollTop;
+    const top = lastDrawnHeight >= 0 ? lastDrawnTop : landing.read(physicalTop, scale, maximum);
+
+    activeView = { top, physicalTop, height };
+
+    try {
+      paint();
+      actions.markChange(items);
+    } finally {
+      activeView = undefined;
+    }
+
+    actions.placeAfterDraw();
+  };
+
+  const scheduleRepaint = (item: Mounted) => {
+    pendingRepaint.add(item);
+
+    if (!repaintScheduled) {
+      repaintScheduled = true;
+      queueMicrotask(flushRepaint);
+    }
+  };
+
+  /**
+   * Reads what hidden lines say before they come near, because a row that changes in view flashes.
+   * What is behind can move the code in view, so it waits until the scroll stops.
+   */
+  const followGaps = (near: ReadonlySet<number>) => {
+    const order = plan.headers.map(({ index }) => index);
+    const places = Array.from(near, (index) => order.indexOf(index)).filter((place) => place >= 0);
+    const first = Math.min(...places);
+    const last = Math.max(...places);
+
+    const above = (count: number) => order.slice(Math.max(0, first - count), first).toReversed();
+    const below = (count: number) => order.slice(last + 1, last + 1 + count);
+    const isDown = scrollDirection > 0;
+    const { onward, back } = filesAhead;
+
+    clearTimeout(idleTimer);
+
+    if (places.length === 0) {
+      gaps.follow(near);
+
+      return;
+    }
+
+    const ahead = isDown ? below(onward) : above(onward);
+
+    gaps.follow(near, ahead);
+
+    idleTimer = setTimeout(() => {
+      if (!signal.aborted) {
+        const behind = isDown ? above(back) : below(back);
+
+        gaps.follow(near, [...ahead, ...behind]);
+      }
+    }, idleDelay);
+  };
+
   const displayCode = (item: Mounted, block: Block, text: string) => {
     const { element } = item;
 
     const repaint = () => {
       const shadow = element.querySelector('diffs-container')?.shadowRoot;
+
+      item.markedFrom = undefined;
+      item.markedTo = undefined;
+      item.viewedMark = undefined;
+      item.stopDepths = undefined;
+      item.buttonsReady = false;
 
       if (!drawing.wrap) {
         shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
@@ -510,8 +644,12 @@ export const viewport = (
         });
       }
 
-      paint();
-      actions.markChange([item]);
+      if (activeView) {
+        fresh.push(item);
+      } else {
+        scheduleRepaint(item);
+      }
+
       matches.show(item);
     };
 
@@ -656,10 +794,10 @@ export const viewport = (
     cache
       .load(block.page, item.controller.signal)
       .then((text) => {
-        if (mounted.get(key(block)) === item) {
-          displayCode(item, block, text);
-        } else {
+        if (mounted.get(key(block)) !== item) {
           finishForeground(item);
+        } else {
+          displayCode(item, block, text);
         }
       })
       .catch(() => {
@@ -671,12 +809,12 @@ export const viewport = (
       });
   };
 
-  const attach = (block: Block) => {
+  const attach = (block: Block, anchorElement: Element | null = null) => {
     const element = document.createElement('div');
     const item: Mounted = { element, block, controller: new AbortController() };
 
     mounted.set(key(block), item);
-    canvas.append(element);
+    canvas.insertBefore(element, anchorElement);
 
     if (block.page < 0) {
       attachHeader(block, element, headerState(block.index));
@@ -710,6 +848,7 @@ export const viewport = (
         node.focus({ preventScroll: true });
       }
 
+      pendingRepaint.delete(item);
       finishForeground(item);
       item.controller.abort();
       matches.drop(item.element);
@@ -763,12 +902,17 @@ export const viewport = (
   let known: { readonly plan: typeof plan; readonly stops: readonly Stop[] } | undefined;
 
   const landing = scrollLanding();
-  const scrollPosition = () => landing.read(node.scrollTop, scale, maximum);
+  let activeView: { top: number; physicalTop: number; height: number } | undefined;
+  let viewedVersion = 1;
+
+  const viewHeight = () => activeView?.height ?? node.clientHeight;
+  const physicalScrollTop = () => activeView?.physicalTop ?? node.scrollTop;
+  const scrollPosition = () => activeView?.top ?? landing.read(node.scrollTop, scale, maximum);
 
   const trackChosen = () => {
     if (chosen) {
-      chosen.scroll = node.scrollTop;
-      chosen.viewport = node.clientHeight;
+      chosen.scroll = physicalScrollTop();
+      chosen.viewport = viewHeight();
     }
   };
 
@@ -803,6 +947,12 @@ export const viewport = (
   const seek = (top: number) => {
     node.scrollTop = top / scale;
     landing.record(node.scrollTop, top);
+
+    if (activeView) {
+      activeView.physicalTop = node.scrollTop;
+      activeView.top = landing.read(node.scrollTop, scale, maximum);
+    }
+
     trackChosen();
   };
 
@@ -810,24 +960,31 @@ export const viewport = (
   let lastViewportHeight = -1;
 
   const resize = (force = false) => {
-    const viewportHeight = node.clientHeight;
+    const currentHeight = viewHeight();
 
-    if (!force && plan.top === lastPlanTop && viewportHeight === lastViewportHeight) {
+    if (!force && plan.top === lastPlanTop && currentHeight === lastViewportHeight) {
       return;
     }
 
     lastPlanTop = plan.top;
-    lastViewportHeight = viewportHeight;
-    const height = canvasHeight(plan.top, viewportHeight);
+    lastViewportHeight = currentHeight;
+    const height = canvasHeight(plan.top, currentHeight);
 
-    maximum = height - viewportHeight;
-    canvas.style.height = Math.min(height, canvasLimit) + 'px';
-    scale = canvasScale(height, viewportHeight, node.scrollHeight - viewportHeight);
+    maximum = height - currentHeight;
+    track.style.height = Math.min(height, canvasLimit) + 'px';
+
+    if (height <= safeCanvasHeight) {
+      scale = 1;
+    } else {
+      scale = canvasScale(height, currentHeight, node.scrollHeight - currentHeight);
+    }
+
     trackChosen();
   };
 
   /** The held line, unless the reader has scrolled since. */
-  const checkHeld = () => (held?.scroll === scrollPosition() ? held : undefined);
+  const checkHeld = () =>
+    held !== undefined && held.scroll === scrollPosition() ? held : undefined;
 
   const drawnPage = (page: number) =>
     mounted.get(page)?.element.querySelector('diffs-container')?.shadowRoot ?? undefined;
@@ -889,18 +1046,99 @@ export const viewport = (
     return stop;
   };
 
+  const stopsOfBlock = (block: Block): Stop[] => {
+    const stops = listStops();
+    const first = firstStop(stops, (stop) => stop.block.top < block.top);
+    const result: Stop[] = [];
+
+    for (let place = first; stops[place]?.block === block; place++) {
+      const stop = stops[place];
+
+      if (stop && stop.line > 0) {
+        result.push(stop);
+      }
+    }
+
+    return result;
+  };
+
+  const isUnwrapped = ({ block, element }: Mounted): boolean => {
+    if (!drawing.wrap) {
+      return true;
+    }
+
+    const planned = element.dataset.height;
+    const isMeasured = planned !== undefined && !isReserved(element);
+
+    return (
+      block.rows !== undefined &&
+      isMeasured &&
+      Math.abs(Number(planned) - block.rows * rowHeight()) < subpixel
+    );
+  };
+
+  const measureItemStops = (item: Mounted): Map<number, number> | undefined => {
+    if (item.stopDepths) {
+      return item.stopDepths;
+    }
+
+    if (isUnwrapped(item)) {
+      return undefined;
+    }
+
+    const drawn = drawnPage(item.block.page);
+
+    if (!drawn) {
+      return undefined;
+    }
+
+    const rows = stopsOfBlock(item.block).map((stop) => stop.row);
+    const stopRows = new Set(rows);
+    const containerTop = item.element.getBoundingClientRect().top;
+    const depths = rowDepths(drawn, drawing.layout, stopRows, containerTop);
+
+    item.stopDepths = depths;
+
+    return depths;
+  };
+
+  const measuredDepth = (item: Mounted, drawn: ShadowRoot, row: number): number | undefined => {
+    const measured = measureItemStops(item)?.get(row);
+
+    if (measured !== undefined) {
+      return measured;
+    }
+
+    const top = rowTop(drawn, drawing.layout, row);
+
+    return top === undefined ? undefined : top - item.element.getBoundingClientRect().top;
+  };
+
   /** How far below the top of its block a change is. Until its page is drawn, that is a guess. */
   const depthOf = ({ block, row }: Pick<Stop, 'block' | 'row'>): number => {
     const item = mounted.get(key(block));
-    const drawn = drawnPage(block.page);
-    const top = drawn && rowTop(drawn, drawing.layout, row);
 
-    if (item && top !== undefined) {
-      return top - item.element.getBoundingClientRect().top;
+    if (!item || block.rows === undefined || isUnwrapped(item)) {
+      return row * rowHeight();
+    }
+
+    const cached = item.stopDepths?.get(row);
+
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const drawn = drawnPage(block.page);
+
+    const measured =
+      drawn && activeView === undefined ? measuredDepth(item, drawn, row) : undefined;
+
+    if (measured !== undefined) {
+      return measured;
     }
 
     // A page that cannot load says so in its first row.
-    const isMissing = item?.loading === false && !drawn;
+    const isMissing = item.loading === false && !drawn;
 
     return isMissing ? 0 : row * rowHeight();
   };
@@ -973,7 +1211,7 @@ export const viewport = (
   const isShown = (stop: Stop) => {
     const top = topOf(stop) - scrollPosition();
 
-    return top >= -1 && top < node.clientHeight;
+    return top >= -1 && top < viewHeight();
   };
 
   /** The last change that starts at or above a row. */
@@ -1021,7 +1259,9 @@ export const viewport = (
     return [above, next, first].find((stop) => stop?.block.index === index);
   };
 
-  const showButton = (item: Mounted, stop: Stop, isCurrent: boolean, isNew: boolean) => {
+  const showButton = (item: Mounted, stop: Stop, look: ButtonLook) => {
+    const { isCurrent, isNew, depth } = look;
+
     item.buttons ??= new Map();
     let button = item.buttons.get(stop.row);
 
@@ -1036,7 +1276,7 @@ export const viewport = (
     }
 
     showMark(button, 'change', marks.isStopViewed(stop));
-    button.style.top = pixels(depthOf(stop));
+    button.style.top = pixels(depth);
 
     if (isNew) {
       button.dataset.side = 'new';
@@ -1047,29 +1287,88 @@ export const viewport = (
     button.toggleAttribute('data-shown', isCurrent);
   };
 
-  const showButtons = (item: Mounted, currentOne: Stop | undefined) => {
-    const { block } = item;
-    const stops = listStops();
-    const first = firstStop(stops, (stop) => stop.block.top < block.top);
-    const rows = new Set<number>();
-    const drawn = drawnPage(block.page);
-    const isNew = drawn !== undefined && hasTwoColumns(drawn);
-
-    for (let place = first; stops[place]?.block === block; place++) {
-      const stop = stops[place];
-
-      if (stop && stop.line > 0) {
-        rows.add(stop.row);
-        showButton(item, stop, stop === currentOne, isNew);
-      }
+  const updateCurrentButton = (item: Mounted, currentRow: number | undefined) => {
+    if (item.buttonsCurrentRow === currentRow) {
+      return;
     }
 
+    if (item.buttonsCurrentRow !== undefined) {
+      item.buttons?.get(item.buttonsCurrentRow)?.removeAttribute('data-shown');
+    }
+
+    if (currentRow !== undefined) {
+      item.buttons?.get(currentRow)?.setAttribute('data-shown', '');
+    }
+
+    item.buttonsCurrentRow = currentRow;
+  };
+
+  const pruneButtons = (item: Mounted, rows: ReadonlySet<number>) => {
     for (const [row, button] of item.buttons ?? []) {
       if (!rows.has(row)) {
         button.remove();
         item.buttons?.delete(row);
       }
     }
+  };
+
+  const isSideBySide = (block: Block): boolean => {
+    const drawn = drawnPage(block.page);
+
+    return drawn !== undefined && hasTwoColumns(drawn);
+  };
+
+  /** Pages with long lines whose buttons were drawn at a guess, until the draw is done. */
+  const unplaced = new Set<Mounted>();
+
+  const knownDepths = (item: Mounted): Map<number, number> | undefined => {
+    if (item.block.rows === undefined) {
+      return undefined;
+    }
+
+    if (activeView === undefined) {
+      return measureItemStops(item);
+    }
+
+    if (item.stopDepths === undefined && !isUnwrapped(item)) {
+      unplaced.add(item);
+    }
+
+    return item.stopDepths;
+  };
+
+  const showButtons = (item: Mounted, currentOne: Stop | undefined) => {
+    const { block } = item;
+    const isCurrentBlock = currentOne !== undefined && key(currentOne.block) === key(block);
+    const currentRow = isCurrentBlock ? currentOne.row : undefined;
+
+    if (item.buttonsReady === true && item.buttonsViewed === viewedVersion) {
+      updateCurrentButton(item, currentRow);
+
+      return;
+    }
+
+    const ownStops = stopsOfBlock(block);
+    const depths = knownDepths(item);
+    const isNew = isSideBySide(block);
+    const rows = new Set<number>();
+
+    for (const stop of ownStops) {
+      rows.add(stop.row);
+      const depth = depths?.get(stop.row) ?? stop.row * rowHeight();
+
+      showButton(item, stop, {
+        isCurrent: stop.row === currentRow,
+        isNew,
+        depth,
+      });
+    }
+
+    pruneButtons(item, rows);
+
+    item.buttonsReady = true;
+    item.buttonsViewed = viewedVersion;
+    item.buttonsCurrentRow = currentRow;
   };
 
   const isRowViewed = ({ index, row }: Block) => {
@@ -1080,6 +1379,19 @@ export const viewport = (
     const lines = row.lines ?? noLines;
 
     return countLines(lines) > 0 ? marks.isViewed([{ index, lines }]) : viewed.has(index);
+  };
+
+  const markDrawnPage = (item: Mounted, drawn: ShadowRoot, from: number, to: number) => {
+    if (item.markedFrom !== from || item.markedTo !== to) {
+      markLines(drawn, drawing.layout, from, to);
+      item.markedFrom = from;
+      item.markedTo = to;
+    }
+
+    if (item.viewedMark !== viewedVersion) {
+      showViewedLines(drawn, marks.viewed(item.block.index));
+      item.viewedMark = viewedVersion;
+    }
   };
 
   const markItem = (item: Mounted, stop: Stop | undefined, next: Stop | undefined) => {
@@ -1094,8 +1406,7 @@ export const viewport = (
     element.toggleAttribute('data-viewed', isRowViewed(block));
 
     if (drawn) {
-      markLines(drawn, drawing.layout, from, to);
-      showViewedLines(drawn, marks.viewed(block.index));
+      markDrawnPage(item, drawn, from, to);
     }
 
     if (drawn || block.row) {
@@ -1103,8 +1414,7 @@ export const viewport = (
     }
   };
 
-  const markChange = (items: Iterable<Mounted>) => {
-    const stop = currentStop();
+  const markChange = (items: Iterable<Mounted>, stop = currentStop()) => {
     const next = stop && stopAfter(stop);
 
     for (const item of items) {
@@ -1137,7 +1447,7 @@ export const viewport = (
 
     // What is far below is not drawn, and has no place yet.
     selectedButton.hidden = start === undefined && !isAbove;
-    selectedButton.style.top = pixels(Math.max(start ?? 0, node.scrollTop));
+    selectedButton.style.top = pixels(Math.max(start ?? 0, physicalScrollTop()));
   };
 
   const readSelected = async () => {
@@ -1236,13 +1546,16 @@ export const viewport = (
   const noteLine = () => {
     clearTimeout(noting);
 
-    // After the frame, when the browser has already laid out the text.
+    // Run on the next turn while focus or a pinned row waits; otherwise wait until scroll settles.
+    const delay = followed !== undefined || pinned !== undefined ? 0 : noteDelay;
+
     noting = setTimeout(() => {
       if (measureWidth() === width) {
         actions.followFocus();
 
         const line = checkHeld() ?? lineAtTop();
-        const isPinned = pinned?.scroll === scrollPosition() && !(line && isDrawn());
+        const hasPinned = pinned !== undefined && pinned.scroll === scrollPosition();
+        const isPinned = hasPinned && !(line && isDrawn());
 
         // A line survives a new width, which a block that it is in does not.
         pinned = isPinned ? pinned : undefined;
@@ -1250,7 +1563,7 @@ export const viewport = (
       } else {
         actions.followWidth();
       }
-    });
+    }, delay);
   };
 
   const recordHeight = (element: HTMLElement, height: number): boolean => {
@@ -1276,7 +1589,12 @@ export const viewport = (
     documents.measured = new WeakMap();
     documents.estimates.clear();
 
-    for (const { element } of mounted.values()) {
+    for (const item of mounted.values()) {
+      const { element } = item;
+
+      item.stopDepths = undefined;
+      item.buttonsReady = false;
+
       if (element.dataset.height === undefined) {
         continue;
       }
@@ -1300,7 +1618,10 @@ export const viewport = (
     const line = checkHeld();
     const top = Math.max(start, block.top + delta);
 
-    seek(top);
+    // Avoid writing scrollTop when the anchor did not move; writing it cancels compositor smooth scroll.
+    if (Math.abs(top - scrollPosition()) >= subpixel) {
+      seek(top);
+    }
 
     if (pinned && isPinned) {
       pinned.scroll = scrollPosition();
@@ -1460,9 +1781,9 @@ export const viewport = (
     // A page drawn later marks itself.
     if (shown?.block !== marked?.block || shown?.row !== marked?.row) {
       marked = shown;
-      markChange(mounted.values());
+      markChange(mounted.values(), shown);
     } else if (fresh.length > 0) {
-      markChange(fresh);
+      markChange(fresh, shown);
     }
 
     fresh = [];
@@ -1587,19 +1908,26 @@ export const viewport = (
     const immediate = windowBlocks(plan.blocks, viewSpec, immediateOverscan);
     const wide = windowBlocks(plan.blocks, viewSpec, overscan);
     const needed = new Set<Block>([visible]);
+    let first = immediate.first;
+    let last = immediate.last;
 
-    for (let index = wide.first; index <= wide.last; index++) {
+    const canDraw = (index: number) => {
       const block = plan.blocks[index];
 
-      if (!block) {
-        continue;
-      }
+      return block !== undefined && isBlockReady(block);
+    };
 
-      const inImmediate = index >= immediate.first && index <= immediate.last;
+    // Stops at the first page that is not read, so what is drawn has no holes.
+    while (first > wide.first && canDraw(first - 1)) {
+      first--;
+    }
 
-      if (inImmediate || isBlockReady(block)) {
-        needed.add(block);
-      }
+    while (last < wide.last && canDraw(last + 1)) {
+      last++;
+    }
+
+    for (const block of plan.blocks.slice(first, last + 1)) {
+      needed.add(block);
     }
 
     return needed;
@@ -1609,11 +1937,16 @@ export const viewport = (
     let cursor: Element | null = null;
 
     for (const block of needed) {
-      if (!mounted.has(key(block))) {
-        attach(block);
+      const id = key(block);
+      const isNew = !mounted.has(id);
+
+      if (isNew) {
+        const insertAt = block === visible ? null : cursor;
+
+        attach(block, insertAt);
       }
 
-      const item = mounted.get(key(block));
+      const item = mounted.get(id);
 
       if (!item) {
         continue;
@@ -1625,12 +1958,226 @@ export const viewport = (
         dockHeader(visible);
         cursor = canvas.firstElementChild;
       } else {
-        if (item.element !== cursor) {
+        if (!isNew && item.element !== cursor) {
           canvas.insertBefore(item.element, cursor);
         }
 
         cursor = item.element.nextElementSibling;
       }
+    }
+  };
+
+  /**
+   * Chromium scrolls before the pages are drawn. The stage spans the drawn pages and sticks at
+   * their ends, so a fast scroll stops at the last page instead of showing an empty pane.
+   */
+  const placeStage = (
+    blocks: readonly Block[],
+    view: { top: number; height: number },
+    shift: number,
+  ) => {
+    let first = view.top;
+    let last = view.top + view.height;
+
+    for (const block of blocks) {
+      first = Math.min(first, block.top);
+      last = Math.max(last, block.top + block.height);
+    }
+
+    const start = Math.max(0, first - shift);
+    const height = last - shift - start;
+    const inset = pixels(Math.min(0, view.height - height));
+
+    spacer.style.height = pixels(start);
+    stage.style.height = pixels(height);
+    stage.style.top = inset;
+    stage.style.bottom = inset;
+    canvas.style.top = pixels(-start);
+  };
+
+  /** What the stage shows, until the pages of a new place are read. */
+  let staged = { keys: new Set<ReturnType<typeof key>>(), plan, shift: 0 };
+  let swap: { readonly unread: () => boolean; readonly show: () => void } | undefined;
+  let swapTimer: ReturnType<typeof setTimeout> | undefined;
+  let isBehind = false;
+  /** The files whose old version is read, but not shown yet. */
+  const learned = new Set<number>();
+  let learnFrame: number | undefined;
+  let isScrolling = false;
+
+  const cancelSwap = () => {
+    clearTimeout(swapTimer);
+    swapTimer = undefined;
+    swap = undefined;
+    isBehind = false;
+
+    if (learned.size > 0) {
+      learnFrame ??= requestAnimationFrame(actions.showLearned);
+    }
+  };
+
+  const isPageUnread = (block: Block): boolean => {
+    const item = mounted.get(key(block));
+
+    if (item) {
+      return item.loading === true;
+    }
+
+    return !renderer.hasRendered(block.page) && cache.peek(block.page) === undefined;
+  };
+
+  /** Says whether code in view, or what its hidden lines say, is still being read. */
+  const unreadIn = (needed: ReadonlySet<Block>, top: number, height: number): (() => boolean) => {
+    const inView = Array.from(needed).filter(
+      (block) => block.top < top + height && block.top + block.height > top,
+    );
+
+    const code = inView.filter(({ rows }) => rows !== undefined);
+    const partial = inView.filter(({ rows, gap }) => rows !== undefined || gap !== undefined);
+
+    return () => code.some(isPageUnread) || partial.some(({ index }) => gaps.isAsking(index));
+  };
+
+  const canKeepStage = (keys: ReadonlySet<ReturnType<typeof key>>, shift: number): boolean => {
+    const isScroll = isScrolling || swap !== undefined;
+
+    if (!isScroll || staged.keys.size === 0) {
+      return false;
+    }
+
+    // Pages that stay but get another place would move on the stage before it does.
+    const isStill = staged.plan === plan && staged.shift === shift;
+
+    return isStill || !Array.from(keys).some((id) => staged.keys.has(id));
+  };
+
+  const showSwap = () => {
+    const show = swap?.show;
+    const wasBehind = isBehind;
+
+    cancelSwap();
+    show?.();
+    actions.showLearned();
+
+    if (wasBehind) {
+      actions.scrolled();
+    }
+  };
+
+  const finishSwap = () => {
+    if (swap?.unread() === false) {
+      showSwap();
+    }
+  };
+
+  /** Draws the needed pages. A fast scroll keeps the last code in view until they are read. */
+  const drawPages = (
+    needed: Set<Block>,
+    visible: Block,
+    view: { top: number; height: number },
+    shift: number,
+  ) => {
+    const keys = new Set(Array.from(needed, key));
+    const unread = unreadIn(needed, view.top, view.height);
+
+    const show = () => {
+      prune(keys);
+
+      // The header of the file in view is in the dock, and its place can be far above.
+      const inCanvas = Array.from(needed).filter((block) => block !== visible);
+
+      placeStage(inCanvas, view, shift);
+      staged = { keys, plan, shift };
+    };
+
+    if (unread() && canKeepStage(keys, shift)) {
+      prune(new Set([...staged.keys, ...keys]));
+      swap = { unread, show };
+
+      // A slower read shows that it loads.
+      swapTimer ??= setTimeout(showSwap, holdLimit);
+
+      syncDom(needed, visible, shift);
+
+      return;
+    }
+
+    cancelSwap();
+    prune(keys);
+    syncDom(needed, visible, shift);
+    show();
+  };
+
+  /** Measures once after a draw, because each read during it would lay out the pages again. */
+  const placeAfterDraw = () => {
+    const items = Array.from(unplaced).filter((item) => mounted.get(key(item.block)) === item);
+
+    unplaced.clear();
+
+    if (items.length > 0) {
+      actions.placeButtons(items);
+      reportChange();
+    }
+
+    placeSelected();
+  };
+
+  const drawVisible = (docked: Block, top: number, physicalTop: number, currentHeight: number) => {
+    activeView = { top, physicalTop, height: currentHeight };
+
+    try {
+      const drawnFor = plan;
+      let visible = docked;
+      let needed = collectNeeded(visible, top, currentHeight);
+      const shift = top - physicalTop;
+
+      prefetcher.update(top, currentHeight, scrollDirection);
+      evict(needed);
+
+      // Dropping a preview makes a new plan, and changes are found by the blocks of that plan.
+      if (plan !== drawnFor) {
+        visible = dockedHeader(plan.headers, top) ?? docked;
+        needed = collectNeeded(visible, top, currentHeight);
+      }
+
+      dock.toggleAttribute('data-scrolled', top > fileStart(visible));
+
+      const near = Array.from(needed).filter(
+        ({ rows, gap }) => rows !== undefined || gap !== undefined,
+      );
+
+      followGaps(new Set(near.map(({ index }) => index)));
+      drawPages(needed, visible, { top, height: currentHeight }, shift);
+
+      for (const item of pendingRepaint) {
+        fresh.push(item);
+      }
+
+      pendingRepaint.clear();
+
+      current = visible.index;
+      reportChange();
+      reportActive(chosen?.index ?? current);
+      paint();
+
+      prefetcher.schedule();
+
+      noteLine();
+    } finally {
+      activeView = undefined;
+    }
+
+    placeAfterDraw();
+  };
+
+  const updateScroll = (top: number) => {
+    if (top !== lastScrollTop) {
+      scrollDirection = top > lastScrollTop ? 1 : -1;
+      lastScrollTop = top;
+    }
+
+    if (held !== undefined && held.scroll !== top) {
+      held = undefined;
     }
   };
 
@@ -1648,64 +2195,38 @@ export const viewport = (
     }
 
     let physicalTop = node.scrollTop;
-    const viewportHeight = node.clientHeight;
+    const currentHeight = node.clientHeight;
     let top = landing.read(physicalTop, scale, maximum);
-    const unchangedView = top === lastDrawnTop && viewportHeight === lastDrawnHeight;
+    const unchangedView = top === lastDrawnTop && currentHeight === lastDrawnHeight;
 
     if (unchangedView && plan === lastDrawnPlan && !prefetcher.hasPrefetchedDocs()) {
       return;
     }
 
-    if (top !== lastScrollTop) {
-      scrollDirection = top > lastScrollTop ? 1 : -1;
-      lastScrollTop = top;
-    }
+    updateScroll(top);
 
-    if (promotePrefetchedBelow(top, viewportHeight)) {
+    if (promotePrefetchedBelow(top, currentHeight)) {
       physicalTop = node.scrollTop;
       top = landing.read(physicalTop, scale, maximum);
     }
 
     const visible = dockedHeader(plan.headers, top);
 
+    lastDrawnTop = top;
+    lastDrawnPhysicalTop = physicalTop;
+    lastDrawnHeight = currentHeight;
+    lastDrawnPlan = plan;
+
     if (visible === undefined) {
+      cancelSwap();
       prune(new Set());
       current = -1;
       reported = -1;
-      lastDrawnTop = top;
-      lastDrawnHeight = viewportHeight;
-      lastDrawnPlan = plan;
 
       return;
     }
 
-    lastDrawnTop = top;
-    lastDrawnHeight = viewportHeight;
-    lastDrawnPlan = plan;
-
-    dock.toggleAttribute('data-scrolled', top > fileStart(visible));
-    const needed = collectNeeded(visible, top, viewportHeight);
-    const keys = new Set(Array.from(needed, key));
-    const shift = top - physicalTop;
-
-    prefetcher.update(top, viewportHeight, scrollDirection);
-    evict(needed);
-    prune(keys);
-    syncDom(needed, visible, shift);
-
-    current = visible.index;
-    reportChange();
-    reportActive(chosen?.index ?? current);
-    paint();
-    placeSelected();
-    prefetcher.schedule();
-    noteLine();
-
-    const near = Array.from(needed).filter(
-      ({ rows, gap }) => rows !== undefined || gap !== undefined,
-    );
-
-    gaps.follow(new Set(near.map(({ index }) => index)));
+    drawVisible(visible, top, physicalTop, currentHeight);
   };
 
   const forgetHidden = () => {
@@ -1734,6 +2255,7 @@ export const viewport = (
   };
 
   const rebuild = (anchor: number, delta: number) => {
+    cancelSwap();
     showFiles();
     seek(startOf(anchor) + delta);
 
@@ -2117,7 +2639,7 @@ export const viewport = (
 
   /** Long lines can push a gap away once they are drawn, so the focus goes after it. */
   const followFocus = () => {
-    const isStill = pinned?.scroll === scrollPosition();
+    const isStill = pinned !== undefined && pinned.scroll === scrollPosition();
 
     const isWaiting = isStill && !isDrawn();
 
@@ -2506,6 +3028,7 @@ export const viewport = (
   const mark = (next: Viewed) => {
     const earlier = viewed;
 
+    viewedVersion++;
     viewed = new Set(next.viewed);
     outdated = new Set(next.changed);
     marks.set(viewed, next.parts);
@@ -2532,15 +3055,44 @@ export const viewport = (
     answer?.();
   };
 
+  const placeButtons = (items: readonly Mounted[]) => {
+    // Batch all geometry reads before updating button styles so wrapped pages do not thrash layout.
+    const updates: { readonly button: HTMLButtonElement; readonly depth: number }[] = [];
+
+    for (const item of items) {
+      item.stopDepths = undefined;
+      const depths = measureItemStops(item);
+
+      for (const [row, button] of item.buttons ?? []) {
+        updates.push({ button, depth: depths?.get(row) ?? row * rowHeight() });
+      }
+    }
+
+    for (const { button, depth } of updates) {
+      button.style.top = pixels(depth);
+    }
+  };
+
   const recordHeights = (entries: readonly ResizeObserverEntry[]): boolean => {
     let changed = false;
+    const resizedItems: Mounted[] = [];
 
     for (const { target, borderBoxSize } of entries) {
       const height = borderBoxSize[0]?.blockSize ?? target.getBoundingClientRect().height;
 
       if (target instanceof HTMLElement && target !== node && recordHeight(target, height)) {
         changed = true;
+        const page = target.dataset.page;
+        const item = page === undefined ? undefined : mounted.get(Number(page));
+
+        if (item?.block.rows !== undefined) {
+          resizedItems.push(item);
+        }
       }
+    }
+
+    if (resizedItems.length > 0) {
+      placeButtons(resizedItems);
     }
 
     return changed;
@@ -2551,13 +3103,21 @@ export const viewport = (
       // Before the page is drawn anew, because its old place can now belong to another page.
       settleLine();
       draw();
-      settleLine();
+
+      if (chosen?.settling === true || held?.scroll === lastDrawnTop) {
+        settleLine();
+      }
+
       noteLine();
     }
   };
 
-  /** Adds what the old version of a file tells: its last gap, and the names beside the others. */
-  const learn = (index: number) => {
+  /** Adds what the old versions of files tell: their last gaps, and the names beside the others. */
+  const learn = (indices: ReadonlySet<number>) => {
+    const previous = plan;
+    const previousScale = scale;
+    const isInView = Array.from(mounted.values()).some(({ block }) => indices.has(block.index));
+
     checkChosen();
 
     const line = checkHeld();
@@ -2566,11 +3126,61 @@ export const viewport = (
 
     plan = makePlan();
     resize(true);
+
+    const isMoved =
+      anchor !== undefined && startOf(anchor.index) !== previous.starts.get(anchor.index);
+
+    const isSettled = scale === previousScale && chosen?.settling !== true;
+
+    if (!isInView && !isMoved && isSettled) {
+      // Only what is further down moved, so the stage stays as it is. Changes are found by their
+      // block, so the drawn pages take theirs from the new plan.
+      for (const block of plan.blocks) {
+        const item = mounted.get(key(block));
+
+        if (item) {
+          item.block = block;
+        }
+      }
+
+      staged = { ...staged, plan };
+      reportShown(Array.from(indices));
+
+      return;
+    }
+
     holdPosition(anchor, delta);
     holdLine(line);
     redraw();
-    drawGaps(index);
-    refreshHeader(index);
+
+    for (const index of indices) {
+      drawGaps(index);
+      refreshHeader(index);
+    }
+  };
+
+  const showLearned = () => {
+    if (learnFrame !== undefined) {
+      cancelAnimationFrame(learnFrame);
+      learnFrame = undefined;
+    }
+
+    // The pages that wait to be shown belong to the plan they were drawn for.
+    if (swap || learned.size === 0 || signal.aborted) {
+      return;
+    }
+
+    const indices = new Set(learned);
+
+    learned.clear();
+    learn(indices);
+  };
+
+  /** Shows what files tell together, because each time takes a new plan. */
+  const noteLearned = (index: number) => {
+    learned.add(index);
+    learnFrame ??= requestAnimationFrame(showLearned);
+    finishSwap();
   };
 
   const isChosenResized = () => chosen !== undefined && chosen.viewport !== node.clientHeight;
@@ -2590,22 +3200,36 @@ export const viewport = (
   const adjust = (entries: readonly ResizeObserverEntry[]) => {
     checkChosen();
 
-    const line = checkHeld();
-    const anchor = anchorAtTop();
-    const rewrapped = checkWidth();
-    const changed = recordHeights(entries) || rewrapped || isChosenResized();
+    const physicalTop = node.scrollTop;
+    const currentHeight = node.clientHeight;
+    const top = landing.read(physicalTop, scale, maximum);
 
-    if (changed && anchor) {
-      const delta = scrollPosition() - anchor.top;
+    activeView = { top, physicalTop, height: currentHeight };
 
-      plan = makePlan();
-      resize(true);
-      holdPosition(anchor, delta);
-    } else {
-      needsResize ||= entries.some(({ target }) => target === node);
+    let line: typeof held;
+    let changed = false;
+
+    try {
+      line = checkHeld();
+      const anchor = anchorAtTop();
+      const rewrapped = checkWidth();
+
+      changed = recordHeights(entries) || rewrapped || isChosenResized();
+
+      if (changed && anchor) {
+        const delta = top - anchor.top;
+
+        plan = makePlan();
+        resize(true);
+        holdPosition(anchor, delta);
+      } else {
+        needsResize ||= entries.some(({ target }) => target === node);
+      }
+
+      holdLine(line);
+    } finally {
+      activeView = undefined;
     }
-
-    holdLine(line);
 
     // At once after a new height, so no frame shows the new place with the pages not yet moved.
     if (changed) {
@@ -2662,6 +3286,7 @@ export const viewport = (
   };
 
   const choose = (picked: { index: number; change?: Change; match?: 'found' }) => {
+    cancelSwap();
     lastDrawnPlan = undefined;
     lost = undefined;
     chosen = { ...picked, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
@@ -2980,6 +3605,28 @@ export const viewport = (
     }
   };
 
+  const scrolled = () => {
+    if (swap) {
+      isBehind = true;
+
+      return;
+    }
+
+    if (measureWidth() !== width) {
+      followWidth();
+    }
+
+    isScrolling = true;
+
+    try {
+      draw();
+    } finally {
+      isScrolling = false;
+    }
+
+    resume();
+  };
+
   const actions = {
     refresh,
     switchMode,
@@ -2988,14 +3635,19 @@ export const viewport = (
     followFocus,
     noteLine,
     turnWhole,
-    learn,
+    noteLearned,
+    showLearned,
     settleLine,
     arrangeCode,
     markChange,
+    placeButtons,
+    placeAfterDraw,
     followWidth,
     showSelected,
     pressStop,
     pressSelected,
+    finishSwap,
+    scrolled,
   };
 
   const observer = new ResizeObserver((entries) => {
@@ -3006,16 +3658,7 @@ export const viewport = (
     }
   });
 
-  const scrolled = () => {
-    if (measureWidth() !== width) {
-      followWidth();
-    }
-
-    draw();
-    resume();
-  };
-
-  node.addEventListener('scroll', scrolled, { signal });
+  node.addEventListener('scroll', scrolled, { signal, passive: true });
 
   const changeAt = ({ block, element }: Mounted, event: PointerEvent) => {
     const onLine = event.composedPath().some((item) => {
@@ -3261,6 +3904,14 @@ export const viewport = (
     },
     close(): void {
       clearTimeout(noting);
+      clearTimeout(idleTimer);
+
+      if (learnFrame !== undefined) {
+        cancelAnimationFrame(learnFrame);
+      }
+
+      cancelSwap();
+      pendingRepaint.clear();
       observer.disconnect();
       widthObserver.disconnect();
       matches.set(undefined);

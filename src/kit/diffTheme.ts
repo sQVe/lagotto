@@ -6,7 +6,12 @@ import shadowStyles from './diffShadow.css?inline';
 
 const name = 'lagotto';
 const mainThreadLimit = 32_000;
-const astCacheSize = 256;
+const astCacheSize = 512;
+const minWorkers = 2;
+const maxWorkers = 6;
+
+const workerPoolSize = (): number =>
+  Math.min(maxWorkers, Math.max(minWorkers, navigator.hardwareConcurrency - 1));
 
 registerCustomCSSVariableTheme(name, {});
 
@@ -25,6 +30,7 @@ export const diffWorkerPool = (): WorkerPoolManager | undefined => {
         new Worker(new URL('@pierre/diffs/worker/worker.js', import.meta.url), {
           type: 'module',
         }),
+      poolSize: workerPoolSize(),
       totalASTLRUCacheSize: astCacheSize,
       mainThreadMaxCharacters: mainThreadLimit,
     },

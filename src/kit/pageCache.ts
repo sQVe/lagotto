@@ -13,8 +13,8 @@ export interface PageCache {
   readonly clear: () => void;
 }
 
-const defaultMaxEntries = 400;
-const defaultMaxBytes = 4_000_000;
+const defaultMaxEntries = 1200;
+const defaultMaxBytes = 16_000_000;
 
 export const pageCache = (
   read: Read,

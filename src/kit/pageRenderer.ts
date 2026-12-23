@@ -233,13 +233,13 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
     }
 
     const slot = acquire();
-    let pendingDraw = true;
+    const state = { pendingDraw: true };
 
     slot.drawn = false;
 
     slot.onRender = () => {
-      if (pendingDraw) {
-        pendingDraw = false;
+      if (state.pendingDraw) {
+        state.pendingDraw = false;
         slot.drawn = true;
         drawn();
       }
@@ -261,7 +261,9 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
       }
     }
 
-    paint();
+    if (state.pendingDraw) {
+      paint();
+    }
 
     return slot;
   };
