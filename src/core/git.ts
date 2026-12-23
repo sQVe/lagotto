@@ -575,13 +575,16 @@ const build = Effect.fn('build')(
         return yield* new ReviewError({ message: 'Too many pages requested.' });
       }
 
-      return yield* Effect.forEach(indices, (page): Effect.Effect<typeof PageResult.Type> =>
-        readPage(snapshot, page).pipe(
-          Effect.match({
-            onFailure: (error) => ({ ok: false as const, message: error.message }),
-            onSuccess: (text) => ({ ok: true as const, text }),
-          }),
-        ),
+      return yield* Effect.forEach(
+        indices,
+        (page): Effect.Effect<typeof PageResult.Type> =>
+          readPage(snapshot, page).pipe(
+            Effect.match({
+              onFailure: (error) => ({ ok: false as const, message: error.message }),
+              onSuccess: (text) => ({ ok: true as const, text }),
+            }),
+          ),
+        { concurrency: 'unbounded' },
       );
     });
 

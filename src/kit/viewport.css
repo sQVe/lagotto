@@ -7,14 +7,24 @@
 }
 
 /* Code covers an outline on the diff itself, or on lines that the reader opened. */
-:root:not([data-pointing]) .reviewPane:has(> .diff:focus-visible)::after,
+.diffFocus {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+:root:not([data-pointing]) .diff:focus-visible + .diffFocus,
+:root:not([data-pointing]) .page:focus-visible::after {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
 :root:not([data-pointing]) .page:focus-visible::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 3;
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
   pointer-events: none;
 }
 
@@ -36,6 +46,7 @@
   background: var(--color-surface-sidebar);
   min-height: 0;
   overflow: auto;
+  contain: strict;
   scrollbar-gutter: stable;
   white-space: pre;
   font-family: var(--font-mono);
@@ -90,10 +101,18 @@
   }
 }
 
-.canvas {
+.track {
   overflow: clip;
-  position: relative;
   overflow-anchor: none;
+}
+
+.stage {
+  position: sticky;
+}
+
+.canvas {
+  position: absolute;
+  inset-inline: 0;
 
   > .fileExtent {
     position: absolute;
@@ -110,10 +129,9 @@
   background: var(--color-surface);
   border: solid var(--color-border);
   border-width: 0 1px;
-  overflow: hidden;
+  overflow: clip;
   contain: layout style;
   line-height: var(--size-line);
-  overflow-x: auto;
 
   --diffs-gap-block: 0px;
   --diffs-scrollbar-gutter-override: 0px;

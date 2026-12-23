@@ -125,6 +125,49 @@ test('asks for the length again when a file comes back after a failure', async (
   expect(attempts).toBe(2);
 });
 
+test('reads a few files ahead at a time, in their order, and drops those left behind', async () => {
+  const asked: number[] = [];
+  const answers = new Map<number, () => void>();
+  const signals = new Map<number, AbortSignal>();
+
+  const old = (index: number, signal: AbortSignal) => {
+    const { promise, resolve } = Promise.withResolvers<OldFile>();
+
+    asked.push(index);
+    signals.set(index, signal);
+
+    answers.set(index, () => {
+      resolve(facts);
+    });
+
+    return promise;
+  };
+
+  const files = Array.from({ length: 9 }, () => file);
+  const readers = { old, hidden: async () => '' };
+  const { signal } = new AbortController();
+  const gaps = gapStore(files, page, readers, signal, () => undefined);
+
+  gaps.follow(new Set([3]), [4, 5, 6, 7, 8]);
+  expect(asked).toEqual([3, 4, 5, 6]);
+  expect([gaps.isAsking(3), gaps.isAsking(7)]).toEqual([true, false]);
+
+  answers.get(3)?.();
+  await expect.poll(() => asked).toEqual([3, 4, 5, 6, 7]);
+  expect(gaps.isAsking(3)).toBe(false);
+
+  gaps.follow(new Set([6]), [7, 8]);
+
+  expect([4, 5, 6, 7].map((index) => signals.get(index)?.aborted)).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ]);
+
+  expect(asked).toEqual([3, 4, 5, 6, 7, 8]);
+});
+
 test('names the code below a gap until the line with that name shows', async () => {
   const { gaps } = await learnedStore();
 

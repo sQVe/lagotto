@@ -28,10 +28,12 @@ them. The patch does not say how long the old file is, so the lines after the la
 until someone reads that file.
 
 Copy the old version of a file into the temporary folder the first time its hidden lines are wanted.
-Find it by the id that Git lists for it, because two odd file names can decode to the same text.
-Note where each line starts. Serve the hidden lines as patch text, so they are drawn, selected and
-copied like any other page. Hidden lines are the same in both versions, so the old one is enough,
-unless whitespace changes are hidden too.
+The window asks for the files near the screen first, then for a limited number of those ahead. The
+end of a file and the names beside its hidden lines are then known before they scroll into view, so
+no row changes while someone reads it. Find it by the id that Git lists for it, because two odd file
+names can decode to the same text. Note where each line starts. Serve the hidden lines as patch
+text, so they are drawn, selected and copied like any other page. Hidden lines are the same in both
+versions, so the old one is enough, unless whitespace changes are hidden too.
 
 Run Git twice at once when the review opens, the second time ignoring whitespace, and keep both
 patches. Then hiding or showing whitespace changes never waits, and never picks up later edits. The
