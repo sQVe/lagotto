@@ -1,11 +1,11 @@
 import { Effect } from 'effect';
 import type { PlatformError } from 'effect';
 
-import { countLines, noLines } from '../lineRanges.ts';
+import { countLines, noLines } from '../../lineRanges.ts';
+import type { ReviewError } from '../review.ts';
 import type { Slice } from './pager.ts';
 import { startsOf } from './pages.ts';
 import type { Entry, PatchIndex, Quiet } from './pages.ts';
-import type { ReviewError } from './review.ts';
 import { readPatch } from './snapshot.ts';
 import type { Snapshot } from './snapshot.ts';
 import { changesWhitespace, hidesWhitespace, isOnlyWhitespace } from './whitespace.ts';

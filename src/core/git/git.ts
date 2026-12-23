@@ -7,11 +7,13 @@ import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
-import { isSearchable, textPattern } from '../textPattern.ts';
-import { changedLines, withQuiet } from './changedLines.ts';
-import { byReadingOrder, classify } from './fileGroups.ts';
-import { gitEnvironment } from './gitEnvironment.ts';
-import { readLagottoFile } from './lagottoFile.ts';
+import { isSearchable, textPattern } from '../../textPattern.ts';
+import { changedLines, withQuiet } from '../changedLines.ts';
+import { byReadingOrder, classify } from '../fileGroups.ts';
+import { gitEnvironment } from '../gitEnvironment.ts';
+import { readLagottoFile } from '../lagottoFile.ts';
+import { matchLimit, pageBatchLimit, ReviewError } from '../review.ts';
+import type { HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts';
 import { writeNewFile } from './newFile.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
@@ -19,8 +21,6 @@ import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex, Quiet } from './pages.ts';
 import { pictureAddress } from './pictures.ts';
 import { addQuiet } from './quietDiff.ts';
-import { matchLimit, pageBatchLimit, ReviewError } from './review.ts';
-import type { HiddenLines, PageResult, SearchedFiles, Side } from './review.ts';
 import { searchDiff } from './searchDiff.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
 

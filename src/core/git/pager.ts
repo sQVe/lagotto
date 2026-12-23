@@ -1,4 +1,4 @@
-import type { Lines } from '../lineRanges.ts';
+import type { Lines } from '../../lineRanges.ts';
 
 export interface Slice {
   spans: { offset: number; size: number }[];

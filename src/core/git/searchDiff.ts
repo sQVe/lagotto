@@ -2,10 +2,10 @@ import { Buffer } from 'node:buffer';
 
 import { Effect } from 'effect';
 
+import type { FoundLine } from '../review.ts';
 import type { OpenedRange } from './oldFile.ts';
 import { pager } from './pager.ts';
 import type { Quiet } from './pages.ts';
-import type { FoundLine } from './review.ts';
 import { fillFrom } from './snapshot.ts';
 import type { Readable, Snapshot } from './snapshot.ts';
 
