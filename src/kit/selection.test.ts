@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { proseCopy, selectedText } from './selection.ts';
+import { proseCopy, selectedText, wordAt } from './selection.ts';
 
 test('copies partial lines across recycled pages in either direction', async () => {
   const pages = ['@@ -1,2 +1,2 @@\n-a\n+hi🦊\n tab\there\n', '@@ -3 +3 @@\n-old\n+end!\n'];
@@ -92,4 +92,25 @@ test('forwards the viewport lifetime to copy reads', async () => {
   const end = { ...start, offset: 5 };
 
   expect(await selectedText(start, end, 'right', { pages: [0], read, signal })).toBe('owned');
+});
+
+test.each([
+  ['the start of a word', 'const total = 1;', 6, 'total'],
+  ['the end of a word', 'const total = 1;', 10, 'total'],
+  ['a name with digits and underscores', '(batch160_2)', 3, 'batch160_2'],
+  ['one part of a path', 'item.count', 6, 'count'],
+  ['a word with accents', 'en räksmörgås!', 5, 'räksmörgås'],
+  ['a word with an apostrophe', "It doesn't.", 5, "doesn't"],
+  ['a word with a curly apostrophe', 'Now it’s here', 7, 'it’s'],
+  ['a letter before a string', "f'some text'", 0, 'f'],
+  ['a sign between two words', 'total=1', 5, '='],
+  ['the last of some signs', 'a => b', 3, '=>'],
+  ['past the end of the line', 'return total;\n', 14, ';'],
+  ['before the start of the line', 'total', -1, 'total'],
+  ['spaces', '    return', 2, '    '],
+  ['an empty line', '\n', 0, ''],
+])('a double-click on %s selects it', (_, text, character, word) => {
+  const [start, end] = wordAt(text, character);
+
+  expect(text.slice(start, end)).toBe(word);
 });

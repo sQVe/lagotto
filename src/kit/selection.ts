@@ -129,7 +129,27 @@ export const selectedText = async (
   return result.join('\n');
 };
 
+// An apostrophe belongs to a word in a short ending such as “don't”, but not in f'text'.
+const runs =
+  /[\p{L}\p{M}\p{N}_]+(?:['’]\p{L}{1,2}(?![\p{L}\p{M}\p{N}_'’]))?|[^\S\n]+|[^\p{L}\p{M}\p{N}_\s]+/gu;
+
+/**
+ * Where the word that holds a character starts and ends. Signs or spaces in a row count as one too.
+ * Past the end of the line, it is the last one.
+ */
+export const wordAt = (text: string, character: number): readonly [number, number] => {
+  const words = Array.from(
+    text.matchAll(runs),
+    ({ 0: run, index }) => [index, index + run.length] as const,
+  );
+
+  return words.find(([, end]) => character < end) ?? words.at(-1) ?? [0, 0];
+};
+
 const partButton = '.partButton';
+
+/** How many pixels the pointer can move during a double-click. */
+const stillWithin = 4;
 
 const drawnLines = {
   left: '[data-deletions] [data-line], [data-unified] [data-line]:not([data-line-type="change-addition"])',
@@ -148,7 +168,7 @@ const sideOf = (row: HTMLElement): Side =>
   row.closest('[data-deletions]') || row.dataset.lineType === 'change-deletion' ? 'left' : 'right';
 
 /** The character under the pointer. A selection skips the lines that its version does not have. */
-const hit = (event: PointerEvent, selecting?: Side) => {
+const hit = (event: MouseEvent, selecting?: Side) => {
   const row = event
     .composedPath()
     .find((item) => item instanceof HTMLElement && item.hasAttribute('data-line'));
@@ -184,7 +204,21 @@ const hit = (event: PointerEvent, selecting?: Side) => {
   range.selectNodeContents(row);
   range.setEnd(caret.offsetNode, caret.offset);
 
-  return { side, point: { page, line, offset: range.toString().length } };
+  const point = { page, line, offset: range.toString().length };
+
+  return { side, point, text: row.textContent };
+};
+
+/** Whether the pointer is over the character before the caret, which goes to the nearest gap. */
+const isBeforeCaret = (event: MouseEvent) => {
+  const [target] = event.composedPath();
+  const root = target instanceof Node ? target.getRootNode() : undefined;
+
+  const shadowRoots = root instanceof ShadowRoot ? [root] : [];
+  const caret = document.caretPositionFromPoint(event.clientX, event.clientY, { shadowRoots });
+  const box = caret?.getClientRect();
+
+  return box ? event.clientX < box.left || event.clientY < box.top : false;
 };
 
 const boundary = (row: HTMLElement, offset: number) => {
@@ -205,7 +239,7 @@ const boundary = (row: HTMLElement, offset: number) => {
   return undefined;
 };
 
-const proseHit = (event: PointerEvent, passages: WeakMap<Element, Passage>) => {
+const proseHit = (event: MouseEvent, passages: WeakMap<Element, Passage>) => {
   const row = event.target instanceof Element ? event.target.closest('.prose') : null;
 
   if (!row) {
@@ -436,6 +470,33 @@ export const selection = (
     { signal, capture: true },
   );
 
+  /** Where the button went down last. */
+  let down = { x: 0, y: 0 };
+
+  /** An empty selection where the pointer is, and the text of that line. */
+  const pressed = (event: MouseEvent): { state: SelectionState; text: string } | undefined => {
+    const prose = proseHit(event, passages);
+
+    if (prose) {
+      const state = { kind: 'prose', anchor: prose, focus: { ...prose }, dragging: true } as const;
+
+      return { state, text: prose.rows[prose.line] ?? '' };
+    }
+
+    const target = hit(event);
+
+    if (!target) {
+      return undefined;
+    }
+
+    const { side, point, text } = target;
+
+    return {
+      state: { kind: 'code', anchor: point, focus: { ...point }, side, dragging: true },
+      text,
+    };
+  };
+
   node.addEventListener(
     'pointerdown',
     (event) => {
@@ -447,29 +508,41 @@ export const selection = (
       }
 
       clear();
-      const prose = proseHit(event, passages);
+      down = { x: event.clientX, y: event.clientY };
+      selected = pressed(event)?.state;
 
-      if (prose) {
-        selected = { kind: 'prose', anchor: prose, focus: prose, dragging: true };
-      } else {
-        const target = hit(event);
-
-        if (!target) {
-          return;
-        }
-
-        selected = {
-          kind: 'code',
-          anchor: target.point,
-          focus: target.point,
-          side: target.side,
-          dragging: true,
-        };
+      if (!selected) {
+        return;
       }
 
       paint();
       event.preventDefault();
       node.focus({ preventScroll: true });
+    },
+    { signal },
+  );
+
+  // The browser selects no word itself, because pointerdown takes over the selection.
+  node.addEventListener(
+    'dblclick',
+    (event) => {
+      const found = pressed(event);
+      const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
+
+      // The second press can turn into a drag, which selects for itself.
+      if (!found || moved > stillWithin) {
+        return;
+      }
+
+      const { state, text } = found;
+      const [from, to] = wordAt(text, state.anchor.offset - Number(isBeforeCaret(event)));
+
+      state.anchor.offset = from;
+      state.focus.offset = to;
+      state.dragging = false;
+      selected = state;
+      paint();
+      selecting();
     },
     { signal },
   );
