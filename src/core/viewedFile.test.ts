@@ -10,7 +10,7 @@ const topic = { repository: '/code/one/.git', branch: 'refs/heads/topic' };
 const other = { repository: '/code/one/.git', branch: 'refs/heads/other' };
 const elsewhere = { repository: '/code/two/.git', branch: 'refs/heads/topic' };
 const changes = { lines: ['a'], rest: 'r' };
-const mark = (path: string) => new Map([[path, changes]]);
+const mark = (path: string) => [{ path, deleted: false, changes }];
 
 const paths = Effect.fn('paths')(function* (folder: string, place: typeof topic) {
   const { saved } = yield* savedViewed(folder).open(place);
@@ -32,7 +32,10 @@ it.live('keeps the marks of each repository and branch apart, for every host', (
     expect(yield* paths(folder, other)).toEqual(['three.ts']);
     expect(yield* paths(folder, elsewhere)).toEqual([]);
 
-    yield* savedViewed(folder).save(topic, new Map([['one.ts', undefined]]));
+    yield* savedViewed(folder).save(topic, [
+      { path: 'one.ts', deleted: false, changes: undefined },
+    ]);
+
     expect(yield* paths(folder, topic)).toEqual(['two.ts']);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

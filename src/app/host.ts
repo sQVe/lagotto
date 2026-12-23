@@ -6,12 +6,12 @@ import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
-import type { ChangedLines } from '../core/changedLines.ts';
 import { savedChoices } from '../core/choicesFile.ts';
 import { readReview } from '../core/git.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 import type { Mark } from '../core/review.ts';
-import { isStillViewed } from '../core/viewed.ts';
+import { isStillViewed, keyOf } from '../core/viewed.ts';
+import type { MarkedFile, NewMark } from '../core/viewed.ts';
 import { savedViewed } from '../core/viewedFile.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
@@ -24,6 +24,11 @@ interface Session {
   /** Held by a save of marks, which reads the snapshot that closing the session deletes. */
   readonly saving: Semaphore.Semaphore;
 }
+
+const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile => ({
+  path,
+  deleted: status === 'D',
+});
 
 const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }));
 
@@ -59,11 +64,11 @@ export const host = Effect.fn('host')(function* (
 
   const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
     const { saved, ...rest } = yield* viewed.open(review.place);
-    const known = new Map(saved.files.map((file) => [file.path, file]));
+    const known = new Map(saved.files.map((file) => [keyOf(file), file]));
     const marks = { viewed: new Array<number>(), changed: new Array<number>() };
 
-    for (const [index, { path }] of review.files.entries()) {
-      const file = known.get(path);
+    for (const [index, listed] of review.files.entries()) {
+      const file = known.get(keyOf(markedFile(listed)));
 
       if (file) {
         const same = yield* review.readChanges(index).pipe(
@@ -84,15 +89,19 @@ export const host = Effect.fn('host')(function* (
     review: OpenReview,
     marks: readonly (typeof Mark.Type)[],
   ) {
-    const changes = new Map<string, ChangedLines | undefined>();
+    const read: NewMark[] = [];
 
     for (const mark of marks) {
-      const read = mark.viewed ? yield* review.readChanges(mark.index) : undefined;
+      const file = review.files[mark.index];
 
-      changes.set(review.files[mark.index]?.path ?? '', read);
+      if (file) {
+        const changes = mark.viewed ? yield* review.readChanges(mark.index) : undefined;
+
+        read.push({ ...markedFile(file), changes });
+      }
     }
 
-    return yield* viewed.save(review.place, changes);
+    return yield* viewed.save(review.place, read);
   });
 
   const reloads = new Map<number, Semaphore.Semaphore>();

@@ -2,12 +2,11 @@ import { hash } from 'node:crypto';
 
 import { Clock, Duration, Effect, FileSystem, Option, Semaphore } from 'effect';
 
-import type { ChangedLines } from './changedLines.ts';
 import type { ReviewError } from './review.ts';
 import { changeSaved, pathOf, readSaved } from './savedFile.ts';
 import type { SavedFile } from './savedFile.ts';
 import { markViewed, viewedFormat } from './viewed.ts';
-import type { ViewedFiles } from './viewed.ts';
+import type { NewMark, ViewedFiles } from './viewed.ts';
 
 /** What a review belongs to. Worktrees of a repository share it when they are on the same branch. */
 export interface Place {
@@ -33,7 +32,7 @@ export const savedViewed = (
   open: (place: Place) => Effect.Effect<Opened, never, FileSystem.FileSystem>;
   save: (
     place: Place,
-    marks: ReadonlyMap<string, ChangedLines | undefined>,
+    marks: readonly NewMark[],
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
   /** Forgets the branches that nobody opened for 90 days. */
   forgetOld: Effect.Effect<void, never, FileSystem.FileSystem>;
