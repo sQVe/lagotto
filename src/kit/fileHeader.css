@@ -45,7 +45,7 @@
   flex: 1;
 
   /* Leaves some of the name when the controls beside it need the rest. */
-  min-width: 96px;
+  min-width: min(96px, 20%);
   height: 100%;
 
   /* A fill would stop short of the controls beside the button. */

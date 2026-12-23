@@ -57,6 +57,8 @@ export const changedLines = (): {
   const readHeader = (text: string) => {
     if (text.startsWith(section)) {
       closeSection();
+      // Two names can look the same once decoded.
+      rest.push(text);
     } else if (named.test(text)) {
       rest.push(text);
     } else if (text.startsWith('index ')) {

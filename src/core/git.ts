@@ -149,7 +149,9 @@ const readPlace = Effect.fn('readPlace')(function* (root: string) {
     return yield* new ReviewError({ message: 'Git could not read the branch.' });
   }
 
-  const branch = head.output.slice(0, -1);
+  // A name need not be UTF-8, and decoding could make two of them the same.
+  const encoding = head.valid ? 'utf8' : 'latin1';
+  const branch = head.bytes.toString(encoding).slice(0, -1);
   const which = branch === '' ? '--absolute-git-dir' : '--git-common-dir';
   const folder = (yield* git(root, ['rev-parse', which])).slice(0, -1);
 

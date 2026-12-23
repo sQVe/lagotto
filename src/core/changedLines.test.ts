@@ -126,6 +126,18 @@ test('reads nothing where Git shows nothing', () => {
 const renamed = (from: string) =>
   read('diff --git a/' + from + ' b/new.ts', 'rename from ' + from, 'rename to new.ts');
 
+const named = (byte: number) => {
+  const { read: readPart, finish } = changedLines();
+
+  readPart(Buffer.concat([Buffer.from('diff --git a/'), Buffer.from([byte, 10])]));
+
+  return finish();
+};
+
+test('knows two files apart by bytes that are not text', () => {
+  expect(named(255)).not.toEqual(named(254));
+});
+
 test('knows two old names apart by a space at the end', () => {
   expect(renamed('old ')).not.toEqual(renamed('old'));
 });
