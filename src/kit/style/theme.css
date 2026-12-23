@@ -58,6 +58,7 @@
   --color-code: #ffffff;
   --color-code-text: #18181b;
   --color-code-number: #5a5a63;
+  --color-code-viewed: #5a5a63;
   --color-code-added: #e8f7ed;
   --color-code-added-word: #bae7c9;
   --color-code-added-current: #c6dfd0;
@@ -75,6 +76,51 @@
   --color-syntax-constant: #18181b;
   --color-syntax-function: #18181b;
   --color-syntax-parameter: #18181b;
+}
+
+/* The colors of code in other themes, moved toward black or white until they can be read. */
+[data-syntax='github'] {
+  --color-code-text: #1f2328;
+  --color-code-viewed: #70707a;
+  --color-syntax-keyword: #b51e28;
+  --color-syntax-string: #0a3069;
+  --color-syntax-comment: #575e66;
+  --color-syntax-constant: #0550ae;
+  --color-syntax-function: #6d43bb;
+  --color-syntax-parameter: #953800;
+}
+
+[data-syntax='catppuccin'] {
+  --color-code-text: #4c4f69;
+  --color-code-viewed: #70707a;
+  --color-syntax-keyword: #7832d2;
+  --color-syntax-string: #2b6a1d;
+  --color-syntax-comment: #5a5c6b;
+  --color-syntax-constant: #9f3e07;
+  --color-syntax-function: #1954ca;
+  --color-syntax-parameter: #a8323d;
+}
+
+[data-syntax='gruvbox'] {
+  --color-code-text: #3c3836;
+  --color-code-viewed: #70707a;
+  --color-syntax-keyword: #9d0006;
+  --color-syntax-string: #635f0b;
+  --color-syntax-comment: #655b51;
+  --color-syntax-constant: #8f3f71;
+  --color-syntax-function: #80530e;
+  --color-syntax-parameter: #076678;
+}
+
+[data-syntax='solarized'] {
+  --color-code-text: #4f6066;
+  --color-code-viewed: #70707a;
+  --color-syntax-keyword: #566300;
+  --color-syntax-string: #1b6761;
+  --color-syntax-comment: #565e5e;
+  --color-syntax-constant: #a72b67;
+  --color-syntax-function: #1b6193;
+  --color-syntax-parameter: #4f6066;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -136,6 +182,7 @@
     --color-code: #151517;
     --color-code-text: #ececef;
     --color-code-number: #a3a3ad;
+    --color-code-viewed: #a3a3ad;
     --color-code-added: #14301f;
     --color-code-added-word: #1c4d30;
     --color-code-added-current: #234b33;
@@ -153,5 +200,49 @@
     --color-syntax-constant: #ececef;
     --color-syntax-function: #ececef;
     --color-syntax-parameter: #ececef;
+  }
+
+  [data-syntax='github'] {
+    --color-code-text: #e6edf3;
+    --color-code-viewed: #85858f;
+    --color-syntax-keyword: #ff928b;
+    --color-syntax-string: #a5d6ff;
+    --color-syntax-comment: #abb1b9;
+    --color-syntax-constant: #79c0ff;
+    --color-syntax-function: #d2a8ff;
+    --color-syntax-parameter: #ffa657;
+  }
+
+  [data-syntax='catppuccin'] {
+    --color-code-text: #cdd6f4;
+    --color-code-viewed: #85858f;
+    --color-syntax-keyword: #cba6f7;
+    --color-syntax-string: #a6e3a1;
+    --color-syntax-comment: #abb0c3;
+    --color-syntax-constant: #fab387;
+    --color-syntax-function: #89b4fa;
+    --color-syntax-parameter: #eba0ac;
+  }
+
+  [data-syntax='gruvbox'] {
+    --color-code-text: #ebdbb2;
+    --color-code-viewed: #85858f;
+    --color-syntax-keyword: #fd9386;
+    --color-syntax-string: #b8bb26;
+    --color-syntax-comment: #b9afa5;
+    --color-syntax-constant: #dca0b1;
+    --color-syntax-function: #fabd2f;
+    --color-syntax-parameter: #9bb7ac;
+  }
+
+  [data-syntax='solarized'] {
+    --color-code-text: #a7b3b4;
+    --color-code-viewed: #85858f;
+    --color-syntax-keyword: #abb94f;
+    --color-syntax-string: #6cbeb8;
+    --color-syntax-comment: #a7b3b7;
+    --color-syntax-constant: #e998bf;
+    --color-syntax-function: #7ab8e3;
+    --color-syntax-parameter: #a7b3b4;
   }
 }

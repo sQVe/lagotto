@@ -4,7 +4,7 @@ import { pagesIn } from './place.ts';
 import type { Layout } from './place.ts';
 import { isDrawn, isGap } from './reviewLayout.ts';
 import type { Block } from './reviewLayout.ts';
-import { rowHeights } from './rowHeights.ts';
+import { lineHeightOf } from './rowHeights.ts';
 import { oldSpan, newSpan } from './rowLines.ts';
 import { linesOf } from './selection.ts';
 
@@ -382,7 +382,7 @@ export const depthIn = (range: Range, element: Element): number => {
   const text = range.getClientRects()[0] ?? range.getBoundingClientRect();
   const middle = (text.top + text.bottom) / 2;
 
-  return middle - rowHeights.line / 2 - element.getBoundingClientRect().top;
+  return middle - lineHeightOf(element) / 2 - element.getBoundingClientRect().top;
 };
 
 /** Pans a long line until a match in it shows. */

@@ -41,6 +41,10 @@
     color: var(--color-text-quiet);
   }
 
+  &[data-viewed] :is(code, [data-style='pre'], [data-style='frontmatter']) {
+    color: inherit;
+  }
+
   &[data-viewed] :is(ins, del) {
     color: inherit;
     background: none;
@@ -101,12 +105,18 @@
 
   & code,
   &[data-style='pre'] {
-    font-family: var(--font-mono);
-    font-size: var(--text-body);
+    color: var(--color-code-text);
+    font-family: var(--font-source);
+    font-size: var(--text-source);
+    tab-size: var(--size-tab);
     line-height: 1.6;
     background: var(--color-surface-inset);
     border-radius: var(--radius-small);
     padding: var(--space-1) var(--space-2);
+  }
+
+  & a code {
+    color: inherit;
   }
 
   &[data-style='pre'] {
@@ -198,8 +208,10 @@
   }
 
   &[data-style='frontmatter'] {
-    font-family: var(--font-mono);
-    font-size: var(--text-body);
+    color: var(--color-code-text);
+    font-family: var(--font-source);
+    font-size: var(--text-source);
+    tab-size: var(--size-tab);
     line-height: 1.6;
     padding: var(--space-3) var(--space-5);
     background: var(--color-surface-sunken);

@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { formatChoices, parseChoices } from './choices.ts';
 
 test.for([
+  ['{"version":5,"grouping":"kind"}', { grouping: 'kind' }],
   ['{"version":6}', {}],
   ['{"version":6,"grouping":"kind"}', { grouping: 'kind' }],
   ['{"version":6,"sidebar":false}', { sidebar: false }],
@@ -23,10 +24,15 @@ test.for([
   ['{"grouping":"kind"}', 'damaged'],
   ['{"version":6,"grouping":"size"}', 'damaged'],
   ['{"version":6,"filesWidth":-320}', 'damaged'],
+  ['{"version":7,"tabWidth":4}', 'damaged'],
+  ['{"version":8,"tabWidth":5}', 'damaged'],
+  ['{"version":8,"textSize":9}', 'damaged'],
+  ['{"version":8,"textSize":25}', 'damaged'],
   ['{"version":6,"hideEverywhere":""}', 'damaged'],
-  ['{"version":5,"grouping":"kind"}', 'retired'],
+  ['{"version":5,"hidden":{}}', 'damaged'],
+  ['{"version":4,"grouping":"kind"}', 'retired'],
   ['{"version":6,"sidebar":"yes"}', 'damaged'],
-  ['{"version":8,"tabs":4}', 'newer'],
+  ['{"version":9,"tabs":4}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
   expect(parseChoices(text)).toEqual({ state });
 });
@@ -42,6 +48,10 @@ test('reads back what it writes', () => {
     filesWidth: 320,
     hidden: { '/a/.git': '*.snap, docs/' },
     hideEverywhere: 'dist/',
+    font: 'My "best" font',
+    textSize: 24,
+    tabWidth: 8,
+    syntaxTheme: 'solarized',
   } as const;
 
   expect(parseChoices(formatChoices(saved))).toEqual({ state: 'saved', saved });

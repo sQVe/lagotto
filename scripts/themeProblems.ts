@@ -1,4 +1,7 @@
-import { parse } from 'postcss';
+import { parse, Rule } from 'postcss';
+import type { Declaration } from 'postcss';
+
+type Block = Declaration['parent'];
 
 const minimum = 4.5;
 
@@ -27,8 +30,9 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   'document-removed-text': ['document-removed-word'],
   'document-added-sign': ['document-added'],
   'document-removed-sign': ['document-removed'],
-  'code-text': code,
-  'code-number': ['code', 'code-added-viewed', 'code-removed-viewed'],
+  'code-text': [...code, 'surface-inset'],
+  'code-number': ['code'],
+  'code-viewed': ['code', 'code-added-viewed', 'code-removed-viewed'],
   'code-added-sign': ['code-added', 'code-added-current'],
   'code-removed-sign': ['code-removed', 'code-removed-current'],
   'syntax-keyword': code,
@@ -55,6 +59,13 @@ const lines = [
 
 const backgrounds = Object.values(pairs).flat();
 const expected = new Set([...Object.keys(pairs), ...backgrounds, ...lines]);
+
+/** A syntax theme sets only these. It keeps the others, because they carry meaning. */
+const syntaxNames = Object.keys(pairs).filter((name) =>
+  /^(code-(text|viewed)$|syntax-)/u.test(name),
+);
+
+const syntax = new Set(syntaxNames);
 
 const channelMaximum = 255;
 const linearLimit = 0.04045;
@@ -89,17 +100,22 @@ const contrast = (first: string, second: string) => {
   return (light + flare) / (dark + flare);
 };
 
-const colorProblems = (colors: ReadonlyMap<string, string>): string[] => {
+const colorProblems = (
+  colors: ReadonlyMap<string, string>,
+  wanted: ReadonlySet<string>,
+): string[] => {
   const problems: string[] = [];
 
-  for (const name of expected) {
+  for (const name of wanted) {
     if (!colors.has(name)) {
       problems.push(`Add --color-${name}. Every theme and color scheme defines every color.`);
     }
   }
 
   for (const [name, value] of colors) {
-    if (!expected.has(name)) {
+    if (expected.has(name) && !wanted.has(name)) {
+      problems.push(`Leave --color-${name} out. A syntax theme only colors the text of code.`);
+    } else if (!expected.has(name)) {
       problems.push(`List --color-${name} in scripts/themeProblems.ts, with its backgrounds.`);
     }
 
@@ -111,12 +127,15 @@ const colorProblems = (colors: ReadonlyMap<string, string>): string[] => {
   return problems;
 };
 
-const contrastProblems = (colors: ReadonlyMap<string, string>): string[] => {
+const contrastProblems = (
+  colors: ReadonlyMap<string, string>,
+  behind: ReadonlyMap<string, string>,
+): string[] => {
   const problems: string[] = [];
 
-  for (const [name, behind] of Object.entries(pairs)) {
-    for (const background of behind) {
-      const ratio = contrast(colors.get(name) ?? '', colors.get(background) ?? '');
+  for (const [name, value] of colors) {
+    for (const background of pairs[name] ?? []) {
+      const ratio = contrast(value, behind.get(background) ?? '');
 
       if (ratio < minimum) {
         const pair = `--color-${name} on --color-${background}`;
@@ -129,10 +148,13 @@ const contrastProblems = (colors: ReadonlyMap<string, string>): string[] => {
   return problems;
 };
 
+const isSyntax = (block: Block) =>
+  block instanceof Rule && block.selector.startsWith('[data-syntax=');
+
 /** Checks that each block of colors in a theme is complete and its text is readable. */
 export const themeProblems = (theme: string): string[] => {
   const problems: string[] = [];
-  const blocks = new Map<unknown, Map<string, string>>();
+  const blocks = new Map<Block, Map<string, string>>();
 
   // A color scheme can also sit inside a rule, so group by the block that holds the color.
   parse(theme).walkDecls(/^--color-/u, ({ parent, prop, value }) => {
@@ -142,14 +164,24 @@ export const themeProblems = (theme: string): string[] => {
     blocks.set(parent, colors);
   });
 
-  for (const colors of blocks.values()) {
-    const found = colorProblems(colors);
+  // A syntax theme shows on the colors of the window in the same color scheme.
+  const windowOf = (block: Block) =>
+    Array.from(blocks).find(([other]) => !isSyntax(other) && other?.parent === block?.parent)?.[1];
+
+  for (const [block, colors] of blocks) {
+    const window = isSyntax(block) ? windowOf(block) : colors;
+    const wanted = isSyntax(block) ? syntax : expected;
+    const found = colorProblems(colors, wanted);
 
     problems.push(...found);
 
+    if (!window) {
+      problems.push('Add the colors of the window in the color scheme of each syntax theme.');
+    }
+
     // Contrast means nothing until every color is there and can be read.
-    if (found.length === 0) {
-      problems.push(...contrastProblems(colors));
+    if (window && found.length === 0) {
+      problems.push(...contrastProblems(colors, window));
     }
   }
 

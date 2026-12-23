@@ -86,20 +86,20 @@
 
 /* Lines that the reader has viewed stay in place, but quieter. */
 [data-viewed] {
-  --diffs-foreground: var(--color-code-number);
-  --diffs-token-keyword: var(--color-code-number);
-  --diffs-token-string: var(--color-code-number);
-  --diffs-token-string-expression: var(--color-code-number);
-  --diffs-token-comment: var(--color-code-number);
-  --diffs-token-constant: var(--color-code-number);
-  --diffs-token-function: var(--color-code-number);
-  --diffs-token-parameter: var(--color-code-number);
-  --diffs-token-punctuation: var(--color-code-number);
-  --diffs-token-link: var(--color-code-number);
-  --diffs-token-inserted: var(--color-code-number);
-  --diffs-token-deleted: var(--color-code-number);
+  --diffs-foreground: var(--color-code-viewed);
+  --diffs-token-keyword: var(--color-code-viewed);
+  --diffs-token-string: var(--color-code-viewed);
+  --diffs-token-string-expression: var(--color-code-viewed);
+  --diffs-token-comment: var(--color-code-viewed);
+  --diffs-token-constant: var(--color-code-viewed);
+  --diffs-token-function: var(--color-code-viewed);
+  --diffs-token-parameter: var(--color-code-viewed);
+  --diffs-token-punctuation: var(--color-code-viewed);
+  --diffs-token-link: var(--color-code-viewed);
+  --diffs-token-inserted: var(--color-code-viewed);
+  --diffs-token-deleted: var(--color-code-viewed);
 
-  color: var(--color-code-number);
+  color: var(--color-code-viewed);
 
   & [data-line-number-content] {
     color: inherit;

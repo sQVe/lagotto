@@ -1,11 +1,9 @@
-export const tabSize = 2;
-
 /** How many columns the white space before the text takes. */
-export const indentOf = (text: string): number => {
+export const indentOf = (text: string, tabWidth: number): number => {
   let column = 0;
 
   for (const character of /^[\t ]*/u.exec(text)?.[0] ?? '') {
-    column += character === '\t' ? tabSize - (column % tabSize) : 1;
+    column += character === '\t' ? tabWidth - (column % tabWidth) : 1;
   }
 
   return column;
@@ -46,15 +44,18 @@ const keepTogether = (space: Text, index: number) => {
   }
 };
 
-/** Tells the style sheet how far in each line of a drawn page starts. */
-export const markIndents = (root: ShadowRoot): void => {
+/**
+ * Tells the style sheet how far in each line of a drawn page starts. It counts in characters, and a
+ * space can be narrower than one.
+ */
+export const markIndents = (root: ShadowRoot, tabWidth: number, space: number): void => {
   root.querySelectorAll<HTMLElement>('[data-line]').forEach((line) => {
     const spaces = spacesBefore(line);
 
     if (spaces.length > 0) {
       const indent = spaces.map(({ data }) => data).join('');
 
-      line.style.setProperty('--indent', String(indentOf(indent)));
+      line.style.setProperty('--indent', String(indentOf(indent, tabWidth) * space));
       spaces.forEach(keepTogether);
     }
   });

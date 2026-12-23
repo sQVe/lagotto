@@ -17,6 +17,7 @@
 @import '../kit/commandPalette.css' layer(kit);
 @import '../kit/switch.css' layer(kit);
 @import '../kit/select.css' layer(kit);
+@import '../kit/numberField.css' layer(kit);
 @import '../kit/tooltip.css' layer(kit);
 @import '../kit/keyHints.css' layer(kit);
 @import '../kit/fileHeader.css' layer(kit);
@@ -30,4 +31,5 @@
 @import '../ui/filterMenu.css' layer(views);
 @import '../ui/matchList.css' layer(views);
 @import '../ui/settings.css' layer(views);
+@import '../ui/codePreview.css' layer(views);
 @import '../ui/logo.css' layer(views);

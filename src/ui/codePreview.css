@@ -1,0 +1,74 @@
+.codePreview {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-group);
+  overflow: hidden;
+  background: var(--color-code);
+  color: var(--color-code-text);
+  font-family: var(--font-source);
+  font-size: var(--text-source);
+  line-height: var(--size-line);
+  tab-size: var(--size-tab);
+}
+
+.previewLine {
+  display: flex;
+
+  &[data-change='added'] {
+    --word: var(--color-code-added-word);
+    --number: var(--color-code-added-sign);
+    --bar: var(--color-added-bar);
+
+    background: var(--color-code-added);
+  }
+
+  &[data-change='removed'] {
+    --word: var(--color-code-removed-word);
+    --number: var(--color-code-removed-sign);
+    --bar: var(--color-removed-bar);
+
+    background: var(--color-code-removed);
+  }
+}
+
+.previewNumber {
+  flex-shrink: 0;
+  width: 5ch;
+  border-left: 3px solid var(--bar, transparent);
+  padding-right: var(--space-4);
+  color: var(--number, var(--color-code-number));
+  text-align: right;
+}
+
+.previewCode {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+
+  > [data-token='word'] {
+    background: var(--word);
+  }
+
+  > [data-token='keyword'] {
+    color: var(--color-syntax-keyword);
+  }
+
+  > [data-token='string'] {
+    color: var(--color-syntax-string);
+  }
+
+  > [data-token='comment'] {
+    color: var(--color-syntax-comment);
+  }
+
+  > [data-token='constant'] {
+    color: var(--color-syntax-constant);
+  }
+
+  > [data-token='function'] {
+    color: var(--color-syntax-function);
+  }
+
+  > [data-token='parameter'] {
+    color: var(--color-syntax-parameter);
+  }
+}

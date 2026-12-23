@@ -1,5 +1,7 @@
 /** Paths for icons drawn as lines in a 16 by 16 box. */
 export const icons = {
+  appearance:
+    'M8 2A6 6 0 1 0 8 14C9.4 14 9.2 12.8 8.8 12C8.3 11 9 10 10.2 10H12A2 2 0 0 0 14 7.8A6 6 0 0 0 8 2ZM5 7H5.01M8 5H8.01M11 6.5H11.01',
   check: 'M3 8.5L6.5 12L13 4.5',
   code: 'M5.5 4.5L2 8L5.5 11.5M10.5 4.5L14 8L10.5 11.5',
   collapse: 'M5 2.5L8 5.5L11 2.5M5 13.5L8 10.5L11 13.5',

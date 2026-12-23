@@ -1,0 +1,10 @@
+{
+  "version": 5,
+  "grouping": "kind",
+  "markdown": "source",
+  "layout": "unified",
+  "wrap": false,
+  "hideWhitespace": false,
+  "sidebar": false,
+  "filesWidth": 320
+}

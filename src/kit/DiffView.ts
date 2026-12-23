@@ -107,6 +107,12 @@ const props = {
   layout: Schema.Literals(['automatic', 'split', 'unified']),
   /** Whether long lines continue on the next row, or run on sideways. */
   wrap: Schema.Boolean,
+  /** The font of the code, or nothing for the one that comes with Lagotto. */
+  font: Schema.String,
+  /** The size of the code, in pixels. */
+  textSize: Schema.Int,
+  /** How many characters wide a tab is. */
+  tabWidth: Schema.Int,
   /** Whether to hide whitespace changes. */
   hideWhitespace: Schema.Boolean,
   /** The files that show their whitespace changes all the same. */
@@ -478,7 +484,7 @@ export const RenderDiff = Mount.makeStream(
               view.arrange(arranged);
             }
 
-            view.choose({ layout: next.layout, wrap: next.wrap });
+            view.choose(next);
             view.hide(next);
 
             const same = next.viewed === viewed && next.parts === parts && next.changed === changed;

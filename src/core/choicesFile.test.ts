@@ -20,6 +20,10 @@ const defaults = {
   sidebar: true,
   hide: '',
   hideEverywhere: '',
+  font: '',
+  textSize: 13,
+  tabWidth: 4,
+  syntaxTheme: 'lagotto',
 };
 
 it.live('starts with the defaults and no complaint, then keeps what was saved', () =>
@@ -118,7 +122,32 @@ it.live('keeps the choices of the previous format when the next one is saved', (
     yield* save(folder, { sidebar: false });
     const saved = { ...defaults, ...kept, sidebar: false };
     expect(yield* savedChoices(folder).read()).toEqual({ choices: saved });
-    expect(yield* files.readFileString(path)).toContain('"version": 7');
+    expect(yield* files.readFileString(path)).toContain('"version": 8');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('keeps every choice of a file from before files could be hidden', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+
+    const old = {
+      grouping: 'kind',
+      markdown: 'source',
+      layout: 'unified',
+      wrap: false,
+      hideWhitespace: false,
+      sidebar: false,
+      filesWidth: 320,
+    };
+
+    yield* files.copyFile('src/core/fixtures/choicesVersion5.json', folder + '/choices.json');
+    expect(yield* savedChoices(folder).read()).toEqual({ choices: { ...defaults, ...old } });
+    yield* save(folder, { textSize: 16 });
+
+    expect(yield* savedChoices(folder).read()).toEqual({
+      choices: { ...defaults, ...old, textSize: 16 },
+    });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

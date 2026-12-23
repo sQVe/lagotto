@@ -135,6 +135,7 @@ export const layout = (
   listed: readonly number[] = Array.from(files.keys()),
   arrangement: Layout = 'split',
   gaps?: Gaps,
+  line?: number,
 ): Plan => {
   const blocks: Block[] = [];
   const headers: Block[] = [];
@@ -188,7 +189,7 @@ export const layout = (
     let nextHunk = 0;
 
     const addPage = (page: number, rows: number, opened?: Pick<Block, 'gap' | 'next'>) => {
-      const height = heights.get(page) ?? rows * rowHeights.line;
+      const height = heights.get(page) ?? rows * (line ?? rowHeights.line);
 
       blocks.push({ top, height, file, index, page, rows, ...opened });
       pages.push(page);
