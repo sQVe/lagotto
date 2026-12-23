@@ -127,7 +127,7 @@ imports = []
 
 [modules."core/viewed"]
 path = "src/core/viewed"
-public = ["src/core/viewed/file.ts"]
+public = ["src/core/viewed/file.ts", "src/core/viewed/queue.ts"]
 imports = ["core/changedLines", "core/lineRanges", "core/review", "core/savedFile"]
 
 [modules."kit/FileTree"]

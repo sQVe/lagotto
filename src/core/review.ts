@@ -96,11 +96,27 @@ export const Part = Schema.Struct({
   left: Schema.Int,
 });
 
+/** A file to review. */
+export const Queued = Schema.Struct({
+  index: Schema.Int,
+  /** Whether the reader put it off. */
+  off: Schema.Boolean,
+});
+
+/** Where a file is now. One to review goes to the end of those that wait. */
+export const Placed = Schema.Struct({
+  index: Schema.Int,
+  place: Schema.Literals(['review', 'files']),
+  off: Schema.optionalKey(Schema.Boolean),
+});
+
 export const Marks = Schema.Struct({
   viewed: Schema.Array(Schema.Int),
   parts: Schema.Array(Part),
   /** Files that changed after they were viewed. */
   changed: Schema.Array(Schema.Int),
+  /** The files to review, in order. Those that changed after they were viewed come first. */
+  queue: Schema.Array(Queued),
   problem: Schema.optionalKey(Schema.String),
 });
 
@@ -214,7 +230,11 @@ export class Reviews extends RpcGroup.make(
     success: Schema.Struct({ review: Review, marks: Marks }),
     error: ReviewError,
   }),
-  Rpc.make('saveMarks', { payload: { marks: Schema.Array(Mark) }, error: ReviewError }),
+  /** The files that moved go to their places after the marks are saved. */
+  Rpc.make('saveMarks', {
+    payload: { marks: Schema.Array(Mark), places: Schema.optionalKey(Schema.Array(Placed)) },
+    error: ReviewError,
+  }),
   /** What is hidden in the repository comes with the choices once its review is read. */
   Rpc.make('readChoices', {
     success: Schema.Struct({

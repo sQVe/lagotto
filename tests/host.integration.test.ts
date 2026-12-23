@@ -18,6 +18,8 @@ import type { Lines } from '../src/core/lineRanges.ts';
 import { matchLimit, pageBatchLimit, Reviews } from '../src/core/review.ts';
 import { runGit } from './runGit.ts';
 
+type ReviewsClient = RpcClient.FromGroup<typeof Reviews, RpcClientError.RpcClientError>;
+
 const makeFolders = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
 
@@ -71,7 +73,7 @@ for (const mode of ['desktop', 'browser']) {
           return { ...opened, saved: yield* client.readChoices() };
         }).pipe(Effect.provide(protocol));
 
-        expect(marks).toEqual({ viewed: [], parts: [], changed: [] });
+        expect(marks).toEqual({ viewed: [], parts: [], changed: [], queue: [] });
 
         expect(saved).toEqual({
           repositories: [
@@ -470,6 +472,9 @@ const windowsOf =
       return result;
     });
 
+const saveMarksOf = (client: ReviewsClient, changes: Parameters<ReviewsClient['saveMarks']>[0]) =>
+  client.saveMarks(changes);
+
 it.live('keeps a mark made right before the window closes, until the file changes', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
@@ -513,10 +518,22 @@ it.live('keeps a mark made right before the window closes, until the file change
 
     const reloaded = yield* Effect.forkChild(readMarks);
     yield* Deferred.succeed(release, undefined);
-    expect(yield* Fiber.join(reloaded)).toEqual({ viewed: [indexOf], parts: [], changed: [] });
+
+    expect(yield* Fiber.join(reloaded)).toEqual({
+      viewed: [indexOf],
+      parts: [],
+      changed: [],
+      queue: [],
+    });
 
     yield* files.writeFileString(root + '/long.txt', 'changed');
-    expect(yield* readMarks).toEqual({ viewed: [], parts: [], changed: [indexOf] });
+
+    expect(yield* readMarks).toEqual({
+      viewed: [],
+      parts: [],
+      changed: [indexOf],
+      queue: [{ index: indexOf, off: false }],
+    });
 
     yield* inWindow((client) =>
       client
@@ -524,7 +541,7 @@ it.live('keeps a mark made right before the window closes, until the file change
         .pipe(Effect.andThen(client.saveMarks({ marks: [{ index: indexOf, viewed: false }] }))),
     );
 
-    expect(yield* readMarks).toEqual({ viewed: [], parts: [], changed: [] });
+    expect(yield* readMarks).toEqual({ viewed: [], parts: [], changed: [], queue: [] });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -559,6 +576,7 @@ it.live('keeps the viewed lines of a file at their lines while others are added'
       viewed: [],
       parts: [{ index, lines, left: 1990 }],
       changed: [],
+      queue: [],
     });
 
     const text = yield* files.readFileString(root + '/long.txt');
@@ -568,10 +586,11 @@ it.live('keeps the viewed lines of a file at their lines while others are added'
       viewed: [],
       parts: [{ index, lines: { old: [], new: [[12, 21]] }, left: 1991 }],
       changed: [index],
+      queue: [],
     });
 
     yield* mark(true, { old: [], new: [[1, 2001]] });
-    expect(yield* readMarks).toEqual({ viewed: [index], parts: [], changed: [] });
+    expect(yield* readMarks).toEqual({ viewed: [index], parts: [], changed: [], queue: [] });
 
     yield* mark(false, { old: [], new: [[1, 1]] });
 
@@ -579,6 +598,64 @@ it.live('keeps the viewed lines of a file at their lines while others are added'
       viewed: [],
       parts: [{ index, lines: { old: [], new: [[2, 2001]] }, left: 1 }],
       changed: [],
+      queue: [],
     });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('keeps the order of the files to review, and puts a viewed one that changed first', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const data = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, { data: data, config: data }));
+
+    const save = (changes: Parameters<typeof saveMarksOf>[1]) =>
+      inWindow((client) => client.readReview().pipe(Effect.andThen(saveMarksOf(client, changes))));
+
+    const { review } = yield* inWindow((client) => client.readReview());
+    const long = review.files.findIndex(({ path }) => path === 'long.txt');
+    const [one = -1, two = -1] = [...review.files.keys()].filter((index) => index !== long);
+
+    const readQueue = inWindow((client) =>
+      client.readReview().pipe(Effect.map(({ marks }) => marks.queue)),
+    );
+
+    yield* save({
+      marks: [],
+      places: [one, two, long].map((index) => ({ index, place: 'review' as const })),
+    });
+
+    yield* save({ marks: [], places: [{ index: one, place: 'review', off: true }] });
+
+    expect(yield* readQueue).toEqual([
+      { index: two, off: false },
+      { index: long, off: false },
+      { index: one, off: true },
+    ]);
+
+    yield* save({
+      marks: [{ index: long, viewed: true }],
+      places: [{ index: two, place: 'files' }],
+    });
+
+    expect(yield* readQueue).toEqual([{ index: one, off: true }]);
+
+    yield* files.writeFileString(root + '/long.txt', 'changed');
+
+    expect(yield* readQueue).toEqual([
+      { index: long, off: false },
+      { index: one, off: true },
+    ]);
+
+    // What is left of it still comes first once the reader has begun.
+    yield* files.writeFileString(root + '/long.txt', 'changed\nmore');
+
+    yield* save({
+      marks: [{ index: long, viewed: true, lines: { old: [], new: [[1, 1]] } }],
+    });
+
+    expect((yield* readQueue)[0]).toEqual({ index: long, off: false });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

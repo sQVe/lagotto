@@ -12,10 +12,12 @@ import { startEditor } from '../core/editor/start.ts';
 import { readReview } from '../core/git/git.ts';
 import { countLines } from '../core/lineRanges.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
-import type { FileLine, Mark, Part } from '../core/review.ts';
+import type { FileLine, Mark, Part, Placed, Queued } from '../core/review.ts';
 import { savedViewed } from '../core/viewed/file.ts';
-import { keyOf, readViewed } from '../core/viewed/viewed.ts';
-import type { MarkedFile, NewMark } from '../core/viewed/viewed.ts';
+import { keyOf } from '../core/viewed/queue.ts';
+import type { MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
+import { readViewed } from '../core/viewed/viewed.ts';
+import type { NewMark, ViewedFiles } from '../core/viewed/viewed.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
 
@@ -31,6 +33,8 @@ interface ReadMarks {
   readonly viewed: number[];
   readonly parts: (typeof Part.Type)[];
   readonly changed: number[];
+  /** Files that changed after all of them was viewed. */
+  readonly returned: number[];
 }
 
 const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile => ({
@@ -41,7 +45,7 @@ const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile =
 const addMark = (
   marks: ReadMarks,
   index: number,
-  { viewed, changed, lines, left }: ReturnType<typeof readViewed>,
+  { viewed, changed, returned, lines, left }: ReturnType<typeof readViewed>,
 ) => {
   if (viewed) {
     marks.viewed.push(index);
@@ -52,8 +56,33 @@ const addMark = (
   if (changed) {
     marks.changed.push(index);
   }
+
+  if (returned) {
+    marks.returned.push(index);
+  }
 };
 
+/** The files that wait for review, after those that the reader has to view again. */
+const readQueue = (
+  { files }: OpenReview,
+  { queue = [] }: ViewedFiles,
+  returned: readonly number[],
+): (typeof Queued.Type)[] => {
+  const indices = new Map(files.map((file, index) => [keyOf(markedFile(file)), index]));
+
+  const waiting = queue.flatMap(({ off = false, ...file }) => {
+    const index = indices.get(keyOf(file));
+
+    return index === undefined ? [] : [{ index, off }];
+  });
+
+  const known = new Set(waiting.map(({ index }) => index));
+  const first = returned.filter((index) => !known.has(index));
+
+  return [...first.map((index) => ({ index, off: false })), ...waiting];
+};
+
+const unknownFile = Effect.fail(new ReviewError({ message: 'Unknown file.' }));
 const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }));
 
 export const host = Effect.fn('host')(function* (
@@ -91,7 +120,7 @@ export const host = Effect.fn('host')(function* (
   const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
     const { saved, problem } = yield* saving.withPermit(viewed.open(review.place));
     const known = new Map(saved.files.map((file) => [keyOf(file), file]));
-    const marks: ReadMarks = { viewed: [], parts: [], changed: [] };
+    const marks: ReadMarks = { viewed: [], parts: [], changed: [], returned: [] };
     let unread = problem;
 
     for (const [index, listed] of review.files.entries()) {
@@ -110,20 +139,38 @@ export const host = Effect.fn('host')(function* (
 
     yield* Effect.forkIn(viewed.forgetOld, lifetime);
 
-    return { ...marks, ...(unread === undefined ? {} : { problem: unread }) };
+    const { returned, ...rest } = marks;
+    const queue = readQueue(review, saved, returned);
+
+    return { ...rest, queue, ...(unread === undefined ? {} : { problem: unread }) };
   });
 
   const saveMarks = Effect.fn('saveMarks')(function* (
     { review, opened }: Session,
     marks: readonly (typeof Mark.Type)[],
+    moved: readonly (typeof Placed.Type)[],
   ) {
     const all: NewMark[] = [];
+    const places: PlacedFile[] = [];
+
+    for (const { index, ...placed } of moved) {
+      const file = review.files[index];
+
+      if (!file) {
+        return yield* unknownFile;
+      }
+
+      const read = yield* Effect.option(review.readChanges(index));
+      const changes = Option.getOrUndefined(read);
+
+      places.push({ ...markedFile(file), ...placed, changes });
+    }
 
     for (const mark of marks) {
       const file = review.files[mark.index];
 
       if (!file) {
-        return yield* new ReviewError({ message: 'Unknown file.' });
+        return yield* unknownFile;
       }
 
       const { index, viewed: adding, lines, quiet } = mark;
@@ -137,7 +184,7 @@ export const host = Effect.fn('host')(function* (
       all.push({ ...markedFile(file), viewed: adding, changes, lines, shown });
     }
 
-    return yield* viewed.save(review.place, all, opened);
+    return yield* viewed.save(review.place, { marks: all, places }, opened);
   });
 
   const openInEditor = Effect.fn('openInEditor')(function* (
@@ -222,12 +269,12 @@ export const host = Effect.fn('host')(function* (
     readChoices: (_, { client }) => choices.read(sessions.get(client.id)?.review.repository),
     saveChoices: ({ changes }, { client }) =>
       choices.save(changes, sessions.get(client.id)?.review.repository),
-    saveMarks: ({ marks }, { client }) => {
+    saveMarks: ({ marks, places = [] }, { client }) => {
       const session = sessions.get(client.id);
 
       // Reloading the page right after a mark must not stop the save.
       return session
-        ? Effect.uninterruptible(saving.withPermit(saveMarks(session, marks)))
+        ? Effect.uninterruptible(saving.withPermit(saveMarks(session, marks, places)))
         : reviewGone;
     },
     readBase: ({ index }, { client }) =>
