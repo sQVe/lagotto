@@ -1,12 +1,13 @@
 import { attachHeader, dockInput } from './fileHeader.ts';
-import { lineBelow, movedBy } from './heldLine.ts';
+import { lineBelow, distanceTo } from './heldLine.ts';
 import type { HeldLine } from './heldLine.ts';
 import { horizontal } from './horizontal.ts';
+import { tabSize } from './indent.ts';
 import type { Row } from './markdown.ts';
 import { pageCache } from './pageCache.ts';
 import { pagePrefetch } from './pagePrefetch.ts';
 import { pageRenderer } from './pageRenderer.ts';
-import type { DiffSlot } from './pageRenderer.ts';
+import type { DiffSlot, Drawing } from './pageRenderer.ts';
 import { placeIn } from './place.ts';
 import type { Layout } from './place.ts';
 import { loadDocument, loadPictures, renderRow, reveal } from './prose.ts';
@@ -49,7 +50,12 @@ interface Readers {
   readonly after: Read;
 }
 
-type LayoutChoice = Layout | 'automatic';
+interface Choice {
+  readonly layout: Layout | 'automatic';
+  readonly wrap: boolean;
+}
+
+const isSame = (a: Choice, b: Choice) => a.layout === b.layout && a.wrap === b.wrap;
 
 const immediateOverscan = { behind: 240, ahead: 240, maxCodeRows: 360 };
 const overscan = { behind: 500, ahead: 1000, maxCodeRows: 360 };
@@ -77,6 +83,9 @@ const columnRuler = () => {
   return { card, columns, fits: () => columns.getBoundingClientRect().width <= card.clientWidth };
 };
 
+/** Whether a page still has the height planned for it, because it is not drawn. */
+const isReserved = (element: HTMLElement) => element.style.height.endsWith('px');
+
 const cacheSize = 64;
 
 export const viewport = (
@@ -89,12 +98,12 @@ export const viewport = (
     layout: (drawn: Layout) => void;
     copying: (step: 'started' | 'failed') => void;
   },
-  initial: { listed: readonly number[]; rendered: boolean; layout: LayoutChoice },
+  initial: Choice & { listed: readonly number[]; rendered: boolean },
 ): {
   jump: (index: number) => void;
   visit: (index: number) => void;
   arrange: (next: readonly number[]) => void;
-  choose: (next: LayoutChoice) => void;
+  choose: (next: Choice) => void;
   toggle: (index: number) => void;
   copy: () => void;
   close: () => void;
@@ -108,6 +117,7 @@ export const viewport = (
   dock.style.height = pixels(rowHeights.windowHeader);
   node.className = 'diff';
   node.style.setProperty('--size-line', pixels(rowHeights.line));
+  node.style.setProperty('--diffs-tab-size', String(tabSize));
   node.tabIndex = 0;
   root.replaceChildren(dock, node);
   dockInput(dock, node, signal);
@@ -117,18 +127,17 @@ export const viewport = (
 
   node.append(ruler.card);
 
-  let choice = initial.layout;
+  let choice: Choice = initial;
 
-  const wantedLayout = (): Layout => {
-    if (choice !== 'automatic') {
-      return choice;
-    }
+  const wantedDrawing = (): Drawing => {
+    const { layout: wanted, wrap } = choice;
+    const fitting = ruler.fits() ? 'split' : 'unified';
 
-    return ruler.fits() ? 'split' : 'unified';
+    return { layout: wanted === 'automatic' ? fitting : wanted, wrap };
   };
 
-  let arrangement = wantedLayout();
-  const renderer = pageRenderer(arrangement);
+  let drawing = wantedDrawing();
+  const renderer = pageRenderer(drawing);
 
   renderer.preload(files.map((file) => file.path));
 
@@ -174,7 +183,7 @@ export const viewport = (
     }
   }
 
-  const makePlan = () => layout(files, collapsed, heights, documents, listed, arrangement);
+  const makePlan = () => layout(files, collapsed, heights, documents, listed, drawing.layout);
   let plan = makePlan();
   const startOf = (index: number) => plan.starts.get(index) ?? 0;
   const mounted = new Map<ReturnType<typeof key>, Mounted>();
@@ -265,11 +274,13 @@ export const viewport = (
     const repaint = () => {
       const shadow = element.querySelector('diffs-container')?.shadowRoot;
 
-      shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
-        const side = code.hasAttribute('data-deletions') ? 'left' : 'right';
+      if (!drawing.wrap) {
+        shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
+          const side = code.hasAttribute('data-deletions') ? 'left' : 'right';
 
-        pan(code, block.index + ':' + side, item.controller.signal);
-      });
+          pan(code, block.index + ':' + side, item.controller.signal);
+        });
+      }
 
       paint();
     };
@@ -533,12 +544,79 @@ export const viewport = (
   };
 
   /** The held line, unless the reader has scrolled since. */
-  const checkHeld = () => {
-    if (held?.scroll !== scrollPosition()) {
-      held = undefined;
+  const checkHeld = () => (held?.scroll === scrollPosition() ? held : undefined);
+
+  const drawnPage = (page: number) =>
+    mounted.get(page)?.element.querySelector('diffs-container')?.shadowRoot ?? undefined;
+
+  const lineAtTop = (): typeof held => {
+    const scroll = scrollPosition();
+    const block = plan.blocks[locate(plan.blocks, scroll)];
+    const drawn = block && drawnPage(block.page);
+    const line = drawn && lineBelow(drawn, block.page, node.getBoundingClientRect().top);
+
+    return line && { ...line, index: block.index, scroll };
+  };
+
+  // A part of a pixel can move a word to the next row, so whole pixels are not enough.
+  const cardWidth = () => ruler.card.getBoundingClientRect().width;
+
+  let width = cardWidth();
+  let noting: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Holds the line at the top. A new width has already moved the text by the time anything can ask
+   * where it was.
+   */
+  const noteLine = () => {
+    clearTimeout(noting);
+
+    // After the frame, when the browser has already laid out the text.
+    noting = setTimeout(() => {
+      if (cardWidth() === width) {
+        held = checkHeld() ?? lineAtTop();
+      } else {
+        actions.followWidth();
+      }
+    });
+  };
+
+  const recordHeight = (element: HTMLElement, height: number): boolean => {
+    if (height <= 0 || height === Number(element.dataset.height)) {
+      return false;
     }
 
-    return held;
+    element.dataset.height = String(height);
+    const row = rowNodes.get(element);
+
+    if (row) {
+      documents.measured.set(row, height);
+    } else {
+      heights.set(Number(element.dataset.page), height);
+    }
+
+    return true;
+  };
+
+  /** Drops the heights of what is off screen, because another width wraps its text differently. */
+  const forgetHeights = () => {
+    heights.clear();
+    documents.measured = new WeakMap();
+    documents.estimates.clear();
+
+    for (const { element } of mounted.values()) {
+      if (element.dataset.height === undefined) {
+        continue;
+      }
+
+      delete element.dataset.height;
+
+      // Until it is drawn, a page keeps the height reserved for it at the old width. A page that
+      // cannot load keeps it too.
+      if (!isReserved(element)) {
+        recordHeight(element, element.getBoundingClientRect().height);
+      }
+    }
   };
 
   const keepPosition = (block: Block, delta: number) => {
@@ -611,6 +689,11 @@ export const viewport = (
       positionHeader(block, item);
 
       return;
+    }
+
+    // A new width can change the plan before the page is drawn, or when it cannot load.
+    if (block.row === undefined && isReserved(element)) {
+      element.style.height = block.height + 'px';
     }
 
     const groupStart = block.groupStart === true;
@@ -894,6 +977,7 @@ export const viewport = (
     reportActive(next);
     paint();
     prefetcher.schedule();
+    noteLine();
   };
 
   const forgetHidden = () => {
@@ -912,6 +996,11 @@ export const viewport = (
 
     plan = makePlan();
     retain(pages, plan.pages);
+
+    if (held && !plan.pages.includes(held.place.page)) {
+      held = undefined;
+    }
+
     forgetHidden();
     resize(true);
   };
@@ -943,18 +1032,6 @@ export const viewport = (
     return plan.blocks[first + 1] ?? plan.blocks[first - 1];
   };
 
-  const drawnPage = (page: number) =>
-    mounted.get(page)?.element.querySelector('diffs-container')?.shadowRoot ?? undefined;
-
-  const lineAtTop = (): typeof held => {
-    const scroll = scrollPosition();
-    const block = plan.blocks[locate(plan.blocks, scroll)];
-    const drawn = block && drawnPage(block.page);
-    const line = drawn && lineBelow(drawn, block.page, node.getBoundingClientRect().top);
-
-    return line && { ...line, index: block.index, scroll };
-  };
-
   /** Whether an action has to wait until the page at the top is drawn. */
   const waitForTop = (action: () => void, file?: number): boolean => {
     draw();
@@ -974,22 +1051,45 @@ export const viewport = (
     return late;
   };
 
+  const lineToSettle = () => {
+    checkChosen();
+
+    // A picked file that is still finding its place comes before the row at the top.
+    return chosen?.settling === true ? undefined : checkHeld();
+  };
+
   /** Moves the held line back once its page is drawn, because until then its place is a guess. */
   const settleLine = () => {
-    const line = checkHeld();
+    const line = lineToSettle();
     const drawn = line && drawnPage(line.place.page);
+    const element = line && mounted.get(line.place.page)?.element;
 
-    if (!line || !drawn) {
+    if (!drawn || !element) {
       return;
     }
 
-    const moved = movedBy(drawn, line, node.getBoundingClientRect().top) ?? 0;
-
-    if (Math.abs(moved) >= 1) {
-      seek(scrollPosition() + moved);
-      line.scroll = scrollPosition();
-      draw();
+    // The line can be past the height planned for its page, where another page would show.
+    if (recordHeight(element, element.getBoundingClientRect().height)) {
+      plan = makePlan();
+      resize(true);
     }
+
+    const page = plan.blocks.find((block) => key(block) === line.place.page);
+    const distance = distanceTo(drawn, line, element.getBoundingClientRect().top);
+
+    if (!page || distance === undefined) {
+      return;
+    }
+
+    const top = page.top + distance;
+
+    if (plan === lastDrawnPlan && Math.abs(top - scrollPosition()) < 1) {
+      return;
+    }
+
+    seek(top);
+    line.scroll = scrollPosition();
+    draw();
   };
 
   const seekLine = (line: NonNullable<typeof held>): boolean => {
@@ -999,7 +1099,7 @@ export const viewport = (
       return false;
     }
 
-    const place = placeIn(file, line.place, arrangement);
+    const place = placeIn(file, line.place, drawing.layout);
     const target = plan.blocks.find(({ page, rows }) => rows !== undefined && page === place.page);
 
     if (!target) {
@@ -1025,7 +1125,7 @@ export const viewport = (
 
   const arrangeLater = () => {
     // The window or sidebar can be changing size again by the time the page is drawn.
-    if (choice === 'automatic') {
+    if (choice.layout === 'automatic') {
       changedWidth();
     } else {
       actions.arrangeCode();
@@ -1033,9 +1133,9 @@ export const viewport = (
   };
 
   const arrangeCode = () => {
-    const next = wantedLayout();
+    const next = wantedDrawing();
 
-    if (next === arrangement) {
+    if (isSame(next, drawing)) {
       return;
     }
 
@@ -1051,8 +1151,8 @@ export const viewport = (
     const kept = Array.from(mounted).filter(([, { block }]) => block.rows === undefined);
 
     prune(new Set(kept.map(([id]) => id)));
-    arrangement = next;
-    renderer.arrange(arrangement);
+    drawing = next;
+    renderer.arrange(drawing);
     heights.clear();
     held = undefined;
     showFiles();
@@ -1063,7 +1163,7 @@ export const viewport = (
 
     draw();
     settleLine();
-    report.layout(arrangement);
+    report.layout(drawing.layout);
   };
 
   const invalidate = (index: number) => {
@@ -1140,7 +1240,7 @@ export const viewport = (
       return;
     }
 
-    const target = rich ? 'split' : arrangement;
+    const target = rich ? 'split' : drawing.layout;
     const destination = pageAtTop(index, target);
 
     if (rich) {
@@ -1224,8 +1324,6 @@ export const viewport = (
     refresh(index);
   };
 
-  const actions = { refresh, switchMode, expand, fold, settleLine, arrangeCode };
-
   const changeVisibility = (index: number) => {
     const file = files[index];
 
@@ -1269,52 +1367,51 @@ export const viewport = (
     { signal },
   );
 
-  const scrolled = () => {
-    draw();
-    resume();
-  };
+  const recordHeights = (entries: readonly ResizeObserverEntry[]): boolean => {
+    let changed = false;
 
-  node.addEventListener('scroll', scrolled, { signal });
+    for (const { target, borderBoxSize } of entries) {
+      const height = borderBoxSize[0]?.blockSize ?? target.getBoundingClientRect().height;
 
-  const recordHeight = (entry: ResizeObserverEntry): boolean => {
-    const element = entry.target;
-
-    if (!(element instanceof HTMLElement)) {
-      return false;
-    }
-
-    const height = entry.borderBoxSize[0]?.blockSize ?? element.getBoundingClientRect().height;
-
-    if (height <= 0 || height === Number(element.dataset.height)) {
-      return false;
-    }
-
-    element.dataset.height = String(height);
-    const row = rowNodes.get(element);
-
-    if (row) {
-      documents.measured.set(row, height);
-    } else {
-      heights.set(Number(element.dataset.page), height);
-    }
-
-    return true;
-  };
-
-  const observer = new ResizeObserver((entries) => {
-    checkChosen();
-
-    const anchor = anchorAtTop();
-    let resizedViewport = false;
-    let changed = chosen !== undefined && chosen.viewport !== node.clientHeight;
-
-    for (const entry of entries) {
-      if (entry.target === node) {
-        resizedViewport = true;
-      } else if (recordHeight(entry)) {
+      if (target instanceof HTMLElement && target !== node && recordHeight(target, height)) {
         changed = true;
       }
     }
+
+    return changed;
+  };
+
+  const redraw = () => {
+    if (!signal.aborted) {
+      // Before the page is drawn anew, because its old place can now belong to another page.
+      settleLine();
+      draw();
+      settleLine();
+      noteLine();
+    }
+  };
+
+  const isChosenResized = () => chosen !== undefined && chosen.viewport !== node.clientHeight;
+
+  const checkWidth = (): boolean => {
+    const next = cardWidth();
+    const changed = next !== width;
+
+    if (changed) {
+      width = next;
+      forgetHeights();
+    }
+
+    return changed;
+  };
+
+  const adjust = (entries: readonly ResizeObserverEntry[]) => {
+    checkChosen();
+
+    const line = checkHeld();
+    const anchor = anchorAtTop();
+    const rewrapped = checkWidth();
+    const changed = recordHeights(entries) || rewrapped || isChosenResized();
 
     if (changed && anchor) {
       const delta = scrollPosition() - anchor.top;
@@ -1322,19 +1419,73 @@ export const viewport = (
       plan = makePlan();
       resize(true);
       holdPosition(anchor, delta);
-    } else if (resizedViewport) {
-      needsResize = true;
+    } else {
+      needsResize ||= entries.some(({ target }) => target === node);
     }
 
-    if (changed || resizedViewport) {
-      requestAnimationFrame(() => {
-        if (!signal.aborted) {
-          draw();
-          settleLine();
-        }
-      });
+    // A shorter review can end above the place of the line.
+    if (line && chosen?.settling !== true) {
+      line.scroll = scrollPosition();
+      held = line;
+    }
+
+    // At once after a new height, so no frame shows the new place with the pages not yet moved.
+    if (changed) {
+      redraw();
+    } else if (needsResize) {
+      requestAnimationFrame(redraw);
+    } else {
+      noteLine();
+    }
+  };
+
+  /**
+   * Handles a new width. A scroll just before it has no line noted yet, so the held line moves along
+   * until the text is in place.
+   */
+  const followWidth = (entries: readonly ResizeObserverEntry[] = []) => {
+    const scroll = scrollPosition();
+    const scrolledBy = held ? scroll - held.scroll : 0;
+
+    if (held && scrolledBy !== 0) {
+      held = { ...held, top: held.top - scrolledBy, scroll };
+    }
+
+    adjust(entries);
+
+    if (scrolledBy !== 0) {
+      held = lineAtTop();
+    }
+  };
+
+  const actions = {
+    refresh,
+    switchMode,
+    expand,
+    fold,
+    settleLine,
+    arrangeCode,
+    followWidth,
+  };
+
+  const observer = new ResizeObserver((entries) => {
+    if (cardWidth() === width) {
+      adjust(entries);
+    } else {
+      followWidth(entries);
     }
   });
+
+  const scrolled = () => {
+    if (cardWidth() !== width) {
+      followWidth();
+    }
+
+    draw();
+    resume();
+  };
+
+  node.addEventListener('scroll', scrolled, { signal });
 
   const visit = (index: number) => {
     // A pick can arrive together with a filter that leaves its file out.
@@ -1351,7 +1502,7 @@ export const viewport = (
   root.inert = files.length > 0 && listed.length === 0;
   observer.observe(node);
   draw();
-  report.layout(arrangement);
+  report.layout(drawing.layout);
 
   const widthObserver = new ResizeObserver(changedWidth);
 
@@ -1370,8 +1521,8 @@ export const viewport = (
       visit(index);
     },
     visit,
-    choose(next: LayoutChoice): void {
-      if (choice !== next) {
+    choose(next: Choice): void {
+      if (!isSame(next, choice)) {
         choice = next;
         arrangeCode();
       }
@@ -1410,6 +1561,7 @@ export const viewport = (
       draw();
     },
     close(): void {
+      clearTimeout(noting);
       observer.disconnect();
       widthObserver.disconnect();
       controller.abort();

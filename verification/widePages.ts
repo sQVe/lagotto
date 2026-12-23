@@ -64,7 +64,7 @@ const view = viewport(
     layout: () => undefined,
     copying: () => undefined,
   },
-  { listed: [0], rendered: true, layout: 'split' },
+  { listed: [0], rendered: true, layout: 'split', wrap: false },
 );
 
 const columns = () =>
@@ -139,8 +139,83 @@ const largeView = viewport(
     layout: () => undefined,
     copying: () => undefined,
   },
-  { listed: [0], rendered: true, layout: 'split' },
+  { listed: [0], rendered: true, layout: 'split', wrap: true },
 );
+
+const linesDrawn = () => {
+  const shadow = largePane.querySelector('diffs-container')?.shadowRoot;
+
+  return Array.from(shadow?.querySelectorAll<HTMLElement>('[data-line]') ?? []);
+};
+
+/** How far a character of a line is below the top of the diff. */
+const topOf = (line: number, character: number): number => {
+  const element = linesDrawn()[line];
+  const scroller = largePane.querySelector('.diff');
+
+  if (!element || !scroller) {
+    throw new Error('Missing line ' + line);
+  }
+
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  let remaining = character;
+
+  while (walker.nextNode()) {
+    const text = walker.currentNode;
+    const size = text.textContent?.length ?? 0;
+
+    if (remaining < size) {
+      const range = document.createRange();
+
+      range.setStart(text, remaining);
+      range.setEnd(text, remaining + 1);
+
+      return range.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    }
+
+    remaining -= size;
+  }
+
+  throw new Error('Missing character ' + character);
+};
+
+const heldLine = 200;
+const rowHeight = 20;
+const restingTime = 300;
+
+/** Starts on the second row of a wrapped line, and expects it at the top after each change. */
+const checkHeldRow = async () => {
+  const scroller = largePane.querySelector('.diff');
+
+  largePane.style.width = '500px';
+  await until(() => (linesDrawn()[heldLine]?.offsetHeight ?? 0) > rowHeight);
+
+  let character = 0;
+
+  while (topOf(heldLine, character) < topOf(heldLine, 0) + rowHeight / 2) {
+    character++;
+  }
+
+  scroller?.scrollBy(0, topOf(heldLine, character));
+
+  const expectHeld = async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, restingTime);
+    });
+
+    await until(() => Math.abs(topOf(heldLine, character)) < rowHeight);
+  };
+
+  await expectHeld();
+  largePane.style.width = '620px';
+  await expectHeld();
+  largePane.style.width = '440px';
+  await expectHeld();
+  largeView.choose({ layout: 'split', wrap: false });
+  await expectHeld();
+  largeView.choose({ layout: 'split', wrap: true });
+  await expectHeld();
+};
 
 const tokenColors = () => {
   const shadow = largePane.querySelector('diffs-container')?.shadowRoot;
@@ -156,6 +231,7 @@ const tokenColors = () => {
 
 try {
   await until(() => tokenColors().size >= 2);
+  await checkHeldRow();
 } finally {
   largeView.close();
   largePane.remove();

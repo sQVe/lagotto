@@ -381,7 +381,7 @@ export const ReviewViewNoDeps = Html.component({
     }
 
     const { review, selected, listed, choices } = model;
-    const { grouping, layout, markdown, filesWidth } = choices;
+    const { grouping, layout, wrap, markdown, filesWidth } = choices;
     const filtering = isFiltering(model);
     const filteringMark = filtering ? '' : undefined;
     const matching = filtering ? listed.length : undefined;
@@ -429,6 +429,7 @@ export const ReviewViewNoDeps = Html.component({
               listed,
               rendered: markdown === 'rendered',
               layout,
+              wrap,
               act: model.act,
               target: model.target,
               sequence: model.sequence,
@@ -459,8 +460,10 @@ export const ReviewViewNoDeps = Html.component({
             onEmit: {
               PickedLayout: (picked) =>
                 ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
+              PickedWrap: (picked) =>
+                ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
             },
-            props: { layout, drawn: model.drawn },
+            props: { layout, drawn: model.drawn, wrap },
             fallback: () => h.span('Cannot change the view.'),
           }),
         ),
@@ -509,6 +512,8 @@ export const ReviewViewNoDeps = Html.component({
                   ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
                 PickedLayout: (picked) =>
                   ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
+                PickedWrap: (picked) =>
+                  ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
                 PickedMarkdown: (picked) =>
                   ReviewMessage.PickedChoices({ changes: { markdown: picked.markdown } }),
                 PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
@@ -519,6 +524,7 @@ export const ReviewViewNoDeps = Html.component({
                 grouping,
                 layout,
                 drawn: model.drawn,
+                wrap,
                 markdown,
                 kinds,
                 filtering,

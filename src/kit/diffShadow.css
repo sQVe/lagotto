@@ -18,6 +18,26 @@
   scrollbar-width: none;
 }
 
+/* Continued rows start two characters further in than their line, but leave at least half of the
+   column for text. */
+[data-overflow='wrap'] [data-line] {
+  min-width: 0;
+  overflow: clip;
+  text-indent: min(calc((var(--indent, 0) + 2) * 1ch), 50%) hanging;
+}
+
+/* Keeps the first word beside its indentation, also when it has to split. */
+[data-indent] {
+  white-space: pre;
+}
+
+/* Indentation that would fill the row starts past the left edge, so the first row has text. */
+[data-indent='first'] {
+  --excess: min(0px, calc(100% - (var(--indent, 0) + 8) * 1ch));
+
+  margin-inline-start: var(--excess);
+}
+
 /* Pierre mixes its own line colors, so replace the result with the exact token. */
 [data-line-type='change-addition'] {
   --diffs-computed-diff-line-bg: var(--color-code-added);

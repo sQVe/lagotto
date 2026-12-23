@@ -62,6 +62,7 @@ for (const mode of ['desktop', 'browser']) {
             grouping: 'kind',
             markdown: 'rendered',
             layout: 'automatic',
+            wrap: true,
             filesWidth: 320,
           },
         });

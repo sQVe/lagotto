@@ -7,6 +7,7 @@ import {
 import type { FileDiffMetadata, SupportedLanguages } from '@pierre/diffs';
 
 import { diffTheme, diffWorkerPool } from './diffTheme.ts';
+import { markIndents } from './indent.ts';
 import type { Layout } from './place.ts';
 import type { Block } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
@@ -17,6 +18,12 @@ export interface DiffSlot {
   container?: HTMLElement | undefined;
   drawn: boolean;
   onRender: () => void;
+}
+
+/** How the code of every page is drawn. */
+export interface Drawing {
+  readonly layout: Layout;
+  readonly wrap: boolean;
 }
 
 interface CachedSlot {
@@ -35,8 +42,8 @@ export interface PageRenderer {
     callbacks: { readonly paint: () => void; readonly drawn: () => void },
   ) => DiffSlot | undefined;
   readonly release: (slot: DiffSlot, block: Block) => void;
-  /** Draws every page anew in another layout. Release the mounted pages first. */
-  readonly arrange: (next: Layout) => void;
+  /** Draws every page anew in another way. Release the mounted pages first. */
+  readonly arrange: (next: Drawing) => void;
   readonly close: () => void;
 }
 
@@ -79,8 +86,8 @@ const parseDiff = (block: Block, text: string, session: number): FileDiffMetadat
   return fileDiff;
 };
 
-export const pageRenderer = (initial: Layout): PageRenderer => {
-  let layout = initial;
+export const pageRenderer = (initial: Drawing): PageRenderer => {
+  let drawing = initial;
   const session = ++nextSession;
   const workerPool = diffWorkerPool();
   const parsed = new Map<number, FileDiffMetadata | null>();
@@ -130,15 +137,23 @@ export const pageRenderer = (initial: Layout): PageRenderer => {
       return recycled;
     }
 
+    const { layout, wrap } = drawing;
+    const overflow = wrap ? 'wrap' : 'scroll';
+
     const slot: DiffSlot = {
       drawn: false,
       onRender: noop,
       viewer: new FileDiff(
         {
           diffStyle: layout,
+          overflow,
           ...diffTheme,
           disableFileHeader: true,
-          onPostRender: () => {
+          onPostRender: (container, _viewer, phase) => {
+            if (wrap && phase !== 'unmount' && container.shadowRoot) {
+              markIndents(container.shadowRoot);
+            }
+
             slot.onRender();
           },
         },
@@ -309,9 +324,9 @@ export const pageRenderer = (initial: Layout): PageRenderer => {
     pool.length = 0;
   };
 
-  const arrange = (next: Layout) => {
+  const arrange = (next: Drawing) => {
     discard();
-    layout = next;
+    drawing = next;
   };
 
   const close = () => {
