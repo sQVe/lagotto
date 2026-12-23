@@ -15,6 +15,7 @@ import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 import { FileFilter } from './FileFilter.ts';
 import {
+  FocusDiff,
   LeaveSidebar,
   ReadReview,
   ReviewMessage,
@@ -140,6 +141,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       ],
       name: '',
       kinds: [],
+      pinned: undefined,
       choices: choices('kind'),
       unsaved: {},
       exposed: [],
@@ -152,6 +154,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       order: [0, 1],
       listed: [0, 1],
       selected: 0,
+      recent: [],
       act: 'jump',
       target: 0,
       sequence: 0,
@@ -292,23 +295,81 @@ it.effect('a review opened by folder starts at the first file in the tree', () =
   }),
 );
 
-it.effect('opening a file that the filter hides shows every file again', () =>
+it.effect('a picked file joins the ones a filter shows, until the filter changes', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
     story.resolve(ReadReview, loaded);
     story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
-    story.send(ReviewMessage.ClickedFile({ index: 1 }));
-    expect(story.model).toMatchObject({ kinds: ['Generated'], listed: [1], selected: 1 });
-    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    story.send(ReviewMessage.PickedFile({ index: 0 }));
+    story.expectExact(FocusDiff).resolve(FocusDiff, ReviewMessage.FocusedDiff());
 
     expect(story.model).toMatchObject({
-      kinds: [],
+      kinds: ['Generated'],
       listed: [0, 1],
       selected: 0,
       act: 'jump',
       target: 0,
     });
+
+    story.send(ReviewMessage.TypedName({ name: 'pnpm' }));
+    expect(story.model).toMatchObject({ listed: [1] });
+    story.send(ReviewMessage.TypedName({ name: '' }));
+    expect(story.model).toMatchObject({ kinds: ['Generated'], listed: [1] });
+    story.send(ReviewMessage.PickedKind({ kind: 'Docs' }));
+    story.send(ReviewMessage.TypedName({ name: '' }));
+    expect(story.model).toMatchObject({ listed: [1] });
+  }),
+);
+
+it.effect('a picked file that the search leaves out clears the search', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const focused = ReviewMessage.FocusedDiff();
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.TypedName({ name: 'one' }));
+    story.send(ReviewMessage.PickedFile({ index: 0 })).resolve(FocusDiff, focused);
+    expect(story.model).toMatchObject({ name: 'one', listed: [0] });
+    story.send(ReviewMessage.PickedFile({ index: 1 })).resolve(FocusDiff, focused);
+    expect(story.model).toMatchObject({ name: '', listed: [0, 1], selected: 1 });
+  }),
+);
+
+it.effect('a picked file keeps a search that finds it when only its kind is left out', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.TypedName({ name: 'one' }));
+    story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
+    expect(story.model).toMatchObject({ listed: [] });
+    story.send(ReviewMessage.PickedFile({ index: 0 }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    expect(story.model).toMatchObject({ name: 'one', kinds: ['Generated'], listed: [0] });
+  }),
+);
+
+it.effect('remembers the files jumped from, also after scrolling, the newest first', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('kind') }),
+    );
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ recent: [0] });
+    story.send(ReviewMessage.ViewedFile({ index: 2 }));
+    expect(story.model).toMatchObject({ recent: [0] });
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    expect(story.model).toMatchObject({ recent: [2] });
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    expect(story.model).toMatchObject({ recent: [2] });
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ recent: [0, 2] });
+    story.send(ReviewMessage.ViewedFile({ index: 0 }));
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    expect(story.model).toMatchObject({ recent: [0, 2] });
   }),
 );
 

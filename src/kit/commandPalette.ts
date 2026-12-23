@@ -6,14 +6,14 @@ import { keyHints } from './keyHints.ts';
 import { tip } from './Tooltip.ts';
 
 interface PaletteCommand<M> {
-  /** What typing searches. It also identifies the command, so keep it unique in its group. */
+  /** Identifies the command, so keep it unique in its group. */
   readonly label: string;
   /** Shown instead of the label. */
   readonly name?: string;
   /** Follows the name quietly. */
   readonly note?: string;
-  /** More text that typing searches. */
-  readonly keywords?: string;
+  /** The letters to mark, because typing found them, counted in whole characters. */
+  readonly marks?: { readonly name: readonly number[]; readonly note: readonly number[] };
   readonly icon: string;
   readonly detail?: string | undefined;
   /** Marks an option that is in effect now. */
@@ -27,6 +27,11 @@ interface PaletteCommand<M> {
   readonly message?: M;
 }
 
+export interface PaletteGroup<M> {
+  readonly name: string;
+  readonly commands: readonly PaletteCommand<M>[];
+}
+
 interface Palette<M> {
   readonly label: string;
   /** Says what the field searches. */
@@ -37,10 +42,8 @@ interface Palette<M> {
   /** Keeps the content while the closed dialog fades out. */
   readonly drawn: boolean;
   readonly query: string;
-  readonly groups: readonly {
-    readonly name: string;
-    readonly commands: readonly PaletteCommand<M>[];
-  }[];
+  /** What typing found, with the best match first. */
+  readonly groups: readonly PaletteGroup<M>[];
   readonly typed: (query: string) => M;
   readonly closed: M;
   /** Leaves an inner list. */
@@ -68,32 +71,33 @@ export const commandPalette = <M>(
       .attr('aria-hidden', 'true')
       .children(h.path.attr('d', path));
 
+  const drawText = (text: string, marks: readonly number[] = []) => {
+    const marked = new Set(marks);
+    const letters = Array.from(text);
+
+    return marks.length === 0
+      ? text
+      : letters.map((letter, index) => (marked.has(index) ? h.mark.children(letter) : letter));
+  };
+
   const drawRow = (command: PaletteCommand<M>) => {
-    const { label, name = label, note = '', icon, detail, keys, current, opens } = command;
+    const { label, name = label, note = '', marks, icon, detail, keys, current, opens } = command;
     const marker = current === true ? h.span.class('paletteCurrent').children('Current') : null;
     const hint = keys ? keyHints(h, keys) : null;
     const arrow = opens === true ? drawIcon(icons.next) : null;
 
     return [
       drawIcon(icon),
-      h.span.class('paletteName').children(name),
-      note === '' ? null : h.span.class('paletteNote').children(note),
+      h.span.class('paletteName').children(drawText(name, marks?.name)),
+      note === '' ? null : h.span.class('paletteNote').children(drawText(note, marks?.note)),
       h.span.class('paletteDetail').children(marker, detail, hint, arrow),
     ];
   };
 
   const search = () => {
-    const words = palette.query.toLowerCase().split(/\s+/u);
-
-    const matches = palette.groups
-      .flatMap(({ name, commands }) =>
-        commands.map((command) => ({ ...command, group: name, id: name + '\n' + command.label })),
-      )
-      .filter(({ label, keywords = '' }) => {
-        const texts = [label.toLowerCase(), keywords.toLowerCase()];
-
-        return texts.some((text) => words.every((word) => text.includes(word)));
-      });
+    const matches = palette.groups.flatMap(({ name, commands }) =>
+      commands.map((command) => ({ ...command, group: name, id: name + '\n' + command.label })),
+    );
 
     const found = matches.slice(0, mostRows);
     const hidden = matches.length - found.length;

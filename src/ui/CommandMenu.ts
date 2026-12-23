@@ -7,6 +7,7 @@ import { commandPalette } from '../kit/commandPalette.ts';
 import { Folds } from '../kit/FileTree.ts';
 import { icons } from '../kit/icons.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
+import { listFiles } from './filePicker.ts';
 import { foldFilesNames, foldFoldersNames } from './folding.ts';
 import { describeDrawn, DrawnLayout, layouts, whitespaceName, wrapName } from './ViewMenu.ts';
 
@@ -18,7 +19,27 @@ const hotkeys = Object.values(commands).map((command) => ({
 
 const describeSwitch = (isOn: boolean) => (isOn ? 'On' : 'Off');
 
-const Submenu = Schema.Literals(['kind', 'grouping', 'layout', 'markdown', 'hotkeys']);
+const Submenu = Schema.Literals(['files', 'kind', 'grouping', 'layout', 'markdown', 'hotkeys']);
+
+const describeList = (submenu: typeof Submenu.Type | undefined) => {
+  const label = 'Commands';
+
+  if (submenu === undefined) {
+    return { label, searches: 'Search commands', nothing: 'No matching commands.' };
+  }
+
+  if (submenu === 'files') {
+    const { name } = commands.files;
+
+    return { label: name, searches: 'Search files', nothing: 'No matching files.' };
+  }
+
+  if (submenu === 'hotkeys') {
+    return { label, searches: 'Search hotkeys', nothing: 'No matching hotkeys.' };
+  }
+
+  return { label, searches: 'Search choices', nothing: 'No matching choices.' };
+};
 
 const Events = UiSchema.TaggedEnum({
   PickedGrouping: { grouping: Grouping },
@@ -37,6 +58,7 @@ const Events = UiSchema.TaggedEnum({
 
 const CommandMenuMessage = UiSchema.TaggedEnum({
   RequestedMenu: {},
+  RequestedFiles: {},
   ClosedMenu: {},
   OpenedSubmenu: { submenu: Submenu },
   LeftSubmenu: {},
@@ -81,6 +103,10 @@ export const CommandMenu = Html.component({
       Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
     ),
     order: Schema.Array(Schema.Int),
+    listed: Schema.Array(Schema.Int),
+    selected: Schema.Int,
+    /** The files last jumped from, the newest first. */
+    recent: Schema.Array(Schema.Int),
     fileFolds: Folds,
     folderFolds: Folds,
   }),
@@ -102,9 +128,13 @@ export const CommandMenu = Html.component({
   }),
   update: {
     RequestedMenu: (context) =>
-      context.model.open
+      context.model.open && context.model.submenu !== 'files'
         ? context.set({ ...context.model, open: false }).run(FadeOut.make({}))
         : { open: true, drawn: true, submenu: undefined, query: '' },
+    RequestedFiles: (context) =>
+      context.model.open && context.model.submenu === 'files'
+        ? context.set({ ...context.model, open: false }).run(FadeOut.make({}))
+        : { open: true, drawn: true, submenu: 'files', query: '' },
     ClosedMenu: (context) => context.set({ ...context.model, open: false }).run(FadeOut.make({})),
     OpenedSubmenu: ({ model }, { submenu }) => ({ ...model, submenu, query: '' }),
     LeftSubmenu: ({ model }) => ({ ...model, submenu: undefined }),
@@ -175,7 +205,7 @@ export const CommandMenu = Html.component({
   },
   view: (h, model) => {
     const { grouping, layout, drawn, wrap, hideWhitespace, markdown, kinds } = h.props;
-    const { filtering, viewed, files, order, fileFolds, folderFolds } = h.props;
+    const { filtering, viewed, fileFolds, folderFolds } = h.props;
 
     const reload = 'After reload';
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
@@ -253,18 +283,12 @@ export const CommandMenu = Html.component({
       },
     ].filter(({ choices }) => choices.length > 0);
 
-    const openFile = (index: number) => {
-      const { path = '', from = '' } = files[index] ?? {};
-      const start = path.lastIndexOf('/') + 1;
-
-      return {
-        label: path,
-        name: path.slice(start),
-        note: path.slice(0, Math.max(0, start - 1)),
-        keywords: from,
-        icon: icons.file,
-        message: CommandMenuMessage.PickedFile({ index }),
-      };
+    const goToFile = {
+      label: commands.files.name + '…',
+      icon: icons.file,
+      keys: keysOf(commands.files),
+      opens: true,
+      message: CommandMenuMessage.OpenedSubmenu({ submenu: 'files' }),
     };
 
     const changeWrap = {
@@ -327,6 +351,11 @@ export const CommandMenu = Html.component({
       },
     ];
 
+    const words = model.query.toLowerCase().split(/\s+/u);
+
+    const matches = ({ label }: { label: string }) =>
+      words.every((word) => label.toLowerCase().includes(word));
+
     const showHotkeys = {
       label: 'Hotkeys…',
       icon: icons.keyboard,
@@ -335,8 +364,12 @@ export const CommandMenu = Html.component({
     };
 
     const listGroups = () => {
+      if (model.submenu === 'files') {
+        return listFiles(h.props, model.query, (index) => CommandMenuMessage.PickedFile({ index }));
+      }
+
       if (model.submenu === 'hotkeys') {
-        return [{ name: 'Hotkeys', commands: hotkeys }];
+        return [{ name: 'Hotkeys', commands: hotkeys.filter(matches) }];
       }
 
       const inside = submenus.find(({ id }) => id === model.submenu);
@@ -352,7 +385,7 @@ export const CommandMenu = Html.component({
           message,
         }));
 
-        return [{ name, commands: listed }];
+        return [{ name, commands: listed.filter(matches) }];
       }
 
       const showAll = filtering
@@ -377,40 +410,27 @@ export const CommandMenu = Html.component({
             }))
           : submenus.flatMap(({ icon, choices }) => choices.map((choice) => ({ ...choice, icon })));
 
-      return [
-        {
-          name: 'Actions',
-          commands: [
-            ...showAll,
-            ...actions,
-            changeWrap,
-            changeWhitespace,
-            changeSidebar,
-            ...markFile,
-            ...foldAll,
-            showHotkeys,
-          ],
-        },
-        { name: 'Files', commands: order.map(openFile) },
+      const listed = [
+        ...showAll,
+        goToFile,
+        ...actions,
+        changeWrap,
+        changeWhitespace,
+        changeSidebar,
+        ...markFile,
+        ...foldAll,
+        showHotkeys,
       ];
+
+      return [{ name: 'Actions', commands: listed.filter(matches) }];
     };
 
     const back = model.submenu === undefined ? undefined : CommandMenuMessage.LeftSubmenu();
 
     const groups = model.drawn ? listGroups() : [];
 
-    const choiceTexts = { searches: 'Search choices', nothing: 'No matching choices.' };
-
-    const texts = back
-      ? choiceTexts
-      : { searches: 'Search commands and files', nothing: 'No matching commands or files.' };
-
-    const hotkeyTexts = { searches: 'Search hotkeys', nothing: 'No matching hotkeys.' };
-
     return commandPalette(h, {
-      label: 'Commands and files',
-      ...texts,
-      ...(model.submenu === 'hotkeys' ? hotkeyTexts : {}),
+      ...describeList(model.submenu),
       open: model.open,
       drawn: model.drawn,
       query: model.query,
@@ -421,10 +441,13 @@ export const CommandMenu = Html.component({
     });
   },
   subscriptions: ({ model }) => {
-    // Works in a dialog only to close its own.
-    const rows = hotkey(commands.menu, CommandMenuMessage.RequestedMenu(), {
-      whileModal: model.open,
-    });
+    // Works in a dialog only when it is its own.
+    const options = { whileModal: model.open };
+
+    const rows = [
+      ...hotkey(commands.menu, CommandMenuMessage.RequestedMenu(), options),
+      ...hotkey(commands.files, CommandMenuMessage.RequestedFiles(), options),
+    ];
 
     return [HtmlSubscription.shortcuts(rows, { preventDefault: true })];
   },

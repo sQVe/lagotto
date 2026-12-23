@@ -153,6 +153,13 @@
   font-size: var(--text-small);
 }
 
+.paletteName mark,
+.paletteNote mark {
+  background: none;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
 .paletteDetail {
   display: flex;
   gap: var(--space-4);
