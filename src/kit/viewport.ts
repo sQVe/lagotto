@@ -2342,10 +2342,10 @@ export const viewport = (
 
     checkChosen();
 
-    // The match was found in the other diff, so its place means nothing here.
+    // This match came while the pages loaded, and its place is in the diff that is drawn now.
     if (chosen?.match && turned.has(chosen.index)) {
-      stopSettling();
-      delete chosen.match;
+      chosen.match = 'found';
+      chosen.settling = true;
     }
 
     const goBack = holdReader(turned);
@@ -3139,6 +3139,13 @@ export const viewport = (
 
       if (!isAlike) {
         whitespace = next;
+
+        // The place of an earlier match is in the diff that goes away.
+        if (chosen?.match && isTurning(chosen.index)) {
+          stopSettling();
+          delete chosen.match;
+        }
+
         arrangeWhitespace();
       }
     },

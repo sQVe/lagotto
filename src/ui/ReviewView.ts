@@ -138,7 +138,14 @@ const orderBy = (files: readonly { path: string }[], grouping: (typeof Choices.T
   grouping === 'folder' ? folderOrder(files) : Array.from(files.keys());
 
 /** The matches, with the text they were found for. */
-const Answer = Schema.Struct({ ...Found.fields, query: Schema.String });
+const Answer = Schema.Struct({
+  ...Found.fields,
+  query: Schema.String,
+  /** The matches are of a diff that is no longer drawn, until the next answer. */
+  outdated: Schema.optionalKey(Schema.Boolean),
+});
+
+const outdate = (found: typeof Answer.Type | undefined) => found && { ...found, outdated: true };
 
 /** What decides which files are listed. */
 interface Narrowed extends Hiding {
@@ -255,11 +262,13 @@ const isOld = ({ kind }: { readonly kind: string }) => kind === 'removed';
 
 /**
  * Keeps the reader where they are when the same search has a new answer, because the diff now shows
- * other lines. When the current match is gone, the first one of its file takes over.
+ * other lines. When the current match is gone, the first one of its file takes over, or else of the
+ * file on screen.
  */
 const keepMatch = (
   model: Pick<Narrowed, 'found' | 'order'> & {
     readonly at: number;
+    readonly selected: number;
     readonly closed: readonly number[];
     readonly openMatches: readonly number[];
   },
@@ -273,7 +282,11 @@ const keepMatch = (
 
   const { lines } = found;
 
-  if (!lines.some(({ file }) => file === line.file)) {
+  const near = [line.file, model.selected].find((index) =>
+    lines.some(({ file }) => file === index),
+  );
+
+  if (near === undefined) {
     return undefined;
   }
 
@@ -285,7 +298,7 @@ const keepMatch = (
 
   // The limit can cut the last line short.
   const isGone = nth >= (lines[row]?.count ?? 0);
-  const at = isGone ? firstMatchFrom(lines, model.order, line.file) : matchIn(lines, row) + nth;
+  const at = isGone ? firstMatchFrom(lines, model.order, near) : matchIn(lines, row) + nth;
   const known = new Set(model.found.lines.map(({ file }) => file));
   const added = openAtFirst(lines, model.closed).filter((file) => !known.has(file));
 
@@ -325,7 +338,7 @@ const goToMatch = <
   const lines = model.found?.lines ?? [];
   const total = countMatches(lines);
 
-  if (total === 0) {
+  if (total === 0 || model.found?.outdated === true) {
     return model;
   }
 
@@ -1075,7 +1088,7 @@ export const ReviewViewNoDeps = Html.component({
       const { exposed } = model;
       const others = exposed.filter((other) => other !== index);
       const turned = exposed.includes(index) ? others : [...others, index];
-      const next = withLeft({ ...model, exposed: turned });
+      const next = withLeft({ ...model, exposed: turned, found: outdate(model.found) });
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -1139,7 +1152,10 @@ export const ReviewViewNoDeps = Html.component({
       const { chosen, save } = choose(model, changes);
       const { grouping, hideWhitespace } = changes;
 
-      const turned = hideWhitespace === undefined ? chosen : withLeft({ ...chosen, exposed: [] });
+      const turned =
+        hideWhitespace === undefined
+          ? chosen
+          : withLeft({ ...chosen, exposed: [], found: outdate(chosen.found) });
 
       const regrouped =
         grouping === undefined

@@ -1343,6 +1343,28 @@ it.effect('changing the kinds or the order searches again', () =>
   }),
 );
 
+it.effect('stays in the file on screen when the file of the current match has none left', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+
+    story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(1, 4), foundLine(2, 5)]));
+    story.send(ReviewMessage.ViewedFile({ index: 2 }));
+
+    const before = story.model.state === 'ready' && story.model.sequence;
+
+    story.send(ReviewMessage.ToggledWhitespace({ index: 0 }));
+    // The places are in the diff that went away, so a press waits for the new ones.
+    story.send(ReviewMessage.PressedEnter({ back: false }));
+    expect(story.model).toMatchObject({ at: 0, sequence: before });
+
+    story.resolve(SearchText, answer('retry', [foundLine(1, 4), foundLine(2, 5)]));
+    expect(story.model).toMatchObject({ at: 1, selected: 2, sequence: before });
+
+    story.send(ReviewMessage.PressedEnter({ back: false }));
+    expect(story.model).toMatchObject({ at: 0, target: 1, act: 'match' });
+  }),
+);
+
 it.effect('searches the diff that is drawn, for all files or for one', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
