@@ -14,6 +14,7 @@ const props = {
   viewed: [],
   deleted: [],
   alone: undefined,
+  listed: [0, 1],
   shown: [],
   folds: { open: true, closed: false },
   folderFolds: { open: false, closed: true },
@@ -89,6 +90,18 @@ it.effect.each([
     for (const name of labels) {
       scene.expect(HtmlLocator.role('menuitem', { name: new RegExp(name, 'u') })).toExist();
     }
+  }),
+);
+
+it.effect('a file that is not in the diff cannot be expanded there', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, { ...props, listed: [1], shown: ['part'] });
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
+    scene.emitted({ _tag: 'OpenedMenu' });
+    scene.expect(HtmlLocator.role('menuitem', { name: 'Collapse file' })).toBeAbsent();
+    scene.expect(HtmlLocator.role('menuitem', { name: 'Show the whole file' })).toBeAbsent();
   }),
 );
 

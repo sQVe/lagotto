@@ -538,7 +538,7 @@ imports = ["core/choices", "core/pathPatterns", "core/review", "kit/plural"]
 
 [modules."ui/narrowing"]
 path = "src/ui/narrowing.ts"
-imports = ["core/narrow", "core/review", "kit/plural", "ui/hiding", "ui/textSearch"]
+imports = ["core/narrow", "core/review", "kit/FileTree", "kit/plural", "ui/hiding", "ui/textSearch"]
 
 [modules."ui/settingsDialog"]
 path = "src/ui/settingsDialog"

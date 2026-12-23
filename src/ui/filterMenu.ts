@@ -17,9 +17,6 @@ interface FilterMenu<M> {
     readonly count: number;
     readonly picked: boolean;
   }[];
-  readonly hideViewed: boolean;
-  /** How many files are viewed. */
-  readonly viewed: number;
   readonly only: string;
   readonly hide: string;
   /** How many files the filter hides, of how many. */
@@ -30,7 +27,6 @@ interface FilterMenu<M> {
   readonly opened: M;
   readonly closed: M;
   readonly pickedKind: (kind: string) => M;
-  readonly pickedHideViewed: (on: boolean) => M;
   readonly typedOnly: (patterns: string) => M;
   readonly typedHide: (patterns: string) => M;
   readonly pickedSettings: M;
@@ -139,12 +135,6 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
             .attr('role', 'group')
             .attr('aria-label', 'Show only these kinds')
             .children(kinds),
-          h.div.class('menuSeparator'),
-          drawOption('Hide viewed files', {
-            count: menu.viewed,
-            checked: menu.hideViewed,
-            toggled: menu.pickedHideViewed,
-          }),
           h.div.class('menuSeparator'),
           drawField({
             name: 'Only',

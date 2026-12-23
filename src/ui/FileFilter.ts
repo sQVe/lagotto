@@ -19,7 +19,6 @@ const Events = UiSchema.TaggedEnum({
   TypedQuery: { query: Schema.String },
   PickedMode: { mode: Mode },
   PickedKind: { kind: Schema.String },
-  PickedHideViewed: { on: Schema.Boolean },
   TypedOnly: { patterns: Schema.String },
   TypedHide: { patterns: Schema.String },
   /**
@@ -39,7 +38,6 @@ const Messages = UiSchema.TaggedEnum({
   PressedMode: {},
   PickedMode: { mode: Mode },
   PickedKind: { kind: Schema.String },
-  PickedHideViewed: { on: Schema.Boolean },
   TypedOnly: { patterns: Schema.String },
   TypedHide: { patterns: Schema.String },
   OpenedFilter: {},
@@ -97,9 +95,6 @@ export const FileFilter = Html.component({
     kinds: Schema.Array(
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),
     ),
-    hideViewed: Schema.Boolean,
-    /** How many files are viewed. */
-    viewed: Schema.Int,
     only: Schema.String,
     hide: Schema.String,
     /** How many files the filter hides. */
@@ -122,7 +117,6 @@ export const FileFilter = Html.component({
       context.run(HtmlCommand.focus(QueryField, () => Messages.CompletedFocus())),
     PickedMode: (context, message) => context.emit(message),
     PickedKind: (context, message) => context.emit(message),
-    PickedHideViewed: (context, message) => context.emit(message),
     TypedOnly: (context, message) => context.emit(message),
     TypedHide: (context, message) => context.emit(message),
     OpenedFilter: ({ model }) => ({ ...model, open: true }),
@@ -207,7 +201,6 @@ export const FileFilter = Html.component({
         opened: Messages.OpenedFilter(),
         closed: Messages.ClosedFilter(),
         pickedKind: (kind) => Messages.PickedKind({ kind }),
-        pickedHideViewed: (on) => Messages.PickedHideViewed({ on }),
         typedOnly: (patterns) => Messages.TypedOnly({ patterns }),
         typedHide: (patterns) => Messages.TypedHide({ patterns }),
         pickedSettings: Messages.PickedSettings(),

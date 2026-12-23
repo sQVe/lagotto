@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { countFiles, folderPath, foldersIn, treePaths } from './paths.ts';
+import { countFiles, folderPath, foldersIn, shortNames, treePaths } from './paths.ts';
 
 const code = (path: string) => ({ path, group: 'Code' });
 
@@ -61,8 +61,9 @@ test.each([
 ])('a folder that shares its row has a path, also below a heading: %s', (grouped, path) => {
   const file = { path: 'src/queue/worker.ts', ...(grouped ? { group: 'Code' } : {}) };
   const [place = ''] = treePaths([file]);
+  const headings = grouped ? 1 : 0;
 
-  expect(folderPath(place.slice(0, place.lastIndexOf('/') + 1), grouped)).toBe(path);
+  expect(folderPath(place.slice(0, place.lastIndexOf('/') + 1), headings)).toBe(path);
 });
 
 test.for([
@@ -74,4 +75,25 @@ test.for([
   ],
 ] as const)('the row of %s stands for each of them', ([, row, folders]) => {
   expect(foldersIn(row)).toEqual(folders);
+});
+
+test('files that share a name show as many folders as tell them apart', () => {
+  const paths = ['src/ui/index.ts', 'src/queue/index.ts', 'lib/ui/index.ts', 'index.ts', 'one.ts'];
+  const joiner = '\u2009\u2215\u2009';
+
+  expect(shortNames(paths)).toEqual([
+    ['src', 'ui', 'index.ts'].join(joiner),
+    ['queue', 'index.ts'].join(joiner),
+    ['lib', 'ui', 'index.ts'].join(joiner),
+    'index.ts',
+    'one.ts',
+  ]);
+
+  expect(shortNames(['a/one.ts', 'a/one.ts'])).toEqual(
+    ['a', 'a'].map((name) => name + joiner + 'one.ts'),
+  );
+});
+
+test('a folder below two headings has the path that it has in the repository', () => {
+  expect(folderPath('Files/Code/src/', 2)).toBe('src/');
 });

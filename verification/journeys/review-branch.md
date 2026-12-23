@@ -135,8 +135,10 @@ Use a review with folders and enough files to scroll the tree.
    twice: first the search goes, then the selection. Search the text and expect matches only in the
    selected files, and the count to name only those. Press the cross, then Escape, and expect the
    search to go.
-8. Turn on Hide viewed files and press V until every selected file is viewed. Expect “Every selected
-   file is hidden.” Press Show all files and expect to go on at the next file.
+8. Press V until every selected file is viewed. Expect them in Done, and still in the diff. Press
+   the cross and expect to go on at the next file. Hold Ctrl and click a file in Done, and expect it
+   in the diff. Hide every selected file with the filter. Expect “Every selected file is hidden.”
+   Press Show all files and expect every file that is left.
 9. Run Show only this file from the menu of a file and with Ctrl+K, then Show all files with Ctrl+K.
 10. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
     Expect the tree to stay where you scroll it, and both files selected. Reload and expect none.
@@ -155,11 +157,11 @@ Use the same review.
    expect the current file alone. Hold Ctrl and click a third file, then take one away. Expect the
    one that is left, without a bar.
 4. Search the text. Expect matches from every file, and Enter to show the file of each match. Filter
-   by kind until the current file is left out and expect the next one that matches. Turn on Hide
-   viewed files and press V until no file is left.
-5. Mark another file as viewed from its menu in the tree and expect the diff to stay. Mark the first
-   file too, reload and expect the first file that is not viewed, alone. Turn the choice off, reload
-   and expect the first file.
+   by kind until the current file is left out and expect the next one that matches. Press V until no
+   file is left. Open one in Done and expect it alone.
+5. Start again with no file viewed. Mark another file as viewed from its menu in the tree and expect
+   the diff to stay. Mark the first file too, reload and expect the first file that is not viewed,
+   alone. Turn the choice off, reload and expect the same file first.
 
 ## Search the text
 
@@ -442,18 +444,19 @@ file longer than 100 lines with several changes. Repeat in both layouts.
 Use the repository from Go from change to change, with a pure rename and a changed picture. Start
 the browser and Electron with the same empty `XDG_DATA_HOME`.
 
-1. Press V, then click the viewed file in the tree and pick it with Ctrl+P. Expect it to stay closed
-   until you click its header. Close it again, press N, then press V until every file is viewed.
-   Expect each file to close, its header to get a check mark and its row to turn quiet with one too,
-   and the review to go on in the order of the tree. The bottom of the sidebar counts along. Press V
-   once more and expect the last file back open, without its mark. Hold V and expect one file
-   marked. Mark a few lines of a file, then the whole file with its checkbox, and take that mark
-   back. Expect the lines still marked, also after a reload.
-2. Click the checkbox of a file in the middle of the screen. Expect its header to stay put and the
-   next file to be the current one, with a blue edge in the tree and no mark on its header. When
-   that one is off screen, expect the first V to go there and the next one to mark it. Click the
-   checkbox again and expect the file back open in the same place. Scroll and expect the current
-   file to follow.
+1. Press V. Expect the file to leave the diff and the tree, the next one at the top, and a closed
+   Done below Files that counts one. Open Done and click the file. Expect it at the end of the diff,
+   closed until you click its header, with a check mark in its header and on its row. Pick it with
+   Ctrl+P too. Press V there and expect it back in its folder, open and without its mark. Hold V and
+   expect one file marked. Press V until every file is viewed. Expect the review to go on in the
+   order of the tree, the bottom of the sidebar to count along, and the diff to say that nothing is
+   left to view. Two files with the same name should show their folders in Done, also while only one
+   of them is there. Mark a few lines of a file, then the whole file with its checkbox, and take
+   that mark back. Expect the lines still marked, also after a reload.
+2. Click the checkbox of a file in the middle of the screen. Expect it to leave without a scroll and
+   the next file to be the current one, with a blue edge in the tree. When that one is off screen,
+   expect the first V to go there and the next one to mark it. Scroll and expect the current file to
+   follow.
 3. Scroll to the end and click in a file that does not reach the top. Press V and expect that file
    marked.
 4. Click a file header, a row in the tree and the View button, closing its menu, and press V after
@@ -462,16 +465,18 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    field and in the command menu. Click Text in the search field, type “viewed” and expect the word
    there and no file marked.
 5. Pick a kind, then press V at its last file. Expect to go on at its first file that is not viewed.
-   The count still covers every file. Mark a file from its right-click menu and with Ctrl+K. Turn on
-   Hide viewed files. Expect V to take the file away and bring the next one to the top, and the
-   checkbox of a file further down to take it away without a scroll. Go on until every file is
-   hidden, then press Show all.
-6. Reload both windows and expect the same marks, with the viewed files closed. Mark one file in
-   each window, reload both and expect both marks. Open another worktree on the same branch and
-   expect them there too. Switch to another branch and expect none.
+   The count still covers every file, and Done only those of the kind. Mark a file from its
+   right-click menu and with Ctrl+K. Close a folder while the filter is on, press V and expect it to
+   stay closed. Search for the name of a viewed file, then for text in it. Expect to find it open
+   under Done, and in the diff. Clear the search there and expect that file to stay on screen, and
+   the other viewed ones to leave the diff. Hide another file and expect it to stay too.
+6. Reload both windows and expect the same marks, with the viewed files in a closed Done. Mark one
+   file in each window, reload both and expect both marks. Open another worktree on the same branch
+   and expect them there too. Switch to another branch and expect none.
 7. Edit a changed line of a viewed file and reload. Expect the file open, without its mark, and
-   “Changed since viewed” in its header. Undo the edit, reload and expect the mark back. Merge a
-   base that adds lines far above the change and expect the mark to stay.
+   “Changed since viewed” in its header and its row back in its folder. Undo the edit, reload and
+   expect the mark back. Merge a base that adds lines far above the change and expect the mark to
+   stay.
 8. Cut the end off the file in `lagotto/viewed` and reload. Expect the review with no marks and a
    message that names the file. Mark a file and expect the message gone. Set `version` in the file
    to 1000, reload, mark a file and expect the saved file unchanged.

@@ -86,12 +86,34 @@ export const treePaths = (files: readonly Listed[]): string[] => {
   });
 };
 
-/** The path in the repository of a folder in the tree. Both end in a slash. */
-export const folderPath = (place: string, grouped: boolean): string => {
-  const path = grouped ? place.slice(place.indexOf('/') + 1) : place;
+/** The names of files without their folders. Files that share one also show the folders they need. */
+export const shortNames = (paths: readonly string[]): string[] => {
+  const names = paths.map((path) => ({ segments: segmentsOf(path), shown: 1 }));
 
-  return path.replaceAll(joiner, '/');
+  const nameOf = ({ segments, shown }: (typeof names)[number]) =>
+    segments.slice(-shown).join(joiner);
+
+  let shared = names;
+
+  while (shared.length > 0) {
+    const alike = Map.groupBy(shared, nameOf);
+
+    shared = Array.from(alike.values())
+      .filter(({ length }) => length > 1)
+      .flat()
+      .filter(({ segments, shown }) => shown < segments.length);
+
+    for (const name of shared) {
+      name.shown++;
+    }
+  }
+
+  return names.map(nameOf);
 };
+
+/** The path in the repository of a folder below some headings in the tree. Both end in a slash. */
+export const folderPath = (place: string, headings: number): string =>
+  place.split('/').slice(headings).join('/').replaceAll(joiner, '/');
 
 /** The folders that a row stands for, from the outside in. Folders that share a row are several. */
 export const foldersIn = (row: string): string[] => {
