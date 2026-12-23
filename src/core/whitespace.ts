@@ -2,10 +2,11 @@ import type { Buffer } from 'node:buffer';
 
 /**
  * Files where whitespace only makes the code easier to read. In a type that is not here it can have a
- * meaning, as in Python, YAML and Markdown, and a drawing is compared as a picture.
+ * meaning: as the indentation of Python and YAML, or between two words of a shell command or a CSS
+ * selector. A drawing is compared as a picture.
  */
 const plainName =
-  /\.(?:[cm]?[jt]sx?|vue|svelte|astro|jsonc?|json5|css|scss|less|html?|xml|c|h|cc|cpp|cxx|hh|hpp|hxx|m|mm|cs|java|kts?|groovy|gradle|swift|dart|go|rs|zig|d|php|pl|pm|rb|lua|r|jl|exs?|erl|cljs?|el|lisp|sh|bash|zsh|sql|graphql|gql|proto|sol|toml|tf|hcl)$/iu;
+  /\.(?:[cm]?[jt]sx?|vue|svelte|astro|jsonc?|json5|html?|xml|c|h|cc|cpp|cxx|hh|hpp|hxx|m|mm|cs|java|kts?|groovy|gradle|swift|dart|go|rs|zig|d|php|pl|pm|rb|lua|r|jl|exs?|erl|cljs?|el|lisp|sql|graphql|gql|proto|sol|toml|tf|hcl)$/iu;
 
 export const hidesWhitespace = (path: string): boolean => plainName.test(path);
 

@@ -329,3 +329,38 @@ test('names the code below a gap as the diff that is drawn has it', async () => 
   turn(true);
   expect(heading()).toBe('quiet()');
 });
+
+test('opens lines again at the end of a file once its length is known', async () => {
+  const drawn: PagedFile[] = [
+    {
+      first: 0,
+      pages: [5, 5],
+      gaps: [
+        [1, 1, 10],
+        [20, 20, 30],
+        [60, 60],
+      ],
+    },
+  ];
+
+  const readers = { old: async () => ({ lines: 80, headings: [] }), hidden: async () => '' };
+  const { signal } = new AbortController();
+  const gaps = gapStore(drawn, page, readers, signal, () => undefined);
+
+  gaps.open(0, 1, 'above');
+
+  drawn[0] = {
+    first: 2,
+    pages: [5],
+    isQuiet: true,
+    gaps: [
+      [1, 1, 10],
+      [20, 20],
+    ],
+  };
+
+  gaps.turn(0);
+  expect(gaps.partsOf(0, 1).above).toEqual([]);
+  gaps.follow(new Set([0]));
+  await expect.poll(() => gaps.partsOf(0, 1).above.map(placeOf)).toEqual([[20, 20, 20]]);
+});

@@ -118,10 +118,11 @@ const viewedLines = (file: ViewedFile | undefined, diff: DiffLines): readonly bo
     return diff.lines.map(() => false);
   }
 
-  const { only } = file;
-
+  const { only, extra } = file;
   // A mark of an older format does not have the lines that only one diff shows.
-  if (only === undefined && hasSameLines(file, diff)) {
+  const isWhole = only === undefined && extra === undefined;
+
+  if (isWhole && hasSameLines(file, diff)) {
     return diff.lines.map(() => true);
   }
 
@@ -180,11 +181,16 @@ const isFinished = (
   viewed: readonly boolean[],
   { changes, shown }: { changes: ChangedLines; shown?: Lines | undefined },
   newer: ViewedFile | undefined,
-) =>
+) => {
+  if (!shown) {
+    return isRead(viewed, newer ?? changes);
+  }
+
   // What a window hides is known for its own diff only.
-  shown && !newer
-    ? viewed.every((is, index) => is || !holdsPlace(shown, changes.places[index] ?? 0))
-    : isRead(viewed, newer ?? changes);
+  const isHidden = (index: number) => !newer && !holdsPlace(shown, changes.places[index] ?? 0);
+
+  return viewed.every((is, index) => is || isHidden(index));
+};
 
 const applyMark = (
   file: ViewedFile | undefined,

@@ -135,7 +135,11 @@
 
 /* Says something about the file, so it looks like text until the pointer is on it. */
 .fileWhitespace {
-  flex-shrink: 0;
+  /* Gives way before the checkbox beside it does. */
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   height: 22px;
   color: var(--color-text-quiet);
   font-weight: 400;

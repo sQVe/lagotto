@@ -17,6 +17,8 @@ test.for([
   ['page.sass', false],
   ['page.pug', false],
   ['icon.svg', false],
+  ['page.css', false],
+  ['build.sh', false],
   ['LICENSE', false],
   ['notes.unknown', false],
 ] as const)('%s can hide whitespace: %s', ([path, hides]) => {

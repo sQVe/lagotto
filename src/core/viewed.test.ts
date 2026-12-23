@@ -400,3 +400,12 @@ test('a window opened earlier keeps a line that only a later diff shows', () => 
 
   expect(part && readViewed(part, edited)).toMatchObject({ lines: lines([[2, 5]]), left: 1 });
 });
+
+test('a window opened earlier leaves a line unviewed that only one diff shows', () => {
+  const mark = { ...file, changes: wrapped, shown };
+  const whole = markViewed(none, [{ ...mark, viewed: true }], 2);
+  const taken = markViewed(whole, [{ ...mark, viewed: false, lines: lines([[5, 5]]) }], 2);
+  const [part] = markViewed(taken, [{ ...mark, viewed: true, lines: lines([[1, 1]]) }], 1).files;
+
+  expect(part?.only).toEqual([[0, 3]]);
+});

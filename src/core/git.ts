@@ -395,7 +395,7 @@ const build = Effect.fn('build')(
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const place = yield* readPlace(root);
 
-    yield* Effect.scoped(
+    const hasQuiet = yield* Effect.scoped(
       Effect.gen(function* () {
         // A checkout-local temp directory can hold snapshots from several live reviews.
         yield* fs.writeFileString(folder + '/.gitignore', '*\n');
@@ -403,8 +403,20 @@ const build = Effect.fn('build')(
         const whole: Capture = { index, output, offset: 0 };
         const hiding = yield* fs.open(quietTarget, { flag: 'w' });
 
+        const hide = captureDiff(root, { index: quiet, output: hiding, offset: 0 }, [
+          '--find-renames',
+          '--ignore-all-space',
+          // Git's own choice takes many seconds on a long file with edits all over.
+          '--patience',
+          // Other files show the same lines either way.
+          '--diff-filter=MR',
+          '-p',
+          ancestor.trim(),
+          '--',
+        ]);
+
         // At the same time, so that a file is seldom edited between the two.
-        yield* Effect.all(
+        const [, isQuietRead] = yield* Effect.all(
           [
             captureDiff(
               root,
@@ -412,17 +424,11 @@ const build = Effect.fn('build')(
               ['--find-renames', '--no-abbrev', '--raw', '-z', '-p', ancestor.trim(), '--'],
               'listed',
             ),
-            captureDiff(root, { index: quiet, output: hiding, offset: 0 }, [
-              '--find-renames',
-              '--ignore-all-space',
-              // Git's own choice takes many seconds on a long file with edits all over.
-              '--patience',
-              // Other files show the same lines either way.
-              '--diff-filter=MR',
-              '-p',
-              ancestor.trim(),
-              '--',
-            ]),
+            // Without it, the review is still whole and only hides nothing.
+            hide.pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            ),
           ],
           { concurrency: 'unbounded' },
         );
@@ -469,6 +475,8 @@ const build = Effect.fn('build')(
             }
           }
         }
+
+        return isQuietRead;
       }),
     );
 
@@ -485,7 +493,9 @@ const build = Effect.fn('build')(
       fileOf: (page: number) => (page < firstQuiet ? wholePatch : quietPatch),
     };
 
-    yield* addQuiet(files, quiet, snapshot);
+    if (hasQuiet) {
+      yield* addQuiet(files, quiet, snapshot);
+    }
 
     const readPages = Effect.fn('readPages')(function* (indices: readonly number[]) {
       if (indices.length > pageBatchLimit) {
@@ -639,6 +649,10 @@ const build = Effect.fn('build')(
      */
     const readHidden = Effect.fn('readHidden')(
       function* ({ index: id, old, next, lines, quiet: isQuiet = false }: typeof HiddenLines.Type) {
+        if (isQuiet && !files[id]?.quiet) {
+          return yield* new ReviewError({ message: 'The file hides no whitespace changes.' });
+        }
+
         const starts = isQuiet ? yield* openNewFile(id) : (yield* openOldFile(id)).starts;
         const first = isQuiet ? next : old;
         const start = starts[first - 1];

@@ -23,6 +23,8 @@ export interface Part {
 export interface Picked {
   readonly index: number;
   readonly lines: Lines;
+  /** Whether they were picked while the file hid whitespace changes. */
+  readonly quiet?: boolean;
 }
 
 /** Rows of a block that belong together. */
@@ -64,6 +66,13 @@ export interface PartMarks {
    */
   readonly nextFrom: (index: number, change: number) => Promise<number | undefined>;
 }
+
+/** Picks lines of a file as it is drawn there. It can be drawn in another way by the time they count. */
+export const pickIn = ({ index, file }: Pick<Block, 'index' | 'file'>, lines: Lines): Picked => ({
+  index,
+  lines,
+  ...(file.isQuiet === true ? { quiet: true } : {}),
+});
 
 const isEmpty = (lines: Lines) => countLines(lines) === 0;
 
@@ -230,10 +239,11 @@ export const partMarks = ({
 
       const byFile = Map.groupBy(found, ({ block }) => block.index);
 
-      const picked = Array.from(byFile, ([index, some]) => ({
-        index,
-        lines: addLines(...some.map(({ lines }) => lines)),
-      }));
+      const picked = Array.from(byFile.values()).flatMap((some) => {
+        const lines = addLines(...some.map((one) => one.lines));
+
+        return some.slice(0, 1).map(({ block }) => pickIn(block, lines));
+      });
 
       return { picked, first: { block: first.block, row: first.row } };
     },
@@ -261,6 +271,10 @@ export const partMarks = ({
         }
 
         const lines = await linesOf(other);
+
+        if (isDrawnAnew()) {
+          throw new Error('The file is drawn in another way now');
+        }
 
         return isViewed([{ index, lines }]) ? search(tried + 1) : place;
       };

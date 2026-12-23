@@ -130,12 +130,12 @@ const spaced = {
 const exposed = { ...spaced, exposed: [0] };
 
 test('the changed lines on screen finish a file while whitespace changes hide', () => {
-  const some = turnLines(spaced, [{ index: 0, lines: linesFrom([], [6]) }], true);
+  const some = turnLines(spaced, [{ index: 0, lines: linesFrom([], [6]), quiet: true }], true);
 
   expect(some.model.parts).toMatchObject([{ index: 0, left: 1 }]);
   expect(some.marks).toMatchObject([{ index: 0, viewed: true, quiet: true }]);
 
-  const rest = turnLines(some.model, [{ index: 0, lines: linesFrom([], [8]) }], true);
+  const rest = turnLines(some.model, [{ index: 0, lines: linesFrom([], [8]), quiet: true }], true);
 
   expect(rest.model).toMatchObject({ viewed: [0], parts: [] });
   expect(rest.next).toBe(1);
@@ -179,7 +179,17 @@ test('a mark that could finish a file is not covered by one that could not', () 
   expect(withoutSaved([plain], [finishing])).toEqual([]);
   expect(withoutSaved([finishing], [{ index: 0, viewed: true }])).toEqual([]);
 
-  const marked = turnLines(spaced, [{ index: 0, lines }], true);
+  const marked = turnLines(spaced, [{ index: 0, lines, quiet: true }], true);
 
   expect(withFailed(marked.model, marked.marks)).toEqual([finishing]);
+});
+
+test('lines count for the diff they were picked in, also when the other one shows by now', () => {
+  const lines = linesFrom([], [6, 8]);
+  const whole = turnLines(spaced, [{ index: 0, lines }], true);
+  const hidden = turnLines(exposed, [{ index: 0, lines, quiet: true }], true);
+
+  expect(whole.model).toMatchObject({ viewed: [], parts: [{ index: 0, left: 0 }] });
+  expect(whole.marks).toEqual([{ index: 0, viewed: true, lines }]);
+  expect(hidden.model.viewed).toEqual([0]);
 });

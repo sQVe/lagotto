@@ -1,4 +1,3 @@
-import { holdsLine } from '../lineRanges.ts';
 import type { LineRange } from '../lineRanges.ts';
 import { pagesIn } from './place.ts';
 import type { PagedFile, Pages } from './place.ts';
@@ -100,19 +99,21 @@ const endOf = ({ first, pages: { length } }: Pages) => first + length;
 
 /** How many of the hidden lines at one end were open in the other diff. */
 const countOpen = (before: readonly LineRange[], { old, lines }: Gap, from: 'above' | 'below') => {
+  const end = old + lines;
   let count = 0;
 
-  const isOpen = () => {
-    const line = from === 'above' ? old + count : old + lines - 1 - count;
+  while (count < lines) {
+    const line = from === 'above' ? old + count : end - 1 - count;
+    const range = before.find(([first, last]) => first <= line && line <= last);
 
-    return before.some((range) => holdsLine([range], line));
-  };
+    if (!range) {
+      break;
+    }
 
-  while (count < lines && isOpen()) {
-    count++;
+    count = from === 'above' ? range[1] + 1 - old : end - range[0];
   }
 
-  return count;
+  return Math.min(count, lines);
 };
 
 /**
@@ -248,26 +249,31 @@ export const gapStore = (
     });
   };
 
-  const turn = (index: number) => {
-    const before = ranges.get(index) ?? [];
+  /**
+   * Opens what was open in the other diff. Only what the reader opens is remembered, so turning back
+   * also finds what did not fit here.
+   */
+  const openAgain = (index: number, gap: number) => {
+    if (whole.has(index)) {
+      openLines(index, gap, 'all');
 
+      return;
+    }
+
+    for (const from of ['above', 'below'] as const) {
+      const { hidden } = partsOf(index, gap);
+
+      if (hidden) {
+        openLines(index, gap, from, countOpen(ranges.get(index) ?? [], hidden, from));
+      }
+    }
+  };
+
+  const turn = (index: number) => {
     opened.delete(index);
 
-    // Only what the reader opens is remembered, so turning back also finds what did not fit here.
     for (const gap of gapsOf(index).keys()) {
-      if (whole.has(index)) {
-        openLines(index, gap, 'all');
-
-        continue;
-      }
-
-      for (const from of ['above', 'below'] as const) {
-        const { hidden } = partsOf(index, gap);
-
-        if (hidden) {
-          openLines(index, gap, from, countOpen(before, hidden, from));
-        }
-      }
+      openAgain(index, gap);
     }
   };
 
@@ -282,8 +288,11 @@ export const gapStore = (
         if (!signal.aborted && !controller.signal.aborted) {
           known.set(index, file);
 
+          // The length of the last gap is only known now.
           if (whole.has(index)) {
             openGaps(index);
+          } else {
+            openAgain(index, gapsOf(index).length - 1);
           }
 
           learned(index);

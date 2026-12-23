@@ -12,6 +12,8 @@ type Marks = readonly (typeof Mark.Type)[];
 interface Picked {
   readonly index: number;
   readonly lines: Lines;
+  /** Whether they were picked while the file hid whitespace changes. */
+  readonly quiet?: boolean;
 }
 
 interface Viewing extends Hiding {
@@ -39,12 +41,12 @@ const nextUnviewed = ({ listed, viewed }: Pick<Viewing, 'listed' | 'viewed'>, in
 };
 
 /** The changed lines of a file with two diffs: those on screen, and those of either diff. */
-const changesOf = (model: Viewing, index: number) => {
+const changesOf = (model: Viewing, index: number, hides = isQuiet(model, index)) => {
   const quiet = model.review.files[index]?.quiet;
 
   return (
     quiet && {
-      drawn: isQuiet(model, index) ? quiet.shown : quiet.all,
+      drawn: hides ? quiet.shown : quiet.all,
       either: addLines(quiet.shown, quiet.all),
     }
   );
@@ -193,8 +195,11 @@ const turnPart = <M extends Viewing>(model: M, picked: Picked, adding: boolean) 
     return setPart(model, { index, lines: viewed, left });
   }
 
+  const drawn = changesOf(model, index, picked.quiet === true)?.drawn;
+  const isDone = drawn ? countLines(removeLines(drawn, viewed)) === 0 : left <= 0;
+
   // The last lines finish the file, together with what it changes besides lines.
-  return left > 0 ? setPart(model, { index, lines: viewed, left }) : setWhole(model, index, true);
+  return !isDone ? setPart(model, { index, lines: viewed, left }) : setWhole(model, index, true);
 };
 
 /** Marks lines as viewed, or takes their marks away. The last lines of a file mark all of it. */
@@ -207,12 +212,7 @@ export const turnLines = <M extends Viewing>(
   const last = picked.at(-1)?.index ?? -1;
 
   // Another window can have taken marks away, so only the host knows whether a file is finished.
-  const marks = picked.map(({ index, lines }) => ({
-    index,
-    viewed: adding,
-    lines,
-    ...(isQuiet(model, index) ? { quiet: true } : {}),
-  }));
+  const marks = picked.map((part) => ({ ...part, viewed: adding }));
 
   return {
     ...withUnsaved(turned, marks),

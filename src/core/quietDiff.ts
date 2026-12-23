@@ -29,7 +29,8 @@ const canHide = ({ path, from = path, status, old, additions, deletions }: Entry
   return isKept && isCode && [path, from].every(hidesWhitespace);
 };
 
-const isAlike = (one = noLines, other = noLines) => JSON.stringify(one) === JSON.stringify(other);
+const isAlike = (one: Quiet['shown'], other: Quiet['shown']) =>
+  JSON.stringify(one) === JSON.stringify(other);
 
 /** Copies the pages of a quiet diff behind all others, and describes them. */
 const describeQuiet = (
@@ -98,16 +99,19 @@ export const addQuiet: (
 
     for (const file of files.filter(canHide)) {
       const other = others.get(file.header);
+      const shown = other?.changed ?? noLines;
+      const all = file.changed ?? noLines;
       const isSame = !other || other.ids === file.ids;
+      // Git can also find a longer way to say the same.
+      const isLonger = countLines(shown) > countLines(all);
 
-      if (!isSame || isAlike(other?.changed, file.changed)) {
+      if (!isSame || isLonger || isAlike(shown, all)) {
         continue;
       }
 
       // Without lines, the quiet diff does not say why: Git can also have taken the file as binary.
       // With them, it can still differ only because Git matched the lines in another way.
-      const check =
-        countLines(other?.changed ?? noLines) > 0 ? changesWhitespace : isOnlyWhitespace;
+      const check = countLines(shown) > 0 ? changesWhitespace : isOnlyWhitespace;
 
       if (check(yield* readPatch(snapshot, file))) {
         const pages = { slices: snapshot.slices, from: quiet.slices };

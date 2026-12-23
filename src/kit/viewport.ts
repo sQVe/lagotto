@@ -1,7 +1,7 @@
 import { countLines, noLines } from '../lineRanges.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader.ts';
 import { drawGap } from './gapRow.ts';
-import { gapStore, hidesCode } from './gaps.ts';
+import { gapStore } from './gaps.ts';
 import type { From, OldReaders, Shown } from './gaps.ts';
 import { lineBelow, distanceTo } from './heldLine.ts';
 import type { HeldLine } from './heldLine.ts';
@@ -13,7 +13,7 @@ import { pageCache } from './pageCache.ts';
 import { pagePrefetch } from './pagePrefetch.ts';
 import { pageRenderer } from './pageRenderer.ts';
 import type { DiffSlot, Drawing } from './pageRenderer.ts';
-import { describePart, partButton, partMarks } from './partMarks.ts';
+import { describePart, partButton, partMarks, pickIn } from './partMarks.ts';
 import type { Part, Picked, PickedLines } from './partMarks.ts';
 import { pagesIn, placeIn } from './place.ts';
 import type { Layout } from './place.ts';
@@ -165,7 +165,7 @@ export const viewport = (
     reached: (index: number, line: number, removed: boolean) => void;
     closed: (indices: readonly number[]) => void;
     /** How much a file shows, when that changed. */
-    shown: (index: number, now: Shown | undefined) => void;
+    shown: (now: ReadonlyMap<number, Shown | undefined>) => void;
     layout: (drawn: Layout) => void;
     copying: (step: 'started' | 'failed') => void;
     /** The checkbox of a file was clicked. */
@@ -323,12 +323,21 @@ export const viewport = (
 
   const toldShown = new Map<number, Shown | undefined>();
 
-  const reportShown = (index: number) => {
-    const now = shownOf(index);
+  const reportShown = (indices: Iterable<number>) => {
+    const changed = new Map<number, Shown | undefined>();
 
-    if (toldShown.get(index) !== now) {
-      toldShown.set(index, now);
-      report.shown(index, now);
+    for (const index of indices) {
+      const now = shownOf(index);
+
+      if (toldShown.get(index) !== now) {
+        toldShown.set(index, now);
+        changed.set(index, now);
+      }
+    }
+
+    // Many files can change at once, so they go together.
+    if (changed.size > 0) {
+      report.shown(changed);
     }
   };
 
@@ -602,7 +611,7 @@ export const viewport = (
 
     if (block.page < 0) {
       attachHeader(block, element, headerState(block.index));
-      reportShown(block.index);
+      reportShown([block.index]);
 
       return;
     }
@@ -1289,7 +1298,7 @@ export const viewport = (
 
           forget(passage);
           documents.loaded.delete(index);
-          reportShown(index);
+          reportShown([index]);
           evicted = true;
         }
       }
@@ -1349,7 +1358,7 @@ export const viewport = (
   };
 
   const refreshHeader = (index: number) => {
-    reportShown(index);
+    reportShown([index]);
     const item = mounted.get(-1 - index);
 
     if (!item) {
@@ -1816,7 +1825,7 @@ export const viewport = (
 
     invalidate(index);
     showFiles();
-    reportShown(index);
+    reportShown([index]);
 
     const target = plan.blocks.find((block) => {
       const changed = block.row ? block.row.changed : block.gap === undefined;
@@ -2112,10 +2121,13 @@ export const viewport = (
         return false;
       }
 
+      // Another line starts at its own first row.
+      const offset = found.next ? 0 : own.offset;
+
       // Only the end of a file has no code after it.
       return isGap(target)
         ? below !== undefined && pin(key(target), distance)
-        : seekLine({ ...own, place: { page: target.page, side, line: found.line } });
+        : seekLine({ ...own, offset, place: { page: target.page, side, line: found.line } });
     };
   };
 
@@ -2152,13 +2164,8 @@ export const viewport = (
       const file = given[index];
 
       if (file) {
-        const drawn = entryOf(file, index);
-        const first = hidesCode(drawn.gaps) ? 'part' : undefined;
-
-        files[index] = drawn;
+        files[index] = entryOf(file, index);
         gaps.turn(index);
-        // The page works this out for itself, because many files can turn at once.
-        toldShown.set(index, first);
       }
     }
   };
@@ -2201,7 +2208,10 @@ export const viewport = (
       return;
     }
 
-    if (!checkHeld() && waitForTop(arrangeWhitespace)) {
+    const top = plan.blocks[locate(plan.blocks, scrollPosition())]?.index ?? -1;
+
+    // Only the pages of the files that change are drawn anew.
+    if (turned.has(top) && !checkHeld() && waitForTop(arrangeWhitespace)) {
       return;
     }
 
@@ -2224,10 +2234,8 @@ export const viewport = (
     draw();
     refreshHeaders();
 
-    for (const index of turned) {
-      reportShown(index);
-      drawGaps(index);
-    }
+    reportShown(turned);
+    turned.forEach(drawGaps);
 
     settleLine();
     noteLine();
@@ -2657,7 +2665,7 @@ export const viewport = (
         }
       }
 
-      await markPicked([{ index, lines }], adding, stop, { go, isHere });
+      await markPicked([pickIn(stop.block, lines)], adding, stop, { go, isHere });
     });
   };
 

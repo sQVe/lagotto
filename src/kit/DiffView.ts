@@ -58,7 +58,11 @@ const diff = {
   deletions: Schema.Int,
 };
 
-const Picked = Schema.Struct({ index: Schema.Int, lines: Lines });
+const Picked = Schema.Struct({
+  index: Schema.Int,
+  lines: Lines,
+  quiet: Schema.optionalKey(Schema.Boolean),
+});
 
 const props = {
   files: Schema.Array(
@@ -126,7 +130,7 @@ const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
-  ChangedShown: { index: Schema.Int, shown: Shown },
+  ChangedShown: { files: Schema.Array(Schema.Struct({ index: Schema.Int, shown: Shown })) },
   /** Which layout is drawn, at first and after each change. */
   ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
   StartedCopy: {},
@@ -367,8 +371,10 @@ export const RenderDiff = Mount.makeStream(
           closed: (closed: readonly number[]) => {
             Queue.offerUnsafe(queue, Messages.ChangedClosed({ closed }));
           },
-          shown: (index: number, shown?: 'part' | 'whole') => {
-            Queue.offerUnsafe(queue, Messages.ChangedShown({ index, shown: shown ?? null }));
+          shown: (now: ReadonlyMap<number, 'part' | 'whole' | undefined>) => {
+            const changed = Array.from(now, ([index, shown]) => ({ index, shown: shown ?? null }));
+
+            Queue.offerUnsafe(queue, Messages.ChangedShown({ files: changed }));
           },
           layout: (drawn: 'split' | 'unified') => {
             Queue.offerUnsafe(queue, Messages.ChangedLayout({ layout: drawn }));

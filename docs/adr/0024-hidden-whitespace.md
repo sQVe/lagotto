@@ -12,9 +12,10 @@ is the change.
 ## Decision
 
 Hide whitespace changes by default, but only in files whose type is on a list of languages that
-ignore them. Keep them in every other file, also when the type is unknown. A renamed file needs both
-of its names on the list. Keep them in documents that Lagotto can draw, because the drawn view shows
-the whole diff.
+ignore them. Keep them in every other file, also when the type is unknown. Shell scripts and style
+sheets are not on the list, because there a space separates two words or two selectors. A renamed
+file needs both of its names on the list. Keep them in documents that Lagotto can draw, because the
+drawn view shows the whole diff.
 
 Never hide in silence. A file that hides whitespace changes says so in its header, and a click there
 shows them. A file where only whitespace changed stays in the list and says that. The line counts

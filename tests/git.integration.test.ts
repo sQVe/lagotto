@@ -929,6 +929,43 @@ it.effect('shows the whole diff of a file that was edited between the two readin
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect('shows the whole review when the reading without whitespace changes fails', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+
+    yield* commitBase(root, { 'a.ts': 'a\nb\n' });
+
+    const isSecond = 'ps -o args= -p $PPID | grep -q -e --ignore-all-space';
+
+    yield* run(root, ['config', 'filter.edit.clean', `if ${isSecond}; then exit 1; else cat; fi`]);
+    yield* run(root, ['config', 'filter.edit.required', 'true']);
+    yield* files.writeFileString(root + '/.git/info/attributes', '*.ts filter=edit\n');
+    yield* files.writeFileString(root + '/a.ts', '  a\nb\n');
+
+    const review = yield* readReview(root);
+
+    expect(review.files).toMatchObject([{ path: 'a.ts', additions: 1, deletions: 1 }]);
+    expect(review.files[0]?.quiet).toBeUndefined();
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('never hides whitespace changes with a diff that shows more', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const run20 = 'same();\n'.repeat(20);
+
+    yield* commitBase(root, { 'a.ts': run20 + 'only();\n' });
+    yield* files.writeFileString(root + '/a.ts', 'only();\n  ' + run20);
+
+    const review = yield* readReview(root);
+
+    expect(review.files).toMatchObject([{ additions: 2, deletions: 2 }]);
+    expect(review.files[0]?.quiet).toBeUndefined();
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect('offers to hide whitespace changes only where a line of code has one', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;

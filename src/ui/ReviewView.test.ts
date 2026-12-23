@@ -449,7 +449,7 @@ it.effect('remembers how much a file shows, for its menus', () =>
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
     story.resolve(ReadReview, loaded);
-    story.send(ReviewMessage.ChangedShown({ index: 1, shown: 'whole' }));
+    story.send(ReviewMessage.ChangedShown({ files: [{ index: 1, shown: 'whole' }] }));
 
     expect(story.model).toMatchObject({ shown: [null, 'whole'] });
   }),
@@ -731,14 +731,14 @@ it.effect('one file can show its whitespace changes until the choice for all cha
     story.resolve(ReadReview, spacedReview);
     expect(story.model).toMatchObject(hiding);
     story.send(turn);
-    expect(story.model).toMatchObject({ exposed: [0], parts: [{ left: 3 }], shown: ['part'] });
+    // Only the diff knows when it is drawn anew, so what it shows stays until it says so.
+    expect(story.model).toMatchObject({ exposed: [0], parts: [{ left: 3 }], shown: [null] });
     story.send(turn);
     expect(story.model).toMatchObject(hiding);
-    story.send(turn).send(ReviewMessage.ChangedShown({ index: 0, shown: 'whole' }));
-    story.send(pick({ hideWhitespace: false }));
+    story.send(turn).send(pick({ hideWhitespace: false }));
     story.expectExact(SaveChoices.make({ changes: { hideWhitespace: false } }));
     story.resolve(SaveChoices, saved({ hideWhitespace: false }));
-    expect(story.model).toMatchObject({ exposed: [], parts: [{ left: 3 }], shown: ['whole'] });
+    expect(story.model).toMatchObject({ exposed: [], parts: [{ left: 3 }] });
     story.send(pick({ hideWhitespace: true }));
     story.resolve(SaveChoices, saved({ hideWhitespace: true }));
     expect(story.model).toMatchObject(hiding);

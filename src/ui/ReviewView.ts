@@ -37,7 +37,6 @@ import {
   withoutSaved,
 } from './viewed.ts';
 import { DrawnLayout, ViewMenu } from './ViewMenu.ts';
-import { isQuiet } from './whitespace.ts';
 
 const statusNames: Record<string, string> = {
   A: 'Added',
@@ -131,35 +130,17 @@ const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
   files.flatMap((file, index) => (file.closed === true ? [index] : []));
 
 /** A document says what it hides once it is drawn, and a file that hides only its end once it is read. */
-const shownAtFirst = ({ gaps, markdown, image, picture }: Diff, isRendered: boolean) => {
+const shownAtFirst = (
+  { gaps: all, quiet, markdown, image, picture }: Diff,
+  { markdown: view, hideWhitespace }: typeof Choices.Type,
+) => {
+  const gaps = hideWhitespace && quiet ? quiet.gaps : all;
+  const isRendered = view === 'rendered';
   const isText = isRendered && markdown === true;
   const isDocument = isText || image === true || picture === true;
 
   return !isDocument && hidesCode(gaps) ? 'part' : null;
 };
-
-/** Follows a change of which files hide whitespace. The diff then says what the reader had opened. */
-const turnWhitespace = <
-  M extends Parameters<typeof withLeft>[0] & {
-    readonly review: typeof PresentedReview.Type;
-    readonly shown: readonly (typeof Shown.Type)[];
-  },
->(
-  model: M,
-  isTurned: (index: number) => boolean = () => true,
-) => ({
-  ...withLeft(model),
-  shown: model.review.files.map((file: Diff, index) => {
-    const { quiet } = file;
-    const gaps = isQuiet(model, index) ? quiet?.gaps : file.gaps;
-
-    if (!quiet || !isTurned(index)) {
-      return model.shown[index] ?? null;
-    }
-
-    return hidesCode(gaps) ? 'part' : null;
-  }),
-});
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
@@ -225,7 +206,13 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PressedSpace: { index: Schema.Int },
   PickedViewed: {},
   MarkedLines: {
-    picked: Schema.Array(Schema.Struct({ index: Schema.Int, lines: Lines })),
+    picked: Schema.Array(
+      Schema.Struct({
+        index: Schema.Int,
+        lines: Lines,
+        quiet: Schema.optionalKey(Schema.Boolean),
+      }),
+    ),
     viewed: Schema.Boolean,
     go: Schema.Boolean,
   },
@@ -245,7 +232,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ChangedFolders: { folders: Folds },
   CopiedSelection: {},
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
-  ChangedShown: { index: Schema.Int, shown: Shown },
+  ChangedShown: { files: Schema.Array(Schema.Struct({ index: Schema.Int, shown: Shown })) },
   ChangedLayout: { layout: DrawnLayout },
   FailedCopy: {},
   CompletedNotice: {},
@@ -438,9 +425,7 @@ export const ReviewViewNoDeps = Html.component({
       const order = orderBy(files, choices.grouping);
       const first = order[0] ?? 0;
 
-      const isRendered = choices.markdown === 'rendered';
-
-      const opened = turnWhitespace({
+      const opened = withLeft({
         state: 'ready' as const,
         review: { ...review, files },
         groups: countKinds(files),
@@ -462,7 +447,7 @@ export const ReviewViewNoDeps = Html.component({
         sequence: 0,
         reached: '',
         closed: closedAtFirst(files),
-        shown: files.map((file) => shownAtFirst(file, isRendered)),
+        shown: files.map((file) => shownAtFirst(file, choices)),
         folders: { open: false, closed: false },
         foldFolders: { closed: false, sequence: 0 },
         copyFailed: false,
@@ -528,8 +513,22 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
     ChangedClosed: ({ model }, { closed }) =>
       model.state === 'ready' ? { ...model, closed } : model,
-    ChangedShown: ({ model }, { index, shown }) =>
-      model.state === 'ready' ? { ...model, shown: model.shown.with(index, shown) } : model,
+    ChangedShown: ({ model }, { files }) => {
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const changed = new Map(files.map(({ index, shown }) => [index, shown]));
+
+      return {
+        ...model,
+        shown: model.shown.map((before, index) => {
+          const now = changed.get(index);
+
+          return now === undefined ? before : now;
+        }),
+      };
+    },
     ChangedLayout: ({ model }, { layout }) =>
       model.state === 'ready' ? { ...model, drawn: layout } : model,
     FailedCopy: (context) =>
@@ -558,7 +557,7 @@ export const ReviewViewNoDeps = Html.component({
       const others = exposed.filter((other) => other !== index);
       const next = { ...model, exposed: exposed.includes(index) ? others : [...others, index] };
 
-      return turnWhitespace(next, (other) => other === index);
+      return withLeft(next);
     },
     PressedSpace: (context, { index }) => {
       const { model } = context;
@@ -620,12 +619,7 @@ export const ReviewViewNoDeps = Html.component({
       const next = { ...model, choices: { ...model.choices, ...changes }, unsaved: {} };
       const { grouping, hideWhitespace } = changes;
 
-      const all = { ...next, exposed: [] };
-
-      const turned =
-        hideWhitespace === undefined
-          ? next
-          : turnWhitespace(all, (index) => isQuiet(all, index) !== isQuiet(model, index));
+      const turned = hideWhitespace === undefined ? next : withLeft({ ...next, exposed: [] });
 
       const regrouped =
         grouping === undefined
@@ -719,7 +713,7 @@ export const ReviewViewNoDeps = Html.component({
               ReachedChange: ({ index, line, removed }) =>
                 ReviewMessage.ReachedChange({ index, line, removed }),
               ChangedClosed: ({ closed }) => ReviewMessage.ChangedClosed({ closed }),
-              ChangedShown: ({ index, shown }) => ReviewMessage.ChangedShown({ index, shown }),
+              ChangedShown: ({ files }) => ReviewMessage.ChangedShown({ files }),
               ChangedLayout: (changed) => ReviewMessage.ChangedLayout({ layout: changed.layout }),
               StartedCopy: () => ReviewMessage.CompletedNotice(),
               FailedCopy: () => ReviewMessage.FailedCopy(),

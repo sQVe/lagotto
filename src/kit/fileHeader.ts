@@ -147,7 +147,6 @@ const whitespaceButton = (index: number, { whitespace, turnWhitespace }: Actions
   button.classList.add('fileWhitespace');
   // Finds the button again after a click, when the header is drawn anew.
   button.value = 'whitespace';
-  button.setAttribute('aria-pressed', String(isShown));
   setTip(button, action + ' whitespace changes in this file');
 
   return button;
