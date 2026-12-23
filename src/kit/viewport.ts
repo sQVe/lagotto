@@ -637,7 +637,6 @@ export const viewport = (
   };
 
   const marks = partMarks({
-    files,
     documents,
     cache,
     blocks: () => plan.blocks,
@@ -1787,8 +1786,8 @@ export const viewport = (
     fold([index], (other) => !collapsed.has(other));
   };
 
-  /** All lines of a file are marked, and the review is about to go to the next one. */
-  let finishing = false;
+  /** Continues what waits for new marks. */
+  let answer: (() => void) | undefined;
 
   /** Closes the files that are now viewed and opens those that are not any more. */
   const mark = (next: Viewed) => {
@@ -1797,7 +1796,6 @@ export const viewport = (
     viewed = new Set(next.viewed);
     outdated = new Set(next.changed);
     marks.set(viewed, next.parts);
-    finishing = false;
 
     for (const { block, element } of mounted.values()) {
       if (block.page < 0) {
@@ -1815,6 +1813,7 @@ export const viewport = (
 
     markChange(mounted.values());
     showSelected();
+    answer?.();
   };
 
   const recordHeights = (entries: readonly ResizeObserverEntry[]): boolean => {
@@ -1940,12 +1939,6 @@ export const viewport = (
 
   let pressing = false;
 
-  const totalOf = (index: number) => {
-    const file = files[index];
-
-    return (file?.additions ?? 0) + (file?.deletions ?? 0);
-  };
-
   const changeNumber = (stop: Stop) => listStops().indexOf(stop) - firstStopIn(stop.block.index);
 
   /** Goes to a change of the file, or only makes it the current one. */
@@ -1976,17 +1969,23 @@ export const viewport = (
   ) => {
     const { index } = stop.block;
     const change = changeNumber(stop);
-    const scroll = node.scrollTop;
 
-    marks.expect(picked, adding);
-    finishing = adding && totalOf(index) > 0 && marks.left(index) === 0;
-    report.lines(picked, adding, go);
+    if (marks.isViewed(picked) !== adding) {
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
 
-    if (finishing) {
+      report.lines(picked, adding, go);
+      await answered;
+    }
+
+    // The review goes on from a file that is finished.
+    if (viewed.has(index)) {
       return;
     }
 
-    const next = adding ? await marks.nextFrom(stop) : change;
+    const scroll = node.scrollTop;
+    const next = adding ? await marks.nextFrom(index, change) : change;
 
     // The reader can have gone elsewhere by now.
     if (next !== undefined && node.scrollTop === scroll) {
@@ -1996,7 +1995,7 @@ export const viewport = (
 
   /** Does one thing at a time, because each press depends on the marks of the one before it. */
   const pressOnce = (action: () => Promise<void>) => {
-    if (pressing || finishing) {
+    if (pressing) {
       return;
     }
 
@@ -2102,6 +2101,10 @@ export const viewport = (
 
   /** Marks what is selected, or the current change. A file without changes is marked as a whole. */
   const pressPart = () => {
+    if (pressing) {
+      return;
+    }
+
     if (selected()) {
       pressSelected(true);
 
@@ -2112,7 +2115,7 @@ export const viewport = (
     draw();
     const stop = currentStop();
     // Something besides lines can change after all of them were viewed, such as the file's mode.
-    const isRead = stop !== undefined && !finishing && marks.left(stop.block.index) === 0;
+    const isRead = stop !== undefined && marks.left(stop.block.index) === 0;
 
     if (!stop || isPending(stop) || isRead) {
       pressSpace();

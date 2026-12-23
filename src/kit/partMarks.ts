@@ -6,7 +6,7 @@ import type { PageCache } from './pageCache.ts';
 import type { Layout } from './place.ts';
 import { plural } from './plural.ts';
 import { locate } from './reviewLayout.ts';
-import type { Block, Documents, FileEntry } from './reviewLayout.ts';
+import type { Block, Documents } from './reviewLayout.ts';
 import type { Selected } from './selection.ts';
 import { rowFrom } from './stops.ts';
 import type { Stop } from './stops.ts';
@@ -38,7 +38,6 @@ export interface PickedLines {
 }
 
 interface Context {
-  readonly files: readonly FileEntry[];
   readonly documents: Documents;
   readonly cache: PageCache;
   readonly blocks: () => Block[];
@@ -52,15 +51,13 @@ export interface PartMarks {
   readonly viewed: (index: number) => Lines;
   /** How many changed lines are left of a file that is viewed in part. */
   readonly left: (index: number) => number | undefined;
-  /** Takes over marks before they come back from the review. */
-  readonly expect: (picked: readonly Picked[], adding: boolean) => void;
   readonly isViewed: (picked: readonly Picked[]) => boolean;
   /** Whether a change is viewed, as far as its pages are here. */
   readonly isStopViewed: (stop: Stop) => boolean;
   readonly linesOf: (stop: Stop) => Promise<Lines>;
   readonly linesIn: (selected: Selected) => Promise<PickedLines | undefined>;
   /** The next change of the same file that is not fully viewed, counted from the first one. */
-  readonly nextFrom: (stop: Stop) => Promise<number | undefined>;
+  readonly nextFrom: (index: number, change: number) => Promise<number | undefined>;
 }
 
 const isEmpty = (lines: Lines) => countLines(lines) === 0;
@@ -78,25 +75,12 @@ const readStretch = (
   return text === undefined ? undefined : linesBetween(readRows(text, layout), from, to);
 };
 
-export const partMarks = ({
-  files,
-  documents,
-  cache,
-  blocks,
-  stops,
-  layout,
-}: Context): PartMarks => {
+export const partMarks = ({ documents, cache, blocks, stops, layout }: Context): PartMarks => {
   let whole: ReadonlySet<number> = new Set();
   let parts = new Map<number, Part>();
 
   const viewed = (index: number) =>
     whole.has(index) ? everyLine : (parts.get(index)?.lines ?? noLines);
-
-  const totalOf = (index: number) => {
-    const file = files[index];
-
-    return (file?.additions ?? 0) + (file?.deletions ?? 0);
-  };
 
   const isViewed = (picked: readonly Picked[]) =>
     picked.every(({ index, lines }) => isEmpty(removeLines(lines, viewed(index))));
@@ -208,19 +192,6 @@ export const partMarks = ({
     },
     viewed,
     left: (index) => (whole.has(index) ? undefined : parts.get(index)?.left),
-    expect: (picked, adding) => {
-      for (const { index, lines } of picked) {
-        const known = viewed(index);
-        const next = adding ? addLines(known, lines) : removeLines(known, lines);
-        const missing = countLines(removeLines(lines, known));
-        const gone = countLines(lines) - missing;
-        const before = whole.has(index) ? 0 : (parts.get(index)?.left ?? totalOf(index));
-        const left = adding ? before - missing : before + gone;
-
-        whole = new Set([...whole].filter((other) => other !== index));
-        parts.set(index, { index, lines: next, left });
-      }
-    },
     isViewed,
     isStopViewed,
     linesOf,
@@ -242,11 +213,9 @@ export const partMarks = ({
 
       return { picked, first: { block: first.block, row: first.row } };
     },
-    nextFrom: async (stop) => {
-      const own = stops().filter(({ block }) => block.index === stop.block.index);
-      const place = own.indexOf(stop);
-
-      const others = [...own.slice(place), ...own.slice(0, place)];
+    nextFrom: async (index, change) => {
+      const own = stops().filter(({ block }) => block.index === index);
+      const others = [...own.slice(change), ...own.slice(0, change)];
 
       // One at a time, because the first or second one is nearly always the answer.
       const search = async (tried: number): Promise<number | undefined> => {
@@ -257,7 +226,7 @@ export const partMarks = ({
         }
 
         const lines = await linesOf(other);
-        const isDone = isViewed([{ index: other.block.index, lines }]);
+        const isDone = isViewed([{ index, lines }]);
 
         return isDone ? search(tried + 1) : own.indexOf(other);
       };
