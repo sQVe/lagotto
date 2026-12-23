@@ -1019,7 +1019,7 @@ export const viewport = (
     return [above, next, first].find((stop) => stop?.block.index === index);
   };
 
-  const showButton = (item: Mounted, stop: Stop, isCurrent: boolean) => {
+  const showButton = (item: Mounted, stop: Stop, isCurrent: boolean, isNew: boolean) => {
     item.buttons ??= new Map();
     let button = item.buttons.get(stop.row);
 
@@ -1040,9 +1040,6 @@ export const viewport = (
     setTip(button, action);
     button.style.top = pixels(depthOf(stop));
 
-    const drawn = drawnPage(stop.block.page);
-    const isNew = drawn !== undefined && startsInNew(drawn, drawing.layout, stop.row);
-
     if (isNew) {
       button.dataset.side = 'new';
     } else {
@@ -1058,13 +1055,15 @@ export const viewport = (
     const stops = listStops();
     const first = firstStop(stops, (stop) => stop.block.top < block.top);
     const rows = new Set<number>();
+    const drawn = drawnPage(block.page);
+    const isNew = drawn && startsInNew(drawn, drawing.layout);
 
     for (let place = first; stops[place]?.block === block; place++) {
       const stop = stops[place];
 
       if (stop && stop.line > 0) {
         rows.add(stop.row);
-        showButton(item, stop, stop === currentOne);
+        showButton(item, stop, stop === currentOne, isNew?.(stop.row) ?? false);
       }
     }
 
