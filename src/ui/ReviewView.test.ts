@@ -6,7 +6,6 @@ import { expect } from 'vitest';
 
 import type { ChoiceChanges } from '../core/choices/choices.ts';
 import type { Marks, Review } from '../core/review.ts';
-import { DiffView } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { RowKeys } from '../kit/rowKeys.ts';
@@ -14,6 +13,7 @@ import { linesFrom } from '../lineRanges.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
+import { DiffView } from './DiffView/DiffView.ts';
 import { FileFilter } from './FileFilter.ts';
 import {
   FocusDiff,

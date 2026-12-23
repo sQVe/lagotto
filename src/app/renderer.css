@@ -20,12 +20,12 @@
 @import '../kit/numberField.css' layer(kit);
 @import '../kit/tooltip.css' layer(kit);
 @import '../kit/keyHints.css' layer(kit);
-@import '../kit/fileHeader.css' layer(kit);
-@import '../kit/viewport.css' layer(kit);
+@import '../ui/DiffView/fileHeader/fileHeader.css' layer(kit);
+@import '../ui/DiffView/viewport.css' layer(kit);
 @import '../kit/fileTree.css' layer(kit);
-@import '../kit/imagePreview.css' layer(kit);
+@import '../ui/DiffView/prose/imagePreview.css' layer(kit);
 @import '../kit/resizer.css' layer(kit);
-@import '../kit/prose.css' layer(kit);
+@import '../ui/DiffView/prose/prose.css' layer(kit);
 @import '../ui/review.css' layer(views);
 @import '../ui/fileFilter.css' layer(views);
 @import '../ui/filterMenu.css' layer(views);

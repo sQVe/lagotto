@@ -117,7 +117,10 @@ const quoteName = (name: string) => {
   return quoted === name ? name : '"' + quoted + '"';
 };
 
-/** Stands in for an untracked file that cannot be read. src/kit/summary.ts looks for the words. */
+/**
+ * Stands in for an untracked file that cannot be read.
+ * src/ui/DiffView/pages/pageRenderer/summary.ts looks for the words.
+ */
 const unreadablePatch = (path: string) =>
   Buffer.from(
     `diff --git ${quoteName('a/' + path)} ${quoteName('b/' + path)}\nThis file cannot be read.\n`,

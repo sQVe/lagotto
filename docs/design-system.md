@@ -54,7 +54,7 @@ with reduced motion.
   in [renderer.css](../src/app/renderer.css). Use an unstyled component from `effect/ui/kit` when
   one fits. Keep variants in a plain table, as in [button.ts](../src/kit/button.ts).
 - **A library that draws in a shadow DOM**: map its variables to tokens, as
-  [viewport.css](../src/kit/viewport.css) does for the diff.
+  [viewport.css](../src/ui/DiffView/viewport.css) does for the diff.
 
 ## Never
 
