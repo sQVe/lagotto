@@ -19,6 +19,7 @@ test.for([
   ['deploy.yaml', '/deploy.yaml'],
   ['app/[id]/page.tsx', String.raw`app/\[id]/page.tsx`],
   ['a,b', String.raw`/a\,b`],
+  ['#docs/a.ts', String.raw`\#docs/a.ts`],
 ] as const)('makes a pattern for %s', ([path, pattern]) => {
   expect(patternFor(path)).toBe(pattern);
 });
@@ -36,7 +37,8 @@ test.for([
 test.for([
   ['', '*.snap', '*.snap'],
   ['docs/ ,', '*.snap', 'docs/, *.snap'],
-  ['*.snap,docs/', '*.snap', '*.snap,docs/'],
+  ['*.snap, docs/', 'docs/', '*.snap, docs/'],
+  ['*.ts, !keep.ts', '*.ts', '!keep.ts, *.ts'],
 ] as const)('adds to "%s" the pattern %s', ([list, pattern, added]) => {
   expect(addPattern(list, pattern)).toBe(added);
 });

@@ -2064,10 +2064,17 @@ export const viewport = (
 
   /** The file to show in a place whose own file is left out: the next one, or else the last. */
   const nextListed = ({ anchor, order }: Place) => {
-    const isListed = new Set(listed);
-    const from = anchor ? order.indexOf(anchor.index) : 0;
+    if (!anchor) {
+      return listed[0] ?? -1;
+    }
 
-    return order.slice(from).find((index) => isListed.has(index)) ?? listed.at(-1) ?? -1;
+    const isListed = new Set(listed);
+
+    return (
+      order.slice(order.indexOf(anchor.index)).find((index) => isListed.has(index)) ??
+      listed.at(-1) ??
+      -1
+    );
   };
 
   const choose = (picked: { index: number; change?: Change; match?: 'found' }) => {

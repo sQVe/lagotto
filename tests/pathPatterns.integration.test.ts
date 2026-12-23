@@ -26,6 +26,8 @@ const paths = [
   'src/#note#',
   '#top',
   '!top',
+  '#docs/a.md',
+  '!docs/a.md',
   'with space ',
   'with,comma',
   String.raw`back\slash`,

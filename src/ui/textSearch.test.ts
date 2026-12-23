@@ -86,3 +86,7 @@ test.each([
 
   expect(sameMatch(numbered(lines), at, numbered(others))).toBe(found);
 });
+
+test('a match that the limit leaves out gives way to the last one kept on its line', () => {
+  expect(sameMatch([line(4, 3)], 2, [line(1, 5), line(4)])).toBe(5);
+});

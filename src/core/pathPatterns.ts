@@ -16,7 +16,7 @@ export const pathMatcher = (patterns: readonly string[]): ((path: string) => boo
 };
 
 const escape = (text: string) =>
-  text.replaceAll(/[\\*?[,]/gu, String.raw`\$&`).replaceAll(/^\s|\s$/gu, String.raw`\$&`);
+  text.replaceAll(/[\\*?[,]/gu, String.raw`\$&`).replaceAll(/^[\s#!]|\s$/gu, String.raw`\$&`);
 
 /** The pattern for one path. A folder ends in a slash. */
 export const patternFor = (path: string): string => {
@@ -33,9 +33,9 @@ export const patternForEnding = (path: string): string | undefined => {
   return start === -1 ? undefined : '*' + escape(name.slice(start));
 };
 
-/** Adds a pattern at the end of a list, unless it is there. */
+/** Puts a pattern at the end of a list, where it wins over the ones before it. */
 export const addPattern = (list: string, pattern: string): string => {
-  const patterns = patternsIn(list);
+  const others = patternsIn(list).filter((other) => other !== pattern);
 
-  return patterns.includes(pattern) ? list : [...patterns, pattern].join(', ');
+  return [...others, pattern].join(', ');
 };

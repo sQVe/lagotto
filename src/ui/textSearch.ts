@@ -55,7 +55,10 @@ export const sameMatch = (lines: Lines, at: number, others: Lines): number | und
     (other) => other.file === line?.file && other.line === line.line && other.kind === line.kind,
   );
 
-  return place && row !== -1 ? matchIn(others, row) + place.nth : undefined;
+  const kept = others[row];
+
+  // The limit can leave out the last matches of a line.
+  return place && kept ? matchIn(others, row) + Math.min(place.nth, kept.count - 1) : undefined;
 };
 
 /** The first match at or after a file, or the very first one when there is none. */
