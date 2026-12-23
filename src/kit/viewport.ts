@@ -592,15 +592,16 @@ export const viewport = (
     documents.measured = new WeakMap();
     documents.estimates.clear();
 
-    for (const { element, loading } of mounted.values()) {
+    for (const { element } of mounted.values()) {
       if (element.dataset.height === undefined) {
         continue;
       }
 
       delete element.dataset.height;
 
-      // Until it is drawn, a page keeps the height reserved for it at the old width.
-      if (loading !== true) {
+      // Until it is drawn, a page keeps the height reserved for it at the old width. A page that
+      // cannot load keeps it too.
+      if (!element.style.height.endsWith('px')) {
         recordHeight(element, element.getBoundingClientRect().height);
       }
     }

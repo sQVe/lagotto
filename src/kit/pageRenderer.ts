@@ -149,8 +149,8 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
           overflow,
           ...diffTheme,
           disableFileHeader: true,
-          onPostRender: (container) => {
-            if (wrap && container.shadowRoot) {
+          onPostRender: (container, _viewer, phase) => {
+            if (wrap && phase !== 'unmount' && container.shadowRoot) {
               markIndents(container.shadowRoot);
             }
 
