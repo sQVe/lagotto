@@ -1597,9 +1597,11 @@ export const viewport = (
     indices.forEach(forgetChange);
     setClosed(indices, isClosed);
 
-    const delta = indices.includes(current) ? 0 : scrollPosition() - startOf(kept);
+    const offset = indices.includes(current) ? 0 : scrollPosition() - startOf(kept);
+    // Without the gap below a closed file, the same offset can be in the next file.
+    const furthest = collapsed.has(kept) ? rowHeights.fileHeader - 1 : offset;
 
-    rebuild(kept, delta);
+    rebuild(kept, Math.min(offset, furthest));
   };
 
   const toggle = (index: number) => {
