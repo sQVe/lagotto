@@ -34,6 +34,8 @@ interface CachedSlot {
 export interface PageRenderer {
   readonly preload: (paths: readonly string[]) => void;
   readonly hasRendered: (page: number) => boolean;
+  /** The diff of a page as it is drawn, or nothing when it has no lines. */
+  readonly diffOf: (block: Block, text: string) => FileDiffMetadata | null;
   readonly prime: (block: Block, text: string) => void;
   readonly mount: (
     node: HTMLElement,
@@ -95,7 +97,7 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
   const pool: DiffSlot[] = [];
   let renderedLines = 0;
 
-  const diffFor = (block: Block, text: string): FileDiffMetadata | null => {
+  const diffOf = (block: Block, text: string): FileDiffMetadata | null => {
     const cached = parsed.get(block.page);
 
     if (cached !== undefined) {
@@ -193,7 +195,7 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
   const hasRendered = (page: number): boolean => rendered.has(page);
 
   const prime = (block: Block, text: string) => {
-    const fileDiff = diffFor(block, text);
+    const fileDiff = diffOf(block, text);
 
     if (fileDiff && workerPool) {
       workerPool.primeDiffHighlightCache(fileDiff).catch(() => undefined);
@@ -215,7 +217,7 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
       return cached.slot;
     }
 
-    const fileDiff = diffFor(block, text);
+    const fileDiff = diffOf(block, text);
 
     if (!fileDiff) {
       node.classList.remove('pageLoading');
@@ -334,5 +336,5 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
     parsed.clear();
   };
 
-  return { preload, hasRendered, prime, mount, release, arrange, close };
+  return { preload, hasRendered, diffOf, prime, mount, release, arrange, close };
 };

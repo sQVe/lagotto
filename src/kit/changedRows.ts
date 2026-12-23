@@ -1,9 +1,11 @@
+import type { FileDiffMetadata } from '@pierre/diffs';
+
 import { addLines, linesFrom, noLines } from '../lineRanges.ts';
 import type { Lines } from '../lineRanges.ts';
 import type { Layout, Side } from './place.ts';
 
-/** A line of a page as Git writes it: unchanged with both numbers, or changed with one. */
-interface PatchRow {
+/** A line of a page: unchanged with both numbers, or changed with one. */
+export interface PatchRow {
   /** The row it is drawn in, counted from the start of the page. */
   readonly row: number;
   readonly old: number | undefined;
@@ -16,38 +18,45 @@ interface Edge {
   readonly offset: number;
 }
 
-const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)/u;
+type Drawn = Pick<FileDiffMetadata, 'hunks' | 'additionLines' | 'deletionLines'>;
 
-/** Reads the lines of a page, and the row each one is drawn in. */
-export const readRows = (text: string, layout: Layout): readonly PatchRow[] => {
-  // Search by LF only: a multiline regex also starts lines after U+2028 and U+2029.
-  const start = text.startsWith('@@ ') ? 0 : text.indexOf('\n@@ ') + 1;
-  const [header = '', ...lines] = text.slice(start).split('\n');
-  const numbers = hunk.exec(header);
+const lengthOf = (text = '') => text.replace(/\n$/u, '').length;
+
+/**
+ * Lists the lines of a page with the row each one is drawn in. Pierre puts lines that look alike
+ * beside each other, so the order can differ from the one Git writes.
+ */
+export const readRows = (diff: Drawn | null, layout: Layout): readonly PatchRow[] => {
+  // A page never holds more than one hunk.
+  const hunk = diff?.hunks[0];
   const rows: PatchRow[] = [];
-  let old = Number(numbers?.[1]);
-  let next = Number(numbers?.[2]);
-  let removed = 0;
-  let added = 0;
 
-  for (const line of numbers ? lines : []) {
-    const marker = line[0];
-    const length = line.length - 1;
+  if (!hunk) {
+    return rows;
+  }
 
-    // In two columns each version goes on by itself until an unchanged line joins them.
-    if (layout === 'unified' || marker === ' ') {
-      removed = Math.max(removed, added);
-      added = removed;
+  let { deletionStart: old, additionStart: next } = hunk;
+  let top = 0;
+
+  for (const part of hunk.hunkContent) {
+    const isContext = part.type === 'context';
+    const [removed, added] = isContext ? [0, part.lines] : [part.deletions, part.additions];
+    const below = layout === 'unified' ? removed : 0;
+
+    for (let line = 0; line < removed; line++) {
+      const length = lengthOf(diff.deletionLines[part.deletionLineIndex + line]);
+
+      rows.push({ row: top + line, old: old++, new: undefined, length });
     }
 
-    if (marker === ' ') {
-      rows.push({ row: removed++, old: old++, new: next++, length });
-      added++;
-    } else if (marker === '-') {
-      rows.push({ row: removed++, old: old++, new: undefined, length });
-    } else if (marker === '+') {
-      rows.push({ row: added++, old: undefined, new: next++, length });
+    for (let line = 0; line < added; line++) {
+      const length = lengthOf(diff.additionLines[part.additionLineIndex + line]);
+      const both = isContext ? old++ : undefined;
+
+      rows.push({ row: top + below + line, old: both, new: next++, length });
     }
+
+    top += Math.max(removed, below + added);
   }
 
   return rows;

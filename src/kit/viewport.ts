@@ -637,6 +637,7 @@ export const viewport = (
   };
 
   const marks = partMarks({
+    diffOf: renderer.diffOf,
     documents,
     cache,
     blocks: () => plan.blocks,

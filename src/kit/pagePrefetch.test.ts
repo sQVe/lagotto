@@ -117,6 +117,7 @@ const makeDocuments = (): Documents => ({
 const makeRenderer = (primed: number[]): PageRenderer => ({
   preload: () => undefined,
   hasRendered: () => false,
+  diffOf: () => null,
   prime: (block) => {
     primed.push(block.page);
   },

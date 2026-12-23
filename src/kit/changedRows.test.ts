@@ -1,3 +1,4 @@
+import { parsePatchFiles } from '@pierre/diffs';
 import { expect, test } from 'vitest';
 
 import { linesFrom } from '../lineRanges.ts';
@@ -5,6 +6,8 @@ import { linesBetween, readRows, selectedRows } from './changedRows.ts';
 
 const page = [
   'diff --git a/a.ts b/a.ts',
+  '--- a/a.ts',
+  '+++ b/a.ts',
   '@@ -10,5 +20,6 @@',
   ' same',
   '-old one',
@@ -16,8 +19,11 @@ const page = [
   '',
 ].join('\n');
 
+const rowsOf = (text: string, layout: 'split' | 'unified') =>
+  readRows(parsePatchFiles(text)[0]?.files[0] ?? null, layout);
+
 const drawn = (layout: 'split' | 'unified') =>
-  readRows(page, layout).map(({ row, old, new: next }) => [row, old, next]);
+  rowsOf(page, layout).map(({ row, old, new: next }) => [row, old, next]);
 
 test('reads the numbers of each line, and the row it is drawn in', () => {
   expect(drawn('unified')).toEqual([
@@ -35,9 +41,9 @@ test('reads the numbers of each line, and the row it is drawn in', () => {
 });
 
 test('takes the changed lines of both versions on some rows', () => {
-  expect(linesBetween(readRows(page, 'split'), 1, 2)).toEqual(linesFrom([11], [21]));
-  expect(linesBetween(readRows(page, 'unified'), 1, 2)).toEqual(linesFrom([11], []));
-  expect(linesBetween(readRows(page, 'split'), 0, 1)).toEqual(linesFrom([], []));
+  expect(linesBetween(rowsOf(page, 'split'), 1, 2)).toEqual(linesFrom([11], [21]));
+  expect(linesBetween(rowsOf(page, 'unified'), 1, 2)).toEqual(linesFrom([11], []));
+  expect(linesBetween(rowsOf(page, 'split'), 0, 1)).toEqual(linesFrom([], []));
 });
 
 const edge = (line: number, offset: number) => ({ line, offset });
@@ -51,9 +57,30 @@ test.for([
   ['on to a later page', edge(2, 0), undefined, [3, 5]],
   ['all of a page between two others', undefined, undefined, [0, 5]],
 ] as const)('selecting %s touches the rows %j', ([, first, last, rows]) => {
-  expect(selectedRows(readRows(page, 'split'), 'right', first, last)).toEqual(rows);
+  expect(selectedRows(rowsOf(page, 'split'), 'right', first, last)).toEqual(rows);
 });
 
 test('a header that looks like a hunk does not start one', () => {
-  expect(readRows('diff --git a/@@ b/@@\nBinary files differ\n', 'split')).toEqual([]);
+  expect(rowsOf('diff --git a/@@ b/@@\nBinary files differ\n', 'split')).toEqual([]);
+});
+
+test('follows the order on screen, where lines that look alike are side by side', () => {
+  const moved = [
+    '--- a/a.ts',
+    '+++ b/a.ts',
+    '@@ -1,2 +1,3 @@',
+    ' same',
+    '-job.started = Date.now();',
+    '+log.info("Started");',
+    '+job.started = clock.now();',
+    '',
+  ].join('\n');
+
+  const all = selectedRows(rowsOf(moved, 'unified'), 'right', edge(1, 0), edge(2, 3));
+
+  expect(linesBetween(rowsOf(moved, 'unified'), ...all)).toEqual(linesFrom([2], [2, 3]));
+
+  const second = selectedRows(rowsOf(moved, 'split'), 'right', edge(2, 0), edge(2, 3));
+
+  expect(linesBetween(rowsOf(moved, 'split'), ...second)).toEqual(linesFrom([2], [3]));
 });
