@@ -17,6 +17,7 @@ import {
   ReviewMessage,
   ReviewViewNoDeps,
   SaveChoices,
+  SaveMarks,
   WaitForNotice,
 } from './ReviewView.ts';
 import { ViewMenu } from './ViewMenu.ts';
@@ -54,7 +55,8 @@ const choices = (grouping: 'folder' | 'kind') => ({
   wrap: true,
 });
 
-const loaded = ReviewMessage.LoadedReview({ review, choices: choices('kind') });
+const marks = { viewed: [], changed: [] };
+const loaded = ReviewMessage.LoadedReview({ review, marks, choices: choices('kind') });
 
 it.effect('selects the first change and follows file selection', () =>
   Effect.gen(function* () {
@@ -136,6 +138,10 @@ it.effect('a successful review replaces an earlier failure', () =>
       choices: choices('kind'),
       unsaved: {},
       problem: undefined,
+      viewed: [],
+      changed: [],
+      unsavedMarks: [],
+      marksProblem: undefined,
       order: [0, 1],
       listed: [0, 1],
       selected: 0,
@@ -172,7 +178,11 @@ it.effect('keeps the same files mounted through navigation until a new review lo
     expect(files()).toBe(initial);
 
     story.send(
-      ReviewMessage.LoadedReview({ review: { ...review, files: [] }, choices: choices('kind') }),
+      ReviewMessage.LoadedReview({
+        review: { ...review, files: [] },
+        marks,
+        choices: choices('kind'),
+      }),
     );
 
     expect(files()).toEqual([]);
@@ -230,7 +240,7 @@ it.effect('regrouping keeps the open file and the filter, and is saved', () =>
 
     story.resolve(
       ReadReview,
-      ReviewMessage.LoadedReview({ review: mixed, choices: choices('kind') }),
+      ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('kind') }),
     );
 
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
@@ -265,7 +275,7 @@ it.effect('a review opened by folder starts at the first file in the tree', () =
 
     story.resolve(
       ReadReview,
-      ReviewMessage.LoadedReview({ review: mixed, choices: choices('folder') }),
+      ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('folder') }),
     );
 
     expect(story.model).toMatchObject({ order: [2, 1, 0], selected: 2 });
@@ -296,7 +306,12 @@ it.effect('N and P follow the files listed, in their order, and stop at the ends
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
     const heading = scene.expect(HtmlLocator.role('heading', { level: 2 }));
-    const folders = ReviewMessage.LoadedReview({ review: mixed, choices: choices('folder') });
+
+    const folders = ReviewMessage.LoadedReview({
+      review: mixed,
+      marks,
+      choices: choices('folder'),
+    });
 
     scene.resolve(ReadReview, folders).expectMount(ResizePanel({}));
     heading.toHaveText('docs/guide.mdModified');
@@ -407,6 +422,7 @@ it.effect('opens the saved Markdown default and reports a failed save', () =>
 
     const source = ReviewMessage.LoadedReview({
       review,
+      marks,
       choices: { ...choices('kind'), markdown: 'source' },
     });
 
@@ -431,6 +447,7 @@ it.effect('says what is wrong with the saved choices until a save replaces them'
 
     const damaged = ReviewMessage.LoadedReview({
       review,
+      marks,
       choices: choices('folder'),
       problem: 'Damaged',
     });
@@ -453,6 +470,7 @@ it.effect('starts with the saved width and saves a new one without moving the fi
 
     const wide = ReviewMessage.LoadedReview({
       review,
+      marks,
       choices: { ...choices('kind'), filesWidth: 320 },
     });
 
@@ -565,5 +583,147 @@ it.effect('saves whether long lines wrap, from either menu', () =>
         scene.resolve(SaveChoices, saved({ wrap }));
       }
     }
+  }),
+);
+
+const saveMark = (index: number, viewed: boolean) => SaveMarks.make({ marks: [{ index, viewed }] });
+
+it.effect('Space marks the current file and goes to the next one not viewed, around the end', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const press = ReviewMessage.PressedSpace();
+
+    const save = (index: number, viewed: boolean) => {
+      const sent = [{ index, viewed }];
+      const command = SaveMarks.make({ marks: sent });
+
+      story.expectExact(command).resolve(command, ReviewMessage.SavedMarks({ marks: sent }));
+    };
+
+    const folders = { review: mixed, marks: { viewed: [0], changed: [] } };
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ ...folders, choices: choices('folder') }),
+    );
+
+    // The tree lists 2, 1 and 0.
+    story.send(ReviewMessage.ClickedFile({ index: 1 })).send(press);
+    save(1, true);
+    expect(story.model).toMatchObject({ viewed: [0, 1], selected: 2, act: 'visit', target: 2 });
+
+    story.send(press);
+    save(2, true);
+    expect(story.model).toMatchObject({ viewed: [0, 1, 2], selected: 2, act: 'pick', target: 2 });
+
+    story.send(press);
+    save(2, false);
+    expect(story.model).toMatchObject({ viewed: [0, 1], selected: 2, act: 'pick', target: 2 });
+  }),
+);
+
+it.effect('the checkbox makes the next file current without going to it', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.childEmit(DiffView, { _tag: 'ToggledViewed', index: 0 });
+    scene.expectExact(saveMark(0, true));
+    scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+    scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' })).toExist();
+    scene.expect(Locator.text('1 of 2 viewed')).toExist();
+
+    scene.childEmit(ActionMenu, { _tag: 'ToggledViewed', index: 1 });
+    scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 1, viewed: true }] }));
+    scene.expect(Locator.text('All 2 viewed')).toExist();
+  }),
+);
+
+it.effect('Space marks nothing while no file is listed', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.TypedName({ name: 'nothing' }));
+    story.send(ReviewMessage.PressedSpace());
+    expect(story.model).toMatchObject({ viewed: [] });
+  }),
+);
+
+it.effect('a filter leaves the count alone, and Space stays among the files listed', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('kind') }),
+    );
+
+    story.send(ReviewMessage.TypedName({ name: 'src' }));
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    story.send(ReviewMessage.PressedSpace());
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 1, viewed: true }] }));
+    expect(story.model).toMatchObject({ viewed: [1], listed: [0, 1], selected: 0 });
+  }),
+);
+
+it.effect('viewed files start closed, and one that changed since starts open and says so', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const known = { viewed: [0], changed: [1] };
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ review, marks: known, choices: choices('kind') }),
+    );
+
+    expect(story.model).toMatchObject({ closed: [0], changed: [1] });
+    story.send(ReviewMessage.ToggledViewed({ index: 1 }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 1, viewed: true }] }));
+    expect(story.model).toMatchObject({ viewed: [0, 1], changed: [] });
+  }),
+);
+
+const failure = (index: number, viewed: boolean) =>
+  ReviewMessage.FailedMarks({ marks: [{ index, viewed }], message: 'Disk full' });
+
+it.effect('says when a mark is not saved, and sends it again as it is now', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const alert = HtmlLocator.role('alert');
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.childEmit(DiffView, { _tag: 'ToggledViewed', index: 0 });
+    scene.resolve(SaveMarks, failure(0, true)).expect(alert).toHaveText('Disk full');
+    scene.expect(Locator.text('1 of 2 viewed')).toExist();
+
+    scene.childEmit(DiffView, { _tag: 'ToggledViewed', index: 1 });
+
+    const both = [
+      { index: 0, viewed: true },
+      { index: 1, viewed: true },
+    ];
+
+    scene.expectExact(SaveMarks.make({ marks: both }));
+
+    scene
+      .resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: both }))
+      .expect(alert)
+      .toBeAbsent();
+  }),
+);
+
+it.effect('says what is wrong with the saved marks beside other problems', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    const damaged = ReviewMessage.LoadedReview({
+      review,
+      marks: { ...marks, problem: 'Damaged marks' },
+      choices: choices('kind'),
+      problem: 'Damaged choices',
+    });
+
+    scene.resolve(ReadReview, damaged).expectMount(ResizePanel({}));
+    scene.expect(HtmlLocator.role('alert')).toHaveCount(2);
   }),
 );

@@ -19,6 +19,7 @@ const props = {
     { name: 'Docs', count: 1, picked: false },
   ],
   filtering: true,
+  viewed: false,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
 };
@@ -83,7 +84,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expect(search).toBeAbsent();
 
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(9);
+      yield* play.expect(options).toHaveCount(10);
       yield* play.click(option(/^Show all files/u));
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
     }),
@@ -142,10 +143,10 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expectIgnored();
       yield* play.expect(options).toHaveCount(2);
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(9);
+      yield* play.expect(options).toHaveCount(10);
       yield* play.press('k', shortcut);
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(9);
+      yield* play.expect(options).toHaveCount(10);
     }),
   );
 
@@ -174,7 +175,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
 
       yield* play.press('k', shortcut);
       yield* play.expect(options).toHaveCount(100);
-      yield* play.expect(Locator.text('57 more. Type to find them.')).toExist();
+      yield* play.expect(Locator.text('58 more. Type to find them.')).toExist();
       yield* play.type(search, 'file14');
       yield* play.expect(options).toHaveCount(11);
       yield* play.expect(Locator.className('paletteMore')).toBeAbsent();
@@ -226,7 +227,7 @@ layer(TestHost.layer())('CommandMenu', (it) => {
       yield* play.expect(options).toHaveText('Next fileN');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(9);
+      yield* play.expect(options).toHaveCount(10);
     }),
   );
 

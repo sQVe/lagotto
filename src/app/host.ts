@@ -6,11 +6,26 @@ import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
+import type { ChangedLines } from '../core/changedLines.ts';
 import { savedChoices } from '../core/choicesFile.ts';
 import { readReview } from '../core/git.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
+import type { Mark } from '../core/review.ts';
+import { isStillViewed } from '../core/viewed.ts';
+import { savedViewed } from '../core/viewedFile.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
+
+type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
+
+interface Session {
+  readonly scope: Scope.Closeable;
+  readonly review: OpenReview;
+  /** Held by a save of marks, which reads the snapshot that closing the session deletes. */
+  readonly saving: Semaphore.Semaphore;
+}
+
+const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }));
 
 export const host = Effect.fn('host')(function* (
   root: string,
@@ -37,12 +52,48 @@ export const host = Effect.fn('host')(function* (
 
   const lifetime = yield* Effect.scope;
 
-  const sessions = new Map<
-    number,
-    { scope: Scope.Closeable; review: Effect.Success<ReturnType<typeof readReview>> }
-  >();
+  const sessions = new Map<number, Session>();
 
   const choices = savedChoices(dataFolder);
+  const viewed = savedViewed(dataFolder);
+
+  const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
+    const { saved, ...rest } = yield* viewed.open(review.place);
+    const known = new Map(saved.files.map((file) => [file.path, file]));
+    const marks = { viewed: new Array<number>(), changed: new Array<number>() };
+
+    for (const [index, { path }] of review.files.entries()) {
+      const file = known.get(path);
+
+      if (file) {
+        const same = yield* review.readChanges(index).pipe(
+          Effect.map((now) => isStillViewed(file, now)),
+          Effect.orElseSucceed(() => false),
+        );
+
+        marks[same ? 'viewed' : 'changed'].push(index);
+      }
+    }
+
+    yield* Effect.forkIn(viewed.forgetOld, lifetime);
+
+    return { ...marks, ...rest };
+  });
+
+  const saveMarks = Effect.fn('saveMarks')(function* (
+    review: OpenReview,
+    marks: readonly (typeof Mark.Type)[],
+  ) {
+    const changes = new Map<string, ChangedLines | undefined>();
+
+    for (const mark of marks) {
+      const read = mark.viewed ? yield* review.readChanges(mark.index) : undefined;
+
+      changes.set(review.files[mark.index]?.path ?? '', read);
+    }
+
+    return yield* viewed.save(review.place, changes);
+  });
 
   const reloads = new Map<number, Semaphore.Semaphore>();
 
@@ -52,6 +103,10 @@ export const host = Effect.fn('host')(function* (
     sessions.delete(id);
 
     if (previous) {
+      yield* Effect.interruptible(previous.saving.withPermit(Effect.void)).pipe(
+        Effect.timeoutOption('10 seconds'),
+      );
+
       yield* Scope.close(previous.scope, Exit.void);
     }
   });
@@ -81,33 +136,41 @@ export const host = Effect.fn('host')(function* (
           Effect.onError(() => Scope.close(scope, Exit.void)),
         );
 
+        const marks = yield* restore(readMarks(review)).pipe(
+          Effect.onError(() => Scope.close(scope, Exit.void)),
+        );
+
         if (reloads.get(client.id) !== gate) {
           yield* Scope.close(scope, Exit.void);
 
           return yield* Effect.interrupt;
         }
 
-        sessions.set(client.id, { scope, review });
+        sessions.set(client.id, { scope, review, saving: Semaphore.makeUnsafe(1) });
 
-        return { branch: review.branch, base: review.base, files: review.files };
+        return { review: { branch: review.branch, base: review.base, files: review.files }, marks };
       });
 
       return gate.withPermit(Effect.uninterruptibleMask(reload));
     },
     readChoices: () => choices.read,
     saveChoices: ({ changes }) => choices.save(changes),
+    saveMarks: ({ marks }, { client }) => {
+      const session = sessions.get(client.id);
+
+      // Reloading the page right after a mark must not stop the save.
+      return session
+        ? Effect.uninterruptible(session.saving.withPermit(saveMarks(session.review, marks)))
+        : reviewGone;
+    },
     readBase: ({ index }, { client }) =>
-      sessions.get(client.id)?.review.readBase(index) ??
-      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
+      sessions.get(client.id)?.review.readBase(index) ?? reviewGone,
     readPicture: ({ index, side }, { client }) =>
-      sessions.get(client.id)?.review.readPicture(index, side) ??
-      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
+      sessions.get(client.id)?.review.readPicture(index, side) ?? reviewGone,
     readPage: ({ index }, { client }) =>
-      sessions.get(client.id)?.review.readPage(index) ??
-      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
+      sessions.get(client.id)?.review.readPage(index) ?? reviewGone,
     readPages: ({ indices }, { client }) =>
-      sessions.get(client.id)?.review.readPages(indices) ??
-      Effect.fail(new ReviewError({ message: 'Reload the review.' })),
+      sessions.get(client.id)?.review.readPages(indices) ?? reviewGone,
   });
 
   const protocol = RpcServer.layerProtocolSocketServer.pipe(

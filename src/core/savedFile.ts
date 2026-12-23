@@ -1,0 +1,199 @@
+import { randomUUID } from 'node:crypto';
+
+import { Clock, Effect, FileSystem, Option, Predicate, Schedule } from 'effect';
+import type { PlatformError, Semaphore } from 'effect';
+
+import { ReviewError } from './review.ts';
+import type { Parsed, SavedFormat } from './savedFormat.ts';
+
+/** A file that every window of every host reads and changes. */
+export interface SavedFile<A> {
+  readonly folder: string;
+  readonly name: string;
+  readonly format: SavedFormat<A>;
+  /** What the file holds before the first save. */
+  readonly empty: A;
+  /** Keeps saves in the order the reader made them, and lets a reload see the one just before it. */
+  readonly turn: Semaphore.Semaphore;
+  /** How to talk about it to the reader. */
+  readonly words: {
+    readonly all: string;
+    readonly one: string;
+    readonly many: string;
+    /** What happens when the file cannot be used. */
+    readonly instead: string;
+  };
+}
+
+interface Read<A> {
+  readonly saved: A;
+  readonly problem?: string;
+}
+
+export const pathOf = ({ folder, name }: Pick<SavedFile<unknown>, 'folder' | 'name'>): string =>
+  folder + '/' + name;
+
+const isMissing = (error: PlatformError.PlatformError) =>
+  Predicate.isTagged(error.reason, 'NotFound');
+
+// Systems differ in how they refuse to replace a folder that holds something.
+const isTaken = (error: PlatformError.PlatformError) =>
+  Predicate.isTagged(error.reason, 'DirectoryNotEmpty') ||
+  Predicate.isTagged(error.reason, 'AlreadyExists');
+
+const lostLock = (error: PlatformError.PlatformError | ReviewError) =>
+  Predicate.isTagged(error, 'PlatformError') && isMissing(error);
+
+const read = <A>(
+  file: SavedFile<A>,
+): Effect.Effect<Parsed<A> | { readonly state: 'unreadable' }, never, FileSystem.FileSystem> =>
+  FileSystem.FileSystem.pipe(
+    Effect.flatMap((files) => files.readFileString(pathOf(file))),
+    Effect.map(file.format.parse),
+    Effect.catchIf(isMissing, () => Effect.succeed({ state: 'saved' as const, saved: file.empty })),
+    Effect.orElseSucceed(() => ({ state: 'unreadable' as const })),
+  );
+
+const describe = (
+  state: 'damaged' | 'retired' | 'newer' | 'unreadable',
+  file: Pick<SavedFile<unknown>, 'folder' | 'name' | 'words'>,
+) => {
+  const { all, one, many, instead } = file.words;
+  const place = 'your ' + all + ' in ' + pathOf(file);
+  const replaced = ' Lagotto ' + instead + ', and your next ' + one + ' replaces the file.';
+  const until = ' Until then it ' + instead + ' and saves no ' + many + '.';
+
+  const problems = {
+    damaged: place + ' are damaged.' + replaced,
+    retired: place + ' are from an older Lagotto.' + replaced,
+    newer: place + ' are from a newer Lagotto. Update Lagotto to use them.' + until,
+    unreadable: 'Lagotto cannot open ' + place + '. Check that you may read the file.' + until,
+  };
+
+  const text = problems[state];
+
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+/** What the file holds, or what is wrong with it. */
+export const readSaved = <A>(
+  file: SavedFile<A>,
+): Effect.Effect<Read<A>, never, FileSystem.FileSystem> => {
+  const slow = {
+    saved: file.empty,
+    problem:
+      'Reading ' +
+      pathOf(file) +
+      ' takes too long. Lagotto ' +
+      file.words.instead +
+      '. Reload to try again.',
+  };
+
+  return file.turn.withPermit(read(file)).pipe(
+    Effect.map((found) =>
+      found.state === 'saved'
+        ? { saved: found.saved }
+        : { saved: file.empty, problem: describe(found.state, file) },
+    ),
+    Effect.timeoutOrElse({ duration: '5 seconds', orElse: () => Effect.succeed(slow) }),
+  );
+};
+
+const abandonedAfter = 5000;
+
+// A window holds the lock for a few milliseconds, so an old one is from a crash or a stalled save.
+const removeAbandoned = Effect.fn('removeAbandoned')(
+  function* (lock: string) {
+    const files = yield* FileSystem.FileSystem;
+    const now = yield* Clock.currentTimeMillis;
+
+    for (const holder of yield* files.readDirectory(lock)) {
+      const { mtime } = yield* files.stat(lock + '/' + holder);
+      const age = Option.map(mtime, (taken) => Math.abs(now - taken.getTime()));
+
+      if (Option.isSome(age) && age.value > abandonedAfter) {
+        yield* files.remove(lock + '/' + holder);
+      }
+    }
+  },
+  (effect) => Effect.ignore(effect),
+);
+
+/**
+ * Takes the lock and returns a file in it that only this save uses. A folder can only replace an
+ * empty one, so the lock is held for as long as that file is there.
+ */
+const takeLock = Effect.fn('takeLock')(function* (folder: string, lock: string) {
+  const files = yield* FileSystem.FileSystem;
+  const waiting = yield* files.makeTempDirectoryScoped({ directory: folder, prefix: 'saving-' });
+  // A name used again could pass for a stalled save's own file.
+  const name = '/' + randomUUID();
+
+  yield* files.writeFileString(waiting + name, '');
+
+  const take = Effect.gen(function* () {
+    const now = new Date(yield* Clock.currentTimeMillis);
+
+    yield* files.utimes(waiting + name, now, now);
+
+    return yield* files.rename(waiting, lock);
+  });
+
+  yield* take.pipe(
+    Effect.tapError((error) => (isTaken(error) ? removeAbandoned(lock) : Effect.void)),
+    Effect.retry({ while: isTaken, times: 400, schedule: Schedule.spaced('20 millis') }),
+  );
+
+  return lock + name;
+});
+
+const replace = Effect.fn('replace')(function* <A>(file: SavedFile<A>, change: (saved: A) => A) {
+  const files = yield* FileSystem.FileSystem;
+  const path = pathOf(file);
+
+  const merge = Effect.fnUntraced(function* (held: string) {
+    const found = yield* read(file);
+
+    if (found.state === 'newer' || found.state === 'unreadable') {
+      return yield* new ReviewError({ message: describe(found.state, file) });
+    }
+
+    const saved = found.state === 'saved' ? found.saved : file.empty;
+    const text = file.format.format(change(saved));
+
+    // Must not create the file, which is gone when another window took over the lock.
+    yield* files.writeFileString(held, text, { flag: 'r+' });
+
+    // Replaces the file and lets go of the lock in one step.
+    return yield* files.rename(held, path);
+  });
+
+  const save = Effect.acquireUseRelease(takeLock(file.folder, path + '.lock'), merge, (held) =>
+    Effect.ignore(files.remove(held, { force: true })),
+  ).pipe(Effect.scoped);
+
+  yield* files.makeDirectory(file.folder, { recursive: true });
+
+  return yield* save.pipe(Effect.retry({ while: lostLock, times: 3 }));
+});
+
+/** Changes what is saved now, which another window may have changed. */
+export const changeSaved = <A>(
+  file: SavedFile<A>,
+  change: (saved: A) => A,
+): Effect.Effect<void, ReviewError, FileSystem.FileSystem> => {
+  const failure = new ReviewError({
+    message:
+      'Lagotto could not save your ' +
+      file.words.one +
+      ' in ' +
+      pathOf(file) +
+      '. Check that you may change the folder and that the disk has room.',
+  });
+
+  // Reloading the page right after a choice must not stop the save.
+  return file.turn.withPermit(replace(file, change)).pipe(
+    Effect.catchTag('PlatformError', () => Effect.fail(failure)),
+    Effect.uninterruptible,
+  );
+};

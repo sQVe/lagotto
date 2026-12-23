@@ -64,8 +64,10 @@ const view = viewport(
     closed: () => undefined,
     layout: () => undefined,
     copying: () => undefined,
+    view: () => undefined,
+    space: () => undefined,
   },
-  { listed: [0], rendered: true, layout: 'split', wrap: false },
+  { listed: [0], viewed: [], changed: [], rendered: true, layout: 'split', wrap: false },
 );
 
 const columns = () =>
@@ -140,8 +142,10 @@ const largeView = viewport(
     closed: () => undefined,
     layout: () => undefined,
     copying: () => undefined,
+    view: () => undefined,
+    space: () => undefined,
   },
-  { listed: [0], rendered: true, layout: 'split', wrap: true },
+  { listed: [0], viewed: [], changed: [], rendered: true, layout: 'split', wrap: true },
 );
 
 const linesDrawn = () => {

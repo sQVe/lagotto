@@ -67,8 +67,12 @@ const props = {
   layout: Schema.Literals(['automatic', 'split', 'unified']),
   /** Whether long lines continue on the next row, or run on sideways. */
   wrap: Schema.Boolean,
+  /** Which files the reviewer has viewed. A change closes or opens the file. */
+  viewed: Schema.Array(Schema.Int),
+  /** Which files changed after they were viewed. */
+  changed: Schema.Array(Schema.Int),
   /** What to do with which file, once each time `sequence` changes. */
-  act: Schema.Literals(['jump', 'visit', 'step', 'toggle', 'copy']),
+  act: Schema.Literals(['jump', 'visit', 'pick', 'step', 'toggle', 'copy']),
   /** A file, or for a step 1 for the next change and -1 for the previous one. */
   target: Schema.Int,
   sequence: Schema.Int,
@@ -84,6 +88,8 @@ const Messages = UiSchema.TaggedEnum({
   ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
   StartedCopy: {},
   FailedCopy: {},
+  ToggledViewed: { index: Schema.Int },
+  PressedSpace: {},
 });
 
 const serve = Effect.fn('serve')(function* (request: Request) {
@@ -234,13 +240,13 @@ export const pageRequest = (
 
 type Followed = Pick<
   typeof Props.Type,
-  'act' | 'target' | 'sequence' | 'listed' | 'layout' | 'wrap'
+  'act' | 'target' | 'sequence' | 'listed' | 'viewed' | 'changed' | 'layout' | 'wrap'
 >;
 
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, { files, listed, rendered, layout, wrap, sequence }, changes) =>
+  (node: HTMLElement, { files, rendered, sequence, ...first }, changes) =>
     Stream.callback<typeof Messages.Type, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const source = yield* Pages;
@@ -295,10 +301,16 @@ export const RenderDiff = Mount.makeStream(
 
             Queue.offerUnsafe(queue, message);
           },
+          view: (index: number) => {
+            Queue.offerUnsafe(queue, Messages.ToggledViewed({ index }));
+          },
+          space: () => {
+            Queue.offerUnsafe(queue, Messages.PressedSpace());
+          },
         };
 
         let performed = sequence;
-        let arranged = listed;
+        let { listed: arranged, viewed } = first;
 
         const view = viewport(
           node,
@@ -310,7 +322,7 @@ export const RenderDiff = Mount.makeStream(
             after: reader('after'),
           },
           report,
-          { listed, rendered, layout, wrap },
+          { ...first, rendered },
         );
 
         const dispose = () => {
@@ -323,6 +335,7 @@ export const RenderDiff = Mount.makeStream(
         const perform = {
           jump: view.jump,
           visit: view.visit,
+          pick: view.pick,
           step: view.step,
           toggle: view.toggle,
           copy: view.copy,
@@ -336,6 +349,11 @@ export const RenderDiff = Mount.makeStream(
             }
 
             view.choose({ layout: next.layout, wrap: next.wrap });
+
+            if (next.viewed !== viewed) {
+              viewed = next.viewed;
+              view.mark(next);
+            }
 
             if (next.sequence !== performed) {
               perform[next.act](next.target);
@@ -376,6 +394,8 @@ export const DiffView = Html.component({
     ChangedLayout: (context, message) => context.emit(message),
     StartedCopy: (context, message) => context.emit(message),
     FailedCopy: (context, message) => context.emit(message),
+    ToggledViewed: (context, message) => context.emit(message),
+    PressedSpace: (context, message) => context.emit(message),
   },
   view: (h) => h.div.class('reviewPane').onMount(RenderDiff(h.props)),
 });

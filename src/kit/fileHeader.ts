@@ -1,4 +1,5 @@
 import { buttonElement } from './button.ts';
+import { checkboxElement } from './checkbox.ts';
 import { setMenu } from './contextMenu.ts';
 import { iconElement } from './iconElement.ts';
 import { icons } from './icons.ts';
@@ -27,6 +28,10 @@ interface Actions {
   failed: boolean;
   hidden: boolean;
   expanded: boolean;
+  viewed: boolean;
+  /** Whether the file changed after it was viewed. */
+  changed: boolean;
+  view: (index: number) => void;
   fold: (index: number) => void;
   switchMode: (index: number, rich: boolean) => void;
 }
@@ -106,6 +111,20 @@ const viewToggle = ({ index, file }: Header, { rendered, hidden, switchMode }: A
   });
 };
 
+/** Shows whether the reviewer has viewed the file, without a new header that would lose the focus. */
+export const showViewed = (
+  element: HTMLElement,
+  { viewed, changed }: Pick<Actions, 'viewed' | 'changed'>,
+): void => {
+  const box = element.querySelector<HTMLInputElement>('.checkbox > input');
+  const since = element.querySelector<HTMLElement>('.fileSince');
+
+  if (box && since) {
+    box.checked = viewed;
+    since.hidden = !changed;
+  }
+};
+
 export const attachHeader = (block: Header, element: HTMLElement, actions: Actions): void => {
   element.className = 'fileExtent';
   const button = buttonElement('heading', '');
@@ -169,6 +188,19 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
     bar.append(viewToggle(block, actions));
   }
+
+  const { index } = block;
+
+  const viewed = checkboxElement({
+    label: 'Viewed',
+    checked: actions.viewed,
+    pick: () => {
+      actions.view(index);
+    },
+  });
+
+  bar.append(span('fileSince', 'Changed since viewed'), viewed);
+  showViewed(element, actions);
 };
 
 export const dockInput = (dock: HTMLElement, node: HTMLElement, signal: AbortSignal): void => {

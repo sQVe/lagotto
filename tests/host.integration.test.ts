@@ -49,13 +49,15 @@ for (const mode of ['desktop', 'browser']) {
         const transport = Layer.succeed(Socket.Socket)(socket);
         const protocol = clientProtocol.pipe(Layer.provide(transport));
 
-        const { review, saved } = yield* Effect.gen(function* () {
+        const { review, marks, saved } = yield* Effect.gen(function* () {
           const client = yield* RpcClient.make(Reviews);
           yield* client.saveChoices({ changes: { grouping: 'kind' } });
           yield* client.saveChoices({ changes: { filesWidth: 320 } });
 
-          return { review: yield* client.readReview(), saved: yield* client.readChoices() };
+          return { ...(yield* client.readReview()), saved: yield* client.readChoices() };
         }).pipe(Effect.provide(protocol));
+
+        expect(marks).toEqual({ viewed: [], changed: [] });
 
         expect(saved).toEqual({
           choices: {
@@ -140,7 +142,7 @@ it.live('transfers the manifest before bounded patch pages', () =>
 
     yield* Effect.gen(function* () {
       const client = yield* RpcClient.make(Reviews);
-      const review = yield* client.readReview();
+      const { review } = yield* client.readReview();
       const index = review.files.findIndex((entry) => entry.path === 'README.md');
       expect(yield* client.readBase({ index })).toBe('# Example\n');
       expect(JSON.stringify(review)).not.toContain('Line 2000');

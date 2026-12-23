@@ -55,6 +55,11 @@
   color: var(--color-removed);
 }
 
+[data-viewed]:not([data-item-selected='true']) [data-item-section='content'],
+[data-viewed] [data-item-section='decoration'] {
+  color: var(--color-text-quiet);
+}
+
 /* Smaller than its slot, so it stays lighter than the names. */
 [data-icon-name='file-tree-icon-chevron'] {
   width: 10px;

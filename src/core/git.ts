@@ -1,10 +1,12 @@
 import { isUtf8 } from 'node:buffer';
+import { resolve } from 'node:path';
 
 import { Effect, Predicate, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
+import { readChangedLines } from './changedLines.ts';
 import { byReadingOrder, classify } from './fileGroups.ts';
 import { gitEnvironment } from './gitEnvironment.ts';
 import { indexPatch, readNames } from './pages.ts';
@@ -62,6 +64,8 @@ const options = [
   '--dst-prefix=b/',
   '--ignore-submodules=dirty',
   '--submodule=short',
+  // The short form of an id grows with the repository, and marks of viewed files keep some.
+  '--full-index',
 ];
 
 // Git's no-index comparison treats a directory symlink as a directory and looks for a child named null.
@@ -133,6 +137,17 @@ const capturePictures = Effect.fn('capturePictures')(function* (
   }
 
   return copies;
+});
+
+/** What marks of viewed files belong to. Without a branch, the worktree stands in for it. */
+const readPlace = Effect.fn('readPlace')(function* (root: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const head = yield* execute(root, ['symbolic-ref', '--quiet', 'HEAD']);
+  const branch = head.code === 0 ? head.output.trim() : '';
+  const which = branch === '' ? '--absolute-git-dir' : '--git-common-dir';
+  const folder = (yield* git(root, ['rev-parse', which])).slice(0, -1);
+
+  return { repository: yield* fs.realPath(resolve(root, folder)), branch };
 });
 
 const attributeFields = 3;
@@ -225,6 +240,7 @@ const build = Effect.fn('build')(
     );
 
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    const place = yield* readPlace(root);
 
     yield* Effect.scoped(
       Effect.gen(function* () {
@@ -334,6 +350,23 @@ const build = Effect.fn('build')(
     const snapshot = yield* fs.open(target, { flag: 'r' });
     const readChunkSize = 65_536;
 
+    const readInto = Effect.fn('readInto')(function* (into: Uint8Array, offset: number) {
+      let filled = 0;
+
+      while (filled < into.length) {
+        const position = BigInt(offset + filled);
+        const read = yield* snapshot.read(into.subarray(filled), { position });
+
+        if (read === 0) {
+          break;
+        }
+
+        filled += read;
+      }
+
+      return filled;
+    });
+
     const readSpan = Effect.fn('readSpan')(function* (offset: number, size: number) {
       if (size <= 0) {
         return '';
@@ -427,6 +460,36 @@ const build = Effect.fn('build')(
       );
     });
 
+    const readChanges = Effect.fn('readChanges')(
+      function* (id: number) {
+        const file = files[id];
+
+        if (!file) {
+          return yield* new ReviewError({ message: 'Unknown file.' });
+        }
+
+        const spans = slices
+          .slice(file.first, file.first + file.pages.length)
+          .flatMap((slice) => slice.spans)
+          .toSorted((one, other) => one.offset - other.offset);
+
+        const size = spans.reduce((total, span) => total + span.size, 0);
+        const patch = Buffer.alloc(size);
+        let filled = 0;
+
+        for (const { offset, size: length } of spans) {
+          filled += yield* readInto(patch.subarray(filled, filled + length), offset);
+        }
+
+        if (filled !== size) {
+          return yield* new ReviewError({ message: 'Cannot read the changes of this file.' });
+        }
+
+        return readChangedLines(patch);
+      },
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
     const readBase = Effect.fn('readBase')(function* (id: number) {
       const file = files[id];
 
@@ -514,7 +577,17 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
-    return { branch: branch.trim(), base, files, readPage, readPages, readBase, readPicture };
+    return {
+      branch: branch.trim(),
+      base,
+      place,
+      files,
+      readPage,
+      readPages,
+      readBase,
+      readPicture,
+      readChanges,
+    };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),
 );

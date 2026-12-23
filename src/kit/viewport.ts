@@ -1,4 +1,4 @@
-import { attachHeader, dockInput } from './fileHeader.ts';
+import { attachHeader, dockInput, showViewed } from './fileHeader.ts';
 import { lineBelow, distanceTo } from './heldLine.ts';
 import type { HeldLine } from './heldLine.ts';
 import { horizontal } from './horizontal.ts';
@@ -27,6 +27,7 @@ import { pixels, rowHeights } from './rowHeights.ts';
 import { selection } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
 import { afterResize } from './settle.ts';
+import { watchSpace } from './spaceKey.ts';
 import { firstStop, isPending, markLines, rowFrom, rowTop, stopIn, stopsIn } from './stops.ts';
 import type { Stop } from './stops.ts';
 import { setTip } from './Tooltip.ts';
@@ -50,6 +51,12 @@ interface Readers {
   readonly base: Read;
   readonly before: Read;
   readonly after: Read;
+}
+
+/** The files that the reviewer has viewed, and those that changed since. */
+interface Viewed {
+  readonly viewed: readonly number[];
+  readonly changed: readonly number[];
 }
 
 interface Choice {
@@ -108,15 +115,20 @@ export const viewport = (
     closed: (indices: readonly number[]) => void;
     layout: (drawn: Layout) => void;
     copying: (step: 'started' | 'failed') => void;
+    /** The checkbox of a file was clicked. */
+    view: (index: number) => void;
+    space: () => void;
   },
-  initial: Choice & { listed: readonly number[]; rendered: boolean },
+  initial: Choice & Viewed & { listed: readonly number[]; rendered: boolean },
 ): {
   jump: (index: number) => void;
   visit: (index: number) => void;
+  pick: (index: number) => void;
   step: (direction: number) => void;
   arrange: (next: readonly number[]) => void;
   choose: (next: Choice) => void;
   toggle: (index: number) => void;
+  mark: (next: Viewed) => void;
   copy: () => void;
   close: () => void;
 } => {
@@ -169,6 +181,8 @@ export const viewport = (
 
   const pan = horizontal();
   const collapsed = new Set<number>();
+  let viewed = new Set(initial.viewed);
+  let outdated = new Set(initial.changed);
 
   const documents: Documents = {
     rendered: new Set(),
@@ -216,6 +230,9 @@ export const viewport = (
       failed: failed.has(index),
       hidden: hasHiddenEdits,
       expanded: (expansions.get(index)?.size ?? 0) > 0,
+      viewed: viewed.has(index),
+      changed: outdated.has(index),
+      view: report.view,
     };
   };
 
@@ -888,6 +905,12 @@ export const viewport = (
   };
 
   const reportActive = (next: number) => {
+    for (const { block, element } of mounted.values()) {
+      if (block.page < 0) {
+        element.toggleAttribute('data-active', block.index === next);
+      }
+    }
+
     if (reported !== next) {
       reported = next;
       report.active(reported);
@@ -1509,7 +1532,7 @@ export const viewport = (
     }
   };
 
-  const fold = (index: number) => {
+  const foldContext = (index: number) => {
     const view = documents.loaded.get(index);
 
     stopSettling();
@@ -1523,49 +1546,55 @@ export const viewport = (
     refresh(index);
   };
 
-  const changeVisibility = (index: number) => {
-    const file = files[index];
-
-    if (!file) {
-      return;
-    }
-
-    const opening = collapsed.delete(index);
-
-    if (!opening) {
-      collapsed.add(index);
+  const setClosed = (indices: readonly number[], isClosed: (index: number) => boolean) => {
+    for (const index of indices) {
+      if (isClosed(index)) {
+        collapsed.add(index);
+      } else {
+        collapsed.delete(index);
+      }
     }
 
     report.closed([...collapsed]);
   };
 
-  const toggle = (index: number) => {
+  /** Closes or opens files, and keeps their headers where they are on screen. */
+  const fold = (indices: readonly number[], isClosed: (index: number) => boolean) => {
     checkChosen();
     stopSettling();
-    forgetChange(index);
-    changeVisibility(index);
-    const delta = scrollPosition() - startOf(current);
+    indices.forEach(forgetChange);
+    setClosed(indices, isClosed);
 
-    const offset = index === current ? 0 : delta;
+    const delta = indices.includes(current) ? 0 : scrollPosition() - startOf(current);
 
-    rebuild(current, offset);
+    rebuild(current, delta);
   };
 
-  root.addEventListener(
-    'click',
-    (event) => {
-      if (!(event.target instanceof Element)) {
-        return;
-      }
+  const toggle = (index: number) => {
+    fold([index], (other) => !collapsed.has(other));
+  };
 
-      const button = event.target.closest('button');
+  /** Closes the files that are now viewed and opens those that are not any more. */
+  const mark = (next: Viewed) => {
+    const earlier = viewed;
 
-      if (button?.dataset.file !== undefined) {
-        toggle(Number(button.dataset.file));
+    viewed = new Set(next.viewed);
+    outdated = new Set(next.changed);
+
+    for (const { block, element } of mounted.values()) {
+      if (block.page < 0) {
+        showViewed(element, headerState(block.index));
       }
-    },
-    { signal },
-  );
+    }
+
+    const turned = [...next.viewed, ...earlier].filter(
+      (index) => viewed.has(index) !== earlier.has(index),
+    );
+
+    if (turned.length > 0) {
+      fold(turned, (index) => viewed.has(index));
+    }
+  };
 
   const recordHeights = (entries: readonly ResizeObserverEntry[]): boolean => {
     let changed = false;
@@ -1662,7 +1691,7 @@ export const viewport = (
     refresh,
     switchMode,
     expand,
-    fold,
+    fold: foldContext,
     settleLine,
     arrangeCode,
     markChange,
@@ -1702,6 +1731,62 @@ export const viewport = (
     }
   };
 
+  /** Makes a file the current one, and goes there only if its header is not on screen. */
+  const pick = (index: number) => {
+    checkChosen();
+
+    const top = startOf(index) - scrollPosition();
+    const below = top >= 0 && top <= node.clientHeight - rowHeights.fileHeader;
+
+    if (!below && index !== current) {
+      visit(index);
+
+      return;
+    }
+
+    if (chosen?.index !== index) {
+      chosen = { index, settling: false, scroll: node.scrollTop, viewport: node.clientHeight };
+    }
+
+    reportChange();
+    reportActive(index);
+  };
+
+  root.addEventListener(
+    'pointerdown',
+    (event) => {
+      const { target, button } = event;
+
+      if (button === 0 && target instanceof Node) {
+        const item = Array.from(mounted.values()).find(({ element }) => element.contains(target));
+
+        if (item) {
+          pick(item.block.index);
+        }
+      }
+    },
+    { signal },
+  );
+
+  root.addEventListener(
+    'click',
+    (event) => {
+      if (!(event.target instanceof Element)) {
+        return;
+      }
+
+      const button = event.target.closest('button');
+
+      if (button?.dataset.file !== undefined) {
+        const index = Number(button.dataset.file);
+
+        pick(index);
+        toggle(index);
+      }
+    },
+    { signal },
+  );
+
   /** The first change below the top of the screen, or the last one above it. */
   const stopFromScreen = (direction: number) => {
     // A picked file near the end can start further down than the top of the screen.
@@ -1737,6 +1822,7 @@ export const viewport = (
     }
   };
 
+  watchSpace(report.space, signal);
   root.inert = files.length > 0 && listed.length === 0;
   observer.observe(node);
   draw();
@@ -1749,10 +1835,12 @@ export const viewport = (
 
   return {
     toggle,
+    mark,
+    pick,
     copy,
     jump(index: number): void {
       if (plan.starts.has(index) && collapsed.has(index)) {
-        changeVisibility(index);
+        setClosed([index], () => false);
         showFiles();
       }
 

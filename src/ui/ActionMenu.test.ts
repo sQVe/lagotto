@@ -6,7 +6,7 @@ import { Story } from 'effect/ui/testing';
 import { WatchMenus } from '../kit/contextMenu.ts';
 import { ActionMenu, ActionMenuMessage, CopyText } from './ActionMenu.ts';
 
-const props = { paths: ['src/one.ts', 'two.ts'], branch: 'topic', closed: [] };
+const props = { paths: ['src/one.ts', 'two.ts'], branch: 'topic', closed: [], viewed: [] };
 const anchor = { x: 0, y: 0, width: 0, height: 0 };
 
 const open = (kind: 'file' | 'selection' | 'branch', index = 0) =>
@@ -31,6 +31,7 @@ it.effect.each([
 
 it.effect.each([
   ['file', 'fold', { _tag: 'ToggledFile', index: 1 }],
+  ['file', 'viewed', { _tag: 'ToggledViewed', index: 1 }],
   ['selection', 'selection', { _tag: 'CopiedSelection' }],
 ] as const)('leaves the action of %s to the diff', ([kind, action, event]) =>
   Effect.gen(function* () {
