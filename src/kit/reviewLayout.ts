@@ -74,6 +74,9 @@ const continuesCode = (row: Row, previous?: Row): boolean => {
   return afterCode && !row.gap && row.continuesCode === true;
 };
 
+/** Front matter is drawn as a table of its own, so its source is left out. */
+export const isDrawn = (row: Row): boolean => row.gap !== undefined || row.style !== 'metadata';
+
 export const isPicture = (file: FileEntry): boolean => file.image === true || file.picture === true;
 
 /** Closes the card of the file added last. */
@@ -127,7 +130,7 @@ export const layout = (
       const start = top;
 
       for (const row of view.visible) {
-        if (!row.gap && row.style === 'metadata') {
+        if (!isDrawn(row)) {
           continue;
         }
 

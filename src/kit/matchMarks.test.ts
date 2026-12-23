@@ -73,6 +73,23 @@ test('finds the block of a document that shows a line of its source', () => {
   expect(textAt(4)).toContain('second line');
   expect(textAt(6)).toContain('New');
   expect(textAt(6, 'removed')).toContain('Old');
-  // The empty line shows nothing, so take what is above it.
-  expect(textAt(5)).toContain('second line');
+  // Nothing shows a line this far down, so take what is above it.
+  expect(textAt(9)).toContain('New');
+});
+
+test('the line that opens a block of code goes to that block', () => {
+  const before = '# Guide\n\n```typescript\nconst a = 1;\n```\n\nOld end\n';
+  const patch = '@@ -7 +7 @@\n-Old end\n+New end\n';
+  const rows = compareDocuments(reconstruct(before, [patch]));
+  const loaded = documents();
+
+  loaded.rendered.add(1);
+  loaded.loaded.set(1, { rows, visible: rows, expanded: new Set(), passages: new Map() });
+
+  const { blocks } = layout([file, file], new Set(), new Map(), loaded);
+  const place = placeOf(at(3), blocks, 'split');
+
+  const shown = place?.block.row?.parts.map(({ text }) => text).join('');
+
+  expect(shown).toContain('const a');
 });

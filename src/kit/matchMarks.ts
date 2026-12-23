@@ -1,5 +1,7 @@
 import { textPattern } from '../textPattern.ts';
+import type { Row } from './markdown.ts';
 import type { Layout } from './place.ts';
+import { isDrawn } from './reviewLayout.ts';
 import type { Block } from './reviewLayout.ts';
 import { rowHeights } from './rowHeights.ts';
 import { oldSpan, newSpan } from './rowLines.ts';
@@ -31,9 +33,12 @@ interface Drawn {
   readonly block: Block;
 }
 
+/** The parts of a match, one for each color or style it goes through. */
+type Match = readonly StaticRange[];
+
 interface Marks {
-  readonly all: readonly StaticRange[];
-  readonly current?: StaticRange | undefined;
+  readonly all: readonly Match[];
+  readonly current?: Match | undefined;
   /** Says that the whole block is marked, and whether it holds the current match. */
   readonly whole?: 'match' | 'current';
 }
@@ -60,21 +65,44 @@ const room = 0.3;
 
 const sideOf = ({ kind }: FoundLine) => (kind === 'removed' ? 'left' : 'right');
 
-const spanOf = ({ row }: Block, side: 'left' | 'right') =>
-  row && (side === 'left' ? oldSpan(row) : newSpan(row));
+/** How many lines above a line a row starts, or nothing when it does not show that version. */
+const spanOf = (row: Row, found: FoundLine) =>
+  sideOf(found) === 'left' ? oldSpan(row) : newSpan(row);
 
-/** Whether a block of a document shows a line. A picture stands for all of its source. */
-const holds = (block: Block, found: FoundLine) => {
-  if (block.row?.pictures) {
-    return true;
-  }
+/**
+ * Finds the row of a document that stands for a line of its source. A picture stands for all of it.
+ * A line that no row shows goes to the row it opens, such as a block of code, or to the one above.
+ */
+const rowFor = (rows: readonly Row[], found: FoundLine): Row | undefined => {
+  const { line } = found;
 
-  const span = spanOf(block, sideOf(found));
+  const spans = rows.flatMap((row) => {
+    const span = spanOf(row, found);
 
-  return span !== undefined && span.start < found.line && found.line <= span.end;
+    return span ? [{ row, start: span.start, end: span.end }] : [];
+  });
+
+  // A list item can hold others, so the shortest one is the one that shows the line.
+  const [holding] = spans
+    .filter(({ start, end }) => start < line && line <= end)
+    .toSorted((a, b) => a.end - a.start - (b.end - b.start));
+
+  const picture = rows.find((row) => row.pictures);
+  const opened = spans.find(({ start }) => start === line);
+  const above = spans.findLast(({ start }) => start < line);
+
+  return picture ?? (holding ?? opened ?? above)?.row ?? rows[0];
 };
 
 const count = (lines: readonly FoundLine[]) => lines.reduce((total, line) => total + line.count, 0);
+
+/** Which of the matches in some lines the current one is. */
+const placeIn = (held: readonly FoundLine[], { lines, row, nth }: Omit<Search, 'query'>) => {
+  const found = lines[row];
+  const line = found ? held.indexOf(found) : -1;
+
+  return line === -1 ? undefined : count(held.slice(0, line)) + nth;
+};
 
 const textIn = (element: Element, without?: 'ins' | 'del'): readonly Text[] => {
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -93,7 +121,7 @@ const textIn = (element: Element, without?: 'ins' | 'del'): readonly Text[] => {
 };
 
 /** Finds the text in an element, also where it goes on from one color or style to the next. */
-const findIn = (element: Element, pattern: RegExp, without?: 'ins' | 'del'): StaticRange[] => {
+const findIn = (element: Element, pattern: RegExp, without?: 'ins' | 'del'): Match[] => {
   // Most lines hold no match, and this is a lot faster than reading their parts.
   if (element.textContent.search(pattern) === -1 && without === undefined) {
     return [];
@@ -101,45 +129,42 @@ const findIn = (element: Element, pattern: RegExp, without?: 'ins' | 'del'): Sta
 
   const nodes = textIn(element, without);
   const text = nodes.map(({ data }) => data).join('');
+  const matches: Match[] = [];
   let place = 0;
   let above = 0;
 
-  /** The node that holds a character. Only goes forward, because the matches do too. */
-  const seek = (offset: number) => {
-    let node = nodes[place];
-
-    while (node && offset > above + node.length) {
-      above += node.length;
-      place++;
-      node = nodes[place];
-    }
-
-    return node && { node, offset: offset - above };
-  };
-
-  const ranges: StaticRange[] = [];
-
   for (const { index, 0: found } of text.matchAll(pattern)) {
-    // The first character says where a match starts, because an edge belongs to two nodes.
-    const start = seek(index + 1);
-    const end = seek(index + found.length);
+    const end = index + found.length;
+    const parts: StaticRange[] = [];
 
-    if (!start || !end || ranges.length === most) {
+    if (matches.length === most) {
       break;
     }
 
-    // A live range would collapse when the element moves in the page.
-    ranges.push(
-      new StaticRange({
-        startContainer: start.node,
-        startOffset: start.offset - 1,
-        endContainer: end.node,
-        endOffset: end.offset,
-      }),
-    );
+    for (let node = nodes[place]; node && above < end; node = nodes[place]) {
+      const startOffset = Math.max(0, index - above);
+      const endOffset = Math.min(node.length, end - above);
+
+      // A live range would collapse when the element moves in the page.
+      if (startOffset < endOffset) {
+        parts.push(
+          new StaticRange({ startContainer: node, startOffset, endContainer: node, endOffset }),
+        );
+      }
+
+      // The next match can start in the same node.
+      if (above + node.length > end) {
+        break;
+      }
+
+      above += node.length;
+      place++;
+    }
+
+    matches.push(parts);
   }
 
-  return ranges;
+  return matches;
 };
 
 /** Finds the block that holds the current match, and how many rows of code are above it there. */
@@ -158,12 +183,9 @@ export const placeOf = (
   const [first] = own;
 
   if (first?.rows === undefined) {
-    const side = sideOf(found);
-    const held = own.find((block) => holds(block, found));
-
-    // A line that the document does not show comes after the last one above it that it does.
-    const near = own.findLast((block) => (spanOf(block, side)?.start ?? Infinity) < found.line);
-    const block = held ?? near ?? first;
+    const rows = own.flatMap(({ row: shown }) => shown ?? []);
+    const holding = rowFor(rows, found);
+    const block = own.find((other) => other.row === holding);
 
     return block && { block, row: 0 };
   }
@@ -183,9 +205,14 @@ export const placeOf = (
   return undefined;
 };
 
-export const matchMarks = (): MatchMarks => {
+export const matchMarks = (
+  /** The rows of a document that has loaded. */
+  rowsIn: (index: number) => readonly Row[],
+): MatchMarks => {
   let search: Search | undefined;
   let byFile = new Map<number, FoundLine[]>();
+  /** The lines that each row of a document stands for. */
+  let byRow = new WeakMap<readonly Row[], Map<Row | undefined, FoundLine[]>>();
   const shown = new Map<HTMLElement, Marks>();
 
   const inCode = ({ query, lines, row, nth }: Search, root: ShadowRoot, index: number): Marks => {
@@ -193,7 +220,7 @@ export const matchMarks = (): MatchMarks => {
     const found = lines[row];
     const own = found?.file === index ? linesOf(root, sideOf(found)) : [];
     const line = own.find((element) => Number(element.dataset.line) === found?.line);
-    let current: StaticRange | undefined;
+    let current: Match | undefined;
 
     const all = Array.from(root.querySelectorAll('[data-line]')).flatMap((element) => {
       const ranges = findIn(element, pattern);
@@ -208,30 +235,39 @@ export const matchMarks = (): MatchMarks => {
     return { all, current };
   };
 
+  const linesByRow = (rows: readonly Row[], listed: readonly FoundLine[]) => {
+    const drawn = rows.filter(isDrawn);
+    const known = byRow.get(rows) ?? Map.groupBy(listed, (found) => rowFor(drawn, found));
+
+    byRow.set(rows, known);
+
+    return known;
+  };
+
   /** Marks the whole block when what it shows differs from the source that was searched. */
   const inProse = (
-    { query, lines, row, nth }: Search,
+    { query, ...at }: Search,
     { element, block }: Drawn,
     listed: readonly FoundLine[],
   ): Marks => {
+    const own = linesByRow(rowsIn(block.index), listed).get(block.row) ?? [];
     const pattern = textPattern(query);
     const text = element.querySelector('.prose');
-    const at = lines[row];
-    const all: StaticRange[] = [];
-    let current: StaticRange | undefined;
+    const all: Match[] = [];
+    let current: Match | undefined;
     let whole: Marks['whole'];
 
     for (const side of ['left', 'right'] as const) {
-      const held = listed.filter((found) => sideOf(found) === side && holds(block, found));
+      const held = own.filter((found) => sideOf(found) === side);
       const other = side === 'left' ? 'ins' : 'del';
       const ranges = text ? findIn(text, pattern, other) : [];
-      const place = at ? held.indexOf(at) : -1;
+      const place = placeIn(held, at);
 
       if (ranges.length === count(held)) {
         all.push(...ranges);
-        current ??= place === -1 ? undefined : ranges[count(held.slice(0, place)) + nth];
+        current ??= place === undefined ? undefined : ranges[place];
       } else if (held.length > 0) {
-        whole = place === -1 ? (whole ?? 'match') : 'current';
+        whole = place === undefined ? (whole ?? 'match') : 'current';
       }
     }
 
@@ -254,16 +290,18 @@ export const matchMarks = (): MatchMarks => {
 
     shown.delete(element);
     delete element.dataset.match;
-    marks?.all.forEach((range) => CSS.highlights.get(names.all)?.delete(range));
-
-    if (marks?.current) {
-      CSS.highlights.get(names.current)?.delete(marks.current);
-    }
+    marks?.all.flat().forEach((range) => CSS.highlights.get(names.all)?.delete(range));
+    marks?.current?.forEach((range) => CSS.highlights.get(names.current)?.delete(range));
   };
 
   return {
     set: (next) => {
       Array.from(shown.keys()).forEach(drop);
+
+      if (next?.lines !== search?.lines) {
+        byRow = new WeakMap();
+      }
+
       search = next;
       byFile = Map.groupBy(next?.lines ?? [], ({ file }) => file);
 
@@ -293,11 +331,8 @@ export const matchMarks = (): MatchMarks => {
       const marks = marksIn(search, drawn, byFile.get(block.index) ?? []);
 
       shown.set(element, marks);
-      marks.all.forEach((range) => CSS.highlights.get(names.all)?.add(range));
-
-      if (marks.current) {
-        CSS.highlights.get(names.current)?.add(marks.current);
-      }
+      marks.all.flat().forEach((range) => CSS.highlights.get(names.all)?.add(range));
+      marks.current?.forEach((range) => CSS.highlights.get(names.current)?.add(range));
 
       if (marks.whole) {
         element.dataset.match = marks.whole;
@@ -305,16 +340,18 @@ export const matchMarks = (): MatchMarks => {
     },
     drop,
     rangeIn: (element) => {
-      const current = shown.get(element)?.current;
+      const parts = shown.get(element)?.current;
+      const first = parts?.[0];
+      const last = parts?.at(-1);
 
-      if (!current) {
+      if (!first || !last) {
         return undefined;
       }
 
       const range = document.createRange();
 
-      range.setStart(current.startContainer, current.startOffset);
-      range.setEnd(current.endContainer, current.endOffset);
+      range.setStart(first.startContainer, first.startOffset);
+      range.setEnd(last.endContainer, last.endOffset);
 
       return range;
     },

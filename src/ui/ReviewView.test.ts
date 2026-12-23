@@ -1040,6 +1040,20 @@ it.effect('an answer to an earlier text changes nothing', () =>
   }),
 );
 
+it.effect('Enter waits for the answer to what is typed now', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+
+    story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(2, 5)]));
+    story.send(ReviewMessage.TypedQuery({ query: 'other' }));
+    story.send(ReviewMessage.PressedEnter({ back: false }));
+    expect(story.model).toMatchObject({ at: 0, selected: 0 });
+
+    story.resolve(SearchText, ReviewMessage.FailedSearch({ query: 'other', message: 'Gone' }));
+    expect(story.model).toMatchObject({ found: undefined, listed: [0, 1, 2] });
+  }),
+);
+
 it.effect('one letter searches no text, and says so by listing every file', () =>
   Effect.gen(function* () {
     const story = yield* startTextSearch('r');

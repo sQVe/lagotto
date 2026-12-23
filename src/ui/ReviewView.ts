@@ -236,11 +236,12 @@ const showMatch = <M extends Narrowed & { selected: number; sequence: number }>(
   return moveTo({ ...model, at }, act, line.file);
 };
 
-/** Goes to a match, round and round, and opens its file. */
+/** Goes to a match, round and round, and opens its file. Leaves out what the filter now hides. */
 const goToMatch = <
   M extends Narrowed & {
     selected: number;
     sequence: number;
+    listed: readonly number[];
     recent: readonly number[];
     openMatches: readonly number[];
   },
@@ -257,6 +258,10 @@ const goToMatch = <
 
   const shown = showMatch(model, (at + total) % total);
   const { selected } = shown;
+
+  if (!model.listed.includes(selected)) {
+    return model;
+  }
 
   const openMatches = model.openMatches.includes(selected)
     ? model.openMatches
@@ -827,7 +832,7 @@ export const ReviewViewNoDeps = Html.component({
     },
     FailedSearch: ({ model }, { query, message }) =>
       model.state === 'ready' && query === model.query
-        ? { ...model, searchProblem: message }
+        ? { ...narrow(model, { found: undefined }), searchProblem: message }
         : model,
     ClosedSearchProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, searchProblem: undefined } : model,
@@ -839,7 +844,8 @@ export const ReviewViewNoDeps = Html.component({
       if (isTextSearch(model)) {
         const step = back ? -1 : 1;
 
-        return goToMatch(model, model.at + step);
+        // The answer to what is typed now goes to its first match itself.
+        return model.found?.query === model.query ? goToMatch(model, model.at + step) : model;
       }
 
       const first = model.listed[0];

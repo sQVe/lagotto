@@ -555,7 +555,7 @@ export const viewport = (
     }
   };
 
-  const matches = matchMarks();
+  const matches = matchMarks((index) => documents.loaded.get(index)?.visible ?? []);
 
   let searching: Search | undefined;
 

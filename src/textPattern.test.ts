@@ -24,6 +24,7 @@ test.each([
   ['   ', false],
   ['ab', true],
   [' a', true],
+  ['🚀', false],
 ])('%j is enough to search for: %s', (query, enough) => {
   expect(isSearchable(query)).toBe(enough);
 });
