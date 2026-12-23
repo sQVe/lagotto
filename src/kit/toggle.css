@@ -9,7 +9,7 @@
   background-clip: padding-box;
   color: var(--color-control-icon);
 
-  /* The icon shows the state, so the fill of a pressed button is left out. */
+  /* The icon shows what a click gives, so the fill of a pressed button is left out. */
   &[aria-pressed='true'] {
     background-color: transparent;
     color: var(--color-control-icon);
@@ -39,5 +39,10 @@
     height: 5px;
     border-radius: 50%;
     background: var(--color-attention);
+  }
+
+  /* It changes nothing on screen while the file is closed. */
+  [data-closed] > .fileBar > & {
+    display: none;
   }
 }

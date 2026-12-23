@@ -270,7 +270,7 @@ export const CommandMenu = Html.component({
         id: 'markdown' as const,
         name: 'Open Markdown as',
         now: markdown === 'rendered' ? 'Rendered' : 'Source',
-        icon: icons.eye,
+        icon: icons.rendered,
         choices: [
           {
             label: 'Open Markdown rendered',

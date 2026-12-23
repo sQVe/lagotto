@@ -141,6 +141,22 @@ export const markLines = (root: ShadowRoot, layout: Layout, from: number, to: nu
   }
 };
 
+/** Finds the changes on a drawn page side by side that have their first line in the new version only. */
+export const startsInNew = (root: ShadowRoot, layout: Layout): ((row: number) => boolean) => {
+  // A file that is all new or all gone has one column in either layout.
+  if (layout !== 'split' || !root.querySelector('[data-deletions]')) {
+    return () => false;
+  }
+
+  const removed = rowsOf(root, '[data-column-number]', layout).filter(
+    ({ element }) => element.dataset.lineType === 'change-deletion',
+  );
+
+  const rows = new Set(removed.map(({ row }) => row));
+
+  return (row) => !rows.has(row);
+};
+
 export const showViewedLines = (root: ShadowRoot, viewed: Lines): void => {
   for (const element of root.querySelectorAll<HTMLElement>('[data-line-type^="change-"]')) {
     const removed = element.dataset.lineType === 'change-deletion';

@@ -6,7 +6,7 @@ type Block = Declaration['parent'];
 const minimum = 4.5;
 
 const windows = ['surface', 'surface-panel', 'surface-sidebar', 'surface-sunken'];
-const documents = ['document', 'document-edited', 'document-added', 'document-removed'];
+const documents = ['document', 'document-added', 'document-removed'];
 const code = ['code', 'code-added', 'code-added-word', 'code-removed', 'code-removed-word'];
 
 /** The backgrounds each text color appears on. */

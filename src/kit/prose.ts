@@ -4,6 +4,7 @@ import type { From } from './gaps.ts';
 import { pictureRow, renderPictures, svgAddress } from './imagePreview.ts';
 import { compareDocuments, contextRows } from './markdown.ts';
 import type { Row } from './markdown.ts';
+import { showsWithoutText } from './paragraphs.ts';
 import { reconstruct } from './reconstruct.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
 import type { Read, Passage } from './selection.ts';
@@ -92,7 +93,7 @@ export const loadDocument = async (
 
   if (
     !rows.some(
-      (row) => row.style === 'rule' || row.parts.some((part) => part.text.trim().length > 0),
+      (row) => showsWithoutText(row.style) || row.parts.some((part) => part.text.trim().length > 0),
     )
   ) {
     throw new Error('No visible Markdown');

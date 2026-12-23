@@ -1,7 +1,7 @@
 import { diffArrays, diffWordsWithSpace } from 'diff';
 
 import type { Lines } from '../lineRanges.ts';
-import { paragraphs } from './paragraphs.ts';
+import { paragraphs, showsWithoutText } from './paragraphs.ts';
 import type { Paragraph, Part } from './paragraphs.ts';
 import type { Snapshot } from './reconstruct.ts';
 import { assignLines } from './rowLines.ts';
@@ -181,7 +181,7 @@ const detail = (old: Paragraph, next: Paragraph) => {
     return undefined;
   }
 
-  const parts = next.style === 'rule' ? next.parts : phrases(old, next, words);
+  const parts = showsWithoutText(next.style) ? next.parts : phrases(old, next, words);
   const comment = old.raw.includes('<!--') || next.raw.includes('<!--');
 
   const attributes =
@@ -197,7 +197,7 @@ const detail = (old: Paragraph, next: Paragraph) => {
 };
 
 const concealed = (row: Paragraph) => {
-  const invisible = row.style !== 'rule' && row.style !== 'pre' && !prose(row).trim();
+  const invisible = !showsWithoutText(row.style) && row.style !== 'pre' && !prose(row).trim();
   const image = row.parts.some((part) => Boolean(part.resource) && part.text.length > 0);
 
   return invisible || image || row.raw.includes('<!--');
