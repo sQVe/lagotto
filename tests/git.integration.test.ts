@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { symlink } from 'node:fs/promises';
+import { symlink, writeFile } from 'node:fs/promises';
 
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
@@ -225,6 +225,51 @@ it.effect('lists empty untracked files', () =>
     const review = yield* readReview(root);
     expect(review.files).toContainEqual(expect.objectContaining({ path: 'empty', status: '?' }));
   }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+const readAll = Effect.fn('readAll')(function* (root: string) {
+  const review = yield* readReview(root);
+
+  const texts = yield* Effect.forEach(review.files, ({ path, first }) =>
+    review.readPage(first).pipe(Effect.map((text) => [path, text] as const)),
+  );
+
+  return new Map(texts);
+});
+
+it.effect('lists an untracked file without read permission, beside the others', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.writeFileString(root + '/locked.txt', 'Secret\n');
+    yield* files.chmod(root + '/locked.txt', 0);
+
+    const texts = yield* readAll(root);
+
+    expect(texts.get('locked.txt')).toContain('This file cannot be read.');
+    expect(texts.get('notes draft.txt')).toContain('+Untracked');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// Other platforms refuse such a name.
+it.effect.runIf(process.platform === 'linux')(
+  'lists an untracked file whose name is not UTF-8, beside the others',
+  () =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const root = yield* files.makeTempDirectoryScoped();
+      yield* createFixture(root);
+
+      const name = Buffer.concat([Buffer.from(root + '/caf'), Buffer.from([0xe9])]);
+
+      yield* Effect.promise(() => writeFile(name, 'Coffee\n'));
+
+      const texts = yield* readAll(root);
+
+      expect(texts.get('caf\uFFFD')).toContain('This file cannot be read.');
+      expect(texts.get('notes draft.txt')).toContain('+Untracked');
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect('reads an untracked file named -', () =>
