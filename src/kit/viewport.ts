@@ -1570,24 +1570,33 @@ export const viewport = (
     report.closed([...collapsed]);
   };
 
-  /** Whether the header of a file is on screen, apart from the one at the top. */
+  /** Whether some of the header of a file is on screen, apart from the one at the top. */
   const isBelow = (index: number) => {
-    const top = startOf(index) - scrollPosition();
+    const bottom = startOf(index) - scrollPosition();
 
-    return top >= 0 && top <= node.clientHeight;
+    return bottom >= 0 && bottom - rowHeights.fileHeader < node.clientHeight;
+  };
+
+  /** The file whose header stays when files close or open, given which they are. */
+  const keptAmong = (indices: readonly number[]) => {
+    // The gap above a file goes when both files are closed, so the one at the top is no guide.
+    const [only] = indices;
+    const isAlone = indices.length === 1 && only !== undefined && isBelow(only);
+
+    return isAlone ? only : current;
   };
 
   /** Closes or opens files, and keeps their headers where they are on screen. */
-  const fold = (indices: readonly number[], isClosed: (index: number) => boolean) => {
+  const fold = (
+    indices: readonly number[],
+    isClosed: (index: number) => boolean,
+    kept = keptAmong(indices),
+  ) => {
     checkChosen();
     stopSettling();
     indices.forEach(forgetChange);
     setClosed(indices, isClosed);
 
-    // The gap above a file goes when both files are closed, so the one at the top is no guide.
-    const [only] = indices;
-    const isAlone = indices.length === 1 && only !== undefined && isBelow(only);
-    const kept = isAlone ? only : current;
     const delta = indices.includes(current) ? 0 : scrollPosition() - startOf(kept);
 
     rebuild(kept, delta);
@@ -1788,7 +1797,7 @@ export const viewport = (
 
     // The reader can be far below the header of a file that stays as it is.
     if (!chosen || keepsLines || isAway) {
-      fold(turned, () => closed);
+      fold(turned, () => closed, current);
 
       return;
     }
