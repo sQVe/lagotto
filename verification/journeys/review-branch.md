@@ -392,14 +392,17 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
 1. Press Shift+Space until every file is viewed. Expect each change to turn quiet and the next one
    to become current, and the last change of a file to finish it. The file header and the tree say
    how many lines are left. Hold the keys and expect one change marked.
-2. Select code from the middle of one change to the middle of the next. Expect a button that counts
-   the changed lines of both versions, and no other. Press Shift+Space and expect those lines quiet
-   and the rest as before. Select them again and expect the button to take the marks back. Select
-   upwards, within one line, over unchanged lines only and from one file into the next.
+2. Select code from the middle of one change to the middle of the next. Expect a check at the right
+   edge, and no other. Point at it and expect “Mark selected lines as viewed”. Press Shift+Space and
+   expect those lines quiet and the rest as before. Select them again and expect the button to take
+   the marks back. Select upwards, within one line, over unchanged lines only and from one file into
+   the next.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
-4. Point at a change that is not current and expect a check at its left edge, in place of its first
-   line number, or of its sign in rendered Markdown. Click it and expect the check to stay. Click it
-   again and expect the mark gone. In a viewed file, expect that to leave only this change.
+4. Point at a change that is not current and expect a check in place of its first line number, or of
+   its sign in rendered Markdown. Side by side, expect it on the side of the new version, also when
+   the change only removes lines. A new or deleted file has one column, with the check at the left.
+   Click it and expect the check to stay. Click it again and expect the mark gone. In a viewed file,
+   expect that to leave only this change.
 5. Scroll until the current change is off screen, still in its file. Press Shift+Space and expect
    either a change that is on screen marked, or the review to go to the change without a mark.
 6. Do the second step in a rendered Markdown file.

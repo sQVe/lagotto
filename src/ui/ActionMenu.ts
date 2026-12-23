@@ -95,7 +95,12 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
 
   if (menu?.kind === 'selection') {
     const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
-    const label = menu.index === viewedLines ? 'Mark lines as not viewed' : 'Mark lines as viewed';
+
+    const label =
+      menu.index === viewedLines
+        ? 'Mark selected lines as not viewed'
+        : 'Mark selected lines as viewed';
+
     const mark = { value: 'lines', label, keys: keysOf(commands.viewedLines), apart: true };
 
     return menu.index === 0 ? [copy] : [copy, mark];

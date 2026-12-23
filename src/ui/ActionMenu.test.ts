@@ -70,8 +70,8 @@ it.effect('reports a new menu and a failed copy', () =>
 
 it.effect.each([
   [0, []],
-  [1, ['Mark lines as viewed']],
-  [2, ['Mark lines as not viewed']],
+  [1, ['Mark selected lines as viewed']],
+  [2, ['Mark selected lines as not viewed']],
 ] as const)('a selection of kind %i offers to mark its lines', ([index, labels]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, props);

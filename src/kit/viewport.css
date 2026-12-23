@@ -228,6 +228,12 @@
     display: none;
   }
 
+  &[data-viewed]:not(:hover) {
+    background: var(--color-code);
+    box-shadow: none;
+    color: var(--color-text-quiet);
+  }
+
   .canvas > & {
     right: calc(var(--space-4) + var(--space-2));
   }
@@ -249,12 +255,6 @@
     visibility: visible;
   }
 
-  &[data-viewed]:not(:hover) {
-    background: var(--color-code);
-    box-shadow: none;
-    color: var(--color-text-quiet);
-  }
-
   /* Beside the text there is only room for the sign. In the middle of the first line, or of a row
      that is lower than one, whatever the size of code. */
   .documentRow > & {
@@ -264,7 +264,7 @@
     margin-block: auto;
   }
 
-  /* In the half of the new version, when the change has no line in the old one there. */
+  /* Side by side, in the half of the new version, where the reader looks most. */
   &[data-side='new'] {
     left: calc(50% + var(--space-2));
   }

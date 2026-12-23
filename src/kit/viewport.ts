@@ -17,7 +17,7 @@ import { pageCache } from './pageCache.ts';
 import { pagePrefetch } from './pagePrefetch.ts';
 import { pageRenderer } from './pageRenderer.ts';
 import type { DiffSlot, Drawing } from './pageRenderer.ts';
-import { changeButton, describeLines, linesButton, partMarks, pickIn } from './partMarks.ts';
+import { markButton, partMarks, pickIn, showMark } from './partMarks.ts';
 import type { Part, Picked, PickedLines } from './partMarks.ts';
 import { pagesIn, placeIn } from './place.ts';
 import type { Layout } from './place.ts';
@@ -46,12 +46,12 @@ import { afterResize } from './settle.ts';
 import { watchSpace } from './spaceKey.ts';
 import {
   firstStop,
+  hasTwoColumns,
   isPending,
   markLines,
   rowFrom,
   rowTop,
   showViewedLines,
-  startsInNew,
   stopIn,
   stopsIn,
 } from './stops.ts';
@@ -1026,20 +1026,16 @@ export const viewport = (
     let button = item.buttons.get(stop.row);
 
     if (!button) {
-      button = changeButton(() => {
+      button = markButton(() => {
         actions.pressStop(stop.block.index, stop.row, item);
       });
 
+      button.classList.add('changeButton');
       item.buttons.set(stop.row, button);
       item.element.append(button);
     }
 
-    const isViewed = marks.isStopViewed(stop);
-
-    const action = isViewed ? 'Mark change as not viewed' : 'Mark change as viewed';
-
-    button.ariaLabel = action;
-    setTip(button, action);
+    showMark(button, 'change', marks.isStopViewed(stop));
     button.style.top = pixels(depthOf(stop));
 
     if (isNew) {
@@ -1048,7 +1044,6 @@ export const viewport = (
       delete button.dataset.side;
     }
 
-    button.toggleAttribute('data-viewed', isViewed);
     button.toggleAttribute('data-shown', isCurrent);
   };
 
@@ -1058,14 +1053,14 @@ export const viewport = (
     const first = firstStop(stops, (stop) => stop.block.top < block.top);
     const rows = new Set<number>();
     const drawn = drawnPage(block.page);
-    const isNew = drawn && startsInNew(drawn, drawing.layout);
+    const isNew = drawn !== undefined && hasTwoColumns(drawn);
 
     for (let place = first; stops[place]?.block === block; place++) {
       const stop = stops[place];
 
       if (stop && stop.line > 0) {
         rows.add(stop.row);
-        showButton(item, stop, stop === currentOne, isNew?.(stop.row) ?? false);
+        showButton(item, stop, stop === currentOne, isNew);
       }
     }
 
@@ -1120,7 +1115,7 @@ export const viewport = (
     }
   };
 
-  const selectedButton = linesButton(() => {
+  const selectedButton = markButton(() => {
     actions.pressSelected(false);
   });
 
@@ -1164,9 +1159,8 @@ export const viewport = (
     }
 
     const isViewed = marks.isViewed(found.picked);
-    const size = found.picked.reduce((total, { lines }) => total + countLines(lines), 0);
 
-    selectedButton.textContent = describeLines(size, isViewed);
+    showMark(selectedButton, 'selected lines', isViewed);
     node.dataset.menuIndex = isViewed ? '2' : '1';
     canvas.append(selectedButton);
     placeSelected();
