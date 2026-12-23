@@ -86,6 +86,13 @@ export const treePaths = (files: readonly Listed[]): string[] => {
   });
 };
 
+/** The path in the repository of a folder in the tree. Both end in a slash. */
+export const folderPath = (place: string, grouped: boolean): string => {
+  const path = grouped ? place.slice(place.indexOf('/') + 1) : place;
+
+  return path.replaceAll(joiner, '/');
+};
+
 /** How many files each folder holds, at any depth. Folder paths end in a slash. */
 export const countFiles = (paths: readonly string[]): Map<string, number> => {
   const counts = new Map<string, number>();

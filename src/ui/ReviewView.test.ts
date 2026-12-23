@@ -60,6 +60,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   layout: 'automatic' as const,
   wrap: true,
   sidebar: true,
+  hide: '',
 });
 
 const marks = { viewed: [], parts: [], changed: [] };
@@ -147,6 +148,8 @@ it.effect('a successful review replaces an earlier failure', () =>
       openMatches: [],
       searchProblem: undefined,
       kinds: [],
+      only: '',
+      hideViewed: false,
       pinned: undefined,
       choices: choices('kind'),
       unsaved: {},
@@ -158,6 +161,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       marksProblem: undefined,
       order: [0, 1],
       listed: [0, 1],
+      hidden: [],
       selected: 0,
       recent: [],
       act: 'jump',
@@ -969,7 +973,7 @@ const foundLine = (file: number, line: number, count = 1) => ({
 });
 
 const answer = (query: string, lines: readonly ReturnType<typeof foundLine>[], more = false) =>
-  ReviewMessage.FoundText({ query, found: { lines, more } });
+  ReviewMessage.FoundText({ query, found: { lines, more, hidden: 0 } });
 
 const startTextSearch = Effect.fn('startTextSearch')(function* (query: string) {
   const story = yield* Story.make(ReviewViewNoDeps, {});
@@ -989,7 +993,7 @@ it.effect('a text search lists the files that hold a match, and starts at the cu
   Effect.gen(function* () {
     const story = yield* startTextSearch('retry');
 
-    story.expectExact(SearchText.make({ query: 'retry', files: [0, 1, 2] }));
+    story.expectExact(SearchText.make({ query: 'retry', files: [0, 1, 2], hidden: [] }));
     expect(story.model).toMatchObject({ mode: 'text', listed: [0, 1, 2], found: undefined });
 
     story.send(ReviewMessage.ViewedFile({ index: 1 }));
@@ -1128,7 +1132,7 @@ it.effect('searches for the text that is selected in the diff, in place of an ea
     story.resolve(SearchText, answer('guide', []));
     story.send(ReviewMessage.PickedMode({ mode: 'name' }));
     story.send(ReviewMessage.PressedSearch({ again: false, selected: 'retry' }));
-    story.expectExact(SearchText.make({ query: 'retry', files: [0, 1, 2] }));
+    story.expectExact(SearchText.make({ query: 'retry', files: [0, 1, 2], hidden: [] }));
     story.resolve(SearchText, answer('retry', []));
     expect(story.model).toMatchObject({ mode: 'text', query: 'retry' });
   }),
@@ -1159,11 +1163,11 @@ it.effect('changing the kinds or the order searches again', () =>
     story.resolve(SearchText, answer('retry', []));
     story.send(ReviewMessage.PickedChoices({ changes: { grouping: 'folder' } }));
     story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { grouping: 'folder' } }));
-    story.expectExact(SearchText.make({ query: 'retry', files: [2, 1, 0] }));
+    story.expectExact(SearchText.make({ query: 'retry', files: [2, 1, 0], hidden: [] }));
     story.resolve(SearchText, answer('retry', []));
 
     story.send(ReviewMessage.PickedKind({ kind: 'Docs' }));
-    story.expectExact(SearchText.make({ query: 'retry', files: [] }));
+    story.expectExact(SearchText.make({ query: 'retry', files: [], hidden: [2, 1, 0] }));
     story.resolve(SearchText, answer('retry', []));
   }),
 );
@@ -1216,4 +1220,178 @@ it.effect('says when a search fails, until the next one works', () =>
     story.resolve(SearchText, answer('retr', []));
     expect(story.model).toMatchObject({ searchProblem: undefined });
   }),
+);
+
+const hiding = (hide: string) => ({ ...choices('kind'), hide });
+
+const startFilter = Effect.fn('startFilter')(function* (hide: string) {
+  const story = yield* Story.make(ReviewViewNoDeps, {});
+
+  story.resolve(
+    ReadReview,
+    ReviewMessage.LoadedReview({ review: mixed, marks, choices: hiding(hide) }),
+  );
+
+  return story;
+});
+
+const saveHide = (hide: string) => SaveChoices.make({ changes: { hide } });
+
+it.effect('opens with the saved files hidden, at the first one that is left', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('src/a.ts');
+
+    expect(story.model).toMatchObject({ listed: [1, 2], hidden: [0], selected: 1, target: 1 });
+  }),
+);
+
+it.effect('Only and Hide work together, and only Hide is saved', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('');
+
+    story.send(ReviewMessage.TypedOnly({ patterns: 'src/' }));
+    expect(story.model).toMatchObject({ listed: [0, 1], hidden: [2] });
+
+    story.send(ReviewMessage.PickedChoices({ changes: { hide: '*.test.ts' } }));
+    story.expectExact(saveHide('*.test.ts'));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '*.test.ts' } }));
+    expect(story.model).toMatchObject({ listed: [0], hidden: [1, 2] });
+
+    story.send(ReviewMessage.ClickedShowAll());
+    story.expectExact(saveHide(''));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
+    expect(story.model).toMatchObject({ only: '', listed: [0, 1, 2], hidden: [] });
+  }),
+);
+
+it.effect('a file goes once it is viewed, and Space goes on until none is left', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('');
+
+    const view = (index: number, message: typeof ReviewMessage.Type) => {
+      const kept = ReviewMessage.SavedMarks({ marks: [{ index, viewed: true }] });
+
+      story.send(message).expectExact(saveMark(index, true)).resolve(SaveMarks, kept);
+    };
+
+    story.send(ReviewMessage.PickedHideViewed({ on: true }));
+    view(0, press(0));
+    expect(story.model).toMatchObject({ listed: [1, 2], selected: 1, act: 'visit', target: 1 });
+
+    view(1, ReviewMessage.ToggledViewed({ index: 1 }));
+    expect(story.model).toMatchObject({ listed: [2], selected: 2, act: 'pick', target: 2 });
+
+    view(2, press(2));
+    expect(story.model).toMatchObject({ listed: [], hidden: [0, 1, 2], selected: 2 });
+  }),
+);
+
+it.effect('a viewed file that was picked stays, also after it is no longer viewed', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('');
+    const unmarked = ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: false }] });
+
+    story.send(press(0));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+    story.send(ReviewMessage.PickedHideViewed({ on: true }));
+    expect(story.model).toMatchObject({ listed: [1, 2] });
+
+    story.send(ReviewMessage.PickedFile({ index: 0 }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    expect(story.model).toMatchObject({ hideViewed: true, listed: [0, 1, 2], selected: 0 });
+
+    story.send(press(0)).resolve(SaveMarks, unmarked);
+    expect(story.model).toMatchObject({ listed: [0, 1, 2], selected: 0 });
+  }),
+);
+
+it.effect('says that every file is hidden, and shows them again', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    const none = ReviewMessage.LoadedReview({ review, marks, choices: hiding('*') });
+
+    scene.resolve(ReadReview, none).expectMount(ResizePanel({}));
+    scene.expect(Locator.text('Every file is hidden.')).toExist();
+    scene.expect(Locator.text('2 of 2 files hidden')).toExist();
+    scene.click('Show all files');
+    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
+    scene.expect(HtmlLocator.role('status')).toHaveText('2 files');
+  }),
+);
+
+it.effect('hides what is picked in a menu, after what is hidden already', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    const some = ReviewMessage.LoadedReview({ review, marks, choices: hiding('docs/') });
+
+    scene.resolve(ReadReview, some).expectMount(ResizePanel({}));
+    scene.childEmit(ActionMenu, { _tag: 'HidFiles', pattern: '*.yaml' });
+    scene.expectExact(saveHide('docs/, *.yaml'));
+    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'docs/, *.yaml' } }));
+    scene.expect(Locator.text('1 of 2 files hidden')).toExist();
+  }),
+);
+
+it.effect('a search by name goes to the first file it finds, unless the current one is found', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('');
+
+    story.send(ReviewMessage.TypedQuery({ query: 'test' }));
+    expect(story.model).toMatchObject({ listed: [1], selected: 1, act: 'visit' });
+    story.send(ReviewMessage.TypedQuery({ query: '' }));
+    story.send(ReviewMessage.TypedQuery({ query: 'src' }));
+    expect(story.model).toMatchObject({ listed: [0, 1], selected: 1 });
+  }),
+);
+
+it.effect('a text search says how many hidden files match, and Show all keeps the search', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const some = ReviewMessage.LoadedReview({ review, marks, choices: hiding('*.yaml') });
+    const lines = [foundLine(0, 3)];
+
+    scene.resolve(ReadReview, some).expectMount(ResizePanel({}));
+    scene.childEmit(FileFilter, { _tag: 'PickedMode', mode: 'text' });
+    scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: 'retry' });
+    scene.expectExact(SearchText.make({ query: 'retry', files: [0], hidden: [1] }));
+
+    scene.resolve(
+      SearchText,
+      ReviewMessage.FoundText({ query: 'retry', found: { lines, more: false, hidden: 1 } }),
+    );
+
+    scene.expectMount(RowKeys({ current: 0 }));
+
+    scene
+      .expect(HtmlLocator.role('status'))
+      .toHaveText('1 of 1 match in 1 of 2 files · Also in 1 hidden file');
+
+    scene.click('Show all');
+
+    scene.expectExact(SearchText.make({ query: 'retry', files: [0, 1], hidden: [] }), saveHide(''));
+
+    scene.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(1, 8)]));
+    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
+    scene.expect(HtmlLocator.role('status')).toHaveText('1 of 2 matches in 2 of 2 files');
+  }),
+);
+
+it.effect(
+  'filtering during a text search keeps the current match, and leaves the reader there',
+  () =>
+    Effect.gen(function* () {
+      const story = yield* startTextSearch('retry');
+
+      story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(2, 5)]));
+      story.send(ReviewMessage.PressedEnter({ back: false }));
+      expect(story.model).toMatchObject({ at: 1, selected: 2 });
+
+      const { sequence } = story.model as { sequence: number };
+
+      story.send(ReviewMessage.TypedOnly({ patterns: 'docs/' }));
+      story.resolve(SearchText, answer('retry', [foundLine(2, 5)]));
+      expect(story.model).toMatchObject({ at: 0, selected: 2, sequence });
+    }),
 );

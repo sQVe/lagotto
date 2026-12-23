@@ -27,11 +27,8 @@ interface OptionMenu<M> {
   /** Says what is picked, below the label in the tooltip. */
   readonly state: string;
   readonly icon: string;
-  /** Marks the button while the options change what is shown. */
-  readonly active?: boolean;
-  /** Pick any number of options, or exactly one, which also closes the menu. */
-  readonly several: boolean;
   readonly open: boolean;
+  /** Exactly one is picked. Picking another closes the menu. */
   readonly options: readonly Option[];
   /** Turned on and off on their own, below the options. */
   readonly switches?: readonly Option[];
@@ -47,7 +44,7 @@ const drawText = <M>(h: Html.H<M>, { name, note }: Option) => [
   note === undefined ? null : h.span.class('menuNote').children(note),
 ];
 
-/** An icon button that opens a list of options to check. */
+/** An icon button that opens a list of options to pick one from. */
 export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> => {
   const { switches = [], actions = [] } = menu;
 
@@ -79,14 +76,11 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
         .attr('aria-hidden', 'true')
         .children(h.path.attr('d', menu.icon));
 
-      const active = menu.active === true ? '' : undefined;
-
       const trigger = parts
         .trigger({ element: plainButton(h, 'icon') })
         .class('optionMenuButton')
         .attr('aria-label', menu.description)
         .attrs(tip(menu.label, menu.state))
-        .attr('data-active', active)
         .children(icon);
 
       const drawSwitch = (option: Option) =>
@@ -101,12 +95,10 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
           .class('menuItem')
           .children(drawText(h, option));
 
-      const drawOption = menu.several ? drawSwitch : drawChoice;
-      const items = menu.options.map(drawOption);
-
-      const content = menu.several
-        ? items
-        : parts.radioGroup(h.div).attr('aria-label', menu.heading).children(items);
+      const choices = parts
+        .radioGroup(h.div)
+        .attr('aria-label', menu.heading)
+        .children(menu.options.map(drawChoice));
 
       const drawAction = ({ name }: Action) =>
         parts
@@ -128,7 +120,7 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
         .attr('aria-label', menu.label)
         .children(
           heading,
-          content,
+          choices,
           separate(switches),
           switches.map(drawSwitch),
           separate(actions),

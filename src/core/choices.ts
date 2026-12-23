@@ -8,7 +8,7 @@ export const Markdown = Schema.Literals(['rendered', 'source']);
 
 export const Layout = Schema.Literals(['automatic', 'split', 'unified']);
 
-/** What the reader chose, the same for every repository. */
+/** What the reader chose, the same for every repository unless it says otherwise. */
 export const Choices = Schema.Struct({
   grouping: Grouping,
   markdown: Markdown,
@@ -19,6 +19,8 @@ export const Choices = Schema.Struct({
   sidebar: Schema.Boolean,
   /** In pixels. The style sheet sizes the sidebar until the reader does. */
   filesWidth: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+  /** Patterns for the files to hide in this repository, as the reader wrote them. */
+  hide: Schema.String,
 });
 
 export const defaultChoices: typeof Choices.Type = {
@@ -27,18 +29,27 @@ export const defaultChoices: typeof Choices.Type = {
   layout: 'automatic',
   wrap: true,
   sidebar: true,
+  hide: '',
 };
 
 /** Only the choices that changed, so a window never saves over what another one chose. */
 export const ChoiceChanges = Schema.Struct(Struct.map(Choices.fields, Schema.optionalKey));
 
-const version = 4;
+const SavedChoices = Schema.Struct({
+  ...Struct.omit(ChoiceChanges.fields, ['hide']),
+  /** The patterns of each repository, by its Git folder. */
+  hidden: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+});
+
+export type SavedChoices = typeof SavedChoices.Type;
+
+const version = 5;
 
 export const { parse: parseChoices, format: formatChoices } = savedFormat(
   version,
-  new Map<number, Schema.Decoder<typeof ChoiceChanges.Type>>([
-    [version, ChoiceChanges],
-    [version - 1, ChoiceChanges.mapFields(Struct.omit(['sidebar']))],
+  new Map<number, Schema.Decoder<SavedChoices>>([
+    [version, SavedChoices],
+    [version - 1, SavedChoices.mapFields(Struct.omit(['hidden']))],
   ]),
   2,
 );

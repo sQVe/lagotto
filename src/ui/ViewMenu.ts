@@ -83,7 +83,6 @@ export const ViewMenu = Html.component({
       description: 'View, ' + state,
       state,
       icon: icons.columns,
-      several: false,
       open: model.open,
       options,
       switches: [{ name: wrapName, picked: wrap }],

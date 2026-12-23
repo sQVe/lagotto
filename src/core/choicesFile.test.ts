@@ -17,6 +17,7 @@ const defaults = {
   layout: 'automatic',
   wrap: true,
   sidebar: true,
+  hide: '',
 };
 
 it.live('starts with the defaults and no complaint, then keeps what was saved', () =>
@@ -24,11 +25,11 @@ it.live('starts with the defaults and no complaint, then keeps what was saved', 
     const files = yield* FileSystem.FileSystem;
     const folder = (yield* files.makeTempDirectoryScoped()) + '/new/lagotto';
 
-    expect(yield* savedChoices(folder).read).toEqual({ choices: defaults });
+    expect(yield* savedChoices(folder).read()).toEqual({ choices: defaults });
     yield* save(folder, { grouping: 'kind' });
     yield* save(folder, { filesWidth: 320 });
 
-    expect(yield* savedChoices(folder).read).toEqual({
+    expect(yield* savedChoices(folder).read()).toEqual({
       choices: { ...defaults, grouping: 'kind', filesWidth: 320 },
     });
 
@@ -55,10 +56,32 @@ it.live('keeps every choice when windows save at the same time', () =>
         { concurrency: 'unbounded' },
       );
 
-      expect(yield* savedChoices(folder).read).toEqual({
+      expect(yield* savedChoices(folder).read()).toEqual({
         choices: { ...defaults, grouping: 'kind', markdown: 'source', filesWidth },
       });
     }
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('keeps what is hidden in each repository apart from the choices for all', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const { read, save: saveIn } = savedChoices(folder);
+
+    yield* saveIn({ hide: '*.snap, ' }, '/one/.git');
+    yield* saveIn({ hide: 'docs/', wrap: false }, '/two/.git');
+    yield* saveIn({ sidebar: false }, '/one/.git');
+
+    const all = { ...defaults, wrap: false, sidebar: false };
+
+    expect(yield* read('/one/.git')).toEqual({ choices: { ...all, hide: '*.snap, ' } });
+    expect(yield* read('/two/.git')).toEqual({ choices: { ...all, hide: 'docs/' } });
+    expect(yield* read('/three/.git')).toEqual({ choices: all });
+
+    yield* saveIn({ hide: '' }, '/one/.git');
+    expect(yield* read('/one/.git')).toEqual({ choices: all });
+    expect(yield* files.readFileString(folder + '/choices.json')).not.toContain('/one/.git');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -68,13 +91,13 @@ it.live('replaces a damaged file with the next choice', () =>
     const folder = yield* files.makeTempDirectoryScoped();
 
     yield* files.writeFileString(folder + '/choices.json', '{"version":1,');
-    const { choices, problem } = yield* savedChoices(folder).read;
+    const { choices, problem } = yield* savedChoices(folder).read();
 
     expect(choices).toEqual(defaults);
     expect(problem).toContain(folder + '/choices.json are damaged');
     yield* save(folder, { grouping: 'kind' });
 
-    expect(yield* savedChoices(folder).read).toEqual({
+    expect(yield* savedChoices(folder).read()).toEqual({
       choices: { ...defaults, grouping: 'kind' },
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -85,15 +108,15 @@ it.live('keeps the choices of the previous format when the next one is saved', (
     const files = yield* FileSystem.FileSystem;
     const folder = yield* files.makeTempDirectoryScoped();
     const path = folder + '/choices.json';
-    const previous = '{"version":3,"grouping":"kind","wrap":false,"filesWidth":320}';
+    const previous = '{"version":4,"grouping":"kind","wrap":false,"filesWidth":320}';
     const kept = { grouping: 'kind', wrap: false, filesWidth: 320 };
 
     yield* files.writeFileString(path, previous);
-    expect(yield* savedChoices(folder).read).toEqual({ choices: { ...defaults, ...kept } });
+    expect(yield* savedChoices(folder).read()).toEqual({ choices: { ...defaults, ...kept } });
     yield* save(folder, { sidebar: false });
     const saved = { ...defaults, ...kept, sidebar: false };
-    expect(yield* savedChoices(folder).read).toEqual({ choices: saved });
-    expect(yield* files.readFileString(path)).toContain('"version": 4');
+    expect(yield* savedChoices(folder).read()).toEqual({ choices: saved });
+    expect(yield* files.readFileString(path)).toContain('"version": 5');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -104,7 +127,7 @@ it.live('leaves the file of a newer Lagotto alone', () =>
     const newer = '{"version":1000,"grouping":"kind"}';
 
     yield* files.writeFileString(folder + '/choices.json', newer);
-    const { choices, problem } = yield* savedChoices(folder).read;
+    const { choices, problem } = yield* savedChoices(folder).read();
     const error = yield* Effect.flip(save(folder, { grouping: 'kind' }));
 
     expect(choices).toEqual(defaults);
@@ -121,7 +144,7 @@ it.live('says so when the file cannot be opened, and does not replace it', () =>
     const folder = yield* files.makeTempDirectoryScoped();
 
     yield* files.makeDirectory(folder + '/choices.json');
-    const { choices, problem } = yield* savedChoices(folder).read;
+    const { choices, problem } = yield* savedChoices(folder).read();
     const error = yield* Effect.flip(save(folder, { grouping: 'kind' }));
 
     expect(choices).toEqual(defaults);
@@ -154,7 +177,7 @@ it.live('saves after a crash left the lock behind', () =>
     yield* files.utimes(lock + '/crashed', new Date(0), new Date(0));
     yield* save(folder, { grouping: 'kind' });
 
-    expect(yield* savedChoices(folder).read).toEqual({
+    expect(yield* savedChoices(folder).read()).toEqual({
       choices: { ...defaults, grouping: 'kind' },
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -207,7 +230,7 @@ it.live.each(steps)('keeps both choices when a save stalls before file step %s',
     yield* Deferred.succeed(go, undefined);
     yield* Fiber.join(slow);
 
-    expect(yield* savedChoices(folder).read).toEqual({
+    expect(yield* savedChoices(folder).read()).toEqual({
       choices: { ...defaults, grouping: 'kind', markdown: 'source' },
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -233,20 +256,22 @@ it.live('reads a choice that is still being saved', () =>
     );
 
     yield* Deferred.await(writing);
-    expect(yield* choices.read).toEqual({ choices: { ...defaults, grouping: 'kind' } });
+    expect(yield* choices.read()).toEqual({ choices: { ...defaults, grouping: 'kind' } });
     yield* Fiber.join(saving);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.effect('gives up on a file that never opens', () =>
   Effect.gen(function* () {
-    const reading = yield* savedChoices('/stalled').read.pipe(
-      Effect.updateService(FileSystem.FileSystem, (service) => ({
-        ...service,
-        readFileString: () => Effect.never,
-      })),
-      Effect.forkChild,
-    );
+    const reading = yield* savedChoices('/stalled')
+      .read()
+      .pipe(
+        Effect.updateService(FileSystem.FileSystem, (service) => ({
+          ...service,
+          readFileString: () => Effect.never,
+        })),
+        Effect.forkChild,
+      );
 
     yield* TestClock.adjust('5 seconds');
     const { choices, problem } = yield* Fiber.join(reading);

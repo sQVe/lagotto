@@ -109,6 +109,8 @@ export const Found = Schema.Struct({
   lines: Schema.Array(FoundLine),
   /** Whether there are more matches than the limit. */
   more: Schema.Boolean,
+  /** How many of the hidden files hold the text too. */
+  hidden: Schema.Int,
 });
 
 export const matchLimit = 1000;
@@ -121,6 +123,7 @@ export class Reviews extends RpcGroup.make(
     error: ReviewError,
   }),
   Rpc.make('saveMarks', { payload: { marks: Schema.Array(Mark) }, error: ReviewError }),
+  /** What is hidden in the repository comes with the choices once its review is read. */
   Rpc.make('readChoices', {
     success: Schema.Struct({ choices: Choices, problem: Schema.optionalKey(Schema.String) }),
   }),
@@ -145,9 +148,16 @@ export class Reviews extends RpcGroup.make(
     success: Schema.Array(PageResult),
     error: ReviewError,
   }),
-  /** Finds text in these files, in their order. A newer search stops an older one. */
+  /**
+   * Finds text in these files, in their order, and only whether hidden ones hold it. A newer search
+   * stops an older one.
+   */
   Rpc.make('searchText', {
-    payload: { query: Schema.String, files: Schema.Array(Schema.Int) },
+    payload: {
+      query: Schema.String,
+      files: Schema.Array(Schema.Int),
+      hidden: Schema.Array(Schema.Int),
+    },
     success: Found,
     error: ReviewError,
   }),

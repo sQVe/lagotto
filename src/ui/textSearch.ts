@@ -46,6 +46,18 @@ export const matchAt = (
 /** The first match of a line. */
 export const matchIn = (lines: Lines, row: number): number => countMatches(lines.slice(0, row));
 
+/** Where a match is among other lines that hold the same text, if it is there. */
+export const sameMatch = (lines: Lines, at: number, others: Lines): number | undefined => {
+  const place = matchAt(lines, at);
+  const line = place && lines[place.row];
+
+  const row = others.findIndex(
+    (other) => other.file === line?.file && other.line === line.line && other.kind === line.kind,
+  );
+
+  return place && row !== -1 ? matchIn(others, row) + place.nth : undefined;
+};
+
 /** The first match at or after a file, or the very first one when there is none. */
 export const firstMatchFrom = (lines: Lines, order: readonly number[], file: number): number => {
   const places = new Map(order.map((index, place) => [index, place]));
@@ -80,7 +92,7 @@ export const openAtFirst = (lines: Lines, closed: readonly number[]): readonly n
 
 /** Says where the reader is among the matches. */
 export const describeMatches = (
-  { lines, more }: typeof Found.Type,
+  { lines, more }: Pick<typeof Found.Type, 'lines' | 'more'>,
   at: number,
   total: number,
 ): string => {

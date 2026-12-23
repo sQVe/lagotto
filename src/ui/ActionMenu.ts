@@ -2,6 +2,7 @@ import { Effect, Schema } from 'effect';
 import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 
+import { patternFor, patternForEnding } from '../core/pathPatterns.ts';
 import { contextMenu, OpenedMenu } from '../kit/contextMenu.ts';
 import { Folds } from '../kit/FileTree.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
@@ -11,6 +12,7 @@ import { foldFilesNames } from './folding.ts';
 type OpenedMenu = typeof OpenedMenu.Type;
 
 interface Marked {
+  readonly paths: readonly string[];
   readonly closed: readonly number[];
   readonly viewed: readonly number[];
   readonly folds: typeof Folds.Type;
@@ -20,6 +22,7 @@ const Events = UiSchema.TaggedEnum({
   OpenedMenu: {},
   ToggledFile: { index: Schema.Int },
   ToggledViewed: { index: Schema.Int },
+  HidFiles: { pattern: Schema.String },
   FoldedFiles: { closed: Schema.Boolean },
   CopiedSelection: {},
   MarkedSelection: {},
@@ -48,21 +51,32 @@ export const CopyText = Command.make('CopyText', { args: { text: Schema.String }
 /** What a selection says about itself: 0 without changed lines, 1 with some, 2 if all are viewed. */
 const viewedLines = 2;
 
-const labels = { file: 'File', selection: 'Selection', branch: 'Branch' };
+const labels = { file: 'File', folder: 'Folder', selection: 'Selection', branch: 'Branch' };
 
-const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) => {
+const fileActions = (index: number, { paths, closed, viewed, folds }: Marked) => {
+  const fold = closed.includes(index) ? 'Expand file' : 'Collapse file';
+  const mark = viewed.includes(index) ? 'Mark as not viewed' : 'Mark as viewed';
+  const ending = patternForEnding(paths[index] ?? '');
+
+  return [
+    { value: 'path', label: 'Copy path' },
+    { value: 'name', label: 'Copy file name' },
+    { value: 'viewed', label: mark, apart: true },
+    { value: 'fold', label: fold },
+    { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },
+    { value: 'expandAll', label: foldFilesNames.expand, disabled: !folds.closed },
+    { value: 'hide', label: 'Hide this file', apart: true },
+    ...(ending === undefined ? [] : [{ value: 'hideAlike', label: `Hide ${ending} files` }]),
+  ];
+};
+
+const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
   if (menu?.kind === 'file') {
-    const fold = closed.includes(menu.index) ? 'Expand file' : 'Collapse file';
-    const mark = viewed.includes(menu.index) ? 'Mark as not viewed' : 'Mark as viewed';
+    return fileActions(menu.index, marked);
+  }
 
-    return [
-      { value: 'path', label: 'Copy path' },
-      { value: 'name', label: 'Copy file name' },
-      { value: 'viewed', label: mark, apart: true },
-      { value: 'fold', label: fold },
-      { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },
-      { value: 'expandAll', label: foldFilesNames.expand, disabled: !folds.closed },
-    ];
+  if (menu?.kind === 'folder') {
+    return [{ value: 'hide', label: 'Hide this folder' }];
   }
 
   if (menu?.kind === 'selection') {
@@ -75,6 +89,16 @@ const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) 
 
   return menu ? [{ value: 'branch', label: 'Copy branch name' }] : [];
 };
+
+/** The file or folder that a menu is for. */
+const subjectOf = (menu: OpenedMenu | null, paths: readonly string[]) => {
+  const index = menu?.index ?? -1;
+
+  return { index, path: menu?.path ?? paths[index] ?? '' };
+};
+
+const patternToHide = (action: 'hide' | 'hideAlike', path: string) =>
+  (action === 'hideAlike' ? patternForEnding(path) : undefined) ?? patternFor(path);
 
 export const ActionMenu = Html.component({
   name: 'ActionMenu',
@@ -94,8 +118,7 @@ export const ActionMenu = Html.component({
     OpenedMenu: (context, { menu }) => context.set({ menu }).emit(Events.OpenedMenu()),
     ClosedMenu: () => ({ menu: null }),
     PickedAction: (context, { action }) => {
-      const index = context.model.menu?.index ?? -1;
-      const path = context.props.paths[index] ?? '';
+      const { index, path } = subjectOf(context.model.menu, context.props.paths);
 
       switch (action) {
         case 'path':
@@ -115,6 +138,9 @@ export const ActionMenu = Html.component({
           return context.emit(Events.FoldedFiles({ closed: action === 'collapseAll' }));
         case 'viewed':
           return context.emit(Events.ToggledViewed({ index }));
+        case 'hide':
+        case 'hideAlike':
+          return context.emit(Events.HidFiles({ pattern: patternToHide(action, path) }));
         case 'lines':
           return context.emit(Events.MarkedSelection());
         default:

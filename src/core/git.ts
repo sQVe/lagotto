@@ -176,7 +176,10 @@ const capturePictures = Effect.fn('capturePictures')(function* (
   return copies;
 });
 
-/** What marks of viewed files belong to. Without a branch, the worktree stands in for it. */
+/**
+ * What marks of viewed files belong to, and the repository. Without a branch, marks belong to the
+ * worktree.
+ */
 const readPlace = Effect.fn('readPlace')(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
   const head = yield* execute(root, ['symbolic-ref', '--quiet', 'HEAD']);
@@ -188,10 +191,17 @@ const readPlace = Effect.fn('readPlace')(function* (root: string) {
 
   // A name need not be UTF-8, and decoding could make two of them the same.
   const branch = head.valid ? head.output.slice(0, -1) : head.bytes.toString('hex');
-  const which = branch === '' ? '--absolute-git-dir' : '--git-common-dir';
-  const folder = (yield* git(root, ['rev-parse', which])).slice(0, -1);
 
-  return { repository: yield* fs.realPath(resolve(root, folder)), branch };
+  const readFolder = Effect.fnUntraced(function* (which: string) {
+    const folder = (yield* git(root, ['rev-parse', which])).slice(0, -1);
+
+    return yield* fs.realPath(resolve(root, folder));
+  });
+
+  const shared = yield* readFolder('--git-common-dir');
+  const repository = branch === '' ? yield* readFolder('--absolute-git-dir') : shared;
+
+  return { place: { repository, branch }, repository: shared };
 });
 
 const attributeFields = 3;
@@ -284,7 +294,7 @@ const build = Effect.fn('build')(
     );
 
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
-    const place = yield* readPlace(root);
+    const { place, repository } = yield* readPlace(root);
 
     yield* Effect.scoped(
       Effect.gen(function* () {
@@ -537,19 +547,28 @@ const build = Effect.fn('build')(
     let searches = 0;
 
     const searchText = Effect.fn('searchText')(
-      function* (query: string, among: readonly number[]) {
+      function* (query: string, among: readonly number[], hidden: readonly number[]) {
         const search = ++searches;
 
         if (!isSearchable(query)) {
-          return { lines: [], more: false };
+          return { lines: [], more: false, hidden: 0 };
         }
 
-        return yield* searchDiff({ files, slices }, readInto, {
-          pattern: textPattern(query),
-          files: among,
-          limit: matchLimit,
-          isCurrent: () => search === searches,
-        });
+        const pattern = textPattern(query);
+
+        const find = (some: readonly number[], limit: number) =>
+          searchDiff({ files, slices }, readInto, {
+            pattern,
+            files: some,
+            limit,
+            isCurrent: () => search === searches,
+          });
+
+        const found = yield* find(among, matchLimit);
+        // One match says enough about a hidden file.
+        const looks = yield* Effect.forEach(hidden, (file) => find([file], 0));
+
+        return { ...found, hidden: looks.filter(({ more }) => more).length };
       },
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
@@ -645,6 +664,7 @@ const build = Effect.fn('build')(
       branch: branch.trim(),
       base,
       place,
+      repository,
       files,
       readPage,
       readPages,

@@ -84,6 +84,13 @@ interface Choice {
   readonly wrap: boolean;
 }
 
+/** What is at the top of the screen, and how far it is scrolled past. */
+interface Place {
+  readonly anchor: Block | undefined;
+  readonly delta: number;
+  readonly order: readonly number[];
+}
+
 /** Whether to go on after a press, and whether the reader is still where they pressed. */
 interface Going {
   readonly go: boolean;
@@ -581,6 +588,9 @@ export const viewport = (
         viewport: number;
       }
     | undefined;
+
+  /** What was at the top before it was left out, while the reader stays where that led. */
+  let lost: (Place & { scroll: number }) | undefined;
 
   let announced: typeof chosen;
   let marked: Stop | undefined;
@@ -2042,8 +2052,27 @@ export const viewport = (
     }
   };
 
+  const placeAtTop = (): Place => {
+    if (lost?.scroll === node.scrollTop) {
+      return lost;
+    }
+
+    const anchor = anchorAtTop();
+
+    return { anchor, delta: scrollPosition() - (anchor?.top ?? 0), order: listed };
+  };
+
+  /** The file to show in a place whose own file is left out: the next one, or else the last. */
+  const nextListed = ({ anchor, order }: Place) => {
+    const isListed = new Set(listed);
+    const from = anchor ? order.indexOf(anchor.index) : 0;
+
+    return order.slice(from).find((index) => isListed.has(index)) ?? listed.at(-1) ?? -1;
+  };
+
   const choose = (picked: { index: number; change?: Change; match?: 'found' }) => {
     lastDrawnPlan = undefined;
+    lost = undefined;
     chosen = { ...picked, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
     seek(chosenTop(picked.index));
     draw();
@@ -2577,8 +2606,7 @@ export const viewport = (
     arrange(next: readonly number[]): void {
       checkChosen();
 
-      const anchor = anchorAtTop();
-      const delta = scrollPosition() - (anchor?.top ?? 0);
+      const place = placeAtTop();
 
       // A picked file that never reached the top must not pull the reader away from the one there.
       if (chosen && Math.abs(scrollPosition() - chosenTop(chosen.index)) >= 1) {
@@ -2594,10 +2622,13 @@ export const viewport = (
         chosen = undefined;
       }
 
-      const picked = chosen ? chosenTop(chosen.index) : 0;
+      const picked = chosenTop(chosen?.index ?? nextListed(place));
 
-      if (!holdPosition(anchor, delta)) {
+      lost = undefined;
+
+      if (!holdPosition(place.anchor, place.delta)) {
         seek(picked);
+        lost = { ...place, scroll: node.scrollTop };
       }
 
       if (picked > scrollPosition() + node.clientHeight) {

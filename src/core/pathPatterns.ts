@@ -1,0 +1,41 @@
+import ignore from 'ignore';
+
+// Spaces at the end count when they are escaped, as in Git.
+const trimmed = /^\s*((?:\\.|[^\\])*?)\s*$/su;
+const listed = /(?:\\.|[^,])+/gsu;
+
+/** The patterns in a list with commas between. `\,` is a comma in a pattern. */
+export const patternsIn = (list: string): readonly string[] =>
+  (list.match(listed) ?? []).map((text) => trimmed.exec(text)?.[1] ?? '').filter(Boolean);
+
+/** Tells whether a path matches, by the rules of .gitignore. */
+export const pathMatcher = (patterns: readonly string[]): ((path: string) => boolean) => {
+  const rules = ignore({ ignorecase: false }).add(patterns);
+
+  return (path) => rules.ignores(path);
+};
+
+const escape = (text: string) =>
+  text.replaceAll(/[\\*?[,]/gu, String.raw`\$&`).replaceAll(/^\s|\s$/gu, String.raw`\$&`);
+
+/** The pattern for one path. A folder ends in a slash. */
+export const patternFor = (path: string): string => {
+  const isRooted = path.slice(0, -1).includes('/');
+
+  return (isRooted ? '' : '/') + escape(path);
+};
+
+/** The pattern for files whose names end like this one, if it has an ending. */
+export const patternForEnding = (path: string): string | undefined => {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const start = name.indexOf('.', 1);
+
+  return start === -1 ? undefined : '*' + escape(name.slice(start));
+};
+
+/** Adds a pattern at the end of a list, unless it is there. */
+export const addPattern = (list: string, pattern: string): string => {
+  const patterns = patternsIn(list);
+
+  return patterns.includes(pattern) ? list : [...patterns, pattern].join(', ');
+};

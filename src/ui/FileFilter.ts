@@ -5,10 +5,10 @@ import { Input } from 'effect/ui/kit';
 
 import { button } from '../kit/button.ts';
 import { icons } from '../kit/icons.ts';
-import { optionMenu } from '../kit/optionMenu.ts';
 import { plural } from '../kit/plural.ts';
 import { selectedLine } from '../kit/selection.ts';
 import { commands, commandTip, hotkey } from './commands.ts';
+import { filterMenu } from './filterMenu.ts';
 
 export const Mode = Schema.Literals(['name', 'text']);
 
@@ -16,6 +16,9 @@ const Events = UiSchema.TaggedEnum({
   TypedQuery: { query: Schema.String },
   PickedMode: { mode: Mode },
   PickedKind: { kind: Schema.String },
+  PickedHideViewed: { on: Schema.Boolean },
+  TypedOnly: { patterns: Schema.String },
+  TypedHide: { patterns: Schema.String },
   /**
    * The hotkey was pressed. `again` says that the field had the focus already, and `selected` what is
    * selected in the diff.
@@ -30,8 +33,11 @@ const Messages = UiSchema.TaggedEnum({
   TypedQuery: { query: Schema.String },
   PickedMode: { mode: Mode },
   PickedKind: { kind: Schema.String },
-  OpenedKinds: {},
-  ClosedKinds: {},
+  PickedHideViewed: { on: Schema.Boolean },
+  TypedOnly: { patterns: Schema.String },
+  TypedHide: { patterns: Schema.String },
+  OpenedFilter: {},
+  ClosedFilter: {},
   EnteredField: {},
   LeftField: {},
   PressedSearch: {},
@@ -86,6 +92,13 @@ export const FileFilter = Html.component({
     kinds: Schema.Array(
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),
     ),
+    hideViewed: Schema.Boolean,
+    /** How many files are viewed. */
+    viewed: Schema.Int,
+    only: Schema.String,
+    hide: Schema.String,
+    /** How many files the filter hides. */
+    hidden: Schema.Int,
   }),
   model: Schema.Struct({ open: Schema.Boolean, focused: Schema.Boolean }),
   message: Messages,
@@ -96,8 +109,11 @@ export const FileFilter = Html.component({
     TypedQuery: (context, message) => context.emit(message),
     PickedMode: (context, message) => context.emit(message),
     PickedKind: (context, message) => context.emit(message),
-    OpenedKinds: ({ model }) => ({ ...model, open: true }),
-    ClosedKinds: ({ model }) => ({ ...model, open: false }),
+    PickedHideViewed: (context, message) => context.emit(message),
+    TypedOnly: (context, message) => context.emit(message),
+    TypedHide: (context, message) => context.emit(message),
+    OpenedFilter: ({ model }) => ({ ...model, open: true }),
+    ClosedFilter: ({ model }) => ({ ...model, open: false }),
     EnteredField: ({ model }) => ({ ...model, focused: true }),
     LeftField: ({ model }) => ({ ...model, focused: false }),
     PressedSearch: (context) =>
@@ -115,10 +131,7 @@ export const FileFilter = Html.component({
     CompletedFocus: (context) => context.model,
   },
   view: (h, model) => {
-    const { query, mode, kinds, total } = h.props;
-    const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
-
-    const shown = picked.length === 0 ? 'all kinds' : picked.join(', ');
+    const { query, mode, total } = h.props;
     const searches = modes.find((other) => other.mode === mode)?.searches ?? '';
     const placeholder = mode === 'text' ? 'Search text' : 'Search ' + plural(total, 'file');
 
@@ -163,22 +176,15 @@ export const FileFilter = Html.component({
 
     return h.div.class('fileFilter').children(
       field,
-      optionMenu(h, {
-        label: 'Filter by kind',
-        description: ['Filter by kind', ...picked].join(', '),
-        state: 'Showing ' + shown,
-        icon: icons.filter,
-        active: picked.length > 0,
-        several: true,
+      filterMenu(h, {
+        ...h.props,
         open: model.open,
-        options: kinds.map((kind) => ({
-          name: kind.name,
-          picked: kind.picked,
-          note: String(kind.count),
-        })),
-        opened: Messages.OpenedKinds(),
-        closed: Messages.ClosedKinds(),
-        picked: (kind) => Messages.PickedKind({ kind }),
+        opened: Messages.OpenedFilter(),
+        closed: Messages.ClosedFilter(),
+        pickedKind: (kind) => Messages.PickedKind({ kind }),
+        pickedHideViewed: (on) => Messages.PickedHideViewed({ on }),
+        typedOnly: (patterns) => Messages.TypedOnly({ patterns }),
+        typedHide: (patterns) => Messages.TypedHide({ patterns }),
       }),
     );
   },

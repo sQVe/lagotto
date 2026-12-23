@@ -1,0 +1,53 @@
+.filterMenu {
+  width: 232px;
+}
+
+.filterOption {
+  width: 100%;
+
+  &[data-checked]::before {
+    content: '';
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentcolor;
+  }
+
+  /* With nothing picked, every kind counts, so none of them fades. */
+  .filterKinds:has([data-checked]) &[data-unchecked] {
+    color: var(--color-text-faded);
+  }
+
+  &:hover,
+  &:focus-visible {
+    background: var(--color-surface-inset);
+  }
+
+  .filterKinds:has([data-checked]) &[data-unchecked]:is(:hover, :focus-visible) {
+    color: var(--color-text-quiet);
+  }
+}
+
+.filterField {
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-1) var(--space-3);
+}
+
+.filterPatterns {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: none;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-inset);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+
+  &::placeholder {
+    color: var(--color-text-quiet);
+  }
+}
