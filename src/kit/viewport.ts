@@ -2005,13 +2005,15 @@ export const viewport = (
 
     const { above } = gaps.partsOf(index, gap);
     const opened = () => gaps.partsOf(index, gap).above[above.length]?.page;
-    const hold = holdBeside(block, opensUpward(from, gap === 0), opened);
+    const isUpward = opensUpward(from, gap === 0);
+    const hold = holdBeside(block, isUpward, opened);
     const hadFocus = mounted.get(key(block))?.element.contains(document.activeElement) === true;
 
     gaps.open(index, gap, from);
     redrawGaps(index, hold);
 
-    const page = opened();
+    // The end of what opened is beside the code that stayed, and the rest can be far above.
+    const page = isUpward ? gaps.partsOf(index, gap).above.at(-1)?.page : opened();
     const code = page === undefined ? undefined : mounted.get(page)?.element;
 
     if (hadFocus && !gaps.partsOf(index, gap).hidden && code) {
