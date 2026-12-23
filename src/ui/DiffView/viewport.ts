@@ -222,6 +222,9 @@ export const viewport = (
     /** The checkbox of a file was clicked. */
     view: (index: number) => void;
     space: (index: number) => void;
+    /** There is no change after the last one (1), or before the first one (-1). */
+    passed: (index: number, direction: 1 | -1) => void;
+    escaped: () => void;
     /** The button for whitespace changes of a file was clicked. */
     whitespace: (index: number) => void;
     /** Lines were marked, or their marks were taken away. */
@@ -234,7 +237,10 @@ export const viewport = (
   space: () => void;
   /** Does what Shift+Space does. */
   part: () => void;
-  step: (direction: number) => void;
+  step: (direction: 1 | -1) => void;
+  /** Goes to the first change of a file, or to its start when it has none. */
+  first: (index: number) => void;
+  last: (index: number) => void;
   arrange: (next: readonly number[]) => void;
   choose: (next: Choice) => void;
   /** Shows each file with or without its whitespace changes. */
@@ -3665,8 +3671,30 @@ export const viewport = (
     { signal },
   );
 
+  // Nothing has the focus once the review is empty, and Escape has to work then too.
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      const { target } = event;
+      const isInside = target instanceof Node && root.contains(target);
+      const isHere = isInside || target === document.body;
+
+      if (event.key === 'Escape' && isHere && !event.defaultPrevented) {
+        report.escaped();
+      }
+    },
+    { signal },
+  );
+
+  const enter = (index: number, change: 'first' | 'last') => {
+    if (plan.starts.has(index)) {
+      choose({ index, change });
+      settleLine();
+    }
+  };
+
   /** Goes to the next change (1) or the previous one (-1), from the last one or from the screen. */
-  const step = (direction: number) => {
+  const step = (direction: 1 | -1) => {
     checkChosen();
 
     const stops = listStops();
@@ -3687,6 +3715,8 @@ export const viewport = (
 
       choose({ index, change });
       settleLine();
+    } else {
+      report.passed(chosen?.index ?? current, direction);
     }
   };
 
@@ -3747,6 +3777,12 @@ export const viewport = (
       }
     },
     step,
+    first(index: number): void {
+      enter(index, 'first');
+    },
+    last(index: number): void {
+      enter(index, 'last');
+    },
     choose(next: Choice): void {
       if (!isSame(next, choice)) {
         choice = next;

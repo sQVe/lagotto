@@ -110,6 +110,36 @@ Use the fixture from the previous section, with a few more source files.
    file.
 9. Hide everything. Expect “Every file is hidden.” with Show all files. Press it.
 
+## Select files to review
+
+Use a review with folders and enough files to scroll the tree.
+
+1. Hold Ctrl, or ⌘ on macOS, and click a file. Expect that file and the current one in the diff,
+   every file still in the tree and a blue bar “2 files selected” at the bottom, with a cross. Add
+   another, then take the first away. Clear them, do the same on the current file and expect it
+   alone. Expect the current file in bold and with a blue edge among the selected ones.
+2. Click a file, then another one with Shift. Expect every file between them. Shift+click one on the
+   other side of the first. Hold Ctrl and click a folder twice, open and closed. Expect all its
+   files to come and go, and a closed folder to look selected.
+3. Click a selected file and expect to go there. Click another file and expect every file again.
+4. With the keyboard alone, move in the tree with the arrow keys, select with Shift and an arrow,
+   and with Ctrl+Space. Go up and down past an open folder and expect to skip it. Press Escape and
+   expect every file.
+5. Select several files. Press N, P, J, K and Space and expect to stay within them. Show only one
+   file. Expect each of those keys to go on to the next or previous file in the list, J and K only
+   after its last or first change. Space with lines selected marks only the lines.
+6. Scroll to the middle of a selected file. Press the cross in the bar, and then Escape in the diff
+   after selecting again. Expect the line at the top to stay each time.
+7. With files selected, search for a name. Expect the diff to stay, and add a match. Press Escape
+   twice: first the search goes, then the selection. Search the text and expect matches only in the
+   selected files, and the count to name only those. Press the cross, then Escape, and expect the
+   search to go.
+8. Turn on Hide viewed files and press Space until every selected file is viewed. Expect “Every
+   selected file is hidden.” Press Show all files and expect to go on at the next file.
+9. Run Show only this file from the menu of a file and with Ctrl+K, then Show all files with Ctrl+K.
+10. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
+    Expect the tree to stay where you scroll it, and both files selected. Reload and expect none.
+
 ## Search the text
 
 Use the same fixture, with a word that is in several files, on added, removed and unchanged lines.

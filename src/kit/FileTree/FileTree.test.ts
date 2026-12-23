@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { describeFolder, describeFolders, describeRow, topRow } from './FileTree.ts';
+import { describeFolder, describeFolders, describeRow, readKey, topRow } from './FileTree.ts';
 
 test.for([
   ['M', ''],
@@ -40,6 +40,11 @@ test('a closed folder says what it hides, and whether the current file is in it'
   expect(describeFolder(23, true)).toEqual({
     text: '23 files',
     words: '23 files, including the current file',
+  });
+
+  expect(describeFolder(23, false, 2)).toEqual({
+    text: '23 files',
+    words: '23 files · 2 selected',
   });
 });
 
@@ -89,4 +94,20 @@ test.for([
   ['', ''],
 ] as const)('the first row above %s is “%s”', ([path, row]) => {
   expect(topRow(path)).toBe(row);
+});
+
+const plain = { ctrlKey: false, metaKey: false, shiftKey: false, repeat: false };
+
+test.for([
+  ['Space alone', { key: ' ' }, undefined],
+  ['an arrow alone', { key: 'ArrowDown' }, undefined],
+  ['Ctrl+Space', { key: ' ', ctrlKey: true }, 'toggle'],
+  ['Space held down with Ctrl', { key: ' ', ctrlKey: true, repeat: true }, 'nothing'],
+  ['Shift+Down', { key: 'ArrowDown', shiftKey: true }, 'down'],
+  ['Shift+Up', { key: 'ArrowUp', shiftKey: true }, 'up'],
+  ['Ctrl+A', { key: 'a', ctrlKey: true }, 'nothing'],
+  ['⌘+A', { key: 'a', metaKey: true }, 'nothing'],
+  ['Ctrl+K', { key: 'k', ctrlKey: true }, undefined],
+] as const)('reads %s in the tree', ([, event, act]) => {
+  expect(readKey({ ...plain, ...event })).toBe(act);
 });

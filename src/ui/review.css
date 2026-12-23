@@ -201,6 +201,29 @@
   }
 }
 
+.selectionBar {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+  padding-left: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-control-selected);
+  color: var(--color-control-selected-text);
+  font-size: var(--text-code);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+
+  > .button {
+    color: inherit;
+  }
+
+  > .button:hover {
+    color: var(--color-control-selected-mark);
+  }
+}
+
 .noMatches {
   position: absolute;
   inset: 0;

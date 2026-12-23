@@ -1,0 +1,91 @@
+import { narrow, outdate, searchedIn } from './narrowing.ts';
+import type { Left, Narrowed } from './narrowing.ts';
+import { isTextSearch } from './textSearch/textSearch.ts';
+
+interface Selecting extends Narrowed, Left {
+  /** The files that Shift selects from: the last ones clicked, or added with the keyboard. */
+  readonly anchor: readonly number[];
+  /** The current file. */
+  readonly selected: number;
+}
+
+/** Shows only some files, or all of them again. The list keeps its rows, so it stays in place. */
+export const select = <M extends Selecting>(model: M, selection: readonly number[]): M => ({
+  ...narrow(model, { selection, found: outdate(model.found) }),
+  rows: model.rows,
+});
+
+/**
+ * Adds files to the selection, or takes them away when all are in it. The first ones join the
+ * current file, as in a file manager.
+ */
+export const turnFiles = <M extends Selecting>(model: M, files: readonly number[]): M => {
+  const { selection, hidden, listed, selected } = model;
+
+  if (selection.length === 0) {
+    const current = listed.includes(selected) ? [selected] : [];
+
+    return select({ ...model, anchor: files }, Array.from(new Set([...current, ...files])));
+  }
+
+  const isSelected = new Set(selection);
+  const added = files.filter((index) => !isSelected.has(index));
+  const turned = new Set(files);
+  const left = selection.filter((index) => !turned.has(index));
+  const isHidden = new Set(hidden);
+  // Files that nobody sees must not keep the review empty.
+  const kept = left.some((index) => !isHidden.has(index)) ? left : [];
+  const next = added.length > 0 ? [...selection, ...added] : kept;
+
+  return select({ ...model, anchor: files }, next);
+};
+
+/** Selects from the anchor to some files. The keyboard says where it starts instead. */
+export const extendTo = <M extends Selecting>(
+  model: M,
+  { files, from, adding }: { files: readonly number[]; from?: readonly number[]; adding: boolean },
+): M => {
+  const { rows, selection } = model;
+  const places = new Map(rows.map((index, place) => [index, place]));
+  const known = (from ?? model.anchor).filter((index) => places.has(index));
+  const anchor = known.length > 0 ? known : [model.selected];
+
+  const reached = [...anchor, ...files].flatMap((index) => places.get(index) ?? []);
+  const first = reached.reduce((least, place) => Math.min(least, place), Infinity);
+  const last = reached.reduce((most, place) => Math.max(most, place), -1);
+  const range = rows.slice(first, last + 1);
+  const kept = adding ? selection : [];
+
+  return select({ ...model, anchor }, Array.from(new Set([...kept, ...range])));
+};
+
+/** The only file selected, from which the reader goes through the review one file at a time. */
+export const fileAlone = ({ selection }: Pick<Selecting, 'selection'>): number | undefined =>
+  selection.length === 1 ? selection[0] : undefined;
+
+/**
+ * The files that the reader can go through. One file alone gives way to any other in the list. It
+ * keeps its place among them when the list leaves it out, so that the reader goes on from there.
+ */
+export const reachable = (model: Selecting): readonly number[] => {
+  const alone = fileAlone(model);
+
+  if (alone === undefined) {
+    return model.listed;
+  }
+
+  const { files } = searchedIn({ ...model, selection: [] });
+  const others = isTextSearch(model) ? files : model.rows;
+  const isReachable = new Set([...others, alone]);
+
+  return model.order.filter((index) => isReachable.has(index));
+};
+
+/** Shows the file that the reader goes on to, in place of the one that was alone. */
+export const giveWay = <M extends Selecting>(model: M, next: number): M => {
+  const alone = fileAlone(model);
+
+  return alone === undefined || alone === next
+    ? model
+    : select({ ...model, anchor: [next] }, [next]);
+};

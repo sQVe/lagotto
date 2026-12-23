@@ -92,5 +92,7 @@ export const describeMatches = (
 
   const among = more ? 'the first ' + matches : matches;
 
-  return `${at + 1} of ${among} in ${files} of ${plural(total, 'file')}`;
+  const place = `${at + 1} of ${among}`;
+
+  return total === 1 ? place : `${place} in ${files} of ${plural(total, 'file')}`;
 };

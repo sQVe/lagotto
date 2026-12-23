@@ -69,6 +69,10 @@ test.each([
   expect(describeMatches({ lines: found, more }, at, 52)).toBe(text);
 });
 
+test('does not count the files when it searched only one', () => {
+  expect(describeMatches({ lines, more: false }, 0, 1)).toBe('1 of 4 matches');
+});
+
 test.each([
   ['name', 'retry', false],
   ['text', 'r', false],

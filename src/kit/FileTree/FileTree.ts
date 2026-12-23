@@ -12,6 +12,8 @@ import { countFiles, folderPath, foldersIn, treePaths } from './paths.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
+type Modifiers = Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>;
+
 interface View {
   readonly open: boolean;
   readonly grouped: boolean;
@@ -20,6 +22,7 @@ interface View {
   readonly outside: number | undefined;
   readonly viewed: readonly number[];
   readonly parts: readonly { readonly index: number; readonly left: number }[];
+  readonly selection: readonly number[];
 }
 
 const TreeFile = Schema.Struct({
@@ -32,7 +35,7 @@ const TreeFile = Schema.Struct({
 
 const props = {
   files: Schema.Array(TreeFile),
-  /** Whether the tree shows. It goes to the selected file each time it opens. */
+  /** Whether the tree shows. It goes to the current file each time it opens. */
   open: Schema.Boolean,
   grouped: Schema.Boolean,
   /** Whether the reader asks for some files. Every folder then opens to show its matches. */
@@ -44,6 +47,9 @@ const props = {
   viewed: Schema.Array(Schema.Int),
   /** Which files are viewed in part, and how many changed lines are left. */
   parts: Schema.Array(Schema.Struct({ index: Schema.Int, left: Schema.Int })),
+  /** The files that the reader selected. Without any, only the current file is marked. */
+  selection: Schema.Array(Schema.Int),
+  /** The current file. */
   selected: Schema.Int,
   /** What to do with every folder, once each time `sequence` changes. */
   fold: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
@@ -60,6 +66,14 @@ type Files = typeof props.files.Type;
 
 const Messages = UiSchema.TaggedEnum({
   Selected: { index: Schema.Int },
+  /** Add these files to the selection, or take them away. */
+  ToggledFiles: { files: Schema.Array(Schema.Int) },
+  /** Select up to these files. The keyboard says from where, and a click goes on from the last one. */
+  ExtendedSelection: {
+    files: Schema.Array(Schema.Int),
+    from: Schema.optionalKey(Schema.Array(Schema.Int)),
+    adding: Schema.Boolean,
+  },
   ChangedFolders: { folders: Folds },
   /** The reader went up from the first row. */
   LeftTop: {},
@@ -93,23 +107,38 @@ export const describeRow = (
 export const describeFolder = (
   files: number,
   holdsCurrent: boolean,
+  selected = 0,
 ): { text: string; words: string } => {
   const text = plural(files, 'file');
+  const current = holdsCurrent ? ', including the current file' : '';
+  const some = selected > 0 ? ' · ' + selected + ' selected' : '';
 
-  return { text, words: holdsCurrent ? text + ', including the current file' : text };
+  return { text, words: text + current + some };
 };
 
-// The tree can select several rows, but a review shows one file at a time.
 const selectionKeys = new Set(['a', ' ', 'arrowup', 'arrowdown']);
 
-const extendsSelection = (event: MouseEvent | KeyboardEvent) =>
-  event.shiftKey || event.ctrlKey || event.metaKey;
+const isAdding = (event: Modifiers) => event.ctrlKey || event.metaKey;
 
-const blockSelectionKeys = (event: KeyboardEvent) => {
-  if (extendsSelection(event) && selectionKeys.has(event.key.toLowerCase())) {
-    event.preventDefault();
-    event.stopPropagation();
+const extendsSelection = (event: Modifiers) => event.shiftKey || isAdding(event);
+
+/** What a key does to the selection, or `nothing` when only the tree would act on it. */
+export const readKey = (
+  event: Modifiers & Pick<KeyboardEvent, 'key' | 'repeat'>,
+): 'toggle' | 'up' | 'down' | 'nothing' | undefined => {
+  const key = event.key.toLowerCase();
+
+  if (!extendsSelection(event) || !selectionKeys.has(key)) {
+    return undefined;
   }
+
+  if (isAdding(event)) {
+    return key === ' ' && !event.repeat ? 'toggle' : 'nothing';
+  }
+
+  const arrows: Readonly<Record<string, 'up' | 'down'>> = { arrowup: 'up', arrowdown: 'down' };
+
+  return arrows[key] ?? 'nothing';
 };
 
 /** The row at the top of the tree: the first folder, or a file outside any. */
@@ -138,10 +167,27 @@ const list = (files: Files, { grouped, listed }: View) => {
   return { indices, pathOf, counts: countFiles(paths), input, top: topRow(paths[0] ?? '') };
 };
 
+const setAttribute = (element: Element, name: string, value: string) => {
+  // Setting it again would call the observer again.
+  if (element.getAttribute(name) !== value) {
+    element.setAttribute(name, value);
+  }
+};
+
 // The tree passes on no ARIA attributes for a row, so say what changed once it has drawn the row.
 const describe = (root: ShadowRoot) => {
+  const tree = root.querySelector('[role="tree"]');
+
+  if (tree) {
+    setAttribute(tree, 'aria-multiselectable', 'true');
+  }
+
   for (const row of root.querySelectorAll<HTMLElement>('[role="treeitem"]')) {
-    const { tipDetail } = row.dataset;
+    const { tipDetail, selected, itemSelected } = row.dataset;
+    const isCurrent = itemSelected === 'true';
+
+    setAttribute(row, 'aria-selected', String(isCurrent || selected !== undefined));
+    setAttribute(row, 'aria-current', String(isCurrent));
 
     if (tipDetail === undefined) {
       row.removeAttribute('aria-description');
@@ -186,6 +232,8 @@ const draw = (
   view: View,
   report: {
     open: (index: number) => void;
+    toggled: (files: readonly number[]) => void;
+    extended: (files: readonly number[], adding: boolean, from?: readonly number[]) => void;
     folders: (folders: Folds) => void;
     left: () => void;
     escaped: () => void;
@@ -197,6 +245,19 @@ const draw = (
   let marking = false;
   let viewed = new Set(view.viewed);
   let left = new Map(view.parts.map((part) => [part.index, part.left]));
+  let selection = new Set(view.selection);
+  /** How many selected files each folder holds. */
+  let selectedIn = new Map<string, number>();
+  /** The row that the selection last reached, from which Shift with an arrow goes on. */
+  let reached: string | undefined;
+
+  const countSelected = () => {
+    const paths = Array.from(selection).flatMap((index) => rows.pathOf.get(index) ?? []);
+
+    selectedIn = countFiles(paths);
+  };
+
+  countSelected();
 
   // By the path in the repository, below any heading, because a row changes when folders join. A
   // heading can hold the same folders as the plain tree, so each has its own closed ones.
@@ -238,8 +299,13 @@ const draw = (
   const hidesCurrent = (row: FileTreeVisibleRow) =>
     row.kind === 'directory' && !row.isExpanded && current?.startsWith(row.path) === true;
 
+  const isSelected = (row: FileTreeVisibleRow) =>
+    row.kind === 'file'
+      ? selection.has(rows.indices.get(row.path) ?? -1)
+      : !row.isExpanded && selectedIn.has(row.path);
+
   const folderFor = (row: FileTreeVisibleRow) =>
-    describeFolder(rows.counts.get(row.path) ?? 0, hidesCurrent(row));
+    describeFolder(rows.counts.get(row.path) ?? 0, hidesCurrent(row), selectedIn.get(row.path));
 
   const decorateFolder = (row: FileTreeVisibleRow) => {
     if (isHeading(row)) {
@@ -281,7 +347,8 @@ const draw = (
     return { ...tip(file.path, describeFile(row, file).words), ...menu };
   };
 
-  // The selected row always is the file on screen, so undo selecting a folder.
+  // The tree only knows the file on screen as selected, and we mark the others. Selecting many rows
+  // in the tree is slow, because it copies all of them each time.
   const mark = () => {
     marking = true;
 
@@ -310,6 +377,7 @@ const draw = (
     getRowAttributes: (row) => ({
       'data-heading': isHeading(row) ? '' : undefined,
       'data-hides-current': hidesCurrent(row) ? '' : undefined,
+      'data-selected': isSelected(row) ? '' : undefined,
       'data-viewed': isViewed(row) ? '' : undefined,
       'data-outside': isOutside(row) ? '' : undefined,
       'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
@@ -358,6 +426,15 @@ const draw = (
     }
   };
 
+  /** The files that a row stands for: one, or all in a folder. */
+  const filesAt = (path: string) => {
+    const index = rows.indices.get(path);
+
+    return index === undefined
+      ? Array.from(rows.indices).flatMap(([file, inside]) => (file.startsWith(path) ? inside : []))
+      : [index];
+  };
+
   const click = (event: MouseEvent) => {
     const row = event
       .composedPath()
@@ -370,9 +447,104 @@ const draw = (
       event.stopPropagation();
     }
 
-    if (index !== undefined) {
+    if (path === undefined) {
+      return;
+    }
+
+    reached = path;
+
+    if (extendsSelection(event)) {
+      // Focusing a folder that sticks to the top would scroll to where it is in the list.
+      if (row instanceof HTMLElement && row.dataset.fileTreeStickyRow !== 'true') {
+        tree.focusPath(path);
+      }
+
+      if (event.shiftKey) {
+        report.extended(filesAt(path), isAdding(event));
+      } else {
+        report.toggled(filesAt(path));
+      }
+    } else if (index !== undefined) {
       current = path;
       report.open(index);
+    }
+  };
+
+  const isOpenFolder = (path: string) => rows.counts.has(path) && !isClosed(path, closedNow);
+
+  /** Moves the focus to the next file or closed folder, or leaves it when there is none. */
+  const focusNext = (path: string, direction: 'up' | 'down') => {
+    let last = path;
+
+    for (;;) {
+      if (direction === 'up') {
+        tree.focusPreviousItem();
+      } else {
+        tree.focusNextItem();
+      }
+
+      const next = tree.getFocusedPath();
+
+      if (next === null || next === last) {
+        tree.focusPath(path);
+
+        return undefined;
+      }
+
+      if (!isOpenFolder(next)) {
+        return next;
+      }
+
+      last = next;
+    }
+  };
+
+  /** The tree does not know the focus of a folder that sticks to the top. */
+  const focusedRow = () => {
+    const focused = shadow?.activeElement;
+    const row = focused instanceof HTMLElement ? focused.dataset.itemPath : undefined;
+
+    return row ?? tree.getFocusedPath() ?? undefined;
+  };
+
+  const extendByKey = (path: string, direction: 'up' | 'down') => {
+    if (tree.getFocusedPath() !== path) {
+      tree.focusPath(path);
+    }
+
+    const next = focusNext(path, direction);
+
+    if (next !== undefined) {
+      // An open folder has no place of its own, so the selection starts at the row after it.
+      const start = isOpenFolder(path) ? next : path;
+      const from = reached === path ? undefined : filesAt(start);
+
+      reached = next;
+      report.extended(filesAt(next), false, from);
+    }
+  };
+
+  const selectByKey = (event: KeyboardEvent) => {
+    const act = readKey(event);
+
+    if (act === undefined) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const path = focusedRow();
+
+    if (path === undefined || act === 'nothing') {
+      return;
+    }
+
+    if (act === 'toggle') {
+      reached = path;
+      report.toggled(filesAt(path));
+    } else {
+      extendByKey(path, act);
     }
   };
 
@@ -393,7 +565,7 @@ const draw = (
 
   // Capture, so the new file is known before the tree reports its selection.
   node.addEventListener('click', click, { capture: true });
-  node.addEventListener('keydown', blockSelectionKeys, { capture: true });
+  node.addEventListener('keydown', selectByKey, { capture: true });
   node.addEventListener('keydown', leave, { capture: true });
   tree.render({ containerWrapper: node });
   reportFolders();
@@ -412,15 +584,23 @@ const draw = (
     described.observe(shadow, {
       subtree: true,
       childList: true,
-      attributeFilter: ['data-tip-detail'],
+      attributeFilter: ['data-tip-detail', 'data-selected', 'data-item-selected', 'aria-selected'],
     });
   }
 
   return {
     /** Draws the rows again, which the tree does not do for something only we know. */
-    view(next: Pick<View, 'viewed' | 'parts'>): void {
+    view(next: Pick<View, 'viewed' | 'parts' | 'selection'>): void {
       viewed = new Set(next.viewed);
       left = new Map(next.parts.map((part) => [part.index, part.left]));
+      selection = new Set(next.selection);
+
+      // The selection can end or move on without the tree.
+      if (reached !== undefined && !filesAt(reached).some((index) => selection.has(index))) {
+        reached = undefined;
+      }
+
+      countSelected();
       tree.setIcons('minimal');
     },
     arrange(next: View): void {
@@ -428,6 +608,7 @@ const draw = (
       closedNow = closedIn(next);
       rows = list(files, next);
       current = undefined;
+      countSelected();
       tree.resetPaths({ preparedInput: rows.input });
       fold();
     },
@@ -452,7 +633,7 @@ const draw = (
     },
     close(): void {
       node.removeEventListener('click', click, { capture: true });
-      node.removeEventListener('keydown', blockSelectionKeys, { capture: true });
+      node.removeEventListener('keydown', selectByKey, { capture: true });
       node.removeEventListener('keydown', leave, { capture: true });
       described.disconnect();
       tree.cleanUp();
@@ -488,6 +669,17 @@ const RenderTree = Mount.makeStream(
         const report = {
           open: (index: number) => {
             Queue.offerUnsafe(queue, Messages.Selected({ index }));
+          },
+          toggled: (toggledFiles: readonly number[]) => {
+            Queue.offerUnsafe(queue, Messages.ToggledFiles({ files: toggledFiles }));
+          },
+          extended: (reached: readonly number[], adding: boolean, from?: readonly number[]) => {
+            const start = from === undefined ? {} : { from };
+
+            Queue.offerUnsafe(
+              queue,
+              Messages.ExtendedSelection({ files: reached, adding, ...start }),
+            );
           },
           folders: (folders: Folds) => {
             Queue.offerUnsafe(queue, Messages.ChangedFolders({ folders }));
@@ -534,7 +726,8 @@ const RenderTree = Mount.makeStream(
           ...next
         }: View & Pick<typeof Props.Type, 'selected' | 'fold'>) {
           const arranged = next.listed !== view.listed;
-          const marked = next.viewed !== view.viewed || !sameParts(next.parts, view.parts);
+          const isViewedSame = next.viewed === view.viewed && sameParts(next.parts, view.parts);
+          const marked = !isViewedSame || next.selection !== view.selection;
           const opened = next.open && !view.open;
           const initialMount = active === undefined;
 
@@ -584,6 +777,8 @@ export const FileTree = Html.component({
   init: () => null,
   update: {
     Selected: (context, message) => context.emit(message),
+    ToggledFiles: (context, message) => context.emit(message),
+    ExtendedSelection: (context, message) => context.emit(message),
     ChangedFolders: (context, message) => context.emit(message),
     LeftTop: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
