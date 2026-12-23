@@ -27,10 +27,11 @@ checkout. Lagotto compares its working tree with the merge base of HEAD and the 
 
 The browser runner prints a loopback URL and writes it to `.lagotto-dev/run.json`. Open that URL in
 T3's preview. Both runners share your saved choices with every other checkout. Set `XDG_DATA_HOME`
-to an empty folder to keep a run apart. The desktop runner writes `.lagotto-dev/desktop.json` and
-keeps Electron state under `.lagotto-dev/userData`. The development branch appears in the title even
-when reviewing another repository. Ports start at 18000 plus a worktree-specific offset. Set
-`LAGOTTO_PORT_OFFSET=42` to try 18042 first. Occupied ports advance within 18000–20999.
+and `XDG_CONFIG_HOME` to empty folders to keep a run apart. The desktop runner writes
+`.lagotto-dev/desktop.json` and keeps Electron state under `.lagotto-dev/userData`. The development
+branch appears in the title even when reviewing another repository. Ports start at 18000 plus a
+worktree-specific offset. Set `LAGOTTO_PORT_OFFSET=42` to try 18042 first. Occupied ports advance
+within 18000–20999.
 
 Run **Fixture** or `pnpm fixture` for a disposable repository with known changes. Pass its printed
 path to either runner. See [verification](../verification/README.md) for the journey and cleanup.

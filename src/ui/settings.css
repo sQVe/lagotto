@@ -42,6 +42,26 @@
   padding: var(--space-5) var(--space-6) var(--space-6);
 }
 
+.settingsScope {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  color: var(--color-text-quiet);
+  white-space: nowrap;
+
+  > .select {
+    max-width: 60%;
+  }
+}
+
+.settingsPlace {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+}
+
 .settingsGroup + .settingsGroup {
   margin-top: var(--space-6);
 }

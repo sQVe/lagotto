@@ -1,6 +1,12 @@
 import { expect, test } from 'vitest';
 
-import { formatChoices, parseChoices } from './choices.ts';
+import {
+  applyChanges,
+  formatChoices,
+  formatSettings,
+  parseChoices,
+  parseSettings,
+} from './choices.ts';
 
 test.for([
   ['{"version":5,"grouping":"kind"}', { grouping: 'kind' }],
@@ -32,7 +38,8 @@ test.for([
   ['{"version":5,"hidden":{}}', 'damaged'],
   ['{"version":4,"grouping":"kind"}', 'retired'],
   ['{"version":6,"sidebar":"yes"}', 'damaged'],
-  ['{"version":9,"tabs":4}', 'newer'],
+  ['{"version":8,"opened":[]}', 'damaged'],
+  ['{"version":10,"tabs":4}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
   expect(parseChoices(text)).toEqual({ state });
 });
@@ -47,6 +54,7 @@ test('reads back what it writes', () => {
     sidebar: false,
     filesWidth: 320,
     hidden: { '/a/.git': '*.snap, docs/' },
+    opened: ['/a/.git', '/b/.git'],
     hideEverywhere: 'dist/',
     font: 'My "best" font',
     textSize: 24,
@@ -55,4 +63,31 @@ test('reads back what it writes', () => {
   } as const;
 
   expect(parseChoices(formatChoices(saved))).toEqual({ state: 'saved', saved });
+});
+
+test('reads back the settings it writes', () => {
+  const saved = {
+    rendered: false,
+    layout: 'unified',
+    wrap: false,
+    hideWhitespace: false,
+    hideEverywhere: 'dist/',
+    font: 'My "best" font',
+    textSize: 24,
+    tabWidth: 8,
+    syntaxTheme: 'solarized',
+  } as const;
+
+  expect(parseSettings(formatSettings(saved))).toEqual({ state: 'saved', saved });
+});
+
+test('keeps what other repositories hide when one of them changes', () => {
+  const before = { wrap: true, elsewhere: { a: '1', b: '2' } };
+
+  expect(applyChanges(before, { elsewhere: { b: '3' } })).toEqual({
+    wrap: true,
+    elsewhere: { a: '1', b: '3' },
+  });
+
+  expect(applyChanges(before, { wrap: false })).toEqual({ ...before, wrap: false });
 });

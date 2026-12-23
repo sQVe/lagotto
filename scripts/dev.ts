@@ -8,7 +8,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { build } from 'vite-plus';
 
 import { DevError, serveBrowser } from '../src/app/browserHost.ts';
-import { dataFolder } from '../src/app/dataFolder.ts';
+import { savedFolders } from '../src/app/dataFolder.ts';
 import { host } from '../src/app/host.ts';
 import { portCount, portFor } from '../src/app/ports.ts';
 import { gitEnvironment } from '../src/core/gitEnvironment.ts';
@@ -146,7 +146,9 @@ const main = Effect.gen(function* () {
   yield* files.makeDirectory('.lagotto-dev', { recursive: true });
   yield* claim('.lagotto-dev/' + mode + '.lock');
 
-  const connect = values.desktop ? undefined : yield* host(resolve(values.repo), yield* dataFolder);
+  const connect = values.desktop
+    ? undefined
+    : yield* host(resolve(values.repo), yield* savedFolders);
 
   let attempt = 0;
 

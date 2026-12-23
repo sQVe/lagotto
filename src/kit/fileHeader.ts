@@ -95,14 +95,13 @@ const noteElement = (note: string) => {
   return element;
 };
 
-const viewToggle = ({ index, file }: Header, { rendered, hidden, switchMode }: Actions) => {
+const viewToggle = ({ index }: Header, { rendered, hidden, switchMode }: Actions) => {
   const action = rendered ? 'Show source' : 'Show rendered';
   const icon = rendered ? icons.code : icons.rendered;
 
   const hidesEdits = rendered && hidden;
 
-  const setting = file.image === true ? undefined : commandKeys + ' sets the default for Markdown';
-
+  const setting = commandKeys + ' sets the default';
   const detail = hidesEdits ? 'Some changes are only visible in source' : setting;
 
   return toggleElement({

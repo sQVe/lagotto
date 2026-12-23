@@ -6,7 +6,7 @@ import type { MessagePortMain } from 'electron';
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 
 import { rowHeights } from '../kit/rowHeights.ts';
-import { dataFolder } from './dataFolder.ts';
+import { savedFolders } from './dataFolder.ts';
 import { host } from './host.ts';
 import { portSocket } from './transport.ts';
 
@@ -42,7 +42,7 @@ let released = false;
 const main = Effect.gen(function* () {
   const root = yield* Config.String('LAGOTTO_REPO');
   const url = yield* Config.String('LAGOTTO_URL');
-  const connect = yield* host(root, yield* dataFolder);
+  const connect = yield* host(root, yield* savedFolders);
 
   app.setPath('userData', resolvePath('.lagotto-dev/userData'));
   yield* Effect.promise(() => app.whenReady());

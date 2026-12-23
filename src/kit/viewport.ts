@@ -324,9 +324,11 @@ export const viewport = (
       collapsed.add(index);
     }
 
-    const document = initial.rendered && file.markdown === true;
+    const isDocument = file.markdown === true || file.image === true;
 
-    if (document || isPicture(file)) {
+    const opensRendered = isDocument ? initial.rendered : isPicture(file);
+
+    if (opensRendered) {
       documents.rendered.add(index);
     }
   }

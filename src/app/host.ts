@@ -7,6 +7,7 @@ import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
 import { savedChoices } from '../core/choicesFile.ts';
+import type { Folders } from '../core/choicesFile.ts';
 import { readReview } from '../core/git.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 import type { Mark, Part } from '../core/review.ts';
@@ -56,7 +57,7 @@ const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }
 
 export const host = Effect.fn('host')(function* (
   root: string,
-  dataFolder: string,
+  folders: Folders,
 ): Effect.fn.Return<
   Connect,
   never,
@@ -81,8 +82,8 @@ export const host = Effect.fn('host')(function* (
 
   const sessions = new Map<number, Session>();
 
-  const choices = savedChoices(dataFolder);
-  const viewed = savedViewed(dataFolder);
+  const choices = savedChoices(folders);
+  const viewed = savedViewed(folders.data);
   /** Held by a save of marks. A reload waits for it, and so does deleting the snapshot it reads. */
   const saving = Semaphore.makeUnsafe(1);
 
@@ -138,6 +139,8 @@ export const host = Effect.fn('host')(function* (
     return yield* viewed.save(review.place, all, opened);
   });
 
+  yield* Effect.forkIn(choices.moveSettings, lifetime);
+
   const reloads = new Map<number, Semaphore.Semaphore>();
 
   const clear = Effect.fn('clear')(function* (id: number) {
@@ -189,6 +192,7 @@ export const host = Effect.fn('host')(function* (
         }
 
         sessions.set(client.id, { scope, review, opened });
+        yield* Effect.forkIn(choices.remember(review.repository), lifetime);
 
         const { branch, base, files, lagottoFile } = review;
         const file = lagottoFile === undefined ? {} : { lagottoFile };

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { dataFolderIn } from './dataFolder.ts';
+import { configFolderIn, dataFolderIn } from './dataFolder.ts';
 
 const homeless = () => {
   throw new Error('No home folder');
@@ -19,3 +19,14 @@ test.for([
 test('needs no home folder when another one is chosen', () => {
   expect(dataFolderIn('linux', homeless, '/data')).toBe('/data/lagotto');
 });
+
+test.for([
+  ['linux', '', '/home/ada/.config/lagotto'],
+  ['darwin', '', '/home/ada/Library/Application Support/lagotto'],
+  ['linux', '/config', '/config/lagotto'],
+] as const)(
+  'on %s with XDG_CONFIG_HOME "%s" keeps settings in %s',
+  ([platform, chosen, folder]) => {
+    expect(configFolderIn(platform, () => '/home/ada', chosen)).toBe(folder);
+  },
+);

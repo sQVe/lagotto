@@ -14,7 +14,7 @@ const props = {
   drawn: 'unified' as const,
   wrap: true,
   hideWhitespace: true,
-  markdown: 'rendered' as const,
+  rendered: true,
   kinds: [
     { name: 'Code', count: 2, picked: true },
     { name: 'Docs', count: 1, picked: false },
@@ -42,9 +42,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
-      yield* play.click(option(/^Open Markdown as…Rendered/u));
-      yield* play.click(option(/^Source/u));
-      expect(play.root.emitted).toEqual([{ _tag: 'PickedMarkdown', markdown: 'source' }]);
+      yield* play.click(option(/^Show renderedOn, after reload/u));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedRendered', rendered: false }]);
       yield* play.expect(search).toBeAbsent();
     }),
   );

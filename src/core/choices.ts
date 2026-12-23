@@ -4,8 +4,6 @@ import { savedFormat } from './savedFormat.ts';
 
 export const Grouping = Schema.Literals(['folder', 'kind']);
 
-export const Markdown = Schema.Literals(['rendered', 'source']);
-
 export const SyntaxTheme = Schema.Literals([
   'lagotto',
   'github',
@@ -24,7 +22,8 @@ export const Layout = Schema.Literals(['automatic', 'split', 'unified']);
 
 export const Choices = Schema.Struct({
   grouping: Grouping,
-  markdown: Markdown,
+  /** Whether files that have another view than their source open in it. */
+  rendered: Schema.Boolean,
   layout: Layout,
   wrap: Schema.Boolean,
   /** Whether to hide whitespace changes, in the files where they have no meaning. */
@@ -35,6 +34,8 @@ export const Choices = Schema.Struct({
   /** Patterns for the files to hide in this repository, as the reader wrote them. */
   hide: Schema.String,
   hideEverywhere: Schema.String,
+  /** What `hide` is in the other repositories that were opened, by their Git folder. */
+  elsewhere: Schema.Record(Schema.String, Schema.String),
   /** The name of a font for code, as the reader wrote it, or nothing for IBM Plex Mono. */
   font: Schema.String,
   /** The size of code, in pixels. */
@@ -45,13 +46,14 @@ export const Choices = Schema.Struct({
 
 export const defaultChoices: typeof Choices.Type = {
   grouping: 'folder',
-  markdown: 'rendered',
+  rendered: true,
   layout: 'automatic',
   wrap: true,
   hideWhitespace: true,
   sidebar: true,
   hide: '',
   hideEverywhere: '',
+  elsewhere: {},
   font: '',
   textSize: 13,
   tabWidth: tabs.usual,
@@ -61,23 +63,96 @@ export const defaultChoices: typeof Choices.Type = {
 /** Only the choices that changed, so a window never saves over what another one chose. */
 export const ChoiceChanges = Schema.Struct(Struct.map(Choices.fields, Schema.optionalKey));
 
+/** Puts changes on top of choices, or of other changes. */
+export const applyChanges = <A extends typeof ChoiceChanges.Type>(
+  onto: A,
+  changes: typeof ChoiceChanges.Type,
+): A => ({
+  ...onto,
+  ...changes,
+  ...(changes.elsewhere && { elsewhere: { ...onto.elsewhere, ...changes.elsewhere } }),
+});
+
+/** Takes changes that were saved out of those that were not. */
+export const withoutChanges = (
+  unsaved: typeof ChoiceChanges.Type,
+  saved: typeof ChoiceChanges.Type,
+): typeof ChoiceChanges.Type => {
+  const elsewhere = Struct.omit(unsaved.elsewhere ?? {}, Struct.keys(saved.elsewhere ?? {}));
+  const others = Struct.omit(unsaved, [...Struct.keys(saved), 'elsewhere']);
+
+  return Struct.keys(elsewhere).length === 0 ? others : { ...others, elsewhere };
+};
+
+/** What Settings shows. The reader can keep the file that holds it with their other settings. */
+const settingNames = [
+  'rendered',
+  'layout',
+  'wrap',
+  'hideWhitespace',
+  'hideEverywhere',
+  'font',
+  'textSize',
+  'tabWidth',
+  'syntaxTheme',
+] as const;
+
+const SavedSettings = Schema.Struct(Struct.pick(ChoiceChanges.fields, settingNames));
+
+export type SavedSettings = typeof SavedSettings.Type;
+
+export const settingsIn = (changes: typeof ChoiceChanges.Type): SavedSettings =>
+  Struct.pick(changes, settingNames);
+
+export const { parse: parseSettings, format: formatSettings } = savedFormat(
+  1,
+  new Map<number, Schema.Decoder<SavedSettings>>([[1, SavedSettings]]),
+  2,
+);
+
+/** Settings that were saved with the choices, until they are moved. */
+const oldSettings = {
+  ...Struct.omit(SavedSettings.fields, ['rendered']),
+  markdown: Schema.optionalKey(Schema.Literals(['rendered', 'source'])),
+};
+
 const SavedChoices = Schema.Struct({
-  ...Struct.omit(ChoiceChanges.fields, ['hide']),
+  ...Struct.pick(ChoiceChanges.fields, ['grouping', 'sidebar', 'filesWidth']),
   /** The patterns of each repository, by its Git folder. */
   hidden: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  /** The Git folders of the repositories that were opened. */
+  opened: Schema.optionalKey(Schema.Array(Schema.String)),
+  ...oldSettings,
 });
 
 export type SavedChoices = typeof SavedChoices.Type;
 
-const versions = { beforeHiding: 5, hidden: 6, hiddenEverywhere: 7, code: 8 } as const;
+export const oldSettingsIn = (saved: SavedChoices): SavedSettings => {
+  const { markdown, ...others } = Struct.pick(saved, Struct.keys(oldSettings));
 
-const sinceCode = ['font', 'textSize', 'tabWidth', 'syntaxTheme'] as const;
+  return { ...others, ...(markdown && { rendered: markdown === 'rendered' }) };
+};
+
+export const withoutOldSettings = (saved: SavedChoices): SavedChoices =>
+  Struct.omit(saved, Struct.keys(oldSettings));
+
+const versions = {
+  beforeHiding: 5,
+  hidden: 6,
+  hiddenEverywhere: 7,
+  code: 8,
+  settingsApart: 9,
+} as const;
+
+const sinceApart = ['opened'] as const;
+const sinceCode = [...sinceApart, 'font', 'textSize', 'tabWidth', 'syntaxTheme'] as const;
 const sinceEverywhere = [...sinceCode, 'hideEverywhere'] as const;
 
 export const { parse: parseChoices, format: formatChoices } = savedFormat(
-  versions.code,
+  versions.settingsApart,
   new Map<number, Schema.Decoder<SavedChoices>>([
-    [versions.code, SavedChoices],
+    [versions.settingsApart, SavedChoices],
+    [versions.code, SavedChoices.mapFields(Struct.omit(sinceApart))],
     [versions.hiddenEverywhere, SavedChoices.mapFields(Struct.omit(sinceCode))],
     [versions.hidden, SavedChoices.mapFields(Struct.omit(sinceEverywhere))],
     [versions.beforeHiding, SavedChoices.mapFields(Struct.omit([...sinceEverywhere, 'hidden']))],

@@ -3,23 +3,34 @@ import { isAbsolute, join } from 'node:path';
 
 import { Config, Effect, Option } from 'effect';
 
-export const dataFolderIn = (platform: string, home: () => string, chosen: string): string => {
-  if (isAbsolute(chosen)) {
-    return join(chosen, 'lagotto');
-  }
+import type { Folders } from '../core/choicesFile.ts';
 
-  return platform === 'darwin'
-    ? join(home(), 'Library/Application Support/lagotto')
-    : join(home(), '.local/share/lagotto');
-};
+const folderIn =
+  (usual: string) =>
+  (platform: string, home: () => string, chosen: string): string => {
+    if (isAbsolute(chosen)) {
+      return join(chosen, 'lagotto');
+    }
 
-/** Where Lagotto keeps what it saves, for every repository, worktree and host. */
-export const dataFolder: Effect.Effect<string, Config.ConfigError> = Effect.gen(function* () {
-  const chosen = yield* Config.option(Config.String('XDG_DATA_HOME'));
+    const folder = platform === 'darwin' ? 'Library/Application Support' : usual;
 
-  return dataFolderIn(
-    process.platform,
-    homedir,
-    Option.getOrElse(chosen, () => ''),
-  );
+    return join(home(), folder, 'lagotto');
+  };
+
+export const dataFolderIn = folderIn('.local/share');
+export const configFolderIn = folderIn('.config');
+
+const chosenIn = (name: string) =>
+  Config.option(Config.String(name)).pipe(Effect.map(Option.getOrElse(() => '')));
+
+export const savedFolders: Effect.Effect<Folders, Config.ConfigError> = Effect.gen(function* () {
+  const data = yield* chosenIn('XDG_DATA_HOME');
+  const config = yield* chosenIn('XDG_CONFIG_HOME');
+  const home = yield* Effect.option(Effect.try(homedir));
+
+  return {
+    data: dataFolderIn(process.platform, homedir, data),
+    config: configFolderIn(process.platform, homedir, config),
+    home: Option.getOrUndefined(home),
+  };
 });

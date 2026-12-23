@@ -5,6 +5,7 @@ in separate terminals.
 
 ```sh
 export XDG_DATA_HOME=<empty folder>
+export XDG_CONFIG_HOME=<empty folder>
 pnpm dev --repo <path>
 pnpm dev:desktop --repo <path>
 ```
@@ -411,10 +412,11 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
 
 ## Keep the choices
 
-Start the browser and Electron with the same empty `XDG_DATA_HOME`, on two different repositories.
+Start the browser and Electron with the same empty `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, on two
+different repositories.
 
-1. In the browser, group by kind, drag the sidebar wider and open Markdown as source. Reload both
-   windows. Expect all three in both.
+1. In the browser, group by kind, drag the sidebar wider and turn off Show rendered in Settings.
+   Reload both windows. Expect all three in both.
 2. Change the grouping in one window and the width in the other without reloading. Reload both and
    expect both changes in both.
 3. Cut the end off `lagotto/choices.json` in that folder and reload. Expect the review with the
@@ -422,6 +424,12 @@ Start the browser and Electron with the same empty `XDG_DATA_HOME`, on two diffe
    file. Reload and expect the grouping.
 4. Set `version` in the file to 1000 and reload. Expect the review, the defaults and a message to
    update Lagotto. Pick a grouping and expect the file unchanged. Close the message.
+5. Expect Show rendered in `lagotto/settings.json` in the config folder, and nothing of it in
+   `lagotto/choices.json`. Repeat steps 3 and 4 with `settings.json` and the layout.
+6. Move `settings.json` elsewhere, leave a link to it and change the layout. Expect the link still
+   there and the change in the file.
+7. Replace both files with `{ "version": 8, "markdown": "source", "wrap": false }` as `choices.json`
+   and reload the app. Expect Show rendered and Wrap long lines off, and both in `settings.json`.
 
 ## Change the settings
 
@@ -434,19 +442,25 @@ change files that match on the branch.
 2. Change each setting with the keyboard alone. Expect the diff behind to follow at once, and the
    View menu to say the same. Press the arrow beside a changed setting. Expect the default, no arrow
    and the focus on the setting. Reload and expect what you chose.
-3. Hide a file in all repositories and another in this one. Expect the bottom of the sidebar to
-   count all of them, and to say how many are hidden by lagotto.json and in all repositories. Expect
-   Filter files to say so too. Close the sidebar and expect a row below the diff to say it.
-4. Type a pattern in this repository that brings a file back, such as `!one.snap` or one file from
-   the hidden `docs/`. Expect that file.
+3. On Files, expect the open repository after Settings for. Hide a file there. Pick All repositories
+   and hide another. Expect the bottom of the sidebar to count all of them, and to say how many are
+   hidden by lagotto.json and in all repositories. Expect Filter files to say so too. Close the
+   sidebar and expect a row below the diff to say it.
+4. Go back to the open repository and expect a row for what all repositories hide. Type a pattern
+   that brings a file back, such as `!one.snap` or one file from the hidden `docs/`. Expect that
+   file.
 5. Press Show all. Expect every file, and Settings to say that they show until you reload. Reload
    and expect the files that lagotto.json and all repositories hide to be gone again.
 6. Change `lagotto.json` on the branch, also without a commit. Reload and expect no difference.
 7. Commit a `lagotto.json` on `main` with an unknown name, then one that is no JSON, and then a link
    to another file. Expect each review to open and to name what is wrong, also in Settings. Expect
    the message not to cover how many files are hidden.
-8. Repeat in a window under 640 pixels, in light and dark. Expect the pages in a row at the top and
-   each control below its text.
+8. Pick the other repository after Settings for, and hide a file there. Expect no row for
+   lagotto.json and nothing changed in this review. Open that repository and expect the file hidden.
+   Remove a repository from the disk, reload and expect it gone from the menu.
+9. Commit the removal of `lagotto.json` on `main` and reload. Expect no row Shared with the team.
+10. Repeat in a window under 640 pixels, in light and dark. Expect the pages in a row at the top and
+    each control below its text.
 
 ## Change how code looks
 
@@ -597,7 +611,7 @@ end, the link destination and the comment. Run both hosts as above.
    code from the header. If the file now fits and another file follows it, its first row should sit
    directly below the dock. Repeat by switching from a lower source hunk to the rendered view. Check
    that the top remains reachable when a loading page measures shorter than estimated.
-3. Press Ctrl+K, or ⌘K on macOS, search for `source` and run Open Markdown as source. Check that the
+3. Press Ctrl+K, or ⌘K on macOS, search for `rendered` and run Show rendered. Check that the
    selected file and scroll position stay the same. Reload to check the default. Switch just this
    file to the rendered view and reload again. Expect the source.
 4. Add an oversized Markdown document to the large branch journey. Check for an explicit source
@@ -612,9 +626,11 @@ as above.
 
 1. Check that both versions sit side by side with their sizes, and that orange marks only the pixels
    that changed. Expect a sentence instead of a third picture for the one with the same pixels.
-2. Expect one version for the added and the deleted picture, and Preview unavailable with Git's own
+2. Expect the SVG drawn at first, with a button for its source. Turn off Show rendered, reload and
+   expect its source, and the PNGs still drawn. Turn it on again.
+3. Expect one version for the added and the deleted picture, and Preview unavailable with Git's own
    message for the text file.
-3. Expect the orange marks to line up with the faint picture for the PNG that changed size. For the
+4. Expect the orange marks to line up with the faint picture for the PNG that changed size. For the
    one that shrank and the emptied SVG, expect the version that can be drawn, and “Cannot draw this
    picture.” for the other. In a narrow window, no caption should cover the next picture.
-4. Overwrite the PNG without reloading, scroll far away and return. Expect the original versions.
+5. Overwrite the PNG without reloading, scroll far away and return. Expect the original versions.
