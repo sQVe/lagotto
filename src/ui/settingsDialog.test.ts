@@ -132,6 +132,34 @@ it.effect('Show all passes over the other places without changing them, until th
   }),
 );
 
+it.effect('Show all only ends a search when no file is hidden', () =>
+  Effect.gen(function* () {
+    const scene = yield* start({ hide: '!*.snap' }, { hide: ['*.snap'] });
+
+    scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: 'view' });
+    scene.click('Show all').expectExact();
+    scene.childEmit(FileFilter, { _tag: 'TypedHide', patterns: '' });
+    scene.resolve(SaveChoices, saved({ hide: '' }));
+    scene.expect(Locator.text('1 of 3 files hidden, 1 by lagotto.json')).toExist();
+  }),
+);
+
+it.effect('says in Settings that a choice is not saved', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+    const settings = HtmlLocator.role('dialog', { name: 'Settings' });
+    const alert = HtmlLocator.role('alert').pipe(Locator.inside(settings));
+    const changes = { wrap: false };
+    const message = 'The disk is full.';
+
+    scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.click(HtmlLocator.role('switch', { name: 'Wrap long lines' }));
+    scene.resolve(SaveChoices, ReviewMessage.FailedSave({ changes, message }));
+    scene.expect(alert).toHaveText(message);
+  }),
+);
+
 it.effect('opens the review when lagotto.json is wrong, and says what is', () =>
   Effect.gen(function* () {
     const problem = 'lagotto.json on origin/main is not a JSON object.';

@@ -97,6 +97,11 @@
   color: var(--color-danger);
 }
 
+.settingsUnsaved {
+  margin-bottom: var(--space-5);
+  font-size: var(--text-small);
+}
+
 .settingPatterns,
 .settingShared {
   flex: 0 1 220px;

@@ -33,6 +33,8 @@ interface SettingsDialog<M> {
   readonly review: Pick<typeof Review.Type, 'base' | 'lagottoFile'>;
   readonly hiddenBy: typeof HiddenBy.Type;
   readonly passed: Hiding['passed'];
+  /** Why a choice is not saved. What the page says about it is out of reach while this is open. */
+  readonly problem: string | undefined;
   readonly closed: M;
   readonly pickedPage: (page: typeof Page.Type) => M;
   readonly changed: (changes: typeof ChoiceChanges.Type) => M;
@@ -50,7 +52,7 @@ export const controlOf = (setting: Setting): string => 'setting-' + setting;
 const patternLength = 100;
 
 export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): View.Content<M> => {
-  const { open, page, choices, review, hiddenBy, passed } = settings;
+  const { open, page, choices, review, hiddenBy, passed, problem } = settings;
   const { base, lagottoFile } = review;
 
   const drawIcon = (path: string) =>
@@ -113,10 +115,10 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
         .children(drawText('For everyone', 'There is no lagotto.json on ' + base + '.'));
     }
 
-    const { hide, problem } = lagottoFile;
+    const { hide, problem: fault } = lagottoFile;
     const patterns = hide.map((pattern) => plainText(pattern, patternLength));
 
-    const wrong = problem === undefined ? null : h.span.class('settingProblem').children(problem);
+    const wrong = fault === undefined ? null : h.span.class('settingProblem').children(fault);
 
     const shared =
       patterns.length > 0
@@ -207,12 +209,17 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
       .children(drawIcon(icon), name);
   };
 
+  const unsaved =
+    open && problem !== undefined
+      ? h.p.class('settingProblem', 'settingsUnsaved').attr('role', 'alert').children(problem)
+      : null;
+
   const content =
     page === undefined
       ? null
       : [
           h.nav.class('settingsPages').attr('aria-label', 'Settings').children(pages.map(drawTab)),
-          h.div.class('settingsContent').children(drawPage[page]()),
+          h.div.class('settingsContent').children(unsaved, drawPage[page]()),
           dialogFooter(h, []),
         ];
 

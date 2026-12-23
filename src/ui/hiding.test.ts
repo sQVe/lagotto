@@ -49,6 +49,9 @@ test('adds up what the three places hide, and tells them apart', () => {
 test('lets the reader bring back what lagotto.json hides, and not the other way around', () => {
   expect(find({ shared: ['*.snap'], here: '!view.ts.snap' })).toEqual([]);
   expect(find({ shared: ['*.snap'], everywhere: '!view.ts.snap' })).toEqual([]);
+  expect(find({ shared: ['docs/'], here: '!docs/guide.md' })).toEqual([]);
+  expect(find({ shared: ['*.md'], here: '!docs/' })).toEqual([]);
+  expect(find({ shared: ['docs/'], everywhere: '!docs/', here: 'docs/' })).toEqual([[2, 'here']]);
   expect(find({ shared: ['!*.snap'], here: '*.snap' })).toEqual([[1, 'here']]);
 });
 
