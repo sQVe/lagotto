@@ -122,7 +122,6 @@ const props = {
   search: Schema.optionalKey(Search),
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals([
-    'jump',
     'visit',
     'pick',
     'space',
@@ -446,7 +445,6 @@ export const RenderDiff = Mount.makeStream(
         yield* Effect.addFinalizer(() => Effect.sync(dispose));
 
         const perform = {
-          jump: view.jump,
           visit: view.visit,
           pick: view.pick,
           space: view.space,
