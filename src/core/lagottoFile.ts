@@ -24,15 +24,21 @@ const sizeLimit = 65_536;
 const patternLimit = 100;
 const lengthLimit = 100;
 
-/** Every letter of a pattern may be compared with every letter of a path. This takes about a second. */
+/**
+ * Every letter of a pattern may be compared with every letter of a path. The slowest patterns take up
+ * to about three seconds.
+ */
 const workLimit = 200_000_000;
+
+/** What a pattern or a path costs before its first letter, counted in letters. */
+const startCost = 10;
 
 const Fields = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
 const decodeFields = Schema.decodeUnknownOption(Fields);
 const decodePatterns = Schema.decodeUnknownOption(Schema.Array(Schema.String));
 
-const countLetters = (texts: readonly string[]) =>
-  texts.reduce((total, text) => total + text.length, 0);
+const countCost = (texts: readonly string[]) =>
+  texts.reduce((total, text) => total + startCost + text.length, 0);
 
 const hidesNothing = (fault: string): Content => ({
   hide: [],
@@ -54,7 +60,7 @@ const readHide = (value: unknown, paths: readonly string[]): Content => {
     return hidesNothing(`has a pattern of more than ${lengthLimit} letters.`);
   }
 
-  if (countLetters(patterns) * countLetters(paths) > workLimit) {
+  if (countCost(patterns) * countCost(paths) > workLimit) {
     return hidesNothing('has too many patterns for a review this large.');
   }
 

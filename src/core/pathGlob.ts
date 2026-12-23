@@ -211,39 +211,39 @@ const matchName = (part: readonly Place[], name: string) => {
 /** Follows every way through the pattern at once, so none is tried twice. */
 const matchParts = (parts: readonly Part[]) => {
   // Two stars can stand for no folder at all, so what follows them can be next too.
-  const pass = (open: readonly boolean[]) => {
-    const next = [...open];
+  const pass = (places: readonly number[]) => {
+    const open = new Set(places);
 
-    for (const [place, part] of parts.entries()) {
-      if (part === 'folders' && next[place] === true) {
-        next[place + 1] = true;
+    for (const place of open) {
+      if (parts[place] === 'folders') {
+        open.add(place + 1);
       }
     }
 
-    return next;
+    return open;
   };
 
+  const start = pass([0]);
+
   return (names: readonly string[]) => {
-    let open = pass([true]);
+    let open = start;
 
     return names.map((name) => {
-      const next: boolean[] = [];
+      const next: number[] = [];
 
-      for (const [place, part] of parts.entries()) {
-        if (open[place] !== true) {
-          continue;
-        }
+      for (const place of open) {
+        const part = parts[place];
 
         if (part === 'folders') {
-          next[place] = true;
-        } else if (matchName(part, name)) {
-          next[place + 1] = true;
+          next.push(place);
+        } else if (part && matchName(part, name)) {
+          next.push(place + 1);
         }
       }
 
       open = pass(next);
 
-      return open[parts.length] === true;
+      return open.has(parts.length);
     });
   };
 };

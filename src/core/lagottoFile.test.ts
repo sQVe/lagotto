@@ -34,6 +34,11 @@ test('hides nothing when the patterns and the paths together would take too long
 
   expect(parseLagottoFile(text, long.slice(0, 10)).fault).toBeUndefined();
   expect(parseLagottoFile(text, long)).toMatchObject({ hide: [] });
+
+  const deep = many(20_000, 'a/'.repeat(47) + 'a');
+
+  expect(parseLagottoFile(hiding(['*']), deep).fault).toBeUndefined();
+  expect(parseLagottoFile(hiding(many(100, '*')), deep)).toMatchObject({ hide: [] });
 });
 
 test('names what it does not know, and uses the rest', () => {
