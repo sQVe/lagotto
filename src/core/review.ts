@@ -1,9 +1,9 @@
 import { Schema } from 'effect';
 import { Rpc, RpcGroup } from 'effect/rpc';
 
-import { LineRanges, Lines } from '../lineRanges.ts';
 import { ChoiceChanges, Choices } from './choices/choices.ts';
 import { Group } from './fileGroups.ts';
+import { LineRanges, Lines } from './lineRanges.ts';
 
 export const Side = Schema.Literals(['before', 'after']);
 

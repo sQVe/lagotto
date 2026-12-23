@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 
-import type { LineRange } from '../../lineRanges.ts';
+import type { LineRange } from '../lineRanges.ts';
 
 /** A part of a file that Git named in the diff, such as a function, and where that part starts. */
 interface Heading {

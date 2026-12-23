@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { countLines } from '../../../lineRanges.ts';
+import { countLines } from '../../../core/lineRanges.ts';
 import { layout } from '../layout/reviewLayout.ts';
 import type { FileEntry } from '../layout/reviewLayout.ts';
 import { stopsIn } from '../layout/stops.ts';

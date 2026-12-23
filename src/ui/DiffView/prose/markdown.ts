@@ -1,6 +1,6 @@
 import { diffArrays, diffWordsWithSpace } from 'diff';
 
-import type { Lines } from '../../../lineRanges.ts';
+import type { Lines } from '../../../core/lineRanges.ts';
 import { assignLines } from '../layout/rowLines.ts';
 import { paragraphs, showsWithoutText } from './paragraphs.ts';
 import type { Paragraph, Part } from './paragraphs.ts';

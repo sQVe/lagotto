@@ -2,7 +2,7 @@ import { Context, Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { LineRanges, Lines } from '../../lineRanges.ts';
+import { LineRanges, Lines } from '../../core/lineRanges.ts';
 import type { HiddenLines, OldFile } from './gaps/gaps.ts';
 import { viewport } from './viewport.ts';
 

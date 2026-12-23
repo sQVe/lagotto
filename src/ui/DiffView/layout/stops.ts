@@ -1,5 +1,5 @@
-import { holdsLine } from '../../../lineRanges.ts';
-import type { Lines } from '../../../lineRanges.ts';
+import { holdsLine } from '../../../core/lineRanges.ts';
+import type { Lines } from '../../../core/lineRanges.ts';
 import { pagesIn } from './place.ts';
 import type { Layout, PagedFile } from './place.ts';
 import { isPicture } from './reviewLayout.ts';

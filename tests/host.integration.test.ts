@@ -14,8 +14,8 @@ import { serveBrowser } from '../src/app/browserHost.ts';
 import { host } from '../src/app/host.ts';
 import type { Connect } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
+import type { Lines } from '../src/core/lineRanges.ts';
 import { matchLimit, pageBatchLimit, Reviews } from '../src/core/review.ts';
-import type { Lines } from '../src/lineRanges.ts';
 
 const makeFolders = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;

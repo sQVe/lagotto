@@ -1,8 +1,8 @@
 import type { Html } from 'effect/ui/html';
 
+import { addLines, countLines, everyLine, noLines, removeLines } from '../core/lineRanges.ts';
+import type { Lines } from '../core/lineRanges.ts';
 import type { Mark, Part } from '../core/review.ts';
-import { addLines, countLines, everyLine, noLines, removeLines } from '../lineRanges.ts';
-import type { Lines } from '../lineRanges.ts';
 import { isQuiet } from './whitespace.ts';
 import type { Hiding } from './whitespace.ts';
 

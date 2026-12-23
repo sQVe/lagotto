@@ -1,5 +1,5 @@
+import { textPattern } from '../../core/textPattern.ts';
 import { lineHeightOf } from '../../kit/rowHeights.ts';
-import { textPattern } from '../../textPattern.ts';
 import { pagesIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
 import { isDrawn, isGap } from './layout/reviewLayout.ts';

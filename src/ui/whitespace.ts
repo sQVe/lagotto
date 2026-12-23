@@ -1,4 +1,4 @@
-import type { Lines } from '../lineRanges.ts';
+import type { Lines } from '../core/lineRanges.ts';
 
 export interface Hiding {
   readonly review: {

@@ -5,6 +5,7 @@ import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { applyChanges, ChoiceChanges, Choices, withoutChanges } from '../core/choices/choices.ts';
 import { folderOrder } from '../core/fileGroups.ts';
+import { LineRanges, Lines } from '../core/lineRanges.ts';
 import { addPattern } from '../core/pathPatterns/pathPatterns.ts';
 import {
   Found,
@@ -26,7 +27,6 @@ import { FileTree, Folds } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { RowKeys } from '../kit/rowKeys.ts';
 import { tip, Tooltip } from '../kit/Tooltip.ts';
-import { LineRanges, Lines } from '../lineRanges.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';

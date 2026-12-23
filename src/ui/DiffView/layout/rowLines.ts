@@ -1,5 +1,5 @@
-import { linesFrom } from '../../../lineRanges.ts';
-import type { LineRange, Lines } from '../../../lineRanges.ts';
+import { linesFrom } from '../../../core/lineRanges.ts';
+import type { LineRange, Lines } from '../../../core/lineRanges.ts';
 
 interface Shown {
   readonly start: number;

@@ -9,12 +9,12 @@ import type { Socket } from 'effect/socket';
 import { savedChoices } from '../core/choices/file.ts';
 import type { Folders } from '../core/choices/file.ts';
 import { readReview } from '../core/git/git.ts';
+import { countLines } from '../core/lineRanges.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 import type { Mark, Part } from '../core/review.ts';
 import { savedViewed } from '../core/viewed/file.ts';
 import { keyOf, readViewed } from '../core/viewed/viewed.ts';
 import type { MarkedFile, NewMark } from '../core/viewed/viewed.ts';
-import { countLines } from '../lineRanges.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
 
