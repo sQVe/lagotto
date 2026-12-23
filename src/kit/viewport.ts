@@ -2087,6 +2087,13 @@ export const viewport = (
   };
 
   const pressSelected = (go: boolean) => {
+    const now = selected();
+    const pages = now?.kind === 'code' ? now.pages : [];
+
+    if (pages.some((page) => mounted.get(page)?.failed === true)) {
+      return;
+    }
+
     pressOnce(async (isHere) => {
       const { found, isLatest } = await readSelected();
       const last = found?.picked.at(-1);
@@ -2107,7 +2114,33 @@ export const viewport = (
     });
   };
 
+  const isOnScreen = (element: Element) => {
+    const { top, bottom } = node.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+
+    return box.bottom > top + 1 && box.top < bottom - 1;
+  };
+
+  /** Whether the reader sees an error or a page that still loads in the place of a change. */
+  const isMissing = (stop: Stop) => {
+    const next = stopAfter(stop);
+
+    return Array.from(mounted.values()).some(({ element, block, loading, failed: isBroken }) => {
+      const isInFile = block.page >= 0 && block.index === stop.block.index;
+      const isInside = rowFrom(stop, block) < rowFrom(next, block);
+      const isAwaited = loading === true && isOnScreen(element);
+      const isUnread = isBroken === true || isAwaited;
+
+      return isInFile && isInside && isUnread;
+    });
+  };
+
   const markStop = (stop: Stop, go: boolean) => {
+    // Reading the page again here would mark lines that nobody has seen.
+    if (isMissing(stop)) {
+      return;
+    }
+
     pressOnce(async (isHere) => {
       const { index } = stop.block;
       // Read before the pages load, so a press does what the button says.
@@ -2140,33 +2173,16 @@ export const viewport = (
     });
   };
 
-  /** What the screen has of the current change: some of it, only its place, or nothing. */
-  const shownOfCurrent = (): 'some' | 'place' | 'nothing' => {
-    const { top, bottom } = node.getBoundingClientRect();
-
-    const isOnScreen = (element: Element) => {
-      const box = element.getBoundingClientRect();
-      const isCurrent = element.hasAttribute('data-current');
-
-      return isCurrent && box.bottom > top + 1 && box.top < bottom - 1;
-    };
-
-    const shown = Array.from(mounted.values()).filter(({ element, block }) => {
+  /** Whether some of the current change is on screen. */
+  const isCurrentShown = () =>
+    Array.from(mounted.values()).some(({ element, block }) => {
       const drawn = block.row ? undefined : drawnPage(block.page);
       const lines = drawn?.querySelectorAll('[data-current]') ?? [];
 
-      return [...lines, element].some(isOnScreen);
+      return [...lines, element].some(
+        (shown) => shown.hasAttribute('data-current') && isOnScreen(shown),
+      );
     });
-
-    if (shown.length === 0) {
-      return 'nothing';
-    }
-
-    const isBroken = shown.some((item) => item.failed === true);
-    const isDrawn = shown.some((item) => item.loading !== true);
-
-    return isDrawn && !isBroken ? 'some' : 'place';
-  };
 
   const pressStop = (index: number, row: number, { block }: Mounted) => {
     const stop = listStops().find(
@@ -2254,12 +2270,9 @@ export const viewport = (
       return;
     }
 
-    const shown = shownOfCurrent();
-
-    // Nobody has seen a change that still loads or that cannot load, so then it does nothing.
-    if (shown === 'some') {
+    if (isCurrentShown()) {
       markStop(stop, true);
-    } else if (shown === 'nothing') {
+    } else {
       moveToChange(stop.block.index, changeNumber(stop), true);
     }
   };
