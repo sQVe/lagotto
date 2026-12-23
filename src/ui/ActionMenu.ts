@@ -9,7 +9,7 @@ import { Folds } from '../kit/FileTree.ts';
 import { wholeActions } from '../kit/gaps.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
-import { foldFilesNames } from './folding.ts';
+import { foldFilesNames, foldFoldersNames } from './folding.ts';
 
 type OpenedMenu = typeof OpenedMenu.Type;
 
@@ -19,6 +19,7 @@ interface Marked {
   readonly viewed: readonly number[];
   readonly shown: readonly (typeof Shown.Type)[];
   readonly folds: typeof Folds.Type;
+  readonly folderFolds: typeof Folds.Type;
 }
 
 const Events = UiSchema.TaggedEnum({
@@ -28,6 +29,7 @@ const Events = UiSchema.TaggedEnum({
   ToggledViewed: { index: Schema.Int },
   HidFiles: { pattern: Schema.String },
   FoldedFiles: { closed: Schema.Boolean },
+  FoldedFolders: { closed: Schema.Boolean },
   CopiedSelection: {},
   MarkedSelection: {},
   StartedCopy: {},
@@ -76,13 +78,19 @@ const fileActions = (index: number, { paths, closed, viewed, shown, folds }: Mar
   ];
 };
 
+const folderActions = ({ folderFolds: { open, closed } }: Marked) => [
+  { value: 'collapseFolders', label: foldFoldersNames.collapse, disabled: !open },
+  { value: 'expandFolders', label: foldFoldersNames.expand, disabled: !closed },
+  { value: 'hide', label: 'Hide this folder', apart: true },
+];
+
 const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
   if (menu?.kind === 'file') {
     return fileActions(menu.index, marked);
   }
 
   if (menu?.kind === 'folder') {
-    return [{ value: 'hide', label: 'Hide this folder' }];
+    return folderActions(marked);
   }
 
   if (menu?.kind === 'selection') {
@@ -121,6 +129,7 @@ export const ActionMenu = Html.component({
     viewed: Schema.Array(Schema.Int),
     shown: Schema.Array(Shown),
     folds: Folds,
+    folderFolds: Folds,
   }),
   model: Schema.Struct({ menu: Schema.NullOr(OpenedMenu) }),
   message: ActionMenuMessage,
@@ -146,6 +155,9 @@ export const ActionMenu = Html.component({
         case 'collapseAll':
         case 'expandAll':
           return context.emit(Events.FoldedFiles({ closed: action === 'collapseAll' }));
+        case 'collapseFolders':
+        case 'expandFolders':
+          return context.emit(Events.FoldedFolders({ closed: action === 'collapseFolders' }));
         case 'viewed':
           return context.emit(Events.ToggledViewed({ index }));
         case 'hide':

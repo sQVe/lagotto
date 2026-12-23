@@ -3,7 +3,9 @@ import type { Html } from 'effect/ui/html';
 import { Checkbox, Input, Popover } from 'effect/ui/kit';
 
 import { button, plainButton } from '../kit/button.ts';
+import { drawIcon } from '../kit/iconElement.ts';
 import { icons } from '../kit/icons.ts';
+import { menuCheck } from '../kit/menuCheck.ts';
 import { tip } from '../kit/Tooltip.ts';
 import { describeHidden } from './hiding.ts';
 import type { HiddenBy } from './hiding.ts';
@@ -54,6 +56,7 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
           .children(
             h.span.class('menuName').children(name),
             h.span.class('menuNote').children(String(option.count)),
+            menuCheck(h),
           ),
     });
 
@@ -88,7 +91,7 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
   const drawElsewhere = () =>
     h.div.children(
       h.div.class('menuSeparator'),
-      h.p.class('menuHeading', 'filterAlso').children('Also hidden'),
+      h.p.class('menuHeading').children('Also hidden'),
       elsewhere.map(({ name, count }) =>
         h.p
           .class('filterElsewhere')
@@ -118,12 +121,7 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
         .attr('aria-label', label)
         .attrs(tip('Filter files', state))
         .attr('data-active', active)
-        .children(
-          h.svg
-            .attr('viewBox', '0 0 16 16')
-            .attr('aria-hidden', 'true')
-            .children(h.path.attr('d', icons.filter)),
-        );
+        .children(drawIcon(h, icons.filter));
 
       const kinds = menu.kinds.map(({ name, count, picked }) =>
         drawOption(name, { count, checked: picked, toggled: () => menu.pickedKind(name) }),

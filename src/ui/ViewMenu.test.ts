@@ -7,7 +7,15 @@ import { expect } from 'vitest';
 import { ViewMenu } from './ViewMenu.ts';
 
 const folds = { open: true, closed: true };
-const split = { layout: 'split', drawn: 'split', hideWhitespace: true, folds } as const;
+
+const split = {
+  grouping: 'folder',
+  layout: 'split',
+  drawn: 'split',
+  hideWhitespace: true,
+  folds,
+} as const;
+
 const option = (name: RegExp) => HtmlLocator.role('menuitemradio', { name });
 
 layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
@@ -18,6 +26,7 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
   ] as const)('picks %s', ([name, layout]) =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(ViewMenu, {
+        grouping: 'folder',
         layout: 'split',
         drawn: 'split',
         wrap: true,
@@ -34,6 +43,7 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
   it.effect('says which layout the width chose', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(ViewMenu, {
+        grouping: 'folder',
         layout: 'automatic',
         drawn: 'unified',
         wrap: true,
@@ -71,6 +81,21 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
       yield* play.expect(hiding).toHaveAttribute('aria-checked', String(hides));
       yield* play.click(hiding);
       expect(play.root.emitted).toEqual([{ _tag: 'PickedWhitespace', hide: !hides }]);
+    }),
+  );
+
+  it.effect.each([
+    ['folder', false, 'kind'],
+    ['kind', true, 'folder'],
+  ] as const)('changes the grouping from %s', ([grouping, checked, next]) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ViewMenu, { ...split, wrap: true, grouping });
+      const byKind = HtmlLocator.role('menuitemcheckbox', { name: 'Group files by kind' });
+
+      yield* play.click(HtmlLocator.role('button', { name: 'View, Side by side' }));
+      yield* play.expect(byKind).toHaveAttribute('aria-checked', String(checked));
+      yield* play.click(byKind);
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedGrouping', grouping: next }]);
     }),
   );
 

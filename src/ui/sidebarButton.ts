@@ -1,6 +1,7 @@
 import type { Html } from 'effect/ui/html';
 
 import { button } from '../kit/button.ts';
+import { drawIcon } from '../kit/iconElement.ts';
 import { icons } from '../kit/icons.ts';
 import { tip } from '../kit/Tooltip.ts';
 import { commands, keysOf } from './commands.ts';
@@ -28,6 +29,7 @@ export const sidebarButton = <M>(
   const hidden = hiding === undefined ? [] : ['hidden: ' + hiding];
   const state = open ? [] : [compared, ...count, ...hidden];
   const detail = open ? undefined : state.join(' · ');
+  const icon = open ? icons.hideSidebar : icons.showSidebar;
   const expanded = open ? 'true' : 'false';
   const marked = partial && !open ? '' : undefined;
 
@@ -37,10 +39,5 @@ export const sidebarButton = <M>(
     .attr('aria-expanded', expanded)
     .attr('data-marked', marked)
     .attrs(tip(action, detail, keysOf(commands.sidebar)))
-    .children(
-      h.svg
-        .attr('viewBox', '0 0 16 16')
-        .attr('aria-hidden', 'true')
-        .children(h.path.attr('d', icons.sidebar)),
-    );
+    .children(drawIcon(h, icon));
 };

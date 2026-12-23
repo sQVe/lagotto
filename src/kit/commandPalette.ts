@@ -2,6 +2,7 @@ import type { Html } from 'effect/ui/html';
 import { Autocomplete } from 'effect/ui/kit';
 
 import { dialog, dialogFooter } from './dialog.ts';
+import { drawIcon } from './iconElement.ts';
 import { icons } from './icons.ts';
 import { keyHints } from './keyHints.ts';
 import { tip } from './Tooltip.ts';
@@ -61,12 +62,7 @@ export const commandPalette = <M>(
 ): Html.Element<M, never, Html.EventsOf<'dialog'>, HTMLDialogElement, 'dialog'> => {
   const { back } = palette;
 
-  const drawIcon = (path: string) =>
-    h.svg
-      .class('paletteIcon')
-      .attr('viewBox', '0 0 16 16')
-      .attr('aria-hidden', 'true')
-      .children(h.path.attr('d', path));
+  const drawPaletteIcon = (path: string) => drawIcon(h, path).class('paletteIcon');
 
   const drawText = (text: string, marks: readonly number[] = []) => {
     const marked = new Set(marks);
@@ -81,10 +77,10 @@ export const commandPalette = <M>(
     const { label, name = label, note = '', marks, icon, detail, keys, current, opens } = command;
     const marker = current === true ? h.span.class('paletteCurrent').children('Current') : null;
     const hint = keys ? keyHints(h, keys) : null;
-    const arrow = opens === true ? drawIcon(icons.next) : null;
+    const arrow = opens === true ? drawPaletteIcon(icons.next) : null;
 
     return [
-      drawIcon(icon),
+      drawPaletteIcon(icon),
       h.span.class('paletteName').children(drawText(name, marks?.name)),
       note === '' ? null : h.span.class('paletteNote').children(drawText(note, marks?.note)),
       h.span.class('paletteDetail').children(marker, detail, hint, arrow),
@@ -154,7 +150,7 @@ export const commandPalette = <M>(
             : h.p.class('paletteMore').children(hidden + ' more. Type to find them.');
 
         const field = h.div.class('paletteField').children(
-          drawIcon(icons.search),
+          drawPaletteIcon(icons.search),
           parts
             .input(h.input)
             .class('paletteInput')

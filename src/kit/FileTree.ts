@@ -17,6 +17,7 @@ interface View {
   readonly grouped: boolean;
   readonly filtering: boolean;
   readonly listed: readonly number[];
+  readonly outside: number | undefined;
   readonly viewed: readonly number[];
   readonly parts: readonly { readonly index: number; readonly left: number }[];
 }
@@ -38,6 +39,8 @@ const props = {
   filtering: Schema.Boolean,
   /** Which files to list, and in what order. */
   listed: Schema.Array(Schema.Int),
+  /** A listed file that the filter leaves out. */
+  outside: Schema.UndefinedOr(Schema.Int),
   viewed: Schema.Array(Schema.Int),
   /** Which files are viewed in part, and how many changed lines are left. */
   parts: Schema.Array(Schema.Struct({ index: Schema.Int, left: Schema.Int })),
@@ -71,18 +74,20 @@ export const describeRow = (
   { status, label }: Pick<typeof TreeFile.Type, 'status' | 'label'>,
   viewed: boolean,
   left = 0,
+  outside = false,
 ): { text: string; words: string } => {
   const letter = letters[status] ?? status;
+  const more = outside ? ' · Not in the filter' : '';
 
   if (left > 0 && !viewed) {
     const text = (letter + ' ' + left + ' left').trimStart();
 
-    return { text, words: label + ' · ' + plural(left, 'changed line') + ' not viewed' };
+    return { text, words: label + ' · ' + plural(left, 'changed line') + ' not viewed' + more };
   }
 
   return viewed
-    ? { text: (letter + ' ✓').trimStart(), words: label + ' · Viewed' }
-    : { text: letter, words: label };
+    ? { text: (letter + ' ✓').trimStart(), words: label + ' · Viewed' + more }
+    : { text: letter, words: label + more };
 };
 
 export const describeFolder = (
@@ -218,8 +223,14 @@ const draw = (
 
   const isViewed = (row: FileTreeVisibleRow) => viewed.has(rows.indices.get(row.path) ?? -1);
 
-  const describeFile = (row: FileTreeVisibleRow, file: typeof TreeFile.Type) =>
-    describeRow(file, isViewed(row), left.get(rows.indices.get(row.path) ?? -1));
+  const isOutside = ({ path }: FileTreeVisibleRow) =>
+    shown.outside !== undefined && rows.indices.get(path) === shown.outside;
+
+  const describeFile = (row: FileTreeVisibleRow, file: typeof TreeFile.Type) => {
+    const lines = left.get(rows.indices.get(row.path) ?? -1);
+
+    return describeRow(file, isViewed(row), lines, isOutside(row));
+  };
 
   const isHeading = (row: FileTreeVisibleRow) =>
     shown.grouped && row.kind === 'directory' && row.depth === 0;
@@ -300,6 +311,7 @@ const draw = (
       'data-heading': isHeading(row) ? '' : undefined,
       'data-hides-current': hidesCurrent(row) ? '' : undefined,
       'data-viewed': isViewed(row) ? '' : undefined,
+      'data-outside': isOutside(row) ? '' : undefined,
       'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
       ...about(row),
     }),

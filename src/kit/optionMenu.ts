@@ -3,6 +3,8 @@ import type { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 
 import { plainButton } from './button.ts';
+import { drawIcon } from './iconElement.ts';
+import { menuCheck } from './menuCheck.ts';
 import { tip } from './Tooltip.ts';
 
 interface Option {
@@ -40,6 +42,7 @@ interface OptionMenu<M> {
 const drawText = <M>(h: Html.H<M>, { name, note }: Option) => [
   h.span.class('menuName').children(name),
   note === undefined ? null : h.span.class('menuNote').children(note),
+  menuCheck(h),
 ];
 
 export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> => {
@@ -48,6 +51,7 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
   return Menu(h, {
     props: {
       open: menu.open,
+      side: 'top',
       align: 'end',
       sideOffset: 4,
       items: [
@@ -68,10 +72,7 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
       Settled: () => undefined,
     },
     view: (parts) => {
-      const icon = h.svg
-        .attr('viewBox', '0 0 16 16')
-        .attr('aria-hidden', 'true')
-        .children(h.path.attr('d', menu.icon));
+      const icon = drawIcon(h, menu.icon);
 
       const trigger = parts
         .trigger({ element: plainButton(h, 'icon') })

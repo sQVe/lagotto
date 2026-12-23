@@ -28,6 +28,12 @@ test.for([
   expect(describeRow({ status, label: 'Label' }, false, left)).toEqual({ text, words });
 });
 
+test('a row that the filter leaves out says why it still shows', () => {
+  const words = 'Label · Viewed · Not in the filter';
+
+  expect(describeRow({ status: 'M', label: 'Label' }, true, 0, true)).toEqual({ text: '✓', words });
+});
+
 test('a closed folder says what it hides, and whether the current file is in it', () => {
   expect(describeFolder(1, false)).toEqual({ text: '1 file', words: '1 file' });
 
