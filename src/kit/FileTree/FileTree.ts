@@ -14,7 +14,12 @@ import shadowStyles from './treeShadow.css?inline';
 
 type Modifiers = Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>;
 
-interface View {
+interface Whitespace {
+  readonly hideWhitespace: boolean;
+  readonly exposed: readonly number[];
+}
+
+interface View extends Whitespace {
   readonly open: boolean;
   readonly grouped: boolean;
   readonly filtering: boolean;
@@ -25,7 +30,12 @@ interface View {
   readonly selection: readonly number[];
 }
 
+const lineCounts = { additions: Schema.Int, deletions: Schema.Int };
+
 const TreeFile = Schema.Struct({
+  ...lineCounts,
+  /** The counts without whitespace changes, when that hides something. */
+  quiet: Schema.optionalKey(Schema.Struct(lineCounts)),
   path: Schema.String,
   group: Schema.String,
   status: Schema.String,
@@ -47,6 +57,9 @@ const props = {
   viewed: Schema.Array(Schema.Int),
   /** Which files are viewed in part, and how many changed lines are left. */
   parts: Schema.Array(Schema.Struct({ index: Schema.Int, left: Schema.Int })),
+  hideWhitespace: Schema.Boolean,
+  /** Files that show their whitespace changes anyway. */
+  exposed: Schema.Array(Schema.Int),
   /** The files that the reader selected. Without any, only the current file is marked. */
   selection: Schema.Array(Schema.Int),
   /** The current file. */
@@ -83,25 +96,53 @@ const Messages = UiSchema.TaggedEnum({
 // Most files are modified, so those show nothing. An untracked file is new to the reviewer.
 const letters: Readonly<Record<string, string>> = { M: '', '?': 'A' };
 
+/** How many changed lines of a file are on screen. */
+export const changedLines = (
+  file: Pick<typeof TreeFile.Type, 'additions' | 'deletions' | 'quiet'>,
+  index: number,
+  { hideWhitespace, exposed }: Whitespace,
+): number => {
+  const isQuiet = hideWhitespace && !exposed.includes(index);
+  const { additions, deletions } = (isQuiet ? file.quiet : undefined) ?? file;
+
+  return additions + deletions;
+};
+
 /** What a row says about its file, in short for the eye and in words for a tooltip or a reader. */
 export const describeRow = (
-  { status, label }: Pick<typeof TreeFile.Type, 'status' | 'label'>,
+  {
+    status,
+    label,
+    lines = 0,
+  }: Pick<typeof TreeFile.Type, 'status' | 'label'> & { readonly lines?: number },
   viewed: boolean,
-  left = 0,
+  left?: number,
   outside = false,
 ): { text: string; words: string } => {
   const letter = letters[status] ?? status;
   const more = outside ? ' · Not in the filter' : '';
 
-  if (left > 0 && !viewed) {
+  if (left !== undefined && !viewed) {
     const text = (letter + ' ' + left + ' left').trimStart();
 
     return { text, words: label + ' · ' + plural(left, 'changed line') + ' not viewed' + more };
   }
 
-  return viewed
-    ? { text: (letter + ' ✓').trimStart(), words: label + ' · Viewed' + more }
-    : { text: letter, words: label + more };
+  if (viewed) {
+    return { text: (letter + ' ✓').trimStart(), words: label + ' · Viewed' + more };
+  }
+
+  const changed = lines > 0 ? ' · ' + plural(lines, 'changed line') : '';
+
+  return { text: letter, words: label + changed + more };
+};
+
+/** Draws the letter apart, so that it stands out from what is beside it. */
+const decorateFile = (text: string, status: string): FileTreeRowDecoration => {
+  const letter = letters[status] ?? status;
+  const rest = { text: text.slice(letter.length), color: 'var(--color-text-quiet)' };
+
+  return letter === '' ? { text } : { text, parts: [{ text: letter, color: 'inherit' }, rest] };
 };
 
 export const describeFolder = (
@@ -288,9 +329,10 @@ const draw = (
     shown.outside !== undefined && rows.indices.get(path) === shown.outside;
 
   const describeFile = (row: FileTreeVisibleRow, file: typeof TreeFile.Type) => {
-    const lines = left.get(rows.indices.get(row.path) ?? -1);
+    const index = rows.indices.get(row.path) ?? -1;
+    const lines = changedLines(file, index, shown);
 
-    return describeRow(file, isViewed(row), lines, isOutside(row));
+    return describeRow({ ...file, lines }, isViewed(row), left.get(index), isOutside(row));
   };
 
   const isHeading = (row: FileTreeVisibleRow) =>
@@ -322,7 +364,7 @@ const draw = (
 
     const file = fileAt(row.path);
 
-    return file ? { text: describeFile(row, file).text } : null;
+    return file ? decorateFile(describeFile(row, file).text, file.status) : null;
   };
 
   const about = (row: FileTreeVisibleRow) => {
@@ -590,7 +632,8 @@ const draw = (
 
   return {
     /** Draws the rows again, which the tree does not do for something only we know. */
-    view(next: Pick<View, 'viewed' | 'parts' | 'selection'>): void {
+    view(next: View): void {
+      shown = next;
       viewed = new Set(next.viewed);
       left = new Map(next.parts.map((part) => [part.index, part.left]));
       selection = new Set(next.selection);
@@ -660,6 +703,15 @@ const sameParts = (first: View['parts'], second: View['parts']): boolean => {
   });
 };
 
+/** Whether some rows say something else about their files. */
+const looksDifferent = (next: View, view: View) => {
+  const isRecounted = next.hideWhitespace !== view.hideWhitespace || next.exposed !== view.exposed;
+  const isViewedSame = next.viewed === view.viewed && sameParts(next.parts, view.parts);
+  const isMarked = !isViewedSame || next.selection !== view.selection;
+
+  return isRecounted || isMarked;
+};
+
 const RenderTree = Mount.makeStream(
   'RenderTree',
   { args: props },
@@ -726,14 +778,13 @@ const RenderTree = Mount.makeStream(
           ...next
         }: View & Pick<typeof Props.Type, 'selected' | 'fold'>) {
           const arranged = next.listed !== view.listed;
-          const isViewedSame = next.viewed === view.viewed && sameParts(next.parts, view.parts);
-          const marked = !isViewedSame || next.selection !== view.selection;
+          const redrawn = looksDifferent(next, view);
           const opened = next.open && !view.open;
           const initialMount = active === undefined;
 
           view = next;
 
-          if (marked) {
+          if (redrawn) {
             tree.view(view);
           }
 

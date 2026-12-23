@@ -1989,6 +1989,8 @@ export const ReviewViewNoDeps = Html.component({
               outside: model.outside,
               viewed: model.viewed,
               parts: model.parts.map(({ index, left }) => ({ index, left })),
+              hideWhitespace,
+              exposed: model.exposed,
               selected,
               fold: model.foldFolders,
             },

@@ -44,10 +44,11 @@ name.
 1. Open View, at the bottom of the sidebar, and pick Group files by kind. Expect the groups Code,
    Tests, Docs, Config and Generated, in that order, with the diff in the same order. Added and
    deleted files have an A or a D at the right edge of their row, and modified files have no letter.
-   Each file header shows the lines added and removed, in one card with its changes. Closed files
-   next to each other join into one list, apart from the open files around it. The replaced file and
-   its folder both have a row. Drag from the end of one file into the next and copy. Expect exactly
-   the dragged text.
+   Point at a row and expect how many changed lines are on screen. Press Whitespace hidden in a file
+   header and expect that number to follow. Each file header shows the lines added and removed, in
+   one card with its changes. Closed files next to each other join into one list, apart from the
+   open files around it. The replaced file and its folder both have a row. Drag from the end of one
+   file into the next and copy. Expect exactly the dragged text.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
    and expect it to stay closed and selected, also after making the window taller. Click its header
