@@ -1,7 +1,7 @@
 import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount } from 'effect/ui';
 
-import { pixels } from './rowHeights.ts';
+import { pixels } from '../style/rowHeights.ts';
 
 type PanelChange = { readonly width: number } | { readonly open: boolean };
 

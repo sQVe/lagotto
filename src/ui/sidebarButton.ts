@@ -1,9 +1,9 @@
 import type { Html } from 'effect/ui/html';
 
-import { button } from '../kit/button.ts';
-import { drawIcon } from '../kit/iconElement.ts';
-import { icons } from '../kit/icons.ts';
-import { tip } from '../kit/Tooltip.ts';
+import { button } from '../kit/controls/button.ts';
+import { drawIcon } from '../kit/icons/iconElement.ts';
+import { icons } from '../kit/icons/icons.ts';
+import { tip } from '../kit/overlays/Tooltip.ts';
 import { commands, keysOf } from './commands.ts';
 
 interface SidebarButton<M> {

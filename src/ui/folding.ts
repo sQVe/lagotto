@@ -1,4 +1,4 @@
-import type { Folds } from '../kit/FileTree.ts';
+import type { Folds } from '../kit/FileTree/FileTree.ts';
 
 export const foldFilesNames = { collapse: 'Collapse all files', expand: 'Expand all files' };
 

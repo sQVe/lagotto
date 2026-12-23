@@ -3,7 +3,7 @@ import { Command, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Tooltip as Popup } from 'effect/ui/kit';
 
-import { keyHints } from './keyHints.ts';
+import { keyHints } from '../keyboard/keyHints.ts';
 
 type TipAttributes = Readonly<
   Record<'data-tip' | 'data-tip-detail' | 'data-tip-keys', string | undefined>

@@ -1,10 +1,10 @@
 import type { Html } from 'effect/ui/html';
 import { Autocomplete } from 'effect/ui/kit';
 
+import { drawIcon } from '../icons/iconElement.ts';
+import { icons } from '../icons/icons.ts';
+import { keyHints } from '../keyboard/keyHints.ts';
 import { dialog, dialogFooter } from './dialog.ts';
-import { drawIcon } from './iconElement.ts';
-import { icons } from './icons.ts';
-import { keyHints } from './keyHints.ts';
 import { tip } from './Tooltip.ts';
 
 interface PaletteCommand<M> {

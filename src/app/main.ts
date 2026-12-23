@@ -5,7 +5,7 @@ import { Config, Effect, Schema } from 'effect';
 import type { MessagePortMain } from 'electron';
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 
-import { rowHeights } from '../kit/rowHeights.ts';
+import { rowHeights } from '../kit/style/rowHeights.ts';
 import { savedFolders } from './dataFolder.ts';
 import { host } from './host.ts';
 import { portSocket } from './transport.ts';

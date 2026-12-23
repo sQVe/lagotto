@@ -4,7 +4,7 @@ import { Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 
-import { keyHints } from './keyHints.ts';
+import { keyHints } from '../keyboard/keyHints.ts';
 
 type MenuAttributes = Readonly<Record<'data-menu', string>> &
   Readonly<Partial<Record<'data-menu-index' | 'data-menu-path', string>>>;

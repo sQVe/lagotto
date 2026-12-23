@@ -20,13 +20,13 @@ import {
   Reviews,
   SearchedFiles,
 } from '../core/review.ts';
-import { button } from '../kit/button.ts';
-import { isUsable, readFonts } from '../kit/codeStyle.ts';
-import { menuFor } from '../kit/contextMenu.ts';
-import { FileTree, Folds } from '../kit/FileTree.ts';
-import { ResizePanel } from '../kit/resizer.ts';
-import { RowKeys } from '../kit/rowKeys.ts';
-import { tip, Tooltip } from '../kit/Tooltip.ts';
+import { button } from '../kit/controls/button.ts';
+import { ResizePanel } from '../kit/controls/resizer.ts';
+import { FileTree, Folds } from '../kit/FileTree/FileTree.ts';
+import { RowKeys } from '../kit/keyboard/rowKeys.ts';
+import { menuFor } from '../kit/overlays/contextMenu.ts';
+import { tip, Tooltip } from '../kit/overlays/Tooltip.ts';
+import { isUsable, readFonts } from '../kit/style/codeStyle.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';

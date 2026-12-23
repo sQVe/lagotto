@@ -3,9 +3,9 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { patternFor, patternForEnding } from '../core/pathPatterns/pathPatterns.ts';
-import { contextMenu, OpenedMenu } from '../kit/contextMenu.ts';
-import { Folds } from '../kit/FileTree.ts';
+import { Folds } from '../kit/FileTree/FileTree.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
+import { contextMenu, OpenedMenu } from '../kit/overlays/contextMenu.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
 import { Shown } from './DiffView/DiffView.ts';
 import { wholeActions } from './DiffView/gaps/gaps.ts';

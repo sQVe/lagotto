@@ -1,9 +1,9 @@
 import { addLines, countLines, everyLine, noLines, removeLines } from '../../../core/lineRanges.ts';
 import type { Lines } from '../../../core/lineRanges.ts';
-import { buttonElement } from '../../../kit/button.ts';
-import { iconElement } from '../../../kit/iconElement.ts';
-import { icons } from '../../../kit/icons.ts';
-import { setTip } from '../../../kit/Tooltip.ts';
+import { buttonElement } from '../../../kit/controls/button.ts';
+import { iconElement } from '../../../kit/icons/iconElement.ts';
+import { icons } from '../../../kit/icons/icons.ts';
+import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import type { Layout } from '../layout/place.ts';
 import { locate } from '../layout/reviewLayout.ts';
 import type { Block, Documents } from '../layout/reviewLayout.ts';

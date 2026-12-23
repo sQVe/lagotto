@@ -9,7 +9,7 @@ import { expect } from 'vitest';
 import { defaultChoices } from '../core/choices/choices.ts';
 import type { ChoiceChanges, Choices } from '../core/choices/choices.ts';
 import type { LagottoFile } from '../core/review.ts';
-import { ResizePanel } from '../kit/resizer.ts';
+import { ResizePanel } from '../kit/controls/resizer.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { FileFilter } from './FileFilter.ts';
 import {

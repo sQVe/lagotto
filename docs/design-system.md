@@ -12,26 +12,27 @@ change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons.
 - Pick a token by its purpose, not its value. Use `--color-danger` for errors only, even when
   another label needs the same red.
 - Use `button` in views and `buttonElement` in code that builds DOM nodes. Both are in
-  [button.ts](../src/kit/button.ts). Use `toggleElement` from [toggle.ts](../src/kit/toggle.ts) to
-  turn one thing on or off, and `checkboxElement` from [checkbox.ts](../src/kit/checkbox.ts) when it
-  needs its name beside it.
-- Use an icon from [icons.ts](../src/kit/icons.ts) for a control when one says enough, without its
-  name beside it. They are from Lucide, so take a new one from there too.
+  [button.ts](../src/kit/controls/button.ts). Use `toggleElement` from
+  [toggle.ts](../src/kit/controls/toggle.ts) to turn one thing on or off, and `checkboxElement` from
+  [checkbox.ts](../src/kit/controls/checkbox.ts) when it needs its name beside it.
+- Use an icon from [icons.ts](../src/kit/icons/icons.ts) for a control when one says enough, without
+  its name beside it. They are from Lucide, so take a new one from there too.
 - Give a control a tooltip with `tip` in views and `setTip` in code that builds DOM nodes. Both are
-  in [Tooltip.ts](../src/kit/Tooltip.ts). Name the control first, then add at most one line about
-  its state. Add one when an icon stands alone, or when text can be cut off. Keep the accessible
-  name, because screen readers do not get the tooltip.
+  in [Tooltip.ts](../src/kit/overlays/Tooltip.ts). Name the control first, then add at most one line
+  about its state. Add one when an icon stands alone, or when text can be cut off. Keep the
+  accessible name, because screen readers do not get the tooltip.
 - Take a hotkey from [commands.ts](../src/ui/commands.ts), never from a literal. Use `commandTip`
   for the tooltip of a control that has one, and `keyHints` to draw the keys anywhere else.
 - Give an element a right-click menu with `menuFor` in views and `setMenu` in code that builds DOM
-  nodes. Both are in [contextMenu.ts](../src/kit/contextMenu.ts). Put its actions in
+  nodes. Both are in [contextMenu.ts](../src/kit/overlays/contextMenu.ts). Put its actions in
   [ActionMenu.ts](../src/ui/ActionMenu.ts). Offer nothing that cannot be reached another way.
 - Style a class. Only [base.css](../src/kit/style/base.css) styles bare tags.
 - Style a state through its attribute, such as `[aria-pressed='true']`, not through another class.
 - Nest a control's states and parts inside its class, one level deep.
 - Use inline styles only for sizes and positions that code calculates.
-- Take row heights from [rowHeights.ts](../src/kit/rowHeights.ts), and the height of a line of code
-  from `lineHeight` in [codeStyle.ts](../src/kit/codeStyle.ts), because the reader picks its size.
+- Take row heights from [rowHeights.ts](../src/kit/style/rowHeights.ts), and the height of a line of
+  code from `lineHeight` in [codeStyle.ts](../src/kit/style/codeStyle.ts), because the reader picks
+  its size.
 - Draw code under review with `--font-source` and `--text-source`. Use `--font-mono` for anything
   else, such as a key or a pattern. The reader changes only the first.
 
@@ -50,9 +51,10 @@ with reduced motion.
   dark block to theme.css. Set only the text of code. When the check says a color is hard to read,
   move it toward black or white and keep its hue.
 - **A size**: use the nearest token. Add one only when a design needs it in several places.
-- **A control**: put its function and its CSS file side by side in `src/kit/`, then import the CSS
-  in [renderer.css](../src/app/renderer.css). Use an unstyled component from `effect/ui/kit` when
-  one fits. Keep variants in a plain table, as in [button.ts](../src/kit/button.ts).
+- **A control**: put its function and its CSS file side by side in `src/kit/controls/`, or in
+  `src/kit/overlays/` when it opens over the page. Then import the CSS in
+  [renderer.css](../src/app/renderer.css). Use an unstyled component from `effect/ui/kit` when one
+  fits. Keep variants in a plain table, as in [button.ts](../src/kit/controls/button.ts).
 - **A library that draws in a shadow DOM**: map its variables to tokens, as
   [viewport.css](../src/ui/DiffView/viewport.css) does for the diff.
 

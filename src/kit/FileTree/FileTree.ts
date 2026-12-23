@@ -4,11 +4,11 @@ import { Effect, Fiber, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { menuFor, menuForFolder } from './contextMenu.ts';
-import { plural } from './plural.ts';
-import { rowHeights } from './rowHeights.ts';
-import { tip } from './Tooltip.ts';
-import { countFiles, folderPath, foldersIn, treePaths } from './treePaths.ts';
+import { menuFor, menuForFolder } from '../overlays/contextMenu.ts';
+import { tip } from '../overlays/Tooltip.ts';
+import { plural } from '../plural.ts';
+import { rowHeights } from '../style/rowHeights.ts';
+import { countFiles, folderPath, foldersIn, treePaths } from './paths.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
