@@ -81,7 +81,7 @@ const formatFiles = (review: typeof Review.Type, { viewed, changed }: typeof Mar
   });
 };
 
-const noFilter: Filter = { name: '', kinds: [] };
+const noFilter = { name: '', kinds: [], pinned: undefined } satisfies Filter;
 
 const countKinds = (files: readonly { group: string }[]) => {
   const counts = new Map<string, number>();
@@ -105,12 +105,13 @@ const orderBy = (files: readonly { path: string }[], grouping: (typeof Choices.T
 
 const narrow = <M extends { review: typeof PresentedReview.Type; order: readonly number[] }>(
   model: M,
-  { name, kinds }: Filter,
+  { name, kinds, pinned }: Filter,
 ) => ({
   ...model,
   name,
   kinds,
-  listed: matchFiles(model.review.files, model.order, { name, kinds }),
+  pinned,
+  listed: matchFiles(model.review.files, model.order, { name, kinds, pinned }),
 });
 
 const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
@@ -127,6 +128,32 @@ const moveTo = <M extends { sequence: number }>(
   target: index,
   sequence: model.sequence + 1,
 });
+
+/** Goes to a file, out of the search and past the filter when those leave it out. */
+const openFile = <
+  M extends {
+    review: typeof PresentedReview.Type;
+    order: readonly number[];
+    listed: readonly number[];
+    kinds: readonly string[];
+    selected: number;
+    recent: readonly number[];
+    sequence: number;
+  },
+>(
+  model: M,
+  index: number,
+) => {
+  const { selected } = model;
+  const others = model.recent.filter((other) => other !== selected && other !== index);
+  const recent = selected === index ? others : [selected, ...others];
+
+  const revealed = model.listed.includes(index)
+    ? model
+    : narrow(model, { name: '', kinds: model.kinds, pinned: index });
+
+  return moveTo({ ...revealed, recent }, 'jump', index);
+};
 
 const stepChange = <M extends { sequence: number }>(model: M, direction: 1 | -1) => ({
   ...model,
@@ -168,6 +195,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedReview: { message: Schema.String },
   ViewedFile: { index: Schema.Int },
   ClickedFile: { index: Schema.Int },
+  PickedFile: { index: Schema.Int },
   TypedName: { name: Schema.String },
   PickedKind: { kind: Schema.String },
   ClickedShowAll: {},
@@ -196,6 +224,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedCopy: {},
   CompletedNotice: {},
   LeftSidebar: {},
+  FocusedDiff: {},
 });
 
 const explain = (error: unknown) =>
@@ -276,6 +305,25 @@ export const LeaveSidebar = Command.make('LeaveSidebar', { args: {} }, () =>
   }),
 );
 
+const nextFrame = Effect.callback<number>((resume) => {
+  const frame = requestAnimationFrame((time) => {
+    resume(Effect.succeed(time));
+  });
+
+  return Effect.sync(() => {
+    cancelAnimationFrame(frame);
+  });
+});
+
+/** Lets the reader go on in the diff, once the closed dialog has given the focus back elsewhere. */
+export const FocusDiff = Command.make('FocusDiff', { args: {} }, () =>
+  Effect.map(nextFrame, () => {
+    document.querySelector<HTMLElement>('.diff')?.focus({ preventScroll: true });
+
+    return ReviewMessage.FocusedDiff();
+  }),
+);
+
 const turnSidebar = (open: boolean) => ReviewMessage.PickedChoices({ changes: { sidebar: open } });
 
 const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
@@ -330,6 +378,7 @@ export const ReviewViewNoDeps = Html.component({
       groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
       name: Schema.String,
       kinds: Schema.Array(Schema.String),
+      pinned: Schema.UndefinedOr(Schema.Int),
       choices: Choices,
       /** Choices that could not be saved. They go with the next save. */
       unsaved: ChoiceChanges,
@@ -345,6 +394,8 @@ export const ReviewViewNoDeps = Html.component({
       order: Schema.Array(Schema.Int),
       listed: Schema.Array(Schema.Int),
       selected: Schema.Int,
+      /** The files last jumped from, the newest first. */
+      recent: Schema.Array(Schema.Int),
       act: Schema.Literals([
         'jump',
         'visit',
@@ -393,6 +444,7 @@ export const ReviewViewNoDeps = Html.component({
         order,
         listed: order,
         selected: first,
+        recent: [],
         act: 'jump',
         target: first,
         sequence: 0,
@@ -407,15 +459,12 @@ export const ReviewViewNoDeps = Html.component({
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
     ViewedFile: ({ model }, { index }) =>
       model.state === 'ready' ? { ...model, selected: index } : model,
-    ClickedFile: ({ model }, { index }) => {
-      if (model.state !== 'ready') {
-        return model;
-      }
-
-      const revealed = model.listed.includes(index) ? model : narrow(model, noFilter);
-
-      return moveTo(revealed, 'jump', index);
-    },
+    ClickedFile: ({ model }, { index }) =>
+      model.state === 'ready' ? openFile(model, index) : model,
+    PickedFile: (context, { index }) =>
+      context.model.state === 'ready'
+        ? context.set(openFile(context.model, index)).run(FocusDiff.make({}))
+        : context.model,
     PressedNextChange: ({ model }) => (model.state === 'ready' ? stepChange(model, 1) : model),
     PressedPreviousChange: ({ model }) => (model.state === 'ready' ? stepChange(model, -1) : model),
     ReachedChange: ({ model }, { index, line, removed }) => {
@@ -434,7 +483,7 @@ export const ReviewViewNoDeps = Html.component({
     PressedNextFile: ({ model }) => (model.state === 'ready' ? stepFile(model, 1) : model),
     PressedPreviousFile: ({ model }) => (model.state === 'ready' ? stepFile(model, -1) : model),
     TypedName: ({ model }, { name }) =>
-      model.state === 'ready' ? narrow(model, { name, kinds: model.kinds }) : model,
+      model.state === 'ready' ? narrow(model, { ...model, name }) : model,
     PickedKind: ({ model }, { kind }) =>
       model.state === 'ready'
         ? narrow(model, { name: model.name, kinds: toggle(model.kinds, kind) })
@@ -554,6 +603,7 @@ export const ReviewViewNoDeps = Html.component({
     ClosedProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, problem: undefined } : model,
     LeftSidebar: ({ model }) => model,
+    FocusedDiff: ({ model }) => model,
     ClickedShowAll: ({ model }) => (model.state === 'ready' ? narrow(model, noFilter) : model),
   },
   view: (h, model) => {
@@ -748,7 +798,7 @@ export const ReviewViewNoDeps = Html.component({
               ReviewMessage.PickedChoices({ changes: { markdown: picked.markdown } }),
             PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
             PickedAll: () => ReviewMessage.ClickedShowAll(),
-            PickedFile: ({ index }) => ReviewMessage.ClickedFile({ index }),
+            PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
             PickedViewed: () => ReviewMessage.PickedViewed(),
             PickedSidebar: () => turnSidebar(!sidebar),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
@@ -765,6 +815,9 @@ export const ReviewViewNoDeps = Html.component({
             viewed: isSelectedViewed(model),
             files: review.files,
             order: model.order,
+            listed,
+            selected,
+            recent: model.recent,
             fileFolds,
             folderFolds: model.folders,
           },

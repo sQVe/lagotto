@@ -167,7 +167,7 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    Filter by kind with Ctrl+K. Expect a dot, and a count such as “2 of 12 files shown”. Filter until
    no file matches and expect the button to stay. Run Show all files with Ctrl+K and expect every
    file.
-4. Press Ctrl+P. Expect the sidebar open with the focus in the field. Close it, go to a file far
+4. Press Ctrl+F. Expect the sidebar open with the focus in the field. Close it, go to a file far
    down with N, open it and expect the tree at that file, with its closed folders still closed.
    Scroll the tree away, close and open the sidebar and expect the same.
 5. Tab to the tree and press Ctrl+B. Expect the focus on the button, and Space to press it. Repeat
@@ -205,18 +205,35 @@ Use a repository with a lock file, a Markdown file and folders inside folders.
 Use the repository from the previous sections.
 
 1. Press Ctrl+K, or ⌘K on macOS. Expect the page to blur, the focus in the search field, the first
-   row highlighted, and actions above the changed files in the order of the file tree. Press Escape,
-   then open the menu again and click outside it. Expect it to close both times. Expect it to fade
-   in and out with its rows in place. No icon or text should move during a fade, also in a window
-   with an odd width.
-2. Type two parts of a file's path in any order, then press Enter. Expect the menu to close and the
-   diff at that file. Find guide.md by its old name too.
+   row highlighted, and commands only. Press Escape, then open the menu again and click outside it.
+   Expect it to close both times. Expect it to fade in and out with its rows in place. No icon or
+   text should move during a fade, also in a window with an odd width.
+2. Run Go to file…. Expect the changed files, and the commands again after Backspace.
 3. Open Filter by kind… with the keyboard and expect the kinds, and Backspace among the key hints.
-   Press Backspace and expect the first list. Open Filter by kind… again and pick a kind. Then find
-   a file of another kind in the menu and open it. Expect every file back and the diff at that file.
+   Press Backspace and expect the first list.
 4. Type `kind docs`. Expect the choice itself, without opening its list first.
-5. Type something that matches nothing. Expect “No matching commands or files.” and the key hints to
-   stay at the bottom.
+5. Type something that matches nothing. Expect “No matching commands.” and the key hints to stay at
+   the bottom.
+
+## Go to a file
+
+Use the repository from the previous section, with a closed lock file. Repeat in light and dark.
+
+1. Press Ctrl+P, or ⌘P on macOS. Expect the files in the order of the tree, with the current one
+   marked. Type the first letters of the words in a file name, such as `cm` for CommandMenu.ts, then
+   a piece of a folder and a name. Expect the file at the top or close to it, with the letters that
+   matched in bold. Type two parts in any order. Find guide.md by its old name.
+2. Press Enter. Expect the dialog to close, the diff at that file and the focus in the diff, so that
+   N goes on from there. Press Ctrl+P and Enter and expect the file you came from. Repeat and expect
+   the other one again.
+3. Start from the search field, with a search that leaves out the file. Expect it marked Hidden, and
+   the search gone once you go there. Pick a kind, then go to a file of another kind. Expect that
+   file beside the ones of the kind, until you change the filter.
+4. Go to the lock file and expect it open. Close the sidebar and go to another file.
+5. Press Ctrl+K, then Ctrl+P and Ctrl+K. Expect the dialog to switch each time. Press the key of the
+   list that shows and expect it to close.
+6. In the combined fixture of [the large review](large-review.md), type a file name. Expect each
+   letter to show within 100 ms.
 
 ## Click the logo
 
@@ -238,10 +255,10 @@ Read Ctrl as ⌘ on macOS.
    Caps Lock and expect N and P to work the same. Click in the code first, then after a click on a
    file header, and expect no outline around either. Tab to the diff and expect an outline around
    it, also after N.
-2. Press Ctrl+P. Expect the focus in Search files with its text selected. Type j, k, n and p and
-   expect them in the field. Rest the pointer on the field and expect a tooltip with Ctrl and P.
+2. Press Ctrl+F. Expect the focus in Search files with its text selected. Type j, k, n and p and
+   expect them in the field. Rest the pointer on the field and expect a tooltip with Ctrl and F.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then
-   clear the field and press Backspace for the first list. Press Ctrl+P there and expect no change
+   clear the field and press Backspace for the first list. Press Ctrl+F there and expect no change
    behind the menu. Press J, Ctrl+P and Ctrl+K with Filter by kind open and expect nothing to
    happen.
 

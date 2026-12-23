@@ -3,8 +3,8 @@ import { expect, test } from 'vitest';
 import { commands, hotkey, keysOf } from './commands.ts';
 
 test.for([
-  [commands.search, false, ['Ctrl', 'P'], { ctrl: true, meta: false }],
-  [commands.search, true, ['⌘', 'P'], { ctrl: false, meta: true }],
+  [commands.files, false, ['Ctrl', 'P'], { ctrl: true, meta: false }],
+  [commands.search, true, ['⌘', 'F'], { ctrl: false, meta: true }],
   [commands.menu, false, ['Ctrl', 'K'], { ctrl: true, meta: false }],
   [commands.nextChange, false, ['J'], { ctrl: false, meta: false }],
   [commands.nextFile, true, ['N'], { ctrl: false, meta: false }],

@@ -33,3 +33,10 @@ test('matches a renamed file by either path, but not by words split across both'
 test('lists the matches in the order asked for', () => {
   expect(matchFiles(files, [3, 2, 1, 0], { name: 'panel', kinds: [] })).toEqual([3, 2, 0]);
 });
+
+test('shows a pinned file past the kinds, but not past the name', () => {
+  const tests = { kinds: ['Tests'], pinned: 3 };
+
+  expect(matchFiles(files, order, { name: '', ...tests })).toEqual([2, 3]);
+  expect(matchFiles(files, order, { name: 'src', ...tests })).toEqual([2]);
+});

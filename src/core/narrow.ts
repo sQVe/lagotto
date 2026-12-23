@@ -7,6 +7,8 @@ interface Listed {
 export interface Filter {
   readonly name: string;
   readonly kinds: readonly string[];
+  /** A file the reader went to, which shows even when its kind does not match. */
+  readonly pinned?: number | undefined;
 }
 
 export const isFiltering = ({ name, kinds }: Filter): boolean =>
@@ -25,14 +27,14 @@ export const matchFiles = (
     return order;
   }
 
-  const { name, kinds } = filter;
+  const { name, kinds, pinned } = filter;
   const words = name.toLowerCase().split(/\s+/u).filter(Boolean);
 
-  const matches = ({ path, from, group }: Listed) => {
+  const matches = ({ path, from, group }: Listed, index: number) => {
     const paths = [path, from ?? ''].map((value) => value.toLowerCase());
     const named = paths.some((value) => words.every((word) => value.includes(word)));
 
-    const ofKind = kinds.length === 0 || kinds.includes(group);
+    const ofKind = kinds.length === 0 || kinds.includes(group) || index === pinned;
 
     return named && ofKind;
   };
@@ -40,6 +42,6 @@ export const matchFiles = (
   return order.filter((index) => {
     const file = files[index];
 
-    return file !== undefined && matches(file);
+    return file !== undefined && matches(file, index);
   });
 };

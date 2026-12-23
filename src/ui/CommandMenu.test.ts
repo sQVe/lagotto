@@ -22,6 +22,9 @@ const props = {
   viewed: false,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
+  listed: [1, 0],
+  selected: 1,
+  recent: [],
   fileFolds: { open: true, closed: true },
   folderFolds: { open: true, closed: true },
 };
@@ -86,7 +89,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(search).toBeAbsent();
 
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(15);
+      yield* play.expect(options).toHaveCount(14);
       yield* play.click(option(/^Show all files/u));
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
     }),
@@ -97,11 +100,19 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
-      yield* play.expect(HtmlLocator.role('group', { name: 'Actions' })).toExist();
+      yield* play.type(search, 'button');
+      yield* play.expect(options).toHaveCount(0);
+      yield* play.type(search, 'go to file');
+      yield* play.keydown(search, 'Enter');
+      yield* play.expect(HtmlLocator.role('dialog', { name: 'Go to file' })).toExist();
 
       yield* play
-        .expect(HtmlLocator.role('group', { name: 'Files' }))
-        .toHaveText('Filesguide.mddocsbutton.tssrc/ui');
+        .expect(HtmlLocator.role('group', { name: 'All files' }))
+        .toHaveText('All filesguide.mddocsCurrentbutton.tssrc/ui');
+
+      yield* play.keydown(search, 'Backspace');
+      yield* play.expect(HtmlLocator.role('dialog', { name: 'Commands' })).toExist();
+      expect(play.root.emitted).toEqual([]);
     }),
   );
 
@@ -109,11 +120,71 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, props);
 
-      yield* play.press('k', shortcut);
+      yield* play.press('p', shortcut);
       yield* play.type(search, 'button src');
       yield* play.expect(options).toHaveCount(1);
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 0 }]);
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
+  it.effect('finds a file by some of its letters, marks them and goes to it', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('p', shortcut);
+      yield* play.type(search, 'uibtn');
+      yield* play.expect(options).toHaveCount(1);
+      yield* play.expect(option(/^button.ts/u)).toHaveText('button.tssrc/ui');
+      yield* play.expect(Locator.tag('mark')).toHaveCount(5);
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 0 }]);
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
+  it.effect('goes back to the file last jumped from with Enter alone', () =>
+    Effect.gen(function* () {
+      const files = ['a.ts', 'b.ts', 'c.ts'].map((path) => ({ path }));
+      const order = [0, 1, 2];
+
+      const play = yield* HtmlPlay.make(CommandMenu, {
+        ...props,
+        files,
+        order,
+        listed: [0, 1],
+        selected: 0,
+        recent: [2, 0],
+      });
+
+      yield* play.press('p', shortcut);
+
+      yield* play
+        .expect(HtmlLocator.role('group', { name: 'Recent' }))
+        .toHaveText('Recentc.tsHidden');
+
+      yield* play
+        .expect(HtmlLocator.role('group', { name: 'All files' }))
+        .toHaveText('All filesa.tsCurrentb.ts');
+
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 2 }]);
+    }),
+  );
+
+  it.effect('switches between files and commands, and closes with the key that opened it', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const dialog = (name: string) => play.expect(HtmlLocator.role('dialog', { name }));
+
+      yield* play.press('p', shortcut);
+      yield* dialog('Go to file').toExist();
+      yield* play.press('k', shortcut);
+      yield* dialog('Commands').toExist();
+      yield* play.press('p', shortcut);
+      yield* dialog('Go to file').toExist();
+      yield* play.press('p', shortcut);
       yield* play.expect(search).toBeAbsent();
     }),
   );
@@ -145,10 +216,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expectIgnored();
       yield* play.expect(options).toHaveCount(2);
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(15);
+      yield* play.expect(options).toHaveCount(14);
       yield* play.press('k', shortcut);
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(15);
+      yield* play.expect(options).toHaveCount(14);
     }),
   );
 
@@ -156,7 +227,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, props);
 
-      yield* play.press('k', shortcut);
+      yield* play.press('p', shortcut);
       yield* play.type(search, 'press.ts');
       yield* play.expect(options).toHaveCount(1);
       yield* play.type(search, 'src/ui/button.ts');
@@ -175,11 +246,11 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
         order: Array.from(files.keys()),
       });
 
-      yield* play.press('k', shortcut);
+      yield* play.press('p', shortcut);
       yield* play.expect(options).toHaveCount(100);
-      yield* play.expect(Locator.text('63 more. Type to find them.')).toExist();
+      yield* play.expect(Locator.text('50 more. Type to find them.')).toExist();
       yield* play.type(search, 'file14');
-      yield* play.expect(options).toHaveCount(11);
+      yield* play.expect(options).toHaveCount(15);
       yield* play.expect(Locator.className('paletteMore')).toBeAbsent();
     }),
   );
@@ -229,7 +300,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(options).toHaveText('Next fileN');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(15);
+      yield* play.expect(options).toHaveCount(14);
     }),
   );
 
@@ -292,7 +363,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
         order: [0],
       });
 
-      yield* play.press('k', shortcut);
+      yield* play.press('p', shortcut);
       yield* play.type(search, 'commands');
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 0 }]);
@@ -309,7 +380,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
       yield* play.press('k', shortcut);
       yield* play.type(search, 'show all');
-      yield* play.expect(options).toHaveCount(2);
+      yield* play.expect(options).toHaveCount(1);
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'PickedAll' }]);
     }),

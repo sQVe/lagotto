@@ -16,7 +16,7 @@ it. The component that carries out a command listens for its hotkey, so the tabl
 The command menu lists the whole table, because some commands have no button whose tooltip could
 show their hotkey.
 
-Leave Ctrl+F free for a search through the change and the repository.
+Use Ctrl+P to go to one file and Ctrl+F for the search field, as in editors and browsers.
 
 ## Consequences
 
