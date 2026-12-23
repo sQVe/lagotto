@@ -10,6 +10,7 @@ test.for([
   ['{}', []],
   ['{ "hide": [] }', []],
   ['{ "hide": ["*.snap", "docs/api/", "a,b"] }', ['*.snap', 'docs/api/', 'a,b']],
+  ['{ "hide": [" *.snap ", " "] }', ['*.snap']],
   [hiding(many(100, 'a'.repeat(100))), many(100, 'a'.repeat(100))],
 ] as const)('reads %s', ([text, hide]) => {
   expect(parseLagottoFile(text, paths)).toEqual({ hide });

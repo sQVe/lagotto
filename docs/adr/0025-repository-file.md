@@ -28,7 +28,8 @@ nothing. A name that Lagotto does not know is skipped. Each is named to the read
 opens.
 
 Lagotto matches patterns with its own code. It never tries a way through a pattern twice, so a
-pattern with many stars takes no longer than its length explains. Tests compare it with Git.
+pattern with many stars takes no longer than its length explains. Tests compare it with Git. Only
+`?` and sets differ: they stand for a letter such as `é`, where Git counts its bytes.
 
 ## Consequences
 

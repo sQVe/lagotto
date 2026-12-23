@@ -685,6 +685,18 @@ const drawShowAll = (
   return isSearching(model) ? showAll : null;
 };
 
+/** A repository must not hide a file in silence, also when the sidebar was closed long ago. */
+const drawHiddenBelow = (
+  h: Html.H<typeof ReviewMessage.Type>,
+  model: Parameters<typeof drawShowAll>[1] & { readonly choices: { readonly sidebar: boolean } },
+) => {
+  const isHiding = describeOutside(model.hiddenBy) !== undefined;
+
+  return isHiding && !model.choices.sidebar
+    ? h.footer.class('hiddenBelow').children(drawShowAll(h, model))
+    : null;
+};
+
 const drawNoMatches = (
   h: Html.H<typeof ReviewMessage.Type>,
   model: Pick<Narrowed, 'mode' | 'query' | 'found'> & { listed: readonly number[] },
@@ -1447,6 +1459,7 @@ export const ReviewViewNoDeps = Html.component({
             .onMount(resizing),
         ),
         detail,
+        drawHiddenBelow(h, model),
         Tooltip(h, {}),
         CommandMenu(h, {
           onEmit: {

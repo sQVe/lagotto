@@ -16,9 +16,12 @@ const trimPattern = (text: string) => {
 
 const listed = /(?:\\.|[^,])+/gsu;
 
+export const trimPatterns = (patterns: readonly string[]): readonly string[] =>
+  patterns.map(trimPattern).filter(Boolean);
+
 /** The patterns in a list with commas between. `\,` is a comma in a pattern. */
 export const patternsIn = (list: string): readonly string[] =>
-  (list.match(listed) ?? []).map(trimPattern).filter(Boolean);
+  trimPatterns(list.match(listed) ?? []);
 
 /**
  * Finds which pattern hides a path, by the rules of .gitignore. The last one that matches decides,

@@ -1,5 +1,6 @@
 import { Effect, Option, Schema } from 'effect';
 
+import { trimPatterns } from './pathPatterns.ts';
 import { plainText } from './plainText.ts';
 import type { LagottoFile, ReviewError } from './review.ts';
 
@@ -23,8 +24,8 @@ const sizeLimit = 65_536;
 const patternLimit = 100;
 const lengthLimit = 100;
 
-/** Every letter of a pattern may be compared with every letter of a path. This takes a second or two. */
-const workLimit = 500_000_000;
+/** Every letter of a pattern may be compared with every letter of a path. This takes about a second. */
+const workLimit = 200_000_000;
 
 const Fields = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
 const decodeFields = Schema.decodeUnknownOption(Fields);
@@ -57,7 +58,7 @@ const readHide = (value: unknown, paths: readonly string[]): Content => {
     return hidesNothing('has too many patterns for a review this large.');
   }
 
-  return { hide: patterns };
+  return { hide: trimPatterns(patterns) };
 };
 
 const namesShown = 3;

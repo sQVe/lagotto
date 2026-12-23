@@ -424,7 +424,7 @@ change files that match on the branch.
    and the focus on the setting. Reload and expect what you chose.
 3. Hide a file in all repositories and another in this one. Expect the bottom of the sidebar to
    count all of them, and to say how many are hidden by lagotto.json and in all repositories. Expect
-   Filter files to say so too. Close the sidebar and expect the tooltip of its button to say it.
+   Filter files to say so too. Close the sidebar and expect a row below the diff to say it.
 4. Type a pattern in this repository that brings a file back, such as `!one.snap`. Expect that file.
 5. Press Show all. Expect every file, and Settings to say that they show until you reload. Reload
    and expect the files that lagotto.json and all repositories hide to be gone again.

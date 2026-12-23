@@ -252,7 +252,12 @@
 
 /* The sidebar stays in the page, so the tree keeps its folders and follows the diff. */
 .review[data-collapsed] {
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+
+  > .hiddenBelow {
+    background: var(--color-surface-sidebar);
+    padding: var(--space-2) var(--space-6);
+  }
 
   > .sidebar {
     position: absolute;

@@ -68,6 +68,19 @@ const readRanges = (text: string, start: number): Read<readonly string[]> | unde
   return { value: [from.value + from.value, from.value + to.value], end: to.end };
 };
 
+const escapeLetter = (letter: string) => letter.replace(/[\\\]^-]/u, String.raw`\$&`);
+
+/** One lookup for a letter, however many ranges there are. */
+const holdsLetter = (ranges: readonly string[]): Fits => {
+  const written = ranges
+    .filter(([low = '', high = '']) => low <= high)
+    .map(([low = '', high = '']) => escapeLetter(low) + '-' + escapeLetter(high));
+
+  const letters = new RegExp('[' + written.join('') + ']');
+
+  return (letter) => letters.test(letter);
+};
+
 /** Reads a set such as `[a-z]`. Git matches nothing with one that is never closed. */
 const readSet = (text: string, start: number): Read<Fits> | undefined => {
   const [opening = ''] = /^\[[!^]?/u.exec(text.slice(start)) ?? [];
@@ -88,8 +101,7 @@ const readSet = (text: string, start: number): Read<Fits> | undefined => {
     at = read.end;
   }
 
-  const isIn = (letter: string) =>
-    ranges.some(([low = '', high = '']) => low <= letter && letter <= high);
+  const isIn = holdsLetter(ranges);
 
   return { value: (letter) => isIn(letter) !== isNegated, end: at + 1 };
 };

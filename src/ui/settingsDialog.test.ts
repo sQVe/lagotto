@@ -106,7 +106,13 @@ it.effect('says what lagotto.json hides while the sidebar is closed too', () =>
     const scene = yield* start({ sidebar: false }, { hide: ['*.snap'] });
     const state = 'topic against origin/main, 2 of 3 files shown, hidden: 1 by lagotto.json';
 
+    const below = Locator.className('hiddenBelow');
+    const showAll = Locator.text('Show all').pipe(Locator.inside(below));
+
     scene.expect(HtmlLocator.role('button', { name: 'Show sidebar, ' + state })).toExist();
+    scene.expect(below).toHaveText('1 of 3 files hidden, 1 by lagotto.jsonShow all');
+    scene.click(showAll);
+    scene.expect(below).toBeAbsent();
   }),
 );
 

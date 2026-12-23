@@ -22,12 +22,7 @@ type Outside = typeof Outside.Type;
 /** How many files each place hides. */
 export const HiddenBy = Schema.Struct({ lagottoFile: Schema.Int, everywhere: Schema.Int });
 
-/** Finds the files to hide by pattern, and the place each pattern is from. The reader has the last word. */
-export const hiddenFiles = ({
-  review,
-  choices,
-  passed,
-}: Hiding): ReadonlyMap<number, Outside | 'here'> => {
+const findHidden = ({ review, choices, passed }: Hiding): ReadonlyMap<number, Outside | 'here'> => {
   const { lagottoFile, files } = review;
 
   const outside = [
@@ -50,11 +45,33 @@ export const hiddenFiles = ({
   return new Map(found);
 };
 
+type Places = ReturnType<typeof findHidden>;
+
+const lastFound = new WeakMap<Hiding['review']['files'], { decides: string; places: Places }>();
+
+/**
+ * Finds the files to hide by pattern, and the place each pattern is from. The reader has the last
+ * word. Every key of a search asks again, and many patterns take long, so the last answer is kept.
+ */
+export const hiddenFiles = (hiding: Hiding): Places => {
+  const { review, choices, passed } = hiding;
+  const { files, lagottoFile } = review;
+  const decides = JSON.stringify([lagottoFile?.hide, choices.hideEverywhere, choices.hide, passed]);
+  const last = lastFound.get(files);
+
+  if (last?.decides === decides) {
+    return last.places;
+  }
+
+  const places = findHidden(hiding);
+
+  lastFound.set(files, { decides, places });
+
+  return places;
+};
+
 /** Counts what each place outside the filter hides, among the files that are hidden. */
-export const countHidden = (
-  places: ReadonlyMap<number, Outside | 'here'>,
-  hidden: readonly number[],
-): typeof HiddenBy.Type => {
+export const countHidden = (places: Places, hidden: readonly number[]): typeof HiddenBy.Type => {
   const count = (place: Outside) => hidden.filter((index) => places.get(index) === place).length;
 
   return { lagottoFile: count('lagottoFile'), everywhere: count('everywhere') };
