@@ -43,7 +43,10 @@ describe('themes', () => {
   test.for(SyntaxTheme.literals.filter((name) => name !== 'lagotto'))(
     'the syntax theme %s has a light and a dark version',
     (name) => {
-      expect(theme.split(`[data-syntax='${name}'] {`)).toHaveLength(3);
+      const schemes = theme.split('@media (prefers-color-scheme: dark)');
+      const counts = schemes.map((part) => part.split(`[data-syntax='${name}'] {\n`).length - 1);
+
+      expect(counts).toEqual([1, 1]);
     },
   );
 
