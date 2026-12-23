@@ -9,6 +9,8 @@ test.for([
   ['*.snap,', ['*.snap']],
   [String.raw`a\,b , c`, [String.raw`a\,b`, 'c']],
   [String.raw`end\ `, [String.raw`end\ `]],
+  [String.raw`end\\  `, [String.raw`end\\`]],
+  ['end\\', ['end\\']],
 ] as const)('reads the patterns in "%s"', ([list, patterns]) => {
   expect(patternsIn(list)).toEqual(patterns);
 });

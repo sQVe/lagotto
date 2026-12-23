@@ -3,7 +3,7 @@ import type { FileSystem } from 'effect';
 
 import { defaultChoices, formatChoices, parseChoices } from './choices.ts';
 import type { ChoiceChanges, Choices, SavedChoices } from './choices.ts';
-import type { ReviewError } from './review.ts';
+import { ReviewError } from './review.ts';
 import { changeSaved, readSaved } from './savedFile.ts';
 import type { SavedFile } from './savedFile.ts';
 
@@ -51,13 +51,21 @@ export const savedChoices = (
 
       return { choices: { ...defaultChoices, ...choices, hide }, ...rest };
     }),
-    save: ({ hide, ...changes }, repository) =>
-      changeSaved(file, (saved) => ({
-        ...saved,
-        ...changes,
-        ...(hide === undefined || repository === undefined
-          ? {}
-          : { hidden: withHide(saved.hidden ?? {}, repository, hide) }),
-      })),
+    save: ({ hide, ...changes }, repository) => {
+      if (hide === undefined) {
+        return changeSaved(file, (saved) => ({ ...saved, ...changes }));
+      }
+
+      // A review that loads again has no repository for a moment.
+      if (repository === undefined) {
+        return Effect.fail(new ReviewError({ message: 'Reload the review.' }));
+      }
+
+      return changeSaved(file, (saved) => {
+        const hidden = withHide(saved.hidden ?? {}, repository, hide);
+
+        return { ...saved, ...changes, hidden };
+      });
+    },
   };
 };

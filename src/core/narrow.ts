@@ -30,7 +30,7 @@ export const matchFiles = (
   const { name, kinds, only = '', hide = '', without = [], pinned } = filter;
   const words = name.toLowerCase().split(/\s+/u).filter(Boolean);
 
-  const wanted = patternsIn(only);
+  const wanted = patternsIn(only).filter((pattern) => !pattern.startsWith('#'));
   const isWanted = pathMatcher(wanted);
   const isHidden = pathMatcher(patternsIn(hide));
   const left = new Set(without);

@@ -44,6 +44,7 @@ test('shows a pinned file past the kinds, but not past the name', () => {
 test.for([
   [{ only: 'src/' }, [0, 1, 2]],
   [{ only: ' , ' }, [0, 1, 2, 3]],
+  [{ only: '# later' }, [0, 1, 2, 3]],
   [{ hide: '*.test.ts, docs/' }, [0, 1]],
   [{ only: 'src/', hide: 'src/core/' }, [0, 2]],
   [{ without: [0, 3] }, [1, 2]],

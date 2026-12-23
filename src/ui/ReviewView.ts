@@ -212,11 +212,13 @@ const lineAt = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
 
 /**
  * Keeps the reader where they are when the same search has a new answer, because of code that opened
- * or closed. When the current match is gone, the first one of its file takes over.
+ * or closed or of files that were hidden. When the current match is gone, the first one of its file
+ * takes over, and when the file is gone too, the first one from the file on screen.
  */
 const keepMatch = (
   model: Pick<Narrowed, 'found' | 'order'> & {
     readonly at: number;
+    readonly selected: number;
     readonly closed: readonly number[];
     readonly openMatches: readonly number[];
   },
@@ -237,7 +239,8 @@ const keepMatch = (
   // The limit can leave out the last matches of a line.
   const last = (lines[row]?.count ?? 1) - 1;
   const nth = Math.min(matchAt(model.found.lines, model.at)?.nth ?? 0, last);
-  const at = row === -1 ? firstMatchFrom(lines, model.order, line.file) : matchIn(lines, row) + nth;
+  const from = lines.some(({ file }) => file === line.file) ? line.file : model.selected;
+  const at = row === -1 ? firstMatchFrom(lines, model.order, from) : matchIn(lines, row) + nth;
   const known = new Set(model.found.lines.map(({ file }) => file));
   const added = openAtFirst(lines, model.closed).filter((file) => !known.has(file));
 
@@ -531,14 +534,14 @@ const searchesFor = (model: Narrowed & { hidden: readonly number[]; opened: Open
   return isTextSearch(model) ? [SearchText.make({ query, ...searchedIn(model), opened })] : [];
 };
 
-/** Hides what was just viewed, when viewed files are to be hidden. */
+/** Leaves out the files that are viewed now, when those are to be hidden. */
 const withoutViewed = <M extends Narrowed & { hidden: readonly number[]; opened: Opened }>(
   { viewed: before }: Pick<Narrowed, 'viewed'>,
   turned: M,
 ) => {
   const { hideViewed, viewed, pinned } = turned;
 
-  if (!hideViewed || viewed.length <= before.length) {
+  if (!hideViewed) {
     return { left: turned, searches: [] };
   }
 
@@ -1172,7 +1175,8 @@ export const ReviewViewNoDeps = Html.component({
       }
 
       const { chosen, save } = choose(model, { hide: '' });
-      const isHiding = model.choices.hide !== '';
+      // What hides nothing here can hide files in another branch.
+      const isHiding = model.choices.hide !== '' && model.hidden.length > 0;
       const shown = isHiding ? chosen : model;
       const saves = isHiding ? [save] : [];
       // The reader wants to see the matches in the files that are hidden.

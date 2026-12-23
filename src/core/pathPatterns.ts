@@ -1,12 +1,19 @@
 import ignore from 'ignore';
 
-// Spaces at the end count when they are escaped, as in Git.
-const trimmed = /^\s*((?:\\.|[^\\])*?)\s*$/su;
+/** Trims a pattern. A space at the end counts when it is escaped, as in Git. */
+const trimPattern = (text: string) => {
+  const started = text.trimStart();
+  const trimmed = started.trimEnd();
+  const isEscaped = /(?<!\\)(?:\\\\)*\\$/u.test(trimmed);
+
+  return isEscaped ? started.slice(0, trimmed.length + 1) : trimmed;
+};
+
 const listed = /(?:\\.|[^,])+/gsu;
 
 /** The patterns in a list with commas between. `\,` is a comma in a pattern. */
 export const patternsIn = (list: string): readonly string[] =>
-  (list.match(listed) ?? []).map((text) => trimmed.exec(text)?.[1] ?? '').filter(Boolean);
+  (list.match(listed) ?? []).map(trimPattern).filter(Boolean);
 
 /** Tells whether a path matches, by the rules of .gitignore. */
 export const pathMatcher = (patterns: readonly string[]): ((path: string) => boolean) => {

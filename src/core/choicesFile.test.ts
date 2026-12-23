@@ -280,3 +280,14 @@ it.effect('gives up on a file that never opens', () =>
     expect(problem).toContain('takes too long');
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.live('says so when what is hidden cannot be saved, because no repository is known', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const { message } = yield* Effect.flip(save(folder, { hide: '*.snap' }));
+
+    expect(message).toContain('Reload');
+    expect(yield* savedChoices(folder).read()).toEqual({ choices: defaults });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

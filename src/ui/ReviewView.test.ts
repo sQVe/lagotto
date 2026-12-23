@@ -1517,3 +1517,40 @@ it.effect('hiding the current match goes nowhere, and one past the limit is not 
     expect(story.model).toMatchObject({ at: 0, listed: [2], ...place });
   }),
 );
+
+it.effect('hiding the current match elsewhere goes on from the file on screen', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+    const found = [foundLine(0, 3), foundLine(1, 4), foundLine(2, 5)];
+
+    story.resolve(SearchText, answer('retry', found));
+    story.send(ReviewMessage.ViewedFile({ index: 2 }));
+    story.send(ReviewMessage.PickedChoices({ changes: { hide: 'src/a.ts' } }));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'src/a.ts' } }));
+    story.resolve(SearchText, answer('retry', found.slice(1)));
+    expect(story.model).toMatchObject({ at: 1, selected: 2 });
+  }),
+);
+
+it.effect('Show all keeps what is saved to hide when it hides nothing here', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('*.snap');
+
+    story.send(ReviewMessage.TypedQuery({ query: 'src' })).send(ReviewMessage.ClickedShowAll());
+    expect(story.model).toMatchObject({ query: '', choices: { hide: '*.snap' } });
+  }),
+);
+
+it.effect('a file comes back when its mark goes while viewed files are hidden', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('');
+
+    story.send(ReviewMessage.PickedHideViewed({ on: true }));
+    story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+    expect(story.model).toMatchObject({ listed: [1, 2] });
+    story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: false }] }));
+    expect(story.model).toMatchObject({ listed: [0, 1, 2] });
+  }),
+);
