@@ -75,7 +75,6 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
     },
     view: (parts) => {
       const icon = h.svg
-        .class('optionMenuIcon')
         .attr('viewBox', '0 0 16 16')
         .attr('aria-hidden', 'true')
         .children(h.path.attr('d', menu.icon));

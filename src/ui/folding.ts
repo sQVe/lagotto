@@ -38,7 +38,6 @@ export const foldersButton = <M>(
   const icon = open ? icons.collapse : icons.expand;
 
   return button(h, 'icon', pressed(open))
-    .class('foldersButton')
     .attr('aria-label', name)
     .attrs(tip(name))
     .disabled(!open && !closed)

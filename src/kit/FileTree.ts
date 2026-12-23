@@ -128,11 +128,11 @@ const describe = (root: ShadowRoot) => {
   }
 };
 
-const isOutermost = (folder: string) => folder.indexOf('/') === folder.length - 1;
+const depthOf = (folder: string) => folder.split('/').length - 1;
 
 /** The folders that a tree can close. The headings stay, so the first folders of each show. */
 const foldable = (folders: Iterable<string>, grouped: boolean) =>
-  Array.from(folders).filter((folder) => !grouped || !isOutermost(folder));
+  Array.from(folders).filter((folder) => !grouped || depthOf(folder) > 1);
 
 /** Says which folders show as open and closed. One inside a closed folder does not show. */
 export const describeFolders = (
@@ -140,15 +140,14 @@ export const describeFolders = (
   closed: ReadonlySet<string>,
   grouped: boolean,
 ): Folds => {
-  const isShown = (folder: string) => {
+  const first = grouped ? 2 : 1;
+
+  // A folder that shows as open has an open one around it, so the first ones tell.
+  const open = Array.from(folders).some((folder) => {
     const heading = folder.slice(0, folder.indexOf('/') + 1);
-    const inside = grouped ? folder.slice(heading.length) : folder;
 
-    return isOutermost(inside) && !closed.has(heading);
-  };
-
-  // A folder that shows as open has an open one around it, up to the outermost.
-  const open = foldable(folders, grouped).some((folder) => isShown(folder) && !closed.has(folder));
+    return depthOf(folder) === first && !closed.has(folder) && !closed.has(heading);
+  });
 
   return { open, closed: closed.size > 0 };
 };

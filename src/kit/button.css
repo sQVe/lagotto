@@ -31,6 +31,16 @@
   padding: var(--space-3);
   color: var(--color-control-icon);
 
+  > svg {
+    display: block;
+    width: 16px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
   &:hover {
     color: var(--color-control-text);
   }
