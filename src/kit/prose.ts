@@ -1,8 +1,11 @@
-import { buttonElement } from './button.ts';
+import { drawGap } from './gapRow.ts';
+import { gapStep } from './gaps.ts';
+import type { From } from './gaps.ts';
 import { pictureRow, renderPictures, svgAddress } from './imagePreview.ts';
 import { compareDocuments, contextRows } from './markdown.ts';
 import type { Row } from './markdown.ts';
 import { reconstruct } from './reconstruct.ts';
+import { pixels, rowHeights } from './rowHeights.ts';
 import type { Read, Passage } from './selection.ts';
 import { setTip } from './Tooltip.ts';
 
@@ -109,8 +112,31 @@ export const reveal = (view: DocumentView, first: number, last: number): void =>
   view.passages = passages(view.visible);
 };
 
+/** The rows that a button of a gap opens. An arrow opens whole blocks until that is enough lines. */
+export const rowsToOpen = (
+  { rows }: DocumentView,
+  { first, last }: NonNullable<Row['gap']>,
+  from: From,
+): { readonly first: number; readonly last: number } => {
+  const hidden = rows.slice(first, last + 1);
+
+  if (from === 'above') {
+    const enough = (hidden[0]?.start ?? 0) + gapStep;
+    const rest = hidden.findIndex(({ start }) => start >= enough);
+
+    return { first, last: rest === -1 ? last : first + rest - 1 };
+  }
+
+  if (from === 'below') {
+    const enough = (hidden.at(-1)?.end ?? 0) - gapStep;
+
+    return { first: first + hidden.findLastIndex(({ end }) => end <= enough) + 1, last };
+  }
+
+  return { first, last };
+};
+
 const indent = 16;
-const step = 4;
 const phrasing = new Set(['em', 'strong', 's', 'code', 'a']);
 
 const appendPart = (cell: HTMLElement, part: Row['parts'][number]) => {
@@ -241,7 +267,7 @@ const content = (row: Row) => {
 export const renderRow = (
   node: HTMLElement,
   row: Row,
-  expand: (first: number, last: number, upward: boolean) => void,
+  open: (from: From) => void,
   signal: AbortSignal,
 ): void => {
   if (row.pictures) {
@@ -251,39 +277,19 @@ export const renderRow = (
     return;
   }
 
-  node.className = 'page documentRow';
-
   if (row.gap) {
-    const { first, last, trailing } = row.gap;
+    const { first, trailing } = row.gap;
+    const next = row.start + 1;
+    const lines = row.end - row.start;
 
-    node.classList.add('fold');
-    const count = row.end - row.start;
-    const label = 'Show ' + count + (count === 1 ? ' line' : ' lines');
-
-    if (first > 0 && last - first >= 2) {
-      node.append(
-        buttonElement('small', '↓ More below', () => {
-          expand(first, Math.min(first + step, last), false);
-        }),
-      );
-    }
-
-    node.append(
-      buttonElement('small', label, () => {
-        expand(first, last, first === 0);
-      }),
-    );
-
-    if (!trailing && last - first >= 2) {
-      node.append(
-        buttonElement('small', '↑ More above', () => {
-          expand(Math.max(first, last - step), last, true);
-        }),
-      );
-    }
+    node.className = 'page gapRow';
+    node.style.height = pixels(rowHeights.gap);
+    drawGap(node, { next, lines, above: first > 0, below: !trailing }, open);
 
     return;
   }
+
+  node.className = 'page documentRow';
 
   if (row.block) {
     node.dataset.change = row.block;

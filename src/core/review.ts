@@ -16,6 +16,12 @@ const Start = Schema.Tuple([Schema.Int, Schema.Int]);
  */
 const Stop = Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)]);
 
+/**
+ * Unchanged lines that the diff leaves out: the first old and new one, and how many there are. The
+ * number of lines after the last change is not known until the old file is read.
+ */
+const Gap = Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)]);
+
 const Pages = Schema.Struct({
   first: Schema.Int,
   pages: Schema.Array(Schema.Int),
@@ -42,6 +48,8 @@ export const Review = Schema.Struct({
       markdown: Schema.optionalKey(Schema.Boolean),
       image: Schema.optionalKey(Schema.Boolean),
       picture: Schema.optionalKey(Schema.Boolean),
+      /** What is hidden before the first hunk, between the hunks and after the last one. */
+      gaps: Schema.optionalKey(Schema.Array(Gap)),
       status: Schema.String,
       from: Schema.optionalKey(Schema.String),
       mode: Schema.optionalKey(Schema.String),
@@ -89,6 +97,24 @@ export const PageResult = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
 ]);
 
+/** The old version of a file, as far as it tells about the hidden lines. */
+const OldFile = Schema.Struct({
+  lines: Schema.Int,
+  /** The part of the file that the code below a gap starts in, and the line where it starts. */
+  headings: Schema.Array(Schema.Struct({ gap: Schema.Int, line: Schema.Int, text: Schema.String })),
+});
+
+const hiddenLimit = 96;
+const firstLine = Schema.Int.check(Schema.isGreaterThan(0));
+
+/** Unchanged lines of a file that the diff leaves out, from an old and a new line on. */
+export const HiddenLines = Schema.Struct({
+  index: Schema.Int,
+  old: firstLine,
+  next: firstLine,
+  lines: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: hiddenLimit })),
+});
+
 const PageBatch = Schema.Array(Schema.Int).check(Schema.isMaxLength(pageBatchLimit));
 
 export class Reviews extends RpcGroup.make(
@@ -106,6 +132,12 @@ export class Reviews extends RpcGroup.make(
     success: Schema.String,
     error: ReviewError,
   }),
+  Rpc.make('readOldFile', {
+    payload: { index: Schema.Int },
+    success: OldFile,
+    error: ReviewError,
+  }),
+  Rpc.make('readHidden', { payload: HiddenLines, success: Schema.String, error: ReviewError }),
   Rpc.make('readPicture', {
     payload: { index: Schema.Int, side: Side },
     success: Schema.String,

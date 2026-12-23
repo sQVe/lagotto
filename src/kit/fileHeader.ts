@@ -1,6 +1,8 @@
 import { buttonElement } from './button.ts';
 import { checkboxElement } from './checkbox.ts';
 import { setMenu } from './contextMenu.ts';
+import { wholeActions } from './gaps.ts';
+import type { Shown } from './gaps.ts';
 import { iconElement } from './iconElement.ts';
 import { icons } from './icons.ts';
 import { plural } from './plural.ts';
@@ -27,14 +29,15 @@ interface Actions {
   rendered: boolean;
   failed: boolean;
   hidden: boolean;
-  expanded: boolean;
+  /** How much of the file is on screen, when the diff hides some of it. */
+  shown: Shown | undefined;
   viewed: boolean;
   /** Whether the file changed after it was viewed. */
   changed: boolean;
   /** How many changed lines are left, when some are viewed. */
   left: number | undefined;
   view: (index: number) => void;
-  fold: (index: number) => void;
+  turnWhole: (index: number) => void;
   switchMode: (index: number, rich: boolean) => void;
 }
 
@@ -113,6 +116,23 @@ const viewToggle = ({ index, file }: Header, { rendered, hidden, switchMode }: A
   });
 };
 
+const wholeToggle = (index: number, { shown, turnWhole }: Actions) => {
+  const isWhole = shown === 'whole';
+  const action = wholeActions[isWhole ? 'whole' : 'part'];
+  const icon = isWhole ? icons.fold : icons.unfold;
+
+  return toggleElement({
+    label: 'Whole file',
+    action,
+    icon,
+    pressed: isWhole,
+    marked: false,
+    pick: () => {
+      turnWhole(index);
+    },
+  });
+};
+
 /** Shows whether the reviewer has viewed the file, without a new header that would lose the focus. */
 export const showViewed = (
   element: HTMLElement,
@@ -173,7 +193,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
   bar.className = 'fileBar';
   bar.style.height = pixels(rowHeights.fileHeader);
-  setMenu(bar, 'file', block.index);
+  setMenu(bar, 'file', block.index, actions.shown);
   bar.append(button);
   element.append(bar);
 
@@ -185,22 +205,15 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
     bar.append(warning);
   }
 
-  if (block.file.markdown === true || block.file.image === true) {
-    const index = block.index;
-    const rendered = actions.rendered;
+  const { index } = block;
 
-    if (rendered && actions.expanded) {
-      bar.append(
-        buttonElement('small', 'Fold context', () => {
-          actions.fold(index);
-        }),
-      );
-    }
-
-    bar.append(viewToggle(block, actions));
+  if (actions.shown) {
+    bar.append(wholeToggle(index, actions));
   }
 
-  const { index } = block;
+  if (block.file.markdown === true || block.file.image === true) {
+    bar.append(viewToggle(block, actions));
+  }
 
   const viewed = checkboxElement({
     label: 'Viewed',

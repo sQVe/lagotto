@@ -7,6 +7,9 @@ import { isPicturePath } from './pictures.ts';
 /** The first old and the first new line of a page, or the next ones when it has none. */
 type Start = [number, number];
 
+/** Unchanged lines that a diff leaves out: the first old and new one, and how many there are. */
+type Gap = [old: number, next: number, lines?: number];
+
 interface Unified {
   first: number;
   pages: number[];
@@ -29,6 +32,10 @@ interface Entry {
   markdown?: boolean;
   image?: boolean;
   picture?: boolean;
+  /** What is hidden before each hunk and after the last one, which the patch cannot count. */
+  gaps?: Gap[];
+  /** What Git wrote after the line numbers of each hunk, byte by byte. */
+  headings?: string[];
   additions: number;
   deletions: number;
 }
@@ -39,17 +46,18 @@ export interface PatchIndex {
 }
 
 const newline = 10;
-const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?/u;
+const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?(?: @@ ?(.*))?/u;
 
 const previewOf = (path: string) => (/\.svg$/iu.test(path) ? 'image' : 'markdown');
 
-const modeStatuses = new Set(['M', 'R', 'C']);
+/** What a file can be that existed before and still does. */
+const keptStatuses = new Set(['M', 'R', 'C']);
 
 const modeChange = (record: string[], status: string) => {
   const before = record[0]?.slice(1) ?? '';
   const after = record[1] ?? '';
 
-  return modeStatuses.has(status) && before !== after ? before + ' → ' + after : undefined;
+  return keptStatuses.has(status) && before !== after ? before + ' → ' + after : undefined;
 };
 
 // A raw record reads `:<old mode> <new mode> <old id> <new id> <status>`, then the path, with the
@@ -91,6 +99,25 @@ const startsOf = (slices: readonly Slice[]) =>
     deletions > 0 ? left : left + 1,
     additions > 0 ? right : right + 1,
   ]);
+
+/** Notes what is hidden before a hunk, and that all after it is hidden as far as the patch says. */
+const noteHunk = (
+  file: Entry,
+  { old, next }: { old: number; next: number },
+  { removed, added, heading }: { removed: number; added: number; heading: string },
+) => {
+  file.gaps ??= [[1, 1]];
+  file.headings ??= [];
+  file.headings.push(heading);
+
+  const last = file.gaps.at(-1);
+
+  if (last) {
+    last[2] = old - last[0];
+  }
+
+  file.gaps.push([old + removed, next + added]);
+};
 
 const separator = '\0\0';
 const binary = 'Binary files ';
@@ -139,6 +166,7 @@ export const indexPatch = (
   let unified = pager(1);
   let inHunk = false;
   let regular = false;
+  let hides = false;
 
   const add = (added: readonly Slice[]) => {
     const first = slices.length;
@@ -202,6 +230,7 @@ export const indexPatch = (
 
       const { status } = file;
 
+      hides = !read.special && keptStatuses.has(status);
       files.push(file);
       secondHalf = status === 'T';
     } else {
@@ -214,7 +243,8 @@ export const indexPatch = (
   };
 
   const begin = (data: Buffer) => {
-    const match = hunk.exec(data.toString());
+    // Every byte of the heading counts, because it is looked up in the file later.
+    const match = hunk.exec(data.toString('latin1'));
 
     if (!match || !file) {
       return;
@@ -227,6 +257,13 @@ export const indexPatch = (
     // An empty Git range names the line before the insertion point.
     const left = Number(match[1]) + Number(match[2] === '0');
     const right = Number(match[3]) + Number(match[4] === '0');
+
+    if (hides) {
+      const removed = Number(match[2] ?? 1);
+      const added = Number(match[4] ?? 1);
+
+      noteHunk(file, { old: left, next: right }, { removed, added, heading: match[5] ?? '' });
+    }
 
     split.hunk(left, right, !inHunk);
     unified.hunk(left, right, !inHunk);

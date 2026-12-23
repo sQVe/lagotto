@@ -13,6 +13,7 @@ import { menuFor } from '../kit/contextMenu.ts';
 import { DiffView, Pages } from '../kit/DiffView.ts';
 import type { Content } from '../kit/DiffView.ts';
 import { FileTree, Folds } from '../kit/FileTree.ts';
+import type { HiddenLines } from '../kit/gaps.ts';
 import { plural } from '../kit/plural.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { tip, Tooltip } from '../kit/Tooltip.ts';
@@ -201,6 +202,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PressedNextFile: {},
   PressedPreviousFile: {},
   ToggledFile: { index: Schema.Int },
+  TurnedWhole: { index: Schema.Int },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
   ChangedFolders: { folders: Folds },
@@ -368,6 +370,7 @@ export const ReviewViewNoDeps = Html.component({
         'part',
         'step',
         'toggle',
+        'turnWhole',
         'collapseAll',
         'expandAll',
         'copy',
@@ -459,6 +462,10 @@ export const ReviewViewNoDeps = Html.component({
     ToggledFile: ({ model }, { index }) =>
       model.state === 'ready'
         ? { ...model, act: 'toggle', target: index, sequence: model.sequence + 1 }
+        : model,
+    TurnedWhole: ({ model }, { index }) =>
+      model.state === 'ready'
+        ? { ...model, act: 'turnWhole', target: index, sequence: model.sequence + 1 }
         : model,
     FoldedFiles: ({ model }, { closed }) =>
       model.state === 'ready'
@@ -810,6 +817,7 @@ export const ReviewViewNoDeps = Html.component({
         ActionMenu(h, {
           onEmit: {
             ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
+            TurnedWhole: ({ index }) => ReviewMessage.TurnedWhole({ index }),
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             CopiedSelection: () => ReviewMessage.CopiedSelection(),
@@ -863,6 +871,10 @@ const pages = Layer.effect(
 
         return requests[content]().pipe(Effect.timeout('30 seconds'));
       },
+      readOldFile: (index: number) =>
+        client.readOldFile({ index }).pipe(Effect.timeout('30 seconds')),
+      readHidden: (lines: HiddenLines) =>
+        client.readHidden(lines).pipe(Effect.timeout('30 seconds')),
       batchLimit: pageBatchLimit,
       readPages: (indices: readonly number[]) =>
         client.readPages({ indices }).pipe(Effect.timeout('30 seconds')),

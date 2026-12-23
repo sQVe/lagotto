@@ -4,6 +4,7 @@ import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { contextMenu, OpenedMenu } from '../kit/contextMenu.ts';
 import { Folds } from '../kit/FileTree.ts';
+import { wholeActions } from '../kit/gaps.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
 import { foldFilesNames } from './folding.ts';
@@ -19,6 +20,7 @@ interface Marked {
 const Events = UiSchema.TaggedEnum({
   OpenedMenu: {},
   ToggledFile: { index: Schema.Int },
+  TurnedWhole: { index: Schema.Int },
   ToggledViewed: { index: Schema.Int },
   FoldedFiles: { closed: Schema.Boolean },
   CopiedSelection: {},
@@ -60,6 +62,7 @@ const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) 
       { value: 'name', label: 'Copy file name' },
       { value: 'viewed', label: mark, apart: true },
       { value: 'fold', label: fold },
+      ...(menu.shown ? [{ value: 'whole', label: wholeActions[menu.shown] }] : []),
       { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },
       { value: 'expandAll', label: foldFilesNames.expand, disabled: !folds.closed },
     ];
@@ -75,6 +78,13 @@ const actionsFor = (menu: OpenedMenu | null, { closed, viewed, folds }: Marked) 
 
   return menu ? [{ value: 'branch', label: 'Copy branch name' }] : [];
 };
+
+const copyable = ({ path, branch }: { path: string; branch: string }) =>
+  new Map([
+    ['path', path],
+    ['name', path.slice(path.lastIndexOf('/') + 1)],
+    ['branch', branch],
+  ]);
 
 export const ActionMenu = Html.component({
   name: 'ActionMenu',
@@ -96,20 +106,17 @@ export const ActionMenu = Html.component({
     PickedAction: (context, { action }) => {
       const index = context.model.menu?.index ?? -1;
       const path = context.props.paths[index] ?? '';
+      const copied = copyable({ path, branch: context.props.branch }).get(action);
+
+      if (copied !== undefined) {
+        return context.run(CopyText.make({ text: copied })).emit(Events.StartedCopy());
+      }
 
       switch (action) {
-        case 'path':
-          return context.run(CopyText.make({ text: path })).emit(Events.StartedCopy());
-        case 'name':
-          return context
-            .run(CopyText.make({ text: path.slice(path.lastIndexOf('/') + 1) }))
-            .emit(Events.StartedCopy());
-        case 'branch':
-          return context
-            .run(CopyText.make({ text: context.props.branch }))
-            .emit(Events.StartedCopy());
         case 'fold':
           return context.emit(Events.ToggledFile({ index }));
+        case 'whole':
+          return context.emit(Events.TurnedWhole({ index }));
         case 'collapseAll':
         case 'expandAll':
           return context.emit(Events.FoldedFiles({ closed: action === 'collapseAll' }));

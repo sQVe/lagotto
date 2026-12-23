@@ -38,6 +38,7 @@ it.effect.each([
 
 it.effect.each([
   ['file', 'fold', { _tag: 'ToggledFile', index: 1 }],
+  ['file', 'whole', { _tag: 'TurnedWhole', index: 1 }],
   ['file', 'viewed', { _tag: 'ToggledViewed', index: 1 }],
   ['file', 'collapseAll', { _tag: 'FoldedFiles', closed: true }],
   ['file', 'expandAll', { _tag: 'FoldedFiles', closed: false }],
@@ -79,6 +80,27 @@ it.effect.each([
 
     for (const name of labels) {
       scene.expect(HtmlLocator.role('menuitem', { name: new RegExp(name, 'u') })).toExist();
+    }
+  }),
+);
+
+it.effect.each([
+  [undefined, []],
+  ['part', ['Show the whole file']],
+  ['whole', ['Hide unchanged code']],
+] as const)('a file that shows %s of its code offers the other', ([shown, names]) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, props);
+    const known = shown ? { shown } : {};
+    const others = 6;
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor, ...known });
+    scene.emitted({ _tag: 'OpenedMenu' });
+    scene.expect(HtmlLocator.role('menuitem')).toHaveCount(others + names.length);
+
+    for (const name of names) {
+      scene.expect(HtmlLocator.role('menuitem', { name })).toExist();
     }
   }),
 );

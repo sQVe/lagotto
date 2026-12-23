@@ -403,6 +403,16 @@ it.effect('closing a file from its menu keeps the reviewer in place', () =>
   }),
 );
 
+it.effect('shows a whole file from its menu', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.TurnedWhole({ index: 1 }));
+
+    expect(story.model).toMatchObject({ selected: 0, act: 'turnWhole', target: 1, sequence: 1 });
+  }),
+);
+
 it.effect('collapses and expands all files without leaving the current one', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});

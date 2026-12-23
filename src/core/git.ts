@@ -2,7 +2,7 @@ import { isUtf8 } from 'node:buffer';
 import { readlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { Effect, Predicate, Stream, FileSystem } from 'effect';
+import { Effect, Predicate, Semaphore, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -10,11 +10,13 @@ import type { ChildProcessSpawner } from 'effect/process';
 import { changedLines } from './changedLines.ts';
 import { byReadingOrder, classify } from './fileGroups.ts';
 import { gitEnvironment } from './gitEnvironment.ts';
+import { contextPage, indexOldFile } from './oldFile.ts';
+import type { OldFile } from './oldFile.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 import { pictureAddress } from './pictures.ts';
 import { pageBatchLimit, ReviewError } from './review.ts';
-import type { PageResult, Side } from './review.ts';
+import type { HiddenLines, PageResult, Side } from './review.ts';
 
 const execute = Effect.fn('execute')(
   function* (root: string, args: string[], input?: string) {
@@ -192,6 +194,27 @@ const readPlace = Effect.fn('readPlace')(function* (root: string) {
   return { repository: yield* fs.realPath(resolve(root, folder)), branch };
 });
 
+const fillFrom = Effect.fn('fillFrom')(function* (
+  file: FileSystem.File,
+  into: Uint8Array,
+  offset: number,
+) {
+  let filled = 0;
+
+  while (filled < into.length) {
+    const position = BigInt(offset + filled);
+    const read = yield* file.read(into.subarray(filled), { position });
+
+    if (read === 0) {
+      break;
+    }
+
+    filled += read;
+  }
+
+  return filled;
+});
+
 const attributeFields = 3;
 
 const readGenerated = Effect.fn('readGenerated')(function* (root: string, paths: string[]) {
@@ -255,6 +278,44 @@ const orderFiles = (index: PatchIndex, marked: ReadonlyMap<string, boolean>) => 
 
   return { files, slices };
 };
+
+/** Copies a file from Git when its hidden lines are first needed, and finds its lines. */
+const copyOldFile = Effect.fn('copyOldFile')(function* (
+  root: string,
+  { object, target }: { object: string; target: string },
+  { group, gaps = [], headings = [] }: ReturnType<typeof orderFiles>['files'][number],
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const output = yield* fs.open(target, { flag: 'w' });
+
+  const child = yield* ChildProcess.make('git', ['-C', root, 'cat-file', 'blob', object], {
+    ...gitEnvironment,
+    stderr: 'ignore',
+  });
+
+  // Git takes any line that starts with a letter for a heading, and prose is full of those.
+  const named = group === 'docs' ? [] : headings;
+
+  const written = named.map((bytes, gap) => {
+    const [old = 1, , lines = 0] = gaps[gap] ?? [];
+
+    return { before: old + lines, bytes };
+  });
+
+  const parser = indexOldFile(written);
+
+  yield* Stream.runForEach(child.stdout, (chunk) => {
+    parser.push(chunk);
+
+    return output.writeAll(chunk);
+  });
+
+  if ((yield* child.exitCode) !== 0) {
+    return yield* new ReviewError({ message: 'Git could not read the old version.' });
+  }
+
+  return parser.finish();
+}, Effect.scoped);
 
 const build = Effect.fn('build')(
   function* (directory: string) {
@@ -392,23 +453,6 @@ const build = Effect.fn('build')(
     const snapshot = yield* fs.open(target, { flag: 'r' });
     const readChunkSize = 65_536;
 
-    const readInto = Effect.fn('readInto')(function* (into: Uint8Array, offset: number) {
-      let filled = 0;
-
-      while (filled < into.length) {
-        const position = BigInt(offset + filled);
-        const read = yield* snapshot.read(into.subarray(filled), { position });
-
-        if (read === 0) {
-          break;
-        }
-
-        filled += read;
-      }
-
-      return filled;
-    });
-
     const readSpan = Effect.fn('readSpan')(function* (offset: number, size: number) {
       if (size <= 0) {
         return '';
@@ -520,7 +564,7 @@ const build = Effect.fn('build')(
         for (const { offset, size } of spans) {
           const part = Buffer.alloc(size);
 
-          if ((yield* readInto(part, offset)) !== size) {
+          if ((yield* fillFrom(snapshot, part, offset)) !== size) {
             return yield* new ReviewError({ message: 'Cannot read the changes of this file.' });
           }
 
@@ -573,6 +617,67 @@ const build = Effect.fn('build')(
 
       return blob.output;
     });
+
+    const oldFiles = new Map<number, OldFile>();
+    const copying = Semaphore.makeUnsafe(1);
+    const oldCopy = (id: number) => folder + '/old-' + id;
+
+    const openOldFile = Effect.fn('openOldFile')(
+      function* (id: number) {
+        const file = files[id];
+
+        if (!file?.gaps) {
+          return yield* new ReviewError({ message: 'This file has no hidden lines.' });
+        }
+
+        const known = oldFiles.get(id);
+
+        if (known) {
+          return known;
+        }
+
+        const object = ancestor.trim() + ':' + (file.from ?? file.path);
+        const copied = yield* copyOldFile(root, { object, target: oldCopy(id) }, file);
+
+        oldFiles.set(id, copied);
+
+        return copied;
+      },
+      (effect) => copying.withPermit(effect),
+    );
+
+    const readOldFile = Effect.fn('readOldFile')(
+      function* (id: number) {
+        const { starts, headings } = yield* openOldFile(id);
+
+        return { lines: starts.length - 1, headings };
+      },
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
+    /** Reads hidden lines as a page. They are the same in both versions, so the old one has them. */
+    const readHidden = Effect.fn('readHidden')(
+      function* ({ index: id, old, next, lines }: typeof HiddenLines.Type) {
+        const { starts } = yield* openOldFile(id);
+        const start = starts[old - 1];
+        const end = starts[old - 1 + lines];
+
+        if (start === undefined || end === undefined) {
+          return yield* new ReviewError({ message: 'The file has no such lines.' });
+        }
+
+        const part = Buffer.alloc(end - start);
+        const copy = yield* fs.open(oldCopy(id), { flag: 'r' });
+
+        if ((yield* fillFrom(copy, part, start)) !== part.length) {
+          return yield* new ReviewError({ message: 'Cannot read the hidden lines.' });
+        }
+
+        return contextPage(part.toString('utf8'), { old, next, lines });
+      },
+      Effect.scoped,
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
 
     const readOldPicture = Effect.fn('readOldPicture')(function* (path: string) {
       const object = ancestor.trim() + ':' + path;
@@ -628,6 +733,8 @@ const build = Effect.fn('build')(
       readPages,
       readBase,
       readPicture,
+      readOldFile,
+      readHidden,
       readChanges,
     };
   },

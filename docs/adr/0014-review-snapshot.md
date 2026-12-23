@@ -23,6 +23,16 @@ file that replaces no lines, because its pages are the same.
 Note in the same pass where the changes start in each list, and send that with the file list. The
 hotkeys for the next and previous change can then go straight to a page that is not loaded.
 
+Note the hidden lines before each hunk there too, and the function names that Git writes beside
+them. The patch does not say how long the old file is, so the lines after the last hunk stay unknown
+until someone reads that file.
+
+Copy the old version of a file into the temporary folder the first time its hidden lines are wanted.
+Find it by merge-base commit and original path, which edits cannot change, and note where each line
+starts. Serve the hidden lines as patch text, so they are drawn, selected and copied like any other
+page. Hidden lines are the same in both versions, so the old one is enough. Only the host relies on
+that.
+
 When rendering Markdown or an SVG image, address the base blob by merge-base commit and original
 path from the review manifest. Reconstruct the other revision from captured pages. Bound the base
 and patch sizes before transferring them. This preserves reference definitions and surrounding
@@ -41,6 +51,9 @@ review still scans the diff once and needs temporary disk space proportional to 
 up edits. Rows bound the work per page, but a very long line can still be costly.
 
 ## Alternatives considered
+
+Asking Git for more context would need no copy of the old file, but it diffs the working file again
+and could show newer edits.
 
 Asking the host for a new review at each change of layout would keep one list, but takes seconds on
 a large review and could show newer edits.

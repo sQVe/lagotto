@@ -34,6 +34,14 @@ in the new pages by line number, and move it back once it is drawn. Row counts a
 it, because wrapping makes pages taller than expected. A new width also drops the heights of pages
 off screen. Until they are drawn again their height is a guess, so the scrollbar can move a little.
 
+Draw hidden lines that the reader opens as extra pages. Give them page numbers after those of the
+review, so everything that works with pages needs to know little about them. They are no change, so
+the hotkeys, the counts and the marks skip them. Keep what is open in the diff view and forget it on
+reload.
+
+Opening lines keeps the row beside the click in place until the reader scrolls. Long lines can wrap,
+so the height of a new page above that row is a guess until it is drawn.
+
 Reserve a fixed row outside the scroll container for the active file. Move its actual header into
 that row when the inline header has scrolled past the top. This keeps the visible controls and their
 click targets together without switching positioning rules based on scroll speed.

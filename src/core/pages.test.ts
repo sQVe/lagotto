@@ -341,3 +341,58 @@ test('both halves of a changed file type have a stop', () => {
     [1, 1],
   ]);
 });
+
+test('says which lines each file hides before, between and after its hunks', () => {
+  const patch =
+    'diff --git a/a b/a\n--- a/a\n+++ b/a\n' +
+    '@@ -11,3 +11,4 @@ first line above\n a\n+b\n c\n d\n' +
+    '@@ -40,2 +41 @@\n a\n-b\n';
+
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch([':100644 100644 0 0 M', 'a'], index.files, index.slices, 0);
+
+  parser.push(Buffer.from(patch));
+  parser.finish();
+
+  expect(index.files[0]).toMatchObject({
+    gaps: [
+      [1, 1, 10],
+      [14, 15, 26],
+      [42, 42],
+    ],
+    headings: ['first line above', ''],
+  });
+});
+
+test('counts from the line after an insertion when Git shows no lines around it', () => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch([':100644 100644 0 0 M', 'a'], index.files, index.slices, 0);
+
+  parser.push(Buffer.from('diff --git a/a b/a\n@@ -5,0 +6,2 @@\n+a\n+b\n'));
+  parser.finish();
+
+  expect(index.files[0]?.gaps).toEqual([
+    [1, 1, 5],
+    [6, 8],
+  ]);
+});
+
+const gapsOf = (record: string, patch: string) => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch([record, 'a'], index.files, index.slices, 0);
+
+  parser.push(Buffer.from(patch));
+  parser.finish();
+
+  return index.files[0]?.gaps;
+};
+
+test('hides nothing of a file that was added, deleted or changed its type', () => {
+  const added = 'diff --git a/a b/a\n@@ -0,0 +1 @@\n+a\n';
+  const deleted = 'diff --git a/a b/a\n@@ -1 +0,0 @@\n-a\n';
+
+  expect(gapsOf(':000000 100644 0 0 A', added)).toBeUndefined();
+  expect(gapsOf(':100644 000000 0 0 D', deleted)).toBeUndefined();
+  expect(gapsOf(':100644 120000 0 0 T', deleted + added)).toBeUndefined();
+  expect(gapsOf(':160000 160000 0 0 M', deleted)).toBeUndefined();
+});
