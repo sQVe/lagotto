@@ -314,7 +314,7 @@ export const CommandMenu = Html.component({
 
     const changeSidebar = {
       label: commands.sidebar.name,
-      icon: icons.sidebar,
+      icon: icons.hideSidebar,
       keys: keysOf(commands.sidebar),
       message: CommandMenuMessage.PickedSidebar(),
     };

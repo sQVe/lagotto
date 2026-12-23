@@ -1,14 +1,3 @@
-/* One dot marks what is picked, on the button and in the menu. */
-.optionMenuButton[data-active]::after,
-.menuItem[data-checked]::before {
-  content: '';
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentcolor;
-}
-
 .optionMenuButton {
   position: relative;
 
@@ -21,8 +10,14 @@
     color: var(--color-control-text);
   }
 
-  &::after {
+  &[data-active]::after {
+    content: '';
+    position: absolute;
     top: var(--space-2);
     right: var(--space-1);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentcolor;
   }
 }

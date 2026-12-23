@@ -39,13 +39,13 @@ In the fixture, add a test, a workflow under `.github/`, a `pnpm-lock.yaml`, and
 `.gitattributes` marks `linguist-generated`. Replace a committed file with a folder of the same
 name.
 
-1. Open Group files, right of the search field, and pick By kind. Expect the groups Code, Tests,
-   Docs, Config and Generated, in that order, with the diff in the same order. Added and deleted
-   files have an A or a D at the right edge of their row, and modified files have no letter. Each
-   file header shows the lines added and removed, in one card with its changes. Closed files next to
-   each other join into one list, apart from the open files around it. The replaced file and its
-   folder both have a row. Drag from the end of one file into the next and copy. Expect exactly the
-   dragged text.
+1. Open View, at the bottom of the sidebar, and pick Group files by kind. Expect the groups Code,
+   Tests, Docs, Config and Generated, in that order, with the diff in the same order. Added and
+   deleted files have an A or a D at the right edge of their row, and modified files have no letter.
+   Each file header shows the lines added and removed, in one card with its changes. Closed files
+   next to each other join into one list, apart from the open files around it. The replaced file and
+   its folder both have a row. Drag from the end of one file into the next and copy. Expect exactly
+   the dragged text.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
    and expect it to open and stay selected, also after making the window taller. Scroll up and
@@ -69,38 +69,43 @@ Use the repository from the previous section, grouped by folder.
    expect the bar on the folder again. Its accessible name says it includes the current file.
 2. Search for a file in the closed folder. Expect the folder to open and show the match. Clear the
    search and expect it to close again.
-3. Pick By kind, close another folder, then pick By folder. Expect each grouping to keep its own
-   closed folders. A folder that holds only one folder shares its row, as in docs/adr, but never
-   with a heading.
-4. Make the window 900 pixels wide. Expect the buttons beside the search field and the status
+3. Group files by kind from View, close another folder, then turn it off. Expect each grouping to
+   keep its own closed folders. A folder that holds only one folder shares its row, as in docs/adr,
+   but never with a heading.
+4. Make the window 900 pixels wide. Expect the Filter button beside the search field and the status
    letters to stay inside the panel, and long names to shorten before the letters do.
 
 ## Filter the files
 
 Use the fixture from the previous section, with a few more source files.
 
-1. Expect the empty field to show the total, as in “Search 12 files”, with Name on beside it, and no
-   window scrollbar. Type part of a path in it. Expect the tree, the diff and the count, such as “3
-   of 12 files”, to follow each letter, and the field to keep focus. Two words match in any order.
+1. Expect the empty field to show the total, as in “Search 12 files”, with no switch in it, and no
+   window scrollbar. Click in it and expect Files, which is on, and Text. In a narrow sidebar they
+   show below it, and a click on a file still opens that file. Type part of a path in it. Expect the
+   tree, the diff and the count, such as “3 of 12 files”, to follow each letter, and the field to
+   keep focus. Two words match in any order.
 2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
    put, also after Escape clears the field.
 3. With the keyboard alone, tab to Filter files, open it and pick Tests. Expect only tests, the
-   other kinds to fade, the button to get a dot and say how many files are hidden, and the bottom of
-   the sidebar to say it too. Pick Docs too and expect it to darken and its files to join. Pick Docs
-   again. Pick Tests again and expect every file.
-4. Leave out a file between two others. Drag from one into the next and copy. Expect no text from
+   other kinds to fade, the button to get a dot and say how many files are hidden, a check at the
+   end of the row, and the bottom of the sidebar to say it too. Pick Docs too and expect it to
+   darken and its files to join. Pick Docs again. Pick Tests again and expect every file.
+4. Pick Tests and open a source file with Ctrl+P. Expect its row with “not in filter”, also in its
+   tooltip. Narrow the sidebar and expect those words to go before the name. Pick Docs and expect
+   the file to leave the list.
+5. Leave out a file between two others. Drag from one into the next and copy. Expect no text from
    the file that is left out. Select text in one file, search for another and copy. Expect the
    clipboard to stay as it was.
-5. Type something that matches nothing. Expect “No files match.” and “0 of” in the count. Press Show
+6. Type something that matches nothing. Expect “No files match.” and “0 of” in the count. Press Show
    all and expect every file and an empty field. While nothing matches, Tab should skip the diff.
-6. Scroll into a file. Open Filter files and type `*.snap, docs/` in Hide, one letter at a time.
+7. Scroll into a file. Open Filter files and type `*.snap, docs/` in Hide, one letter at a time.
    Expect the tree and the diff to follow, and the same line at the top once its file is back, also
    after `*` hid everything. Type a folder in Only and expect what is in both to stay hidden. Press
    Escape and expect the focus on the button.
-7. Reload, and open another worktree of the repository. Expect the same files hidden, and Only
+8. Reload, and open another worktree of the repository. Expect the same files hidden, and Only
    empty. Open another repository and expect nothing hidden. Press Show all, reload and expect every
    file.
-8. Hide everything. Expect “Every file is hidden.” with Show all files. Press it.
+9. Hide everything. Expect “Every file is hidden.” with Show all files. Press it.
 
 ## Search the text
 
@@ -116,9 +121,9 @@ Use the same fixture, with a word that is in several files, on added, removed an
 3. Press Enter and Shift+Enter. Expect the current line and the count to follow, round and round.
    Click a line and expect it to become the current one.
 4. Press Down. Expect the focus on the current line, and Up from the first row to return to the
-   field. Press Ctrl+F in the field twice. Expect Name, then Text, with what you typed selected. Do
-   the same with Name on and the tree.
-5. Reach Name, Text and Filter files with Tab, and switch with Space. Pick a kind and expect only
+   field. Press Ctrl+F in the field twice. Expect Files, then Text, with what you typed selected. Do
+   the same with Files on and the tree.
+5. Reach Files, Text and Filter files with Tab, and switch with Space. Pick a kind and expect only
    matches of that kind.
 6. Look at the diff while you do this. Expect every match yellow and the current one orange, in
    light and dark, in both layouts, on lines marked as viewed and where a match crosses two code
@@ -154,15 +159,15 @@ Use the same fixture, with a word that is in several files, on added, removed an
 
 Use the repository from the previous section.
 
-1. With By kind picked, scroll into a source file and close another one. Open Group files and pick
-   By folder, the first option and the default in a fresh profile. Expect one tree without group
-   headings, folders before files, and the diff in the same order. The line at the top should stay
-   put and the closed file should stay closed.
+1. With files grouped by kind, scroll into a source file and close another one. Turn Group files by
+   kind off in View, as it is in a fresh profile. Expect one tree without group headings, folders
+   before files, and the diff in the same order. The line at the top should stay put and the closed
+   file should stay closed.
 2. Drag from the end of one file into the next and copy. Expect exactly the dragged text.
 3. Search for a file and pick a kind. Expect the matches in the same order. Reload and expect the
    diff at the first file in the tree.
-4. With the keyboard alone, pick By kind again. Expect the groups back and the focus on the button.
-   Reload and expect By kind to still be picked.
+4. With the keyboard alone, turn it on again. Expect the groups back and the focus on the button.
+   Reload and expect it to still be on.
 
 ## Change the layout
 
@@ -215,9 +220,9 @@ Unicode, one indented by 70 spaces, an empty line, a long link and a word of 300
 Use the repository from Wrap long lines, with a few more files. Repeat in light and dark.
 
 1. Scroll until the second row of a wrapped line is at the top. Close and open the sidebar with the
-   button in its corner, Ctrl+B, Ctrl+K and by dragging its edge to the left. Expect that line to
-   stay at the top each time. Expect the button to stay where it is, and only the header at the top
-   to leave room for it.
+   button above the file list, Ctrl+B, Ctrl+K and by dragging its edge to the left. Expect that line
+   to stay at the top each time. Expect the button at the end of the sidebar while it is open, and
+   otherwise at the start of the header at the top, which alone leaves room for it.
 2. Drag the edge far to the left and back before you let go. Expect the sidebar to go and come back.
    Let go while it is gone, open it and expect the width from before the drag.
 3. Close the sidebar with Ctrl+B and rest on the button. Expect the branch, its base and Ctrl and B.
@@ -249,11 +254,12 @@ Use a repository with a lock file, a Markdown file and folders inside folders.
    their mark. Expect each command dimmed while it would do nothing, and both dimmed when no file
    matches a filter.
 4. Filter to a few files, collapse all and clear the filter. Expect the other files as they were.
-5. Press the button beside Filter and Group. Expect only the outermost folders, with the one that
-   holds the current file marked. Open one and expect the folders inside it closed. Press again and
-   expect it closed, then once more and expect every folder open. Repeat with Ctrl+K, and grouped by
-   kind, where the headings stay as they are when collapsing.
-6. Press the button during a filter, then clear it. Expect the folders as they were before.
+5. Right-click a folder and run Collapse all folders. Expect only the outermost folders, with the
+   one that holds the current file marked. Open one and expect the folders inside it closed. Run it
+   again and expect it closed, then Expand all folders and expect every folder open. Expect each
+   command dimmed while it would do nothing. Repeat with Ctrl+K, and grouped by kind, where the
+   headings stay as they are when collapsing.
+6. Run them during a filter, then clear it. Expect the folders as they were before.
 7. In the combined fixture of [the large review](large-review.md), run both commands for files. Then
    use a review with 2,000 folders. Expect each to take under 200 ms.
 
@@ -314,7 +320,7 @@ Read Ctrl as ⌘ on macOS.
    file header, and expect no outline around either. Tab to the diff and expect an outline around
    it, also after N.
 2. Press Ctrl+F. Expect the focus in the search field with its text selected. Type j, k, n and p and
-   expect them in the field. Rest the pointer on Name or Text and expect a tooltip with Ctrl and F.
+   expect them in the field. Rest the pointer on Files or Text and expect a tooltip with Ctrl and F.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then
    clear the field and press Backspace for the first list. Press Ctrl+F there and expect no change
    behind the menu. Press J with Filter files open and expect nothing to happen. Press Ctrl+P there
@@ -354,10 +360,10 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    bottom of the sidebar counts along. Press Space once more and expect the last file back open,
    without its mark. Hold Space and expect one file marked. The diff should never scroll by a page.
 2. Click the checkbox of a file in the middle of the screen. Expect its header to stay put and the
-   next file to be the current one, with a blue edge in the diff and in the tree. When that one is
-   off screen, expect the first Space to go there and the next one to mark it. Click the checkbox
-   again and expect the file back open in the same place. Scroll and expect the current file to
-   follow.
+   next file to be the current one, with a blue edge in the tree and no mark on its header. When
+   that one is off screen, expect the first Space to go there and the next one to mark it. Click the
+   checkbox again and expect the file back open in the same place. Scroll and expect the current
+   file to follow.
 3. Scroll to the end and click in a file that does not reach the top. Press Space and expect that
    file marked.
 4. Click a file header, a row in the tree and the View button, closing its menu, and press Space
@@ -485,7 +491,7 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    failure and expect the message to go at once.
 7. Hide a file, files like it and a folder from their menus, also a folder that shares its row, and
    a file from its header and from the matches of a text search. Expect each in the Hide field.
-   Group by kind and expect a menu on a folder, but none on a heading.
+   Group files by kind and expect a menu on a folder, but none on a heading.
 
 ## Read the tooltips
 
@@ -493,8 +499,8 @@ Use a repository with more files than the tree can show. Repeat in the browser a
 light and dark.
 
 1. Rest the pointer on Filter files. Expect its name and what it shows after a short wait. Move to
-   Group files and along the tree and expect the same wait each time. Sweep the pointer across the
-   tree without stopping and expect no tooltip.
+   View and along the tree and expect the same wait each time. Sweep the pointer across the tree
+   without stopping and expect no tooltip.
 2. Rest on files in the tree. Expect the full path and the status of each file, and no stutter.
    Scroll and expect the tooltip to go. Rest on a closed folder and expect how many files it holds.
    Read the branch name, a file header, its old name, its line counts and a link in rendered

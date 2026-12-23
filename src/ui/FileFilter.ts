@@ -4,6 +4,7 @@ import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
 import { button } from '../kit/button.ts';
+import { drawIcon } from '../kit/iconElement.ts';
 import { icons } from '../kit/icons.ts';
 import { plural } from '../kit/plural.ts';
 import { selectedLine } from '../kit/selection.ts';
@@ -60,7 +61,7 @@ const QueryField = Html.ref('QueryField', 'input');
 const selectField = () => HtmlCommand.select(QueryField, () => Messages.CompletedFocus());
 
 const modes = [
-  { mode: 'name', name: 'Name', searches: 'Search file names' },
+  { mode: 'name', name: 'Files', searches: 'Search file names' },
   { mode: 'text', name: 'Text', searches: 'Search text in the changes' },
 ] as const;
 
@@ -151,11 +152,7 @@ export const FileFilter = Html.component({
     };
 
     const field = h.div.class('searchField').children(
-      h.svg
-        .class('searchIcon')
-        .attr('viewBox', '0 0 16 16')
-        .attr('aria-hidden', 'true')
-        .children(h.path.attr('d', icons.search)),
+      drawIcon(h, icons.search).class('searchIcon'),
       Input(h, {
         props: { value: query },
         onUpdate: ({ value }) => Messages.TypedQuery({ query: value }),

@@ -1439,12 +1439,6 @@ export const viewport = (
   };
 
   const reportActive = (next: number) => {
-    for (const { block, element } of mounted.values()) {
-      if (block.page < 0) {
-        element.toggleAttribute('data-active', block.index === next);
-      }
-    }
-
     if (reported !== next) {
       reported = next;
       report.active(reported);

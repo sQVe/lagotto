@@ -34,8 +34,7 @@ import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 import { FileFilter, Mode } from './FileFilter.ts';
-import { FileGrouping } from './FileGrouping.ts';
-import { describeFiles, foldersButton } from './folding.ts';
+import { describeFiles } from './folding.ts';
 import { describeHidden, describeOutside, HiddenBy, Outside } from './hiding.ts';
 import { Logo } from './Logo.ts';
 import { matchList } from './matchList.ts';
@@ -839,6 +838,7 @@ export const ReviewViewNoDeps = Html.component({
       /** The files that the filter leaves out. */
       hidden: Schema.Array(Schema.Int),
       hiddenBy: HiddenBy,
+      outside: Schema.UndefinedOr(Schema.Int),
       /** The places that Show all passes over until the next reload. */
       passed: Schema.Array(Outside),
       settings: Schema.Struct({ open: Schema.Boolean, page: Schema.UndefinedOr(Page) }),
@@ -1377,7 +1377,7 @@ export const ReviewViewNoDeps = Html.component({
     const filtering = searching || hidden > 0;
     const fileFolds = describeFiles(model);
     const searchingMark = searching ? '' : undefined;
-    const { counted, status, folds } = describeSearch(model);
+    const { counted, status } = describeSearch(model);
     const file = review.files[selected];
     const total = review.files.length;
     const counts = viewedCount(h, model.viewed.length, total);
@@ -1452,6 +1452,22 @@ export const ReviewViewNoDeps = Html.component({
       pressed: turnSidebar(!sidebar),
     });
 
+    const viewMenu = ViewMenu(h, {
+      onEmit: {
+        PickedGrouping: (picked) =>
+          ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
+        PickedLayout: (picked) =>
+          ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
+        PickedWrap: (picked) => ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
+        PickedWhitespace: ({ hide }) =>
+          ReviewMessage.PickedChoices({ changes: { hideWhitespace: hide } }),
+        FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
+        PickedSettings: () => ReviewMessage.RequestedSettings({}),
+      },
+      props: { grouping, layout, drawn: model.drawn, wrap, hideWhitespace, folds: fileFolds },
+      fallback: () => h.span('Cannot change the view.'),
+    });
+
     const collapsed = sidebar ? undefined : '';
 
     return h.main
@@ -1475,20 +1491,6 @@ export const ReviewViewNoDeps = Html.component({
                 .attrs(tip(review.base, 'What the branch is compared with'))
                 .children('against ' + review.base),
             ),
-            ViewMenu(h, {
-              onEmit: {
-                PickedLayout: (picked) =>
-                  ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
-                PickedWrap: (picked) =>
-                  ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
-                PickedWhitespace: ({ hide }) =>
-                  ReviewMessage.PickedChoices({ changes: { hideWhitespace: hide } }),
-                FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
-                PickedSettings: () => ReviewMessage.RequestedSettings({}),
-              },
-              props: { layout, drawn: model.drawn, wrap, hideWhitespace, folds: fileFolds },
-              fallback: () => h.span('Cannot change the view.'),
-            }),
           ),
           h.div.class('fileTools').children(
             FileFilter(h, {
@@ -1520,15 +1522,6 @@ export const ReviewViewNoDeps = Html.component({
               },
               fallback: () => h.p.class('notice').children('Cannot filter the files.'),
             }),
-            FileGrouping(h, {
-              onEmit: {
-                PickedGrouping: (picked) =>
-                  ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
-              },
-              props: { grouping },
-              fallback: () => h.span('Cannot group the files.'),
-            }),
-            foldersButton(h, folds, (closed) => ReviewMessage.FoldedFolders({ closed })),
           ),
           drawMatches(h, model),
           FileTree(h, {
@@ -1544,6 +1537,7 @@ export const ReviewViewNoDeps = Html.component({
               grouped: grouping === 'kind',
               filtering: isPicking(model),
               listed,
+              outside: model.outside,
               viewed: model.viewed,
               parts: model.parts.map(({ index, left }) => ({ index, left })),
               selected,
@@ -1558,6 +1552,7 @@ export const ReviewViewNoDeps = Html.component({
               h.p.class('filesCount').attr('role', 'status').children(status),
               drawShowAll(h, model),
               counts,
+              viewMenu,
             ),
           h.div
             .class('resizer', 'fileEdge')
@@ -1632,6 +1627,7 @@ export const ReviewViewNoDeps = Html.component({
             TurnedWhole: ({ index }) => ReviewMessage.TurnedWhole({ index }),
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
+            FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
             HidFiles: ({ pattern }) =>
               ReviewMessage.PickedChoices({
                 changes: { hide: addPattern(choices.hide, pattern) },
@@ -1649,6 +1645,7 @@ export const ReviewViewNoDeps = Html.component({
             shown: model.shown,
             viewed: model.viewed,
             folds: fileFolds,
+            folderFolds: model.folders,
           },
           fallback: () => h.span('Menus unavailable'),
         }),

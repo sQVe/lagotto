@@ -10,15 +10,6 @@
 .filterOption {
   width: 100%;
 
-  &[data-checked]::before {
-    content: '';
-    position: absolute;
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: currentcolor;
-  }
-
   /* With nothing picked, every kind counts, so none of them fades. */
   .filterKinds:has([data-checked]) &[data-unchecked] {
     color: var(--color-text-faded);
@@ -39,7 +30,7 @@
   grid-template-columns: 4ch minmax(0, 1fr);
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-4);
 }
 
 .filterPatterns {
@@ -57,18 +48,13 @@
   }
 }
 
-.filterAlso {
-  padding-left: var(--space-3);
-}
-
 .filterElsewhere {
   display: flex;
   gap: var(--space-4);
-  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-4);
   color: var(--color-text-quiet);
 }
 
 .filterSettings {
   margin: var(--space-1) 0;
-  padding-inline: var(--space-3);
 }

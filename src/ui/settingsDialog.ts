@@ -11,6 +11,7 @@ import type { Review } from '../core/review.ts';
 import { button, plainButton } from '../kit/button.ts';
 import { ownFont } from '../kit/codeStyle.ts';
 import { dialog, dialogFooter } from '../kit/dialog.ts';
+import { drawIcon } from '../kit/iconElement.ts';
 import { icons } from '../kit/icons.ts';
 import { numberField } from '../kit/numberField.ts';
 import { plural } from '../kit/plural.ts';
@@ -85,9 +86,6 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
   const { open, page, choices, review, hiddenBy, passed, problem } = settings;
   const { base, lagottoFile } = review;
 
-  const drawIcon = (path: string) =>
-    h.svg.attr('viewBox', '0 0 16 16').attr('aria-hidden', 'true').children(h.path.attr('d', path));
-
   const drawText = (name: string, about: View.Input<M>, back: View.Input<M> = null) =>
     h.div
       .class('settingText')
@@ -109,7 +107,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
             .class('settingBack')
             .attr('aria-label', label)
             .attrs(tip('Put back to the default'))
-            .children(drawIcon(icons.reset));
+            .children(drawIcon(h, icons.reset));
 
     return h.div.class('setting').children(drawText(name, about, back), control);
   };
@@ -306,7 +304,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
       .on('click', settings.pickedPage(other))
       .attr('aria-current', current)
       .attr('autofocus', first)
-      .children(drawIcon(icon), name);
+      .children(drawIcon(h, icon), name);
   };
 
   const unsaved =

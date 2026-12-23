@@ -3,6 +3,7 @@ import type { Html } from 'effect/ui/html';
 import type { Found } from '../core/review.ts';
 import { plainButton } from '../kit/button.ts';
 import { menuFor } from '../kit/contextMenu.ts';
+import { drawIcon } from '../kit/iconElement.ts';
 import { icons } from '../kit/icons.ts';
 import { plural } from '../kit/plural.ts';
 import { tip } from '../kit/Tooltip.ts';
@@ -71,10 +72,7 @@ export const matchList = <M>(
       .attrs(tip(path, matches))
       .attrs(menuFor('file', file))
       .children(
-        h.svg
-          .attr('viewBox', '0 0 16 16')
-          .attr('aria-hidden', 'true')
-          .children(h.path.attr('d', icons.open)),
+        drawIcon(h, icons.open),
         h.span.class('matchName').children(path.slice(start)),
         h.span.class('matchFolder').children(path.slice(0, Math.max(0, start - 1))),
         h.span.class('matchCount').children(String(count)),

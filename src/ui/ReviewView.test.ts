@@ -157,6 +157,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       only: '',
       hideViewed: false,
       pinned: undefined,
+      outside: undefined,
       choices: choices('kind'),
       unsaved: {},
       exposed: [],
@@ -549,23 +550,6 @@ it.effect('collapses and expands all files without leaving the current one', () 
     expect(story.model).toMatchObject({ selected: 0, act: 'collapseAll', sequence: 1 });
     story.send(ReviewMessage.FoldedFiles({ closed: false }));
     expect(story.model).toMatchObject({ selected: 0, act: 'expandAll', sequence: 2, viewed: [] });
-  }),
-);
-
-it.effect('one button collapses the folders while any is open, and otherwise expands them', () =>
-  Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
-    const button = (name: string) => scene.expect(HtmlLocator.role('button', { name }));
-
-    const changed = (open: boolean, closed: boolean) =>
-      scene.childEmit(FileTree, { _tag: 'ChangedFolders', folders: { open, closed } });
-
-    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
-    button('Expand all folders').toBeDisabled();
-    changed(true, true);
-    button('Collapse all folders').toBeDisabled(false);
-    changed(false, true);
-    button('Expand all folders').toBeDisabled(false);
   }),
 );
 

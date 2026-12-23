@@ -14,6 +14,7 @@ const props = {
   viewed: [],
   shown: [],
   folds: { open: true, closed: false },
+  folderFolds: { open: false, closed: true },
 };
 
 const anchor = { x: 0, y: 0, width: 0, height: 0 };
@@ -155,10 +156,27 @@ it.effect('offers to hide a folder, and nothing else', () =>
 
     scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, menu).emitted({ _tag: 'OpenedMenu' });
-    scene.expect(HtmlLocator.role('menuitem')).toHaveCount(1);
+    scene.expect(HtmlLocator.role('menuitem', { name: /^Hide/u })).toHaveCount(1);
     scene.expect(HtmlLocator.role('menuitem', { name: 'Hide this folder' })).toExist();
     scene.childEmit(Menu, { _tag: 'Picked', value: 'hide' });
     scene.emitted({ _tag: 'HidFiles', pattern: 'src/ui/' });
+  }),
+);
+
+it.effect('a folder offers to fold all folders, and dims what would do nothing', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, props);
+    const action = (name: string) => scene.expect(HtmlLocator.role('menuitem', { name }));
+    const menu = { kind: 'folder' as const, index: 0, path: 'src/ui/', byKey: false, anchor };
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, menu).emitted({ _tag: 'OpenedMenu' });
+    action('Collapse all folders').toHaveAttribute('aria-disabled', 'true');
+    action('Expand all folders').toHaveAttribute('aria-disabled', false);
+    scene.childEmit(Menu, { _tag: 'Picked', value: 'expandFolders' });
+    scene.emitted({ _tag: 'FoldedFolders', closed: false });
+    scene.childEmit(Menu, { _tag: 'Picked', value: 'collapseFolders' });
+    scene.emitted({ _tag: 'FoldedFolders', closed: true });
   }),
 );
 

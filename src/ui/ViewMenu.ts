@@ -2,7 +2,7 @@ import { Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
-import { Layout } from '../core/choices.ts';
+import { Grouping, Layout } from '../core/choices.ts';
 import { Folds } from '../kit/FileTree.ts';
 import { icons } from '../kit/icons.ts';
 import { optionMenu } from '../kit/optionMenu.ts';
@@ -22,9 +22,12 @@ export const describeDrawn = (drawn: typeof DrawnLayout.Type): string =>
 export const wrapName = 'Wrap long lines';
 
 export const whitespaceName = 'Hide whitespace changes';
+const groupingName = 'Group files by kind';
+
 const settingsName = 'Settings…';
 
 const Events = UiSchema.TaggedEnum({
+  PickedGrouping: { grouping: Grouping },
   PickedLayout: { layout: Layout },
   PickedWrap: { wrap: Schema.Boolean },
   PickedWhitespace: { hide: Schema.Boolean },
@@ -41,6 +44,7 @@ const Messages = UiSchema.TaggedEnum({
 export const ViewMenu = Html.component({
   name: 'ViewMenu',
   props: Schema.Struct({
+    grouping: Grouping,
     layout: Layout,
     drawn: DrawnLayout,
     wrap: Schema.Boolean,
@@ -62,6 +66,12 @@ export const ViewMenu = Html.component({
         return context.emit(Events.PickedWhitespace({ hide: !context.props.hideWhitespace }));
       }
 
+      if (option === groupingName) {
+        const grouping = context.props.grouping === 'kind' ? 'folder' : 'kind';
+
+        return context.emit(Events.PickedGrouping({ grouping }));
+      }
+
       if (option === foldFilesNames.collapse || option === foldFilesNames.expand) {
         return context.emit(Events.FoldedFiles({ closed: option === foldFilesNames.collapse }));
       }
@@ -78,7 +88,7 @@ export const ViewMenu = Html.component({
     ClosedOptions: () => ({ open: false }),
   },
   view: (h, model) => {
-    const { layout, drawn, wrap, hideWhitespace, folds } = h.props;
+    const { grouping, layout, drawn, wrap, hideWhitespace, folds } = h.props;
 
     const now = layout === 'automatic' ? describeDrawn(drawn) : undefined;
     const name = layouts.find(([value]) => value === layout)?.[1] ?? '';
@@ -96,12 +106,13 @@ export const ViewMenu = Html.component({
       heading: 'Layout',
       description: 'View, ' + state,
       state,
-      icon: icons.columns,
+      icon: icons.view,
       open: model.open,
       options,
       switches: [
         { name: wrapName, picked: wrap },
         { name: whitespaceName, picked: hideWhitespace },
+        { name: groupingName, picked: grouping === 'kind' },
       ],
       actions: [
         { name: foldFilesNames.collapse, disabled: !folds.open },

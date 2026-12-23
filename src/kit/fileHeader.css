@@ -16,11 +16,6 @@
   }
 }
 
-/* The file that Space marks, as its row in the tree. */
-[data-active] > .fileBar {
-  box-shadow: inset 3px 0 var(--color-control-selected-mark);
-}
-
 [data-closed] > .fileBar {
   border-bottom-color: var(--color-border);
 }

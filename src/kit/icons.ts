@@ -1,30 +1,85 @@
-/** Paths for icons drawn as lines in a 16 by 16 box. */
+/*!
+ * The icons are from Lucide, https://lucide.dev, each joined into one path.
+ *
+ * ISC License
+ *
+ * Copyright (c) 2026 Lucide Icons and Contributors
+ *
+ * Permission to use, copy, modify, and/or distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * ---
+ *
+ * The following Lucide icons are derived from the Feather project:
+ *
+ * airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+ *
+ * The MIT License (MIT) (for the icons listed above)
+ *
+ * Copyright (c) 2013-present Cole Bemis
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+/** Paths for icons drawn as lines in a 24 by 24 box. */
 export const icons = {
   appearance:
-    'M8 2A6 6 0 1 0 8 14C9.4 14 9.2 12.8 8.8 12C8.3 11 9 10 10.2 10H12A2 2 0 0 0 14 7.8A6 6 0 0 0 8 2ZM5 7H5.01M8 5H8.01M11 6.5H11.01',
-  check: 'M3 8.5L6.5 12L13 4.5',
-  code: 'M5.5 4.5L2 8L5.5 11.5M10.5 4.5L14 8L10.5 11.5',
-  collapse: 'M5 2.5L8 5.5L11 2.5M5 13.5L8 10.5L11 13.5',
-  columns: 'M2 3.5H14V12.5H2ZM8 3.5V12.5',
-  diff: 'M4 1.8h5l3.2 3.2v9.2H4ZM8 5.5v4M6 7.5h4M6 11.8h4',
-  down: 'M8 3V13M4 9L8 13L12 9',
-  expand: 'M5 5.5L8 2.5L11 5.5M5 10.5L8 13.5L11 10.5',
-  eye: 'M1.5 8C3 5 5.3 3.5 8 3.5S13 5 14.5 8C13 11 10.7 12.5 8 12.5S3 11 1.5 8ZM10 8A2 2 0 1 1 6 8A2 2 0 1 1 10 8Z',
-  file: 'M9 2.5H4.5V13.5H11.5V5ZM9 2.5V5H11.5',
-  filter: 'M2.5 4.5H13.5M4.5 8H11.5M6.5 11.5H9.5',
-  folder: 'M2 4.2h4l1.4 1.6H14v7H2Z',
-  fold: 'M8 1.5V6M6 4L8 6L10 4M8 14.5V10M6 12L8 10L10 12M2.5 8H13.5',
-  group: 'M2.5 2.5H13.5V6.5H2.5ZM2.5 9.5H13.5V13.5H2.5Z',
-  keyboard: 'M1.5 4.5H14.5V11.5H1.5ZM4 7H4.5M7.8 7H8.3M11.5 7H12M5 9.5H11',
-  next: 'M6 3.5L10.5 8L6 12.5',
-  open: 'M3 6L8 11L13 6',
-  reset: 'M3 6.5H10A3.2 3.2 0 0 1 10 13H6M6 3.5L3 6.5L6 9.5',
-  search: 'M11.2 7A4.2 4.2 0 1 1 2.8 7A4.2 4.2 0 1 1 11.2 7ZM10.2 10.2L13.5 13.5',
+    'M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8zM13 6.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0zM17 10.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0zM6 12.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0zM8 7.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0z',
+  check: 'M20 6 9 17l-5-5',
+  code: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
+  collapse: 'M7 20l5-5 5 5M7 4l5 5 5-5',
+  columns:
+    'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM12 3v18',
+  diff: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM9 10h6M12 13V7M9 17h6',
+  down: 'M12 5v14M19 12l-7 7-7-7',
+  expand: 'M7 15l5 5 5-5M7 9l5-5 5 5',
+  eye: 'M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z',
+  file: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM14 2v5a1 1 0 0 0 1 1h5',
+  filter: 'M2 5h20M6 12h12M9 19h6',
+  folder:
+    'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z',
+  fold: 'M10 12H8M12 22v-6M12 8V2M15 19l-3-3-3 3M15 5l-3 3-3-3M16 12h-2M22 12h-2M4 12H2',
+  group: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM3 12h18',
+  hideSidebar:
+    'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM9 3v18M16 15l-3-3 3-3',
+  keyboard:
+    'M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10M8 12h.01M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z',
+  next: 'M9 18l6-6-6-6',
+  open: 'M6 9l6 6 6-6',
+  reset: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5',
+  search: 'M21 21l-4.34-4.34M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z',
   settings:
-    'M2.5 4.5H8M12 4.5H13.5M12 4.5A2 2 0 1 1 8 4.5A2 2 0 1 1 12 4.5ZM2.5 11.5H4M8 11.5H13.5M8 11.5A2 2 0 1 1 4 11.5A2 2 0 1 1 8 11.5Z',
-  sidebar: 'M2 3.5H14V12.5H2ZM6 3.5V12.5',
-  space: 'M2.5 7V11.5H13.5V7',
-  unfold: 'M8 6V1.5M6 3.5L8 1.5L10 3.5M8 10V14.5M6 12.5L8 14.5L10 12.5M2.5 8H13.5',
-  up: 'M8 13V3M4 7L8 3L12 7',
-  wrap: 'M2.5 4H13.5M2.5 8H11.5A2 2 0 0 1 11.5 12H8M9.5 10.5L8 12L9.5 13.5M2.5 12H5',
+    'M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z',
+  showSidebar:
+    'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM9 3v18M14 9l3 3-3 3',
+  space: 'M22 17v1c0 .5-.5 1-1 1H3c-.5 0-1-.5-1-1v-1',
+  unfold: 'M10 12H8M12 16v6M12 2v6M16 12h-2M22 12h-2M4 12H2M9 19l3 3 3-3M9 5l3-3 3 3',
+  up: 'M5 12l7-7 7 7M12 19V5',
+  view: 'M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3',
+  wrap: 'M16 16l-3 3 3 3M3 12h14.5a1 1 0 0 1 0 7H13M3 19h6M3 5h18',
 };

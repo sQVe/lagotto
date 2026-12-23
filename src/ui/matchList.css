@@ -38,7 +38,7 @@
     height: 10px;
     fill: none;
     stroke: var(--color-text-quiet);
-    stroke-width: 1.5;
+    stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
