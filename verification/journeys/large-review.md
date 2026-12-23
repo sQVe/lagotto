@@ -70,11 +70,14 @@ Repeat with files that are only indented anew, apart from every fiftieth line. O
 about as long as on the base branch. Hide and show whitespace changes halfway into the long file and
 expect the same as for the layouts.
 
+Repeat the jumps and the scrolling at a text size of 10 and of 24. Change the text size halfway into
+the long file. Expect the line at the top to stay and the change to take under 500 ms.
+
 ## Rendering and cancellation
 
 Open a fresh browser context on the dev URL. In the console run
 `await import('/verification/widePages.ts')`. The check renders two wide pages, pans the first and
 closes the viewport while a third page is pending. Expect both pages to display the test line and
 pan together. The pending read should be aborted. The check then wraps long lines, scrolls to the
-second row of one, and expects it to stay at the top through two widths and with wrapping off and
-on. Check the console for assertion failures.
+second row of one, and expects it to stay at the top through two widths, with wrapping off and on,
+and through other text sizes, fonts and tab widths. Check the console for assertion failures.

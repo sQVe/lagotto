@@ -10,3 +10,7 @@ export const rowHeights = {
 } as const;
 
 export const pixels = (height: number): string => height + 'px';
+
+/** How tall one row of text in an element is. */
+export const lineHeightOf = (element: Element): number =>
+  Number.parseFloat(getComputedStyle(element).lineHeight);

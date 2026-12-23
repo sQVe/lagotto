@@ -16,11 +16,20 @@ purpose. Keep all colors in one theme file, which holds nothing else. Pierre rea
 the same properties, because custom properties reach into a shadow DOM. A theme sets a light and a
 dark value for each color, and the window follows the system.
 
+The reader picks one of five syntax themes for code. Each has a light and a dark version, so it
+follows the system too and needs one choice instead of two. A syntax theme sets only the text of
+code. The window and the green and red of changes stay, because they carry meaning. Most themes made
+for an editor are too faint on a changed line, so each color moves toward black or white until its
+contrast is 4.5 to 1 there.
+
 Ship IBM Plex Sans and Mono with the app, so the text looks the same on every machine and needs no
 network.
 
 Row heights stay in TypeScript, because scrolling depends on them. The code passes them to the
-styles.
+styles. The height of a line follows from the text size that the reader picks, in whole pixels.
+
+The reader can name any font on the computer for code. The font that Lagotto ships comes after it in
+the list, so a missing one never breaks a review.
 
 Wrap each control once and draw every instance through the wrapper. Do not use Tailwind or another
 styling library.
@@ -42,6 +51,9 @@ it. So must a valid token used for the wrong purpose.
 Theme colors must be plain hex values, because the contrast check cannot resolve other forms.
 
 ## Alternatives considered
+
+All 65 themes that come with Pierre would let everyone find theirs. Measured on Lagotto's rows, only
+6 are readable everywhere, and all 6 are dark.
 
 A checker of our own that also parses the TypeScript would catch inline styles and unwrapped
 controls. It grew larger than the styles it checked, and each review found new ways around it.

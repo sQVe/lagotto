@@ -19,6 +19,7 @@ import {
   SearchedFiles,
 } from '../core/review.ts';
 import { button } from '../kit/button.ts';
+import { isUsable, readFonts } from '../kit/codeStyle.ts';
 import { menuFor } from '../kit/contextMenu.ts';
 import { DiffView, Pages, Shown } from '../kit/DiffView.ts';
 import type { Content } from '../kit/DiffView.ts';
@@ -413,6 +414,9 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   RequestedSettings: { page: Schema.optionalKey(Page) },
   OpenedSettings: { page: Schema.optionalKey(Page) },
   ClosedSettings: {},
+  FocusedFont: {},
+  CheckedFont: { lacksFont: Schema.Boolean },
+  FoundFonts: { fonts: Schema.Array(Schema.String) },
   ToggledViewed: { index: Schema.Int },
   ToggledWhitespace: { index: Schema.Int },
   PressedSpace: { index: Schema.Int },
@@ -639,6 +643,21 @@ export const FocusSetting = Command.make(
   ({ setting }) => Effect.sync(() => focusFirst('#' + controlOf(setting))),
 );
 
+/** Finds out whether the font that the reader wants can draw code. */
+export const CheckFont = Command.make(
+  'CheckFont',
+  { args: { font: Schema.String }, mode: 'switch' },
+  ({ font }) => Effect.sync(() => ReviewMessage.CheckedFont({ lacksFont: !isUsable(font) })),
+);
+
+const checkFont = (font: string | undefined) =>
+  font === undefined ? [] : [CheckFont.make({ font })];
+
+/** Reads which fonts to suggest. The browser can ask the reader first. */
+export const ReadFonts = Command.make('ReadFonts', { args: {} }, () =>
+  Effect.map(Effect.promise(readFonts), (fonts) => ReviewMessage.FoundFonts({ fonts })),
+);
+
 const turnSidebar = (open: boolean) => ReviewMessage.PickedChoices({ changes: { sidebar: open } });
 
 const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
@@ -833,6 +852,10 @@ export const ReviewViewNoDeps = Html.component({
       /** The places that Show all passes over until the next reload. */
       passed: Schema.Array(Outside),
       settings: Schema.Struct({ open: Schema.Boolean, page: Schema.UndefinedOr(Page) }),
+      /** Whether the font that the reader wants cannot draw code. */
+      lacksFont: Schema.Boolean,
+      /** The fonts to suggest, once the reader goes to the field for one. */
+      fonts: Schema.Array(Schema.String),
       selected: Schema.Int,
       /** The files last jumped from, the newest first. */
       recent: Schema.Array(Schema.Int),
@@ -892,6 +915,8 @@ export const ReviewViewNoDeps = Html.component({
         fileProblem: review.lagottoFile?.problem,
         passed: [],
         settings: { open: false, page: undefined },
+        lacksFont: false,
+        fonts: [],
         viewed: marks.viewed,
         parts: marks.parts,
         changed: marks.changed,
@@ -1252,7 +1277,7 @@ export const ReviewViewNoDeps = Html.component({
       // The host finds matches in the order of the tree, and in the diff that is drawn.
       const searches = isRearranged || hideWhitespace !== undefined ? searchesFor(next) : [];
 
-      const saving = context.set(next).run(...searches, save);
+      const saving = context.set(next).run(...searches, ...checkFont(changes.font), save);
 
       if (restored !== undefined) {
         return saving.run(FocusSetting.make({ setting: restored }));
@@ -1289,10 +1314,31 @@ export const ReviewViewNoDeps = Html.component({
       context
         .set(context.model)
         .run(HtmlCommand.waitForPaint(() => ReviewMessage.OpenedSettings(asked))),
-    OpenedSettings: ({ model }, { page }) =>
-      model.state === 'ready'
-        ? { ...model, settings: { open: true, page: page ?? model.settings.page ?? 'diff' } }
-        : model,
+    OpenedSettings: (context, { page }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const settings = { open: true, page: page ?? model.settings.page ?? ('appearance' as const) };
+      const { font } = model.choices;
+
+      const checks = font === '' ? [] : [CheckFont.make({ font })];
+
+      return context.set({ ...model, settings }).run(...checks);
+    },
+    FocusedFont: (context) => {
+      const { model } = context;
+      const isKnown = model.state !== 'ready' || model.fonts.length > 0;
+
+      const reads = isKnown ? [] : [ReadFonts.make({})];
+
+      return context.set(model).run(...reads);
+    },
+    CheckedFont: ({ model }, { lacksFont }) =>
+      model.state === 'ready' ? { ...model, lacksFont } : model,
+    FoundFonts: ({ model }, { fonts }) => (model.state === 'ready' ? { ...model, fonts } : model),
     ClosedSettings: ({ model }) =>
       model.state === 'ready' ? { ...model, settings: { ...model.settings, open: false } } : model,
     LeftSidebar: ({ model }) => model,
@@ -1335,6 +1381,7 @@ export const ReviewViewNoDeps = Html.component({
 
     const { review, selected, listed, choices } = model;
     const { grouping, layout, wrap, hideWhitespace, markdown, sidebar } = choices;
+    const { font, textSize, tabWidth } = choices;
     const hidden = model.hidden.length;
     const searching = isSearching(model);
     const filtering = searching || hidden > 0;
@@ -1390,6 +1437,9 @@ export const ReviewViewNoDeps = Html.component({
               rendered: markdown === 'rendered',
               layout,
               wrap,
+              font,
+              textSize,
+              tabWidth,
               ...searchIn(model),
               hideWhitespace,
               exposed: model.exposed,
@@ -1417,6 +1467,7 @@ export const ReviewViewNoDeps = Html.component({
     return h.main
       .class('review')
       .attr('data-collapsed', collapsed)
+      .attr('data-syntax', choices.syntaxTheme)
       .children(
         showSidebar,
         h.aside.class('sidebar').children(
@@ -1572,11 +1623,14 @@ export const ReviewViewNoDeps = Html.component({
         settingsDialog(h, {
           ...model.settings,
           choices,
+          lacksFont: model.lacksFont,
+          fonts: model.fonts,
           review,
           hiddenBy: model.hiddenBy,
           passed: model.passed,
           problem: model.problem,
           closed: ReviewMessage.ClosedSettings(),
+          focusedFont: ReviewMessage.FocusedFont(),
           pickedPage: (page) => ReviewMessage.OpenedSettings({ page }),
           changed: (changes) => ReviewMessage.PickedChoices({ changes }),
           restored: (setting, changes) =>

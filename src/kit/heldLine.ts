@@ -1,5 +1,5 @@
 import type { Place } from './place.ts';
-import { rowHeights } from './rowHeights.ts';
+import { lineHeightOf } from './rowHeights.ts';
 import { linesOf } from './selection.ts';
 
 /** A character of code to keep where it is while the pages around it are drawn anew. */
@@ -15,7 +15,7 @@ export interface HeldLine {
 const firstRow = (line: HTMLElement): DOMRect => {
   const { left, top, width } = line.getBoundingClientRect();
 
-  return new DOMRect(left, top, width, rowHeights.line);
+  return new DOMRect(left, top, width, lineHeightOf(line));
 };
 
 /** Where a character of a line is drawn. */

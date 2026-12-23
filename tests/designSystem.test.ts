@@ -1,9 +1,11 @@
 import { globSync, readFileSync } from 'node:fs';
 
+import { AtRule, parse } from 'postcss';
 import stylelint from 'stylelint';
 import { describe, expect, test } from 'vitest';
 
 import { themeProblems } from '../scripts/themeProblems.ts';
+import { SyntaxTheme } from '../src/core/choices.ts';
 
 const theme = readFileSync('src/kit/style/theme.css', 'utf8');
 
@@ -37,6 +39,53 @@ describe('themes', () => {
     expect(light).not.toContain('@media');
     expect(dark).toContain('--color-surface: #151517;');
     expect(rest).toEqual([]);
+  });
+
+  test.for(SyntaxTheme.literals.filter((name) => name !== 'lagotto'))(
+    'the syntax theme %s has a light and a dark version',
+    (name) => {
+      const schemes: string[] = [];
+
+      parse(theme).walkRules(`[data-syntax='${name}']`, ({ parent }) => {
+        const scheme = parent instanceof AtRule ? parent.params : 'light';
+
+        schemes.push(scheme);
+      });
+
+      expect(schemes).toEqual(['light', '(prefers-color-scheme: dark)']);
+    },
+  );
+
+  test('a syntax theme that changes more than the text of code is reported', () => {
+    const problems = themeProblems(theme + "[data-syntax='new'] { --color-surface: #ffffff; }");
+
+    expect(problems.join('\n')).toContain('Leave --color-surface out.');
+  });
+
+  test('a syntax theme that is hard to read is reported', () => {
+    const problems = themeProblems(theme.replace('#b51e28', '#cf222e'));
+
+    expect(problems).toContain(
+      '--color-syntax-keyword on --color-code-removed-word is 3.67:1. Text needs 4.5:1.',
+    );
+  });
+
+  test('a syntax theme is held against its own color scheme, wherever it stands', () => {
+    const [light = ''] = /\[data-syntax='github'\] \{[^}]*\}/u.exec(theme) ?? [];
+
+    expect(light).toContain('#1f2328');
+    expect(themeProblems(theme.replace(light, '') + light)).toEqual([]);
+  });
+
+  test('a syntax theme in a color scheme without a window is reported', () => {
+    const [light = '', dark = ''] = theme.split('@media (prefers-color-scheme: dark)');
+    const withoutWindow = dark.replace(/:root \{[^}]*\}/u, '');
+
+    expect(withoutWindow).not.toBe(dark);
+
+    expect(themeProblems(light + '@media (prefers-color-scheme: dark)' + withoutWindow)).toContain(
+      'Add the colors of the window in the color scheme of each syntax theme.',
+    );
   });
 
   test('a missing color is reported', () => {

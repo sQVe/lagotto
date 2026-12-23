@@ -441,6 +441,25 @@ change files that match on the branch.
 8. Repeat in a window under 640 pixels, in light and dark. Expect the pages in a row at the top and
    each control below its text.
 
+## Change how code looks
+
+Open a review with long lines, tabs and a Markdown file with code. Open Settings on Appearance.
+
+1. Scroll to the middle of a long file. Change the text size to 10 and to 24, the tab width, the
+   font and the syntax theme. Expect the same line at the top each time, in both layouts, with long
+   lines wrapped and not. Expect the preview and code in rendered Markdown to follow, and other text
+   to stay. Hide or show whitespace changes right after one of these changes, and expect the same.
+2. Look at Å at 10 and at 24 pixels. Expect nothing cut off.
+3. Type a font that is missing, one with letters of different widths and one with a quote in its
+   name. Expect Settings to say when it is missing, and the diff to stay readable, also in deeply
+   indented lines in a narrow window. Reload with a missing font and expect the review in IBM Plex
+   Mono.
+4. Go to the font field. Expect the fonts of the computer as suggestions, once the browser may read
+   them.
+5. Copy lines with tabs at two tab widths. Expect the text of the file, with its tabs.
+6. In each syntax theme, in light and dark, press J, mark a change as viewed and search for a word.
+   Expect the current change, the viewed lines and the matches to stand out.
+
 ## Use the right-click menus
 
 Repeat in the browser and in Electron, in light and dark. Use a disposable clipboard.

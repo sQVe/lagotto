@@ -63,6 +63,10 @@ const choices = (grouping: 'folder' | 'kind') => ({
   sidebar: true,
   hide: '',
   hideEverywhere: '',
+  font: '',
+  textSize: 13,
+  tabWidth: 4 as const,
+  syntaxTheme: 'lagotto' as const,
 });
 
 const marks = { viewed: [], parts: [], changed: [] };
@@ -168,6 +172,8 @@ it.effect('a successful review replaces an earlier failure', () =>
       hiddenBy: { lagottoFile: 0, everywhere: 0 },
       passed: [],
       settings: { open: false, page: undefined },
+      lacksFont: false,
+      fonts: [],
       fileProblem: undefined,
       selected: 0,
       recent: [],

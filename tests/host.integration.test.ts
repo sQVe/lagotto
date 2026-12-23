@@ -71,6 +71,10 @@ for (const mode of ['desktop', 'browser']) {
             filesWidth: 320,
             hide: '*.snap',
             hideEverywhere: '',
+            font: '',
+            textSize: 13,
+            tabWidth: 4,
+            syntaxTheme: 'lagotto',
           },
         });
 

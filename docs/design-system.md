@@ -28,13 +28,19 @@ check those yourself. When it fails, fix the style. Do not loosen the check to m
 - Style a state through its attribute, such as `[aria-pressed='true']`, not through another class.
 - Nest a control's states and parts inside its class, one level deep.
 - Use inline styles only for sizes and positions that code calculates.
-- Take row heights from [rowHeights.ts](../src/kit/rowHeights.ts).
+- Take row heights from [rowHeights.ts](../src/kit/rowHeights.ts), and the height of a line of code
+  from `lineHeight` in [codeStyle.ts](../src/kit/codeStyle.ts), because the reader picks its size.
+- Draw code under review with `--font-source` and `--text-source`. Use `--font-mono` for anything
+  else, such as a key or a pattern. The reader changes only the first.
 
 ## Add something new
 
 - **A color**: first look for a token with the same purpose. Otherwise add one to every theme and
   color scheme, named for its purpose. List it in [themeProblems.ts](../scripts/themeProblems.ts),
   with its backgrounds if it colors text.
+- **A syntax theme**: add its name to [choices.ts](../src/core/choices.ts) and a light and a dark
+  block to theme.css. Set only the text of code. When the check says a color is hard to read, move
+  it toward black or white and keep its hue.
 - **A size**: use the nearest token. Add one only when a design needs it in several places.
 - **A control**: put its function and its CSS file side by side in `src/kit/`, then import the CSS
   in [renderer.css](../src/app/renderer.css). Use an unstyled component from `effect/ui/kit` when
