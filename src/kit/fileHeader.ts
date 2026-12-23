@@ -201,7 +201,10 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
     },
   });
 
-  bar.append(span('fileSince', 'Changed since viewed'), viewed);
+  const since = span('fileSince', 'Changed since viewed');
+
+  setTip(since, 'Changed since viewed');
+  bar.append(since, viewed);
   showViewed(element, actions);
 };
 

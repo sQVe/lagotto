@@ -23,6 +23,7 @@
   overflow: hidden;
   scrollbar-gutter: stable;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: end;
   padding-right: var(--dock-end, 0);
   background: var(--color-surface-sidebar);
