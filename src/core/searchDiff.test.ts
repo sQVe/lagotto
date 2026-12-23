@@ -8,6 +8,7 @@ import { textPattern } from '../textPattern.ts';
 import { indexPatch } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 import { searchDiff } from './searchDiff.ts';
+import type { Readable } from './snapshot.ts';
 
 const changed = [
   'diff --git a/a.ts b/a.ts',
@@ -38,6 +39,10 @@ const added = [
   '',
 ].join('\n');
 
+const fileWith = (data: Buffer): Readable => ({
+  read: (into, { position = 0 } = {}) => Effect.sync(() => data.copy(into, 0, Number(position))),
+});
+
 const snapshot = (...patches: string[]) => {
   const index: PatchIndex = { files: [], slices: [] };
   let end = 0;
@@ -50,29 +55,29 @@ const snapshot = (...patches: string[]) => {
   }
 
   const data = Buffer.from(patches.join(''));
-  const read = (into: Uint8Array, offset: number) => Effect.sync(() => data.copy(into, 0, offset));
 
-  return { index, read };
+  return { ...index, fileOf: () => fileWith(data) };
 };
 
 const search = (
   query: string,
   { patches = [changed, added], files = [0, 1], limit = 1000, current = true, hidden = '' } = {},
 ) => {
-  const { index, read } = snapshot(...patches);
+  const taken = snapshot(...patches);
   const old = Buffer.from(hidden);
 
   // The first file hides these lines between its two changes.
   const opened = {
     ranges: [{ old: 5, next: 5, start: 0, end: old.length }],
-    read: (into: Uint8Array, offset: number) => Effect.sync(() => old.copy(into, 0, offset)),
+    copy: fileWith(old),
   };
 
-  return searchDiff(index, read, {
+  return searchDiff(taken, {
     pattern: textPattern(query),
     files,
     limit,
     isCurrent: () => current,
+    drawn: (file) => taken.files[file],
     opened: (file) => Effect.sync(() => (file === 0 && hidden !== '' ? opened : undefined)),
   });
 };
@@ -134,7 +139,7 @@ it.effect('finds added, removed and unchanged lines, but no headers', () =>
 
 it.effect('gives a line the same row as the stop of its change', () =>
   Effect.gen(function* () {
-    const { index } = snapshot(changed);
+    const index = snapshot(changed);
     const { lines } = yield* search('const retry', { files: [0] });
     const last = yield* search('finish', { files: [0] });
     const found = [...lines, ...last.lines];

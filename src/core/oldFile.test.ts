@@ -69,7 +69,8 @@ test('writes lines as unchanged, whatever ends the last one', () => {
 });
 
 test('opens only what the diff hides', () => {
-  const old = read('a\nb\nc\nd\ne\nf\ng\nh\n');
+  const { starts } = read('a\nb\nc\nd\ne\nf\ng\nh\n');
+  const old = { starts, isNew: false };
 
   const gaps = [
     [1, 1, 2],
@@ -91,4 +92,9 @@ test('opens only what the diff hides', () => {
       [8, 99],
     ]),
   ).toEqual([rest]);
+
+  // The new version has a line more before the second gap.
+  const next = { starts: [0, 2, 4, 6, 9, 11, 13], isNew: true };
+
+  expect(openedIn(next, [[4, 5, 2]], [[6, 6]])).toEqual([{ old: 5, next: 6, start: 11, end: 13 }]);
 });

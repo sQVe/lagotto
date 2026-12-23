@@ -19,6 +19,14 @@ export interface OldFile {
   /** Where each line starts, and where the last one ends. */
   readonly starts: readonly number[];
   readonly headings: readonly Heading[];
+  /** The headings of the diff without whitespace changes, when the file has one. */
+  readonly quietHeadings?: readonly Heading[] | undefined;
+}
+
+/** A version of a file: where its lines start, and whether it is the new one. */
+interface Version {
+  readonly starts: readonly number[];
+  readonly isNew: boolean;
 }
 
 /** Hidden lines that the reader opened, from an old and a new line on, and where their bytes are. */
@@ -150,25 +158,24 @@ export const contextPage = (
 };
 
 /** The part of a gap that some new lines cover. */
-const partIn = (
-  { starts }: OldFile,
-  [old, next, lines = starts.length - old]: Gap,
-  [from, to]: LineRange,
-): OpenedRange => {
+const partIn = ({ starts, isNew }: Version, gap: Gap, [from, to]: LineRange): OpenedRange => {
+  const [old, next] = gap;
+  const first = isNew ? next : old;
+  const lines = gap[2] ?? starts.length - first;
   const above = Math.max(from - next, 0);
   const below = Math.min(to - next + 1, lines);
 
   return {
     old: old + above,
     next: next + above,
-    start: starts[old + above - 1] ?? 0,
-    end: starts[old + below - 1] ?? 0,
+    start: starts[first + above - 1] ?? 0,
+    end: starts[first + below - 1] ?? 0,
   };
 };
 
 /** Finds the new lines among those asked for that the diff hides. It has the others itself. */
 export const openedIn = (
-  file: OldFile,
+  file: Version,
   gaps: readonly Gap[],
   asked: readonly LineRange[],
 ): readonly OpenedRange[] => {

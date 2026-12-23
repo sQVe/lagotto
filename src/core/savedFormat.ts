@@ -18,8 +18,8 @@ const Record = Schema.fromJsonString(
 const decodeRecord = Schema.decodeOption(Record);
 
 /**
- * Reads and writes a versioned file. `formats` holds the formats that can be read: the current one
- * and the one before it. Every change to the saved fields needs a new version.
+ * Reads and writes a versioned file. `formats` holds the formats that can be read: the current one,
+ * the one before it, and older ones that still count. Every change to the saved fields needs a new version.
  */
 export const savedFormat = <A extends object>(
   version: number,

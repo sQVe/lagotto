@@ -144,6 +144,11 @@ Use the same fixture, with a word that is in several files, on added, removed an
     changed ones. Open the hidden lines that hold it. Expect them in the list too, in the order of
     the file, and the diff to stay where it is. Go to one with Enter. Hide the lines again and
     expect their matches to go. Repeat in rendered Markdown.
+15. In a file with some lines that only changed their indentation, search for a word in one of those
+    lines. Expect no match while whitespace changes hide. Show them for that file, and expect the
+    old and the new line in the list. Hide them again and expect both to go, and the diff to stay
+    where it is. Do the same for all files with Ctrl+K. Go to a match after each switch. In Unified,
+    go to one on a removed line below an added one and expect that line to be the orange one.
 
 ## Group the files
 
@@ -494,6 +499,28 @@ so one gap is shorter than 20 lines. Let another file end without a newline.
    with open gaps. They should still be open.
 6. Show the whole file of a million lines. Jump to its start, middle and end. The number of mounted
    rows should stay in the hundreds.
+
+## Hide whitespace changes
+
+In a fresh disposable repository, commit a TypeScript file of 2,000 lines, a short TypeScript file,
+a Python file and a YAML file. On a feature branch, put a third of the long file inside an `if` and
+change a few lines in and outside it. Change only the indentation of the other three. Start with an
+empty `XDG_DATA_HOME`.
+
+1. Expect the `if` and the edited lines as the only changes in the long file, and counts that match.
+   The short file should say Only whitespace changed. Both headers should say Whitespace hidden. The
+   Python and YAML files should show their changes and have no such button.
+2. Scroll halfway into the moved block and click Whitespace hidden, then Whitespace shown. The line
+   at the top should stay both times. Scroll to a moved line far from an edit and hide whitespace
+   again. The nearest line below it should come to the top. Repeat in both layouts, and with a gap
+   at the top.
+3. Turn off Hide whitespace changes in the View menu, turn it on in Ctrl+K and expect the same. The
+   choice should clear a selection and the choices for single files. Reload and expect it kept.
+4. Open a gap in the moved block, edit the working file without reloading and copy across the gap.
+   Expect the text of the new version as it was when the review opened.
+5. Press J and K. They should pass the file where only whitespace changed. N should stop there.
+6. Mark every change of the long file with Shift+Space. The file should count as viewed, also after
+   Whitespace hidden is clicked and after a reload.
 
 ## Review Markdown
 

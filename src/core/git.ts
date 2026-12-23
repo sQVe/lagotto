@@ -8,17 +8,27 @@ import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import { isSearchable, textPattern } from '../textPattern.ts';
-import { changedLines } from './changedLines.ts';
+import { changedLines, withQuiet } from './changedLines.ts';
 import { byReadingOrder, classify } from './fileGroups.ts';
 import { gitEnvironment } from './gitEnvironment.ts';
+import { writeNewFile } from './newFile.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
 import { indexPatch, readNames } from './pages.ts';
-import type { PatchIndex } from './pages.ts';
+import type { PatchIndex, Quiet } from './pages.ts';
 import { pictureAddress } from './pictures.ts';
+import { addQuiet } from './quietDiff.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from './review.ts';
-import type { HiddenLines, OpenedLines, PageResult, Side } from './review.ts';
+import type { HiddenLines, PageResult, SearchedFiles, Side } from './review.ts';
 import { searchDiff } from './searchDiff.ts';
+import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
+
+/** Where a run of Git is written, and what is found in it. */
+interface Capture {
+  readonly index: PatchIndex;
+  readonly output: FileSystem.File;
+  offset: number;
+}
 
 const execute = Effect.fn('execute')(
   function* (root: string, args: string[], input?: string) {
@@ -206,27 +216,6 @@ const readPlace = Effect.fn('readPlace')(function* (root: string) {
   return { place: { repository, branch }, repository: shared };
 });
 
-const fillFrom = Effect.fn('fillFrom')(function* (
-  file: FileSystem.File,
-  into: Uint8Array,
-  offset: number,
-) {
-  let filled = 0;
-
-  while (filled < into.length) {
-    const position = BigInt(offset + filled);
-    const read = yield* file.read(into.subarray(filled), { position });
-
-    if (read === 0) {
-      break;
-    }
-
-    filled += read;
-  }
-
-  return filled;
-});
-
 const attributeFields = 3;
 
 const readGenerated = Effect.fn('readGenerated')(function* (root: string, paths: string[]) {
@@ -291,11 +280,26 @@ const orderFiles = (index: PatchIndex, marked: ReadonlyMap<string, boolean>) => 
   return { files, slices };
 };
 
+type Files = ReturnType<typeof orderFiles>['files'];
+
+/** The headings of a diff, for the lines above which it hides something. */
+const headingsIn = (group: Files[number]['group'], diff: Pick<Quiet, 'gaps' | 'headings'> = {}) => {
+  const { gaps = [], headings = [] } = diff;
+  // Git takes any line that starts with a letter for a heading, and prose is full of those.
+  const named = group === 'docs' ? [] : headings;
+
+  return named.map((bytes, gap) => {
+    const [old = 1, , lines = 0] = gaps[gap] ?? [];
+
+    return { before: old + lines, bytes };
+  });
+};
+
 /** Copies a file from Git when its hidden lines are first needed, and finds its lines. */
 const copyOldFile = Effect.fn('copyOldFile')(function* (
   root: string,
   { object, target }: { object: string; target: string },
-  { group, gaps = [], headings = [] }: ReturnType<typeof orderFiles>['files'][number],
+  file: Files[number],
 ) {
   const fs = yield* FileSystem.FileSystem;
   const output = yield* fs.open(target, { flag: 'w' });
@@ -305,19 +309,12 @@ const copyOldFile = Effect.fn('copyOldFile')(function* (
     stderr: 'ignore',
   });
 
-  // Git takes any line that starts with a letter for a heading, and prose is full of those.
-  const named = group === 'docs' ? [] : headings;
-
-  const written = named.map((bytes, gap) => {
-    const [old = 1, , lines = 0] = gaps[gap] ?? [];
-
-    return { before: old + lines, bytes };
-  });
-
-  const parser = indexOldFile(written);
+  const whole = indexOldFile(headingsIn(file.group, file));
+  const quiet = file.quiet && indexOldFile(headingsIn(file.group, file.quiet));
 
   yield* Stream.runForEach(child.stdout, (chunk) => {
-    parser.push(chunk);
+    whole.push(chunk);
+    quiet?.push(chunk);
 
     return output.writeAll(chunk);
   });
@@ -326,15 +323,68 @@ const copyOldFile = Effect.fn('copyOldFile')(function* (
     return yield* new ReviewError({ message: 'Git could not read the old version.' });
   }
 
-  return parser.finish();
+  return { ...whole.finish(), quietHeadings: quiet?.finish().headings };
 }, Effect.scoped);
+
+const captureDiff = Effect.fn('captureDiff')(
+  function* (root: string, into: Capture, args: string[], names?: string[] | 'listed') {
+    const { index, output } = into;
+
+    const child = yield* ChildProcess.make(
+      'git',
+      ['-C', root, '-c', 'color.ui=false', ...options, ...args],
+      { ...gitEnvironment, stderr: 'ignore' },
+    );
+
+    const list: Uint8Array[] = [];
+
+    let parser =
+      names === 'listed' ? undefined : indexPatch(names, index.files, index.slices, into.offset);
+
+    const consume = (chunk: Uint8Array) => {
+      let data = chunk;
+
+      if (!parser) {
+        const header = readNames(list, chunk);
+
+        if (!header) {
+          return Effect.void;
+        }
+
+        parser = indexPatch(header.entries, index.files, index.slices, into.offset);
+        data = header.patch;
+      }
+
+      parser.push(data);
+
+      return output.writeAll(data);
+    };
+
+    yield* Stream.runForEach(child.stdout, consume);
+
+    const code = yield* child.exitCode;
+    // Comparing two files without an index answers 1 when they differ.
+    const differs = Array.isArray(names) && code === 1;
+
+    if (code !== 0 && !differs) {
+      return yield* new ReviewError({ message: 'Cannot read Git diff.' });
+    }
+
+    into.offset = parser?.finish() ?? into.offset;
+
+    return into.offset;
+  },
+  (effect) => Effect.scoped(effect),
+);
 
 const build = Effect.fn('build')(
   function* (directory: string) {
     const fs = yield* FileSystem.FileSystem;
     const folder = yield* fs.makeTempDirectoryScoped();
     const index: PatchIndex = { files: [], slices: [] };
+    const quiet: PatchIndex = { files: [], slices: [] };
     const target = folder + '/snapshot';
+    const quietTarget = folder + '/quiet';
 
     const location = yield* git(
       directory,
@@ -357,71 +407,43 @@ const build = Effect.fn('build')(
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const { place, repository } = yield* readPlace(root);
 
-    yield* Effect.scoped(
+    const hasQuiet = yield* Effect.scoped(
       Effect.gen(function* () {
         // A checkout-local temp directory can hold snapshots from several live reviews.
         yield* fs.writeFileString(folder + '/.gitignore', '*\n');
         const output = yield* fs.open(target, { flag: 'w' });
-        let offset = 0;
+        const whole: Capture = { index, output, offset: 0 };
+        const hiding = yield* fs.open(quietTarget, { flag: 'w' });
 
-        const capture = Effect.fn('capture')(
-          function* (args: string[], path?: string) {
-            const child = yield* ChildProcess.make(
-              'git',
-              ['-C', root, '-c', 'color.ui=false', ...options, ...args],
-              { ...gitEnvironment, stderr: 'ignore' },
-            );
-
-            const names: Uint8Array[] = [];
-
-            let parser =
-              path === undefined
-                ? undefined
-                : indexPatch(['?', path], index.files, index.slices, offset);
-
-            const consume = (chunk: Uint8Array) => {
-              let data = chunk;
-
-              if (!parser) {
-                const header = readNames(names, chunk);
-
-                if (!header) {
-                  return Effect.void;
-                }
-
-                parser = indexPatch(header.entries, index.files, index.slices, offset);
-                data = header.patch;
-              }
-
-              parser.push(data);
-
-              return output.writeAll(data);
-            };
-
-            yield* Stream.runForEach(child.stdout, consume);
-
-            const code = yield* child.exitCode;
-
-            if (code !== 0 && !(path !== undefined && code === 1)) {
-              return yield* new ReviewError({ message: 'Cannot read Git diff.' });
-            }
-
-            offset = parser?.finish() ?? offset;
-
-            return offset;
-          },
-          (effect) => Effect.scoped(effect),
-        );
-
-        yield* capture([
+        const hide = captureDiff(root, { index: quiet, output: hiding, offset: 0 }, [
           '--find-renames',
-          '--no-abbrev',
-          '--raw',
-          '-z',
+          '--ignore-all-space',
+          // Git's own choice takes many seconds on a long file with edits all over.
+          '--patience',
+          // Other files show the same lines either way.
+          '--diff-filter=MR',
           '-p',
           ancestor.trim(),
           '--',
         ]);
+
+        // At the same time, so that a file is seldom edited between the two.
+        const [, isQuietRead] = yield* Effect.all(
+          [
+            captureDiff(
+              root,
+              whole,
+              ['--find-renames', '--no-abbrev', '--raw', '-z', '-p', ancestor.trim(), '--'],
+              'listed',
+            ),
+            // Without it, the review is still whole and only hides nothing.
+            hide.pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            ),
+          ],
+          { concurrency: 'unbounded' },
+        );
 
         const others = yield* git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
 
@@ -437,19 +459,21 @@ const build = Effect.fn('build')(
               [':000000 120000 0 0 ?', path],
               index.files,
               index.slices,
-              offset,
+              whole.offset,
             );
 
             parser.push(data);
             yield* output.writeAll(data);
-            offset = parser.finish();
+            whole.offset = parser.finish();
           } else {
             const before = index.files.length;
 
             // Git reads a bare - as standard input, even after --.
             const operand = path === '-' ? './-' : path;
 
-            yield* capture(['--no-index', '--', '/dev/null', operand], path);
+            const args = ['--no-index', '--', '/dev/null', operand];
+
+            yield* captureDiff(root, whole, args, ['?', path]);
 
             if (index.files.length === before) {
               index.files.push({
@@ -463,6 +487,8 @@ const build = Effect.fn('build')(
             }
           }
         }
+
+        return isQuietRead;
       }),
     );
 
@@ -470,86 +496,18 @@ const build = Effect.fn('build')(
     const { files, slices } = orderFiles(index, yield* readGenerated(root, paths));
 
     const pictures = yield* capturePictures(root, folder, files);
-    const snapshot = yield* fs.open(target, { flag: 'r' });
-    const readChunkSize = 65_536;
+    const wholePatch = yield* fs.open(target, { flag: 'r' });
+    const quietPatch = yield* fs.open(quietTarget, { flag: 'r' });
+    const firstQuiet = slices.length;
 
-    const readSpan = Effect.fn('readSpan')(function* (offset: number, size: number) {
-      if (size <= 0) {
-        return '';
-      }
+    const snapshot = {
+      slices,
+      fileOf: (page: number) => (page < firstQuiet ? wholePatch : quietPatch),
+    };
 
-      const buffer = new Uint8Array(Math.min(size, readChunkSize));
-      const decoder = new TextDecoder('utf-8');
-      const chunks: string[] = [];
-      let remaining = size;
-      let position = offset;
-
-      while (remaining > 0) {
-        const targetSlice = remaining < buffer.length ? buffer.subarray(0, remaining) : buffer;
-        const read = yield* snapshot.read(targetSlice, { position: BigInt(position) });
-
-        if (read === 0) {
-          break;
-        }
-
-        chunks.push(decoder.decode(targetSlice.subarray(0, read), { stream: true }));
-        position += read;
-        remaining -= read;
-      }
-
-      const tail = decoder.decode();
-
-      if (tail.length > 0) {
-        chunks.push(tail);
-      }
-
-      return chunks.join('');
-    });
-
-    const readPage = Effect.fn('readPage')(
-      function* (page: number) {
-        const slice = slices[page];
-
-        if (!slice) {
-          return yield* new ReviewError({ message: 'Unknown review page.' });
-        }
-
-        const parts = yield* Effect.forEach(slice.spans, (span) =>
-          readSpan(span.offset, span.size),
-        );
-
-        const text = parts.join('');
-
-        if (slice.additions + slice.deletions === 0) {
-          return text;
-        }
-
-        const prefix =
-          '@@ -' +
-          slice.left +
-          ',' +
-          slice.deletions +
-          ' +' +
-          slice.right +
-          ',' +
-          slice.additions +
-          ' @@\n';
-
-        // Search by LF only: a multiline regex also starts lines after U+2028 and U+2029.
-        const header = text.startsWith('@@ ') ? -1 : text.indexOf('\n@@ ');
-
-        if (header === -1 && !text.startsWith('@@ ')) {
-          return prefix + text;
-        }
-
-        const start = header + 1;
-
-        const end = text.indexOf('\n', start);
-
-        return text.slice(0, start) + prefix + (end === -1 ? '' : text.slice(end + 1));
-      },
-      Effect.mapError((error) => new ReviewError({ message: error.message })),
-    );
+    if (hasQuiet) {
+      yield* addQuiet(files, quiet, snapshot);
+    }
 
     const readPages = Effect.fn('readPages')(function* (indices: readonly number[]) {
       if (indices.length > pageBatchLimit) {
@@ -557,7 +515,7 @@ const build = Effect.fn('build')(
       }
 
       return yield* Effect.forEach(indices, (page): Effect.Effect<typeof PageResult.Type> =>
-        readPage(page).pipe(
+        readPage(snapshot, page).pipe(
           Effect.match({
             onFailure: (error) => ({ ok: false as const, message: error.message }),
             onSuccess: (text) => ({ ok: true as const, text }),
@@ -574,24 +532,17 @@ const build = Effect.fn('build')(
           return yield* new ReviewError({ message: 'Unknown file.' });
         }
 
-        const spans = slices
-          .slice(file.first, file.first + file.pages.length)
-          .flatMap((slice) => slice.spans)
-          .toSorted((one, other) => one.offset - other.offset);
+        const read = Effect.fnUntraced(function* (pages: Pick<Quiet, 'first' | 'pages'>) {
+          const changes = changedLines();
 
-        const changes = changedLines();
+          yield* eachPart(snapshot, pages, changes.read);
 
-        for (const { offset, size } of spans) {
-          const part = Buffer.alloc(size);
+          return changes.finish();
+        });
 
-          if ((yield* fillFrom(snapshot, part, offset)) !== size) {
-            return yield* new ReviewError({ message: 'Cannot read the changes of this file.' });
-          }
+        const whole = yield* read(file);
 
-          changes.read(part);
-        }
-
-        return changes.finish();
+        return file.quiet ? withQuiet(whole, yield* read(file.quiet)) : whole;
       },
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
@@ -671,26 +622,68 @@ const build = Effect.fn('build')(
 
     const readOldFile = Effect.fn('readOldFile')(
       function* (id: number) {
-        const { starts, headings } = yield* openOldFile(id);
+        const { starts, headings, quietHeadings } = yield* openOldFile(id);
+        const lines = starts.length - 1;
 
-        return { lines: starts.length - 1, headings };
+        return { lines, headings, ...(quietHeadings ? { quietHeadings } : {}) };
       },
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
-    /** Reads hidden lines as a page. They are the same in both versions, so the old one has them. */
-    const readHidden = Effect.fn('readHidden')(
-      function* ({ index: id, old, next, lines }: typeof HiddenLines.Type) {
+    const newFiles = new Map<number, readonly number[]>();
+    const building = Semaphore.makeUnsafe(1);
+    const newCopy = (id: number) => folder + '/new-' + id;
+
+    /** Builds the new version from the old one and the patch, because the working file can be newer. */
+    const openNewFile = Effect.fn('openNewFile')(
+      function* (id: number) {
         const { starts } = yield* openOldFile(id);
-        const start = starts[old - 1];
-        const end = starts[old - 1 + lines];
+        const known = newFiles.get(id);
+        const file = files[id];
+
+        if (known || !file) {
+          return known ?? [];
+        }
+
+        const from = { path: oldCopy(id), starts };
+        const built = yield* writeNewFile(from, newCopy(id), yield* readPatch(snapshot, file));
+
+        newFiles.set(id, built);
+
+        return built;
+      },
+      (effect) => building.withPermit(effect),
+    );
+
+    /** Opens the version that has the hidden lines of a file, as they are drawn. */
+    const openHidden = Effect.fn('openHidden')(function* (id: number, isNew: boolean) {
+      const starts = isNew ? yield* openNewFile(id) : (yield* openOldFile(id)).starts;
+      const path = isNew ? newCopy(id) : oldCopy(id);
+      const copy = yield* fs.open(path, { flag: 'r' });
+
+      return { starts, isNew, copy };
+    });
+
+    /**
+     * Reads hidden lines as a page. They are the same in both versions, except for whitespace that is
+     * hidden too. Then the new version has them.
+     */
+    const readHidden = Effect.fn('readHidden')(
+      function* ({ index: id, old, next, lines, quiet: isQuiet = false }: typeof HiddenLines.Type) {
+        if (isQuiet && !files[id]?.quiet) {
+          return yield* new ReviewError({ message: 'The file hides no whitespace changes.' });
+        }
+
+        const { starts, copy } = yield* openHidden(id, isQuiet);
+        const first = isQuiet ? next : old;
+        const start = starts[first - 1];
+        const end = starts[first - 1 + lines];
 
         if (start === undefined || end === undefined) {
           return yield* new ReviewError({ message: 'The file has no such lines.' });
         }
 
         const part = Buffer.alloc(end - start);
-        const copy = yield* fs.open(oldCopy(id), { flag: 'r' });
 
         if ((yield* fillFrom(copy, part, start)) !== part.length) {
           return yield* new ReviewError({ message: 'Cannot read the hidden lines.' });
@@ -705,15 +698,7 @@ const build = Effect.fn('build')(
     let searches = 0;
 
     const searchText = Effect.fn('searchText')(
-      function* (
-        query: string,
-        where: {
-          readonly files: readonly number[];
-          /** Files to look into without listing their matches. */
-          readonly hidden: readonly number[];
-          readonly opened: readonly (typeof OpenedLines.Type)[];
-        },
-      ) {
+      function* (query: string, where: typeof SearchedFiles.Type) {
         const search = ++searches;
 
         if (!isSearchable(query)) {
@@ -721,31 +706,32 @@ const build = Effect.fn('build')(
         }
 
         const asked = new Map(where.opened.map(({ index: id, lines }) => [id, lines]));
+        const hiding = new Set(where.quiet);
+        const drawnOf = (id: number) => (hiding.has(id) ? files[id]?.quiet : undefined);
 
         const openOpened = Effect.fn('openOpened')(function* (id: number) {
           const lines = asked.get(id) ?? [];
+          const quietDiff = drawnOf(id);
+          const { gaps = [] } = quietDiff ?? files[id] ?? {};
 
-          if (lines.length === 0) {
+          if (lines.length === 0 || gaps.length === 0) {
             return undefined;
           }
 
-          const old = yield* openOldFile(id);
-          const copy = yield* fs.open(oldCopy(id), { flag: 'r' });
+          const { copy, ...version } = yield* openHidden(id, quietDiff !== undefined);
 
-          return {
-            ranges: openedIn(old, files[id]?.gaps ?? [], lines),
-            read: (into: Uint8Array, offset: number) => fillFrom(copy, into, offset),
-          };
+          return { copy, ranges: openedIn(version, gaps, lines) };
         });
 
         const pattern = textPattern(query);
 
         const find = (some: readonly number[], limit: number) =>
-          searchDiff({ files, slices }, (into, offset) => fillFrom(snapshot, into, offset), {
+          searchDiff(snapshot, {
             pattern,
             files: some,
             limit,
             isCurrent: () => search === searches,
+            drawn: (id) => drawnOf(id) ?? files[id],
             opened: openOpened,
           });
 
@@ -809,7 +795,7 @@ const build = Effect.fn('build')(
       place,
       repository,
       files,
-      readPage,
+      readPage: (page: number) => readPage(snapshot, page),
       readPages,
       readBase,
       readPicture,

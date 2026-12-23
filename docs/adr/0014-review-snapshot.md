@@ -30,8 +30,21 @@ until someone reads that file.
 Copy the old version of a file into the temporary folder the first time its hidden lines are wanted.
 Find it by the id that Git lists for it, because two odd file names can decode to the same text.
 Note where each line starts. Serve the hidden lines as patch text, so they are drawn, selected and
-copied like any other page. Hidden lines are the same in both versions, so the old one is enough.
-Only the host relies on that.
+copied like any other page. Hidden lines are the same in both versions, so the old one is enough,
+unless whitespace changes are hidden too.
+
+Run Git twice at once when the review opens, the second time ignoring whitespace, and keep both
+patches. Then hiding or showing whitespace changes never waits, and never picks up later edits. The
+pages of the second diff follow all others in the same series. Let the second run use the patience
+algorithm. Git's default takes many seconds on a long file that was indented anew and edited all
+over.
+
+A file can change between the two runs. Use its second diff only when Git read the same content both
+times. Git leaves out a file where only whitespace changed, so check that in the first patch.
+
+Lines that a diff without whitespace changes leaves out can differ in their whitespace. Show those
+of the new version, like Git does for the lines around a change. Build that version from the copy of
+the old file and the first patch, because the working file can be newer.
 
 When rendering Markdown or an SVG image, address the base blob by merge-base commit and original
 path from the review manifest. Reconstruct the other revision from captured pages. Bound the base
@@ -44,8 +57,10 @@ Search text in the host, because the window only has the pages near the screen. 
 again for each search, one file at a time in the order of the tree, and stop at 1,000 matches. A
 newer search stops an older one. An index would make every review slower to open, and reading a
 million changed lines takes less than half a second. The window tells which hidden lines are open,
-and the host searches those too, in the old version it copied. So one answer has every match in
-order. Opening or closing lines searches again.
+and the host searches those too, in the version it copied. The window also tells which files hide
+whitespace changes, and the host searches the other diff of those. So one answer has every match in
+order and only what is drawn. Opening or closing lines, or hiding whitespace changes, searches
+again.
 
 Copy changed raster images into the same temporary folder while opening the review, with a limit for
 each file and for all of them together. Read the old version from the base commit. Decide the image
@@ -54,8 +69,8 @@ type from the bytes, because a file name can be wrong.
 ## Consequences
 
 Jumps have stable positions and page requests cannot mix later edits into a loaded review. Opening a
-review still scans the diff once and needs temporary disk space proportional to it. Reloading picks
-up edits. Rows bound the work per page, but a very long line can still be costly.
+review scans both diffs and needs temporary disk space proportional to them. Reloading picks up
+edits. Rows bound the work per page, but a very long line can still be costly.
 
 ## Alternatives considered
 
@@ -64,6 +79,10 @@ and could show newer edits.
 
 Asking the host for a new review at each change of layout would keep one list, but takes seconds on
 a large review and could show newer edits.
+
+Running Git again when whitespace is hidden or shown would open a review with one run, but could
+show newer edits. Working the second diff out from the first patch would mean a diff algorithm of
+our own.
 
 Running Git again for every range could change the text under a selection. Sending every patch in
 one response would require the renderer to hold the full review before displaying a single line.

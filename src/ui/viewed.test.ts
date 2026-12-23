@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import type { Mark, Part } from '../core/review.ts';
 import { addLines, linesFrom } from '../lineRanges.ts';
-import { turnLines, turnViewed, withFailed, withoutSaved } from './viewed.ts';
+import { turnLines, turnViewed, withFailed, withLeft, withoutSaved } from './viewed.ts';
 
 const start = {
   review: {
@@ -11,6 +11,8 @@ const start = {
       { additions: 2, deletions: 0 },
     ],
   },
+  choices: { hideWhitespace: true },
+  exposed: new Array<number>(),
   listed: [0, 1],
   viewed: new Array<number>(),
   parts: new Array<typeof Part.Type>(),
@@ -110,4 +112,84 @@ test('a saved mark covers what it holds, and no more', () => {
   expect(withoutSaved([large], [small])).toEqual([large]);
   expect(withoutSaved([{ index: 0, viewed: true }], [large])).toEqual([{ index: 0, viewed: true }]);
   expect(withoutSaved([small], [{ index: 0, viewed: false }])).toEqual([small]);
+});
+
+// Old line 5 and new lines 5 to 7 change in the whole diff. Without whitespace, new lines 6 and 8 do.
+const quiet = { all: linesFrom([5], [5, 6, 7]), shown: linesFrom([], [6, 8]) };
+
+const spaced = {
+  ...start,
+  review: {
+    files: [
+      { additions: 3, deletions: 1, quiet },
+      { additions: 1, deletions: 0 },
+    ],
+  },
+};
+
+const exposed = { ...spaced, exposed: [0] };
+
+test('the changed lines on screen finish a file while whitespace changes hide', () => {
+  const some = turnLines(spaced, [{ index: 0, lines: linesFrom([], [6]), quiet: true }], true);
+
+  expect(some.model.parts).toMatchObject([{ index: 0, left: 1 }]);
+  expect(some.marks).toMatchObject([{ index: 0, viewed: true, quiet: true }]);
+
+  const rest = turnLines(some.model, [{ index: 0, lines: linesFrom([], [8]), quiet: true }], true);
+
+  expect(rest.model).toMatchObject({ viewed: [0], parts: [] });
+  expect(rest.next).toBe(1);
+});
+
+test('the same lines leave a file unfinished while its whitespace changes show', () => {
+  const some = turnLines(exposed, [{ index: 0, lines: linesFrom([], [6]) }], true);
+
+  expect(some.model.parts).toMatchObject([{ index: 0, left: 3 }]);
+  expect(some.marks).toEqual([{ index: 0, viewed: true, lines: linesFrom([], [6]) }]);
+});
+
+test('keeps a viewed line that is hidden now, and counts it again once it shows', () => {
+  const hidden = linesFrom([5], [5]);
+  const some = turnLines(exposed, [{ index: 0, lines: hidden }], true).model;
+  const hiding = withLeft({ ...some, exposed: [] });
+
+  expect(hiding.parts).toEqual([{ index: 0, lines: hidden, left: 2 }]);
+
+  const seen = [{ index: 0, lines: linesFrom([], [6]) }];
+  const back = turnLines(turnLines(hiding, seen, true).model, seen, false).model;
+
+  expect(back.parts).toEqual([{ index: 0, lines: hidden, left: 2 }]);
+  expect(withLeft({ ...back, exposed: [0] }).parts).toEqual([{ index: 0, lines: hidden, left: 2 }]);
+});
+
+test('a line taken back while whitespace changes hide leaves the hidden ones viewed', () => {
+  const whole = turnViewed(spaced, 0).model;
+  const some = turnLines(whole, [{ index: 0, lines: linesFrom([], [6]) }], false).model;
+
+  expect(some.parts).toMatchObject([{ index: 0, left: 1 }]);
+  expect(withLeft({ ...some, exposed: [0] }).parts).toMatchObject([{ index: 0, left: 1 }]);
+});
+
+test('a mark that could finish a file is not covered by one that could not', () => {
+  const lines = linesFrom([], [6]);
+  const plain = { index: 0, viewed: true, lines };
+  const finishing = { ...plain, quiet: true };
+
+  expect(withoutSaved([finishing], [plain])).toEqual([finishing]);
+  expect(withoutSaved([plain], [finishing])).toEqual([]);
+  expect(withoutSaved([finishing], [{ index: 0, viewed: true }])).toEqual([]);
+
+  const marked = turnLines(spaced, [{ index: 0, lines, quiet: true }], true);
+
+  expect(withFailed(marked.model, marked.marks)).toEqual([finishing]);
+});
+
+test('lines count for the diff they were picked in, also when the other one shows by now', () => {
+  const lines = linesFrom([], [6, 8]);
+  const whole = turnLines(spaced, [{ index: 0, lines }], true);
+  const hidden = turnLines(exposed, [{ index: 0, lines, quiet: true }], true);
+
+  expect(whole.model).toMatchObject({ viewed: [], parts: [{ index: 0, left: 0 }] });
+  expect(whole.marks).toEqual([{ index: 0, viewed: true, lines }]);
+  expect(hidden.model.viewed).toEqual([0]);
 });
