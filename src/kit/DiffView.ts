@@ -101,7 +101,7 @@ const props = {
   ),
   /** Which files to draw, and in what order. */
   listed: Schema.Array(Schema.Int),
-  /** Whether Markdown files open rendered. A change applies the next time the diff is mounted. */
+  /** Whether Markdown and SVG files open rendered. A change applies the next time the diff is mounted. */
   rendered: Schema.Boolean,
   layout: Schema.Literals(['automatic', 'split', 'unified']),
   wrap: Schema.Boolean,

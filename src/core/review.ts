@@ -186,6 +186,17 @@ export const HiddenLines = Schema.Struct({
 
 const PageBatch = Schema.Array(Schema.Int).check(Schema.isMaxLength(pageBatchLimit));
 
+/** A repository that was opened in Lagotto. */
+export const Repository = Schema.Struct({
+  /** The shared Git folder, which stands for the repository. */
+  folder: Schema.String,
+  name: Schema.String,
+  /** Where it is, in short. */
+  path: Schema.String,
+  /** Whether the review is of it. */
+  current: Schema.Boolean,
+});
+
 export class Reviews extends RpcGroup.make(
   Rpc.make('readReview', {
     success: Schema.Struct({ review: Review, marks: Marks }),
@@ -194,7 +205,11 @@ export class Reviews extends RpcGroup.make(
   Rpc.make('saveMarks', { payload: { marks: Schema.Array(Mark) }, error: ReviewError }),
   /** What is hidden in the repository comes with the choices once its review is read. */
   Rpc.make('readChoices', {
-    success: Schema.Struct({ choices: Choices, problem: Schema.optionalKey(Schema.String) }),
+    success: Schema.Struct({
+      choices: Choices,
+      repositories: Schema.Array(Repository),
+      problem: Schema.optionalKey(Schema.String),
+    }),
   }),
   Rpc.make('saveChoices', { payload: { changes: ChoiceChanges }, error: ReviewError }),
   Rpc.make('readBase', {

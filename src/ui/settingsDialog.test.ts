@@ -3,7 +3,8 @@ import { Effect } from 'effect';
 import { HtmlCommand } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { NumberField } from 'effect/ui/kit';
-import { Locator } from 'effect/ui/testing';
+import { Locator, Story } from 'effect/ui/testing';
+import { expect } from 'vitest';
 
 import { defaultChoices } from '../core/choices.ts';
 import type { ChoiceChanges, Choices } from '../core/choices.ts';
@@ -52,13 +53,19 @@ const start = Effect.fn('start')(function* (
       review,
       marks: { viewed: [], parts: [], changed: [] },
       choices: { ...defaultChoices, ...choices },
+      repositories: [
+        { folder: '/code/lagotto/.git', name: 'lagotto', path: '~/code/lagotto', current: true },
+        { folder: '/code/shop/.git', name: 'shop', path: '~/code/shop', current: false },
+      ],
     }),
   );
 
   return scene.expectMount(ResizePanel({}));
 });
 
-const field = (name: string) => HtmlLocator.role('textbox', { name: 'Hide files, ' + name });
+const field = (place: string) => HtmlLocator.role('textbox', { name: 'Hide files in ' + place });
+const scope = HtmlLocator.role('combobox', { name: 'Settings for' });
+const hides = (folder: string) => ({ elsewhere: { [folder]: '*.ts' } });
 const saved = (changes: typeof ChoiceChanges.Type) => ReviewMessage.SavedChoices({ changes });
 
 it.effect('changes the same choices as the menus, at once', () =>
@@ -174,8 +181,9 @@ it.effect('hides files from all three places, and says by which', () =>
     scene.expect(Locator.text('2 of 3 files hidden, 1 by lagotto.json')).toExist();
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
-    scene.expect(field('In this repository')).toHaveValue('view.ts');
-    scene.type(field('In all repositories'), '*.yaml');
+    scene.expect(field('lagotto')).toHaveValue('view.ts');
+    scene.change(scope, '');
+    scene.type(field('all repositories'), '*.yaml');
     scene.expectExact(SaveChoices.make({ changes: { hideEverywhere: '*.yaml' } }));
     scene.resolve(SaveChoices, saved({ hideEverywhere: '*.yaml' }));
 
@@ -209,8 +217,9 @@ it.effect('Show all passes over the other places without changing them, until th
 
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
-    scene.expect(field('In all repositories')).toHaveValue('*.yaml');
-    scene.type(field('In all repositories'), '*.lock, *.yaml');
+    scene.change(scope, '');
+    scene.expect(field('all repositories')).toHaveValue('*.yaml');
+    scene.type(field('all repositories'), '*.lock, *.yaml');
     scene.resolve(SaveChoices, saved({ hideEverywhere: '*.lock, *.yaml' }));
     scene.expect(Locator.text('1 of 3 files hidden, 1 in all repositories')).toExist();
   }),
@@ -272,12 +281,101 @@ it.effect('opens the review when lagotto.json is wrong, and says what is', () =>
   }),
 );
 
-it.effect('says where lagotto.json would be when there is none', () =>
+it.effect('has a row for lagotto.json only when the open repository has the file', () =>
   Effect.gen(function* () {
-    const scene = yield* start();
+    const shared = Locator.text('Shared with the team');
+    const without = yield* start();
+
+    without.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    without.resolve(HtmlCommand.WaitForPaint, undefined);
+    without.expect(field('lagotto')).toExist();
+    without.expect(shared).toBeAbsent();
+
+    const scene = yield* start({}, { hide: ['*.snap'] });
 
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
-    scene.expect(Locator.text('There is no lagotto.json on origin/main.')).toExist();
+    scene.expect(shared).toExist();
+    scene.change(scope, '/code/shop/.git');
+    scene.expect(shared).toBeAbsent();
+  }),
+);
+
+it.effect('changes what another repository hides, and not this review', () =>
+  Effect.gen(function* () {
+    const elsewhere = { '/code/shop/.git': 'dist/', '/code/other/.git': 'docs/' };
+    const scene = yield* start({ elsewhere, hideEverywhere: '*.yaml' });
+    const changes = { elsewhere: { '/code/shop/.git': '*.ts' } };
+    const message = 'The disk is full.';
+
+    scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.expect(Locator.text('Change it under All repositories. Hides 1 file here.')).toExist();
+    scene.change(scope, '/code/shop/.git');
+    scene.expect(field('shop')).toHaveValue('dist/');
+    scene.expect(Locator.text('Change it under All repositories.')).toExist();
+    scene.type(field('shop'), '*.ts');
+    scene.expectExact(SaveChoices.make({ changes }));
+    scene.resolve(SaveChoices, ReviewMessage.FailedSave({ changes, message }));
+    scene.expect(Locator.text('1 of 3 files hidden, 1 in all repositories')).toExist();
+
+    scene.click(HtmlLocator.role('button', { name: 'Put back Hide files' }));
+    const cleared = { elsewhere: { '/code/shop/.git': '' } };
+
+    scene.expectExact(
+      SaveChoices.make({ changes: cleared }),
+      FocusSetting.make({ setting: 'hide' }),
+    );
+
+    scene.resolve(SaveChoices, saved(cleared));
+    scene.resolve(FocusSetting, ReviewMessage.MovedFocus());
+    scene.expect(field('shop')).toHaveValue('');
+  }),
+);
+
+it.effect('keeps what one repository hides unsaved while another one is saved', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({
+        review: { branch: 'topic', base: 'origin/main', files: [file('view.ts')] },
+        marks: { viewed: [], parts: [], changed: [] },
+        choices: defaultChoices,
+        repositories: [],
+      }),
+    );
+
+    story.send(ReviewMessage.PickedChoices({ changes: hides('a') }));
+
+    story.resolve(
+      SaveChoices,
+      ReviewMessage.FailedSave({ changes: hides('a'), message: 'The disk is full.' }),
+    );
+
+    story.send(saved(hides('b')));
+    expect(story.model).toMatchObject({ unsaved: hides('a'), problem: 'The disk is full.' });
+    story.send(saved(hides('a')));
+    expect(story.model).toMatchObject({ unsaved: {}, problem: undefined });
+  }),
+);
+
+it.effect('starts on the open repository each time Settings opens', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+    const settings = HtmlLocator.role('dialog', { name: 'Settings' });
+
+    scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.expect(scope).toHaveValue('/code/lagotto/.git');
+    scene.change(scope, '/code/shop/.git');
+    scene.click(HtmlLocator.role('button', { name: 'Diff' }));
+    scene.click(HtmlLocator.role('button', { name: 'Files' }));
+    scene.expect(scope).toHaveValue('/code/shop/.git');
+    scene.fire(settings, 'cancel');
+    scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.expect(scope).toHaveValue('/code/lagotto/.git');
   }),
 );

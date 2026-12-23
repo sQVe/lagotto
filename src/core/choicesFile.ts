@@ -1,14 +1,35 @@
-import { Effect, Semaphore } from 'effect';
-import type { FileSystem } from 'effect';
+import { Effect, FileSystem, Semaphore, Struct } from 'effect';
 
-import { defaultChoices, formatChoices, parseChoices } from './choices.ts';
-import type { ChoiceChanges, Choices, SavedChoices } from './choices.ts';
+import {
+  defaultChoices,
+  formatChoices,
+  formatSettings,
+  oldSettingsIn,
+  parseChoices,
+  parseSettings,
+  settingsIn,
+  withoutOldSettings,
+} from './choices.ts';
+import type { ChoiceChanges, Choices, SavedChoices, SavedSettings } from './choices.ts';
+import { nameRepository } from './repositories.ts';
 import { ReviewError } from './review.ts';
+import type { Repository } from './review.ts';
 import { changeSaved, readSaved } from './savedFile.ts';
 import type { SavedFile } from './savedFile.ts';
 
+/** Where Lagotto saves things, for every repository, worktree and host. */
+export interface Folders {
+  /** For what only means something on this computer. */
+  readonly data: string;
+  /** For what the reader may want to keep with their other settings. */
+  readonly config: string;
+  readonly home?: string | undefined;
+}
+
 interface ReadChoices {
   readonly choices: typeof Choices.Type;
+  /** By name. */
+  readonly repositories: readonly (typeof Repository.Type)[];
   readonly problem?: string;
 }
 
@@ -18,57 +39,171 @@ const withHide = (hidden: Readonly<Record<string, string>>, repository: string, 
   return hide === '' ? others : { ...others, [repository]: hide };
 };
 
+const isEmpty = (record: Readonly<Record<string, unknown>>) => Struct.keys(record).length === 0;
+
 /**
  * Share one instance per host so saves stay in order and reloads see the preceding save.
  * The file lock alone gives no ordering guarantee.
  */
-export const savedChoices = (
-  folder: string,
-): {
+export const savedChoices = ({
+  data,
+  config,
+  home,
+}: Folders): {
   /** Without a repository, what is hidden in it is left out. */
   read: (repository?: string) => Effect.Effect<ReadChoices, never, FileSystem.FileSystem>;
   save: (
     changes: typeof ChoiceChanges.Type,
     repository?: string,
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
+  /** Adds a repository to those that Settings lists, and forgets the ones that are gone. */
+  remember: (repository: string) => Effect.Effect<void, never, FileSystem.FileSystem>;
+  /** Moves settings that an older Lagotto saved with the choices to their own file. */
+  moveSettings: Effect.Effect<void, never, FileSystem.FileSystem>;
 } => {
-  const file: SavedFile<SavedChoices> = {
-    folder,
+  const instead = 'uses the defaults';
+  const turn = Semaphore.makeUnsafe(1);
+
+  const choicesFile: SavedFile<SavedChoices> = {
+    folder: data,
     name: 'choices.json',
     format: { parse: parseChoices, format: formatChoices },
     empty: {},
-    turn: Semaphore.makeUnsafe(1),
-    words: {
-      all: 'saved choices',
-      one: 'choice',
-      many: 'choices',
-      instead: 'uses the defaults',
-    },
+    turn,
+    words: { all: 'saved choices', one: 'choice', many: 'choices', instead },
   };
 
-  return {
-    read: Effect.fn('read')(function* (repository = '') {
-      const { saved, ...rest } = yield* readSaved(file);
-      const { hidden = {}, ...choices } = saved;
-      const hide = hidden[repository] ?? defaultChoices.hide;
+  const settingsFile: SavedFile<SavedSettings> = {
+    folder: config,
+    name: 'settings.json',
+    format: { parse: parseSettings, format: formatSettings },
+    empty: {},
+    turn,
+    words: { all: 'settings', one: 'setting', many: 'settings', instead },
+  };
 
-      return { choices: { ...defaultChoices, ...choices, hide }, ...rest };
+  const areThere = Effect.fn('areThere')(function* (folders: readonly string[]) {
+    const files = yield* FileSystem.FileSystem;
+
+    return yield* Effect.filter(folders, (folder) =>
+      files.exists(folder).pipe(Effect.orElseSucceed(() => false)),
+    ).pipe(Effect.timeoutOrElse({ duration: '2 seconds', orElse: () => Effect.succeed(folders) }));
+  });
+
+  return {
+    read: Effect.fn('read')(function* (repository) {
+      const [kept, settings] = yield* Effect.all(
+        [readSaved(choicesFile), readSaved(settingsFile)],
+        { concurrency: 'unbounded' },
+      );
+
+      const { hidden = {}, opened = [], ...choices } = withoutOldSettings(kept.saved);
+      const { [repository ?? '']: hide = defaultChoices.hide, ...elsewhere } = hidden;
+
+      const known = new Set([...opened, ...Struct.keys(elsewhere)]);
+
+      known.delete(repository ?? '');
+
+      const others = yield* areThere([...known]);
+      const listed = repository === undefined ? others : [repository, ...others];
+
+      const repositories = listed
+        .map((folder) => {
+          const { name, path } = nameRepository(folder, home);
+
+          return { folder, name, path, current: folder === repository };
+        })
+        .toSorted((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
+
+      const problems = [kept.problem, settings.problem].filter((found) => found !== undefined);
+
+      return {
+        choices: {
+          ...defaultChoices,
+          ...oldSettingsIn(kept.saved),
+          ...settings.saved,
+          ...choices,
+          hide,
+          elsewhere,
+        },
+        repositories,
+        ...(problems.length > 0 && { problem: problems.join(' ') }),
+      };
     }),
-    save: ({ hide, ...changes }, repository) => {
-      if (hide === undefined) {
-        return changeSaved(file, (saved) => ({ ...saved, ...changes }));
-      }
+    save: Effect.fn('save')(function* (changes, repository) {
+      const { hide, elsewhere = {}, ...others } = changes;
+      const settings = settingsIn(others);
+      const choices = Struct.omit(others, Struct.keys(settings));
 
       // A review that loads again has no repository for a moment.
-      if (repository === undefined) {
-        return Effect.fail(new ReviewError({ message: 'Reload the review.' }));
+      if (hide !== undefined && repository === undefined) {
+        return yield* new ReviewError({ message: 'Reload the review.' });
       }
 
-      return changeSaved(file, (saved) => {
-        const hidden = withHide(saved.hidden ?? {}, repository, hide);
+      const hides = {
+        ...elsewhere,
+        ...(hide !== undefined && repository !== undefined && { [repository]: hide }),
+      };
 
-        return { ...saved, ...changes, hidden };
+      const saveSettings = isEmpty(settings)
+        ? Effect.void
+        : changeSaved(settingsFile, (saved) => ({ ...saved, ...settings }));
+
+      const saveChoices = changeSaved(choicesFile, (saved) => {
+        let hidden = saved.hidden ?? {};
+
+        for (const [folder, patterns] of Object.entries(hides)) {
+          hidden = withHide(hidden, folder, patterns);
+        }
+
+        return { ...saved, ...choices, ...(!isEmpty(hides) && { hidden }) };
       });
-    },
+
+      // One file that cannot be saved must not stop the other.
+      const settled = yield* Effect.result(saveSettings);
+
+      if (!isEmpty(choices) || !isEmpty(hides)) {
+        yield* saveChoices;
+      }
+
+      return yield* Effect.fromResult(settled);
+    }, Effect.uninterruptible),
+    remember: Effect.fn('remember')(
+      function* (repository) {
+        const { saved, problem } = yield* readSaved(choicesFile);
+        const { opened = [] } = saved;
+
+        // The next choice replaces a damaged file, and this is not one.
+        if (problem !== undefined || opened.includes(repository)) {
+          return;
+        }
+
+        const there = new Set([repository, ...(yield* areThere(opened))]);
+
+        yield* changeSaved(choicesFile, (now) => {
+          const kept = (now.opened ?? []).filter(
+            (folder) => there.has(folder) || !opened.includes(folder),
+          );
+
+          return { ...now, opened: [...new Set([...kept, repository])] };
+        });
+      },
+      (effect) => Effect.ignore(effect),
+    ),
+    moveSettings: Effect.gen(function* () {
+      const { saved } = yield* readSaved(choicesFile);
+
+      if (isEmpty(oldSettingsIn(saved)) || (yield* readSaved(settingsFile)).problem !== undefined) {
+        return;
+      }
+
+      // The new version keeps an older Lagotto from saving a setting that would then be lost.
+      yield* changeSaved(choicesFile, (now) => now);
+
+      const { saved: last } = yield* readSaved(choicesFile);
+
+      yield* changeSaved(settingsFile, (now) => ({ ...oldSettingsIn(last), ...now }));
+      yield* changeSaved(choicesFile, withoutOldSettings);
+    }).pipe(Effect.ignore),
   };
 };

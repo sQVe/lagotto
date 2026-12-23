@@ -3,7 +3,7 @@ import { RpcClient } from 'effect/rpc';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
-import { ChoiceChanges, Choices } from '../core/choices.ts';
+import { applyChanges, ChoiceChanges, Choices, withoutChanges } from '../core/choices.ts';
 import { folderOrder } from '../core/fileGroups.ts';
 import { addPattern } from '../core/pathPatterns.ts';
 import {
@@ -13,6 +13,7 @@ import {
   OpenedLines,
   pageBatchLimit,
   Part,
+  Repository,
   Review,
   ReviewError,
   Reviews,
@@ -160,12 +161,11 @@ const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
 /** A document says what it hides once it is drawn, and a file that hides only its end once it is read. */
 const shownAtFirst = (
   { gaps: all, quiet, markdown, image, picture }: Diff,
-  { markdown: view, hideWhitespace }: typeof Choices.Type,
+  { rendered, hideWhitespace }: typeof Choices.Type,
 ) => {
   const gaps = hideWhitespace && quiet ? quiet.gaps : all;
-  const isRendered = view === 'rendered';
-  const isText = isRendered && markdown === true;
-  const isDocument = isText || image === true || picture === true;
+  const hasSource = markdown === true || image === true;
+  const isDocument = hasSource ? rendered : picture === true;
 
   return !isDocument && hidesCode(gaps) ? 'part' : null;
 };
@@ -380,6 +380,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     review: Review,
     marks: Marks,
     choices: Choices,
+    repositories: Schema.Array(Repository),
     problem: Schema.optionalKey(Schema.String),
   },
   FailedReview: { message: Schema.String },
@@ -410,6 +411,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ClosedFileProblem: {},
   RequestedSettings: { page: Schema.optionalKey(Page) },
   OpenedSettings: { page: Schema.optionalKey(Page) },
+  PickedScope: { scope: Schema.UndefinedOr(Schema.String) },
   ClosedSettings: {},
   FocusedFont: {},
   CheckedFont: { lacksFont: Schema.Boolean },
@@ -559,8 +561,8 @@ const choose = <M extends { choices: typeof Choices.Type; unsaved: typeof Choice
   model: M,
   changes: typeof ChoiceChanges.Type,
 ) => ({
-  chosen: { ...model, choices: { ...model.choices, ...changes }, unsaved: {} },
-  save: SaveChoices.make({ changes: { ...model.unsaved, ...changes } }),
+  chosen: { ...model, choices: applyChanges(model.choices, changes), unsaved: {} },
+  save: SaveChoices.make({ changes: applyChanges(model.unsaved, changes) }),
 });
 
 const searchesFor = (model: Narrowed & Hiding & { hidden: readonly number[]; opened: Opened }) => {
@@ -841,7 +843,14 @@ export const ReviewViewNoDeps = Html.component({
       outside: Schema.UndefinedOr(Schema.Int),
       /** The places that Show all passes over until the next reload. */
       passed: Schema.Array(Outside),
-      settings: Schema.Struct({ open: Schema.Boolean, page: Schema.UndefinedOr(Page) }),
+      /** The repositories that Settings can change, by name. */
+      repositories: Schema.Array(Repository),
+      settings: Schema.Struct({
+        open: Schema.Boolean,
+        page: Schema.UndefinedOr(Page),
+        /** The Git folder of the repository that the files page is about, or nothing for all. */
+        scope: Schema.UndefinedOr(Schema.String),
+      }),
       /** Whether the font that the reader wants cannot draw code. */
       lacksFont: Schema.Boolean,
       /** The fonts to suggest, once the reader goes to the field for one. */
@@ -881,7 +890,7 @@ export const ReviewViewNoDeps = Html.component({
 }).make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
-    LoadedReview: (context, { review, marks, choices, problem }) => {
+    LoadedReview: (context, { review, marks, choices, repositories, problem }) => {
       // The diff says which one it draws once it has measured its width.
       const drawn: typeof DrawnLayout.Type = choices.layout === 'unified' ? 'unified' : 'split';
       const files = formatFiles(review, marks);
@@ -904,7 +913,8 @@ export const ReviewViewNoDeps = Html.component({
         problem,
         fileProblem: review.lagottoFile?.problem,
         passed: [],
-        settings: { open: false, page: undefined },
+        repositories,
+        settings: { open: false, page: undefined, scope: undefined },
         lacksFont: false,
         fonts: [],
         viewed: marks.viewed,
@@ -1280,7 +1290,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const unsaved = Struct.omit(model.unsaved, Struct.keys(changes));
+      const unsaved = withoutChanges(model.unsaved, changes);
       const problem = Struct.keys(unsaved).length === 0 ? undefined : model.problem;
 
       return { ...model, unsaved, problem };
@@ -1292,8 +1302,15 @@ export const ReviewViewNoDeps = Html.component({
 
       // The reader may have chosen again since, so keep what is chosen now.
       const chosen = Struct.pick(model.choices, Struct.keys(changes));
+      const folders = Struct.keys(changes.elsewhere ?? {});
 
-      return { ...model, unsaved: { ...model.unsaved, ...chosen }, problem: message };
+      const elsewhere = changes.elsewhere && {
+        elsewhere: Struct.pick(model.choices.elsewhere, folders),
+      };
+
+      const unsaved = applyChanges(model.unsaved, { ...chosen, ...elsewhere });
+
+      return { ...model, unsaved, problem: message };
     },
     ClosedProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, problem: undefined } : model,
@@ -1311,13 +1328,23 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const settings = { open: true, page: page ?? model.settings.page ?? ('appearance' as const) };
+      const { settings: before, repositories } = model;
+      const here = repositories.find(({ current }) => current)?.folder;
+
+      const settings = {
+        open: true,
+        page: page ?? before.page ?? ('appearance' as const),
+        scope: before.open ? before.scope : here,
+      };
+
       const { font } = model.choices;
 
       const checks = font === '' ? [] : [CheckFont.make({ font })];
 
       return context.set({ ...model, settings }).run(...checks);
     },
+    PickedScope: ({ model }, { scope }) =>
+      model.state === 'ready' ? { ...model, settings: { ...model.settings, scope } } : model,
     FocusedFont: (context) => {
       const { model } = context;
       const isKnown = model.state !== 'ready' || model.fonts.length > 0;
@@ -1370,7 +1397,7 @@ export const ReviewViewNoDeps = Html.component({
     }
 
     const { review, selected, listed, choices } = model;
-    const { grouping, layout, wrap, hideWhitespace, markdown, sidebar } = choices;
+    const { grouping, layout, wrap, hideWhitespace, sidebar } = choices;
     const { font, textSize, tabWidth } = choices;
     const hidden = model.hidden.length;
     const searching = isSearching(model);
@@ -1424,7 +1451,7 @@ export const ReviewViewNoDeps = Html.component({
               viewed: model.viewed,
               parts: model.parts,
               changed: model.changed,
-              rendered: markdown === 'rendered',
+              rendered: choices.rendered,
               layout,
               wrap,
               font,
@@ -1574,8 +1601,8 @@ export const ReviewViewNoDeps = Html.component({
             PickedWrap: (picked) => ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
             PickedWhitespace: ({ hide }) =>
               ReviewMessage.PickedChoices({ changes: { hideWhitespace: hide } }),
-            PickedMarkdown: (picked) =>
-              ReviewMessage.PickedChoices({ changes: { markdown: picked.markdown } }),
+            PickedRendered: ({ rendered }) =>
+              ReviewMessage.PickedChoices({ changes: { rendered } }),
             PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
             PickedAll: () => ReviewMessage.ClickedShowAll(),
             PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
@@ -1591,7 +1618,7 @@ export const ReviewViewNoDeps = Html.component({
             drawn: model.drawn,
             wrap,
             hideWhitespace,
-            markdown,
+            rendered: choices.rendered,
             kinds,
             filtering,
             viewed: isSelectedViewed(model),
@@ -1616,7 +1643,9 @@ export const ReviewViewNoDeps = Html.component({
           problem: model.problem,
           closed: ReviewMessage.ClosedSettings(),
           focusedFont: ReviewMessage.FocusedFont(),
+          repositories: model.repositories,
           pickedPage: (page) => ReviewMessage.OpenedSettings({ page }),
+          pickedScope: (scope) => ReviewMessage.PickedScope({ scope }),
           changed: (changes) => ReviewMessage.PickedChoices({ changes }),
           restored: (setting, changes) =>
             ReviewMessage.PickedChoices({ changes, restored: setting }),

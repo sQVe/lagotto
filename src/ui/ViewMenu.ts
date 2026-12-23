@@ -22,6 +22,8 @@ export const describeDrawn = (drawn: typeof DrawnLayout.Type): string =>
 export const wrapName = 'Wrap long lines';
 
 export const whitespaceName = 'Hide whitespace changes';
+
+export const renderedName = 'Show rendered';
 const groupingName = 'Group files by kind';
 
 const settingsName = 'Settings…';

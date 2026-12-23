@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { dirname, resolve } from 'node:path';
 
 import { Clock, Duration, Effect, FileSystem, Option, Predicate, Schedule } from 'effect';
 import type { PlatformError, Semaphore } from 'effect';
@@ -54,6 +55,27 @@ export const isOlder = Effect.fn('isOlder')(
   },
   (effect) => Effect.orElseSucceed(effect, () => false),
 );
+
+/** The file itself, also when the reader has a link here to one that they keep elsewhere. */
+const findFile = (
+  path: string,
+): Effect.Effect<string, PlatformError.PlatformError, FileSystem.FileSystem> =>
+  FileSystem.FileSystem.pipe(
+    Effect.flatMap((files) =>
+      files.realPath(path).pipe(
+        Effect.catchIf(isMissing, () =>
+          files.readLink(path).pipe(
+            Effect.option,
+            Effect.flatMap((target) =>
+              Option.isSome(target)
+                ? findFile(resolve(dirname(path), target.value))
+                : Effect.succeed(path),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 
 const parse = <A>(
   file: SavedFile<A>,
@@ -170,7 +192,10 @@ const replace = Effect.fn('replace')(function* <A>(
   isWanted: Effect.Effect<boolean, never, FileSystem.FileSystem> = Effect.succeed(true),
 ) {
   const files = yield* FileSystem.FileSystem;
-  const path = pathOf(file);
+
+  yield* files.makeDirectory(file.folder, { recursive: true });
+
+  const path = yield* findFile(pathOf(file));
 
   const merge = Effect.fnUntraced(function* (held: string) {
     if (!(yield* isWanted)) {
@@ -193,11 +218,9 @@ const replace = Effect.fn('replace')(function* <A>(
     return yield* files.rename(held, path);
   });
 
-  const save = Effect.acquireUseRelease(takeLock(file.folder, path + '.lock'), merge, (held) =>
+  const save = Effect.acquireUseRelease(takeLock(dirname(path), path + '.lock'), merge, (held) =>
     Effect.ignore(files.remove(held, { force: true })),
   ).pipe(Effect.scoped);
-
-  yield* files.makeDirectory(file.folder, { recursive: true });
 
   return yield* save.pipe(Effect.retry({ while: lostLock, times: 3 }));
 });

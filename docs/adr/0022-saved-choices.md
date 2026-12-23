@@ -1,4 +1,4 @@
-# ADR 0022: Let the host save the reader's choices in one file
+# ADR 0022: Let the host save the reader's choices
 
 **Date**: 2026-12-22\
 **Status**: Accepted
@@ -10,27 +10,34 @@ profile, so the same reader got different choices in each.
 
 ## Decision
 
-The host saves the choices in one versioned JSON file in Lagotto's data folder. The folder follows
-the system: `XDG_DATA_HOME` when it is set, otherwise the usual place on Linux and macOS. It is the
-same for the browser, Electron and every repository.
+The host saves the choices in two versioned JSON files. What Settings shows is in `settings.json` in
+Lagotto's config folder, so that readers can keep it with their other settings. What only means
+something on this computer is in `choices.json` in the data folder: the sidebar, its width, the
+grouping, the repositories that were opened and what to hide in each, because that goes by path.
+
+The folders follow the system: `XDG_CONFIG_HOME` and `XDG_DATA_HOME` when they are set, otherwise
+the usual places on Linux and macOS. They are the same for the browser, Electron and every
+repository. When a file is a link, the host changes the file that it leads to.
 
 A window sends only what the reader changed. The host adds it to what the file holds at that moment,
 under a lock that all hosts share, and replaces the file in one step.
 
-What to hide depends on how a repository names its files, so the file keeps it for each repository.
-A repository goes by its shared Git folder, as for [viewed files](./0023-viewed-files.md), so all
-its worktrees hide the same. Every other choice is the same everywhere, also what to hide in all
-repositories.
+What to hide depends on how a repository names its files, so `choices.json` keeps it for each
+repository. A repository goes by its shared Git folder, as for
+[viewed files](./0023-viewed-files.md), so all its worktrees hide the same. Every other choice is
+the same everywhere, also what to hide in all repositories.
 
 A file that cannot be used never stops a review. The page uses the defaults and says what is wrong.
-The next choice replaces a damaged or too old file. A file from a newer Lagotto, or one that cannot
-be opened, is left alone, and nothing is saved until that is fixed.
+The next choice replaces a damaged or too old file. Opening a repository alone does not. A file from
+a newer Lagotto, or one that cannot be opened, is left alone, and nothing is saved until that is
+fixed.
 
 ## Consequences
 
 Windows do not lose each other's choices, but an open window shows another one's choice only after a
 reload. Each new choice changes the version, so an older checkout stops saving once a newer one has
-saved. Development shares the choices with everyday use unless `XDG_DATA_HOME` says otherwise.
+saved. Development shares the choices with everyday use unless `XDG_DATA_HOME` and `XDG_CONFIG_HOME`
+say otherwise.
 
 ## Alternatives considered
 

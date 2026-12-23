@@ -5,9 +5,9 @@ import { Input } from 'effect/ui/kit';
 
 import { defaultChoices, SyntaxTheme, TabWidth, textSizes } from '../core/choices.ts';
 import type { ChoiceChanges, Choices } from '../core/choices.ts';
-import { listPatterns } from '../core/pathPatterns.ts';
+import { listPatterns, patternsIn } from '../core/pathPatterns.ts';
 import { plainText } from '../core/plainText.ts';
-import type { Review } from '../core/review.ts';
+import type { Repository, Review } from '../core/review.ts';
 import { button, plainButton } from '../kit/button.ts';
 import { ownFont } from '../kit/codeStyle.ts';
 import { dialog, dialogFooter } from '../kit/dialog.ts';
@@ -21,7 +21,7 @@ import { tip } from '../kit/Tooltip.ts';
 import { codePreview } from './codePreview.ts';
 import { syntax } from './filterMenu.ts';
 import type { HiddenBy, Hiding } from './hiding.ts';
-import { layouts, whitespaceName, wrapName } from './ViewMenu.ts';
+import { layouts, renderedName, whitespaceName, wrapName } from './ViewMenu.ts';
 
 export const Page = Schema.Literals(['appearance', 'diff', 'files']);
 
@@ -34,8 +34,7 @@ export const Setting = Schema.Literals([
   'layout',
   'wrap',
   'hideWhitespace',
-  'markdown',
-  'hideEverywhere',
+  'rendered',
   'hide',
 ]);
 
@@ -45,6 +44,9 @@ interface SettingsDialog<M> {
   readonly open: boolean;
   /** Nothing before the dialog first opens. */
   readonly page: typeof Page.Type | undefined;
+  /** The Git folder of the repository that the files page is about, or nothing for all. */
+  readonly scope: string | undefined;
+  readonly repositories: readonly (typeof Repository.Type)[];
   readonly choices: typeof Choices.Type;
   /** Whether the font that the reader wants cannot draw code. */
   readonly lacksFont: boolean;
@@ -58,6 +60,7 @@ interface SettingsDialog<M> {
   readonly closed: M;
   readonly focusedFont: M;
   readonly pickedPage: (page: typeof Page.Type) => M;
+  readonly pickedScope: (scope: string | undefined) => M;
   readonly changed: (changes: typeof ChoiceChanges.Type) => M;
   readonly restored: (setting: Setting, changes: typeof ChoiceChanges.Type) => M;
 }
@@ -71,6 +74,7 @@ const pages = [
 export const controlOf = (setting: Setting): string => 'setting-' + setting;
 
 const patternLength = 100;
+const pathLength = 200;
 
 const themeNames: Record<typeof SyntaxTheme.Type, string> = {
   lagotto: 'Lagotto',
@@ -94,33 +98,58 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
         h.p.class('settingAbout').children(about),
       );
 
-  const drawSetting = (
+  const drawRow = (
     setting: Setting,
-    { name, about, control }: { name: string; about: View.Input<M>; control: View.Input<M> },
+    {
+      name,
+      about,
+      control,
+      back,
+    }: {
+      name: string;
+      about: View.Input<M>;
+      control: View.Input<M>;
+      /** What puts back the default, when it is not chosen already. */
+      back: typeof ChoiceChanges.Type | undefined;
+    },
   ) => {
-    const label = 'Put back ' + name;
+    const reset =
+      back &&
+      button(h, 'icon', settings.restored(setting, back))
+        .class('settingBack')
+        .attr('aria-label', 'Put back ' + name)
+        .attrs(tip('Put back to the default'))
+        .children(drawIcon(h, icons.reset));
 
-    const back =
-      choices[setting] === defaultChoices[setting]
-        ? null
-        : button(h, 'icon', settings.restored(setting, { [setting]: defaultChoices[setting] }))
-            .class('settingBack')
-            .attr('aria-label', label)
-            .attrs(tip('Put back to the default'))
-            .children(drawIcon(h, icons.reset));
-
-    return h.div.class('setting').children(drawText(name, about, back), control);
+    return h.div.class('setting').children(drawText(name, about, reset ?? null), control);
   };
 
-  const drawField = (setting: 'font' | 'hide' | 'hideEverywhere', label: string) =>
+  const drawSetting = (
+    setting: Exclude<Setting, 'hide'>,
+    row: { name: string; about: View.Input<M>; control: View.Input<M> },
+  ) => {
+    const usual = defaultChoices[setting];
+    const back = choices[setting] === usual ? undefined : { [setting]: usual };
+
+    return drawRow(setting, { ...row, back });
+  };
+
+  const drawField = (
+    setting: 'font' | 'hide',
+    field: {
+      label: string;
+      value: string;
+      changes: (value: string) => typeof ChoiceChanges.Type;
+    },
+  ) =>
     Input(h, {
-      props: { value: choices[setting] },
-      onUpdate: ({ value }) => settings.changed({ [setting]: value }),
+      props: { value: field.value },
+      onUpdate: ({ value }) => settings.changed(field.changes(value)),
     })
       .class('settingField')
       .attr('id', controlOf(setting))
       .attr('type', 'text')
-      .attr('aria-label', label)
+      .attr('aria-label', field.label)
       .attr('autocomplete', 'off')
       .attr('autocapitalize', 'off')
       .attr('spellcheck', 'false');
@@ -130,7 +159,11 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
     const missing = `Not found, or without Latin letters, so ${ownFont} is used.`;
     const about = lacksFont ? missing : 'Any font on this computer.';
 
-    const field = drawField('font', 'Font')
+    const field = drawField('font', {
+      label: 'Font',
+      value: choices.font,
+      changes: (font) => ({ font }),
+    })
       .attr('aria-description', about)
       .attr('placeholder', ownFont)
       .attr('list', fontList)
@@ -144,43 +177,38 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
     return drawSetting('font', { name: 'Font', about: shown, control: [field, list] });
   };
 
-  const drawPatterns = (setting: 'hide' | 'hideEverywhere', name: string, about: string) => {
-    const control = drawField(setting, 'Hide files, ' + name)
-      .attr('aria-description', about)
-      .attr('placeholder', '*.snap, docs/');
-
-    return drawSetting(setting, { name, about, control });
-  };
+  const scope = settings.repositories.find(({ folder }) => folder === settings.scope);
 
   const describeEffect = (place: 'lagottoFile' | 'everywhere') =>
     passed.includes(place)
       ? ' Its files show until you reload.'
       : ' Hides ' + plural(hiddenBy[place], 'file') + ' here.';
 
+  const drawShared = (patterns: readonly string[]) => {
+    const written = patterns.map((pattern) => plainText(pattern, patternLength));
+
+    return patterns.length > 0
+      ? h.code.class('settingShared').children(listPatterns(written))
+      : h.span.class('settingAbout').children('Hides nothing');
+  };
+
   const drawLagottoFile = () => {
-    if (!lagottoFile) {
-      return h.div
-        .class('setting')
-        .children(drawText('For everyone', 'There is no lagotto.json on ' + base + '.'));
+    if (!lagottoFile || scope?.current !== true) {
+      return null;
     }
 
     const { hide, problem: fault } = lagottoFile;
-    const patterns = hide.map((pattern) => plainText(pattern, patternLength));
-
     const wrong = fault === undefined ? null : h.span.class('settingProblem').children(fault);
-
-    const shared =
-      patterns.length > 0
-        ? h.code.class('settingShared').children(listPatterns(patterns))
-        : h.span.class('settingAbout').children('Hides nothing');
 
     const about =
       'From lagotto.json on ' +
       base +
       '. Changes count once they are merged.' +
-      (patterns.length > 0 ? describeEffect('lagottoFile') : '');
+      (hide.length > 0 ? describeEffect('lagottoFile') : '');
 
-    return h.div.class('setting').children(drawText('For everyone', [about, wrong]), shared);
+    return h.div
+      .class('setting')
+      .children(drawText('Shared with the team', [about, wrong]), drawShared(hide));
   };
 
   const drawGroup = (heading: string, content: View.Content<M>) =>
@@ -191,8 +219,91 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
   const drawCard = (heading: string, rows: View.Children<M, never>) =>
     drawGroup(heading, h.div.class('settingsCard').children(rows));
 
-  const everywhere =
-    syntax + '.' + (choices.hideEverywhere === '' ? '' : describeEffect('everywhere'));
+  const drawEverywhere = () => {
+    const patterns = patternsIn(choices.hideEverywhere);
+
+    if (!scope || patterns.length === 0) {
+      return null;
+    }
+
+    const about =
+      'Change it under All repositories.' + (scope.current ? describeEffect('everywhere') : '');
+
+    return h.div
+      .class('setting')
+      .children(drawText('From all repositories', about), drawShared(patterns));
+  };
+
+  const hideIn = () => {
+    if (!scope) {
+      const effect = choices.hideEverywhere === '' ? '' : describeEffect('everywhere');
+
+      return {
+        value: choices.hideEverywhere,
+        about: syntax + '.' + effect,
+        changes: (hideEverywhere: string) => ({ hideEverywhere }),
+      };
+    }
+
+    const { folder, current } = scope;
+
+    return current
+      ? {
+          value: choices.hide,
+          about: 'Only for you. Also in the filter menu.',
+          changes: (hide: string) => ({ hide }),
+        }
+      : {
+          value: choices.elsewhere[folder] ?? '',
+          about: 'Only for you.',
+          changes: (hide: string) => ({ elsewhere: { [folder]: hide } }),
+        };
+  };
+
+  const drawHide = () => {
+    const { value, about, changes } = hideIn();
+    const place = scope?.name ?? 'all repositories';
+
+    const control = drawField('hide', { label: 'Hide files in ' + place, value, changes })
+      .attr('aria-description', about)
+      .attr('placeholder', '*.snap, docs/');
+
+    const back = value === '' ? undefined : changes('');
+
+    return drawRow('hide', { name: 'Hide files', about, control, back });
+  };
+
+  const drawScope = () => {
+    const { repositories } = settings;
+
+    const isShared = ({ name, folder }: (typeof repositories)[number]) =>
+      repositories.some((other) => other.name === name && other.folder !== folder);
+
+    const named = repositories.map((repository) => {
+      const { folder, name, path } = repository;
+
+      return [folder, isShared(repository) ? name + ' in ' + path : name] as const;
+    });
+
+    const picker = select(h, {
+      id: 'settings-scope',
+      label: 'Settings for',
+      value: scope?.folder ?? '',
+      options: [['', 'All repositories'], ...named],
+      picked: (folder) => {
+        const picked = folder === '' ? undefined : folder;
+
+        return settings.pickedScope(picked);
+      },
+    });
+
+    const path = scope && plainText(scope.path, pathLength);
+    const place = h.span.class('settingsPlace').children(path ?? null);
+
+    return h.div
+      .class('settingsScope')
+      .children(h.span.attr('aria-hidden', 'true').children('Settings for'), picker, place);
+  };
 
   const drawPage = {
     appearance: () => [
@@ -268,29 +379,22 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
           }),
         }),
       ]),
-      drawCard('Markdown', [
-        drawSetting('markdown', {
-          name: 'Open Markdown as',
+      drawCard('Markdown and SVG', [
+        drawSetting('rendered', {
+          name: renderedName,
           about: 'Counts after a reload. You can still switch in each file.',
-          control: select(h, {
-            id: controlOf('markdown'),
-            label: 'Open Markdown as',
-            value: choices.markdown,
-            options: [
-              ['rendered', 'Rendered'],
-              ['source', 'Source'],
-            ],
-            picked: (markdown) => settings.changed({ markdown }),
+          control: switchControl(h, {
+            id: controlOf('rendered'),
+            label: renderedName,
+            on: choices.rendered,
+            turned: (rendered) => settings.changed({ rendered }),
           }),
         }),
       ]),
     ],
     files: () => [
-      drawCard('Hide files', [
-        drawPatterns('hideEverywhere', 'In all repositories', everywhere),
-        drawPatterns('hide', 'In this repository', 'Only for you. Also in the filter menu.'),
-        drawLagottoFile(),
-      ]),
+      drawScope(),
+      h.div.class('settingsCard').children(drawHide(), drawEverywhere(), drawLagottoFile()),
     ],
   };
 

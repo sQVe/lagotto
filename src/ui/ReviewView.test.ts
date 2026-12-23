@@ -56,13 +56,14 @@ const review: typeof Review.Type = {
 
 const choices = (grouping: 'folder' | 'kind') => ({
   grouping,
-  markdown: 'rendered' as const,
+  rendered: true,
   layout: 'automatic' as const,
   wrap: true,
   hideWhitespace: true,
   sidebar: true,
   hide: '',
   hideEverywhere: '',
+  elsewhere: {},
   font: '',
   textSize: 13,
   tabWidth: 4 as const,
@@ -70,7 +71,13 @@ const choices = (grouping: 'folder' | 'kind') => ({
 });
 
 const marks = { viewed: [], parts: [], changed: [] };
-const loaded = ReviewMessage.LoadedReview({ review, marks, choices: choices('kind') });
+
+const loaded = ReviewMessage.LoadedReview({
+  repositories: [],
+  review,
+  marks,
+  choices: choices('kind'),
+});
 
 it.effect('selects the first change and follows file selection', () =>
   Effect.gen(function* () {
@@ -172,7 +179,8 @@ it.effect('a successful review replaces an earlier failure', () =>
       hidden: [],
       hiddenBy: { lagottoFile: 0, everywhere: 0 },
       passed: [],
-      settings: { open: false, page: undefined },
+      repositories: [],
+      settings: { open: false, page: undefined, scope: undefined },
       lacksFont: false,
       fonts: [],
       fileProblem: undefined,
@@ -216,6 +224,7 @@ it.effect('keeps the same files mounted through navigation until a new review lo
 
     story.send(
       ReviewMessage.LoadedReview({
+        repositories: [],
         review: { ...review, files: [] },
         marks,
         choices: choices('kind'),
@@ -277,7 +286,12 @@ it.effect('regrouping keeps the open file and the filter, and is saved', () =>
 
     story.resolve(
       ReadReview,
-      ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('kind') }),
+      ReviewMessage.LoadedReview({
+        repositories: [],
+        review: mixed,
+        marks,
+        choices: choices('kind'),
+      }),
     );
 
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
@@ -289,7 +303,7 @@ it.effect('regrouping keeps the open file and the filter, and is saved', () =>
       .resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { grouping: 'folder' } }));
 
     expect(story.model).toMatchObject({
-      choices: { grouping: 'folder', markdown: 'rendered' },
+      choices: { grouping: 'folder', rendered: true },
       order: [2, 1, 0],
       selected: 1,
       listed: [1, 0],
@@ -312,7 +326,12 @@ it.effect('a review opened by folder starts at the first file in the tree', () =
 
     story.resolve(
       ReadReview,
-      ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('folder') }),
+      ReviewMessage.LoadedReview({
+        repositories: [],
+        review: mixed,
+        marks,
+        choices: choices('folder'),
+      }),
     );
 
     expect(story.model).toMatchObject({ order: [2, 1, 0], selected: 2 });
@@ -378,7 +397,12 @@ it.effect('remembers the files jumped from, also after scrolling, the newest fir
 
     story.resolve(
       ReadReview,
-      ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('kind') }),
+      ReviewMessage.LoadedReview({
+        repositories: [],
+        review: mixed,
+        marks,
+        choices: choices('kind'),
+      }),
     );
 
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
@@ -403,6 +427,7 @@ it.effect('N and P follow the files listed, in their order, and stop at the ends
     const heading = scene.expect(HtmlLocator.role('heading', { level: 2 }));
 
     const folders = ReviewMessage.LoadedReview({
+      repositories: [],
       review: mixed,
       marks,
       choices: choices('folder'),
@@ -514,11 +539,12 @@ it.effect.each([
       ...(index === 1 ? [{ ...file, gaps, path: 'a.png', picture: true }] : []),
     ]);
 
-    const saved = { ...choices('kind'), markdown };
+    const saved = { ...choices('kind'), rendered: markdown === 'rendered' };
 
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        repositories: [],
         review: { ...review, files },
         marks,
         choices: saved,
@@ -526,6 +552,29 @@ it.effect.each([
     );
 
     expect(story.model).toMatchObject({ shown });
+  }),
+);
+
+it.effect.each([
+  [true, null],
+  [false, 'part'],
+] as const)('with Show rendered %s, an SVG shows %s of its code at first', ([rendered, shown]) =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const gaps = [[1, 1, 9] as const, [12, 12] as const];
+    const files = review.files.map((file) => ({ ...file, gaps, image: true }));
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({
+        repositories: [],
+        review: { ...review, files },
+        marks,
+        choices: { ...choices('kind'), rendered },
+      }),
+    );
+
+    expect(story.model).toMatchObject({ shown: files.map(() => shown) });
   }),
 );
 
@@ -589,18 +638,19 @@ it.effect('opens the saved Markdown default and reports a failed save', () =>
     const alert = HtmlLocator.role('alert');
 
     const source = ReviewMessage.LoadedReview({
+      repositories: [],
       review,
       marks,
-      choices: { ...choices('kind'), markdown: 'source' },
+      choices: { ...choices('kind'), rendered: false },
     });
 
     scene.resolve(ReadReview, source).expectMount(ResizePanel({}));
-    scene.childEmit(CommandMenu, { _tag: 'PickedMarkdown', markdown: 'rendered' });
-    scene.expectExact(SaveChoices.make({ changes: { markdown: 'rendered' } }));
+    scene.childEmit(CommandMenu, { _tag: 'PickedRendered', rendered: true });
+    scene.expectExact(SaveChoices.make({ changes: { rendered: true } }));
 
     scene.resolve(
       SaveChoices,
-      ReviewMessage.FailedSave({ changes: { markdown: 'rendered' }, message: 'Disk full' }),
+      ReviewMessage.FailedSave({ changes: { rendered: true }, message: 'Disk full' }),
     );
 
     scene.expect(alert).toHaveText('Disk full');
@@ -614,6 +664,7 @@ it.effect('says what is wrong with the saved choices until a save replaces them'
     const alert = HtmlLocator.role('alert');
 
     const damaged = ReviewMessage.LoadedReview({
+      repositories: [],
       review,
       marks,
       choices: choices('folder'),
@@ -637,6 +688,7 @@ it.effect('starts with the saved width and saves a new one without moving the fi
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     const wide = ReviewMessage.LoadedReview({
+      repositories: [],
       review,
       marks,
       choices: { ...choices('kind'), filesWidth: 320 },
@@ -787,6 +839,7 @@ const five: typeof Marks.Type = {
 };
 
 const spacedReview = ReviewMessage.LoadedReview({
+  repositories: [],
   review: spaced,
   marks: five,
   choices: choices('kind'),
@@ -874,6 +927,7 @@ it.effect('the button of a closed sidebar says how many files a filter shows', (
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     const closed = ReviewMessage.LoadedReview({
+      repositories: [],
       review,
       marks,
       choices: { ...choices('kind'), sidebar: false },
@@ -916,7 +970,7 @@ it.effect('Space marks the current file and goes to the next one not viewed, aro
 
     story.resolve(
       ReadReview,
-      ReviewMessage.LoadedReview({ ...folders, choices: choices('folder') }),
+      ReviewMessage.LoadedReview({ ...folders, repositories: [], choices: choices('folder') }),
     );
 
     // The tree lists 2, 1 and 0.
@@ -967,7 +1021,12 @@ it.effect('a filter leaves the count alone, and Space stays among the files list
 
     story.resolve(
       ReadReview,
-      ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('kind') }),
+      ReviewMessage.LoadedReview({
+        repositories: [],
+        review: mixed,
+        marks,
+        choices: choices('kind'),
+      }),
     );
 
     story.send(ReviewMessage.TypedQuery({ query: 'src' }));
@@ -985,7 +1044,12 @@ it.effect('viewed files start closed, and one that changed since starts open and
 
     story.resolve(
       ReadReview,
-      ReviewMessage.LoadedReview({ review, marks: known, choices: choices('kind') }),
+      ReviewMessage.LoadedReview({
+        repositories: [],
+        review,
+        marks: known,
+        choices: choices('kind'),
+      }),
     );
 
     expect(story.model).toMatchObject({ closed: [0], changed: [1] });
@@ -1005,6 +1069,7 @@ it.effect('lines show what is left, and the last ones finish the file', () =>
     scene.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        repositories: [],
         review,
         marks: { ...known, changed: [] },
         choices: choices('kind'),
@@ -1055,6 +1120,7 @@ it.effect('says what is wrong with the saved marks beside other problems', () =>
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     const damaged = ReviewMessage.LoadedReview({
+      repositories: [],
       review,
       marks: { ...marks, problem: 'Damaged marks' },
       choices: choices('kind'),
@@ -1072,7 +1138,12 @@ it.effect('leaves marking from the command menu to the diff, which knows what is
 
     story.resolve(
       ReadReview,
-      ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('folder') }),
+      ReviewMessage.LoadedReview({
+        repositories: [],
+        review: mixed,
+        marks,
+        choices: choices('folder'),
+      }),
     );
 
     // The diff saw another file as the current one.
@@ -1107,7 +1178,12 @@ const startTextSearch = Effect.fn('startTextSearch')(function* (query: string) {
 
   story.resolve(
     ReadReview,
-    ReviewMessage.LoadedReview({ review: mixed, marks, choices: choices('kind') }),
+    ReviewMessage.LoadedReview({
+      repositories: [],
+      review: mixed,
+      marks,
+      choices: choices('kind'),
+    }),
   );
 
   story.send(ReviewMessage.PressedSearch({ again: false }));
@@ -1486,7 +1562,7 @@ const startFilter = Effect.fn('startFilter')(function* (hide: string) {
 
   story.resolve(
     ReadReview,
-    ReviewMessage.LoadedReview({ review: mixed, marks, choices: hiding(hide) }),
+    ReviewMessage.LoadedReview({ repositories: [], review: mixed, marks, choices: hiding(hide) }),
   );
 
   return story;
@@ -1572,7 +1648,12 @@ it.effect('says that every file is hidden, and shows them again', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
-    const none = ReviewMessage.LoadedReview({ review, marks, choices: hiding('*') });
+    const none = ReviewMessage.LoadedReview({
+      repositories: [],
+      review,
+      marks,
+      choices: hiding('*'),
+    });
 
     scene.resolve(ReadReview, none).expectMount(ResizePanel({}));
     scene.expect(Locator.text('Every file is hidden.')).toExist();
@@ -1587,7 +1668,12 @@ it.effect('hides what is picked in a menu, after what is hidden already', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
-    const some = ReviewMessage.LoadedReview({ review, marks, choices: hiding('docs/') });
+    const some = ReviewMessage.LoadedReview({
+      repositories: [],
+      review,
+      marks,
+      choices: hiding('docs/'),
+    });
 
     scene.resolve(ReadReview, some).expectMount(ResizePanel({}));
     scene.childEmit(ActionMenu, { _tag: 'HidFiles', pattern: '*.yaml' });
@@ -1612,7 +1698,14 @@ it.effect('a search by name goes to the first file it finds, unless the current 
 it.effect('a text search says how many hidden files match, and Show all keeps the search', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
-    const some = ReviewMessage.LoadedReview({ review, marks, choices: hiding('*.yaml') });
+
+    const some = ReviewMessage.LoadedReview({
+      repositories: [],
+      review,
+      marks,
+      choices: hiding('*.yaml'),
+    });
+
     const lines = [foundLine(0, 3)];
 
     scene.resolve(ReadReview, some).expectMount(ResizePanel({}));

@@ -2,14 +2,21 @@ import { Effect, Schema } from 'effect';
 import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
-import { Grouping, Layout, Markdown } from '../core/choices.ts';
+import { Grouping, Layout } from '../core/choices.ts';
 import { commandPalette } from '../kit/commandPalette.ts';
 import { Folds } from '../kit/FileTree.ts';
 import { icons } from '../kit/icons.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
 import { listFiles } from './filePicker.ts';
 import { foldFilesNames, foldFoldersNames } from './folding.ts';
-import { describeDrawn, DrawnLayout, layouts, whitespaceName, wrapName } from './ViewMenu.ts';
+import {
+  describeDrawn,
+  DrawnLayout,
+  layouts,
+  renderedName,
+  whitespaceName,
+  wrapName,
+} from './ViewMenu.ts';
 
 const hotkeys = Object.values(commands).map((command) => ({
   label: command.name,
@@ -19,7 +26,7 @@ const hotkeys = Object.values(commands).map((command) => ({
 
 const describeSwitch = (isOn: boolean) => (isOn ? 'On' : 'Off');
 
-const Submenu = Schema.Literals(['files', 'kind', 'grouping', 'layout', 'markdown', 'hotkeys']);
+const Submenu = Schema.Literals(['files', 'kind', 'grouping', 'layout', 'hotkeys']);
 
 const describeList = (submenu: typeof Submenu.Type | undefined) => {
   const label = 'Commands';
@@ -46,7 +53,7 @@ const Events = UiSchema.TaggedEnum({
   PickedLayout: { layout: Layout },
   PickedWrap: { wrap: Schema.Boolean },
   PickedWhitespace: { hide: Schema.Boolean },
-  PickedMarkdown: { markdown: Markdown },
+  PickedRendered: { rendered: Schema.Boolean },
   PickedKind: { kind: Schema.String },
   PickedAll: {},
   PickedFile: { index: Schema.Int },
@@ -68,7 +75,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedLayout: { layout: Layout },
   PickedWrap: { wrap: Schema.Boolean },
   PickedWhitespace: { hide: Schema.Boolean },
-  PickedMarkdown: { markdown: Markdown },
+  PickedRendered: { rendered: Schema.Boolean },
   PickedKind: { kind: Schema.String },
   PickedAll: {},
   PickedFile: { index: Schema.Int },
@@ -94,7 +101,7 @@ export const CommandMenu = Html.component({
     drawn: DrawnLayout,
     wrap: Schema.Boolean,
     hideWhitespace: Schema.Boolean,
-    markdown: Markdown,
+    rendered: Schema.Boolean,
     kinds: Schema.Array(
       Schema.Struct({ name: Schema.String, count: Schema.Int, picked: Schema.Boolean }),
     ),
@@ -161,11 +168,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedWhitespace({ hide })),
-    PickedMarkdown: (context, { markdown }) =>
+    PickedRendered: (context, { rendered }) =>
       context
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
-        .emit(Events.PickedMarkdown({ markdown })),
+        .emit(Events.PickedRendered({ rendered })),
     PickedKind: (context, { kind }) =>
       context
         .set({ ...context.model, open: false })
@@ -211,10 +218,9 @@ export const CommandMenu = Html.component({
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
   view: (h, model) => {
-    const { grouping, layout, drawn, wrap, hideWhitespace, markdown, kinds } = h.props;
+    const { grouping, layout, drawn, wrap, hideWhitespace, rendered, kinds } = h.props;
     const { filtering, viewed, fileFolds, folderFolds } = h.props;
 
-    const reload = 'After reload';
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
     const submenus = [
@@ -266,28 +272,6 @@ export const CommandMenu = Html.component({
           message: CommandMenuMessage.PickedLayout({ layout: value }),
         })),
       },
-      {
-        id: 'markdown' as const,
-        name: 'Open Markdown as',
-        now: markdown === 'rendered' ? 'Rendered' : 'Source',
-        icon: icons.rendered,
-        choices: [
-          {
-            label: 'Open Markdown rendered',
-            short: 'Rendered',
-            detail: reload,
-            current: markdown === 'rendered',
-            message: CommandMenuMessage.PickedMarkdown({ markdown: 'rendered' }),
-          },
-          {
-            label: 'Open Markdown as source',
-            short: 'Source',
-            detail: reload,
-            current: markdown === 'source',
-            message: CommandMenuMessage.PickedMarkdown({ markdown: 'source' }),
-          },
-        ],
-      },
     ].filter(({ choices }) => choices.length > 0);
 
     const goToFile = {
@@ -310,6 +294,13 @@ export const CommandMenu = Html.component({
       note: describeSwitch(hideWhitespace),
       icon: icons.space,
       message: CommandMenuMessage.PickedWhitespace({ hide: !hideWhitespace }),
+    };
+
+    const changeRendered = {
+      label: renderedName,
+      note: describeSwitch(rendered) + ', after reload',
+      icon: icons.rendered,
+      message: CommandMenuMessage.PickedRendered({ rendered: !rendered }),
     };
 
     const changeSidebar = {
@@ -430,6 +421,7 @@ export const CommandMenu = Html.component({
         ...actions,
         changeWrap,
         changeWhitespace,
+        changeRendered,
         changeSidebar,
         ...markFile,
         ...foldAll,

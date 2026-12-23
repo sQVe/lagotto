@@ -1,3 +1,5 @@
+import { basename } from 'node:path';
+
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Schedule } from 'effect';
@@ -15,6 +17,15 @@ import { clientProtocol, messageSocket } from '../src/app/transport.ts';
 import { matchLimit, pageBatchLimit, Reviews } from '../src/core/review.ts';
 import type { Lines } from '../src/lineRanges.ts';
 
+const makeFolders = Effect.gen(function* () {
+  const files = yield* FileSystem.FileSystem;
+
+  return {
+    data: yield* files.makeTempDirectoryScoped(),
+    config: yield* files.makeTempDirectoryScoped(),
+  };
+});
+
 const startBrowser = (connect: Connect) => serveBrowser(connect, 0, { prebundle: false });
 
 for (const mode of ['desktop', 'browser']) {
@@ -25,7 +36,7 @@ for (const mode of ['desktop', 'browser']) {
         const files = yield* FileSystem.FileSystem;
         const root = yield* files.makeTempDirectoryScoped();
         yield* createFixture(root);
-        const connections = yield* host(root, yield* files.makeTempDirectoryScoped());
+        const connections = yield* host(root, yield* makeFolders);
         const channel = new MessageChannel();
 
         const socket =
@@ -61,9 +72,12 @@ for (const mode of ['desktop', 'browser']) {
         expect(marks).toEqual({ viewed: [], parts: [], changed: [] });
 
         expect(saved).toEqual({
+          repositories: [
+            { folder: root + '/.git', name: basename(root), path: root, current: true },
+          ],
           choices: {
             grouping: 'kind',
-            markdown: 'rendered',
+            rendered: true,
             layout: 'automatic',
             wrap: true,
             hideWhitespace: true,
@@ -71,6 +85,7 @@ for (const mode of ['desktop', 'browser']) {
             filesWidth: 320,
             hide: '*.snap',
             hideEverywhere: '',
+            elsewhere: {},
             font: '',
             textSize: 13,
             tabWidth: 4,
@@ -87,8 +102,7 @@ for (const mode of ['desktop', 'browser']) {
 
 it.live('rejects a WebSocket from another origin', () =>
   Effect.gen(function* () {
-    const files = yield* FileSystem.FileSystem;
-    const connect = yield* host('.', yield* files.makeTempDirectoryScoped());
+    const connect = yield* host('.', yield* makeFolders);
     const server = yield* startBrowser(connect);
 
     const status = yield* Effect.callback<number>((resume) => {
@@ -113,7 +127,7 @@ it.live('retains the first browser request until the host starts reading', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
     const root = yield* files.makeTempDirectoryScoped();
-    const connect = yield* host(root, yield* files.makeTempDirectoryScoped());
+    const connect = yield* host(root, yield* makeFolders);
 
     const server = yield* startBrowser((socket) => {
       connect(Effect.delay(socket, '100 millis'));
@@ -143,7 +157,7 @@ it.live('transfers the manifest before bounded patch pages', () =>
     const files = yield* FileSystem.FileSystem;
     const root = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
-    const connect = yield* host(root, yield* files.makeTempDirectoryScoped());
+    const connect = yield* host(root, yield* makeFolders);
     const channel = new MessageChannel();
     connect(messageSocket(channel.port2));
     const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
@@ -193,7 +207,7 @@ it.live('searches the snapshot, and only a newer search stops an older one', () 
     const files = yield* FileSystem.FileSystem;
     const root = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
-    const connect = yield* host(root, yield* files.makeTempDirectoryScoped());
+    const connect = yield* host(root, yield* makeFolders);
     const channel = new MessageChannel();
     connect(messageSocket(channel.port2));
     const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
@@ -253,7 +267,7 @@ it.live('overlapping reloads retain just one snapshot per client', () =>
     const directory = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
 
-    const connect = yield* host(root, root).pipe(
+    const connect = yield* host(root, { data: root, config: root }).pipe(
       Effect.updateService(FileSystem.FileSystem, (service) => ({
         ...service,
         makeTempDirectoryScoped: () => service.makeTempDirectoryScoped({ directory }),
@@ -299,7 +313,7 @@ it.live('releases the snapshot when a client disconnects during a reload', () =>
       .makeTempDirectoryScoped({ directory })
       .pipe(Effect.andThen(Deferred.succeed(started, undefined)), Effect.andThen(Effect.never));
 
-    const connect = yield* host(directory, directory).pipe(
+    const connect = yield* host(directory, { data: directory, config: directory }).pipe(
       Effect.updateService(FileSystem.FileSystem, (service) => ({
         ...service,
         makeTempDirectoryScoped: () => block,
@@ -365,7 +379,7 @@ it.live('keeps a mark made right before the window closes, until the file change
     const release = yield* Deferred.make<undefined>();
 
     // Holds each save until the test lets it go on.
-    const connect = yield* host(root, data).pipe(
+    const connect = yield* host(root, { data: data, config: data }).pipe(
       Effect.updateService(FileSystem.FileSystem, (service) => ({
         ...service,
         makeTempDirectoryScoped: (options) =>
@@ -419,7 +433,7 @@ it.live('keeps the viewed lines of a file at their lines while others are added'
     const root = yield* files.makeTempDirectoryScoped();
     const data = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
-    const inWindow = windowsOf(yield* host(root, data));
+    const inWindow = windowsOf(yield* host(root, { data: data, config: data }));
 
     const mark = (viewed: boolean, lines: Lines) =>
       inWindow((client) =>
