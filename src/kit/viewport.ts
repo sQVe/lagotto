@@ -1,9 +1,14 @@
-import { countLines, noLines } from '../lineRanges.ts';
+import { addLines, countLines, noLines } from '../lineRanges.ts';
+import type { LineRange } from '../lineRanges.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader.ts';
+import { drawGap } from './gapRow.ts';
+import { gapStore } from './gaps.ts';
+import type { From, OldReaders, Shown } from './gaps.ts';
 import { lineBelow, distanceTo } from './heldLine.ts';
 import type { HeldLine } from './heldLine.ts';
 import { horizontal } from './horizontal.ts';
 import { tabSize } from './indent.ts';
+import { keptView } from './keptView.ts';
 import type { Row } from './markdown.ts';
 import { depthIn, matchMarks, panTo, placeOf } from './matchMarks.ts';
 import type { Search } from './matchMarks.ts';
@@ -13,15 +18,17 @@ import { pageRenderer } from './pageRenderer.ts';
 import type { DiffSlot, Drawing } from './pageRenderer.ts';
 import { describePart, partButton, partMarks } from './partMarks.ts';
 import type { Part, Picked, PickedLines } from './partMarks.ts';
-import { placeIn } from './place.ts';
+import { pagesIn, placeIn } from './place.ts';
 import type { Layout } from './place.ts';
 import { onMac } from './platform.ts';
-import { loadDocument, loadPictures, renderRow, reveal } from './prose.ts';
+import { loadDocument, loadPictures, renderRow, reveal, rowsToOpen } from './prose.ts';
 import {
+  blockKey as key,
   canvasHeight,
   canvasScale,
   dockedHeader,
   fileStart,
+  isGap,
   isPicture,
   layout,
   locate,
@@ -30,6 +37,7 @@ import {
 } from './reviewLayout.ts';
 import type { Block, Documents, FileEntry } from './reviewLayout.ts';
 import { pixels, rowHeights } from './rowHeights.ts';
+import { newSpan } from './rowLines.ts';
 import { selection } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
 import { afterResize } from './settle.ts';
@@ -65,7 +73,7 @@ interface Mounted {
   failed?: boolean | undefined;
 }
 
-interface Readers {
+interface Readers extends OldReaders {
   readonly page: Read;
   readonly base: Read;
   readonly before: Read;
@@ -107,16 +115,6 @@ const overscan = { behind: 500, ahead: 1000, maxCodeRows: 360 };
 // Zoom can lower Chromium’s canvas limit. Scale against the scroll range it actually exposes.
 const canvasLimit = 30_000_000;
 
-const key = (block: Block) => {
-  if (block.loading === true) {
-    return 'loading' + block.index;
-  }
-
-  const page = block.page < 0 ? -1 - block.index : block.page;
-
-  return block.row ?? page;
-};
-
 /** An unseen card that measures whether each of two columns fits 80 characters. */
 const columnRuler = () => {
   const card = document.createElement('div');
@@ -131,6 +129,30 @@ const columnRuler = () => {
 /** Whether a page still has the height planned for it, because it is not drawn. */
 const isReserved = (element: HTMLElement) => element.style.height.endsWith('px');
 
+/** Whether opening lines keeps the code below the gap in place, and not the code above it. */
+const opensUpward = (from: From, isFirst: boolean) =>
+  isFirst ? from !== 'above' : from === 'below';
+
+const buttonOf = (gap: HTMLElement | undefined, from: From) =>
+  gap?.querySelector<HTMLElement>(`button[value='${from}']`) ??
+  gap?.querySelector<HTMLElement>('button') ??
+  undefined;
+
+const isPointing = () => 'pointing' in document.documentElement.dataset;
+
+/** Moves the focus to a row, and shows it to a reader without a pointer. */
+const focusRow = (target: HTMLElement) => {
+  target.focus({ preventScroll: true });
+
+  if (!isPointing()) {
+    target.scrollIntoView({ block: 'nearest' });
+  }
+};
+
+/** Whether some of the diff could not be read. Unchanged code that the reader opened does not count. */
+const lacksChanges = (item: Mounted | undefined) =>
+  item?.failed === true && item.block.gap === undefined;
+
 const cacheSize = 64;
 
 /** The room above a change, for the lines that come before it. */
@@ -140,12 +162,14 @@ const lead = leadLines * rowHeights.line;
 export const viewport = (
   root: HTMLElement,
   files: readonly FileEntry[],
-  { page: read, base, before, after }: Readers,
+  { page: read, base, before, after, ...old }: Readers,
   report: {
     active: (index: number) => void;
     /** A change was reached, at a line or a removed line of a file, or at 0 when it has none. */
     reached: (index: number, line: number, removed: boolean) => void;
     closed: (indices: readonly number[]) => void;
+    /** How much a file shows and which hidden lines are open, when that changed. */
+    shown: (index: number, now: Shown | undefined, opened: readonly LineRange[]) => void;
     layout: (drawn: Layout) => void;
     copying: (step: 'started' | 'failed') => void;
     /** The checkbox of a file was clicked. */
@@ -167,6 +191,8 @@ export const viewport = (
   arrange: (next: readonly number[]) => void;
   choose: (next: Choice) => void;
   toggle: (index: number) => void;
+  /** Shows all code of a file, or hides the unchanged code again. */
+  turnWhole: (index: number) => void;
   /** Closes or opens every listed file. */
   foldAll: (closed: boolean) => void;
   mark: (next: Viewed) => void;
@@ -191,7 +217,11 @@ export const viewport = (
   root.replaceChildren(dock, node);
   dockInput(dock, node, signal);
 
-  const cache = pageCache(read);
+  const gaps = gapStore(files, read, old, signal, (index) => {
+    actions.learn(index);
+  });
+
+  const cache = pageCache(gaps.read);
   const ruler = columnRuler();
 
   node.append(ruler.card);
@@ -257,7 +287,8 @@ export const viewport = (
     }
   }
 
-  const makePlan = () => layout(files, collapsed, heights, documents, listed, drawing.layout);
+  const makePlan = () => layout(files, collapsed, heights, documents, listed, drawing.layout, gaps);
+
   let plan = makePlan();
   const startOf = (index: number) => plan.starts.get(index) ?? 0;
   const mounted = new Map<ReturnType<typeof key>, Mounted>();
@@ -269,6 +300,52 @@ export const viewport = (
   let current = -1;
   let reported = -1;
 
+  const shownOf = (index: number): Shown | undefined => {
+    if (!documents.rendered.has(index)) {
+      return gaps.shown(index);
+    }
+
+    if (documents.loaded.get(index)?.visible.some(({ gap }) => gap) === true) {
+      return 'part';
+    }
+
+    const isOpened = (expansions.get(index)?.size ?? 0) > 0;
+
+    return documents.loaded.has(index) && isOpened ? 'whole' : undefined;
+  };
+
+  /** The hidden lines of a file that are open, unless it is a document that is not here now. */
+  const openedOf = (index: number): readonly LineRange[] | undefined => {
+    if (!documents.rendered.has(index)) {
+      return addLines({ old: [], new: gaps.openedIn(index) }).new;
+    }
+
+    const view = documents.loaded.get(index);
+
+    const spans = Array.from(view?.expanded ?? []).flatMap((place): LineRange[] => {
+      const row = view?.rows[place];
+      const span = row && newSpan(row);
+
+      return span && span.start < span.end ? [[span.start + 1, span.end]] : [];
+    });
+
+    return view && addLines({ old: [], new: spans }).new;
+  };
+
+  const told = new Map<number, { readonly shown?: Shown; readonly opened: readonly LineRange[] }>();
+
+  const reportShown = (index: number) => {
+    const last = told.get(index);
+    const shown = shownOf(index);
+    const opened = openedOf(index) ?? last?.opened ?? [];
+    const isSameLines = String(last?.opened ?? []) === String(opened);
+
+    if (last?.shown !== shown || !isSameLines) {
+      told.set(index, { ...(shown ? { shown } : {}), opened });
+      report.shown(index, shown, opened);
+    }
+  };
+
   const headerState = (index: number) => {
     const hasHiddenEdits = documents.loaded.get(index)?.rows.some((row) => row.hidden) ?? false;
 
@@ -277,7 +354,7 @@ export const viewport = (
       rendered: documents.rendered.has(index),
       failed: failed.has(index),
       hidden: hasHiddenEdits,
-      expanded: (expansions.get(index)?.size ?? 0) > 0,
+      shown: shownOf(index),
       viewed: viewed.has(index),
       changed: outdated.has(index),
       left: marks.left(index),
@@ -451,11 +528,11 @@ export const viewport = (
     rowNodes.set(element, row);
     element.dataset.height = String(block.height);
 
-    const expand = (first: number, last: number, upward: boolean) => {
-      actions.expand(index, first, last, upward);
+    const open = (from: From) => {
+      actions.openRows(item.block, row, from);
     };
 
-    renderRow(element, row, expand, item.controller.signal);
+    renderRow(element, row, open, item.controller.signal);
     fresh.push(item);
 
     const text = element.querySelector('.prose');
@@ -473,14 +550,20 @@ export const viewport = (
     matches.show(item);
   };
 
+  const fillGap = ({ block, element }: Mounted) => {
+    const { hidden } = gaps.partsOf(block.index, block.gap ?? 0);
+
+    if (hidden) {
+      drawGap(element, { ...hidden, heading: gaps.headingOf(hidden) }, (from) => {
+        actions.openGap(block.index, hidden.gap, from);
+      });
+    }
+  };
+
   const attachCode = (block: Block, item: Mounted) => {
     const { element } = item;
 
     element.dataset.page = String(block.page);
-
-    if (block.hunkStart === true) {
-      element.classList.add('hunkStart');
-    }
 
     element.dataset.height = String(block.height);
     element.style.height = block.height + 'px';
@@ -511,6 +594,7 @@ export const viewport = (
         item.failed = true;
         element.classList.remove('pageLoading');
         element.textContent = 'Cannot load diff. Reload the review.';
+        actions.noteLine();
       });
   };
 
@@ -523,13 +607,18 @@ export const viewport = (
 
     if (block.page < 0) {
       attachHeader(block, element, headerState(block.index));
+      reportShown(block.index);
 
       return;
     }
 
     element.className = 'page';
 
-    if (block.loading === true) {
+    if (isGap(block)) {
+      element.classList.add('gapRow');
+      element.style.height = pixels(block.height);
+      fillGap(item);
+    } else if (block.loading === true) {
       attachLoading(block, item);
     } else if (block.row) {
       attachRow(block, block.row, item);
@@ -568,7 +657,8 @@ export const viewport = (
 
   let scale = 1;
   let maximum = 0;
-  let pinned: { row: Row; scroll: number } | undefined;
+  /** A block that stays at its place on screen until the reader scrolls. */
+  let pinned: { key: ReturnType<typeof key>; scroll: number } | undefined;
   let held: (HeldLine & { readonly index: number; scroll: number }) | undefined;
 
   // A file near the end cannot reach the top, so the picked file stays the active one until the
@@ -739,7 +829,7 @@ export const viewport = (
     // A page that cannot load says so in its first row.
     const isMissing = item?.loading === false && !drawn;
 
-    return isMissing ? 0 : (row + Number(block.hunkStart === true)) * rowHeights.line;
+    return isMissing ? 0 : row * rowHeights.line;
   };
 
   const topOf = (stop: Stop) => stop.block.top + depthOf(stop);
@@ -941,7 +1031,8 @@ export const viewport = (
     const next = stop && stopAfter(stop);
 
     for (const item of items) {
-      if (item.block.page >= 0) {
+      // Unchanged code that the reader opened is part of no change.
+      if (item.block.page >= 0 && item.block.gap === undefined) {
         markItem(item, stop, next);
       }
     }
@@ -1018,7 +1109,13 @@ export const viewport = (
   const lineAtTop = (): typeof held => {
     const scroll = scrollPosition();
     const block = plan.blocks[locate(plan.blocks, scroll)];
-    const drawn = block && drawnPage(block.page);
+
+    // A row of hidden lines names the page beside it, which can be further down.
+    if (!block || isGap(block)) {
+      return undefined;
+    }
+
+    const drawn = drawnPage(block.page);
     const line = drawn && lineBelow(drawn, block.page, node.getBoundingClientRect().top);
 
     return line && { ...line, index: block.index, scroll };
@@ -1030,6 +1127,27 @@ export const viewport = (
   let width = cardWidth();
   let noting: ReturnType<typeof setTimeout> | undefined;
 
+  const isOnScreen = (element: Element) => {
+    const { top, bottom } = node.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+
+    return box.bottom > top + 1 && box.top < bottom - 1;
+  };
+
+  /** Whether the code on screen is drawn, and the plan knows how tall it is. */
+  const isDrawn = () =>
+    Array.from(mounted.values()).every(({ element, failed: isBroken }) => {
+      const planned = element.dataset.height;
+
+      if (isBroken === true || planned === undefined || !isOnScreen(element)) {
+        return true;
+      }
+
+      const { height } = element.getBoundingClientRect();
+
+      return !isReserved(element) && Math.abs(height - Number(planned)) < 1;
+    });
+
   /**
    * Holds the line at the top. A new width has already moved the text by the time anything can ask
    * where it was.
@@ -1040,7 +1158,14 @@ export const viewport = (
     // After the frame, when the browser has already laid out the text.
     noting = setTimeout(() => {
       if (cardWidth() === width) {
-        held = checkHeld() ?? lineAtTop();
+        actions.followFocus();
+
+        const line = checkHeld() ?? lineAtTop();
+        const isPinned = pinned?.scroll === scrollPosition() && !(line && isDrawn());
+
+        // A line survives a new width, which a block that it is in does not.
+        pinned = isPinned ? pinned : undefined;
+        held = isPinned ? undefined : line;
       } else {
         actions.followWidth();
       }
@@ -1086,13 +1211,17 @@ export const viewport = (
   };
 
   const keepPosition = (block: Block, delta: number) => {
-    const start = block.page < 0 ? 0 : startOf(block.index);
+    const isPinned = pinned?.key === key(block);
+    // A pinned block can be in a file further down, whose start is on screen.
+    const isBelowTop = isPinned && block.index !== current;
+    const isFree = block.page < 0 || isBelowTop;
+    const start = isFree ? 0 : startOf(block.index);
     const line = checkHeld();
     const top = Math.max(start, block.top + delta);
 
     seek(top);
 
-    if (block.row && pinned?.row === block.row) {
+    if (pinned && isPinned) {
       pinned.scroll = scrollPosition();
     }
 
@@ -1116,6 +1245,31 @@ export const viewport = (
     }
 
     return retained !== undefined;
+  };
+
+  /** Puts a block at a distance below the top of the screen, and keeps it there. */
+  const pin = (id: ReturnType<typeof key>, distance: number): boolean => {
+    const block = plan.blocks.find((other) => key(other) === id);
+
+    if (block) {
+      held = undefined;
+      pinned = { key: id, scroll: 0 };
+      keepPosition(block, -distance);
+    }
+
+    return block !== undefined;
+  };
+
+  /** Remembers what is on screen, to hold it once other lines are open. */
+  const holdView = () => {
+    const seen = { top: scrollPosition(), height: node.clientHeight };
+    const find = keptView(plan.blocks, seen, (index) => documents.loaded.get(index)?.rows);
+
+    return () => {
+      const kept = find(plan.blocks);
+
+      return kept !== undefined && pin(key(kept.block), kept.distance);
+    };
   };
 
   const positionHeader = (block: Block, item: Mounted) => {
@@ -1199,6 +1353,7 @@ export const viewport = (
 
           forget(passage);
           documents.loaded.delete(index);
+          reportShown(index);
           evicted = true;
         }
       }
@@ -1258,6 +1413,7 @@ export const viewport = (
   };
 
   const refreshHeader = (index: number) => {
+    reportShown(index);
     const item = mounted.get(-1 - index);
 
     if (!item) {
@@ -1344,9 +1500,7 @@ export const viewport = (
   };
 
   const isBlockReady = (block: Block): boolean => {
-    const isCode = block.page >= 0 && block.row === undefined && block.loading !== true;
-
-    if (!isCode || mounted.has(key(block))) {
+    if (block.rows === undefined || mounted.has(key(block))) {
       return true;
     }
 
@@ -1471,6 +1625,12 @@ export const viewport = (
     placeSelected();
     prefetcher.schedule();
     noteLine();
+
+    const near = Array.from(needed).filter(
+      ({ rows, gap }) => rows !== undefined || gap !== undefined,
+    );
+
+    gaps.follow(new Set(near.map(({ index }) => index)));
   };
 
   const forgetHidden = () => {
@@ -1507,7 +1667,7 @@ export const viewport = (
 
   const anchorAtTop = () => {
     if (pinned && pinned.scroll === scrollPosition()) {
-      const match = plan.blocks.find((block) => block.row === pinned?.row);
+      const match = plan.blocks.find((block) => key(block) === pinned?.key);
 
       if (match) {
         return match;
@@ -1730,19 +1890,19 @@ export const viewport = (
     prune(keep);
   };
 
-  const refresh = (index: number, page?: number, pin?: Row) => {
+  const refresh = (index: number, page?: number, hold: () => boolean = () => false) => {
     checkChosen();
 
-    const anchor = pin ? plan.blocks.find((block) => block.row === pin) : anchorAtTop();
+    const anchor = anchorAtTop();
     const focused = mounted.get(-1 - index)?.element.querySelector(':focus') ?? null;
     const delta = scrollPosition() - (anchor?.top ?? 0);
 
-    pinned = pin ? { row: pin, scroll: scrollPosition() } : undefined;
     invalidate(index);
     showFiles();
+    reportShown(index);
 
     const target = plan.blocks.find((block) => {
-      const changed = !block.row || block.row.changed;
+      const changed = block.row ? block.row.changed : block.gap === undefined;
 
       if (!changed || block.index !== index || page === undefined) {
         return false;
@@ -1751,7 +1911,9 @@ export const viewport = (
       return block.page === page || block.row?.editPages.includes(page - block.file.first) === true;
     });
 
-    if (target) {
+    if (hold()) {
+      // Holding already moved there.
+    } else if (target) {
       seek(target.top);
     } else if (!holdPosition(anchor, delta) && current === index) {
       seek(startOf(index));
@@ -1764,10 +1926,26 @@ export const viewport = (
 
   /** The page of a file that shows at the top, as another layout numbers it. */
   const pageAtTop = (index: number, target: Layout): number | undefined => {
-    const block = plan.blocks[locate(plan.blocks, scrollPosition())];
+    const top = locate(plan.blocks, scrollPosition());
+    const first = plan.blocks[top];
 
-    if (block?.index !== index || block.page < 0) {
+    if (first?.index !== index || first.page < 0) {
       return undefined;
+    }
+
+    // A document has no pages for the lines that the reader opened, so take what comes after them.
+    const block = plan.blocks
+      .slice(top)
+      .find((other) => other.gap === undefined || other.index !== index);
+
+    if (block?.index !== index) {
+      const { first: start, pages } = pagesIn(first.file, target);
+
+      return start + pages.length - 1;
+    }
+
+    if (block !== first) {
+      return placeIn(block.file, { page: block.page, side: 'right', line: 0 }, target).page;
     }
 
     const side = !block.row || block.row.block === 'del' ? 'left' : 'right';
@@ -1813,69 +1991,153 @@ export const viewport = (
     refresh(index, destination);
   };
 
-  const focusExpansion = (
-    remaining: Row | undefined,
-    revealed: Row | undefined,
-    trigger: HTMLButtonElement,
+  /** Holds the code beside a gap while some of its lines open. */
+  const holdBeside = (
+    gap: Block,
+    isUpward: boolean,
+    opened: () => ReturnType<typeof key> | undefined,
   ) => {
-    const buttons = remaining && mounted.get(remaining)?.element.querySelectorAll('button');
+    const scroll = scrollPosition();
+    const next = plan.blocks[plan.blocks.findIndex(({ top }) => top === gap.top) + 1];
 
-    const repeat = Array.from(buttons ?? []).find(
-      (button) => button.textContent === trigger.textContent,
-    );
+    return () => {
+      const id = isUpward ? next && key(next) : opened();
+      const top = isUpward ? next?.top : gap.top;
 
-    const target = repeat ?? buttons?.[0] ?? (revealed && mounted.get(revealed)?.element);
-
-    if (target) {
-      if (!(target instanceof HTMLButtonElement)) {
-        target.tabIndex = -1;
-      }
-
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: 'nearest' });
-    }
+      return id !== undefined && top !== undefined && pin(id, top - scroll);
+    };
   };
 
-  const expand = (index: number, first: number, last: number, upwards: boolean) => {
-    const view = documents.loaded.get(index);
+  /** The gap that keeps the focus, until all code around it is drawn. */
+  let followed: { readonly id: ReturnType<typeof key>; readonly from: From } | undefined;
 
-    if (!view) {
+  /** Moves the focus to what is left of a gap, and goes there with a reader without a pointer. */
+  const focusGap = (id: ReturnType<typeof key>, from: From) => {
+    const block = plan.blocks.find((other) => key(other) === id);
+    const above = block ? block.top - scrollPosition() : 0;
+    const isSeen = above >= 0 && above + (block?.height ?? 0) <= node.clientHeight;
+
+    if (!isSeen && !isPointing() && pin(id, node.clientHeight / 2)) {
+      draw();
+    }
+
+    buttonOf(mounted.get(id)?.element, from)?.focus({ preventScroll: true });
+  };
+
+  /** Long lines can push a gap away once they are drawn, so the focus goes after it. */
+  const followFocus = () => {
+    const isStill = pinned?.scroll === scrollPosition();
+
+    const isWaiting = isStill && !isDrawn();
+
+    if (!followed || isWaiting) {
       return;
     }
 
-    const pin = upwards && index === current ? view.rows[last + 1] : undefined;
+    const { id, from } = followed;
+    const active = document.activeElement;
+    const isLost = active === node || active === document.body;
+    const isFree = isLost || mounted.get(id)?.element.contains(active) === true;
 
-    const trigger = document.activeElement;
-    const restore = trigger instanceof HTMLButtonElement && trigger.closest('.fold') !== null;
+    followed = undefined;
+
+    if (isStill && isFree) {
+      focusGap(id, from);
+    }
+  };
+
+  const keepFocus = (id: ReturnType<typeof key>, from: From) => {
+    focusGap(id, from);
+    followed = { id, from };
+  };
+
+  const openRows = (block: Block, row: Row, from: From) => {
+    const { index } = block;
+    const view = documents.loaded.get(index);
+
+    if (!view || !row.gap) {
+      return;
+    }
+
+    const { first, last } = rowsToOpen(view, row.gap, from);
+    const isUpward = opensUpward(from, row.gap.first === 0);
+    const hold = holdBeside(block, isUpward, () => view.rows[first]);
+    const hadFocus = mounted.get(row)?.element.contains(document.activeElement) === true;
 
     stopSettling();
     reveal(view, first, last);
     expansions.set(index, view.expanded);
-    refresh(index, undefined, pin);
+    refresh(index, undefined, hold);
 
-    if (restore) {
+    if (hadFocus) {
       const remaining = view.visible.find(
-        (row) => row.gap?.last === first - 1 || row.gap?.first === last + 1,
+        ({ gap }) => gap?.last === first - 1 || gap?.first === last + 1,
       );
 
-      const revealed = view.rows[upwards ? last : first];
+      const revealed = view.rows[isUpward ? last : first];
+      const opened = revealed && mounted.get(revealed)?.element;
 
-      focusExpansion(remaining, revealed, trigger);
+      if (remaining) {
+        keepFocus(remaining, from);
+      } else if (opened) {
+        opened.tabIndex = -1;
+        focusRow(opened);
+      }
     }
   };
 
-  const foldContext = (index: number) => {
-    const view = documents.loaded.get(index);
+  const drawGaps = (index: number) => {
+    for (const item of mounted.values()) {
+      if (item.block.index === index && isGap(item.block)) {
+        fillGap(item);
+      }
+    }
+  };
 
-    stopSettling();
-    expansions.get(index)?.clear();
-    expansions.delete(index);
+  /** Draws a file anew after some of its unchanged code opened or closed. */
+  const redrawGaps = (index: number, hold: () => boolean) => {
+    showFiles();
 
-    if (view) {
-      reveal(view, 0, -1);
+    if (!hold()) {
+      seek(startOf(index));
     }
 
-    refresh(index);
+    draw();
+    drawGaps(index);
+    refreshHeader(index);
+  };
+
+  const openGap = (index: number, gap: number, from: From) => {
+    const block = plan.blocks.find(
+      (other) => other.index === index && other.gap === gap && isGap(other),
+    );
+
+    if (!block) {
+      return;
+    }
+
+    checkChosen();
+    stopSettling();
+
+    const { above } = gaps.partsOf(index, gap);
+    const opened = () => gaps.partsOf(index, gap).above[above.length]?.page;
+    const isUpward = opensUpward(from, gap === 0);
+    const hold = holdBeside(block, isUpward, opened);
+    const hadFocus = mounted.get(key(block))?.element.contains(document.activeElement) === true;
+
+    gaps.open(index, gap, from);
+    redrawGaps(index, hold);
+
+    // The end of what opened is beside the code that stayed, and the rest can be far above.
+    const page = isUpward ? gaps.partsOf(index, gap).above.at(-1)?.page : opened();
+    const code = page === undefined ? undefined : mounted.get(page)?.element;
+
+    if (hadFocus && !gaps.partsOf(index, gap).hidden && code) {
+      code.tabIndex = -1;
+      code.focus({ preventScroll: true });
+    } else if (hadFocus) {
+      keepFocus(key(block), from);
+    }
   };
 
   const setClosed = (indices: readonly number[], isClosed: (index: number) => boolean) => {
@@ -1888,6 +2150,39 @@ export const viewport = (
     }
 
     report.closed([...collapsed]);
+  };
+
+  const turnWhole = (index: number) => {
+    const shown = shownOf(index);
+    const view = documents.rendered.has(index) ? documents.loaded.get(index) : undefined;
+
+    if (!shown) {
+      return;
+    }
+
+    checkChosen();
+    stopSettling();
+
+    const hold = holdView();
+    const isOpening = shown === 'part';
+
+    if (isOpening && collapsed.has(index)) {
+      setClosed([index], () => false);
+    }
+
+    if (view) {
+      view.expanded.clear();
+      const last = isOpening ? view.rows.length - 1 : -1;
+
+      reveal(view, 0, last);
+      expansions.set(index, view.expanded);
+      refresh(index, undefined, hold);
+    } else {
+      const turn = isOpening ? gaps.openAll : gaps.closeAll;
+
+      turn(index);
+      redrawGaps(index, hold);
+    }
   };
 
   /** Whether some of the header of a file is on screen, apart from the one at the top. */
@@ -1985,6 +2280,31 @@ export const viewport = (
     }
   };
 
+  const holdLine = (line: typeof held) => {
+    // A shorter review can end above the place of the line.
+    if (line && chosen?.settling !== true) {
+      line.scroll = scrollPosition();
+      held = line;
+    }
+  };
+
+  /** Adds what the old version of a file tells: its last gap, and the names beside the others. */
+  const learn = (index: number) => {
+    checkChosen();
+
+    const line = checkHeld();
+    const anchor = anchorAtTop();
+    const delta = scrollPosition() - (anchor?.top ?? 0);
+
+    plan = makePlan();
+    resize(true);
+    holdPosition(anchor, delta);
+    holdLine(line);
+    redraw();
+    drawGaps(index);
+    refreshHeader(index);
+  };
+
   const isChosenResized = () => chosen !== undefined && chosen.viewport !== node.clientHeight;
 
   const checkWidth = (): boolean => {
@@ -2017,11 +2337,7 @@ export const viewport = (
       needsResize ||= entries.some(({ target }) => target === node);
     }
 
-    // A shorter review can end above the place of the line.
-    if (line && chosen?.settling !== true) {
-      line.scroll = scrollPosition();
-      held = line;
-    }
+    holdLine(line);
 
     // At once after a new height, so no frame shows the new place with the pages not yet moved.
     if (changed) {
@@ -2203,7 +2519,7 @@ export const viewport = (
     const now = selected();
     const pages = now?.kind === 'code' ? now.pages : [];
 
-    if (pages.some((page) => mounted.get(page)?.failed === true)) {
+    if (pages.some((page) => lacksChanges(mounted.get(page)))) {
       return;
     }
 
@@ -2227,19 +2543,13 @@ export const viewport = (
     });
   };
 
-  const isOnScreen = (element: Element) => {
-    const { top, bottom } = node.getBoundingClientRect();
-    const box = element.getBoundingClientRect();
-
-    return box.bottom > top + 1 && box.top < bottom - 1;
-  };
-
   /** Whether the reader sees an error or a page that still loads in the place of a change. */
   const isMissing = (stop: Stop) => {
     const next = stopAfter(stop);
 
     return Array.from(mounted.values()).some(({ element, block, loading, failed: isBroken }) => {
-      const isInFile = block.page >= 0 && block.index === stop.block.index;
+      const isChange = block.page >= 0 && block.gap === undefined;
+      const isInFile = isChange && block.index === stop.block.index;
       const isInside = rowFrom(stop, block) < rowFrom(next, block);
       const isAwaited = loading === true && isOnScreen(element);
       const isUnread = isBroken === true || isAwaited;
@@ -2393,8 +2703,12 @@ export const viewport = (
   const actions = {
     refresh,
     switchMode,
-    expand,
-    fold: foldContext,
+    openRows,
+    openGap,
+    followFocus,
+    noteLine,
+    turnWhole,
+    learn,
     settleLine,
     arrangeCode,
     markChange,
@@ -2571,6 +2885,7 @@ export const viewport = (
 
   return {
     toggle,
+    turnWhole,
     foldAll,
     mark,
     pick,

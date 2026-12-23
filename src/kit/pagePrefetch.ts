@@ -2,7 +2,7 @@ import type { PageCache } from './pageCache.ts';
 import type { PageRenderer } from './pageRenderer.ts';
 import { loadDocument, loadPictures } from './prose.ts';
 import type { DocumentView } from './prose.ts';
-import { locate } from './reviewLayout.ts';
+import { isGap, locate } from './reviewLayout.ts';
 import type { Block, Documents } from './reviewLayout.ts';
 import type { Read } from './selection.ts';
 
@@ -77,7 +77,7 @@ const pruneAttempts = (attempted: Set<number>, windowIds: Set<number>) => {
 const isCodeBlock = (block: Block): boolean => {
   const isBody = block.page >= 0 && block.row === undefined;
 
-  return isBody && block.loading !== true;
+  return isBody && block.loading !== true && !isGap(block);
 };
 
 const windowBounds = (

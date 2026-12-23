@@ -57,15 +57,23 @@ const snapshot = (...patches: string[]) => {
 
 const search = (
   query: string,
-  { patches = [changed, added], files = [0, 1], limit = 1000, current = true } = {},
+  { patches = [changed, added], files = [0, 1], limit = 1000, current = true, hidden = '' } = {},
 ) => {
   const { index, read } = snapshot(...patches);
+  const old = Buffer.from(hidden);
+
+  // The first file hides these lines between its two changes.
+  const opened = {
+    ranges: [{ old: 5, next: 5, start: 0, end: old.length }],
+    read: (into: Uint8Array, offset: number) => Effect.sync(() => old.copy(into, 0, offset)),
+  };
 
   return searchDiff(index, read, {
     pattern: textPattern(query),
     files,
     limit,
     isCurrent: () => current,
+    opened: (file) => Effect.sync(() => (file === 0 && hidden !== '' ? opened : undefined)),
   });
 };
 
@@ -134,13 +142,41 @@ it.effect('gives a line the same row as the stop of its change', () =>
 
     const rowsOf = (column: 0 | 1, pages: readonly number[] = []) =>
       found.map(({ places }) => {
-        const [page, row] = places[column];
+        const [page, row] = places?.[column] ?? [0, 0];
 
         return pages.slice(0, page).reduce((above, rows) => above + rows, row);
       });
 
     expect(rowsOf(0, file?.pages)).toEqual(file?.stops?.map(([row]) => row));
     expect(rowsOf(1, file?.unified?.pages)).toEqual(file?.unified?.stops?.map(([row]) => row));
+  }),
+);
+
+it.effect('finds hidden code that is open, between the changes around it', () =>
+  Effect.gen(function* () {
+    const hidden = 'open();\nretry(retry);\nretry()';
+    const { lines } = yield* search('retry', { files: [0], hidden });
+
+    expect(lines.map(({ kind, line, count }) => [kind, line, count])).toEqual([
+      ['removed', 2, 1],
+      ['removed', 3, 1],
+      ['unchanged', 6, 2],
+      ['unchanged', 7, 1],
+      ['unchanged', 40, 1],
+      ['added', 41, 1],
+    ]);
+
+    expect(lines[2]).not.toHaveProperty('places');
+
+    const some = yield* search('retry', { hidden, limit: 3 });
+
+    expect(some.lines.map(({ line, count }) => [line, count])).toEqual([
+      [2, 1],
+      [3, 1],
+      [6, 1],
+    ]);
+
+    expect(some.more).toBe(true);
   }),
 );
 
@@ -173,7 +209,7 @@ it.effect('finds text on both sides of a chunk without losing characters', () =>
     const patch = `diff --git a/w b/w\n@@ -0,0 +1,3 @@\n+${wide}needle${wide}\n+x\n+needle\n`;
     const { lines } = yield* search('needle', { patches: [patch], files: [0] });
 
-    expect(lines.map(({ line, places }) => [line, places[0]])).toEqual([
+    expect(lines.map(({ line, places }) => [line, places?.[0]])).toEqual([
       [1, [0, 0]],
       [3, [0, 2]],
     ]);

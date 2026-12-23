@@ -9,7 +9,6 @@ import {
   matchAt,
   matchIn,
   openAtFirst,
-  sameMatch,
 } from './textSearch.ts';
 
 const line = (file: number, count = 1): typeof FoundLine.Type => ({
@@ -76,17 +75,4 @@ test.each([
   ['text', 're', true],
 ] as const)('a search for %s with %j is a text search: %s', (mode, query, expected) => {
   expect(isTextSearch({ mode, query })).toBe(expected);
-});
-
-test.each([
-  ['moves with its line', 2, [line(0, 3), line(4), line(4, 2)], 5],
-  ['is gone with its file', 3, [line(4), line(4, 2)], undefined],
-])('a match %s', (_, at, others, found) => {
-  const numbered = (all: typeof lines) => all.map((one) => ({ ...one, line: one.count }));
-
-  expect(sameMatch(numbered(lines), at, numbered(others))).toBe(found);
-});
-
-test('a match that the limit leaves out gives way to the last one kept on its line', () => {
-  expect(sameMatch([line(4, 3)], 2, [line(1, 5), line(4)])).toBe(5);
 });

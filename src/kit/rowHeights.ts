@@ -4,6 +4,7 @@ export const rowHeights = {
   fileHeader: 32,
   fileGap: 12,
   fileRow: 24,
+  gap: 28,
   image: 240,
   picture: 200,
 } as const;

@@ -2,11 +2,18 @@ import { Buffer } from 'node:buffer';
 
 import { Effect } from 'effect';
 
+import type { OpenedRange } from './oldFile.ts';
 import { pager } from './pager.ts';
 import type { PatchIndex } from './pages.ts';
 import type { FoundLine } from './review.ts';
 
 type Found = typeof FoundLine.Type;
+
+/** Reads some bytes from an offset on, and says how many it got. */
+type ReadBytes<E> = (into: Uint8Array, offset: number) => Effect.Effect<number, E>;
+
+/** Takes the next line of a text, and says what it found there. */
+type ReadLine = (line: string, room: number) => Found | undefined;
 
 const newline = 10;
 const chunkSize = 65_536;
@@ -38,11 +45,27 @@ const excerptOf = (text: string, start: number, size: number): Found['excerpt'] 
   ];
 };
 
-/** Reads the diff of one file, a few whole lines at a time, and finds the lines that match. */
-const lineFinder = (
-  file: number,
-  pattern: RegExp,
-): ((text: string, room: number) => { readonly lines: Found[]; readonly count: number }) => {
+/** Finds the text in a line, as often as there is room for. */
+const matchIn = (content: string, pattern: RegExp, room: number) => {
+  pattern.lastIndex = 0;
+
+  const first = pattern.exec(content);
+
+  if (!first) {
+    return undefined;
+  }
+
+  let count = 1;
+
+  while (count < room && pattern.test(content)) {
+    count++;
+  }
+
+  return { count, excerpt: excerptOf(content, first.index, first[0].length) };
+};
+
+/** Reads the diff of one file. */
+const diffReader = (file: number, pattern: RegExp): ReadLine => {
   const layouts = [pager(2), pager(1)] as const;
   let inHunk = false;
   let left = 0;
@@ -72,27 +95,14 @@ const lineFinder = (
 
     left += Number(marker !== '+');
     right += Number(marker !== '-');
-    pattern.lastIndex = 0;
 
-    const first = pattern.exec(content);
-
-    if (!first) {
-      return undefined;
-    }
-
-    let count = 1;
-
-    while (count < room && pattern.test(content)) {
-      count++;
-    }
-
+    const found = matchIn(content, pattern, room);
     const kind = kinds.get(marker) ?? 'unchanged';
-    const excerpt = excerptOf(content, first.index, first[0].length);
 
-    return { file, kind, line, places, count, excerpt };
+    return found && { file, kind, line, places, ...found };
   };
 
-  const readLine = (line: string, room: number) => {
+  return (line, room) => {
     const marker = line.charAt(0);
 
     if (marker === '@') {
@@ -114,27 +124,65 @@ const lineFinder = (
 
     return undefined;
   };
+};
 
-  return (text, room) => {
-    const lines: Found[] = [];
-    let count = 0;
+/** Reads hidden code that the reader opened. */
+const openedReader = (file: number, pattern: RegExp, { next }: OpenedRange): ReadLine => {
+  let line = next;
 
-    for (let start = 0; start < text.length && count < room;) {
-      const found = text.indexOf('\n', start);
-      const end = found === -1 ? text.length : found;
-      const line = readLine(text.slice(start, end), room - count);
+  return (content, room) => {
+    const found = matchIn(content, pattern, room);
 
-      if (line) {
-        lines.push(line);
-        count += line.count;
-      }
+    line++;
 
-      start = end + 1;
-    }
-
-    return { lines, count };
+    return found && { file, kind: 'unchanged', line: line - 1, ...found };
   };
 };
+
+const countIn = (lines: readonly Found[]) => lines.reduce((total, { count }) => total + count, 0);
+
+/** Reads whole lines of a text until there is no room for more matches. */
+const readLines = (text: string, readLine: ReadLine, room: number) => {
+  const lines: Found[] = [];
+  let left = room;
+
+  for (let start = 0; start < text.length && left > 0;) {
+    const found = text.indexOf('\n', start);
+    const end = found === -1 ? text.length : found;
+    const line = readLine(text.slice(start, end), left);
+
+    if (line) {
+      lines.push(line);
+      left -= line.count;
+    }
+
+    start = end + 1;
+  }
+
+  return lines;
+};
+
+/** Keeps the first matches. */
+const cutTo = (lines: readonly Found[], limit: number) => {
+  const kept: Found[] = [];
+  let room = limit;
+
+  for (const line of lines) {
+    if (room <= 0) {
+      break;
+    }
+
+    const count = Math.min(line.count, room);
+
+    kept.push({ ...line, count });
+    room -= count;
+  }
+
+  return kept;
+};
+
+const isAbove = ({ kind, line }: Found, { old, next }: OpenedRange) =>
+  line < (kind === 'removed' ? old : next);
 
 /** Where the diff of a file is in the snapshot, which has it in one piece. */
 const rangeOf = ({ first, pages }: PatchIndex['files'][number], slices: PatchIndex['slices']) => {
@@ -152,29 +200,45 @@ const rangeOf = ({ first, pages }: PatchIndex['files'][number], slices: PatchInd
 };
 
 /** Finds text in the given files, in their order. Stops at the limit, or once it is out of date. */
-export const searchDiff = Effect.fn('searchDiff')(function* <E>(
+export const searchDiff = Effect.fn('searchDiff')(function* <E, F, R>(
   { files, slices }: PatchIndex,
-  read: (into: Uint8Array, offset: number) => Effect.Effect<number, E>,
+  read: ReadBytes<E>,
   search: {
     readonly pattern: RegExp;
     readonly files: readonly number[];
     readonly limit: number;
     readonly isCurrent: () => boolean;
+    /** The hidden code of a file that the reader opened, from top to bottom. */
+    readonly opened: (
+      index: number,
+    ) => Effect.Effect<
+      { readonly ranges: readonly OpenedRange[]; readonly read: ReadBytes<F> } | undefined,
+      F,
+      R
+    >;
   },
 ) {
   const lines: Found[] = [];
   let room = search.limit;
 
-  const readCurrent = (part: Uint8Array, offset: number) =>
-    Effect.filterOrElse(read(part, offset), search.isCurrent, () => Effect.interrupt);
-
-  const readFile = Effect.fnUntraced(function* (index: number, start: number, end: number) {
-    const find = lineFinder(index, search.pattern);
+  const readPart = Effect.fnUntraced(function* <G>(
+    readBytes: ReadBytes<G>,
+    { start, end }: { readonly start: number; readonly end: number },
+    readLine: ReadLine,
+  ) {
+    const found: Found[] = [];
+    // One more than fits tells that there are more.
+    let left = room + 1;
     let carried: Uint8Array[] = [];
 
-    for (let offset = start; offset < end && room >= 0;) {
+    for (let offset = start; offset < end && left > 0;) {
       const part = Buffer.alloc(Math.min(chunkSize, end - offset));
-      const size = yield* readCurrent(part, offset);
+
+      const size = yield* Effect.filterOrElse(
+        readBytes(part, offset),
+        search.isCurrent,
+        () => Effect.interrupt,
+      );
 
       if (size === 0) {
         break;
@@ -188,34 +252,48 @@ export const searchDiff = Effect.fn('searchDiff')(function* <E>(
         carried.push(part.subarray(0, size));
       } else {
         const text = Buffer.concat([...carried, part.subarray(0, whole)]).toString();
-        // One more than fits tells that there are more.
-        const found = find(text, room + 1);
+        const more = readLines(text, readLine, left);
 
         carried = [part.subarray(whole, size)];
-        lines.push(...found.lines);
-        room -= found.count;
+        found.push(...more);
+        left -= countIn(more);
       }
     }
+
+    return found;
   });
+
+  const readFile = Effect.fnUntraced(function* (index: number, file: PatchIndex['files'][number]) {
+    const { pattern } = search;
+    const inDiff = yield* readPart(read, rangeOf(file, slices), diffReader(index, pattern));
+    const opened = yield* search.opened(index);
+    const found: Found[] = [];
+    let above = 0;
+
+    for (const range of opened?.ranges ?? []) {
+      for (let line = inDiff[above]; line && isAbove(line, range); line = inDiff[above]) {
+        found.push(line);
+        above++;
+      }
+
+      if (opened && countIn(found) <= room) {
+        found.push(...(yield* readPart(opened.read, range, openedReader(index, pattern, range))));
+      }
+    }
+
+    return [...found, ...inDiff.slice(above)];
+  }, Effect.scoped);
 
   for (const index of search.files) {
     const file = files[index];
 
     if (file && room >= 0) {
-      const { start, end } = rangeOf(file, slices);
+      const found = yield* readFile(index, file);
 
-      yield* readFile(index, start, end);
+      lines.push(...found);
+      room -= countIn(found);
     }
   }
 
-  const last = lines.at(-1);
-
-  if (room < 0 && last) {
-    const count = last.count - 1;
-    const rest = count > 0 ? [{ ...last, count }] : [];
-
-    lines.splice(-1, 1, ...rest);
-  }
-
-  return { lines, more: room < 0 };
+  return { lines: cutTo(lines, search.limit), more: room < 0 };
 });

@@ -10,6 +10,7 @@ import {
   Found,
   Mark,
   Marks,
+  OpenedLines,
   pageBatchLimit,
   Part,
   Review,
@@ -18,13 +19,14 @@ import {
 } from '../core/review.ts';
 import { button } from '../kit/button.ts';
 import { menuFor } from '../kit/contextMenu.ts';
-import { DiffView, Pages } from '../kit/DiffView.ts';
+import { DiffView, Pages, Shown } from '../kit/DiffView.ts';
 import type { Content } from '../kit/DiffView.ts';
 import { FileTree, Folds } from '../kit/FileTree.ts';
+import type { HiddenLines } from '../kit/gaps.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { RowKeys } from '../kit/rowKeys.ts';
 import { tip, Tooltip } from '../kit/Tooltip.ts';
-import { Lines } from '../lineRanges.ts';
+import { LineRanges, Lines } from '../lineRanges.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
@@ -44,7 +46,6 @@ import {
   matchAt,
   matchIn,
   openAtFirst,
-  sameMatch,
 } from './textSearch.ts';
 import {
   isSelectedViewed,
@@ -55,6 +56,8 @@ import {
   withoutSaved,
 } from './viewed.ts';
 import { DrawnLayout, ViewMenu } from './ViewMenu.ts';
+
+type Opened = readonly (typeof OpenedLines.Type)[];
 
 const statusNames: Record<string, string> = {
   A: 'Added',
@@ -132,6 +135,23 @@ const orderBy = (files: readonly { path: string }[], grouping: (typeof Choices.T
 const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
   files.flatMap((file, index) => (file.closed === true ? [index] : []));
 
+/** A document says what it hides once it is drawn, and a file that hides only its end once it is read. */
+const shownAtFirst = (
+  files: readonly {
+    readonly gaps?: readonly (readonly [number, number, number?])[];
+    readonly markdown?: boolean;
+    readonly image?: boolean;
+    readonly picture?: boolean;
+  }[],
+  isRendered: boolean,
+) =>
+  files.map(({ gaps = [], markdown, image, picture }) => {
+    const isText = isRendered && markdown === true;
+    const isDocument = isText || image === true || picture === true;
+
+    return !isDocument && gaps.some((gap) => (gap[2] ?? 0) > 0) ? 'part' : null;
+  });
+
 const moveTo = <M extends { sequence: number }>(
   model: M,
   act: 'jump' | 'visit' | 'match' | 'pick' | 'space' | 'part',
@@ -188,6 +208,40 @@ const lineAt = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
   const lines = found?.lines ?? [];
 
   return lines[matchAt(lines, at)?.row ?? 0];
+};
+
+/**
+ * Keeps the reader where they are when the same search has a new answer, because of code that opened
+ * or closed. When the current match is gone, the first one of its file takes over.
+ */
+const keepMatch = (
+  model: Pick<Narrowed, 'found' | 'order'> & {
+    readonly at: number;
+    readonly closed: readonly number[];
+    readonly openMatches: readonly number[];
+  },
+  { found }: Pick<Narrowed, 'found'>,
+) => {
+  const line = lineAt(model);
+
+  if (!found || !line || model.found?.query !== found.query) {
+    return undefined;
+  }
+
+  const { lines } = found;
+
+  const row = lines.findIndex(
+    (other) => other.file === line.file && other.kind === line.kind && other.line === line.line,
+  );
+
+  // The limit can leave out the last matches of a line.
+  const last = (lines[row]?.count ?? 1) - 1;
+  const nth = Math.min(matchAt(model.found.lines, model.at)?.nth ?? 0, last);
+  const at = row === -1 ? firstMatchFrom(lines, model.order, line.file) : matchIn(lines, row) + nth;
+  const known = new Set(model.found.lines.map(({ file }) => file));
+  const added = openAtFirst(lines, model.closed).filter((file) => !known.has(file));
+
+  return { at, openMatches: [...model.openMatches, ...added] };
 };
 
 /** Makes a match the current one and goes to it, or only to its file while that stays closed. */
@@ -341,11 +395,13 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PressedNextFile: {},
   PressedPreviousFile: {},
   ToggledFile: { index: Schema.Int },
+  TurnedWhole: { index: Schema.Int },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
   ChangedFolders: { folders: Folds },
   CopiedSelection: {},
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
+  ChangedShown: { index: Schema.Int, shown: Shown, opened: LineRanges },
   ChangedLayout: { layout: DrawnLayout },
   FailedCopy: {},
   CompletedNotice: {},
@@ -423,6 +479,7 @@ export class SearchText extends Command.Service<SearchText>()('lagotto/ui/Search
     query: Schema.String,
     files: Schema.Array(Schema.Int),
     hidden: Schema.Array(Schema.Int),
+    opened: Schema.Array(OpenedLines),
   },
   success: ReviewMessage,
   mode: 'switch',
@@ -431,8 +488,8 @@ export class SearchText extends Command.Service<SearchText>()('lagotto/ui/Search
     Effect.gen(function* () {
       const client = yield* RpcClient.make(Reviews);
 
-      return ({ query, files, hidden }) =>
-        client.searchText({ query, files, hidden }).pipe(
+      return ({ query, ...where }) =>
+        client.searchText({ query, ...where }).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: (found) => ReviewMessage.FoundText({ query, found }),
@@ -468,11 +525,14 @@ const choose = <M extends { choices: typeof Choices.Type; unsaved: typeof Choice
 });
 
 /** The search to run once the files or the text to find have changed. */
-const searchesFor = (model: Narrowed & { hidden: readonly number[] }) =>
-  isTextSearch(model) ? [SearchText.make({ query: model.query, ...searchedIn(model) })] : [];
+const searchesFor = (model: Narrowed & { hidden: readonly number[]; opened: Opened }) => {
+  const { query, opened } = model;
+
+  return isTextSearch(model) ? [SearchText.make({ query, ...searchedIn(model), opened })] : [];
+};
 
 /** Hides what was just viewed, when viewed files are to be hidden. */
-const withoutViewed = <M extends Narrowed & { hidden: readonly number[] }>(
+const withoutViewed = <M extends Narrowed & { hidden: readonly number[]; opened: Opened }>(
   { viewed: before }: Pick<Narrowed, 'viewed'>,
   turned: M,
 ) => {
@@ -708,6 +768,7 @@ export const ReviewViewNoDeps = Html.component({
         'step',
         'match',
         'toggle',
+        'turnWhole',
         'collapseAll',
         'expandAll',
         'copy',
@@ -717,6 +778,9 @@ export const ReviewViewNoDeps = Html.component({
       /** The file and line of the change last jumped to, for a screen reader. */
       reached: Schema.String,
       closed: Schema.Array(Schema.Int),
+      shown: Schema.Array(Shown),
+      /** The hidden code that the reader opened, which a text search goes through too. */
+      opened: Schema.Array(OpenedLines),
       folders: Folds,
       foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
       copyFailed: Schema.Boolean,
@@ -760,6 +824,8 @@ export const ReviewViewNoDeps = Html.component({
         sequence: 0,
         reached: '',
         closed: closedAtFirst(files),
+        shown: shownAtFirst(files, choices.markdown === 'rendered'),
+        opened: [],
         folders: { open: false, closed: false },
         foldFolders: { closed: false, sequence: 0 },
         copyFailed: false,
@@ -851,23 +917,18 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const answered = { ...model, searchProblem: undefined };
-      const next = narrow(answered, { found: { ...found, query } });
-      const first = firstMatchFrom(found.lines, model.order, model.selected);
-      const opened = openAtFirst(found.lines, model.closed);
-      const before = model.found?.query === query ? model.found.lines : [];
+      const next = narrow(model, { found: { ...found, query } });
+      const kept = keepMatch(model, next);
 
-      // Only the files to search changed, so the reader stays where they are.
-      if (before.length > 0) {
-        const known = new Set(before.map(({ file }) => file));
-        const added = opened.filter((file) => !known.has(file));
-        const at = sameMatch(before, model.at, found.lines) ?? first;
-
-        return { ...next, at, openMatches: [...model.openMatches, ...added] };
+      if (kept) {
+        return { ...next, ...kept, searchProblem: undefined };
       }
 
+      const at = firstMatchFrom(found.lines, model.order, model.selected);
+      const openMatches = openAtFirst(found.lines, model.closed);
+
       // Only going to a match opens its file.
-      return showMatch({ ...next, openMatches: opened }, first, model.closed);
+      return showMatch({ ...next, openMatches, searchProblem: undefined }, at, model.closed);
     },
     FailedSearch: ({ model }, { query, message }) =>
       model.state === 'ready' && query === model.query && isTextSearch(model)
@@ -947,6 +1008,10 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready'
         ? { ...model, act: 'toggle', target: index, sequence: model.sequence + 1 }
         : model,
+    TurnedWhole: ({ model }, { index }) =>
+      model.state === 'ready'
+        ? { ...model, act: 'turnWhole', target: index, sequence: model.sequence + 1 }
+        : model,
     FoldedFiles: ({ model }, { closed }) =>
       model.state === 'ready'
         ? { ...model, act: closed ? 'collapseAll' : 'expandAll', sequence: model.sequence + 1 }
@@ -961,6 +1026,23 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
     ChangedClosed: ({ model }, { closed }) =>
       model.state === 'ready' ? { ...model, closed } : model,
+    ChangedShown: (context, { index, shown, opened: lines }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const before = model.opened.find((other) => other.index === index)?.lines ?? [];
+      const others = model.opened.filter((other) => other.index !== index);
+      const opened = lines.length > 0 ? [...others, { index, lines }] : others;
+      const next = { ...model, shown: model.shown.with(index, shown), opened };
+
+      const isSame = String(before) === String(lines);
+      const searches = isSame ? [] : searchesFor(next);
+
+      return context.set(next).run(...searches);
+    },
     ChangedLayout: ({ model }, { layout }) =>
       model.state === 'ready' ? { ...model, drawn: layout } : model,
     FailedCopy: (context) =>
@@ -1152,6 +1234,7 @@ export const ReviewViewNoDeps = Html.component({
               ReachedChange: ({ index, line, removed }) =>
                 ReviewMessage.ReachedChange({ index, line, removed }),
               ChangedClosed: ({ closed }) => ReviewMessage.ChangedClosed({ closed }),
+              ChangedShown: ({ _tag, ...now }) => ReviewMessage.ChangedShown(now),
               ChangedLayout: (changed) => ReviewMessage.ChangedLayout({ layout: changed.layout }),
               StartedCopy: () => ReviewMessage.CompletedNotice(),
               FailedCopy: () => ReviewMessage.FailedCopy(),
@@ -1338,6 +1421,7 @@ export const ReviewViewNoDeps = Html.component({
         ActionMenu(h, {
           onEmit: {
             ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
+            TurnedWhole: ({ index }) => ReviewMessage.TurnedWhole({ index }),
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             HidFiles: ({ pattern }) =>
@@ -1354,6 +1438,7 @@ export const ReviewViewNoDeps = Html.component({
             paths: review.files.map(({ path }) => path),
             branch: review.branch,
             closed: model.closed,
+            shown: model.shown,
             viewed: model.viewed,
             folds: fileFolds,
           },
@@ -1395,6 +1480,10 @@ const pages = Layer.effect(
 
         return requests[content]().pipe(Effect.timeout('30 seconds'));
       },
+      readOldFile: (index: number) =>
+        client.readOldFile({ index }).pipe(Effect.timeout('30 seconds')),
+      readHidden: (lines: HiddenLines) =>
+        client.readHidden(lines).pipe(Effect.timeout('30 seconds')),
       batchLimit: pageBatchLimit,
       readPages: (indices: readonly number[]) =>
         client.readPages({ indices }).pipe(Effect.timeout('30 seconds')),

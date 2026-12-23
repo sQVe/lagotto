@@ -140,6 +140,10 @@ Use the same fixture, with a word that is in several files, on added, removed an
     where each line matches.
 13. With a screen reader, press Ctrl+F twice. Expect it to say what the field searches, then the
     number of matches.
+14. Search for a word that is in changed lines and in hidden lines of the same file. Expect only the
+    changed ones. Open the hidden lines that hold it. Expect them in the list too, in the order of
+    the file, and the diff to stay where it is. Go to one with Enter. Hide the lines again and
+    expect their matches to go. Repeat in rendered Markdown.
 
 ## Group the files
 
@@ -470,6 +474,27 @@ Markdown file. In Electron, change the system theme. In a browser, emulate `pref
    The window buttons should match the file header and not cover its controls. Drag the window by
    the top of the sidebar, then check that the filter button below it still responds to a click.
 
+## Show hidden code
+
+In a fresh disposable repository, commit a file of 300 lines with several functions, some of them
+longer than the window is wide, and a file of a million lines. On a feature branch, rename a file
+and change one line of it. Change the first file at its first line, in the middle and near the end,
+so one gap is shorter than 20 lines. Let another file end without a newline.
+
+1. Check that each gap says how many lines it hides and names the function that the code below
+   starts in. The gap at the end of a file appears shortly after the file does.
+2. Edit the working files without reloading. Open each gap from both sides and in full, in both
+   layouts and in a narrow window. Compare text and both line numbers with the committed files. The
+   code beside the arrow should not move, also when the lines above it wrap.
+3. Drag from one change across opened lines into the next, copy and compare. Press Shift+Space. Only
+   changed lines should count as viewed. Press J and K. They should skip the opened lines.
+4. Open gaps with the keyboard alone. The focus should stay on the gap while there is one.
+5. Show a whole file from its middle, from its header and from its right-click menu, and hide the
+   unchanged code again. The line at the top should stay where it can. Collapse and expand a file
+   with open gaps. They should still be open.
+6. Show the whole file of a million lines. Jump to its start, middle and end. The number of mounted
+   rows should stay in the hundreds.
+
 ## Review Markdown
 
 In a fresh disposable repository, commit a README.md on main with a heading, a paragraph, a list
@@ -483,15 +508,15 @@ end, the link destination and the comment. Run both hosts as above.
    button while the rendered view is loading. Wait for the preview, press Enter and check that the
    source opens with the exact edits and the button keeps focus. Switch back to the rendered view
    and scroll into the next file before loading finishes. The dock should stay on that file. With an
-   earlier file docked, expand context in a Markdown file below it. The dock and scroll position
+   earlier file docked, open hidden lines in a Markdown file below it. The dock and scroll position
    should stay put.
-2. Return to the rendered view. Modify the working file without reloading. Expand from each end,
-   then open the whole gap. Expect the original snapshot. Check that the header stays put and only
+2. Return to the rendered view. Modify the working file without reloading. Open lines from each end,
+   then the rest of the gap. Expect the original snapshot. Check that the header stays put and only
    nearby paragraphs are mounted. Drag between partial words across the gap and copy in a disposable
-   clipboard. Check the text in both directions, excluding controls. Scroll down and fold context.
-   If the file now fits and another file follows it, its first row should sit directly below the
-   dock. Repeat by switching from a lower source hunk to the rendered view. Check that the top
-   remains reachable when a loading page measures shorter than estimated.
+   clipboard. Check the text in both directions, excluding controls. Scroll down and hide unchanged
+   code from the header. If the file now fits and another file follows it, its first row should sit
+   directly below the dock. Repeat by switching from a lower source hunk to the rendered view. Check
+   that the top remains reachable when a loading page measures shorter than estimated.
 3. Press Ctrl+K, or ⌘K on macOS, search for `source` and run Open Markdown as source. Check that the
    selected file and scroll position stay the same. Reload to check the default. Switch just this
    file to the rendered view and reload again. Expect the source.

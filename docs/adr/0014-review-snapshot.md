@@ -23,6 +23,16 @@ file that replaces no lines, because its pages are the same.
 Note in the same pass where the changes start in each list, and send that with the file list. The
 hotkeys for the next and previous change can then go straight to a page that is not loaded.
 
+Note the hidden lines before each hunk there too, and the function names that Git writes beside
+them. The patch does not say how long the old file is, so the lines after the last hunk stay unknown
+until someone reads that file.
+
+Copy the old version of a file into the temporary folder the first time its hidden lines are wanted.
+Find it by the id that Git lists for it, because two odd file names can decode to the same text.
+Note where each line starts. Serve the hidden lines as patch text, so they are drawn, selected and
+copied like any other page. Hidden lines are the same in both versions, so the old one is enough.
+Only the host relies on that.
+
 When rendering Markdown or an SVG image, address the base blob by merge-base commit and original
 path from the review manifest. Reconstruct the other revision from captured pages. Bound the base
 and patch sizes before transferring them. This preserves reference definitions and surrounding
@@ -33,7 +43,9 @@ network.
 Search text in the host, because the window only has the pages near the screen. Read the snapshot
 again for each search, one file at a time in the order of the tree, and stop at 1,000 matches. A
 newer search stops an older one. An index would make every review slower to open, and reading a
-million changed lines takes less than half a second.
+million changed lines takes less than half a second. The window tells which hidden lines are open,
+and the host searches those too, in the old version it copied. So one answer has every match in
+order. Opening or closing lines searches again.
 
 Copy changed raster images into the same temporary folder while opening the review, with a limit for
 each file and for all of them together. Read the old version from the base commit. Decide the image
@@ -46,6 +58,9 @@ review still scans the diff once and needs temporary disk space proportional to 
 up edits. Rows bound the work per page, but a very long line can still be costly.
 
 ## Alternatives considered
+
+Asking Git for more context would need no copy of the old file, but it diffs the working file again
+and could show newer edits.
 
 Asking the host for a new review at each change of layout would keep one list, but takes seconds on
 a large review and could show newer edits.

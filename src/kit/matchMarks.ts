@@ -16,8 +16,11 @@ interface FoundLine {
   readonly kind: 'added' | 'removed' | 'unchanged';
   /** Its number in the old version when it was removed, or else in the new one. */
   readonly line: number;
-  /** The page of the file that holds it and its row there, in two columns and in one. */
-  readonly places: readonly [Place, Place];
+  /**
+   * The page of the file that holds it and its row there, in two columns and in one. Hidden code
+   * that the reader opened has pages of its own.
+   */
+  readonly places?: readonly [Place, Place];
   readonly count: number;
 }
 
@@ -191,6 +194,16 @@ export const placeOf = (
     const block = own.find((other) => other.row === holding);
 
     return block && { block, row: 0 };
+  }
+
+  if (!found.places) {
+    const block = own.find(({ next = Infinity, rows = 0 }) => {
+      const below = found.line - next;
+
+      return below >= 0 && below < rows;
+    });
+
+    return block && { block, row: found.line - (block.next ?? found.line) };
   }
 
   const [part, below] = found.places[layout === 'unified' ? 1 : 0];
