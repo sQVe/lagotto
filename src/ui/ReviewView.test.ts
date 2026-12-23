@@ -328,6 +328,19 @@ it.effect('opening a file that the filter hides shows every file again', () =>
   }),
 );
 
+it.effect('a picked file keeps a search that finds it when only its kind is left out', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.TypedName({ name: 'one' }));
+    story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
+    expect(story.model).toMatchObject({ listed: [] });
+    story.send(ReviewMessage.PickedFile({ index: 0 }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    expect(story.model).toMatchObject({ name: 'one', kinds: ['Generated'], listed: [0] });
+  }),
+);
+
 it.effect('remembers the files jumped from, also after scrolling, the newest first', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});

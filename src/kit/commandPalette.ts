@@ -12,7 +12,7 @@ interface PaletteCommand<M> {
   readonly name?: string;
   /** Follows the name quietly. */
   readonly note?: string;
-  /** The positions of the letters to mark, because typing found them. */
+  /** The letters to mark, because typing found them, counted in whole characters. */
   readonly marks?: { readonly name: readonly number[]; readonly note: readonly number[] };
   readonly icon: string;
   readonly detail?: string | undefined;
@@ -73,7 +73,7 @@ export const commandPalette = <M>(
 
   const drawText = (text: string, marks: readonly number[] = []) => {
     const marked = new Set(marks);
-    const letters = text.split('');
+    const letters = Array.from(text);
 
     return marks.length === 0
       ? text

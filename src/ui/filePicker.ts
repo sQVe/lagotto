@@ -21,12 +21,13 @@ export const listFiles = <M>(
 
   const describe = ({ index, marks }: { index: number; marks: readonly number[] }) => {
     const { path = '' } = files[index] ?? {};
-    const start = path.lastIndexOf('/') + 1;
+    const letters = Array.from(path);
+    const start = letters.lastIndexOf('/') + 1;
 
     return {
       label: path,
-      name: path.slice(start),
-      note: path.slice(0, Math.max(0, start - 1)),
+      name: letters.slice(start).join(''),
+      note: letters.slice(0, Math.max(0, start - 1)).join(''),
       marks: {
         name: marks.filter((mark) => mark >= start).map((mark) => mark - start),
         note: marks.filter((mark) => mark < start - 1),

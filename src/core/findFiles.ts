@@ -5,7 +5,7 @@ interface Listed {
 
 interface Match {
   readonly score: number;
-  /** The positions of the letters that matched. */
+  /** The positions of the letters that matched, counted in whole characters. */
   readonly marks: readonly number[];
 }
 
@@ -27,11 +27,11 @@ const skipped = 0.2;
 const length = 0.02;
 
 // Lowercase can be longer than the letter it comes from, so change each on its own.
-const lower = (text: string) => text.split('').map((letter) => letter.toLowerCase());
+const lower = (letters: readonly string[]) => letters.map((letter) => letter.toLowerCase());
 
 const separators = '/._- ';
 
-const rate = (path: string, letters: readonly string[]) => {
+const rate = (path: readonly string[], letters: readonly string[]) => {
   const name = path.lastIndexOf('/') + 1;
 
   return letters.map((letter, index) => {
@@ -118,7 +118,9 @@ const matchWord = (
   return best;
 };
 
-const match = (path: string, words: readonly (readonly string[])[]): Match | undefined => {
+const match = (text: string, words: readonly (readonly string[])[]): Match | undefined => {
+  // Whole characters, because one outside the basic range takes two places in a string.
+  const path = Array.from(text);
   const letters = lower(path);
 
   if (!words.every((word) => hasLetters(letters, word))) {
@@ -153,7 +155,10 @@ export const findFiles = (
   order: readonly number[],
   query: string,
 ): readonly { readonly index: number; readonly marks: readonly number[] }[] => {
-  const words = query.split(/\s+/u).filter(Boolean).map(lower);
+  const words = query
+    .split(/\s+/u)
+    .filter(Boolean)
+    .map((word) => lower(Array.from(word)));
 
   const found = order.flatMap((index) => {
     const { path = '', from } = files[index] ?? {};

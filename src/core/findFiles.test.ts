@@ -68,3 +68,8 @@ it('finds a renamed file by its old path, with nothing to mark', () => {
 
   expect(findFiles(files, [0], 'press')).toMatchObject([{ index: 0, marks: [] }]);
 });
+
+it('matches whole characters, also those that take two places in a string', () => {
+  expect(find(['😀🈁.ts'], '😁')).toEqual([]);
+  expect(findFiles([{ path: '😀/a.ts' }], [0], '😀a')).toMatchObject([{ marks: [2, 0] }]);
+});

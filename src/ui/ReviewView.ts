@@ -135,6 +135,7 @@ const openFile = <
     review: typeof PresentedReview.Type;
     order: readonly number[];
     listed: readonly number[];
+    name: string;
     kinds: readonly string[];
     selected: number;
     recent: readonly number[];
@@ -148,9 +149,16 @@ const openFile = <
   const others = model.recent.filter((other) => other !== selected && other !== index);
   const recent = selected === index ? others : [selected, ...others];
 
-  const revealed = model.listed.includes(index)
-    ? model
-    : narrow(model, { name: '', kinds: model.kinds, pinned: index });
+  if (model.listed.includes(index)) {
+    return moveTo({ ...model, recent }, 'jump', index);
+  }
+
+  const { name, kinds } = model;
+  const pinned = narrow(model, { name, kinds, pinned: index });
+
+  const revealed = pinned.listed.includes(index)
+    ? pinned
+    : narrow(model, { name: '', kinds, pinned: index });
 
   return moveTo({ ...revealed, recent }, 'jump', index);
 };
