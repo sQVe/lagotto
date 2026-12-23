@@ -5,7 +5,7 @@ import { TestClock } from 'effect/testing';
 import { expect } from 'vitest';
 
 import type { ChoiceChanges } from './choices.ts';
-import { savedChoices } from './choicesFile.ts';
+import { savedChoices } from './file.ts';
 
 const savedIn = (folder: string) => savedChoices({ data: folder, config: folder });
 
@@ -174,7 +174,10 @@ it.live('keeps every choice of a file from before files could be hidden', () =>
       filesWidth: 320,
     };
 
-    yield* files.copyFile('src/core/fixtures/choicesVersion5.json', folder + '/choices.json');
+    yield* files.copyFile(
+      'src/core/choices/fixtures/choicesVersion5.json',
+      folder + '/choices.json',
+    );
 
     expect(yield* savedIn(folder).read()).toEqual({
       repositories: [],

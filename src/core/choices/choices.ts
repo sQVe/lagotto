@@ -1,6 +1,6 @@
 import { Schema, Struct } from 'effect';
 
-import { savedFormat } from './savedFormat.ts';
+import { savedFormat } from '../savedFile/format.ts';
 
 export const Grouping = Schema.Literals(['folder', 'kind']);
 

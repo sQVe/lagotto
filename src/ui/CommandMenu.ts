@@ -2,7 +2,7 @@ import { Effect, Schema } from 'effect';
 import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
-import { Grouping, Layout } from '../core/choices.ts';
+import { Grouping, Layout } from '../core/choices/choices.ts';
 import { commandPalette } from '../kit/commandPalette.ts';
 import { Folds } from '../kit/FileTree.ts';
 import { icons } from '../kit/icons.ts';

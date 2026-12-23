@@ -2,7 +2,7 @@ import { Effect, Schema } from 'effect';
 import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 
-import { patternFor, patternForEnding } from '../core/pathPatterns.ts';
+import { patternFor, patternForEnding } from '../core/pathPatterns/pathPatterns.ts';
 import { contextMenu, OpenedMenu } from '../kit/contextMenu.ts';
 import { Shown } from '../kit/DiffView.ts';
 import { Folds } from '../kit/FileTree.ts';

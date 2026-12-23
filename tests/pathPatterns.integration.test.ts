@@ -5,7 +5,7 @@ import { ChildProcess } from 'effect/process';
 import { expect } from 'vitest';
 
 import { gitEnvironment } from '../src/core/gitEnvironment.ts';
-import { pathMatcher, patternFor, patternsIn } from '../src/core/pathPatterns.ts';
+import { pathMatcher, patternFor, patternsIn } from '../src/core/pathPatterns/pathPatterns.ts';
 
 process.env.GIT_CONFIG_GLOBAL = '/dev/null';
 process.env.GIT_CONFIG_NOSYSTEM = '1';

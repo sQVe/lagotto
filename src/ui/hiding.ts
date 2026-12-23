@@ -1,8 +1,8 @@
 import { Schema } from 'effect';
 
-import type { Choices } from '../core/choices.ts';
-import { patternJudge, patternsIn } from '../core/pathPatterns.ts';
-import type { Verdict } from '../core/pathPatterns.ts';
+import type { Choices } from '../core/choices/choices.ts';
+import { patternJudge, patternsIn } from '../core/pathPatterns/pathPatterns.ts';
+import type { Verdict } from '../core/pathPatterns/pathPatterns.ts';
 import type { Review } from '../core/review.ts';
 import { plural } from '../kit/plural.ts';
 

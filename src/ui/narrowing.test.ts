@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { defaultChoices } from '../core/choices.ts';
+import { defaultChoices } from '../core/choices/choices.ts';
 import { narrow } from './narrowing.ts';
 
 const files = [

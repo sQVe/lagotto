@@ -4,7 +4,7 @@ import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import type { ChoiceChanges } from '../core/choices.ts';
+import type { ChoiceChanges } from '../core/choices/choices.ts';
 import type { Marks, Review } from '../core/review.ts';
 import { DiffView } from '../kit/DiffView.ts';
 import { FileTree } from '../kit/FileTree.ts';

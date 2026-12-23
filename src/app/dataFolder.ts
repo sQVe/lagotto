@@ -3,7 +3,7 @@ import { isAbsolute, join } from 'node:path';
 
 import { Config, Effect, Option } from 'effect';
 
-import type { Folders } from '../core/choicesFile.ts';
+import type { Folders } from '../core/choices/file.ts';
 
 const folderIn =
   (usual: string) =>
