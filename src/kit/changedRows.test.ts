@@ -1,0 +1,59 @@
+import { expect, test } from 'vitest';
+
+import { linesFrom } from '../lineRanges.ts';
+import { linesBetween, readRows, selectedRows } from './changedRows.ts';
+
+const page = [
+  'diff --git a/a.ts b/a.ts',
+  '@@ -10,5 +20,6 @@',
+  ' same',
+  '-old one',
+  '-old two',
+  '+new one',
+  ' same',
+  '+more',
+  '\\ No newline at end of file',
+  '',
+].join('\n');
+
+const drawn = (layout: 'split' | 'unified') =>
+  readRows(page, layout).map(({ row, old, new: next }) => [row, old, next]);
+
+test('reads the numbers of each line, and the row it is drawn in', () => {
+  expect(drawn('unified')).toEqual([
+    [0, 10, 20],
+    [1, 11, undefined],
+    [2, 12, undefined],
+    [3, undefined, 21],
+    [4, 13, 22],
+    [5, undefined, 23],
+  ]);
+
+  const rows = drawn('split').map(([row]) => row);
+
+  expect(rows).toEqual([0, 1, 2, 1, 3, 4]);
+});
+
+test('takes the changed lines of both versions on some rows', () => {
+  expect(linesBetween(readRows(page, 'split'), 1, 2)).toEqual(linesFrom([11], [21]));
+  expect(linesBetween(readRows(page, 'unified'), 1, 2)).toEqual(linesFrom([11], []));
+  expect(linesBetween(readRows(page, 'split'), 0, 1)).toEqual(linesFrom([], []));
+});
+
+const edge = (line: number, offset: number) => ({ line, offset });
+
+test.for([
+  ['one character', edge(1, 1), edge(1, 2), [1, 2]],
+  ['a whole line and the start of the next one', edge(1, 0), edge(2, 0), [1, 2]],
+  ['the end of a line and all of the next one', edge(1, 7), edge(2, 4), [3, 4]],
+  ['a part of three lines', edge(1, 3), edge(3, 1), [1, 5]],
+  ['from an earlier page', undefined, edge(1, 2), [0, 2]],
+  ['on to a later page', edge(2, 0), undefined, [3, 5]],
+  ['all of a page between two others', undefined, undefined, [0, 5]],
+] as const)('selecting %s touches the rows %j', ([, first, last, rows]) => {
+  expect(selectedRows(readRows(page, 'split'), 'right', first, last)).toEqual(rows);
+});
+
+test('a header that looks like a hunk does not start one', () => {
+  expect(readRows('diff --git a/@@ b/@@\nBinary files differ\n', 'split')).toEqual([]);
+});

@@ -73,3 +73,16 @@
   background: var(--color-selection);
   color: var(--color-selection-text);
 }
+
+/* Lines that the reader has viewed stay in place, but quieter. */
+[data-viewed] {
+  &[data-line],
+  &[data-line] * {
+    color: var(--color-code-number);
+  }
+
+  &[data-line-type='change-addition'],
+  &[data-line-type='change-deletion'] {
+    --diffs-computed-diff-line-bg: var(--color-code);
+  }
+}

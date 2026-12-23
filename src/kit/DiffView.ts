@@ -2,6 +2,7 @@ import { Context, Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { Lines } from '../lineRanges.ts';
 import { viewport } from './viewport.ts';
 
 export type Content = 'page' | 'base' | 'before' | 'after';
@@ -38,6 +39,8 @@ const pages = {
   ),
 };
 
+const Picked = Schema.Struct({ index: Schema.Int, lines: Lines });
+
 const props = {
   files: Schema.Array(
     Schema.Struct({
@@ -69,10 +72,12 @@ const props = {
   wrap: Schema.Boolean,
   /** Which files the reviewer has viewed. A change closes or opens the file. */
   viewed: Schema.Array(Schema.Int),
+  /** Which files are viewed in part. */
+  parts: Schema.Array(Schema.Struct({ ...Picked.fields, left: Schema.Int })),
   /** Which files changed after they were viewed. */
   changed: Schema.Array(Schema.Int),
   /** What to do with which file, once each time `sequence` changes. */
-  act: Schema.Literals(['jump', 'visit', 'pick', 'space', 'step', 'toggle', 'copy']),
+  act: Schema.Literals(['jump', 'visit', 'pick', 'space', 'part', 'step', 'toggle', 'copy']),
   /** A file, or for a step 1 for the next change and -1 for the previous one. */
   target: Schema.Int,
   sequence: Schema.Int,
@@ -91,6 +96,8 @@ const Messages = UiSchema.TaggedEnum({
   ToggledViewed: { index: Schema.Int },
   /** Space was pressed while this file was the current one and on screen. */
   PressedSpace: { index: Schema.Int },
+  /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
+  MarkedLines: { picked: Schema.Array(Picked), viewed: Schema.Boolean, go: Schema.Boolean },
 });
 
 const serve = Effect.fn('serve')(function* (request: Request) {
@@ -241,7 +248,7 @@ export const pageRequest = (
 
 type Followed = Pick<
   typeof Props.Type,
-  'act' | 'target' | 'sequence' | 'listed' | 'viewed' | 'changed' | 'layout' | 'wrap'
+  'act' | 'target' | 'sequence' | 'listed' | 'viewed' | 'parts' | 'changed' | 'layout' | 'wrap'
 >;
 
 export const RenderDiff = Mount.makeStream(
@@ -308,10 +315,13 @@ export const RenderDiff = Mount.makeStream(
           space: (index: number) => {
             Queue.offerUnsafe(queue, Messages.PressedSpace({ index }));
           },
+          lines: (picked: readonly (typeof Picked.Type)[], marked: boolean, go: boolean) => {
+            Queue.offerUnsafe(queue, Messages.MarkedLines({ picked, viewed: marked, go }));
+          },
         };
 
         let performed = sequence;
-        let { listed: arranged, viewed, changed } = first;
+        let { listed: arranged, viewed, parts, changed } = first;
 
         const view = viewport(
           node,
@@ -338,6 +348,7 @@ export const RenderDiff = Mount.makeStream(
           visit: view.visit,
           pick: view.pick,
           space: view.space,
+          part: view.part,
           step: view.step,
           toggle: view.toggle,
           copy: view.copy,
@@ -352,8 +363,10 @@ export const RenderDiff = Mount.makeStream(
 
             view.choose({ layout: next.layout, wrap: next.wrap });
 
-            if (next.viewed !== viewed || next.changed !== changed) {
-              ({ viewed, changed } = next);
+            const same = next.viewed === viewed && next.parts === parts && next.changed === changed;
+
+            if (!same) {
+              ({ viewed, parts, changed } = next);
               view.mark(next);
             }
 
@@ -398,6 +411,7 @@ export const DiffView = Html.component({
     FailedCopy: (context, message) => context.emit(message),
     ToggledViewed: (context, message) => context.emit(message),
     PressedSpace: (context, message) => context.emit(message),
+    MarkedLines: (context, message) => context.emit(message),
   },
   view: (h) => h.div.class('reviewPane').onMount(RenderDiff(h.props)),
 });

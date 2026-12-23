@@ -1,25 +1,31 @@
 import { expect, test } from 'vitest';
 
-import { isStillViewed, markViewed, viewedFormat } from './viewed.ts';
+import type { LineRange } from '../lineRanges.ts';
+import { markViewed, readViewed, viewedFormat } from './viewed.ts';
+import type { ViewedFiles } from './viewed.ts';
 
 const file = { path: 'one.ts', deleted: false };
-const one = { lines: ['a', 'b'], rest: 'r' };
-const two = { lines: ['c'], rest: 'r' };
+const one = { lines: ['a', 'b'], places: [-1, 1], rest: 'r' };
+const two = { lines: ['c'], places: [1], rest: 'r' };
+const saved = { lines: ['a', 'b'], rest: 'r' };
+const none: ViewedFiles = { files: [] };
+
+const lines = (added: LineRange[], old: LineRange[] = []) => ({ old, new: added });
 
 test('marks a deleted file and a new one at its path, replaces a mark and takes one away', () => {
-  const both = markViewed({ files: [] }, [
-    { ...file, changes: one },
-    { ...file, deleted: true, changes: two },
+  const both = markViewed(none, [
+    { ...file, viewed: true, changes: one },
+    { ...file, deleted: true, viewed: true, changes: two },
   ]);
 
   expect(both.files.map(({ deleted }) => deleted)).toEqual([false, true]);
 
   const next = markViewed(both, [
-    { ...file, changes: two },
-    { ...file, deleted: true, changes: undefined },
+    { ...file, viewed: true, changes: two },
+    { ...file, deleted: true, viewed: false, changes: two },
   ]);
 
-  expect(next).toEqual({ files: [{ ...file, ...two }] });
+  expect(next).toEqual({ files: [{ ...file, lines: ['c'], rest: 'r' }] });
 });
 
 test.for([
@@ -29,37 +35,124 @@ test.for([
   [{ lines: ['b', 'a'], rest: 'r' }, false],
   [{ lines: ['a', 'b'], rest: 'other' }, false],
 ] as const)('a viewed file that now changes %j is still viewed: %s', ([now, still]) => {
-  expect(isStillViewed({ ...file, ...one }, now)).toBe(still);
+  const places = now.lines.map((_, index) => index + 1);
+  const { viewed, changed } = readViewed({ ...file, ...saved }, { ...now, places });
+
+  expect({ viewed, changed }).toEqual({ viewed: still, changed: !still });
+});
+
+const added = (text: string) => {
+  const all = text.split(' ');
+
+  return { lines: all, places: all.map((_, index) => index + 1), rest: 'r' };
+};
+
+test('marks some lines, then the rest, and takes some marks away again', () => {
+  const changes = added('a b c d');
+  const mark = { ...file, changes };
+  const part = markViewed(none, [{ ...mark, viewed: true, lines: lines([[2, 3]]) }]);
+
+  expect(part.files[0]?.only).toEqual([[1, 2]]);
+
+  const whole = markViewed(part, [
+    {
+      ...mark,
+      viewed: true,
+      lines: lines([
+        [1, 1],
+        [4, 9],
+      ]),
+    },
+  ]);
+
+  expect(whole.files).toEqual([{ ...file, lines: changes.lines, rest: 'r' }]);
+
+  const less = markViewed(whole, [{ ...mark, viewed: false, lines: lines([[4, 4]]) }]);
+
+  expect(less.files[0]?.only).toEqual([[0, 2]]);
+  expect(markViewed(less, [{ ...mark, viewed: false, lines: lines([[1, 3]]) }])).toEqual(none);
+});
+
+test('tells a removed line from an added one with the same number', () => {
+  const { files } = markViewed(none, [
+    { ...file, changes: one, viewed: true, lines: lines([], [[1, 1]]) },
+  ]);
+
+  expect(files[0]?.only).toEqual([[0, 0]]);
+});
+
+test('keeps the marks of lines that did not change, wherever they are now', () => {
+  const { files } = markViewed(none, [{ ...file, changes: added('a b c d'), viewed: true }]);
+  const now = { ...added('a x c d'), places: [11, 12, 13, 14] };
+  const [known] = files;
+
+  expect(known && readViewed(known, now)).toEqual({
+    viewed: false,
+    changed: true,
+    lines: lines([
+      [11, 11],
+      [13, 14],
+    ]),
+    left: 1,
+  });
+});
+
+test('a mark made on an older diff takes along what is still the same', () => {
+  const before = markViewed(none, [
+    { ...file, changes: added('a b c d'), viewed: true, lines: lines([[1, 2]]) },
+  ]);
+
+  const after = markViewed(before, [
+    { ...file, changes: added('a x c d'), viewed: true, lines: lines([[4, 4]]) },
+  ]);
+
+  expect(after.files[0]?.only).toEqual([
+    [0, 0],
+    [3, 3],
+  ]);
 });
 
 test('reads back what it writes, whatever the name of the file', () => {
-  const saved = {
+  const written = {
     files: [
-      { path: '__proto__', deleted: false, ...one },
-      { path: 'a "b"\n.ts', deleted: true, ...two },
+      { path: '__proto__', deleted: false, ...saved, only: [[0, 0] as const] },
+      { path: 'a "b"\n.ts', deleted: true, ...saved },
     ],
   };
 
-  expect(viewedFormat.parse(viewedFormat.format(saved))).toEqual({ state: 'saved', saved });
+  expect(viewedFormat.parse(viewedFormat.format(written))).toEqual({
+    state: 'saved',
+    saved: written,
+  });
 });
 
-test('reads version 1', () => {
-  const text =
-    '{"version":1,"files":[{"path":"one.ts","deleted":false,"lines":["a","b"],"rest":"r"}]}';
+const entry = '{"path":"one.ts","deleted":false,"lines":["a","b"],"rest":"r"';
 
+test('reads version 1', () => {
+  expect(viewedFormat.parse('{"version":1,"files":[' + entry + '}]}')).toEqual({
+    state: 'saved',
+    saved: { files: [{ ...file, ...saved }] },
+  });
+});
+
+test.for([
+  ['{"version":2,"files":[' + entry + '}]}', {}],
+  ['{"version":2,"files":[' + entry + ',"only":[[1,1]]}]}', { only: [[1, 1]] }],
+] as const)('reads %s', ([text, more]) => {
   expect(viewedFormat.parse(text)).toEqual({
     state: 'saved',
-    saved: { files: [{ ...file, ...one }] },
+    saved: { files: [{ ...file, ...saved, ...more }] },
   });
 });
 
 test.for([
   ['', 'damaged'],
-  ['{"version":1,"files":[{"path":"one.ts"', 'damaged'],
-  ['{"version":1,"files":[{"path":"one.ts","deleted":false,"lines":["a"]}]}', 'damaged'],
-  ['{"version":1,"files":[],"more":1}', 'damaged'],
+  ['{"version":2,"files":[{"path":"one.ts"', 'damaged'],
+  ['{"version":2,"files":[{"path":"one.ts","deleted":false,"lines":["a"]}]}', 'damaged'],
+  ['{"version":1,"files":[' + entry + ',"only":[[1,1]]}]}', 'damaged'],
+  ['{"version":2,"files":[],"more":1}', 'damaged'],
   ['{"version":0,"files":[]}', 'retired'],
-  ['{"version":2,"files":[]}', 'newer'],
+  ['{"version":3,"files":[]}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
   expect(viewedFormat.parse(text)).toEqual({ state });
 });

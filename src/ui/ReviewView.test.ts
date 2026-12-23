@@ -55,7 +55,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   wrap: true,
 });
 
-const marks = { viewed: [], changed: [] };
+const marks = { viewed: [], parts: [], changed: [] };
 const loaded = ReviewMessage.LoadedReview({ review, marks, choices: choices('kind') });
 
 it.effect('selects the first change and follows file selection', () =>
@@ -139,6 +139,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       unsaved: {},
       problem: undefined,
       viewed: [],
+      parts: [],
       changed: [],
       unsavedMarks: [],
       marksProblem: undefined,
@@ -601,7 +602,7 @@ it.effect('Space marks the current file and goes to the next one not viewed, aro
       story.expectExact(command).resolve(command, ReviewMessage.SavedMarks({ marks: sent }));
     };
 
-    const folders = { review: mixed, marks: { viewed: [0], changed: [] } };
+    const folders = { review: mixed, marks: { viewed: [0], parts: [], changed: [] } };
 
     story.resolve(
       ReadReview,
@@ -670,7 +671,7 @@ it.effect('a filter leaves the count alone, and Space stays among the files list
 it.effect('viewed files start closed, and one that changed since starts open and says so', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
-    const known = { viewed: [0], changed: [1] };
+    const known = { viewed: [0], parts: [], changed: [1] };
 
     story.resolve(
       ReadReview,

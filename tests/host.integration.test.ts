@@ -58,7 +58,7 @@ for (const mode of ['desktop', 'browser']) {
           return { ...(yield* client.readReview()), saved: yield* client.readChoices() };
         }).pipe(Effect.provide(protocol));
 
-        expect(marks).toEqual({ viewed: [], changed: [] });
+        expect(marks).toEqual({ viewed: [], parts: [], changed: [] });
 
         expect(saved).toEqual({
           choices: {
@@ -329,10 +329,10 @@ it.live('keeps a mark made right before the window closes, until the file change
 
     const reloaded = yield* Effect.forkChild(readMarks);
     yield* Deferred.succeed(release, undefined);
-    expect(yield* Fiber.join(reloaded)).toEqual({ viewed: [indexOf], changed: [] });
+    expect(yield* Fiber.join(reloaded)).toEqual({ viewed: [indexOf], parts: [], changed: [] });
 
     yield* files.writeFileString(root + '/long.txt', 'changed');
-    expect(yield* readMarks).toEqual({ viewed: [], changed: [indexOf] });
+    expect(yield* readMarks).toEqual({ viewed: [], parts: [], changed: [indexOf] });
 
     yield* inWindow((client) =>
       client
@@ -340,6 +340,6 @@ it.live('keeps a mark made right before the window closes, until the file change
         .pipe(Effect.andThen(client.saveMarks({ marks: [{ index: indexOf, viewed: false }] }))),
     );
 
-    expect(yield* readMarks).toEqual({ viewed: [], changed: [] });
+    expect(yield* readMarks).toEqual({ viewed: [], parts: [], changed: [] });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

@@ -5,6 +5,8 @@ import { hash } from 'node:crypto';
 export interface ChangedLines {
   /** A fingerprint of each removed and added line, in the order of the diff. */
   readonly lines: readonly string[];
+  /** The number of each of those lines, below zero for a removed line. */
+  readonly places: readonly number[];
   /** A fingerprint of what the diff says without lines: a rename, a mode or other content. */
   readonly rest: string;
 }
@@ -23,6 +25,7 @@ const fingerprint = (data: Buffer | string) => hash('sha256', data, 'base64url')
 const isChanged = (marker: number | undefined) => marker === removed || marker === added;
 
 const section = 'diff --git ';
+const range = /^@@ -(\d+)(?:,\d+)? \+(\d+)/u;
 const named = /^(?:(?:old|new|new file|deleted file) mode|(?:rename|copy) (?:from|to)) /u;
 
 /**
@@ -34,7 +37,10 @@ export const changedLines = (): {
   readonly finish: () => ChangedLines;
 } => {
   const lines: string[] = [];
+  const places: number[] = [];
   const rest: string[] = [];
+  let old = 0;
+  let next = 0;
   let content: string | undefined;
   let inHunk = false;
   let open: Buffer | undefined;
@@ -66,6 +72,25 @@ export const changedLines = (): {
     }
   };
 
+  const readHunk = (line: Buffer) => {
+    const [, first = '0', second = '0'] = range.exec(line.toString('latin1')) ?? [];
+
+    inHunk = true;
+    content = undefined;
+    old = Number(first);
+    next = Number(second);
+  };
+
+  const countLine = (marker: number | undefined) => {
+    if (marker !== added) {
+      old++;
+    }
+
+    if (marker !== removed) {
+      next++;
+    }
+  };
+
   const readLine = (line: Buffer) => {
     const marker = line[0];
 
@@ -79,14 +104,19 @@ export const changedLines = (): {
     closeLine();
 
     if (marker === hunk) {
-      inHunk = true;
-      content = undefined;
+      readHunk(line);
     } else if (inHunk && isChanged(marker)) {
       open = line;
+      const place = marker === removed ? -old : next;
+
+      places.push(place);
+      countLine(marker);
     } else if (!inHunk || marker === section.charCodeAt(0)) {
       inHunk = false;
       // A name need not be UTF-8, and this keeps every byte apart.
       readHeader(line.toString('latin1'));
+    } else {
+      countLine(marker);
     }
   };
 
@@ -104,7 +134,7 @@ export const changedLines = (): {
       closeLine();
       closeSection();
 
-      return { lines, rest: fingerprint(rest.join('')) };
+      return { lines, places, rest: fingerprint(rest.join('')) };
     },
   };
 };

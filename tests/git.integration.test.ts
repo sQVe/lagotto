@@ -561,7 +561,11 @@ it.effect('streams multi-chunk UTF-8 patch pages without corrupting characters',
 const describeChanges = Effect.fn('describeChanges')(function* (root: string) {
   const { place, files, readChanges } = yield* readReview(root);
   const paths = files.map(({ path }) => path);
-  const read = yield* Effect.forEach(paths, (_, index) => readChanges(index));
+
+  // Where the lines are can change without a new mark.
+  const read = yield* Effect.forEach(paths, (_, index) =>
+    readChanges(index).pipe(Effect.map(({ lines, rest }) => ({ lines, rest }))),
+  );
 
   return { place, changes: new Map(paths.map((path, index) => [path, read[index]])) };
 });

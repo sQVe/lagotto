@@ -9,8 +9,8 @@ import { savedViewed } from './viewedFile.ts';
 const topic = { repository: '/code/one/.git', branch: 'refs/heads/topic' };
 const other = { repository: '/code/one/.git', branch: 'refs/heads/other' };
 const elsewhere = { repository: '/code/two/.git', branch: 'refs/heads/topic' };
-const changes = { lines: ['a'], rest: 'r' };
-const mark = (path: string) => [{ path, deleted: false, changes }];
+const changes = { lines: ['a'], places: [1], rest: 'r' };
+const mark = (path: string) => [{ path, deleted: false, viewed: true, changes }];
 
 const readName = Effect.fn('readName')(function* (folder: string) {
   const files = yield* FileSystem.FileSystem;
@@ -40,7 +40,7 @@ it.live('keeps the marks of each repository and branch apart, for every host', (
     expect(yield* paths(folder, elsewhere)).toEqual([]);
 
     yield* savedViewed(folder).save(topic, [
-      { path: 'one.ts', deleted: false, changes: undefined },
+      { path: 'one.ts', deleted: false, viewed: false, changes },
     ]);
 
     expect(yield* paths(folder, topic)).toEqual(['two.ts']);

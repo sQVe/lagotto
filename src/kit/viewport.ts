@@ -1,3 +1,4 @@
+import { countLines } from '../lineRanges.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader.ts';
 import { lineBelow, distanceTo } from './heldLine.ts';
 import type { HeldLine } from './heldLine.ts';
@@ -8,6 +9,8 @@ import { pageCache } from './pageCache.ts';
 import { pagePrefetch } from './pagePrefetch.ts';
 import { pageRenderer } from './pageRenderer.ts';
 import type { DiffSlot, Drawing } from './pageRenderer.ts';
+import { describePart, partButton, partMarks } from './partMarks.ts';
+import type { Part, Picked, PickedLines } from './partMarks.ts';
 import { placeIn } from './place.ts';
 import type { Layout } from './place.ts';
 import { onMac } from './platform.ts';
@@ -29,7 +32,16 @@ import { selection } from './selection.ts';
 import type { Read, Passage } from './selection.ts';
 import { afterResize } from './settle.ts';
 import { watchSpace } from './spaceKey.ts';
-import { firstStop, isPending, markLines, rowFrom, rowTop, stopIn, stopsIn } from './stops.ts';
+import {
+  firstStop,
+  isPending,
+  markLines,
+  rowFrom,
+  rowTop,
+  showViewedLines,
+  stopIn,
+  stopsIn,
+} from './stops.ts';
 import type { Stop } from './stops.ts';
 import { setTip } from './Tooltip.ts';
 
@@ -45,6 +57,8 @@ interface Mounted {
   cardEnd?: boolean | undefined;
   headerButton?: HTMLButtonElement | undefined;
   expanded?: boolean | undefined;
+  /** The button of each change that starts here, by its row. */
+  buttons?: Map<number, HTMLButtonElement> | undefined;
 }
 
 interface Readers {
@@ -57,6 +71,7 @@ interface Readers {
 /** The files that the reviewer has viewed, and those that changed since. */
 interface Viewed {
   readonly viewed: readonly number[];
+  readonly parts: readonly Part[];
   readonly changed: readonly number[];
 }
 
@@ -119,6 +134,8 @@ export const viewport = (
     /** The checkbox of a file was clicked. */
     view: (index: number) => void;
     space: (index: number) => void;
+    /** Lines were marked, or their marks were taken away. */
+    lines: (picked: readonly Picked[], viewed: boolean, go: boolean) => void;
   },
   initial: Choice & Viewed & { listed: readonly number[]; rendered: boolean },
 ): {
@@ -127,6 +144,8 @@ export const viewport = (
   pick: (index: number) => void;
   /** Does what Space does. */
   space: () => void;
+  /** Does what Shift+Space does. */
+  part: () => void;
   step: (direction: number) => void;
   arrange: (next: readonly number[]) => void;
   choose: (next: Choice) => void;
@@ -172,7 +191,7 @@ export const viewport = (
   const passages = new WeakMap<Element, Passage>();
   let { listed } = initial;
 
-  const { paint, retain, forget, copy } = selection(
+  const { paint, retain, forget, copy, selected, clear } = selection(
     root,
     node,
     cache.load,
@@ -180,6 +199,9 @@ export const viewport = (
     passages,
     () => plan.pages,
     report.copying,
+    () => {
+      actions.showSelected();
+    },
   );
 
   const pan = horizontal();
@@ -235,6 +257,7 @@ export const viewport = (
       expanded: (expansions.get(index)?.size ?? 0) > 0,
       viewed: viewed.has(index),
       changed: outdated.has(index),
+      left: marks.left(index),
       view: report.view,
     };
   };
@@ -531,7 +554,7 @@ export const viewport = (
     | undefined;
 
   let announced: typeof chosen;
-  let marked = false;
+  let marked: Stop | undefined;
 
   let known: { readonly plan: typeof plan; readonly stops: readonly Stop[] } | undefined;
 
@@ -613,6 +636,17 @@ export const viewport = (
     return known.stops;
   };
 
+  const marks = partMarks({
+    files,
+    documents,
+    cache,
+    blocks: () => plan.blocks,
+    stops: listStops,
+    layout: () => drawing.layout,
+  });
+
+  marks.set(viewed, initial.parts);
+
   const firstStopIn = (index: number) => {
     const start = startOf(index);
 
@@ -652,7 +686,7 @@ export const viewport = (
   };
 
   /** How far below the top of its block a change is. Until its page is drawn, that is a guess. */
-  const depthOf = ({ block, row }: Stop): number => {
+  const depthOf = ({ block, row }: Pick<Stop, 'block' | 'row'>): number => {
     const item = mounted.get(key(block));
     const drawn = drawnPage(block.page);
     const top = drawn && rowTop(drawn, drawing.layout, row);
@@ -691,25 +725,187 @@ export const viewport = (
     return stops[stops.indexOf(stop) + 1];
   };
 
-  /** Marks the changed lines that belong to the change last jumped to. */
-  const markChange = (items: Iterable<Mounted>) => {
-    const stop = chosenStop();
-    const next = stop && stopAfter(stop);
+  /** The first change below the top of the screen, or the last one above it. */
+  const stopFromScreen = (direction: number) => {
+    // A picked file near the end can start further down than the top of the screen.
+    const start = chosen ? startOf(chosen.index) : 0;
+    const top = Math.max(scrollPosition(), start);
+    const below = firstStop(listStops(), (stop) => topOf(stop) < top - 1);
 
-    for (const { block, element } of items) {
-      const inside = block.index === stop?.block.index;
-      const from = inside ? rowFrom(stop, block) : Infinity;
-      const to = rowFrom(next, block);
-      const drawn = block.row ? undefined : drawnPage(block.page);
-      const changed = block.row?.changed ?? block.page >= 0;
-      const whole = changed && !drawn;
+    return direction > 0 ? below : below - 1;
+  };
 
-      element.toggleAttribute('data-current', whole && from === 0 && to > 0);
+  const isShown = (stop: Stop) => {
+    const top = topOf(stop) - scrollPosition();
 
-      if (drawn) {
-        markLines(drawn, drawing.layout, from, to);
+    return top >= -1 && top < node.clientHeight;
+  };
+
+  /** The change that Shift+Space marks: the one last jumped to, or the first on screen. */
+  const currentStop = (): Stop | undefined => {
+    const jumped = chosenStop();
+
+    if (jumped) {
+      return jumped;
+    }
+
+    const index = chosen?.index ?? current;
+    const stops = listStops();
+    const first = stops[firstStopIn(index)];
+    const below = stopFromScreen(1);
+    const next = stops[below];
+
+    if (next?.block.index === index && isShown(next)) {
+      return next;
+    }
+
+    const above = stops[below - 1];
+
+    // A long change can start above the screen.
+    return [above, next, first].find((stop) => stop?.block.index === index);
+  };
+
+  const showButton = (item: Mounted, stop: Stop, isCurrent: boolean) => {
+    item.buttons ??= new Map();
+    let button = item.buttons.get(stop.row);
+
+    if (!button) {
+      button = partButton(() => {
+        actions.pressStop(stop.block.index, stop.row, item);
+      });
+
+      item.buttons.set(stop.row, button);
+      item.element.append(button);
+    }
+
+    const isViewed = marks.isStopViewed(stop);
+
+    button.textContent = describePart(undefined, isViewed);
+    button.ariaLabel = isViewed ? 'Mark change as not viewed' : 'Mark change as viewed';
+    button.style.top = pixels(depthOf(stop));
+    button.toggleAttribute('data-viewed', isViewed);
+    button.toggleAttribute('data-shown', isCurrent);
+  };
+
+  const showButtons = (item: Mounted, currentOne: Stop | undefined) => {
+    const { block } = item;
+    const stops = listStops();
+    const first = firstStop(stops, (stop) => stop.block.top < block.top);
+    const rows = new Set<number>();
+
+    for (let place = first; stops[place]?.block === block; place++) {
+      const stop = stops[place];
+
+      if (stop && stop.line > 0) {
+        rows.add(stop.row);
+        showButton(item, stop, stop === currentOne);
       }
     }
+
+    for (const [row, button] of item.buttons ?? []) {
+      if (!rows.has(row)) {
+        button.remove();
+        item.buttons?.delete(row);
+      }
+    }
+  };
+
+  const isRowViewed = ({ index, row }: Block) =>
+    row?.lines !== undefined && marks.isViewed([{ index, lines: row.lines }]);
+
+  const markItem = (item: Mounted, stop: Stop | undefined, next: Stop | undefined) => {
+    const { block, element } = item;
+    const inside = block.index === stop?.block.index;
+    const from = inside ? rowFrom(stop, block) : Infinity;
+    const to = rowFrom(next, block);
+    const drawn = block.row ? undefined : drawnPage(block.page);
+    const whole = (block.row?.changed ?? true) && !drawn;
+
+    element.toggleAttribute('data-current', whole && from === 0 && to > 0);
+    element.toggleAttribute('data-viewed', isRowViewed(block));
+
+    if (drawn) {
+      markLines(drawn, drawing.layout, from, to);
+      showViewedLines(drawn, marks.viewed(block.index));
+    }
+
+    if (drawn || block.row) {
+      showButtons(item, stop);
+    }
+  };
+
+  /** Sets apart the lines that are viewed, and those of the current change. */
+  const markChange = (items: Iterable<Mounted>) => {
+    const stop = currentStop();
+    const next = stop && stopAfter(stop);
+
+    for (const item of items) {
+      if (item.block.page >= 0) {
+        markItem(item, stop, next);
+      }
+    }
+  };
+
+  /** The button for the selected lines. A newer selection makes an older answer worthless. */
+  const selectedButton = partButton(() => {
+    actions.pressSelected(false);
+  });
+
+  let asked = 0;
+  let selectedLines: PickedLines | undefined;
+
+  /** Puts the button at the first selected row, or at the top of the screen when that is above it. */
+  const placeSelected = () => {
+    const first = selectedLines?.first;
+
+    if (!first) {
+      return;
+    }
+
+    const item = mounted.get(key(first.block));
+    const start = item?.top === undefined ? undefined : item.top + depthOf(first);
+    const isAbove = first.block.top < scrollPosition();
+
+    // What is far below is not drawn, and has no place yet.
+    selectedButton.hidden = start === undefined && !isAbove;
+    selectedButton.style.top = pixels(Math.max(start ?? 0, node.scrollTop));
+  };
+
+  const readSelected = async () => {
+    const turn = ++asked;
+    const now = selected();
+    const found = now && (await marks.linesIn(now));
+
+    return { found, isLatest: turn === asked && !signal.aborted };
+  };
+
+  const showSelected = () => {
+    readSelected()
+      .then(({ found, isLatest }) => {
+        if (!isLatest) {
+          return;
+        }
+
+        selectedLines = found;
+        node.toggleAttribute('data-selected-lines', found !== undefined);
+
+        if (!found) {
+          selectedButton.remove();
+
+          return;
+        }
+
+        const isViewed = marks.isViewed(found.picked);
+        const size = found.picked.reduce((total, { lines }) => total + countLines(lines), 0);
+
+        selectedButton.textContent = describePart(size, isViewed);
+        node.dataset.menuIndex = isViewed ? '2' : '1';
+        canvas.append(selectedButton);
+        placeSelected();
+      })
+      .catch(() => {
+        selectedButton.remove();
+      });
   };
 
   const lineAtTop = (): typeof held => {
@@ -922,10 +1118,11 @@ export const viewport = (
 
   const reportChange = () => {
     const stop = chosenStop();
+    const shown = currentStop();
 
     // A page drawn later marks itself.
-    if (stop || marked) {
-      marked = stop !== undefined;
+    if (shown?.block !== marked?.block || shown?.row !== marked?.row) {
+      marked = shown;
       markChange(mounted.values());
     }
 
@@ -1160,6 +1357,7 @@ export const viewport = (
     reportChange();
     reportActive(chosen?.index ?? current);
     paint();
+    placeSelected();
     prefetcher.schedule();
     noteLine();
   };
@@ -1589,12 +1787,17 @@ export const viewport = (
     fold([index], (other) => !collapsed.has(other));
   };
 
+  /** All lines of a file are marked, and the review is about to go to the next one. */
+  let finishing = false;
+
   /** Closes the files that are now viewed and opens those that are not any more. */
   const mark = (next: Viewed) => {
     const earlier = viewed;
 
     viewed = new Set(next.viewed);
     outdated = new Set(next.changed);
+    marks.set(viewed, next.parts);
+    finishing = false;
 
     for (const { block, element } of mounted.values()) {
       if (block.page < 0) {
@@ -1609,6 +1812,9 @@ export const viewport = (
     if (turned.length > 0) {
       fold(turned, (index) => viewed.has(index));
     }
+
+    markChange(mounted.values());
+    showSelected();
   };
 
   const recordHeights = (entries: readonly ResizeObserverEntry[]): boolean => {
@@ -1702,36 +1908,6 @@ export const viewport = (
     }
   };
 
-  const actions = {
-    refresh,
-    switchMode,
-    expand,
-    fold: foldContext,
-    settleLine,
-    arrangeCode,
-    markChange,
-    followWidth,
-  };
-
-  const observer = new ResizeObserver((entries) => {
-    if (cardWidth() === width) {
-      adjust(entries);
-    } else {
-      followWidth(entries);
-    }
-  });
-
-  const scrolled = () => {
-    if (cardWidth() !== width) {
-      followWidth();
-    }
-
-    draw();
-    resume();
-  };
-
-  node.addEventListener('scroll', scrolled, { signal });
-
   const choose = (picked: { index: number; change?: Change }) => {
     lastDrawnPlan = undefined;
     chosen = { ...picked, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
@@ -1762,6 +1938,147 @@ export const viewport = (
     reportActive(index);
   };
 
+  let pressing = false;
+
+  const totalOf = (index: number) => {
+    const file = files[index];
+
+    return (file?.additions ?? 0) + (file?.deletions ?? 0);
+  };
+
+  const changeNumber = (stop: Stop) => listStops().indexOf(stop) - firstStopIn(stop.block.index);
+
+  /** Goes to a change of the file, or only makes it the current one. */
+  const moveToChange = (index: number, change: number, go: boolean) => {
+    if (go) {
+      choose({ index, change });
+      settleLine();
+
+      return;
+    }
+
+    const scroll = node.scrollTop;
+
+    chosen = { index, change, settling: false, scroll, viewport: node.clientHeight };
+    announced = chosen;
+    reportChange();
+  };
+
+  /**
+   * Marks lines, or takes their marks away when all of them are viewed. Then the next change of the
+   * file that is not fully viewed becomes the current one.
+   */
+  const markPicked = async (picked: readonly Picked[], stop: Stop, go: boolean) => {
+    const adding = !marks.isViewed(picked);
+    const { index } = stop.block;
+    const change = changeNumber(stop);
+    const scroll = node.scrollTop;
+
+    marks.expect(picked, adding);
+    finishing = adding && totalOf(index) > 0 && marks.left(index) === 0;
+    report.lines(picked, adding, go);
+
+    if (finishing) {
+      return;
+    }
+
+    const next = adding ? await marks.nextFrom(stop) : change;
+
+    // The reader can have gone elsewhere by now.
+    if (next !== undefined && node.scrollTop === scroll) {
+      moveToChange(index, next, go && next !== change);
+    }
+  };
+
+  /** Does one thing at a time, because each press depends on the marks of the one before it. */
+  const pressOnce = (action: () => Promise<void>) => {
+    if (pressing || finishing) {
+      return;
+    }
+
+    pressing = true;
+
+    const done = () => {
+      pressing = false;
+    };
+
+    // A page that cannot load marks nothing.
+    action().then(done).catch(done);
+  };
+
+  /** The last change that starts at or above a row. */
+  const stopAt = ({ block, row }: PickedLines['first']) => {
+    const stops = listStops();
+
+    const place = firstStop(stops, (stop) => {
+      const isHere = stop.block.top === block.top && stop.row <= row;
+
+      return isHere || stop.block.top < block.top;
+    });
+
+    return stops[place - 1];
+  };
+
+  const pressSelected = (go: boolean) => {
+    pressOnce(async () => {
+      const { found } = await readSelected();
+      const last = found?.picked.at(-1);
+
+      if (!found || !last) {
+        return;
+      }
+
+      const top = plan.blocks.find(({ index, page }) => index === last.index && page >= 0);
+      const isFirst = last.index === found.first.block.index;
+      const stop = isFirst ? stopAt(found.first) : top && listStops()[firstStopIn(top.index)];
+
+      clear();
+
+      if (stop) {
+        await markPicked(found.picked, stop, go);
+      }
+    });
+  };
+
+  const markStop = (stop: Stop, go: boolean) => {
+    pressOnce(async () => {
+      const lines = await marks.linesOf(stop);
+
+      if (countLines(lines) > 0) {
+        await markPicked([{ index: stop.block.index, lines }], stop, go);
+      } else {
+        report.space(stop.block.index);
+      }
+    });
+  };
+
+  /** Whether some of the current change is on screen. */
+  const isCurrentShown = () => {
+    const { top, bottom } = node.getBoundingClientRect();
+
+    return Array.from(mounted.values()).some(({ element, block }) => {
+      const drawn = block.row ? undefined : drawnPage(block.page);
+      const lines = drawn?.querySelectorAll('[data-current]') ?? [];
+
+      return [...lines, element].some((shown) => {
+        const box = shown.getBoundingClientRect();
+        const isCurrent = shown.hasAttribute('data-current');
+
+        return isCurrent && box.bottom > top + 1 && box.top < bottom - 1;
+      });
+    });
+  };
+
+  const pressStop = (index: number, row: number, { block }: Mounted) => {
+    const stop = listStops().find(
+      (other) => other.block.index === index && other.block === block && other.row === row,
+    );
+
+    if (stop) {
+      markStop(stop, false);
+    }
+  };
+
   /** A file picked with its checkbox above can be off screen. The reader has to see it first. */
   const pressSpace = () => {
     checkChosen();
@@ -1777,6 +2094,127 @@ export const viewport = (
     }
   };
 
+  /** Marks what is selected, or the current change. A file without changes is marked as a whole. */
+  const pressPart = () => {
+    if (selected()) {
+      pressSelected(true);
+
+      return;
+    }
+
+    checkChosen();
+    draw();
+    const stop = currentStop();
+
+    if (!stop || isPending(stop)) {
+      pressSpace();
+    } else if (isCurrentShown()) {
+      markStop(stop, true);
+    } else {
+      const number = changeNumber(stop);
+
+      moveToChange(stop.block.index, number, true);
+    }
+  };
+
+  const actions = {
+    refresh,
+    switchMode,
+    expand,
+    fold: foldContext,
+    settleLine,
+    arrangeCode,
+    markChange,
+    followWidth,
+    showSelected,
+    pressStop,
+    pressSelected,
+  };
+
+  const observer = new ResizeObserver((entries) => {
+    if (cardWidth() === width) {
+      adjust(entries);
+    } else {
+      followWidth(entries);
+    }
+  });
+
+  const scrolled = () => {
+    if (cardWidth() !== width) {
+      followWidth();
+    }
+
+    draw();
+    resume();
+  };
+
+  node.addEventListener('scroll', scrolled, { signal });
+
+  /** The change under the pointer, if that is on one of its lines. */
+  const changeAt = ({ block, element }: Mounted, event: PointerEvent) => {
+    const onLine = event.composedPath().some((item) => {
+      const type = item instanceof HTMLElement ? item.dataset.lineType : undefined;
+
+      return type?.startsWith('change-') === true;
+    });
+
+    const isChange = onLine || block.row?.changed === true;
+
+    if (block.page < 0 || !isChange) {
+      return undefined;
+    }
+
+    const stops = listStops();
+    const depth = event.clientY - element.getBoundingClientRect().top;
+
+    const place = firstStop(stops, (stop) => {
+      const isHere = stop.block === block && depthOf(stop) <= depth;
+
+      return isHere || stop.block.top < block.top;
+    });
+
+    const stop = stops[place - 1];
+
+    return stop?.block.index === block.index ? stop : undefined;
+  };
+
+  /** Makes the change under the pointer the current one. */
+  const pickChange = (item: Mounted, event: PointerEvent) => {
+    const stop = changeAt(item, event);
+
+    if (stop) {
+      const number = changeNumber(stop);
+
+      moveToChange(stop.block.index, number, false);
+    }
+  };
+
+  let hovered: HTMLButtonElement | undefined;
+
+  node.addEventListener(
+    'pointermove',
+    (event) => {
+      const { target } = event;
+
+      if (event.buttons !== 0 || !(target instanceof Node)) {
+        return;
+      }
+
+      const items = Array.from(mounted.values());
+      const item = items.find(({ element }) => element.contains(target));
+      const stop = item && changeAt(item, event);
+      const button = stop && mounted.get(key(stop.block))?.buttons?.get(stop.row);
+      const own = target instanceof Element ? target.closest('.partButton') : null;
+
+      if (button !== hovered && own !== hovered) {
+        hovered?.removeAttribute('data-hovered');
+        button?.setAttribute('data-hovered', '');
+        hovered = button;
+      }
+    },
+    { signal },
+  );
+
   root.addEventListener(
     'pointerdown',
     (event) => {
@@ -1789,6 +2227,7 @@ export const viewport = (
 
         if (item) {
           pick(item.block.index);
+          pickChange(item, event);
         }
       }
     },
@@ -1813,16 +2252,6 @@ export const viewport = (
     },
     { signal },
   );
-
-  /** The first change below the top of the screen, or the last one above it. */
-  const stopFromScreen = (direction: number) => {
-    // A picked file near the end can start further down than the top of the screen.
-    const start = chosen ? startOf(chosen.index) : 0;
-    const top = Math.max(scrollPosition(), start);
-    const below = firstStop(listStops(), (stop) => topOf(stop) < top - 1);
-
-    return direction > 0 ? below : below - 1;
-  };
 
   /** Goes to the next change (1) or the previous one (-1), from the last one or from the screen. */
   const step = (direction: number) => {
@@ -1849,7 +2278,14 @@ export const viewport = (
     }
   };
 
-  watchSpace(pressSpace, signal);
+  watchSpace((withShift) => {
+    if (withShift) {
+      pressPart();
+    } else {
+      pressSpace();
+    }
+  }, signal);
+
   root.inert = files.length > 0 && listed.length === 0;
   observer.observe(node);
   draw();
@@ -1865,6 +2301,7 @@ export const viewport = (
     mark,
     pick,
     space: pressSpace,
+    part: pressPart,
     copy,
     jump(index: number): void {
       if (plan.starts.has(index) && collapsed.has(index)) {

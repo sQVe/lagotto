@@ -9,10 +9,11 @@ import type { Socket } from 'effect/socket';
 import { savedChoices } from '../core/choicesFile.ts';
 import { readReview } from '../core/git.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
-import type { Mark } from '../core/review.ts';
-import { isStillViewed, keyOf } from '../core/viewed.ts';
+import type { Mark, Part } from '../core/review.ts';
+import { keyOf, readViewed } from '../core/viewed.ts';
 import type { MarkedFile, NewMark } from '../core/viewed.ts';
 import { savedViewed } from '../core/viewedFile.ts';
+import { countLines } from '../lineRanges.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
 
@@ -23,10 +24,32 @@ interface Session {
   readonly review: OpenReview;
 }
 
+interface ReadMarks {
+  readonly viewed: number[];
+  readonly parts: (typeof Part.Type)[];
+  readonly changed: number[];
+}
+
 const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile => ({
   path,
   deleted: status === 'D',
 });
+
+const addMark = (
+  marks: ReadMarks,
+  index: number,
+  { viewed, changed, lines, left }: ReturnType<typeof readViewed>,
+) => {
+  if (viewed) {
+    marks.viewed.push(index);
+  } else if (countLines(lines) > 0) {
+    marks.parts.push({ index, lines, left });
+  }
+
+  if (changed) {
+    marks.changed.push(index);
+  }
+};
 
 const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }));
 
@@ -65,7 +88,7 @@ export const host = Effect.fn('host')(function* (
   const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
     const { saved, problem } = yield* saving.withPermit(viewed.open(review.place));
     const known = new Map(saved.files.map((file) => [keyOf(file), file]));
-    const marks = { viewed: new Array<number>(), changed: new Array<number>() };
+    const marks: ReadMarks = { viewed: [], parts: [], changed: [] };
     let unread = problem;
 
     for (const [index, listed] of review.files.entries()) {
@@ -77,7 +100,7 @@ export const host = Effect.fn('host')(function* (
         if (Option.isNone(now)) {
           unread ??= 'Lagotto could not check every viewed file. Reload to try again.';
         } else {
-          marks[isStillViewed(file, now.value) ? 'viewed' : 'changed'].push(index);
+          addMark(marks, index, readViewed(file, now.value));
         }
       }
     }
@@ -100,9 +123,10 @@ export const host = Effect.fn('host')(function* (
         return yield* new ReviewError({ message: 'Unknown file.' });
       }
 
-      const changes = mark.viewed ? yield* review.readChanges(mark.index) : undefined;
+      const { index, viewed: adding, lines } = mark;
+      const changes = yield* review.readChanges(index);
 
-      read.push({ ...markedFile(file), changes });
+      read.push({ ...markedFile(file), viewed: adding, changes, lines });
     }
 
     return yield* viewed.save(review.place, read);
