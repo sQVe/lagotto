@@ -101,8 +101,7 @@ const props = {
     'space',
     'part',
     'step',
-    'visitMatch',
-    'jumpMatch',
+    'match',
     'toggle',
     'collapseAll',
     'expandAll',
@@ -384,8 +383,7 @@ export const RenderDiff = Mount.makeStream(
           space: view.space,
           part: view.part,
           step: view.step,
-          visitMatch: view.visitMatch,
-          jumpMatch: view.jumpMatch,
+          match: view.match,
           toggle: view.toggle,
           collapseAll: () => {
             view.foldAll(true);
@@ -398,6 +396,11 @@ export const RenderDiff = Mount.makeStream(
 
         const follow = (next: Followed) =>
           Effect.sync(() => {
+            if (!isSameSearch(next.search, searched)) {
+              searched = next.search;
+              view.search(searched);
+            }
+
             if (next.listed !== arranged) {
               arranged = next.listed;
               view.arrange(arranged);
@@ -410,11 +413,6 @@ export const RenderDiff = Mount.makeStream(
             if (!same) {
               ({ viewed, parts, changed } = next);
               view.mark(next);
-            }
-
-            if (!isSameSearch(next.search, searched)) {
-              searched = next.search;
-              view.search(searched);
             }
 
             if (next.sequence !== performed) {

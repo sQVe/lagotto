@@ -993,10 +993,20 @@ it.effect('a text search lists the files that hold a match, and starts at the cu
     story.resolve(SearchText, answer('retry', [foundLine(0, 3, 2), foundLine(2, 5)]));
 
     expect(story.model).toMatchObject({ listed: [0, 2], at: 2, selected: 2, openMatches: [0, 2] });
-    // Only going to a match opens a closed file.
-    expect(story.model).toMatchObject({ act: 'visitMatch' });
+    expect(story.model).toMatchObject({ act: 'match', target: 2 });
+  }),
+);
+
+it.effect('typing leaves a closed file closed, and Enter opens it', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+
+    story.send(ReviewMessage.ChangedClosed({ closed: [0] }));
+    story.resolve(SearchText, answer('retry', [foundLine(0, 3)]));
+    expect(story.model).toMatchObject({ act: 'visit', target: 0, openMatches: [] });
+
     story.send(ReviewMessage.PressedEnter({ back: false }));
-    expect(story.model).toMatchObject({ act: 'jumpMatch' });
+    expect(story.model).toMatchObject({ act: 'match', target: 0, openMatches: [0] });
   }),
 );
 

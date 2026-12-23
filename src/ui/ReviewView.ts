@@ -171,7 +171,7 @@ const closedAtFirst = (files: readonly { closed?: boolean }[]) =>
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
-  act: 'jump' | 'visit' | 'visitMatch' | 'jumpMatch' | 'pick' | 'space' | 'part',
+  act: 'jump' | 'visit' | 'match' | 'pick' | 'space' | 'part',
   index: number,
 ) => ({
   ...model,
@@ -218,16 +218,22 @@ const openFile = <
   return moveTo({ ...revealed, recent }, 'jump', index);
 };
 
-/** Makes a match the current one, and its file with it. */
+/** Makes a match the current one and goes to it, or only to its file while that stays closed. */
 const showMatch = <M extends Narrowed & { selected: number; sequence: number }>(
   model: M,
   at: number,
-  act: 'visitMatch' | 'jumpMatch',
+  closed: readonly number[] = [],
 ) => {
   const lines = model.found?.lines ?? [];
   const line = lines[matchAt(lines, at)?.row ?? 0];
 
-  return line ? moveTo({ ...model, at }, act, line.file) : { ...model, at };
+  if (!line) {
+    return { ...model, at };
+  }
+
+  const act = closed.includes(line.file) ? 'visit' : 'match';
+
+  return moveTo({ ...model, at }, act, line.file);
 };
 
 /** Goes to a match, round and round, and opens its file. */
@@ -249,7 +255,7 @@ const goToMatch = <
     return model;
   }
 
-  const shown = showMatch(model, (at + total) % total, 'jumpMatch');
+  const shown = showMatch(model, (at + total) % total);
   const { selected } = shown;
 
   const openMatches = model.openMatches.includes(selected)
@@ -670,8 +676,7 @@ export const ReviewViewNoDeps = Html.component({
         'space',
         'part',
         'step',
-        'visitMatch',
-        'jumpMatch',
+        'match',
         'toggle',
         'collapseAll',
         'expandAll',
@@ -817,7 +822,8 @@ export const ReviewViewNoDeps = Html.component({
       const at = firstMatchFrom(found.lines, model.order, model.selected);
       const openMatches = openAtFirst(found.lines, model.closed);
 
-      return showMatch({ ...next, openMatches, searchProblem: undefined }, at, 'visitMatch');
+      // Only going to a match opens its file.
+      return showMatch({ ...next, openMatches, searchProblem: undefined }, at, model.closed);
     },
     FailedSearch: ({ model }, { query, message }) =>
       model.state === 'ready' && query === model.query

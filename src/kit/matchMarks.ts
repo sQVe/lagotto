@@ -32,8 +32,8 @@ interface Drawn {
 }
 
 interface Marks {
-  readonly all: readonly Range[];
-  readonly current?: Range | undefined;
+  readonly all: readonly StaticRange[];
+  readonly current?: StaticRange | undefined;
   /** Says that the whole block is marked, and whether it holds the current match. */
   readonly whole?: 'match' | 'current';
 }
@@ -43,8 +43,8 @@ export interface MatchMarks {
   /** Marks the matches in something that was just drawn. */
   readonly show: (drawn: Drawn) => void;
   readonly drop: (element: HTMLElement) => void;
-  /** The current match of a search, if it is drawn as text here. */
-  readonly rangeOf: (search: Search, drawn: Drawn) => Range | undefined;
+  /** The current match, if it is drawn as text here. */
+  readonly rangeIn: (element: HTMLElement) => Range | undefined;
 }
 
 /** The most matches to mark in one line, which can be a whole minified file. */
@@ -93,7 +93,7 @@ const textIn = (element: Element, without?: 'ins' | 'del'): readonly Text[] => {
 };
 
 /** Finds the text in an element, also where it goes on from one color or style to the next. */
-const findIn = (element: Element, pattern: RegExp, without?: 'ins' | 'del'): Range[] => {
+const findIn = (element: Element, pattern: RegExp, without?: 'ins' | 'del'): StaticRange[] => {
   // Most lines hold no match, and this is a lot faster than reading their parts.
   if (element.textContent.search(pattern) === -1 && without === undefined) {
     return [];
@@ -117,7 +117,7 @@ const findIn = (element: Element, pattern: RegExp, without?: 'ins' | 'del'): Ran
     return node && { node, offset: offset - above };
   };
 
-  const ranges: Range[] = [];
+  const ranges: StaticRange[] = [];
 
   for (const { index, 0: found } of text.matchAll(pattern)) {
     // The first character says where a match starts, because an edge belongs to two nodes.
@@ -128,11 +128,15 @@ const findIn = (element: Element, pattern: RegExp, without?: 'ins' | 'del'): Ran
       break;
     }
 
-    const range = document.createRange();
-
-    range.setStart(start.node, start.offset - 1);
-    range.setEnd(end.node, end.offset);
-    ranges.push(range);
+    // A live range would collapse when the element moves in the page.
+    ranges.push(
+      new StaticRange({
+        startContainer: start.node,
+        startOffset: start.offset - 1,
+        endContainer: end.node,
+        endOffset: end.offset,
+      }),
+    );
   }
 
   return ranges;
@@ -189,7 +193,7 @@ export const matchMarks = (): MatchMarks => {
     const found = lines[row];
     const own = found?.file === index ? linesOf(root, sideOf(found)) : [];
     const line = own.find((element) => Number(element.dataset.line) === found?.line);
-    let current: Range | undefined;
+    let current: StaticRange | undefined;
 
     const all = Array.from(root.querySelectorAll('[data-line]')).flatMap((element) => {
       const ranges = findIn(element, pattern);
@@ -213,8 +217,8 @@ export const matchMarks = (): MatchMarks => {
     const pattern = textPattern(query);
     const text = element.querySelector('.prose');
     const at = lines[row];
-    const all: Range[] = [];
-    let current: Range | undefined;
+    const all: StaticRange[] = [];
+    let current: StaticRange | undefined;
     let whole: Marks['whole'];
 
     for (const side of ['left', 'right'] as const) {
@@ -300,17 +304,19 @@ export const matchMarks = (): MatchMarks => {
       }
     },
     drop,
-    rangeOf: (wanted, drawn) => {
-      const { element, block } = drawn;
+    rangeIn: (element) => {
+      const current = shown.get(element)?.current;
 
-      if (wanted === search) {
-        return shown.get(element)?.current;
+      if (!current) {
+        return undefined;
       }
 
-      // The reader can have ended the search and still be at its match.
-      const listed = wanted.lines.filter(({ file }) => file === block.index);
+      const range = document.createRange();
 
-      return marksIn(wanted, drawn, listed).current;
+      range.setStart(current.startContainer, current.startOffset);
+      range.setEnd(current.endContainer, current.endOffset);
+
+      return range;
     },
   };
 };
