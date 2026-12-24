@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import type { FoundLine } from '../core/review.ts';
+import type { FoundLine } from '../../core/review.ts';
 import {
   describeMatches,
   firstMatchFrom,

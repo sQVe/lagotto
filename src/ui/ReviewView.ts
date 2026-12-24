@@ -28,7 +28,7 @@ import { menuFor } from '../kit/overlays/contextMenu.ts';
 import { tip, Tooltip } from '../kit/overlays/Tooltip.ts';
 import { isUsable, readFonts } from '../kit/style/codeStyle.ts';
 import { ActionMenu } from './ActionMenu.ts';
-import { CommandMenu } from './CommandMenu.ts';
+import { CommandMenu } from './CommandMenu/CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';
 import { DiffView, Pages, Shown } from './DiffView/DiffView.ts';
 import type { Content } from './DiffView/DiffView.ts';
@@ -38,7 +38,6 @@ import { FileFilter, Mode } from './FileFilter.ts';
 import { describeFiles } from './folding.ts';
 import { describeHidden, describeOutside, HiddenBy, Outside } from './hiding.ts';
 import { Logo } from './Logo.ts';
-import { matchList } from './matchList.ts';
 import {
   Answer,
   describeSearch,
@@ -49,8 +48,9 @@ import {
   searchedIn,
 } from './narrowing.ts';
 import type { Narrowed } from './narrowing.ts';
-import { controlOf, Page, Setting, settingsDialog } from './settingsDialog.ts';
+import { controlOf, Page, Setting, settingsDialog } from './settingsDialog/settingsDialog.ts';
 import { sidebarButton } from './sidebarButton.ts';
+import { matchList } from './textSearch/matchList.ts';
 import {
   countMatches,
   firstMatchFrom,
@@ -58,7 +58,7 @@ import {
   matchAt,
   matchIn,
   openAtFirst,
-} from './textSearch.ts';
+} from './textSearch/textSearch.ts';
 import {
   isSelectedViewed,
   turnLines,

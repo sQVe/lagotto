@@ -1,6 +1,6 @@
-import { findFiles } from '../core/findFiles.ts';
-import { icons } from '../kit/icons/icons.ts';
-import type { PaletteGroup } from '../kit/overlays/commandPalette.ts';
+import { findFiles } from '../../core/findFiles.ts';
+import { icons } from '../../kit/icons/icons.ts';
+import type { PaletteGroup } from '../../kit/overlays/commandPalette.ts';
 
 interface PickedFrom {
   readonly files: readonly { readonly path: string; readonly from?: string }[];

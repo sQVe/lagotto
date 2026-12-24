@@ -6,12 +6,12 @@ import { NumberField } from 'effect/ui/kit';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { defaultChoices } from '../core/choices/choices.ts';
-import type { ChoiceChanges, Choices } from '../core/choices/choices.ts';
-import type { LagottoFile } from '../core/review.ts';
-import { ResizePanel } from '../kit/controls/resizer.ts';
-import { CommandMenu } from './CommandMenu.ts';
-import { FileFilter } from './FileFilter.ts';
+import { defaultChoices } from '../../core/choices/choices.ts';
+import type { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
+import type { LagottoFile } from '../../core/review.ts';
+import { ResizePanel } from '../../kit/controls/resizer.ts';
+import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
+import { FileFilter } from '../FileFilter.ts';
 import {
   CheckFont,
   FocusDiff,
@@ -21,8 +21,8 @@ import {
   ReviewMessage,
   ReviewViewNoDeps,
   SaveChoices,
-} from './ReviewView.ts';
-import { ViewMenu } from './ViewMenu.ts';
+} from '../ReviewView.ts';
+import { ViewMenu } from '../ViewMenu.ts';
 
 const file = (path: string) => ({
   path,
