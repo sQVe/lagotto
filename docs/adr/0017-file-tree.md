@@ -24,6 +24,11 @@ every folder with a match, and clearing it closes them again. Reviewers can stil
 while filtering, to skip its matches. That lasts only until the filter changes. Folders can start or
 stop sharing a row when files are hidden, so a row is closed when any folder in it was closed.
 
+Reviewers can select files in the tree, and the diff then shows only those. The tree keeps every
+file, so that they can add more. The first files join the current one, as in a file manager. One
+file alone gives way to the next when the reviewer goes on, which is how to review file by file. A
+selection is for the moment, so nothing saves it, and it never changes the filter.
+
 The diff always follows the order of the tree. Files and pages keep their numbers when the order
 changes, so the reading position, closed files and the filter survive.
 
@@ -39,9 +44,13 @@ show a character that only looks like one.
 
 We patch the library, because it redraws every row on each scroll event once rows have details of
 their own. The patch relies on those details changing only together with something the tree reports:
-its files, its closed folders or the selected file. After any other change, such as a file marked as
+its files, its closed folders or the current file. After any other change, such as a file marked as
 viewed, we make it redraw by setting its icons again. Each upgrade needs a new patch until the
 library offers a way to keep the rows.
+
+We keep the selected files ourselves, although the library can select rows. It selects only rows on
+screen, so it would pass by the files in a closed folder, and it copies the whole selection for each
+row we add. We therefore handle the keys and clicks that select, and set the ARIA attributes.
 
 ## Alternatives considered
 

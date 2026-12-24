@@ -29,12 +29,12 @@ interface Viewing extends Hiding {
   readonly unsavedMarks: Marks;
 }
 
-/** The next file to read, in the order listed and from the start again after the last. */
-const nextUnviewed = ({ listed, viewed }: Pick<Viewing, 'listed' | 'viewed'>, index: number) => {
+/** The next file to read, in the order given and from the start again after the last. */
+const nextUnviewed = (files: readonly number[], viewed: readonly number[], index: number) => {
   const done = new Set(viewed);
-  const place = listed.indexOf(index);
-  const after = listed.slice(place + 1);
-  const before = listed.slice(0, Math.max(0, place));
+  const place = files.indexOf(index);
+  const after = files.slice(place + 1);
+  const before = files.slice(0, Math.max(0, place));
 
   return [...after, ...before].find((other) => !done.has(other));
 };
@@ -156,16 +156,18 @@ const setPart = <M extends Viewing>(model: M, part: typeof Part.Type): M => {
   };
 };
 
+/** Turns a file, and finds the next one among the files that the reader can go on to. */
 export const turnViewed = <M extends Viewing>(
   model: M,
   index: number,
+  within: readonly number[] = model.listed,
 ): { model: M; marks: Marks; next: number | undefined } => {
   const adding = !model.viewed.includes(index);
   const turned = setWhole(model, index, adding);
 
   return {
     ...withUnsaved(turned, [{ index, viewed: adding }]),
-    next: adding ? nextUnviewed(turned, index) : undefined,
+    next: adding ? nextUnviewed(within, turned.viewed, index) : undefined,
   };
 };
 
@@ -203,6 +205,7 @@ export const turnLines = <M extends Viewing>(
   model: M,
   picked: readonly Picked[],
   adding: boolean,
+  within: readonly number[] = model.listed,
 ): { model: M; marks: Marks; next: number | undefined } => {
   const turned = picked.reduce((result, part) => turnPart(result, part, adding), model);
   const last = picked.at(-1)?.index ?? -1;
@@ -210,9 +213,11 @@ export const turnLines = <M extends Viewing>(
   // Another window can have taken marks away, so only the host knows whether a file is finished.
   const marks = picked.map((part) => ({ ...part, viewed: adding }));
 
+  const isDone = turned.viewed.includes(last);
+
   return {
     ...withUnsaved(turned, marks),
-    next: turned.viewed.includes(last) ? (nextUnviewed(turned, last) ?? last) : undefined,
+    next: isDone ? (nextUnviewed(within, turned.viewed, last) ?? last) : undefined,
   };
 };
 

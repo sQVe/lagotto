@@ -100,6 +100,8 @@ const props = {
     'space',
     'part',
     'step',
+    'first',
+    'last',
     'match',
     'toggle',
     'turnWhole',
@@ -133,6 +135,9 @@ const Messages = UiSchema.TaggedEnum({
   ToggledWhitespace: { index: Schema.Int },
   /** Space or marking the last individual change can toggle the whole current file. */
   PressedSpace: { index: Schema.Int },
+  /** The reader asked for the change after the last one listed (1), or before the first (-1). */
+  PassedChanges: { index: Schema.Int, direction: Schema.Literals([1, -1]) },
+  PressedEscape: {},
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
   MarkedLines: { picked: Schema.Array(Picked), viewed: Schema.Boolean, go: Schema.Boolean },
 });
@@ -387,6 +392,12 @@ export const RenderDiff = Mount.makeStream(
           space: (index: number) => {
             Queue.offerUnsafe(queue, Messages.PressedSpace({ index }));
           },
+          passed: (index: number, direction: 1 | -1) => {
+            Queue.offerUnsafe(queue, Messages.PassedChanges({ index, direction }));
+          },
+          escaped: () => {
+            Queue.offerUnsafe(queue, Messages.PressedEscape());
+          },
           lines: (picked: readonly (typeof Picked.Type)[], marked: boolean, go: boolean) => {
             Queue.offerUnsafe(queue, Messages.MarkedLines({ picked, viewed: marked, go }));
           },
@@ -422,7 +433,13 @@ export const RenderDiff = Mount.makeStream(
           pick: view.pick,
           space: view.space,
           part: view.part,
-          step: view.step,
+          step: (direction: number) => {
+            const next = direction > 0 ? 1 : -1;
+
+            view.step(next);
+          },
+          first: view.first,
+          last: view.last,
           match: view.match,
           toggle: view.toggle,
           turnWhole: view.turnWhole,
@@ -500,6 +517,8 @@ export const DiffView = Html.component({
     ToggledViewed: (context, message) => context.emit(message),
     ToggledWhitespace: (context, message) => context.emit(message),
     PressedSpace: (context, message) => context.emit(message),
+    PassedChanges: (context, message) => context.emit(message),
+    PressedEscape: (context, message) => context.emit(message),
     MarkedLines: (context, message) => context.emit(message),
   },
   view: (h) => h.div.class('reviewPane').onMount(RenderDiff(h.props)),

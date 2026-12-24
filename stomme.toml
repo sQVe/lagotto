@@ -451,9 +451,11 @@ imports = [
   "kit/FileTree",
   "kit/controls/button",
   "kit/controls/resizer",
+  "kit/icons",
   "kit/keyboard/rowKeys",
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
+  "kit/plural",
   "kit/style/codeStyle",
   "ui/ActionMenu",
   "ui/CommandMenu",
@@ -463,6 +465,7 @@ imports = [
   "ui/Logo",
   "ui/ViewMenu",
   "ui/commands",
+  "ui/fileSelection",
   "ui/folding",
   "ui/hiding",
   "ui/narrowing",
@@ -480,6 +483,10 @@ imports = ["core/choices", "kit/FileTree", "kit/icons", "kit/overlays/optionMenu
 [modules."ui/commands"]
 path = "src/ui/commands.ts"
 imports = ["kit/keyboard/platform", "kit/overlays/Tooltip"]
+
+[modules."ui/fileSelection"]
+path = "src/ui/fileSelection.ts"
+imports = ["ui/narrowing", "ui/textSearch"]
 
 [modules."ui/filterMenu"]
 path = "src/ui/filterMenu.ts"

@@ -1,4 +1,9 @@
-/* The fill alone is hard to tell from the panel in light. */
+[data-selected] {
+  background: var(--color-control-selected);
+  color: var(--color-control-selected-text);
+}
+
+/* The current file, or the closed folder it is in, also among other selected rows. */
 [data-item-selected='true']::after,
 [data-hides-current]::after {
   content: '';
@@ -16,6 +21,11 @@
 
 [data-menu-open] {
   background: var(--color-control-hover);
+}
+
+[data-selected]:is([data-item-selected='true'], [data-hides-current])
+  [data-item-section='content'] {
+  font-weight: 600;
 }
 
 [data-heading] {
@@ -68,7 +78,7 @@
   color: var(--color-text-quiet);
 }
 
-[data-viewed]:not([data-item-selected='true']) [data-item-section='content'],
+[data-viewed]:not([data-item-selected='true'], [data-selected]) [data-item-section='content'],
 [data-viewed] [data-item-section='decoration'] {
   color: var(--color-text-quiet);
 }

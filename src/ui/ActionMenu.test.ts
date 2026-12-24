@@ -12,6 +12,7 @@ const props = {
   branch: 'topic',
   closed: [],
   viewed: [],
+  alone: undefined,
   shown: [],
   folds: { open: true, closed: false },
   folderFolds: { open: false, closed: true },
@@ -43,6 +44,7 @@ it.effect.each([
   ['file', 'fold', { _tag: 'ToggledFile', index: 1 }],
   ['file', 'whole', { _tag: 'TurnedWhole', index: 1 }],
   ['file', 'viewed', { _tag: 'ToggledViewed', index: 1 }],
+  ['file', 'only', { _tag: 'PickedOnly', index: 1 }],
   ['file', 'collapseAll', { _tag: 'FoldedFiles', closed: true }],
   ['file', 'expandAll', { _tag: 'FoldedFiles', closed: false }],
   ['selection', 'selection', { _tag: 'CopiedSelection' }],
@@ -94,7 +96,7 @@ it.effect.each([
 ] as const)('a file that shows %s of its code offers the other', ([shown, names]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, { ...props, shown: [shown] });
-    const others = 8;
+    const others = 9;
 
     scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });

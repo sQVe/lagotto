@@ -11,6 +11,8 @@ interface Command {
   readonly shifted?: boolean;
 }
 
+export const onlyName = 'Show only this file';
+
 /**
  * Every command with a hotkey. The diff handles Copy itself, because only it knows the selection, and
  * Space, because it depends on what has the focus.

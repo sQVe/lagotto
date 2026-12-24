@@ -6,7 +6,7 @@ import { Grouping, Layout } from '../../core/choices/choices.ts';
 import { Folds } from '../../kit/FileTree/FileTree.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';
-import { commands, hotkey, keysOf } from '../commands.ts';
+import { commands, hotkey, keysOf, onlyName } from '../commands.ts';
 import { foldFilesNames, foldFoldersNames } from '../folding.ts';
 import {
   describeDrawn,
@@ -56,6 +56,7 @@ const Events = UiSchema.TaggedEnum({
   PickedRendered: { rendered: Schema.Boolean },
   PickedKind: { kind: Schema.String },
   PickedAll: {},
+  PickedOnly: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
   PickedSidebar: {},
@@ -78,6 +79,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedRendered: { rendered: Schema.Boolean },
   PickedKind: { kind: Schema.String },
   PickedAll: {},
+  PickedOnly: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
   PickedSidebar: {},
@@ -114,6 +116,8 @@ export const CommandMenu = Html.component({
     order: Schema.Array(Schema.Int),
     listed: Schema.Array(Schema.Int),
     selected: Schema.Int,
+    /** The file that the review shows alone. */
+    alone: Schema.UndefinedOr(Schema.Int),
     /** The files last jumped from, the newest first. */
     recent: Schema.Array(Schema.Int),
     fileFolds: Folds,
@@ -183,6 +187,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedAll()),
+    PickedOnly: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedOnly()),
     PickedFile: (context, { index }) =>
       context
         .set({ ...context.model, open: false })
@@ -219,7 +228,7 @@ export const CommandMenu = Html.component({
   },
   view: (h, model) => {
     const { grouping, layout, drawn, wrap, hideWhitespace, rendered, kinds } = h.props;
-    const { filtering, viewed, fileFolds, folderFolds } = h.props;
+    const { filtering, viewed, selected, alone, fileFolds, folderFolds } = h.props;
 
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
@@ -403,6 +412,11 @@ export const CommandMenu = Html.component({
           ]
         : [];
 
+      const showOnly =
+        viewed === undefined || alone === selected
+          ? []
+          : [{ label: onlyName, icon: icons.file, message: CommandMenuMessage.PickedOnly() }];
+
       // Typing reaches every choice at once, so nobody has to know which list holds it.
       const actions =
         model.query.trim() === ''
@@ -418,6 +432,7 @@ export const CommandMenu = Html.component({
       const listed = [
         ...showAll,
         goToFile,
+        ...showOnly,
         ...actions,
         changeWrap,
         changeWhitespace,

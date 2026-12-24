@@ -25,6 +25,7 @@ const props = {
   order: [1, 0],
   listed: [1, 0],
   selected: 1,
+  alone: undefined,
   recent: [],
   fileFolds: { open: true, closed: true },
   folderFolds: { open: true, closed: true },
@@ -100,9 +101,25 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(search).toBeAbsent();
 
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(16);
+      yield* play.expect(options).toHaveCount(17);
       yield* play.click(option(/^Show all files/u));
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
+    }),
+  );
+
+  it.effect('offers to show only the current file, unless it is alone already', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Show only this file/u));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedOnly' }]);
+
+      const alone = yield* HtmlPlay.make(CommandMenu, { ...props, alone: props.selected });
+
+      yield* alone.press('k', shortcut);
+      yield* alone.expect(option(/^Show only this file/u)).toBeAbsent();
+      yield* alone.expect(option(/^Show all files/u)).toHaveCount(1);
     }),
   );
 
@@ -253,10 +270,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expectIgnored();
       yield* play.expect(options).toHaveCount(2);
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(16);
+      yield* play.expect(options).toHaveCount(17);
       yield* play.press('k', shortcut);
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(16);
+      yield* play.expect(options).toHaveCount(17);
     }),
   );
 
@@ -337,7 +354,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(options).toHaveText('Next fileN');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(16);
+      yield* play.expect(options).toHaveCount(17);
     }),
   );
 
