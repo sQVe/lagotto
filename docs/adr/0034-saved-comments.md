@@ -18,7 +18,7 @@ When the review loads, look for that code. The place is certain when enough of t
 still there, when the code occurs once in the file and did so before, or when nothing changed at the
 same line. Then the comment follows its code. Code that is repeated needs more care, because an
 author often fixes the commented copy and leaves the others. So save how alike the other copies
-were. When a copy is gone, the comment follows only one that fits better than they did.
+were, and follow only a copy that fits better than they did, or the nearest one while none is gone.
 
 Otherwise put the comment at the lines that took the place of the code, or at the line above when
 nothing did. Say that the lines changed and show the code that the comment was about. Never drop a
@@ -47,6 +47,9 @@ A guess can be wrong when a file is rewritten, but the quoted code shows what wa
 stay until the reviewer deletes the comments.
 
 ## Alternatives considered
+
+Saving the whole file and comparing it would find a few more lines that did not change. On random
+edits to repeated code it chose the wrong copy no less often, and it saves much more.
 
 Line numbers alone need no search, but go wrong with the first line that is added above.
 

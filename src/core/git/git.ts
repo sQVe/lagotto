@@ -776,8 +776,15 @@ const build = Effect.fn('build')(
           return versionsIn(yield* readPatch(snapshot, file));
         }
 
-        // Only the name or the mode changed.
         if (file.gaps === undefined) {
+          const patch = yield* readPatch(snapshot, file);
+
+          // Git shows no lines of a binary file.
+          if (/^(?:Binary files|GIT binary patch)/mu.test(patch.toString('latin1'))) {
+            return { old: [], new: [] };
+          }
+
+          // Only the name or the mode changed.
           const copy = { object: file.old, target: oldCopy(id) };
 
           yield* copying.withPermit(copyOldFile(root, copy, file));

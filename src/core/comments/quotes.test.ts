@@ -63,10 +63,10 @@ const cases: readonly {
     found: { range: [7, 7], isSame: false },
   },
   {
-    name: 'is unsure about a repeated line when most code around it is new',
+    name: 'stays at a repeated line when most code around it is new',
     at: [10, 10],
     now: file.with(7, 'const third = () => {'),
-    found: { range: [10, 10], isSame: false },
+    found: { range: [10, 10], isSame: true },
   },
   {
     name: 'covers what took the place of the lines',
@@ -121,6 +121,25 @@ it('does not take code that always read the same for the lines that changed', ()
   expect(findQuote(quote, fixed)).toEqual({ range: [11, 11], isSame: false });
   expect(findQuote(quote, suite.slice(0, 6)).isSame).toBe(false);
   expect(findQuote(quote, ['// New', ...suite])).toEqual({ range: [12, 12], isSame: true });
+});
+
+const fixedSuite = suite.with(10, '  expect(cart.total).toBe(9);');
+
+it.each([
+  ['a line is added above', suite.toSpliced(10, 0, '  // Now'), [12, 12], true],
+  ['the line above changes', suite.with(9, '  cart.add(two);'), [11, 11], true],
+  [
+    'it changes and another copy is added',
+    [...fixedSuite, '', ...suite.slice(0, 6)],
+    [11, 11],
+    false,
+  ],
+  ['it changes with the line above', fixedSuite.with(9, '  cart.add(two);'), [11, 11], false],
+  ['it changes and lines are added at the top', ['', '', '', ...fixedSuite], [14, 14], false],
+] as const)('stays with its own copy of repeated code when %s', (_, now, range, isSame) => {
+  const quote = quoteOf(suite, 11);
+
+  expect(findQuote(quote, now)).toEqual({ range, isSame });
 });
 
 it('finds the place of changed lines from the code below when that above changed too', () => {

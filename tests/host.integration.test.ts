@@ -820,6 +820,13 @@ it.live('keeps comments in view when Git lists their file in another way', () =>
     expect(yield* readComments).toEqual([{ path: 'again.txt', status: 'R', lines: [[30, 30]] }]);
 
     yield* git(['mv', 'again.txt', 'rows.txt']);
+    yield* files.writeFileString(root + '/rows.txt', rows.replace('row 50\n', 'row fifty\n'));
+    expect(yield* readComments).toEqual([{ path: 'rows.txt', status: 'M', lines: [[30, 30]] }]);
+
+    yield* files.writeFileString(root + '/rows.txt', rows.replace('row 30\n', 'row\0\n'));
+    expect(yield* readComments).toEqual([{ path: 'rows.txt', status: 'M', lines: [[1, 1]] }]);
+
+    yield* files.writeFileString(root + '/rows.txt', rows);
     yield* git(['mv', 'rows.txt', 'moved.txt']);
     yield* git(['commit', '-am', 'Move rows']);
     yield* git(['branch', '-f', 'main', 'rows']);

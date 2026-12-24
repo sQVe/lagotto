@@ -70,9 +70,11 @@ const fileOf = ({ path, from: first, quotes }: SavedComment, files: OpenReview['
     return found;
   }
 
-  const renamed = files.findIndex(({ from }) => from !== undefined && [path, first].includes(from));
+  const names = new Set([path, first]);
+  const renamed = files.findIndex(({ from }) => from !== undefined && names.has(from));
+  const index = renamed === -1 ? files.findIndex((file) => file.path === first) : renamed;
 
-  return renamed === -1 ? undefined : renamed;
+  return index === -1 ? undefined : index;
 };
 
 const addMark = (
