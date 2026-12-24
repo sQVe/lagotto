@@ -15,7 +15,9 @@ tests and interactive checks. Exercise the real interface in T3 and Electron.
 
 ## Consequences
 
-The fixture and journey must agree. Desktop checks run locally because they need a display.
+The fixture and journey must agree. Desktop checks run locally because they need a display. Unit
+tests run without a browser, so what depends on layout, focus or real selection is a step in a
+journey. Nothing repeats those steps on each change, so whoever changes such a part has to.
 
 ## Alternatives considered
 

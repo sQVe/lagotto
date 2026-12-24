@@ -13,7 +13,8 @@ files can change between those actions.
 Stream Git output into a temporary file per connected client. Index byte ranges and row counts while
 writing. Send the ordered file list and page heights first. Serve patch text by page number from the
 snapshot for both rendering and copying. Release it when the client disconnects or replaces the
-review.
+review. Reload by opening a new connection, so a page number never needs to say which review it
+belongs to. Before the app quits, wait for running saves and for the snapshot to be deleted.
 
 List the pages for two columns and for one in the same pass. A long rewrite in one column shows all
 removed lines before the added ones, so it needs other pages than two columns do. Number both in one
@@ -72,7 +73,8 @@ type from the bytes, because a file name can be wrong.
 
 Jumps have stable positions and page requests cannot mix later edits into a loaded review. Opening a
 review scans both diffs and needs temporary disk space proportional to them. Reloading picks up
-edits. Rows bound the work per page, but a very long line can still be costly.
+edits. A cleanup that never ends would keep the app running without a window. Rows bound the work
+per page, but a very long line can still be costly.
 
 ## Alternatives considered
 

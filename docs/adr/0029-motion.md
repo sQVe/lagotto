@@ -1,0 +1,29 @@
+# ADR 0029: Show changes at once and fade only dialogs
+
+**Date**: 2026-12-24\
+**Status**: Accepted
+
+## Context
+
+Reviewers go through a diff with many quick key presses. Motion that they have to wait for slows
+every one of them down, and is easy to add one effect at a time.
+
+## Decision
+
+Show every change at once. Only dialogs and the blur behind them fade, in 100 ms both ways, because
+they cover the whole page. Never delay input, and never animate navigation, scrolling or layout.
+
+Keep that fade with reduced motion, because nothing changes size, shape or place. Motion that is
+only for fun, such as the logo's, stays off then.
+
+## Consequences
+
+The window keeps up with the keyboard. A jump gives no hint of the direction it went in, so the
+current file and change must be marked clearly. No check looks for motion, so review must.
+
+## Alternatives considered
+
+Animating scrolling and layout would show where things went, but the reader would wait for the code
+at every jump.
+
+No motion at all would be simpler still, but the blur behind a dialog would flash over the page.

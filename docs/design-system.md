@@ -3,7 +3,7 @@
 Follow these rules when you change anything a user sees. `pnpm run check` covers the CSS files and
 the themes. It does not look for motion, inline styles, unwrapped controls or styling libraries in
 code, so check those yourself. When it fails, fix the style. Do not loosen the check to make a
-change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons.
+change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons for the styles.
 
 ## Use what exists
 
@@ -17,6 +17,7 @@ change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons.
   [checkbox.ts](../src/kit/controls/checkbox.ts) when it needs its name beside it.
 - Use an icon from [icons.ts](../src/kit/icons/icons.ts) for a control when one says enough, without
   its name beside it. They are from Lucide, so take a new one from there too.
+  [ADR 0031](./adr/0031-lucide-icons.md) and [ADR 0032](./adr/0032-icon-controls.md) say why.
 - Give a control a tooltip with `tip` in views and `setTip` in code that builds DOM nodes. Both are
   in [Tooltip.ts](../src/kit/overlays/Tooltip.ts). Name the control first, then add at most one line
   about its state. Add one when an icon stands alone, or when text can be cut off. Keep the
@@ -40,7 +41,7 @@ change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons.
 
 Changes appear at once. Only dialogs and the blur behind them fade. Never delay input, and never
 animate navigation, scrolling or layout. Motion that is only for fun, such as the logo's, stays off
-with reduced motion.
+with reduced motion. [ADR 0029](./adr/0029-motion.md) says why.
 
 ## Add something new
 
