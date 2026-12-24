@@ -41,6 +41,9 @@ in the new pages by line number, and move it back once it is drawn. Row counts a
 it, because wrapping makes pages taller than expected. A new width also drops the heights of pages
 off screen. Until they are drawn again their height is a guess, so the scrollbar can move a little.
 
+Leave out the scrollbar for long lines that do not wrap, because it would take an empty strip below
+every file. They still move sideways with a trackpad or Shift and the wheel.
+
 Draw hidden lines that the reader opens as extra pages. Give them page numbers after those of the
 review, so everything that works with pages needs to know little about them. They are no change, so
 the hotkeys, the counts and the marks skip them. Keep what is open in the diff view and forget it on
@@ -54,6 +57,13 @@ stops at their ends, so a fast scroll never shows an empty pane. When a scroll r
 are not read yet, or hidden lines that are not known yet, keep the last code in view for a short
 while and swap once they are. A slower read shows that it loads.
 
+Read pages ahead of the scroll and keep the last ones that were drawn, within limits, so going back
+does not wait.
+
+Chromium limits how tall an element can be, and zoom changes that limit. When a review is taller,
+scale the scroll position to the range that Chromium allows, and remember the exact place of a jump.
+Splitting such a review would break scrolling and selecting across it.
+
 Reserve a fixed row outside the scroll container for the active file. Move its actual header into
 that row when the inline header has scrolled past the top. This keeps the visible controls and their
 click targets together without switching positioning rules based on scroll speed.
@@ -66,9 +76,10 @@ hidden changes and when document comparison exceeds its budget.
 ## Consequences
 
 The number of mounted rows is independent of the total patch size. We depend on Pierre’s shadow DOM
-for hit testing. Highlighting starts afresh at page boundaries, so a multiline token can lose its
-syntax color. A change that crosses a page boundary in one column can lose the marks on its words.
-Copying a large selection can require reading many pages.
+for hit testing. The browser cannot select a word in a selection that we draw, so we find the word
+under a double-click ourselves. Highlighting starts afresh at page boundaries, so a multiline token
+can lose its syntax color. A change that crosses a page boundary in one column can lose the marks on
+its words. Copying a large selection can require reading many pages.
 
 ## Alternatives considered
 

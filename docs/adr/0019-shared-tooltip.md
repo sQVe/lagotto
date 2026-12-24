@@ -25,6 +25,10 @@ Effect UI’s tooltip places the popup.
 Every tooltip looks and behaves the same, and adding one takes no new component. The tooltip is
 hidden from screen readers, so each control still needs its own accessible name and description.
 
+The tooltip closes when the pointer leaves the element, also when it moves onto the tooltip.
+Otherwise it would cover the next rows of the tree. A long one is therefore hard to read at high
+zoom, and WCAG 1.4.13 is not met.
+
 ## Alternatives considered
 
 Wrapping each control in Effect UI’s tooltip is simplest for buttons, but file headers and tree rows

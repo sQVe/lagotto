@@ -13,12 +13,21 @@ else. Written separately, those places drift apart, and Linux and macOS use diff
 Name each command and its keys once, in one table. Everything that shows or handles a hotkey reads
 it. The component that carries out a command listens for its hotkey, so the table holds no behavior.
 
+Move through a review with single letters, because those keys are pressed all the time. They work
+everywhere except while the reader types or behind an open menu.
+
 The command menu lists the whole table, because some commands have no button whose tooltip could
 show their hotkey.
+
+No button opens the command menu, to keep the window calm.
 
 Use Ctrl+P to go to one file and Ctrl+F for the search field, as in editors and browsers. Ctrl+F in
 the field switches between text and file names. Tab would be shorter, but people expect it to move
 on, above all with a screen reader.
+
+Going to a file finds every changed file, also a hidden one, and says that it is hidden. Going there
+keeps the filter, because the reader wants one more file and not all of them. Match the letters with
+a small function of our own, because the rules for ranking are few.
 
 ## Consequences
 
@@ -27,10 +36,18 @@ change there has to be made in both places. The diff handles the keys that copy,
 knows the selection. It handles Space too, which a focused control or text field can need for
 itself. The Markdown button writes the keys of the command menu itself.
 
+The table leaves out the keys that select files in the tree, such as Ctrl+Space, because they only
+work there. The command menu therefore does not show them.
+
+Speech input can press single letters by accident, and they cannot be turned off, so WCAG 2.1.4 is
+not met. A new reader learns of the command menu only from tooltips and documentation.
+
 ## Alternatives considered
 
 Writing the keys at each control needs no table, but nothing would catch a tooltip that shows the
 wrong keys.
+
+A package for loose matching needs less code of ours, but is one more dependency.
 
 Letting people change the hotkeys would need storage and conflict handling that nobody has asked
 for.
