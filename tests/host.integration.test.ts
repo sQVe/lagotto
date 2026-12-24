@@ -723,6 +723,47 @@ it.live('gives a comment that was deleted by mistake the code it was about', () 
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('keeps comments on some characters, and the exact text once it changes', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, yield* makeFolders));
+    const comment = { id: 'a', under: 'new' as const, text: 'Why?' };
+
+    yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview();
+        const index = review.files.findIndex(({ path }) => path === 'long.txt');
+        const lines = { old: [], new: [[15, 15] as const, [20, 21] as const] };
+
+        yield* client.saveComments({
+          comments: [{ ...comment, index, lines, characters: [5, 4] }],
+        });
+      }),
+    );
+
+    const readComments = inWindow((client) =>
+      Effect.map(client.readReview(), ({ comments }) => comments.shown),
+    );
+
+    const path = root + '/long.txt';
+    const text = yield* files.readFileString(path);
+
+    yield* files.writeFileString(path, 'never read\n' + text.replace('Line 15\n', 'The line 15\n'));
+
+    expect(yield* readComments).toMatchObject([
+      { lines: { old: [], new: [[16, 16] as const, [21, 22] as const] }, characters: [9, 4] },
+    ]);
+
+    yield* files.writeFileString(path, text.replace('Line 15\n', 'Line fifteen\n'));
+    const [changed] = yield* readComments;
+
+    expect(changed?.was).toEqual(['15', 'Line 20\nLine']);
+    expect(changed).not.toHaveProperty('characters');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 const commentAt = (id: string, index: number, line: number) => {
   const lines = { old: [], new: [[line, line] as const] };
 

@@ -203,3 +203,105 @@ it('follows a line that moved elsewhere in the file', () => {
 
   expect(findQuote(quoteOf(settings, 3), moved)).toEqual({ range: [7, 7], isSame: true });
 });
+
+const quoteText = (lines: readonly string[], line: number, text: string) => {
+  const from = (lines[line - 1] ?? '').indexOf(text);
+  const covered = { old: [], new: [[line, line] as const] };
+  const versions = { old: [], new: lines };
+  const [quote] = quoteLines(versions, covered, 'new', [from, from + text.length]);
+
+  if (!quote) {
+    throw new Error('Nothing quoted');
+  }
+
+  return quote;
+};
+
+const priced = code(`const total = add(price, tax);
+report(total);
+return total;`);
+
+const textCases: readonly {
+  readonly name: string;
+  readonly text?: string;
+  readonly now: readonly string[];
+  readonly found: ReturnType<typeof findQuote>;
+}[] = [
+  {
+    name: 'keeps the characters of a line that others pushed down',
+    now: ['', ...priced],
+    found: { range: [2, 2], isSame: true, characters: [14, 29] },
+  },
+  {
+    name: 'follows the characters when the rest of their line changes',
+    now: priced.with(0, 'const sum = 2 * add(price, tax);'),
+    found: { range: [1, 1], isSame: true, characters: [16, 31] },
+  },
+  {
+    name: 'says that the line changed when the characters did',
+    now: priced.with(0, 'const total = add(price, 0);'),
+    found: { range: [1, 1], isSame: false },
+  },
+  {
+    name: 'does not choose between characters that are there twice now',
+    now: priced.with(0, 'const total = add(price, tax) + add(price, tax);'),
+    found: { range: [1, 1], isSame: false },
+  },
+  {
+    name: 'does not take a part of a longer word for the word',
+    text: 'tax',
+    now: priced.with(0, 'const total = add(price, taxes);'),
+    found: { range: [1, 1], isSame: false },
+  },
+  {
+    name: 'follows a word beside a longer one that holds it',
+    text: 'tax',
+    now: priced.with(0, 'const total = add(taxes, tax);'),
+    found: { range: [1, 1], isSame: true, characters: [25, 28] },
+  },
+];
+
+it.each(textCases)('$name', ({ text = 'add(price, tax)', now, found }) => {
+  expect(findQuote(quoteText(priced, 1, text), now)).toEqual(found);
+});
+
+it('does not guess which of two equal parts of a line is left', () => {
+  const lines = ['start();', 'swap(size, size);', 'stop();'];
+
+  expect(findQuote(quoteText(lines, 2, 'size'), lines.with(1, 'swap(size);')).isSame).toBe(false);
+});
+
+it('does not take the characters of another copy for its own', () => {
+  const gone = [...suite.slice(0, 6), ...suite.slice(12)];
+
+  expect(findQuote(quoteText(suite, 11, 'toBe(5)'), gone).isSame).toBe(false);
+});
+
+it('keeps what was selected from the middle of one line to the middle of another', () => {
+  const lines = { old: [], new: [[1, 2] as const] };
+  const [quote] = quoteLines({ old: [], new: priced }, lines, 'new', [14, 6]);
+  const now = priced.with(0, 'let total = add(price, tax);').with(1, 'report(sum);');
+
+  expect(quote && findQuote(quote, now)).toEqual({
+    range: [1, 2],
+    isSame: true,
+    characters: [12, 6],
+  });
+});
+
+it('quotes whole lines when every character of them was selected', () => {
+  const lines = { old: [], new: [[2, 2] as const] };
+  const versions = { old: [], new: priced };
+
+  expect(quoteLines(versions, lines, 'new', [0, 14])).toEqual(quoteLines(versions, lines, 'new'));
+});
+
+it('leaves out lines that were added beside the characters', () => {
+  const now = suite.toSpliced(10, 1, '  // In euros', '  expect(cart.sum).toBe(5);');
+
+  expect(findQuote(quoteText(suite, 11, 'toBe(5)'), now)).toEqual({
+    range: [12, 12],
+    isSame: true,
+    characters: [19, 26],
+  });
+});

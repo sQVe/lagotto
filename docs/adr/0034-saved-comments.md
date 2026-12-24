@@ -26,6 +26,12 @@ nothing did. Say that the lines changed and show the code that the comment was a
 comment because its place is a guess. This is the opposite of a viewed mark, which
 [ADR 0023](./0023-viewed-files.md) drops when it is uncertain.
 
+A comment can be about some characters of its lines. Save the whole lines all the same, and where
+the characters start and end. When the lines change but the characters are still in their place
+once, the comment is about them still, so follow them and say nothing. Say that they changed when
+they are gone, when they are there more than once now or were at first, or when they became part of
+a longer word.
+
 What a comment is about is set when it is written. Editing its text later does not change that, and
 neither does undoing a delete.
 

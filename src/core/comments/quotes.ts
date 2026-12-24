@@ -1,6 +1,8 @@
 import { Schema } from 'effect';
 
 import type { LineRange, Lines } from '../lineRanges.ts';
+import type { Characters } from '../review.ts';
+import { charactersOf, findText } from './characters.ts';
 
 /** The lines of both versions of a file. */
 export type Versions = Readonly<Record<Version, readonly string[]>>;
@@ -20,6 +22,13 @@ interface Guess extends Match {
   readonly end: number;
 }
 
+interface Found {
+  readonly range: LineRange;
+  readonly isSame: boolean;
+  /** The characters it is about, while they are the same. */
+  readonly characters?: Characters;
+}
+
 export const Version = Schema.Literals(['old', 'new']);
 
 type Version = typeof Version.Type;
@@ -32,6 +41,10 @@ export const Quote = Schema.Struct({
   side: Version,
   line: LineNumber,
   code: Code,
+  /** Where it starts in the first line, when that is not at its start. */
+  from: Schema.optionalKey(Schema.Int),
+  /** Where it ends in the last line, when that is not at its end. */
+  to: Schema.optionalKey(Schema.Int),
   before: Schema.Array(Schema.String),
   after: Schema.Array(Schema.String),
   /** How many places in the file had the same code, with this one. */
@@ -120,13 +133,31 @@ const quoteRange = (side: Version, lines: readonly string[], [from, to]: LineRan
   return { ...quote, rival };
 };
 
+/** Leaves out what is before the first character and after the last one. */
+const cutQuotes = (quotes: readonly Quote[], [from, to]: Characters): readonly Quote[] =>
+  quotes.map((quote, index) => {
+    const isLast = index === quotes.length - 1;
+    const length = quote.code.at(-1)?.length ?? 0;
+    const start = index === 0 && from > 0 ? { from } : {};
+    const end = isLast && to < length ? { to } : {};
+
+    return { ...quote, ...start, ...end };
+  });
+
 /** Quotes the lines of a comment. The last quote is the one that the comment is under. */
-export const quoteLines = (versions: Versions, lines: Lines, under: Version): readonly Quote[] => {
+export const quoteLines = (
+  versions: Versions,
+  lines: Lines,
+  under: Version,
+  characters?: Characters,
+): readonly Quote[] => {
   const sides = under === 'new' ? (['old', 'new'] as const) : (['new', 'old'] as const);
 
-  return sides
+  const quotes = sides
     .flatMap((side) => lines[side].map((range) => quoteRange(side, versions[side], range)))
     .filter(({ code }) => code.length > 0);
+
+  return characters ? cutQuotes(quotes, characters) : quotes;
 };
 
 const isBetter = (one: Fit, other: Fit | undefined) => {
@@ -248,28 +279,55 @@ const findOnly = (quote: Quote, lines: readonly string[], guess: Guess | undefin
   return isAround || !isReplaced ? start : undefined;
 };
 
+const sameAt = (quote: Quote, start: number): Found => {
+  const characters = charactersOf(quote);
+  const range = [start + 1, start + quote.code.length] as const;
+
+  return { range, isSame: true, ...(characters ? { characters } : {}) };
+};
+
 /** Finds a quote in the lines that seem to have taken its place, when it is still there. */
-const findWithin = ({ code, copies }: Quote, lines: readonly string[], { start, end }: Guess) => {
+const findWithin = (
+  quote: Quote,
+  lines: readonly string[],
+  { start, end }: Guess,
+): Found | undefined => {
+  const { code, copies } = quote;
   const starts = startsOf(lines, code);
   const own = starts.find((copy) => copy >= start && copy + code.length <= end);
+  const isComplete = copies > 1 && starts.length >= copies;
 
-  // Only the code around it changed, unless a copy is gone. Then this can be another one.
-  return copies > 1 && starts.length >= copies ? own : undefined;
+  if (own !== undefined) {
+    // Only the code around it changed, unless a copy is gone. Then this can be another one.
+    return isComplete ? sameAt(quote, own) : undefined;
+  }
+
+  const text = charactersOf(quote) && findText(quote, lines.slice(start, end));
+
+  return (
+    text && {
+      range: [start + text.first + 1, start + text.last + 1],
+      isSame: true,
+      characters: text.characters,
+    }
+  );
 };
 
 /** Finds a quote in the file as it is now, or the lines that took its place. */
-export const findQuote = (
-  quote: Quote,
-  lines: readonly string[],
-): { readonly range: LineRange; readonly isSame: boolean } => {
+export const findQuote = (quote: Quote, lines: readonly string[]): Found => {
   const { line, code } = quote;
   const certain = findSame(quote, lines);
   const guess = certain === undefined ? guessPlace(quote, lines) : undefined;
-  const within = guess && findWithin(quote, lines, guess);
-  const same = certain ?? findOnly(quote, lines, guess) ?? within;
+  const same = certain ?? findOnly(quote, lines, guess);
 
   if (same !== undefined) {
-    return { range: [same + 1, same + code.length], isSame: true };
+    return sameAt(quote, same);
+  }
+
+  const within = guess && findWithin(quote, lines, guess);
+
+  if (within) {
+    return within;
   }
 
   const start = guess?.start ?? Math.max(0, Math.min(line, lines.length) - 1);
