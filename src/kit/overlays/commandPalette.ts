@@ -23,8 +23,7 @@ interface PaletteCommand<M> {
   readonly opens?: boolean;
   readonly keys?: readonly string[];
   readonly disabled?: boolean;
-  /** Without one, the row is only there to read. */
-  readonly message?: M;
+  readonly message: M;
 }
 
 export interface PaletteGroup<M> {
@@ -126,14 +125,13 @@ export const commandPalette = <M>(
         const drawItem = (value: string) => {
           const command = commands.get(value);
           const cutOff = command?.name === undefined ? {} : tip(command.label);
-          const plain = command?.message === undefined ? '' : undefined;
 
           return command === undefined
             ? null
             : parts
                 .item({ element: h.div, value })
                 .class('paletteItem')
-                .attrs({ ...cutOff, 'data-plain': plain })
+                .attrs(cutOff)
                 .children(drawRow(command));
         };
 
@@ -178,9 +176,7 @@ export const commandPalette = <M>(
   const footer = () => {
     const backHint = back === undefined ? [] : [{ keys: ['Backspace'], action: 'Back' }];
 
-    const runs = palette.groups.some(({ commands }) =>
-      commands.some(({ message }) => message !== undefined),
-    );
+    const runs = palette.groups.some(({ commands }) => commands.length > 0);
 
     const hints = [
       { keys: ['↑', '↓'], action: 'Navigate' },

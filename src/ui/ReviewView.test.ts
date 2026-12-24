@@ -17,10 +17,12 @@ import { DiffView } from './DiffView/DiffView.ts';
 import { FileFilter } from './FileFilter.ts';
 import { shownFiles } from './fileSelection.ts';
 import {
+  EnterSearch,
   FocusDiff,
   FocusSearch,
   LeaveSidebar,
   ReadReview,
+  ReadSelected,
   ReviewMessage,
   ReviewViewNoDeps,
   SaveChoices,
@@ -203,6 +205,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       shown: [null, null],
       opened: [],
       copyFailed: false,
+      copyable: false,
       drawn: 'split',
     });
   }),
@@ -1396,6 +1399,38 @@ it.effect('searches for the text that is selected in the diff, in place of an ea
     );
 
     story.resolve(SearchText, answer('retry', []));
+    expect(story.model).toMatchObject({ mode: 'text', query: 'retry' });
+  }),
+);
+
+it.effect('the command menu asks for the search', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.childEmit(CommandMenu, { _tag: 'PickedHotkey', id: 'search' });
+    scene.expectExact(ReadSelected);
+    scene.resolve(ReadSelected, ReviewMessage.PressedSearch({ again: false, outside: true }));
+    scene.expectExact(EnterSearch).resolve(EnterSearch, ReviewMessage.MovedFocus());
+  }),
+);
+
+it.effect('a search from the command menu does what the hotkey does, and goes to the field', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('guide');
+
+    story.resolve(SearchText, answer('guide', []));
+    story.send(ReviewMessage.RequestedSearch());
+
+    story
+      .expectExact(ReadSelected)
+      .resolve(
+        ReadSelected,
+        ReviewMessage.PressedSearch({ again: false, selected: 'retry', outside: true }),
+      );
+
+    story.resolve(SearchText, answer('retry', []));
+    story.expectExact(EnterSearch).resolve(EnterSearch, ReviewMessage.MovedFocus());
     expect(story.model).toMatchObject({ mode: 'text', query: 'retry' });
   }),
 );

@@ -131,6 +131,8 @@ const Messages = UiSchema.TaggedEnum({
   ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
   StartedCopy: {},
   FailedCopy: {},
+  /** Whether there is something to copy. */
+  OfferedCopy: { available: Schema.Boolean },
   ToggledViewed: { index: Schema.Int },
   ToggledWhitespace: { index: Schema.Int },
   /** A press can turn the mark of the whole current file. */
@@ -393,6 +395,9 @@ export const RenderDiff = Mount.makeStream(
 
             Queue.offerUnsafe(queue, message);
           },
+          offering: (available: boolean) => {
+            Queue.offerUnsafe(queue, Messages.OfferedCopy({ available }));
+          },
           view: (index: number) => {
             Queue.offerUnsafe(queue, Messages.ToggledViewed({ index }));
           },
@@ -527,6 +532,7 @@ export const DiffView = Html.component({
     ChangedLayout: (context, message) => context.emit(message),
     StartedCopy: (context, message) => context.emit(message),
     FailedCopy: (context, message) => context.emit(message),
+    OfferedCopy: (context, message) => context.emit(message),
     ToggledViewed: (context, message) => context.emit(message),
     ToggledWhitespace: (context, message) => context.emit(message),
     TurnedFile: (context, message) => context.emit(message),

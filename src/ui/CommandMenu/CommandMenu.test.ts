@@ -22,6 +22,7 @@ const props = {
   ],
   filtering: true,
   viewed: false,
+  copyable: false,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
   listed: [1, 0],
@@ -361,12 +362,87 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(options).toHaveCount(Object.keys(commands).length);
       yield* play.type(search, 'next file');
       yield* play.expect(options).toHaveText('Next fileN');
-      yield* play.keydown(search, 'Enter');
-      expect(play.root.emitted).toEqual([]);
-      yield* play.expect(options).toHaveText('Next fileN');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
       yield* play.expect(options).toHaveCount(18);
+    }),
+  );
+
+  it.effect.each([
+    ['Search text or files', { _tag: 'PickedHotkey', id: 'search' }],
+    ['Next change', { _tag: 'PickedHotkey', id: 'nextChange' }],
+    ['Previous change', { _tag: 'PickedHotkey', id: 'previousChange' }],
+    ['Next file', { _tag: 'PickedHotkey', id: 'nextFile' }],
+    ['Previous file', { _tag: 'PickedHotkey', id: 'previousFile' }],
+    ['Mark change or selected lines as viewed', { _tag: 'PickedHotkey', id: 'viewedChange' }],
+    ['Mark file as viewed', { _tag: 'PickedViewed' }],
+    ['Settings', { _tag: 'PickedSettings' }],
+  ] as const)('runs %s from the list of hotkeys', ([name, event]) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Hotkeys…/u));
+      yield* play.type(search, name);
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([event]);
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
+  it.effect.each([
+    ['Search commands', 'Commands'],
+    ['Go to file', 'Go to file'],
+  ] as const)('goes from the list of hotkeys to the list of %s', ([name, dialog]) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Hotkeys…/u));
+      yield* play.type(search, name);
+      yield* play.keydown(search, 'Enter');
+      yield* play.expect(HtmlLocator.role('dialog', { name: dialog })).toExist();
+      yield* play.expect(search).toHaveValue('');
+      expect(play.root.emitted).toEqual([]);
+    }),
+  );
+
+  it.effect('dims what needs a file while every file is hidden', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, { ...props, viewed: undefined });
+
+      yield* play.press('k', shortcut);
+
+      for (const name of ['Next change', 'Mark file as viewed']) {
+        yield* play.type(search, name);
+        yield* play.expect(option(/viewed|change/u)).toHaveAttribute('aria-disabled', 'true');
+        yield* play.keydown(search, 'Enter');
+        expect(play.root.emitted).toEqual([]);
+      }
+
+      yield* play.type(search, 'search text');
+
+      yield* play.expect(option(/^Search text or files/u)).toHaveText(/^Search text or files/u);
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedHotkey', id: 'search' }]);
+    }),
+  );
+
+  it.effect('copies only while something in the diff is selected', () =>
+    Effect.gen(function* () {
+      const idle = yield* HtmlPlay.make(CommandMenu, props);
+      const play = yield* HtmlPlay.make(CommandMenu, { ...props, copyable: true });
+
+      yield* idle.press('k', shortcut);
+      yield* idle.type(search, 'copy');
+      yield* idle.expect(option(/^Copy selection/u)).toHaveAttribute('aria-disabled', 'true');
+      yield* idle.keydown(search, 'Enter');
+      expect(idle.root.emitted).toEqual([]);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'copy');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedHotkey', id: 'copy' }]);
     }),
   );
 

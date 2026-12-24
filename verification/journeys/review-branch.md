@@ -329,9 +329,10 @@ Use the repository from the previous sections.
    Press Backspace and expect the first list.
 4. Type `kind docs`. Expect the choice itself, without opening its list first.
 5. Type `word wrap`, `split view` and `prefrences`. Expect Wrap long lines, Side by side and
-   Settings first. Type `next hunk` and expect Next change with its key. Enter does nothing there.
-6. Type `zoom` and press Enter. Expect Settings with the focus on Text size. Do the same with Font,
-   Tab width, Syntax theme and Hide files, each by a word of your own.
+   Settings first. Type `next hunk` and expect Next change with its key. Press Enter and expect the
+   review at that change.
+6. Open the menu, type `zoom` and press Enter. Expect Settings with the focus on Text size. Do the
+   same with Font, Tab width, Syntax theme and Hide files, each by a word of your own.
 7. Type something that matches nothing. Expect “No matching commands.” and the key hints to stay at
    the bottom.
 
@@ -382,6 +383,10 @@ Read Ctrl as ⌘ on macOS.
    clear the field and press Backspace for the first list. Press Ctrl+F there and expect no change
    behind the menu. Press J with Filter files open and expect nothing to happen. Press Ctrl+P there
    and expect the files.
+4. Run each hotkey from Hotkeys… with Enter and expect what its key does. Expect Copy selection
+   dimmed while nothing is selected. Close the sidebar, select a word and run Search text or files.
+   Expect the sidebar open and the word selected in the search field, with the focus there. Type
+   another word, run it again and expect that word to stay.
 
 ## Go from change to change
 

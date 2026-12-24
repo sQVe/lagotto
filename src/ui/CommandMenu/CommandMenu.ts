@@ -29,24 +29,16 @@ import {
   synonymsOfKind,
 } from './synonyms.ts';
 
-const hotkeys = Struct.keys(commands).map((id) => ({
-  id,
-  label: commands[id].name,
-  synonyms: hotkeySynonyms[id],
-  keys: keysOf(commands[id]),
-  icon: icons.keyboard,
-}));
-
-/** The commands with a hotkey that also have a row of their own, or that open this menu. */
-const listedApart = new Set<keyof typeof commands>([
-  'menu',
-  'files',
-  'sidebar',
-  'settings',
-  'viewed',
+/** The commands that only have a hotkey, and no row before the reader types. */
+const HotkeyCommand = Schema.Literals([
+  'search',
+  'nextChange',
+  'previousChange',
+  'nextFile',
+  'previousFile',
+  'viewedChange',
+  'copy',
 ]);
-
-const otherHotkeys = hotkeys.filter(({ id }) => !listedApart.has(id));
 
 const describeSwitch = (isOn: boolean) => (isOn ? 'On' : 'Off');
 
@@ -88,6 +80,7 @@ const Events = UiSchema.TaggedEnum({
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
+  PickedHotkey: { id: HotkeyCommand },
 });
 
 const CommandMenuMessage = UiSchema.TaggedEnum({
@@ -113,6 +106,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   ReturnedFocus: {},
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
+  PickedHotkey: { id: HotkeyCommand },
   FadedOut: {},
 });
 
@@ -137,6 +131,8 @@ export const CommandMenu = Html.component({
     filtering: Schema.Boolean,
     /** Whether the current file is viewed, or nothing without one. */
     viewed: Schema.UndefinedOr(Schema.Boolean),
+    /** Whether something in the diff is selected. */
+    copyable: Schema.Boolean,
     files: Schema.Array(
       Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
     ),
@@ -177,7 +173,7 @@ export const CommandMenu = Html.component({
         : { open: true, drawn: true, submenu: 'files', query: '' },
     ClosedMenu: (context) => context.set({ ...context.model, open: false }).run(FadeOut.make({})),
     OpenedSubmenu: ({ model }, { submenu }) => ({ ...model, submenu, query: '' }),
-    LeftSubmenu: ({ model }) => ({ ...model, submenu: undefined }),
+    LeftSubmenu: ({ model }) => ({ ...model, submenu: undefined, query: '' }),
     TypedQuery: ({ model }, { query }) => ({ ...model, query }),
     PickedGrouping: (context, { grouping }) =>
       context
@@ -244,6 +240,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.FoldedFolders({ closed })),
+    PickedHotkey: (context, { id }) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedHotkey({ id })),
     // The closed dialog gives the focus back, which it can only do while the sidebar still shows.
     PickedSidebar: (context) =>
       context.set({ ...context.model, open: false }).run(
@@ -376,18 +377,35 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedSettings({}),
     };
 
-    const markFile =
-      viewed === undefined
-        ? []
-        : [
-            {
-              label: viewed ? 'Mark file as not viewed' : commands.viewed.name,
-              synonyms: viewed ? synonyms.notViewed : hotkeySynonyms.viewed,
-              icon: icons.check,
-              keys: keysOf(commands.viewed),
-              message: CommandMenuMessage.PickedViewed(),
-            },
-          ];
+    const hasFile = viewed !== undefined;
+
+    const markFile = {
+      label: viewed === true ? 'Mark file as not viewed' : commands.viewed.name,
+      synonyms: viewed === true ? synonyms.notViewed : hotkeySynonyms.viewed,
+      icon: icons.check,
+      keys: keysOf(commands.viewed),
+      disabled: !hasFile,
+      message: CommandMenuMessage.PickedViewed(),
+    };
+
+    const runHotkey = (id: typeof HotkeyCommand.Type, disabled = !hasFile) => ({
+      label: commands[id].name,
+      synonyms: hotkeySynonyms[id],
+      icon: icons.keyboard,
+      keys: keysOf(commands[id]),
+      disabled,
+      message: CommandMenuMessage.PickedHotkey({ id }),
+    });
+
+    const hotkeyRows = {
+      search: runHotkey('search', false),
+      nextChange: runHotkey('nextChange'),
+      previousChange: runHotkey('previousChange'),
+      nextFile: runHotkey('nextFile'),
+      previousFile: runHotkey('previousFile'),
+      viewedChange: runHotkey('viewedChange'),
+      copy: runHotkey('copy', !h.props.copyable),
+    };
 
     const foldAll = [
       {
@@ -436,13 +454,32 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.OpenedSubmenu({ submenu: 'hotkeys' }),
     };
 
+    const listHotkeys = () => {
+      const rows = {
+        ...hotkeyRows,
+        menu: {
+          label: commands.menu.name,
+          synonyms: hotkeySynonyms.menu,
+          icon: icons.search,
+          keys: keysOf(commands.menu),
+          message: CommandMenuMessage.LeftSubmenu(),
+        },
+        files: goToFile,
+        sidebar: changeSidebar,
+        settings: openSettings,
+        viewed: markFile,
+      };
+
+      return Struct.keys(commands).map((id) => rows[id]);
+    };
+
     const listGroups = () => {
       if (model.submenu === 'files') {
         return listFiles(h.props, model.query, (index) => CommandMenuMessage.PickedFile({ index }));
       }
 
       if (model.submenu === 'hotkeys') {
-        return [{ name: 'Hotkeys', commands: findCommands(model.query, hotkeys) }];
+        return [{ name: 'Hotkeys', commands: findCommands(model.query, listHotkeys()) }];
       }
 
       const inside = submenus.find(({ id }) => id === model.submenu);
@@ -478,7 +515,7 @@ export const CommandMenu = Html.component({
         message: CommandMenuMessage.PickedOnly(),
       };
 
-      const idle = [showAll, showOnly].filter(({ disabled }) => disabled);
+      const idle = [showAll, showOnly, markFile].filter(({ disabled }) => disabled);
 
       // Typing reaches every choice at once, so nobody has to know which list holds it.
       const isTyping = model.query.trim() !== '';
@@ -504,13 +541,12 @@ export const CommandMenu = Html.component({
         changeWhitespace,
         changeRendered,
         changeSidebar,
-        ...markFile,
+        ...(hasFile ? [markFile] : []),
         ...foldAll,
         openSettings,
         showHotkeys,
         ...(isTyping ? openSetting : []),
-        // Each only says which key to press.
-        ...(isTyping ? otherHotkeys : []),
+        ...(isTyping ? Object.values(hotkeyRows) : []),
         // Dimmed. Without them, their words would find a command that does the opposite.
         ...(isTyping ? idle : []),
       ];
