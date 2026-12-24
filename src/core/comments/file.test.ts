@@ -15,7 +15,17 @@ const comment = (id: string, text: string, code = ['one();']) => ({
   path: 'one.ts',
   text,
   quotes: [
-    { side: 'new' as const, line: 1, code, before: [], after: [], copies: 1, rival: 0, alike: 0 },
+    {
+      side: 'new' as const,
+      line: 1,
+      code,
+      before: [],
+      after: [],
+      copies: 1,
+      earlier: 0,
+      rival: 0,
+      alike: 0,
+    },
   ],
 });
 

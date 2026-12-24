@@ -192,6 +192,16 @@ const takeLock = Effect.fn('takeLock')(function* (folder: string, lock: string) 
   return lock + name;
 });
 
+/** Writes a file that is there, and waits until a power failure can no longer empty it. */
+const write = Effect.fn('write')(function* (path: string, text: string) {
+  const files = yield* FileSystem.FileSystem;
+  // Must not create the file, which is gone when another window took over the lock.
+  const file = yield* files.open(path, { flag: 'r+' });
+
+  yield* file.writeAll(new TextEncoder().encode(text));
+  yield* file.sync;
+}, Effect.scoped);
+
 const replace = Effect.fn('replace')(function* <A>(
   file: SavedFile<A>,
   change: (saved: A) => A,
@@ -220,8 +230,7 @@ const replace = Effect.fn('replace')(function* <A>(
     const saved = found.state === 'saved' ? found.saved : file.empty;
     const text = file.format.format(change(saved));
 
-    // Must not create the file, which is gone when another window took over the lock.
-    yield* files.writeFileString(held, text, { flag: 'r+' });
+    yield* write(held, text);
 
     // Replaces the file and lets go of the lock in one step.
     return yield* files.rename(held, path);

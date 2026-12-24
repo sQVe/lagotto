@@ -142,6 +142,38 @@ it.each([
   expect(findQuote(quote, now)).toEqual({ range, isSame });
 });
 
+const record = ['  - type: number', '    width: 80', '    align: right', '    sortable: true'];
+const records = Array.from({ length: 12 }, () => record).flat();
+
+it('stays in its own one of many equal parts when the line above changes', () => {
+  const quote = quoteOf(records, 26);
+
+  expect(findQuote(quote, records.with(24, '  - type: text'))).toEqual({
+    range: [26, 26],
+    isSame: true,
+  });
+});
+
+const calls = code(`it('checks one', () => {
+  open({
+    whileTyping: false,
+    whileModal: false,
+    ...modifiers,
+  });
+  open({
+    whileTyping: false,
+    whileModal: false,
+    ...modifiers,
+  });
+});`);
+
+it('stays between the same lines as before, and not at the first place like it', () => {
+  const quote = quoteOf(calls, 9);
+  const edited = calls.with(7, '    whileTyping: true,');
+
+  expect(findQuote(quote, edited)).toEqual({ range: [9, 9], isSame: true });
+});
+
 it('finds the place of changed lines from the code below when that above changed too', () => {
   const numbered = Array.from({ length: 100 }, (_, line) => 'row ' + (line + 1));
   const quote = quoteOf(numbered, 30);
@@ -269,6 +301,28 @@ it('does not guess which of two equal parts of a line is left', () => {
   const lines = ['start();', 'swap(size, size);', 'stop();'];
 
   expect(findQuote(quoteText(lines, 2, 'size'), lines.with(1, 'swap(size);')).isSame).toBe(false);
+});
+
+it('does not take the same word in the edited line below for its own', () => {
+  const lines = code(`if (isOpen) {
+  send(id);
+  log(id);
+  done();
+}
+if (isShut) {
+  log(id);
+}`);
+
+  const edited = lines.toSpliced(1, 2, '  log(id, now);');
+
+  expect(findQuote(quoteText(lines, 2, 'id'), edited).isSame).toBe(false);
+});
+
+it('takes a letter and its separate accent for one letter', () => {
+  const edited = priced.with(0, 'const total = add(cafe\u0301, tax);');
+  const lines = priced.with(0, 'const total = add(cafe, tax);');
+
+  expect(findQuote(quoteText(lines, 1, 'cafe'), edited).isSame).toBe(false);
 });
 
 it('does not take the characters of another copy for its own', () => {

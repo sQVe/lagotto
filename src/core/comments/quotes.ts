@@ -49,6 +49,8 @@ export const Quote = Schema.Struct({
   after: Schema.Array(Schema.String),
   /** How many places in the file had the same code, with this one. */
   copies: Schema.Int,
+  /** How many of those came before this one. */
+  earlier: Schema.Int,
   /** How many lines with words around the most similar of the others were the same as here. */
   rival: Schema.Int,
   /** The same for any other place in the file, whatever code is there. */
@@ -164,6 +166,7 @@ const quoteRange = (side: Version, lines: readonly string[], [from, to]: LineRan
     before: contextOf(linesBefore.toReversed()).toReversed(),
     after: contextOf(lines.slice(to, to + longestContext)),
     copies: starts.length,
+    earlier: starts.filter((start) => start < from - 1).length,
     rival: 0,
     alike: 0,
   };
@@ -236,10 +239,13 @@ const bestOf = (
   return best;
 };
 
+/** The same one of several copies, counted from the top, while there are as many as before. */
+const inOrder = ({ code, copies, earlier }: Quote, starts: readonly number[]) =>
+  starts.length === copies && code.some(hasWord) ? starts[earlier] : undefined;
+
 /** Where the same code is, or nothing when that is not certain. */
-const findSame = (quote: Quote, lines: readonly string[]) => {
+const findSame = (quote: Quote, lines: readonly string[], starts: readonly number[]) => {
   const { line, code, before, after, copies, rival } = quote;
-  const starts = startsOf(lines, code);
   const best = bestOf(quote, starts, (start) => wordsAround(quote, lines, start));
 
   if (!best) {
@@ -248,7 +254,7 @@ const findSame = (quote: Quote, lines: readonly string[]) => {
 
   const known = [...before, ...after].filter(hasWord).length;
   const isInContext = best.words > 0 && best.words >= Math.min(enoughWords, known / 2);
-  const isWhole = best.words === known && starts.length >= copies;
+  const isWhole = best.words === known && starts.length > copies;
   // Another copy can have as much of the same code around it as it had at first.
   const isOwn = copies === 1 || best.words > rival || isWhole;
   const isOnly = copies === 1 && starts.length === 1 && code.some(hasWord);
@@ -336,6 +342,22 @@ const isReplaced = (
   return guess.words > quote.alike && guess.words > wordsNear(quote, lines, start);
 };
 
+/** Whether the code around the quote is at another place, so that this copy is a different one. */
+const isElsewhere = (
+  quote: Quote,
+  lines: readonly string[],
+  start: number,
+  guess: Guess | undefined,
+) => {
+  const isInside = guess && guess.start <= start && start + quote.code.length <= guess.end;
+
+  if (!guess || isInside === true) {
+    return false;
+  }
+
+  return guess.words > quote.alike && guess.words > wordsAround(quote, lines, start);
+};
+
 const sameAt = (quote: Quote, start: number): Found => {
   const characters = charactersOf(quote);
   const range = [start + 1, start + quote.code.length] as const;
@@ -343,12 +365,28 @@ const sameAt = (quote: Quote, start: number): Found => {
   return { range, isSame: true, ...(characters ? { characters } : {}) };
 };
 
+/** The lines of a context that are gone from beside a place, from the nearest one. */
+const goneFrom = (
+  nearestFirst: readonly string[],
+  beside: string | undefined,
+  lines: readonly string[],
+) => {
+  const next = nearestFirst.findIndex((line) => hasWord(line) && line === beside);
+
+  return next === -1
+    ? nearestFirst.filter((line) => !lines.includes(line))
+    : nearestFirst.slice(0, next);
+};
+
 /** Whether the characters were also in code beside the quote that is gone from there. */
 const isDoubtful = (quote: Quote, lines: readonly string[], { start, end }: Guess) => {
-  const { before, after } = quote;
-  const isGone = (line: string) => !lines.includes(line);
-  const above = wordsBefore(quote, lines, start) === 0 ? before.filter(isGone) : [];
-  const below = wordsAfter(quote, lines, end) === 0 ? after.filter(isGone) : [];
+  const above = goneFrom(quote.before.toReversed(), lines[start - 1], lines);
+  const usual = lines[start + quote.code.length];
+
+  const below = [
+    ...goneFrom(quote.after, lines[end], lines),
+    ...goneFrom(quote.after, usual, lines),
+  ];
 
   return placesOf(quote, above).length + placesOf(quote, below).length > 0;
 };
@@ -378,11 +416,16 @@ const findCharacters = (
 };
 
 /** Finds a quote in the lines that seem to have taken its place, when it is still there. */
-const findWithin = (quote: Quote, lines: readonly string[], guess: Guess): Found | undefined => {
+const findWithin = (
+  quote: Quote,
+  lines: readonly string[],
+  guess: Guess,
+  starts: readonly number[],
+): Found | undefined => {
   const { code, copies } = quote;
   const { start, end } = guess;
-  const starts = startsOf(lines, code);
-  const own = starts.find((copy) => copy >= start && copy + code.length <= end);
+  const inside = starts.filter((copy) => copy >= start && copy + code.length <= end);
+  const own = bestOf(quote, inside, () => 0)?.start;
   const isComplete = copies > 1 && starts.length >= copies;
 
   if (own !== undefined) {
@@ -398,17 +441,36 @@ const findWithin = (quote: Quote, lines: readonly string[], guess: Guess): Found
   return findCharacters(quote, lines, guess);
 };
 
+/** Where the quoted code itself is, unless other code seems to have taken its place. */
+const findOwn = (
+  quote: Quote,
+  lines: readonly string[],
+  guess: Guess | undefined,
+  starts: readonly number[],
+) => {
+  const same = findSame(quote, lines, starts);
+
+  if (same) {
+    return isReplaced(quote, lines, same.start, guess) ? undefined : same.start;
+  }
+
+  const ordered = inOrder(quote, starts);
+
+  return ordered === undefined || isElsewhere(quote, lines, ordered, guess) ? undefined : ordered;
+};
+
 /** Finds a quote in the file as it is now, or the lines that took its place. */
 export const findQuote = (quote: Quote, lines: readonly string[]): Found => {
   const { line, code } = quote;
-  const same = findSame(quote, lines);
+  const starts = startsOf(lines, code);
   const guess = guessPlace(quote, lines);
+  const own = findOwn(quote, lines, guess, starts);
 
-  if (same && !isReplaced(quote, lines, same.start, guess)) {
-    return sameAt(quote, same.start);
+  if (own !== undefined) {
+    return sameAt(quote, own);
   }
 
-  const within = guess && findWithin(quote, lines, guess);
+  const within = guess && findWithin(quote, lines, guess, starts);
 
   if (within) {
     return within;

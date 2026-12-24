@@ -14,7 +14,7 @@ interface Place {
   readonly characters: Characters;
 }
 
-const word = /[\p{L}\p{N}_$]/u;
+const word = /[\p{L}\p{M}\p{N}_$]/u;
 /** A minus sign, and not a subtraction like `x-30`. */
 const signBefore = /(?:^|[^\p{L}\p{N}_$)\]])-$/u;
 /** A decimal point, and not a range like `1..30`. */

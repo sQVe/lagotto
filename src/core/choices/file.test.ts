@@ -286,6 +286,7 @@ it.live.each(steps)('keeps both choices when a save stalls before file step %s',
         makeDirectory: (...input) => stall(service.makeDirectory(...input)),
         makeTempDirectoryScoped: (...input) =>
           Effect.andThen(stall(Effect.void), service.makeTempDirectoryScoped(...input)),
+        open: (...input) => Effect.andThen(stall(Effect.void), service.open(...input)),
         readFileString: (...input) => stall(service.readFileString(...input)),
         remove: (...input) => stall(service.remove(...input)),
         rename: (...input) => stall(service.rename(...input)),
