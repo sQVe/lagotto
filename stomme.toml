@@ -252,6 +252,7 @@ imports = [
   "ui/DiffView/DiffView",
   "ui/DiffView/fileHeader",
   "ui/DiffView/gaps",
+  "ui/DiffView/partMarks",
   "ui/commands",
   "ui/folding",
   "ui/queue",
@@ -278,6 +279,21 @@ imports = [
 [modules."ui/DiffView/DiffView"]
 path = "src/ui/DiffView/DiffView.ts"
 imports = ["core/lineRanges", "core/review", "ui/DiffView/viewport"]
+
+[modules."ui/DiffView/comments"]
+path = "src/ui/DiffView/comments"
+public = ["src/ui/DiffView/comments/lines.ts"]
+imports = [
+  "core/lineRanges",
+  "core/review",
+  "kit/controls/button",
+  "kit/icons",
+  "kit/overlays/Tooltip",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/pages/pageRenderer",
+  "ui/DiffView/partMarks",
+  "ui/DiffView/selection",
+]
 
 [modules."ui/DiffView/currentLine"]
 path = "src/ui/DiffView/currentLine.ts"
@@ -378,7 +394,7 @@ imports = [
 
 [modules."ui/DiffView/partMarks"]
 path = "src/ui/DiffView/partMarks"
-public = ["src/ui/DiffView/partMarks/changedRows.ts"]
+public = ["src/ui/DiffView/partMarks/changedRows.ts", "src/ui/DiffView/partMarks/selectionMenu.ts"]
 imports = [
   "core/lineRanges",
   "core/review",
@@ -454,6 +470,7 @@ imports = [
   "kit/overlays/Tooltip",
   "kit/style/codeStyle",
   "kit/style/rowHeights",
+  "ui/DiffView/comments",
   "ui/DiffView/currentLine",
   "ui/DiffView/fileHeader",
   "ui/DiffView/gaps",
@@ -521,6 +538,7 @@ imports = [
   "ui/Logo",
   "ui/ViewMenu",
   "ui/commands",
+  "ui/comments",
   "ui/fileSelection",
   "ui/folding",
   "ui/hiding",
@@ -540,6 +558,10 @@ imports = ["core/choices", "kit/FileTree", "kit/icons", "kit/overlays/optionMenu
 [modules."ui/commands"]
 path = "src/ui/commands.ts"
 imports = ["kit/keyboard/platform", "kit/overlays/Tooltip"]
+
+[modules."ui/comments"]
+path = "src/ui/comments.ts"
+imports = ["core/review", "kit/controls/button", "kit/plural"]
 
 [modules."ui/fileSelection"]
 path = "src/ui/fileSelection.ts"

@@ -40,6 +40,8 @@ const HotkeyCommand = Schema.Literals([
   'nextFile',
   'previousFile',
   'viewedChange',
+  'comment',
+  'undoDelete',
   'editor',
   'copy',
 ]);
@@ -164,6 +166,8 @@ export const CommandMenu = Html.component({
     undoable: Schema.Boolean,
     /** How many files in Done nobody read. */
     returnable: Schema.Int,
+    /** Whether a deleted comment can come back. */
+    restorable: Schema.Boolean,
     files: Schema.Array(
       Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
     ),
@@ -478,6 +482,8 @@ export const CommandMenu = Html.component({
       nextFile: runHotkey('nextFile', icons.farDown),
       previousFile: runHotkey('previousFile', icons.farUp),
       viewedChange: runHotkey('viewedChange', icons.lines),
+      comment: runHotkey('comment', icons.comment),
+      undoDelete: runHotkey('undoDelete', icons.undo, !h.props.restorable),
       editor: runHotkey('editor', icons.external, !hasFile || h.props.deleted),
       copy: runHotkey('copy', icons.copy, !h.props.copyable),
     };

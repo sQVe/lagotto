@@ -158,7 +158,7 @@ export const ShownComment = Schema.Struct({
   was: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
-const Comments = Schema.Struct({
+export const Comments = Schema.Struct({
   shown: Schema.Array(ShownComment),
   problem: Schema.optionalKey(Schema.String),
 });

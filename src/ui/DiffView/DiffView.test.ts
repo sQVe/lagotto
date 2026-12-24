@@ -24,6 +24,7 @@ const props = {
   tabWidth: 4,
   hideWhitespace: true,
   exposed: [],
+  comments: [],
   act: 'visit' as const,
   target: 0,
   sequence: 0,

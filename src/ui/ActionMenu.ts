@@ -11,6 +11,7 @@ import { commands, hotkey, keysOf, onlyName } from './commands.ts';
 import { Shown } from './DiffView/DiffView.ts';
 import { moveNames } from './DiffView/fileHeader/fileHeader.ts';
 import { wholeActions } from './DiffView/gaps/gaps.ts';
+import { selectionOf } from './DiffView/partMarks/selectionMenu.ts';
 import { foldFilesNames, foldFoldersNames } from './folding.ts';
 import { clearNames, returnName } from './queue.ts';
 
@@ -58,6 +59,7 @@ const Events = UiSchema.TaggedEnum({
   FoldedFolders: { closed: Schema.Boolean },
   CopiedSelection: {},
   MarkedSelection: {},
+  CommentedSelection: {},
   StartedCopy: {},
   FailedCopy: {},
 });
@@ -98,9 +100,6 @@ export const CopyText = Command.make('CopyText', { args: { text: Schema.String }
     }),
   ),
 );
-
-/** What a selection says about itself: 0 without changed lines, 1 with some, 2 if all are viewed. */
-const viewedLines = 2;
 
 const emptyName = 'Remove all from Review';
 
@@ -224,15 +223,16 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
     const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
 
     const editor = { value: 'editorAtLines', label: commands.editor.name, apart: true };
+    const { marked: lines, commentable } = selectionOf(menu.index);
 
     const label =
-      menu.index === viewedLines
-        ? 'Mark selected lines as not viewed'
-        : 'Mark selected lines as viewed';
+      lines === 'viewed' ? 'Mark selected lines as not viewed' : 'Mark selected lines as viewed';
 
     const mark = { value: 'lines', label, keys: keysOf(commands.viewedChange) };
 
-    return menu.index === 0 ? [copy, editor] : [copy, editor, mark];
+    const comment = { value: 'comment', label: 'Comment', keys: keysOf(commands.comment) };
+
+    return [copy, editor, ...(commentable ? [comment] : []), ...(lines === 'none' ? [] : [mark])];
   }
 
   return menu ? [{ value: 'branch', label: 'Copy branch name' }] : [];
@@ -312,6 +312,10 @@ export const ActionMenu = Html.component({
           return context.emit(Events.HidFiles({ pattern: patternToHide(action, path) }));
         case 'putBack':
           return context.emit(Events.PutBack({ files: subjects(index, context.props) }));
+        case 'editorAtLines':
+          return context.emit(Events.PickedEditor({}));
+        case 'comment':
+          return context.emit(Events.CommentedSelection());
         case 'lines':
           return context.emit(Events.MarkedSelection());
         default:

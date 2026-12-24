@@ -86,6 +86,8 @@ const view = viewport(
     located: () => undefined,
     whitespace: () => undefined,
     lines: () => undefined,
+    commented: () => undefined,
+    uncommented: () => undefined,
   },
   {
     listed: [0],
@@ -100,6 +102,7 @@ const view = viewport(
     ...style,
     hideWhitespace: true,
     exposed: [],
+    comments: [],
   },
 );
 
@@ -187,6 +190,8 @@ const largeView = viewport(
     located: () => undefined,
     whitespace: () => undefined,
     lines: () => undefined,
+    commented: () => undefined,
+    uncommented: () => undefined,
   },
   {
     listed: [0],
@@ -201,6 +206,7 @@ const largeView = viewport(
     ...style,
     hideWhitespace: true,
     exposed: [],
+    comments: [],
   },
 );
 

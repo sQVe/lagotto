@@ -1,0 +1,46 @@
+# ADR 0036: Write comments under the lines they are about
+
+**Date**: 2026-12-25\
+**Status**: Accepted
+
+## Context
+
+A reviewer writes many short comments while reading, and one comment can be about several places in
+a file. The reader has to see what each one is about without losing the code around it.
+
+## Decision
+
+Show a comment under the last of its lines, in the column of that version, as an annotation of the
+renderer in [ADR 0004](./0004-diff-renderer.md). It pushes the code down instead of covering it. The
+diff view owns the box and the renderer only gives it a place, so a page that is drawn again keeps
+the text, the cursor and an unfinished input method.
+
+Join it to its lines with a line in the gap beside the code: solid beside those lines, dotted past
+the ones between them. Light up the lines of the comment that is pointed at or written in, and fade
+the other joining lines. Underline characters instead, because a line beside the code cannot say
+which words are meant.
+
+Save while the reader types. There is no button to save or cancel, and only a failure says anything.
+Save one text at a time and then the latest one, so that an older text never replaces a newer. An
+empty comment goes away when the reader leaves it. Offer to undo every delete, one by one, for as
+long as the review is open, because deleting asks no question.
+
+Keep the page of a comment that is being written, however far the reader scrolls. Without the field,
+the next letter would run a hotkey.
+
+Leave the changes unmarked when the reader comments, because a question about a line does not mean
+that it is viewed.
+
+## Consequences
+
+The code moves down when a comment appears. The room for the hint that ends an edit is always there,
+so nothing moves when an edit starts or ends.
+
+A rendered preview has no code lines, so its text cannot get a comment there.
+
+## Alternatives considered
+
+A column beside the code keeps the lines together, but takes the width that two versions need.
+
+Buttons to save and cancel are common in code review, but there each comment is sent to someone.
+Here the comments are the reader's own until they share them.

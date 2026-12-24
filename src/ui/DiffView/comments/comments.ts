@@ -1,0 +1,482 @@
+import type { FileDiffMetadata } from '@pierre/diffs';
+
+import type { LineRange } from '../../../core/lineRanges.ts';
+import type { Layout } from '../layout/place.ts';
+import type { Note } from '../pages/pageRenderer/pageRenderer.ts';
+import { readRows } from '../partMarks/changedRows.ts';
+import { boundary } from '../selection/codeRange.ts';
+import { commentBox } from './box.ts';
+import type { Box } from './box.ts';
+import { lastLine, placeOn, stretchOn } from './lines.ts';
+import type { After, Comment, Covered, Numbered } from './lines.ts';
+import { tiesOn } from './ties.ts';
+
+/** A drawn page of code. */
+interface Page {
+  readonly index: number;
+  readonly root: ShadowRoot;
+}
+
+interface Entry {
+  comment: Comment;
+  readonly box: Box;
+  /** The longest text since the edit began, so that emptying it by mistake can be undone. */
+  fullest: string;
+}
+
+interface Context {
+  readonly layout: () => Layout;
+  readonly report: {
+    readonly changed: (comment: Comment) => void;
+    /** A comment went away, with the text to bring back. */
+    readonly dropped: (comment: Comment) => void;
+  };
+  /** Other comments are there now, so the pages need other boxes. */
+  readonly place: () => void;
+  /** Something else is lit up. */
+  readonly paint: () => void;
+  /** An edit ended with a key. */
+  readonly leave: () => void;
+}
+
+export interface Comments {
+  readonly set: (next: readonly Comment[]) => void;
+  /** Starts a new comment, and puts the cursor in it once it is drawn. */
+  readonly add: (index: number, covered: Covered) => void;
+  /** The boxes of a page, each with the line it goes under. */
+  readonly notesOn: (
+    block: { readonly index: number },
+    diff: FileDiffMetadata,
+    around: { readonly isFirst: boolean; readonly after: After },
+  ) => readonly Note[];
+  /** Whether something about these lines would be drawn on a page. */
+  readonly fits: (
+    covered: Covered,
+    diff: FileDiffMetadata,
+    around: { readonly isFirst: boolean; readonly after: After },
+  ) => boolean;
+  /** Draws the joining lines of a page, and lights up the lines of the comment in use. */
+  readonly paintPage: (page: Page) => void;
+  /** Whether a joining line runs past lines that are hidden, and in which version. */
+  readonly passes: (
+    index: number,
+    hidden: Readonly<Record<'old' | 'new', LineRange>>,
+  ) => Pass | undefined;
+  /** Underlines the characters of comments on the drawn pages. */
+  readonly paintCharacters: (pages: readonly Page[]) => void;
+  /** Redraws without ending the edit of the comment that has the focus. */
+  readonly keepFocus: (action: () => void) => void;
+  /** Puts the cursor back in its comment, or in a new one, as soon as that is on screen. */
+  readonly restoreFocus: () => HTMLElement | undefined;
+  readonly holdsFocus: () => boolean;
+  readonly close: () => void;
+}
+
+interface Pass {
+  readonly version: 'old' | 'new';
+  readonly isFaint: boolean;
+}
+
+const versionOf = (number: string | undefined) =>
+  number === undefined ? undefined : Number(number);
+
+/** The lines of a drawn column, with the numbers that it stands for. */
+const numbersIn = (column: Element, lines: readonly HTMLElement[]): readonly Numbered[] =>
+  lines.map(({ dataset }) => {
+    const number = Number(dataset.line);
+    const other = versionOf(dataset.altLine);
+
+    if (column.hasAttribute('data-deletions')) {
+      return { old: number };
+    }
+
+    if (column.hasAttribute('data-additions')) {
+      return { new: number };
+    }
+
+    if (dataset.lineType === 'change-deletion') {
+      return { old: number };
+    }
+
+    return other === undefined ? { new: number } : { new: number, old: other };
+  });
+
+const showTie = (element: HTMLElement, tie: string | undefined) => {
+  if (tie === undefined) {
+    element.removeAttribute('data-tie');
+  } else {
+    element.dataset.tie = tie;
+  }
+};
+
+/** What is drawn between a line and the next one: comments, and room for lines on the other side. */
+const partsBelow = (line: HTMLElement) => {
+  const parts: HTMLElement[] = [];
+  let next = line.nextElementSibling;
+
+  while (next instanceof HTMLElement && next.dataset.line === undefined) {
+    parts.push(next);
+    next = next.nextElementSibling;
+  }
+
+  return parts;
+};
+
+const columnsOf = (root: ShadowRoot) =>
+  Array.from(root.querySelectorAll('[data-code]'), (column) => {
+    const lines = Array.from(column.querySelectorAll<HTMLElement>('[data-line]'));
+
+    return { column, lines, numbers: numbersIn(column, lines) };
+  });
+
+type Column = ReturnType<typeof columnsOf>[number];
+
+/** Side by side, a comment is joined to its lines in the column that it is drawn in. */
+const isJoinedIn = ({ column }: Column, { under }: Covered) => {
+  const opposite = under === 'old' ? 'data-additions' : 'data-deletions';
+
+  return !column.hasAttribute(opposite);
+};
+
+const spanOf = ({ lines, under }: Covered): LineRange => [
+  lines[under][0]?.[0] ?? 0,
+  lastLine({ lines, under }),
+];
+
+const setEdge = (range: Range, edge: 'setStart' | 'setEnd', place: ReturnType<typeof boundary>) => {
+  if (place) {
+    range[edge](place.text, place.remaining);
+  }
+};
+
+const textRange = ({ lines, numbers }: Column, covered: Comment): Range | undefined => {
+  const { characters, under } = covered;
+  const [from, to] = spanOf(covered);
+
+  const inside = lines.flatMap((line, at) => {
+    const number = numbers[at]?.[under] ?? 0;
+
+    return number >= from && number <= to ? [{ line, number }] : [];
+  });
+
+  const first = inside.at(0);
+  const last = inside.at(-1);
+
+  if (!characters || !first || !last) {
+    return undefined;
+  }
+
+  // A page can start or end in the middle of the comment.
+  const start = first.number === from ? characters[0] : 0;
+  const end = last.number === to ? characters[1] : last.line.textContent.length;
+  const range = document.createRange();
+
+  setEdge(range, 'setStart', boundary(first.line, start));
+  setEdge(range, 'setEnd', boundary(last.line, end));
+
+  return range;
+};
+
+/** The lines to light up for a comment, in either column. Characters light up by themselves. */
+const linesOf = ({ numbers }: Column, comment: Comment | undefined): ReadonlySet<number> =>
+  (comment && !comment.characters ? stretchOn(numbers, comment)?.solid : undefined) ??
+  new Set<number>();
+
+export const diffComments = ({ layout, report, place, paint, leave }: Context): Comments => {
+  let entries = new Map<string, Entry>();
+  /** The comments as the review last gave them. */
+  let given = new Set<string>();
+  let pointed: string | undefined;
+  let focused: string | undefined;
+  /** The comment to put the cursor in once it is drawn. */
+  let wanted: string | undefined;
+  let isHeld = false;
+
+  const lit = () => pointed ?? focused;
+
+  const commentsIn = (index: number) =>
+    Array.from(entries.values(), ({ comment }) => comment).filter(
+      (comment) => comment.index === index,
+    );
+
+  const showLit = () => {
+    const id = lit();
+
+    for (const [other, { box }] of entries) {
+      box.element.toggleAttribute('data-lit', other === id);
+      box.element.toggleAttribute('data-faint', id !== undefined && other !== id);
+      box.element.toggleAttribute('data-open', other === focused);
+    }
+
+    paint();
+  };
+
+  const forget = (id: string) => {
+    entries.delete(id);
+    pointed = pointed === id ? undefined : pointed;
+    focused = focused === id ? undefined : focused;
+    wanted = wanted === id ? undefined : wanted;
+  };
+
+  const drop = (id: string, text: string) => {
+    const entry = entries.get(id);
+
+    if (!entry) {
+      return;
+    }
+
+    forget(id);
+    report.dropped({ ...entry.comment, text });
+    place();
+    showLit();
+  };
+
+  const finish = (id: string) => {
+    const entry = entries.get(id);
+
+    focused = undefined;
+
+    if (entry?.comment.text.trim() === '') {
+      drop(id, entry.fullest);
+    } else {
+      showLit();
+    }
+  };
+
+  const make = (comment: Comment): Entry => {
+    const { id } = comment;
+
+    const box = commentBox(comment, {
+      type: (text) => {
+        const entry = entries.get(id);
+
+        if (entry) {
+          entry.comment = { ...entry.comment, text };
+
+          if (text.trim() !== '' && text.length >= entry.fullest.length) {
+            entry.fullest = text;
+          }
+
+          report.changed(entry.comment);
+        }
+      },
+      remove: () => {
+        drop(id, entries.get(id)?.comment.text ?? '');
+        leave();
+      },
+      leave,
+      focus: () => {
+        focused = id;
+        const entry = entries.get(id);
+
+        if (entry && !isHeld) {
+          entry.fullest = entry.comment.text;
+        }
+
+        showLit();
+      },
+      blur: () => {
+        // The window can lose the focus without the reader leaving the comment.
+        if (!isHeld && document.hasFocus()) {
+          finish(id);
+        }
+      },
+      point: (over) => {
+        const next = over ? id : undefined;
+
+        if (pointed !== next) {
+          pointed = next;
+          showLit();
+        }
+      },
+    });
+
+    return { comment, box, fullest: comment.text };
+  };
+
+  const set = (next: readonly Comment[]) => {
+    const now = new Map(next.map((comment) => [comment.id, comment]));
+    const gone = Array.from(given).filter((id) => !now.has(id) && entries.has(id));
+    const added = next.filter(({ id }) => !entries.has(id) && !given.has(id));
+
+    given = new Set(now.keys());
+
+    if (gone.length === 0 && added.length === 0) {
+      return;
+    }
+
+    gone.forEach(forget);
+
+    for (const comment of added) {
+      entries.set(comment.id, make(comment));
+    }
+
+    place();
+    showLit();
+  };
+
+  const add = (index: number, covered: Covered) => {
+    const id = crypto.randomUUID();
+
+    entries.set(id, make({ id, index, text: '', ...covered }));
+    wanted = id;
+    place();
+    showLit();
+  };
+
+  const notesOn: Comments['notesOn'] = ({ index }, diff, around) => {
+    const here = Array.from(entries.values()).filter(({ comment }) => comment.index === index);
+
+    if (here.length === 0) {
+      return [];
+    }
+
+    const rows = readRows(diff, layout());
+    const used = new Set<string>();
+
+    return here
+      .toSorted((a, b) => spanOf(a.comment)[0] - spanOf(b.comment)[0])
+      .flatMap(({ comment, box }) => {
+        const found = placeOn(rows, comment, around);
+
+        if (!found) {
+          return [];
+        }
+
+        const line = found.version + ':' + found.line;
+
+        box.element.toggleAttribute('data-stacked', used.has(line));
+        used.add(line);
+
+        return [{ ...found, element: box.element }];
+      });
+  };
+
+  const paintPage = ({ index, root }: Page) => {
+    const here = commentsIn(index);
+
+    if (here.length === 0 && !root.host.hasAttribute('data-commented')) {
+      return;
+    }
+
+    root.host.toggleAttribute('data-commented', here.length > 0);
+
+    const current = here.find(({ id }) => id === lit());
+
+    for (const column of columnsOf(root)) {
+      const joined = here.filter((comment) => isJoinedIn(column, comment));
+      const ties = tiesOn(column.numbers, joined, lit());
+      const covered = linesOf(column, current);
+
+      column.lines.forEach((line, at) => {
+        showTie(line, ties[at]?.beside);
+        line.toggleAttribute('data-about', covered.has(at));
+
+        for (const below of partsBelow(line)) {
+          showTie(below, ties[at]?.below);
+        }
+      });
+    }
+  };
+
+  const passes: Comments['passes'] = (index, hidden) => {
+    const across = commentsIn(index).filter((comment) => {
+      const [from, to] = spanOf(comment);
+      const [first, last] = hidden[comment.under];
+
+      return from < first && to > last;
+    });
+
+    const [first] = across;
+    const id = lit();
+
+    return (
+      first && {
+        version: first.under,
+        isFaint: id !== undefined && !across.some((comment) => comment.id === id),
+      }
+    );
+  };
+
+  const paintCharacters = (pages: readonly Page[]) => {
+    const all = new Highlight();
+    const current = new Highlight();
+
+    const ranges = pages.flatMap(({ index, root }) =>
+      columnsOf(root).flatMap((column) =>
+        commentsIn(index)
+          .filter((comment) => isJoinedIn(column, comment))
+          .map((comment) => ({ id: comment.id, range: textRange(column, comment) })),
+      ),
+    );
+
+    for (const { id, range } of ranges) {
+      if (range) {
+        all.add(range);
+      }
+
+      if (range && id === lit()) {
+        current.add(range);
+      }
+    }
+
+    CSS.highlights.set('commented', all);
+    CSS.highlights.set('current-comment', current);
+  };
+
+  const holdsFocus = () => focused !== undefined;
+
+  const keepFocus = (action: () => void) => {
+    if (isHeld || focused === undefined) {
+      action();
+
+      return;
+    }
+
+    const id = focused;
+
+    isHeld = true;
+    action();
+
+    if (entries.get(id)?.box.field !== document.activeElement) {
+      wanted ??= id;
+    }
+
+    isHeld = wanted === id;
+  };
+
+  const restoreFocus = () => {
+    const box = wanted === undefined ? undefined : entries.get(wanted)?.box;
+
+    if (box?.element.isConnected !== true) {
+      return undefined;
+    }
+
+    wanted = undefined;
+    box.field.focus({ preventScroll: true });
+    isHeld = false;
+
+    return box.element;
+  };
+
+  const close = () => {
+    entries = new Map();
+    CSS.highlights.delete('commented');
+    CSS.highlights.delete('current-comment');
+  };
+
+  return {
+    set,
+    add,
+    notesOn,
+    paintPage,
+    fits: (covered, diff, around) =>
+      placeOn(readRows(diff, layout()), covered, around) !== undefined,
+    passes,
+    paintCharacters,
+    keepFocus,
+    restoreFocus,
+    holdsFocus,
+    close,
+  };
+};

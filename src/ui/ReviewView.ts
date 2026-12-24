@@ -9,6 +9,8 @@ import { folderOrder } from '../core/fileGroups.ts';
 import { LineRanges, Lines } from '../core/lineRanges.ts';
 import { addPattern } from '../core/pathPatterns/pathPatterns.ts';
 import {
+  Comment,
+  Comments,
   FileLine,
   Found,
   Mark,
@@ -24,6 +26,7 @@ import {
   ReviewError,
   Reviews,
   SearchedFiles,
+  ShownComment,
 } from '../core/review.ts';
 import type { HiddenLines } from '../core/review.ts';
 import { button } from '../kit/controls/button.ts';
@@ -40,6 +43,16 @@ import { isUsable, readFonts } from '../kit/style/codeStyle.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu/CommandMenu.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
+import {
+  changeComment,
+  drawDeleted,
+  dropComment,
+  failSave,
+  finishSave,
+  startSave,
+  undoDelete,
+} from './comments.ts';
+import type { Commented } from './comments.ts';
 import { DiffView, Pages, Shown } from './DiffView/DiffView.ts';
 import type { Content } from './DiffView/DiffView.ts';
 import { hidesCode } from './DiffView/gaps/gaps.ts';
@@ -219,7 +232,7 @@ const shownAtFirst = (
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
-  act: 'visit' | 'open' | 'match' | 'pick' | 'file' | 'part' | 'first' | 'last',
+  act: 'visit' | 'open' | 'match' | 'pick' | 'file' | 'part' | 'first' | 'last' | 'comment',
   index: number,
 ) => ({
   ...model,
@@ -571,6 +584,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: {
     review: Review,
     marks: Marks,
+    comments: Comments,
     choices: Choices,
     repositories: Schema.Array(Repository),
     problem: Schema.optionalKey(Schema.String),
@@ -656,6 +670,16 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   SavedMarks: { ...changesToSave },
   FailedMarks: { ...changesToSave, message: Schema.String },
   ClosedMarksProblem: {},
+  /** Asked for in a menu, which gives the focus back first. */
+  RequestedComment: {},
+  PressedComment: {},
+  ChangedComment: { comment: ShownComment },
+  DroppedComment: { comment: ShownComment },
+  PressedUndoDelete: {},
+  ClosedDeleted: {},
+  SavedComments: {},
+  FailedComments: { comments: Schema.Array(Comment), message: Schema.String },
+  ClosedCommentsProblem: {},
   PressedNextChange: {},
   PressedPreviousChange: {},
   PassedChanges: { index: Schema.Int, direction: Schema.Literals([1, -1]) },
@@ -765,6 +789,27 @@ export class OpenInEditor extends Command.Service<OpenInEditor>()('lagotto/ui/Op
           Effect.match({
             onSuccess: () => ReviewMessage.OpenedEditor(),
             onFailure: (error) => ReviewMessage.FailedEditor({ message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
+export class SaveComments extends Command.Service<SaveComments>()('lagotto/ui/SaveComments', {
+  args: { comments: Schema.Array(Comment) },
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* RpcClient.make(Reviews);
+
+      return ({ comments }) =>
+        client.saveComments({ comments }).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: () => ReviewMessage.SavedComments(),
+            onFailure: (error) =>
+              ReviewMessage.FailedComments({ comments, message: explain(error) }),
           }),
         );
     }),
@@ -1109,8 +1154,17 @@ const afterHotkey = {
   nextFile: ReviewMessage.PressedNextFile(),
   previousFile: ReviewMessage.PressedPreviousFile(),
   viewedChange: ReviewMessage.PickedLines(),
+  comment: ReviewMessage.RequestedComment(),
+  undoDelete: ReviewMessage.PressedUndoDelete(),
   editor: ReviewMessage.PickedEditor({}),
   copy: ReviewMessage.CopiedSelection(),
+};
+
+/** Saves what changed, unless a save is under way that goes on with it. */
+const saveComments = <M extends Commented>(changed: M) => {
+  const { model, saves } = startSave(changed);
+
+  return { model, saving: saves.map((comments) => SaveComments.make({ comments })) };
 };
 
 const turnSidebar = (open: boolean) => ReviewMessage.PickedChoices({ changes: { sidebar: open } });
@@ -1133,10 +1187,12 @@ const drawAlerts = (
     problem,
     fileProblem,
     marksProblem,
+    commentsProblem,
+    deletedComments,
     searchProblem,
     editorProblem,
     copyFailed,
-  }: {
+  }: Pick<Commented, 'commentsProblem' | 'deletedComments'> & {
     problem: string | undefined;
     fileProblem: string | undefined;
     marksProblem: string | undefined;
@@ -1158,6 +1214,7 @@ const drawAlerts = (
   const wrong = drawProblem(problem, ReviewMessage.ClosedProblem());
   const wrongFile = drawProblem(fileProblem, ReviewMessage.ClosedFileProblem());
   const wrongMarks = drawProblem(marksProblem, ReviewMessage.ClosedMarksProblem());
+  const wrongComments = drawProblem(commentsProblem, ReviewMessage.ClosedCommentsProblem());
   const wrongSearch = drawProblem(searchProblem, ReviewMessage.ClosedSearchProblem());
 
   const wrongEditor = drawProblem(editorProblem, ReviewMessage.ClosedEditorProblem());
@@ -1166,9 +1223,15 @@ const drawAlerts = (
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
     : null;
 
-  return h.div
-    .class('alerts')
-    .children(wrong, wrongFile, wrongMarks, wrongSearch, wrongEditor, copyFailure);
+  const deleted = drawDeleted(
+    h,
+    { deletedComments },
+    { undo: ReviewMessage.PressedUndoDelete(), close: ReviewMessage.ClosedDeleted() },
+  );
+
+  const problems = [wrong, wrongFile, wrongMarks, wrongComments, wrongSearch, wrongEditor];
+
+  return h.div.class('alerts').children(...problems, deleted, copyFailure);
 };
 
 const searchIn = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
@@ -1435,6 +1498,12 @@ export const ReviewViewNoDeps = Html.component({
       marksProblem: Schema.UndefinedOr(Schema.String),
       /** Every file as it is sorted by folder or kind. */
       sorted: Schema.Array(Schema.Int),
+      comments: Schema.Array(ShownComment),
+      unsavedComments: Schema.Array(Comment),
+      savingComments: Schema.Boolean,
+      /** What is wrong with the saved comments, until it is fixed or closed. */
+      commentsProblem: Schema.UndefinedOr(Schema.String),
+      deletedComments: Schema.Array(ShownComment),
       order: Schema.Array(Schema.Int),
       sections: Schema.Array(Section),
       /** The files in Review that the tree or the diff shows, in order. */
@@ -1481,6 +1550,7 @@ export const ReviewViewNoDeps = Html.component({
         'expandAll',
         'copy',
         'locate',
+        'comment',
       ]),
       target: Schema.Int,
       sequence: Schema.Int,
@@ -1512,7 +1582,7 @@ export const ReviewViewNoDeps = Html.component({
 }).make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
-    LoadedReview: (context, { review, marks, choices, repositories, problem }) => {
+    LoadedReview: (context, { review, marks, comments, choices, repositories, problem }) => {
       // The diff says which one it draws once it has measured its width.
       const drawn: typeof DrawnLayout.Type = choices.layout === 'unified' ? 'unified' : 'split';
       const files = formatFiles(review, marks);
@@ -1555,6 +1625,11 @@ export const ReviewViewNoDeps = Html.component({
         unsavedWaited: [],
         marksProblem: marks.problem,
         sorted,
+        comments: comments.shown,
+        unsavedComments: [],
+        savingComments: false,
+        commentsProblem: comments.problem,
+        deletedComments: [],
         selected: 0,
         recent: [],
         act: 'visit' as const,
@@ -2222,6 +2297,68 @@ export const ReviewViewNoDeps = Html.component({
     },
     ClosedMarksProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, marksProblem: undefined } : model,
+    RequestedComment: (context) =>
+      context
+        .set(context.model)
+        .run(HtmlCommand.waitForPaint(() => ReviewMessage.PressedComment())),
+    PressedComment: ({ model }) =>
+      model.state === 'ready' ? moveTo(model, 'comment', model.selected) : model,
+    ChangedComment: (context, { comment }) => {
+      if (context.model.state !== 'ready') {
+        return context.model;
+      }
+
+      const { model, saving } = saveComments(changeComment(context.model, comment));
+
+      return context.set(model).run(...saving);
+    },
+    DroppedComment: (context, { comment }) => {
+      if (context.model.state !== 'ready') {
+        return context.model;
+      }
+
+      const { model, saving } = saveComments(dropComment(context.model, comment));
+
+      return context.set(model).run(...saving);
+    },
+    PressedUndoDelete: (context) => {
+      if (context.model.state !== 'ready') {
+        return context.model;
+      }
+
+      const { model, saving } = saveComments(undoDelete(context.model));
+      // The button is gone then.
+      const focus = model.deletedComments.length === 0 ? [FocusDiff.make({})] : [];
+
+      return context.set(model).run(...saving, ...focus);
+    },
+    ClosedDeleted: (context) =>
+      context.model.state === 'ready'
+        ? context.set({ ...context.model, deletedComments: [] }).run(FocusDiff.make({}))
+        : context.model,
+    SavedComments: (context) => {
+      if (context.model.state !== 'ready') {
+        return context.model;
+      }
+
+      const { model, saving } = saveComments(finishSave(context.model));
+
+      return context.set(model).run(...saving);
+    },
+    FailedComments: (context, { comments, message }) => {
+      if (context.model.state !== 'ready') {
+        return context.model;
+      }
+
+      const hasNewer = context.model.unsavedComments.length > 0;
+      const failed = failSave(context.model, comments, message);
+      // The same text would fail again, so that waits for the next change.
+      const { model, saving } = hasNewer ? saveComments(failed) : { model: failed, saving: [] };
+
+      return context.set(model).run(...saving);
+    },
+    ClosedCommentsProblem: ({ model }) =>
+      model.state === 'ready' ? { ...model, commentsProblem: undefined } : model,
     PickedChoices: (context, { changes, restored }) => {
       const { model } = context;
 
@@ -2428,6 +2565,8 @@ export const ReviewViewNoDeps = Html.component({
               LocatedLine: ({ index, line }) => ReviewMessage.LocatedLine({ index, line }),
               MarkedLines: ({ picked, viewed, go }) =>
                 ReviewMessage.MarkedLines({ picked, viewed, go }),
+              ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
+              DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
             },
             props: {
               files: review.files,
@@ -2437,6 +2576,7 @@ export const ReviewViewNoDeps = Html.component({
               changed: model.changed,
               cleared: model.cleared,
               waiting,
+              comments: model.comments,
               rendered: choices.rendered,
               layout,
               wrap,
@@ -2656,6 +2796,7 @@ export const ReviewViewNoDeps = Html.component({
             clearable: clearing,
             undoable: model.undoable.length > 0,
             returnable: unread.length,
+            restorable: model.deletedComments.length > 0,
             files: review.files,
             order: model.order,
             listed: offered(model),
@@ -2704,6 +2845,7 @@ export const ReviewViewNoDeps = Html.component({
               }),
             CopiedSelection: () => ReviewMessage.CopiedSelection(),
             MarkedSelection: () => ReviewMessage.PickedLines(),
+            CommentedSelection: () => ReviewMessage.RequestedComment(),
             OpenedMenu: () => ReviewMessage.CompletedNotice(),
             StartedCopy: () => ReviewMessage.CompletedNotice(),
             FailedCopy: () => ReviewMessage.FailedCopy(),
@@ -2735,6 +2877,13 @@ export const ReviewViewNoDeps = Html.component({
     }
 
     const { open } = model.settings;
+    const canUndo = model.deletedComments.length > 0;
+
+    // A text field undoes its own changes.
+    const undo = canUndo
+      ? hotkey(commands.undoDelete, ReviewMessage.PressedUndoDelete(), { whileTyping: false })
+      : [];
+
     const turnSettings = open ? ReviewMessage.ClosedSettings() : ReviewMessage.OpenedSettings({});
 
     return [
@@ -2745,6 +2894,8 @@ export const ReviewViewNoDeps = Html.component({
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
           ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
           ...hotkey(commands.viewed, ReviewMessage.PickedViewed()),
+          ...hotkey(commands.comment, ReviewMessage.PressedComment()),
+          ...undo,
           ...hotkey(commands.editor, ReviewMessage.PickedEditor({})),
           ...hotkey(commands.review, ReviewMessage.ToggledReview({})),
           ...hotkey(commands.putOff, ReviewMessage.PutOff({})),
@@ -2790,6 +2941,7 @@ export const ReviewView = ReviewViewNoDeps.pipe(
       ReadReview.layer,
       SaveChoices.layer,
       SaveMarks.layer,
+      SaveComments.layer,
       OpenInEditor.layer,
       SearchText.layer,
       pages,

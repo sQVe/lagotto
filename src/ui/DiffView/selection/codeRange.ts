@@ -214,3 +214,25 @@ export const markRanges = (
     element.setAttribute(attribute, '');
   }
 };
+
+/** Where a character of a drawn line is among its texts. */
+export const boundary = (
+  row: HTMLElement,
+  offset: number,
+): { readonly text: Node; readonly remaining: number } | undefined => {
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+  let remaining = offset;
+
+  while (walker.nextNode()) {
+    const text = walker.currentNode;
+    const size = text.textContent?.length ?? 0;
+
+    if (remaining <= size) {
+      return { text, remaining };
+    }
+
+    remaining -= size;
+  }
+
+  return undefined;
+};

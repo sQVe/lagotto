@@ -122,6 +122,7 @@ const makeRenderer = (primed: number[]): PageRenderer => ({
     primed.push(block.page);
   },
   mount: () => undefined,
+  annotate: () => undefined,
   release: () => undefined,
   arrange: () => undefined,
   close: () => undefined,

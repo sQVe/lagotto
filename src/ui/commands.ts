@@ -29,6 +29,8 @@ export const commands = {
   previousFile: { name: 'Previous file', key: 'p', modified: false },
   viewedChange: { name: 'Mark change or selected lines as viewed', key: ' ', modified: false },
   viewed: { name: 'Mark file as viewed', key: 'v', modified: false },
+  comment: { name: 'Comment on change or selected lines', key: 'c', modified: false },
+  undoDelete: { name: 'Undo deleting a comment', key: 'z', modified: true },
   editor: { name: 'Open in editor', key: 'e', modified: false },
   review: { name: 'Add file to Review, or put it back', key: 'r', modified: false },
   putOff: { name: 'Put off file in Review', key: 'l', modified: false },
@@ -55,13 +57,17 @@ export const commandTip = (command: Command): ReturnType<typeof tip> =>
 export const hotkey = <M>(
   { key, modified }: Command,
   message: M,
-  { onMac = mac, whileModal = false }: { onMac?: boolean; whileModal?: boolean } = {},
+  {
+    onMac = mac,
+    whileModal = false,
+    whileTyping = modified,
+  }: { onMac?: boolean; whileModal?: boolean; whileTyping?: boolean } = {},
 ): readonly HtmlKeyboard.Shortcut<M>[] =>
   Array.from(new Set([key, key.toUpperCase()]), (typed) => ({
     key: typed,
     message,
     ctrl: modified && !onMac,
     meta: modified && onMac,
-    whileTyping: modified,
+    whileTyping,
     whileModal,
   }));

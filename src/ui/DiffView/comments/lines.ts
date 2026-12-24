@@ -1,0 +1,246 @@
+import { holdsLine, linesFrom } from '../../../core/lineRanges.ts';
+import type { LineRange } from '../../../core/lineRanges.ts';
+import type { ShownComment } from '../../../core/review.ts';
+import type { Side } from '../layout/place.ts';
+import { linesOn, selectedRows } from '../partMarks/changedRows.ts';
+import type { Edge, PatchRow } from '../partMarks/changedRows.ts';
+
+export type Comment = typeof ShownComment.Type;
+
+type Version = Comment['under'];
+
+/** What a comment is about. */
+export type Covered = Pick<Comment, 'lines' | 'characters' | 'under'>;
+
+/** The selected part of a page. A side without an edge goes on past the page. */
+export interface SelectedPage {
+  readonly rows: readonly PatchRow[];
+  readonly side: Side;
+  readonly first?: Edge | undefined;
+  readonly last?: Edge | undefined;
+}
+
+/** What is hidden right after a page, or the end of the file, or another page. */
+export type After = LineRangeByVersion | 'end' | 'page';
+
+type LineRangeByVersion = Readonly<Record<Version, LineRange>>;
+
+interface Around {
+  /** Whether it is the first page of its file. */
+  readonly isFirst: boolean;
+  readonly after: After;
+}
+
+/** A drawn line, with its number in each version that its column shows. */
+export type Numbered = Partial<Record<Version, number>>;
+
+/** Where the joining line of a comment runs in a column, and beside which lines it is solid. */
+export interface Stretch {
+  readonly from: number;
+  readonly to: number;
+  readonly solid: ReadonlySet<number>;
+  /** Whether the comment also covers lines on a later page. */
+  readonly goesOn: boolean;
+}
+
+const versionOf = (side: Side): Version => (side === 'left' ? 'old' : 'new');
+
+const other = (version: Version): Version => (version === 'old' ? 'new' : 'old');
+
+/** The rows of a page that a selection touches, in the version it was made in. */
+const touchedRows = ({ rows, side, first, last }: SelectedPage) => {
+  const [from, to] = selectedRows(rows, side, first, last);
+
+  return linesOn(rows, side).filter(({ row }) => row >= from && row < to);
+};
+
+/** Which characters of its lines a selection covers, unless it covers them all. */
+const charactersIn = (pages: readonly SelectedPage[]): Covered['characters'] => {
+  const start = pages[0];
+  const end = pages.at(-1);
+
+  if (!start?.first || !end?.last) {
+    return undefined;
+  }
+
+  const { first } = start;
+  const { last } = end;
+  // A selection can start past the end of a line or stop before the start of one.
+  const isFirstTouched = linesOn(start.rows, start.side)[first.line] === touchedRows(start)[0];
+  const lastTouched = touchedRows(end).at(-1);
+  const isLastTouched = linesOn(end.rows, end.side)[last.line] === lastTouched;
+  const length = lastTouched?.length ?? 0;
+  const from = isFirstTouched ? first.offset : 0;
+  const to = isLastTouched ? Math.min(last.offset, length) : length;
+
+  return from === 0 && to === length ? undefined : [from, to];
+};
+
+/**
+ * Says what a selection within one file is about, given its pages from the top. An unchanged line
+ * that is selected in both versions counts as new.
+ */
+export const coverSelection = (
+  pages: readonly SelectedPage[],
+  isQuiet: boolean,
+): Covered | undefined => {
+  const covered = new Map<PatchRow, Set<Version>>();
+
+  for (const page of pages) {
+    for (const row of touchedRows(page)) {
+      const isUnchanged = row.old !== undefined && row.new !== undefined;
+      // Without whitespace changes, both sides show the new version of an unchanged line.
+      const version = isQuiet && isUnchanged ? 'new' : versionOf(page.side);
+
+      covered.set(row, (covered.get(row) ?? new Set<Version>()).add(version));
+    }
+  }
+
+  const listed = Array.from(new Set(pages.map(({ rows }) => rows))).flat();
+
+  const lines = listed.flatMap((row) => {
+    const versions = covered.get(row);
+
+    if (!versions) {
+      return [];
+    }
+
+    const version: Version = versions.has('new') ? 'new' : 'old';
+
+    return [{ version, line: row[version] ?? 0 }];
+  });
+
+  const last = lines.at(-1);
+
+  if (!last) {
+    return undefined;
+  }
+
+  const numbers = (version: Version) =>
+    lines.flatMap((one) => (one.version === version ? one.line : []));
+
+  const isOneVersion = new Set(lines.map(({ version }) => version)).size === 1;
+  // Only the first page of one stretch has a start, and only its last page has an end.
+  const isStartedAgain = pages.slice(1).some(({ first }) => first !== undefined);
+  const isEndedBefore = pages.slice(0, -1).some((page) => page.last !== undefined);
+  const isOneStretch = !isStartedAgain && !isEndedBefore;
+  const characters = isOneVersion && isOneStretch ? charactersIn(pages) : undefined;
+
+  return {
+    lines: linesFrom(numbers('old'), numbers('new')),
+    under: last.version,
+    ...(characters ? { characters } : {}),
+  };
+};
+
+/** The line that a comment sits under. */
+export const lastLine = ({ lines, under }: Covered): number => lines[under].at(-1)?.[1] ?? 0;
+
+const isHidden = (after: After, version: Version, line: number) =>
+  typeof after === 'object' && line >= after[version][0] && line <= after[version][1];
+
+const isBefore = (after: After, version: Version, line: number) =>
+  typeof after !== 'object' || line < after[version][0];
+
+/** Whether a page is the one to show a line at, when it is drawn there or hidden beside it. */
+const holds = (
+  numbers: readonly number[],
+  version: Version,
+  line: number,
+  { isFirst, after }: Around,
+) => {
+  const first = numbers[0];
+  const last = numbers.at(-1);
+
+  if (isHidden(after, version, line)) {
+    return true;
+  }
+
+  // A page can have only lines of the other version.
+  if (first === undefined || last === undefined) {
+    return isFirst && isBefore(after, version, line);
+  }
+
+  if (line > last) {
+    return after === 'end';
+  }
+
+  return isFirst || line >= first;
+};
+
+/** Where a comment goes on a page: under a line of one version, or nowhere on this page. */
+export const placeOn = (
+  rows: readonly PatchRow[],
+  covered: Covered,
+  around: Around,
+): { readonly version: Version; readonly line: number } | undefined => {
+  const { under } = covered;
+  const line = lastLine(covered);
+  const numbers = rows.flatMap((row) => row[under] ?? []);
+
+  if (!holds(numbers, under, line, around)) {
+    return undefined;
+  }
+
+  const near = numbers.findLast((number) => number <= line) ?? numbers[0];
+
+  if (near !== undefined) {
+    return { version: under, line: near };
+  }
+
+  const beside = rows.flatMap((row) => row[other(under)] ?? []).at(-1);
+
+  return beside === undefined ? undefined : { version: other(under), line: beside };
+};
+
+const versions = ['old', 'new'] as const;
+
+/** Finds the lines of a comment in a column, also when it starts or ends on another page. */
+export const stretchOn = (
+  column: readonly Numbered[],
+  { lines }: Pick<Covered, 'lines'>,
+): Stretch | undefined => {
+  const isIn = (line: Numbered, version: Version) => {
+    const number = line[version];
+
+    return number !== undefined && holdsLine(lines[version], number);
+  };
+
+  const places = Array.from(column.keys()).filter((place) =>
+    versions.some((version) => isIn(column[place] ?? {}, version)),
+  );
+
+  const startsAbove = versions.some((version) => {
+    const first = column.find((line) => line[version] !== undefined)?.[version] ?? 0;
+
+    return (lines[version][0]?.[0] ?? Infinity) < first;
+  });
+
+  const endsBelow = versions.some((version) => {
+    const last = column.findLast((line) => line[version] !== undefined)?.[version] ?? Infinity;
+
+    return (lines[version].at(-1)?.[1] ?? 0) > last;
+  });
+
+  const from = startsAbove ? 0 : places[0];
+  const to = endsBelow ? column.length - 1 : places.at(-1);
+
+  return from === undefined || to === undefined
+    ? undefined
+    : { from, to, solid: new Set(places), goesOn: endsBelow };
+};
+
+const list = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
+/** Names lines, as in “Lines 13–15 and 32”. The old ones only when there are no new ones. */
+export const describeLines = ({ lines }: Pick<Covered, 'lines'>): string => {
+  const isOld = lines.new.length === 0;
+  const ranges = isOld ? lines.old : lines.new;
+  const names = ranges.map(([from, to]) => (from === to ? String(from) : from + '–' + to));
+  const isOne = ranges.length === 1 && ranges[0]?.[0] === ranges[0]?.[1];
+  const word = isOne ? 'line' : 'lines';
+
+  const name = isOld ? 'Old ' + word : word.replace('l', 'L');
+
+  return name + ' ' + list.format(names);
+};

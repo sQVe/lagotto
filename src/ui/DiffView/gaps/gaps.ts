@@ -5,7 +5,7 @@ import type { PagedFile } from '../layout/place.ts';
 import type { Read } from '../selection/copiedText.ts';
 
 /** What a gap still hides, and whether the file has code on both sides of it. */
-interface Gap extends HiddenLines {
+export interface Gap extends HiddenLines {
   /** Which gap of the file it is, from the top. */
   readonly gap: number;
   readonly above: boolean;

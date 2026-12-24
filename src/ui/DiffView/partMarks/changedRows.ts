@@ -20,7 +20,7 @@ interface DrawnPage {
   readonly rows: readonly PatchRow[];
 }
 
-interface Edge {
+export interface Edge {
   readonly line: number;
   readonly offset: number;
 }

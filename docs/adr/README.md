@@ -54,6 +54,7 @@ enough to understand the choice and why in one reading.
 - [0033: List each part of the diff view as a module](./0033-diff-view-modules.md)
 - [0034: Recognize commented lines by their code and the code around them](./0034-saved-comments.md)
 - [0035: Run the reader's own editor command without a shell](./0035-editor-command.md)
+- [0036: Write comments under the lines they are about](./0036-comments-in-the-diff.md)
 
 ## Retired
 

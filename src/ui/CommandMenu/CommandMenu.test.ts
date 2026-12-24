@@ -28,6 +28,7 @@ const props = {
   clearable: 2,
   undoable: false,
   returnable: 0,
+  restorable: false,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
   listed: [1, 0],

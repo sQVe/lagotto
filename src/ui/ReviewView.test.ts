@@ -29,6 +29,7 @@ import {
   ReviewMessage,
   ReviewViewNoDeps,
   SaveChoices,
+  SaveComments,
   SaveMarks,
   SearchText,
   WaitForNotice,
@@ -82,6 +83,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
 const marks = { viewed: [], parts: [], changed: [], queue: [], cleared: [] };
 
 const loaded = ReviewMessage.LoadedReview({
+  comments: { shown: [] },
   repositories: [],
   review,
   marks,
@@ -193,6 +195,11 @@ it.effect('a successful review replaces an earlier failure', () =>
       pointed: undefined,
       marksProblem: undefined,
       sorted: [0, 1],
+      comments: [],
+      unsavedComments: [],
+      savingComments: false,
+      commentsProblem: undefined,
+      deletedComments: [],
       order: [0, 1],
       sections: [
         { name: 'Review', files: [], flat: true, folded: false },
@@ -253,6 +260,7 @@ it.effect('keeps the same files mounted through navigation until a new review lo
 
     story.send(
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review: { ...review, files: [] },
         marks,
@@ -316,6 +324,7 @@ it.effect('regrouping keeps the open file and the filter, and is saved', () =>
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review: mixed,
         marks,
@@ -356,6 +365,7 @@ it.effect('a review opened by folder starts at the first file in the tree', () =
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review: mixed,
         marks,
@@ -427,6 +437,7 @@ it.effect('remembers the files jumped from, also after scrolling, the newest fir
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review: mixed,
         marks,
@@ -456,6 +467,7 @@ it.effect('N and P follow the files listed, in their order, and stop at the ends
     const heading = scene.expect(HtmlLocator.role('heading', { level: 2 }));
 
     const folders = ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review: mixed,
       marks,
@@ -573,6 +585,7 @@ it.effect.each([
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review: { ...review, files },
         marks,
@@ -596,6 +609,7 @@ it.effect.each([
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review: { ...review, files },
         marks,
@@ -666,6 +680,7 @@ const withEditor = (editor: string) =>
     repositories: [],
     review: { ...review, files: review.files.map((file) => ({ ...file, status: 'M' })) },
     marks,
+    comments: { shown: [] },
     choices: { ...choices('kind'), editor },
   });
 
@@ -725,6 +740,7 @@ it.effect('says why a deleted file does not open', () =>
       repositories: [],
       review: { ...review, files },
       marks,
+      comments: { shown: [] },
       choices: { ...choices('kind'), editor: 'ed {file}' },
     });
 
@@ -750,6 +766,7 @@ it.effect('opens the saved Markdown default and reports a failed save', () =>
     const alert = HtmlLocator.role('alert');
 
     const source = ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review,
       marks,
@@ -776,6 +793,7 @@ it.effect('says what is wrong with the saved choices until a save replaces them'
     const alert = HtmlLocator.role('alert');
 
     const damaged = ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review,
       marks,
@@ -800,6 +818,7 @@ it.effect('starts with the saved width and saves a new one without moving the fi
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     const wide = ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review,
       marks,
@@ -953,6 +972,7 @@ const five: typeof Marks.Type = {
 };
 
 const spacedReview = ReviewMessage.LoadedReview({
+  comments: { shown: [] },
   repositories: [],
   review: spaced,
   marks: five,
@@ -1041,6 +1061,7 @@ it.effect('the button of a closed sidebar says how many files a filter shows', (
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     const closed = ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review,
       marks,
@@ -1082,7 +1103,7 @@ it.effect('Space marks the current file and goes to the next one not viewed, aro
       story.expectExact(command).resolve(command, ReviewMessage.SavedMarks({ marks: sent }));
     };
 
-    const folders = { review: mixed, marks: { ...marks, viewed: [0] } };
+    const folders = { review: mixed, comments: { shown: [] }, marks: { ...marks, viewed: [0] } };
 
     story.resolve(
       ReadReview,
@@ -1121,6 +1142,59 @@ it.effect('the checkbox makes the next file current without going to it', () =>
   }),
 );
 
+const comment = {
+  id: 'a',
+  index: 0,
+  text: 'Why?',
+  lines: { old: [], new: [[3, 3] as const] },
+  under: 'new' as const,
+};
+
+const saveComment = (text: string) => SaveComments.make({ comments: [{ ...comment, text }] });
+
+it.effect('saves a comment, and says when that fails', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const message = 'Could not save your comment.';
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.childEmit(DiffView, { _tag: 'ChangedComment', comment });
+    scene.expectExact(saveComment('Why?'));
+
+    scene.resolve(SaveComments, ReviewMessage.FailedComments({ comments: [comment], message }));
+
+    scene.expect(HtmlLocator.role('alert')).toHaveText(message);
+
+    scene.childEmit(DiffView, { _tag: 'ChangedComment', comment: { ...comment, text: 'Why so?' } });
+    scene.expectExact(saveComment('Why so?'));
+    scene.resolve(SaveComments, ReviewMessage.SavedComments());
+    scene.expect(HtmlLocator.role('alert')).toBeAbsent();
+  }),
+);
+
+it.effect('brings a deleted comment back and saves it again', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ ...loaded, comments: { shown: [comment] } }),
+    );
+
+    scene.expectMount(ResizePanel({}));
+    scene.childEmit(DiffView, { _tag: 'DroppedComment', comment });
+    scene.expectExact(saveComment(''));
+    scene.resolve(SaveComments, ReviewMessage.SavedComments());
+    scene.expect(Locator.text('Comment deleted.')).toExist();
+
+    scene.click(HtmlLocator.role('button', { name: 'Undo' }));
+    scene.expectExact(saveComment('Why?'), FocusDiff);
+    scene.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    scene.resolve(SaveComments, ReviewMessage.SavedComments());
+    scene.expect(HtmlLocator.role('button', { name: 'Undo' })).toBeAbsent();
+  }),
+);
+
 it.effect('Space marks nothing while no file is listed', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
@@ -1138,6 +1212,7 @@ it.effect('a filter leaves the count alone, and Space stays among the files list
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review: mixed,
         marks,
@@ -1161,6 +1236,7 @@ it.effect('viewed files start closed, and one that changed since starts open and
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review,
         marks: known,
@@ -1185,6 +1261,7 @@ it.effect('lines show what is left, and the last ones finish the file', () =>
     scene.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review,
         marks: { ...known, changed: [], queue: [], cleared: [] },
@@ -1236,6 +1313,7 @@ it.effect('says what is wrong with the saved marks beside other problems', () =>
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     const damaged = ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review,
       marks: { ...marks, problem: 'Damaged marks' },
@@ -1255,6 +1333,7 @@ it.effect('leaves marking from the command menu to the diff, which knows what is
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review: mixed,
         marks,
@@ -1295,6 +1374,7 @@ const startTextSearch = Effect.fn('startTextSearch')(function* (query: string) {
   story.resolve(
     ReadReview,
     ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review: mixed,
       marks,
@@ -1710,7 +1790,13 @@ const startFilter = Effect.fn('startFilter')(function* (hide: string) {
 
   story.resolve(
     ReadReview,
-    ReviewMessage.LoadedReview({ repositories: [], review: mixed, marks, choices: hiding(hide) }),
+    ReviewMessage.LoadedReview({
+      comments: { shown: [] },
+      repositories: [],
+      review: mixed,
+      marks,
+      choices: hiding(hide),
+    }),
   );
 
   return story;
@@ -1857,6 +1943,7 @@ it.effect('says that every file is hidden, and shows them again', () =>
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     const none = ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review,
       marks,
@@ -1877,6 +1964,7 @@ it.effect('says when nothing is left to view, and offers no files to show', () =
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     const viewed = ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review,
       marks: { ...marks, viewed: [0, 1] },
@@ -1977,6 +2065,7 @@ it.effect('Clear the rest leaves Review and files viewed in part, and goes on to
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review: mixed,
         marks: { ...marks, parts, queue },
@@ -2048,6 +2137,7 @@ it.effect('hides what is picked in a menu, after what is hidden already', () =>
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     const some = ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review,
       marks,
@@ -2079,6 +2169,7 @@ it.effect('a text search says how many hidden files match, and Show all keeps th
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     const some = ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review,
       marks,
@@ -2263,6 +2354,7 @@ const startWithFour = Effect.fn('startWithFour')(function* (oneFile?: boolean) {
   story.resolve(
     ReadReview,
     ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       repositories: [],
       review: four,
       marks,
@@ -2386,7 +2478,13 @@ it.effect('a file that was not read stays where the reader is when they mark a p
 
     story.resolve(
       ReadReview,
-      ReviewMessage.LoadedReview({ repositories: [], review: long, marks, choices: hiding('') }),
+      ReviewMessage.LoadedReview({
+        comments: { shown: [] },
+        repositories: [],
+        review: long,
+        marks,
+        choices: hiding(''),
+      }),
     );
 
     story.send(ReviewMessage.PickedClear());
@@ -3258,6 +3356,7 @@ it.effect.each([
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         repositories: [],
         review: four,
         marks: { ...marks, viewed },

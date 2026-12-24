@@ -5,6 +5,7 @@ import type { Side } from '../layout/place.ts';
 import type { Row } from '../prose/markdown.ts';
 import type { DocumentView } from '../prose/prose.ts';
 import {
+  boundary,
   emptyCell,
   inOrder,
   lineBeside,
@@ -76,6 +77,8 @@ export const wordAt = (text: string, character: number): readonly [number, numbe
 };
 
 const partButton = '.partButton';
+/** What the reader can use without changing the selection. */
+const ownParts = '.partButton, .comment';
 
 /** How many pixels the pointer can move during a double-click. */
 const stillWithin = 4;
@@ -134,23 +137,8 @@ const isBeforeCaret = (event: MouseEvent) => {
   return box ? event.clientX < box.left || event.clientY < box.top : false;
 };
 
-const boundary = (row: HTMLElement, offset: number) => {
-  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-  let remaining = offset;
-
-  while (walker.nextNode()) {
-    const text = walker.currentNode;
-    const size = text.textContent?.length ?? 0;
-
-    if (remaining <= size) {
-      return { text, remaining };
-    }
-
-    remaining -= size;
-  }
-
-  return undefined;
-};
+const isOwnPart = ({ target }: Event) =>
+  target instanceof Element && target.closest(ownParts) !== null;
 
 const proseHit = (event: MouseEvent, passages: WeakMap<Element, Passage>) => {
   const row = event.target instanceof Element ? event.target.closest('.prose') : null;
@@ -681,7 +669,7 @@ export const selection = (
     'pointerdown',
     (event) => {
       const opensMenu = onMac && event.ctrlKey;
-      const onButton = event.target instanceof Element && event.target.closest(partButton) !== null;
+      const onButton = isOwnPart(event);
 
       if (event.button !== 0 || opensMenu || onButton) {
         return;
@@ -701,6 +689,10 @@ export const selection = (
   node.addEventListener(
     'dblclick',
     (event) => {
+      if (isOwnPart(event)) {
+        return;
+      }
+
       const found = pressed(event);
       const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
 
@@ -834,8 +826,9 @@ export const selection = (
     'keydown',
     (event) => {
       const modifier = event.ctrlKey || event.metaKey;
+      const isCopy = modifier && event.key.toLowerCase() === 'c';
 
-      if (modifier && event.key.toLowerCase() === 'c' && copy()) {
+      if (isCopy && !isOwnPart(event) && copy()) {
         event.preventDefault();
       }
     },

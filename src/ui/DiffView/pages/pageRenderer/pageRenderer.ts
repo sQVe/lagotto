@@ -4,7 +4,7 @@ import {
   parsePatchFiles,
   preloadHighlighter,
 } from '@pierre/diffs';
-import type { FileDiffMetadata, SupportedLanguages } from '@pierre/diffs';
+import type { DiffLineAnnotation, FileDiffMetadata, SupportedLanguages } from '@pierre/diffs';
 
 import { lineHeight, spaceWidth } from '../../../../kit/style/codeStyle.ts';
 import type { CodeStyle } from '../../../../kit/style/codeStyle.ts';
@@ -15,8 +15,17 @@ import { diffTheme, diffWorkerPool } from './diffTheme.ts';
 import { markIndents } from './indent.ts';
 import { summarize } from './summary.ts';
 
+/** An element that is drawn under a line of one version. */
+export interface Note {
+  readonly version: 'old' | 'new';
+  readonly line: number;
+  readonly element: HTMLElement;
+}
+
 export interface DiffSlot {
-  readonly viewer: FileDiff;
+  readonly viewer: FileDiff<HTMLElement>;
+  fileDiff?: FileDiffMetadata;
+  notes: readonly Note[];
   container?: HTMLElement | undefined;
   drawn: boolean;
   onRender: () => void;
@@ -42,8 +51,14 @@ export interface PageRenderer {
     node: HTMLElement,
     block: Block,
     text: string,
-    callbacks: { readonly paint: () => void; readonly drawn: () => void },
+    callbacks: {
+      readonly paint: () => void;
+      readonly drawn: () => void;
+      readonly notesOn: (fileDiff: FileDiffMetadata) => readonly Note[];
+    },
   ) => DiffSlot | undefined;
+  /** Changes what is drawn under the lines of a mounted page. */
+  readonly annotate: (slot: DiffSlot, notes: readonly Note[]) => void;
   readonly release: (slot: DiffSlot, block: Block) => void;
   /** Draws every page anew in another way. Release the mounted pages first. */
   readonly arrange: (next: Drawing) => void;
@@ -59,6 +74,21 @@ const preloadLanguageLimit = 16;
 let nextSession = 0;
 
 const noop = () => undefined;
+
+const annotationsOf = (notes: readonly Note[]): DiffLineAnnotation<HTMLElement>[] =>
+  notes.map(({ version, line, element }) => ({
+    side: version === 'old' ? 'deletions' : 'additions',
+    lineNumber: line,
+    metadata: element,
+  }));
+
+const areSame = (some: readonly Note[], others: readonly Note[]) =>
+  some.length === others.length &&
+  some.every(({ version, line, element }, index) => {
+    const other = others[index];
+
+    return other?.version === version && other.line === line && other.element === element;
+  });
 
 const parseDiff = (block: Block, text: string, session: number): FileDiffMetadata | null => {
   const patch = text.startsWith('@@ ')
@@ -146,13 +176,15 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
 
     const slot: DiffSlot = {
       drawn: false,
+      notes: [],
       onRender: noop,
-      viewer: new FileDiff(
+      viewer: new FileDiff<HTMLElement>(
         {
           diffStyle: layout,
           overflow,
           ...diffTheme,
           disableFileHeader: true,
+          renderAnnotation: ({ metadata }) => metadata,
           onPostRender: (container, _viewer, phase) => {
             if (wrap && phase !== 'unmount' && container.shadowRoot) {
               markIndents(container.shadowRoot, tabWidth, space);
@@ -204,7 +236,18 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
     }
   };
 
-  const mount: PageRenderer['mount'] = (node, block, text, { paint, drawn }) => {
+  const annotate = (slot: DiffSlot, notes: readonly Note[]) => {
+    const { viewer, container, fileDiff } = slot;
+
+    if (!container || !fileDiff || areSame(slot.notes, notes)) {
+      return;
+    }
+
+    slot.notes = notes;
+    viewer.render({ fileDiff, fileContainer: container, lineAnnotations: annotationsOf(notes) });
+  };
+
+  const mount: PageRenderer['mount'] = (node, block, text, { paint, drawn, notesOn }) => {
     const cached = rendered.get(block.page);
 
     if (cached?.slot.container) {
@@ -213,6 +256,11 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
       cached.slot.onRender = paint;
       node.classList.remove('pageLoading');
       node.replaceChildren(cached.slot.container);
+
+      if (cached.slot.fileDiff) {
+        annotate(cached.slot, notesOn(cached.slot.fileDiff));
+      }
+
       drawn();
       paint();
 
@@ -235,7 +283,13 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
     const slot = acquire();
     const state = { pendingDraw: true };
 
+    const notes = notesOn(fileDiff);
+    // A page that is used again keeps its old annotations unless it gets a list, even an empty one.
+    const lineAnnotations = annotationsOf(notes);
+
     slot.drawn = false;
+    slot.fileDiff = fileDiff;
+    slot.notes = notes;
 
     slot.onRender = () => {
       if (state.pendingDraw) {
@@ -251,9 +305,11 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
     node.replaceChildren();
 
     if (slot.container) {
-      slot.viewer.render({ fileDiff, fileContainer: slot.container, containerWrapper: node });
+      const fileContainer = slot.container;
+
+      slot.viewer.render({ fileDiff, fileContainer, containerWrapper: node, lineAnnotations });
     } else {
-      slot.viewer.render({ fileDiff, containerWrapper: node });
+      slot.viewer.render({ fileDiff, containerWrapper: node, lineAnnotations });
       const container = node.querySelector('diffs-container');
 
       if (container instanceof HTMLElement) {
@@ -340,5 +396,5 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
     parsed.clear();
   };
 
-  return { preload, hasRendered, diffOf, prime, mount, release, arrange, close };
+  return { preload, hasRendered, diffOf, prime, mount, annotate, release, arrange, close };
 };
