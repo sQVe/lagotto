@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
+import { addLines, linesFrom } from '../core/lineRanges.ts';
 import type { Mark, Part } from '../core/review.ts';
-import { addLines, linesFrom } from '../lineRanges.ts';
 import { turnLines, turnViewed, withFailed, withLeft, withoutSaved } from './viewed.ts';
 
 const start = {

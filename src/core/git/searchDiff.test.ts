@@ -4,7 +4,7 @@ import { it } from '@effect/vitest';
 import { Effect, Exit } from 'effect';
 import { expect } from 'vitest';
 
-import { textPattern } from '../../textPattern.ts';
+import { textPattern } from '../textPattern.ts';
 import { indexPatch } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 import { searchDiff } from './searchDiff.ts';

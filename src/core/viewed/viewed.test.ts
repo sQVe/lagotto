@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import type { LineRange } from '../../lineRanges.ts';
+import type { LineRange } from '../lineRanges.ts';
 import { markViewed as markAt, readViewed, viewedFormat } from './viewed.ts';
 import type { NewMark, ViewedFiles } from './viewed.ts';
 

@@ -1,6 +1,6 @@
 import { Buffer, isUtf8 } from 'node:buffer';
 
-import type { Lines } from '../../lineRanges.ts';
+import type { Lines } from '../lineRanges.ts';
 import { pager } from './pager.ts';
 import type { Slice, Stop } from './pager.ts';
 import { isPicturePath } from './pictures.ts';

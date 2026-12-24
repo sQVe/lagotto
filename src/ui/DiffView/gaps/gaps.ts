@@ -1,4 +1,4 @@
-import type { LineRange } from '../../../lineRanges.ts';
+import type { LineRange } from '../../../core/lineRanges.ts';
 import { pagesIn } from '../layout/place.ts';
 import type { PagedFile, Pages } from '../layout/place.ts';
 import type { Read } from '../selection/copiedText.ts';

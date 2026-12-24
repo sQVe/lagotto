@@ -1,7 +1,7 @@
 import type { FileDiffMetadata } from '@pierre/diffs';
 
-import { addLines, linesFrom, noLines } from '../../../lineRanges.ts';
-import type { Lines } from '../../../lineRanges.ts';
+import { addLines, linesFrom, noLines } from '../../../core/lineRanges.ts';
+import type { Lines } from '../../../core/lineRanges.ts';
 import type { Layout, Side } from '../layout/place.ts';
 import { wholeLines } from '../selection/codeRange.ts';
 import type { CodeRange } from '../selection/codeRange.ts';

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
-import { linesFrom } from '../../../lineRanges.ts';
-import type { Lines } from '../../../lineRanges.ts';
+import { linesFrom } from '../../../core/lineRanges.ts';
+import type { Lines } from '../../../core/lineRanges.ts';
 import { compareDocuments } from '../prose/markdown.ts';
 import { reconstruct } from '../prose/reconstruct.ts';
 import { assignLines } from './rowLines.ts';

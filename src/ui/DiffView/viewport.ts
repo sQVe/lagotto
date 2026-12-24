@@ -1,10 +1,10 @@
+import { addLines, countLines, noLines } from '../../core/lineRanges.ts';
+import type { LineRange } from '../../core/lineRanges.ts';
 import { codeStyle, isSameStyle, lineHeight } from '../../kit/codeStyle.ts';
 import type { CodeStyle } from '../../kit/codeStyle.ts';
 import { onMac } from '../../kit/platform.ts';
 import { pixels, rowHeights } from '../../kit/rowHeights.ts';
 import { setTip } from '../../kit/Tooltip.ts';
-import { addLines, countLines, noLines } from '../../lineRanges.ts';
-import type { LineRange } from '../../lineRanges.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts';
 import { gapStore } from './gaps/gaps.ts';
 import type { From, OldReaders, Shown } from './gaps/gaps.ts';

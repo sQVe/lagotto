@@ -5,11 +5,11 @@ import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import type { ChoiceChanges } from '../core/choices/choices.ts';
+import { linesFrom } from '../core/lineRanges.ts';
 import type { Marks, Review } from '../core/review.ts';
 import { FileTree } from '../kit/FileTree.ts';
 import { ResizePanel } from '../kit/resizer.ts';
 import { RowKeys } from '../kit/rowKeys.ts';
-import { linesFrom } from '../lineRanges.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu.ts';
 import { commands, hotkey } from './commands.ts';

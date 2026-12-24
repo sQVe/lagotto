@@ -1,7 +1,7 @@
 import { parsePatchFiles } from '@pierre/diffs';
 import { expect, test } from 'vitest';
 
-import { addLines, linesFrom } from '../../../lineRanges.ts';
+import { addLines, linesFrom } from '../../../core/lineRanges.ts';
 import { linesBetween, rangesBetween, readRows, selectedRows } from './changedRows.ts';
 
 const page = [

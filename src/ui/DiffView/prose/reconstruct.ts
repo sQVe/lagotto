@@ -1,5 +1,5 @@
-import { linesFrom } from '../../../lineRanges.ts';
-import type { Lines } from '../../../lineRanges.ts';
+import { linesFrom } from '../../../core/lineRanges.ts';
+import type { Lines } from '../../../core/lineRanges.ts';
 import { splitLines } from './paragraphs.ts';
 
 export interface Snapshot {
