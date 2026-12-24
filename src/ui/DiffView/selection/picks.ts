@@ -122,6 +122,10 @@ export const toggleHunk = (
     : [...picks, hunk];
 };
 
+/** Whether the picks are just this hunk or line, so that a click on it again takes it away. */
+export const isOnlyPick = (picks: readonly Pick[], hunk: Hunk, pages: readonly number[]): boolean =>
+  toggleHunk(picks, hunk, pages).length === 0;
+
 export const pickLines = (
   from: CodeRange,
   to: CodeRange,

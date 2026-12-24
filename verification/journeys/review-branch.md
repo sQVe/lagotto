@@ -443,17 +443,19 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
 4. Expect nothing to cover a line number, also on viewed lines. Point anywhere between the colored
    edge and the number, or at the empty space beside lines that only one version has. Expect the
    whole change to light up in both versions, with the unchanged lines between its parts. Point at a
-   number and expect only its line to light up. Click the edge and expect just that selected. Copy
-   and expect the new version, or the old one when the change only removes lines. Press Space and
-   expect the change quiet. Select it again and press Space, and expect the mark gone and the change
-   still selected. In a viewed file, expect that to leave only this change. Drag the sidebar by its
-   own edge and expect that to work as before.
-5. Click a line number and expect the whole line selected, also a blank one. Click another with
-   Shift and expect every line between, also upwards. Drag down the numbers, scroll on and drag
-   further. Copy each and expect only the version whose numbers you clicked. Right-click a selected
-   number and expect the menu of the selection. Click in the code and expect the selection gone.
-   Click the edge of a change that is longer than the screen, scroll to its end and expect it
-   selected there too.
+   number and expect only its line to light up. Click the edge and expect just that selected. Click
+   it again and expect it cleared, then select it once more. Copy and expect the new version, or the
+   old one when the change only removes lines. Press Space and expect the change quiet. Select it
+   again and press Space, and expect the mark gone and the change still selected. In a viewed file,
+   expect that to leave only this change. Drag the sidebar by its own edge and expect that to work
+   as before.
+5. Click a line number and expect the whole line selected, also a blank one. Click it again and
+   expect nothing selected. Select it, then drag from it and expect the lines on the way selected.
+   Click another with Shift and expect every line between, also upwards. Drag down the numbers,
+   scroll on and drag further. Copy each and expect only the version whose numbers you clicked.
+   Right-click a selected number and expect the menu of the selection. Click in the code and expect
+   the selection gone. Click the edge of a change that is longer than the screen, scroll to its end
+   and expect it selected there too.
 6. Select a line by its number. Hold Ctrl, or ⌘ on macOS, and click a number in another file and the
    colored edge of a change. Expect all of them selected. Ctrl+click an unchanged line inside the
    change and expect it gone from both versions. Side by side, Ctrl+click a changed line and expect
