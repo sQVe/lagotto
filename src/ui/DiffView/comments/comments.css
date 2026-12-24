@@ -29,6 +29,11 @@
     pointer-events: none;
   }
 
+  /* Its own line is hidden further on. */
+  &[data-elsewhere]::before {
+    border-style: dotted;
+  }
+
   &[data-faint]::before {
     opacity: 0.25;
   }
@@ -48,6 +53,10 @@
   color: var(--color-text-quiet);
   font-size: var(--text-small);
   line-height: 18px;
+}
+
+.commentPlace[hidden] {
+  display: none;
 }
 
 .commentChanged {

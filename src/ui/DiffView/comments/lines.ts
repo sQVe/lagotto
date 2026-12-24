@@ -54,24 +54,36 @@ const touchedRows = ({ rows, side, first, last }: SelectedPage) => {
   return linesOn(rows, side).filter(({ row }) => row >= from && row < to);
 };
 
+/** Where a selection starts in its first line, or 0 when it starts past the end of the one before. */
+const startIn = (page: SelectedPage) => {
+  const { rows, side, first } = page;
+  const isTouched = first && linesOn(rows, side)[first.line] === touchedRows(page)[0];
+
+  return isTouched === true ? first.offset : 0;
+};
+
+/** Where it ends in its last line, or the end of that line when it stops before the next one. */
+const endIn = (page: SelectedPage, length: number) => {
+  const { rows, side, last } = page;
+  const isTouched = last && linesOn(rows, side)[last.line] === touchedRows(page).at(-1);
+
+  return isTouched === true ? Math.min(last.offset, length) : length;
+};
+
 /** Which characters of its lines a selection covers, unless it covers them all. */
 const charactersIn = (pages: readonly SelectedPage[]): Covered['characters'] => {
-  const start = pages[0];
-  const end = pages.at(-1);
+  const touched = pages.filter((page) => touchedRows(page).length > 0);
+  const start = touched[0];
+  const end = touched.at(-1);
+  const isStretch = pages[0]?.first !== undefined && pages.at(-1)?.last !== undefined;
 
-  if (!start?.first || !end?.last) {
+  if (!isStretch || !start || !end) {
     return undefined;
   }
 
-  const { first } = start;
-  const { last } = end;
-  // A selection can start past the end of a line or stop before the start of one.
-  const isFirstTouched = linesOn(start.rows, start.side)[first.line] === touchedRows(start)[0];
-  const lastTouched = touchedRows(end).at(-1);
-  const isLastTouched = linesOn(end.rows, end.side)[last.line] === lastTouched;
-  const length = lastTouched?.length ?? 0;
-  const from = isFirstTouched ? first.offset : 0;
-  const to = isLastTouched ? Math.min(last.offset, length) : length;
+  const length = touchedRows(end).at(-1)?.length ?? 0;
+  const from = startIn(start);
+  const to = endIn(end, length);
 
   return from === 0 && to === length ? undefined : [from, to];
 };

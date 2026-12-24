@@ -20,10 +20,13 @@ the ones between them. Light up the lines of the comment that is pointed at or w
 the other joining lines. Underline characters instead, because a line beside the code cannot say
 which words are meant.
 
+A comment on a line that is hidden sits at the nearest line that shows. Name its own line there, and
+draw the bend dotted, so that it does not seem to be about the other one.
+
 Save while the reader types. There is no button to save or cancel, and only a failure says anything.
 Save one text at a time and then the latest one, so that an older text never replaces a newer. An
-empty comment goes away when the reader leaves it. Offer to undo every delete, one by one, for as
-long as the review is open, because deleting asks no question.
+empty comment goes away when the reader leaves it. Offer to undo every delete, one by one, until the
+reader closes that message, because deleting asks no question.
 
 Keep the page of a comment that is being written, however far the reader scrolls. Without the field,
 the next letter would run a hotkey.

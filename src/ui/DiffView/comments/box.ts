@@ -22,10 +22,12 @@ interface Use {
 export interface Box {
   readonly element: HTMLElement;
   readonly field: HTMLTextAreaElement;
+  /** Says whether the box is under another line than its own, because that one is hidden. */
+  readonly showPlace: (isElsewhere: boolean) => void;
 }
 
-const part = (tag: 'div' | 'pre', name: string, text = '') => {
-  const element = document.createElement(tag);
+const part = (tag: 'div' | 'pre', name: string, text = ''): HTMLElement => {
+  const element: HTMLElement = document.createElement(tag);
 
   element.className = name;
   element.textContent = text;
@@ -50,6 +52,8 @@ const changeNotice = (was: readonly string[]) => {
   const start = isOne ? 'This line changed.' : 'These lines changed.';
   const notice = part('div', 'commentChanged', start + ' You commented on:');
 
+  notice.id = 'comment-' + crypto.randomUUID();
+
   notice.append(...was.map((code) => part('pre', 'commentCode', code)));
 
   return notice;
@@ -72,12 +76,16 @@ export const commentBox = (comment: Comment, use: Use): Box => {
   setTip(remove, 'Delete comment');
   line.append(field, finishHint(), remove);
 
-  if (!isOneLine) {
-    element.append(part('div', 'commentPlace', place));
-  }
+  const placeName = part('div', 'commentPlace', place);
+
+  placeName.hidden = isOneLine;
+  element.append(placeName);
 
   if (comment.was) {
-    element.append(changeNotice(comment.was));
+    const notice = changeNotice(comment.was);
+
+    field.setAttribute('aria-describedby', notice.id);
+    element.append(notice);
   }
 
   element.append(line);
@@ -86,7 +94,12 @@ export const commentBox = (comment: Comment, use: Use): Box => {
     use.type(field.value);
   });
 
-  field.addEventListener('keydown', (event) => {
+  element.addEventListener('keydown', (event) => {
+    // The key that opened the comment can still be down.
+    if (event.repeat && field.value === '') {
+      event.preventDefault();
+    }
+
     const isModified = event.ctrlKey || event.metaKey;
     const isSent = event.key === 'Enter' && isModified;
     const isDone = event.key === 'Escape' || isSent;
@@ -109,5 +122,10 @@ export const commentBox = (comment: Comment, use: Use): Box => {
     use.point(false);
   });
 
-  return { element, field };
+  const showPlace = (isElsewhere: boolean) => {
+    placeName.hidden = isOneLine && !isElsewhere;
+    element.toggleAttribute('data-elsewhere', isElsewhere);
+  };
+
+  return { element, field, showPlace };
 };

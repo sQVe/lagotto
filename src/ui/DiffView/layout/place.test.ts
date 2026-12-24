@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { placeIn } from './place.ts';
+import { pageWith, placeIn } from './place.ts';
 
 // One hundred lines replaced by as many, then a line replaced further down.
 const file = {
@@ -57,4 +57,11 @@ test('keeps the place in a file with the same pages in both layouts', () => {
   const place = { page: 3, side: 'right', line: 5 } as const;
 
   expect(placeIn({ first: 3, pages: [9] }, place, 'unified')).toBe(place);
+});
+
+test('finds the page of a line by its number, also when that line is hidden', () => {
+  expect(pageWith(file, { side: 'right', number: 95 }, 'split')).toBe(10);
+  expect(pageWith(file, { side: 'right', number: 95 }, 'unified')).toBe(22);
+  expect(pageWith(file, { side: 'left', number: 150 }, 'split')).toBe(11);
+  expect(pageWith({ first: 3, pages: [9] }, { side: 'left', number: 5 }, 'split')).toBeUndefined();
 });

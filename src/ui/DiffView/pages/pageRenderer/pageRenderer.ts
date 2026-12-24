@@ -239,12 +239,28 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
   const annotate = (slot: DiffSlot, notes: readonly Note[]) => {
     const { viewer, container, fileDiff } = slot;
 
-    if (!container || !fileDiff || areSame(slot.notes, notes)) {
+    if (!container || !fileDiff) {
       return;
     }
 
+    // A comment that another page showed meanwhile is no longer in this one.
+    const isDrawn = notes.every(({ element }) => container.contains(element));
+
+    if (isDrawn && areSame(slot.notes, notes)) {
+      return;
+    }
+
+    const draw = (shown: readonly Note[]) => {
+      viewer.render({ fileDiff, fileContainer: container, lineAnnotations: annotationsOf(shown) });
+    };
+
+    // Pierre remembers what it drew, and does not look whether that is still there.
+    if (!isDrawn) {
+      draw([]);
+    }
+
     slot.notes = notes;
-    viewer.render({ fileDiff, fileContainer: container, lineAnnotations: annotationsOf(notes) });
+    draw(notes);
   };
 
   const mount: PageRenderer['mount'] = (node, block, text, { paint, drawn, notesOn }) => {

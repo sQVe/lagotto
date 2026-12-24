@@ -69,6 +69,16 @@ test('keeps the characters of a selection that goes on to the next page', () => 
   });
 });
 
+test('a selection that stops before the first character of a page ends on the page before', () => {
+  const pages = [right({ first: edge(3, 2) }), right({ rows: next, last: edge(0, 0) })];
+
+  expect(coverSelection(pages, false)).toEqual({
+    lines: linesFrom([], [23]),
+    under: 'new',
+    characters: [2, 4],
+  });
+});
+
 test('separate selections are about whole lines', () => {
   const pages = [
     right({ first: edge(0, 1), last: edge(0, 3) }),

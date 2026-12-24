@@ -682,14 +682,18 @@ file with two changes and hidden lines between them.
 3. Select a few words and press C. Expect them underlined, also after a reload. Select from one line
    into the next and expect exactly that text underlined.
 4. Write a comment in a long file, scroll several screens away without leaving it and type. Expect
-   the letters in the comment and no command to run.
-5. Click the bin of two comments. Expect “2 comments deleted.” Press Ctrl+Z twice and expect both
+   the letters in the comment and no command to run. Make the window wide enough for the other
+   layout, and expect the same.
+5. Start a comment, write nothing and click a button below it. Expect the box gone and the button to
+   have worked. Comment on a line between hidden ones after showing the whole file, then hide them
+   again. Expect the comment at the nearest line, with the number of its own and a dotted bend.
+6. Click the bin of two comments. Expect “2 comments deleted.” Press Ctrl+Z twice and expect both
    back. Empty a comment, press Escape and Undo, and expect its text back. Press Ctrl+Z in a comment
    and expect only its text to change.
-6. Reload, and expect every comment in place. Change a commented line in the working tree, add lines
+7. Reload, and expect every comment in place. Change a commented line in the working tree, add lines
    above another and reload. Expect the first to say that the line changed and show the old code,
    and the second to have followed its line without a word.
-7. Make the saved comments read-only and type. Expect a message that says what to do and the text to
+8. Make the saved comments read-only and type. Expect a message that says what to do and the text to
    stay. Make them writable again, type once more and expect the message gone.
 
 ## Keep the choices

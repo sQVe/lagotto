@@ -37,6 +37,9 @@ interface Context {
   readonly paint: () => void;
   /** An edit ended with a key. */
   readonly leave: () => void;
+  /** Whether the reader has put the focus somewhere outside the diff. */
+  readonly isAway: () => boolean;
+  readonly signal: AbortSignal;
 }
 
 export interface Comments {
@@ -66,9 +69,10 @@ export interface Comments {
   readonly paintCharacters: (pages: readonly Page[]) => void;
   /** Redraws without ending the edit of the comment that has the focus. */
   readonly keepFocus: (action: () => void) => void;
-  /** Puts the cursor back in its comment, or in a new one, as soon as that is on screen. */
+  /** Puts the cursor back in its comment as soon as that is drawn, or in a new one, which it returns. */
   readonly restoreFocus: () => HTMLElement | undefined;
-  readonly holdsFocus: () => boolean;
+  /** The comment that is being written, also while its page is drawn again. */
+  readonly editing: () => Comment | undefined;
   readonly close: () => void;
 }
 
@@ -143,38 +147,39 @@ const spanOf = ({ lines, under }: Covered): LineRange => [
   lastLine({ lines, under }),
 ];
 
-const setEdge = (range: Range, edge: 'setStart' | 'setEnd', place: ReturnType<typeof boundary>) => {
-  if (place) {
-    range[edge](place.text, place.remaining);
+/** A part of one drawn line. */
+const lineRange = (line: HTMLElement, from: number, to: number): readonly Range[] => {
+  const start = boundary(line, from);
+  const end = boundary(line, to);
+
+  if (!start || !end) {
+    return [];
   }
+
+  const range = document.createRange();
+
+  range.setStart(start.text, start.remaining);
+  range.setEnd(end.text, end.remaining);
+
+  return [range];
 };
 
-const textRange = ({ lines, numbers }: Column, covered: Comment): Range | undefined => {
+/** The characters of a comment in one column, without lines of the other version between them. */
+const textRanges = ({ lines, numbers }: Column, covered: Comment): readonly Range[] => {
   const { characters, under } = covered;
   const [from, to] = spanOf(covered);
 
-  const inside = lines.flatMap((line, at) => {
-    const number = numbers[at]?.[under] ?? 0;
-
-    return number >= from && number <= to ? [{ line, number }] : [];
-  });
-
-  const first = inside.at(0);
-  const last = inside.at(-1);
-
-  if (!characters || !first || !last) {
-    return undefined;
+  if (!characters) {
+    return [];
   }
 
-  // A page can start or end in the middle of the comment.
-  const start = first.number === from ? characters[0] : 0;
-  const end = last.number === to ? characters[1] : last.line.textContent.length;
-  const range = document.createRange();
+  return lines.flatMap((line, at) => {
+    const number = numbers[at]?.[under] ?? 0;
+    const start = number === from ? characters[0] : 0;
+    const end = number === to ? characters[1] : line.textContent.length;
 
-  setEdge(range, 'setStart', boundary(first.line, start));
-  setEdge(range, 'setEnd', boundary(last.line, end));
-
-  return range;
+    return number >= from && number <= to ? lineRange(line, start, end) : [];
+  });
 };
 
 /** The lines to light up for a comment, in either column. Characters light up by themselves. */
@@ -182,7 +187,15 @@ const linesOf = ({ numbers }: Column, comment: Comment | undefined): ReadonlySet
   (comment && !comment.characters ? stretchOn(numbers, comment)?.solid : undefined) ??
   new Set<number>();
 
-export const diffComments = ({ layout, report, place, paint, leave }: Context): Comments => {
+export const diffComments = ({
+  layout,
+  report,
+  place,
+  paint,
+  leave,
+  isAway,
+  signal,
+}: Context): Comments => {
   let entries = new Map<string, Entry>();
   /** The comments as the review last gave them. */
   let given = new Set<string>();
@@ -191,6 +204,30 @@ export const diffComments = ({ layout, report, place, paint, leave }: Context): 
   /** The comment to put the cursor in once it is drawn. */
   let wanted: string | undefined;
   let isHeld = false;
+  let isPressing = false;
+
+  const listen = { signal, capture: true };
+
+  const press = ({ type }: Event) => {
+    isPressing = type === 'pointerdown';
+  };
+
+  globalThis.addEventListener('pointerdown', press, listen);
+  globalThis.addEventListener('pointerup', press, listen);
+  globalThis.addEventListener('pointercancel', press, listen);
+
+  /** Lets a click end where it began, because the code moves up when a comment goes away. */
+  const afterPress = (action: () => void) => {
+    if (isPressing) {
+      const wait = () => {
+        setTimeout(afterPress, 0, action);
+      };
+
+      globalThis.addEventListener('pointerup', wait, { signal, once: true });
+    } else if (!signal.aborted) {
+      action();
+    }
+  };
 
   const lit = () => pointed ?? focused;
 
@@ -231,16 +268,21 @@ export const diffComments = ({ layout, report, place, paint, leave }: Context): 
     showLit();
   };
 
-  const finish = (id: string) => {
+  const dropEmpty = (id: string) => {
     const entry = entries.get(id);
 
-    focused = undefined;
-
-    if (entry?.comment.text.trim() === '') {
+    if (focused !== id && entry?.comment.text.trim() === '') {
       drop(id, entry.fullest);
-    } else {
-      showLit();
     }
+  };
+
+  const finish = (id: string) => {
+    focused = undefined;
+    showLit();
+
+    afterPress(() => {
+      dropEmpty(id);
+    });
   };
 
   const make = (comment: Comment): Entry => {
@@ -266,12 +308,14 @@ export const diffComments = ({ layout, report, place, paint, leave }: Context): 
       },
       leave,
       focus: () => {
-        focused = id;
         const entry = entries.get(id);
 
-        if (entry && !isHeld) {
+        // The window can get the focus back, or the page can be drawn again, in the middle of an edit.
+        if (entry && focused !== id) {
           entry.fullest = entry.comment.text;
         }
+
+        focused = id;
 
         showLit();
       },
@@ -345,6 +389,9 @@ export const diffComments = ({ layout, report, place, paint, leave }: Context): 
 
         const line = found.version + ':' + found.line;
 
+        const isOwnLine = found.version === comment.under && found.line === lastLine(comment);
+
+        box.showPlace(!isOwnLine);
         box.element.toggleAttribute('data-stacked', used.has(line));
         used.add(line);
 
@@ -402,21 +449,16 @@ export const diffComments = ({ layout, report, place, paint, leave }: Context): 
     const all = new Highlight();
     const current = new Highlight();
 
-    const ranges = pages.flatMap(({ index, root }) =>
-      columnsOf(root).flatMap((column) =>
-        commentsIn(index)
-          .filter((comment) => isJoinedIn(column, comment))
-          .map((comment) => ({ id: comment.id, range: textRange(column, comment) })),
-      ),
-    );
+    for (const { index, root } of pages) {
+      for (const column of columnsOf(root)) {
+        const here = commentsIn(index).filter((comment) => isJoinedIn(column, comment));
 
-    for (const { id, range } of ranges) {
-      if (range) {
-        all.add(range);
-      }
+        here.flatMap((comment) => textRanges(column, comment)).forEach((range) => all.add(range));
 
-      if (range && id === lit()) {
-        current.add(range);
+        here
+          .filter(({ id }) => id === lit())
+          .flatMap((comment) => textRanges(column, comment))
+          .forEach((range) => current.add(range));
       }
     }
 
@@ -424,7 +466,7 @@ export const diffComments = ({ layout, report, place, paint, leave }: Context): 
     CSS.highlights.set('current-comment', current);
   };
 
-  const holdsFocus = () => focused !== undefined;
+  const editing = () => entries.get(focused ?? wanted ?? '')?.comment;
 
   const keepFocus = (action: () => void) => {
     if (isHeld || focused === undefined) {
@@ -446,17 +488,30 @@ export const diffComments = ({ layout, report, place, paint, leave }: Context): 
   };
 
   const restoreFocus = () => {
-    const box = wanted === undefined ? undefined : entries.get(wanted)?.box;
+    const id = wanted;
+    const box = id === undefined ? undefined : entries.get(id)?.box;
 
-    if (box?.element.isConnected !== true) {
+    if (id === undefined || box?.element.isConnected !== true) {
       return undefined;
     }
 
+    const isNew = !isHeld;
+    const isTaken = isHeld && isAway();
+
     wanted = undefined;
+
+    if (isTaken) {
+      isHeld = false;
+      finish(id);
+
+      return undefined;
+    }
+
     box.field.focus({ preventScroll: true });
     isHeld = false;
 
-    return box.element;
+    // The reader can have scrolled away from a comment that they already write in.
+    return isNew ? box.element : undefined;
   };
 
   const close = () => {
@@ -476,7 +531,7 @@ export const diffComments = ({ layout, report, place, paint, leave }: Context): 
     paintCharacters,
     keepFocus,
     restoreFocus,
-    holdsFocus,
+    editing,
     close,
   };
 };

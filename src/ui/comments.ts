@@ -100,7 +100,7 @@ export const drawDeleted = <M>(
   return count === 0
     ? null
     : h.div
-        .class('alert')
+        .class('alert', 'calm')
         .children(
           h.p.attr('role', 'status').children(deleted + ' deleted.'),
           button(h, 'small', messages.undo).children('Undo'),

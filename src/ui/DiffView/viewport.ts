@@ -9,14 +9,14 @@ import { codeStyle, isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts
 import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
 import { diffComments } from './comments/comments.ts';
-import { coverSelection } from './comments/lines.ts';
+import { coverSelection, lastLine } from './comments/lines.ts';
 import type { After, Comment, Covered, SelectedPage } from './comments/lines.ts';
 import { currentLine } from './currentLine.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts';
 import { gapStore } from './gaps/gaps.ts';
 import type { From, Gap, OldReaders, Shown } from './gaps/gaps.ts';
 import { drawGap } from './gaps/row.ts';
-import { pagesIn, placeIn } from './layout/place.ts';
+import { pagesIn, pageWith, placeIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
 import {
   blockKey as key,
@@ -1126,6 +1126,12 @@ export const viewport = (
     leave: () => {
       node.focus({ preventScroll: true });
     },
+    isAway: () => {
+      const { activeElement } = document;
+
+      return activeElement !== document.body && !node.contains(activeElement);
+    },
+    signal,
   });
 
   /** What is around a page of code in its file, because hidden lines can have comments. */
@@ -1148,8 +1154,12 @@ export const viewport = (
     return { isFirst, after: hidden ? hiddenLines(hidden) : 'page' };
   };
 
-  const notesOn = (block: Block, diff: FileDiffMetadata) =>
-    comments.notesOn(block, diff, aroundOf(block));
+  /** A page can finish loading after the plan that it was asked for. */
+  const notesOn = (asked: Block, diff: FileDiffMetadata) => {
+    const block = plan.blocks.find((other) => key(other) === key(asked));
+
+    return block ? comments.notesOn(block, diff, aroundOf(block)) : [];
+  };
 
   const firstStopIn = (index: number) => {
     const start = startOf(index);
@@ -2109,17 +2119,38 @@ export const viewport = (
     return renderer.hasRendered(block.page) || cache.peek(block.page) !== undefined;
   };
 
+  /** Where the comment being written was last, for when its page is drawn again. */
+  let heldPage: { readonly id: string; readonly page: ReturnType<typeof key> } | undefined;
+
   /** The page of the comment being written, which stays so that no letter runs a hotkey. */
   const heldBlock = (): Block | undefined => {
-    if (!comments.holdsFocus()) {
-      return undefined;
-    }
+    const comment = comments.editing();
 
     const item = Array.from(mounted.values()).find(({ element }) =>
       element.contains(document.activeElement),
     );
 
-    return item && plan.blocks.find((block) => key(block) === key(item.block));
+    if (!comment) {
+      heldPage = undefined;
+
+      return undefined;
+    }
+
+    if (item) {
+      heldPage = { id: comment.id, page: key(item.block) };
+    }
+
+    const { id, index, under } = comment;
+    const file = files[index];
+    const page = heldPage?.id === id ? heldPage.page : undefined;
+    const line = { side: under === 'old' ? 'left' : 'right', number: lastLine(comment) } as const;
+    // Another layout has other pages.
+    const moved = page === undefined ? undefined : file && pageWith(file, line, drawing.layout);
+
+    return (
+      plan.blocks.find((block) => key(block) === page) ??
+      plan.blocks.find((block) => key(block) === moved)
+    );
   };
 
   const collectNeeded = (visible: Block, top: number, viewportHeight: number): Set<Block> => {
@@ -2164,6 +2195,21 @@ export const viewport = (
     return needed;
   };
 
+  const putBefore = (element: HTMLElement, cursor: Element | null) => {
+    const above = cursor?.previousElementSibling ?? null;
+
+    if (!element.contains(document.activeElement)) {
+      canvas.insertBefore(element, cursor);
+
+      return;
+    }
+
+    // Moving it would take the focus out of it, so move what is before it.
+    while (element.previousElementSibling && element.previousElementSibling !== above) {
+      canvas.append(element.previousElementSibling);
+    }
+  };
+
   const syncDom = (needed: Set<Block>, visible: Block, shift: number) => {
     let cursor: Element | null = null;
 
@@ -2190,7 +2236,7 @@ export const viewport = (
         cursor = canvas.firstElementChild;
       } else {
         if (!isNew && item.element !== cursor) {
-          canvas.insertBefore(item.element, cursor);
+          putBefore(item.element, cursor);
         }
 
         cursor = item.element.nextElementSibling;
@@ -2734,6 +2780,7 @@ export const viewport = (
 
   const arrangeCode = () => {
     comments.keepFocus(redrawCode);
+    focusComment();
   };
 
   const invalidate = (index: number) => {
