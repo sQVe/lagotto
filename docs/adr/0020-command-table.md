@@ -23,7 +23,9 @@ No button opens the command menu, to keep the window calm.
 
 Ship other words for every command and setting, because a reader who comes from another tool knows
 other names. A command found by its own name comes first, so the words never change what a known
-name does. A command that only has a hotkey is there to read.
+name does.
+
+Enter runs every command in the menu, also one that only has a hotkey, because readers expect it to.
 
 Use Ctrl+P to go to one file and Ctrl+F for the search field, as in editors and browsers. Ctrl+F in
 the field switches between text and file names. Tab would be shorter, but people expect it to move

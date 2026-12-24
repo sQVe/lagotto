@@ -20,6 +20,7 @@ const props = {
   kinds: kindNames.map((name) => ({ name, count: 1, picked: false })),
   filtering: true,
   viewed: false,
+  copyable: false,
   files: [{ path: 'src/ui/button.ts' }],
   order: [0],
   listed: [0],
@@ -231,8 +232,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
       yield* play.type(search, 'next hunk');
       yield* play.expect(nextChange).toHaveText('Next changeJ');
       yield* play.keydown(search, 'Enter');
-      expect(play.root.emitted).toEqual([]);
-      yield* play.expect(search).toExist();
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedHotkey', id: 'nextChange' }]);
+      yield* play.expect(search).toBeAbsent();
     }),
   );
 

@@ -37,6 +37,7 @@ import { commands, hotkey } from './commands.ts';
 import { DiffView, Pages, Shown } from './DiffView/DiffView.ts';
 import type { Content } from './DiffView/DiffView.ts';
 import { hidesCode } from './DiffView/gaps/gaps.ts';
+import { selectedLine } from './DiffView/selection/selection.ts';
 import { FileFilter, Mode } from './FileFilter.ts';
 import {
   extendTo,
@@ -451,7 +452,13 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedFile: { index: Schema.Int },
   TypedQuery: { query: Schema.String },
   PickedMode: { mode: Mode },
-  PressedSearch: { again: Schema.Boolean, selected: Schema.optionalKey(Schema.String) },
+  /** `outside` says that the field does not take the focus itself. */
+  PressedSearch: {
+    again: Schema.Boolean,
+    selected: Schema.optionalKey(Schema.String),
+    outside: Schema.optionalKey(Schema.Boolean),
+  },
+  RequestedSearch: {},
   PressedEnter: { back: Schema.Boolean },
   FoundText: { query: Schema.String, found: Found },
   FailedSearch: { query: Schema.String, message: Schema.String },
@@ -510,6 +517,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FoldedFolders: { closed: Schema.Boolean },
   ChangedFolders: { folders: Folds },
   CopiedSelection: {},
+  OfferedCopy: { available: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
   ChangedShown: {
     files: Schema.Array(Schema.Struct({ index: Schema.Int, shown: Shown, opened: LineRanges })),
@@ -713,6 +721,27 @@ export const FocusSearch = Command.make('FocusSearch', { args: {} }, () =>
   Effect.sync(() => focusFirst('.searchQuery')),
 );
 
+/** What the reader typed in the search field stays when they come from there. */
+export const ReadSelected = Command.make('ReadSelected', { args: {} }, () =>
+  Effect.map(nextFrame, () => {
+    const fromField = document.activeElement?.matches('.searchQuery') === true;
+    const selected = fromField ? '' : selectedLine();
+
+    return ReviewMessage.PressedSearch({ again: false, selected, outside: true });
+  }),
+);
+
+/** Goes to the search field, once the sidebar shows and the closed menu has let go of the focus. */
+export const EnterSearch = Command.make('EnterSearch', { args: {} }, () =>
+  Effect.map(nextFrame, () => {
+    const moved = focusFirst('.searchQuery');
+
+    document.querySelector<HTMLInputElement>('.searchQuery')?.select();
+
+    return moved;
+  }),
+);
+
 /**
  * Goes to a setting that was asked for, or from the button that put it back, which is gone then.
  * Settings takes the focus when it opens, so wait until it has.
@@ -736,6 +765,17 @@ const checkFont = (font: string | undefined) =>
 export const ReadFonts = Command.make('ReadFonts', { args: {} }, () =>
   Effect.map(Effect.promise(readFonts), (fonts) => ReviewMessage.FoundFonts({ fonts })),
 );
+
+/** What the commands do that only have a hotkey, when the command menu runs them. */
+const afterHotkey = {
+  search: ReviewMessage.RequestedSearch(),
+  nextChange: ReviewMessage.PressedNextChange(),
+  previousChange: ReviewMessage.PressedPreviousChange(),
+  nextFile: ReviewMessage.PressedNextFile(),
+  previousFile: ReviewMessage.PressedPreviousFile(),
+  viewedChange: ReviewMessage.PickedLines(),
+  copy: ReviewMessage.CopiedSelection(),
+};
 
 const turnSidebar = (open: boolean) => ReviewMessage.PickedChoices({ changes: { sidebar: open } });
 
@@ -1014,6 +1054,8 @@ export const ReviewViewNoDeps = Html.component({
       folders: Folds,
       foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
       copyFailed: Schema.Boolean,
+      /** Whether something in the diff is selected. */
+      copyable: Schema.Boolean,
       drawn: DrawnLayout,
     }),
   ]),
@@ -1068,6 +1110,7 @@ export const ReviewViewNoDeps = Html.component({
         folders: { open: false, closed: false },
         foldFolders: { closed: false, sequence: 0 },
         copyFailed: false,
+        copyable: false,
         drawn,
       });
 
@@ -1237,7 +1280,8 @@ export const ReviewViewNoDeps = Html.component({
 
       return context.set(next).run(...searchesFor(next));
     },
-    PressedSearch: (context, { again, selected = '' }) => {
+    RequestedSearch: (context) => context.set(context.model).run(ReadSelected.make({})),
+    PressedSearch: (context, { again, selected = '', outside = false }) => {
       const { model } = context;
 
       if (model.state !== 'ready') {
@@ -1256,15 +1300,16 @@ export const ReviewViewNoDeps = Html.component({
       const starts = isNew || query === '';
       const started = starts ? narrow(model, { query, mode: 'text', pinned: undefined }) : model;
       const next = settle(started);
-      const searches = isNew ? searchesFor(next) : [];
+      const entering = outside ? [EnterSearch.make({})] : [];
+      const running = [...(isNew ? searchesFor(next) : []), ...entering];
 
       if (model.choices.sidebar) {
-        return context.set(next).run(...searches);
+        return context.set(next).run(...running);
       }
 
       const { chosen, save } = choose(next, { sidebar: true });
 
-      return context.set(chosen).run(...searches, save);
+      return context.set(chosen).run(...running, save);
     },
     FoundText: ({ model }, { query, found }) => {
       if (model.state !== 'ready' || query !== model.query || !isTextSearch(model)) {
@@ -1379,6 +1424,8 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, folders } : model,
     CopiedSelection: ({ model }) =>
       model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
+    OfferedCopy: ({ model }, { available }) =>
+      model.state === 'ready' ? { ...model, copyable: available } : model,
     ChangedClosed: ({ model }, { closed }) =>
       model.state === 'ready' ? { ...model, closed } : model,
     ChangedShown: (context, { files }) => {
@@ -1707,6 +1754,7 @@ export const ReviewViewNoDeps = Html.component({
               ChangedLayout: (changed) => ReviewMessage.ChangedLayout({ layout: changed.layout }),
               StartedCopy: () => ReviewMessage.CompletedNotice(),
               FailedCopy: () => ReviewMessage.FailedCopy(),
+              OfferedCopy: ({ available }) => ReviewMessage.OfferedCopy({ available }),
               ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
               ToggledWhitespace: ({ index }) => ReviewMessage.ToggledWhitespace({ index }),
               TurnedFile: ({ index }) => ReviewMessage.TurnedFile({ index }),
@@ -1901,6 +1949,7 @@ export const ReviewViewNoDeps = Html.component({
             PickedSettings: ({ _tag, ...asked }) => ReviewMessage.RequestedSettings(asked),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
+            PickedHotkey: ({ id }) => afterHotkey[id],
           },
           props: {
             grouping,
@@ -1913,6 +1962,7 @@ export const ReviewViewNoDeps = Html.component({
             kinds,
             filtering,
             viewed: isSelectedViewed(model),
+            copyable: model.copyable,
             files: review.files,
             order: model.order,
             listed: offered(model),

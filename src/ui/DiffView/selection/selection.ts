@@ -372,6 +372,8 @@ export const selection = (
   /** Where a page or a block is, counted down the screen. */
   placeOf: (part: number | Row) => number,
   copying: (step: 'started' | 'failed') => void,
+  /** There is something to copy, or no longer. */
+  offering: (available: boolean) => void,
   /** The reader finished a selection, or it is gone. */
   selecting: () => void,
   /** The hunk whose edge is under the pointer. */
@@ -408,6 +410,7 @@ export const selection = (
     }
 
     offered = available;
+    offering(available);
 
     if (available) {
       setMenu(node, 'selection');

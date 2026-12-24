@@ -231,6 +231,8 @@ export const viewport = (
     shown: (now: ReadonlyMap<number, Told>) => void;
     layout: (drawn: Layout) => void;
     copying: (step: 'started' | 'failed') => void;
+    /** There is something to copy, or no longer. */
+    offering: (available: boolean) => void;
     /** The checkbox of a file was clicked. */
     view: (index: number) => void;
     turned: (index: number) => void;
@@ -339,6 +341,7 @@ export const viewport = (
     () => plan.pages,
     (part) => placeOfPart(plan.blocks, part),
     report.copying,
+    report.offering,
     () => {
       actions.showSelected();
     },

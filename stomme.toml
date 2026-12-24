@@ -463,6 +463,7 @@ imports = [
   "ui/CommandMenu",
   "ui/DiffView/DiffView",
   "ui/DiffView/gaps",
+  "ui/DiffView/selection",
   "ui/FileFilter",
   "ui/Logo",
   "ui/ViewMenu",
