@@ -76,7 +76,7 @@ test('a viewed file is done and leaves the diff, until the reader goes to it or 
     hidden: [],
   });
 
-  expect(narrow(viewed, { pinned: 0 })).toMatchObject({ listed: [1, 0], outside: undefined });
+  expect(narrow(viewed, { pinned: 0 })).toMatchObject({ listed: [0], visiting: 0 });
 
   expect(narrow(viewed, { query: 'main' })).toMatchObject({
     sections: [review, { ...left, files: [] }, { ...done, files: [0], folded: false }],

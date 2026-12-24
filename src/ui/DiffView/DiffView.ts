@@ -100,6 +100,7 @@ const props = {
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals([
     'visit',
+    'open',
     'pick',
     'file',
     'part',
@@ -469,6 +470,10 @@ export const RenderDiff = Mount.makeStream(
 
         const perform = {
           visit: view.visit,
+          open: (index: number) => {
+            view.open(index);
+            view.visit(index);
+          },
           pick: view.pick,
           file: view.turnFile,
           part: view.part,

@@ -268,6 +268,8 @@ export const viewport = (
   initial: Choice & Viewed & Whitespace & { listed: readonly number[]; rendered: boolean },
 ): {
   visit: (index: number) => void;
+  /** Opens a closed file. */
+  open: (index: number) => void;
   pick: (index: number) => void;
   turnFile: () => void;
   /** Does what Space does. */
@@ -378,6 +380,8 @@ export const viewport = (
   let viewed = new Set(initial.viewed);
   let outdated = sinceOf(initial);
   let queued = initial.waiting;
+  /** How far the diff scrolled because other files came and went, and not the reader. */
+  let rearranged = 0;
 
   const documents: Documents = {
     rendered: new Set(),
@@ -3295,12 +3299,12 @@ export const viewport = (
   const holdPlace = (): (() => boolean) => {
     checkChosen();
     const from = chosen;
-    const scroll = node.scrollTop;
+    const scroll = node.scrollTop - rearranged;
 
     return () => {
       checkChosen();
 
-      return from ? chosen === from : !chosen && node.scrollTop === scroll;
+      return from ? chosen === from : !chosen && node.scrollTop - rearranged === scroll;
     };
   };
 
@@ -3930,6 +3934,7 @@ export const viewport = (
     copy,
     locate: locateReader,
     visit,
+    open,
     search(next: Search | undefined): void {
       // The line on screen stays where it is once the search ends.
       if (!next && chosen?.match) {
@@ -3987,6 +3992,7 @@ export const viewport = (
       checkChosen();
 
       const place = placeAtTop();
+      const scroll = node.scrollTop;
 
       // A picked file that never reached the top must not pull the reader away from the one there.
       if (chosen && Math.abs(scrollPosition() - chosenTop(chosen.index)) >= 1) {
@@ -4015,6 +4021,7 @@ export const viewport = (
         chosen = undefined;
       }
 
+      rearranged += node.scrollTop - scroll;
       draw();
     },
     close(): void {

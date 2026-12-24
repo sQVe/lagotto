@@ -1097,7 +1097,7 @@ it.effect('Space marks the current file and goes to the next one not viewed, aro
 
     story.send(ReviewMessage.ClickedFile({ index: 2 })).send(press(2));
     save(2, false);
-    expect(story.model).toMatchObject({ viewed: [0, 1], listed: [2], act: 'pick', target: 2 });
+    expect(story.model).toMatchObject({ viewed: [0, 1], listed: [2], visiting: undefined });
   }),
 );
 
@@ -1780,10 +1780,72 @@ it.effect('a viewed file that was picked stays, also after it is no longer viewe
 
     story.send(ReviewMessage.PickedFile({ index: 0 }));
     story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
-    expect(story.model).toMatchObject({ listed: [1, 2, 0], selected: 0 });
+    expect(story.model).toMatchObject({ listed: [0], selected: 0, act: 'open' });
 
     story.send(press(0)).resolve(SaveMarks, unmarked);
-    expect(story.model).toMatchObject({ listed: [0, 1, 2], selected: 0 });
+    expect(story.model).toMatchObject({ listed: [0, 1, 2], selected: 0, act: 'visit' });
+  }),
+);
+
+/** Marks the first file as viewed, reads the third one and goes back to the first. */
+const visitDone = Effect.gen(function* () {
+  const story = yield* startFilter('');
+
+  story.send(press(0));
+  story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+  story.send(ReviewMessage.ClickedFile({ index: 2 }));
+  story.send(ReviewMessage.ClickedFile({ index: 0 }));
+
+  return story;
+});
+
+it.effect.each([
+  ReviewMessage.SkippedFile({ index: 0 }),
+  ReviewMessage.ClearedSelection(),
+  ReviewMessage.PressedNextFile(),
+  ReviewMessage.PressedPreviousFile(),
+])('leaving a done file goes back to where the reader was, with %j', (message) =>
+  Effect.gen(function* () {
+    const story = yield* visitDone;
+
+    expect(story.model).toMatchObject({ listed: [0], selected: 0, visiting: 0 });
+    story.send(message);
+
+    expect(story.model).toMatchObject({
+      listed: [1, 2],
+      selected: 2,
+      viewed: [0],
+      visiting: undefined,
+    });
+  }),
+);
+
+it.effect('a done file leaves the diff when the reader goes to another file', () =>
+  Effect.gen(function* () {
+    const story = yield* visitDone;
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ listed: [1, 2], selected: 1 });
+  }),
+);
+
+it.effect('a done file does not come back after a selection', () =>
+  Effect.gen(function* () {
+    const story = yield* visitDone;
+
+    story.send(ReviewMessage.ToggledFiles({ files: [1] }));
+    expect(story.model).toMatchObject({ listed: [1, 0] });
+    story.send(ReviewMessage.ClearedSelection());
+    expect(story.model).toMatchObject({ listed: [1, 2], selected: 1 });
+  }),
+);
+
+it.effect('the current file stays the one from Done while the diff still shows others', () =>
+  Effect.gen(function* () {
+    const story = yield* visitDone;
+
+    story.send(ReviewMessage.ViewedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ selected: 0 });
   }),
 );
 
@@ -2310,6 +2372,37 @@ it.effect('a click on a selected file goes to it, and on another one shows every
   }),
 );
 
+it.effect('a file that was not read stays where the reader is when they mark a part of it', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    const long = {
+      ...mixed,
+      files: mixed.files.map((file) => Object.assign({}, file, { additions: 2 })),
+    };
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ repositories: [], review: long, marks, choices: hiding('') }),
+    );
+
+    story.send(ReviewMessage.PickedClear());
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ listed: [1], visiting: 1 });
+
+    const { sequence } = story.model as { sequence: number };
+    const lines = { old: [], new: [[1, 1] as const] };
+
+    story.send(
+      ReviewMessage.MarkedLines({ picked: [{ index: 1, lines }], viewed: true, go: true }),
+    );
+
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
+    expect(story.model).toMatchObject({ listed: [1], selected: 1, visiting: undefined, sequence });
+  }),
+);
+
 it.effect('Space goes on from a viewed file and never takes its mark back', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
@@ -2789,7 +2882,7 @@ it.effect('one file at a time shows a done file that the reader goes to, and goe
     story.send(ReviewMessage.ClickedFile({ index: 0 }));
     expect(seen(story)).toEqual([0]);
     story.send(ReviewMessage.PressedPreviousFile());
-    expect(seen(story)).toEqual([3]);
+    expect(seen(story)).toEqual([1]);
   }),
 );
 
@@ -2947,11 +3040,11 @@ it.effect(
       story.send(ReviewMessage.TypedQuery({ query: 'a.ts' }));
       story.send(ReviewMessage.ClickedFile({ index: 0 })).send(ReviewMessage.ClearedSearch());
       story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
-      expect(story.model).toMatchObject({ listed: [1, 2, 0], selected: 0 });
+      expect(story.model).toMatchObject({ listed: [0], selected: 0 });
 
       story.send(ReviewMessage.PickedChoices({ changes: { hide: 'docs/' } }));
       story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'docs/' } }));
-      expect(story.model).toMatchObject({ listed: [1, 0] });
+      expect(story.model).toMatchObject({ listed: [0] });
 
       // The filter leaves it out.
       story.send(ReviewMessage.TypedOnly({ patterns: '*.test.ts' }));
