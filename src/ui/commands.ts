@@ -27,8 +27,8 @@ export const commands = {
   previousChange: { name: 'Previous change', key: 'k', modified: false },
   nextFile: { name: 'Next file', key: 'n', modified: false },
   previousFile: { name: 'Previous file', key: 'p', modified: false },
-  viewed: { name: 'Mark file as viewed', key: ' ', modified: false },
-  viewedLines: { name: 'Mark lines as viewed', key: ' ', modified: false, shifted: true },
+  viewedChange: { name: 'Mark change or selected lines as viewed', key: ' ', modified: false },
+  viewed: { name: 'Mark file as viewed', key: 'v', modified: false },
   copy: { name: 'Copy selection', key: 'c', modified: true },
 } as const satisfies Record<string, Command>;
 

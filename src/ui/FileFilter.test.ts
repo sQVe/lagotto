@@ -44,6 +44,15 @@ it.effect('the button in the field clears the search and keeps the focus there',
   }),
 );
 
+it.effect('a press on what to search puts the focus in the field, so letters are not hotkeys', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(FileFilter, { ...filter, query: '', mode: 'name', total: 2 });
+
+    story.send({ _tag: 'PressedMode' });
+    story.resolve(HtmlCommand.Focus, { found: true });
+  }),
+);
+
 it.effect('the hotkey takes what is selected in the diff, but only outside the field', () =>
   Effect.gen(function* () {
     const props = { ...filter, query: '', mode: 'text' as const, total: 2 };

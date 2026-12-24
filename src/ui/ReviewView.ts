@@ -76,6 +76,7 @@ import {
 } from './textSearch/textSearch.ts';
 import {
   isSelectedViewed,
+  nextUnviewed,
   turnLines,
   turnViewed,
   viewedCount,
@@ -189,7 +190,7 @@ const shownAtFirst = (
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
-  act: 'visit' | 'match' | 'pick' | 'space' | 'part' | 'first' | 'last',
+  act: 'visit' | 'match' | 'pick' | 'file' | 'part' | 'first' | 'last',
   index: number,
 ) => ({
   ...model,
@@ -479,7 +480,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FoundFonts: { fonts: Schema.Array(Schema.String) },
   ToggledViewed: { index: Schema.Int },
   ToggledWhitespace: { index: Schema.Int },
-  PressedSpace: { index: Schema.Int },
+  TurnedFile: { index: Schema.Int },
+  SkippedFile: { index: Schema.Int },
   PickedViewed: {},
   MarkedLines: {
     picked: Schema.Array(
@@ -952,6 +954,7 @@ export const ReviewViewNoDeps = Html.component({
       fileProblem: Schema.UndefinedOr(Schema.String),
       viewed: Schema.Array(Schema.Int),
       parts: Schema.Array(Part),
+      replaced: Schema.Array(Part),
       /** Files that changed after they were viewed. */
       changed: Schema.Array(Schema.Int),
       /** Marks that could not be saved. They go with the next save. */
@@ -985,7 +988,7 @@ export const ReviewViewNoDeps = Html.component({
       act: Schema.Literals([
         'visit',
         'pick',
-        'space',
+        'file',
         'part',
         'step',
         'first',
@@ -1045,6 +1048,7 @@ export const ReviewViewNoDeps = Html.component({
         fonts: [],
         viewed: marks.viewed,
         parts: marks.parts,
+        replaced: [],
         changed: marks.changed,
         unsavedMarks: [],
         marksProblem: marks.problem,
@@ -1441,7 +1445,7 @@ export const ReviewViewNoDeps = Html.component({
 
       return context.set(next).run(...searchesFor(next));
     },
-    PressedSpace: (context, { index }) => {
+    TurnedFile: (context, { index }) => {
       const { model } = context;
 
       // Another file can be the current one since the key was pressed.
@@ -1456,6 +1460,19 @@ export const ReviewViewNoDeps = Html.component({
       const { moved, searches } = goAfter(model, turned, { act, from: index, to });
 
       return context.set(moved).run(...searches, SaveMarks.make({ marks }));
+    },
+    SkippedFile: (context, { index }) => {
+      const { model } = context;
+
+      // Another file can be the current one since the key was pressed.
+      if (model.state !== 'ready' || index !== model.selected) {
+        return model;
+      }
+
+      const next = nextUnviewed(reachable(model), model.viewed, index);
+      const { moved, searches } = goAfter(model, model, { act: 'visit', from: index, to: next });
+
+      return context.set(moved).run(...searches);
     },
     MarkedLines: (context, { picked, viewed, go }) => {
       const { model } = context;
@@ -1474,9 +1491,9 @@ export const ReviewViewNoDeps = Html.component({
     },
     PickedLines: ({ model }) =>
       model.state === 'ready' ? moveTo(model, 'part', model.selected) : model,
-    // Only the diff knows whether the reader sees the file, so it presses Space itself.
+    // Only the diff knows whether the reader sees the file, so it turns the mark itself.
     PickedViewed: ({ model }) =>
-      model.state === 'ready' ? moveTo(model, 'space', model.selected) : model,
+      model.state === 'ready' ? moveTo(model, 'file', model.selected) : model,
     SavedMarks: ({ model }, { marks }) => {
       if (model.state !== 'ready') {
         return model;
@@ -1687,7 +1704,8 @@ export const ReviewViewNoDeps = Html.component({
               FailedCopy: () => ReviewMessage.FailedCopy(),
               ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
               ToggledWhitespace: ({ index }) => ReviewMessage.ToggledWhitespace({ index }),
-              PressedSpace: ({ index }) => ReviewMessage.PressedSpace({ index }),
+              TurnedFile: ({ index }) => ReviewMessage.TurnedFile({ index }),
+              SkippedFile: ({ index }) => ReviewMessage.SkippedFile({ index }),
               PassedChanges: ({ index, direction }) =>
                 ReviewMessage.PassedChanges({ index, direction }),
               PressedEscape: () => ReviewMessage.ClearedSelection(),
@@ -1967,6 +1985,7 @@ export const ReviewViewNoDeps = Html.component({
           ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
           ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
+          ...hotkey(commands.viewed, ReviewMessage.PickedViewed()),
           ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
           ...hotkey(commands.settings, turnSettings, { whileModal: open }),
         ],

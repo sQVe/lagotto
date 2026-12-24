@@ -36,6 +36,7 @@ const Events = UiSchema.TaggedEnum({
 const Messages = UiSchema.TaggedEnum({
   TypedQuery: { query: Schema.String },
   PressedClear: {},
+  PressedMode: {},
   PickedMode: { mode: Mode },
   PickedKind: { kind: Schema.String },
   PickedHideViewed: { on: Schema.Boolean },
@@ -117,6 +118,8 @@ export const FileFilter = Html.component({
       context
         .emit(Events.TypedQuery({ query: '' }))
         .run(HtmlCommand.focus(QueryField, () => Messages.CompletedFocus())),
+    PressedMode: (context) =>
+      context.run(HtmlCommand.focus(QueryField, () => Messages.CompletedFocus())),
     PickedMode: (context, message) => context.emit(message),
     PickedKind: (context, message) => context.emit(message),
     PickedHideViewed: (context, message) => context.emit(message),
@@ -150,11 +153,15 @@ export const FileFilter = Html.component({
     const drawMode = (option: (typeof modes)[number]) => {
       const pressed = option.mode === mode ? 'true' : 'false';
 
-      return button(h, 'small', Messages.PickedMode({ mode: option.mode }))
-        .class('searchMode')
-        .attr('aria-pressed', pressed)
-        .attrs(commandTip({ ...commands.search, name: option.searches }))
-        .children(option.name);
+      return (
+        button(h, 'small', Messages.PickedMode({ mode: option.mode }))
+          .class('searchMode')
+          // A button that takes the focus would leave what is typed next to the hotkeys.
+          .on('mousedown', Messages.PressedMode(), { preventDefault: true })
+          .attr('aria-pressed', pressed)
+          .attrs(commandTip({ ...commands.search, name: option.searches }))
+          .children(option.name)
+      );
     };
 
     const clear =

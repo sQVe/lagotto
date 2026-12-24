@@ -121,7 +121,7 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
         ? 'Mark selected lines as not viewed'
         : 'Mark selected lines as viewed';
 
-    const mark = { value: 'lines', label, keys: keysOf(commands.viewed), apart: true };
+    const mark = { value: 'lines', label, keys: keysOf(commands.viewedChange), apart: true };
 
     return menu.index === 0 ? [copy] : [copy, mark];
   }

@@ -213,6 +213,9 @@ const numberStart = (cell: HTMLElement) => {
   return text.getBoundingClientRect().left - cell.getBoundingClientRect().left;
 };
 
+/** How many changes from the top of the screen to look at for one that is not viewed. */
+const mostShown = 40;
+
 /** The room above a change, for the lines that come before it. */
 const leadLines = 3;
 
@@ -230,7 +233,9 @@ export const viewport = (
     copying: (step: 'started' | 'failed') => void;
     /** The checkbox of a file was clicked. */
     view: (index: number) => void;
-    space: (index: number) => void;
+    turned: (index: number) => void;
+    /** Space was pressed at a viewed file, which only V takes back. */
+    skipped: (index: number) => void;
     /** There is no change after the last one (1), or before the first one (-1). */
     passed: (index: number, direction: 1 | -1) => void;
     escaped: () => void;
@@ -243,8 +248,8 @@ export const viewport = (
 ): {
   visit: (index: number) => void;
   pick: (index: number) => void;
-  space: () => void;
-  /** Does what Shift+Space does. */
+  turnFile: () => void;
+  /** Does what Space does. */
   part: () => void;
   step: (direction: 1 | -1) => void;
   /** Goes to the first change of a file, or to its start when it has none. */
@@ -1260,7 +1265,7 @@ export const viewport = (
     return stop?.block.index === line?.file ? stop : undefined;
   };
 
-  /** The change that Shift+Space marks: the one last jumped to, or the first on screen. */
+  /** The change that Space marks: the one last jumped to, or the first on screen that is left. */
   const currentStop = (): Stop | undefined => {
     const jumped = chosenStop() ?? matchStop();
 
@@ -1275,7 +1280,10 @@ export const viewport = (
     const next = stops[below];
 
     if (next?.block.index === index && isShown(next)) {
-      return next;
+      // Otherwise Space would take back a mark that the reader did not point at.
+      const left = stops.slice(below, below + mostShown).find((stop) => !marks.isStopViewed(stop));
+
+      return left?.block.index === index && isShown(left) ? left : next;
     }
 
     const above = stops[below - 1];
@@ -3194,6 +3202,8 @@ export const viewport = (
   const visit = (index: number) => {
     // A pick can arrive together with a filter that leaves its file out.
     if (plan.starts.has(index)) {
+      // With a selection left behind, nobody could tell what Space marks.
+      clear();
       choose({ index });
     }
   };
@@ -3254,6 +3264,16 @@ export const viewport = (
     };
   };
 
+  const isCurrentShown = () =>
+    Array.from(mounted.values()).some(({ element, block }) => {
+      const drawn = block.row ? undefined : drawnPage(block.page);
+      const lines = drawn?.querySelectorAll('[data-current]') ?? [];
+
+      return [...lines, element].some(
+        (shown) => shown.hasAttribute('data-current') && isOnScreen(shown),
+      );
+    });
+
   /**
    * Marks lines, or takes their marks away. After marking, the next change of the file that is not
    * fully viewed becomes the current one. Says whether the review went on from the lines.
@@ -3291,6 +3311,11 @@ export const viewport = (
     }
 
     moveToChange(index, next, next !== change);
+
+    // The marked lines can be off screen, and the next press may not mark lines that nobody has seen.
+    if (next === change && !isCurrentShown()) {
+      moveToChange(index, next, true);
+    }
 
     return adding;
   };
@@ -3339,8 +3364,8 @@ export const viewport = (
     action(holdPlace()).then(done).catch(done);
   };
 
-  /** Marks the changed lines that are selected, or does something else when there are none. */
-  const pressSelected = (otherwise?: () => void) => {
+  /** Marks the changed lines that are selected. */
+  const pressSelected = () => {
     const pages = selected().flatMap((part) => (part.kind === 'code' ? part.pages : []));
 
     if (pages.some((page) => lacksChanges(mounted.get(page)))) {
@@ -3351,13 +3376,7 @@ export const viewport = (
       const { found, isLatest } = await readSelected();
       const last = found?.picked.at(-1);
 
-      if (!isLatest) {
-        return;
-      }
-
-      if (!found || !last) {
-        otherwise?.();
-
+      if (!isLatest || !found || !last) {
         return;
       }
 
@@ -3374,7 +3393,6 @@ export const viewport = (
 
       const wentOn = stop && (await markPicked(found.picked, adding, stop, isHere));
 
-      // Otherwise the next press would mark the whole file.
       if (wentOn === true) {
         await selectNext();
       }
@@ -3416,7 +3434,7 @@ export const viewport = (
 
         // A document does not show every line. Those that are left go with the whole file.
         if (next === undefined) {
-          report.space(index);
+          report.turned(index);
 
           return;
         }
@@ -3434,15 +3452,19 @@ export const viewport = (
     });
   };
 
-  const isCurrentShown = () =>
-    Array.from(mounted.values()).some(({ element, block }) => {
-      const drawn = block.row ? undefined : drawnPage(block.page);
-      const lines = drawn?.querySelectorAll('[data-current]') ?? [];
+  /** Whether the reader went to the current change itself, not only to its file. */
+  const isPointed = () => (chosenStop() ?? matchStop()) !== undefined;
 
-      return [...lines, element].some(
-        (shown) => shown.hasAttribute('data-current') && isOnScreen(shown),
-      );
+  const goToLeft = (stop: Stop) => {
+    pressOnce(async (isHere) => {
+      const { index } = stop.block;
+      const next = await marks.nextFrom(index, changeNumber(stop));
+
+      if (next !== undefined && isHere()) {
+        moveToChange(index, next, true);
+      }
     });
+  };
 
   /** Closes or opens every listed file, and keeps the header of the current one where it is. */
   const foldAll = (closed: boolean) => {
@@ -3482,7 +3504,7 @@ export const viewport = (
   };
 
   /** A file picked with its checkbox above can be off screen. The reader has to see it first. */
-  const pressSpace = () => {
+  const pressFile = () => {
     checkChosen();
     // A scroll just before it can have made another file the current one.
     draw();
@@ -3490,13 +3512,50 @@ export const viewport = (
     const index = chosen?.index ?? current;
 
     if (index === current || isBelow(index)) {
-      report.space(index);
+      report.turned(index);
     } else {
       visit(index);
     }
   };
 
-  /** Marks what is selected, or the current change. A file without changes is marked as a whole. */
+  const pressStop = (stop: Stop) => {
+    if (!isPointed() && marks.isStopViewed(stop)) {
+      goToLeft(stop);
+    } else if (isCurrentShown()) {
+      markStop(stop);
+    } else {
+      moveToChange(stop.block.index, changeNumber(stop), true);
+    }
+  };
+
+  /** Marks the current change. A file without changes is marked as a whole. */
+  const pressCurrent = () => {
+    checkChosen();
+    draw();
+
+    const stop = currentStop();
+    const index = stop?.block.index ?? chosen?.index ?? current;
+
+    if (viewed.has(index) && !(stop && isPointed())) {
+      report.skipped(index);
+
+      return;
+    }
+
+    // What is left of the file is already counted for its other diff.
+    if (stop && isTurning(index)) {
+      return;
+    }
+
+    // Something besides lines can change after all of them were viewed, such as the file's mode.
+    if (!stop || marks.left(index) === 0) {
+      pressFile();
+    } else {
+      pressStop(stop);
+    }
+  };
+
+  /** Marks what is selected, or the current change. */
   const pressPart = () => {
     if (pressing) {
       return;
@@ -3504,32 +3563,8 @@ export const viewport = (
 
     if (selected().length > 0) {
       pressSelected();
-
-      return;
-    }
-
-    checkChosen();
-    draw();
-    const stop = currentStop();
-
-    // What is left of the file is already counted for its other diff.
-    if (stop && isTurning(stop.block.index)) {
-      return;
-    }
-
-    // Something besides lines can change after all of them were viewed, such as the file's mode.
-    const isRead = stop !== undefined && marks.left(stop.block.index) === 0;
-
-    if (!stop || isRead) {
-      pressSpace();
-
-      return;
-    }
-
-    if (isCurrentShown()) {
-      markStop(stop);
     } else {
-      moveToChange(stop.block.index, changeNumber(stop), true);
+      pressCurrent();
     }
   };
 
@@ -3758,6 +3793,7 @@ export const viewport = (
 
   const enter = (index: number, change: 'first' | 'last') => {
     if (plan.starts.has(index)) {
+      clear();
       choose({ index, change });
       settleLine();
     }
@@ -3765,6 +3801,7 @@ export const viewport = (
 
   /** Goes to the next change (1) or the previous one (-1), from the last one or from the screen. */
   const step = (direction: 1 | -1) => {
+    clear();
     checkChosen();
 
     const stops = listStops();
@@ -3790,18 +3827,10 @@ export const viewport = (
     }
   };
 
-  watchSpace((withShift) => {
+  watchSpace(() => {
     // Otherwise a press right after the click would mark something else.
-    if (isPicking() || pressing) {
-      return;
-    }
-
-    if (withShift) {
+    if (!isPicking()) {
       pressPart();
-    } else if (selected().length > 0) {
-      pressSelected(pressSpace);
-    } else {
-      pressSpace();
     }
   }, signal);
 
@@ -3822,7 +3851,7 @@ export const viewport = (
     foldAll,
     mark,
     pick,
-    space: pressSpace,
+    turnFile: pressFile,
     part: pressPart,
     copy,
     visit,

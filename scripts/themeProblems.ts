@@ -51,6 +51,12 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   'code-text': code,
   'code-number': ['code', 'surface-inset', 'selection-line'],
   'code-viewed': ['code', 'document'],
+  'code-viewed-picked': [
+    'selection-line',
+    'surface-inset',
+    'code-added-current',
+    'code-removed-current',
+  ],
   'code-added-sign': ['code-added', 'code-added-current', 'selection-line'],
   'code-removed-sign': ['code-removed', 'code-removed-current', 'selection-line'],
   'syntax-keyword': code,

@@ -176,6 +176,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       problem: undefined,
       viewed: [],
       parts: [],
+      replaced: [],
       changed: [],
       unsavedMarks: [],
       marksProblem: undefined,
@@ -959,7 +960,7 @@ it.effect('the button of a closed sidebar says how many files a filter shows', (
 
 const saveMark = (index: number, viewed: boolean) => SaveMarks.make({ marks: [{ index, viewed }] });
 
-const press = (index: number) => ReviewMessage.PressedSpace({ index });
+const press = (index: number) => ReviewMessage.TurnedFile({ index });
 
 it.effect('Space marks the current file and goes to the next one not viewed, around the end', () =>
   Effect.gen(function* () {
@@ -1157,7 +1158,7 @@ it.effect('leaves marking from the command menu to the diff, which knows what is
     expect(story.model).toMatchObject({ viewed: [] });
 
     story.send(ReviewMessage.PickedViewed());
-    expect(story.model).toMatchObject({ viewed: [], act: 'space' });
+    expect(story.model).toMatchObject({ viewed: [], act: 'file' });
 
     story.send(ReviewMessage.PickedLines());
     expect(story.model).toMatchObject({ viewed: [], parts: [], act: 'part' });
@@ -1902,7 +1903,7 @@ const startWithFour = Effect.fn('startWithFour')(function* (oneFile?: boolean) {
 });
 
 const pressSpace = (story: Effect.Success<ReturnType<typeof startWithFour>>, index: number) => {
-  story.send(ReviewMessage.PressedSpace({ index }));
+  story.send(ReviewMessage.TurnedFile({ index }));
   story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index, viewed: true }] }));
 };
 
@@ -1974,6 +1975,27 @@ it.effect('a click on a selected file goes to it, and on another one shows every
     expect(story.model).toMatchObject({ listed: [0, 2], selected: 2 });
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
     expect(story.model).toMatchObject({ listed: [0, 1, 2, 3], selected: 1, act: 'visit' });
+  }),
+);
+
+it.effect('Space goes on from a viewed file and never takes its mark back', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    pressSpace(story, 0);
+    story.send(ReviewMessage.PressedPreviousFile());
+    expect(story.model).toMatchObject({ selected: 0 });
+    story.send(ReviewMessage.SkippedFile({ index: 0 }));
+    expect(story.model).toMatchObject({ viewed: [0], selected: 1, act: 'visit' });
+
+    [1, 2, 3].forEach((index) => {
+      pressSpace(story, index);
+    });
+
+    const { sequence, selected } = story.model as { sequence: number; selected: number };
+
+    story.send(ReviewMessage.SkippedFile({ index: selected }));
+    expect(story.model).toMatchObject({ viewed: [0, 1, 2, 3], selected, sequence });
   }),
 );
 

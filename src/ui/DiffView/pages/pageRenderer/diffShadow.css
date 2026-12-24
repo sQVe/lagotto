@@ -47,15 +47,19 @@
   --diffs-computed-diff-line-bg: var(--color-code-removed);
 }
 
-/* The change last jumped to. */
-[data-column-number][data-current]:not([data-viewed], [data-selected]) {
+/* The change last jumped to. Its numbers look the same when it is viewed, so the reader can find it. */
+[data-column-number][data-current]:not([data-selected]) {
   font-weight: 600;
 
   &[data-line-type='change-addition'] {
+    --one-color: var(--color-code-added-sign);
+
     background-color: var(--color-code-added-current);
   }
 
   &[data-line-type='change-deletion'] {
+    --one-color: var(--color-code-removed-sign);
+
     background-color: var(--color-code-removed-current);
   }
 }
@@ -132,13 +136,13 @@
     --diffs-computed-diff-line-bg: var(--color-code);
   }
 
-  &[data-column-number]::before {
+  &[data-column-number]:not([data-current])::before {
     opacity: 0.4;
   }
 
   /* The quiet color is hard to read on a deeper shade. */
   &:is([data-lit], [data-selected]) {
-    --one-color: var(--color-code-text);
+    --one-color: var(--color-code-viewed-picked);
   }
 }
 
