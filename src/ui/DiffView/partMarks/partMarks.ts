@@ -18,6 +18,7 @@ import type { Selected } from '../selection/selection.ts';
 import {
   isChanged,
   joinKnown,
+  lastChangedRow,
   linesBetween,
   linesOn,
   rangesBetween,
@@ -219,12 +220,12 @@ export const partMarks = ({
 
     const { block, from, to } = stretch;
     const rows = await rowsIn(block);
-    const last = rows.findLast((line) => isChanged(line) && line.row >= from && line.row < to);
+    const last = lastChangedRow(rows, from, to);
 
     // The start of a page can be only the unchanged lines before the next change.
-    return last
-      ? { page: block.page, rows, to: last.row + 1 }
-      : lastChanged(stretches.slice(0, -1));
+    return last === undefined
+      ? lastChanged(stretches.slice(0, -1))
+      : { page: block.page, rows, to: last + 1 };
   };
 
   const hunkInCode = async (stretches: readonly Stretch[]): Promise<Hunk | undefined> => {

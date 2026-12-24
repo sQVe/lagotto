@@ -5,7 +5,7 @@ import type { Row } from '../prose/markdown.ts';
 import { wholeLines } from './codeRange.ts';
 import type { CodeRange, LineCopy } from './codeRange.ts';
 import { pickedText } from './copiedText.ts';
-import { dropLine, pickLines, toggleHunk } from './picks.ts';
+import { dropLine, isOnlyPick, pickLines, toggleHunk } from './picks.ts';
 import type { Pick } from './picks.ts';
 
 const pages = [2, 0, 1];
@@ -108,6 +108,15 @@ test('adds the rest of a hunk of which only some lines are picked', () => {
     'right,0,3,0,3',
     'right,0,2,0,4',
   ]);
+});
+
+test('a hunk is the only pick when all of it is picked and nothing else', () => {
+  const hunk = { kind: 'code', ranges: [lines('right', [0, 2], [0, 4])] } as const;
+
+  expect(isOnlyPick([hunk], hunk, pages)).toBe(true);
+  expect(isOnlyPick([hunk, line('right', 0, 9)], hunk, pages)).toBe(false);
+  expect(isOnlyPick([line('right', 0, 3)], hunk, pages)).toBe(false);
+  expect(isOnlyPick([], hunk, pages)).toBe(false);
 });
 
 test('takes a hunk out of a range that goes past it', () => {

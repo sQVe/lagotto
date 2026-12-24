@@ -449,24 +449,33 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
 2. Select code from the middle of one change to the middle of the next. Expect a gray check without
    a box at the right edge. On a long line that reaches it, expect the code to fade out before the
    check, in light and dark. Point at it and expect “Mark selected lines as viewed”. Press Space and
-   expect those lines quiet and the rest as before. Select them again and expect the button to take
-   the marks back. Select upwards, within one line, over unchanged lines only and from one file into
-   the next. With only unchanged lines selected, expect Space to mark the file. Shift+Space does the
-   same as Space while changed lines are selected. Side by side, select a changed line in one
-   version and press Space. Expect the line beside it in the other version to stay as it was.
+   expect those lines quiet, the rest as before and the next change selected. Press Space until the
+   file is viewed, and expect the first change of the next file selected, not that file marked. Do
+   the same with the check instead of Space. Press Escape and expect nothing selected. With files
+   selected too, expect the first Escape to keep them and the second to clear them. Select viewed
+   lines and expect the button to take the marks back. Press Space on viewed lines twice, and expect
+   the marks gone, then back. Select upwards, within one line, over unchanged lines only and from
+   one file into the next. With only unchanged lines selected, expect Space to mark the file.
+   Shift+Space does the same as Space while changed lines are selected. Side by side, select a
+   changed line in one version and press Space. Expect the line beside it in the other version to
+   stay as it was.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
-4. Expect nothing to cover a line number, also on viewed lines. Point at the colored edge left of
-   the numbers and expect the whole change to light up in both versions, with the unchanged lines
-   between its parts. Click the edge and expect just that selected. Copy and expect the new version,
-   or the old one when the change only removes lines. Press Space and expect the change quiet.
-   Select it again and press Space, and expect the mark gone. In a viewed file, expect that to leave
-   only this change. Drag the sidebar by its own edge and expect that to work as before.
-5. Click a line number and expect the whole line selected, also a blank one. Click another with
-   Shift and expect every line between, also upwards. Drag down the numbers, scroll on and drag
-   further. Copy each and expect only the version whose numbers you clicked. Right-click a selected
-   number and expect the menu of the selection. Click in the code and expect the selection gone.
-   Click the edge of a change that is longer than the screen, scroll to its end and expect it
-   selected there too.
+4. Expect nothing to cover a line number, also on viewed lines. Point anywhere between the colored
+   edge and the number, or at the empty space beside lines that only one version has. Expect the
+   whole change to light up in both versions, with the unchanged lines between its parts. Point at a
+   number and expect only its line to light up. Click the edge and expect just that selected. Click
+   it again and expect it cleared, then select it once more. Copy and expect the new version, or the
+   old one when the change only removes lines. Press Space and expect the change quiet. Select it
+   again and press Space, and expect the mark gone and the change still selected. In a viewed file,
+   expect that to leave only this change. Drag the sidebar by its own edge and expect that to work
+   as before.
+5. Click a line number and expect the whole line selected, also a blank one. Click it again and
+   expect nothing selected. Select it, then drag from it and expect the lines on the way selected.
+   Click another with Shift and expect every line between, also upwards. Drag down the numbers,
+   scroll on and drag further. Copy each and expect only the version whose numbers you clicked.
+   Right-click a selected number and expect the menu of the selection. Click in the code and expect
+   the selection gone. Click the edge of a change that is longer than the screen, scroll to its end
+   and expect it selected there too.
 6. Select a line by its number. Hold Ctrl, or ⌘ on macOS, and click a number in another file and the
    colored edge of a change. Expect all of them selected. Ctrl+click an unchanged line inside the
    change and expect it gone from both versions. Side by side, Ctrl+click a changed line and expect

@@ -2,7 +2,14 @@ import { parsePatchFiles } from '@pierre/diffs';
 import { expect, test } from 'vitest';
 
 import { addLines, linesFrom } from '../../../core/lineRanges.ts';
-import { linesBetween, linesOn, rangesBetween, readRows, selectedRows } from './changedRows.ts';
+import {
+  lastChangedRow,
+  linesBetween,
+  linesOn,
+  rangesBetween,
+  readRows,
+  selectedRows,
+} from './changedRows.ts';
 
 const page = [
   'diff --git a/a.ts b/a.ts',
@@ -159,4 +166,12 @@ test('marks every changed line of a change over several pages', () => {
   ]);
 
   expect(addLines(...all)).toEqual(linesFrom([2], [2]));
+});
+
+test('a change ends at its lowest row, also when more lines are removed than added', () => {
+  const uneven = ['--- a/a.ts', '+++ b/a.ts', '@@ -1,4 +1,2 @@', '-a', '-b', '-c', '+d', ' e', ''];
+  const rows = rowsOf(uneven.join('\n'), 'split');
+
+  expect(lastChangedRow(rows, 0, Infinity)).toBe(2);
+  expect(lastChangedRow(rows, 3, Infinity)).toBeUndefined();
 });

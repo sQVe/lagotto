@@ -59,7 +59,12 @@
   &[data-viewed] {
     --change-background: var(--color-document);
 
-    color: var(--color-text-quiet);
+    color: var(--color-code-viewed);
+  }
+
+  &[data-viewed]:not([data-current]) {
+    --change-bar: var(--color-border);
+    --edited-bar: var(--color-border);
   }
 
   &[data-viewed] :is(code, [data-style='pre'], [data-style='frontmatter']) {
@@ -71,33 +76,21 @@
     background: none;
   }
 
-  &[data-viewed][data-lit] {
+  &[data-viewed]:is([data-lit], [data-selected]) {
     color: var(--color-text);
   }
 
   /* Whole blocks, selected as a change. */
-  &[data-selected] {
-    --change-color: var(--color-selection-text);
-
-    color: var(--color-selection-text);
-  }
-
-  &[data-selected] :is(a, code, ins, del, [data-style]) {
-    background: none;
-    box-shadow: none;
-    color: inherit;
-  }
-
   &[data-selected].edited {
     background: linear-gradient(
       to right,
       var(--edited-bar, var(--color-edited-bar)) 3px,
-      var(--color-selection) 3px
+      var(--color-selection-line) 3px
     );
   }
 
   &[data-selected][data-change] {
-    --change-background: var(--color-selection);
+    --change-background: var(--color-selection-line);
   }
 
   &[data-change] {

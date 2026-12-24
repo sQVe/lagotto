@@ -20,7 +20,7 @@ import {
 import type { CodeRange, Point } from './codeRange.ts';
 import { pickedText, selectedText } from './copiedText.ts';
 import type { Read } from './copiedText.ts';
-import { dropLine, pickLines, toggleHunk } from './picks.ts';
+import { dropLine, isOnlyPick, pickLines, toggleHunk } from './picks.ts';
 import type { Blocks, Hunk, Pick } from './picks.ts';
 
 export interface Passage {
@@ -379,6 +379,8 @@ export const selection = (
   paint: () => void;
   /** Lights up what a click will select, or nothing. */
   light: (hunk: Hunk | undefined) => void;
+  /** Selects a hunk instead of what was selected. */
+  select: (hunk: Hunk) => void;
   /** Whether a clicked hunk is still being read. */
   isPicking: () => boolean;
   retain: (before: readonly number[], after: readonly number[]) => void;
@@ -501,7 +503,7 @@ export const selection = (
     selecting();
   };
 
-  const pickHunk = (reading: Promise<Hunk | undefined>) => {
+  const pickHunk = (reading: Promise<Hunk | undefined>, replaced: readonly Pick[]) => {
     picking.add(reading);
 
     const finish = (hunk?: Hunk) => {
@@ -511,7 +513,7 @@ export const selection = (
 
       const isHere = hunk?.kind === 'blocks' || hunk?.ranges.every(isShown);
 
-      if (!hunk || isHere !== true) {
+      if (!hunk || isHere !== true || isOnlyPick(replaced, hunk, pages())) {
         return;
       }
 
@@ -589,6 +591,40 @@ export const selection = (
     };
   };
 
+  /** The only selected line, pressed again. Letting go there clears it, and a drag starts anew. */
+  let pressedAgain: CodeRange | undefined;
+
+  /** A drag that leaves the line selects after all. */
+  const dropAgain = ({ first }: CodeRange) => {
+    if (first.page !== pressedAgain?.first.page || first.line !== pressedAgain.first.line) {
+      pressedAgain = undefined;
+    }
+  };
+
+  const pressLine = (
+    event: MouseEvent,
+    adds: boolean,
+    line: CodeRange,
+    before: SelectionState | undefined,
+    replaced: readonly Pick[],
+  ) => {
+    const kept = adds ? picksOf(before, pages()) : [];
+    const cell = adds && !event.shiftKey ? numberCell(event) : undefined;
+    const left = cell && dropLine(kept, lineCopies(cell), pages());
+
+    if (left) {
+      showPicks(left, line);
+
+      return;
+    }
+
+    const isAgain = isOnlyPick(replaced, { kind: 'code', ranges: [line] }, pages());
+
+    pressedAgain = isAgain && !event.shiftKey ? line : undefined;
+    selected = pressNumber(event, line, before, kept);
+    paint();
+  };
+
   /** Starts a selection, or changes the one there is, and says whether it did. */
   const press = (
     event: MouseEvent,
@@ -597,34 +633,23 @@ export const selection = (
     hunk: Promise<Hunk | undefined> | undefined,
   ) => {
     const before = selected;
-    const isWhole = line !== undefined || hunk !== undefined;
+    const replaced = !adds && before?.kind === 'whole' ? before.picks : [];
 
-    if (!adds || !isWhole) {
+    pressedAgain = undefined;
+
+    if (!adds || !(line ?? hunk)) {
       clear();
     }
 
     if (hunk) {
-      pickHunk(hunk);
-
-      return true;
-    }
-
-    if (!line) {
+      pickHunk(hunk, replaced);
+    } else if (line) {
+      pressLine(event, adds, line, before, replaced);
+    } else {
       selected = pressed(event)?.state;
       paint();
 
       return selected !== undefined;
-    }
-
-    const kept = adds ? picksOf(before, pages()) : [];
-    const cell = adds && !event.shiftKey ? numberCell(event) : undefined;
-    const left = cell && dropLine(kept, lineCopies(cell), pages());
-
-    if (left) {
-      showPicks(left, line);
-    } else {
-      selected = pressNumber(event, line, before, kept);
-      paint();
     }
 
     return true;
@@ -680,8 +705,16 @@ export const selection = (
   );
 
   const stopDragging = () => {
-    if (selected?.dragging === true) {
-      selected.dragging = false;
+    if (selected?.dragging !== true) {
+      return;
+    }
+
+    selected.dragging = false;
+
+    if (pressedAgain) {
+      pressedAgain = undefined;
+      clear();
+    } else {
       selecting();
     }
   };
@@ -711,6 +744,7 @@ export const selection = (
           return;
         }
 
+        dropAgain(line);
         selected.picks = [...picks.slice(0, -1), pickLines(anchor, line, pages())];
       } else if (selected.kind === 'prose') {
         const point = proseHit(event, passages);
@@ -846,5 +880,11 @@ export const selection = (
 
   const isPicking = () => picking.size > 0;
 
-  return { paint, light, isPicking, retain, forget, copy, selected: current, clear };
+  const select = (hunk: Hunk) => {
+    if (hunk.kind === 'blocks' || hunk.ranges.every(isShown)) {
+      showPicks([hunk]);
+    }
+  };
+
+  return { paint, light, select, isPicking, retain, forget, copy, selected: current, clear };
 };
