@@ -1,3 +1,5 @@
+import type { Pages, Start } from '../../../core/review.ts';
+
 export type Layout = 'split' | 'unified';
 
 export type Side = 'left' | 'right';
@@ -7,21 +9,6 @@ export interface Place {
   readonly page: number;
   readonly side: Side;
   readonly line: number;
-}
-
-/** The first old and the first new line of a page, or the next ones when it has none. */
-export type Start = readonly [number, number];
-
-export interface Pages {
-  readonly first: number;
-  readonly pages: readonly number[];
-  /** The pages that start a hunk, apart from the first. */
-  readonly breaks?: readonly number[];
-  /**
-   * The row of the file where each change starts, its line in the new version or 0, and the old line
-   * when it starts with lines only removed.
-   */
-  readonly stops?: readonly (readonly [number, number, number?])[];
 }
 
 interface Diff extends Pages {

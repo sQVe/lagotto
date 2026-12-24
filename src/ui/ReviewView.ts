@@ -20,6 +20,7 @@ import {
   Reviews,
   SearchedFiles,
 } from '../core/review.ts';
+import type { HiddenLines } from '../core/review.ts';
 import { button } from '../kit/controls/button.ts';
 import { ResizePanel } from '../kit/controls/resizer.ts';
 import { FileTree, Folds } from '../kit/FileTree/FileTree.ts';
@@ -33,7 +34,6 @@ import { commands, hotkey } from './commands.ts';
 import { DiffView, Pages, Shown } from './DiffView/DiffView.ts';
 import type { Content } from './DiffView/DiffView.ts';
 import { hidesCode } from './DiffView/gaps/gaps.ts';
-import type { HiddenLines } from './DiffView/gaps/gaps.ts';
 import { FileFilter, Mode } from './FileFilter.ts';
 import { describeFiles } from './folding.ts';
 import { describeHidden, describeOutside, HiddenBy, Outside } from './hiding.ts';

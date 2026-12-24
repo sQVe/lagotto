@@ -3,7 +3,8 @@ import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
-import type { HiddenLines, OldFile } from './gaps/gaps.ts';
+import { layouts, Start } from '../../core/review.ts';
+import type { HiddenLines, OldFile, PageResult } from '../../core/review.ts';
 import { viewport } from './viewport.ts';
 
 export type Content = 'page' | 'base' | 'before' | 'after';
@@ -16,9 +17,7 @@ interface Request {
   reject: (error: unknown) => void;
 }
 
-export type PageBatchItem =
-  | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly message: string };
+export type PageBatchItem = typeof PageResult.Type;
 
 export class Pages extends Context.Service<
   Pages,
@@ -30,32 +29,6 @@ export class Pages extends Context.Service<
     readHidden?: (lines: HiddenLines) => Effect.Effect<string, unknown>;
   }
 >()('lagotto/ui/DiffView/Pages') {}
-
-const Start = Schema.Tuple([Schema.Int, Schema.Int]);
-
-const pages = {
-  first: Schema.Int,
-  pages: Schema.Array(Schema.Int),
-  breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
-  stops: Schema.optionalKey(
-    Schema.Array(Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)])),
-  ),
-};
-
-const diff = {
-  ...pages,
-  unified: Schema.optionalKey(
-    Schema.Struct({
-      ...pages,
-      starts: Schema.Struct({ split: Schema.Array(Start), unified: Schema.Array(Start) }),
-    }),
-  ),
-  gaps: Schema.optionalKey(
-    Schema.Array(Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)])),
-  ),
-  additions: Schema.Int,
-  deletions: Schema.Int,
-};
 
 const Picked = Schema.Struct({
   index: Schema.Int,
@@ -83,11 +56,11 @@ const props = {
     Schema.Struct({
       path: Schema.String,
       closed: Schema.optionalKey(Schema.Boolean),
-      ...diff,
+      ...layouts,
       /** The diff without whitespace changes, when that hides something. */
       quiet: Schema.optionalKey(
         Schema.Struct({
-          ...diff,
+          ...layouts,
           starts: Schema.Struct({ quiet: Schema.Array(Start), whole: Schema.Array(Start) }),
         }),
       ),

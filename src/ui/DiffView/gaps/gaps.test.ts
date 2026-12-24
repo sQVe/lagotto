@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
 
+import type { HiddenLines, OldFile } from '../../../core/review.ts';
 import type { PagedFile } from '../layout/place.ts';
 import { gapStore } from './gaps.ts';
-import type { From, HiddenLines, OldFile } from './gaps.ts';
+import type { From } from './gaps.ts';
 
 const file = {
   first: 4,

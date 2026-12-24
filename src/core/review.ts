@@ -8,7 +8,9 @@ import { LineRanges, Lines } from './lineRanges.ts';
 export const Side = Schema.Literals(['before', 'after']);
 
 /** The first old and the first new line of a page, or the next ones when it has none. */
-const Start = Schema.Tuple([Schema.Int, Schema.Int]);
+export const Start = Schema.Tuple([Schema.Int, Schema.Int]);
+
+export type Start = typeof Start.Type;
 
 /**
  * The row of a file where a change starts, its line in the new version or 0 without lines, and the
@@ -25,11 +27,14 @@ const Gap = Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)
 const pages = {
   first: Schema.Int,
   pages: Schema.Array(Schema.Int),
+  /** The pages that start a hunk, apart from the first. */
   breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
   stops: Schema.optionalKey(Schema.Array(Stop)),
 };
 
-const layouts = {
+export type Pages = Schema.Struct.Type<typeof pages>;
+
+export const layouts = {
   ...pages,
   /** The pages in one column, when they differ from those in two. */
   unified: Schema.optionalKey(
@@ -171,6 +176,8 @@ const OldFile = Schema.Struct({
   quietHeadings: Schema.optionalKey(Headings),
 });
 
+export type OldFile = typeof OldFile.Type;
+
 const hiddenLimit = 96;
 const firstLine = Schema.Int.check(Schema.isGreaterThan(0));
 
@@ -183,6 +190,8 @@ export const HiddenLines = Schema.Struct({
   /** Whether whitespace changes are hidden too, so that the lines are those of the new version. */
   quiet: Schema.optionalKey(Schema.Boolean),
 });
+
+export type HiddenLines = typeof HiddenLines.Type;
 
 const PageBatch = Schema.Array(Schema.Int).check(Schema.isMaxLength(pageBatchLimit));
 
