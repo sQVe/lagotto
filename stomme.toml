@@ -10,3 +10,546 @@ app = "src/app"
 
 [exceptions]
 extra_docs = ["docs/design-system.md"]
+
+[modules."app/browserHost"]
+path = "src/app/browserHost.ts"
+imports = ["app/host"]
+
+[modules."app/dataFolder"]
+path = "src/app/dataFolder.ts"
+imports = ["core/choices"]
+
+[modules."app/host"]
+path = "src/app/host.ts"
+imports = ["core/choices", "core/git", "core/lineRanges", "core/review", "core/viewed"]
+
+[modules."app/main"]
+path = "src/app/main.ts"
+imports = ["app/dataFolder", "app/host", "app/transport", "kit/style/rowHeights"]
+
+[modules."app/pointing"]
+path = "src/app/pointing.ts"
+imports = []
+
+[modules."app/ports"]
+path = "src/app/ports.ts"
+imports = []
+
+[modules."app/preload"]
+path = "src/app/preload.ts"
+imports = []
+
+[modules."app/renderer"]
+path = "src/app/renderer.ts"
+imports = ["app/pointing", "app/transport", "ui/ReviewView"]
+
+[modules."app/transport"]
+path = "src/app/transport.ts"
+imports = []
+
+[modules."core/changedLines"]
+path = "src/core/changedLines.ts"
+imports = []
+
+[modules."core/choices"]
+path = "src/core/choices"
+public = ["src/core/choices/file.ts"]
+imports = ["core/review", "core/savedFile"]
+
+[modules."core/fileGroups"]
+path = "src/core/fileGroups.ts"
+imports = []
+
+[modules."core/findFiles"]
+path = "src/core/findFiles.ts"
+imports = []
+
+[modules."core/git"]
+path = "src/core/git"
+imports = [
+  "core/changedLines",
+  "core/fileGroups",
+  "core/gitEnvironment",
+  "core/lagottoFile",
+  "core/lineRanges",
+  "core/review",
+  "core/textPattern",
+]
+
+[modules."core/gitEnvironment"]
+path = "src/core/gitEnvironment.ts"
+imports = []
+
+[modules."core/lagottoFile"]
+path = "src/core/lagottoFile.ts"
+imports = ["core/pathPatterns", "core/plainText", "core/review"]
+
+[modules."core/lineRanges"]
+path = "src/core/lineRanges.ts"
+imports = []
+
+[modules."core/narrow"]
+path = "src/core/narrow.ts"
+imports = ["core/pathPatterns"]
+
+[modules."core/pathPatterns"]
+path = "src/core/pathPatterns"
+imports = []
+
+[modules."core/plainText"]
+path = "src/core/plainText.ts"
+imports = []
+
+[modules."core/review"]
+path = "src/core/review.ts"
+imports = ["core/choices", "core/fileGroups", "core/lineRanges"]
+
+[modules."core/savedFile"]
+path = "src/core/savedFile"
+public = ["src/core/savedFile/format.ts"]
+imports = ["core/review"]
+
+[modules."core/textPattern"]
+path = "src/core/textPattern.ts"
+imports = []
+
+[modules."core/viewed"]
+path = "src/core/viewed"
+public = ["src/core/viewed/file.ts"]
+imports = ["core/changedLines", "core/lineRanges", "core/review", "core/savedFile"]
+
+[modules."kit/FileTree"]
+path = "src/kit/FileTree"
+imports = ["kit/overlays/Tooltip", "kit/overlays/contextMenu", "kit/plural", "kit/style/rowHeights"]
+
+[modules."kit/controls/button"]
+path = "src/kit/controls/button.ts"
+imports = []
+
+[modules."kit/controls/checkbox"]
+path = "src/kit/controls/checkbox.ts"
+imports = []
+
+[modules."kit/controls/numberField"]
+path = "src/kit/controls/numberField.ts"
+imports = ["kit/controls/button"]
+
+[modules."kit/controls/resizer"]
+path = "src/kit/controls/resizer.ts"
+imports = ["kit/style/rowHeights"]
+
+[modules."kit/controls/select"]
+path = "src/kit/controls/select.ts"
+imports = []
+
+[modules."kit/controls/switch"]
+path = "src/kit/controls/switch.ts"
+imports = []
+
+[modules."kit/controls/toggle"]
+path = "src/kit/controls/toggle.ts"
+imports = ["kit/controls/button", "kit/icons", "kit/overlays/Tooltip"]
+
+[modules."kit/icons"]
+path = "src/kit/icons"
+public = ["src/kit/icons/iconElement.ts"]
+imports = []
+
+[modules."kit/keyboard/keyHints"]
+path = "src/kit/keyboard/keyHints.ts"
+imports = []
+
+[modules."kit/keyboard/platform"]
+path = "src/kit/keyboard/platform.ts"
+imports = []
+
+[modules."kit/keyboard/rowKeys"]
+path = "src/kit/keyboard/rowKeys.ts"
+imports = []
+
+[modules."kit/latestCopy"]
+path = "src/kit/latestCopy.ts"
+imports = []
+
+[modules."kit/overlays/Tooltip"]
+path = "src/kit/overlays/Tooltip.ts"
+imports = ["kit/keyboard/keyHints"]
+
+[modules."kit/overlays/commandPalette"]
+path = "src/kit/overlays/commandPalette.ts"
+imports = ["kit/icons", "kit/keyboard/keyHints", "kit/overlays/Tooltip", "kit/overlays/dialog"]
+
+[modules."kit/overlays/contextMenu"]
+path = "src/kit/overlays/contextMenu.ts"
+imports = ["kit/keyboard/keyHints"]
+
+[modules."kit/overlays/dialog"]
+path = "src/kit/overlays/dialog.ts"
+imports = []
+
+[modules."kit/overlays/menuCheck"]
+path = "src/kit/overlays/menuCheck.ts"
+imports = ["kit/icons"]
+
+[modules."kit/overlays/optionMenu"]
+path = "src/kit/overlays/optionMenu.ts"
+imports = ["kit/controls/button", "kit/icons", "kit/overlays/Tooltip", "kit/overlays/menuCheck"]
+
+[modules."kit/plural"]
+path = "src/kit/plural.ts"
+imports = []
+
+[modules."kit/style/codeStyle"]
+path = "src/kit/style/codeStyle.ts"
+imports = ["kit/style/rowHeights"]
+
+[modules."kit/style/rowHeights"]
+path = "src/kit/style/rowHeights.ts"
+imports = []
+
+[modules."kit/styles"]
+path = "src/kit/styles.d.ts"
+imports = []
+
+[modules."ui/ActionMenu"]
+path = "src/ui/ActionMenu.ts"
+imports = [
+  "core/pathPatterns",
+  "kit/FileTree",
+  "kit/latestCopy",
+  "kit/overlays/contextMenu",
+  "ui/DiffView/DiffView",
+  "ui/DiffView/gaps",
+  "ui/commands",
+  "ui/folding",
+]
+
+[modules."ui/CommandMenu"]
+path = "src/ui/CommandMenu"
+imports = [
+  "core/choices",
+  "core/findFiles",
+  "kit/FileTree",
+  "kit/icons",
+  "kit/overlays/commandPalette",
+  "ui/ViewMenu",
+  "ui/commands",
+  "ui/folding",
+]
+
+[modules."ui/DiffView/DiffView"]
+path = "src/ui/DiffView/DiffView.ts"
+imports = ["core/lineRanges", "core/review", "ui/DiffView/viewport"]
+
+[modules."ui/DiffView/fileHeader"]
+path = "src/ui/DiffView/fileHeader"
+imports = [
+  "kit/controls/button",
+  "kit/controls/checkbox",
+  "kit/controls/toggle",
+  "kit/icons",
+  "kit/overlays/Tooltip",
+  "kit/overlays/contextMenu",
+  "kit/plural",
+  "kit/style/rowHeights",
+  "ui/DiffView/gaps",
+]
+
+[modules."ui/DiffView/gaps"]
+path = "src/ui/DiffView/gaps"
+public = ["src/ui/DiffView/gaps/row.ts"]
+imports = [
+  "core/lineRanges",
+  "core/review",
+  "kit/controls/button",
+  "kit/icons",
+  "kit/overlays/Tooltip",
+  "kit/plural",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/selection",
+]
+
+[modules."ui/DiffView/layout/place"]
+path = "src/ui/DiffView/layout/place.ts"
+imports = ["core/review"]
+
+[modules."ui/DiffView/layout/reviewLayout"]
+path = "src/ui/DiffView/layout/reviewLayout.ts"
+imports = [
+  "kit/style/rowHeights",
+  "ui/DiffView/gaps",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/prose",
+]
+
+[modules."ui/DiffView/layout/rowLines"]
+path = "src/ui/DiffView/layout/rowLines.ts"
+imports = ["core/lineRanges"]
+
+[modules."ui/DiffView/layout/stops"]
+path = "src/ui/DiffView/layout/stops.ts"
+imports = ["core/lineRanges", "ui/DiffView/layout/place", "ui/DiffView/layout/reviewLayout"]
+
+[modules."ui/DiffView/matchMarks"]
+path = "src/ui/DiffView/matchMarks.ts"
+imports = [
+  "core/textPattern",
+  "kit/style/rowHeights",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/rowLines",
+  "ui/DiffView/prose",
+  "ui/DiffView/selection",
+]
+
+[modules."ui/DiffView/pages/pageCache"]
+path = "src/ui/DiffView/pages/pageCache.ts"
+imports = ["ui/DiffView/selection"]
+
+[modules."ui/DiffView/pages/pagePrefetch"]
+path = "src/ui/DiffView/pages/pagePrefetch.ts"
+imports = [
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/pages/pageCache",
+  "ui/DiffView/pages/pageRenderer",
+  "ui/DiffView/prose",
+  "ui/DiffView/selection",
+]
+
+[modules."ui/DiffView/pages/pageRenderer"]
+path = "src/ui/DiffView/pages/pageRenderer"
+imports = [
+  "kit/style/codeStyle",
+  "kit/style/rowHeights",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+]
+
+[modules."ui/DiffView/partMarks"]
+path = "src/ui/DiffView/partMarks"
+imports = [
+  "core/lineRanges",
+  "core/review",
+  "kit/controls/button",
+  "kit/icons",
+  "kit/overlays/Tooltip",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/stops",
+  "ui/DiffView/pages/pageCache",
+  "ui/DiffView/pages/pageRenderer",
+  "ui/DiffView/prose",
+  "ui/DiffView/selection",
+]
+
+[modules."ui/DiffView/prose"]
+path = "src/ui/DiffView/prose"
+public = ["src/ui/DiffView/prose/markdown.ts"]
+imports = [
+  "core/lineRanges",
+  "kit/overlays/Tooltip",
+  "kit/style/rowHeights",
+  "ui/DiffView/gaps",
+  "ui/DiffView/layout/rowLines",
+  "ui/DiffView/selection",
+]
+
+[modules."ui/DiffView/quietDiff"]
+path = "src/ui/DiffView/quietDiff.ts"
+imports = ["ui/DiffView/gaps", "ui/DiffView/layout/place", "ui/DiffView/layout/reviewLayout"]
+
+[modules."ui/DiffView/scroll/heldLine"]
+path = "src/ui/DiffView/scroll/heldLine.ts"
+imports = ["kit/style/rowHeights", "ui/DiffView/layout/place", "ui/DiffView/selection"]
+
+[modules."ui/DiffView/scroll/horizontal"]
+path = "src/ui/DiffView/scroll/horizontal.ts"
+imports = []
+
+[modules."ui/DiffView/scroll/keptView"]
+path = "src/ui/DiffView/scroll/keptView.ts"
+imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/prose"]
+
+[modules."ui/DiffView/scroll/settle"]
+path = "src/ui/DiffView/scroll/settle.ts"
+imports = []
+
+[modules."ui/DiffView/selection"]
+path = "src/ui/DiffView/selection"
+public = [
+  "src/ui/DiffView/selection/codeRange.ts",
+  "src/ui/DiffView/selection/copiedText.ts",
+  "src/ui/DiffView/selection/picks.ts",
+]
+imports = [
+  "kit/keyboard/platform",
+  "kit/latestCopy",
+  "kit/overlays/contextMenu",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/prose",
+]
+
+[modules."ui/DiffView/spaceKey"]
+path = "src/ui/DiffView/spaceKey.ts"
+imports = []
+
+[modules."ui/DiffView/viewport"]
+path = "src/ui/DiffView/viewport.ts"
+imports = [
+  "core/lineRanges",
+  "core/review",
+  "kit/keyboard/platform",
+  "kit/overlays/Tooltip",
+  "kit/style/codeStyle",
+  "kit/style/rowHeights",
+  "ui/DiffView/fileHeader",
+  "ui/DiffView/gaps",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/rowLines",
+  "ui/DiffView/layout/stops",
+  "ui/DiffView/matchMarks",
+  "ui/DiffView/pages/pageCache",
+  "ui/DiffView/pages/pagePrefetch",
+  "ui/DiffView/pages/pageRenderer",
+  "ui/DiffView/partMarks",
+  "ui/DiffView/prose",
+  "ui/DiffView/quietDiff",
+  "ui/DiffView/scroll/heldLine",
+  "ui/DiffView/scroll/horizontal",
+  "ui/DiffView/scroll/keptView",
+  "ui/DiffView/scroll/settle",
+  "ui/DiffView/selection",
+  "ui/DiffView/spaceKey",
+]
+
+[modules."ui/FileFilter"]
+path = "src/ui/FileFilter.ts"
+imports = [
+  "kit/controls/button",
+  "kit/icons",
+  "kit/overlays/Tooltip",
+  "kit/plural",
+  "ui/DiffView/selection",
+  "ui/commands",
+  "ui/filterMenu",
+  "ui/hiding",
+]
+
+[modules."ui/Logo"]
+path = "src/ui/Logo.ts"
+imports = []
+
+[modules."ui/ReviewView"]
+path = "src/ui/ReviewView.ts"
+imports = [
+  "core/choices",
+  "core/fileGroups",
+  "core/lineRanges",
+  "core/pathPatterns",
+  "core/review",
+  "kit/FileTree",
+  "kit/controls/button",
+  "kit/controls/resizer",
+  "kit/keyboard/rowKeys",
+  "kit/overlays/Tooltip",
+  "kit/overlays/contextMenu",
+  "kit/style/codeStyle",
+  "ui/ActionMenu",
+  "ui/CommandMenu",
+  "ui/DiffView/DiffView",
+  "ui/DiffView/gaps",
+  "ui/FileFilter",
+  "ui/Logo",
+  "ui/ViewMenu",
+  "ui/commands",
+  "ui/folding",
+  "ui/hiding",
+  "ui/narrowing",
+  "ui/settingsDialog",
+  "ui/sidebarButton",
+  "ui/textSearch",
+  "ui/viewed",
+  "ui/whitespace",
+]
+
+[modules."ui/ViewMenu"]
+path = "src/ui/ViewMenu.ts"
+imports = ["core/choices", "kit/FileTree", "kit/icons", "kit/overlays/optionMenu", "ui/folding"]
+
+[modules."ui/commands"]
+path = "src/ui/commands.ts"
+imports = ["kit/keyboard/platform", "kit/overlays/Tooltip"]
+
+[modules."ui/filterMenu"]
+path = "src/ui/filterMenu.ts"
+imports = [
+  "kit/controls/button",
+  "kit/icons",
+  "kit/overlays/Tooltip",
+  "kit/overlays/menuCheck",
+  "ui/hiding",
+]
+
+[modules."ui/folding"]
+path = "src/ui/folding.ts"
+imports = ["kit/FileTree"]
+
+[modules."ui/hiding"]
+path = "src/ui/hiding.ts"
+imports = ["core/choices", "core/pathPatterns", "core/review", "kit/plural"]
+
+[modules."ui/narrowing"]
+path = "src/ui/narrowing.ts"
+imports = ["core/narrow", "core/review", "kit/plural", "ui/hiding", "ui/textSearch"]
+
+[modules."ui/settingsDialog"]
+path = "src/ui/settingsDialog"
+imports = [
+  "core/choices",
+  "core/pathPatterns",
+  "core/plainText",
+  "core/review",
+  "kit/controls/button",
+  "kit/controls/numberField",
+  "kit/controls/select",
+  "kit/controls/switch",
+  "kit/icons",
+  "kit/overlays/Tooltip",
+  "kit/overlays/dialog",
+  "kit/plural",
+  "kit/style/codeStyle",
+  "ui/ViewMenu",
+  "ui/filterMenu",
+  "ui/hiding",
+]
+
+# This test opens the settings in the whole review screen. The settings themselves must not use it.
+[modules."ui/settingsDialog.test"]
+path = "src/ui/settingsDialog/settingsDialog.test.ts"
+imports = ["ui/ReviewView"]
+
+[modules."ui/sidebarButton"]
+path = "src/ui/sidebarButton.ts"
+imports = ["kit/controls/button", "kit/icons", "kit/overlays/Tooltip", "ui/commands"]
+
+[modules."ui/textSearch"]
+path = "src/ui/textSearch"
+public = ["src/ui/textSearch/matchList.ts"]
+imports = [
+  "core/review",
+  "core/textPattern",
+  "kit/controls/button",
+  "kit/icons",
+  "kit/overlays/Tooltip",
+  "kit/overlays/contextMenu",
+  "kit/plural",
+]
+
+[modules."ui/viewed"]
+path = "src/ui/viewed.ts"
+imports = ["core/lineRanges", "core/review", "ui/whitespace"]
+
+[modules."ui/whitespace"]
+path = "src/ui/whitespace.ts"
+imports = ["core/lineRanges"]
