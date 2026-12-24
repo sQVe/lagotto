@@ -44,6 +44,8 @@ export const Choices = Schema.Struct({
   textSize: Schema.Int.check(Schema.isBetween({ minimum: textSizes.min, maximum: textSizes.max })),
   tabWidth: TabWidth,
   syntaxTheme: SyntaxTheme,
+  /** The command that opens a file in the reader's editor, as they wrote it. */
+  editor: Schema.String,
 });
 
 export const defaultChoices: typeof Choices.Type = {
@@ -61,6 +63,7 @@ export const defaultChoices: typeof Choices.Type = {
   textSize: 13,
   tabWidth: tabs.usual,
   syntaxTheme: 'lagotto',
+  editor: '',
 };
 
 /** Only the choices that changed, so a window never saves over what another one chose. */
@@ -99,11 +102,12 @@ const settingNames = [
   'textSize',
   'tabWidth',
   'syntaxTheme',
+  'editor',
 ] as const;
 
 const SavedSettings = Schema.Struct(Struct.pick(ChoiceChanges.fields, settingNames));
 
-const settingVersions = { beforeOneFile: 1, oneFile: 2 } as const;
+const settingVersions = { beforeOneFile: 1, oneFile: 2, editor: 3 } as const;
 
 export type SavedSettings = typeof SavedSettings.Type;
 
@@ -111,17 +115,18 @@ export const settingsIn = (changes: typeof ChoiceChanges.Type): SavedSettings =>
   Struct.pick(changes, settingNames);
 
 export const { parse: parseSettings, format: formatSettings } = savedFormat(
-  settingVersions.oneFile,
+  settingVersions.editor,
   new Map<number, Schema.Decoder<SavedSettings>>([
-    [settingVersions.oneFile, SavedSettings],
-    [settingVersions.beforeOneFile, SavedSettings.mapFields(Struct.omit(['oneFile']))],
+    [settingVersions.editor, SavedSettings],
+    [settingVersions.oneFile, SavedSettings.mapFields(Struct.omit(['editor']))],
+    [settingVersions.beforeOneFile, SavedSettings.mapFields(Struct.omit(['oneFile', 'editor']))],
   ]),
   2,
 );
 
 /** Settings that were saved with the choices, until they are moved. */
 const oldSettings = {
-  ...Struct.omit(SavedSettings.fields, ['rendered', 'oneFile']),
+  ...Struct.omit(SavedSettings.fields, ['rendered', 'oneFile', 'editor']),
   markdown: Schema.optionalKey(Schema.Literals(['rendered', 'source'])),
 };
 

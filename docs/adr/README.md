@@ -52,6 +52,7 @@ enough to understand the choice and why in one reading.
 - [0023: Recognize viewed files and lines by what they change](./0023-viewed-files.md)
 - [0025: Read what a repository hides from its base](./0025-repository-file.md)
 - [0033: List each part of the diff view as a module](./0033-diff-view-modules.md)
+- [0035: Run the reader's own editor command without a shell](./0035-editor-command.md)
 
 ## Retired
 

@@ -193,6 +193,9 @@ export const HiddenLines = Schema.Struct({
 
 export type HiddenLines = typeof HiddenLines.Type;
 
+/** A line of the new version of a file. */
+export const FileLine = Schema.Struct({ index: Schema.Int, line: firstLine });
+
 const PageBatch = Schema.Array(Schema.Int).check(Schema.isMaxLength(pageBatchLimit));
 
 /** A repository that was opened in Lagotto. */
@@ -247,6 +250,8 @@ export class Reviews extends RpcGroup.make(
     success: Schema.Array(PageResult),
     error: ReviewError,
   }),
+  /** Runs the reader's saved editor command. The page never says which program or path. */
+  Rpc.make('openInEditor', { payload: FileLine, error: ReviewError }),
   /**
    * Finds text in these files, in their order, and only whether hidden ones hold it. A newer search
    * stops an older one.

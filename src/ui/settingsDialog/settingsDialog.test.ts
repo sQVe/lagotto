@@ -108,6 +108,32 @@ it.effect('opens at the setting that the command menu found', () =>
   }),
 );
 
+it.effect('says what is wrong with an editor command, and saves it as it is', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+    const editor = HtmlLocator.role('textbox', { name: 'Editor command' });
+    const fault = Locator.text('Add {file} where the file goes.');
+
+    scene.childEmit(CommandMenu, { _tag: 'PickedSettings', page: 'files', setting: 'editor' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.resolve(FocusSetting, ReviewMessage.MovedFocus());
+    scene.expect(editor).toHaveValue('');
+    scene.expect(fault).toBeAbsent();
+
+    for (const command of ['zed', 'zed {file}:{line}']) {
+      scene.type(editor, command);
+      scene.expectExact(SaveChoices.make({ changes: { editor: command } }));
+      scene.resolve(SaveChoices, saved({ editor: command }));
+
+      if (command === 'zed') {
+        scene.expect(fault).toExist();
+      } else {
+        scene.expect(fault).toBeAbsent();
+      }
+    }
+  }),
+);
+
 it.effect('changes how code looks, at once', () =>
   Effect.gen(function* () {
     const scene = yield* start();

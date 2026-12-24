@@ -21,7 +21,14 @@ imports = ["core/choices"]
 
 [modules."app/host"]
 path = "src/app/host.ts"
-imports = ["core/choices", "core/git", "core/lineRanges", "core/review", "core/viewed"]
+imports = [
+  "core/choices",
+  "core/editor",
+  "core/git",
+  "core/lineRanges",
+  "core/review",
+  "core/viewed",
+]
 
 [modules."app/main"]
 path = "src/app/main.ts"
@@ -55,6 +62,11 @@ imports = []
 path = "src/core/choices"
 public = ["src/core/choices/file.ts"]
 imports = ["core/review", "core/savedFile"]
+
+[modules."core/editor"]
+path = "src/core/editor"
+public = ["src/core/editor/start.ts"]
+imports = ["core/plainText", "core/review"]
 
 [modules."core/fileGroups"]
 path = "src/core/fileGroups.ts"
@@ -243,6 +255,18 @@ imports = [
 path = "src/ui/DiffView/DiffView.ts"
 imports = ["core/lineRanges", "core/review", "ui/DiffView/viewport"]
 
+[modules."ui/DiffView/currentLine"]
+path = "src/ui/DiffView/currentLine.ts"
+imports = [
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/stops",
+  "ui/DiffView/pages/pageCache",
+  "ui/DiffView/pages/pageRenderer",
+  "ui/DiffView/partMarks",
+  "ui/DiffView/selection",
+]
+
 [modules."ui/DiffView/fileHeader"]
 path = "src/ui/DiffView/fileHeader"
 imports = [
@@ -329,6 +353,7 @@ imports = [
 
 [modules."ui/DiffView/partMarks"]
 path = "src/ui/DiffView/partMarks"
+public = ["src/ui/DiffView/partMarks/changedRows.ts"]
 imports = [
   "core/lineRanges",
   "core/review",
@@ -404,6 +429,7 @@ imports = [
   "kit/overlays/Tooltip",
   "kit/style/codeStyle",
   "kit/style/rowHeights",
+  "ui/DiffView/currentLine",
   "ui/DiffView/fileHeader",
   "ui/DiffView/gaps",
   "ui/DiffView/layout/place",
@@ -446,6 +472,7 @@ imports = []
 path = "src/ui/ReviewView.ts"
 imports = [
   "core/choices",
+  "core/editor",
   "core/fileGroups",
   "core/lineRanges",
   "core/pathPatterns",
@@ -517,6 +544,7 @@ imports = ["core/narrow", "core/review", "kit/plural", "ui/hiding", "ui/textSear
 path = "src/ui/settingsDialog"
 imports = [
   "core/choices",
+  "core/editor",
   "core/pathPatterns",
   "core/plainText",
   "core/review",

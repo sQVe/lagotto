@@ -8,10 +8,11 @@ import type { Socket } from 'effect/socket';
 
 import { savedChoices } from '../core/choices/file.ts';
 import type { Folders } from '../core/choices/file.ts';
+import { startEditor } from '../core/editor/start.ts';
 import { readReview } from '../core/git/git.ts';
 import { countLines } from '../core/lineRanges.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
-import type { Mark, Part } from '../core/review.ts';
+import type { FileLine, Mark, Part } from '../core/review.ts';
 import { savedViewed } from '../core/viewed/file.ts';
 import { keyOf, readViewed } from '../core/viewed/viewed.ts';
 import type { MarkedFile, NewMark } from '../core/viewed/viewed.ts';
@@ -139,6 +140,22 @@ export const host = Effect.fn('host')(function* (
     return yield* viewed.save(review.place, all, opened);
   });
 
+  const openInEditor = Effect.fn('openInEditor')(function* (
+    { review }: Session,
+    { index, line }: typeof FileLine.Type,
+  ) {
+    const file = review.files[index];
+
+    if (!file) {
+      return yield* new ReviewError({ message: 'Unknown file.' });
+    }
+
+    const saved = yield* choices.read(review.repository);
+    const { editor: command } = saved.choices;
+
+    return yield* startEditor({ command, root: review.root, path: file.path, line });
+  });
+
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
   const reloads = new Map<number, Semaphore.Semaphore>();
@@ -225,6 +242,11 @@ export const host = Effect.fn('host')(function* (
       sessions.get(client.id)?.review.readPage(index) ?? reviewGone,
     readPages: ({ indices }, { client }) =>
       sessions.get(client.id)?.review.readPages(indices) ?? reviewGone,
+    openInEditor: (place, { client }) => {
+      const session = sessions.get(client.id);
+
+      return session ? openInEditor(session, place) : reviewGone;
+    },
     searchText: ({ query, ...where }, { client }) =>
       sessions.get(client.id)?.review.searchText(query, where) ?? reviewGone,
   });

@@ -5,6 +5,7 @@ import { Input } from 'effect/ui/kit';
 
 import { defaultChoices, SyntaxTheme, TabWidth, textSizes } from '../../core/choices/choices.ts';
 import type { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
+import { editorFault } from '../../core/editor/editor.ts';
 import { listPatterns, patternsIn } from '../../core/pathPatterns/pathPatterns.ts';
 import { plainText } from '../../core/plainText.ts';
 import type { Repository, Review } from '../../core/review.ts';
@@ -36,6 +37,7 @@ export const Setting = Schema.Literals([
   'wrap',
   'hideWhitespace',
   'rendered',
+  'editor',
   'hide',
 ]);
 
@@ -78,6 +80,7 @@ export const foundSettings = {
   textSize: { name: 'Text size', page: 'appearance' },
   tabWidth: { name: 'Tab width', page: 'appearance' },
   syntaxTheme: { name: 'Syntax theme', page: 'appearance' },
+  editor: { name: 'Editor command', page: 'files' },
   hide: { name: 'Hide files', page: 'files' },
 } as const satisfies Partial<Record<Setting, { name: string; page: typeof Page.Type }>>;
 
@@ -97,6 +100,13 @@ const themeNames: Record<typeof SyntaxTheme.Type, string> = {
 };
 
 const fontList = 'installed-fonts';
+
+const editorExamples = [
+  ['Neovim in kitty', 'kitty nvim +{line} {file}'],
+  ['VS Code', 'code --goto {file}:{line}'],
+  ['Zed', 'zed {file}:{line}'],
+  ['JetBrains', 'idea --line {line} {file}'],
+] as const;
 
 export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): View.Content<M> => {
   const { open, page, choices, review, hiddenBy, passed, problem } = settings;
@@ -147,7 +157,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
   };
 
   const drawField = (
-    setting: 'font' | 'hide',
+    setting: 'font' | 'editor' | 'hide',
     field: {
       label: string;
       value: string;
@@ -191,6 +201,35 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
       about: shown,
       control: [field, list],
     });
+  };
+
+  const drawEditor = () => {
+    const { name } = foundSettings.editor;
+    const fault = choices.editor === '' ? undefined : editorFault(choices.editor);
+
+    const about =
+      'Runs when you press E, with {file} and {line} filled in. Neovim, Vim and the like need a ' +
+      'terminal in front.';
+
+    const field = drawField('editor', {
+      label: name,
+      value: choices.editor,
+      changes: (editor) => ({ editor }),
+    }).attr('aria-description', fault ?? about);
+
+    const wrong =
+      fault === undefined ? null : h.span.class('settingProblem', 'settingAbout').children(fault);
+
+    const examples = editorExamples.flatMap(([editor, command]) => [
+      h.dt.children(editor),
+      h.dd.children(h.code.children(command)),
+    ]);
+
+    return drawSetting('editor', {
+      name,
+      about,
+      control: [field, wrong, h.dl.class('settingExamples').children(examples)],
+    }).class('settingWide');
   };
 
   const scope = settings.repositories.find(({ folder }) => folder === settings.scope);
@@ -419,6 +458,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
       ]),
     ],
     files: () => [
+      h.div.class('settingsCard', 'settingsAll').children(drawEditor()),
       drawScope(),
       h.div.class('settingsCard').children(drawHide(), drawEverywhere(), drawLagottoFile()),
     ],

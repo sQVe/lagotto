@@ -1,28 +1,14 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Effect, FileSystem, Stream } from 'effect';
-import { ChildProcess } from 'effect/process';
+import { Effect, FileSystem } from 'effect';
 import { expect } from 'vitest';
 
 import { createFixture } from '../scripts/fixture.ts';
 import { readReview } from '../src/core/git/git.ts';
-import { gitEnvironment } from '../src/core/gitEnvironment.ts';
+import { runGit } from './runGit.ts';
 
 process.env.GIT_CONFIG_GLOBAL = '/dev/null';
 process.env.GIT_CONFIG_NOSYSTEM = '1';
-
-const run = Effect.fn('run')(function* (root: string, args: string[]) {
-  const author = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
-  const child = yield* ChildProcess.make('git', ['-C', root, ...author, ...args], gitEnvironment);
-  const output = yield* child.stdout.pipe(Stream.decodeText, Stream.mkString);
-  const code = yield* child.exitCode;
-
-  if (code !== 0) {
-    return yield* Effect.die(new Error('git ' + args.join(' ') + ' exited with ' + code));
-  }
-
-  return output.trim();
-});
 
 const start = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
@@ -32,14 +18,14 @@ const start = Effect.gen(function* () {
 
   yield* files.makeDirectory(root);
   yield* createFixture(root);
-  yield* run(root, ['worktree', 'add', '--quiet', base, 'main']);
+  yield* runGit(root, ['worktree', 'add', '--quiet', base, 'main']);
 
   return { files, root, base, path: base + '/lagotto.json' };
 });
 
 const commit = Effect.fn('commit')(function* (root: string) {
-  yield* run(root, ['add', 'lagotto.json']);
-  yield* run(root, ['commit', '--quiet', '-m', 'Say what to hide']);
+  yield* runGit(root, ['add', 'lagotto.json']);
+  yield* runGit(root, ['commit', '--quiet', '-m', 'Say what to hide']);
 });
 
 it.effect('reads lagotto.json from the base, and never from the branch or the working tree', () =>
@@ -105,7 +91,7 @@ it.effect('opens the review when Git has lost the file', () =>
 
     yield* files.writeFileString(path, '{ "hide": ["*.lost"] }');
     yield* commit(base);
-    const object = yield* run(root, ['rev-parse', 'main:lagotto.json']);
+    const object = yield* runGit(root, ['rev-parse', 'main:lagotto.json']);
 
     yield* files.remove(`${root}/.git/objects/${object.slice(0, 2)}/${object.slice(2)}`);
 

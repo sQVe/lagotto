@@ -26,6 +26,8 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   viewed: 'reviewed, read, done, finished, checked, seen, complete',
   viewedChange:
     'reviewed selection, read lines, done selection, finished block, checked lines, seen lines, selected code, review range, partially reviewed',
+  editor:
+    'ide, external editor, vim, neovim, vscode, zed, emacs, jetbrains, edit file, launch, open externally',
   copy: 'clipboard, copy text, selected lines, copy code, highlighted text, copy snippet, copy range, copy diff',
 };
 
@@ -67,6 +69,8 @@ export const settingSynonyms: Record<FoundSetting, Synonyms> = {
     'indentation, tab size, spaces, indent width, tab stops, number spaces, tabs, indent size, tab spacing',
   syntaxTheme:
     'colors, colours, highlighting, color scheme, dark mode, light mode, code colors, palette, syntax highlighting, contrast',
+  editor:
+    'ide, external editor, vim, neovim, vscode, zed, emacs, jetbrains, choose editor, terminal, program',
   hide: 'ignore files, exclude, glob, wildcard, gitignore, pattern, skip files, omit paths, filter out, hide extension, mask files',
 };
 

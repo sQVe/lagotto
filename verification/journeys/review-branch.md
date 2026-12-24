@@ -388,6 +388,28 @@ Read Ctrl as ⌘ on macOS.
    Expect the sidebar open and the word selected in the search field, with the focus there. Type
    another word, run it again and expect that word to stay.
 
+## Open a file in an editor
+
+Use the fixture. Commit a file on the branch, give one a name with spaces and `$(touch pwned)`, and
+delete one. Write a script outside the repository that adds its arguments to a file, one on each
+line, and then waits for ten minutes.
+
+1. Press E. Expect Settings on the Files page, with the focus on Editor command. Type
+   `sh -c "nvim {file}"` and expect to read why it cannot work. Close Settings, press E and expect
+   to be back at the field.
+2. Fill in the path of the script, `+{line} {file}`. Press J, then E. Expect the full path and the
+   line of that change. Select lines further down and press E. Expect the first selected line. Do
+   the same on a removed line and expect the line that is now in its place.
+3. Run Open in editor with Ctrl+K, and from the right-click menu of another file in the tree. Expect
+   the first change of that file, and the review to stay where it is. Search the text, go to a match
+   and expect E to open its line. Open the file with the odd name. Expect its name in one piece, and
+   no file named pwned.
+4. Go to the deleted file. Expect the command dimmed in both menus. Press E and expect to read why.
+5. Change the command to a program that does not exist. Press E and expect a message that names it.
+   Close it.
+6. Close Lagotto. Expect the script to go on.
+7. Use the command of an editor you have. Expect it at the line, also when it is a terminal.
+
 ## Go from change to change
 
 Use a branch with rendered Markdown, a changed picture, a renamed file, a closed file and a source

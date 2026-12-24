@@ -1,5 +1,6 @@
 import { it } from '@effect/vitest';
 import { Effect, Schema } from 'effect';
+import { HtmlCommand } from 'effect/ui/html';
 import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
@@ -20,7 +21,9 @@ import {
   EnterSearch,
   FocusDiff,
   FocusSearch,
+  FocusSetting,
   LeaveSidebar,
+  OpenInEditor,
   ReadReview,
   ReadSelected,
   ReviewMessage,
@@ -73,6 +76,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   textSize: 13,
   tabWidth: 4 as const,
   syntaxTheme: 'lagotto' as const,
+  editor: '',
 });
 
 const marks = { viewed: [], parts: [], changed: [] };
@@ -205,6 +209,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       shown: [null, null],
       opened: [],
       copyFailed: false,
+      editorProblem: undefined,
       copyable: false,
       drawn: 'split',
     });
@@ -639,6 +644,89 @@ it.effect('says when copying failed for a while, or until the next menu opens', 
     scene.childEmit(DiffView, { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
     scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+  }),
+);
+
+const withEditor = (editor: string) =>
+  ReviewMessage.LoadedReview({
+    repositories: [],
+    review: { ...review, files: review.files.map((file) => ({ ...file, status: 'M' })) },
+    marks,
+    choices: { ...choices('kind'), editor },
+  });
+
+it.effect('opens the line that the diff locates, and says when that failed', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const alert = HtmlLocator.role('alert');
+    const place = { index: 1, line: 7 };
+
+    scene.resolve(ReadReview, withEditor('ed {file}')).expectMount(ResizePanel({}));
+    scene.fireDocument('keydown', { key: 'e' });
+    scene.childEmit(DiffView, { _tag: 'LocatedLine', ...place });
+    scene.expectExact(OpenInEditor.make(place));
+    scene.resolve(OpenInEditor, ReviewMessage.FailedEditor({ message: 'Cannot find “ed”' }));
+    scene.expect(alert).toHaveText('Cannot find “ed”');
+    scene.childEmit(DiffView, { _tag: 'LocatedLine', ...place });
+    scene.expect(alert).toBeAbsent();
+    scene.resolve(OpenInEditor, ReviewMessage.OpenedEditor());
+  }),
+);
+
+it.effect('asks the diff for the current line, or for a line of the file that was clicked', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.PickedEditor({}));
+    expect(story.model).toMatchObject({ act: 'locate', target: -1, sequence: 1 });
+    story.send(ReviewMessage.PickedEditor({ index: 1 }));
+    expect(story.model).toMatchObject({ selected: 0, act: 'locate', target: 1, sequence: 2 });
+    story.send(ReviewMessage.TypedQuery({ query: 'nothing has this name' }));
+    story.send(ReviewMessage.PickedEditor({}));
+    expect(story.model).toMatchObject({ sequence: 2 });
+  }),
+);
+
+it.effect.each([[''], ['sh -c "ed {file}"']])(
+  'opens Settings at the field for the editor command %j',
+  ([editor]) =>
+    Effect.gen(function* () {
+      const story = yield* Story.make(ReviewViewNoDeps, {});
+
+      story.resolve(ReadReview, withEditor(editor ?? ''));
+      story.send(ReviewMessage.LocatedLine({ index: 0, line: 7 }));
+      story.resolve(HtmlCommand.WaitForPaint, undefined);
+      expect(story.model).toMatchObject({ settings: { open: true, page: 'files' } });
+      story.expectExact(FocusSetting.make({ setting: 'editor' }));
+      story.resolve(FocusSetting, ReviewMessage.MovedFocus());
+    }),
+);
+
+it.effect('says why a deleted file does not open', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const files = review.files.map((file) => ({ ...file, status: 'D' }));
+
+    const gone = ReviewMessage.LoadedReview({
+      repositories: [],
+      review: { ...review, files },
+      marks,
+      choices: { ...choices('kind'), editor: 'ed {file}' },
+    });
+
+    story.resolve(ReadReview, gone).send(ReviewMessage.LocatedLine({ index: 0, line: 1 }));
+    // The answer about an earlier file.
+    story.send(ReviewMessage.OpenedEditor());
+
+    expect(story.model).toMatchObject({
+      editorProblem: 'one.ts is deleted, so no editor can open it.',
+    });
+
+    const changes = { editor: 'zed {file}' };
+
+    story.send(ReviewMessage.PickedChoices({ changes }));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes }));
+    expect(story.model).toMatchObject({ editorProblem: undefined });
   }),
 );
 

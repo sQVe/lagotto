@@ -37,6 +37,7 @@ const HotkeyCommand = Schema.Literals([
   'nextFile',
   'previousFile',
   'viewedChange',
+  'editor',
   'copy',
 ]);
 
@@ -131,6 +132,8 @@ export const CommandMenu = Html.component({
     filtering: Schema.Boolean,
     /** Whether the current file is viewed, or nothing without one. */
     viewed: Schema.UndefinedOr(Schema.Boolean),
+    /** Whether the current file is deleted, so that no editor can open it. */
+    deleted: Schema.Boolean,
     /** Whether something in the diff is selected. */
     copyable: Schema.Boolean,
     files: Schema.Array(
@@ -404,6 +407,7 @@ export const CommandMenu = Html.component({
       nextFile: runHotkey('nextFile', icons.farDown),
       previousFile: runHotkey('previousFile', icons.farUp),
       viewedChange: runHotkey('viewedChange', icons.lines),
+      editor: runHotkey('editor', icons.external, !hasFile || h.props.deleted),
       copy: runHotkey('copy', icons.copy, !h.props.copyable),
     };
 
