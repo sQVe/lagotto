@@ -380,7 +380,7 @@ export const markButton = (press: () => void): HTMLButtonElement => {
 
   button.append(iconElement(icons.check));
   button.classList.add('partButton');
-  // Shift+Space does the same, so Tab does not have to pass it.
+  // Space does the same, so Tab does not have to pass it.
   button.tabIndex = -1;
 
   return button;

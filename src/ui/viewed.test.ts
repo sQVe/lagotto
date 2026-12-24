@@ -16,6 +16,7 @@ const start = {
   listed: [0, 1],
   viewed: new Array<number>(),
   parts: new Array<typeof Part.Type>(),
+  replaced: new Array<typeof Part.Type>(),
   changed: new Array<number>(),
   unsavedMarks: new Array<typeof Mark.Type>(),
 };
@@ -55,6 +56,35 @@ test('a line taken back opens a viewed file, and the other lines stay viewed', (
   const back = turnLines(without.model, [{ index: 0, lines: middle }], true);
 
   expect(back.model).toMatchObject({ viewed: [0], parts: [] });
+});
+
+test('taking back the mark of a whole file keeps the lines that were viewed before it', () => {
+  const some = turnLines(start, [{ index: 0, lines: middle }], true);
+  const whole = turnViewed(some.model, 0);
+
+  expect(whole.model).toMatchObject({ viewed: [0], parts: [] });
+
+  const back = turnViewed(whole.model, 0);
+
+  expect(back.model).toMatchObject({ viewed: [], parts: [{ index: 0, lines: middle, left: 3 }] });
+
+  expect(back.marks).toEqual([
+    { index: 0, viewed: false },
+    { index: 0, viewed: true, lines: middle },
+  ]);
+
+  const again = turnViewed(turnViewed(back.model, 0).model, 1);
+
+  expect(turnViewed(again.model, 1).marks).toEqual([{ index: 1, viewed: false }]);
+});
+
+test('a line taken back from a viewed file replaces the lines that were viewed before it', () => {
+  const some = turnLines(start, [{ index: 0, lines: middle }], true);
+  const whole = turnViewed(some.model, 0);
+  const without = turnLines(whole.model, [{ index: 0, lines: removed }], false);
+  const rest = turnLines(without.model, [{ index: 0, lines: removed }], true);
+
+  expect(turnViewed(rest.model, 0).model).toMatchObject({ viewed: [], parts: [] });
 });
 
 test('marks of several files at once go on after the last of them', () => {

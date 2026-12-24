@@ -97,7 +97,7 @@ const props = {
   act: Schema.Literals([
     'visit',
     'pick',
-    'space',
+    'file',
     'part',
     'step',
     'first',
@@ -133,8 +133,8 @@ const Messages = UiSchema.TaggedEnum({
   FailedCopy: {},
   ToggledViewed: { index: Schema.Int },
   ToggledWhitespace: { index: Schema.Int },
-  /** Space or marking the last individual change can toggle the whole current file. */
-  PressedSpace: { index: Schema.Int },
+  /** A press can turn the mark of the whole current file. */
+  TurnedFile: { index: Schema.Int },
   /** The reader asked for the change after the last one listed (1), or before the first (-1). */
   PassedChanges: { index: Schema.Int, direction: Schema.Literals([1, -1]) },
   PressedEscape: {},
@@ -397,8 +397,8 @@ export const RenderDiff = Mount.makeStream(
           whitespace: (index: number) => {
             Queue.offerUnsafe(queue, Messages.ToggledWhitespace({ index }));
           },
-          space: (index: number) => {
-            Queue.offerUnsafe(queue, Messages.PressedSpace({ index }));
+          turned: (index: number) => {
+            Queue.offerUnsafe(queue, Messages.TurnedFile({ index }));
           },
           passed: (index: number, direction: 1 | -1) => {
             Queue.offerUnsafe(queue, Messages.PassedChanges({ index, direction }));
@@ -439,7 +439,7 @@ export const RenderDiff = Mount.makeStream(
         const perform = {
           visit: view.visit,
           pick: view.pick,
-          space: view.space,
+          file: view.turnFile,
           part: view.part,
           step: (direction: number) => {
             const next = direction > 0 ? 1 : -1;
@@ -524,7 +524,7 @@ export const DiffView = Html.component({
     FailedCopy: (context, message) => context.emit(message),
     ToggledViewed: (context, message) => context.emit(message),
     ToggledWhitespace: (context, message) => context.emit(message),
-    PressedSpace: (context, message) => context.emit(message),
+    TurnedFile: (context, message) => context.emit(message),
     PassedChanges: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
     MarkedLines: (context, message) => context.emit(message),

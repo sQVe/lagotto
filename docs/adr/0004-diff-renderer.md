@@ -20,8 +20,14 @@ in each version, so it needs only its first and last pages, however long it is.
 Keep whole lines as a list of picks, because Ctrl+click adds and removes them one by one. Mark only
 the selected version of a line as viewed, so that Space does what the highlight shows. An unchanged
 line is one line in two places, so it leaves a change in both. After marking a selection, select the
-next change that is not viewed, also in the next file. Otherwise the same key would first mark a few
-lines and then a whole file. Copy the picks in the order they have on screen, each line once.
+next change that is not viewed, also in the next file.
+
+Space marks what the reader sees marked: the selection, or else the current change. It marks a whole
+file only when that shows no changes, and V marks any file. Going elsewhere with a key clears the
+selection, so there is only one target. Ctrl+Space would clash with switching the keyboard language
+on macOS and with selecting in the file tree.
+
+Copy the picks in the order they have on screen, each line once.
 
 Draw two columns when each fits 80 characters at the current text size, and one column otherwise,
 unless the reader picks one. Let the browser measure that width, because a number of pixels would be

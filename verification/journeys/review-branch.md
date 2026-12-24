@@ -125,7 +125,7 @@ Use a review with folders and enough files to scroll the tree.
 4. With the keyboard alone, move in the tree with the arrow keys, select with Shift and an arrow,
    and with Ctrl+Space. Go up and down past an open folder and expect to skip it. Press Escape and
    expect every file.
-5. Select several files. Press N, P, J, K and Space and expect to stay within them. Show only one
+5. Select several files. Press N, P, J, K, V and Space and expect to stay within them. Show only one
    file. Expect each of those keys to go on to the next or previous file in the list, J and K only
    after its last or first change. Space with lines selected marks only the lines.
 6. Scroll to the middle of a selected file. Press the cross in the bar, and then Escape in the diff
@@ -134,8 +134,8 @@ Use a review with folders and enough files to scroll the tree.
    twice: first the search goes, then the selection. Search the text and expect matches only in the
    selected files, and the count to name only those. Press the cross, then Escape, and expect the
    search to go.
-8. Turn on Hide viewed files and press Space until every selected file is viewed. Expect “Every
-   selected file is hidden.” Press Show all files and expect to go on at the next file.
+8. Turn on Hide viewed files and press V until every selected file is viewed. Expect “Every selected
+   file is hidden.” Press Show all files and expect to go on at the next file.
 9. Run Show only this file from the menu of a file and with Ctrl+K, then Show all files with Ctrl+K.
 10. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
     Expect the tree to stay where you scroll it, and both files selected. Reload and expect none.
@@ -147,15 +147,15 @@ Use the same review.
 1. Turn on One file at a time in the View menu, from the middle of a file. Expect only that file in
    the diff, the line at the top to stay, no blue bar and every file still in the tree. Turn it off
    with Ctrl+K and on in Settings, and expect the same line each time.
-2. Click files, and press N, P and Space. Expect one file in place of another, from its top. Press J
-   and K past the last and first change and expect the next and previous file, at its first and last
+2. Click files, and press N, P and V. Expect one file in place of another, from its top. Press J and
+   K past the last and first change and expect the next and previous file, at its first and last
    change. Space with lines selected marks only the lines.
 3. Hold Ctrl and click another file. Expect both in the diff and the blue bar. Press Escape and
    expect the current file alone. Hold Ctrl and click a third file, then take one away. Expect the
    one that is left, without a bar.
 4. Search the text. Expect matches from every file, and Enter to show the file of each match. Filter
    by kind until the current file is left out and expect the next one that matches. Turn on Hide
-   viewed files and press Space until no file is left.
+   viewed files and press V until no file is left.
 5. Mark another file as viewed from its menu in the tree and expect the diff to stay. Mark the first
    file too, reload and expect the first file that is not viewed, alone. Turn the choice off, reload
    and expect the first file.
@@ -286,7 +286,7 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    down with N, open it and expect the tree at that file, with its closed folders still closed.
    Scroll the tree away, close and open the sidebar and expect the same.
 5. Tab to the tree and press Ctrl+B. Expect the focus on the button, and Space to press it. Repeat
-   with Ctrl+K. Click the button and press Space. Expect the file marked as viewed.
+   with Ctrl+K. Click the button and press Space. Expect the current change marked as viewed.
 6. Reload with the sidebar closed. Expect it closed. Make the window 600 pixels wide and expect the
    button to work there too. Expect a long path to shorten beside it.
 7. In Electron, close the sidebar. Drag the window by the empty part of the header at the top, and
@@ -398,7 +398,8 @@ file longer than 100 lines with several changes. Repeat in both layouts.
    J to go to the first change of the file.
 5. Slow the page down with the developer tools and press J ten times quickly in code. Expect to end
    ten changes further on, and scrolling by hand on the way to win over the jump.
-6. Select code, press J and copy. Expect the selected code.
+6. Select code and press J. Expect the selection gone and one change marked with bold numbers.
+   Expect the same with K, N and P.
 7. Press J twice while a Markdown file still loads. Expect its first change.
 8. With a screen reader on, press J. Expect it to say the file and the line, and “removed line”
    where lines are only removed.
@@ -408,27 +409,29 @@ file longer than 100 lines with several changes. Repeat in both layouts.
 Use the repository from Go from change to change, with a pure rename and a changed picture. Start
 the browser and Electron with the same empty `XDG_DATA_HOME`.
 
-1. Press Space, then click the viewed file in the tree and pick it with Ctrl+P. Expect it to stay
-   closed until you click its header. Close it again, press N, then press Space until every file is
-   viewed. Expect each file to close, its header to get a check mark and its row to turn quiet with
-   one too, and the review to go on in the order of the tree. The bottom of the sidebar counts
-   along. Press Space once more and expect the last file back open, without its mark. Hold Space and
-   expect one file marked. The diff should never scroll by a page.
+1. Press V, then click the viewed file in the tree and pick it with Ctrl+P. Expect it to stay closed
+   until you click its header. Close it again, press N, then press V until every file is viewed.
+   Expect each file to close, its header to get a check mark and its row to turn quiet with one too,
+   and the review to go on in the order of the tree. The bottom of the sidebar counts along. Press V
+   once more and expect the last file back open, without its mark. Hold V and expect one file
+   marked. Mark a few lines of a file, then the whole file with its checkbox, and take that mark
+   back. Expect the lines still marked, also after a reload.
 2. Click the checkbox of a file in the middle of the screen. Expect its header to stay put and the
    next file to be the current one, with a blue edge in the tree and no mark on its header. When
-   that one is off screen, expect the first Space to go there and the next one to mark it. Click the
+   that one is off screen, expect the first V to go there and the next one to mark it. Click the
    checkbox again and expect the file back open in the same place. Scroll and expect the current
    file to follow.
-3. Scroll to the end and click in a file that does not reach the top. Press Space and expect that
-   file marked.
-4. Click a file header, a row in the tree and the View button, closing its menu, and press Space
-   after each. Expect the file marked. Reach a header and a checkbox with Tab and expect Space to
-   press them instead. Type a space in the search field and in the command menu.
-5. Pick a kind, then press Space at its last file. Expect to go on at its first file that is not
-   viewed. The count still covers every file. Mark a file from its right-click menu and with Ctrl+K.
-   Turn on Hide viewed files. Expect Space to take the file away and bring the next one to the top,
-   and the checkbox of a file further down to take it away without a scroll. Go on until every file
-   is hidden, then press Show all.
+3. Scroll to the end and click in a file that does not reach the top. Press V and expect that file
+   marked.
+4. Click a file header, a row in the tree and the View button, closing its menu, and press V after
+   each. Expect the file marked. Do the same with Space on a closed file. Reach a header and a
+   checkbox with Tab and expect Space to press them instead. Type a space and a v in the search
+   field and in the command menu.
+5. Pick a kind, then press V at its last file. Expect to go on at its first file that is not viewed.
+   The count still covers every file. Mark a file from its right-click menu and with Ctrl+K. Turn on
+   Hide viewed files. Expect V to take the file away and bring the next one to the top, and the
+   checkbox of a file further down to take it away without a scroll. Go on until every file is
+   hidden, then press Show all.
 6. Reload both windows and expect the same marks, with the viewed files closed. Mark one file in
    each window, reload both and expect both marks. Open another worktree on the same branch and
    expect them there too. Switch to another branch and expect none.
@@ -443,9 +446,13 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
 
 Go on with the same repository, in Unified. Do the first three steps in Side by side too.
 
-1. Press Shift+Space until every file is viewed. Expect each change to turn quiet and the next one
-   to become current, and the last change of a file to finish it. The file header and the tree say
-   how many lines are left. Hold the keys and expect one change marked.
+1. Press Space until every file is viewed. Expect each change to turn quiet and the next one to
+   become current, the last change of a file to finish it and the review to go on in the next file.
+   Expect a closed file and a pure rename marked as a whole, and never an open file with changes.
+   The file header and the tree say how many lines are left. Hold Space and expect one change
+   marked. Press N to a file of which the first change is viewed, then Space. Expect that mark to
+   stay. Press K to a viewed change, then Space. Expect its mark gone, and back after another press.
+   Expect Shift+Space to mark nothing.
 2. Select code from the middle of one change to the middle of the next. Expect a gray check without
    a box at the right edge. On a long line that reaches it, expect the code to fade out before the
    check, in light and dark. Point at it and expect “Mark selected lines as viewed”. Press Space and
@@ -455,10 +462,9 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    selected too, expect the first Escape to keep them and the second to clear them. Select viewed
    lines and expect the button to take the marks back. Press Space on viewed lines twice, and expect
    the marks gone, then back. Select upwards, within one line, over unchanged lines only and from
-   one file into the next. With only unchanged lines selected, expect Space to mark the file.
-   Shift+Space does the same as Space while changed lines are selected. Side by side, select a
-   changed line in one version and press Space. Expect the line beside it in the other version to
-   stay as it was.
+   one file into the next. With only unchanged lines selected, expect Space to mark nothing and V to
+   mark the file. Side by side, select a changed line in one version and press Space. Expect the
+   line beside it in the other version to stay as it was.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
 4. Expect nothing to cover a line number, also on viewed lines. Point anywhere between the colored
    edge and the number, or at the empty space beside lines that only one version has. Expect the
@@ -484,8 +490,8 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    a change in a rendered Markdown file. Copy and expect the parts in the order on screen, each line
    once. Press Space and expect only the selected changes quiet. Click a number without Ctrl and
    expect just that line. On macOS, expect Ctrl+click to open the menu.
-7. Scroll until the current change is off screen, still in its file. Press Shift+Space and expect
-   either a change that is on screen marked, or the review to go to the change without a mark.
+7. Scroll until the current change is off screen, still in its file. Press Space and expect either a
+   change that is on screen marked, or the review to go to the change without a mark.
 8. Do the second step in a rendered Markdown file. Click the colored edge of a change there and
    expect all its blocks selected. Copy and expect the new text without the removed words.
 9. View one of three equal changes, then add a line above them and reload. Expect the mark on the
@@ -493,7 +499,7 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    without its mark. Mark lines in one window and other lines of that file in another, reload both
    and expect both marks.
 10. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not
-    viewed. Press Shift+Space and expect it viewed.
+    viewed. Press Space and expect it viewed.
 
 ## Keep the choices
 
@@ -641,7 +647,7 @@ so one gap is shorter than 20 lines. Let another file end without a newline.
 2. Edit the working files without reloading. Open each gap from both sides and in full, in both
    layouts and in a narrow window. Compare text and both line numbers with the committed files. The
    code beside the arrow should not move, also when the lines above it wrap.
-3. Drag from one change across opened lines into the next, copy and compare. Press Shift+Space. Only
+3. Drag from one change across opened lines into the next, copy and compare. Press Space. Only
    changed lines should count as viewed. Press J and K. They should skip the opened lines.
 4. Open gaps with the keyboard alone. The focus should stay on the gap while there is one.
 5. Close a file and expect no button for the whole file or its source in its header. Open it. Show a
@@ -671,7 +677,7 @@ empty `XDG_DATA_HOME`.
 4. Open a gap in the moved block, edit the working file without reloading and copy across the gap.
    Expect the text of the new version as it was when the review opened.
 5. Press J and K. They should pass the file where only whitespace changed. N should stop there.
-6. Mark every change of the long file with Shift+Space. The file should count as viewed, also after
+6. Mark every change of the long file with Space. The file should count as viewed, also after
    Whitespace hidden is clicked and after a reload.
 
 ## Review Markdown

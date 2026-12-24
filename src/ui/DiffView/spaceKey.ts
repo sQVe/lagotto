@@ -26,13 +26,13 @@ const isTaken = (event: KeyboardEvent) => {
 const modifiers = ['Control', 'Meta', 'Alt'] as const;
 
 const isPlainSpace = (event: KeyboardEvent) => {
-  const modified = modifiers.some((key) => event.getModifierState(key));
+  const modified = event.shiftKey || modifiers.some((key) => event.getModifierState(key));
 
   return event.key === ' ' && !modified && !event.isComposing;
 };
 
-/** Calls back once each time Space is pressed for the review, alone or with Shift. */
-export const watchSpace = (press: (withShift: boolean) => void, signal: AbortSignal): void => {
+/** Calls back once each time Space is pressed for the review. */
+export const watchSpace = (press: () => void, signal: AbortSignal): void => {
   document.addEventListener(
     'keydown',
     (event) => {
@@ -44,7 +44,7 @@ export const watchSpace = (press: (withShift: boolean) => void, signal: AbortSig
       event.stopPropagation();
 
       if (!event.repeat) {
-        press(event.shiftKey);
+        press();
       }
     },
     { signal, capture: true },

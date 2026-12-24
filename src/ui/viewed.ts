@@ -25,6 +25,8 @@ interface Viewing extends Hiding {
   readonly listed: readonly number[];
   readonly viewed: readonly number[];
   readonly parts: readonly (typeof Part.Type)[];
+  /** What was viewed of a file before all of it was, so that taking its mark back keeps that. */
+  readonly replaced: readonly (typeof Part.Type)[];
   readonly changed: readonly number[];
   readonly unsavedMarks: Marks;
 }
@@ -163,10 +165,20 @@ export const turnViewed = <M extends Viewing>(
   within: readonly number[] = model.listed,
 ): { model: M; marks: Marks; next: number | undefined } => {
   const adding = !model.viewed.includes(index);
-  const turned = setWhole(model, index, adding);
+  const isOwn = (part: typeof Part.Type) => part.index === index;
+  const before = (adding ? model.parts : model.replaced).find(isOwn);
+  const others = model.replaced.filter((part) => !isOwn(part));
+  const replaced = before && adding ? [...others, before] : others;
+  const whole = { ...setWhole(model, index, adding), replaced };
+  const restored = adding ? undefined : before;
+  const kept = restored ? [{ index, viewed: true, lines: restored.lines }] : [];
+
+  const turned = restored
+    ? setPart(whole, { ...restored, left: leftOf(model, index, restored.lines) })
+    : whole;
 
   return {
-    ...withUnsaved(turned, [{ index, viewed: adding }]),
+    ...withUnsaved(turned, [{ index, viewed: adding }, ...kept]),
     next: adding ? nextUnviewed(within, turned.viewed, index) : undefined,
   };
 };
@@ -207,7 +219,10 @@ export const turnLines = <M extends Viewing>(
   adding: boolean,
   within: readonly number[] = model.listed,
 ): { model: M; marks: Marks; next: number | undefined } => {
-  const turned = picked.reduce((result, part) => turnPart(result, part, adding), model);
+  const touched = new Set(picked.map(({ index }) => index));
+  const replaced = model.replaced.filter(({ index }) => !touched.has(index));
+  const start = { ...model, replaced };
+  const turned = picked.reduce((result, part) => turnPart(result, part, adding), start);
   const last = picked.at(-1)?.index ?? -1;
 
   // Another window can have taken marks away, so only the host knows whether a file is finished.

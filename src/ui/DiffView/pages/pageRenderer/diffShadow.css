@@ -48,9 +48,11 @@
 }
 
 /* The change last jumped to. */
-[data-column-number][data-current]:not([data-viewed], [data-selected]) {
+[data-column-number][data-current]:not([data-selected]) {
   font-weight: 600;
+}
 
+[data-column-number][data-current]:not([data-viewed], [data-selected]) {
   &[data-line-type='change-addition'] {
     background-color: var(--color-code-added-current);
   }
