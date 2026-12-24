@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { rowHeights } from '../../../kit/rowHeights.ts';
+import { rowHeights } from '../../../kit/style/rowHeights.ts';
 import { gapStore } from '../gaps/gaps.ts';
 import { compareDocuments } from '../prose/markdown.ts';
 import { reconstruct } from '../prose/reconstruct.ts';

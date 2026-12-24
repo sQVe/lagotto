@@ -1,5 +1,5 @@
-import { pixels, rowHeights } from '../../../kit/rowHeights.ts';
-import { setTip } from '../../../kit/Tooltip.ts';
+import { setTip } from '../../../kit/overlays/Tooltip.ts';
+import { pixels, rowHeights } from '../../../kit/style/rowHeights.ts';
 import { gapStep } from '../gaps/gaps.ts';
 import type { From } from '../gaps/gaps.ts';
 import { drawGap } from '../gaps/row.ts';

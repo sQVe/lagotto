@@ -30,7 +30,7 @@ const writeHex = {
 
 const defineTokens = {
   message:
-    'Define colors in src/kit/style/theme.css, other tokens in src/kit/style/tokens.css, and row heights in src/kit/rowHeights.ts.',
+    'Define colors in src/kit/style/theme.css, other tokens in src/kit/style/tokens.css, and row heights in src/kit/style/rowHeights.ts.',
 };
 
 const colorFunctions = [

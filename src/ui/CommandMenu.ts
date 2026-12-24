@@ -3,9 +3,9 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { Grouping, Layout } from '../core/choices/choices.ts';
-import { commandPalette } from '../kit/commandPalette.ts';
-import { Folds } from '../kit/FileTree.ts';
-import { icons } from '../kit/icons.ts';
+import { Folds } from '../kit/FileTree/FileTree.ts';
+import { icons } from '../kit/icons/icons.ts';
+import { commandPalette } from '../kit/overlays/commandPalette.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
 import { listFiles } from './filePicker.ts';
 import { foldFilesNames, foldFoldersNames } from './folding.ts';

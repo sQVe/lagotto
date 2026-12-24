@@ -3,11 +3,11 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
-import { button } from '../kit/button.ts';
-import { drawIcon } from '../kit/iconElement.ts';
-import { icons } from '../kit/icons.ts';
+import { button } from '../kit/controls/button.ts';
+import { drawIcon } from '../kit/icons/iconElement.ts';
+import { icons } from '../kit/icons/icons.ts';
+import { tip } from '../kit/overlays/Tooltip.ts';
 import { plural } from '../kit/plural.ts';
-import { tip } from '../kit/Tooltip.ts';
 import { commands, commandTip, hotkey } from './commands.ts';
 import { selectedLine } from './DiffView/selection/selection.ts';
 import { filterMenu } from './filterMenu.ts';

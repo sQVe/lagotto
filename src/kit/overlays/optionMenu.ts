@@ -2,8 +2,8 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 
-import { plainButton } from './button.ts';
-import { drawIcon } from './iconElement.ts';
+import { plainButton } from '../controls/button.ts';
+import { drawIcon } from '../icons/iconElement.ts';
 import { menuCheck } from './menuCheck.ts';
 import { tip } from './Tooltip.ts';
 

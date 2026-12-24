@@ -1,7 +1,7 @@
 import type { HtmlKeyboard } from 'effect/ui/html';
 
-import { onMac as mac } from '../kit/platform.ts';
-import { tip } from '../kit/Tooltip.ts';
+import { onMac as mac } from '../kit/keyboard/platform.ts';
+import { tip } from '../kit/overlays/Tooltip.ts';
 
 interface Command {
   readonly name: string;

@@ -1,4 +1,4 @@
-import { lineHeightOf } from '../../../kit/rowHeights.ts';
+import { lineHeightOf } from '../../../kit/style/rowHeights.ts';
 import type { Place } from '../layout/place.ts';
 import { linesOf } from '../selection/codeRange.ts';
 

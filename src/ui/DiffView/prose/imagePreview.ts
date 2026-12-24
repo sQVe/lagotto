@@ -1,4 +1,4 @@
-import { pixels, rowHeights } from '../../../kit/rowHeights.ts';
+import { pixels, rowHeights } from '../../../kit/style/rowHeights.ts';
 import type { Row } from './markdown.ts';
 import { markChanges } from './pictureChange.ts';
 

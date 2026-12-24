@@ -4,7 +4,7 @@ import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Menu } from 'effect/ui/kit';
 import { Story } from 'effect/ui/testing';
 
-import { WatchMenus } from '../kit/contextMenu.ts';
+import { WatchMenus } from '../kit/overlays/contextMenu.ts';
 import { ActionMenu, ActionMenuMessage, CopyText } from './ActionMenu.ts';
 
 const props = {

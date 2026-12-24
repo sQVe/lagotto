@@ -1,12 +1,12 @@
 import type { Html } from 'effect/ui/html';
 
 import type { Found } from '../core/review.ts';
-import { plainButton } from '../kit/button.ts';
-import { menuFor } from '../kit/contextMenu.ts';
-import { drawIcon } from '../kit/iconElement.ts';
-import { icons } from '../kit/icons.ts';
+import { plainButton } from '../kit/controls/button.ts';
+import { drawIcon } from '../kit/icons/iconElement.ts';
+import { icons } from '../kit/icons/icons.ts';
+import { menuFor } from '../kit/overlays/contextMenu.ts';
+import { tip } from '../kit/overlays/Tooltip.ts';
 import { plural } from '../kit/plural.ts';
-import { tip } from '../kit/Tooltip.ts';
 import { groupByFile, matchAt } from './textSearch.ts';
 import type { FoundFile } from './textSearch.ts';
 

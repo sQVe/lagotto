@@ -1,6 +1,6 @@
-import { setMenu } from '../../../kit/contextMenu.ts';
+import { onMac } from '../../../kit/keyboard/platform.ts';
 import { latestCopy } from '../../../kit/latestCopy.ts';
-import { onMac } from '../../../kit/platform.ts';
+import { setMenu } from '../../../kit/overlays/contextMenu.ts';
 import type { Side } from '../layout/place.ts';
 import type { Row } from '../prose/markdown.ts';
 import type { DocumentView } from '../prose/prose.ts';

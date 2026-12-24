@@ -2,11 +2,11 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Checkbox, Input, Popover } from 'effect/ui/kit';
 
-import { button, plainButton } from '../kit/button.ts';
-import { drawIcon } from '../kit/iconElement.ts';
-import { icons } from '../kit/icons.ts';
-import { menuCheck } from '../kit/menuCheck.ts';
-import { tip } from '../kit/Tooltip.ts';
+import { button, plainButton } from '../kit/controls/button.ts';
+import { drawIcon } from '../kit/icons/iconElement.ts';
+import { icons } from '../kit/icons/icons.ts';
+import { menuCheck } from '../kit/overlays/menuCheck.ts';
+import { tip } from '../kit/overlays/Tooltip.ts';
 import { describeHidden } from './hiding.ts';
 import type { HiddenBy } from './hiding.ts';
 

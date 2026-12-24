@@ -1,4 +1,4 @@
-import { rowHeights } from '../../../kit/rowHeights.ts';
+import { rowHeights } from '../../../kit/style/rowHeights.ts';
 import type { Gaps, OpenedPage } from '../gaps/gaps.ts';
 import type { Row } from '../prose/markdown.ts';
 import type { DocumentView } from '../prose/prose.ts';

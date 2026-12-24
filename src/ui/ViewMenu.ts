@@ -3,9 +3,9 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { Grouping, Layout } from '../core/choices/choices.ts';
-import { Folds } from '../kit/FileTree.ts';
-import { icons } from '../kit/icons.ts';
-import { optionMenu } from '../kit/optionMenu.ts';
+import { Folds } from '../kit/FileTree/FileTree.ts';
+import { icons } from '../kit/icons/icons.ts';
+import { optionMenu } from '../kit/overlays/optionMenu.ts';
 import { foldFilesNames } from './folding.ts';
 
 export const DrawnLayout = Schema.Literals(['split', 'unified']);

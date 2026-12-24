@@ -6,9 +6,9 @@ import {
 } from '@pierre/diffs';
 import type { FileDiffMetadata, SupportedLanguages } from '@pierre/diffs';
 
-import { lineHeight, spaceWidth } from '../../../../kit/codeStyle.ts';
-import type { CodeStyle } from '../../../../kit/codeStyle.ts';
-import { pixels } from '../../../../kit/rowHeights.ts';
+import { lineHeight, spaceWidth } from '../../../../kit/style/codeStyle.ts';
+import type { CodeStyle } from '../../../../kit/style/codeStyle.ts';
+import { pixels } from '../../../../kit/style/rowHeights.ts';
 import type { Layout } from '../../layout/place.ts';
 import type { Block } from '../../layout/reviewLayout.ts';
 import { diffTheme, diffWorkerPool } from './diffTheme.ts';

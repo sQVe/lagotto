@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { countFiles, folderPath, foldersIn, treePaths } from './treePaths.ts';
+import { countFiles, folderPath, foldersIn, treePaths } from './paths.ts';
 
 const code = (path: string) => ({ path, group: 'Code' });
 

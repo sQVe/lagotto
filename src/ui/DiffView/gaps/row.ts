@@ -1,8 +1,8 @@
-import { buttonElement } from '../../../kit/button.ts';
-import { iconElement } from '../../../kit/iconElement.ts';
-import { icons } from '../../../kit/icons.ts';
+import { buttonElement } from '../../../kit/controls/button.ts';
+import { iconElement } from '../../../kit/icons/iconElement.ts';
+import { icons } from '../../../kit/icons/icons.ts';
+import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { plural } from '../../../kit/plural.ts';
-import { setTip } from '../../../kit/Tooltip.ts';
 import { gapStep } from './gaps.ts';
 import type { From } from './gaps.ts';
 

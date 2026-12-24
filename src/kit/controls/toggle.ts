@@ -1,6 +1,6 @@
+import { iconElement } from '../icons/iconElement.ts';
+import { setTip } from '../overlays/Tooltip.ts';
 import { buttonElement } from './button.ts';
-import { iconElement } from './iconElement.ts';
-import { setTip } from './Tooltip.ts';
 
 interface Toggle {
   /** Names what is on while the button is pressed. */

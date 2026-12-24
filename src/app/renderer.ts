@@ -2,8 +2,8 @@ import { Effect, Fiber, Layer } from 'effect';
 import { Socket } from 'effect/socket';
 import { BrowserHost } from 'effect/ui/html';
 
-import { watchPointing } from '../kit/pointing.ts';
 import { ReviewView } from '../ui/ReviewView.ts';
+import { watchPointing } from './pointing.ts';
 import { clientProtocol, messageSocket } from './transport.ts';
 
 const desktopSocket = Layer.suspend(() => {
