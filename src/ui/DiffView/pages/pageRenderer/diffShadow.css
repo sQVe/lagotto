@@ -84,11 +84,12 @@
   color: var(--color-selection-text);
 }
 
-[data-column-number] {
+[data-column-number],
+[data-gutter-buffer='buffer'] {
   cursor: pointer;
 }
 
-/* What a click on the colored edge selects. */
+/* What a click on the line number or the colored edge selects. */
 [data-lit]:not([data-selected]) {
   --diffs-line-bg: var(--color-surface-inset);
 
@@ -101,8 +102,9 @@
   }
 }
 
-/* Lines whose code has one color instead of those of its syntax. */
-:is([data-viewed], [data-selected]) {
+/* Lines that the reader has viewed stay in place, but look like quiet, unchanged code. */
+[data-viewed] {
+  --one-color: var(--color-code-viewed);
   --diffs-foreground: var(--one-color);
   --diffs-token-keyword: var(--one-color);
   --diffs-token-string: var(--one-color);
@@ -125,29 +127,23 @@
   & [data-diff-span] {
     background: none;
   }
-}
 
-/* Lines that the reader has viewed stay in place, but quieter. */
-[data-viewed] {
-  --one-color: var(--color-code-viewed);
+  &:is([data-line-type='change-addition'], [data-line-type='change-deletion']) {
+    --diffs-computed-diff-line-bg: var(--color-code);
+  }
+
+  &[data-column-number]::before {
+    opacity: 0.4;
+  }
 
   /* The quiet color is hard to read on a deeper shade. */
-  &[data-lit] {
+  &:is([data-lit], [data-selected]) {
     --one-color: var(--color-code-text);
-  }
-
-  &[data-line-type='change-addition'] {
-    --diffs-computed-diff-line-bg: var(--color-code-added-viewed);
-  }
-
-  &[data-line-type='change-deletion'] {
-    --diffs-computed-diff-line-bg: var(--color-code-removed-viewed);
   }
 }
 
 /* Whole lines, selected by their numbers or as a change. */
 [data-column-number][data-selected],
 [data-line][data-selected] {
-  --one-color: var(--color-selection-text);
-  --diffs-line-bg: var(--color-selection);
+  --diffs-line-bg: var(--color-selection-line);
 }

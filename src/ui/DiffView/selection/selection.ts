@@ -379,6 +379,8 @@ export const selection = (
   paint: () => void;
   /** Lights up what a click will select, or nothing. */
   light: (hunk: Hunk | undefined) => void;
+  /** Selects a hunk instead of what was selected. */
+  select: (hunk: Hunk) => void;
   /** Whether a clicked hunk is still being read. */
   isPicking: () => boolean;
   retain: (before: readonly number[], after: readonly number[]) => void;
@@ -785,6 +787,8 @@ export const selection = (
 
       if (modifier && event.key.toLowerCase() === 'c' && copy()) {
         event.preventDefault();
+      } else if (event.key === 'Escape') {
+        clear();
       }
     },
     { signal },
@@ -846,5 +850,11 @@ export const selection = (
 
   const isPicking = () => picking.size > 0;
 
-  return { paint, light, isPicking, retain, forget, copy, selected: current, clear };
+  const select = (hunk: Hunk) => {
+    if (hunk.kind === 'blocks' || hunk.ranges.every(isShown)) {
+      showPicks([hunk]);
+    }
+  };
+
+  return { paint, light, select, isPicking, retain, forget, copy, selected: current, clear };
 };

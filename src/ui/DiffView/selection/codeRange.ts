@@ -105,6 +105,15 @@ export const numberCell = (event: Event): HTMLElement | undefined =>
         item instanceof HTMLElement && item.hasAttribute('data-column-number'),
     );
 
+/** The cell under the pointer that has no line number, beside lines of only the other version. */
+export const emptyCell = (event: Event): HTMLElement | undefined =>
+  event
+    .composedPath()
+    .find(
+      (item): item is HTMLElement =>
+        item instanceof HTMLElement && item.dataset.gutterBuffer === 'buffer',
+    );
+
 /** The line whose number is under the pointer. */
 export const numberAt = (event: Event): CodeRange | undefined => {
   const cell = numberCell(event);

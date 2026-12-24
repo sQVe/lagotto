@@ -56,7 +56,7 @@ import type { HeldLine } from './scroll/heldLine.ts';
 import { horizontal } from './scroll/horizontal.ts';
 import { keptView } from './scroll/keptView.ts';
 import { afterResize } from './scroll/settle.ts';
-import { numberCell } from './selection/codeRange.ts';
+import { emptyCell, numberAt, numberCell } from './selection/codeRange.ts';
 import type { Read } from './selection/copiedText.ts';
 import type { Hunk } from './selection/picks.ts';
 import { selection } from './selection/selection.ts';
@@ -201,8 +201,23 @@ const lacksChanges = (item: Mounted | undefined) =>
 
 const cacheSize = 64;
 
-/** How far from the left the colored edge of a change reacts. The numbers start further in. */
+/** How far from the left the colored edge of a change reacts where there is no line number. */
 const edgeWidth = 12;
+
+/** How far from the left a line number starts, or nothing in a cell without one. */
+const numberStart = (cell: HTMLElement) => {
+  const number = cell.querySelector('[data-line-number-content]');
+
+  if (!number) {
+    return undefined;
+  }
+
+  const text = document.createRange();
+
+  text.selectNodeContents(number);
+
+  return text.getBoundingClientRect().left - cell.getBoundingClientRect().left;
+};
 
 /** The room above a change, for the lines that come before it. */
 const leadLines = 3;
@@ -315,7 +330,7 @@ export const viewport = (
   const passages = new WeakMap<Element, Passage>();
   let { listed } = initial;
 
-  const { paint, light, isPicking, retain, forget, copy, selected, clear } = selection(
+  const { paint, light, select, isPicking, retain, forget, copy, selected, clear } = selection(
     root,
     node,
     cache.load,
@@ -3245,36 +3260,70 @@ export const viewport = (
 
   /**
    * Marks lines, or takes their marks away. After marking, the next change of the file that is not
-   * fully viewed becomes the current one.
+   * fully viewed becomes the current one. Says whether the review went on from the lines.
    */
   const markPicked = async (
     picked: readonly Picked[],
     adding: boolean,
     stop: Stop,
     { go, isHere }: Going,
-  ) => {
+  ): Promise<boolean> => {
     const { index } = stop.block;
     const change = changeNumber(stop);
+    let isGoing = false;
 
     if (marks.isViewed(picked) !== adding) {
       const answered = new Promise<void>((resolve) => {
         answer = resolve;
       });
 
-      report.lines(picked, adding, go && isHere());
+      isGoing = go && isHere();
+      report.lines(picked, adding, isGoing);
       await answered;
     }
 
     // The review goes on from a file that is finished.
     if (viewed.has(index)) {
-      return;
+      return isGoing && chosen !== undefined && chosen.index !== index;
     }
 
     const next = adding ? await marks.nextFrom(index, change) : change;
 
     // The reader can have gone elsewhere by now.
-    if (next !== undefined && isHere()) {
-      moveToChange(index, next, go && next !== change);
+    if (next === undefined || !isHere()) {
+      return false;
+    }
+
+    moveToChange(index, next, go && next !== change);
+
+    return adding && go;
+  };
+
+  /** Selects the first change from the current one on that is not fully viewed. */
+  const selectNext = async () => {
+    const { index, change } = chosen ?? {};
+
+    if (index === undefined || collapsed.has(index)) {
+      return;
+    }
+
+    if (typeof change !== 'number') {
+      const isHere = holdPlace();
+      const next = await marks.nextFrom(index, 0);
+
+      if (next === undefined || !isHere()) {
+        return;
+      }
+
+      moveToChange(index, next, true);
+    }
+
+    const stop = chosenStop();
+    const isStill = holdPlace();
+    const hunk = stop && (await marks.hunkOf(stop));
+
+    if (hunk && isStill() && selected().length === 0) {
+      select(hunk);
     }
   };
 
@@ -3320,10 +3369,18 @@ export const viewport = (
       const isFirst = last.index === found.first.block.index;
       const stop = isFirst ? stopAt(found.first) : top && listStops()[firstStopIn(top.index)];
 
-      clear();
+      const adding = !marks.isViewed(found.picked);
 
-      if (stop) {
-        await markPicked(found.picked, !marks.isViewed(found.picked), stop, { go, isHere });
+      // Lines that lose their mark stay selected, so another press marks them again.
+      if (adding) {
+        clear();
+      }
+
+      const wentOn = stop && (await markPicked(found.picked, adding, stop, { go, isHere }));
+
+      // Otherwise the next press would mark the whole file.
+      if (wentOn === true) {
+        await selectNext();
       }
     });
   };
@@ -3482,9 +3539,10 @@ export const viewport = (
 
   const changeAt = ({ block, element }: Mounted, event: MouseEvent) => {
     const onLine = event.composedPath().some((item) => {
-      const type = item instanceof HTMLElement ? item.dataset.lineType : undefined;
+      const { lineType, gutterBuffer } = item instanceof HTMLElement ? item.dataset : {};
 
-      return type?.startsWith('change-') === true;
+      // The empty space beside lines that only the other version has is part of their change.
+      return lineType?.startsWith('change-') === true || gutterBuffer === 'buffer';
     });
 
     const isChange = onLine || block.row?.changed === true;
@@ -3507,20 +3565,22 @@ export const viewport = (
     return stop?.block.index === block.index ? stop : undefined;
   };
 
-  /** The change that the pointer is at the colored edge of. */
+  /** The change that the pointer is at the colored edge of, which reaches to the line number. */
   const edgeAt = (event: MouseEvent) => {
     const { target } = event;
     const items = Array.from(mounted.values());
     const item = items.find(({ element }) => target instanceof Node && element.contains(target));
-    const colored = item?.block.row ? item.element : numberCell(event);
+    const colored = item?.block.row ? item.element : (numberCell(event) ?? emptyCell(event));
 
     if (!item || !colored) {
       return undefined;
     }
 
-    const isNear = event.clientX - colored.getBoundingClientRect().left < edgeWidth;
+    const { left, width: full } = colored.getBoundingClientRect();
+    const isEmpty = colored.dataset.gutterBuffer !== undefined;
+    const reach = isEmpty ? full : Math.max(edgeWidth, numberStart(colored) ?? 0);
 
-    return isNear ? changeAt(item, event) : undefined;
+    return event.clientX - left < reach ? changeAt(item, event) : undefined;
   };
 
   const scrolled = () => {
@@ -3587,15 +3647,22 @@ export const viewport = (
     }
   };
 
-  let pointed: Stop | undefined;
+  let pointed: Stop | HTMLElement | undefined;
 
-  const pointAt = (stop: Stop | undefined) => {
-    if (stop === pointed) {
+  /** Lights up what a click selects: a change at its edge, or a line at its number. */
+  const pointAt = (event?: MouseEvent) => {
+    const stop = event && edgeAt(event);
+    const next = stop ?? (event && numberCell(event));
+
+    if (next === pointed) {
       return;
     }
 
-    pointed = stop;
-    light(undefined);
+    pointed = next;
+
+    const line = event && !stop ? numberAt(event) : undefined;
+
+    light(line && { kind: 'code', ranges: [line] });
 
     const show = (hunk: Hunk | undefined) => {
       if (pointed === stop) {
@@ -3616,7 +3683,7 @@ export const viewport = (
     'pointermove',
     (event) => {
       if (event.buttons === 0) {
-        pointAt(edgeAt(event));
+        pointAt(event);
       }
     },
     { signal },
@@ -3627,7 +3694,7 @@ export const viewport = (
     node.addEventListener(
       event,
       () => {
-        pointAt(undefined);
+        pointAt();
       },
       { signal },
     );
@@ -3722,7 +3789,7 @@ export const viewport = (
 
   watchSpace((withShift) => {
     // Otherwise a press right after the click would mark something else.
-    if (isPicking()) {
+    if (isPicking() || pressing) {
       return;
     }
 

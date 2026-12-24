@@ -72,6 +72,20 @@ export const readRows = (diff: Drawn | null, layout: Layout): readonly PatchRow[
 export const isChanged = ({ old, new: next }: PatchRow): boolean =>
   old === undefined || next === undefined;
 
+/**
+ * The lowest changed row from one row to another. Side by side, removed lines are listed before the
+ * added ones beside them, so the last line in the list can be higher up.
+ */
+export const lastChangedRow = (
+  rows: readonly PatchRow[],
+  from: number,
+  to: number,
+): number | undefined => {
+  const changed = rows.filter((line) => isChanged(line) && line.row >= from && line.row < to);
+
+  return changed.length === 0 ? undefined : Math.max(...changed.map(({ row }) => row));
+};
+
 export const linesBetween = (rows: readonly PatchRow[], from: number, to: number): Lines => {
   const changed = rows.filter((line) => isChanged(line) && line.row >= from && line.row < to);
 
