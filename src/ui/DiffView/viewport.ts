@@ -122,12 +122,6 @@ interface Whitespace {
   readonly exposed: readonly number[];
 }
 
-/** Whether to go on after a press, and whether the reader is still where they pressed. */
-interface Going {
-  readonly go: boolean;
-  readonly isHere: () => boolean;
-}
-
 /** One of the changes of a file, or its first or last one once its preview has loaded. */
 type Change = number | 'first' | 'last';
 
@@ -1345,7 +1339,9 @@ export const viewport = (
   };
 
   const selectedButton = markButton(() => {
-    actions.pressSelected(false);
+    actions.pressSelected();
+    // The button goes away with the focus, and copying needs it.
+    node.focus({ preventScroll: true });
   });
 
   /** Only the latest read of the selected lines may update the button. */
@@ -3266,7 +3262,7 @@ export const viewport = (
     picked: readonly Picked[],
     adding: boolean,
     stop: Stop,
-    { go, isHere }: Going,
+    isHere: () => boolean,
   ): Promise<boolean> => {
     const { index } = stop.block;
     const change = changeNumber(stop);
@@ -3277,7 +3273,7 @@ export const viewport = (
         answer = resolve;
       });
 
-      isGoing = go && isHere();
+      isGoing = isHere();
       report.lines(picked, adding, isGoing);
       await answered;
     }
@@ -3294,9 +3290,9 @@ export const viewport = (
       return false;
     }
 
-    moveToChange(index, next, go && next !== change);
+    moveToChange(index, next, next !== change);
 
-    return adding && go;
+    return adding;
   };
 
   /** Selects the first change from the current one on that is not fully viewed. */
@@ -3344,7 +3340,7 @@ export const viewport = (
   };
 
   /** Marks the changed lines that are selected, or does something else when there are none. */
-  const pressSelected = (go: boolean, otherwise?: () => void) => {
+  const pressSelected = (otherwise?: () => void) => {
     const pages = selected().flatMap((part) => (part.kind === 'code' ? part.pages : []));
 
     if (pages.some((page) => lacksChanges(mounted.get(page)))) {
@@ -3376,7 +3372,7 @@ export const viewport = (
         clear();
       }
 
-      const wentOn = stop && (await markPicked(found.picked, adding, stop, { go, isHere }));
+      const wentOn = stop && (await markPicked(found.picked, adding, stop, isHere));
 
       // Otherwise the next press would mark the whole file.
       if (wentOn === true) {
@@ -3434,7 +3430,7 @@ export const viewport = (
         }
       }
 
-      await markPicked([pickIn(stop.block, lines)], adding, stop, { go: true, isHere });
+      await markPicked([pickIn(stop.block, lines)], adding, stop, isHere);
     });
   };
 
@@ -3507,7 +3503,7 @@ export const viewport = (
     }
 
     if (selected().length > 0) {
-      pressSelected(true);
+      pressSelected();
 
       return;
     }
@@ -3746,7 +3742,14 @@ export const viewport = (
       const isInside = target instanceof Node && root.contains(target);
       const isHere = isInside || target === document.body;
 
-      if (event.key === 'Escape' && isHere && !event.defaultPrevented) {
+      if (event.key !== 'Escape' || !isHere || event.defaultPrevented) {
+        return;
+      }
+
+      // One thing at a time: first what is selected in the diff, then the selected files.
+      if (selected().length > 0 || isPicking()) {
+        clear();
+      } else {
         report.escaped();
       }
     },
@@ -3796,7 +3799,7 @@ export const viewport = (
     if (withShift) {
       pressPart();
     } else if (selected().length > 0) {
-      pressSelected(true, pressSpace);
+      pressSelected(pressSpace);
     } else {
       pressSpace();
     }

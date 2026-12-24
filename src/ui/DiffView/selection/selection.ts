@@ -787,8 +787,6 @@ export const selection = (
 
       if (modifier && event.key.toLowerCase() === 'c' && copy()) {
         event.preventDefault();
-      } else if (event.key === 'Escape') {
-        clear();
       }
     },
     { signal },
