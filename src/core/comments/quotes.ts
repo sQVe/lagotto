@@ -166,12 +166,10 @@ const findSame = (quote: Quote, lines: readonly string[]) => {
   const isWhole = best.words === known && starts.length >= copies;
   // Another copy can have as much of the same code around it as it had at first.
   const isOwn = copies === 1 || best.words > rival || isWhole;
-  const isKnown = isInContext && isOwn;
-  const isStillOnly = copies === 1 && starts.length === 1 && code.some(hasWord);
   const whole = [...before, ...code, ...after];
   const isUntouched = isAt(lines, whole, line - 1 - before.length);
 
-  if (isKnown || isStillOnly) {
+  if (isInContext && isOwn) {
     return best.start;
   }
 
@@ -227,30 +225,52 @@ const guessPlace = (quote: Quote, lines: readonly string[]): Guess | undefined =
   return best;
 };
 
+/** Where code is that has always been in the file once, unless other code took its place. */
+const findOnly = (quote: Quote, lines: readonly string[], guess: Guess | undefined) => {
+  const { code, copies } = quote;
+  const [start, ...others] = startsOf(lines, code);
+  const isOnly = copies === 1 && others.length === 0 && code.some(hasWord);
+
+  if (start === undefined || !isOnly) {
+    return undefined;
+  }
+
+  if (!guess) {
+    return start;
+  }
+
+  const isAround = guess.start <= start && start + code.length <= guess.end;
+  const isReplaced = guess.end > guess.start && guess.words > wordsAround(quote, lines, start);
+
+  return isAround || !isReplaced ? start : undefined;
+};
+
+/** Finds a quote in the lines that seem to have taken its place, when it is still there. */
+const findWithin = ({ code, copies }: Quote, lines: readonly string[], { start, end }: Guess) => {
+  const starts = startsOf(lines, code);
+  const own = starts.find((copy) => copy >= start && copy + code.length <= end);
+
+  // Only the code around it changed, unless a copy is gone. Then this can be another one.
+  return copies > 1 && starts.length >= copies ? own : undefined;
+};
+
 /** Finds a quote in the file as it is now, or the lines that took its place. */
 export const findQuote = (
   quote: Quote,
   lines: readonly string[],
 ): { readonly range: LineRange; readonly isSame: boolean } => {
-  const { line, code, copies } = quote;
-  const same = findSame(quote, lines);
+  const { line, code } = quote;
+  const certain = findSame(quote, lines);
+  const guess = certain === undefined ? guessPlace(quote, lines) : undefined;
+  const within = guess && findWithin(quote, lines, guess);
+  const same = certain ?? findOnly(quote, lines, guess) ?? within;
 
   if (same !== undefined) {
     return { range: [same + 1, same + code.length], isSame: true };
   }
 
-  const guess = guessPlace(quote, lines);
   const start = guess?.start ?? Math.max(0, Math.min(line, lines.length) - 1);
   const end = guess?.end ?? Math.min(start + code.length, lines.length);
-  const starts = startsOf(lines, code);
-  const own = starts.find((copy) => copy >= start && copy + code.length <= end);
-  const isComplete = copies > 1 && starts.length >= copies;
-
-  // Only the code around it changed, because the same code is still there and no copy is gone.
-  if (guess && own !== undefined && isComplete) {
-    return { range: [own + 1, own + code.length], isSame: true };
-  }
-
   const above = Math.max(1, start);
 
   // Without anything in its place, the comment stays at the line above.

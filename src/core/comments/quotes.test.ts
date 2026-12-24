@@ -180,3 +180,26 @@ it('quotes the lines of the version that the comment is under last', () => {
 
   expect(lastUnderOld).toEqual(['old', 2, ['b']]);
 });
+
+const settings = code(`api:
+  host: example
+  timeout: 30
+  retries: 2
+log:
+  level: info`);
+
+it('does not follow a line to new code elsewhere when another took its place', () => {
+  const quote = quoteOf(settings, 3);
+  const added = ['db:', '  pool: 4', '  timeout: 30'];
+
+  expect(findQuote(quote, [...settings.with(2, '  timeout: 60'), ...added])).toEqual({
+    range: [3, 3],
+    isSame: false,
+  });
+});
+
+it('follows a line that moved elsewhere in the file', () => {
+  const moved = [...settings.toSpliced(2, 1), 'db:', '  timeout: 30'];
+
+  expect(findQuote(quoteOf(settings, 3), moved)).toEqual({ range: [7, 7], isSame: true });
+});

@@ -1,4 +1,4 @@
-import { isUtf8 } from 'node:buffer';
+import { Buffer, isUtf8 } from 'node:buffer';
 import { readlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -762,6 +762,14 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
+    // Keep a byte order mark, as the window does. Effect leaves it out when it reads a string.
+    const readLines = Effect.fn('readLines')(function* (path: string) {
+      const bytes = yield* fs.readFile(path);
+      const text = Buffer.from(bytes).toString('utf8');
+
+      return linesOf(text);
+    });
+
     /** Reads all lines of both versions of a file. */
     const readVersions = Effect.fn('readVersions')(
       function* (id: number) {
@@ -788,7 +796,7 @@ const build = Effect.fn('build')(
           const copy = { object: file.old, target: oldCopy(id) };
 
           yield* copying.withPermit(copyOldFile(root, copy, file));
-          const lines = linesOf(yield* fs.readFileString(oldCopy(id)));
+          const lines = yield* readLines(oldCopy(id));
 
           return { old: lines, new: lines };
         }
@@ -796,8 +804,8 @@ const build = Effect.fn('build')(
         yield* openNewFile(id);
 
         return {
-          old: linesOf(yield* fs.readFileString(oldCopy(id))),
-          new: linesOf(yield* fs.readFileString(newCopy(id))),
+          old: yield* readLines(oldCopy(id)),
+          new: yield* readLines(newCopy(id)),
         };
       },
       Effect.mapError((error) => new ReviewError({ message: error.message })),

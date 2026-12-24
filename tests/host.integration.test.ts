@@ -761,6 +761,54 @@ it.live('saves the other comments when the lines of one are unknown', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+const gitIn = (root: string) =>
+  Effect.fn('git')(function* (args: string[]) {
+    const author = ['-c', 'user.name=Lagotto', '-c', 'user.email=fixture@example.invalid'];
+    const command = ['-C', root, ...author, ...args];
+
+    const child = yield* ChildProcess.make('git', command, {
+      ...gitEnvironment,
+      stdout: 'ignore',
+    });
+
+    expect(yield* child.exitCode).toBe(0);
+  }, Effect.scoped);
+
+it.live('keeps a comment on the first line after an invisible byte order mark', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, yield* makeFolders));
+    const git = gitIn(root);
+    const text = '\u{FEFF}first\nsecond\n';
+
+    yield* git(['checkout', '-f', 'main']);
+    yield* git(['checkout', '-b', 'marked']);
+    yield* files.writeFileString(root + '/marked.txt', text);
+
+    yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview();
+        const index = review.files.findIndex(({ path }) => path === 'marked.txt');
+
+        yield* client.saveComments({ comments: [commentAt('a', index, 1)] });
+      }),
+    );
+
+    yield* git(['add', 'marked.txt']);
+    yield* git(['commit', '-m', 'Add marked']);
+    yield* git(['branch', '-f', 'main', 'marked']);
+    yield* files.writeFileString(root + '/marked.txt', text + 'third\n');
+
+    const { review, comments } = yield* inWindow((client) => client.readReview());
+
+    expect(review.files.map(({ status }) => status)).toContain('M');
+    expect(comments.shown).toHaveLength(1);
+    expect(comments.shown[0]).not.toHaveProperty('was');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('keeps comments in view when Git lists their file in another way', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
@@ -768,17 +816,7 @@ it.live('keeps comments in view when Git lists their file in another way', () =>
     yield* createFixture(root);
     const inWindow = windowsOf(yield* host(root, yield* makeFolders));
 
-    const git = Effect.fn('git')(function* (args: string[]) {
-      const author = ['-c', 'user.name=Lagotto', '-c', 'user.email=fixture@example.invalid'];
-      const command = ['-C', root, ...author, ...args];
-
-      const child = yield* ChildProcess.make('git', command, {
-        ...gitEnvironment,
-        stdout: 'ignore',
-      });
-
-      expect(yield* child.exitCode).toBe(0);
-    }, Effect.scoped);
+    const git = gitIn(root);
 
     const readComments = inWindow((client) =>
       Effect.gen(function* () {

@@ -15,10 +15,11 @@ Save each comment with the code of its lines, a few lines around them, their lin
 whether they are in the old or the new version. One comment can quote several ranges of one file.
 
 When the review loads, look for that code. The place is certain when enough of the code around it is
-still there, when the code occurs once in the file and did so before, or when nothing changed at the
-same line. Then the comment follows its code. Code that is repeated needs more care, because an
-author often fixes the commented copy and leaves the others. So save how alike the other copies
-were, and follow only a copy that fits better than they did, or the nearest one while none is gone.
+still there, or when nothing changed at the same line. It is also certain when the code occurs once
+in the file and did so before, unless other code took its place where it was. Then the comment
+follows its code. Code that is repeated needs more care, because an author often fixes the commented
+copy and leaves the others. So save how alike the other copies were, and follow only a copy that
+fits better than they did, or the nearest one while none is gone.
 
 Otherwise put the comment at the lines that took the place of the code, or at the line above when
 nothing did. Say that the lines changed and show the code that the comment was about. Never drop a
