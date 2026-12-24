@@ -305,3 +305,55 @@ it('leaves out lines that were added beside the characters', () => {
     characters: [19, 26],
   });
 });
+
+it.each([
+  ['nothing', [4, 4]],
+  ['characters from right to left', [7, 4]],
+] as const)('quotes the whole line when %s was selected', (_, characters) => {
+  const lines = { old: [], new: [[2, 2] as const] };
+  const versions = { old: [], new: priced };
+
+  expect(quoteLines(versions, lines, 'new', characters)).toEqual(
+    quoteLines(versions, lines, 'new'),
+  );
+});
+
+it('does not look for characters when a saved comment has none', () => {
+  const quote = { ...quoteOf(priced, 2), from: 4, to: 4 };
+
+  expect(findQuote(quote, priced.with(1, 'report(sum);')).isSame).toBe(false);
+});
+
+it('does not move to a similar block when the commented one is gone', () => {
+  const books = suite.with(3, '  expect(cart.books).toBe(5);');
+  const both = books.with(10, '  expect(cart.pens).toBe(5);');
+
+  expect(findQuote(quoteText(both, 11, 'toBe(5)'), both.slice(0, 6)).isSame).toBe(false);
+});
+
+it('does not move to the next line when that has the same text and both changed', () => {
+  const lines = ['start();', 'const user = load();', 'save(user);', 'stop();'];
+  const now = ['start();', 'save(user, now);', 'stop();'];
+
+  expect(findQuote(quoteText(lines, 2, 'user'), now).isSame).toBe(false);
+});
+
+it.each(['  timeout: 0.30', '  timeout: -30', '  timeout: 30.5'])(
+  'says that a number changed when it is now in “%s”',
+  (line) => {
+    expect(findQuote(quoteText(settings, 3, '30'), settings.with(2, line)).isSame).toBe(false);
+  },
+);
+
+it('follows a line that occurs once when lines are added on both sides of it', () => {
+  const now = settings.toSpliced(2, 1, '  port: 80', '  timeout: 30', '  secure: true');
+
+  expect(findQuote(quoteOf(settings, 3), now)).toEqual({ range: [4, 4], isSame: true });
+});
+
+it('does not move to the line above when that has the same text and both changed', () => {
+  const lines = ['start();', 'load(user);', 'save(user);', 'stop();'];
+  const now = ['start();', 'load(user, now);', 'stop();'];
+
+  expect(findQuote(quoteText(lines, 3, 'user'), now).isSame).toBe(false);
+});

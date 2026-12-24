@@ -2,7 +2,7 @@ import { Schema } from 'effect';
 
 import type { LineRange, Lines } from '../lineRanges.ts';
 import type { Characters } from '../review.ts';
-import { charactersOf, findText } from './characters.ts';
+import { charactersOf, findText, placesOf, textOf } from './characters.ts';
 
 /** The lines of both versions of a file. */
 export type Versions = Readonly<Record<Version, readonly string[]>>;
@@ -45,6 +45,8 @@ export const Quote = Schema.Struct({
   from: Schema.optionalKey(Schema.Int),
   /** Where it ends in the last line, when that is not at its end. */
   to: Schema.optionalKey(Schema.Int),
+  /** The same as `rival`, for the other lines that had the same characters. */
+  textRival: Schema.optionalKey(Schema.Int),
   before: Schema.Array(Schema.String),
   after: Schema.Array(Schema.String),
   /** How many places in the file had the same code, with this one. */
@@ -133,9 +135,28 @@ const quoteRange = (side: Version, lines: readonly string[], [from, to]: LineRan
   return { ...quote, rival };
 };
 
-/** Leaves out what is before the first character and after the last one. */
-const cutQuotes = (quotes: readonly Quote[], [from, to]: Characters): readonly Quote[] =>
-  quotes.map((quote, index) => {
+/** How many lines around the most similar of the other places with the same text were the same. */
+const findTextRival = (quote: Quote, lines: readonly string[]) => {
+  let rival = 0;
+
+  for (const { first, last } of placesOf(quote, lines)) {
+    if (first !== quote.line - 1) {
+      const words = wordsBefore(quote, lines, first) + wordsAfter(quote, lines, last + 1);
+
+      rival = Math.max(rival, words);
+    }
+  }
+
+  return rival;
+};
+
+/** Leaves out what is before the first character and after the last one, unless nothing is left. */
+const cutQuotes = (
+  quotes: readonly Quote[],
+  versions: Versions,
+  [from, to]: Characters,
+): readonly Quote[] => {
+  const parts = quotes.map((quote, index) => {
     const isLast = index === quotes.length - 1;
     const length = quote.code.at(-1)?.length ?? 0;
     const start = index === 0 && from > 0 ? { from } : {};
@@ -143,6 +164,19 @@ const cutQuotes = (quotes: readonly Quote[], [from, to]: Characters): readonly Q
 
     return { ...quote, ...start, ...end };
   });
+
+  const isEmpty = parts.some((part) => charactersOf(part) !== undefined && textOf(part) === '');
+
+  if (isEmpty) {
+    return quotes;
+  }
+
+  return parts.map((part): Quote => {
+    const textRival = charactersOf(part) && findTextRival(part, versions[part.side]);
+
+    return textRival === undefined ? part : Object.assign(part, { textRival });
+  });
+};
 
 /** Quotes the lines of a comment. The last quote is the one that the comment is under. */
 export const quoteLines = (
@@ -157,7 +191,7 @@ export const quoteLines = (
     .flatMap((side) => lines[side].map((range) => quoteRange(side, versions[side], range)))
     .filter(({ code }) => code.length > 0);
 
-  return characters ? cutQuotes(quotes, characters) : quotes;
+  return characters ? cutQuotes(quotes, versions, characters) : quotes;
 };
 
 const isBetter = (one: Fit, other: Fit | undefined) => {
@@ -286,13 +320,43 @@ const sameAt = (quote: Quote, start: number): Found => {
   return { range, isSame: true, ...(characters ? { characters } : {}) };
 };
 
-/** Finds a quote in the lines that seem to have taken its place, when it is still there. */
-const findWithin = (
+/** Whether a side of a guess is new code, while the characters were in the code there before. */
+const isDoubtful = (quote: Quote, lines: readonly string[], { start, end }: Guess) => {
+  const { before, after } = quote;
+  const above = wordsBefore(quote, lines, start) === 0 ? placesOf(quote, before) : [];
+  const below = wordsAfter(quote, lines, end) === 0 ? placesOf(quote, after) : [];
+
+  return above.length + below.length > 0;
+};
+
+/** Finds the characters of a quote in the lines that seem to have taken its place. */
+const findCharacters = (
   quote: Quote,
   lines: readonly string[],
-  { start, end }: Guess,
+  guess: Guess,
 ): Found | undefined => {
+  const isRival = guess.words <= (quote.textRival ?? 0);
+
+  // The same characters beside it, or in a similar place, can have come here instead.
+  if (!charactersOf(quote) || isRival || isDoubtful(quote, lines, guess)) {
+    return undefined;
+  }
+
+  const text = findText(quote, lines.slice(guess.start, guess.end));
+
+  return (
+    text && {
+      range: [guess.start + text.first + 1, guess.start + text.last + 1],
+      isSame: true,
+      characters: text.characters,
+    }
+  );
+};
+
+/** Finds a quote in the lines that seem to have taken its place, when it is still there. */
+const findWithin = (quote: Quote, lines: readonly string[], guess: Guess): Found | undefined => {
   const { code, copies } = quote;
+  const { start, end } = guess;
   const starts = startsOf(lines, code);
   const own = starts.find((copy) => copy >= start && copy + code.length <= end);
   const isComplete = copies > 1 && starts.length >= copies;
@@ -302,15 +366,7 @@ const findWithin = (
     return isComplete ? sameAt(quote, own) : undefined;
   }
 
-  const text = charactersOf(quote) && findText(quote, lines.slice(start, end));
-
-  return (
-    text && {
-      range: [start + text.first + 1, start + text.last + 1],
-      isSame: true,
-      characters: text.characters,
-    }
-  );
+  return findCharacters(quote, lines, guess);
 };
 
 /** Finds a quote in the file as it is now, or the lines that took its place. */

@@ -7,10 +7,24 @@ interface Part {
   readonly to?: number;
 }
 
-const word = /[\p{L}\p{N}_$]/u;
+/** Where some text is in lines. */
+interface Place {
+  readonly first: number;
+  readonly last: number;
+  readonly characters: Characters;
+}
 
-const isInWord = (text: string, at: number) =>
-  word.test(text.charAt(at - 1)) && word.test(text.charAt(at));
+const word = /[\p{L}\p{N}_$]/u;
+/** The start of a number, or the middle of one, around a place in it. */
+const signed = /^[.-]\d/u;
+const decimal = /^\d\.\d/u;
+
+const isInWord = (text: string, at: number) => {
+  const around = text.slice(Math.max(0, at - 1), at + 2);
+  const isBetween = word.test(text.charAt(at - 1)) && word.test(text.charAt(at));
+
+  return isBetween || signed.test(around) || decimal.test(around);
+};
 
 const lengthOfLast = (code: readonly string[]) => code.at(-1)?.length ?? 0;
 
@@ -37,6 +51,10 @@ const startsIn = (text: string, part: Part) => {
   const wanted = whole.slice(start, end);
   const starts: number[] = [];
 
+  if (wanted === '') {
+    return starts;
+  }
+
   for (let at = text.indexOf(wanted); at !== -1; at = text.indexOf(wanted, at + 1)) {
     const isSameStart = isInWord(text, at) === isInWord(whole, start);
     const isSameEnd = isInWord(text, at + wanted.length) === isInWord(whole, end);
@@ -49,29 +67,42 @@ const startsIn = (text: string, part: Part) => {
   return starts;
 };
 
-const placeAt = (text: string, at: number) => {
-  const above = text.slice(0, at).split('\n');
+/** Finds the line of places in a text. Give them from the top down. */
+const linesFor = (lines: readonly string[]) => {
+  let line = 0;
+  let above = 0;
 
-  return { line: above.length - 1, offset: lengthOfLast(above) };
+  return (at: number) => {
+    let length = lines[line]?.length ?? Infinity;
+
+    while (above + length < at) {
+      above += length + 1;
+      line++;
+      length = lines[line]?.length ?? Infinity;
+    }
+
+    return { line, offset: at - above };
+  };
+};
+
+/** Every place in some lines that has the text of a part. */
+export const placesOf = (part: Part, lines: readonly string[]): readonly Place[] => {
+  const { length } = textOf(part);
+  const startAt = linesFor(lines);
+  const endAt = linesFor(lines);
+
+  return startsIn(lines.join('\n'), part).map((start) => {
+    const first = startAt(start);
+    const last = endAt(start + length);
+
+    return { first: first.line, last: last.line, characters: [first.offset, last.offset] };
+  });
 };
 
 /** Finds the text of a part in other lines, unless it is or was there more than once. */
-export const findText = (
-  part: Part,
-  lines: readonly string[],
-):
-  | { readonly first: number; readonly last: number; readonly characters: Characters }
-  | undefined => {
-  const text = lines.join('\n');
-  const [start, ...others] = startsIn(text, part);
-  const isOnly = others.length === 0 && startsIn(part.code.join('\n'), part).length === 1;
+export const findText = (part: Part, lines: readonly string[]): Place | undefined => {
+  const [place, ...others] = placesOf(part, lines);
+  const isOnly = others.length === 0 && placesOf(part, part.code).length === 1;
 
-  if (start === undefined || !isOnly) {
-    return undefined;
-  }
-
-  const first = placeAt(text, start);
-  const last = placeAt(text, start + textOf(part).length);
-
-  return { first: first.line, last: last.line, characters: [first.offset, last.offset] };
+  return isOnly ? place : undefined;
 };

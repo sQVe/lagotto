@@ -43,22 +43,25 @@ it('shows a comment at the old lines of a file that was deleted since', () => {
 });
 
 const comment = (lines: readonly string[]) => {
-  const covered = { old: [], new: [[1, 1] as const, [3, 3] as const] };
+  const covered = { old: [], new: [[3, 3] as const, [9, 9] as const] };
   const quotes = quoteLines({ old: [], new: lines }, covered, 'new', [4, 5]);
 
   return { id: 'a', path: 'one.ts', text: 'Why?', quotes };
 };
 
 it('covers whole lines when code that was partly selected changed places', () => {
-  const lines = ['let first = 1;', 'middle();', 'last = 2;'];
+  const first = ['one();', 'two();', 'let first = 1;', 'three();', 'four();'];
+  const last = ['five();', 'six();', 'last = 2;', 'seven();', 'eight();'];
+  const lines = [...first, 'middle();', ...last];
   const { characters, was } = placeComment(comment(lines), { old: [], new: lines });
 
   expect({ characters, was }).toEqual({ characters: [4, 5], was: undefined });
 
-  const swapped = placeComment(comment(lines), { old: [], new: lines.toReversed() });
+  const moved = [...last, 'middle();', ...first];
+  const swapped = placeComment(comment(lines), { old: [], new: moved });
 
   expect(swapped).toEqual({
-    lines: { old: [], new: [[1, 1] as const, [3, 3] as const] },
+    lines: { old: [], new: [[3, 3] as const, [9, 9] as const] },
     under: 'new',
   });
 });

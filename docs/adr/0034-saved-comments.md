@@ -30,7 +30,8 @@ A comment can be about some characters of its lines. Save the whole lines all th
 the characters start and end. When the lines change but the characters are still in their place
 once, the comment is about them still, so follow them and say nothing. Say that they changed when
 they are gone, when they are there more than once now or were at first, or when they became part of
-a longer word.
+a longer word or number. Say so too when the same characters stood in a line beside them that has
+also changed, or in a place that was as much alike, because those can have taken their place.
 
 What a comment is about is set when it is written. Editing its text later does not change that, and
 neither does undoing a delete.
