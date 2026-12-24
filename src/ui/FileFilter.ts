@@ -7,9 +7,9 @@ import { button } from '../kit/button.ts';
 import { drawIcon } from '../kit/iconElement.ts';
 import { icons } from '../kit/icons.ts';
 import { plural } from '../kit/plural.ts';
-import { selectedLine } from '../kit/selection.ts';
 import { tip } from '../kit/Tooltip.ts';
 import { commands, commandTip, hotkey } from './commands.ts';
+import { selectedLine } from './DiffView/selection/selection.ts';
 import { filterMenu } from './filterMenu.ts';
 import { HiddenBy } from './hiding.ts';
 

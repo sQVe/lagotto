@@ -1,5 +1,5 @@
-import type { Read } from '../src/kit/copiedText.ts';
-import { viewport } from '../src/kit/viewport.ts';
+import type { Read } from '../src/ui/DiffView/selection/copiedText.ts';
+import { viewport } from '../src/ui/DiffView/viewport.ts';
 
 const pane = document.createElement('div');
 

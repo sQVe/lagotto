@@ -4,11 +4,11 @@ import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { patternFor, patternForEnding } from '../core/pathPatterns/pathPatterns.ts';
 import { contextMenu, OpenedMenu } from '../kit/contextMenu.ts';
-import { Shown } from '../kit/DiffView.ts';
 import { Folds } from '../kit/FileTree.ts';
-import { wholeActions } from '../kit/gaps.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
 import { commands, hotkey, keysOf } from './commands.ts';
+import { Shown } from './DiffView/DiffView.ts';
+import { wholeActions } from './DiffView/gaps/gaps.ts';
 import { foldFilesNames, foldFoldersNames } from './folding.ts';
 
 type OpenedMenu = typeof OpenedMenu.Type;

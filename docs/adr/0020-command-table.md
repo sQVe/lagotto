@@ -25,8 +25,7 @@ on, above all with a screen reader.
 A new command shows up in the list by itself. Three hotkeys are also written outside the table, so a
 change there has to be made in both places. The diff handles the keys that copy, because only it
 knows the selection. It handles Space too, which a focused control or text field can need for
-itself. The Markdown button names the keys of the command menu, because `src/kit` cannot import from
-`src/ui`.
+itself. The Markdown button writes the keys of the command menu itself.
 
 ## Alternatives considered
 
