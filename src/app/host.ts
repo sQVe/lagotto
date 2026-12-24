@@ -10,11 +10,24 @@ import { printOf } from '../core/changedLines.ts';
 import type { ChangedLines } from '../core/changedLines.ts';
 import { savedChoices } from '../core/choices/file.ts';
 import type { Folders } from '../core/choices/file.ts';
+import type { SavedComment } from '../core/comments/comments.ts';
+import { placeComment } from '../core/comments/comments.ts';
+import { savedComments } from '../core/comments/file.ts';
+import { quoteLines } from '../core/comments/quotes.ts';
 import { startEditor } from '../core/editor/start.ts';
 import { readReview } from '../core/git/git.ts';
 import { countLines, noLines } from '../core/lineRanges.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
-import type { Cleared, FileLine, Mark, Part, Placed, Queued } from '../core/review.ts';
+import type {
+  Cleared,
+  Comment,
+  FileLine,
+  Mark,
+  Part,
+  Placed,
+  Queued,
+  ShownComment,
+} from '../core/review.ts';
 import { savedViewed } from '../core/viewed/file.ts';
 import { keyOf } from '../core/viewed/queue.ts';
 import type { MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
@@ -44,6 +57,13 @@ const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile =
   path,
   deleted: status === 'D',
 });
+
+/** The file that a comment is in, also after a rename, or nothing when it has left the diff. */
+const fileOf = ({ path }: SavedComment, files: OpenReview['files']) => {
+  const index = files.findIndex((file) => file.path === path);
+
+  return index === -1 ? files.findIndex(({ from }) => from === path) : index;
+};
 
 const addMark = (
   marks: ReadMarks,
@@ -137,7 +157,10 @@ export const host = Effect.fn('host')(function* (
 
   const choices = savedChoices(folders);
   const viewed = savedViewed(folders.data);
-  /** Held by a save of marks. A reload waits for it, and so does deleting the snapshot it reads. */
+  const comments = savedComments(folders.data);
+  /** What each comment is about, so that one that was deleted by mistake can come back as it was. */
+  const quoted = new Map<string, SavedComment>();
+  /** Held by a save. A reload waits for it, and so does deleting the snapshot that it reads. */
   const saving = Semaphore.makeUnsafe(1);
 
   const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
@@ -231,6 +254,69 @@ export const host = Effect.fn('host')(function* (
     return yield* startEditor({ command, root: review.root, path: file.path, line });
   });
 
+  const readComments = Effect.fn('readComments')(function* ({
+    place,
+    files,
+    ...review
+  }: OpenReview) {
+    const { saved, problem } = yield* saving.withPermit(comments.open(place));
+    const byFile = Map.groupBy(saved.comments, (comment) => fileOf(comment, files));
+    const shown: (typeof ShownComment.Type)[] = [];
+    let unread = problem;
+
+    byFile.delete(-1);
+
+    for (const [index, some] of byFile) {
+      const versions = yield* Effect.option(review.readVersions(index));
+
+      if (Option.isNone(versions)) {
+        unread ??= 'Lagotto could not check the lines of every comment. Reload to try again.';
+      }
+
+      for (const comment of some) {
+        const { id, text } = comment;
+
+        quoted.set(id, comment);
+        shown.push({ id, index, text, ...placeComment(comment, Option.getOrUndefined(versions)) });
+      }
+    }
+
+    return { shown, ...(unread === undefined ? {} : { problem: unread }) };
+  });
+
+  const quote = Effect.fn('quote')(function* (
+    { files, ...review }: OpenReview,
+    { id, index, lines, under, text }: typeof Comment.Type,
+  ) {
+    const known = quoted.get(id);
+
+    if (known) {
+      return { ...known, text };
+    }
+
+    const path = files[index]?.path;
+    const quotes = quoteLines(yield* review.readVersions(index), lines, under);
+
+    if (path === undefined || quotes.length === 0) {
+      return yield* new ReviewError({ message: 'Unknown lines.' });
+    }
+
+    const comment = { id, path, quotes, text };
+
+    quoted.set(id, comment);
+
+    return comment;
+  });
+
+  const saveComments = Effect.fn('saveComments')(function* (
+    { review }: Session,
+    changes: readonly (typeof Comment.Type)[],
+  ) {
+    const all = yield* Effect.forEach(changes, (change) => quote(review, change));
+
+    return yield* comments.save(review.place, all);
+  });
+
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
   const reloads = new Map<number, Semaphore.Semaphore>();
@@ -273,9 +359,9 @@ export const host = Effect.fn('host')(function* (
           Effect.onError(() => Scope.close(scope, Exit.void)),
         );
 
-        const marks = yield* restore(readMarks(review)).pipe(
-          Effect.onError(() => Scope.close(scope, Exit.void)),
-        );
+        const [marks, commented] = yield* restore(
+          Effect.all([readMarks(review), readComments(review)]),
+        ).pipe(Effect.onError(() => Scope.close(scope, Exit.void)));
 
         if (reloads.get(client.id) !== gate) {
           yield* Scope.close(scope, Exit.void);
@@ -289,7 +375,7 @@ export const host = Effect.fn('host')(function* (
         const { branch, base, files, lagottoFile } = review;
         const file = lagottoFile === undefined ? {} : { lagottoFile };
 
-        return { review: { branch, base, files, ...file }, marks };
+        return { review: { branch, base, files, ...file }, marks, comments: commented };
       });
 
       return gate.withPermit(Effect.uninterruptibleMask(reload));
@@ -303,6 +389,13 @@ export const host = Effect.fn('host')(function* (
       // Reloading the page right after a mark must not stop the save.
       return session
         ? Effect.uninterruptible(saving.withPermit(saveMarks(session, marks, places)))
+        : reviewGone;
+    },
+    saveComments: ({ comments: changes }, { client }) => {
+      const session = sessions.get(client.id);
+
+      return session
+        ? Effect.uninterruptible(saving.withPermit(saveComments(session, changes)))
         : reviewGone;
     },
     readBase: ({ index }, { client }) =>

@@ -24,6 +24,7 @@ path = "src/app/host.ts"
 imports = [
   "core/changedLines",
   "core/choices",
+  "core/comments",
   "core/editor",
   "core/git",
   "core/lineRanges",
@@ -63,6 +64,11 @@ imports = []
 path = "src/core/choices"
 public = ["src/core/choices/file.ts"]
 imports = ["core/review", "core/savedFile"]
+
+[modules."core/comments"]
+path = "src/core/comments"
+public = ["src/core/comments/file.ts", "src/core/comments/quotes.ts"]
+imports = ["core/lineRanges", "core/review", "core/savedFile"]
 
 [modules."core/editor"]
 path = "src/core/editor"
@@ -119,7 +125,7 @@ imports = ["core/choices", "core/fileGroups", "core/lineRanges"]
 
 [modules."core/savedFile"]
 path = "src/core/savedFile"
-public = ["src/core/savedFile/format.ts"]
+public = ["src/core/savedFile/branchFile.ts", "src/core/savedFile/format.ts"]
 imports = ["core/review"]
 
 [modules."core/textPattern"]

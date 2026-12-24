@@ -130,6 +130,30 @@ export const Marks = Schema.Struct({
   problem: Schema.optionalKey(Schema.String),
 });
 
+const commented = {
+  id: Schema.String,
+  /** The file it is in. */
+  index: Schema.Int,
+  lines: Lines,
+  /** The version whose last line the comment is under. */
+  under: Schema.Literals(['old', 'new']),
+  text: Schema.String,
+};
+
+/** A comment to save. Without text it is removed. */
+export const Comment = Schema.Struct(commented);
+
+export const ShownComment = Schema.Struct({
+  ...commented,
+  /** The code it was about, for each range of lines, when that has changed since. */
+  was: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
+const Comments = Schema.Struct({
+  shown: Schema.Array(ShownComment),
+  problem: Schema.optionalKey(Schema.String),
+});
+
 export const Mark = Schema.Struct({
   index: Schema.Int,
   viewed: Schema.Boolean,
@@ -237,12 +261,16 @@ export const Repository = Schema.Struct({
 
 export class Reviews extends RpcGroup.make(
   Rpc.make('readReview', {
-    success: Schema.Struct({ review: Review, marks: Marks }),
+    success: Schema.Struct({ review: Review, marks: Marks, comments: Comments }),
     error: ReviewError,
   }),
   /** The files that moved go to their places after the marks are saved. */
   Rpc.make('saveMarks', {
     payload: { marks: Schema.Array(Mark), places: Schema.optionalKey(Schema.Array(Placed)) },
+    error: ReviewError,
+  }),
+  Rpc.make('saveComments', {
+    payload: { comments: Schema.Array(Comment) },
     error: ReviewError,
   }),
   /** What is hidden in the repository comes with the choices once its review is read. */

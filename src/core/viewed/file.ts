@@ -1,21 +1,13 @@
-import { hash } from 'node:crypto';
-
 import { Clock, Duration, Effect, FileSystem, Semaphore } from 'effect';
 
 import type { ReviewError } from '../review.ts';
+import { branchFile } from '../savedFile/branchFile.ts';
+import type { Place } from '../savedFile/branchFile.ts';
 import { changeSaved, forgetSaved, isOlder, pathOf, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
 import type { PlacedFile } from './queue.ts';
 import { markViewed, placeViewed, viewedFormat } from './viewed.ts';
 import type { NewMark, ViewedFiles } from './viewed.ts';
-
-/** What a review belongs to. Worktrees of a repository share it when they are on the same branch. */
-export interface Place {
-  /** The Git folder. */
-  readonly repository: string;
-  /** The full name of the branch, or nothing without one. */
-  readonly branch: string;
-}
 
 interface Changes {
   readonly marks: readonly NewMark[];
@@ -63,8 +55,7 @@ export const savedViewed = (
     },
   });
 
-  const fileOf = ({ repository, branch }: Place) =>
-    fileNamed(hash('sha256', JSON.stringify([repository, branch]), 'hex') + '.json');
+  const fileOf = (place: Place) => fileNamed(branchFile(place));
 
   const open = Effect.fn('open')(function* (place: Place) {
     const files = yield* FileSystem.FileSystem;

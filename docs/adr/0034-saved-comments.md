@@ -1,0 +1,54 @@
+# ADR 0034: Recognize commented lines by their code and the code around them
+
+**Date**: 2026-12-24\
+**Status**: Accepted
+
+## Context
+
+A reviewer writes comments, and the author then edits the same files. A comment holds the reviewer's
+own words, so losing one is worse than showing it at a line that moved. A comment that silently sits
+at the wrong code is misleading too.
+
+## Decision
+
+Save each comment with the code of its lines, a few lines around them, their line numbers, and
+whether they are in the old or the new version. One comment can quote several ranges of one file.
+
+When the review loads, look for that code. The place is certain when enough of the code around it is
+still there, when the code occurs once in the file and did so before, or when nothing changed at the
+same line. Then the comment follows its code.
+
+Otherwise put the comment at the lines that took the place of the code, or at the line above when
+nothing did. Say that the lines changed and show the code that the comment was about. Never drop a
+comment because its place is a guess. This is the opposite of a viewed mark, which
+[ADR 0023](./0023-viewed-files.md) drops when it is uncertain.
+
+What a comment is about is set when it is written. Editing its text later does not change that, and
+neither does undoing a delete.
+
+Read the quoted lines from the snapshot of [ADR 0014](./0014-review-snapshot.md), which holds what
+the reviewer saw. The host reads both versions of a commented file again at each load, because the
+hidden lines can have comments too.
+
+Keep one versioned file of comments for each repository and branch, next to the viewed marks but
+apart from them. Never empty it after some time, and never replace one that cannot be read. Say
+where it is instead, and save no comments until it is repaired or moved away. A comment whose file
+has left the diff stays saved.
+
+## Consequences
+
+Comments survive edits, rebases and renames that Git recognizes. Renaming the branch or moving the
+repository hides them, as it does for viewed marks.
+
+A guess can be wrong when a file is rewritten, but the quoted code shows what was meant. The files
+stay until the reviewer deletes the comments.
+
+## Alternatives considered
+
+Line numbers alone need no search, but go wrong with the first line that is added above.
+
+The fingerprints of ADR 0023 are smaller, but cannot show the code that a comment was about. They
+also cover only changed lines.
+
+Saving comments in the repository would let others read them, but would put files in the author's
+working tree.

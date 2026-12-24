@@ -23,6 +23,7 @@ import { pictureAddress } from './pictures.ts';
 import { addQuiet } from './quietDiff.ts';
 import { searchDiff } from './searchDiff.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
+import { linesOf, versionsIn } from './versions.ts';
 
 interface Capture {
   readonly index: PatchIndex;
@@ -761,6 +762,30 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
+    /** Reads all lines of both versions of a file. */
+    const readVersions = Effect.fn('readVersions')(
+      function* (id: number) {
+        const file = files[id];
+
+        if (!file) {
+          return yield* new ReviewError({ message: 'Unknown file.' });
+        }
+
+        // Only a file that hides lines has some that the patch leaves out.
+        if (file.gaps === undefined || file.old === undefined) {
+          return versionsIn(yield* readPatch(snapshot, file));
+        }
+
+        yield* openNewFile(id);
+
+        return {
+          old: linesOf(yield* fs.readFileString(oldCopy(id))),
+          new: linesOf(yield* fs.readFileString(newCopy(id))),
+        };
+      },
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
     let searches = 0;
 
     const searchText = Effect.fn('searchText')(
@@ -871,6 +896,7 @@ const build = Effect.fn('build')(
       readOldFile,
       readHidden,
       readChanges,
+      readVersions,
       searchText,
     };
   },

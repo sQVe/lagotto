@@ -4,8 +4,8 @@ import { Duration, Effect, FileSystem } from 'effect';
 import { TestClock } from 'effect/testing';
 import { expect } from 'vitest';
 
+import type { Place } from '../savedFile/branchFile.ts';
 import { savedViewed as savedFor } from './file.ts';
-import type { Place } from './file.ts';
 import type { NewMark } from './viewed.ts';
 
 const savedViewed = (folder: string) => {

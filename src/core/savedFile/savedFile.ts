@@ -17,6 +17,8 @@ export interface SavedFile<A> {
   readonly turn: Semaphore.Semaphore;
   /** How long the file counts after somebody last touched it. Without this, forever. */
   readonly keptFor?: Duration.Duration;
+  /** The reader cannot make the content again, so a file that cannot be read is never replaced. */
+  readonly isIrreplaceable?: boolean;
   readonly words: {
     readonly all: string;
     readonly one: string;
@@ -96,12 +98,16 @@ const read = Effect.fn('read')(function* <A>(file: SavedFile<A>) {
 
 const describe = (
   state: 'damaged' | 'retired' | 'newer' | 'unreadable',
-  file: Pick<SavedFile<unknown>, 'folder' | 'name' | 'words'>,
+  file: Pick<SavedFile<unknown>, 'folder' | 'name' | 'words' | 'isIrreplaceable'>,
 ) => {
   const { all, one, many, instead } = file.words;
   const place = 'your ' + all + ' in ' + pathOf(file);
-  const replaced = ' Lagotto ' + instead + ', and your next ' + one + ' replaces the file.';
   const until = ' Until then it ' + instead + ' and saves no ' + many + '.';
+
+  const replaced =
+    file.isIrreplaceable === true
+      ? ' Repair the file or move it away, so that Lagotto can go on.' + until
+      : ' Lagotto ' + instead + ', and your next ' + one + ' replaces the file.';
 
   const problems = {
     damaged: place + ' are damaged.' + replaced,
@@ -204,7 +210,10 @@ const replace = Effect.fn('replace')(function* <A>(
 
     const found = yield* read(file);
 
-    if (found.state === 'newer' || found.state === 'unreadable') {
+    const isKept =
+      found.state === 'newer' || found.state === 'unreadable' || file.isIrreplaceable === true;
+
+    if (found.state !== 'saved' && isKept) {
       return yield* new ReviewError({ message: describe(found.state, file) });
     }
 

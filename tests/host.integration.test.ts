@@ -621,6 +621,103 @@ it.live('keeps the viewed lines of a file at their lines while others are added'
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('keeps comments at their code in both versions, also while files change', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const data = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, { data, config: data }));
+
+    const readComments = inWindow((client) =>
+      client.readReview().pipe(
+        Effect.map(({ review, comments }) =>
+          comments.shown.map(({ index, ...comment }) => ({
+            ...comment,
+            path: review.files[index]?.path,
+          })),
+        ),
+      ),
+    );
+
+    const added = { id: 'a', under: 'new' as const, text: 'Why so long?' };
+    const kept = { id: 'b', under: 'old' as const, text: 'Keep this.' };
+
+    yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review, comments } = yield* client.readReview();
+        const indexOf = (name: string) => review.files.findIndex(({ path }) => path === name);
+
+        expect(comments).toEqual({ shown: [] });
+
+        yield* client.saveComments({
+          comments: [
+            { ...added, index: indexOf('long.txt'), lines: { old: [], new: [[11, 20]] } },
+            { ...kept, index: indexOf('README.md'), lines: { old: [[1, 1]], new: [] } },
+          ],
+        });
+      }),
+    );
+
+    const text = yield* files.readFileString(root + '/long.txt');
+    yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);
+
+    expect(yield* readComments).toEqual([
+      { ...added, path: 'long.txt', lines: { old: [], new: [[12, 21]] } },
+      { ...kept, path: 'README.md', lines: { old: [[1, 1]], new: [] } },
+    ]);
+
+    yield* files.writeFileString(root + '/long.txt', text.replace('Line 15\n', 'Line fifteen\n'));
+
+    const code = Array.from({ length: 10 }, (_, line) => 'Line ' + (line + 11)).join('\n');
+
+    expect((yield* readComments)[0]).toEqual({
+      ...added,
+      path: 'long.txt',
+      lines: { old: [], new: [[11, 20]] },
+      was: [code],
+    });
+
+    yield* files.remove(root + '/long.txt');
+    expect(yield* readComments).toHaveLength(1);
+    yield* files.writeFileString(root + '/long.txt', text);
+    expect(yield* readComments).toHaveLength(2);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('gives a comment that was deleted by mistake the code it was about', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const data = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, { data, config: data }));
+
+    const save = (text: string) =>
+      inWindow((client) =>
+        Effect.gen(function* () {
+          const { review } = yield* client.readReview();
+          const index = review.files.findIndex(({ path }) => path === 'long.txt');
+          const comment = { id: 'a', index, under: 'new' as const, text };
+
+          yield* client.saveComments({
+            comments: [{ ...comment, lines: { old: [], new: [[15, 15]] } }],
+          });
+        }),
+      );
+
+    yield* save('Why?');
+    const text = yield* files.readFileString(root + '/long.txt');
+    yield* files.writeFileString(root + '/long.txt', text.replace('Line 15\n', 'Line fifteen\n'));
+    yield* save('');
+    yield* save('Why?');
+
+    const { comments } = yield* inWindow((client) => client.readReview());
+
+    expect(comments.shown).toMatchObject([{ id: 'a', text: 'Why?', was: ['Line 15'] }]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('keeps the order of the files to review, and puts a viewed one that changed first', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
