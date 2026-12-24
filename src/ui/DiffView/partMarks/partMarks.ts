@@ -19,6 +19,7 @@ import {
   isChanged,
   joinKnown,
   linesBetween,
+  linesOn,
   rangesBetween,
   readRows,
   selectedRows,
@@ -266,10 +267,12 @@ export const partMarks = ({
       const first = page === selected.first.page ? selected.first : undefined;
       const last = page === selected.last.page ? selected.last : undefined;
       const [from, to] = selectedRows(rows, selected.side, first, last);
-      const lines = linesBetween(rows, from, to);
+      // Only this version is painted as selected, so nothing else is marked.
+      const own = linesOn(rows, selected.side);
+      const lines = linesBetween(own, from, to);
 
       if (!isEmpty(lines)) {
-        const row = rows.find((other) => isChanged(other) && other.row >= from);
+        const row = own.find((other) => isChanged(other) && other.row >= from);
 
         found.push({ block, row: row?.row ?? from, lines });
       }

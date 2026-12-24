@@ -3,9 +3,9 @@ import { expect, test } from 'vitest';
 import type { Side } from '../layout/place.ts';
 import type { Row } from '../prose/markdown.ts';
 import { wholeLines } from './codeRange.ts';
-import type { CodeRange, RowPlace } from './codeRange.ts';
+import type { CodeRange, LineCopy } from './codeRange.ts';
 import { pickedText } from './copiedText.ts';
-import { dropRow, pickLines, toggleHunk } from './picks.ts';
+import { dropLine, pickLines, toggleHunk } from './picks.ts';
 import type { Pick } from './picks.ts';
 
 const pages = [2, 0, 1];
@@ -33,67 +33,59 @@ const show = (picks: readonly Pick[] | undefined) =>
           .join(' '),
   );
 
-const place = (
+const copy = (
   side: Side,
   page: number,
-  above: number,
-  below: number,
-  isIn = true,
+  number: number,
+  isClicked = true,
   isLast = false,
-): RowPlace => ({
-  side,
-  isIn,
-  above: at(page, above),
-  below: at(page, below),
-  isLast,
-});
+): LineCopy => ({ side, page, line: number, isClicked, isLast });
 
 test('takes a row out of a hunk in both versions', () => {
   const hunk = code(lines('left', [0, 2], [0, 6]), lines('right', [0, 2], [0, 7]));
-  const places = [place('left', 0, 3, 5), place('right', 0, 4, 6, false)];
+  const copies = [copy('left', 0, 4), copy('right', 0, 5, false)];
 
-  expect(show(dropRow([hunk], places, pages))).toEqual([
+  expect(show(dropLine([hunk], copies, pages))).toEqual([
     'left,0,2,0,3 left,0,5,0,6 right,0,2,0,4 right,0,6,0,7',
   ]);
 });
 
-test('takes an added row out of the old version too, where only its place is', () => {
+test('takes a changed line out of a hunk only in its own version', () => {
   const hunk = code(lines('left', [0, 2], [0, 6]), lines('right', [0, 2], [0, 7]));
-  const places = [place('left', 0, 3, 4, false), place('right', 0, 4, 6)];
 
-  expect(show(dropRow([hunk], places, pages))).toEqual([
-    'left,0,2,0,3 left,0,4,0,6 right,0,2,0,4 right,0,6,0,7',
+  expect(show(dropLine([hunk], [copy('right', 0, 5)], pages))).toEqual([
+    'left,0,2,0,6 right,0,2,0,4 right,0,6,0,7',
   ]);
 });
 
 test('takes the last line away with its pick, and leaves other picks alone', () => {
   const picks = [line('right', 0, 4), line('left', 0, 4), line('right', 1, 4)];
-  const places = [place('left', 0, 3, 5, false), place('right', 0, 3, 5)];
+  const copies = [copy('left', 0, 4, false), copy('right', 0, 4)];
 
-  expect(show(dropRow(picks, places, pages))).toEqual(['left,0,4,0,4', 'right,1,4,1,4']);
+  expect(show(dropLine(picks, copies, pages))).toEqual(['left,0,4,0,4', 'right,1,4,1,4']);
 });
 
 test('finds no pick for a line that is only selected in the other version', () => {
-  const places = [place('left', 0, 3, 5, false), place('right', 0, 3, 5)];
+  const copies = [copy('left', 0, 4, false), copy('right', 0, 4)];
 
-  expect(dropRow([line('left', 0, 4)], places, pages)).toBeUndefined();
+  expect(dropLine([line('left', 0, 4)], copies, pages)).toBeUndefined();
 });
 
 test('takes a line out of the middle page of a long range', () => {
   const picks = [code(lines('right', [2, 8], [1, 3]))];
 
-  expect(show(dropRow(picks, [place('right', 0, 0, 2)], pages))).toEqual([
+  expect(show(dropLine(picks, [copy('right', 0, 1)], pages))).toEqual([
     'right,2,8,0,0 right,0,2,1,3',
   ]);
 });
 
 test('leaves nothing when the last line of one page and the first of the next go away', () => {
   const picks = [code(lines('right', [0, 4], [1, 0]))];
-  const last = place('right', 0, 3, 5, true, true);
-  const first = place('right', 1, -1, 1);
+  const last = copy('right', 0, 4, true, true);
+  const first = copy('right', 1, 0);
 
-  expect(dropRow(dropRow(picks, [first], pages) ?? [], [last], pages)).toEqual([]);
-  expect(dropRow(dropRow(picks, [last], pages) ?? [], [first], pages)).toEqual([]);
+  expect(dropLine(dropLine(picks, [first], pages) ?? [], [last], pages)).toEqual([]);
+  expect(dropLine(dropLine(picks, [last], pages) ?? [], [first], pages)).toEqual([]);
 });
 
 test('adds a hunk, and takes it out when all of it is picked', () => {
@@ -151,7 +143,7 @@ const sources = [
   '@@ -1,1 +1,1 @@\n top\n',
 ];
 
-const copy = async (picks: readonly Pick[], places: readonly (number | Row)[] = pages) =>
+const copyText = async (picks: readonly Pick[], places: readonly (number | Row)[] = pages) =>
   pickedText(picks, { pages, read: async (page) => sources[page] ?? '' }, (part) =>
     places.indexOf(part),
   );
@@ -165,7 +157,7 @@ test('copies picks down the screen, each line once', async () => {
     code(lines('right', [0, 2], [0, 3])),
   ];
 
-  expect(await copy(picks)).toBe('top\nold one\nthree\nfour\nten');
+  expect(await copyText(picks)).toBe('top\nold one\nthree\nfour\nten');
 });
 
 test('copies the new version of a hunk also when a row is taken out of it', async () => {
@@ -175,7 +167,7 @@ test('copies the new version of a hunk also when a row is taken out of it', asyn
     lines('right', [0, 1], [0, 3]),
   ];
 
-  expect(await copy([code(...ranges)])).toBe('new one\nthree\nfour');
+  expect(await copyText([code(...ranges)])).toBe('new one\nthree\nfour');
 });
 
 test('copies blocks of a document between the code above and below them', async () => {
@@ -187,5 +179,5 @@ test('copies blocks of a document between the code above and below them', async 
     line('right', 2, 0),
   ];
 
-  expect(await copy(picks, [2, block, 0, 1])).toBe('top\nProse\nnine');
+  expect(await copyText(picks, [2, block, 0, 1])).toBe('top\nProse\nnine');
 });

@@ -83,11 +83,12 @@ export const linesBetween = (rows: readonly PatchRow[], from: number, to: number
       );
 };
 
-const linesOn = (rows: readonly PatchRow[], side: Side) =>
+/** The lines of a page that one version has. */
+export const linesOn = (rows: readonly PatchRow[], side: Side): readonly PatchRow[] =>
   rows.filter((row) => (side === 'left' ? row.old : row.new) !== undefined);
 
 const startRow = (own: readonly PatchRow[], first: Edge | undefined, isOne: boolean) => {
-  // A page between two others is selected as a whole, also where only the other version has lines.
+  // A page between two others is selected as a whole.
   if (!first) {
     return 0;
   }
@@ -137,7 +138,10 @@ export const rangesBetween = (
 
     const first = { page: start.page, line: count(start.rows, start.from) };
     const last = { page: end.page, line: count(end.rows, end.to) - 1 };
-    const isEmpty = first.page === last.page && first.line > last.line;
+    const isSkipped = first.line === linesOn(start.rows, side).length && last.line === -1;
+    // The pages of a file are numbered in order, so nothing is between these two.
+    const isBetween = isSkipped && last.page === first.page + 1;
+    const isReversed = first.page === last.page && first.line > last.line;
 
-    return isEmpty ? [] : [wholeLines(side, first, last)];
+    return isBetween || isReversed ? [] : [wholeLines(side, first, last)];
   });
