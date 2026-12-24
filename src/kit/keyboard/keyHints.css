@@ -12,6 +12,11 @@
   font-family: var(--font-sans);
   font-size: var(--text-small);
   text-align: center;
+
+  /* A highlighted row can have the usual color of a key. */
+  [data-highlighted] & {
+    background: var(--color-surface);
+  }
 }
 
 /* As tall as the text beside it, so every key has the same height. */
