@@ -16,7 +16,9 @@ whether they are in the old or the new version. One comment can quote several ra
 
 When the review loads, look for that code. The place is certain when enough of the code around it is
 still there, when the code occurs once in the file and did so before, or when nothing changed at the
-same line. Then the comment follows its code.
+same line. Then the comment follows its code. Code that is repeated needs more care, because an
+author often fixes the commented copy and leaves the others. So save how alike the other copies
+were. When a copy is gone, the comment follows only one that fits better than they did.
 
 Otherwise put the comment at the lines that took the place of the code, or at the line above when
 nothing did. Say that the lines changed and show the code that the comment was about. Never drop a
@@ -37,8 +39,9 @@ has left the diff stays saved.
 
 ## Consequences
 
-Comments survive edits, rebases and renames that Git recognizes. Renaming the branch or moving the
-repository hides them, as it does for viewed marks.
+Comments survive edits, rebases and renames that Git recognizes. A file that is new in the review
+has no older name to go by, so renaming it hides its comments until it gets its name back. Renaming
+the branch or moving the repository hides them, as it does for viewed marks.
 
 A guess can be wrong when a file is rewritten, but the quoted code shows what was meant. The files
 stay until the reviewer deletes the comments.

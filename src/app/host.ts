@@ -59,10 +59,20 @@ const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile =
 });
 
 /** The file that a comment is in, also after a rename, or nothing when it has left the diff. */
-const fileOf = ({ path }: SavedComment, files: OpenReview['files']) => {
-  const index = files.findIndex((file) => file.path === path);
+const fileOf = ({ path, from: first, quotes }: SavedComment, files: OpenReview['files']) => {
+  const isOld = quotes.at(-1)?.side === 'old';
+  const named = files.flatMap((file, index) => (file.path === path ? { file, index } : []));
+  // A file that Git stopped tracking is listed twice, as deleted and as new.
+  const version = named.find(({ file }) => (file.status === 'D') === isOld);
+  const found = (version ?? named[0])?.index;
 
-  return index === -1 ? files.findIndex(({ from }) => from === path) : index;
+  if (found !== undefined) {
+    return found;
+  }
+
+  const renamed = files.findIndex(({ from }) => from !== undefined && [path, first].includes(from));
+
+  return renamed === -1 ? undefined : renamed;
 };
 
 const addMark = (
@@ -264,9 +274,11 @@ export const host = Effect.fn('host')(function* (
     const shown: (typeof ShownComment.Type)[] = [];
     let unread = problem;
 
-    byFile.delete(-1);
-
     for (const [index, some] of byFile) {
+      if (index === undefined) {
+        continue;
+      }
+
       const versions = yield* Effect.option(review.readVersions(index));
 
       if (Option.isNone(versions)) {
@@ -286,35 +298,63 @@ export const host = Effect.fn('host')(function* (
 
   const quote = Effect.fn('quote')(function* (
     { files, ...review }: OpenReview,
-    { id, index, lines, under, text }: typeof Comment.Type,
+    index: number,
+    some: readonly (typeof Comment.Type)[],
   ) {
-    const known = quoted.get(id);
+    const file = files[index];
+    const versions = yield* review.readVersions(index);
+    let isComplete = true;
 
-    if (known) {
-      return { ...known, text };
+    for (const { id, lines, under, text } of some) {
+      const quotes = quoteLines(versions, lines, under);
+
+      if (file && quotes.length > 0) {
+        const { path, from } = file;
+
+        quoted.set(id, { id, path, ...(from === undefined ? {} : { from }), quotes, text });
+      } else {
+        isComplete = false;
+      }
     }
 
-    const path = files[index]?.path;
-    const quotes = quoteLines(yield* review.readVersions(index), lines, under);
-
-    if (path === undefined || quotes.length === 0) {
-      return yield* new ReviewError({ message: 'Unknown lines.' });
-    }
-
-    const comment = { id, path, quotes, text };
-
-    quoted.set(id, comment);
-
-    return comment;
+    return isComplete;
   });
 
   const saveComments = Effect.fn('saveComments')(function* (
     { review }: Session,
     changes: readonly (typeof Comment.Type)[],
   ) {
-    const all = yield* Effect.forEach(changes, (change) => quote(review, change));
+    const unknown = changes.filter(({ id, text }) => !quoted.has(id) && text.trim() !== '');
+    const byFile = Map.groupBy(unknown, ({ index }) => index);
 
-    return yield* comments.save(review.place, all);
+    let isComplete = true;
+
+    for (const [index, some] of byFile) {
+      const isQuoted = yield* Effect.orElseSucceed(quote(review, index, some), () => false);
+
+      isComplete &&= isQuoted;
+    }
+
+    const known: SavedComment[] = [];
+
+    for (const { id, text } of changes) {
+      const comment = quoted.get(id);
+
+      if (comment) {
+        known.push({ ...comment, text });
+      }
+    }
+
+    // One comment that cannot be saved must not hold back the others.
+    yield* comments.save(review.place, known);
+
+    if (!isComplete) {
+      return yield* new ReviewError({
+        message: 'Lagotto could not find the lines of a comment, so it is not saved.',
+      });
+    }
+
+    return yield* Effect.void;
   });
 
   yield* Effect.forkIn(choices.moveSettings, lifetime);

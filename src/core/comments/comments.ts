@@ -11,6 +11,8 @@ const Quotes = Schema.Array(Quote).check(Schema.isMinLength(1));
 const SavedComment = Schema.Struct({
   id: Schema.String,
   path: Schema.String,
+  /** What the file was called before a rename, so that another one does not hide the comment. */
+  from: Schema.optionalKey(Schema.String),
   /** The lines it is about. The last quote is the one that the comment is under. */
   quotes: Quotes,
   text: Schema.String,
@@ -66,18 +68,25 @@ export const placeComment = (
   const found = quotes.map((quote) => {
     const { side, line, code } = quote;
 
-    const { range, isSame } = versions
-      ? findQuote(quote, versions[side])
-      : { range: [line, line + code.length - 1] as const, isSame: true };
+    if (!versions) {
+      return { under: side, lines: linesOf(side, [line, line + code.length - 1]), isSame: true };
+    }
 
-    return { lines: linesOf(side, range), isSame };
+    const other: Quote['side'] = side === 'old' ? 'new' : 'old';
+    const isGone = versions[side].length === 0 && versions[other].length > 0;
+
+    // A file that was deleted since has only its old lines to show the comment at.
+    const under = isGone ? other : side;
+    const { range, isSame } = findQuote(quote, versions[under]);
+
+    return { under, lines: linesOf(under, range), isSame: isSame && !isGone };
   });
 
   const isChanged = found.some(({ isSame }) => !isSame);
 
   return {
     lines: addLines(...found.map(({ lines }) => lines)),
-    under: quotes.at(-1)?.side ?? 'new',
+    under: found.at(-1)?.under ?? 'new',
     ...(isChanged ? { was: quotes.map(({ code }) => code.join('\n')) } : {}),
   };
 };

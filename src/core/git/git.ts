@@ -771,9 +771,19 @@ const build = Effect.fn('build')(
           return yield* new ReviewError({ message: 'Unknown file.' });
         }
 
-        // Only a file that hides lines has some that the patch leaves out.
-        if (file.gaps === undefined || file.old === undefined) {
+        // The patch of an added or deleted file has all of its lines.
+        if (file.old === undefined) {
           return versionsIn(yield* readPatch(snapshot, file));
+        }
+
+        // Only the name or the mode changed.
+        if (file.gaps === undefined) {
+          const copy = { object: file.old, target: oldCopy(id) };
+
+          yield* copying.withPermit(copyOldFile(root, copy, file));
+          const lines = linesOf(yield* fs.readFileString(oldCopy(id)));
+
+          return { old: lines, new: lines };
         }
 
         yield* openNewFile(id);

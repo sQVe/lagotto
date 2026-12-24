@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Schedule } from 'effect';
+import { ChildProcess } from 'effect/process';
 import { RpcClient } from 'effect/rpc';
 import type { RpcClientError } from 'effect/rpc';
 import { Socket } from 'effect/socket';
@@ -14,11 +15,15 @@ import { serveBrowser } from '../src/app/browserHost.ts';
 import { host } from '../src/app/host.ts';
 import type { Connect } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
+import { gitEnvironment } from '../src/core/gitEnvironment.ts';
 import type { Lines } from '../src/core/lineRanges.ts';
 import { matchLimit, pageBatchLimit, Reviews } from '../src/core/review.ts';
 import { runGit } from './runGit.ts';
 
 type ReviewsClient = RpcClient.FromGroup<typeof Reviews, RpcClientError.RpcClientError>;
+
+process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+process.env.GIT_CONFIG_NOSYSTEM = '1';
 
 const makeFolders = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
@@ -715,6 +720,114 @@ it.live('gives a comment that was deleted by mistake the code it was about', () 
     const { comments } = yield* inWindow((client) => client.readReview());
 
     expect(comments.shown).toMatchObject([{ id: 'a', text: 'Why?', was: ['Line 15'] }]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+const commentAt = (id: string, index: number, line: number) => {
+  const lines = { old: [], new: [[line, line] as const] };
+
+  return { id, index, under: 'new' as const, text: 'Why?', lines };
+};
+
+it.live('saves the other comments when the lines of one are unknown', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, yield* makeFolders));
+
+    const result = yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview();
+        const index = review.files.findIndex(({ path }) => path === 'long.txt');
+
+        return yield* Effect.exit(
+          client.saveComments({
+            comments: [
+              commentAt('lost', index, 1_000_000),
+              commentAt('gone', 1000, 1),
+              commentAt('kept', index, 15),
+              { ...commentAt('empty', 1000, 1), text: '' },
+            ],
+          }),
+        );
+      }),
+    );
+
+    const { comments } = yield* inWindow((client) => client.readReview());
+
+    expect(Exit.isFailure(result)).toBe(true);
+    expect(comments.shown.map(({ id }) => id)).toEqual(['kept']);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('keeps comments in view when Git lists their file in another way', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, yield* makeFolders));
+
+    const git = Effect.fn('git')(function* (args: string[]) {
+      const author = ['-c', 'user.name=Lagotto', '-c', 'user.email=fixture@example.invalid'];
+      const command = ['-C', root, ...author, ...args];
+
+      const child = yield* ChildProcess.make('git', command, {
+        ...gitEnvironment,
+        stdout: 'ignore',
+      });
+
+      expect(yield* child.exitCode).toBe(0);
+    }, Effect.scoped);
+
+    const readComments = inWindow((client) =>
+      Effect.gen(function* () {
+        const { review, comments } = yield* client.readReview();
+
+        expect(comments.problem).toBeUndefined();
+
+        return comments.shown.map(({ index, under, lines }) => {
+          const { path, status } = review.files[index] ?? {};
+
+          return { path, status, lines: lines[under] };
+        });
+      }),
+    );
+
+    const rows = Array.from({ length: 60 }, (_, line) => 'row ' + (line + 1) + '\n').join('');
+
+    yield* git(['checkout', '-f', 'main']);
+    yield* files.writeFileString(root + '/rows.txt', rows);
+    yield* git(['add', 'rows.txt']);
+    yield* git(['commit', '-m', 'Add rows']);
+    yield* git(['checkout', '-b', 'rows']);
+    yield* git(['mv', 'rows.txt', 'moved.txt']);
+    yield* files.writeFileString(root + '/moved.txt', rows.replace('row 40\n', 'row forty\n'));
+
+    yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview();
+        const index = review.files.findIndex(({ path }) => path === 'moved.txt');
+
+        yield* client.saveComments({ comments: [commentAt('a', index, 30)] });
+      }),
+    );
+
+    yield* files.writeFileString(root + '/moved.txt', rows);
+    expect(yield* readComments).toEqual([{ path: 'moved.txt', status: 'R', lines: [[30, 30]] }]);
+
+    yield* git(['mv', 'moved.txt', 'again.txt']);
+    expect(yield* readComments).toEqual([{ path: 'again.txt', status: 'R', lines: [[30, 30]] }]);
+
+    yield* git(['mv', 'again.txt', 'rows.txt']);
+    yield* git(['mv', 'rows.txt', 'moved.txt']);
+    yield* git(['commit', '-am', 'Move rows']);
+    yield* git(['branch', '-f', 'main', 'rows']);
+    yield* git(['rm', '--cached', 'moved.txt']);
+    expect(yield* readComments).toEqual([{ path: 'moved.txt', status: '?', lines: [[30, 30]] }]);
+
+    yield* files.remove(root + '/moved.txt');
+    expect(yield* readComments).toEqual([{ path: 'moved.txt', status: 'D', lines: [[30, 30]] }]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

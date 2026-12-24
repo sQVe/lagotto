@@ -26,8 +26,9 @@ export const versionsIn = (patch: Buffer): Versions => {
     const marker = text.charAt(0);
     const line = text.slice(1).replace(/\r?\n$/u, '');
 
-    if (marker === '@') {
-      inHunk = true;
+    // A file that changed type has a second header, and no line in a hunk starts with a letter.
+    if (marker === '@' || marker === 'd') {
+      inHunk = marker === '@';
     }
 
     if (!inHunk) {

@@ -100,6 +100,39 @@ it('is sure about lines without words only while the file is the same', () => {
   expect(findQuote(quote, ['(', ...braces])).toEqual({ range: [7, 7], isSame: false });
 });
 
+const suite = code(`it('adds', () => {
+  const cart = open();
+  cart.add(book);
+  expect(cart.total).toBe(5);
+  cart.close();
+});
+
+it('adds twice', () => {
+  const cart = open();
+  cart.add(book);
+  expect(cart.total).toBe(5);
+  cart.close();
+});`);
+
+it('does not take code that always read the same for the lines that changed', () => {
+  const quote = quoteOf(suite, 11);
+  const fixed = suite.with(10, '  expect(cart.total).toBe(10);');
+
+  expect(findQuote(quote, fixed)).toEqual({ range: [11, 11], isSame: false });
+  expect(findQuote(quote, suite.slice(0, 6)).isSame).toBe(false);
+  expect(findQuote(quote, ['// New', ...suite])).toEqual({ range: [12, 12], isSame: true });
+});
+
+it('finds the place of changed lines from the code below when that above changed too', () => {
+  const numbered = Array.from({ length: 100 }, (_, line) => 'row ' + (line + 1));
+  const quote = quoteOf(numbered, 30);
+  const edited = numbered.with(28, 'one').with(29, 'two');
+  const added = Array.from({ length: 20 }, () => 'new');
+
+  expect(findQuote(quote, [...added, ...edited])).toEqual({ range: [50, 50], isSame: false });
+  expect(findQuote(quote, edited.slice(10))).toEqual({ range: [20, 20], isSame: false });
+});
+
 it('takes the nearest of several places that look the same', () => {
   const repeated = Array.from({ length: 5 }, () => ['one();', 'two();', 'three();']).flat();
   const quote = quoteOf(repeated, 8);

@@ -13,7 +13,7 @@ const comment = (id: string, text: string, code = ['one();']) => ({
   id,
   path: 'one.ts',
   text,
-  quotes: [{ side: 'new' as const, line: 1, code, before: [], after: [], isOnly: true }],
+  quotes: [{ side: 'new' as const, line: 1, code, before: [], after: [], copies: 1, rival: 0 }],
 });
 
 const readPath = Effect.fn('readPath')(function* (folder: string) {
