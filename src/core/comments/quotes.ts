@@ -45,14 +45,14 @@ export const Quote = Schema.Struct({
   from: Schema.optionalKey(Schema.Int),
   /** Where it ends in the last line, when that is not at its end. */
   to: Schema.optionalKey(Schema.Int),
-  /** The same as `rival`, for the other lines that had the same characters. */
-  textRival: Schema.optionalKey(Schema.Int),
   before: Schema.Array(Schema.String),
   after: Schema.Array(Schema.String),
   /** How many places in the file had the same code, with this one. */
   copies: Schema.Int,
   /** How many lines with words around the most similar of the others were the same as here. */
   rival: Schema.Int,
+  /** The same for any other place in the file, whatever code is there. */
+  alike: Schema.Int,
 });
 
 export type Quote = typeof Quote.Type;
@@ -109,6 +109,49 @@ const wordsAfter = ({ after }: Quote, lines: readonly string[], end: number) =>
 const wordsAround = (quote: Quote, lines: readonly string[], start: number) =>
   wordsBefore(quote, lines, start) + wordsAfter(quote, lines, start + quote.code.length);
 
+/** How many lines more than before can have taken the place of the quoted ones. */
+const longestGrowth = 50;
+/** How many ends to try for each start, so that a file that repeats itself stays fast. */
+const triedEnds = 100;
+
+/** Finds the other place with the most of the code around the quote, and says how much that is. */
+const countAlike = (quote: Quote, lines: readonly string[]) => {
+  const start = quote.line - 1;
+  const end = start + quote.code.length;
+  const below: { readonly at: number; readonly words: number }[] = [];
+  let most = 0;
+  let first = 0;
+
+  for (let at = 0; at <= lines.length; at++) {
+    const words = at === end ? 0 : wordsAfter(quote, lines, at);
+
+    if (words > 0) {
+      below.push({ at, words });
+      most = Math.max(most, words);
+    }
+  }
+
+  for (let at = 0; at <= lines.length; at++) {
+    const words = at === start ? 0 : wordsBefore(quote, lines, at);
+
+    while ((below[first]?.at ?? Infinity) < at) {
+      first++;
+    }
+
+    if (words === 0) {
+      continue;
+    }
+
+    const near = below
+      .slice(first, first + triedEnds)
+      .filter((one) => one.at <= at + quote.code.length + longestGrowth);
+
+    most = Math.max(most, words, ...near.map((one) => words + one.words));
+  }
+
+  return most;
+};
+
 const quoteRange = (side: Version, lines: readonly string[], [from, to]: LineRange): Quote => {
   const code = lines.slice(from - 1, to);
   const linesBefore = lines.slice(Math.max(0, from - 1 - longestContext), from - 1);
@@ -122,6 +165,7 @@ const quoteRange = (side: Version, lines: readonly string[], [from, to]: LineRan
     after: contextOf(lines.slice(to, to + longestContext)),
     copies: starts.length,
     rival: 0,
+    alike: 0,
   };
 
   let rival = 0;
@@ -132,30 +176,11 @@ const quoteRange = (side: Version, lines: readonly string[], [from, to]: LineRan
     }
   }
 
-  return { ...quote, rival };
-};
-
-/** How many lines around the most similar of the other places with the same text were the same. */
-const findTextRival = (quote: Quote, lines: readonly string[]) => {
-  let rival = 0;
-
-  for (const { first, last } of placesOf(quote, lines)) {
-    if (first !== quote.line - 1) {
-      const words = wordsBefore(quote, lines, first) + wordsAfter(quote, lines, last + 1);
-
-      rival = Math.max(rival, words);
-    }
-  }
-
-  return rival;
+  return { ...quote, rival, alike: countAlike(quote, lines) };
 };
 
 /** Leaves out what is before the first character and after the last one, unless nothing is left. */
-const cutQuotes = (
-  quotes: readonly Quote[],
-  versions: Versions,
-  [from, to]: Characters,
-): readonly Quote[] => {
+const cutQuotes = (quotes: readonly Quote[], [from, to]: Characters): readonly Quote[] => {
   const parts = quotes.map((quote, index) => {
     const isLast = index === quotes.length - 1;
     const length = quote.code.at(-1)?.length ?? 0;
@@ -167,15 +192,7 @@ const cutQuotes = (
 
   const isEmpty = parts.some((part) => charactersOf(part) !== undefined && textOf(part) === '');
 
-  if (isEmpty) {
-    return quotes;
-  }
-
-  return parts.map((part): Quote => {
-    const textRival = charactersOf(part) && findTextRival(part, versions[part.side]);
-
-    return textRival === undefined ? part : Object.assign(part, { textRival });
-  });
+  return isEmpty ? quotes : parts;
 };
 
 /** Quotes the lines of a comment. The last quote is the one that the comment is under. */
@@ -191,7 +208,7 @@ export const quoteLines = (
     .flatMap((side) => lines[side].map((range) => quoteRange(side, versions[side], range)))
     .filter(({ code }) => code.length > 0);
 
-  return characters ? cutQuotes(quotes, versions, characters) : quotes;
+  return characters ? cutQuotes(quotes, characters) : quotes;
 };
 
 const isBetter = (one: Fit, other: Fit | undefined) => {
@@ -234,20 +251,18 @@ const findSame = (quote: Quote, lines: readonly string[]) => {
   const isWhole = best.words === known && starts.length >= copies;
   // Another copy can have as much of the same code around it as it had at first.
   const isOwn = copies === 1 || best.words > rival || isWhole;
+  const isOnly = copies === 1 && starts.length === 1 && code.some(hasWord);
   const whole = [...before, ...code, ...after];
   const isUntouched = isAt(lines, whole, line - 1 - before.length);
 
-  if (isInContext && isOwn) {
-    return best.start;
+  const isKnown = isInContext && isOwn;
+
+  if (isKnown || isOnly) {
+    return best;
   }
 
-  return isUntouched ? line - 1 : undefined;
+  return isUntouched ? { ...best, start: line - 1, words: known } : undefined;
 };
-
-/** How many lines more than before can have taken the place of the quoted ones. */
-const longestGrowth = 50;
-/** How many ends to try for each start, so that a file that repeats itself stays fast. */
-const triedEnds = 100;
 
 /** The ends of what can have taken the place of the quoted lines, for each start in a file. */
 const endsOf = (quote: Quote, lines: readonly string[]) => {
@@ -269,7 +284,7 @@ const endsOf = (quote: Quote, lines: readonly string[]) => {
 
 /** The place between the most of the code that was above and below, or the nearest when unclear. */
 const guessPlace = (quote: Quote, lines: readonly string[]): Guess | undefined => {
-  const { line, code, rival } = quote;
+  const { line, code, alike } = quote;
   const endsAfter = endsOf(quote, lines);
   let best: Guess | undefined;
 
@@ -281,8 +296,8 @@ const guessPlace = (quote: Quote, lines: readonly string[]): Guess | undefined =
       const words = above + wordsAfter(quote, lines, end);
       const growth = Math.abs(end - start - code.length);
       const guess = { start, end, words, distance: Math.abs(start + 1 - line) + 2 * growth };
-      // The other copies had this much too, so more of it says nothing about which one it is.
-      const isClear = Math.max(words, best?.words ?? 0) > rival;
+      // Another place had this much too, so more of it says nothing about which one it is.
+      const isClear = Math.max(words, best?.words ?? 0) > alike;
       const isNearer = guess.distance < (best?.distance ?? Infinity);
       const isBest = isClear ? isBetter(guess, best) : isNearer;
 
@@ -293,24 +308,32 @@ const guessPlace = (quote: Quote, lines: readonly string[]): Guess | undefined =
   return best;
 };
 
-/** Where code is that has always been in the file once, unless other code took its place. */
-const findOnly = (quote: Quote, lines: readonly string[], guess: Guess | undefined) => {
-  const { code, copies } = quote;
-  const [start, ...others] = startsOf(lines, code);
-  const isOnly = copies === 1 && others.length === 0 && code.some(hasWord);
+/** Counts the code around a place that is still there, also when lines were added beside it. */
+const wordsNear = (quote: Quote, lines: readonly string[], start: number) => {
+  const end = start + quote.code.length;
+  let above = 0;
+  let below = 0;
 
-  if (start === undefined || !isOnly) {
-    return undefined;
+  for (let added = 0; added <= longestGrowth; added++) {
+    above = Math.max(above, wordsBefore(quote, lines, start - added));
+    below = Math.max(below, wordsAfter(quote, lines, end + added));
   }
 
-  if (!guess) {
-    return start;
+  return above + below;
+};
+
+/** Whether other code took the place of the quote, so that the same code elsewhere is new. */
+const isReplaced = (
+  quote: Quote,
+  lines: readonly string[],
+  start: number,
+  guess: Guess | undefined,
+) => {
+  if (!guess || guess.end === guess.start) {
+    return false;
   }
 
-  const isAround = guess.start <= start && start + code.length <= guess.end;
-  const isReplaced = guess.end > guess.start && guess.words > wordsAround(quote, lines, start);
-
-  return isAround || !isReplaced ? start : undefined;
+  return guess.words > quote.alike && guess.words > wordsNear(quote, lines, start);
 };
 
 const sameAt = (quote: Quote, start: number): Found => {
@@ -320,13 +343,14 @@ const sameAt = (quote: Quote, start: number): Found => {
   return { range, isSame: true, ...(characters ? { characters } : {}) };
 };
 
-/** Whether a side of a guess is new code, while the characters were in the code there before. */
+/** Whether the characters were also in code beside the quote that is gone from there. */
 const isDoubtful = (quote: Quote, lines: readonly string[], { start, end }: Guess) => {
   const { before, after } = quote;
-  const above = wordsBefore(quote, lines, start) === 0 ? placesOf(quote, before) : [];
-  const below = wordsAfter(quote, lines, end) === 0 ? placesOf(quote, after) : [];
+  const isGone = (line: string) => !lines.includes(line);
+  const above = wordsBefore(quote, lines, start) === 0 ? before.filter(isGone) : [];
+  const below = wordsAfter(quote, lines, end) === 0 ? after.filter(isGone) : [];
 
-  return above.length + below.length > 0;
+  return placesOf(quote, above).length + placesOf(quote, below).length > 0;
 };
 
 /** Finds the characters of a quote in the lines that seem to have taken its place. */
@@ -335,10 +359,10 @@ const findCharacters = (
   lines: readonly string[],
   guess: Guess,
 ): Found | undefined => {
-  const isRival = guess.words <= (quote.textRival ?? 0);
+  const isAlike = guess.words <= quote.alike;
 
   // The same characters beside it, or in a similar place, can have come here instead.
-  if (!charactersOf(quote) || isRival || isDoubtful(quote, lines, guess)) {
+  if (!charactersOf(quote) || isAlike || isDoubtful(quote, lines, guess)) {
     return undefined;
   }
 
@@ -366,18 +390,22 @@ const findWithin = (quote: Quote, lines: readonly string[], guess: Guess): Found
     return isComplete ? sameAt(quote, own) : undefined;
   }
 
+  // The whole line went elsewhere, so what is here only looks like a part of it.
+  if (starts.length >= copies) {
+    return undefined;
+  }
+
   return findCharacters(quote, lines, guess);
 };
 
 /** Finds a quote in the file as it is now, or the lines that took its place. */
 export const findQuote = (quote: Quote, lines: readonly string[]): Found => {
   const { line, code } = quote;
-  const certain = findSame(quote, lines);
-  const guess = certain === undefined ? guessPlace(quote, lines) : undefined;
-  const same = certain ?? findOnly(quote, lines, guess);
+  const same = findSame(quote, lines);
+  const guess = guessPlace(quote, lines);
 
-  if (same !== undefined) {
-    return sameAt(quote, same);
+  if (same && !isReplaced(quote, lines, same.start, guess)) {
+    return sameAt(quote, same.start);
   }
 
   const within = guess && findWithin(quote, lines, guess);

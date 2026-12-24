@@ -15,15 +15,27 @@ interface Place {
 }
 
 const word = /[\p{L}\p{N}_$]/u;
-/** The start of a number, or the middle of one, around a place in it. */
-const signed = /^[.-]\d/u;
-const decimal = /^\d\.\d/u;
+/** A minus sign, and not a subtraction like `x-30`. */
+const signBefore = /(?:^|[^\p{L}\p{N}_$)\]])-$/u;
+/** A decimal point, and not a range like `1..30`. */
+const pointBefore = /(?:^|[^.])\.$/u;
+const digit = /^\d/u;
+const decimalsAfter = /^\.\d/u;
+
+const isInNumber = (text: string, at: number) => {
+  const before = text.slice(Math.max(0, at - 2), at);
+  const isStarted = signBefore.test(before) || pointBefore.test(before);
+  const goesOn = /\d$/u.test(before) && decimalsAfter.test(text.slice(at, at + 2));
+
+  const starts = isStarted && digit.test(text.charAt(at));
+
+  return starts || goesOn;
+};
 
 const isInWord = (text: string, at: number) => {
-  const around = text.slice(Math.max(0, at - 1), at + 2);
   const isBetween = word.test(text.charAt(at - 1)) && word.test(text.charAt(at));
 
-  return isBetween || signed.test(around) || decimal.test(around);
+  return isBetween || isInNumber(text, at);
 };
 
 const lengthOfLast = (code: readonly string[]) => code.at(-1)?.length ?? 0;

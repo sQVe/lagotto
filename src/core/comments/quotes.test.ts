@@ -357,3 +357,57 @@ it('does not move to the line above when that has the same text and both changed
 
   expect(findQuote(quoteText(lines, 3, 'user'), now).isSame).toBe(false);
 });
+
+it('stays with the last line when another is added right above it', () => {
+  const lines = ['const total = add(price, tax);', 'return total;'];
+  const now = lines.toSpliced(1, 0, 'log(total);');
+
+  expect(findQuote(quoteOf(lines, 2), now)).toEqual({ range: [3, 3], isSame: true });
+
+  expect(findQuote(quoteText(lines, 2, 'total'), now)).toEqual({
+    range: [3, 3],
+    isSame: true,
+    characters: [7, 12],
+  });
+});
+
+it('does not follow a line into a copy of its block when its own line changed', () => {
+  const block = ['  host: example', '  timeout: 30', '  retries: 2'];
+  const lines = ['production:', ...block, '  region: eu'];
+  const copied = ['staging:', ...block, '  region: us', ''];
+  const now = [...copied, ...lines.with(2, '  timeout: 60')];
+
+  expect(findQuote(quoteOf(lines, 3), now)).toEqual({ range: [9, 9], isSame: false });
+  expect(findQuote(quoteText(lines, 3, '30'), now)).toEqual({ range: [9, 9], isSame: false });
+});
+
+it('stays with its line when both neighbours change and a similar block does not', () => {
+  const lines = suite.with(10, '  expect(cart.total).toBe(9);');
+  const now = lines.with(9, '  cart.add(pen);').with(11, '  cart.close(true);');
+
+  expect(findQuote(quoteOf(lines, 11), now)).toEqual({ range: [11, 11], isSame: true });
+});
+
+it('follows characters while the other line that has them is untouched', () => {
+  const lines = ['const user = load();', 'start(1);', 'save(user);', 'stop();'];
+  const now = ['const user = load();', 'start(2);', 'save(user, now);', 'stop();'];
+
+  expect(findQuote(quoteText(lines, 3, 'user'), now)).toMatchObject({ isSame: true });
+});
+
+it('does not take characters from an added line while the whole line is elsewhere', () => {
+  const lines = ['open();', 'read();', 'save(user);', 'close();', 'end();'];
+  const now = ['open();', 'read();', 'log(user);', 'close();', 'end();', 'save(user);'];
+
+  expect(findQuote(quoteText(lines, 3, 'user'), now)).toEqual({ range: [3, 3], isSame: false });
+});
+
+it.each([
+  ['x - 30', 'y - 30'],
+  ['wait(x-30)', 'wait(y - 30)'],
+  ['range(1..30)', 'range(1 .. 30)'],
+])('still finds the number of “%s” in “%s”', (before, now) => {
+  const lines = settings.with(2, before);
+
+  expect(findQuote(quoteText(lines, 3, '30'), settings.with(2, now)).isSame).toBe(true);
+});

@@ -14,12 +14,15 @@ at the wrong code is misleading too.
 Save each comment with the code of its lines, a few lines around them, their line numbers, and
 whether they are in the old or the new version. One comment can quote several ranges of one file.
 
-When the review loads, look for that code. The place is certain when enough of the code around it is
-still there, or when nothing changed at the same line. It is also certain when the code occurs once
-in the file and did so before, unless other code took its place where it was. Then the comment
-follows its code. Code that is repeated needs more care, because an author often fixes the commented
-copy and leaves the others. So save how alike the other copies were, and follow only a copy that
-fits better than they did, or the nearest one while none is gone.
+When the review loads, look for that code, and also for other code that took its place. Compare the
+two by how much of the code around the comment is still beside each, and pick the code itself unless
+the other place fits better. So a line that was edited is not mistaken for the same line somewhere
+else, and a line that others were added beside is not taken for an edited one.
+
+Code that is repeated needs more care, because an author often fixes the commented copy and leaves
+the others. So save how alike the other copies were, and follow only a copy that fits better than
+they did, or the nearest one while none is gone. Save too how alike any other place in the file was,
+because a place that fits no better says nothing.
 
 Otherwise put the comment at the lines that took the place of the code, or at the line above when
 nothing did. Say that the lines changed and show the code that the comment was about. Never drop a
