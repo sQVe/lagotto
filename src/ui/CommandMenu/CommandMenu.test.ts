@@ -446,7 +446,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
       yield* play.press('k', shortcut);
       yield* play.type(search, 'show all');
-      yield* play.expect(options).toHaveCount(1);
+      yield* play.expect(option(/^Show all files/u)).toHaveCount(1);
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'PickedAll' }]);
     }),

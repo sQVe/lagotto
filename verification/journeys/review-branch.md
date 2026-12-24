@@ -328,7 +328,11 @@ Use the repository from the previous sections.
 3. Open Filter by kind… with the keyboard and expect the kinds, and Backspace among the key hints.
    Press Backspace and expect the first list.
 4. Type `kind docs`. Expect the choice itself, without opening its list first.
-5. Type something that matches nothing. Expect “No matching commands.” and the key hints to stay at
+5. Type `word wrap`, `split view` and `prefrences`. Expect Wrap long lines, Side by side and
+   Settings first. Type `next hunk` and expect Next change with its key. Enter does nothing there.
+6. Type `zoom` and press Enter. Expect Settings with the focus on Text size. Do the same with Font,
+   Tab width, Syntax theme and Hide files, each by a word of your own.
+7. Type something that matches nothing. Expect “No matching commands.” and the key hints to stay at
    the bottom.
 
 ## Go to a file

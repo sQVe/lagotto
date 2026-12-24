@@ -1,0 +1,254 @@
+import { layer } from '@effect/vitest';
+import { Effect, Layer } from 'effect';
+import { HtmlLocator, HtmlPlay, TestAnimationFrames } from 'effect/ui/html/testing';
+import { Locator, TestHost } from 'effect/ui/testing';
+import { expect } from 'vitest';
+
+import { commands, hotkey } from '../commands.ts';
+import { CommandMenu } from './CommandMenu.ts';
+
+const kindNames = ['Code', 'Tests', 'Docs', 'Config', 'Generated'];
+
+const props = {
+  grouping: 'folder' as const,
+  layout: 'automatic' as const,
+  drawn: 'unified' as const,
+  oneFile: false,
+  wrap: true,
+  hideWhitespace: true,
+  rendered: true,
+  kinds: kindNames.map((name) => ({ name, count: 1, picked: false })),
+  filtering: true,
+  viewed: false,
+  files: [{ path: 'src/ui/button.ts' }],
+  order: [0],
+  listed: [0],
+  selected: 0,
+  alone: undefined,
+  recent: [],
+  fileFolds: { open: true, closed: true },
+  folderFolds: { open: true, closed: true },
+};
+
+const search = HtmlLocator.role('combobox');
+const options = HtmlLocator.role('option');
+const names = Locator.className('paletteName');
+const [{ ctrl = false, meta = false } = {}] = hotkey(commands.menu, undefined);
+const shortcut = { ctrl, meta };
+
+const openMenu = Effect.gen(function* () {
+  const play = yield* HtmlPlay.make(CommandMenu, props);
+
+  yield* play.press('k', shortcut);
+
+  return play;
+});
+
+const listFor = Effect.fn('listFor')(function* (query: string) {
+  const play = yield* openMenu;
+
+  yield* play.type(search, query);
+
+  return Locator.all(play.root.container, names).map(Locator.textOf);
+});
+
+/** Written by someone who had not seen the synonyms. */
+const phrases: readonly (readonly [string, readonly string[]])[] = [
+  ['inline diff', ['Diff layout: Unified']],
+  ['split view', ['Diff layout: Side by side']],
+  ['word wrap', ['Wrap long lines']],
+  ['preferences', ['Settings']],
+  ['keybindings', ['Hotkeys…']],
+  ['quick open', ['Go to file…']],
+  ['zoom in', ['Text size']],
+  ['color scheme', ['Syntax theme']],
+  ['indent size', ['Tab width']],
+  ['typeface', ['Font']],
+  ['fold all', ['Collapse all files', 'Collapse all folders']],
+  ['unfold all', ['Expand all files', 'Expand all folders']],
+  ['grep', ['Search text or files']],
+  ['ignore spaces', ['Hide whitespace changes']],
+  ['sidbar', ['Show or hide sidebar']],
+  ['stop horizontal scrolling on code', ['Wrap long lines']],
+  ['code is too small to read', ['Text size']],
+  ['too many formatting only diffs', ['Hide whitespace changes']],
+  ['show raw markdown instead of preview', ['Show rendered']],
+  ['close the left file panel', ['Show or hide sidebar']],
+  ['jump to the next hunk', ['Next change']],
+  ['go back to previous diff hunk', ['Previous change']],
+  ['mark this file as done', ['Mark file as viewed']],
+  ['check off the lines i read', ['Mark change or selected lines as viewed']],
+  ['show only unit test files', ['Filter by kind: Tests']],
+  ['only show documentation changes', ['Filter by kind: Docs']],
+  ['filter to yaml and json configs', ['Filter by kind: Config']],
+  ['sort tree by directory structure', ['Group files by folder']],
+  ['organize files by file type', ['Group files by kind']],
+  ['focus on just the current file', ['Show only this file', 'One file at a time']],
+  ['review files one by one', ['One file at a time']],
+  ['leave out snapshot files using globs', ['Hide files']],
+  ['let window width pick diff layout', ['Diff layout: Automatic']],
+  ['move to the next changed file', ['Next file']],
+  ['switch sytax highlighting colors', ['Syntax theme']],
+];
+
+layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu words', (it) => {
+  it.effect('puts the right command first for most phrases, and in the first three for all', () =>
+    Effect.gen(function* () {
+      const answers = yield* Effect.forEach(phrases, ([phrase, wanted]) =>
+        Effect.map(listFor(phrase), (list) => ({
+          phrase,
+          list: list.slice(0, 3),
+          place: list.findIndex((name) => wanted.includes(name)),
+        })),
+      );
+
+      const notFirst = answers.filter(({ place }) => place !== 0);
+      const late = answers.filter(({ place }) => place < 0 || place > 2);
+
+      expect(late).toEqual([]);
+      expect(notFirst.length).toBeLessThanOrEqual(3);
+    }),
+  );
+
+  it.effect.each([
+    ['wrap', ['Wrap long lines']],
+    ['WRAP long', ['Wrap long lines']],
+    ['kind: docs', ['Filter by kind: Docs']],
+  ] as const)(
+    'leaves out what shares only a word with the name that was typed: %s',
+    ([query, expected]) =>
+      Effect.gen(function* () {
+        expect(yield* listFor(query)).toEqual(expected);
+      }),
+  );
+
+  it.effect.each([
+    ['prefrences', 'Settings'],
+    ['preferrences', 'Settings'],
+    ['prefarences', 'Settings'],
+    ['lockfiles', 'Filter by kind: Generated'],
+    ['side by side', 'Diff layout: Side by side'],
+    ['change theme', 'Syntax theme'],
+    ['do not wrap', 'Wrap long lines'],
+    ['splt', 'Diff layout: Side by side'],
+    ['source', 'Filter by kind: Code'],
+  ] as const)('puts first what %s means', ([query, expected]) =>
+    Effect.gen(function* () {
+      expect((yield* listFor(query))[0]).toBe(expected);
+    }),
+  );
+
+  it.effect('forgives no typing error in a short word, or two in a long one', () =>
+    Effect.gen(function* () {
+      expect(yield* listFor('zoxm')).toEqual([]);
+      expect(yield* listFor('prafarences')).toEqual([]);
+    }),
+  );
+
+  it.effect('goes by names alone when only small words were typed', () =>
+    Effect.gen(function* () {
+      expect(yield* listFor('the')).toEqual(['Syntax theme']);
+      expect(yield* listFor('to be')).toEqual([]);
+    }),
+  );
+
+  it.effect('says so when no word fits', () =>
+    Effect.gen(function* () {
+      const play = yield* openMenu;
+
+      yield* play.type(search, 'approve pull request');
+      yield* play.expect(options).toHaveCount(0);
+      yield* play.expect(Locator.text('No matching commands.')).toExist();
+    }),
+  );
+
+  it.effect('finds a setting only by typing, and asks for it', () =>
+    Effect.gen(function* () {
+      const play = yield* openMenu;
+      const textSize = HtmlLocator.role('option', { name: /^Text size/u });
+
+      yield* play.expect(textSize).toBeAbsent();
+      yield* play.type(search, 'zoom');
+      yield* play.expect(textSize).toHaveText('Text sizeSettings');
+      yield* play.keydown(search, 'Enter');
+
+      expect(play.root.emitted).toEqual([
+        { _tag: 'PickedSettings', page: 'appearance', setting: 'textSize' },
+      ]);
+
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
+  it.effect.each([
+    [false, 'done', 'Mark file as viewed'],
+    [true, 'unread', 'Mark file as not viewed'],
+  ] as const)(
+    'marks a file only the way that was asked, when viewed is %s',
+    ([viewed, word, name]) =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(CommandMenu, { ...props, viewed });
+        const other = yield* HtmlPlay.make(CommandMenu, { ...props, viewed: !viewed });
+        const marks = HtmlLocator.role('option', { name: /^Mark file as/u });
+
+        yield* play.press('k', shortcut);
+        yield* play.type(search, word);
+        yield* play.expect(marks).toHaveText(name + 'V');
+        yield* other.press('k', shortcut);
+        yield* other.type(search, word);
+        yield* other.expect(marks).toBeAbsent();
+      }),
+  );
+
+  it.effect.each([
+    ['clear filter', 'Show all files'],
+    ['show only this file', 'Show only this file'],
+  ] as const)('dims what %s asks for when it would do nothing', ([query, name]) =>
+    Effect.gen(function* () {
+      const idle = { ...props, filtering: false, alone: props.selected };
+      const play = yield* HtmlPlay.make(CommandMenu, idle);
+      const row = HtmlLocator.role('option', { name });
+
+      yield* play.press('k', shortcut);
+      yield* play.expect(row).toBeAbsent();
+      yield* play.type(search, query);
+
+      const [first] = Locator.all(play.root.container, names).map(Locator.textOf);
+
+      expect(first).toBe(name);
+      yield* play.expect(row).toHaveAttribute('aria-disabled', 'true');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([]);
+    }),
+  );
+
+  it.effect('shows the key of a command that only has a hotkey', () =>
+    Effect.gen(function* () {
+      const play = yield* openMenu;
+      const nextChange = HtmlLocator.role('option', { name: /^Next change/u });
+
+      yield* play.expect(nextChange).toBeAbsent();
+      yield* play.type(search, 'next hunk');
+      yield* play.expect(nextChange).toHaveText('Next changeJ');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([]);
+      yield* play.expect(search).toExist();
+    }),
+  );
+
+  it.effect('finds choices and hotkeys by other words in their own lists', () =>
+    Effect.gen(function* () {
+      const play = yield* openMenu;
+
+      yield* play.click(HtmlLocator.role('option', { name: /^Diff layout…/u }));
+      yield* play.type(search, 'inline');
+      yield* play.expect(options).toHaveText('Unified');
+      yield* play.type(search, '');
+      yield* play.keydown(search, 'Backspace');
+      yield* play.click(HtmlLocator.role('option', { name: /^Hotkeys…/u }));
+      yield* play.type(search, 'clipboard');
+      yield* play.expect(options).toHaveCount(1);
+      yield* play.expect(names).toHaveText('Copy selection');
+    }),
+  );
+});

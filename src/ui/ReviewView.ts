@@ -471,8 +471,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedSave: { changes: ChoiceChanges, message: Schema.String },
   ClosedProblem: {},
   ClosedFileProblem: {},
-  RequestedSettings: { page: Schema.optionalKey(Page) },
-  OpenedSettings: { page: Schema.optionalKey(Page) },
+  RequestedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
+  OpenedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   PickedScope: { scope: Schema.UndefinedOr(Schema.String) },
   ClosedSettings: {},
   FocusedFont: {},
@@ -713,11 +713,14 @@ export const FocusSearch = Command.make('FocusSearch', { args: {} }, () =>
   Effect.sync(() => focusFirst('.searchQuery')),
 );
 
-/** Goes from the button that put a setting back, which is gone then, to the setting. */
+/**
+ * Goes to a setting that was asked for, or from the button that put it back, which is gone then.
+ * Settings takes the focus when it opens, so wait until it has.
+ */
 export const FocusSetting = Command.make(
   'FocusSetting',
   { args: { setting: Setting } },
-  ({ setting }) => Effect.sync(() => focusFirst('#' + controlOf(setting))),
+  ({ setting }) => Effect.map(nextFrame, () => focusFirst('#' + controlOf(setting))),
 );
 
 export const CheckFont = Command.make(
@@ -1582,7 +1585,7 @@ export const ReviewViewNoDeps = Html.component({
       context
         .set(context.model)
         .run(HtmlCommand.waitForPaint(() => ReviewMessage.OpenedSettings(asked))),
-    OpenedSettings: (context, { page }) => {
+    OpenedSettings: (context, { page, setting }) => {
       const { model } = context;
 
       if (model.state !== 'ready') {
@@ -1602,7 +1605,9 @@ export const ReviewViewNoDeps = Html.component({
 
       const checks = font === '' ? [] : [CheckFont.make({ font })];
 
-      return context.set({ ...model, settings }).run(...checks);
+      const focus = setting === undefined ? [] : [FocusSetting.make({ setting })];
+
+      return context.set({ ...model, settings }).run(...checks, ...focus);
     },
     PickedScope: ({ model }, { scope }) =>
       model.state === 'ready' ? { ...model, settings: { ...model.settings, scope } } : model,
@@ -1893,7 +1898,7 @@ export const ReviewViewNoDeps = Html.component({
             PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
             PickedViewed: () => ReviewMessage.PickedViewed(),
             PickedSidebar: () => turnSidebar(!sidebar),
-            PickedSettings: () => ReviewMessage.RequestedSettings({}),
+            PickedSettings: ({ _tag, ...asked }) => ReviewMessage.RequestedSettings(asked),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
           },

@@ -96,6 +96,18 @@ it.effect('changes the same choices as the menus, at once', () =>
   }),
 );
 
+it.effect('opens at the setting that the command menu found', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+
+    scene.childEmit(CommandMenu, { _tag: 'PickedSettings', page: 'files', setting: 'hide' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.expect(field('lagotto')).toExist();
+    scene.expectExact(FocusSetting.make({ setting: 'hide' }));
+    scene.resolve(FocusSetting, ReviewMessage.MovedFocus());
+  }),
+);
+
 it.effect('changes how code looks, at once', () =>
   Effect.gen(function* () {
     const scene = yield* start();
