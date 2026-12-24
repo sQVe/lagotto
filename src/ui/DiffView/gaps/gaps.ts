@@ -1,31 +1,8 @@
 import type { LineRange } from '../../../core/lineRanges.ts';
+import type { HiddenLines, OldFile, Pages } from '../../../core/review.ts';
 import { pagesIn } from '../layout/place.ts';
-import type { PagedFile, Pages } from '../layout/place.ts';
+import type { PagedFile } from '../layout/place.ts';
 import type { Read } from '../selection/copiedText.ts';
-
-/** Unchanged lines of a file, from an old and a new line on. */
-export interface HiddenLines {
-  readonly index: number;
-  readonly old: number;
-  readonly next: number;
-  readonly lines: number;
-  /** Whether they are drawn as the new version has them, because whitespace changes are hidden. */
-  readonly quiet?: boolean;
-}
-
-interface Heading {
-  readonly gap: number;
-  readonly line: number;
-  readonly text: string;
-}
-
-/** The old version of a file, as far as it tells about the hidden lines. */
-export interface OldFile {
-  readonly lines: number;
-  readonly headings: readonly Heading[];
-  /** The headings in the diff without whitespace changes. */
-  readonly quietHeadings?: readonly Heading[];
-}
 
 /** What a gap still hides, and whether the file has code on both sides of it. */
 interface Gap extends HiddenLines {

@@ -1,5 +1,6 @@
 import { addLines, countLines, noLines } from '../../core/lineRanges.ts';
 import type { LineRange } from '../../core/lineRanges.ts';
+import type { Part } from '../../core/review.ts';
 import { onMac } from '../../kit/keyboard/platform.ts';
 import { setTip } from '../../kit/overlays/Tooltip.ts';
 import { codeStyle, isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
@@ -46,7 +47,7 @@ import { pagePrefetch } from './pages/pagePrefetch.ts';
 import { pageRenderer } from './pages/pageRenderer/pageRenderer.ts';
 import type { DiffSlot, Drawing } from './pages/pageRenderer/pageRenderer.ts';
 import { markButton, partMarks, pickIn, showMark } from './partMarks/partMarks.ts';
-import type { Part, Picked, PickedLines } from './partMarks/partMarks.ts';
+import type { Picked, PickedLines } from './partMarks/partMarks.ts';
 import type { Row } from './prose/markdown.ts';
 import { loadDocument, loadPictures, renderRow, reveal, rowsToOpen } from './prose/prose.ts';
 import { blockWith, codeFrom, numberOf, stretchesIn, withoutWhitespace } from './quietDiff.ts';
@@ -93,7 +94,7 @@ interface Readers extends OldReaders {
 /** The files that the reviewer has viewed, and those that changed since. */
 interface Viewed {
   readonly viewed: readonly number[];
-  readonly parts: readonly Part[];
+  readonly parts: readonly (typeof Part.Type)[];
   readonly changed: readonly number[];
 }
 

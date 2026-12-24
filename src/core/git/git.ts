@@ -735,7 +735,7 @@ const build = Effect.fn('build')(
      * hidden too. Then the new version has them.
      */
     const readHidden = Effect.fn('readHidden')(
-      function* ({ index: id, old, next, lines, quiet: isQuiet = false }: typeof HiddenLines.Type) {
+      function* ({ index: id, old, next, lines, quiet: isQuiet = false }: HiddenLines) {
         if (isQuiet && !files[id]?.quiet) {
           return yield* new ReviewError({ message: 'The file hides no whitespace changes.' });
         }

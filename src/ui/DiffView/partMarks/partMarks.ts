@@ -1,5 +1,6 @@
 import { addLines, countLines, everyLine, noLines, removeLines } from '../../../core/lineRanges.ts';
 import type { Lines } from '../../../core/lineRanges.ts';
+import type { Part } from '../../../core/review.ts';
 import { buttonElement } from '../../../kit/controls/button.ts';
 import { iconElement } from '../../../kit/icons/iconElement.ts';
 import { icons } from '../../../kit/icons/icons.ts';
@@ -22,13 +23,6 @@ import {
   readRows,
   selectedRows,
 } from './changedRows.ts';
-
-/** A file of which only some changed lines are viewed. */
-export interface Part {
-  readonly index: number;
-  readonly lines: Lines;
-  readonly left: number;
-}
 
 export interface Picked {
   readonly index: number;
@@ -59,7 +53,7 @@ interface Context {
 }
 
 export interface PartMarks {
-  readonly set: (viewed: ReadonlySet<number>, parts: readonly Part[]) => void;
+  readonly set: (viewed: ReadonlySet<number>, parts: readonly (typeof Part.Type)[]) => void;
   readonly viewed: (index: number) => Lines;
   /** How many changed lines are left of a file that is viewed in part. */
   readonly left: (index: number) => number | undefined;
@@ -117,7 +111,7 @@ export const partMarks = ({
   layout,
 }: Context): PartMarks => {
   let whole: ReadonlySet<number> = new Set();
-  let parts = new Map<number, Part>();
+  let parts = new Map<number, typeof Part.Type>();
 
   const viewed = (index: number) =>
     whole.has(index) ? everyLine : (parts.get(index)?.lines ?? noLines);
