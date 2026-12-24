@@ -119,12 +119,15 @@ export const ViewMenu = Html.component({
       icon: icons.view,
       open: model.open,
       options,
-      switches: [
-        { name: oneFileName, picked: oneFile },
-        { name: wrapName, picked: wrap },
-        { name: whitespaceName, picked: hideWhitespace },
-        { name: groupingName, picked: grouping === 'kind' },
-      ],
+      switches: {
+        heading: 'Display',
+        options: [
+          { name: oneFileName, picked: oneFile },
+          { name: wrapName, picked: wrap },
+          { name: whitespaceName, picked: hideWhitespace },
+          { name: groupingName, picked: grouping === 'kind' },
+        ],
+      },
       actions: [
         { name: foldFilesNames.collapse, disabled: !folds.open },
         { name: foldFilesNames.expand, disabled: !folds.closed },

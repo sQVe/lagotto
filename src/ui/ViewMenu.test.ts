@@ -59,6 +59,7 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
       yield* play.expect(option(/^Automatic/u)).toBeChecked();
       yield* play.expect(option(/^Unified/u)).toBeChecked(false);
       yield* play.expect(HtmlLocator.role('group', { name: 'Layout' })).toExist();
+      yield* play.expect(HtmlLocator.role('group', { name: 'Display' })).toExist();
     }),
   );
 

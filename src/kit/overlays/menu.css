@@ -53,7 +53,7 @@
   font-size: var(--text-small);
 }
 
-/* What is at the end of a row: the keys of an action, or the check of an option. */
+/* What is at the end of a row: the keys of an action, the check of an option or a switch. */
 .menuAction > .menuName {
   flex: 1;
 }
@@ -61,17 +61,60 @@
 .menuCheck {
   flex-shrink: 0;
   display: block;
-  width: 14px;
+  width: 12px;
   margin-left: auto;
   fill: none;
   stroke: currentcolor;
-  stroke-width: 2;
+  stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
   visibility: hidden;
 
   [data-checked] > & {
     visibility: visible;
+  }
+}
+
+/* A switch is heavier than a check, so the longest name needs more room before it. */
+.menuName:has(+ .menuSwitch) {
+  margin-right: var(--space-2);
+}
+
+/* Only looks like a switch. The row around it is the control. */
+.menuSwitch {
+  flex-shrink: 0;
+  width: 22px;
+  margin-left: auto;
+  padding: var(--space-1);
+  border-radius: var(--radius-group);
+  background: var(--color-control-edge);
+
+  &::before {
+    content: '';
+    display: block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-surface);
+  }
+
+  [data-checked] > & {
+    background: var(--color-control-selected-mark);
+  }
+
+  [data-checked] > &::before {
+    translate: 10px;
+  }
+}
+
+/* High contrast mode drops the backgrounds. */
+@media (forced-colors: active) {
+  .menuSwitch {
+    outline: 1px solid;
+
+    &::before {
+      background: ButtonText;
+    }
   }
 }
 
