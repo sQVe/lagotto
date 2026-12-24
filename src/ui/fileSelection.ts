@@ -7,7 +7,12 @@ interface Selecting extends Narrowed, Left {
   readonly anchor: readonly number[];
   /** The current file. */
   readonly selected: number;
+  readonly choices: Narrowed['choices'] & { readonly oneFile: boolean };
 }
+
+type OnScreen = Pick<Selecting, 'selection' | 'selected' | 'listed'> & {
+  readonly choices: { readonly oneFile: boolean };
+};
 
 /** Shows only some files, or all of them again. The list keeps its rows, so it stays in place. */
 export const select = <M extends Selecting>(model: M, selection: readonly number[]): M => ({
@@ -62,6 +67,27 @@ export const extendTo = <M extends Selecting>(
 /** The only file selected, from which the reader goes through the review one file at a time. */
 export const fileAlone = ({ selection }: Pick<Selecting, 'selection'>): number | undefined =>
   selection.length === 1 ? selection[0] : undefined;
+
+/** Whether the review shows only the current file, because the reader selected no others. */
+export const showsCurrent = ({
+  selection,
+  choices,
+}: Pick<OnScreen, 'selection' | 'choices'>): boolean => choices.oneFile && selection.length === 0;
+
+/** The files in the review area. The reader can go on to the others in the list. */
+export const shownFiles = (model: OnScreen): readonly number[] => {
+  const { listed, selected } = model;
+
+  if (!showsCurrent(model)) {
+    return listed;
+  }
+
+  return listed.includes(selected) ? [selected] : [];
+};
+
+/** The only file in the review area, whether the reader selected it or sees each file alone. */
+export const onlyShown = (model: OnScreen): number | undefined =>
+  showsCurrent(model) ? shownFiles(model)[0] : fileAlone(model);
 
 /**
  * The files that the reader can go through. One file alone gives way to any other in the list. It

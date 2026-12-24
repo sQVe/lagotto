@@ -25,6 +25,8 @@ export const Choices = Schema.Struct({
   /** Whether files that have another view than their source open in it. */
   rendered: Schema.Boolean,
   layout: Layout,
+  /** Whether the review shows each file alone, unless the reader selects some. */
+  oneFile: Schema.Boolean,
   wrap: Schema.Boolean,
   /** Whether to hide whitespace changes, in the files where they have no meaning. */
   hideWhitespace: Schema.Boolean,
@@ -48,6 +50,7 @@ export const defaultChoices: typeof Choices.Type = {
   grouping: 'folder',
   rendered: true,
   layout: 'automatic',
+  oneFile: false,
   wrap: true,
   hideWhitespace: true,
   sidebar: true,
@@ -88,6 +91,7 @@ export const withoutChanges = (
 const settingNames = [
   'rendered',
   'layout',
+  'oneFile',
   'wrap',
   'hideWhitespace',
   'hideEverywhere',
@@ -99,20 +103,25 @@ const settingNames = [
 
 const SavedSettings = Schema.Struct(Struct.pick(ChoiceChanges.fields, settingNames));
 
+const settingVersions = { beforeOneFile: 1, oneFile: 2 } as const;
+
 export type SavedSettings = typeof SavedSettings.Type;
 
 export const settingsIn = (changes: typeof ChoiceChanges.Type): SavedSettings =>
   Struct.pick(changes, settingNames);
 
 export const { parse: parseSettings, format: formatSettings } = savedFormat(
-  1,
-  new Map<number, Schema.Decoder<SavedSettings>>([[1, SavedSettings]]),
+  settingVersions.oneFile,
+  new Map<number, Schema.Decoder<SavedSettings>>([
+    [settingVersions.oneFile, SavedSettings],
+    [settingVersions.beforeOneFile, SavedSettings.mapFields(Struct.omit(['oneFile']))],
+  ]),
   2,
 );
 
 /** Settings that were saved with the choices, until they are moved. */
 const oldSettings = {
-  ...Struct.omit(SavedSettings.fields, ['rendered']),
+  ...Struct.omit(SavedSettings.fields, ['rendered', 'oneFile']),
   markdown: Schema.optionalKey(Schema.Literals(['rendered', 'source'])),
 };
 

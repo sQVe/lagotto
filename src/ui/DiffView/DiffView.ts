@@ -302,6 +302,14 @@ const isSameSearch = (a?: typeof Search.Type, b?: typeof Search.Type) => {
   return isSameMatch && a?.query === b?.query && a?.lines === b?.lines;
 };
 
+const isSameList = (a: readonly number[], b: readonly number[]) => {
+  if (a === b) {
+    return true;
+  }
+
+  return a.length === b.length && a.every((index, place) => index === b[place]);
+};
+
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
@@ -459,7 +467,7 @@ export const RenderDiff = Mount.makeStream(
               view.search(searched);
             }
 
-            if (next.listed !== arranged) {
+            if (!isSameList(next.listed, arranged)) {
               arranged = next.listed;
               view.arrange(arranged);
             }

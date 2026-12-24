@@ -20,7 +20,7 @@ import { plural } from '../../kit/plural.ts';
 import { ownFont } from '../../kit/style/codeStyle.ts';
 import { syntax } from '../filterMenu.ts';
 import type { HiddenBy, Hiding } from '../hiding.ts';
-import { layouts, renderedName, whitespaceName, wrapName } from '../ViewMenu.ts';
+import { layouts, oneFileName, renderedName, whitespaceName, wrapName } from '../ViewMenu.ts';
 import { codePreview } from './codePreview.ts';
 
 export const Page = Schema.Literals(['appearance', 'diff', 'files']);
@@ -32,6 +32,7 @@ export const Setting = Schema.Literals([
   'tabWidth',
   'syntaxTheme',
   'layout',
+  'oneFile',
   'wrap',
   'hideWhitespace',
   'rendered',
@@ -356,6 +357,16 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
             value: choices.layout,
             options: layouts,
             picked: (layout) => settings.changed({ layout }),
+          }),
+        }),
+        drawSetting('oneFile', {
+          name: oneFileName,
+          about: 'Show each file alone. Go on with N, P or Space.',
+          control: switchControl(h, {
+            id: controlOf('oneFile'),
+            label: oneFileName,
+            on: choices.oneFile,
+            turned: (oneFile) => settings.changed({ oneFile }),
           }),
         }),
         drawSetting('wrap', {

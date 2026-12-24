@@ -19,6 +19,8 @@ export const layouts: readonly (readonly [typeof Layout.Type, string])[] = [
 export const describeDrawn = (drawn: typeof DrawnLayout.Type): string =>
   drawn === 'split' ? 'now side by side' : 'now unified';
 
+export const oneFileName = 'One file at a time';
+
 export const wrapName = 'Wrap long lines';
 
 export const whitespaceName = 'Hide whitespace changes';
@@ -31,6 +33,7 @@ const settingsName = 'Settings…';
 const Events = UiSchema.TaggedEnum({
   PickedGrouping: { grouping: Grouping },
   PickedLayout: { layout: Layout },
+  PickedOneFile: { on: Schema.Boolean },
   PickedWrap: { wrap: Schema.Boolean },
   PickedWhitespace: { hide: Schema.Boolean },
   FoldedFiles: { closed: Schema.Boolean },
@@ -49,6 +52,7 @@ export const ViewMenu = Html.component({
     grouping: Grouping,
     layout: Layout,
     drawn: DrawnLayout,
+    oneFile: Schema.Boolean,
     wrap: Schema.Boolean,
     hideWhitespace: Schema.Boolean,
     folds: Folds,
@@ -60,6 +64,10 @@ export const ViewMenu = Html.component({
   init: () => ({ open: false }),
   update: {
     PickedOption: (context, { option }) => {
+      if (option === oneFileName) {
+        return context.emit(Events.PickedOneFile({ on: !context.props.oneFile }));
+      }
+
       if (option === wrapName) {
         return context.emit(Events.PickedWrap({ wrap: !context.props.wrap }));
       }
@@ -90,7 +98,7 @@ export const ViewMenu = Html.component({
     ClosedOptions: () => ({ open: false }),
   },
   view: (h, model) => {
-    const { grouping, layout, drawn, wrap, hideWhitespace, folds } = h.props;
+    const { grouping, layout, drawn, oneFile, wrap, hideWhitespace, folds } = h.props;
 
     const now = layout === 'automatic' ? describeDrawn(drawn) : undefined;
     const name = layouts.find(([value]) => value === layout)?.[1] ?? '';
@@ -112,6 +120,7 @@ export const ViewMenu = Html.component({
       open: model.open,
       options,
       switches: [
+        { name: oneFileName, picked: oneFile },
         { name: wrapName, picked: wrap },
         { name: whitespaceName, picked: hideWhitespace },
         { name: groupingName, picked: grouping === 'kind' },

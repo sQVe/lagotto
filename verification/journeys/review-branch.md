@@ -140,6 +140,26 @@ Use a review with folders and enough files to scroll the tree.
 10. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
     Expect the tree to stay where you scroll it, and both files selected. Reload and expect none.
 
+## Review one file at a time
+
+Use the same review.
+
+1. Turn on One file at a time in the View menu, from the middle of a file. Expect only that file in
+   the diff, the line at the top to stay, no blue bar and every file still in the tree. Turn it off
+   with Ctrl+K and on in Settings, and expect the same line each time.
+2. Click files, and press N, P and Space. Expect one file in place of another, from its top. Press J
+   and K past the last and first change and expect the next and previous file, at its first and last
+   change. Space with lines selected marks only the lines.
+3. Hold Ctrl and click another file. Expect both in the diff and the blue bar. Press Escape and
+   expect the current file alone. Hold Ctrl and click a third file, then take one away. Expect the
+   one that is left, without a bar.
+4. Search the text. Expect matches from every file, and Enter to show the file of each match. Filter
+   by kind until the current file is left out and expect the next one that matches. Turn on Hide
+   viewed files and press Space until no file is left.
+5. Mark another file as viewed from its menu in the tree and expect the diff to stay. Mark the first
+   file too, reload and expect the first file that is not viewed, alone. Turn the choice off, reload
+   and expect the first file.
+
 ## Search the text
 
 Use the same fixture, with a word that is in several files, on added, removed and unchanged lines.

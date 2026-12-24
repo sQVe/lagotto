@@ -29,6 +29,11 @@ file, so that they can add more. The first files join the current one, as in a f
 file alone gives way to the next when the reviewer goes on, which is how to review file by file. A
 selection is for the moment, so nothing saves it, and it never changes the filter.
 
+Readers who always review file by file can choose One file at a time, which is saved. The current
+file is then the only one in the diff, but it is not a selection: a search still covers every file.
+Selecting several files shows those until the selection ends. All files stay the default, because
+the long scroll shows how a change fits together.
+
 The diff always follows the order of the tree. Files and pages keep their numbers when the order
 changes, so the reading position, closed files and the filter survive.
 
