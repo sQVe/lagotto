@@ -157,7 +157,7 @@ imports = []
 
 [modules."kit/keyboard/keyHints"]
 path = "src/kit/keyboard/keyHints.ts"
-imports = []
+imports = ["kit/icons"]
 
 [modules."kit/keyboard/platform"]
 path = "src/kit/keyboard/platform.ts"
@@ -185,7 +185,7 @@ imports = ["kit/keyboard/keyHints"]
 
 [modules."kit/overlays/dialog"]
 path = "src/kit/overlays/dialog.ts"
-imports = []
+imports = ["kit/keyboard/keyHints"]
 
 [modules."kit/overlays/menuCheck"]
 path = "src/kit/overlays/menuCheck.ts"

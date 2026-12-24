@@ -368,6 +368,19 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
+  it.effect('draws keys as symbols that screen readers can still name', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const symbols = Locator.className('keySymbol');
+
+      yield* play.press('k', shortcut);
+      yield* play.expect(symbols).toHaveCount(1);
+      yield* play.expect(Locator.className('keyName')).toHaveText('Enter');
+      yield* play.click(option(/^Hotkeys…/u));
+      yield* play.expect(symbols).toHaveCount(2);
+    }),
+  );
+
   it.effect.each([
     ['Search text or files', { _tag: 'PickedHotkey', id: 'search' }],
     ['Next change', { _tag: 'PickedHotkey', id: 'nextChange' }],

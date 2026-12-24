@@ -388,23 +388,23 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedViewed(),
     };
 
-    const runHotkey = (id: typeof HotkeyCommand.Type, disabled = !hasFile) => ({
+    const runHotkey = (id: typeof HotkeyCommand.Type, icon: string, disabled = !hasFile) => ({
       label: commands[id].name,
       synonyms: hotkeySynonyms[id],
-      icon: icons.keyboard,
+      icon,
       keys: keysOf(commands[id]),
       disabled,
       message: CommandMenuMessage.PickedHotkey({ id }),
     });
 
     const hotkeyRows = {
-      search: runHotkey('search', false),
-      nextChange: runHotkey('nextChange'),
-      previousChange: runHotkey('previousChange'),
-      nextFile: runHotkey('nextFile'),
-      previousFile: runHotkey('previousFile'),
-      viewedChange: runHotkey('viewedChange'),
-      copy: runHotkey('copy', !h.props.copyable),
+      search: runHotkey('search', icons.search, false),
+      nextChange: runHotkey('nextChange', icons.down),
+      previousChange: runHotkey('previousChange', icons.up),
+      nextFile: runHotkey('nextFile', icons.farDown),
+      previousFile: runHotkey('previousFile', icons.farUp),
+      viewedChange: runHotkey('viewedChange', icons.lines),
+      copy: runHotkey('copy', icons.copy, !h.props.copyable),
     };
 
     const foldAll = [

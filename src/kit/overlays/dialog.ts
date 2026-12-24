@@ -1,5 +1,7 @@
 import type { Html } from 'effect/ui/html';
 
+import { drawKey } from '../keyboard/keyHints.ts';
+
 interface Hint {
   readonly keys: readonly string[];
   readonly action: string;
@@ -30,7 +32,7 @@ export const dialogFooter = <M>(
   h.footer.class('dialogFooter').children(
     [...hints, { keys: ['Esc'], action: 'Close' }].map(({ keys, action }) =>
       h.span.class('dialogHint').children(
-        keys.map((key) => h.kbd.class('dialogKey').children(key)),
+        keys.map((key) => h.kbd.class('dialogKey').children(drawKey(h, key))),
         action,
       ),
     ),

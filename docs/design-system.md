@@ -23,7 +23,8 @@ change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons for the s
   about its state. Add one when an icon stands alone, or when text can be cut off. Keep the
   accessible name, because screen readers do not get the tooltip.
 - Take a hotkey from [commands.ts](../src/ui/commands.ts), never from a literal. Use `commandTip`
-  for the tooltip of a control that has one, and `keyHints` to draw the keys anywhere else.
+  for the tooltip of a control that has one, and `keyHints` to draw the keys anywhere else. It draws
+  a symbol only for keys whose symbol most people know.
 - Give an element a right-click menu with `menuFor` in views and `setMenu` in code that builds DOM
   nodes. Both are in [contextMenu.ts](../src/kit/overlays/contextMenu.ts). Put its actions in
   [ActionMenu.ts](../src/ui/ActionMenu.ts). Offer nothing that cannot be reached another way.

@@ -13,3 +13,24 @@
   font-size: var(--text-small);
   text-align: center;
 }
+
+/* As tall as the text beside it, so every key has the same height. */
+.keySymbol {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -3px;
+}
+
+.keyName {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
