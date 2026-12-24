@@ -426,7 +426,8 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
 4. Click a file header, a row in the tree and the View button, closing its menu, and press V after
    each. Expect the file marked. Do the same with Space on a closed file. Reach a header and a
    checkbox with Tab and expect Space to press them instead. Type a space and a v in the search
-   field and in the command menu.
+   field and in the command menu. Click Text in the search field, type “viewed” and expect the word
+   there and no file marked.
 5. Pick a kind, then press V at its last file. Expect to go on at its first file that is not viewed.
    The count still covers every file. Mark a file from its right-click menu and with Ctrl+K. Turn on
    Hide viewed files. Expect V to take the file away and bring the next one to the top, and the
@@ -452,7 +453,9 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    The file header and the tree say how many lines are left. Hold Space and expect one change
    marked. Press N to a file of which the first change is viewed, then Space. Expect that mark to
    stay. Press K to a viewed change, then Space. Expect its mark gone, and back after another press.
-   Expect Shift+Space to mark nothing.
+   Expect Shift+Space to mark nothing. Press Space at the end, with every file viewed, and expect
+   nothing to change. Take one mark back with V, reload at a viewed file and press Space. Expect the
+   review to go to the file that is left, and no mark gone. Do the same after P and after a scroll.
 2. Select code from the middle of one change to the middle of the next. Expect a gray check without
    a box at the right edge. On a long line that reaches it, expect the code to fade out before the
    check, in light and dark. Point at it and expect “Mark selected lines as viewed”. Press Space and
@@ -489,11 +492,16 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    once more to take it out. Hold Ctrl and drag down the numbers, and expect those lines added. Add
    a change in a rendered Markdown file. Copy and expect the parts in the order on screen, each line
    once. Press Space and expect only the selected changes quiet. Click a number without Ctrl and
-   expect just that line. On macOS, expect Ctrl+click to open the menu.
+   expect just that line. Select two lines and Ctrl+click in the code, and expect them to stay. Side
+   by side, select a line and click an empty number cell below with Shift. Expect every line between
+   selected. On macOS, expect Ctrl+click to open the menu.
 7. Scroll until the current change is off screen, still in its file. Press Space and expect either a
-   change that is on screen marked, or the review to go to the change without a mark.
+   change that is on screen marked, or the review to go to the change without a mark. Select half a
+   change by its numbers, scroll it off screen and press Space. Expect it marked, and the review
+   back at the rest of that change.
 8. Do the second step in a rendered Markdown file. Click the colored edge of a change there and
-   expect all its blocks selected. Copy and expect the new text without the removed words.
+   expect all its blocks selected. Copy and expect the new text without the removed words. Select a
+   viewed block and expect its text quieter than that of one that is not viewed.
 9. View one of three equal changes, then add a line above them and reload. Expect the mark on the
    same change, and the header to say that the file changed. Edit that change, reload and expect it
    without its mark. Mark lines in one window and other lines of that file in another, reload both

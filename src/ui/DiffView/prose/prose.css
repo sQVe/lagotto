@@ -77,7 +77,7 @@
   }
 
   &[data-viewed]:is([data-lit], [data-selected]) {
-    color: var(--color-text);
+    color: var(--color-code-viewed-picked);
   }
 
   /* Whole blocks, selected as a change. */

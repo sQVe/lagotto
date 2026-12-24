@@ -5,6 +5,7 @@ import type { Side } from '../layout/place.ts';
 import type { Row } from '../prose/markdown.ts';
 import type { DocumentView } from '../prose/prose.ts';
 import {
+  emptyCell,
   inOrder,
   lineBeside,
   lineCopies,
@@ -625,6 +626,14 @@ export const selection = (
     paint();
   };
 
+  /** The line beside an empty cell, for a selection that Shift stretches to there. */
+  const besideEmpty = (event: MouseEvent) => {
+    const start =
+      event.shiftKey && emptyCell(event) ? startOf(selected, 'right', pages()) : undefined;
+
+    return start && lineBeside(event, start.side);
+  };
+
   /** Starts a selection, or changes the one there is, and says whether it did. */
   const press = (
     event: MouseEvent,
@@ -655,6 +664,16 @@ export const selection = (
     return true;
   };
 
+  const pressAt = (event: MouseEvent) => {
+    const line = numberAt(event) ?? besideEmpty(event);
+    const hunk = event.shiftKey ? undefined : hunkAt(event);
+    const adds = onMac ? event.metaKey : event.ctrlKey;
+    const isMissed = adds && !(line ?? hunk) && selected?.kind === 'whole';
+
+    // A click that just misses a number must not cost the reader all the lines picked so far.
+    return isMissed || press(event, adds, line, hunk);
+  };
+
   node.addEventListener(
     'pointerdown',
     (event) => {
@@ -665,13 +684,9 @@ export const selection = (
         return;
       }
 
-      const line = numberAt(event);
-      const hunk = event.shiftKey ? undefined : hunkAt(event);
-      const adds = onMac ? event.metaKey : event.ctrlKey;
-
       down = { x: event.clientX, y: event.clientY };
 
-      if (press(event, adds, line, hunk)) {
+      if (pressAt(event)) {
         event.preventDefault();
         node.focus({ preventScroll: true });
       }

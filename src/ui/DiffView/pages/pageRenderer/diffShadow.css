@@ -142,7 +142,7 @@
 
   /* The quiet color is hard to read on a deeper shade. */
   &:is([data-lit], [data-selected]) {
-    --one-color: var(--color-code-text);
+    --one-color: var(--color-code-viewed-picked);
   }
 }
 

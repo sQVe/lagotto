@@ -234,6 +234,8 @@ export const viewport = (
     /** The checkbox of a file was clicked. */
     view: (index: number) => void;
     turned: (index: number) => void;
+    /** Space was pressed at a viewed file, which only V takes back. */
+    skipped: (index: number) => void;
     /** There is no change after the last one (1), or before the first one (-1). */
     passed: (index: number, direction: 1 | -1) => void;
     escaped: () => void;
@@ -3262,6 +3264,16 @@ export const viewport = (
     };
   };
 
+  const isCurrentShown = () =>
+    Array.from(mounted.values()).some(({ element, block }) => {
+      const drawn = block.row ? undefined : drawnPage(block.page);
+      const lines = drawn?.querySelectorAll('[data-current]') ?? [];
+
+      return [...lines, element].some(
+        (shown) => shown.hasAttribute('data-current') && isOnScreen(shown),
+      );
+    });
+
   /**
    * Marks lines, or takes their marks away. After marking, the next change of the file that is not
    * fully viewed becomes the current one. Says whether the review went on from the lines.
@@ -3299,6 +3311,11 @@ export const viewport = (
     }
 
     moveToChange(index, next, next !== change);
+
+    // The marked lines can be off screen, and the next press may not mark lines that nobody has seen.
+    if (next === change && !isCurrentShown()) {
+      moveToChange(index, next, true);
+    }
 
     return adding;
   };
@@ -3435,12 +3452,8 @@ export const viewport = (
     });
   };
 
-  /** Whether a change is viewed and the reader did not point at it, while others of its file are left. */
-  const isPassed = (stop: Stop) => {
-    const isPointed = (chosenStop() ?? matchStop()) !== undefined;
-
-    return !isPointed && !viewed.has(stop.block.index) && marks.isStopViewed(stop);
-  };
+  /** Whether the reader went to the current change itself, not only to its file. */
+  const isPointed = () => (chosenStop() ?? matchStop()) !== undefined;
 
   const goToLeft = (stop: Stop) => {
     pressOnce(async (isHere) => {
@@ -3452,16 +3465,6 @@ export const viewport = (
       }
     });
   };
-
-  const isCurrentShown = () =>
-    Array.from(mounted.values()).some(({ element, block }) => {
-      const drawn = block.row ? undefined : drawnPage(block.page);
-      const lines = drawn?.querySelectorAll('[data-current]') ?? [];
-
-      return [...lines, element].some(
-        (shown) => shown.hasAttribute('data-current') && isOnScreen(shown),
-      );
-    });
 
   /** Closes or opens every listed file, and keeps the header of the current one where it is. */
   const foldAll = (closed: boolean) => {
@@ -3515,7 +3518,44 @@ export const viewport = (
     }
   };
 
-  /** Marks what is selected, or the current change. A file without changes is marked as a whole. */
+  const pressStop = (stop: Stop) => {
+    if (!isPointed() && marks.isStopViewed(stop)) {
+      goToLeft(stop);
+    } else if (isCurrentShown()) {
+      markStop(stop);
+    } else {
+      moveToChange(stop.block.index, changeNumber(stop), true);
+    }
+  };
+
+  /** Marks the current change. A file without changes is marked as a whole. */
+  const pressCurrent = () => {
+    checkChosen();
+    draw();
+
+    const stop = currentStop();
+    const index = stop?.block.index ?? chosen?.index ?? current;
+
+    if (viewed.has(index) && !(stop && isPointed())) {
+      report.skipped(index);
+
+      return;
+    }
+
+    // What is left of the file is already counted for its other diff.
+    if (stop && isTurning(index)) {
+      return;
+    }
+
+    // Something besides lines can change after all of them were viewed, such as the file's mode.
+    if (!stop || marks.left(index) === 0) {
+      pressFile();
+    } else {
+      pressStop(stop);
+    }
+  };
+
+  /** Marks what is selected, or the current change. */
   const pressPart = () => {
     if (pressing) {
       return;
@@ -3523,38 +3563,8 @@ export const viewport = (
 
     if (selected().length > 0) {
       pressSelected();
-
-      return;
-    }
-
-    checkChosen();
-    draw();
-    const stop = currentStop();
-
-    // What is left of the file is already counted for its other diff.
-    if (stop && isTurning(stop.block.index)) {
-      return;
-    }
-
-    // Something besides lines can change after all of them were viewed, such as the file's mode.
-    const isRead = stop !== undefined && marks.left(stop.block.index) === 0;
-
-    if (!stop || isRead) {
-      pressFile();
-
-      return;
-    }
-
-    if (isPassed(stop)) {
-      goToLeft(stop);
-
-      return;
-    }
-
-    if (isCurrentShown()) {
-      markStop(stop);
     } else {
-      moveToChange(stop.block.index, changeNumber(stop), true);
+      pressCurrent();
     }
   };
 

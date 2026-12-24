@@ -32,7 +32,11 @@ interface Viewing extends Hiding {
 }
 
 /** The next file to read, in the order given and from the start again after the last. */
-const nextUnviewed = (files: readonly number[], viewed: readonly number[], index: number) => {
+export const nextUnviewed = (
+  files: readonly number[],
+  viewed: readonly number[],
+  index: number,
+): number | undefined => {
   const done = new Set(viewed);
   const place = files.indexOf(index);
   const after = files.slice(place + 1);

@@ -1978,6 +1978,27 @@ it.effect('a click on a selected file goes to it, and on another one shows every
   }),
 );
 
+it.effect('Space goes on from a viewed file and never takes its mark back', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    pressSpace(story, 0);
+    story.send(ReviewMessage.PressedPreviousFile());
+    expect(story.model).toMatchObject({ selected: 0 });
+    story.send(ReviewMessage.SkippedFile({ index: 0 }));
+    expect(story.model).toMatchObject({ viewed: [0], selected: 1, act: 'visit' });
+
+    [1, 2, 3].forEach((index) => {
+      pressSpace(story, index);
+    });
+
+    const { sequence, selected } = story.model as { sequence: number; selected: number };
+
+    story.send(ReviewMessage.SkippedFile({ index: selected }));
+    expect(story.model).toMatchObject({ viewed: [0, 1, 2, 3], selected, sequence });
+  }),
+);
+
 it.effect('N, P and Space stay within several selected files', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();

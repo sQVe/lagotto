@@ -76,6 +76,7 @@ import {
 } from './textSearch/textSearch.ts';
 import {
   isSelectedViewed,
+  nextUnviewed,
   turnLines,
   turnViewed,
   viewedCount,
@@ -480,6 +481,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ToggledViewed: { index: Schema.Int },
   ToggledWhitespace: { index: Schema.Int },
   TurnedFile: { index: Schema.Int },
+  SkippedFile: { index: Schema.Int },
   PickedViewed: {},
   MarkedLines: {
     picked: Schema.Array(
@@ -1459,6 +1461,19 @@ export const ReviewViewNoDeps = Html.component({
 
       return context.set(moved).run(...searches, SaveMarks.make({ marks }));
     },
+    SkippedFile: (context, { index }) => {
+      const { model } = context;
+
+      // Another file can be the current one since the key was pressed.
+      if (model.state !== 'ready' || index !== model.selected) {
+        return model;
+      }
+
+      const next = nextUnviewed(reachable(model), model.viewed, index);
+      const { moved, searches } = goAfter(model, model, { act: 'visit', from: index, to: next });
+
+      return context.set(moved).run(...searches);
+    },
     MarkedLines: (context, { picked, viewed, go }) => {
       const { model } = context;
 
@@ -1690,6 +1705,7 @@ export const ReviewViewNoDeps = Html.component({
               ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
               ToggledWhitespace: ({ index }) => ReviewMessage.ToggledWhitespace({ index }),
               TurnedFile: ({ index }) => ReviewMessage.TurnedFile({ index }),
+              SkippedFile: ({ index }) => ReviewMessage.SkippedFile({ index }),
               PassedChanges: ({ index, direction }) =>
                 ReviewMessage.PassedChanges({ index, direction }),
               PressedEscape: () => ReviewMessage.ClearedSelection(),

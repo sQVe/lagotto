@@ -59,6 +59,7 @@
   --color-code-text: #18181b;
   --color-code-number: #5a5a63;
   --color-code-viewed: #70707a;
+  --color-code-viewed-picked: #55555e;
   --color-code-added: #e8f7ed;
   --color-code-added-word: #bae7c9;
   --color-code-added-current: #c6dfd0;
@@ -181,6 +182,7 @@
     --color-code-text: #ececef;
     --color-code-number: #a3a3ad;
     --color-code-viewed: #85858f;
+    --color-code-viewed-picked: #b4b4bd;
     --color-code-added: #14301f;
     --color-code-added-word: #1c4d30;
     --color-code-added-current: #234b33;

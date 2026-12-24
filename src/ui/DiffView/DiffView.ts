@@ -135,6 +135,8 @@ const Messages = UiSchema.TaggedEnum({
   ToggledWhitespace: { index: Schema.Int },
   /** A press can turn the mark of the whole current file. */
   TurnedFile: { index: Schema.Int },
+  /** Space goes on from a file that is viewed already. */
+  SkippedFile: { index: Schema.Int },
   /** The reader asked for the change after the last one listed (1), or before the first (-1). */
   PassedChanges: { index: Schema.Int, direction: Schema.Literals([1, -1]) },
   PressedEscape: {},
@@ -400,6 +402,9 @@ export const RenderDiff = Mount.makeStream(
           turned: (index: number) => {
             Queue.offerUnsafe(queue, Messages.TurnedFile({ index }));
           },
+          skipped: (index: number) => {
+            Queue.offerUnsafe(queue, Messages.SkippedFile({ index }));
+          },
           passed: (index: number, direction: 1 | -1) => {
             Queue.offerUnsafe(queue, Messages.PassedChanges({ index, direction }));
           },
@@ -525,6 +530,7 @@ export const DiffView = Html.component({
     ToggledViewed: (context, message) => context.emit(message),
     ToggledWhitespace: (context, message) => context.emit(message),
     TurnedFile: (context, message) => context.emit(message),
+    SkippedFile: (context, message) => context.emit(message),
     PassedChanges: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
     MarkedLines: (context, message) => context.emit(message),
