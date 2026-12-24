@@ -23,6 +23,7 @@ const defaults = {
   grouping: 'folder',
   rendered: true,
   layout: 'automatic',
+  oneFile: false,
   wrap: true,
   hideWhitespace: true,
   sidebar: true,
@@ -391,7 +392,7 @@ it.live('saves what Settings shows apart from what belongs to this computer', ()
     const choices = savedChoices(folders);
 
     yield* choices.save({ wrap: false, sidebar: false, hide: 'docs/' }, '/one/.git');
-    expect(yield* readJson(folders.config + '/settings.json')).toEqual({ version: 1, wrap: false });
+    expect(yield* readJson(folders.config + '/settings.json')).toEqual({ version: 2, wrap: false });
 
     expect(yield* readJson(folders.data + '/choices.json')).toEqual({
       version: 9,
@@ -417,7 +418,7 @@ it.live('moves the settings of an older Lagotto, and what was chosen since wins'
     expect((yield* choices.read()).choices).toEqual(kept);
 
     expect(yield* readJson(folders.config + '/settings.json')).toEqual({
-      version: 1,
+      version: 2,
       rendered: false,
       wrap: true,
       textSize: 16,
@@ -464,7 +465,7 @@ it.live('changes the file that a link leads to, and keeps the link', () =>
     yield* files.symlink(real, link);
     yield* savedChoices(folders).save({ textSize: 16 });
     expect(yield* files.readLink(link)).toBe(real);
-    expect(yield* readJson(real)).toEqual({ version: 1, wrap: false, textSize: 16 });
+    expect(yield* readJson(real)).toEqual({ version: 2, wrap: false, textSize: 16 });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -550,7 +551,7 @@ it.live('makes the file that a link leads to, and keeps the link', () =>
     expect(yield* files.readLink(link)).toBe('../../dotfiles/lagotto.json');
 
     expect(yield* readJson(folders.home + '/dotfiles/lagotto.json')).toEqual({
-      version: 1,
+      version: 2,
       textSize: 16,
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

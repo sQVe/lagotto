@@ -38,7 +38,17 @@ import { DiffView, Pages, Shown } from './DiffView/DiffView.ts';
 import type { Content } from './DiffView/DiffView.ts';
 import { hidesCode } from './DiffView/gaps/gaps.ts';
 import { FileFilter, Mode } from './FileFilter.ts';
-import { extendTo, fileAlone, giveWay, reachable, select, turnFiles } from './fileSelection.ts';
+import {
+  extendTo,
+  fileAlone,
+  giveWay,
+  onlyShown,
+  reachable,
+  select,
+  showsCurrent,
+  shownFiles,
+  turnFiles,
+} from './fileSelection.ts';
 import { describeFiles } from './folding.ts';
 import { describeHidden, describeOutside, HiddenBy, Outside } from './hiding.ts';
 import { Logo } from './Logo.ts';
@@ -357,6 +367,27 @@ const goToNearest = <M extends Parameters<typeof select>[0] & { sequence: number
   return near === undefined ? model : moveTo(model, 'visit', near);
 };
 
+/**
+ * Shows a file when each shows alone, also after the current one left the list. One file selected is
+ * then the same as going to it, so the selection ends.
+ */
+const settle = <M extends Parameters<typeof select>[0] & { sequence: number }>(model: M) => {
+  if (!model.choices.oneFile) {
+    return model;
+  }
+
+  const alone = fileAlone(model);
+
+  if (alone === undefined) {
+    return showsCurrent(model) ? goToNearest(model) : model;
+  }
+
+  const freed = select(model, []);
+  const isAway = alone !== model.selected && freed.listed.includes(alone);
+
+  return isAway ? moveTo(freed, 'visit', alone) : goToNearest(freed);
+};
+
 /** Goes to a file that is still listed. With the last one viewed and hidden, nothing is. */
 const goOn = <M extends { listed: readonly number[]; sequence: number }>(
   model: M,
@@ -636,10 +667,11 @@ const goAfter = <M extends Parameters<typeof select>[0] & Searched & { sequence:
   turned: M,
   { act, from, to }: { act: 'pick' | 'visit'; from: number; to: number | undefined },
 ) => {
-  const isShown = before.listed.includes(from);
+  const isShown = shownFiles(before).includes(from);
   const followed = isShown && to !== undefined ? giveWay(turned, to) : turned;
   const { left, searches } = withoutViewed(before, followed);
-  const moved = isShown && to !== undefined ? goOn(left, act, to) : left;
+  const gone = isShown && to !== undefined ? goOn(left, act, to) : left;
+  const moved = settle(gone);
 
   return { moved, searches: followed === turned ? searches : searchesFor(moved) };
 };
@@ -1032,13 +1064,18 @@ export const ReviewViewNoDeps = Html.component({
         drawn,
       });
 
-      const first = opened.listed[0] ?? order[0] ?? 0;
+      // A file that shows alone and is viewed is closed, which would leave the review empty.
+      const passed = choices.oneFile ? marks.viewed : [];
+      const viewed = new Set(passed);
+      const unviewed = opened.listed.find((index) => !viewed.has(index));
+      const first = unviewed ?? opened.listed[0] ?? order[0] ?? 0;
 
       return context.set({ ...withLeft(opened), selected: first, target: first });
     },
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
+    // The diff can still report the file before, which must not come back in place of the next one.
     ViewedFile: ({ model }, { index }) =>
-      model.state === 'ready' ? { ...model, selected: index } : model,
+      model.state === 'ready' && !showsCurrent(model) ? { ...model, selected: index } : model,
     ClickedFile: (context, { index }) => {
       const { model } = context;
 
@@ -1059,7 +1096,8 @@ export const ReviewViewNoDeps = Html.component({
 
       const turned = turnFiles(model, files);
       const isLess = turned.selection.length < model.selection.length;
-      const next = isLess ? goToNearest(turned) : goToFirst(turned);
+      const near = isLess ? goToNearest(turned) : goToFirst(turned);
+      const next = settle(near);
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -1070,7 +1108,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = goToFirst(extendTo(model, range));
+      const next = settle(goToFirst(extendTo(model, range)));
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -1081,7 +1119,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = goToFirst(select({ ...model, anchor: [index] }, [index]));
+      const next = settle(goToFirst(select({ ...model, anchor: [index] }, [index])));
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -1139,7 +1177,7 @@ export const ReviewViewNoDeps = Html.component({
       const { model } = context;
 
       // Another file can be the current one since the key was pressed.
-      if (model.state !== 'ready' || index !== model.selected || fileAlone(model) === undefined) {
+      if (model.state !== 'ready' || index !== model.selected || onlyShown(model) !== index) {
         return model;
       }
 
@@ -1209,7 +1247,8 @@ export const ReviewViewNoDeps = Html.component({
       const isNew = selected !== '';
       const query = isNew ? selected : model.query;
       const starts = isNew || query === '';
-      const next = starts ? narrow(model, { query, mode: 'text', pinned: undefined }) : model;
+      const started = starts ? narrow(model, { query, mode: 'text', pinned: undefined }) : model;
+      const next = settle(started);
       const searches = isNew ? searchesFor(next) : [];
 
       if (model.choices.sidebar) {
@@ -1229,7 +1268,7 @@ export const ReviewViewNoDeps = Html.component({
       const kept = keepMatch(model, next);
 
       if (kept) {
-        return { ...next, ...kept, searchProblem: undefined };
+        return settle({ ...next, ...kept, searchProblem: undefined });
       }
 
       const at = firstMatchFrom(found.lines, model.order, model.selected);
@@ -1240,7 +1279,7 @@ export const ReviewViewNoDeps = Html.component({
     },
     FailedSearch: ({ model }, { query, message }) =>
       model.state === 'ready' && query === model.query && isTextSearch(model)
-        ? { ...narrow(model, { found: undefined }), searchProblem: message }
+        ? { ...settle(narrow(model, { found: undefined })), searchProblem: message }
         : model,
     ClosedSearchProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, searchProblem: undefined } : model,
@@ -1274,7 +1313,7 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, openMatches: toggle(model.openMatches, file) } : model,
     ClearedSearch: (context) =>
       context.model.state === 'ready'
-        ? context.set(narrow(context.model, { query: '' })).run(FocusDiff.make({}))
+        ? context.set(settle(narrow(context.model, { query: '' }))).run(FocusDiff.make({}))
         : context.model,
     PressedDown: (context) => context.set(context.model).run(FocusList.make({})),
     LeftList: (context) => context.set(context.model).run(FocusSearch.make({})),
@@ -1286,7 +1325,8 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = narrow(model, { kinds: toggle(model.kinds, kind), pinned: undefined });
+      const kinds = toggle(model.kinds, kind);
+      const next = settle(narrow(model, { kinds, pinned: undefined }));
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -1297,7 +1337,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = narrow(model, { hideViewed: on, pinned: undefined });
+      const next = settle(narrow(model, { hideViewed: on, pinned: undefined }));
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -1308,7 +1348,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = narrow(model, { only: patterns, pinned: undefined });
+      const next = settle(narrow(model, { only: patterns, pinned: undefined }));
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -1474,10 +1514,12 @@ export const ReviewViewNoDeps = Html.component({
 
       const pinned = isHidden ? undefined : model.pinned;
       const isRearranged = grouping !== undefined || isHidden;
-      const next = isRearranged ? narrow(turned, { order, pinned, passed }) : turned;
+      const arranged = isRearranged ? narrow(turned, { order, pinned, passed }) : turned;
+      const next = settle(arranged);
 
       // The host finds matches in the order of the tree, and in the diff that is drawn.
-      const searches = isRearranged || hideWhitespace !== undefined ? searchesFor(next) : [];
+      const isRedrawn = isRearranged || hideWhitespace !== undefined;
+      const searches = isRedrawn ? searchesFor(next) : searchesAfter(model, next);
 
       const saving = context.set(next).run(...searches, ...checkFont(changes.font), save);
 
@@ -1579,7 +1621,7 @@ export const ReviewViewNoDeps = Html.component({
       // A hidden file that was picked shows only until the filter goes.
       const { hidden } = narrow(model, { pinned: undefined });
       const passed = hidden.length > 0 ? Outside.literals : model.passed;
-      const next = narrow(shown, { ...noFilter, query, passed });
+      const next = settle(narrow(shown, { ...noFilter, query, passed }));
 
       return context.set(next).run(...searchesFor(next), ...saves);
     },
@@ -1599,13 +1641,14 @@ export const ReviewViewNoDeps = Html.component({
     }
 
     const { review, selected, listed, selection, choices } = model;
-    const { grouping, layout, wrap, hideWhitespace, sidebar } = choices;
+    const onScreen = shownFiles(model);
+    const { grouping, layout, oneFile, wrap, hideWhitespace, sidebar } = choices;
     const { font, textSize, tabWidth } = choices;
     const hidden = model.hidden.length;
     const searching = isSearching(model);
     const filtering = isNarrowed(model);
-    const alone = fileAlone(model);
-    const fileFolds = describeFiles(model);
+    const alone = onlyShown(model);
+    const fileFolds = describeFiles({ listed: onScreen, closed: model.closed });
     const searchingMark = searching ? '' : undefined;
     const { counted, status } = describeSearch(model);
     const file = review.files[selected];
@@ -1653,7 +1696,7 @@ export const ReviewViewNoDeps = Html.component({
             },
             props: {
               files: review.files,
-              listed,
+              listed: onScreen,
               viewed: model.viewed,
               parts: model.parts,
               changed: model.changed,
@@ -1691,13 +1734,22 @@ export const ReviewViewNoDeps = Html.component({
           ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
         PickedLayout: (picked) =>
           ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
+        PickedOneFile: ({ on }) => ReviewMessage.PickedChoices({ changes: { oneFile: on } }),
         PickedWrap: (picked) => ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
         PickedWhitespace: ({ hide }) =>
           ReviewMessage.PickedChoices({ changes: { hideWhitespace: hide } }),
         FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
         PickedSettings: () => ReviewMessage.RequestedSettings({}),
       },
-      props: { grouping, layout, drawn: model.drawn, wrap, hideWhitespace, folds: fileFolds },
+      props: {
+        grouping,
+        layout,
+        drawn: model.drawn,
+        oneFile,
+        wrap,
+        hideWhitespace,
+        folds: fileFolds,
+      },
       fallback: () => h.span('Cannot change the view.'),
     });
 
@@ -1811,6 +1863,7 @@ export const ReviewViewNoDeps = Html.component({
               ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
             PickedLayout: (picked) =>
               ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
+            PickedOneFile: ({ on }) => ReviewMessage.PickedChoices({ changes: { oneFile: on } }),
             PickedWrap: (picked) => ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
             PickedWhitespace: ({ hide }) =>
               ReviewMessage.PickedChoices({ changes: { hideWhitespace: hide } }),
@@ -1830,6 +1883,7 @@ export const ReviewViewNoDeps = Html.component({
             grouping,
             layout,
             drawn: model.drawn,
+            oneFile,
             wrap,
             hideWhitespace,
             rendered: choices.rendered,

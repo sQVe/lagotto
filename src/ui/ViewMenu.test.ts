@@ -12,6 +12,7 @@ const split = {
   grouping: 'folder',
   layout: 'split',
   drawn: 'split',
+  oneFile: false,
   hideWhitespace: true,
   folds,
 } as const;
@@ -29,6 +30,7 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
         grouping: 'folder',
         layout: 'split',
         drawn: 'split',
+        oneFile: false,
         wrap: true,
         hideWhitespace: true,
         folds,
@@ -46,6 +48,7 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
         grouping: 'folder',
         layout: 'automatic',
         drawn: 'unified',
+        oneFile: false,
         wrap: true,
         hideWhitespace: true,
         folds,
@@ -56,6 +59,18 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
       yield* play.expect(option(/^Automatic/u)).toBeChecked();
       yield* play.expect(option(/^Unified/u)).toBeChecked(false);
       yield* play.expect(HtmlLocator.role('group', { name: 'Layout' })).toExist();
+    }),
+  );
+
+  it.effect.each([true, false])('changes whether each file shows alone from %s', (oneFile) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ViewMenu, { ...split, wrap: true, oneFile });
+      const alone = HtmlLocator.role('menuitemcheckbox', { name: 'One file at a time' });
+
+      yield* play.click(HtmlLocator.role('button', { name: 'View, Side by side' }));
+      yield* play.expect(alone).toHaveAttribute('aria-checked', String(oneFile));
+      yield* play.click(alone);
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedOneFile', on: !oneFile }]);
     }),
   );
 

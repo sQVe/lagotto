@@ -12,6 +12,7 @@ import {
   describeDrawn,
   DrawnLayout,
   layouts,
+  oneFileName,
   renderedName,
   whitespaceName,
   wrapName,
@@ -51,6 +52,7 @@ const describeList = (submenu: typeof Submenu.Type | undefined) => {
 const Events = UiSchema.TaggedEnum({
   PickedGrouping: { grouping: Grouping },
   PickedLayout: { layout: Layout },
+  PickedOneFile: { on: Schema.Boolean },
   PickedWrap: { wrap: Schema.Boolean },
   PickedWhitespace: { hide: Schema.Boolean },
   PickedRendered: { rendered: Schema.Boolean },
@@ -74,6 +76,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   TypedQuery: { query: Schema.String },
   PickedGrouping: { grouping: Grouping },
   PickedLayout: { layout: Layout },
+  PickedOneFile: { on: Schema.Boolean },
   PickedWrap: { wrap: Schema.Boolean },
   PickedWhitespace: { hide: Schema.Boolean },
   PickedRendered: { rendered: Schema.Boolean },
@@ -101,6 +104,7 @@ export const CommandMenu = Html.component({
     grouping: Grouping,
     layout: Layout,
     drawn: DrawnLayout,
+    oneFile: Schema.Boolean,
     wrap: Schema.Boolean,
     hideWhitespace: Schema.Boolean,
     rendered: Schema.Boolean,
@@ -162,6 +166,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedLayout({ layout })),
+    PickedOneFile: (context, { on }) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedOneFile({ on })),
     PickedWrap: (context, { wrap }) =>
       context
         .set({ ...context.model, open: false })
@@ -228,7 +237,7 @@ export const CommandMenu = Html.component({
   },
   view: (h, model) => {
     const { grouping, layout, drawn, wrap, hideWhitespace, rendered, kinds } = h.props;
-    const { filtering, viewed, selected, alone, fileFolds, folderFolds } = h.props;
+    const { oneFile, filtering, viewed, selected, alone, fileFolds, folderFolds } = h.props;
 
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
@@ -289,6 +298,13 @@ export const CommandMenu = Html.component({
       keys: keysOf(commands.files),
       opens: true,
       message: CommandMenuMessage.OpenedSubmenu({ submenu: 'files' }),
+    };
+
+    const changeOneFile = {
+      label: oneFileName,
+      note: describeSwitch(oneFile),
+      icon: icons.oneFile,
+      message: CommandMenuMessage.PickedOneFile({ on: !oneFile }),
     };
 
     const changeWrap = {
@@ -434,6 +450,7 @@ export const CommandMenu = Html.component({
         goToFile,
         ...showOnly,
         ...actions,
+        changeOneFile,
         changeWrap,
         changeWhitespace,
         changeRendered,

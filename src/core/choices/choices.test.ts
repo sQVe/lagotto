@@ -69,6 +69,7 @@ test('reads back the settings it writes', () => {
   const saved = {
     rendered: false,
     layout: 'unified',
+    oneFile: true,
     wrap: false,
     hideWhitespace: false,
     hideEverywhere: 'dist/',
@@ -79,6 +80,15 @@ test('reads back the settings it writes', () => {
   } as const;
 
   expect(parseSettings(formatSettings(saved))).toEqual({ state: 'saved', saved });
+});
+
+test.for([
+  ['{"version":1,"wrap":false}', { state: 'saved', saved: { wrap: false } }],
+  ['{"version":1,"oneFile":true}', { state: 'damaged' }],
+  ['{"version":2,"oneFile":true}', { state: 'saved', saved: { oneFile: true } }],
+  ['{"version":3}', { state: 'newer' }],
+] as const)('reads the settings in %s', ([text, parsed]) => {
+  expect(parseSettings(text)).toEqual(parsed);
 });
 
 test('keeps what other repositories hide when one of them changes', () => {

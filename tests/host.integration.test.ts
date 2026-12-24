@@ -79,6 +79,7 @@ for (const mode of ['desktop', 'browser']) {
             grouping: 'kind',
             rendered: true,
             layout: 'automatic',
+            oneFile: false,
             wrap: true,
             hideWhitespace: true,
             sidebar: true,
