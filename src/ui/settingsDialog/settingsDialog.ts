@@ -72,6 +72,17 @@ const pages = [
   { page: 'files', name: 'Files', icon: icons.folder },
 ] as const;
 
+/** The settings that have no command of their own, so that the command menu opens them here. */
+export const foundSettings = {
+  font: { name: 'Font', page: 'appearance' },
+  textSize: { name: 'Text size', page: 'appearance' },
+  tabWidth: { name: 'Tab width', page: 'appearance' },
+  syntaxTheme: { name: 'Syntax theme', page: 'appearance' },
+  hide: { name: 'Hide files', page: 'files' },
+} as const satisfies Partial<Record<Setting, { name: string; page: typeof Page.Type }>>;
+
+export type FoundSetting = keyof typeof foundSettings;
+
 export const controlOf = (setting: Setting): string => 'setting-' + setting;
 
 const patternLength = 100;
@@ -161,7 +172,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
     const about = lacksFont ? missing : 'Any font on this computer.';
 
     const field = drawField('font', {
-      label: 'Font',
+      label: foundSettings.font.name,
       value: choices.font,
       changes: (font) => ({ font }),
     })
@@ -175,7 +186,11 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
     const suggestions = fonts.map((name) => h.option.attr('value', name));
     const list = h.datalist.attr('id', fontList).children(suggestions);
 
-    return drawSetting('font', { name: 'Font', about: shown, control: [field, list] });
+    return drawSetting('font', {
+      name: foundSettings.font.name,
+      about: shown,
+      control: [field, list],
+    });
   };
 
   const scope = settings.repositories.find(({ folder }) => folder === settings.scope);
@@ -271,7 +286,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
 
     const back = value === '' ? undefined : changes('');
 
-    return drawRow('hide', { name: 'Hide files', about, control, back });
+    return drawRow('hide', { name: foundSettings.hide.name, about, control, back });
   };
 
   const drawScope = () => {
@@ -311,33 +326,33 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
       drawCard('Code', [
         drawFont(),
         drawSetting('textSize', {
-          name: 'Text size',
+          name: foundSettings.textSize.name,
           about: 'The height of a line follows.',
           control: numberField(h, {
             id: controlOf('textSize'),
-            label: 'Text size',
+            label: foundSettings.textSize.name,
             value: choices.textSize,
             ...textSizes,
             changed: (textSize) => settings.changed({ textSize }),
           }),
         }),
         drawSetting('tabWidth', {
-          name: 'Tab width',
+          name: foundSettings.tabWidth.name,
           about: 'How wide a tab looks. Copied text keeps the tab.',
           control: select(h, {
             id: controlOf('tabWidth'),
-            label: 'Tab width',
+            label: foundSettings.tabWidth.name,
             value: choices.tabWidth,
             options: TabWidth.literals.map((width) => [width, String(width)]),
             picked: (tabWidth) => settings.changed({ tabWidth }),
           }),
         }),
         drawSetting('syntaxTheme', {
-          name: 'Syntax theme',
+          name: foundSettings.syntaxTheme.name,
           about: 'Each has a light and a dark version.',
           control: select(h, {
             id: controlOf('syntaxTheme'),
-            label: 'Syntax theme',
+            label: foundSettings.syntaxTheme.name,
             value: choices.syntaxTheme,
             options: SyntaxTheme.literals.map((theme) => [theme, themeNames[theme]]),
             picked: (syntaxTheme) => settings.changed({ syntaxTheme }),

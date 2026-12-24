@@ -21,6 +21,10 @@ show their hotkey.
 
 No button opens the command menu, to keep the window calm.
 
+Ship other words for every command and setting, because a reader who comes from another tool knows
+other names. A command found by its own name comes first, so the words never change what a known
+name does. A command that only has a hotkey is there to read.
+
 Use Ctrl+P to go to one file and Ctrl+F for the search field, as in editors and browsers. Ctrl+F in
 the field switches between text and file names. Tab would be shorter, but people expect it to move
 on, above all with a screen reader.
@@ -42,12 +46,18 @@ work there. The command menu therefore does not show them.
 Speech input can press single letters by accident, and they cannot be turned off, so WCAG 2.1.4 is
 not met. A new reader learns of the command menu only from tooltips and documentation.
 
+Somebody has to write the other words for each new command. The type checker asks for them. When
+nothing fits, a command that shares one word with what was typed can still show.
+
 ## Alternatives considered
 
 Writing the keys at each control needs no table, but nothing would catch a tooltip that shows the
 wrong keys.
 
 A package for loose matching needs less code of ours, but is one more dependency.
+
+An AI model finds a command from other words about as well, but it needs a key and a connection, and
+sends out what was typed.
 
 Letting people change the hotkeys would need storage and conflict handling that nobody has asked
 for.

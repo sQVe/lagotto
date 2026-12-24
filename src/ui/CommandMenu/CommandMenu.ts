@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect';
+import { Effect, Schema, Struct } from 'effect';
 import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
@@ -8,6 +8,7 @@ import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';
 import { commands, hotkey, keysOf, onlyName } from '../commands.ts';
 import { foldFilesNames, foldFoldersNames } from '../folding.ts';
+import { foundSettings, Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import {
   describeDrawn,
   DrawnLayout,
@@ -18,12 +19,34 @@ import {
   wrapName,
 } from '../ViewMenu.ts';
 import { listFiles } from './filePicker.ts';
+import { findCommands } from './findCommands.ts';
+import {
+  groupingSynonyms,
+  hotkeySynonyms,
+  layoutSynonyms,
+  settingSynonyms,
+  synonyms,
+  synonymsOfKind,
+} from './synonyms.ts';
 
-const hotkeys = Object.values(commands).map((command) => ({
-  label: command.name,
-  keys: keysOf(command),
+const hotkeys = Struct.keys(commands).map((id) => ({
+  id,
+  label: commands[id].name,
+  synonyms: hotkeySynonyms[id],
+  keys: keysOf(commands[id]),
   icon: icons.keyboard,
 }));
+
+/** The commands with a hotkey that also have a row of their own, or that open this menu. */
+const listedApart = new Set<keyof typeof commands>([
+  'menu',
+  'files',
+  'sidebar',
+  'settings',
+  'viewed',
+]);
+
+const otherHotkeys = hotkeys.filter(({ id }) => !listedApart.has(id));
 
 const describeSwitch = (isOn: boolean) => (isOn ? 'On' : 'Off');
 
@@ -62,7 +85,7 @@ const Events = UiSchema.TaggedEnum({
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
   PickedSidebar: {},
-  PickedSettings: {},
+  PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
 });
@@ -86,7 +109,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
   PickedSidebar: {},
-  PickedSettings: {},
+  PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   ReturnedFocus: {},
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
@@ -227,11 +250,11 @@ export const CommandMenu = Html.component({
         FadeOut.make({}),
         HtmlCommand.waitForPaint(() => CommandMenuMessage.ReturnedFocus()),
       ),
-    PickedSettings: (context) =>
+    PickedSettings: (context, { _tag, ...asked }) =>
       context
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
-        .emit(Events.PickedSettings()),
+        .emit(Events.PickedSettings(asked)),
     ReturnedFocus: (context) => context.emit(Events.PickedSidebar()),
     FadedOut: ({ model }) => (model.open ? model : { ...model, drawn: false }),
   },
@@ -250,6 +273,7 @@ export const CommandMenu = Html.component({
         choices: kinds.map((kind) => ({
           label: (kind.picked ? 'Stop filtering' : 'Filter') + ' by kind: ' + kind.name,
           short: kind.name,
+          synonyms: synonymsOfKind(kind.name),
           detail: String(kind.count),
           current: kind.picked,
           message: CommandMenuMessage.PickedKind({ kind: kind.name }),
@@ -264,6 +288,7 @@ export const CommandMenu = Html.component({
           {
             label: 'Group files by folder',
             short: 'Folder',
+            synonyms: groupingSynonyms.folder,
             detail: undefined,
             current: grouping === 'folder',
             message: CommandMenuMessage.PickedGrouping({ grouping: 'folder' }),
@@ -271,6 +296,7 @@ export const CommandMenu = Html.component({
           {
             label: 'Group files by kind',
             short: 'Kind',
+            synonyms: groupingSynonyms.kind,
             detail: undefined,
             current: grouping === 'kind',
             message: CommandMenuMessage.PickedGrouping({ grouping: 'kind' }),
@@ -285,6 +311,7 @@ export const CommandMenu = Html.component({
         choices: layouts.map(([value, name]) => ({
           label: 'Diff layout: ' + name,
           short: name,
+          synonyms: layoutSynonyms[value],
           detail: value === 'automatic' && layout === value ? describeDrawn(drawn) : undefined,
           current: value === layout,
           message: CommandMenuMessage.PickedLayout({ layout: value }),
@@ -294,6 +321,7 @@ export const CommandMenu = Html.component({
 
     const goToFile = {
       label: commands.files.name + '…',
+      synonyms: hotkeySynonyms.files,
       icon: icons.file,
       keys: keysOf(commands.files),
       opens: true,
@@ -302,6 +330,7 @@ export const CommandMenu = Html.component({
 
     const changeOneFile = {
       label: oneFileName,
+      synonyms: synonyms.oneFile,
       note: describeSwitch(oneFile),
       icon: icons.oneFile,
       message: CommandMenuMessage.PickedOneFile({ on: !oneFile }),
@@ -309,6 +338,7 @@ export const CommandMenu = Html.component({
 
     const changeWrap = {
       label: wrapName,
+      synonyms: synonyms.wrap,
       note: describeSwitch(wrap),
       icon: icons.wrap,
       message: CommandMenuMessage.PickedWrap({ wrap: !wrap }),
@@ -316,6 +346,7 @@ export const CommandMenu = Html.component({
 
     const changeWhitespace = {
       label: whitespaceName,
+      synonyms: synonyms.whitespace,
       note: describeSwitch(hideWhitespace),
       icon: icons.space,
       message: CommandMenuMessage.PickedWhitespace({ hide: !hideWhitespace }),
@@ -323,6 +354,7 @@ export const CommandMenu = Html.component({
 
     const changeRendered = {
       label: renderedName,
+      synonyms: synonyms.rendered,
       note: describeSwitch(rendered) + ', after reload',
       icon: icons.rendered,
       message: CommandMenuMessage.PickedRendered({ rendered: !rendered }),
@@ -330,6 +362,7 @@ export const CommandMenu = Html.component({
 
     const changeSidebar = {
       label: commands.sidebar.name,
+      synonyms: hotkeySynonyms.sidebar,
       icon: icons.hideSidebar,
       keys: keysOf(commands.sidebar),
       message: CommandMenuMessage.PickedSidebar(),
@@ -337,9 +370,10 @@ export const CommandMenu = Html.component({
 
     const openSettings = {
       label: commands.settings.name,
+      synonyms: hotkeySynonyms.settings,
       icon: icons.settings,
       keys: keysOf(commands.settings),
-      message: CommandMenuMessage.PickedSettings(),
+      message: CommandMenuMessage.PickedSettings({}),
     };
 
     const markFile =
@@ -348,6 +382,7 @@ export const CommandMenu = Html.component({
         : [
             {
               label: viewed ? 'Mark file as not viewed' : commands.viewed.name,
+              synonyms: viewed ? synonyms.notViewed : hotkeySynonyms.viewed,
               icon: icons.check,
               keys: keysOf(commands.viewed),
               message: CommandMenuMessage.PickedViewed(),
@@ -357,37 +392,45 @@ export const CommandMenu = Html.component({
     const foldAll = [
       {
         label: foldFilesNames.collapse,
+        synonyms: synonyms.collapseFiles,
         icon: icons.collapse,
         disabled: !fileFolds.open,
         message: CommandMenuMessage.FoldedFiles({ closed: true }),
       },
       {
         label: foldFilesNames.expand,
+        synonyms: synonyms.expandFiles,
         icon: icons.expand,
         disabled: !fileFolds.closed,
         message: CommandMenuMessage.FoldedFiles({ closed: false }),
       },
       {
         label: foldFoldersNames.collapse,
+        synonyms: synonyms.collapseFolders,
         icon: icons.collapse,
         disabled: !folderFolds.open,
         message: CommandMenuMessage.FoldedFolders({ closed: true }),
       },
       {
         label: foldFoldersNames.expand,
+        synonyms: synonyms.expandFolders,
         icon: icons.expand,
         disabled: !folderFolds.closed,
         message: CommandMenuMessage.FoldedFolders({ closed: false }),
       },
     ];
 
-    const words = model.query.toLowerCase().split(/\s+/u);
-
-    const matches = ({ label }: { label: string }) =>
-      words.every((word) => label.toLowerCase().includes(word));
+    const openSetting = Struct.keys(foundSettings).map((setting) => ({
+      label: foundSettings[setting].name,
+      synonyms: settingSynonyms[setting],
+      note: commands.settings.name,
+      icon: icons.settings,
+      message: CommandMenuMessage.PickedSettings({ page: foundSettings[setting].page, setting }),
+    }));
 
     const showHotkeys = {
       label: 'Hotkeys…',
+      synonyms: synonyms.hotkeys,
       icon: icons.keyboard,
       opens: true,
       message: CommandMenuMessage.OpenedSubmenu({ submenu: 'hotkeys' }),
@@ -399,7 +442,7 @@ export const CommandMenu = Html.component({
       }
 
       if (model.submenu === 'hotkeys') {
-        return [{ name: 'Hotkeys', commands: hotkeys.filter(matches) }];
+        return [{ name: 'Hotkeys', commands: findCommands(model.query, hotkeys) }];
       }
 
       const inside = submenus.find(({ id }) => id === model.submenu);
@@ -407,48 +450,54 @@ export const CommandMenu = Html.component({
       if (inside) {
         const { name, icon, choices } = inside;
 
-        const listed = choices.map(({ short, detail, current, message }) => ({
+        const listed = choices.map(({ short, synonyms: others, detail, current, message }) => ({
           label: short,
+          synonyms: others,
           detail,
           current,
           icon,
           message,
         }));
 
-        return [{ name, commands: listed.filter(matches) }];
+        return [{ name, commands: findCommands(model.query, listed) }];
       }
 
-      const showAll = filtering
-        ? [
-            {
-              label: 'Show all files',
-              icon: icons.filter,
-              message: CommandMenuMessage.PickedAll(),
-            },
-          ]
-        : [];
+      const showAll = {
+        label: 'Show all files',
+        synonyms: synonyms.showAll,
+        icon: icons.filter,
+        disabled: !filtering,
+        message: CommandMenuMessage.PickedAll(),
+      };
 
-      const showOnly =
-        viewed === undefined || alone === selected
-          ? []
-          : [{ label: onlyName, icon: icons.file, message: CommandMenuMessage.PickedOnly() }];
+      const showOnly = {
+        label: onlyName,
+        synonyms: synonyms.showOnly,
+        icon: icons.file,
+        disabled: viewed === undefined || alone === selected,
+        message: CommandMenuMessage.PickedOnly(),
+      };
+
+      const idle = [showAll, showOnly].filter(({ disabled }) => disabled);
 
       // Typing reaches every choice at once, so nobody has to know which list holds it.
-      const actions =
-        model.query.trim() === ''
-          ? submenus.map(({ id, name, now, icon }) => ({
-              label: name + '…',
-              note: now,
-              icon,
-              opens: true,
-              message: CommandMenuMessage.OpenedSubmenu({ submenu: id }),
-            }))
-          : submenus.flatMap(({ icon, choices }) => choices.map((choice) => ({ ...choice, icon })));
+      const isTyping = model.query.trim() !== '';
+
+      const actions = !isTyping
+        ? submenus.map(({ id, name, now, icon }) => ({
+            label: name + '…',
+            synonyms: '',
+            note: now,
+            icon,
+            opens: true,
+            message: CommandMenuMessage.OpenedSubmenu({ submenu: id }),
+          }))
+        : submenus.flatMap(({ icon, choices }) => choices.map((choice) => ({ ...choice, icon })));
 
       const listed = [
-        ...showAll,
+        ...(showAll.disabled ? [] : [showAll]),
         goToFile,
-        ...showOnly,
+        ...(showOnly.disabled ? [] : [showOnly]),
         ...actions,
         changeOneFile,
         changeWrap,
@@ -459,9 +508,14 @@ export const CommandMenu = Html.component({
         ...foldAll,
         openSettings,
         showHotkeys,
+        ...(isTyping ? openSetting : []),
+        // Each only says which key to press.
+        ...(isTyping ? otherHotkeys : []),
+        // Dimmed. Without them, their words would find a command that does the opposite.
+        ...(isTyping ? idle : []),
       ];
 
-      return [{ name: 'Actions', commands: listed.filter(matches) }];
+      return [{ name: 'Actions', commands: findCommands(model.query, listed) }];
     };
 
     const back = model.submenu === undefined ? undefined : CommandMenuMessage.LeftSubmenu();

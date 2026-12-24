@@ -228,6 +228,7 @@ imports = [
 path = "src/ui/CommandMenu"
 imports = [
   "core/choices",
+  "core/fileGroups",
   "core/findFiles",
   "kit/FileTree",
   "kit/icons",
@@ -235,6 +236,7 @@ imports = [
   "ui/ViewMenu",
   "ui/commands",
   "ui/folding",
+  "ui/settingsDialog",
 ]
 
 [modules."ui/DiffView/DiffView"]
