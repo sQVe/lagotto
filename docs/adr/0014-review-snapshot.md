@@ -13,8 +13,19 @@ files can change between those actions.
 Stream Git output into a temporary file per connected client. Index byte ranges and row counts while
 writing. Send the ordered file list and page heights first. Serve patch text by page number from the
 snapshot for both rendering and copying. Release it when the client disconnects or replaces the
-review. Reload by opening a new connection, so a page number never needs to say which review it
-belongs to. Before the app quits, wait for running saves and for the snapshot to be deleted.
+review. Before the app quits, wait for running saves and for the snapshot to be deleted.
+
+Load newer changes over a second connection, so a page number never needs to say which review it
+belongs to. The older review stays on screen, and keeps its snapshot, until the newer one is drawn.
+Then both change places at once, and the older connection closes when no request can still wait for
+an answer. A load that fails therefore changes nothing. Wait for marks and comments to be saved
+before reading, so that the newer review has them. Move the cursor of a comment that is being
+written along, and wait for the first letter of a new one, because the next letter would run a
+hotkey.
+
+After a load, keep the first line on screen that the newer diff still has in place. Find it by its
+number in the old version while that version is the same, and otherwise by its text and the lines
+around it.
 
 List the pages for two columns and for one in the same pass. A long rewrite in one column shows all
 removed lines before the added ones, so it needs other pages than two columns do. Number both in one
@@ -72,11 +83,15 @@ type from the bytes, because a file name can be wrong.
 ## Consequences
 
 Jumps have stable positions and page requests cannot mix later edits into a loaded review. Opening a
-review scans both diffs and needs temporary disk space proportional to them. Reloading picks up
-edits. A cleanup that never ends would keep the app running without a window. Rows bound the work
-per page, but a very long line can still be costly.
+review scans both diffs and needs temporary disk space proportional to them. Loading again picks up
+edits, and needs space for two snapshots for about half a minute. A cleanup that never ends would
+keep the app running without a window. Rows bound the work per page, but a very long line can still
+be costly.
 
 ## Alternatives considered
+
+Reloading the whole page would need no second connection, but the reader would lose their place,
+their search and the code they opened.
 
 Asking Git for more context would need no copy of the old file, but it diffs the working file again
 and could show newer edits.

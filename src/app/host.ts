@@ -272,8 +272,10 @@ export const host = Effect.fn('host')(function* (
     ...review
   }: OpenReview) {
     const { saved, problem } = yield* saving.withPermit(comments.open(place));
-    const byFile = Map.groupBy(saved.comments, (comment) => fileOf(comment, files));
-    const shown: (typeof ShownComment.Type)[] = [];
+    const ids = new Set(saved.comments.map(({ id }) => id));
+    const others = Array.from(quoted.values()).filter(({ id }) => !ids.has(id));
+    const byFile = Map.groupBy([...saved.comments, ...others], (comment) => fileOf(comment, files));
+    const placed: (typeof ShownComment.Type)[] = [];
     let unread = problem;
 
     for (const [index, some] of byFile) {
@@ -291,11 +293,18 @@ export const host = Effect.fn('host')(function* (
         const { id, text } = comment;
 
         quoted.set(id, comment);
-        shown.push({ id, index, text, ...placeComment(comment, Option.getOrUndefined(versions)) });
+        placed.push({ id, index, text, ...placeComment(comment, Option.getOrUndefined(versions)) });
       }
     }
 
-    return { shown, ...(unread === undefined ? {} : { problem: unread }) };
+    const shown = placed.filter(({ id }) => ids.has(id));
+    const unsaved = placed.filter(({ id }) => !ids.has(id));
+
+    return {
+      shown,
+      ...(unsaved.length > 0 && { unsaved }),
+      ...(unread === undefined ? {} : { problem: unread }),
+    };
   });
 
   const quote = Effect.fn('quote')(function* (

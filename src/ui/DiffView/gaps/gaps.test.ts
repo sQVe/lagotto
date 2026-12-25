@@ -439,3 +439,41 @@ test('opens lines again at the end of a file once its length is known', async ()
   gaps.follow(new Set([0]));
   await expect.poll(() => gaps.partsOf(0, 1).above.map(placeOf)).toEqual([[20, 20, 20]]);
 });
+
+test('a newer version of the review keeps the same lines open', async () => {
+  const older = await learnedStore();
+
+  older.gaps.open(0, 0, 'below');
+  older.gaps.open(0, 2, 'above');
+
+  // Two lines more at the top of the file, and a change that splits the hidden lines at the end.
+  const newer: PagedFile = {
+    first: 0,
+    pages: [8],
+    gaps: [
+      [1, 3, 50],
+      [80, 85, 8],
+      [94, 99],
+    ],
+  };
+
+  const gaps = gapStore(
+    [newer],
+    page,
+    { old: async () => facts, hidden: async () => '' },
+    new AbortController().signal,
+    () => undefined,
+    older.gaps.keep(),
+  );
+
+  const below = (gap: number) => gaps.partsOf(0, gap).below.map(placeOf);
+  const above = (gap: number) => gaps.partsOf(0, gap).above.map(placeOf);
+
+  expect(below(0)).toEqual([[31, 33, 20]]);
+  expect(above(1)).toEqual([[80, 85, 8]]);
+  expect(gaps.awaitsEnd(0)).toBe(true);
+
+  gaps.follow(new Set([0]));
+  await expect.poll(() => gaps.awaitsEnd(0)).toBe(false);
+  expect(above(2)).toEqual([[94, 99, 6]]);
+});

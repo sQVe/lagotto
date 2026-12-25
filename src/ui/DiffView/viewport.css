@@ -1,9 +1,22 @@
+.reviewPanes {
+  height: 100%;
+  min-width: 0;
+  position: relative;
+}
+
 .reviewPane {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   min-width: 0;
   position: relative;
+
+  /* A newer version of the review draws behind the one that shows, at its real size. */
+  &[data-waiting] {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+  }
 }
 
 /* Code covers an outline on the diff itself, or on lines that the reader opened. */

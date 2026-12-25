@@ -57,6 +57,19 @@ interface Context {
   readonly signal: AbortSignal;
 }
 
+/** What was typed in the boxes, for a newer version of the review to go on with. */
+export interface Writing {
+  readonly texts: ReadonlyMap<string, string>;
+  /** The comment with the cursor, and what is selected in it. */
+  readonly cursor?: {
+    readonly id: string;
+    readonly from: number;
+    readonly to: number;
+    /** Which page of code in its file it is on. */
+    readonly part?: number;
+  };
+}
+
 export interface Comments {
   readonly set: (next: readonly Comment[]) => void;
   /** Starts a new comment, and puts the cursor in it once it is drawn. */
@@ -95,6 +108,11 @@ export interface Comments {
   readonly restoreFocus: () => HTMLElement | undefined;
   /** The comment that is being written, also while its page is drawn again. */
   readonly editing: () => Comment | undefined;
+  readonly find: (id: string) => Comment | undefined;
+  /** Leaves out the texts that the review already knows. */
+  readonly writing: (known: readonly Comment[]) => Writing;
+  /** Goes on with what was typed in an older version of the review. */
+  readonly write: (older: Writing) => void;
   readonly close: () => void;
 }
 
@@ -202,6 +220,31 @@ const textRanges = ({ lines, numbers }: Column, covered: Comment): readonly Rang
 const linesOf = ({ numbers }: Column, comment: Comment | undefined): ReadonlySet<number> =>
   (comment && !comment.characters ? stretchOn(numbers, comment)?.solid : undefined) ??
   new Set<number>();
+
+/** Whether the cursor is in a comment without text. */
+export const isStartingComment = (): boolean => {
+  const { activeElement } = document;
+
+  return (
+    activeElement instanceof HTMLTextAreaElement &&
+    activeElement.matches('.commentField') &&
+    activeElement.value.trim() === ''
+  );
+};
+
+/** Two versions of the review can be drawn at once, so each only takes its own ranges away. */
+const ownHighlight = (name: string) => {
+  let own: readonly Range[] = [];
+
+  return (ranges: readonly Range[]) => {
+    const highlight = CSS.highlights.get(name) ?? new Highlight();
+
+    own.forEach((range) => highlight.delete(range));
+    ranges.forEach((range) => highlight.add(range));
+    own = ranges;
+    CSS.highlights.set(name, highlight);
+  };
+};
 
 export const diffComments = ({
   layout,
@@ -360,8 +403,10 @@ export const diffComments = ({
         showLit();
       },
       blur: () => {
-        // The window can lose the focus without the reader leaving the comment.
-        if (!isHeld && document.hasFocus()) {
+        const isBehind = document.querySelector('dialog:modal') !== null;
+
+        // The window or a dialog can take the focus without the reader leaving the comment.
+        if (!isHeld && !isBehind && document.hasFocus()) {
           finish(id);
         }
       },
@@ -523,21 +568,16 @@ export const diffComments = ({
         .map((range) => ({ id: comment.id, range })),
     );
 
+  const showAll = ownHighlight('commented');
+  const showCurrent = ownHighlight('current-comment');
+
   const paintCharacters: Comments['paintCharacters'] = (pages, rows) => {
-    const all = new Highlight();
-    const current = new Highlight();
     const found = [...pages.flatMap(rangesOnPage), ...rows.flatMap(rangesInRow)];
 
-    for (const { id, range } of found) {
-      all.add(range);
+    const current = found.filter(({ id }) => id === lit());
 
-      if (id === lit()) {
-        current.add(range);
-      }
-    }
-
-    CSS.highlights.set('commented', all);
-    CSS.highlights.set('current-comment', current);
+    showAll(found.map(({ range }) => range));
+    showCurrent(current.map(({ range }) => range));
   };
 
   const editing = () => entries.get(focused ?? wanted ?? '')?.comment;
@@ -591,10 +631,40 @@ export const diffComments = ({
     return isNew ? box.element : undefined;
   };
 
+  const writing: Comments['writing'] = (known) => {
+    const saved = new Map(known.map(({ id, text }) => [id, text]));
+    const all = Array.from(entries, ([id, { comment }]) => [id, comment.text] as const);
+    const texts = new Map(all.filter(([id, text]) => saved.get(id) !== text));
+    const id = focused ?? '';
+    const field = entries.get(id)?.box.field;
+
+    return field
+      ? { texts, cursor: { id, from: field.selectionStart, to: field.selectionEnd } }
+      : { texts };
+  };
+
+  const write = ({ texts, cursor }: Writing) => {
+    for (const [id, entry] of entries) {
+      const text = texts.get(id) ?? entry.comment.text;
+
+      if (text !== entry.comment.text) {
+        entry.comment = { ...entry.comment, text };
+        entry.box.field.value = text;
+      }
+    }
+
+    if (cursor && entries.has(cursor.id)) {
+      entries.get(cursor.id)?.box.field.setSelectionRange(cursor.from, cursor.to);
+      wanted = cursor.id;
+      isHeld = true;
+      place();
+    }
+  };
+
   const close = () => {
     entries = new Map();
-    CSS.highlights.delete('commented');
-    CSS.highlights.delete('current-comment');
+    showAll([]);
+    showCurrent([]);
   };
 
   return {
@@ -611,6 +681,9 @@ export const diffComments = ({
     keepFocus,
     restoreFocus,
     editing,
+    find: (id) => entries.get(id)?.comment,
+    writing,
+    write,
     close,
   };
 };

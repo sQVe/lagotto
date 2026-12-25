@@ -891,6 +891,39 @@ empty `XDG_DATA_HOME`.
 6. Mark every change of the long file with Space. The file should count as viewed, also after
    Whitespace hidden is clicked and after a reload.
 
+## Load newer changes
+
+Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
+
+1. Scroll to the middle of long.txt. Add three lines at its top, then load. Expect the same line in
+   the same place, without a flash, and the added lines above it. Load again ten times without an
+   edit and expect nothing to move.
+2. Open hidden lines, close a file, select two files and search for a word. Go to its second match.
+   Edit another file and load. Expect the same lines open, the same files closed and selected, and
+   the search at the same match, with its matches still highlighted.
+3. Mark a file as viewed and load at once. Expect the mark. Edit that file and load. Expect it open,
+   with “Changed since viewed” in its header.
+4. Undo every change of the file you are at and load. Expect the next file, and a message that the
+   other one is no longer in the diff, which goes away by itself.
+5. Rename `.git` and load. Expect a message, and the review as it was, which still scrolls to pages
+   you have not seen. Rename it back and load. Expect the message to go away.
+6. Scroll to the end of long.txt, so that the next file fills most of the screen. Undo the last
+   change of long.txt and load. Expect the lines of the next file in the same place.
+7. Open the menu of a file, add a file above it and load. Expect the menu to close.
+8. Put three files in Review, put one off, and clear the rest. Add a file that sorts before them and
+   load. Expect the same files in Review, in the same order, and the new one in Files. Edit a
+   cleared file and load. Expect it back in Files.
+9. Write a comment. With the cursor in it, add a line at the top of its file, load and type on.
+   Expect the box in the same place, under the same line, with every letter in it. Load with the
+   cursor in a comment without text, and expect the load to wait for the first letter. Scroll far
+   away from a comment you are writing, load and type, and expect every letter in it. Do the same in
+   a rendered document. Do it once more with Settings open during the load. Take the changes out of
+   the file while you write, load and type on. Expect no command to run and a message that the
+   comments come back with the file.
+10. Check out another branch and load. Expect its name, its first file and its own marks.
+11. Load from the command menu, and with Settings open. The page should never reload. Press F5 in
+    the browser and expect the page to reload.
+
 ## Review Markdown
 
 In a fresh disposable repository, commit a README.md on main with a heading, a paragraph, a list

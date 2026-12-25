@@ -4,11 +4,21 @@ import { HtmlPlay, HtmlScene } from 'effect/ui/html/testing';
 import { TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { DiffView, Pages, RenderDiff, pageRequest, serveBatch } from './DiffView.ts';
+import { DiffView, Pages, RenderDiff, Reported, pageRequest, serveBatch } from './DiffView.ts';
 
 const props = {
+  version: 0,
   files: [
-    { path: 'a', first: 0, pages: [1], kind: 'new', label: 'Added', additions: 1, deletions: 0 },
+    {
+      path: 'a',
+      status: 'A',
+      first: 0,
+      pages: [1],
+      kind: 'new',
+      label: 'Added',
+      additions: 1,
+      deletions: 0,
+    },
   ],
   listed: [0],
   viewed: [],
@@ -31,10 +41,51 @@ const props = {
   sequence: 0,
 };
 
+const lineOf = (line: number) => ({ old: [], new: [[line, line] as const] });
+
 it.effect('hands the patch to Pierre', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(DiffView, props);
     scene.expectMount(RenderDiff(props));
+  }),
+);
+
+it.effect('leaves out what is reported about another version, whose files have other numbers', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(DiffView, { ...props, version: 1 });
+    const message = { _tag: 'ToggledViewed' as const, index: 0 };
+
+    scene.expectMount(RenderDiff({ ...props, version: 1 }));
+    scene.mounted(RenderDiff, Reported.Reported({ version: 0, message }));
+    scene.mounted(RenderDiff, Reported.Reported({ version: 1, message }));
+    scene.emitted(message);
+  }),
+);
+
+it.effect('takes what the reader writes in an older version, with the lines of the newer one', () =>
+  Effect.gen(function* () {
+    const now = { id: 'one', index: 1, text: 'Why', lines: lineOf(5), under: 'new' as const };
+    const newer = { ...props, version: 1, comments: [now] };
+    const scene = yield* HtmlScene.make(DiffView, newer);
+    const typed = { ...now, index: 0, lines: lineOf(3), text: 'Why not' };
+    const message = { _tag: 'ChangedComment' as const, comment: typed };
+
+    scene.expectMount(RenderDiff(newer));
+    scene.mounted(RenderDiff, Reported.Reported({ version: 0, message }));
+    scene.emitted({ ...message, comment: { ...now, text: 'Why not' } });
+  }),
+);
+
+it.effect('keeps what the reader writes in an older version when its file is gone', () =>
+  Effect.gen(function* () {
+    const newer = { ...props, version: 1 };
+    const scene = yield* HtmlScene.make(DiffView, newer);
+    const comment = { id: 'one', index: 0, text: 'Why', lines: lineOf(3), under: 'new' as const };
+    const message = { _tag: 'ChangedComment' as const, comment };
+
+    scene.expectMount(RenderDiff(newer));
+    scene.mounted(RenderDiff, Reported.Reported({ version: 0, message }));
+    scene.emitted({ ...message, comment: { ...comment, index: -1 } });
   }),
 );
 

@@ -81,6 +81,8 @@ export const Review = Schema.Struct({
       picture: Schema.optionalKey(Schema.Boolean),
       status: Schema.String,
       from: Schema.optionalKey(Schema.String),
+      /** The id of the old version, for a file that can hide lines. */
+      old: Schema.optionalKey(Schema.String),
       mode: Schema.optionalKey(Schema.String),
       group: Group,
       reason: Schema.optionalKey(Schema.String),
@@ -158,8 +160,13 @@ export const ShownComment = Schema.Struct({
   was: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
+/** For a comment whose file has left the review. It is saved, and shows again with its file. */
+export const noFile = -1;
+
 export const Comments = Schema.Struct({
   shown: Schema.Array(ShownComment),
+  /** Where comments would be that are not saved, such as one that was deleted and can come back. */
+  unsaved: Schema.optionalKey(Schema.Array(ShownComment)),
   problem: Schema.optionalKey(Schema.String),
 });
 

@@ -1,0 +1,648 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
+import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
+import { Story } from 'effect/ui/testing';
+import { expect } from 'vitest';
+
+import type { Marks, Review } from '../core/review.ts';
+import { ResizePanel } from '../kit/controls/resizer.ts';
+import { commands, hotkey } from './commands.ts';
+import {
+  FocusDiff,
+  ReadAgain,
+  ReadReview,
+  ReviewMessage,
+  ReviewViewNoDeps,
+  SaveComments,
+  SaveMarks,
+  SearchText,
+  UseVersion,
+  WaitForNotice,
+} from './ReviewView.ts';
+
+const reviewOf = (paths: readonly string[], branch = 'topic'): typeof Review.Type => ({
+  branch,
+  base: 'main',
+  files: paths.map((path, index) => ({
+    path,
+    status: 'M',
+    first: index,
+    pages: [1],
+    group: 'code',
+    additions: 1,
+    deletions: 0,
+  })),
+});
+
+const choices = {
+  grouping: 'folder',
+  rendered: true,
+  layout: 'automatic',
+  oneFile: false,
+  wrap: true,
+  hideWhitespace: true,
+  sidebar: true,
+  hide: '',
+  hideEverywhere: '',
+  elsewhere: {},
+  font: '',
+  textSize: 13,
+  tabWidth: 4,
+  syntaxTheme: 'lagotto',
+  editor: '',
+  commentKey: 'enter',
+} as const;
+
+const noMarks: typeof Marks.Type = {
+  viewed: [],
+  parts: [],
+  changed: [],
+  queue: [],
+  cleared: [],
+};
+
+const first = (marks = noMarks) =>
+  ReviewMessage.LoadedReview({
+    repositories: [],
+    review: reviewOf(['a.ts', 'b.ts', 'c.ts']),
+    marks,
+    comments: { shown: [] },
+    choices,
+  });
+
+const again = (paths: readonly string[], marks = noMarks, version = 1) =>
+  ReviewMessage.LoadedAgain({ version, review: reviewOf(paths), marks, comments: { shown: [] } });
+
+const start = Effect.fn('start')(function* (marks: typeof Marks.Type = noMarks) {
+  const story = yield* Story.make(ReviewViewNoDeps, {});
+
+  story.resolve(ReadReview, first(marks));
+
+  return story;
+});
+
+const [{ ctrl = false, meta = false } = {}] = hotkey(commands.load, undefined);
+const load = { key: 'r', ctrl, meta, modal: true, editable: true };
+
+const used = ReviewMessage.UsedVersion();
+/** Every file, as in the first version. */
+const all = ['a.ts', 'b.ts', 'c.ts'];
+const requested = ReviewMessage.RequestedLoad();
+
+it.effect('follows every file to its new place', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    story.send(ReviewMessage.ToggledFiles({ files: [2] }));
+    story.send(ReviewMessage.ChangedClosed({ closed: [0] }));
+    story.send(requested);
+    expect(story.model).toMatchObject({ selected: 1, reached: 'Loading changes…' });
+
+    story
+      .expectExact(ReadAgain.make({ version: 1 }))
+      .resolve(ReadAgain, again(['0.ts', 'a.ts', 'b.ts', 'c.ts']))
+      .expectExact(UseVersion.make({ version: 1 }))
+      .resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({
+      version: 1,
+      load: { step: 'none' },
+      selected: 2,
+      selection: [2, 3],
+      closed: [1],
+      reached: 'Loaded changes',
+      gone: undefined,
+    });
+  }),
+);
+
+it.effect('opens a viewed file that changed, and leaves the other closed files closed', () =>
+  Effect.gen(function* () {
+    const story = yield* start({ ...noMarks, viewed: [0, 1] });
+
+    expect(story.model).toMatchObject({ closed: [0, 1] });
+    story.send(ReviewMessage.ChangedClosed({ closed: [0, 1, 2] })).send(requested);
+
+    story
+      .resolve(ReadAgain, again(all, { ...noMarks, viewed: [0], changed: [1] }))
+      .resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({ viewed: [0], changed: [1], closed: [0, 2] });
+  }),
+);
+
+it.effect('goes on to the next file when the one on screen is gone, and says so once', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 })).send(requested);
+    story.resolve(ReadAgain, again(['a.ts', 'c.ts'])).resolve(UseVersion, used);
+
+    const said = 'b.ts is no longer in the diff.';
+
+    expect(story.model).toMatchObject({ selected: 1, gone: said, reached: said });
+    story.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+    expect(story.model).toMatchObject({ gone: undefined });
+  }),
+);
+
+it.effect('starts another branch from the top with its own marks', () =>
+  Effect.gen(function* () {
+    const story = yield* start({ ...noMarks, viewed: [0] });
+    const other = reviewOf(['a.ts', 'b.ts', 'c.ts'], 'other');
+
+    story.send(ReviewMessage.ClickedFile({ index: 2 })).send(requested);
+
+    story
+      .resolve(
+        ReadAgain,
+        ReviewMessage.LoadedAgain({
+          version: 1,
+          review: other,
+          marks: noMarks,
+          comments: { shown: [] },
+        }),
+      )
+      .resolve(UseVersion, used)
+      .resolve(FocusDiff, ReviewMessage.FocusedDiff());
+
+    expect(story.model).toMatchObject({
+      review: { branch: 'other' },
+      version: 1,
+      selected: 0,
+      selection: [],
+      viewed: [],
+      closed: [],
+    });
+  }),
+);
+
+it.effect('keeps the review when a load fails, and can load after that', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const alert = HtmlLocator.role('alert');
+
+    scene.resolve(ReadReview, first()).expectMount(ResizePanel({}));
+    scene.fireDocument('keydown', load).expectHandled();
+    scene.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'No base' }));
+    scene.expect(alert).toHaveText('No base');
+    scene.expect(HtmlLocator.role('heading', { name: 'a.tsModified' })).toExist();
+
+    scene.fireDocument('keydown', load).expectHandled();
+    scene.expect(alert).toBeAbsent();
+    scene.expectExact(ReadAgain.make({ version: 2 }));
+    scene.resolve(ReadAgain, again(['b.ts'], noMarks, 2)).resolve(UseVersion, used);
+    scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+    scene.expect(HtmlLocator.role('heading', { name: 'b.tsModified' })).toExist();
+  }),
+);
+
+it.effect('loads once at a time', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    story.send(requested).keepPending(ReadAgain).send(requested);
+    story.expectExact(ReadAgain.make({ version: 1 }));
+    story.resolve(ReadAgain, again(all)).resolve(UseVersion, used);
+  }),
+);
+
+it.effect('waits for a mark that is being saved, so that the load has it', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+    const marks = [{ index: 0, viewed: true }];
+    const save = SaveMarks.make({ marks });
+
+    story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+    story.keepPending(SaveMarks).send(requested).expectExact(save);
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks }));
+    story.expectExact(ReadAgain.make({ version: 1 }));
+    story.resolve(ReadAgain, again(all)).resolve(UseVersion, used);
+  }),
+);
+
+it.effect('reads again when a mark is made during a load', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+    const marks = [{ index: 0, viewed: true }];
+
+    story
+      .send(requested)
+      .keepPending(ReadAgain)
+      .send(ReviewMessage.ToggledViewed({ index: 0 }));
+
+    story.resolve(ReadAgain, again(['late.ts']));
+    expect(story.model).toMatchObject({ version: 0, viewed: [0] });
+
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks }));
+    story.expectExact(ReadAgain.make({ version: 2 }));
+
+    story.resolve(ReadAgain, again(all, { ...noMarks, viewed: [0] }, 2)).resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({ version: 2, viewed: [0] });
+  }),
+);
+
+it.effect('does not load over a mark that cannot be saved', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+    const marks = [{ index: 0, viewed: true }];
+    const failed = ReviewMessage.FailedMarks({ marks, message: 'Disk full' });
+
+    story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+    story.keepPending(SaveMarks).send(requested);
+    story.resolve(SaveMarks, failed);
+    expect(story.model).toMatchObject({ version: 0, load: { step: 'none' }, unsavedMarks: marks });
+    expect(story.model).toHaveProperty('loadProblem', expect.stringContaining('marks'));
+
+    // Without the notice, a load tries to save it again first.
+    story.send(ReviewMessage.ClosedLoadProblem());
+    story.send(requested).expectExact(SaveMarks.make({ marks }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks }));
+    story.resolve(ReadAgain, again(all)).resolve(UseVersion, used);
+  }),
+);
+
+it.effect('loads without a mark that cannot be saved when asked again', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+    const marks = [{ index: 0, viewed: true }];
+
+    story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+    story.keepPending(SaveMarks).send(requested);
+    story.resolve(SaveMarks, ReviewMessage.FailedMarks({ marks, message: 'Disk full' }));
+
+    story.send(requested).expectExact(ReadAgain.make({ version: 1 }));
+    // Without newer changes, the mark is still on screen and still not saved.
+    story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'No base' }));
+    expect(story.model).toMatchObject({ viewed: [0], unsavedMarks: marks });
+
+    story.send(requested).expectExact(SaveMarks.make({ marks }));
+    story.resolve(SaveMarks, ReviewMessage.FailedMarks({ marks, message: 'Disk full' }));
+
+    story
+      .send(requested)
+      .resolve(ReadAgain, again(all, noMarks, 2))
+      .resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({ version: 2, viewed: [], unsavedMarks: [] });
+  }),
+);
+
+it.effect('keeps Review and Done in order, with every file at its new place', () =>
+  Effect.gen(function* () {
+    const queue = [{ index: 2, off: false }];
+    const story = yield* start({ ...noMarks, queue, cleared: [{ index: 0, changed: false }] });
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 })).send(requested);
+
+    story
+      .resolve(
+        ReadAgain,
+        again(['0.ts', ...all], {
+          ...noMarks,
+          queue: [{ index: 3, off: false }],
+          cleared: [{ index: 1, changed: true }],
+        }),
+      )
+      .resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({
+      selected: 2,
+      listed: [3, 0, 1, 2],
+      waiting: [3],
+      sections: [{ files: [3] }, { files: [0, 1, 2] }, { files: [] }],
+    });
+  }),
+);
+
+it.effect('goes on to the next file when the one on screen is done in the newer version', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 })).send(requested);
+
+    story.resolve(ReadAgain, again(all, { ...noMarks, viewed: [1] })).resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({ selected: 2, listed: [0, 2], gone: undefined });
+  }),
+);
+
+it.effect('saves a move that failed before, so that the load has it', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+    const places = [{ index: 1, place: 'review' as const, off: false }];
+    const save = SaveMarks.make({ marks: [], places });
+
+    story.send(ReviewMessage.ToggledReview({ index: 1 })).expectExact(save);
+
+    story.resolve(
+      SaveMarks,
+      ReviewMessage.FailedMarks({ marks: [], places, message: 'Disk full' }),
+    );
+
+    story.send(requested).expectExact(save);
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [], places }));
+    story.resolve(ReadAgain, again(all)).resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({ version: 1, unsavedPlaces: [], marksProblem: undefined });
+  }),
+);
+
+it.effect('no longer offers to undo a clear from before the load', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    story.send(ReviewMessage.PickedClear());
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
+    expect(story.model).toMatchObject({ undoable: [0, 1, 2] });
+    story.send(requested).resolve(ReadAgain, again(all)).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ undoable: [], queueBefore: [] });
+  }),
+);
+
+const written = (index: number, text: string) => ({
+  id: 'one',
+  index,
+  text,
+  lines: { old: [], new: [[3, 3] as const] },
+  under: 'new' as const,
+});
+
+it.effect('waits for a comment that is being saved, also when the reader types during a load', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    const type = (text: string) =>
+      story.send(ReviewMessage.ChangedComment({ comment: written(1, text) }));
+
+    type('Why').keepPending(SaveComments).send(requested);
+    story.expectExact(SaveComments.make({ comments: [written(1, 'Why')] }));
+    story.resolve(SaveComments, ReviewMessage.SavedComments());
+    story.expectExact(ReadAgain.make({ version: 1 })).keepPending(ReadAgain);
+
+    type('Why not').resolve(ReadAgain, again(all));
+    expect(story.model).toMatchObject({ version: 0, comments: [{ text: 'Why not' }] });
+    story.resolve(SaveComments, ReviewMessage.SavedComments());
+    story.expectExact(ReadAgain.make({ version: 2 }));
+
+    story
+      .resolve(
+        ReadAgain,
+        ReviewMessage.LoadedAgain({
+          version: 2,
+          review: reviewOf(['0.ts', ...all]),
+          marks: noMarks,
+          comments: { shown: [written(2, 'Why not')] },
+        }),
+      )
+      .resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({ comments: [{ index: 2, text: 'Why not' }] });
+  }),
+);
+
+it.effect('keeps a comment that could not be saved, for the next save', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+    const comments = [written(1, 'Why')];
+
+    story.send(ReviewMessage.ChangedComment({ comment: written(1, 'Why') }));
+    story.keepPending(SaveComments).send(requested);
+    story.resolve(SaveComments, ReviewMessage.FailedComments({ comments, message: 'Disk full' }));
+    expect(story.model).toMatchObject({ version: 0, load: { step: 'none' } });
+
+    story
+      .send(requested)
+      .resolve(ReadAgain, again(['0.ts', ...all]))
+      .resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({
+      version: 1,
+      comments: [{ index: 2, text: 'Why' }],
+      unsavedComments: [{ index: 2, text: 'Why' }],
+      commentsProblem: 'Disk full',
+    });
+  }),
+);
+
+it.effect('brings a deleted comment back at the line where its code is now', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+    const moved = { ...written(2, 'Why'), lines: { old: [], new: [[4, 4]] as const } };
+    const comments = { shown: [], unsaved: [{ ...moved, text: '' }] };
+
+    story.send(ReviewMessage.ChangedComment({ comment: written(1, 'Why') }));
+    story.resolve(SaveComments, ReviewMessage.SavedComments());
+    story.send(ReviewMessage.DroppedComment({ comment: written(1, 'Why') }));
+    story.resolve(SaveComments, ReviewMessage.SavedComments());
+    story.send(requested);
+
+    story
+      .resolve(
+        ReadAgain,
+        ReviewMessage.LoadedAgain({
+          version: 1,
+          review: reviewOf(['0.ts', ...all]),
+          marks: noMarks,
+          comments,
+        }),
+      )
+      .resolve(UseVersion, used);
+
+    story.send(ReviewMessage.PressedUndoDelete());
+    expect(story.model).toMatchObject({ comments: [moved] });
+    story.resolve(SaveComments, ReviewMessage.SavedComments());
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+  }),
+);
+
+const foundLine = (file: number, line: number, text: string) => ({
+  file,
+  line,
+  kind: 'unchanged' as const,
+  count: 1,
+  excerpt: ['', text, ''] as const,
+});
+
+it.effect('searches again and stays at the match that has the same text', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    const answer = (lines: readonly ReturnType<typeof foundLine>[]) =>
+      ReviewMessage.FoundText({ query: 'retry', found: { lines, more: false, hidden: 0 } });
+
+    story.send(ReviewMessage.PickedMode({ mode: 'text' }));
+    story.send(ReviewMessage.TypedQuery({ query: 'retry' }));
+    story.resolve(SearchText, answer([foundLine(0, 3, 'retry one'), foundLine(1, 5, 'retry two')]));
+    story.send(ReviewMessage.PressedEnter({ back: false }));
+    expect(story.model).toMatchObject({ at: 1 });
+
+    story.send(requested).resolve(ReadAgain, again(['0.ts', 'a.ts', 'b.ts', 'c.ts']));
+
+    story
+      .resolve(UseVersion, used)
+      .resolve(
+        SearchText,
+        answer([
+          foundLine(0, 1, 'retry zero'),
+          foundLine(1, 3, 'retry one'),
+          foundLine(2, 5, 'retry new'),
+          foundLine(2, 9, 'retry two'),
+        ]),
+      );
+
+    expect(story.model).toMatchObject({ at: 3, query: 'retry' });
+  }),
+);
+
+it.effect('reads the review again after it could not be read at all', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, ReviewMessage.FailedReview({ message: 'No base' })).send(requested);
+    expect(story.model).toEqual({ state: 'loading' });
+    story.resolve(ReadReview, first());
+    expect(story.model).toMatchObject({ state: 'ready' });
+  }),
+);
+
+const mixed: typeof Review.Type = {
+  branch: 'topic',
+  base: 'main',
+  files: [
+    {
+      path: 'one.ts',
+      status: 'M',
+      first: 0,
+      pages: [1],
+      group: 'code',
+      additions: 1,
+      deletions: 1,
+    },
+    {
+      path: 'pnpm-lock.yaml',
+      status: 'A',
+      first: 1,
+      pages: [1],
+      group: 'generated',
+      reason: 'lock file',
+      additions: 1,
+      deletions: 0,
+    },
+  ],
+};
+
+it.effect('a successful review replaces an earlier failure', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, ReviewMessage.FailedReview({ message: 'Offline' }));
+
+    story.send(
+      ReviewMessage.LoadedReview({
+        comments: { shown: [] },
+        repositories: [],
+        review: mixed,
+        marks: noMarks,
+        choices: { ...choices, grouping: 'kind' },
+      }),
+    );
+
+    expect(story.model).toEqual({
+      state: 'ready',
+      review: {
+        ...mixed,
+        files: [
+          { ...mixed.files[0], group: 'Code', kind: 'change', label: 'Modified' },
+          {
+            ...mixed.files[1],
+            group: 'Generated',
+            kind: 'new',
+            label: 'Added · Starts closed: lock file',
+            note: 'Starts closed: lock file',
+            closed: true,
+          },
+        ],
+      },
+      version: 0,
+      load: { step: 'none', version: 0 },
+      loadProblem: undefined,
+      gone: undefined,
+      saves: 0,
+      groups: [
+        { name: 'Code', count: 1 },
+        { name: 'Generated', count: 1 },
+      ],
+      query: '',
+      mode: 'name',
+      found: undefined,
+      at: 0,
+      openMatches: [],
+      searchProblem: undefined,
+      kinds: [],
+      only: '',
+      pinned: undefined,
+      selection: [],
+      anchor: [],
+      outside: undefined,
+      choices: { ...choices, grouping: 'kind' },
+      unsaved: {},
+      exposed: [],
+      problem: undefined,
+      viewed: [],
+      parts: [],
+      replaced: [],
+      changed: [],
+      queue: [],
+      cleared: [],
+      unsavedMarks: [],
+      unsavedPlaces: [],
+      unsavedWaited: [],
+      undoable: [],
+      queueBefore: [],
+      pointed: undefined,
+      marksProblem: undefined,
+      sorted: [0, 1],
+      comments: [],
+      unsavedComments: [],
+      savingComments: false,
+      commentsProblem: undefined,
+      deletedComments: [],
+      order: [0, 1],
+      sections: [
+        { name: 'Review', files: [], flat: true, folded: false },
+        { name: 'Files', files: [0, 1], flat: false, folded: false },
+        { name: 'Done', files: [], flat: true, folded: true },
+      ],
+      matching: [0, 1],
+      waiting: [],
+      rows: [0, 1],
+      listed: [0, 1],
+      hidden: [],
+      hiddenBy: { lagottoFile: 0, everywhere: 0 },
+      passed: [],
+      repositories: [],
+      settings: { open: false, page: undefined, scope: undefined },
+      lacksFont: false,
+      fonts: [],
+      fileProblem: undefined,
+      selected: 0,
+      recent: [],
+      act: 'visit',
+      target: 0,
+      sequence: 0,
+      closed: [1],
+      folders: { open: false, closed: false },
+      foldFolders: { closed: false, sequence: 0 },
+      reached: '',
+      shown: [null, null],
+      opened: [],
+      copyFailed: false,
+      editorProblem: undefined,
+      copyable: false,
+      drawn: 'split',
+    });
+  }),
+);

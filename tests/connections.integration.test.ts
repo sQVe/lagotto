@@ -1,0 +1,79 @@
+import { NodeServices } from '@effect/platform-node';
+import { expect, it } from '@effect/vitest';
+import { Effect, FileSystem, Layer } from 'effect';
+import { Socket } from 'effect/socket';
+
+import { createFixture } from '../scripts/fixture.ts';
+import { host } from '../src/app/host.ts';
+import { clientProtocol, messageSocket } from '../src/app/transport.ts';
+import { Connections } from '../src/ui/reload/connections.ts';
+
+const prepare = Effect.fn('prepare')(function* () {
+  const files = yield* FileSystem.FileSystem;
+  const root = yield* files.makeTempDirectoryScoped();
+  const folder = yield* files.makeTempDirectoryScoped();
+  yield* createFixture(root);
+  const connect = yield* host(root, { data: folder + '/data', config: folder + '/config' });
+
+  const socket = Layer.effect(
+    Socket.Socket,
+    Effect.suspend(() => {
+      const channel = new MessageChannel();
+      connect(messageSocket(channel.port2));
+
+      return messageSocket(channel.port1);
+    }),
+  );
+
+  const context = yield* Layer.build(Connections.layer(clientProtocol.pipe(Layer.provide(socket))));
+
+  return { files, root, connections: yield* Connections.pipe(Effect.provideContext(context)) };
+});
+
+it.live('says at once why a newer version cannot be read, and keeps the older one', () =>
+  Effect.gen(function* () {
+    const { files, root, connections } = yield* prepare();
+    yield* connections.open(0, (client) => client.readReview());
+    yield* connections.use(0);
+    yield* files.rename(root + '/.git', root + '/.moved');
+
+    const error = yield* connections
+      .open(1, (client) => client.readReview())
+      .pipe(Effect.flip, Effect.timeout('5 seconds'));
+
+    expect(error).toMatchObject({ message: 'This path is not a Git repository.' });
+
+    const client = yield* connections.current;
+    expect(yield* client.readPage({ index: 0 })).toBeDefined();
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('reads a newer version while the older one stays as it was', () =>
+  Effect.gen(function* () {
+    const { files, root, connections } = yield* prepare();
+    const { review } = yield* connections.open(0, (client) => client.readReview());
+    yield* connections.use(0);
+
+    const index = review.files.findIndex(({ path }) => path === 'long.txt');
+    const page = { index: review.files[index]?.first ?? -1 };
+    const older = yield* connections.current;
+    const before = yield* older.readPage(page);
+
+    yield* files.writeFileString(root + '/long.txt', 'All of it is new.\n');
+    yield* files.writeFileString(root + '/0.txt', 'Added since.\n');
+
+    const newer = yield* connections.open(1, (client) => client.readReview());
+    const added = newer.review.files.findIndex(({ path }) => path === '0.txt');
+    const own = newer.review.files.find(({ path }) => path === 'long.txt');
+
+    expect(review.files.some(({ path }) => path === '0.txt')).toBe(false);
+    expect(added).toBeGreaterThanOrEqual(0);
+    expect(yield* older.readPage(page)).toEqual(before);
+
+    yield* connections.use(1);
+    const client = yield* connections.current;
+    const after = yield* client.readPage({ index: own?.first ?? -1 });
+
+    expect(JSON.stringify(after)).toContain('All of it is new.');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

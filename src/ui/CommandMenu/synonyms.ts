@@ -35,6 +35,7 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
     'restore comment, bring back, recover, revert deletion, get back, undelete, removed comment, return note',
   editor:
     'ide, external editor, vim, neovim, vscode, zed, emacs, jetbrains, edit file, launch, open externally',
+  load: 'reload, refresh, update, sync, fetch latest, new edits, newer files, read again, out of date, stale',
   copy: 'clipboard, copy text, selected lines, copy code, highlighted text, copy snippet, copy range, copy diff',
 };
 

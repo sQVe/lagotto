@@ -25,7 +25,7 @@ export interface Marks {
 }
 
 interface Context {
-  readonly files: Files;
+  readonly files: () => Files;
   readonly rows: () => Pick<Rows, 'indices' | 'counts'>;
   readonly shown: () => View;
   /** The row of the current file. */
@@ -73,7 +73,7 @@ export const rowContent = ({
 
   const countIn = (row: FileTreeVisibleRow) => rows().counts.get(row.path) ?? 0;
 
-  const fileAt = (path: string) => files[indexAt(path)];
+  const fileAt = (path: string) => files()[indexAt(path)];
 
   const isViewed = (row: FileTreeVisibleRow) => marks().viewed.has(indexAt(row.path));
 

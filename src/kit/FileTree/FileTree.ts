@@ -92,6 +92,7 @@ const RenderTree = Mount.makeStream(
         };
 
         let view: View = initial;
+        let drawn = files;
         let folded = firstFold.sequence;
         let active: number | undefined;
         /** Whether the review went to the file that is shown next. */
@@ -129,9 +130,10 @@ const RenderTree = Mount.makeStream(
         const follow = Effect.fnUntraced(function* ({
           selected,
           fold,
+          files: nextFiles,
           ...next
-        }: View & Pick<typeof Props.Type, 'selected' | 'fold'>) {
-          const arranged = next.sections !== view.sections;
+        }: typeof Props.Type) {
+          const arranged = nextFiles !== drawn || next.sections !== view.sections;
           const redrawn = looksDifferent(next, view);
           const opened = next.open && !view.open;
           const initialMount = active === undefined;
@@ -139,9 +141,10 @@ const RenderTree = Mount.makeStream(
           isGoing ||= next.moves !== view.moves;
 
           view = next;
+          drawn = nextFiles;
 
           if (arranged) {
-            tree.arrange(view);
+            tree.arrange(view, nextFiles);
           }
 
           if (redrawn) {

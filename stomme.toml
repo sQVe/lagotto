@@ -11,6 +11,16 @@ app = "src/app"
 [exceptions]
 extra_docs = ["docs/design-system.md"]
 
+[[large_files]]
+path = "src/ui/DiffView/viewport.ts"
+lines = 4800
+reason = "One scroll state machine, which a load also has to save and restore"
+
+[[large_files]]
+path = "src/ui/ReviewView.ts"
+lines = 3400
+reason = "One model with every change to it"
+
 [modules."app/browserHost"]
 path = "src/app/browserHost.ts"
 imports = ["app/host"]
@@ -50,7 +60,7 @@ imports = []
 
 [modules."app/renderer"]
 path = "src/app/renderer.ts"
-imports = ["app/pointing", "app/transport", "ui/ReviewView"]
+imports = ["app/pointing", "app/transport", "ui/ReviewView", "ui/reload/connections"]
 
 [modules."app/transport"]
 path = "src/app/transport.ts"
@@ -279,12 +289,22 @@ imports = [
 
 [modules."ui/DiffView/DiffView"]
 path = "src/ui/DiffView/DiffView.ts"
-imports = ["core/choices", "core/lineRanges", "core/review", "ui/DiffView/viewport"]
+imports = [
+  "core/choices",
+  "core/lineRanges",
+  "core/review",
+  "ui/DiffView/comments",
+  "ui/DiffView/keptReview",
+  "ui/DiffView/versions",
+  "ui/DiffView/viewport",
+  "ui/reload/sameFiles",
+]
 
 [modules."ui/DiffView/comments"]
 path = "src/ui/DiffView/comments"
 public = [
   "src/ui/DiffView/comments/about.ts",
+  "src/ui/DiffView/comments/around.ts",
   "src/ui/DiffView/comments/lines.ts",
   "src/ui/DiffView/comments/painting.ts",
   "src/ui/DiffView/comments/rendered.ts",
@@ -351,6 +371,10 @@ imports = [
   "ui/DiffView/layout/place",
   "ui/DiffView/selection",
 ]
+
+[modules."ui/DiffView/keptReview"]
+path = "src/ui/DiffView/keptReview.ts"
+imports = ["ui/DiffView/gaps", "ui/DiffView/scroll/sameLine"]
 
 [modules."ui/DiffView/layout/place"]
 path = "src/ui/DiffView/layout/place.ts"
@@ -462,6 +486,10 @@ imports = []
 path = "src/ui/DiffView/scroll/keptView.ts"
 imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/prose"]
 
+[modules."ui/DiffView/scroll/sameLine"]
+path = "src/ui/DiffView/scroll/sameLine.ts"
+imports = ["ui/DiffView/layout/place", "ui/DiffView/scroll/heldLine", "ui/DiffView/selection"]
+
 [modules."ui/DiffView/scroll/settle"]
 path = "src/ui/DiffView/scroll/settle.ts"
 imports = []
@@ -488,6 +516,19 @@ imports = [
 path = "src/ui/DiffView/spaceKey.ts"
 imports = []
 
+[modules."ui/DiffView/strayTyping"]
+path = "src/ui/DiffView/strayTyping.ts"
+imports = ["ui/DiffView/spaceKey"]
+
+[modules."ui/DiffView/versions"]
+path = "src/ui/DiffView/versions.ts"
+imports = [
+  "ui/DiffView/comments",
+  "ui/DiffView/keptReview",
+  "ui/DiffView/strayTyping",
+  "ui/DiffView/viewport",
+]
+
 [modules."ui/DiffView/viewport"]
 path = "src/ui/DiffView/viewport.ts"
 imports = [
@@ -502,6 +543,7 @@ imports = [
   "ui/DiffView/currentLine",
   "ui/DiffView/fileHeader",
   "ui/DiffView/gaps",
+  "ui/DiffView/keptReview",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/rowLines",
@@ -517,6 +559,7 @@ imports = [
   "ui/DiffView/scroll/heldLine",
   "ui/DiffView/scroll/horizontal",
   "ui/DiffView/scroll/keptView",
+  "ui/DiffView/scroll/sameLine",
   "ui/DiffView/scroll/settle",
   "ui/DiffView/selection",
   "ui/DiffView/spaceKey",
@@ -561,6 +604,7 @@ imports = [
   "ui/ActionMenu",
   "ui/CommandMenu",
   "ui/DiffView/DiffView",
+  "ui/DiffView/comments",
   "ui/DiffView/gaps",
   "ui/DiffView/selection",
   "ui/FileFilter",
@@ -573,6 +617,8 @@ imports = [
   "ui/hiding",
   "ui/narrowing",
   "ui/queue",
+  "ui/reload/connections",
+  "ui/reload/sameFiles",
   "ui/settingsDialog",
   "ui/sidebarButton",
   "ui/textSearch",
@@ -637,6 +683,14 @@ imports = [
   "ui/viewed",
 ]
 
+[modules."ui/reload/connections"]
+path = "src/ui/reload/connections.ts"
+imports = ["core/review"]
+
+[modules."ui/reload/sameFiles"]
+path = "src/ui/reload/sameFiles.ts"
+imports = []
+
 [modules."ui/settingsDialog"]
 path = "src/ui/settingsDialog"
 imports = [
@@ -660,6 +714,7 @@ imports = [
 ]
 
 # This test opens the settings in the whole review screen. The settings themselves must not use it.
+
 [modules."ui/settingsDialog.test"]
 path = "src/ui/settingsDialog/settingsDialog.test.ts"
 imports = ["ui/ReviewView"]

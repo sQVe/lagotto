@@ -26,7 +26,7 @@ interface PagedRange extends CodeRange {
 }
 
 /** The lines of a page, each with its sign. */
-const signedLines = (text: string) => {
+export const signedLines = (text: string): readonly string[] => {
   // Search by LF only: a multiline regex also starts lines after U+2028 and U+2029.
   const header = text.startsWith('@@ ') ? -1 : text.indexOf('\n@@ ');
 

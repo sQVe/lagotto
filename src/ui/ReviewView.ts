@@ -1,5 +1,4 @@
-import { Effect, Layer, Schema, Struct } from 'effect';
-import { RpcClient } from 'effect/rpc';
+import { Effect, Layer, Schedule, Schema, Struct } from 'effect';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
@@ -24,11 +23,9 @@ import {
   Repository,
   Review,
   ReviewError,
-  Reviews,
   SearchedFiles,
   ShownComment,
 } from '../core/review.ts';
-import type { HiddenLines } from '../core/review.ts';
 import { button } from '../kit/controls/button.ts';
 import { ResizePanel } from '../kit/controls/resizer.ts';
 import { FileTree } from '../kit/FileTree/FileTree.ts';
@@ -50,12 +47,14 @@ import {
   dropComment,
   failSave,
   finishSave,
+  loadComments,
   startSave,
   undoDelete,
 } from './comments.ts';
 import type { Commented } from './comments.ts';
+import { isStartingComment } from './DiffView/comments/comments.ts';
 import { DiffView, Pages, Shown } from './DiffView/DiffView.ts';
-import type { Content } from './DiffView/DiffView.ts';
+import type { PageSource } from './DiffView/DiffView.ts';
 import { hidesCode } from './DiffView/gaps/gaps.ts';
 import { selectedLine } from './DiffView/selection/painted.ts';
 import { FileFilter, Mode } from './FileFilter.ts';
@@ -98,6 +97,9 @@ import {
   turnReview,
   undoClear,
 } from './queue.ts';
+import { Connections } from './reload/connections.ts';
+import { nearestNow, sameFiles, stillListed } from './reload/sameFiles.ts';
+import type { SameFiles } from './reload/sameFiles.ts';
 import { controlOf, Page, Setting, settingsDialog } from './settingsDialog/settingsDialog.ts';
 import { sidebarButton } from './sidebarButton.ts';
 import { matchList } from './textSearch/matchList.ts';
@@ -325,6 +327,19 @@ const lineAt = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
 /** Whether a line has its number in the old version. */
 const isOld = ({ kind }: { readonly kind: string }) => kind === 'removed';
 
+/** Finds a line among newer matches. An edit above moves it, so its text comes before its number. */
+const sameMatch = (
+  lines: (typeof Found.Type)['lines'],
+  line: (typeof Found.Type)['lines'][number],
+) => {
+  const own = lines.filter((other) => other.file === line.file && isOld(other) === isOld(line));
+  const alike = own.filter(({ excerpt }) => excerpt.join('') === line.excerpt.join(''));
+  const distance = (other: typeof line) => Math.abs(other.line - line.line);
+  const [closest] = alike.toSorted((a, b) => distance(a) - distance(b));
+
+  return closest ?? own.find((other) => other.line === line.line);
+};
+
 /**
  * Keeps the reader where they are when the same search has a new answer, because the diff now shows
  * other lines. When the current match is gone, the first one of its file takes over, or else of the
@@ -358,9 +373,7 @@ const keepMatch = (
 
   const nth = matchAt(model.found.lines, model.at)?.nth ?? 0;
 
-  const row = lines.findIndex(
-    (other) => other.file === line.file && isOld(other) === isOld(line) && other.line === line.line,
-  );
+  const row = lines.indexOf(sameMatch(lines, line) ?? line);
 
   // The limit can cut the last line short.
   const isGone = nth >= (lines[row]?.count ?? 0);
@@ -581,6 +594,13 @@ const changesToSave = {
   places: Schema.optionalKey(Schema.Array(Placed)),
 };
 
+const Load = Schema.Struct({
+  /** It waits until every mark is saved, so that the newer version has them. */
+  step: Schema.Literals(['none', 'waiting', 'reading']),
+  /** The version last asked for. */
+  version: Schema.Int,
+});
+
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: {
     review: Review,
@@ -591,6 +611,11 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     problem: Schema.optionalKey(Schema.String),
   },
   FailedReview: { message: Schema.String },
+  RequestedLoad: {},
+  LoadedAgain: { version: Schema.Int, review: Review, marks: Marks, comments: Comments },
+  FailedLoad: { version: Schema.Int, message: Schema.String },
+  ClosedLoadProblem: {},
+  UsedVersion: {},
   ViewedFile: { index: Schema.Int },
   ClickedFile: { index: Schema.Int },
   ToggledFiles: { files: Schema.Array(Schema.Int) },
@@ -720,17 +745,67 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const client = yield* RpcClient.make(Reviews);
+      const connections = yield* Connections;
 
       return () =>
-        // The host knows the repository, which some choices belong to, once it has read the review.
-        Effect.all([client.readReview(), client.readChoices()]).pipe(
-          Effect.timeout('30 seconds'),
-          Effect.match({
-            onSuccess: ([opened, saved]) => ReviewMessage.LoadedReview({ ...opened, ...saved }),
-            onFailure: (error) => ReviewMessage.FailedReview({ message: explain(error) }),
-          }),
-        );
+        connections
+          .open(0, (client) =>
+            // The host knows the repository, which some choices belong to, once it has read the
+            // review.
+            Effect.all([client.readReview(), client.readChoices()]).pipe(
+              Effect.timeout('30 seconds'),
+            ),
+          )
+          .pipe(
+            Effect.tap(() => connections.use(0)),
+            Effect.match({
+              onSuccess: ([opened, saved]) => ReviewMessage.LoadedReview({ ...opened, ...saved }),
+              onFailure: (error) => ReviewMessage.FailedReview({ message: explain(error) }),
+            }),
+          );
+    }),
+  );
+}
+
+/** A new comment is only known once it has text, and a load would take it away until then. */
+const waitForComment = Effect.sync(isStartingComment).pipe(
+  Effect.repeat({ while: (isStarting) => isStarting, schedule: Schedule.spaced('100 millis') }),
+);
+
+/** Reads the review as it is now, while the one on screen stays in use. */
+export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgain', {
+  args: { version: Schema.Int },
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const connections = yield* Connections;
+
+      return ({ version }) =>
+        connections
+          .open(version, (client) => client.readReview().pipe(Effect.timeout('30 seconds')))
+          .pipe(
+            Effect.tap(() => waitForComment),
+            Effect.match({
+              onSuccess: (opened) => ReviewMessage.LoadedAgain({ version, ...opened }),
+              onFailure: (error) => ReviewMessage.FailedLoad({ version, message: explain(error) }),
+            }),
+          );
+    }),
+  );
+}
+
+/** Lets everything after it read the version on screen. */
+export class UseVersion extends Command.Service<UseVersion>()('lagotto/ui/UseVersion', {
+  args: { version: Schema.Int },
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const connections = yield* Connections;
+
+      return ({ version }) => Effect.as(connections.use(version), ReviewMessage.UsedVersion());
     }),
   );
 }
@@ -741,10 +816,10 @@ export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/Save
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const client = yield* RpcClient.make(Reviews);
+      const { current } = yield* Connections;
 
       return ({ changes }) =>
-        client.saveChoices({ changes }).pipe(
+        Effect.flatMap(current, (client) => client.saveChoices({ changes })).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: () => ReviewMessage.SavedChoices({ changes }),
@@ -761,10 +836,10 @@ export class SaveMarks extends Command.Service<SaveMarks>()('lagotto/ui/SaveMark
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const client = yield* RpcClient.make(Reviews);
+      const { current } = yield* Connections;
 
       return (changes) =>
-        client.saveMarks(changes).pipe(
+        Effect.flatMap(current, (client) => client.saveMarks(changes)).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: () => ReviewMessage.SavedMarks(changes),
@@ -782,10 +857,10 @@ export class OpenInEditor extends Command.Service<OpenInEditor>()('lagotto/ui/Op
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const client = yield* RpcClient.make(Reviews);
+      const { current } = yield* Connections;
 
       return ({ index, line }) =>
-        client.openInEditor({ index, line }).pipe(
+        Effect.flatMap(current, (client) => client.openInEditor({ index, line })).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: () => ReviewMessage.OpenedEditor(),
@@ -802,10 +877,10 @@ export class SaveComments extends Command.Service<SaveComments>()('lagotto/ui/Sa
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const client = yield* RpcClient.make(Reviews);
+      const { current } = yield* Connections;
 
       return ({ comments }) =>
-        client.saveComments({ comments }).pipe(
+        Effect.flatMap(current, (client) => client.saveComments({ comments })).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: () => ReviewMessage.SavedComments(),
@@ -824,10 +899,10 @@ export class SearchText extends Command.Service<SearchText>()('lagotto/ui/Search
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const client = yield* RpcClient.make(Reviews);
+      const { current } = yield* Connections;
 
       return ({ query, ...where }) =>
-        client.searchText({ query, ...where }).pipe(
+        Effect.flatMap(current, (client) => client.searchText({ query, ...where })).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: (found) => ReviewMessage.FoundText({ query, found }),
@@ -946,9 +1021,15 @@ const goAfter = <M extends Parameters<typeof leaveVisit>[0] & Searched>(
   return { moved, searches: followed === turned ? searches : searchesFor(moved) };
 };
 
+/** A version that is being read can lack what is saved now, so it is read again after. */
+const readAfterSave = (load: typeof Load.Type): typeof Load.Type =>
+  load.step === 'reading' ? { ...load, step: 'waiting' } : load;
+
 /** Saves marks and moves, together with the moves that could not be saved before. */
 const saveChanges = <
   M extends Pick<Narrowed, 'queue' | 'cleared'> & {
+    readonly load: typeof Load.Type;
+    readonly saves: number;
     readonly unsavedPlaces: readonly number[];
     readonly unsavedWaited: readonly number[];
   },
@@ -965,8 +1046,10 @@ const saveChanges = <
 
   const save = SaveMarks.make({ marks, ...(places.length > 0 ? { places } : {}) });
 
+  const counted = { ...model, saves: model.saves + 1, load: readAfterSave(model.load) };
+
   // Only the last thing that the reader did can be undone.
-  return { saving: { ...model, unsavedPlaces: [], unsavedWaited: [], undoable: [] }, save };
+  return { saving: { ...counted, unsavedPlaces: [], unsavedWaited: [], undoable: [] }, save };
 };
 
 /** The files that a hotkey is about, when that is more than the current one. */
@@ -1158,12 +1241,13 @@ const afterHotkey = {
   comment: ReviewMessage.RequestedComment(),
   undoDelete: ReviewMessage.PressedUndoDelete(),
   editor: ReviewMessage.PickedEditor({}),
+  load: ReviewMessage.RequestedLoad(),
   copy: ReviewMessage.CopiedSelection(),
 };
 
 /** Saves what changed, unless a save is under way that goes on with it. */
-const saveComments = <M extends Commented>(changed: M) => {
-  const { model, saves } = startSave(changed);
+const saveComments = <M extends Commented & { readonly load: typeof Load.Type }>(changed: M) => {
+  const { model, saves } = startSave({ ...changed, load: readAfterSave(changed.load) });
 
   return { model, saving: saves.map((comments) => SaveComments.make({ comments })) };
 };
@@ -1182,6 +1266,9 @@ const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
   );
 };
 
+const describeGone = (path: string, hasComments: boolean) =>
+  path + ' is no longer in the diff.' + (hasComments ? ' Its comments come back with it.' : '');
+
 const drawAlerts = (
   h: Html.H<typeof ReviewMessage.Type>,
   {
@@ -1192,6 +1279,8 @@ const drawAlerts = (
     deletedComments,
     searchProblem,
     editorProblem,
+    loadProblem,
+    gone,
     copyFailed,
   }: Pick<Commented, 'commentsProblem' | 'deletedComments'> & {
     problem: string | undefined;
@@ -1199,6 +1288,8 @@ const drawAlerts = (
     marksProblem: string | undefined;
     searchProblem: string | undefined;
     editorProblem: string | undefined;
+    loadProblem: string | undefined;
+    gone: string | undefined;
     copyFailed: boolean;
   },
 ) => {
@@ -1220,6 +1311,10 @@ const drawAlerts = (
 
   const wrongEditor = drawProblem(editorProblem, ReviewMessage.ClosedEditorProblem());
 
+  const failedLoad = drawProblem(loadProblem, ReviewMessage.ClosedLoadProblem());
+
+  const goneFile = gone === undefined ? null : h.p.class('alert', 'calm').children(gone);
+
   const copyFailure = copyFailed
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
     : null;
@@ -1230,9 +1325,10 @@ const drawAlerts = (
     { undo: ReviewMessage.PressedUndoDelete(), close: ReviewMessage.ClosedDeleted() },
   );
 
-  const problems = [wrong, wrongFile, wrongMarks, wrongComments, wrongSearch, wrongEditor];
+  const saving = [wrong, wrongFile, wrongMarks, wrongComments];
+  const problems = [...saving, wrongSearch, wrongEditor, failedLoad];
 
-  return h.div.class('alerts').children(...problems, deleted, copyFailure);
+  return h.div.class('alerts').children(...problems, deleted, copyFailure, goneFile);
 };
 
 const searchIn = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
@@ -1443,217 +1539,503 @@ const drawMatches = (
   }).onMount(keys);
 };
 
+const ReviewModel = Schema.Union([
+  Schema.Struct({ state: Schema.Literal('loading') }),
+  Schema.Struct({ state: Schema.Literal('failed'), error: Schema.String }),
+  Schema.Struct({
+    state: Schema.Literal('ready'),
+    review: PresentedReview,
+    /** Which version of the review is on screen. Loading the changes again makes the next one. */
+    version: Schema.Int,
+    load: Load,
+    loadProblem: Schema.UndefinedOr(Schema.String),
+    /** The file that the reader was in, for a moment after a load without it. */
+    gone: Schema.UndefinedOr(Schema.String),
+    groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
+    query: Schema.String,
+    mode: Mode,
+    kinds: Schema.Array(Schema.String),
+    only: Schema.String,
+    pinned: Schema.UndefinedOr(Schema.Int),
+    selection: Schema.Array(Schema.Int),
+    anchor: Schema.Array(Schema.Int),
+    found: Schema.UndefinedOr(Answer),
+    /** The match the reader is at, among all of them. */
+    at: Schema.Int,
+    /** The files that show their matches in the list. */
+    openMatches: Schema.Array(Schema.Int),
+    searchProblem: Schema.UndefinedOr(Schema.String),
+    choices: Choices,
+    /** Choices that could not be saved. They go with the next save. */
+    unsaved: ChoiceChanges,
+    /** The files that show their whitespace changes although the others hide them. */
+    exposed: Schema.Array(Schema.Int),
+    /** What is wrong with the saved choices, until it is fixed or closed. */
+    problem: Schema.UndefinedOr(Schema.String),
+    /** What is wrong with lagotto.json, until it is closed. */
+    fileProblem: Schema.UndefinedOr(Schema.String),
+    viewed: Schema.Array(Schema.Int),
+    parts: Schema.Array(Part),
+    replaced: Schema.Array(Part),
+    /** Files that changed after they were viewed. */
+    changed: Schema.Array(Schema.Int),
+    /** The files to review, in order. */
+    queue: Schema.Array(Queued),
+    cleared: Schema.Array(Cleared),
+    /** The files that were just cleared, until the reader sorts or marks another one. */
+    undoable: Schema.Array(Schema.Int),
+    /** Review as it was before that, which undoing brings back. */
+    queueBefore: Schema.Array(Queued),
+    /** The files in the folder that the keyboard is on, or nothing when it is elsewhere. */
+    pointed: Schema.UndefinedOr(Schema.Array(Schema.Int)),
+    /** Marks that could not be saved. They go with the next save. */
+    unsavedMarks: Schema.Array(Mark),
+    /** Files whose move to or from Review could not be saved. They go with the next save too. */
+    unsavedPlaces: Schema.Array(Schema.Int),
+    /** Which of them came out of Review. */
+    unsavedWaited: Schema.Array(Schema.Int),
+    /** How many saves of marks have no answer yet. */
+    saves: Schema.Int,
+    /** What is wrong with the saved marks, until it is fixed or closed. */
+    marksProblem: Schema.UndefinedOr(Schema.String),
+    comments: Schema.Array(ShownComment),
+    unsavedComments: Schema.Array(Comment),
+    savingComments: Schema.Boolean,
+    /** What is wrong with the saved comments, until it is fixed or closed. */
+    commentsProblem: Schema.UndefinedOr(Schema.String),
+    deletedComments: Schema.Array(ShownComment),
+    /** Every file as it is sorted by folder or kind. */
+    sorted: Schema.Array(Schema.Int),
+    order: Schema.Array(Schema.Int),
+    sections: Schema.Array(Section),
+    /** The files in Review that the tree or the diff shows, in order. */
+    waiting: Schema.Array(Schema.Int),
+    /** The files in the tree, those of them that the reader can select, and those in the diff. */
+    matching: Schema.Array(Schema.Int),
+    rows: Schema.Array(Schema.Int),
+    listed: Schema.Array(Schema.Int),
+    /** The files that the filter leaves out. */
+    hidden: Schema.Array(Schema.Int),
+    hiddenBy: HiddenBy,
+    outside: Schema.UndefinedOr(Schema.Int),
+    visiting: Schema.UndefinedOr(Schema.Int),
+    /** The places that Show all passes over until the next reload. */
+    passed: Schema.Array(Outside),
+    /** The repositories that Settings can change, by name. */
+    repositories: Schema.Array(Repository),
+    settings: Schema.Struct({
+      open: Schema.Boolean,
+      page: Schema.UndefinedOr(Page),
+      /** The Git folder of the repository that the files page is about, or nothing for all. */
+      scope: Schema.UndefinedOr(Schema.String),
+    }),
+    /** Whether the font that the reader wants cannot draw code. */
+    lacksFont: Schema.Boolean,
+    /** The fonts to suggest, once the reader goes to the field for one. */
+    fonts: Schema.Array(Schema.String),
+    selected: Schema.Int,
+    /** The files last jumped from, the newest first. */
+    recent: Schema.Array(Schema.Int),
+    act: Schema.Literals([
+      'visit',
+      'open',
+      'pick',
+      'file',
+      'part',
+      'step',
+      'first',
+      'last',
+      'match',
+      'toggle',
+      'turnWhole',
+      'collapseAll',
+      'expandAll',
+      'copy',
+      'comment',
+      'locate',
+    ]),
+    target: Schema.Int,
+    sequence: Schema.Int,
+    /** The file and line of the change last jumped to, for a screen reader. */
+    reached: Schema.String,
+    closed: Schema.Array(Schema.Int),
+    shown: Schema.Array(Shown),
+    /** The hidden code that the reader opened, which a text search goes through too. */
+    opened: Schema.Array(OpenedLines),
+    folders: Folds,
+    foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
+    copyFailed: Schema.Boolean,
+    /** Where a step to the next or previous file stopped at the end of a list. */
+    paused: Schema.UndefinedOr(
+      Schema.Struct({
+        from: Schema.Int,
+        direction: Schema.Literals([1, -1]),
+        sequence: Schema.Int,
+      }),
+    ),
+    /** Why a file did not open in the editor, until the next try or until it is closed. */
+    editorProblem: Schema.UndefinedOr(Schema.String),
+    /** Whether something in the diff is selected. */
+    copyable: Schema.Boolean,
+    drawn: DrawnLayout,
+  }),
+]);
+
+const openReview = ({
+  review,
+  marks,
+  comments,
+  choices,
+  repositories,
+  problem,
+}: Omit<ReturnType<typeof ReviewMessage.LoadedReview>, '_tag'>) => {
+  // The diff says which one it draws once it has measured its width.
+  const drawn: typeof DrawnLayout.Type = choices.layout === 'unified' ? 'unified' : 'split';
+  const files = formatFiles(review, marks);
+  const sorted = orderBy(files, choices.grouping);
+
+  const opened = narrow({
+    state: 'ready' as const,
+    review: { ...review, files },
+    version: 0,
+    load: { step: 'none' as const, version: 0 },
+    loadProblem: undefined,
+    gone: undefined,
+    groups: countKinds(files),
+    ...noFilter,
+    pinned: undefined,
+    ...noSelection,
+    query: '',
+    mode: 'name' as const,
+    found: undefined,
+    at: 0,
+    openMatches: [],
+    searchProblem: undefined,
+    choices,
+    unsaved: {},
+    exposed: [],
+    problem,
+    fileProblem: review.lagottoFile?.problem,
+    passed: [],
+    repositories,
+    settings: { open: false, page: undefined, scope: undefined },
+    lacksFont: false,
+    fonts: [],
+    viewed: marks.viewed,
+    parts: marks.parts,
+    replaced: [],
+    changed: marks.changed,
+    queue: marks.queue,
+    cleared: marks.cleared,
+    undoable: [],
+    queueBefore: [],
+    pointed: undefined,
+    unsavedMarks: [],
+    unsavedPlaces: [],
+    unsavedWaited: [],
+    saves: 0,
+    marksProblem: marks.problem,
+    comments: comments.shown,
+    unsavedComments: [],
+    savingComments: false,
+    commentsProblem: comments.problem,
+    deletedComments: [],
+    sorted,
+    selected: 0,
+    recent: [],
+    act: 'visit' as const,
+    target: 0,
+    sequence: 0,
+    reached: '',
+    closed: closedAtFirst(files),
+    shown: files.map((file) => shownAtFirst(file, choices)),
+    opened: [],
+    folders: { open: false, closed: false },
+    foldFolders: { closed: false, sequence: 0 },
+    copyFailed: false,
+    paused: undefined,
+    editorProblem: undefined,
+    copyable: false,
+    drawn,
+  });
+
+  const first = opened.listed[0] ?? sorted[0] ?? 0;
+
+  return { ...withLeft(opened), selected: first, target: first };
+};
+
+type Ready = Extract<typeof ReviewModel.Type, { state: 'ready' }>;
+
+const refusedLoad =
+  'The changes are not loaded, because some of your marks or comments are not saved. Load again to go on without them.';
+
+type Saves = ReturnType<typeof SaveMarks.make | typeof SaveComments.make>;
+
+/** Saves marks, moves and comments that could not be saved before. */
+const saveAgain = (model: Ready): { model: Ready; run: Saves[] } => {
+  const { model: commented, saving: run } = saveComments(model);
+
+  if (model.unsavedMarks.length === 0 && model.unsavedPlaces.length === 0) {
+    return { model: commented, run };
+  }
+
+  const { model: known, marks } = withUnsaved(commented, []);
+  const { saving, save } = saveChanges(known, marks);
+
+  return { model: saving, run: [...run, save] };
+};
+
+/** What to do next for a load: wait for what is being saved, save what failed before, or read. */
+const continueLoad = (
+  model: Ready,
+  skipsUnsaved = false,
+): { model: Ready; run: (Saves | ReturnType<typeof ReadAgain.make>)[] } => {
+  const { load } = model;
+  const isSaving = model.saves > 0 || model.savingComments;
+  const unsaved = [model.unsavedMarks, model.unsavedPlaces, model.unsavedComments];
+  const isUnsaved = unsaved.some(({ length }) => length > 0);
+
+  if (isSaving) {
+    return { model: { ...model, load: { ...load, step: 'waiting' } }, run: [] };
+  }
+
+  if (isUnsaved && !skipsUnsaved) {
+    return saveAgain({ ...model, load: { ...load, step: 'waiting' } });
+  }
+
+  const version = load.version + 1;
+
+  return {
+    model: { ...model, load: { step: 'reading', version } },
+    run: [ReadAgain.make({ version })],
+  };
+};
+
+/** Goes on with a load that waited for a save. */
+const afterSave = (model: Ready): ReturnType<typeof continueLoad> =>
+  model.load.step === 'waiting' ? continueLoad(model) : { model, run: [] };
+
+/** Ends a load that waited for something that could not be saved. */
+const refuseLoad = (model: Ready): Ready =>
+  model.load.step === 'waiting'
+    ? {
+        ...model,
+        load: { ...model.load, step: 'none' },
+        reached: '',
+        loadProblem: refusedLoad,
+      }
+    : model;
+
+/** Closes the files that were closed, but opens one that changed since it was viewed. */
+const closeAgain = (
+  model: Ready,
+  files: ReturnType<typeof formatFiles>,
+  marks: typeof Marks.Type,
+  same: SameFiles,
+) => {
+  const wasClosed = new Set(same.allNow(model.closed));
+  const wasViewed = new Set(same.allNow(model.viewed));
+  const wasChanged = new Set(same.allNow(model.changed));
+  const viewed = new Set(marks.viewed);
+  const changed = new Set(marks.changed);
+
+  return files.map((file, index) => {
+    const lostMark = wasViewed.has(index) && !viewed.has(index);
+    const isChanged = changed.has(index) && !wasChanged.has(index);
+    const isNewlyChanged = lostMark || isChanged;
+    const isNewlyViewed = viewed.has(index) && !wasViewed.has(index);
+    const staysClosed = wasClosed.has(index) && !isNewlyChanged;
+    const stays = isNewlyViewed || staysClosed;
+    const isClosed = same.isKnown(index) ? stays : file.closed === true;
+
+    return { ...Struct.omit(file, ['closed']), ...(isClosed ? { closed: true } : {}) };
+  });
+};
+
+/** Moves the matches to where their files are now, until the search has run again. */
+const moveMatches = ({ found, at }: Pick<Ready, 'found' | 'at'>, { now }: SameFiles) => {
+  if (!found) {
+    return { found, at };
+  }
+
+  const move = (lines: typeof found.lines) =>
+    lines.flatMap((line) => {
+      const file = now(line.file);
+
+      return file === undefined ? [] : [{ ...line, file }];
+    });
+
+  const current = matchAt(found.lines, at);
+  const above = move(found.lines.slice(0, current?.row ?? 0));
+  const lines = move(found.lines);
+  const nth = above.length < lines.length ? (current?.nth ?? 0) : 0;
+
+  return {
+    found: outdate({ ...found, lines }),
+    at: lines.length === 0 ? 0 : countMatches(above) + nth,
+  };
+};
+
+/** The file to be in after a load: the same one, or else the closest one that is listed. */
+const currentNow = (model: Ready, newer: Pick<Ready, 'listed' | 'sorted'>, same: SameFiles) => {
+  const now = stillListed(same, newer.listed);
+  const around = model.listed.includes(model.selected) ? model.listed : model.order;
+  const near = nearestNow({ now }, around, model.selected) ?? newer.listed[0];
+
+  return near ?? same.now(model.selected) ?? newer.sorted[0] ?? 0;
+};
+
+/** Shows a newer version of the review and keeps what the reader set, opened and closed. */
+const showNewer = (
+  model: Ready,
+  { version, review, marks, comments }: Omit<ReturnType<typeof ReviewMessage.LoadedAgain>, '_tag'>,
+): Ready => {
+  const { choices, repositories } = model;
+  const current = { version, load: { step: 'none' as const, version }, loadProblem: undefined };
+
+  // Another branch is another review. Only what belongs to the window stays.
+  if (review.branch !== model.review.branch) {
+    const kept = Struct.pick(model, [
+      'unsaved',
+      'problem',
+      'settings',
+      'lacksFont',
+      'fonts',
+      'drawn',
+    ]);
+
+    return {
+      ...openReview({ review, marks, comments, choices, repositories }),
+      ...kept,
+      ...current,
+      reached: 'Loaded ' + review.branch,
+    };
+  }
+
+  const formatted = formatFiles(review, marks);
+  const same = sameFiles(model.review.files, formatted);
+  const files = closeAgain(model, formatted, marks, same);
+  const groups = countKinds(files);
+  const names = new Set(groups.map(({ name }) => name));
+  const path = model.review.files[model.selected]?.path;
+  const isGone = path !== undefined && same.now(model.selected) === undefined;
+  const fileProblem = review.lagottoFile?.problem;
+  const isKnownProblem = fileProblem === model.review.lagottoFile?.problem;
+
+  const shownProblem = isKnownProblem ? model.fileProblem : fileProblem;
+  const hasComments = model.comments.some(({ index }) => index === model.selected);
+  const gone = isGone ? describeGone(path, hasComments) : undefined;
+  const pinned = model.pinned === undefined ? undefined : same.now(model.pinned);
+  const reached = gone ?? 'Loaded changes';
+
+  const newer = narrow({
+    ...loadComments(model, comments, same.now),
+    ...current,
+    review: { ...review, files },
+    groups,
+    kinds: model.kinds.filter((name) => names.has(name)),
+    sorted: orderBy(files, choices.grouping),
+    pinned,
+    pointed: model.pointed && same.allNow(model.pointed),
+    paused: undefined,
+    selection: same.allNow(model.selection),
+    anchor: same.allNow(model.anchor),
+    recent: same.allNow(model.recent),
+    exposed: same.allNow(model.exposed),
+    openMatches: same.allNow(model.openMatches),
+    ...moveMatches(model, same),
+    viewed: marks.viewed,
+    parts: marks.parts,
+    changed: marks.changed,
+    queue: marks.queue,
+    cleared: marks.cleared,
+    replaced: [],
+    undoable: [],
+    queueBefore: [],
+    unsavedMarks: [],
+    unsavedPlaces: [],
+    unsavedWaited: [],
+    marksProblem: marks.problem,
+    fileProblem: shownProblem,
+    closed: closedAtFirst(files),
+    shown: files.map((file) => shownAtFirst(file, choices)),
+    opened: [],
+    copyable: false,
+    gone,
+    reached,
+  });
+
+  const selected = currentNow(model, newer, same);
+
+  // The diff finds the place of the reader itself, so it has nothing to go to.
+  return { ...settle(withLeft({ ...newer, selected })), sequence: model.sequence };
+};
+
 export const ReviewViewNoDeps = Html.component({
   name: 'ReviewView',
   props: Schema.Struct({}),
-  model: Schema.Union([
-    Schema.Struct({ state: Schema.Literal('loading') }),
-    Schema.Struct({ state: Schema.Literal('failed'), error: Schema.String }),
-    Schema.Struct({
-      state: Schema.Literal('ready'),
-      review: PresentedReview,
-      groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
-      query: Schema.String,
-      mode: Mode,
-      kinds: Schema.Array(Schema.String),
-      only: Schema.String,
-      pinned: Schema.UndefinedOr(Schema.Int),
-      selection: Schema.Array(Schema.Int),
-      anchor: Schema.Array(Schema.Int),
-      found: Schema.UndefinedOr(Answer),
-      /** The match the reader is at, among all of them. */
-      at: Schema.Int,
-      /** The files that show their matches in the list. */
-      openMatches: Schema.Array(Schema.Int),
-      searchProblem: Schema.UndefinedOr(Schema.String),
-      choices: Choices,
-      /** Choices that could not be saved. They go with the next save. */
-      unsaved: ChoiceChanges,
-      /** The files that show their whitespace changes although the others hide them. */
-      exposed: Schema.Array(Schema.Int),
-      /** What is wrong with the saved choices, until it is fixed or closed. */
-      problem: Schema.UndefinedOr(Schema.String),
-      /** What is wrong with lagotto.json, until it is closed. */
-      fileProblem: Schema.UndefinedOr(Schema.String),
-      viewed: Schema.Array(Schema.Int),
-      parts: Schema.Array(Part),
-      replaced: Schema.Array(Part),
-      /** Files that changed after they were viewed. */
-      changed: Schema.Array(Schema.Int),
-      /** The files to review, in order. */
-      queue: Schema.Array(Queued),
-      cleared: Schema.Array(Cleared),
-      /** The files that were just cleared, until the reader sorts or marks another one. */
-      undoable: Schema.Array(Schema.Int),
-      /** Review as it was before that, which undoing brings back. */
-      queueBefore: Schema.Array(Queued),
-      /** The files in the folder that the keyboard is on, or nothing when it is elsewhere. */
-      pointed: Schema.UndefinedOr(Schema.Array(Schema.Int)),
-      /** Marks that could not be saved. They go with the next save. */
-      unsavedMarks: Schema.Array(Mark),
-      /** Files whose move to or from Review could not be saved. They go with the next save too. */
-      unsavedPlaces: Schema.Array(Schema.Int),
-      /** Which of them came out of Review. */
-      unsavedWaited: Schema.Array(Schema.Int),
-      /** What is wrong with the saved marks, until it is fixed or closed. */
-      marksProblem: Schema.UndefinedOr(Schema.String),
-      /** Every file as it is sorted by folder or kind. */
-      sorted: Schema.Array(Schema.Int),
-      comments: Schema.Array(ShownComment),
-      unsavedComments: Schema.Array(Comment),
-      savingComments: Schema.Boolean,
-      /** What is wrong with the saved comments, until it is fixed or closed. */
-      commentsProblem: Schema.UndefinedOr(Schema.String),
-      deletedComments: Schema.Array(ShownComment),
-      order: Schema.Array(Schema.Int),
-      sections: Schema.Array(Section),
-      /** The files in Review that the tree or the diff shows, in order. */
-      waiting: Schema.Array(Schema.Int),
-      /** The files in the tree, those of them that the reader can select, and those in the diff. */
-      matching: Schema.Array(Schema.Int),
-      rows: Schema.Array(Schema.Int),
-      listed: Schema.Array(Schema.Int),
-      /** The files that the filter leaves out. */
-      hidden: Schema.Array(Schema.Int),
-      hiddenBy: HiddenBy,
-      outside: Schema.UndefinedOr(Schema.Int),
-      visiting: Schema.UndefinedOr(Schema.Int),
-      /** The places that Show all passes over until the next reload. */
-      passed: Schema.Array(Outside),
-      /** The repositories that Settings can change, by name. */
-      repositories: Schema.Array(Repository),
-      settings: Schema.Struct({
-        open: Schema.Boolean,
-        page: Schema.UndefinedOr(Page),
-        /** The Git folder of the repository that the files page is about, or nothing for all. */
-        scope: Schema.UndefinedOr(Schema.String),
-      }),
-      /** Whether the font that the reader wants cannot draw code. */
-      lacksFont: Schema.Boolean,
-      /** The fonts to suggest, once the reader goes to the field for one. */
-      fonts: Schema.Array(Schema.String),
-      selected: Schema.Int,
-      /** The files last jumped from, the newest first. */
-      recent: Schema.Array(Schema.Int),
-      act: Schema.Literals([
-        'visit',
-        'open',
-        'pick',
-        'file',
-        'part',
-        'step',
-        'first',
-        'last',
-        'match',
-        'toggle',
-        'turnWhole',
-        'collapseAll',
-        'expandAll',
-        'copy',
-        'locate',
-        'comment',
-      ]),
-      target: Schema.Int,
-      sequence: Schema.Int,
-      /** The file and line of the change last jumped to, for a screen reader. */
-      reached: Schema.String,
-      closed: Schema.Array(Schema.Int),
-      shown: Schema.Array(Shown),
-      /** The hidden code that the reader opened, which a text search goes through too. */
-      opened: Schema.Array(OpenedLines),
-      folders: Folds,
-      foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
-      copyFailed: Schema.Boolean,
-      /** Where a step to the next or previous file stopped at the end of a list. */
-      paused: Schema.UndefinedOr(
-        Schema.Struct({
-          from: Schema.Int,
-          direction: Schema.Literals([1, -1]),
-          sequence: Schema.Int,
-        }),
-      ),
-      /** Why a file did not open in the editor, until the next try or until it is closed. */
-      editorProblem: Schema.UndefinedOr(Schema.String),
-      /** Whether something in the diff is selected. */
-      copyable: Schema.Boolean,
-      drawn: DrawnLayout,
-    }),
-  ]),
+  model: ReviewModel,
   message: ReviewMessage,
 }).make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
-    LoadedReview: (context, { review, marks, comments, choices, repositories, problem }) => {
-      // The diff says which one it draws once it has measured its width.
-      const drawn: typeof DrawnLayout.Type = choices.layout === 'unified' ? 'unified' : 'split';
-      const files = formatFiles(review, marks);
-      const sorted = orderBy(files, choices.grouping);
-
-      const opened = narrow({
-        state: 'ready' as const,
-        review: { ...review, files },
-        groups: countKinds(files),
-        ...noFilter,
-        pinned: undefined,
-        ...noSelection,
-        query: '',
-        mode: 'name' as const,
-        found: undefined,
-        at: 0,
-        openMatches: [],
-        searchProblem: undefined,
-        choices,
-        unsaved: {},
-        exposed: [],
-        problem,
-        fileProblem: review.lagottoFile?.problem,
-        passed: [],
-        repositories,
-        settings: { open: false, page: undefined, scope: undefined },
-        lacksFont: false,
-        fonts: [],
-        viewed: marks.viewed,
-        parts: marks.parts,
-        replaced: [],
-        changed: marks.changed,
-        queue: marks.queue,
-        cleared: marks.cleared,
-        undoable: [],
-        queueBefore: [],
-        pointed: undefined,
-        unsavedMarks: [],
-        unsavedPlaces: [],
-        unsavedWaited: [],
-        marksProblem: marks.problem,
-        sorted,
-        comments: comments.shown,
-        unsavedComments: [],
-        savingComments: false,
-        commentsProblem: comments.problem,
-        deletedComments: [],
-        selected: 0,
-        recent: [],
-        act: 'visit' as const,
-        target: 0,
-        sequence: 0,
-        reached: '',
-        closed: closedAtFirst(files),
-        shown: files.map((file) => shownAtFirst(file, choices)),
-        opened: [],
-        folders: { open: false, closed: false },
-        foldFolders: { closed: false, sequence: 0 },
-        copyFailed: false,
-        paused: undefined,
-        editorProblem: undefined,
-        copyable: false,
-        drawn,
-      });
-
-      const first = opened.listed[0] ?? sorted[0] ?? 0;
-
-      return context.set({ ...withLeft(opened), selected: first, target: first });
-    },
+    LoadedReview: (context, { _tag, ...loaded }) => context.set(openReview(loaded)),
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
+    RequestedLoad: (context) => {
+      const { model } = context;
+
+      if (model.state === 'failed') {
+        return context.set({ state: 'loading' }).run(ReadReview.make({}));
+      }
+
+      if (model.state !== 'ready' || model.load.step !== 'none') {
+        return model;
+      }
+
+      // A mark can fail each time, such as on a full disk, and must not stop every load.
+      const skipsUnsaved = model.loadProblem === refusedLoad;
+      const started = { ...model, loadProblem: undefined, reached: 'Loading changes…' };
+      const next = continueLoad(started, skipsUnsaved);
+
+      return context.set(next.model).run(...next.run);
+    },
+    LoadedAgain: (context, { _tag, ...newer }) => {
+      const { model } = context;
+
+      // A mark since then has asked for another version.
+      const isAwaited =
+        model.state === 'ready' &&
+        model.load.step === 'reading' &&
+        model.load.version === newer.version;
+
+      if (!isAwaited) {
+        return model;
+      }
+
+      const next = showNewer(model, newer);
+      const notices = next.gone === undefined ? [] : [WaitForNotice.make({})];
+
+      // Another review is drawn from the start, and takes the focus with it.
+      const isOther = newer.review.branch !== model.review.branch;
+      const focus = isOther ? [FocusDiff.make({})] : [];
+
+      return context
+        .set(next)
+        .run(UseVersion.make({ version: newer.version }), ...notices, ...focus);
+    },
+    UsedVersion: (context) => {
+      const { model } = context;
+
+      const searches = model.state === 'ready' ? searchesFor(model) : [];
+
+      return context.set(model).run(...searches);
+    },
+    FailedLoad: ({ model }, { version, message }) =>
+      model.state === 'ready' && model.load.version === version && model.load.step === 'reading'
+        ? { ...model, load: { step: 'none', version }, loadProblem: message, reached: '' }
+        : model,
+    ClosedLoadProblem: ({ model }) =>
+      model.state === 'ready' ? { ...model, loadProblem: undefined } : model,
     // The diff can still report the file before, which must not come back in place of the next one.
     ViewedFile: ({ model }, { index }) =>
       model.state === 'ready' && !showsCurrent(model) && model.visiting === undefined
@@ -2043,7 +2425,9 @@ export const ReviewViewNoDeps = Html.component({
         ? context.set({ ...context.model, copyFailed: true }).run(WaitForNotice.make({}))
         : context.model,
     CompletedNotice: ({ model }) =>
-      model.state === 'ready' ? { ...model, copyFailed: false, paused: undefined } : model,
+      model.state === 'ready'
+        ? { ...model, copyFailed: false, paused: undefined, gone: undefined }
+        : model,
     ToggledViewed: (context, { index }) => {
       const { model } = context;
 
@@ -2268,7 +2652,9 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' && model.pointed === undefined
         ? moveTo(model, 'file', model.selected)
         : model,
-    SavedMarks: ({ model }, { marks }) => {
+    SavedMarks: (context, { marks }) => {
+      const { model } = context;
+
       if (model.state !== 'ready') {
         return model;
       }
@@ -2277,24 +2663,32 @@ export const ReviewViewNoDeps = Html.component({
       const isSaved = unsavedMarks.length === 0 && model.unsavedPlaces.length === 0;
       const marksProblem = isSaved ? undefined : model.marksProblem;
 
-      return { ...model, unsavedMarks, marksProblem };
+      const saves = Math.max(0, model.saves - 1);
+      const saved = { ...model, unsavedMarks, marksProblem, saves };
+
+      const next = afterSave(saved);
+
+      return context.set(next.model).run(...next.run);
     },
     FailedMarks: ({ model }, { marks, places = [], message }) => {
       if (model.state !== 'ready') {
         return model;
       }
 
+      const saves = Math.max(0, model.saves - 1);
       const unsavedPlaces = [...model.unsavedPlaces, ...places.map(({ index }) => index)];
-      const failed = places.filter((placed) => placed.waited === true);
-      const unsavedWaited = [...model.unsavedWaited, ...failed.map(({ index }) => index)];
+      const waited = places.filter((placed) => placed.waited === true);
 
-      return {
+      const failed = {
         ...model,
         unsavedMarks: withFailed(model, marks),
         unsavedPlaces,
-        unsavedWaited,
+        unsavedWaited: [...model.unsavedWaited, ...waited.map(({ index }) => index)],
         marksProblem: message,
+        saves,
       };
+
+      return refuseLoad(failed);
     },
     ClosedMarksProblem: ({ model }) =>
       model.state === 'ready' ? { ...model, marksProblem: undefined } : model,
@@ -2344,7 +2738,9 @@ export const ReviewViewNoDeps = Html.component({
 
       const { model, saving } = saveComments(finishSave(context.model));
 
-      return context.set(model).run(...saving);
+      const next = afterSave(model);
+
+      return context.set(next.model).run(...saving, ...next.run);
     },
     FailedComments: (context, { comments, message }) => {
       if (context.model.state !== 'ready') {
@@ -2353,8 +2749,11 @@ export const ReviewViewNoDeps = Html.component({
 
       const hasNewer = context.model.unsavedComments.length > 0;
       const failed = failSave(context.model, comments, message);
+
       // The same text would fail again, so that waits for the next change.
-      const { model, saving } = hasNewer ? saveComments(failed) : { model: failed, saving: [] };
+      const { model, saving } = hasNewer
+        ? saveComments(failed)
+        : { model: refuseLoad(failed), saving: [] };
 
       return context.set(model).run(...saving);
     },
@@ -2388,15 +2787,15 @@ export const ReviewViewNoDeps = Html.component({
       const isRedrawn = isRearranged || hideWhitespace !== undefined;
       const searches = isRedrawn ? searchesFor(next) : searchesAfter(model, next);
 
-      const saving = context
+      const chosenNow = context
         .set(tryAgain(next, changes))
         .run(...searches, ...checkFont(changes.font), save);
 
       if (restored !== undefined) {
-        return saving.run(FocusSetting.make({ setting: restored }));
+        return chosenNow.run(FocusSetting.make({ setting: restored }));
       }
 
-      return changes.sidebar === false ? saving.run(LeaveSidebar.make({})) : saving;
+      return changes.sidebar === false ? chosenNow.run(LeaveSidebar.make({})) : chosenNow;
     },
     SavedChoices: ({ model }, { changes }) => {
       if (model.state !== 'ready') {
@@ -2570,6 +2969,7 @@ export const ReviewViewNoDeps = Html.component({
               DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
             },
             props: {
+              version: model.version,
               files: review.files,
               listed: onScreen,
               viewed: model.viewed,
@@ -2637,7 +3037,9 @@ export const ReviewViewNoDeps = Html.component({
 
     const collapsed = sidebar ? undefined : '';
 
+    // Another branch is another review, so nothing in it goes on from this one.
     return h.main
+      .key(review.branch)
       .class('review')
       .attr('data-collapsed', collapsed)
       .attr('data-syntax', choices.syntaxTheme)
@@ -2829,6 +3231,8 @@ export const ReviewViewNoDeps = Html.component({
             ReviewMessage.PickedChoices({ changes, restored: setting }),
         }),
         ActionMenu(h, {
+          // An open menu is about a file by its number, which another version gives to another file.
+          key: String(model.version),
           onEmit: {
             ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
             TurnedWhole: ({ index }) => ReviewMessage.TurnedWhole({ index }),
@@ -2874,8 +3278,13 @@ export const ReviewViewNoDeps = Html.component({
       );
   },
   subscriptions: ({ model }) => {
+    // It also stops the browser from reloading the page.
+    const load = hotkey(commands.load, ReviewMessage.RequestedLoad(), { whileModal: true });
+
     if (model.state !== 'ready') {
-      return [];
+      return model.state === 'failed'
+        ? [HtmlSubscription.shortcuts(load, { preventDefault: true })]
+        : [];
     }
 
     const { open } = model.settings;
@@ -2901,6 +3310,7 @@ export const ReviewViewNoDeps = Html.component({
           ...hotkey(commands.editor, ReviewMessage.PickedEditor({})),
           ...hotkey(commands.review, ReviewMessage.ToggledReview({})),
           ...hotkey(commands.putOff, ReviewMessage.PutOff({})),
+          ...load,
           ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
           ...hotkey(commands.settings, turnSettings, { whileModal: open }),
         ],
@@ -2913,27 +3323,40 @@ export const ReviewViewNoDeps = Html.component({
 const pages = Layer.effect(
   Pages,
   Effect.gen(function* () {
-    const client = yield* RpcClient.make(Reviews);
+    const connections = yield* Connections;
 
-    return {
-      read: (index: number, content: Content) => {
-        const requests = {
-          page: () => client.readPage({ index }),
-          base: () => client.readBase({ index }),
-          before: () => client.readPicture({ index, side: 'before' }),
-          after: () => client.readPicture({ index, side: 'after' }),
-        };
+    const at = (version: number): PageSource => {
+      const client = connections.at(version);
 
-        return requests[content]().pipe(Effect.timeout('30 seconds'));
-      },
-      readOldFile: (index: number) =>
-        client.readOldFile({ index }).pipe(Effect.timeout('30 seconds')),
-      readHidden: (lines: HiddenLines) =>
-        client.readHidden(lines).pipe(Effect.timeout('30 seconds')),
-      batchLimit: pageBatchLimit,
-      readPages: (indices: readonly number[]) =>
-        client.readPages({ indices }).pipe(Effect.timeout('30 seconds')),
+      return {
+        read: (index, content) =>
+          Effect.flatMap(client, ({ readPage, readBase, readPicture }) => {
+            const requests = {
+              page: () => readPage({ index }),
+              base: () => readBase({ index }),
+              before: () => readPicture({ index, side: 'before' }),
+              after: () => readPicture({ index, side: 'after' }),
+            };
+
+            return requests[content]();
+          }).pipe(Effect.timeout('30 seconds')),
+        readOldFile: (index) =>
+          Effect.flatMap(client, ({ readOldFile }) => readOldFile({ index })).pipe(
+            Effect.timeout('30 seconds'),
+          ),
+        readHidden: (lines) =>
+          Effect.flatMap(client, ({ readHidden }) => readHidden(lines)).pipe(
+            Effect.timeout('30 seconds'),
+          ),
+        batchLimit: pageBatchLimit,
+        readPages: (indices) =>
+          Effect.flatMap(client, ({ readPages }) => readPages({ indices })).pipe(
+            Effect.timeout('30 seconds'),
+          ),
+      };
     };
+
+    return { ...at(0), at };
   }),
 );
 
@@ -2941,6 +3364,8 @@ export const ReviewView = ReviewViewNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
       ReadReview.layer,
+      ReadAgain.layer,
+      UseVersion.layer,
       SaveChoices.layer,
       SaveMarks.layer,
       SaveComments.layer,
