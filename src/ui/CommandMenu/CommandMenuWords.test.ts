@@ -134,6 +134,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
   );
 
   it.effect.each([
+    ['comment', 'Comment on change or selected lines'],
     ['prefrences', 'Settings'],
     ['preferrences', 'Settings'],
     ['prefarences', 'Settings'],

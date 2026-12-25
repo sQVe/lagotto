@@ -176,6 +176,8 @@ export const commentBox = (comment: Comment, use: Use): Box => {
     // The key that opened the comment can still be down.
     if (event.repeat && field.value === '') {
       event.preventDefault();
+
+      return;
     }
 
     const isInField = event.target === field;

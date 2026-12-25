@@ -512,18 +512,18 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    Expect Shift+Space to mark nothing. Press Space at the end, with every file viewed, and expect
    nothing to change. Take one mark back with V, reload at a viewed file and press Space. Expect the
    review to go to the file that is left, and no mark gone. Do the same after P and after a scroll.
-2. Select code from the middle of one change to the middle of the next. Expect a gray check without
-   a box at the right edge. On a long line that reaches it, expect the code to fade out before the
-   check, in light and dark. Point at it and expect “Mark selected lines as viewed”. Press Space and
-   expect those lines quiet, the rest as before and the next change selected. Press Space until the
-   file is viewed, and expect the first change of the next file selected, not that file marked. Do
-   the same with the check instead of Space. Press Escape and expect nothing selected. With files
-   selected too, expect the first Escape to keep them and the second to clear them. Select viewed
-   lines and expect the button to take the marks back. Press Space on viewed lines twice, and expect
-   the marks gone, then back. Select upwards, within one line, over unchanged lines only and from
-   one file into the next. With only unchanged lines selected, expect Space to mark nothing and V to
-   mark the file. Side by side, select a changed line in one version and press Space. Expect the
-   line beside it in the other version to stay as it was.
+2. Select code from the middle of one change to the middle of the next. Expect a gray check in a
+   solid box at the right edge, over the code of a long line that reaches it, in light and dark.
+   Point at it and expect “Mark selected lines as viewed”. Press Space and expect those lines quiet,
+   the rest as before and the next change selected. Press Space until the file is viewed, and expect
+   the first change of the next file selected, not that file marked. Do the same with the check
+   instead of Space. Press Escape and expect nothing selected. With files selected too, expect the
+   first Escape to keep them and the second to clear them. Select viewed lines and expect the button
+   to take the marks back. Press Space on viewed lines twice, and expect the marks gone, then back.
+   Select upwards, within one line, over unchanged lines only and from one file into the next. With
+   only unchanged lines selected, expect Space to mark nothing and V to mark the file. Side by side,
+   select a changed line in one version and press Space. Expect the line beside it in the other
+   version to stay as it was.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
 4. Expect nothing to cover a line number, also on viewed lines. Point anywhere between the colored
    edge and the number, or at the empty space beside lines that only one version has. Expect the
