@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { moveKept } from './keptReview.ts';
+import { moveKept } from './kept.ts';
 
 const below = (index: number) => ({ index, top: 100 });
 

@@ -1,8 +1,8 @@
-import type { KeptLines } from './gaps/gaps.ts';
-import type { SeenLine } from './scroll/sameLine.ts';
+import type { KeptLines } from '../gaps/gaps.ts';
+import type { SeenLine } from '../scroll/sameLine.ts';
 
 /** What was on screen. */
-interface KeptPlace {
+export interface KeptPlace {
   /** The file at the top. */
   readonly index: number;
   /** Whether the top of the screen is past the header of the file. */

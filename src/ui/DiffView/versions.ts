@@ -1,5 +1,5 @@
 import type { Writing } from './comments/comments.ts';
-import type { KeptReview } from './keptReview.ts';
+import type { KeptReview } from './kept/kept.ts';
 import { ignoreTyping } from './strayTyping.ts';
 import type { viewport } from './viewport.ts';
 

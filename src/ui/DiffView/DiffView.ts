@@ -7,8 +7,8 @@ import { LineRanges, Lines } from '../../core/lineRanges.ts';
 import { layouts, noFile, ShownComment, Start } from '../../core/review.ts';
 import type { HiddenLines, OldFile, PageResult } from '../../core/review.ts';
 import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
-import { moveKept } from './keptReview.ts';
-import type { KeptReview } from './keptReview.ts';
+import { moveKept } from './kept/kept.ts';
+import type { KeptReview } from './kept/kept.ts';
 import { swapVersions } from './versions.ts';
 import { viewport } from './viewport.ts';
 
