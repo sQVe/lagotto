@@ -503,13 +503,16 @@ export const diffComments = ({
     const id = focused;
 
     isHeld = true;
-    action();
 
-    if (entries.get(id)?.box.field !== document.activeElement) {
-      wanted ??= id;
+    try {
+      action();
+
+      if (entries.get(id)?.box.field !== document.activeElement) {
+        wanted ??= id;
+      }
+    } finally {
+      isHeld = wanted === id;
     }
-
-    isHeld = wanted === id;
   };
 
   const restoreFocus = () => {

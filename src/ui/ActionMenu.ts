@@ -73,6 +73,8 @@ const fileEvents = new Map<string, (index: number) => typeof Events.Type>([
   ['only', (index) => Events.PickedOnly({ index })],
   ['editor', (index) => Events.PickedEditor({ index })],
   ['editorAtLines', () => Events.PickedEditor({})],
+  ['comment', () => Events.CommentedSelection()],
+  ['lines', () => Events.MarkedSelection()],
   ['reviewAll', () => Events.ToggledReview({})],
   ['putOffAll', () => Events.PutOff({})],
 ]);
@@ -206,6 +208,22 @@ const folderActions = (marked: Marked) => [
   { value: 'hide', label: 'Hide this folder', apart: true },
 ];
 
+const selectionActions = (index: number) => {
+  const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
+
+  const editor = { value: 'editorAtLines', label: commands.editor.name, apart: true };
+  const { marked: lines, commentable } = selectionOf(index);
+
+  const label =
+    lines === 'viewed' ? 'Mark selected lines as not viewed' : 'Mark selected lines as viewed';
+
+  const mark = { value: 'lines', label, keys: keysOf(commands.viewedChange) };
+
+  const comment = { value: 'comment', label: 'Comment', keys: keysOf(commands.comment) };
+
+  return [copy, editor, ...(commentable ? [comment] : []), ...(lines === 'none' ? [] : [mark])];
+};
+
 const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
   if (menu?.kind === 'file') {
     return fileActions(menu.index, marked);
@@ -220,19 +238,7 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
   }
 
   if (menu?.kind === 'selection') {
-    const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
-
-    const editor = { value: 'editorAtLines', label: commands.editor.name, apart: true };
-    const { marked: lines, commentable } = selectionOf(menu.index);
-
-    const label =
-      lines === 'viewed' ? 'Mark selected lines as not viewed' : 'Mark selected lines as viewed';
-
-    const mark = { value: 'lines', label, keys: keysOf(commands.viewedChange) };
-
-    const comment = { value: 'comment', label: 'Comment', keys: keysOf(commands.comment) };
-
-    return [copy, editor, ...(commentable ? [comment] : []), ...(lines === 'none' ? [] : [mark])];
+    return selectionActions(menu.index);
   }
 
   return menu ? [{ value: 'branch', label: 'Copy branch name' }] : [];
@@ -312,12 +318,6 @@ export const ActionMenu = Html.component({
           return context.emit(Events.HidFiles({ pattern: patternToHide(action, path) }));
         case 'putBack':
           return context.emit(Events.PutBack({ files: subjects(index, context.props) }));
-        case 'editorAtLines':
-          return context.emit(Events.PickedEditor({}));
-        case 'comment':
-          return context.emit(Events.CommentedSelection());
-        case 'lines':
-          return context.emit(Events.MarkedSelection());
         default:
           return context.emit(Events.CopiedSelection());
       }

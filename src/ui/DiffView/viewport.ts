@@ -1667,7 +1667,9 @@ export const viewport = (
   const readSelected = async () => {
     const turn = ++asked;
     const now = selected();
-    const [found, about] = await Promise.all([marks.linesIn(now), aboutSelected()]);
+    // Without a place for a comment, the lines can still be marked.
+    const commented = aboutSelected().catch(() => undefined);
+    const [found, about] = await Promise.all([marks.linesIn(now), commented]);
 
     return { found, about, isLatest: turn === asked && !signal.aborted };
   };
