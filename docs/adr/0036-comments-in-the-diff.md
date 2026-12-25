@@ -28,6 +28,9 @@ Save one text at a time and then the latest one, so that an older text never rep
 empty comment goes away when the reader leaves it. Offer to undo every delete, one by one, until the
 reader closes that message, because deleting asks no question.
 
+Give each comment its own history to undo. The browser has one for the whole page, so there an undo
+in one comment could change another without the reader seeing it.
+
 Keep the page of a comment that is being written, however far the reader scrolls. Without the field,
 the next letter would run a hotkey.
 

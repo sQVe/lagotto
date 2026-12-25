@@ -205,28 +205,22 @@ export const diffComments = ({
   let wanted: string | undefined;
   let isHeld = false;
   let isPressing = false;
+  let waiting: (() => void)[] = [];
 
-  const listen = { signal, capture: true };
+  const finishPress = () => {
+    const ready = isPressing || signal.aborted ? [] : waiting;
 
-  const press = ({ type }: Event) => {
-    isPressing = type === 'pointerdown';
+    waiting = waiting.slice(ready.length);
+
+    for (const action of ready) {
+      action();
+    }
   };
-
-  globalThis.addEventListener('pointerdown', press, listen);
-  globalThis.addEventListener('pointerup', press, listen);
-  globalThis.addEventListener('pointercancel', press, listen);
 
   /** Lets a click end where it began, because the code moves up when a comment goes away. */
   const afterPress = (action: () => void) => {
-    if (isPressing) {
-      const wait = () => {
-        setTimeout(afterPress, 0, action);
-      };
-
-      globalThis.addEventListener('pointerup', wait, { signal, once: true });
-    } else if (!signal.aborted) {
-      action();
-    }
+    waiting.push(action);
+    finishPress();
   };
 
   const lit = () => pointed ?? focused;
@@ -277,13 +271,41 @@ export const diffComments = ({
   };
 
   const finish = (id: string) => {
-    focused = undefined;
+    focused = focused === id ? undefined : focused;
     showLit();
 
     afterPress(() => {
       dropEmpty(id);
     });
   };
+
+  /** Gives up on putting the cursor back, because the reader went on somewhere else. */
+  const letGo = () => {
+    const id = wanted;
+
+    if (isHeld && id !== undefined) {
+      isHeld = false;
+      wanted = undefined;
+      finish(id);
+    }
+  };
+
+  const press = ({ type }: Event) => {
+    isPressing = type === 'pointerdown';
+
+    if (isPressing) {
+      letGo();
+    } else {
+      setTimeout(finishPress);
+    }
+  };
+
+  const listen = { signal, capture: true };
+
+  globalThis.addEventListener('pointerdown', press, listen);
+  globalThis.addEventListener('pointerup', press, listen);
+  // Dragging something out of the page ends the press without letting go.
+  globalThis.addEventListener('pointercancel', press, listen);
 
   const make = (comment: Comment): Entry => {
     const { id } = comment;
@@ -316,7 +338,7 @@ export const diffComments = ({
         }
 
         focused = id;
-
+        letGo();
         showLit();
       },
       blur: () => {
@@ -362,6 +384,7 @@ export const diffComments = ({
   const add = (index: number, covered: Covered) => {
     const id = crypto.randomUUID();
 
+    letGo();
     entries.set(id, make({ id, index, text: '', ...covered }));
     wanted = id;
     place();

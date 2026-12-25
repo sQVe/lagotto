@@ -5,6 +5,8 @@ import { icons } from '../../../kit/icons/icons.ts';
 import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { describeLines } from './lines.ts';
 import type { Comment } from './lines.ts';
+import { textHistory } from './textHistory.ts';
+import type { Snapshot } from './textHistory.ts';
 
 /** What the reader does in a box. */
 interface Use {
@@ -59,6 +61,77 @@ const changeNotice = (was: readonly string[]) => {
   return notice;
 };
 
+/** Which way a key goes through the history of a text. */
+const historyKey = (event: KeyboardEvent): 'undo' | 'redo' | undefined => {
+  const isLatin = /^[a-z]$/iu.test(event.key);
+  // Greek or Cyrillic letters share the keys of Latin ones.
+  const key = (isLatin ? event.key : event.code.replace('Key', '')).toLowerCase();
+  const isShortcut = event.ctrlKey || event.metaKey;
+
+  // Some systems report AltGr, which types a letter, as Ctrl and Alt.
+  if (!isShortcut || event.altKey) {
+    return undefined;
+  }
+
+  if (key === 'z') {
+    return event.shiftKey ? 'redo' : 'undo';
+  }
+
+  return key === 'y' && event.ctrlKey ? 'redo' : undefined;
+};
+
+const historyInput = new Map<string, 'undo' | 'redo'>([
+  ['historyUndo', 'undo'],
+  ['historyRedo', 'redo'],
+]);
+
+const keepHistory = (field: HTMLTextAreaElement, type: (text: string) => void) => {
+  const history = textHistory();
+
+  const now = (): Snapshot => ({
+    text: field.value,
+    from: field.selectionStart,
+    to: field.selectionEnd,
+  });
+
+  const go = (way: 'undo' | 'redo') => {
+    const snapshot = history[way](now());
+
+    if (snapshot) {
+      field.value = snapshot.text;
+      field.setSelectionRange(snapshot.from, snapshot.to);
+      type(snapshot.text);
+    }
+  };
+
+  // An input method changes the text many times before the reader has chosen a word.
+  field.addEventListener('compositionstart', (event) => {
+    history.record(now(), { type: event.type, at: event.timeStamp });
+  });
+
+  field.addEventListener('beforeinput', (event) => {
+    const { inputType } = event;
+
+    const way = historyInput.get(inputType);
+
+    if (way) {
+      event.preventDefault();
+      go(way);
+    } else if (!event.isComposing) {
+      history.record(now(), { type: inputType, at: event.timeStamp });
+    }
+  });
+
+  field.addEventListener('keydown', (event) => {
+    const way = historyKey(event);
+
+    if (way) {
+      event.preventDefault();
+      go(way);
+    }
+  });
+};
+
 export const commentBox = (comment: Comment, use: Use): Box => {
   const element = part('div', 'comment');
   const field = document.createElement('textarea');
@@ -93,6 +166,8 @@ export const commentBox = (comment: Comment, use: Use): Box => {
   field.addEventListener('input', () => {
     use.type(field.value);
   });
+
+  keepHistory(field, use.type);
 
   element.addEventListener('keydown', (event) => {
     // The key that opened the comment can still be down.
