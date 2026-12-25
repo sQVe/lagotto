@@ -4421,7 +4421,7 @@ export const viewport = (
     return items.some(({ element, loading }) => loading === true && isOnScreen(element));
   };
 
-  /** Goes back to the first line of the file at the top that is still there. */
+  /** Goes to the first line of the top file that is still there, but never above that file. */
   const returnToLine = async (place: KeptPlace, isSure: boolean) => {
     const found = await findKept(place, isSure);
 
@@ -4436,6 +4436,11 @@ export const viewport = (
     seekLine({ place: now, offset, top, index: place.index, scroll: 0 }, now, start);
     draw();
     settleLine();
+
+    if (scrollPosition() < startOf(place.index)) {
+      seek(startOf(place.index));
+      draw();
+    }
 
     return true;
   };

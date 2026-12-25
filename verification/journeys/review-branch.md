@@ -908,7 +908,9 @@ Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
 5. Rename `.git` and load. Expect a message, and the review as it was, which still scrolls to pages
    you have not seen. Rename it back and load. Expect the message to go away.
 6. Scroll to the end of long.txt, so that the next file fills most of the screen. Undo the last
-   change of long.txt and load. Expect the lines of the next file in the same place.
+   change of long.txt and load. Expect the lines of the next file in the same place. Go to the first
+   file. Delete it, add a file that sorts before it, and load. Expect the header of the deleted file
+   above its red lines.
 7. Open the menu of a file, add a file above it and load. Expect the menu to close.
 8. Put three files in Review, put one off, and clear the rest. Add a file that sorts before them and
    load. Expect the same files in Review, in the same order, and the new one in Files. Edit a
