@@ -25,7 +25,7 @@ import {
 import type { HiddenLines } from '../core/review.ts';
 import { button } from '../kit/controls/button.ts';
 import { ResizePanel } from '../kit/controls/resizer.ts';
-import { FileTree, Folds } from '../kit/FileTree/FileTree.ts';
+import { FileTree, Folds, Section } from '../kit/FileTree/FileTree.ts';
 import { drawIcon } from '../kit/icons/iconElement.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { RowKeys } from '../kit/keyboard/rowKeys.ts';
@@ -57,6 +57,7 @@ import { describeHidden, describeOutside, HiddenBy, Outside } from './hiding.ts'
 import { Logo } from './Logo.ts';
 import {
   Answer,
+  countMatching,
   describeSearch,
   hidesSome,
   isPicking,
@@ -93,7 +94,7 @@ import type { Hiding } from './whitespace.ts';
 
 type Opened = readonly (typeof OpenedLines.Type)[];
 
-type Searched = Narrowed & Hiding & { hidden: readonly number[]; opened: Opened };
+type Searched = Narrowed & Hiding & Parameters<typeof searchedIn>[0] & { opened: Opened };
 
 const statusNames: Record<string, string> = {
   A: 'Added',
@@ -149,7 +150,7 @@ const formatFiles = (review: typeof Review.Type, { viewed, changed }: typeof Mar
   });
 };
 
-const noFilter = { kinds: [], only: '', hideViewed: false, pinned: undefined };
+const noFilter = { kinds: [], only: '' };
 
 const noSelection = { selection: [], anchor: [] };
 
@@ -212,6 +213,39 @@ const recentAfter = (
   return selected === index ? recent : [selected, ...others];
 };
 
+/**
+ * Filters or searches in another way. A picked file that the filter left out goes again, but a viewed
+ * one that the reader went to stays in the diff.
+ */
+const refilter = <M extends Narrowed>(
+  model: M,
+  change: Partial<Omit<Narrowed, 'review' | 'choices' | 'pinned'>>,
+) => {
+  const kept = narrow(model, change);
+  const isDone = model.pinned !== undefined && model.viewed.includes(model.pinned);
+
+  return isDone && kept.outside === undefined
+    ? kept
+    : narrow(model, { ...change, pinned: undefined });
+};
+
+/**
+ * Ends a search. A viewed file that it led to stays in the diff, because the reader is there. A
+ * selected one stays only as long as it is selected.
+ */
+const endSearch = <
+  M extends Narrowed & { readonly listed: readonly number[]; readonly selected: number },
+>(
+  model: M,
+) => {
+  const { listed, viewed, selected, selection } = model;
+  const isDone = listed.includes(selected) && viewed.includes(selected);
+
+  const pinned = isDone && selection.length === 0 ? selected : model.pinned;
+
+  return narrow(model, { query: '', pinned });
+};
+
 /** Goes to a file, out of the selection, the search and the filter when those leave it out. */
 const openFile = <
   M extends Parameters<typeof select>[0] & { recent: readonly number[]; sequence: number },
@@ -254,7 +288,8 @@ const isOld = ({ kind }: { readonly kind: string }) => kind === 'removed';
  * file on screen.
  */
 const keepMatch = (
-  model: Pick<Narrowed, 'found' | 'order'> & {
+  model: Pick<Narrowed, 'found'> & {
+    readonly order: readonly number[];
     readonly at: number;
     readonly selected: number;
     readonly closed: readonly number[];
@@ -358,14 +393,16 @@ const goToFirst = <
 
 /** Lets the reader stay in a file that is still listed, or goes on to the one after it. */
 const goToNearest = <M extends Parameters<typeof select>[0] & { sequence: number }>(model: M) => {
-  const { order, listed, selected } = model;
+  const { sorted, order, viewed, listed, selected } = model;
   const isListed = new Set(listed);
 
   if (isListed.has(selected)) {
     return model;
   }
 
-  const after = order.slice(order.indexOf(selected)).find((index) => isListed.has(index));
+  // A viewed file is last in the tree, so go on from where it was.
+  const files = viewed.includes(selected) ? sorted : order;
+  const after = files.slice(files.indexOf(selected)).find((index) => isListed.has(index));
   const near = after ?? listed.at(-1);
 
   return near === undefined ? model : moveTo(model, 'visit', near);
@@ -472,7 +509,6 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   LeftList: {},
   MovedFocus: {},
   PickedKind: { kind: Schema.String },
-  PickedHideViewed: { on: Schema.Boolean },
   TypedOnly: { patterns: Schema.String },
   ClickedShowAll: {},
   PickedChoices: { changes: ChoiceChanges, restored: Schema.optionalKey(Setting) },
@@ -688,19 +724,29 @@ const searchesFor = (model: Searched) => {
 const searchesAfter = (before: Pick<Narrowed, 'selection'>, model: Searched) =>
   model.selection === before.selection ? [] : searchesFor(model);
 
-const withoutViewed = <M extends Narrowed & Hiding & { hidden: readonly number[]; opened: Opened }>(
+const hasSame = (some: readonly number[], others: readonly number[]) => {
+  const known = new Set(others);
+
+  return some.length === others.length && some.every((index) => known.has(index));
+};
+
+/**
+ * Moves the files that were just viewed to those that are done, and out of the diff. Shift selects
+ * from the current file then, because a range from the old place would run across the lists.
+ */
+const withoutViewed = <M extends Searched & { readonly anchor: readonly number[] }>(
   { viewed: before }: Pick<Narrowed, 'viewed'>,
   turned: M,
 ) => {
-  const { hideViewed, viewed, pinned } = turned;
+  const { viewed, pinned } = turned;
 
-  if (!hideViewed) {
+  if (hasSame(viewed, before)) {
     return { left: turned, searches: [] };
   }
 
   const isNew = viewed.some((index) => index === pinned && !before.includes(index));
   const kept = isNew ? undefined : pinned;
-  const left = narrow(turned, { pinned: kept });
+  const left = narrow({ ...turned, anchor: [] }, { pinned: kept });
 
   return { left, searches: searchesFor(left) };
 };
@@ -883,9 +929,9 @@ const isNarrowed = (model: Narrowed & { readonly hidden: readonly number[] }) =>
 const offered = ({
   selection,
   rows,
-  listed,
-}: Pick<Narrowed & Left, 'selection' | 'rows' | 'listed'>) =>
-  selection.length > 0 ? rows : listed;
+  matching,
+}: Pick<Narrowed & Left, 'selection' | 'rows' | 'matching'>) =>
+  selection.length > 0 ? rows : matching;
 
 /** Shows more files. The selection goes first, because the filter can be saved. */
 const showAll = ({ selection }: Pick<Narrowed, 'selection'>) =>
@@ -940,7 +986,7 @@ const drawHiddenBelow = (
 
 const drawNoMatches = (
   h: Html.H<typeof ReviewMessage.Type>,
-  model: Pick<Narrowed, 'mode' | 'query' | 'found' | 'selection'> & { listed: readonly number[] },
+  model: Parameters<typeof describeSearch>[0] & { listed: readonly number[] },
 ) => {
   const { query, found, listed, selection } = model;
   const isSelecting = selection.length > 0;
@@ -951,16 +997,20 @@ const drawNoMatches = (
     return null;
   }
 
+  if (isFilter && isSelecting) {
+    const all = ReviewMessage.ClickedClearSelection();
+    const showEvery = button(h, 'small', all).children('Show all files');
+
+    return h.div.class('notice', 'noMatches').children('Every selected file is hidden.', showEvery);
+  }
+
   if (isFilter) {
-    const hidden = isSelecting ? 'Every selected file is hidden.' : 'Every file is hidden.';
+    const text = countMatching(model) > 0 ? 'Nothing left to view.' : 'Every file is hidden.';
+    const showEvery = button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all files');
 
-    const all = isSelecting
-      ? ReviewMessage.ClickedClearSelection()
-      : ReviewMessage.ClickedShowAll();
+    const action = model.hidden.length > 0 ? showEvery : null;
 
-    return h.div
-      .class('notice', 'noMatches')
-      .children(hidden, button(h, 'small', all).children('Show all files'));
+    return h.div.class('notice', 'noMatches').children(text, action);
   }
 
   const nothing = found ? 'No matches.' : 'No files match.';
@@ -1017,7 +1067,6 @@ export const ReviewViewNoDeps = Html.component({
       mode: Mode,
       kinds: Schema.Array(Schema.String),
       only: Schema.String,
-      hideViewed: Schema.Boolean,
       pinned: Schema.UndefinedOr(Schema.Int),
       selection: Schema.Array(Schema.Int),
       anchor: Schema.Array(Schema.Int),
@@ -1045,7 +1094,12 @@ export const ReviewViewNoDeps = Html.component({
       unsavedMarks: Schema.Array(Mark),
       /** What is wrong with the saved marks, until it is fixed or closed. */
       marksProblem: Schema.UndefinedOr(Schema.String),
+      /** Every file as it is sorted by folder or kind. */
+      sorted: Schema.Array(Schema.Int),
       order: Schema.Array(Schema.Int),
+      sections: Schema.Array(Section),
+      /** The files in the tree, those of them that the reader can select, and those in the diff. */
+      matching: Schema.Array(Schema.Int),
       rows: Schema.Array(Schema.Int),
       listed: Schema.Array(Schema.Int),
       /** The files that the filter leaves out. */
@@ -1111,13 +1165,14 @@ export const ReviewViewNoDeps = Html.component({
       // The diff says which one it draws once it has measured its width.
       const drawn: typeof DrawnLayout.Type = choices.layout === 'unified' ? 'unified' : 'split';
       const files = formatFiles(review, marks);
-      const order = orderBy(files, choices.grouping);
+      const sorted = orderBy(files, choices.grouping);
 
       const opened = narrow({
         state: 'ready' as const,
         review: { ...review, files },
         groups: countKinds(files),
         ...noFilter,
+        pinned: undefined,
         ...noSelection,
         query: '',
         mode: 'name' as const,
@@ -1141,7 +1196,7 @@ export const ReviewViewNoDeps = Html.component({
         changed: marks.changed,
         unsavedMarks: [],
         marksProblem: marks.problem,
-        order,
+        sorted,
         selected: 0,
         recent: [],
         act: 'visit' as const,
@@ -1159,11 +1214,7 @@ export const ReviewViewNoDeps = Html.component({
         drawn,
       });
 
-      // A file that shows alone and is viewed is closed, which would leave the review empty.
-      const passed = choices.oneFile ? marks.viewed : [];
-      const viewed = new Set(passed);
-      const unviewed = opened.listed.find((index) => !viewed.has(index));
-      const first = unviewed ?? opened.listed[0] ?? order[0] ?? 0;
+      const first = opened.listed[0] ?? sorted[0] ?? 0;
 
       return context.set({ ...withLeft(opened), selected: first, target: first });
     },
@@ -1310,7 +1361,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = goToFirst(narrow(model, { query, pinned: undefined }));
+      const next = goToFirst(refilter(model, { query }));
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -1321,7 +1372,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = goToFirst(narrow(model, { mode, pinned: undefined }));
+      const next = goToFirst(refilter(model, { mode }));
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -1335,7 +1386,7 @@ export const ReviewViewNoDeps = Html.component({
 
       if (again) {
         const mode = model.mode === 'text' ? 'name' : 'text';
-        const switched = goToFirst(narrow(model, { mode, pinned: undefined }));
+        const switched = goToFirst(refilter(model, { mode }));
 
         return context.set(switched).run(...searchesFor(switched));
       }
@@ -1343,7 +1394,7 @@ export const ReviewViewNoDeps = Html.component({
       const isNew = selected !== '';
       const query = isNew ? selected : model.query;
       const starts = isNew || query === '';
-      const started = starts ? narrow(model, { query, mode: 'text', pinned: undefined }) : model;
+      const started = starts ? refilter(model, { query, mode: 'text' }) : model;
       const next = settle(started);
       const entering = outside ? [EnterSearch.make({})] : [];
       const running = [...(isNew ? searchesFor(next) : []), ...entering];
@@ -1410,7 +1461,7 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? { ...model, openMatches: toggle(model.openMatches, file) } : model,
     ClearedSearch: (context) =>
       context.model.state === 'ready'
-        ? context.set(settle(narrow(context.model, { query: '' }))).run(FocusDiff.make({}))
+        ? context.set(settle(endSearch(context.model))).run(FocusDiff.make({}))
         : context.model,
     PressedDown: (context) => context.set(context.model).run(FocusList.make({})),
     LeftList: (context) => context.set(context.model).run(FocusSearch.make({})),
@@ -1422,19 +1473,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const kinds = toggle(model.kinds, kind);
-      const next = settle(narrow(model, { kinds, pinned: undefined }));
-
-      return context.set(next).run(...searchesFor(next));
-    },
-    PickedHideViewed: (context, { on }) => {
-      const { model } = context;
-
-      if (model.state !== 'ready') {
-        return model;
-      }
-
-      const next = settle(narrow(model, { hideViewed: on, pinned: undefined }));
+      const next = settle(refilter(model, { kinds: toggle(model.kinds, kind) }));
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -1445,7 +1484,7 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = settle(narrow(model, { only: patterns, pinned: undefined }));
+      const next = settle(refilter(model, { only: patterns }));
 
       return context.set(next).run(...searchesFor(next));
     },
@@ -1661,11 +1700,11 @@ export const ReviewViewNoDeps = Html.component({
         (place) => place !== 'everywhere' || hideEverywhere === undefined,
       );
 
-      const order = grouping === undefined ? model.order : orderBy(model.review.files, grouping);
+      const sorted = grouping === undefined ? model.sorted : orderBy(model.review.files, grouping);
 
-      const pinned = isHidden ? undefined : model.pinned;
       const isRearranged = grouping !== undefined || isHidden;
-      const arranged = isRearranged ? narrow(turned, { order, pinned, passed }) : turned;
+      const arrange = isHidden ? refilter : narrow;
+      const arranged = isRearranged ? arrange(turned, { sorted, passed }) : turned;
       const next = settle(arranged);
 
       // The host finds matches in the order of the tree, and in the diff that is drawn.
@@ -1776,7 +1815,7 @@ export const ReviewViewNoDeps = Html.component({
       // A hidden file that was picked shows only until the filter goes.
       const { hidden } = narrow(model, { pinned: undefined });
       const passed = hidden.length > 0 ? Outside.literals : model.passed;
-      const next = settle(narrow(shown, { ...noFilter, query, passed }));
+      const next = settle(refilter(shown, { ...noFilter, query, passed }));
 
       return context.set(next).run(...searchesFor(next), ...saves);
     },
@@ -1877,12 +1916,14 @@ export const ReviewViewNoDeps = Html.component({
         )
       : h.section.class('notice').children('No changes since the merge base.');
 
+    const shown = selection.length > 0 ? listed.length : countMatching(model);
+
     const showSidebar = sidebarButton(h, {
       open: sidebar,
       compared: review.branch + ' against ' + review.base,
       counted,
       hiding: describeOutside(model.hiddenBy),
-      partial: listed.length < review.files.length,
+      partial: shown < total,
       pressed: turnSidebar(!sidebar),
     });
 
@@ -1941,7 +1982,6 @@ export const ReviewViewNoDeps = Html.component({
                 TypedQuery: ({ query }) => ReviewMessage.TypedQuery({ query }),
                 PickedMode: ({ mode }) => ReviewMessage.PickedMode({ mode }),
                 PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
-                PickedHideViewed: ({ on }) => ReviewMessage.PickedHideViewed({ on }),
                 TypedOnly: ({ patterns }) => ReviewMessage.TypedOnly({ patterns }),
                 TypedHide: ({ patterns }) =>
                   ReviewMessage.PickedChoices({ changes: { hide: patterns } }),
@@ -1956,8 +1996,6 @@ export const ReviewViewNoDeps = Html.component({
                 mode: model.mode,
                 kinds,
                 total,
-                hideViewed: model.hideViewed,
-                viewed: model.viewed.length,
                 only: model.only,
                 hide: choices.hide,
                 hidden,
@@ -1984,7 +2022,7 @@ export const ReviewViewNoDeps = Html.component({
               open: sidebar && !model.found,
               grouped: grouping === 'kind',
               filtering: isPicking(model),
-              listed: model.rows,
+              sections: model.sections,
               selection,
               outside: model.outside,
               viewed: model.viewed,
@@ -2109,6 +2147,7 @@ export const ReviewViewNoDeps = Html.component({
             viewed: model.viewed,
             deleted: review.files.flatMap((one, index) => (one.status === 'D' ? [index] : [])),
             alone,
+            listed,
             folds: fileFolds,
             folderFolds: model.folders,
           },

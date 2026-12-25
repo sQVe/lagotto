@@ -20,6 +20,8 @@ interface Marked {
   readonly deleted: readonly number[];
   /** The file that the review shows alone. */
   readonly alone: number | undefined;
+  /** The files in the diff. */
+  readonly listed: readonly number[];
   readonly shown: readonly (typeof Shown.Type)[];
   readonly folds: typeof Folds.Type;
   readonly folderFolds: typeof Folds.Type;
@@ -83,13 +85,12 @@ const viewedLines = 2;
 
 const labels = { file: 'File', folder: 'Folder', selection: 'Selection', branch: 'Branch' };
 
-const fileActions = (
-  index: number,
-  { paths, closed, viewed, deleted, alone, shown, folds }: Marked,
-) => {
-  const fold = closed.includes(index) ? 'Expand file' : 'Collapse file';
+const fileActions = (index: number, marked: Marked) => {
+  const { paths, closed, viewed, deleted, alone, listed, shown, folds } = marked;
+  const fold = { value: 'fold', label: closed.includes(index) ? 'Expand file' : 'Collapse file' };
   const mark = viewed.includes(index) ? 'Mark as not viewed' : 'Mark as viewed';
   const now = shown[index];
+  const whole = now ? [{ value: 'whole', label: wholeActions[now] }] : [];
   const ending = patternForEnding(paths[index] ?? '');
 
   return [
@@ -102,8 +103,7 @@ const fileActions = (
     { value: 'path', label: 'Copy path', apart: true },
     { value: 'name', label: 'Copy file name' },
     { value: 'viewed', label: mark, apart: true },
-    { value: 'fold', label: fold },
-    ...(now ? [{ value: 'whole', label: wholeActions[now] }] : []),
+    ...(listed.includes(index) ? [fold, ...whole] : []),
     { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },
     { value: 'expandAll', label: foldFilesNames.expand, disabled: !folds.closed },
     { value: 'only', label: onlyName, disabled: alone === index, apart: true },
@@ -170,6 +170,7 @@ export const ActionMenu = Html.component({
     viewed: Schema.Array(Schema.Int),
     deleted: Schema.Array(Schema.Int),
     alone: Schema.UndefinedOr(Schema.Int),
+    listed: Schema.Array(Schema.Int),
     shown: Schema.Array(Shown),
     folds: Folds,
     folderFolds: Folds,

@@ -18,24 +18,32 @@ to groups of code, tests, docs, config and generated, in that order, because rev
 defects in files that come late. Decide the group from the path. Let `linguist-generated` in
 `.gitattributes` overrule it, because hosting sites already read it.
 
+Put the tree under a Files heading and the viewed files under Done, which starts closed and leaves
+the diff. What is left to view then is all there is to scroll through, and shrinks with every file.
+Done lists plain names, because nobody has to find their way there. Files that share a name with
+another one in the review show the folders that tell them apart, so a name stays the same wherever
+the file goes. Going to a viewed file puts it back in the diff, after the others, and so does a
+search, because whoever searches wants every match.
+
 Closing folders is how reviewers make room, so only they close them. The diff can scroll into a
 closed folder without opening it, and the folder then stands in for the current file. A filter opens
 every folder with a match, and clearing it closes them again. Reviewers can still close a folder
 while filtering, to skip its matches. That lasts only until the filter changes. Folders can start or
 stop sharing a row when files are hidden, so a row is closed when any folder in it was closed.
 
-Reviewers can select files in the tree, and the diff then shows only those. The tree keeps every
-file, so that they can add more. The first files join the current one, as in a file manager. One
-file alone gives way to the next when the reviewer goes on, which is how to review file by file. A
-selection is for the moment, so nothing saves it, and it never changes the filter.
+Reviewers can select files in the tree, and the diff then shows only those, also the ones that are
+done. The tree keeps every file, so that they can add more. The first files join the current one, as
+in a file manager. One file alone gives way to the next when the reviewer goes on, which is how to
+review file by file. A selection is for the moment, so nothing saves it, and it never changes the
+filter.
 
 Readers who always review file by file can choose One file at a time, which is saved. The current
 file is then the only one in the diff, but it is not a selection: a search still covers every file.
 Selecting several files shows those until the selection ends. All files stay the default, because
 the long scroll shows how a change fits together.
 
-The diff always follows the order of the tree. Files and pages keep their numbers when the order
-changes, so the reading position, closed files and the filter survive.
+The diff always follows the order of the tree, without the files that are done. Files and pages keep
+their numbers when the order changes, so the reading position, closed files and the filter survive.
 
 ## Consequences
 

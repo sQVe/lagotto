@@ -12,12 +12,11 @@ const model = {
   review: { files },
   choices: defaultChoices,
   passed: [],
-  order: [0, 1],
+  sorted: [0, 1],
   query: '',
   mode: 'name' as const,
   kinds: ['Docs'],
   only: '',
-  hideViewed: false,
   viewed: [],
   selection: [],
   pinned: undefined,
@@ -45,11 +44,6 @@ test('a selected file that a filter hides leaves the diff but stays selected', (
   const selected = narrow(everything, { selection: [0, 1] });
 
   expect(narrow(selected, { kinds: ['Docs'] })).toMatchObject({ listed: [1], selection: [0, 1] });
-
-  expect(narrow(selected, { hideViewed: true, viewed: [1] })).toMatchObject({
-    listed: [0],
-    selection: [0, 1],
-  });
 });
 
 test('a text search looks only in the selected files, and does not count hidden ones', () => {
@@ -57,4 +51,45 @@ test('a text search looks only in the selected files, and does not count hidden 
 
   expect(searchedIn({ ...place, selection: [] })).toEqual({ files: [0, 1], hidden: [2] });
   expect(searchedIn({ ...place, selection: [1, 2] })).toEqual({ files: [1], hidden: [] });
+});
+
+test('a selected file stays in the diff when it is viewed, and is done in the list', () => {
+  expect(narrow(everything, { selection: [0, 1], viewed: [1] })).toMatchObject({
+    listed: [0, 1],
+    sections: [{ files: [0] }, { files: [1] }],
+  });
+
+  expect(narrow(everything, { selection: [1], viewed: [1] })).toMatchObject({ listed: [1] });
+});
+
+test('a viewed file is done and leaves the diff, until the reader goes to it or searches', () => {
+  const viewed = { ...model, kinds: [], viewed: [0] };
+  const [left, done] = [{ name: 'Files' }, { name: 'Done' }];
+
+  expect(narrow(viewed)).toMatchObject({
+    order: [1, 0],
+    sections: [
+      { ...left, files: [1] },
+      { ...done, files: [0], folded: true },
+    ],
+    listed: [1],
+    hidden: [],
+  });
+
+  expect(narrow(viewed, { pinned: 0 })).toMatchObject({ listed: [1, 0], outside: undefined });
+
+  expect(narrow(viewed, { query: 'main' })).toMatchObject({
+    sections: [
+      { ...left, files: [] },
+      { ...done, files: [0], folded: false },
+    ],
+    listed: [0],
+  });
+});
+
+test('a viewed file that the filter leaves out is not among the done ones', () => {
+  expect(narrow(model, { viewed: [0] })).toMatchObject({
+    sections: [{ files: [1] }, { files: [] }],
+    hidden: [0],
+  });
 });

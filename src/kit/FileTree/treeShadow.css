@@ -32,6 +32,11 @@
   font-weight: 600;
 }
 
+/* Everything is below a heading, so its first step to the right says nothing. */
+[data-item-section='spacing'] > :first-child {
+  display: none;
+}
+
 /* The name says the type, and the built-in icons differ in weight. */
 [data-item-type='file'] [data-item-section='icon'] {
   display: none;

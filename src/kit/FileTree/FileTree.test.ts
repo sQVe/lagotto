@@ -101,7 +101,7 @@ test.for([
   ['an open folder is out of sight', ['Code/src/', 'Docs/guides/'], { open: false, closed: true }],
   ['headings hide the open folders', ['Code/', 'Docs/'], { open: false, closed: true }],
 ] as const)('with headings, %s', ([, closed, folds]) => {
-  expect(describeFolders(folders, new Set(closed), true)).toEqual(folds);
+  expect(describeFolders(folders, new Set(closed), 1)).toEqual(folds);
 });
 
 test.for([
@@ -109,12 +109,20 @@ test.for([
   ['the outermost are closed', ['Code/', 'Docs/'], { open: false, closed: true }],
   ['one is open', ['Code/'], { open: true, closed: true }],
 ] as const)('without headings, %s', ([, closed, folds]) => {
-  expect(describeFolders(folders, new Set(closed), false)).toEqual(folds);
+  expect(describeFolders(folders, new Set(closed), 0)).toEqual(folds);
+});
+
+test('a folder is open only when each heading above it is', () => {
+  const rows = ['Files/', 'Files/Code/', 'Files/Code/src/'];
+
+  expect(describeFolders(rows, new Set(), 2)).toEqual({ open: true, closed: false });
+  expect(describeFolders(rows, new Set(['Files/Code/']), 2)).toMatchObject({ open: false });
+  expect(describeFolders(rows, new Set(['Files/']), 2)).toMatchObject({ open: false });
 });
 
 test('files without folders have none open or closed', () => {
-  expect(describeFolders([], new Set(), false)).toEqual({ open: false, closed: false });
-  expect(describeFolders(['Code/'], new Set(), true)).toEqual({ open: false, closed: false });
+  expect(describeFolders([], new Set(), 0)).toEqual({ open: false, closed: false });
+  expect(describeFolders(['Code/'], new Set(), 1)).toEqual({ open: false, closed: false });
 });
 
 const joined = 'src\u2009\u2215\u2009ui/';
@@ -123,11 +131,11 @@ test.for([
   ['the inner one', ['src/ui/']],
   ['the outer one', ['src/']],
 ] as const)('a row that two folders share is closed when %s is', ([, closed]) => {
-  expect(describeFolders([joined], new Set(closed), false)).toEqual({ open: false, closed: true });
+  expect(describeFolders([joined], new Set(closed), 0)).toEqual({ open: false, closed: true });
 });
 
 test('a closed folder without listed files does not count', () => {
-  expect(describeFolders(['src/'], new Set(['docs/']), false)).toEqual({
+  expect(describeFolders(['src/'], new Set(['docs/']), 0)).toEqual({
     open: true,
     closed: false,
   });

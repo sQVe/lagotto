@@ -8,8 +8,6 @@ import { FileFilter, TakeSelection } from './FileFilter.ts';
 
 const filter = {
   kinds: [],
-  hideViewed: false,
-  viewed: 0,
   only: '',
   hide: '',
   hidden: 0,

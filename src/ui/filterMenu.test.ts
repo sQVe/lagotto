@@ -11,8 +11,6 @@ const field = (name: string) => HtmlLocator.role('textbox', { name });
 layer(TestHost.layer(), { buildPerTest: true })('the filter menu', (it) => {
   const props = {
     kinds: [{ name: 'Tests', count: 3, picked: true }],
-    hideViewed: false,
-    viewed: 4,
     only: '',
     hide: '*.snap',
     query: '',
@@ -31,13 +29,11 @@ layer(TestHost.layer(), { buildPerTest: true })('the filter menu', (it) => {
       yield* play.expect(HtmlLocator.role('checkbox', { name: /^Tests/u })).toBeChecked();
       yield* play.expect(field('Hide')).toHaveValue('*.snap');
       yield* play.click(HtmlLocator.role('checkbox', { name: /^Tests/u }));
-      yield* play.click(HtmlLocator.role('checkbox', { name: /^Hide viewed files/u }));
       yield* play.type(field('Only'), 'src/');
       yield* play.type(field('Hide'), 'docs/');
 
       expect(play.root.emitted).toEqual([
         { _tag: 'PickedKind', kind: 'Tests' },
-        { _tag: 'PickedHideViewed', on: true },
         { _tag: 'TypedOnly', patterns: 'src/' },
         { _tag: 'TypedHide', patterns: 'docs/' },
       ]);

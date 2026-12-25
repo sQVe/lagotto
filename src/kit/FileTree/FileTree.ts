@@ -8,7 +8,7 @@ import { menuFor, menuForFolder } from '../overlays/contextMenu.ts';
 import { tip } from '../overlays/Tooltip.ts';
 import { plural } from '../plural.ts';
 import { rowHeights } from '../style/rowHeights.ts';
-import { countFiles, folderPath, foldersIn, treePaths } from './paths.ts';
+import { countFiles, folderPath, foldersIn, shortNames, treePaths } from './paths.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
@@ -23,12 +23,24 @@ interface View extends Whitespace {
   readonly open: boolean;
   readonly grouped: boolean;
   readonly filtering: boolean;
-  readonly listed: readonly number[];
+  readonly sections: readonly Section[];
   readonly outside: number | undefined;
   readonly viewed: readonly number[];
   readonly parts: readonly { readonly index: number; readonly left: number }[];
   readonly selection: readonly number[];
 }
+
+/** Files under a heading of their own, in order. The tree leaves out one without any. */
+export const Section = Schema.Struct({
+  name: Schema.String,
+  files: Schema.Array(Schema.Int),
+  /** Lists the files by name, without their folders. */
+  flat: Schema.Boolean,
+  /** Whether it is closed until the reader opens it. */
+  folded: Schema.Boolean,
+});
+
+type Section = typeof Section.Type;
 
 const lineCounts = { additions: Schema.Int, deletions: Schema.Int };
 
@@ -50,8 +62,7 @@ const props = {
   grouped: Schema.Boolean,
   /** Whether the reader asks for some files. Every folder then opens to show its matches. */
   filtering: Schema.Boolean,
-  /** Which files to list, and in what order. */
-  listed: Schema.Array(Schema.Int),
+  sections: Schema.Array(Section),
   /** A listed file that the filter leaves out. */
   outside: Schema.UndefinedOr(Schema.Int),
   viewed: Schema.Array(Schema.Int),
@@ -189,9 +200,30 @@ export const topRow = (first: string): string => {
   return end === -1 ? first : first.slice(0, end + 1);
 };
 
-const list = (files: Files, { grouped, listed }: View) => {
+const placeSection = (
+  { files, names }: { readonly files: Files; readonly names: readonly string[] },
+  { name, files: listed, flat }: Section,
+  grouped: boolean,
+) => {
+  if (flat) {
+    return listed.flatMap((index) => {
+      const path = names[index];
+
+      return path === undefined ? [] : { path, group: name };
+    });
+  }
+
   const shown = listed.flatMap((index) => files[index] ?? []);
-  const placed = grouped ? shown : shown.map(({ path }) => ({ path }));
+
+  return shown.map(({ path, group }) => ({ path, group: grouped ? name + '/' + group : name }));
+};
+
+/** How many headings are above the folders of a section. */
+const headingsAbove = (grouped: boolean) => (grouped ? 2 : 1);
+
+const list = (named: Parameters<typeof placeSection>[0], { grouped, sections }: View) => {
+  const listed = sections.flatMap((section) => section.files);
+  const placed = sections.flatMap((section) => placeSection(named, section, grouped));
   const paths = treePaths(placed);
   const indices = new Map<string, number>();
   const pathOf = new Map<number, string>();
@@ -245,26 +277,37 @@ const isClosed = (row: string, closed: ReadonlySet<string>) =>
   foldersIn(row).some((folder) => closed.has(folder));
 
 /** The folders that a tree can close. The headings stay, so the first folders of each show. */
-const foldable = (folders: Iterable<string>, grouped: boolean) =>
-  Array.from(folders).filter((folder) => !grouped || depthOf(folder) > 1);
+const foldable = (folders: Iterable<string>, headings: number) =>
+  Array.from(folders).filter((folder) => depthOf(folder) > headings);
+
+const headingOf = ({ name }: Section) => name + '/';
 
 /** A folder inside a closed folder doesn't count as open. */
 export const describeFolders = (
   rows: Iterable<string>,
   closed: ReadonlySet<string>,
-  grouped: boolean,
+  headings: number,
 ): Folds => {
-  const first = grouped ? 2 : 1;
   const listed = Array.from(rows);
 
   // A folder that shows as open has an open one around it, so the first ones tell.
   const open = listed.some((row) => {
-    const heading = row.slice(0, row.indexOf('/') + 1);
+    const above = Array.from(row.matchAll(/\//gu), ({ index }) => row.slice(0, index + 1));
+    const isOpen = [row, ...above.slice(0, headings)].every((folder) => !isClosed(folder, closed));
 
-    return depthOf(row) === first && !isClosed(row, closed) && !isClosed(heading, closed);
+    return depthOf(row) === headings + 1 && isOpen;
   });
 
   return { open, closed: listed.some((row) => isClosed(row, closed)) };
+};
+
+/** Whether files only moved from one section to another. */
+const hasOnlyMoved = (one: View, other: View) => {
+  const before = one.sections.flatMap(({ files }) => files);
+  const after = new Set(other.sections.flatMap(({ files }) => files));
+  const isAlike = one.sections.every(({ folded }, row) => folded === other.sections[row]?.folded);
+
+  return isAlike && before.length === after.size && before.every((index) => after.has(index));
 };
 
 const draw = (
@@ -280,8 +323,10 @@ const draw = (
     escaped: () => void;
   },
 ) => {
+  // Named among all files, so that a name stays the same in every list.
+  const named = { files, names: shortNames(files.map(({ path }) => path)) };
   let shown = view;
-  let rows = list(files, view);
+  let rows = list(named, view);
   let current: string | undefined;
   let marking = false;
   let viewed = new Set(view.viewed);
@@ -300,20 +345,41 @@ const draw = (
 
   countSelected();
 
-  // By the path in the repository, below any heading, because a row changes when folders join. A
-  // heading can hold the same folders as the plain tree, so each has its own closed ones.
-  const closed = { grouped: new Set<string>(), plain: new Set<string>() };
+  const foldedIn = ({ sections }: Pick<View, 'sections'>) => {
+    const folded = sections.filter((section) => section.folded).map(headingOf);
+
+    return new Set(folded);
+  };
+
+  const flatHeadings = () => {
+    const flat = shown.sections.filter((section) => section.flat).map(headingOf);
+
+    return new Set(flat);
+  };
+
+  // By the path in the repository, not the row, because a row changes when folders join. A heading
+  // can hold the same folders as the plain tree, so each has its own closed ones.
+  let closed: { grouped: Set<string>; plain: Set<string> } | undefined;
 
   // A filter starts with every folder open and leaves the others alone.
-  const closedIn = ({ filtering, grouped }: View) =>
-    filtering ? new Set<string>() : closed[grouped ? 'grouped' : 'plain'];
+  const closedIn = ({ filtering, grouped, sections }: View) => {
+    if (filtering) {
+      return foldedIn({ sections });
+    }
+
+    closed ??= { grouped: foldedIn({ sections }), plain: foldedIn({ sections }) };
+
+    return closed[grouped ? 'grouped' : 'plain'];
+  };
 
   let closedNow = closedIn(view);
 
   let reported: Folds | undefined;
 
   const reportFolders = () => {
-    const next = describeFolders(rows.counts.keys(), closedNow, shown.grouped);
+    const flat = flatHeadings();
+    const folders = Array.from(rows.counts.keys()).filter((folder) => !flat.has(folder));
+    const next = describeFolders(folders, closedNow, headingsAbove(shown.grouped));
 
     if (next.open !== reported?.open || next.closed !== reported.closed) {
       reported = next;
@@ -336,7 +402,7 @@ const draw = (
   };
 
   const isHeading = (row: FileTreeVisibleRow) =>
-    shown.grouped && row.kind === 'directory' && row.depth === 0;
+    row.kind === 'directory' && row.depth < headingsAbove(shown.grouped);
 
   const hidesCurrent = (row: FileTreeVisibleRow) =>
     row.kind === 'directory' && !row.isExpanded && current?.startsWith(row.path) === true;
@@ -375,7 +441,7 @@ const draw = (
     if (row.kind === 'directory') {
       const said = row.isExpanded ? {} : tip(row.name, folderFor(row).words);
 
-      return { ...said, ...menuForFolder(folderPath(row.path, shown.grouped)) };
+      return { ...said, ...menuForFolder(folderPath(row.path, headingsAbove(shown.grouped))) };
     }
 
     const file = fileAt(row.path);
@@ -610,7 +676,7 @@ const draw = (
   node.addEventListener('keydown', selectByKey, { capture: true });
   node.addEventListener('keydown', leave, { capture: true });
   tree.render({ containerWrapper: node });
-  reportFolders();
+  fold();
 
   const shadow = node.firstElementChild?.shadowRoot;
 
@@ -647,9 +713,11 @@ const draw = (
       tree.setIcons('minimal');
     },
     arrange(next: View): void {
+      const isMoving = next.filtering && shown.filtering && hasOnlyMoved(shown, next);
+
       shown = next;
-      closedNow = closedIn(next);
-      rows = list(files, next);
+      closedNow = isMoving ? closedNow : closedIn(next);
+      rows = list(named, next);
       current = undefined;
       countSelected();
       tree.resetPaths({ preparedInput: rows.input });
@@ -657,13 +725,19 @@ const draw = (
     },
     fold(isClosing: boolean): void {
       if (isClosing) {
-        for (const path of foldable(rows.counts.keys(), shown.grouped)) {
+        for (const path of foldable(rows.counts.keys(), headingsAbove(shown.grouped))) {
           for (const folder of foldersIn(path)) {
             closedNow.add(folder);
           }
         }
       } else {
-        closedNow.clear();
+        const flat = flatHeadings();
+
+        for (const folder of closedNow) {
+          if (!flat.has(folder)) {
+            closedNow.delete(folder);
+          }
+        }
       }
 
       fold();
@@ -777,7 +851,7 @@ const RenderTree = Mount.makeStream(
           fold,
           ...next
         }: View & Pick<typeof Props.Type, 'selected' | 'fold'>) {
-          const arranged = next.listed !== view.listed;
+          const arranged = next.sections !== view.sections;
           const redrawn = looksDifferent(next, view);
           const opened = next.open && !view.open;
           const initialMount = active === undefined;

@@ -17,6 +17,8 @@ type OnScreen = Pick<Selecting, 'selection' | 'selected' | 'listed'> & {
 /** Shows only some files, or all of them again. The list keeps its rows, so it stays in place. */
 export const select = <M extends Selecting>(model: M, selection: readonly number[]): M => ({
   ...narrow(model, { selection, found: outdate(model.found) }),
+  sections: model.sections,
+  matching: model.matching,
   rows: model.rows,
 });
 
@@ -100,8 +102,8 @@ export const reachable = (model: Selecting): readonly number[] => {
     return model.listed;
   }
 
-  const { files } = searchedIn({ ...model, selection: [] });
-  const others = isTextSearch(model) ? files : model.rows;
+  const everything = { ...model, selection: [] };
+  const others = isTextSearch(model) ? searchedIn(everything).files : narrow(everything).listed;
   const isReachable = new Set([...others, alone]);
 
   return model.order.filter((index) => isReachable.has(index));
