@@ -1,5 +1,4 @@
 import { buttonElement } from '../../../kit/controls/button.ts';
-import { checkboxElement } from '../../../kit/controls/checkbox.ts';
 import { toggleElement } from '../../../kit/controls/toggle.ts';
 import { iconElement } from '../../../kit/icons/iconElement.ts';
 import { icons } from '../../../kit/icons/icons.ts';
@@ -10,7 +9,7 @@ import { sinceWords } from '../../../kit/sinceWords.ts';
 import { pixels, rowHeights } from '../../../kit/style/rowHeights.ts';
 import { wholeActions } from '../gaps/gaps.ts';
 import type { Shown } from '../gaps/gaps.ts';
-import { commandKeys, moveKeys } from './shortcut.ts';
+import { commandKeys } from './shortcut.ts';
 
 interface Header {
   index: number;
@@ -37,16 +36,10 @@ interface Actions {
   viewed: boolean;
   /** What to say about the version of the file. */
   state: FileState | undefined;
-  /** Whether the file waits in Review, and whether it is the last one there. */
-  waiting: boolean;
-  last: boolean;
   /** How many changed lines are left, when some are viewed. */
   left: number | undefined;
   /** What happens to whitespace changes, when the file has any that can hide. */
   whitespace: 'hidden' | 'shown' | undefined;
-  view: (index: number) => void;
-  turnReview: (index: number) => void;
-  putOff: (index: number) => void;
   turnWhitespace: (index: number) => void;
   turnWhole: (index: number) => void;
   switchMode: (index: number, rich: boolean) => void;
@@ -174,75 +167,36 @@ const whitespaceButton = (index: number, { whitespace, turnWhitespace }: Actions
   return button;
 };
 
-export const moveNames = {
-  review: (isWaiting: boolean): string => (isWaiting ? 'Remove from Review' : 'Add to Review'),
-  putOff: 'Put off',
-};
-
-const moveButton = (value: 'review' | 'putOff', move: () => void) => {
-  const button = buttonElement('toggle', '', move);
-
-  button.classList.add('fileMove');
-  button.value = value;
-
-  return button;
-};
-
-const drawMove = (
-  button: HTMLButtonElement,
-  action: string,
-  { icon, keys }: { readonly icon: string; readonly keys: readonly string[] },
-) => {
-  button.setAttribute('aria-label', action);
-  setTip(button, action, undefined, keys);
-  button.replaceChildren(iconElement(icon));
-};
-
-const showMoves = (element: HTMLElement, { waiting, last }: Pick<Actions, 'waiting' | 'last'>) => {
-  const review = element.querySelector<HTMLButtonElement>('.fileMove[value="review"]');
-  const off = element.querySelector<HTMLButtonElement>('.fileMove[value="putOff"]');
-
-  if (review && off) {
-    const icon = waiting ? icons.unreview : icons.review;
-
-    drawMove(review, moveNames.review(waiting), { icon, keys: moveKeys.review });
-    off.hidden = !waiting || last;
-  }
-};
-
 /** Shows how far the reviewer is with the file, without a new header that would lose the focus. */
 export const showViewed = (
   element: HTMLElement,
-  {
-    viewed,
-    state,
-    left,
-    ...place
-  }: Pick<Actions, 'viewed' | 'state' | 'left' | 'waiting' | 'last'>,
+  { viewed, state, left = 0 }: Pick<Actions, 'viewed' | 'state' | 'left'>,
 ): void => {
-  showMoves(element, place);
-
-  const box = element.querySelector<HTMLInputElement>('.checkbox > input');
+  const button = element.querySelector<HTMLElement>('.fileHeader');
   const since = element.querySelector<HTMLElement>('.fileSince');
-
   const rest = element.querySelector<HTMLElement>('.fileLeft');
 
-  if (rest) {
-    rest.hidden = left === undefined || left === 0;
-    rest.textContent = left === undefined ? '' : left + ' left';
-    setTip(rest, plural(left ?? 0, 'changed line') + ' not viewed');
+  if (!button || !since || !rest) {
+    return;
   }
 
-  if (box && since) {
-    box.checked = viewed;
-    const { text, tip, detail } = states[state ?? 'viewed'];
+  const { text, tip, detail } = states[state ?? 'viewed'];
+  const some = left > 0 ? left + ' left' : '';
+  const about = viewed ? 'Viewed' : plural(left, 'changed line') + ' not viewed';
 
-    since.hidden = state === undefined;
-    since.textContent = text;
-    since.dataset.state = state;
-    setTip(since, tip, detail);
-    box.ariaDescription = state === undefined ? null : text;
-  }
+  since.hidden = state === undefined;
+  since.textContent = text;
+  since.dataset.state = state;
+  setTip(since, tip, detail);
+
+  rest.textContent = viewed ? 'Viewed' : some;
+  rest.hidden = rest.textContent === '';
+  setTip(rest, about);
+
+  const spoken = [since, rest].filter((part) => !part.matches('[hidden]'));
+  const words = spoken.map((part) => part.textContent);
+
+  button.ariaDescription = words.length > 0 ? words.join(', ') : null;
 };
 
 export const attachHeader = (block: Header, element: HTMLElement, actions: Actions): void => {
@@ -309,25 +263,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
     bar.append(viewToggle(block, actions));
   }
 
-  const viewed = checkboxElement({
-    label: 'Viewed',
-    subject: block.file.path,
-    checked: actions.viewed,
-    pick: () => {
-      actions.view(index);
-    },
-  });
-
-  const off = moveButton('putOff', () => {
-    actions.putOff(index);
-  });
-
-  const review = moveButton('review', () => {
-    actions.turnReview(index);
-  });
-
-  drawMove(off, moveNames.putOff, { icon: icons.off, keys: moveKeys.putOff });
-  bar.append(span('fileLeft'), off, review, viewed);
+  bar.append(span('fileLeft'));
   showViewed(element, actions);
 };
 

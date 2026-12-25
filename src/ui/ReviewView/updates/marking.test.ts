@@ -54,12 +54,12 @@ it.effect('Space marks the current file and goes to the next one not viewed, aro
   }),
 );
 
-it.effect('the checkbox makes the next file current without going to it', () =>
+it.effect('the menu of a file makes the next one current without going to it', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
-    scene.childEmit(DiffView, { _tag: 'ToggledViewed', index: 0 });
+    scene.childEmit(ActionMenu, '0', { _tag: 'ToggledViewed', index: 0 });
     scene.expectExact(saveMark(0, true));
     scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
     scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' })).toExist();
@@ -164,11 +164,11 @@ it.effect('says when a mark is not saved, and sends it again as it is now', () =
     const alert = HtmlLocator.role('alert');
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
-    scene.childEmit(DiffView, { _tag: 'ToggledViewed', index: 0 });
+    scene.childEmit(ActionMenu, '0', { _tag: 'ToggledViewed', index: 0 });
     scene.resolve(SaveMarks, failure(0, true)).expect(alert).toHaveText('Disk full');
     scene.expect(Locator.text('1 of 2 viewed')).toExist();
 
-    scene.childEmit(DiffView, { _tag: 'ToggledViewed', index: 1 });
+    scene.childEmit(ActionMenu, '0', { _tag: 'ToggledViewed', index: 1 });
 
     const both = [
       { index: 0, viewed: true },

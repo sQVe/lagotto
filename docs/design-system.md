@@ -15,8 +15,7 @@ change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons for the s
   another label needs the same red.
 - Use `button` in views and `buttonElement` in code that builds DOM nodes. Both are in
   [button.ts](../src/kit/controls/button.ts). Use `toggleElement` from
-  [toggle.ts](../src/kit/controls/toggle.ts) to turn one thing on or off, and `checkboxElement` from
-  [checkbox.ts](../src/kit/controls/checkbox.ts) when it needs its name beside it.
+  [toggle.ts](../src/kit/controls/toggle.ts) to turn one thing on or off.
 - Use an icon from [icons.ts](../src/kit/icons/icons.ts) for a control when one says enough, without
   its name beside it. They are from Lucide, so take a new one from there too.
   [ADR 0031](./adr/0031-lucide-icons.md) and [ADR 0032](./adr/0032-icon-controls.md) say why.

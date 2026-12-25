@@ -46,7 +46,7 @@
   }
 
   /* It changes nothing on screen while the file is closed. */
-  [data-closed] > .fileBar > &:not(.fileMove) {
+  [data-closed] > .fileBar > & {
     display: none;
   }
 }

@@ -2,7 +2,6 @@ import type { Mark, Placed, Queued } from '../core/review.ts';
 import type { Action } from '../kit/FileTree/model.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { plural } from '../kit/plural.ts';
-import { moveNames } from './DiffView/fileHeader/fileHeader.ts';
 import {
   doneIn,
   isWaiting,
@@ -81,6 +80,11 @@ const describeClear = (count: number): { name: string; detail: string } | undefi
   count > 0
     ? { name: clearNames.clear, detail: plural(count, 'file') + ', marked as not read' }
     : undefined;
+
+export const moveNames = {
+  review: (isInReview: boolean): string => (isInReview ? 'Remove from Review' : 'Add to Review'),
+  putOff: 'Put off',
+};
 
 export const returnName = 'Put back in Files';
 

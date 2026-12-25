@@ -169,10 +169,6 @@ imports = [
 path = "src/kit/controls/button.ts"
 imports = []
 
-[modules."kit/controls/checkbox"]
-path = "src/kit/controls/checkbox.ts"
-imports = []
-
 [modules."kit/controls/numberField"]
 path = "src/kit/controls/numberField.ts"
 imports = ["kit/controls/button"]
@@ -267,7 +263,6 @@ imports = [
   "kit/overlays/contextMenu",
   "kit/plural",
   "ui/DiffView/DiffView",
-  "ui/DiffView/fileHeader",
   "ui/DiffView/gaps",
   "ui/DiffView/partMarks",
   "ui/commands",
@@ -285,7 +280,6 @@ imports = [
   "kit/icons",
   "kit/overlays/commandPalette",
   "kit/plural",
-  "ui/DiffView/fileHeader",
   "ui/ViewMenu",
   "ui/commands",
   "ui/folding",
@@ -490,7 +484,6 @@ path = "src/ui/DiffView/fileHeader"
 public = ["src/ui/DiffView/fileHeader/fileStates.ts", "src/ui/DiffView/fileHeader/headers.ts"]
 imports = [
   "kit/controls/button",
-  "kit/controls/checkbox",
   "kit/controls/toggle",
   "kit/icons",
   "kit/overlays/Tooltip",
@@ -1081,14 +1074,7 @@ imports = [
 
 [modules."ui/queue"]
 path = "src/ui/queue.ts"
-imports = [
-  "core/review",
-  "kit/FileTree",
-  "kit/icons",
-  "kit/plural",
-  "ui/DiffView/fileHeader",
-  "ui/viewed",
-]
+imports = ["core/review", "kit/FileTree", "kit/icons", "kit/plural", "ui/viewed"]
 
 [modules."ui/reload/announce"]
 path = "src/ui/reload/announce.ts"

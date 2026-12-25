@@ -8,9 +8,8 @@ import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';
 import { plural } from '../../kit/plural.ts';
 import { commands, hotkey, keysOf, onlyName } from '../commands.ts';
-import { moveNames } from '../DiffView/fileHeader/fileHeader.ts';
 import { foldFilesNames, foldFoldersNames } from '../folding.ts';
-import { clearNames } from '../queue.ts';
+import { clearNames, moveNames } from '../queue.ts';
 import { foundSettings, Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import {
   describeDrawn,
