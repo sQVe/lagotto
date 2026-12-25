@@ -47,6 +47,18 @@ it.effect('waits longer after a slow look', () =>
   }).pipe(Effect.scoped),
 );
 
+it.effect('gives up on a look that hangs, and looks again a minute later', () =>
+  Effect.gen(function* () {
+    const { looks, found } = yield* start((nth) =>
+      nth === 1 ? Effect.never : Effect.succeed('found'),
+    );
+
+    yield* TestClock.adjust('91 seconds');
+    expect(looks).toEqual([0, 90]);
+    expect(found).toEqual(['found']);
+  }).pipe(Effect.scoped),
+);
+
 it.effect('goes on after a look that fails or has nothing to say', () =>
   Effect.gen(function* () {
     const answers = [Effect.fail('Busy'), Effect.succeed(null), Effect.succeed('found')];

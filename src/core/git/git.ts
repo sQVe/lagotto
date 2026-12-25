@@ -1,8 +1,7 @@
 import { Buffer } from 'node:buffer';
-import { readlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { Effect, Option, Predicate, Semaphore, Stream, FileSystem } from 'effect';
+import { Effect, Option, Semaphore, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -14,49 +13,19 @@ import { readLagottoFile } from '../lagottoFile.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from '../review.ts';
 import type { HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts';
 import { isSearchable, textPattern } from '../textPattern.ts';
+import { captureDiff, captureUntracked } from './capture.ts';
+import type { Capture } from './capture.ts';
 import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
 import { writeNewFile } from './newFile.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
-import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex, Quiet } from './pages.ts';
-import { linkPatch, unreadablePatch } from './patchText.ts';
 import { pictureAddress } from './pictures.ts';
 import { addQuiet } from './quietDiff.ts';
 import { execute, git } from './run.ts';
 import { searchDiff } from './searchDiff.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
 import { linesOf, versionsIn } from './versions.ts';
-
-interface Capture {
-  readonly index: PatchIndex;
-  readonly output: FileSystem.File;
-  offset: number;
-}
-
-const options = [
-  '-c',
-  'diff.suppressBlankEmpty=false',
-  '-c',
-  'core.quotePath=true',
-  '-c',
-  // Without it, Git lists files that were only touched but writes no patch for them.
-  'diff.autoRefreshIndex=true',
-  'diff',
-  '--no-ext-diff',
-  '--no-textconv',
-  '--no-color',
-  // Overrides diff.noprefix and diff.mnemonicPrefix, like --default-prefix, which needs Git 2.41.
-  '--src-prefix=a/',
-  '--dst-prefix=b/',
-  '--ignore-submodules=dirty',
-  '--submodule=short',
-  // The short form of an id grows with the repository, and marks of viewed files keep some.
-  '--full-index',
-];
-
-// Git's names are decoded with this in place of bytes that are not UTF-8.
-const replacement = '\uFFFD';
 
 const generatedAttribute = 'linguist-generated';
 
@@ -245,139 +214,6 @@ const copyOldFile = Effect.fn('copyOldFile')(function* (
 
   return { ...whole.finish(), quietHeadings: quiet?.finish().headings };
 }, Effect.scoped);
-
-const captureDiff = Effect.fn('captureDiff')(
-  function* (root: string, into: Capture, args: string[], names?: string[] | 'listed') {
-    const { index, output } = into;
-
-    const child = yield* ChildProcess.make(
-      'git',
-      ['-C', root, '-c', 'color.ui=false', ...options, ...args],
-      { ...gitEnvironment, stderr: 'ignore' },
-    );
-
-    const list: Uint8Array[] = [];
-
-    let parser =
-      names === 'listed' ? undefined : indexPatch(names, index.files, index.slices, into.offset);
-
-    const consume = (chunk: Uint8Array) => {
-      let data = chunk;
-
-      if (!parser) {
-        const header = readNames(list, chunk);
-
-        if (!header) {
-          return Effect.void;
-        }
-
-        parser = indexPatch(header.entries, index.files, index.slices, into.offset);
-        data = header.patch;
-      }
-
-      parser.push(data);
-
-      return output.writeAll(data);
-    };
-
-    yield* Stream.runForEach(child.stdout, consume);
-
-    const code = yield* child.exitCode;
-    // Comparing two files without an index answers 1 when they differ.
-    const differs = Array.isArray(names) && code === 1;
-
-    if (code !== 0 && !differs) {
-      return yield* new ReviewError({ message: 'Cannot read Git diff.' });
-    }
-
-    into.offset = parser?.finish() ?? into.offset;
-
-    return into.offset;
-  },
-  (effect) => Effect.scoped(effect),
-);
-
-const capturePatch = Effect.fn('capturePatch')(function* (
-  { index, output, ...into }: Capture,
-  names: string[],
-  data: Buffer,
-) {
-  const parser = indexPatch(names, index.files, index.slices, into.offset);
-
-  parser.push(data);
-  yield* output.writeAll(data);
-
-  return parser.finish();
-});
-
-const unreadable = () => new ReviewError({ message: 'Cannot read an untracked file.' });
-
-const readUntracked = Effect.fn('readUntracked')(function* (
-  root: string,
-  into: Capture,
-  path: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const { files, slices } = into.index;
-  const absolute = root + '/' + path;
-  const info = yield* fs.lstat(absolute).pipe(Effect.mapError(unreadable));
-
-  if (info.type === 'SymbolicLink') {
-    const link = yield* Effect.tryPromise({
-      try: () => readlink(absolute, { encoding: 'buffer' }),
-      catch: unreadable,
-    });
-
-    const names = [':000000 120000 0 0 ?', path];
-
-    into.offset = yield* capturePatch(into, names, linkPatch(path, link));
-
-    return;
-  }
-
-  const before = files.length;
-  // Git reads a bare - as standard input, even after --.
-  const operand = path === '-' ? './-' : path;
-
-  yield* captureDiff(root, into, ['--no-index', '--', '/dev/null', operand], ['?', path]);
-
-  if (files.length === before) {
-    files.push({
-      path,
-      status: '?',
-      first: slices.length,
-      pages: [],
-      additions: 0,
-      deletions: 0,
-    });
-  }
-});
-
-/** Adds an untracked file. One that cannot be read says so, and one that is gone is left out. */
-const captureUntracked = Effect.fn('captureUntracked')(function* (
-  root: string,
-  into: Capture,
-  path: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const { files } = into.index;
-  const before = files.length;
-
-  const standIn = Effect.gen(function* () {
-    if (path.includes(replacement) || (yield* fs.exists(root + '/' + path))) {
-      into.offset = yield* capturePatch(into, ['?', path], unreadablePatch(path));
-    }
-  });
-
-  yield* readUntracked(root, into, path).pipe(
-    // Any other error is about Git or the snapshot, not the file. Once part of the file is in the
-    // snapshot, nothing can stand in for it.
-    Effect.catchIf(
-      (error) => Predicate.isTagged(error, 'ReviewError') && files.length === before,
-      () => standIn,
-    ),
-  );
-});
 
 const build = Effect.fn('build')(
   function* (directory: string) {

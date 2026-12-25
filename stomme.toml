@@ -13,7 +13,7 @@ extra_docs = ["docs/design-system.md"]
 
 [[large_files]]
 path = "src/ui/DiffView/viewport.ts"
-lines = 5200
+lines = 4800
 reason = "One scroll state machine, which a load also has to save and restore"
 
 [[large_files]]
@@ -149,6 +149,7 @@ imports = ["core/changedLines", "core/lineRanges", "core/review", "core/savedFil
 
 [modules."kit/FileTree"]
 path = "src/kit/FileTree"
+public = ["src/kit/FileTree/FileTree.ts", "src/kit/FileTree/model.ts"]
 imports = [
   "kit/icons",
   "kit/overlays/Tooltip",
@@ -294,7 +295,7 @@ imports = [
   "core/review",
   "ui/DiffView/comments",
   "ui/DiffView/keptReview",
-  "ui/DiffView/strayTyping",
+  "ui/DiffView/versions",
   "ui/DiffView/viewport",
   "ui/reload/sameFiles",
 ]
@@ -302,7 +303,10 @@ imports = [
 [modules."ui/DiffView/comments"]
 path = "src/ui/DiffView/comments"
 public = [
+  "src/ui/DiffView/comments/about.ts",
+  "src/ui/DiffView/comments/around.ts",
   "src/ui/DiffView/comments/lines.ts",
+  "src/ui/DiffView/comments/painting.ts",
   "src/ui/DiffView/comments/rendered.ts",
   "src/ui/DiffView/comments/words.ts",
 ]
@@ -313,8 +317,14 @@ imports = [
   "kit/controls/button",
   "kit/icons",
   "kit/overlays/Tooltip",
+  "kit/style/rowHeights",
+  "ui/DiffView/gaps",
   "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/rowLines",
+  "ui/DiffView/layout/stops",
+  "ui/DiffView/mounted",
+  "ui/DiffView/pages/pageCache",
   "ui/DiffView/pages/pageRenderer",
   "ui/DiffView/partMarks",
   "ui/DiffView/prose",
@@ -335,6 +345,7 @@ imports = [
 
 [modules."ui/DiffView/fileHeader"]
 path = "src/ui/DiffView/fileHeader"
+public = ["src/ui/DiffView/fileHeader/fileStates.ts"]
 imports = [
   "kit/controls/button",
   "kit/controls/checkbox",
@@ -398,6 +409,10 @@ imports = [
   "ui/DiffView/prose",
   "ui/DiffView/selection",
 ]
+
+[modules."ui/DiffView/mounted"]
+path = "src/ui/DiffView/mounted.ts"
+imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/pages/pageRenderer"]
 
 [modules."ui/DiffView/pages/pageCache"]
 path = "src/ui/DiffView/pages/pageCache.ts"
@@ -472,6 +487,10 @@ imports = []
 path = "src/ui/DiffView/scroll/keptView.ts"
 imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/prose"]
 
+[modules."ui/DiffView/scroll/passedEnd"]
+path = "src/ui/DiffView/scroll/passedEnd.ts"
+imports = []
+
 [modules."ui/DiffView/scroll/sameLine"]
 path = "src/ui/DiffView/scroll/sameLine.ts"
 imports = ["ui/DiffView/layout/place", "ui/DiffView/scroll/heldLine", "ui/DiffView/selection"]
@@ -485,6 +504,8 @@ path = "src/ui/DiffView/selection"
 public = [
   "src/ui/DiffView/selection/codeRange.ts",
   "src/ui/DiffView/selection/copiedText.ts",
+  "src/ui/DiffView/selection/painted.ts",
+  "src/ui/DiffView/selection/passage.ts",
   "src/ui/DiffView/selection/picks.ts",
 ]
 imports = [
@@ -503,6 +524,15 @@ imports = []
 [modules."ui/DiffView/strayTyping"]
 path = "src/ui/DiffView/strayTyping.ts"
 imports = ["ui/DiffView/spaceKey"]
+
+[modules."ui/DiffView/versions"]
+path = "src/ui/DiffView/versions.ts"
+imports = [
+  "ui/DiffView/comments",
+  "ui/DiffView/keptReview",
+  "ui/DiffView/strayTyping",
+  "ui/DiffView/viewport",
+]
 
 [modules."ui/DiffView/viewport"]
 path = "src/ui/DiffView/viewport.ts"
@@ -524,6 +554,7 @@ imports = [
   "ui/DiffView/layout/rowLines",
   "ui/DiffView/layout/stops",
   "ui/DiffView/matchMarks",
+  "ui/DiffView/mounted",
   "ui/DiffView/pages/pageCache",
   "ui/DiffView/pages/pagePrefetch",
   "ui/DiffView/pages/pageRenderer",
@@ -533,6 +564,7 @@ imports = [
   "ui/DiffView/scroll/heldLine",
   "ui/DiffView/scroll/horizontal",
   "ui/DiffView/scroll/keptView",
+  "ui/DiffView/scroll/passedEnd",
   "ui/DiffView/scroll/sameLine",
   "ui/DiffView/scroll/settle",
   "ui/DiffView/selection",
@@ -591,6 +623,7 @@ imports = [
   "ui/hiding",
   "ui/narrowing",
   "ui/queue",
+  "ui/reload/announce",
   "ui/reload/changeWatch",
   "ui/reload/connections",
   "ui/reload/loadButton",
@@ -658,6 +691,10 @@ imports = [
   "ui/DiffView/fileHeader",
   "ui/viewed",
 ]
+
+[modules."ui/reload/announce"]
+path = "src/ui/reload/announce.ts"
+imports = []
 
 [modules."ui/reload/changeWatch"]
 path = "src/ui/reload/changeWatch.ts"

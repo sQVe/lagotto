@@ -29,7 +29,8 @@ import {
 } from '../core/review.ts';
 import { button } from '../kit/controls/button.ts';
 import { ResizePanel } from '../kit/controls/resizer.ts';
-import { FileTree, Folds, Section } from '../kit/FileTree/FileTree.ts';
+import { FileTree } from '../kit/FileTree/FileTree.ts';
+import { Folds, Section } from '../kit/FileTree/model.ts';
 import { drawIcon } from '../kit/icons/iconElement.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { keyHints } from '../kit/keyboard/keyHints.ts';
@@ -56,7 +57,7 @@ import { isStartingComment } from './DiffView/comments/comments.ts';
 import { DiffView, Pages, Shown } from './DiffView/DiffView.ts';
 import type { PageSource } from './DiffView/DiffView.ts';
 import { hidesCode } from './DiffView/gaps/gaps.ts';
-import { selectedLine } from './DiffView/selection/selection.ts';
+import { selectedLine } from './DiffView/selection/painted.ts';
 import { FileFilter, Mode } from './FileFilter.ts';
 import {
   extendTo,
@@ -97,6 +98,7 @@ import {
   turnReview,
   undoClear,
 } from './queue.ts';
+import { sayAgain, sayNews } from './reload/announce.ts';
 import { lookNowAndThen } from './reload/changeWatch.ts';
 import { Connections } from './reload/connections.ts';
 import { hasNews, loadButton } from './reload/loadButton.ts';
@@ -1074,9 +1076,6 @@ const manyIn = ({
   pointed,
 }: Pick<Narrowed, 'selection'> & { readonly pointed: readonly number[] | undefined }) =>
   selection.length > 1 ? selection : pointed;
-
-/** A screen reader only tells what is new, so the same words need a difference that nobody sees. */
-const sayAgain = (words: string, said: string) => (words === said ? words + '\u00A0' : words);
 
 /** Stays at the end of a list and says so, unless the reader pressed the same key there before. */
 const pauseBefore = <M extends Parameters<typeof pauseIn>[0] & { readonly reached: string }>(
@@ -2148,10 +2147,12 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const { newer, reached } = model;
+      const { newer } = model;
 
       if (!hasNews(found)) {
-        return newer ? { ...model, newer: undefined, reached: '' } : model;
+        return newer
+          ? { ...model, newer: undefined, reached: sayNews(model, { isNew: false }) }
+          : model;
       }
 
       if (isSameNews(found, newer)) {
@@ -2160,9 +2161,9 @@ export const ReviewViewNoDeps = Html.component({
 
       const isOther = found.branch !== undefined && found.branch !== newer?.branch;
       const isNew = newer === undefined || isOther;
-      const said = isNew ? sayAgain('The review is out of date.', reached) : reached;
+      const reached = isNew ? sayNews(model, { isNew }) : model.reached;
 
-      return { ...model, newer: found, reached: said };
+      return { ...model, newer: found, reached };
     },
     TurnedVisible: ({ model }, { visible }) =>
       model.state === 'ready' ? { ...model, visible } : model,

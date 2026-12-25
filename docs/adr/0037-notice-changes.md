@@ -24,9 +24,9 @@ change too early, which a load clears.
 
 Never write to the repository. `git diff` locks the index to refresh it, so it gets a copy.
 
-Wait two seconds between checks, or 20 times as long as the last one took when that is more. Read a
-file again only when its size, times or place on the disk changed. Say nothing during a rebase,
-because its files are half done.
+Wait two seconds between checks, or 20 times as long as the last one took when that is more, but at
+most a minute. Read a file again only when its size, times or place on the disk changed. Say nothing
+during a rebase, because its files are half done.
 
 Another branch is another review, so name it instead of counting its files. A load stays the
 reader's choice, because the text must not change under someone who reads it.

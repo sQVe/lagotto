@@ -3,7 +3,7 @@ import { Schema } from 'effect';
 import { matchFiles } from '../core/narrow.ts';
 import { Found } from '../core/review.ts';
 import type { Cleared, Queued } from '../core/review.ts';
-import type { Section } from '../kit/FileTree/FileTree.ts';
+import type { Section } from '../kit/FileTree/model.ts';
 import { plural } from '../kit/plural.ts';
 import { countHidden, hiddenFiles } from './hiding.ts';
 import type { HiddenBy, Hiding } from './hiding.ts';
@@ -15,7 +15,7 @@ export interface Left {
   /** Every file in the order of the tree, also those that the filter leaves out. */
   readonly order: readonly number[];
   /** The files in the tree. */
-  readonly sections: readonly (typeof Section.Type)[];
+  readonly sections: readonly Section[];
   /** The files that the tree shows, in the same order. */
   readonly matching: readonly number[];
   /** The files that the reader can select, which a text search leaves alone. */
