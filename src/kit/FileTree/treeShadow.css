@@ -145,6 +145,21 @@
   background: var(--color-control-selected-mark);
 }
 
+/* An agent can change most files, so the rings only show while the page asks for them. */
+@container style(--tree-outdated: shown) {
+  [data-outdated]:not([data-outside]) [data-item-section='decoration']::before {
+    content: '';
+    box-sizing: border-box;
+    align-self: center;
+    width: 7px;
+    height: 7px;
+    margin-right: var(--space-2);
+    border: 1.5px solid var(--color-attention);
+    border-radius: 50%;
+    background: none;
+  }
+}
+
 [data-viewed]:not([data-item-selected='true'], [data-selected]) [data-item-section='content'],
 [data-viewed] [data-item-section='decoration'] {
   color: var(--color-text-quiet);

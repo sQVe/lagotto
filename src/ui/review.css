@@ -89,6 +89,11 @@
   > .fileTree {
     grid-area: 3 / 1;
   }
+
+  /* The number on the button means these files. */
+  &:has(.loadButton:is(:hover, :focus-visible)) {
+    --tree-outdated: shown;
+  }
 }
 
 .sidebarHeader {

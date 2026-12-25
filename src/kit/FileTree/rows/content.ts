@@ -23,6 +23,7 @@ export interface Marks {
   /** Whether each cleared file changed since. */
   readonly cleared: ReadonlyMap<number, boolean>;
   readonly updated: ReadonlySet<number>;
+  readonly outdated: ReadonlySet<number>;
 }
 
 interface Context {
@@ -60,6 +61,7 @@ export const marksOf = (view: View): Marks => ({
   postponed: postponedIn(view),
   cleared: new Map(view.cleared.map((file) => [file.index, file.changed])),
   updated: new Set(view.updated),
+  outdated: new Set(view.outdated.map(({ index }) => index)),
 });
 
 export const rowContent = ({
@@ -119,21 +121,21 @@ export const rowContent = ({
   };
 
   /** A closed folder says it for the files in it. */
-  const isUpdated = (row: FileTreeVisibleRow) => {
-    const { updated } = marks();
-
-    return row.kind === 'directory'
+  const isAmong = (marked: ReadonlySet<number>, row: FileTreeVisibleRow) =>
+    row.kind === 'directory'
       ? !row.isExpanded &&
-          Array.from(updated).some(
-            (index) => rows().pathOf.get(index)?.startsWith(row.path) === true,
-          )
-      : updated.has(indexAt(row.path));
-  };
+        Array.from(marked).some((index) => rows().pathOf.get(index)?.startsWith(row.path) === true)
+      : marked.has(indexAt(row.path));
+
+  const newsFor = (row: FileTreeVisibleRow) =>
+    (isAmong(marks().updated, row) ? ' · Updated' : '') +
+    (isAmong(marks().outdated, row) ? ' · Out of date' : '');
 
   /** How far the reader is with a file, for its looks. */
   const progressOf = (row: FileTreeVisibleRow) => ({
     'data-viewed': isViewed(row) || isUnread(row) ? '' : undefined,
-    'data-updated': isUpdated(row) ? '' : undefined,
+    'data-updated': isAmong(marks().updated, row) ? '' : undefined,
+    'data-outdated': isAmong(marks().outdated, row) ? '' : undefined,
   });
 
   const isOutside = ({ path }: FileTreeVisibleRow) =>
@@ -154,7 +156,7 @@ export const rowContent = ({
     const { isOff, since } = reasonFor(row);
     const why = (since === undefined ? '' : ' · ' + since) + (isOff ? ' · You put this off' : '');
 
-    const news = isUpdated(row) ? ' · Updated' : '';
+    const news = newsFor(row);
 
     return { text, words: words + why + news };
   };
@@ -217,11 +219,11 @@ export const rowContent = ({
 
       const said = note === undefined ? words : words + ' · ' + note;
 
-      return { ...tip(row.name, said), ...menuForHeading(row.path) };
+      return { ...tip(row.name, said + newsFor(row)), ...menuForHeading(row.path) };
     }
 
     if (row.kind === 'directory') {
-      const news = isUpdated(row) ? ' · Updated' : '';
+      const news = newsFor(row);
       const said = row.isExpanded ? {} : tip(row.name, folderFor(row).words + news);
 
       return { ...said, ...menuForFolder(folderPath(row.path, headingsAbove(shown().grouped))) };
