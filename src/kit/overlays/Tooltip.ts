@@ -120,7 +120,10 @@ const watch = (send: (message: typeof TooltipMessage.Type) => void, signal: Abor
   let spoken: EventTarget | undefined;
 
   const reworded = new MutationObserver(() => {
-    send(TooltipMessage.Reworded({ tip: read(spoken) }));
+    const isShown = isDrawn(spoken) && 'tip' in spoken.dataset && spoken.checkVisibility();
+    const now = isShown ? read(spoken) : null;
+
+    send(TooltipMessage.Reworded({ tip: now }));
   });
 
   const speakFor = (element: EventTarget | undefined) => {
