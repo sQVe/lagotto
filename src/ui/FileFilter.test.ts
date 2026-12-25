@@ -15,14 +15,14 @@ const filter = {
 };
 
 it.effect.each([
-  [1, 'Search 1 file'],
-  [56, 'Search 56 files'],
-] as const)('with a total of %i, the empty search field shows the count', ([total, placeholder]) =>
+  ['name', 'Search file names', 'Filter files'],
+  ['text', 'Search text in the changes', 'Search text'],
+] as const)('the empty field says what it does with a %s', ([mode, name, placeholder]) =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(FileFilter, { ...filter, query: '', mode: 'name', total });
+    const scene = yield* HtmlScene.make(FileFilter, { ...filter, query: '', mode, total: 2 });
 
     scene
-      .expect(HtmlLocator.role('searchbox', { name: 'Search file names' }))
+      .expect(HtmlLocator.role('searchbox', { name }))
       .toHaveAttribute('placeholder', placeholder);
   }),
 );

@@ -1,23 +1,11 @@
 .optionMenuButton {
-  position: relative;
-
   &[aria-expanded='true'] {
     color: var(--color-control-text);
     background: var(--color-control-hover);
   }
 
   &[data-active] {
-    color: var(--color-control-text);
-  }
-
-  &[data-active]::after {
-    content: '';
-    position: absolute;
-    top: var(--space-2);
-    right: var(--space-1);
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: currentcolor;
+    color: var(--color-control-active-text);
+    background: var(--color-control-active);
   }
 }

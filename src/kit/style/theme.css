@@ -26,6 +26,8 @@
   --color-control-selected: #ebe5d7;
   --color-control-selected-text: #2a2722;
   --color-control-selected-mark: #c9531c;
+  --color-control-active: #f6ddd0;
+  --color-control-active-text: #a83e0b;
   --color-action: #2a2722;
   --color-action-text: #fffefb;
   --color-focus: #c9531c;
@@ -151,6 +153,8 @@
     --color-control-selected: #403a31;
     --color-control-selected-text: #f7f2e8;
     --color-control-selected-mark: #ee8149;
+    --color-control-active: #4a3527;
+    --color-control-active-text: #f29a68;
     --color-action: #ebe6dc;
     --color-action-text: #1c1a17;
     --color-focus: #ee8149;
