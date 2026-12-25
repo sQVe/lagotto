@@ -334,10 +334,12 @@ export const compareDocuments = ({
 
   const rows: Row[] = [];
   let removed: Paragraph[] = [];
+  let oldPlace = 0;
 
   for (const change of changes) {
     if (change.removed) {
       removed = change.value;
+      oldPlace += change.value.length;
 
       continue;
     }
@@ -354,7 +356,9 @@ export const compareDocuments = ({
 
     if (!change.added) {
       for (const row of change.value) {
-        rows.push({ ...row, changed: false, hidden: false });
+        const { start, end } = before[oldPlace++] ?? row;
+
+        rows.push({ ...row, changed: false, hidden: false, before: { start, end } });
       }
     }
   }

@@ -696,6 +696,10 @@ file with two changes and hidden lines between them.
    and the second to have followed its line without a word.
 8. Make the saved comments read-only and type. Expect a message that says what to do and the text to
    stay. Make them writable again, type once more and expect the message gone.
+9. Open a rendered Markdown file. Select a word and press C. Expect a box under the whole paragraph,
+   and the same comment under its lines after Show source. Select from one paragraph into another,
+   past hidden rows, and expect one box under the last one with a line that is dotted between them.
+   Comment on a removed paragraph, a list item and a row of a table too, then reload and expect all.
 
 ## Keep the choices
 

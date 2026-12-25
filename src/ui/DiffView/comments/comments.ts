@@ -4,11 +4,15 @@ import type { LineRange } from '../../../core/lineRanges.ts';
 import type { Layout } from '../layout/place.ts';
 import type { Note } from '../pages/pageRenderer/pageRenderer.ts';
 import { readRows } from '../partMarks/changedRows.ts';
+import type { Row } from '../prose/markdown.ts';
+import { showTie } from '../prose/rowNotes.ts';
 import { boundary } from '../selection/codeRange.ts';
 import { commentBox } from './box.ts';
 import type { Box } from './box.ts';
 import { lastLine, placeOn, stretchOn } from './lines.ts';
 import type { After, Comment, Covered, Numbered } from './lines.ts';
+import { markRows, placeInRows } from './rendered.ts';
+import type { RowMark } from './rendered.ts';
 import { tiesOn } from './ties.ts';
 
 /** A drawn page of code. */
@@ -52,6 +56,13 @@ export interface Comments {
     diff: FileDiffMetadata,
     around: { readonly isFirst: boolean; readonly after: After },
   ) => readonly Note[];
+  /** The boxes under each row of a rendered document that has some. */
+  readonly notesInRows: (
+    index: number,
+    rows: readonly Row[],
+  ) => ReadonlyMap<Row | undefined, readonly HTMLElement[]>;
+  /** What to draw beside each row of a rendered document. */
+  readonly markRows: (index: number, rows: readonly Row[]) => readonly RowMark[];
   /** Whether something about these lines would be drawn on a page. */
   readonly fits: (
     covered: Covered,
@@ -104,14 +115,6 @@ const numbersIn = (column: Element, lines: readonly HTMLElement[]): readonly Num
 
     return other === undefined ? { new: number } : { new: number, old: other };
   });
-
-const showTie = (element: HTMLElement, tie: string | undefined) => {
-  if (tie === undefined) {
-    element.removeAttribute('data-tie');
-  } else {
-    element.dataset.tie = tie;
-  }
-};
 
 /** What is drawn between a line and the next one: comments, and room for lines on the other side. */
 const partsBelow = (line: HTMLElement) => {
@@ -424,6 +427,27 @@ export const diffComments = ({
       });
   };
 
+  const notesInRows: Comments['notesInRows'] = (index, rows) => {
+    const notes = new Map<Row | undefined, HTMLElement[]>();
+    const here = Array.from(entries.values()).filter(({ comment }) => comment.index === index);
+    const inOrder = here.toSorted((a, b) => spanOf(a.comment)[0] - spanOf(b.comment)[0]);
+
+    for (const { comment, box } of inOrder) {
+      const spot = placeInRows(rows, comment);
+
+      if (spot) {
+        const row = rows[spot.at];
+        const boxes = notes.get(row) ?? [];
+
+        box.showPlace(spot.about.length === 0);
+        box.element.toggleAttribute('data-stacked', boxes.length > 0);
+        notes.set(row, [...boxes, box.element]);
+      }
+    }
+
+    return notes;
+  };
+
   const paintPage = ({ index, root }: Page) => {
     const here = commentsIn(index);
 
@@ -552,6 +576,8 @@ export const diffComments = ({
     set,
     add,
     notesOn,
+    notesInRows,
+    markRows: (index, rows) => markRows(rows, commentsIn(index), lit()),
     paintPage,
     fits: (covered, diff, around) =>
       placeOn(readRows(diff, layout()), covered, around) !== undefined,

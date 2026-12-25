@@ -282,7 +282,7 @@ imports = ["core/lineRanges", "core/review", "ui/DiffView/viewport"]
 
 [modules."ui/DiffView/comments"]
 path = "src/ui/DiffView/comments"
-public = ["src/ui/DiffView/comments/lines.ts"]
+public = ["src/ui/DiffView/comments/lines.ts", "src/ui/DiffView/comments/rendered.ts"]
 imports = [
   "core/lineRanges",
   "core/review",
@@ -290,8 +290,10 @@ imports = [
   "kit/icons",
   "kit/overlays/Tooltip",
   "ui/DiffView/layout/place",
+  "ui/DiffView/layout/rowLines",
   "ui/DiffView/pages/pageRenderer",
   "ui/DiffView/partMarks",
+  "ui/DiffView/prose",
   "ui/DiffView/selection",
 ]
 
@@ -412,7 +414,7 @@ imports = [
 
 [modules."ui/DiffView/prose"]
 path = "src/ui/DiffView/prose"
-public = ["src/ui/DiffView/prose/markdown.ts"]
+public = ["src/ui/DiffView/prose/markdown.ts", "src/ui/DiffView/prose/rowNotes.ts"]
 imports = [
   "core/lineRanges",
   "kit/overlays/Tooltip",

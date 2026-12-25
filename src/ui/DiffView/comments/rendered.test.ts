@@ -1,0 +1,130 @@
+import { expect, test } from 'vitest';
+
+import { noLines } from '../../../core/lineRanges.ts';
+import { compareDocuments, contextRows } from '../prose/markdown.ts';
+import type { Row } from '../prose/markdown.ts';
+import type { Covered } from './lines.ts';
+import { coverRows, markRows, placeInRows } from './rendered.ts';
+
+const rowsOf = (base: string, after: string) =>
+  compareDocuments({
+    base,
+    after,
+    pages: [],
+    oldPages: [],
+    edits: new Map(),
+    oldEdits: new Map(),
+    whitespace: new Set(),
+    editPages: [],
+    changed: noLines,
+  });
+
+const textOf = (row: Row | undefined) => row?.parts.map(({ text }) => text).join('');
+
+const base = `# Title
+
+First one here.
+
+Going away now.
+
+Last
+of all.
+`;
+
+const after = `# Title
+
+First one here.
+
+A wholly new paragraph.
+
+Last
+of all.
+`;
+
+const rows = rowsOf(base, after);
+
+const isIn = (...texts: string[]) =>
+  new Set(rows.filter((row) => texts.includes(textOf(row) ?? '')));
+
+const about = (old: Covered['lines']['old'], next: Covered['lines']['new']): Covered => ({
+  lines: { old, new: next },
+  under: next.length > 0 ? 'new' : 'old',
+});
+
+test('a row is about the lines that it was written as', () => {
+  expect(coverRows(rows, isIn('Last of all.'))).toEqual(about([], [[7, 8]]));
+  expect(coverRows(rows, isIn('Going away now.'))).toEqual(about([[5, 5]], []));
+});
+
+test('rows after each other are about the lines between them too', () => {
+  const picked = isIn('First one here.', 'Going away now.', 'A wholly new paragraph.');
+
+  expect(coverRows(rows, picked)).toEqual(about([[5, 5]], [[3, 5]]));
+});
+
+test('rows apart are separate places', () => {
+  expect(coverRows(rows, isIn('Title', 'Last of all.'))).toEqual(
+    about(
+      [],
+      [
+        [1, 1],
+        [7, 8],
+      ],
+    ),
+  );
+});
+
+test('no picked row is about nothing', () => {
+  expect(coverRows(rows, isIn())).toBeUndefined();
+});
+
+test.for([
+  ['a line within its row', about([], [[8, 8]]), 'Last of all.', 1],
+  ['a deleted line', about([[5, 5]], []), 'Going away now.', 1],
+  ['an old line that did not change', about([[3, 3]], []), 'First one here.', 1],
+  ['the last of several rows', about([], [[1, 8]]), 'Last of all.', 4],
+  ['a blank line, under the row above', about([], [[4, 4]]), 'First one here.', 0],
+] as const)('finds the row for %s', ([, covered, text, count]) => {
+  const place = placeInRows(rows, covered);
+
+  expect(textOf(rows[place?.at ?? -1])).toBe(text);
+  expect(place?.about).toHaveLength(count);
+});
+
+test('a comment on hidden rows sits under the row above them', () => {
+  const lines = Array.from({ length: 12 }, (_, at) => `Paragraph ${at}.\n`).join('\n');
+  const all = rowsOf(lines, `Added.\n\n${lines}\nAdded too.\n`);
+  const visible = contextRows(all, new Set());
+  const place = placeInRows(visible, about([], [[13, 13]]));
+
+  expect(place?.about).toEqual([]);
+  expect(visible[(place?.at ?? 0) + 1]?.gap).toBeDefined();
+});
+
+test('joins rows apart, dotted past those between', () => {
+  const comment = {
+    id: 'a',
+    index: 0,
+    text: '',
+    ...about(
+      [],
+      [
+        [1, 1],
+        [7, 8],
+      ],
+    ),
+  };
+
+  const marks = markRows(rows, [comment], 'a');
+
+  expect(marks.map(({ beside }) => beside)).toEqual([
+    'solid',
+    'dotted',
+    'dotted',
+    'dotted',
+    'solid',
+  ]);
+
+  expect(marks.map(({ isAbout }) => isAbout)).toEqual([true, false, false, false, true]);
+  expect(marks.at(-1)?.below).toBeUndefined();
+});
