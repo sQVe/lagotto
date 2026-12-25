@@ -2,6 +2,7 @@ import { Effect, Fiber, Layer } from 'effect';
 import { Socket } from 'effect/socket';
 import { BrowserHost } from 'effect/ui/html';
 
+import { Connections } from '../ui/reload/connections.ts';
 import { ReviewView } from '../ui/ReviewView/ReviewView.ts';
 import { watchPointing } from './pointing.ts';
 import { clientProtocol, messageSocket } from './transport.ts';
@@ -29,7 +30,7 @@ if (!app) {
 watchPointing();
 
 const main = BrowserHost.mount(ReviewView, {}, app).pipe(
-  Layer.provide(protocol),
+  Layer.provide(Connections.layer(protocol)),
   Layer.launch,
   Effect.tapCause(Effect.logError),
 );

@@ -1,0 +1,201 @@
+import { Struct } from 'effect';
+
+import type { Marks } from '../../core/review.ts';
+import { loadComments } from '../comments.ts';
+import { narrow, outdate } from '../narrowing.ts';
+import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
+import type { SameFiles } from '../reload/sameFiles.ts';
+import { countMatches, matchAt } from '../textSearch/textSearch.ts';
+import { withLeft } from '../viewed.ts';
+import type { Ready, ReviewMessage } from './definition.ts';
+import { settle } from './moving.ts';
+import {
+  closedAtFirst,
+  countKinds,
+  formatFiles,
+  openReview,
+  orderBy,
+  shownAtFirst,
+} from './opening.ts';
+
+const describeGone = (path: string, hasComments: boolean) =>
+  path + ' is no longer in the diff.' + (hasComments ? ' Its comments come back with it.' : '');
+
+/** Closes the files that were closed, but opens one that changed since it was viewed. */
+const closeAgain = (
+  model: Ready,
+  files: ReturnType<typeof formatFiles>,
+  marks: typeof Marks.Type,
+  same: SameFiles,
+) => {
+  const wasClosed = new Set(same.allNow(model.closed));
+  const wasViewed = new Set(same.allNow(model.viewed));
+  const wasChanged = new Set(same.allNow(model.changed));
+  const viewed = new Set(marks.viewed);
+  const changed = new Set(marks.changed);
+
+  return files.map((file, index) => {
+    const lostMark = wasViewed.has(index) && !viewed.has(index);
+    const isChanged = changed.has(index) && !wasChanged.has(index);
+    const isNewlyChanged = lostMark || isChanged;
+    const isNewlyViewed = viewed.has(index) && !wasViewed.has(index);
+    const staysClosed = wasClosed.has(index) && !isNewlyChanged;
+    const stays = isNewlyViewed || staysClosed;
+    const isClosed = same.isKnown(index) ? stays : file.closed === true;
+
+    return { ...Struct.omit(file, ['closed']), ...(isClosed ? { closed: true } : {}) };
+  });
+};
+
+/** Moves the matches to where their files are now, until the search has run again. */
+const moveMatches = ({ found, at }: Pick<Ready, 'found' | 'at'>, { now }: SameFiles) => {
+  if (!found) {
+    return { found, at };
+  }
+
+  const move = (lines: typeof found.lines) =>
+    lines.flatMap((line) => {
+      const file = now(line.file);
+
+      return file === undefined ? [] : [{ ...line, file }];
+    });
+
+  const current = matchAt(found.lines, at);
+  const above = move(found.lines.slice(0, current?.row ?? 0));
+  const lines = move(found.lines);
+  const nth = above.length < lines.length ? (current?.nth ?? 0) : 0;
+
+  return {
+    found: outdate({ ...found, lines }),
+    at: lines.length === 0 ? 0 : countMatches(above) + nth,
+  };
+};
+
+/** The file to be in after a load: the same one, or else the closest one that is listed. */
+const currentNow = (model: Ready, newer: Pick<Ready, 'listed' | 'sorted'>, same: SameFiles) => {
+  const now = stillListed(same, newer.listed);
+  const around = model.listed.includes(model.selected) ? model.listed : model.order;
+  const near = nearestNow({ now }, around, model.selected) ?? newer.listed[0];
+
+  return near ?? same.now(model.selected) ?? newer.sorted[0] ?? 0;
+};
+
+/** The files that are new or have another diff, and those the reader has not been to since a load. */
+const findUpdated = (
+  model: Ready,
+  files: ReturnType<typeof formatFiles>,
+  { viewed, changed, cleared }: typeof Marks.Type,
+  same: SameFiles,
+) => {
+  const versions = new Map(
+    model.review.files.map(({ version }, index) => [same.now(index), version]),
+  );
+
+  const left = new Set(same.allNow(model.updated));
+  // One that changed since the reader was done with it says that instead.
+  const known = new Set([...viewed, ...changed, ...cleared.map(({ index }) => index)]);
+
+  return files.flatMap(({ version }, index) => {
+    const before = versions.get(index);
+    const isChanged = before !== undefined && version !== undefined && before !== version;
+    const isNewer = !same.isKnown(index) || isChanged;
+
+    const isUpdated = isNewer || left.has(index);
+
+    return isUpdated && !known.has(index) ? [index] : [];
+  });
+};
+
+/** Shows a newer version of the review and keeps what the reader set, opened and closed. */
+export const showNewer = (
+  model: Ready,
+  { version, review, marks, comments }: Omit<ReturnType<typeof ReviewMessage.LoadedAgain>, '_tag'>,
+): Ready => {
+  const { choices, repositories } = model;
+
+  const current = {
+    version,
+    load: { step: 'none' as const, version },
+    loadProblem: undefined,
+    newer: undefined,
+  };
+
+  // Another branch is another review. Only what belongs to the window stays.
+  if (review.branch !== model.review.branch) {
+    const kept = Struct.pick(model, [
+      'unsaved',
+      'problem',
+      'settings',
+      'lacksFont',
+      'fonts',
+      'drawn',
+      'visible',
+    ]);
+
+    return {
+      ...openReview({ review, marks, comments, choices, repositories }),
+      ...kept,
+      ...current,
+      reached: 'Loaded ' + review.branch,
+    };
+  }
+
+  const formatted = formatFiles(review, marks);
+  const same = sameFiles(model.review.files, formatted);
+  const files = closeAgain(model, formatted, marks, same);
+  const groups = countKinds(files);
+  const names = new Set(groups.map(({ name }) => name));
+  const path = model.review.files[model.selected]?.path;
+  const isGone = path !== undefined && same.now(model.selected) === undefined;
+  const fileProblem = review.lagottoFile?.problem;
+  const isKnownProblem = fileProblem === model.review.lagottoFile?.problem;
+
+  const shownProblem = isKnownProblem ? model.fileProblem : fileProblem;
+  const hasComments = model.comments.some(({ index }) => index === model.selected);
+  const gone = isGone ? describeGone(path, hasComments) : undefined;
+  const pinned = model.pinned === undefined ? undefined : same.now(model.pinned);
+  const reached = gone ?? 'Loaded changes';
+
+  const newer = narrow({
+    ...loadComments(model, comments, same.now),
+    ...current,
+    review: { ...review, files },
+    groups,
+    kinds: model.kinds.filter((name) => names.has(name)),
+    sorted: orderBy(files, choices.grouping),
+    pinned,
+    pointed: model.pointed && same.allNow(model.pointed),
+    paused: undefined,
+    selection: same.allNow(model.selection),
+    anchor: same.allNow(model.anchor),
+    recent: same.allNow(model.recent),
+    exposed: same.allNow(model.exposed),
+    openMatches: same.allNow(model.openMatches),
+    ...moveMatches(model, same),
+    viewed: marks.viewed,
+    parts: marks.parts,
+    changed: marks.changed,
+    queue: marks.queue,
+    cleared: marks.cleared,
+    updated: findUpdated(model, files, marks, same),
+    replaced: [],
+    undoable: [],
+    queueBefore: [],
+    unsavedMarks: [],
+    unsavedPlaces: [],
+    unsavedWaited: [],
+    marksProblem: marks.problem,
+    fileProblem: shownProblem,
+    closed: closedAtFirst(files),
+    shown: files.map((file) => shownAtFirst(file, choices)),
+    opened: [],
+    copyable: false,
+    gone,
+    reached,
+  });
+
+  const selected = currentNow(model, newer, same);
+
+  // The diff finds the place of the reader itself, so it has nothing to go to.
+  return { ...settle(withLeft({ ...newer, selected })), sequence: model.sequence };
+};

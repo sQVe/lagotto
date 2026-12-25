@@ -1,9 +1,10 @@
 import { onlyShown, reachable } from '../../fileSelection.ts';
+import { sayAgain } from '../../reload/announce.ts';
 import { nextUnviewed } from '../../viewed.ts';
 import { WaitForNotice } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import { leaveVisit, stepChange, stepFile } from '../moving.ts';
-import { pauseBefore, sayAgain } from '../pausing.ts';
+import { pauseBefore } from '../pausing.ts';
 import { goAfter, searchesAfter } from '../sending.ts';
 
 /** Goes to the next or previous change or file. */

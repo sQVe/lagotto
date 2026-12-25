@@ -35,6 +35,12 @@ export interface OldReaders {
   readonly hidden: (lines: HiddenLines, signal?: AbortSignal) => Promise<string>;
 }
 
+/** What the reader opened in a file, by its old lines, which a newer diff can have too. */
+export interface KeptLines {
+  readonly ranges: readonly LineRange[];
+  readonly isWhole: boolean;
+}
+
 export interface Gaps {
   readonly partsOf: (index: number, gap: number) => GapParts;
   /** The part of the file that the code below a gap starts in, while its first line is hidden. */
@@ -44,6 +50,8 @@ export interface Gaps {
   readonly closeAll: (index: number) => void;
   /** The hidden lines that are open, by their numbers in the new version. */
   readonly openedIn: (index: number) => readonly LineRange[];
+  /** What to open again in a newer review, for each file where the reader opened something. */
+  readonly keep: () => ReadonlyMap<number, KeptLines>;
   /** Opens the same lines again after a file shows its other diff, as far as they join its code. */
   readonly turn: (index: number) => void;
   /** The opened lines with a page number, or nothing for a page of the review. */
@@ -57,6 +65,8 @@ export interface Gaps {
    * their order. Stops reading the others.
    */
   readonly follow: (near: ReadonlySet<number>, ahead?: readonly number[]) => void;
+  /** Whether a file hides code at its end, and it is not known yet how much. */
+  readonly awaitsEnd: (index: number) => boolean;
   /** Whether the old version of a file is still being read. */
   readonly isAsking: (index: number) => boolean;
 }
@@ -103,7 +113,7 @@ const countOpen = (before: readonly LineRange[], { old, lines }: Gap, from: 'abo
 };
 
 /**
- * Holds which hidden lines are open, until the review is reloaded. The files can be replaced by ones
+ * Holds which hidden lines are open in one version of the review. The files can be replaced by ones
  * that show their other diff.
  */
 export const gapStore = (
@@ -112,6 +122,7 @@ export const gapStore = (
   readers: OldReaders,
   signal: AbortSignal,
   learned: (index: number) => void,
+  kept: ReadonlyMap<number, KeptLines> = new Map(),
 ): Gaps => {
   const opened = new Map<number, Map<number, GapParts>>();
   /** The old lines that the reader opened in each file, in either diff. */
@@ -327,6 +338,16 @@ export const gapStore = (
     openGaps(index);
   };
 
+  for (const [index, { ranges: own, isWhole }] of kept) {
+    ranges.set(index, [...own]);
+
+    if (isWhole) {
+      whole.add(index);
+    }
+
+    turn(index);
+  }
+
   return {
     partsOf,
     headingOf: ({ index, gap }) => {
@@ -358,6 +379,16 @@ export const gapStore = (
       partsIn(index)
         .flatMap(({ above, below }) => above.concat(below))
         .map(({ next, lines }) => [next, next + lines - 1]),
+    keep: () => {
+      const touched = new Set([...ranges.keys(), ...whole]);
+
+      return new Map(
+        Array.from(touched, (index) => [
+          index,
+          { ranges: ranges.get(index) ?? [], isWhole: whole.has(index) },
+        ]),
+      );
+    },
     turn,
     openedAt: (page) => pages.get(page),
     shown: (index) => {
@@ -375,6 +406,11 @@ export const gapStore = (
       const lines = pages.get(number);
 
       return lines ? readers.hidden(lines, reading) : readPage(number, reading);
+    },
+    awaitsEnd: (index) => {
+      const isCounted = gapsOf(index).every((gap) => gap[2] !== undefined);
+
+      return !isCounted && !known.has(index) && !unanswered.has(index);
     },
     isAsking: (index) => {
       const controller = asked.get(index);

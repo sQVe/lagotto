@@ -20,6 +20,10 @@ const control = [
 const holds = (event: Event, selector: string) =>
   event.composedPath().some((item) => item instanceof Element && item.matches(selector));
 
+/** Whether a key is for a field, a menu or a dialog. */
+export const isForField = (event: KeyboardEvent): boolean =>
+  holds(event, typing) || holds(event, popup);
+
 /**
  * Whether the focused element needs Space for itself. A control does only when the keyboard reached
  * it, because after a click the button still has the focus.
@@ -29,7 +33,7 @@ const isTaken = (event: KeyboardEvent) => {
 
   const reached = !pointing && holds(event, control);
 
-  return holds(event, typing) || holds(event, popup) || reached;
+  return isForField(event) || reached;
 };
 
 const modifiers = ['Control', 'Meta', 'Alt'] as const;

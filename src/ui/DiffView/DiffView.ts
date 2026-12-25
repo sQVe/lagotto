@@ -4,11 +4,15 @@ import { Html } from 'effect/ui/html';
 
 import { CommentKey } from '../../core/choices/choices.ts';
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
-import { layouts, ShownComment, Start } from '../../core/review.ts';
+import { layouts, noFile, ShownComment, Start } from '../../core/review.ts';
 import type { HiddenLines, OldFile, PageResult } from '../../core/review.ts';
+import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
+import { moveKept } from './keptReview.ts';
+import type { KeptReview } from './keptReview.ts';
+import { swapVersions } from './versions.ts';
 import { viewport } from './viewport.ts';
 
-export type Content = 'page' | 'base' | 'before' | 'after';
+type Content = 'page' | 'base' | 'before' | 'after';
 
 interface Request {
   signal?: AbortSignal | undefined;
@@ -20,14 +24,19 @@ interface Request {
 
 export type PageBatchItem = typeof PageResult.Type;
 
+export interface PageSource {
+  read: (index: number, content: Content) => Effect.Effect<string, unknown>;
+  readPages?: (indices: readonly number[]) => Effect.Effect<readonly PageBatchItem[], unknown>;
+  batchLimit?: number;
+  readOldFile?: (index: number) => Effect.Effect<OldFile, unknown>;
+  readHidden?: (lines: HiddenLines) => Effect.Effect<string, unknown>;
+}
+
 export class Pages extends Context.Service<
   Pages,
-  {
-    read: (index: number, content: Content) => Effect.Effect<string, unknown>;
-    readPages?: (indices: readonly number[]) => Effect.Effect<readonly PageBatchItem[], unknown>;
-    batchLimit?: number;
-    readOldFile?: (index: number) => Effect.Effect<OldFile, unknown>;
-    readHidden?: (lines: HiddenLines) => Effect.Effect<string, unknown>;
+  PageSource & {
+    /** The pages of one version of the review, which stay the same after a newer one is loaded. */
+    at?: (version: number) => PageSource;
   }
 >()('lagotto/ui/DiffView/Pages') {}
 
@@ -53,9 +62,14 @@ const Search = Schema.Struct({
 });
 
 const props = {
+  /** Changes when the changes are loaded again, together with the files. */
+  version: Schema.Int,
   files: Schema.Array(
     Schema.Struct({
       path: Schema.String,
+      from: Schema.optionalKey(Schema.String),
+      status: Schema.String,
+      old: Schema.optionalKey(Schema.String),
       closed: Schema.optionalKey(Schema.Boolean),
       ...layouts,
       /** The diff without whitespace changes, when that hides something. */
@@ -100,6 +114,10 @@ const props = {
   waiting: Schema.Array(Schema.Int),
   /** The comments of the review. The text in a box counts from the moment it is there. */
   comments: Schema.Array(ShownComment),
+  /** Which files are out of date, and whether each still differs from the base. */
+  newer: Schema.Array(Schema.Struct({ index: Schema.Int, differs: Schema.Boolean })),
+  /** Which files came with the last load, until the reader has been there. */
+  updated: Schema.Array(Schema.Int),
   search: Schema.optionalKey(Search),
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals([
@@ -135,6 +153,8 @@ export const Shown = Schema.NullOr(Schema.Literals(['part', 'whole']));
 
 const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
+  /** The reader left the end of the diff, where these files were on screen. */
+  PassedEnd: { files: Schema.Array(Schema.Int) },
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
   /** How much each file shows, and the new numbers of the hidden lines that are open. */
@@ -166,6 +186,11 @@ const Messages = UiSchema.TaggedEnum({
   ChangedComment: { comment: ShownComment },
   /** A comment was deleted or emptied. It has the text to bring back. */
   DroppedComment: { comment: ShownComment },
+});
+
+/** Files have other numbers in another version, so what a pane reports counts only for its own. */
+export const Reported = UiSchema.TaggedEnum({
+  Reported: { version: Schema.Int, message: Messages },
 });
 
 const answer = Effect.fn('answer')(function* (
@@ -320,7 +345,7 @@ export const pageRequest = <A = string>(
   return promise.finally(() => signal?.removeEventListener('abort', cancel));
 };
 
-type Followed = Omit<typeof Props.Type, 'files' | 'rendered'>;
+type Given = typeof Props.Type;
 
 const isSameSearch = (a?: typeof Search.Type, b?: typeof Search.Type) => {
   const isSameMatch = a?.row === b?.row && a?.nth === b?.nth;
@@ -336,220 +361,310 @@ const isSameList = (a: readonly number[], b: readonly number[]) => {
   return a.length === b.length && a.every((index, place) => index === b[place]);
 };
 
+type Send = (message: typeof Messages.Type) => void;
+
+const reportTo = (send: Send) => ({
+  active: (index: number) => {
+    send(Messages.Scrolled({ index }));
+  },
+  passedEnd: (files: readonly number[]) => {
+    send(Messages.PassedEnd({ files }));
+  },
+  reached: (index: number, line: number, removed: boolean) => {
+    send(Messages.ReachedChange({ index, line, removed }));
+  },
+  closed: (closed: readonly number[]) => {
+    send(Messages.ChangedClosed({ closed }));
+  },
+  shown: (
+    now: ReadonlyMap<
+      number,
+      { readonly shown?: 'part' | 'whole'; readonly opened: typeof LineRanges.Type }
+    >,
+  ) => {
+    const changed = Array.from(now, ([index, { shown = null, opened }]) => ({
+      index,
+      shown,
+      opened,
+    }));
+
+    send(Messages.ChangedShown({ files: changed }));
+  },
+  layout: (drawn: 'split' | 'unified') => {
+    send(Messages.ChangedLayout({ layout: drawn }));
+  },
+  copying: (step: 'started' | 'failed') => {
+    const message = step === 'started' ? Messages.StartedCopy() : Messages.FailedCopy();
+
+    send(message);
+  },
+  offering: (available: boolean) => {
+    send(Messages.OfferedCopy({ available }));
+  },
+  view: (index: number) => {
+    send(Messages.ToggledViewed({ index }));
+  },
+  review: (index: number) => {
+    send(Messages.ToggledReview({ index }));
+  },
+  putOff: (index: number) => {
+    send(Messages.PutOff({ index }));
+  },
+  whitespace: (index: number) => {
+    send(Messages.ToggledWhitespace({ index }));
+  },
+  turned: (index: number) => {
+    send(Messages.TurnedFile({ index }));
+  },
+  skipped: (index: number) => {
+    send(Messages.SkippedFile({ index }));
+  },
+  passed: (index: number, direction: 1 | -1) => {
+    send(Messages.PassedChanges({ index, direction }));
+  },
+  escaped: () => {
+    send(Messages.PressedEscape());
+  },
+  located: (index: number, line: number) => {
+    send(Messages.LocatedLine({ index, line }));
+  },
+  lines: (picked: readonly (typeof Picked.Type)[], marked: boolean, go: boolean) => {
+    send(Messages.MarkedLines({ picked, viewed: marked, go }));
+  },
+  commented: (comment: typeof ShownComment.Type) => {
+    send(Messages.ChangedComment({ comment }));
+  },
+  uncommented: (comment: typeof ShownComment.Type) => {
+    send(Messages.DroppedComment({ comment }));
+  },
+});
+
+/** What reads the pages of one version of the review. */
+const readersFor = (
+  source: PageSource,
+  run: (request: Effect.Effect<void, never, Pages>) => void,
+  runBatch: (batch: Effect.Effect<unknown, never, Pages>) => void,
+) => {
+  const limit = source.batchLimit ?? batchSize;
+  let pendingPages: Request[] = [];
+  let flushScheduled = false;
+
+  const flushPages = () => {
+    flushScheduled = false;
+    const queued = pendingPages;
+
+    pendingPages = [];
+
+    for (let start = 0; start < queued.length; start += limit) {
+      runBatch(serveBatch(queued.slice(start, start + limit)));
+    }
+  };
+
+  const reader = (content: Content) => (index: number, signal?: AbortSignal) =>
+    pageRequest(signal, (resolve, reject) => {
+      const request: Request = { index, resolve, reject, signal, content };
+
+      if (content === 'page') {
+        pendingPages.push(request);
+
+        if (!flushScheduled) {
+          flushScheduled = true;
+          queueMicrotask(flushPages);
+        }
+      } else {
+        run(serve(request));
+      }
+    });
+
+  const ask = <A>(signal: AbortSignal | undefined, read: Effect.Effect<A, unknown>) =>
+    pageRequest<A>(signal, (resolve, reject) => {
+      const load = read.pipe(Effect.match({ onFailure: reject, onSuccess: resolve }));
+
+      run(answer(signal, load));
+    });
+
+  const unknown = Effect.fail('The host has no hidden lines.');
+
+  return {
+    page: reader('page'),
+    base: reader('base'),
+    before: reader('before'),
+    after: reader('after'),
+    old: (index: number, signal: AbortSignal) =>
+      ask(signal, source.readOldFile?.(index) ?? unknown),
+    hidden: (lines: HiddenLines, signal?: AbortSignal) =>
+      ask(signal, source.readHidden?.(lines) ?? unknown),
+  };
+};
+
+const stopEvent = (event: Event) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
+/** Draws one version of the review in a pane of its own. */
+const drawReview = (
+  node: HTMLElement,
+  readers: ReturnType<typeof readersFor>,
+  given: Given,
+  send: Send,
+  kept?: KeptReview,
+) => {
+  const { files, sequence, version } = given;
+  const pane = document.createElement('div');
+
+  pane.className = 'reviewPane';
+  pane.toggleAttribute('data-waiting', kept !== undefined);
+  node.append(pane);
+
+  let performed = sequence;
+  let searched: typeof Search.Type | undefined;
+  let { listed: arranged, viewed, parts, changed, cleared, waiting, comments } = given;
+  let { newer, updated } = given;
+  const view = viewport(pane, files, readers, reportTo(send), { ...given, ...(kept && { kept }) });
+
+  const perform = {
+    visit: view.visit,
+    open: (index: number) => {
+      view.open(index);
+      view.visit(index);
+    },
+    pick: view.pick,
+    file: view.turnFile,
+    part: view.part,
+    step: (direction: number) => {
+      const next = direction > 0 ? 1 : -1;
+
+      view.step(next);
+    },
+    first: view.first,
+    last: view.last,
+    match: view.match,
+    toggle: view.toggle,
+    turnWhole: view.turnWhole,
+    collapseAll: () => {
+      view.foldAll(true);
+    },
+    expandAll: () => {
+      view.foldAll(false);
+    },
+    copy: view.copy,
+    comment: view.comment,
+    locate: view.locate,
+  };
+
+  return {
+    version,
+    follow: (next: Given) => {
+      if (!isSameSearch(next.search, searched)) {
+        searched = next.search;
+        view.search(searched);
+      }
+
+      if (!isSameList(next.listed, arranged)) {
+        arranged = next.listed;
+        view.arrange(arranged);
+      }
+
+      view.choose(next);
+      view.saveWith(next.commentKey);
+      view.hide(next);
+
+      const isSame = next.viewed === viewed && next.parts === parts;
+      const isAsRead = next.changed === changed && next.cleared === cleared;
+
+      if (!isSame || !isAsRead || next.waiting !== waiting) {
+        ({ viewed, parts, changed, cleared, waiting } = next);
+        view.mark(next);
+      }
+
+      if (next.comments !== comments) {
+        ({ comments } = next);
+        view.showComments(comments);
+      }
+
+      if (next.newer !== newer || next.updated !== updated) {
+        ({ newer, updated } = next);
+        view.sayStates(next);
+      }
+
+      if (next.sequence !== performed) {
+        perform[next.act](next.target);
+      }
+
+      performed = next.sequence;
+    },
+    /** Says what a newer version goes on from. */
+    leave: (next: Given): KeptReview => {
+      // Its files have other numbers than those in the menu now.
+      pane.addEventListener('contextmenu', stopEvent, { capture: true });
+      pane.toggleAttribute('data-leaving', true);
+      const same = sameFiles(files, next.files);
+      // A file that is done now is out of the diff, although the review still has it.
+      const shown = { now: stillListed(same, next.listed) };
+      const near = (index: number) => nearestNow(shown, arranged, index);
+
+      return moveKept(view.keep(), files, next.files, { now: same.now, near });
+    },
+    ready: view.ready,
+    show: view.show,
+    /** What the reader typed that the review did not know of when this version was left. */
+    writing: () => view.writing(comments),
+    findPage: view.findPage,
+    write: view.write,
+    /** Whether a comment is there, and its file too. */
+    hasComment: (id: string) =>
+      comments.some((comment) => comment.id === id && comment.index !== noFile),
+    hasFocus: () => pane.contains(document.activeElement),
+    focus: () => {
+      pane.querySelector<HTMLElement>('.diff')?.focus({ preventScroll: true });
+    },
+    close: () => {
+      view.close();
+      pane.remove();
+    },
+  };
+};
+
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
-  (node: HTMLElement, { files, rendered, sequence, ...first }, changes) =>
-    Stream.callback<typeof Messages.Type, never, Pages>(
+  (node: HTMLElement, first, changes) =>
+    Stream.callback<typeof Reported.Type, never, Pages>(
       Effect.fnUntraced(function* (queue) {
-        const source = yield* Pages;
-        const limit = source.batchLimit ?? batchSize;
-        const requests = yield* Queue.unbounded<Effect.Effect<void, never, Pages>>();
-        const batches = yield* Queue.unbounded<readonly Request[]>();
-        let pendingPages: Request[] = [];
-        let flushScheduled = false;
+        const pages = yield* Pages;
+        const requests = yield* Queue.unbounded<Effect.Effect<void>>();
+        const batches = yield* Queue.unbounded<Effect.Effect<unknown>>();
 
-        const flushPages = () => {
-          flushScheduled = false;
-          const queued = pendingPages;
+        const drawVersion = (given: Given, kept?: KeptReview) => {
+          const { version } = given;
+          const source = pages.at?.(version) ?? pages;
 
-          pendingPages = [];
+          const send: Send = (message) => {
+            Queue.offerUnsafe(queue, Reported.Reported({ version, message }));
+          };
 
-          for (let start = 0; start < queued.length; start += limit) {
-            Queue.offerUnsafe(batches, queued.slice(start, start + limit));
-          }
+          const readers = readersFor(
+            source,
+            (request) => {
+              Queue.offerUnsafe(requests, Effect.provideService(request, Pages, source));
+            },
+            (batch) => {
+              Queue.offerUnsafe(batches, Effect.provideService(batch, Pages, source));
+            },
+          );
+
+          return drawReview(node, readers, given, send, kept);
         };
 
-        const reader = (content: Content) => (index: number, signal?: AbortSignal) =>
-          pageRequest(signal, (resolve, reject) => {
-            const request: Request = { index, resolve, reject, signal, content };
+        const versions = swapVersions(drawVersion, first);
 
-            if (content === 'page') {
-              pendingPages.push(request);
-
-              if (!flushScheduled) {
-                flushScheduled = true;
-                queueMicrotask(flushPages);
-              }
-            } else {
-              Queue.offerUnsafe(requests, serve(request));
-            }
-          });
-
-        const ask = <A>(signal: AbortSignal | undefined, read: Effect.Effect<A, unknown>) =>
-          pageRequest<A>(signal, (resolve, reject) => {
-            const load = read.pipe(Effect.match({ onFailure: reject, onSuccess: resolve }));
-
-            Queue.offerUnsafe(requests, answer(signal, load));
-          });
-
-        const unknown = Effect.fail('The host has no hidden lines.');
-
-        const report = {
-          active: (index: number) => {
-            Queue.offerUnsafe(queue, Messages.Scrolled({ index }));
-          },
-          reached: (index: number, line: number, removed: boolean) => {
-            Queue.offerUnsafe(queue, Messages.ReachedChange({ index, line, removed }));
-          },
-          closed: (closed: readonly number[]) => {
-            Queue.offerUnsafe(queue, Messages.ChangedClosed({ closed }));
-          },
-          shown: (
-            now: ReadonlyMap<
-              number,
-              { readonly shown?: 'part' | 'whole'; readonly opened: typeof LineRanges.Type }
-            >,
-          ) => {
-            const changed = Array.from(now, ([index, { shown = null, opened }]) => ({
-              index,
-              shown,
-              opened,
-            }));
-
-            Queue.offerUnsafe(queue, Messages.ChangedShown({ files: changed }));
-          },
-          layout: (drawn: 'split' | 'unified') => {
-            Queue.offerUnsafe(queue, Messages.ChangedLayout({ layout: drawn }));
-          },
-          copying: (step: 'started' | 'failed') => {
-            const message = step === 'started' ? Messages.StartedCopy() : Messages.FailedCopy();
-
-            Queue.offerUnsafe(queue, message);
-          },
-          offering: (available: boolean) => {
-            Queue.offerUnsafe(queue, Messages.OfferedCopy({ available }));
-          },
-          view: (index: number) => {
-            Queue.offerUnsafe(queue, Messages.ToggledViewed({ index }));
-          },
-          review: (index: number) => {
-            Queue.offerUnsafe(queue, Messages.ToggledReview({ index }));
-          },
-          putOff: (index: number) => {
-            Queue.offerUnsafe(queue, Messages.PutOff({ index }));
-          },
-          whitespace: (index: number) => {
-            Queue.offerUnsafe(queue, Messages.ToggledWhitespace({ index }));
-          },
-          turned: (index: number) => {
-            Queue.offerUnsafe(queue, Messages.TurnedFile({ index }));
-          },
-          skipped: (index: number) => {
-            Queue.offerUnsafe(queue, Messages.SkippedFile({ index }));
-          },
-          passed: (index: number, direction: 1 | -1) => {
-            Queue.offerUnsafe(queue, Messages.PassedChanges({ index, direction }));
-          },
-          escaped: () => {
-            Queue.offerUnsafe(queue, Messages.PressedEscape());
-          },
-          located: (index: number, line: number) => {
-            Queue.offerUnsafe(queue, Messages.LocatedLine({ index, line }));
-          },
-          lines: (picked: readonly (typeof Picked.Type)[], marked: boolean, go: boolean) => {
-            Queue.offerUnsafe(queue, Messages.MarkedLines({ picked, viewed: marked, go }));
-          },
-          commented: (comment: typeof ShownComment.Type) => {
-            Queue.offerUnsafe(queue, Messages.ChangedComment({ comment }));
-          },
-          uncommented: (comment: typeof ShownComment.Type) => {
-            Queue.offerUnsafe(queue, Messages.DroppedComment({ comment }));
-          },
-        };
-
-        let performed = sequence;
-        let searched: typeof Search.Type | undefined;
-        let { listed: arranged, viewed, parts, changed, cleared, waiting, comments } = first;
-
-        const view = viewport(
-          node,
-          files,
-          {
-            page: reader('page'),
-            base: reader('base'),
-            before: reader('before'),
-            after: reader('after'),
-            old: (index, signal) => ask(signal, source.readOldFile?.(index) ?? unknown),
-            hidden: (lines, signal) => ask(signal, source.readHidden?.(lines) ?? unknown),
-          },
-          report,
-          { ...first, rendered },
-        );
-
-        const dispose = () => {
-          view.close();
-        };
-
-        yield* Effect.addFinalizer(() => Effect.sync(dispose));
-
-        const perform = {
-          visit: view.visit,
-          open: (index: number) => {
-            view.open(index);
-            view.visit(index);
-          },
-          pick: view.pick,
-          file: view.turnFile,
-          part: view.part,
-          step: (direction: number) => {
-            const next = direction > 0 ? 1 : -1;
-
-            view.step(next);
-          },
-          first: view.first,
-          last: view.last,
-          match: view.match,
-          toggle: view.toggle,
-          turnWhole: view.turnWhole,
-          collapseAll: () => {
-            view.foldAll(true);
-          },
-          expandAll: () => {
-            view.foldAll(false);
-          },
-          copy: view.copy,
-          comment: view.comment,
-          locate: view.locate,
-        };
-
-        const follow = (next: Followed) =>
+        const follow = (next: Given) =>
           Effect.sync(() => {
-            if (!isSameSearch(next.search, searched)) {
-              searched = next.search;
-              view.search(searched);
-            }
-
-            if (!isSameList(next.listed, arranged)) {
-              arranged = next.listed;
-              view.arrange(arranged);
-            }
-
-            view.choose(next);
-            view.saveWith(next.commentKey);
-            view.hide(next);
-
-            const isSameQueue = next.waiting === waiting;
-
-            const isSame = next.viewed === viewed && next.parts === parts;
-            const isAsRead = next.changed === changed && next.cleared === cleared;
-
-            if (!isSame || !isAsRead || !isSameQueue) {
-              ({ viewed, parts, changed, cleared, waiting } = next);
-              view.mark(next);
-            }
-
-            if (next.comments !== comments) {
-              ({ comments } = next);
-              view.showComments(comments);
-            }
-
-            if (next.sequence !== performed) {
-              perform[next.act](next.target);
-            }
-
-            performed = next.sequence;
+            versions.follow(next);
           });
+
+        yield* Effect.addFinalizer(() => Effect.sync(versions.close));
 
         yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
 
@@ -560,7 +675,7 @@ export const RenderDiff = Mount.makeStream(
         );
 
         yield* Stream.fromQueue(batches).pipe(
-          Stream.mapEffect(serveBatch, { concurrency: 4 }),
+          Stream.mapEffect((batch) => batch, { concurrency: 4 }),
           Stream.runDrain,
           Effect.forkScoped,
         );
@@ -568,35 +683,35 @@ export const RenderDiff = Mount.makeStream(
     ),
 );
 
+/** What the reader writes in an older version counts too, although its lines have other numbers. */
+const commentNow = (
+  { comments }: Pick<typeof Props.Type, 'comments'>,
+  message: typeof Messages.Type,
+): typeof Messages.Type | undefined => {
+  if (!('comment' in message)) {
+    return undefined;
+  }
+
+  const { id, text } = message.comment;
+  const known = comments.find((comment) => comment.id === id);
+
+  return { ...message, comment: { ...(known ?? { ...message.comment, index: noFile }), text } };
+};
+
 export const DiffView = Html.component({
   name: 'DiffView',
   props: Props,
   model: Schema.Null,
-  message: Messages,
+  message: Reported,
   events: Messages,
 }).make({
   init: () => null,
   update: {
-    Scrolled: (context, message) => context.emit(message),
-    ReachedChange: (context, message) => context.emit(message),
-    ChangedClosed: (context, message) => context.emit(message),
-    ChangedShown: (context, message) => context.emit(message),
-    ChangedLayout: (context, message) => context.emit(message),
-    StartedCopy: (context, message) => context.emit(message),
-    FailedCopy: (context, message) => context.emit(message),
-    OfferedCopy: (context, message) => context.emit(message),
-    ToggledViewed: (context, message) => context.emit(message),
-    ToggledReview: (context, message) => context.emit(message),
-    PutOff: (context, message) => context.emit(message),
-    ToggledWhitespace: (context, message) => context.emit(message),
-    TurnedFile: (context, message) => context.emit(message),
-    SkippedFile: (context, message) => context.emit(message),
-    PassedChanges: (context, message) => context.emit(message),
-    PressedEscape: (context, message) => context.emit(message),
-    LocatedLine: (context, message) => context.emit(message),
-    MarkedLines: (context, message) => context.emit(message),
-    ChangedComment: (context, message) => context.emit(message),
-    DroppedComment: (context, message) => context.emit(message),
+    Reported: (context, { version, message }) => {
+      const now = version === context.props.version ? message : commentNow(context.props, message);
+
+      return now ? context.emit(now) : context.model;
+    },
   },
-  view: (h) => h.div.class('reviewPane').onMount(RenderDiff(h.props)),
+  view: (h) => h.div.class('reviewPanes').onMount(RenderDiff(h.props)),
 });

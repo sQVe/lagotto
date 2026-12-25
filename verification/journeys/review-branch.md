@@ -891,6 +891,76 @@ empty `XDG_DATA_HOME`.
 6. Mark every change of the long file with Space. The file should count as viewed, also after
    Whitespace hidden is clicked and after a reload.
 
+## Load newer changes
+
+Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
+
+1. Scroll to the middle of long.txt. Add three lines at its top, then load. Expect the same line in
+   the same place, without a flash, and the added lines above it. Load again ten times without an
+   edit and expect nothing to move.
+2. Open hidden lines, close a file, select two files and search for a word. Go to its second match.
+   Edit another file and load. Expect the same lines open, the same files closed and selected, and
+   the search at the same match, with its matches still highlighted.
+3. Mark a file as viewed and load at once. Expect the mark. Edit that file and load. Expect it open,
+   with “Changed since viewed” in its header.
+4. Undo every change of the file you are at and load. Expect the next file, and a message that the
+   other one is no longer in the diff, which goes away by itself.
+5. Rename `.git` and load. Expect a message, and the review as it was, which still scrolls to pages
+   you have not seen. Rename it back and load. Expect the message to go away.
+6. Scroll to the end of long.txt, so that the next file fills most of the screen. Undo the last
+   change of long.txt and load. Expect the lines of the next file in the same place. Go to the first
+   file. Delete it, add a file that sorts before it, and load. Expect the header of the deleted file
+   above its red lines.
+7. Open the menu of a file, add a file above it and load. Expect the menu to close.
+8. Put three files in Review, put one off, and clear the rest. Add a file that sorts before them and
+   load. Expect the same files in Review, in the same order, and the new one in Files. Edit a
+   cleared file and load. Expect it back in Files.
+9. Write a comment. With the cursor in it, add a line at the top of its file, load and type on.
+   Expect the box in the same place, under the same line, with every letter in it. Load with the
+   cursor in a comment without text, and expect the load to wait for the first letter. Scroll far
+   away from a comment you are writing, load and type, and expect every letter in it. Do the same in
+   a rendered document. Do it once more with Settings open during the load. Take the changes out of
+   the file while you write, load and type on. Expect no command to run and a message that the
+   comments come back with the file.
+10. Check out another branch and load. Expect its name, its first file and its own marks.
+11. Load from the command menu, and with Settings open. The page should never reload. Press F5 in
+    the browser and expect the page to reload.
+
+## See that the review is out of date
+
+Use a fresh fixture. Allow about three seconds for each change to show.
+
+1. Expect no button beside the branch. Edit the file you are at. Expect an orange button with 1, and
+   “Out of date” in the header of the file. The code should not move. Point at both and expect a
+   tooltip.
+2. Add a file and delete another. Expect 3. Put all three back as they were and expect the button to
+   go away.
+3. Edit four files, one of them in a closed folder. Expect no marks in the tree. Point at the button
+   and expect an orange ring on each file and on the folder. Move away and expect them to go. Reach
+   the button with Tab and expect the rings again. Point at a file with one and expect “Out of date”
+   in its tooltip. Add a file while you point at the button. Expect its tooltip to say that the file
+   is not listed yet.
+4. Run a loop that saves files twice a second. Expect only the number to change. Close the sidebar
+   and expect the button beside the one that opens it.
+5. Focus the button and press Enter. Expect the changes, no button, and the focus in the diff.
+6. Hide the window, edit a file and show the window. Expect the button at once.
+7. Check out another branch. Expect “now on” and its name under the branch, a button without a
+   number, no “Out of date” in the headers, and no rings. Load and expect that branch.
+8. Start a rebase that stops at a conflict. Expect nothing new to show until it ends.
+
+## See what came with a load
+
+1. Mark one file as viewed. Edit it, the file you are at and two others, add a file, and load.
+   Expect a blue dot in the tree and “Updated” in the header of each, except the viewed one, which
+   says “Changed since viewed”.
+2. Go to another file with a dot. Expect the dot of the file you left to go away. Edit a file
+   without a dot and load. Expect a dot there too, and the others still there.
+3. Go through the files with a dot. Expect each dot to go away once you move on.
+4. Load changes in the last files of the diff, all short. Scroll to the end and back up. Expect
+   their dots to go away. Load again and mark a file with a dot as viewed. Expect only its dot to go
+   away.
+5. Close a folder with such files. Expect a dot on it.
+
 ## Review Markdown
 
 In a fresh disposable repository, commit a README.md on main with a heading, a paragraph, a list

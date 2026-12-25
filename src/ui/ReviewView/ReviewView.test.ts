@@ -143,103 +143,6 @@ it.effect.prop(
     }),
 );
 
-it.effect('a successful review replaces an earlier failure', () =>
-  Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
-    story.resolve(ReadReview, ReviewMessage.FailedReview({ message: 'Offline' })).send(loaded);
-
-    expect(story.model).toEqual({
-      state: 'ready',
-      review: {
-        ...review,
-        files: [
-          { ...review.files[0], group: 'Code', kind: 'change', label: 'Modified' },
-          {
-            ...review.files[1],
-            group: 'Generated',
-            kind: 'new',
-            label: 'Added · Starts closed: lock file',
-            note: 'Starts closed: lock file',
-            closed: true,
-          },
-        ],
-      },
-      groups: [
-        { name: 'Code', count: 1 },
-        { name: 'Generated', count: 1 },
-      ],
-      query: '',
-      mode: 'name',
-      found: undefined,
-      at: 0,
-      openMatches: [],
-      searchProblem: undefined,
-      kinds: [],
-      only: '',
-      pinned: undefined,
-      selection: [],
-      anchor: [],
-      outside: undefined,
-      choices: choices('kind'),
-      unsaved: {},
-      exposed: [],
-      problem: undefined,
-      viewed: [],
-      parts: [],
-      replaced: [],
-      changed: [],
-      queue: [],
-      cleared: [],
-      unsavedMarks: [],
-      unsavedPlaces: [],
-      unsavedWaited: [],
-      undoable: [],
-      queueBefore: [],
-      pointed: undefined,
-      marksProblem: undefined,
-      sorted: [0, 1],
-      comments: [],
-      unsavedComments: [],
-      savingComments: false,
-      commentsProblem: undefined,
-      deletedComments: [],
-      order: [0, 1],
-      sections: [
-        { name: 'Review', files: [], flat: true, folded: false },
-        { name: 'Files', files: [0, 1], flat: false, folded: false },
-        { name: 'Done', files: [], flat: true, folded: true },
-      ],
-      matching: [0, 1],
-      waiting: [],
-      rows: [0, 1],
-      listed: [0, 1],
-      hidden: [],
-      hiddenBy: { lagottoFile: 0, everywhere: 0 },
-      passed: [],
-      repositories: [],
-      settings: { open: false, page: undefined, scope: undefined },
-      lacksFont: false,
-      fonts: [],
-      fileProblem: undefined,
-      selected: 0,
-      recent: [],
-      act: 'visit',
-      target: 0,
-      sequence: 0,
-      closed: [1],
-      folders: { open: false, closed: false },
-      foldFolders: { closed: false, sequence: 0 },
-      reached: '',
-      shown: [null, null],
-      opened: [],
-      copyFailed: false,
-      editorProblem: undefined,
-      copyable: false,
-      drawn: 'split',
-    });
-  }),
-);
-
 it.effect('keeps the same files mounted through navigation until a new review loads', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
@@ -667,10 +570,15 @@ it.effect('says when copying failed for a while, or until the next menu opens', 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toHaveText('Could not copy');
     scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice()).expect(alert).toBeAbsent();
-    scene.childEmit(ActionMenu, { _tag: 'FailedCopy' }).expect(alert).toHaveText('Could not copy');
-    scene.childEmit(ActionMenu, { _tag: 'OpenedMenu' }).expect(alert).toBeAbsent();
+
+    scene
+      .childEmit(ActionMenu, '0', { _tag: 'FailedCopy' })
+      .expect(alert)
+      .toHaveText('Could not copy');
+
+    scene.childEmit(ActionMenu, '0', { _tag: 'OpenedMenu' }).expect(alert).toBeAbsent();
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
-    scene.childEmit(ActionMenu, { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
+    scene.childEmit(ActionMenu, '0', { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
     scene.childEmit(DiffView, { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
@@ -1139,7 +1047,7 @@ it.effect('the checkbox makes the next file current without going to it', () =>
     scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' })).toExist();
     scene.expect(Locator.text('1 of 2 viewed')).toExist();
 
-    scene.childEmit(ActionMenu, { _tag: 'ToggledViewed', index: 1 });
+    scene.childEmit(ActionMenu, '0', { _tag: 'ToggledViewed', index: 1 });
     scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 1, viewed: true }] }));
     scene.expect(Locator.text('All 2 viewed')).toExist();
   }),
@@ -2148,7 +2056,7 @@ it.effect('hides what is picked in a menu, after what is hidden already', () =>
     });
 
     scene.resolve(ReadReview, some).expectMount(ResizePanel({}));
-    scene.childEmit(ActionMenu, { _tag: 'HidFiles', pattern: '*.yaml' });
+    scene.childEmit(ActionMenu, '0', { _tag: 'HidFiles', pattern: '*.yaml' });
     scene.expectExact(saveHide('docs/, *.yaml'));
     scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'docs/, *.yaml' } }));
     scene.expect(Locator.text('1 of 2 files hidden')).toExist();

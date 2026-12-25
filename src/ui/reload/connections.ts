@@ -1,0 +1,100 @@
+import { Context, Effect, Exit, Layer, Scope } from 'effect';
+import { RpcClient } from 'effect/rpc';
+
+import { ReviewError, Reviews } from '../../core/review.ts';
+
+const connect = RpcClient.make(Reviews);
+
+type Client = Effect.Success<typeof connect>;
+
+/** Longer than any request waits for its answer, so nothing still needs the connection. */
+const closeDelay = '35 seconds';
+
+/**
+ * The connections to the review host. Each holds one version of the review, so a newer one can be
+ * read while the older one is still in use.
+ */
+export class Connections extends Context.Service<
+  Connections,
+  {
+    /** Opens a connection for a version, and closes it again when its review cannot be read. */
+    readonly open: <A, E>(
+      version: number,
+      read: (client: Client) => Effect.Effect<A, E>,
+    ) => Effect.Effect<A, E>;
+    /** Makes a version the current one. The others close once nothing uses them. */
+    readonly use: (version: number) => Effect.Effect<void>;
+    readonly at: (version: number) => Effect.Effect<Client, ReviewError>;
+    readonly current: Effect.Effect<Client, ReviewError>;
+  }
+>()('lagotto/ui/Connections') {
+  static readonly layer = (protocol: Layer.Layer<RpcClient.Protocol>): Layer.Layer<Connections> =>
+    Layer.effect(
+      this,
+      Effect.gen(function* () {
+        const lifetime = yield* Effect.scope;
+        const opened = new Map<number, { client: Client; scope: Scope.Closeable }>();
+        let used = -1;
+
+        const close = Effect.fn('close')(function* (version: number) {
+          const connection = opened.get(version);
+
+          opened.delete(version);
+
+          if (connection) {
+            yield* Scope.close(connection.scope, Exit.void);
+          }
+        });
+
+        const at = (version: number) =>
+          Effect.suspend(() => {
+            const connection = opened.get(version);
+
+            return connection
+              ? Effect.succeed(connection.client)
+              : Effect.fail(new ReviewError({ message: 'The review is closed. Load it again.' }));
+          });
+
+        const open = <A, E>(version: number, read: (client: Client) => Effect.Effect<A, E>) =>
+          Effect.gen(function* () {
+            // A version that was read but never shown.
+            const unused = Array.from(opened.keys()).filter((other) => other > used);
+
+            yield* Effect.forEach(unused, close);
+
+            const scope = yield* Scope.fork(lifetime);
+
+            return yield* Effect.gen(function* () {
+              const context = yield* Layer.buildWithScope(Layer.fresh(protocol), scope);
+
+              const client = yield* connect.pipe(
+                Effect.provideContext(context),
+                Scope.provide(scope),
+              );
+
+              const result = yield* read(client);
+
+              opened.set(version, { client, scope });
+
+              return result;
+            }).pipe(Effect.onError(() => Scope.close(scope, Exit.void)));
+          });
+
+        return {
+          open,
+          at,
+          current: Effect.suspend(() => at(used)),
+          use: Effect.fnUntraced(function* (version) {
+            const others = Array.from(opened.keys()).filter((other) => other !== version);
+
+            used = version;
+
+            yield* Effect.forEach(others, close).pipe(
+              Effect.delay(closeDelay),
+              Effect.forkIn(lifetime),
+            );
+          }),
+        };
+      }),
+    );
+}

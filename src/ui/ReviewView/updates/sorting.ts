@@ -1,12 +1,12 @@
 import { reachable } from '../../fileSelection.ts';
 import { clearable } from '../../narrowing.ts';
 import { clearFiles, putOff, returnable, turnReview, undoClear } from '../../queue.ts';
+import { sayAgain } from '../../reload/announce.ts';
 import { isWaiting } from '../../viewed.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { describeCleared } from '../drawing.ts';
 import { goToListed } from '../moving.ts';
-import { sayAgain } from '../pausing.ts';
 import { goAfter, moveTogether, putOffTogether, rearrange, saveChanges } from '../sending.ts';
 
 /** The files that a hotkey is about, when that is more than the current one. */

@@ -1,8 +1,10 @@
-import { Component, Mount } from 'effect/ui';
+import { Effect, Stream } from 'effect';
+import { Component, Mount, Subscription } from 'effect/ui';
 import { HtmlSubscription } from 'effect/ui/html';
 
 import type { Choices } from '../../core/choices/choices.ts';
 import { addPattern } from '../../core/pathPatterns/pathPatterns.ts';
+import type { FoundChanges } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { FileTree } from '../../kit/FileTree/FileTree.ts';
 import { menuFor } from '../../kit/overlays/contextMenu.ts';
@@ -18,6 +20,8 @@ import { describeOutside } from '../hiding.ts';
 import { Logo } from '../Logo.ts';
 import { clearable, countMatching, describeSearch, isPicking, isSearching } from '../narrowing.ts';
 import { listActions, placeOf, returnable } from '../queue.ts';
+import { lookNowAndThen } from '../reload/changeWatch.ts';
+import { Connections } from '../reload/connections.ts';
 import { settingsDialog } from '../settingsDialog/settingsDialog.ts';
 import { sidebarButton } from '../sidebarButton.ts';
 import { matchAt } from '../textSearch/textSearch.ts';
@@ -27,8 +31,10 @@ import type { Ready } from './definition.ts';
 import { ReviewDefinition, ReviewMessage } from './definition.ts';
 import {
   drawAlerts,
+  drawBase,
   drawHeading,
   drawHiddenBelow,
+  drawLoad,
   drawMatches,
   drawNoMatches,
   drawPause,
@@ -44,6 +50,7 @@ import { hostLayer, ReadReview } from './host.ts';
 import { openingUpdates } from './opening.ts';
 import { choosingUpdates } from './updates/choosing.ts';
 import { commentingUpdates } from './updates/commenting.ts';
+import { loadingUpdates } from './updates/loading.ts';
 import { markingUpdates } from './updates/marking.ts';
 import { searchingUpdates } from './updates/searching.ts';
 import { selectingUpdates } from './updates/selecting.ts';
@@ -62,8 +69,15 @@ const afterHotkey = {
   comment: ReviewMessage.RequestedComment(),
   undoDelete: ReviewMessage.PressedUndoDelete(),
   editor: ReviewMessage.PickedEditor({}),
+  load: ReviewMessage.RequestedLoad(),
   copy: ReviewMessage.CopiedSelection(),
 };
+
+const upToDate: FoundChanges['files'] = [];
+
+/** Another branch is another review, so its files are not newer ones of these. */
+const outdatedFiles = (newer: FoundChanges | undefined) =>
+  newer === undefined || newer.branch !== undefined ? upToDate : newer.files;
 
 const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
   const width = filesWidth === undefined ? {} : { width: filesWidth };
@@ -94,6 +108,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...sortingUpdates,
     ...commentingUpdates,
     ...choosingUpdates,
+    ...loadingUpdates,
     ...openingUpdates,
   },
   view: (h, model) => {
@@ -124,7 +139,10 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     const { counted, status } = describeSearch(model);
     const file = review.files[selected];
     const total = review.files.length;
-    const cleared = doneIn(model).size - model.viewed.length;
+    const done = doneIn(model);
+    const cleared = done.size - model.viewed.length;
+    const isDoneToo = model.updated.some((index) => done.has(index));
+    const updated = isDoneToo ? model.updated.filter((index) => !done.has(index)) : model.updated;
     const counts = viewedCount(h, { viewed: model.viewed.length, cleared }, total);
     const clearing = clearable(model).length;
     const unread = returnable(model);
@@ -145,6 +163,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           DiffView(h, {
             onEmit: {
               Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }),
+              PassedEnd: ({ files }) => ReviewMessage.PassedEnd({ files }),
               ReachedChange: ({ index, line, removed }) =>
                 ReviewMessage.ReachedChange({ index, line, removed }),
               ChangedClosed: ({ closed }) => ReviewMessage.ChangedClosed({ closed }),
@@ -169,6 +188,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
             },
             props: {
+              version: model.version,
               files: review.files,
               listed: onScreen,
               viewed: model.viewed,
@@ -177,6 +197,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               cleared: model.cleared,
               waiting,
               comments: model.comments,
+              newer: outdatedFiles(model.newer),
+              updated,
               rendered: choices.rendered,
               layout,
               wrap,
@@ -209,6 +231,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       pressed: turnSidebar(!sidebar),
     });
 
+    const load = drawLoad(h, model);
+
     const viewMenu = ViewMenu(h, {
       onEmit: {
         PickedGrouping: (picked) =>
@@ -236,28 +260,34 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
 
     const collapsed = sidebar ? undefined : '';
 
+    // Another branch is another review, so nothing in it goes on from this one.
     return h.main
+      .key(review.branch)
       .class('review')
       .attr('data-collapsed', collapsed)
+      .attr('data-outdated', load.mark)
       .attr('data-syntax', choices.syntaxTheme)
       .children(
-        showSidebar,
+        // One element, so that the button can come and go without drawing the rest again.
+        h.div.class('corner').children(showSidebar, load.alone),
         h.aside.class('sidebar').children(
-          h.header.class('sidebarHeader').children(
-            Logo(h, {}),
-            h.div.class('compared').children(
-              h.h1
-                .class('branch')
-                .attrs(tip(review.branch, 'Current branch'))
-                .attrs(menuFor('branch'))
-                .attr('tabindex', '0')
-                .children(review.branch),
-              h.p
-                .class('base')
-                .attrs(tip(review.base, 'What the branch is compared with'))
-                .children('against ' + review.base),
+          h.header
+            .class('sidebarHeader')
+            .children(
+              Logo(h, {}),
+              h.div
+                .class('compared')
+                .children(
+                  h.h1
+                    .class('branch')
+                    .attrs(tip(review.branch, 'Current branch'))
+                    .attrs(menuFor('branch'))
+                    .attr('tabindex', '0')
+                    .children(review.branch),
+                  drawBase(h, model),
+                ),
+              load.inSidebar,
             ),
-          ),
           h.div.class('fileTools').children(
             FileFilter(h, {
               onEmit: {
@@ -325,6 +355,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               parts: model.parts.map(({ index, left }) => ({ index, left })),
               hideWhitespace,
               exposed: model.exposed,
+              updated,
+              outdated: outdatedFiles(model.newer),
               selected,
               fold: model.foldFolders,
             },
@@ -428,6 +460,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             ReviewMessage.PickedChoices({ changes, restored: setting }),
         }),
         ActionMenu(h, {
+          // An open menu is about a file by its number, which another version gives to another file.
+          key: String(model.version),
           onEmit: {
             ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
             TurnedWhole: ({ index }) => ReviewMessage.TurnedWhole({ index }),
@@ -473,8 +507,13 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       );
   },
   subscriptions: ({ model }) => {
+    // It also stops the browser from reloading the page.
+    const load = hotkey(commands.load, ReviewMessage.RequestedLoad(), { whileModal: true });
+
     if (model.state !== 'ready') {
-      return [];
+      return model.state === 'failed'
+        ? [HtmlSubscription.shortcuts(load, { preventDefault: true })]
+        : [];
     }
 
     const { open } = model.settings;
@@ -487,7 +526,24 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
 
     const turnSettings = open ? ReviewMessage.ClosedSettings() : ReviewMessage.OpenedSettings({});
 
+    const { version, visible } = model;
+
+    const looks = Subscription.make('changes', version, () => {
+      const look = Effect.gen(function* () {
+        const connections = yield* Connections;
+        const { findChanges } = yield* connections.at(version);
+
+        return yield* findChanges();
+      });
+
+      return Stream.map(lookNowAndThen(look), (found) =>
+        ReviewMessage.LookedAgain({ version, found }),
+      );
+    });
+
     return [
+      ...(visible ? [looks] : []),
+      HtmlSubscription.onVisibility((next) => ReviewMessage.TurnedVisible({ visible: next })),
       HtmlSubscription.shortcuts(
         [
           ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
@@ -500,6 +556,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.editor, ReviewMessage.PickedEditor({})),
           ...hotkey(commands.review, ReviewMessage.ToggledReview({})),
           ...hotkey(commands.putOff, ReviewMessage.PutOff({})),
+          ...load,
           ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
           ...hotkey(commands.settings, turnSettings, { whileModal: open }),
         ],

@@ -5,6 +5,15 @@ import { isTextSearch } from '../textSearch/textSearch.ts';
 import { doneIn } from '../viewed.ts';
 import type { Ready } from './definition.ts';
 
+/** A file counts as updated until the reader has been there and moves on. */
+export const updatedAfter = (
+  { selected, updated }: Pick<Ready, 'selected' | 'updated'>,
+  index: number,
+): readonly number[] =>
+  index !== selected && updated.includes(selected)
+    ? updated.filter((other) => other !== selected)
+    : updated;
+
 export const moveTo = (
   model: Ready,
   act: 'visit' | 'open' | 'match' | 'pick' | 'file' | 'part' | 'first' | 'last' | 'comment',
@@ -12,6 +21,7 @@ export const moveTo = (
 ): Ready => ({
   ...model,
   selected: index,
+  updated: updatedAfter(model, index),
   act,
   target: index,
   sequence: model.sequence + 1,

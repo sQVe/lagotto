@@ -52,6 +52,8 @@ export const setTip = (
 export const TooltipMessage = UiSchema.TaggedEnum({
   PointedAt: { tip: Schema.NullOr(Tip) },
   FocusedByKey: { tip: Tip },
+  /** The element now says something else. */
+  Reworded: { tip: Schema.NullOr(Tip) },
   Dismissed: {},
   CompletedRest: {},
 });
@@ -115,9 +117,28 @@ const watch = (send: (message: typeof TooltipMessage.Type) => void, signal: Abor
   let pointed: EventTarget | undefined;
   let focused: EventTarget | undefined;
 
+  let spoken: EventTarget | undefined;
+
+  const reworded = new MutationObserver(() => {
+    const isShown = isDrawn(spoken) && 'tip' in spoken.dataset && spoken.checkVisibility();
+    const now = isShown ? read(spoken) : null;
+
+    send(TooltipMessage.Reworded({ tip: now }));
+  });
+
+  const speakFor = (element: EventTarget | undefined) => {
+    spoken = element;
+    reworded.disconnect();
+
+    if (isDrawn(element)) {
+      reworded.observe(element, { attributeFilter: ['data-tip', 'data-tip-detail'] });
+    }
+  };
+
   const point = (element: EventTarget | undefined) => {
     if (element !== pointed) {
       pointed = element;
+      speakFor(element);
       send(TooltipMessage.PointedAt({ tip: read(element) }));
     }
   };
@@ -130,6 +151,10 @@ const watch = (send: (message: typeof TooltipMessage.Type) => void, signal: Abor
     pointed = undefined;
     dismiss();
   };
+
+  signal.addEventListener('abort', () => {
+    reworded.disconnect();
+  });
 
   document.addEventListener(
     'mousemove',
@@ -174,6 +199,7 @@ const watch = (send: (message: typeof TooltipMessage.Type) => void, signal: Abor
       focused = element;
 
       if (found && moves.has(event.key) && !movesCaret(event)) {
+        speakFor(element);
         send(TooltipMessage.FocusedByKey({ tip: found }));
       }
     },
@@ -226,6 +252,10 @@ export const Tooltip = Html.component({
     },
     FocusedByKey: (context, { tip: next }) =>
       context.set({ waiting: null, shown: next }).run(Command.interrupt(WaitForRest)),
+    Reworded: ({ model }, { tip: next }) => ({
+      waiting: model.waiting && next,
+      shown: model.shown && next,
+    }),
     Dismissed: (context) =>
       context.set({ waiting: null, shown: null }).run(Command.interrupt(WaitForRest)),
     CompletedRest: ({ model }) => (model.waiting ? { waiting: null, shown: model.waiting } : model),

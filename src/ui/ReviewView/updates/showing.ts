@@ -96,7 +96,9 @@ export const showingUpdates = {
       : context.model,
   ),
   CompletedNotice: ReviewDefinition.update('CompletedNotice', ({ model }) =>
-    model.state === 'ready' ? { ...model, copyFailed: false, paused: undefined } : model,
+    model.state === 'ready'
+      ? { ...model, copyFailed: false, paused: undefined, gone: undefined }
+      : model,
   ),
   PickedEditor: ReviewDefinition.update('PickedEditor', ({ model }, { index }) => {
     // A filter can leave the current file out, and then nobody sees which one would open.

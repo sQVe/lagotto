@@ -134,6 +134,33 @@
   color: var(--color-text-quiet);
 }
 
+/* A file that is not in the filter says so in the same place. */
+[data-updated]:not([data-outside]) [data-item-section='decoration']::before {
+  content: '';
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: var(--color-control-selected-mark);
+}
+
+/* An agent can change most files, so the rings only show while the page asks for them. */
+@container style(--tree-outdated: shown) {
+  [data-type='item'][data-outdated] [data-item-section='decoration']::before {
+    content: '';
+    flex: none;
+    box-sizing: border-box;
+    align-self: center;
+    width: 7px;
+    height: 7px;
+    margin-right: var(--space-2);
+    border: 1.5px solid var(--color-attention);
+    border-radius: 50%;
+    background: none;
+  }
+}
+
 [data-viewed]:not([data-item-selected='true'], [data-selected]) [data-item-section='content'],
 [data-viewed] [data-item-section='decoration'] {
   color: var(--color-text-quiet);

@@ -1,6 +1,7 @@
 import { reachable } from '../../fileSelection.ts';
 import { turnLines, turnViewed, withFailed, withoutSaved } from '../../viewed.ts';
 import { ReviewDefinition } from '../definition.ts';
+import { afterSave, refuseLoad } from '../loading.ts';
 import { moveTo } from '../moving.ts';
 import { goAfter, saveChanges } from '../sending.ts';
 
@@ -68,7 +69,9 @@ export const markingUpdates = {
       ? moveTo(model, 'file', model.selected)
       : model,
   ),
-  SavedMarks: ReviewDefinition.update('SavedMarks', ({ model }, { marks }) => {
+  SavedMarks: ReviewDefinition.update('SavedMarks', (context, { marks }) => {
+    const { model } = context;
+
     if (model.state !== 'ready') {
       return model;
     }
@@ -77,7 +80,12 @@ export const markingUpdates = {
     const isSaved = unsavedMarks.length === 0 && model.unsavedPlaces.length === 0;
     const marksProblem = isSaved ? undefined : model.marksProblem;
 
-    return { ...model, unsavedMarks, marksProblem };
+    const saves = Math.max(0, model.saves - 1);
+    const saved = { ...model, unsavedMarks, marksProblem, saves };
+
+    const next = afterSave(saved);
+
+    return context.set(next.model).run(...next.run);
   }),
   FailedMarks: ReviewDefinition.update(
     'FailedMarks',
@@ -86,17 +94,20 @@ export const markingUpdates = {
         return model;
       }
 
+      const saves = Math.max(0, model.saves - 1);
       const unsavedPlaces = [...model.unsavedPlaces, ...places.map(({ index }) => index)];
-      const failed = places.filter((placed) => placed.waited === true);
-      const unsavedWaited = [...model.unsavedWaited, ...failed.map(({ index }) => index)];
+      const waited = places.filter((placed) => placed.waited === true);
 
-      return {
+      const failed = {
         ...model,
         unsavedMarks: withFailed(model, marks),
         unsavedPlaces,
-        unsavedWaited,
+        unsavedWaited: [...model.unsavedWaited, ...waited.map(({ index }) => index)],
         marksProblem: message,
+        saves,
       };
+
+      return refuseLoad(failed);
     },
   ),
   ClosedMarksProblem: ReviewDefinition.update('ClosedMarksProblem', ({ model }) =>

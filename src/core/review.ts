@@ -81,7 +81,11 @@ export const Review = Schema.Struct({
       picture: Schema.optionalKey(Schema.Boolean),
       status: Schema.String,
       from: Schema.optionalKey(Schema.String),
+      /** The id of the old version, for a file that can hide lines. */
+      old: Schema.optionalKey(Schema.String),
       mode: Schema.optionalKey(Schema.String),
+      /** Differs from that in another review when the diff of the file does. */
+      version: Schema.optionalKey(Schema.String),
       group: Group,
       reason: Schema.optionalKey(Schema.String),
     }),
@@ -158,8 +162,13 @@ export const ShownComment = Schema.Struct({
   was: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
+/** For a comment whose file has left the review. It is saved, and shows again with its file. */
+export const noFile = -1;
+
 export const Comments = Schema.Struct({
   shown: Schema.Array(ShownComment),
+  /** Where comments would be that are not saved, such as one that was deleted and can come back. */
+  unsaved: Schema.optionalKey(Schema.Array(ShownComment)),
   problem: Schema.optionalKey(Schema.String),
 });
 
@@ -268,11 +277,24 @@ export const Repository = Schema.Struct({
   current: Schema.Boolean,
 });
 
+/** What the diff would show differently if it was read now. */
+export const FoundChanges = Schema.Struct({
+  /** The branch that is checked out now, when it is another one. */
+  branch: Schema.optionalKey(Schema.String),
+  /** The files of the review that changed, and whether they still differ from the base. */
+  files: Schema.Array(Schema.Struct({ index: Schema.Int, differs: Schema.Boolean })),
+  /** How many files would be new in the review. */
+  added: Schema.Int,
+});
+
+export type FoundChanges = typeof FoundChanges.Type;
+
 export class Reviews extends RpcGroup.make(
   Rpc.make('readReview', {
     success: Schema.Struct({ review: Review, marks: Marks, comments: Comments }),
     error: ReviewError,
   }),
+  Rpc.make('findChanges', { success: Schema.NullOr(FoundChanges), error: ReviewError }),
   /** The files that moved go to their places after the marks are saved. */
   Rpc.make('saveMarks', {
     payload: { marks: Schema.Array(Mark), places: Schema.optionalKey(Schema.Array(Placed)) },

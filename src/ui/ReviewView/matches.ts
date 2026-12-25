@@ -22,6 +22,19 @@ export const lineAt = ({
 /** Whether a line has its number in the old version. */
 const isOld = ({ kind }: { readonly kind: string }) => kind === 'removed';
 
+/** Finds a line among newer matches. An edit above moves it, so its text comes before its number. */
+const sameMatch = (
+  lines: (typeof Found.Type)['lines'],
+  line: (typeof Found.Type)['lines'][number],
+) => {
+  const own = lines.filter((other) => other.file === line.file && isOld(other) === isOld(line));
+  const alike = own.filter(({ excerpt }) => excerpt.join('') === line.excerpt.join(''));
+  const distance = (other: typeof line) => Math.abs(other.line - line.line);
+  const [closest] = alike.toSorted((a, b) => distance(a) - distance(b));
+
+  return closest ?? own.find((other) => other.line === line.line);
+};
+
 /**
  * Keeps the reader where they are when the same search has a new answer, because the diff now shows
  * other lines. When the current match is gone, the first one of its file takes over, or else of the
@@ -49,9 +62,7 @@ export const keepMatch = (
 
   const nth = matchAt(model.found.lines, model.at)?.nth ?? 0;
 
-  const row = lines.findIndex(
-    (other) => other.file === line.file && isOld(other) === isOld(line) && other.line === line.line,
-  );
+  const row = lines.indexOf(sameMatch(lines, line) ?? line);
 
   // The limit can cut the last line short.
   const isGone = nth >= (lines[row]?.count ?? 0);

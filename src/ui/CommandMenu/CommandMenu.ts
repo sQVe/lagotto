@@ -43,6 +43,7 @@ const HotkeyCommand = Schema.Literals([
   'comment',
   'undoDelete',
   'editor',
+  'load',
   'copy',
 ]);
 
@@ -485,6 +486,7 @@ export const CommandMenu = Html.component({
       comment: runHotkey('comment', icons.comment),
       undoDelete: runHotkey('undoDelete', icons.undo, !h.props.restorable),
       editor: runHotkey('editor', icons.external, !hasFile || h.props.deleted),
+      load: runHotkey('load', icons.reload, false),
       copy: runHotkey('copy', icons.copy, !h.props.copyable),
     };
 

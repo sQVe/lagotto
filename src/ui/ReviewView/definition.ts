@@ -10,6 +10,7 @@ import {
   Comments,
   FileLine,
   Found,
+  FoundChanges,
   Mark,
   Marks,
   OpenedLines,
@@ -48,6 +49,13 @@ export const changesToSave = {
   places: Schema.optionalKey(Schema.Array(Placed)),
 };
 
+export const Load = Schema.Struct({
+  /** It waits until every mark is saved, so that the newer version has them. */
+  step: Schema.Literals(['none', 'waiting', 'reading']),
+  /** The version last asked for. */
+  version: Schema.Int,
+});
+
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: {
     review: Review,
@@ -58,7 +66,16 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     problem: Schema.optionalKey(Schema.String),
   },
   FailedReview: { message: Schema.String },
+  RequestedLoad: {},
+  ClickedLoad: {},
+  LookedAgain: { version: Schema.Int, found: FoundChanges },
+  TurnedVisible: { visible: Schema.Boolean },
+  LoadedAgain: { version: Schema.Int, review: Review, marks: Marks, comments: Comments },
+  FailedLoad: { version: Schema.Int, message: Schema.String },
+  ClosedLoadProblem: {},
+  UsedVersion: {},
   ViewedFile: { index: Schema.Int },
+  PassedEnd: { files: Schema.Array(Schema.Int) },
   ClickedFile: { index: Schema.Int },
   ToggledFiles: { files: Schema.Array(Schema.Int) },
   ExtendedSelection: {
@@ -178,143 +195,159 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FocusedDiff: {},
 });
 
+const ReviewModel = Schema.Union([
+  Schema.Struct({ state: Schema.Literal('loading') }),
+  Schema.Struct({ state: Schema.Literal('failed'), error: Schema.String }),
+  Schema.Struct({
+    state: Schema.Literal('ready'),
+    review: PresentedReview,
+    /** Which version of the review is on screen. Loading the changes again makes the next one. */
+    version: Schema.Int,
+    load: Load,
+    loadProblem: Schema.UndefinedOr(Schema.String),
+    /** What changed since this version was read, as far as the last look says. */
+    newer: Schema.UndefinedOr(FoundChanges),
+    /** Whether anybody can see the window. */
+    visible: Schema.Boolean,
+    /** The file that the reader was in, for a moment after a load without it. */
+    gone: Schema.UndefinedOr(Schema.String),
+    groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
+    query: Schema.String,
+    mode: Mode,
+    kinds: Schema.Array(Schema.String),
+    only: Schema.String,
+    pinned: Schema.UndefinedOr(Schema.Int),
+    selection: Schema.Array(Schema.Int),
+    anchor: Schema.Array(Schema.Int),
+    found: Schema.UndefinedOr(Answer),
+    /** The match the reader is at, among all of them. */
+    at: Schema.Int,
+    /** The files that show their matches in the list. */
+    openMatches: Schema.Array(Schema.Int),
+    searchProblem: Schema.UndefinedOr(Schema.String),
+    choices: Choices,
+    /** Choices that could not be saved. They go with the next save. */
+    unsaved: ChoiceChanges,
+    /** The files that show their whitespace changes although the others hide them. */
+    exposed: Schema.Array(Schema.Int),
+    /** What is wrong with the saved choices, until it is fixed or closed. */
+    problem: Schema.UndefinedOr(Schema.String),
+    /** What is wrong with lagotto.json, until it is closed. */
+    fileProblem: Schema.UndefinedOr(Schema.String),
+    viewed: Schema.Array(Schema.Int),
+    parts: Schema.Array(Part),
+    replaced: Schema.Array(Part),
+    /** Files that changed after they were viewed. */
+    changed: Schema.Array(Schema.Int),
+    /** The files to review, in order. */
+    queue: Schema.Array(Queued),
+    cleared: Schema.Array(Cleared),
+    /** The files that were just cleared, until the reader sorts or marks another one. */
+    undoable: Schema.Array(Schema.Int),
+    /** Review as it was before that, which undoing brings back. */
+    queueBefore: Schema.Array(Queued),
+    /** The files in the folder that the keyboard is on, or nothing when it is elsewhere. */
+    pointed: Schema.UndefinedOr(Schema.Array(Schema.Int)),
+    /** Files that came with a load, until the reader has been there. */
+    updated: Schema.Array(Schema.Int),
+    /** Marks that could not be saved. They go with the next save. */
+    unsavedMarks: Schema.Array(Mark),
+    /** Files whose move to or from Review could not be saved. They go with the next save too. */
+    unsavedPlaces: Schema.Array(Schema.Int),
+    /** Which of them came out of Review. */
+    unsavedWaited: Schema.Array(Schema.Int),
+    /** How many saves of marks have no answer yet. */
+    saves: Schema.Int,
+    /** What is wrong with the saved marks, until it is fixed or closed. */
+    marksProblem: Schema.UndefinedOr(Schema.String),
+    comments: Schema.Array(ShownComment),
+    unsavedComments: Schema.Array(Comment),
+    savingComments: Schema.Boolean,
+    /** What is wrong with the saved comments, until it is fixed or closed. */
+    commentsProblem: Schema.UndefinedOr(Schema.String),
+    deletedComments: Schema.Array(ShownComment),
+    /** Every file as it is sorted by folder or kind. */
+    sorted: Schema.Array(Schema.Int),
+    order: Schema.Array(Schema.Int),
+    sections: Schema.Array(Section),
+    /** The files in Review that the tree or the diff shows, in order. */
+    waiting: Schema.Array(Schema.Int),
+    /** The files in the tree, those of them that the reader can select, and those in the diff. */
+    matching: Schema.Array(Schema.Int),
+    rows: Schema.Array(Schema.Int),
+    listed: Schema.Array(Schema.Int),
+    /** The files that the filter leaves out. */
+    hidden: Schema.Array(Schema.Int),
+    hiddenBy: HiddenBy,
+    outside: Schema.UndefinedOr(Schema.Int),
+    visiting: Schema.UndefinedOr(Schema.Int),
+    /** The places that Show all passes over until the next reload. */
+    passed: Schema.Array(Outside),
+    /** The repositories that Settings can change, by name. */
+    repositories: Schema.Array(Repository),
+    settings: Schema.Struct({
+      open: Schema.Boolean,
+      page: Schema.UndefinedOr(Page),
+      /** The Git folder of the repository that the files page is about, or nothing for all. */
+      scope: Schema.UndefinedOr(Schema.String),
+    }),
+    /** Whether the font that the reader wants cannot draw code. */
+    lacksFont: Schema.Boolean,
+    /** The fonts to suggest, once the reader goes to the field for one. */
+    fonts: Schema.Array(Schema.String),
+    selected: Schema.Int,
+    /** The files last jumped from, the newest first. */
+    recent: Schema.Array(Schema.Int),
+    act: Schema.Literals([
+      'visit',
+      'open',
+      'pick',
+      'file',
+      'part',
+      'step',
+      'first',
+      'last',
+      'match',
+      'toggle',
+      'turnWhole',
+      'collapseAll',
+      'expandAll',
+      'copy',
+      'comment',
+      'locate',
+    ]),
+    target: Schema.Int,
+    sequence: Schema.Int,
+    /** The file and line of the change last jumped to, for a screen reader. */
+    reached: Schema.String,
+    closed: Schema.Array(Schema.Int),
+    shown: Schema.Array(Shown),
+    /** The hidden code that the reader opened, which a text search goes through too. */
+    opened: Schema.Array(OpenedLines),
+    folders: Folds,
+    foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
+    copyFailed: Schema.Boolean,
+    /** Where a step to the next or previous file stopped at the end of a list. */
+    paused: Schema.UndefinedOr(
+      Schema.Struct({
+        from: Schema.Int,
+        direction: Schema.Literals([1, -1]),
+        sequence: Schema.Int,
+      }),
+    ),
+    /** Why a file did not open in the editor, until the next try or until it is closed. */
+    editorProblem: Schema.UndefinedOr(Schema.String),
+    /** Whether something in the diff is selected. */
+    copyable: Schema.Boolean,
+    drawn: DrawnLayout,
+  }),
+]);
+
 /** The review without its drawing and what its messages do. */
 export const ReviewDefinition = Html.component({
   name: 'ReviewView',
   props: Schema.Struct({}),
-  model: Schema.Union([
-    Schema.Struct({ state: Schema.Literal('loading') }),
-    Schema.Struct({ state: Schema.Literal('failed'), error: Schema.String }),
-    Schema.Struct({
-      state: Schema.Literal('ready'),
-      review: PresentedReview,
-      groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
-      query: Schema.String,
-      mode: Mode,
-      kinds: Schema.Array(Schema.String),
-      only: Schema.String,
-      pinned: Schema.UndefinedOr(Schema.Int),
-      selection: Schema.Array(Schema.Int),
-      anchor: Schema.Array(Schema.Int),
-      found: Schema.UndefinedOr(Answer),
-      /** The match the reader is at, among all of them. */
-      at: Schema.Int,
-      /** The files that show their matches in the list. */
-      openMatches: Schema.Array(Schema.Int),
-      searchProblem: Schema.UndefinedOr(Schema.String),
-      choices: Choices,
-      /** Choices that could not be saved. They go with the next save. */
-      unsaved: ChoiceChanges,
-      /** The files that show their whitespace changes although the others hide them. */
-      exposed: Schema.Array(Schema.Int),
-      /** What is wrong with the saved choices, until it is fixed or closed. */
-      problem: Schema.UndefinedOr(Schema.String),
-      /** What is wrong with lagotto.json, until it is closed. */
-      fileProblem: Schema.UndefinedOr(Schema.String),
-      viewed: Schema.Array(Schema.Int),
-      parts: Schema.Array(Part),
-      replaced: Schema.Array(Part),
-      /** Files that changed after they were viewed. */
-      changed: Schema.Array(Schema.Int),
-      /** The files to review, in order. */
-      queue: Schema.Array(Queued),
-      cleared: Schema.Array(Cleared),
-      /** The files that were just cleared, until the reader sorts or marks another one. */
-      undoable: Schema.Array(Schema.Int),
-      /** Review as it was before that, which undoing brings back. */
-      queueBefore: Schema.Array(Queued),
-      /** The files in the folder that the keyboard is on, or nothing when it is elsewhere. */
-      pointed: Schema.UndefinedOr(Schema.Array(Schema.Int)),
-      /** Marks that could not be saved. They go with the next save. */
-      unsavedMarks: Schema.Array(Mark),
-      /** Files whose move to or from Review could not be saved. They go with the next save too. */
-      unsavedPlaces: Schema.Array(Schema.Int),
-      /** Which of them came out of Review. */
-      unsavedWaited: Schema.Array(Schema.Int),
-      /** What is wrong with the saved marks, until it is fixed or closed. */
-      marksProblem: Schema.UndefinedOr(Schema.String),
-      /** Every file as it is sorted by folder or kind. */
-      sorted: Schema.Array(Schema.Int),
-      comments: Schema.Array(ShownComment),
-      unsavedComments: Schema.Array(Comment),
-      savingComments: Schema.Boolean,
-      /** What is wrong with the saved comments, until it is fixed or closed. */
-      commentsProblem: Schema.UndefinedOr(Schema.String),
-      deletedComments: Schema.Array(ShownComment),
-      order: Schema.Array(Schema.Int),
-      sections: Schema.Array(Section),
-      /** The files in Review that the tree or the diff shows, in order. */
-      waiting: Schema.Array(Schema.Int),
-      /** The files in the tree, those of them that the reader can select, and those in the diff. */
-      matching: Schema.Array(Schema.Int),
-      rows: Schema.Array(Schema.Int),
-      listed: Schema.Array(Schema.Int),
-      /** The files that the filter leaves out. */
-      hidden: Schema.Array(Schema.Int),
-      hiddenBy: HiddenBy,
-      outside: Schema.UndefinedOr(Schema.Int),
-      visiting: Schema.UndefinedOr(Schema.Int),
-      /** The places that Show all passes over until the next reload. */
-      passed: Schema.Array(Outside),
-      /** The repositories that Settings can change, by name. */
-      repositories: Schema.Array(Repository),
-      settings: Schema.Struct({
-        open: Schema.Boolean,
-        page: Schema.UndefinedOr(Page),
-        /** The Git folder of the repository that the files page is about, or nothing for all. */
-        scope: Schema.UndefinedOr(Schema.String),
-      }),
-      /** Whether the font that the reader wants cannot draw code. */
-      lacksFont: Schema.Boolean,
-      /** The fonts to suggest, once the reader goes to the field for one. */
-      fonts: Schema.Array(Schema.String),
-      selected: Schema.Int,
-      /** The files last jumped from, the newest first. */
-      recent: Schema.Array(Schema.Int),
-      act: Schema.Literals([
-        'visit',
-        'open',
-        'pick',
-        'file',
-        'part',
-        'step',
-        'first',
-        'last',
-        'match',
-        'toggle',
-        'turnWhole',
-        'collapseAll',
-        'expandAll',
-        'copy',
-        'locate',
-        'comment',
-      ]),
-      target: Schema.Int,
-      sequence: Schema.Int,
-      /** The file and line of the change last jumped to, for a screen reader. */
-      reached: Schema.String,
-      closed: Schema.Array(Schema.Int),
-      shown: Schema.Array(Shown),
-      /** The hidden code that the reader opened, which a text search goes through too. */
-      opened: Schema.Array(OpenedLines),
-      folders: Folds,
-      foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
-      copyFailed: Schema.Boolean,
-      /** Where a step to the next or previous file stopped at the end of a list. */
-      paused: Schema.UndefinedOr(
-        Schema.Struct({
-          from: Schema.Int,
-          direction: Schema.Literals([1, -1]),
-          sequence: Schema.Int,
-        }),
-      ),
-      /** Why a file did not open in the editor, until the next try or until it is closed. */
-      editorProblem: Schema.UndefinedOr(Schema.String),
-      /** Whether something in the diff is selected. */
-      copyable: Schema.Boolean,
-      drawn: DrawnLayout,
-    }),
-  ]),
+  model: ReviewModel,
   message: ReviewMessage,
 });
 

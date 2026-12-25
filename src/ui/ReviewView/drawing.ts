@@ -12,6 +12,7 @@ import { drawDeleted } from '../comments.ts';
 import { describeHidden, describeOutside } from '../hiding.ts';
 import { countMatching, isSearching } from '../narrowing.ts';
 import { clearNames } from '../queue.ts';
+import { loadButton } from '../reload/loadButton.ts';
 import { matchList } from '../textSearch/matchList.ts';
 import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
@@ -41,6 +42,8 @@ export const drawAlerts = (
     deletedComments,
     searchProblem,
     editorProblem,
+    loadProblem,
+    gone,
     copyFailed,
   }: Ready,
 ): Drawn<HTMLDivElement, 'div'> => {
@@ -62,6 +65,10 @@ export const drawAlerts = (
 
   const wrongEditor = drawProblem(editorProblem, ReviewMessage.ClosedEditorProblem());
 
+  const failedLoad = drawProblem(loadProblem, ReviewMessage.ClosedLoadProblem());
+
+  const goneFile = gone === undefined ? null : h.p.class('alert', 'calm').children(gone);
+
   const copyFailure = copyFailed
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
     : null;
@@ -72,9 +79,10 @@ export const drawAlerts = (
     { undo: ReviewMessage.PressedUndoDelete(), close: ReviewMessage.ClosedDeleted() },
   );
 
-  const problems = [wrong, wrongFile, wrongMarks, wrongComments, wrongSearch, wrongEditor];
+  const saving = [wrong, wrongFile, wrongMarks, wrongComments];
+  const problems = [...saving, wrongSearch, wrongEditor, failedLoad];
 
-  return h.div.class('alerts').children(...problems, deleted, copyFailure);
+  return h.div.class('alerts').children(...problems, deleted, copyFailure, goneFile);
 };
 
 export const isNarrowed = (model: Ready): boolean =>
@@ -255,4 +263,36 @@ export const drawMatches = (
     turned: (file) => ReviewMessage.ToggledMatches({ file }),
     picked: (row) => ReviewMessage.ClickedMatch({ row }),
   }).onMount(keys);
+};
+
+export const drawBase = (h: H, { review, newer }: Ready): Drawn<HTMLParagraphElement, 'p'> => {
+  const base = h.p.class('base');
+
+  return newer?.branch === undefined
+    ? base
+        .attrs(tip(review.base, 'What the branch is compared with'))
+        .children('against ' + review.base)
+    : base
+        .attr('data-outdated', '')
+        .attrs(tip(newer.branch, 'Checked out now'))
+        .children('now on ' + newer.branch);
+};
+
+/** The button that loads newer changes, in the sidebar or without it. */
+export const drawLoad = (
+  h: H,
+  { newer, load, choices }: Ready,
+): {
+  mark?: string;
+  inSidebar?: Drawn<HTMLButtonElement, 'button'>;
+  alone?: Drawn<HTMLButtonElement, 'button'>;
+} => {
+  if (!newer) {
+    return {};
+  }
+
+  const isLoading = load.step !== 'none';
+  const drawn = loadButton(h, { newer, isLoading, pressed: ReviewMessage.ClickedLoad() });
+
+  return choices.sidebar ? { mark: '', inSidebar: drawn } : { mark: '', alone: drawn };
 };

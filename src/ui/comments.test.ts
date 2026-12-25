@@ -5,6 +5,7 @@ import {
   dropComment,
   failSave,
   finishSave,
+  loadComments,
   startSave,
   undoDelete,
 } from './comments.ts';
@@ -13,6 +14,10 @@ import type { Commented } from './comments.ts';
 const about = { index: 0, lines: { old: [], new: [[3, 3] as const] }, under: 'new' as const };
 
 const comment = (id: string, text: string) => ({ ...about, id, text });
+
+const inFile = (index: number, id: string, text: string) => ({ ...comment(id, text), index });
+
+const oneFurther = (index: number) => index + 1;
 
 const nothing: Commented = {
   comments: [],
@@ -74,4 +79,33 @@ it('does not save the old code of a comment again', () => {
   const { saves } = startSave(changeComment(nothing, { ...comment('a', 'Why?'), was: ['old'] }));
 
   expect(saves[0]?.[0]).toEqual(comment('a', 'Why?'));
+});
+
+it('goes on with the comments of a newer version, and with text that is not saved', () => {
+  const old = [inFile(0, 'a', 'One'), inFile(0, 'b', 'Two'), inFile(1, 'c', 'Three')];
+  const typed = changeComment({ ...nothing, comments: old }, inFile(0, 'a', 'One more'));
+  const deleted = dropComment(typed, inFile(0, 'b', 'Two'));
+  const shown = [inFile(1, 'a', 'One'), inFile(1, 'b', 'Two'), inFile(2, 'c', 'Three')];
+  const next = loadComments(deleted, { shown }, oneFurther);
+
+  expect(next.comments).toEqual([inFile(1, 'a', 'One more'), inFile(2, 'c', 'Three')]);
+  expect(next.unsavedComments).toEqual([inFile(1, 'a', 'One more'), inFile(1, 'b', '')]);
+  expect(next.deletedComments).toEqual([inFile(1, 'b', 'Two')]);
+});
+
+it('keeps a deleted comment while its file is gone, and finds it again with the file', () => {
+  const deleted = dropComment(nothing, inFile(1, 'a', 'One'));
+  const gone = loadComments(deleted, { shown: [] }, () => undefined);
+  const unsaved = [{ ...inFile(2, 'a', ''), lines: { old: [], new: [[7, 7]] as const } }];
+  const back = undoDelete(loadComments(gone, { shown: [], unsaved }, () => undefined));
+
+  expect(texts(gone.deletedComments)).toEqual(['One']);
+  expect(back.comments).toEqual([{ ...unsaved[0], text: 'One' }]);
+});
+
+it('leaves out the comments of a file that is gone', () => {
+  const typed = changeComment(nothing, comment('a', 'One'));
+  const next = loadComments(typed, { shown: [], problem: 'Unread' }, () => undefined);
+
+  expect(next).toMatchObject({ comments: [], unsavedComments: [], commentsProblem: 'Unread' });
 });

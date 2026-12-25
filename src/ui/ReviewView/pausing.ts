@@ -1,5 +1,6 @@
 import { commands, keysOf } from '../commands.ts';
 import { reachable } from '../fileSelection.ts';
+import { sayAgain } from '../reload/announce.ts';
 import { doneIn, isWaiting } from '../viewed.ts';
 import type { Ready } from './definition.ts';
 
@@ -35,10 +36,6 @@ export const describePause = ({
   direction === 1
     ? { place: 'End of Review', next: 'Files', keys: keysOf(commands.nextFile) }
     : { place: 'Start of Files', next: 'Review', keys: keysOf(commands.previousFile) };
-
-/** A screen reader only tells what is new, so the same words need a difference that nobody sees. */
-export const sayAgain = (words: string, said: string): string =>
-  words === said ? words + '\u00A0' : words;
 
 /** Stays at the end of a list and says so, unless the reader pressed the same key there before. */
 export const pauseBefore = (model: Ready, direction: Pause['direction']): Ready | undefined => {

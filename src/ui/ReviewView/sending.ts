@@ -5,13 +5,13 @@ import { startSave } from '../comments.ts';
 import { giveWay, select, shownFiles } from '../fileSelection.ts';
 import { narrow, searchedIn } from '../narrowing.ts';
 import { moveFiles, placesOf } from '../queue.ts';
+import { sayAgain } from '../reload/announce.ts';
 import { isTextSearch } from '../textSearch/textSearch.ts';
 import { doneIn, isWaiting, withUnsaved } from '../viewed.ts';
 import { isQuiet } from '../whitespace.ts';
-import type { Ready } from './definition.ts';
+import type { Load, Ready } from './definition.ts';
 import { SaveChoices, SaveComments, SaveMarks, SearchText } from './host.ts';
 import { goOn, goToNearest, leaveVisit, settle } from './moving.ts';
-import { sayAgain } from './pausing.ts';
 
 type Searches = readonly ReturnType<typeof SearchText.make>[];
 
@@ -102,6 +102,10 @@ export const goAfter = (
   return { moved, searches: followed === turned ? searches : searchesFor(moved) };
 };
 
+/** A version that is being read can lack what is saved now, so it is read again after. */
+const readAfterSave = (load: typeof Load.Type): typeof Load.Type =>
+  load.step === 'reading' ? { ...load, step: 'waiting' } : load;
+
 /** Saves marks and moves, together with the moves that could not be saved before. */
 export const saveChanges = (
   model: Ready,
@@ -116,8 +120,10 @@ export const saveChanges = (
 
   const save = SaveMarks.make({ marks, ...(places.length > 0 ? { places } : {}) });
 
+  const counted = { ...model, saves: model.saves + 1, load: readAfterSave(model.load) };
+
   // Only the last thing that the reader did can be undone.
-  return { saving: { ...model, unsavedPlaces: [], unsavedWaited: [], undoable: [] }, save };
+  return { saving: { ...counted, unsavedPlaces: [], unsavedWaited: [], undoable: [] }, save };
 };
 
 /** Puts files in a list together. The selection ends there, and the reader stays if they can. */
@@ -182,8 +188,8 @@ export const putOffTogether = (
 /** Saves what changed, unless a save is under way that goes on with it. */
 export const saveComments = (
   changed: Ready,
-): { model: Ready; saving: readonly ReturnType<typeof SaveComments.make>[] } => {
-  const { model, saves } = startSave(changed);
+): { model: Ready; saving: ReturnType<typeof SaveComments.make>[] } => {
+  const { model, saves } = startSave({ ...changed, load: readAfterSave(changed.load) });
 
   return { model, saving: saves.map((comments) => SaveComments.make({ comments })) };
 };

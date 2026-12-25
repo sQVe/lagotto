@@ -34,6 +34,7 @@ export const commands = {
   editor: { name: 'Open in editor', key: 'e', modified: false },
   review: { name: 'Add file to Review, or put it back', key: 'r', modified: false },
   putOff: { name: 'Put off file in Review', key: 'l', modified: false },
+  load: { name: 'Load changes', key: 'r', modified: true },
   copy: { name: 'Copy selection', key: 'c', modified: true },
 } as const satisfies Record<string, Command>;
 

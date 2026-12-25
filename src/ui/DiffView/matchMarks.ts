@@ -315,13 +315,15 @@ export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMark
       byFile = Map.groupBy(next?.lines ?? [], ({ file }) => file);
 
       if (!next) {
-        CSS.highlights.delete(names.all);
-        CSS.highlights.delete(names.current);
-
         return;
       }
 
-      for (const name of ['all', 'current'] as const) {
+      // Two versions of the review can be drawn at once, and both mark their own matches.
+      const missing = (['all', 'current'] as const).filter(
+        (name) => !CSS.highlights.has(names[name]),
+      );
+
+      for (const name of missing) {
         const highlight = new Highlight();
 
         highlight.priority = priorities[name];

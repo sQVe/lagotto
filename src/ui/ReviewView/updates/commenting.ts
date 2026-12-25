@@ -3,6 +3,7 @@ import { HtmlCommand } from 'effect/ui/html';
 import { changeComment, dropComment, failSave, finishSave, undoDelete } from '../../comments.ts';
 import { FocusDiff } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
+import { afterSave, refuseLoad } from '../loading.ts';
 import { moveTo } from '../moving.ts';
 import { saveComments } from '../sending.ts';
 
@@ -55,7 +56,9 @@ export const commentingUpdates = {
 
     const { model, saving } = saveComments(finishSave(context.model));
 
-    return context.set(model).run(...saving);
+    const next = afterSave(model);
+
+    return context.set(next.model).run(...saving, ...next.run);
   }),
   FailedComments: ReviewDefinition.update('FailedComments', (context, { comments, message }) => {
     if (context.model.state !== 'ready') {
@@ -64,8 +67,11 @@ export const commentingUpdates = {
 
     const hasNewer = context.model.unsavedComments.length > 0;
     const failed = failSave(context.model, comments, message);
+
     // The same text would fail again, so that waits for the next change.
-    const { model, saving } = hasNewer ? saveComments(failed) : { model: failed, saving: [] };
+    const { model, saving } = hasNewer
+      ? saveComments(failed)
+      : { model: refuseLoad(failed), saving: [] };
 
     return context.set(model).run(...saving);
   }),

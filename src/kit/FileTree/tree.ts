@@ -10,6 +10,7 @@ import {
   readKey,
   readSortKey,
 } from './keys.ts';
+import { listPlace } from './listPlace.ts';
 import type { Files, Folds, Report, View } from './model.ts';
 import { countFiles, foldersIn, shortNames } from './paths.ts';
 import { rowButton } from './rowButton.ts';
@@ -33,8 +34,8 @@ import shadowStyles from './treeShadow.css?inline';
 interface DrawnTree {
   /** Draws the rows again, which the tree does not do for something only we know. */
   readonly view: (next: View) => void;
-  /** Puts the files in other lists. */
-  readonly arrange: (next: View) => void;
+  /** Shows other rows, of a newer version of the review when the files are others too. */
+  readonly arrange: (next: View, files: Files) => void;
   /** Closes or opens every folder. */
   readonly fold: (isClosing: boolean) => void;
   /** Shows the current file. The keyboard goes along when the reader went there with a hotkey. */
@@ -60,14 +61,16 @@ const foldedIn = ({ sections }: Pick<View, 'sections'>) => {
   return new Set(folded);
 };
 
+/** Named among all files, so that a name stays the same in every list. */
+const nameAll = (files: Files) => ({ files, names: shortNames(files.map(({ path }) => path)) });
+
 export const drawTree = (
   node: HTMLElement,
-  files: Files,
+  given: Files,
   view: View,
   report: Report,
 ): DrawnTree => {
-  // Named among all files, so that a name stays the same in every list.
-  const named = { files, names: shortNames(files.map(({ path }) => path)) };
+  let named = nameAll(given);
   let shown = view;
   let rows = list(named, view);
   let current: string | undefined;
@@ -129,7 +132,7 @@ export const drawTree = (
   const indexOf = (path: string | undefined) => rows.indices.get(path ?? '');
 
   const content = rowContent({
-    files,
+    files: () => named.files,
     rows: () => rows,
     shown: () => shown,
     current: () => current,
@@ -265,29 +268,28 @@ export const drawTree = (
     }
   };
 
-  const scroller = () => shadow?.querySelector<HTMLElement>('[data-file-tree-virtualized-scroll]');
+  const currentRow = () =>
+    current === undefined ? undefined : (closedFolderAround(current) ?? current);
 
-  /** Where the list is scrolled to, and whether the current file is in sight there. */
-  const viewNow = () => {
-    const around = scroller();
-    const { top, bottom } = (around ?? node).getBoundingClientRect();
-    const path = current === undefined ? undefined : (closedFolderAround(current) ?? current);
-    const drawn = Array.from(shadow?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? []);
-    const row = drawn.find(({ dataset }) => dataset['itemPath'] === path);
-    const place = row?.getBoundingClientRect();
-    const isSeen = place !== undefined && place.bottom > top && place.top < bottom;
-
-    return { index: indexOf(current), top: around?.scrollTop ?? 0, isSeen };
-  };
-
-  let kept: ReturnType<typeof viewNow> | undefined;
-  /** Whether the reader dragged files to where they are now, and looks at that part of the list. */
-  let isDropped = false;
-  let restoring = 0;
+  const place = listPlace(node, currentRow);
 
   /** Whether files only go to other lists, and the tree shows the same ones. */
   const keepsView = (next: View) =>
     next.queue !== shown.queue || next.cleared !== shown.cleared || next.viewed !== shown.viewed;
+
+  /** Whether the folders that the reader closed in a filter stay closed. */
+  const keepsFolders = (next: View, isNewer: boolean) => {
+    const isAlike = isNewer || hasOnlyMoved(shown, next);
+
+    return next.filtering && shown.filtering && isAlike;
+  };
+
+  /** Says which files the folder has in a newer version of the review. */
+  const renumberFolder = () => {
+    if (ownFolder !== undefined && rows.counts.has(ownFolder)) {
+      goToFolder(ownFolder);
+    }
+  };
 
   const click = (event: MouseEvent) => {
     const heading = pressedHeading(event);
@@ -683,14 +685,26 @@ export const drawTree = (
         describe(shadow, next.actions);
       }
     },
-    arrange(next: View): void {
-      const isMoving = next.filtering && shown.filtering && hasOnlyMoved(shown, next);
+    arrange(next: View, files: Files): void {
+      const isNewer = files !== named.files;
+      const isMoving = keepsFolders(next, isNewer);
       const folder = focusedFolder();
 
       isHeld ||= holdsFocus();
-      kept = keepsView(next) ? viewNow() : undefined;
-      isDropped = drags?.isLanding() === true;
+
+      if (keepsView(next)) {
+        const index = isNewer ? undefined : indexOf(current);
+
+        place.keep(index, drags?.isLanding() === true);
+      } else {
+        place.forget();
+      }
+
       drags?.settle();
+
+      if (isNewer) {
+        named = nameAll(files);
+      }
 
       shown = next;
       closedNow = isMoving ? closedNow : closedIn(next);
@@ -703,6 +717,10 @@ export const drawTree = (
       countSelected();
       tree.resetPaths({ preparedInput: rows.input });
       fold();
+
+      if (isNewer) {
+        renumberFolder();
+      }
     },
     fold(isClosing: boolean): void {
       if (isClosing) {
@@ -733,24 +751,7 @@ export const drawTree = (
       mark();
       showCurrent(isFollowing);
 
-      cancelAnimationFrame(restoring);
-
-      const isLeft = isDropped || kept?.isSeen === false;
-
-      // The reader looked at another part of the list, and stays there.
-      if (kept?.index === index && isLeft) {
-        const { top } = kept;
-
-        scroller()?.scrollTo(0, top);
-
-        // The tree scrolls as it draws, so go back after that and before anything shows.
-        restoring = requestAnimationFrame(() => {
-          scroller()?.scrollTo(0, top);
-        });
-      }
-
-      kept = undefined;
-
+      place.restore(index);
       over.refresh();
       drags?.arrive();
     },
@@ -761,7 +762,7 @@ export const drawTree = (
       node.removeEventListener('keydown', leave, { capture: true });
       node.removeEventListener('keydown', sort, { capture: true });
       node.removeEventListener('keydown', step, { capture: true });
-      cancelAnimationFrame(restoring);
+      place.close();
       over.close();
       drags?.close();
       resized.disconnect();

@@ -53,15 +53,15 @@ export const choosingUpdates = {
     const isRedrawn = isRearranged || hideWhitespace !== undefined;
     const searches = isRedrawn ? searchesFor(next) : searchesAfter(model, next);
 
-    const saving = context
+    const chosenNow = context
       .set(tryAgain(next, changes))
       .run(...searches, ...checkFont(changes.font), save);
 
     if (restored !== undefined) {
-      return saving.run(FocusSetting.make({ setting: restored }));
+      return chosenNow.run(FocusSetting.make({ setting: restored }));
     }
 
-    return changes.sidebar === false ? saving.run(LeaveSidebar.make({})) : saving;
+    return changes.sidebar === false ? chosenNow.run(LeaveSidebar.make({})) : chosenNow;
   }),
   SavedChoices: ReviewDefinition.update('SavedChoices', ({ model }, { changes }) => {
     if (model.state !== 'ready') {

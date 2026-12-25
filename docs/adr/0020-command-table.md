@@ -31,6 +31,10 @@ Use Ctrl+P to go to one file and Ctrl+F for the search field, as in editors and 
 the field switches between text and file names. Tab would be shorter, but people expect it to move
 on, above all with a screen reader.
 
+Use Ctrl+R to load newer changes, because readers already press it for that in a browser. Handle it
+before the browser does, and also behind an open menu, because reloading the page would lose their
+place. F5 still reloads the page.
+
 Going to a file finds every changed file, also a hidden one, and says that it is hidden. Going there
 keeps the filter, because the reader wants one more file and not all of them. Match the letters with
 a small function of our own, because the rules for ranking are few.
