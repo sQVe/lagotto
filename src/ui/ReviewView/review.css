@@ -16,6 +16,9 @@
   /* The sidebar button, and what makes room for it. */
   --button-size: 28px;
 
+  /* In line with the header of the diff beside it. */
+  --button-top: 5px;
+
   /* Where the window has room beside its buttons. */
   --corner: calc(var(--space-5) + var(--buttons-left));
 
@@ -38,7 +41,7 @@
 .review::after {
   position: absolute;
   grid-area: 1 / 1 / 2 / 2;
-  top: var(--space-1);
+  top: var(--button-top);
   right: var(--space-4);
 }
 
@@ -59,6 +62,8 @@
 
 .loadButton {
   flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: calc(var(--button-top) - var(--space-3));
   justify-content: center;
   gap: var(--space-2);
   height: var(--button-size);
@@ -398,7 +403,8 @@
 
   > .corner > .loadButton {
     position: absolute;
-    top: 10px;
+    top: var(--button-top);
+    margin-top: 0;
     left: calc(var(--corner) + var(--button-size) + var(--space-1));
     z-index: 1;
     width: var(--load-size);
