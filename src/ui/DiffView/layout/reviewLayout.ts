@@ -60,7 +60,7 @@ export interface Documents {
   estimates: Map<number, number>;
 }
 
-interface Plan {
+export interface Plan {
   blocks: Block[];
   headers: Block[];
   starts: Map<number, number>;
