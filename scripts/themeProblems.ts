@@ -5,7 +5,7 @@ type Block = Declaration['parent'];
 
 const minimum = 4.5;
 
-const windows = ['surface', 'surface-panel', 'surface-sidebar', 'surface-sunken'];
+const windows = ['surface', 'surface-raised', 'surface-panel', 'surface-sidebar', 'surface-sunken'];
 const documents = ['document', 'document-added', 'document-removed'];
 
 const code = [
@@ -31,10 +31,10 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
     'control-hover',
     'control-selected',
   ],
-  'text-faded': ['surface'],
+  'text-faded': ['surface', 'surface-raised'],
   link: [...windows, ...documents, 'surface-inset', 'control-hover', 'selection-line'],
   attention: windows,
-  danger: ['surface'],
+  danger: ['surface', 'surface-raised'],
   'control-text': [...windows, 'control-hover'],
   'control-selected-text': ['control-selected'],
   'action-text': ['action'],
@@ -42,8 +42,8 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   'alert-text': ['alert'],
   'match-text': ['match'],
   'match-current-text': ['match-current'],
-  added: ['surface', 'surface-sidebar', 'control-hover', 'control-selected'],
-  removed: ['surface', 'surface-sidebar', 'control-hover', 'control-selected'],
+  added: ['surface', 'surface-raised', 'surface-sidebar', 'control-hover', 'control-selected'],
+  removed: ['surface', 'surface-raised', 'surface-sidebar', 'control-hover', 'control-selected'],
   'document-added-text': ['document-added-word'],
   'document-removed-text': ['document-removed-word'],
   'document-added-sign': ['document-added', 'selection-line'],

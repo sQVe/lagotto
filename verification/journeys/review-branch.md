@@ -18,10 +18,9 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
    rest below it, and the diff starts with src/main.ts. README.md shows `Committed` and
    `Working tree` added. Save a screenshot.
 2. Scroll past src/main.ts and check that the tree follows. Expect the docked header to line up with
-   the cards below it, or to stop left of any window buttons, and a line under it once its file
-   scrolls. Select guide.md and check that its header says “from manual.md” and its card “Renamed
-   without changes”. Select src/main.ts and look for `export const count = 1;`. Select notes
-   draft.txt and check the untracked line `Untracked`.
+   the headers below it, or to stop left of any window buttons. Select guide.md and check that its
+   header says “from manual.md” and “Renamed without changes”. Select src/main.ts and look for
+   `export const count = 1;`. Select notes draft.txt and check the untracked line `Untracked`.
 3. Select long.txt. Drag from Line 3 down the added side. Keep the button pressed, scroll past the
    first screen, then extend through Line 58. Check that the selection still starts at Line 3, ends
    at Line 58 and includes no gutter numbers. Save a screenshot. Double-click a word in code and in
@@ -45,10 +44,10 @@ name.
    Tests, Docs, Config and Generated, in that order, with the diff in the same order. Added and
    deleted files have an A or a D at the right edge of their row, and modified files have no letter.
    Point at a row and expect how many changed lines are on screen. Press Whitespace hidden in a file
-   header and expect that number to follow. Each file header shows the lines added and removed, in
-   one card with its changes. Closed files next to each other join into one list, apart from the
-   open files around it. The replaced file and its folder both have a row. Drag from the end of one
-   file into the next and copy. Expect exactly the dragged text.
+   header and expect that number to follow. Each file header shows the lines added and removed.
+   Closed files next to each other join into one list, apart from the open files around it. The
+   replaced file and its folder both have a row. Drag from the end of one file into the next and
+   copy. Expect exactly the dragged text.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
    and expect it to stay closed and selected, also after making the window taller. Click its header

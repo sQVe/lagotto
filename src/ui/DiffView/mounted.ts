@@ -11,7 +11,6 @@ export interface Mounted {
   top?: number | undefined;
   groupStart?: boolean | undefined;
   codeContinuation?: boolean | undefined;
-  cardEnd?: boolean | undefined;
   headerButton?: HTMLButtonElement | undefined;
   expanded?: boolean | undefined;
   /** Measured vertical offsets of stops inside a wrapped page. */

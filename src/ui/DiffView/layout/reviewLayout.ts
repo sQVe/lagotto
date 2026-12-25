@@ -46,11 +46,8 @@ export interface Block {
   /** The new line that a page of opened lines starts with. */
   next?: number;
   codeContinuation?: boolean;
-  cardEnd?: boolean;
   /** The header of a file that shows nothing below it. */
   closed?: boolean;
-  joinsPrevious?: boolean;
-  joinsNext?: boolean;
 }
 
 export interface Documents {
@@ -110,16 +107,6 @@ export const blockKey = (block: Block): string | number | Row => {
 };
 
 export const isPicture = (file: FileEntry): boolean => file.image === true || file.picture === true;
-
-const closeCard = (blocks: readonly Block[]) => {
-  const last = blocks.at(-1);
-
-  if (last && last.page >= 0) {
-    last.cardEnd = true;
-  } else if (last) {
-    last.closed = true;
-  }
-};
 
 const estimateFile = (file: FileEntry): number =>
   isPicture(file)
@@ -243,10 +230,7 @@ export const layout = (
     const previous = blocks.at(-1);
     const closed = collapsed.has(index);
 
-    if (previous && closed && collapsed.has(previous.index)) {
-      previous.joinsNext = true;
-      heading.joinsPrevious = true;
-    } else if (previous) {
+    if (previous && !(closed && collapsed.has(previous.index))) {
       heading.top += rowHeights.fileGap;
     }
 
@@ -261,7 +245,9 @@ export const layout = (
       add(file, index);
     }
 
-    closeCard(blocks);
+    if (blocks.at(-1) === heading) {
+      heading.closed = true;
+    }
   }
 
   return { blocks, headers, starts, pages, top };

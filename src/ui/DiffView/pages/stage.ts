@@ -51,8 +51,6 @@ export const createStage = ({
 
   const positionHeader = (block: Block, item: Mounted) => {
     item.element.toggleAttribute('data-closed', block.closed === true);
-    item.element.toggleAttribute('data-joins-previous', block.joinsPrevious === true);
-    item.element.toggleAttribute('data-joins-next', block.joinsNext === true);
 
     const expanded = !isClosed(block.index);
 
@@ -93,7 +91,7 @@ export const createStage = ({
       element.style.height = block.height + 'px';
     }
 
-    for (const name of ['groupStart', 'codeContinuation', 'cardEnd'] as const) {
+    for (const name of ['groupStart', 'codeContinuation'] as const) {
       const isOn = block[name] === true;
 
       if (item[name] !== isOn) {
