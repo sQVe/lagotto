@@ -13,7 +13,7 @@ extra_docs = ["docs/design-system.md"]
 
 [[large_files]]
 path = "src/ui/DiffView/viewport.ts"
-lines = 1830
+lines = 1501
 reason = "One scroll state machine, which a load also has to save and restore"
 
 [modules."app/browserHost"]
@@ -295,6 +295,26 @@ imports = [
   "ui/reload/sameFiles",
 ]
 
+[modules."ui/DiffView/arranging/codeArranging"]
+path = "src/ui/DiffView/arranging/codeArranging.ts"
+imports = [
+  "kit/style/codeStyle",
+  "ui/DiffView/layout/codeLook",
+  "ui/DiffView/layout/columnRuler",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/stops",
+  "ui/DiffView/layout/textWidth",
+  "ui/DiffView/mounted",
+  "ui/DiffView/pages/blockDrawing",
+  "ui/DiffView/pages/blockHeights",
+  "ui/DiffView/pages/pageRenderer",
+  "ui/DiffView/scroll/readingSpot",
+  "ui/DiffView/scroll/scroller",
+  "ui/DiffView/scroll/settle",
+  "ui/DiffView/scroll/settling",
+]
+
 [modules."ui/DiffView/arranging/hiddenCode"]
 path = "src/ui/DiffView/arranging/hiddenCode.ts"
 imports = [
@@ -322,9 +342,38 @@ imports = [
   "ui/DiffView/scroll/scroller",
 ]
 
+[modules."ui/DiffView/arranging/previewModes"]
+path = "src/ui/DiffView/arranging/previewModes.ts"
+imports = [
+  "ui/DiffView/arranging/renewing",
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/scroll/readingSpot",
+  "ui/DiffView/selection",
+]
+
 [modules."ui/DiffView/arranging/quietDiff"]
 path = "src/ui/DiffView/arranging/quietDiff.ts"
 imports = ["ui/DiffView/gaps", "ui/DiffView/layout/place", "ui/DiffView/layout/reviewLayout"]
+
+[modules."ui/DiffView/arranging/quietFiles"]
+path = "src/ui/DiffView/arranging/quietFiles.ts"
+imports = ["ui/DiffView/arranging/quietDiff", "ui/DiffView/layout/reviewLayout"]
+
+[modules."ui/DiffView/arranging/renewing"]
+path = "src/ui/DiffView/arranging/renewing.ts"
+imports = [
+  "ui/DiffView/fileHeader",
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/mounted",
+  "ui/DiffView/pages/blockDrawing",
+  "ui/DiffView/prose",
+  "ui/DiffView/scroll/readingSpot",
+  "ui/DiffView/scroll/scroller",
+  "ui/DiffView/selection",
+]
 
 [modules."ui/DiffView/arranging/resizing"]
 path = "src/ui/DiffView/arranging/resizing.ts"
@@ -353,6 +402,7 @@ path = "src/ui/DiffView/arranging/whitespace.ts"
 imports = [
   "ui/DiffView/arranging/hiddenCode",
   "ui/DiffView/arranging/quietDiff",
+  "ui/DiffView/arranging/quietFiles",
   "ui/DiffView/arranging/shownLines",
   "ui/DiffView/gaps",
   "ui/DiffView/layout/laidOut",
@@ -412,7 +462,7 @@ imports = [
 
 [modules."ui/DiffView/fileHeader"]
 path = "src/ui/DiffView/fileHeader"
-public = ["src/ui/DiffView/fileHeader/fileStates.ts"]
+public = ["src/ui/DiffView/fileHeader/fileStates.ts", "src/ui/DiffView/fileHeader/headers.ts"]
 imports = [
   "kit/controls/button",
   "kit/controls/checkbox",
@@ -423,7 +473,11 @@ imports = [
   "kit/plural",
   "kit/sinceWords",
   "kit/style/rowHeights",
+  "ui/DiffView/arranging/shownLines",
   "ui/DiffView/gaps",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/mounted",
+  "ui/DiffView/partMarks",
 ]
 
 [modules."ui/DiffView/gaps"]
@@ -457,6 +511,10 @@ imports = [
   "ui/DiffView/scroll/heldLine",
   "ui/DiffView/scroll/sameLine",
 ]
+
+[modules."ui/DiffView/layout/codeLook"]
+path = "src/ui/DiffView/layout/codeLook.ts"
+imports = ["kit/style/codeStyle", "ui/DiffView/layout/place", "ui/DiffView/pages/pageRenderer"]
 
 [modules."ui/DiffView/layout/columnRuler"]
 path = "src/ui/DiffView/layout/columnRuler.ts"
@@ -781,11 +839,13 @@ path = "src/ui/DiffView/viewport.ts"
 imports = [
   "core/choices",
   "core/review",
-  "kit/style/codeStyle",
   "kit/style/rowHeights",
+  "ui/DiffView/arranging/codeArranging",
   "ui/DiffView/arranging/hiddenCode",
   "ui/DiffView/arranging/lateFiles",
-  "ui/DiffView/arranging/quietDiff",
+  "ui/DiffView/arranging/previewModes",
+  "ui/DiffView/arranging/quietFiles",
+  "ui/DiffView/arranging/renewing",
   "ui/DiffView/arranging/resizing",
   "ui/DiffView/arranging/shownLines",
   "ui/DiffView/arranging/whitespace",
@@ -794,6 +854,7 @@ imports = [
   "ui/DiffView/fileHeader",
   "ui/DiffView/gaps",
   "ui/DiffView/kept",
+  "ui/DiffView/layout/codeLook",
   "ui/DiffView/layout/columnRuler",
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/place",
@@ -819,7 +880,6 @@ imports = [
   "ui/DiffView/scroll/announcing",
   "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/scroller",
-  "ui/DiffView/scroll/settle",
   "ui/DiffView/scroll/settling",
   "ui/DiffView/selection",
   "ui/DiffView/spaceKey",

@@ -1,11 +1,13 @@
 import type { CommentKey } from '../../core/choices/choices.ts';
 import type { Part } from '../../core/review.ts';
-import { isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
-import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
+import { codeArranging } from './arranging/codeArranging.ts';
 import { hiddenCode } from './arranging/hiddenCode.ts';
 import { lateFiles } from './arranging/lateFiles.ts';
-import { withoutWhitespace } from './arranging/quietDiff.ts';
+import { previewModes } from './arranging/previewModes.ts';
+import { quietFiles } from './arranging/quietFiles.ts';
+import type { Whitespace } from './arranging/quietFiles.ts';
+import { renewing } from './arranging/renewing.ts';
 import { resizing } from './arranging/resizing.ts';
 import { shownLines } from './arranging/shownLines.ts';
 import type { Told } from './arranging/shownLines.ts';
@@ -17,24 +19,25 @@ import type { Comment } from './comments/lines.ts';
 import { commentPainting } from './comments/painting.ts';
 import { writtenPage } from './comments/writtenPage.ts';
 import { currentLine } from './currentLine.ts';
-import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts';
+import { dockInput } from './fileHeader/fileHeader.ts';
 import { fileStates } from './fileHeader/fileStates.ts';
-import type { States } from './fileHeader/fileStates.ts';
+import type { States, Viewed } from './fileHeader/fileStates.ts';
+import { fileHeaders } from './fileHeader/headers.ts';
 import { gapStore } from './gaps/gaps.ts';
 import type { OldReaders } from './gaps/gaps.ts';
 import { nothingKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { returnToPlace } from './kept/returnToPlace.ts';
 import { seenPlace } from './kept/seenPlace.ts';
+import { codeLook } from './layout/codeLook.ts';
+import type { Choice } from './layout/codeLook.ts';
 import { columnRuler, dress } from './layout/columnRuler.ts';
 import { laidOut } from './layout/laidOut.ts';
-import { pagesIn, placeIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
-import { blockKey as key, placeOfPart, isPicture, layout, locate } from './layout/reviewLayout.ts';
+import { blockKey as key, placeOfPart, isPicture, layout } from './layout/reviewLayout.ts';
 import type { Documents, FileEntry } from './layout/reviewLayout.ts';
 import { stopList } from './layout/stopList.ts';
-import { isPending, stopIn } from './layout/stops.ts';
-import type { Stop } from './layout/stops.ts';
+import { isPending } from './layout/stops.ts';
 import { textWidth } from './layout/textWidth.ts';
 import { matchMarks } from './matchMarks.ts';
 import type { Search } from './matchMarks.ts';
@@ -46,7 +49,6 @@ import { neededPages } from './pages/neededPages.ts';
 import { pageCache } from './pages/pageCache.ts';
 import { pagePrefetch } from './pages/pagePrefetch.ts';
 import { pageRenderer } from './pages/pageRenderer/pageRenderer.ts';
-import type { Drawing } from './pages/pageRenderer/pageRenderer.ts';
 import { previews } from './pages/previews.ts';
 import { reviewDrawing } from './pages/reviewDrawing.ts';
 import { createStage } from './pages/stage.ts';
@@ -63,9 +65,8 @@ import { stopDepths } from './partMarks/stopDepths.ts';
 import type { Row } from './prose/markdown.ts';
 import { announcing } from './scroll/announcing.ts';
 import { readingSpot } from './scroll/readingSpot.ts';
-import type { Held, ReadingSpot, TopPlace } from './scroll/readingSpot.ts';
+import type { ReadingSpot, TopPlace } from './scroll/readingSpot.ts';
 import { scroller } from './scroll/scroller.ts';
-import { afterResize } from './scroll/settle.ts';
 import { settling } from './scroll/settling.ts';
 import type { Read } from './selection/copiedText.ts';
 import type { Passage } from './selection/passage.ts';
@@ -79,29 +80,10 @@ interface Readers extends OldReaders {
   readonly after: Read;
 }
 
-/** The files that the reviewer has viewed, and those that changed since. */
-interface Viewed {
-  readonly viewed: readonly number[];
+/** What the reviewer has viewed. */
+interface Marked extends Viewed {
   readonly parts: readonly (typeof Part.Type)[];
-  readonly changed: readonly number[];
-  readonly cleared: readonly { readonly index: number; readonly changed: boolean }[];
-  /** The files in Review, in order. */
-  readonly waiting: readonly number[];
 }
-
-interface Choice extends CodeStyle {
-  readonly layout: Layout | 'automatic';
-  readonly wrap: boolean;
-}
-
-/** Whether whitespace changes are hidden, and the files that show them all the same. */
-interface Whitespace {
-  readonly hideWhitespace: boolean;
-  readonly exposed: readonly number[];
-}
-
-const isSame = (a: Choice, b: Choice) =>
-  a.layout === b.layout && a.wrap === b.wrap && isSameStyle(a, b);
 
 export const viewport = (
   root: HTMLElement,
@@ -142,7 +124,7 @@ export const viewport = (
     uncommented: (comment: Comment) => void;
   },
   initial: Choice &
-    Viewed &
+    Marked &
     Whitespace &
     States & {
       readonly listed: readonly number[];
@@ -176,7 +158,7 @@ export const viewport = (
   /** Shows all code of a file, or hides the unchanged code again. */
   turnWhole: (index: number) => void;
   foldAll: (closed: boolean) => void;
-  mark: (next: Viewed) => void;
+  mark: (next: Marked) => void;
   search: (next: Search | undefined) => void;
   /** Goes to the current match, and opens its file. */
   match: () => void;
@@ -214,17 +196,8 @@ export const viewport = (
   root.replaceChildren(dock, node, focusRing);
   dockInput(dock, node, signal);
 
-  let whitespace: Whitespace = initial;
-
-  const isHiding = (index: number) =>
-    whitespace.hideWhitespace && !whitespace.exposed.includes(index);
-
-  const entryOf = (file: FileEntry, index: number) =>
-    isHiding(index) ? withoutWhitespace(file) : file;
-
-  /** The files with the diff that is drawn now. */
-  const files = given.map(entryOf);
-
+  const quiet = quietFiles(given, initial);
+  const { files } = quiet;
   const { kept: older = nothingKept } = initial;
 
   const gaps = gapStore(
@@ -243,24 +216,12 @@ export const viewport = (
 
   node.append(ruler.card);
 
-  let choice: Choice = initial;
   let { commentKey } = initial;
+  const look = codeLook(initial, ruler.fits);
 
-  const wantedDrawing = (): Drawing => {
-    const { layout: wanted, wrap, font, textSize, tabWidth } = choice;
-    const style = { font, textSize, tabWidth };
-    const fitting = ruler.fits(style) ? 'split' : 'unified';
+  dress(node, look.drawing);
 
-    return { layout: wanted === 'automatic' ? fitting : wanted, wrap, ...style };
-  };
-
-  let drawing = wantedDrawing();
-
-  const rowHeight = () => lineHeight(drawing.textSize);
-
-  dress(node, drawing);
-
-  const renderer = pageRenderer(drawing);
+  const renderer = pageRenderer(look.drawing);
 
   renderer.preload(files.map((file) => file.path));
 
@@ -268,7 +229,7 @@ export const viewport = (
   const passages = new WeakMap<Element, Passage>();
   let { listed } = initial;
 
-  const { paint, light, select, isPicking, retain, forget, copy, selected, clear } = selection(
+  const selecting = selection(
     root,
     node,
     cache.load,
@@ -289,10 +250,9 @@ export const viewport = (
     },
   );
 
+  const { paint, select, isPicking, selected, clear } = selecting;
   const collapsed = new Set<number>();
-  let viewed = new Set(initial.viewed);
   const states = fileStates(initial);
-  let queued = initial.waiting;
   /** How far the diff scrolled because other files came and went, and not the reader. */
   let rearranged = 0;
 
@@ -306,7 +266,6 @@ export const viewport = (
   const expansions = new Map<number, Set<number>>();
 
   const failed = new Set<number>();
-  const targets = new Map<number, number>();
   const rowNodes = new WeakMap<Element, Row>();
 
   for (const [index, file] of files.entries()) {
@@ -326,7 +285,7 @@ export const viewport = (
   }
 
   const makePlan = () =>
-    layout(files, collapsed, pageHeights, documents, listed, drawing.layout, gaps, rowHeight());
+    layout(files, collapsed, pageHeights, documents, listed, look.layout(), gaps, look.rowHeight());
 
   const laid = laidOut(makePlan);
   const { startOf } = laid;
@@ -341,35 +300,27 @@ export const viewport = (
   const shown = shownLines({ documents, expansions, gaps, tell: report.shown });
   const { report: reportShown } = shown;
 
-  const whitespaceOf = (index: number): 'hidden' | 'shown' | undefined => {
-    if (!whitespace.hideWhitespace || !files[index]?.quiet) {
-      return undefined;
-    }
-
-    return isHiding(index) ? 'hidden' : 'shown';
-  };
-
-  const headerState = (index: number) => {
-    const hasHiddenEdits = documents.loaded.get(index)?.rows.some((row) => row.hidden) ?? false;
-
-    return {
-      ...actions,
-      rendered: documents.rendered.has(index),
-      failed: failed.has(index),
-      hidden: hasHiddenEdits,
-      shown: shown.of(index),
-      viewed: viewed.has(index),
-      state: states.of(index),
-      waiting: queued.includes(index),
-      last: queued.at(-1) === index,
-      left: marks.left(index),
-      whitespace: whitespaceOf(index),
-      view: report.view,
-      turnReview: report.review,
-      putOff: report.putOff,
-      turnWhitespace: report.whitespace,
-    };
-  };
+  const headers = fileHeaders({
+    mounted,
+    documents,
+    failed,
+    states,
+    shown,
+    leftIn: (index) => marks.left(index),
+    whitespaceOf: quiet.stateOf,
+    position(block, item) {
+      stage.positionHeader(block, item);
+    },
+    report,
+    actions: {
+      switchMode(index, rich) {
+        modes.turn(index, rich);
+      },
+      turnWhole(index) {
+        hidden.turnWhole(index);
+      },
+    },
+  });
 
   const prefetcher = pagePrefetch({
     signal,
@@ -403,7 +354,7 @@ export const viewport = (
     },
   });
 
-  const { scrollPosition, seek, resize } = scrolling;
+  const { scrollPosition, seek } = scrolling;
 
   const { load: loadPreview, ...previewing } = previews({
     signal,
@@ -419,14 +370,12 @@ export const viewport = (
         returning.openRows(index, view);
       },
       dropped(index, view) {
-        forget(view);
+        selecting.forget(view);
         reportShown([index]);
       },
-      refreshHeader(index) {
-        actions.refreshHeader(index);
-      },
+      refreshHeader: headers.refresh,
       refresh(index) {
-        actions.refresh(index);
+        renew.refresh(index);
       },
     },
   });
@@ -446,12 +395,9 @@ export const viewport = (
     matches,
     rowNodes,
     passages,
-    wraps: () => drawing.wrap,
+    wraps: () => look.drawing.wrap,
     observer: () => observer,
-    attachHeader(block, element) {
-      attachHeader(block, element, headerState(block.index));
-      reportShown([block.index]);
-    },
+    attachHeader: headers.attach,
     notesOn: (block, diff) => painting.notesOn(block, diff),
     loadPreview,
     actions: {
@@ -464,14 +410,10 @@ export const viewport = (
       loaded(index, view) {
         documents.loaded.set(index, view);
         returning.openRows(index, view);
-        const destination = spot.current === index ? targets.get(index) : undefined;
-
-        targets.delete(index);
-        actions.refresh(index, destination, () => returning.holdRow(index));
+        modes.loaded(index);
       },
       unreadable(index) {
-        failed.add(index);
-        actions.switchMode(index, false);
+        modes.giveUp(index);
       },
       noteLine() {
         sizes.noteLine();
@@ -502,17 +444,17 @@ export const viewport = (
     laid,
     mounted,
     scroller: scrolling,
-    rowHeight,
+    rowHeight: look.rowHeight,
     topFor: (index) => reading.topFor(index),
   });
 
   const { checkChosen, stopSettling, forgetChange, checkHeld, lineAtTop, anchorAtTop } = spot;
-  const { holdPosition, returnTo, pin, seekLine } = spot;
+  const { holdPosition, pin, seekLine } = spot;
 
   const stops = stopList({
     blocks: () => laid.plan.blocks,
     startOf,
-    layout: () => drawing.layout,
+    layout: look.layout,
   });
 
   const marks = partMarks({
@@ -521,13 +463,13 @@ export const viewport = (
     cache,
     blocks: () => laid.plan.blocks,
     stops: stops.all,
-    layout: () => drawing.layout,
+    layout: look.layout,
   });
 
-  marks.set(viewed, initial.parts);
+  marks.set(states.viewed, initial.parts);
 
   const comments = diffComments({
-    layout: () => drawing.layout,
+    layout: look.layout,
     saveKey: () => commentKey,
     report: { changed: report.commented, dropped: report.uncommented },
     place: () => {
@@ -550,8 +492,8 @@ export const viewport = (
   const depths = stopDepths({
     mounted,
     stops,
-    drawing: () => drawing,
-    rowHeight,
+    drawing: () => look.drawing,
+    rowHeight: look.rowHeight,
     isDrawing: scrolling.isDrawing,
   });
 
@@ -560,13 +502,13 @@ export const viewport = (
     mounted,
     blocks: () => laid.plan.blocks,
     startOf,
-    layout: () => drawing.layout,
+    layout: look.layout,
     chosen: () => spot.chosen,
     current: () => spot.current,
     searching: () => searching,
     rangeIn: matches.rangeIn,
     depthOf: depths.depthOf,
-    rowHeight,
+    rowHeight: look.rowHeight,
     scrollPosition,
     viewHeight: scrolling.viewHeight,
     isStopViewed: marks.isStopViewed,
@@ -578,7 +520,7 @@ export const viewport = (
     cache,
     diffOf: renderer.diffOf,
     blocks: () => laid.plan.blocks,
-    layout: () => drawing.layout,
+    layout: look.layout,
     stopAt: stops.at,
   });
 
@@ -587,8 +529,8 @@ export const viewport = (
     marks,
     stops,
     depths,
-    layout: () => drawing.layout,
-    isFileViewed: (index) => viewed.has(index),
+    layout: look.layout,
+    isFileViewed: states.isViewed,
     isDrawing: scrolling.isDrawing,
   });
 
@@ -611,7 +553,7 @@ export const viewport = (
     cache,
     diffOf: renderer.diffOf,
     marks,
-    layout: () => drawing.layout,
+    layout: look.layout,
     selected,
     currentStop: reading.now,
     isClosed: (index) => collapsed.has(index),
@@ -626,7 +568,7 @@ export const viewport = (
     selected,
     aboutSelected,
     depthOf: depths.depthOf,
-    rowHeight,
+    rowHeight: look.rowHeight,
     scrollPosition,
     physicalScrollTop: scrolling.physicalScrollTop,
     mark() {
@@ -647,38 +589,6 @@ export const viewport = (
     rowNodes,
     depths,
   });
-
-  const restoreFocus = (index: number, focused: Element | null) => {
-    if (focused) {
-      const mode = focused.getAttribute('value');
-      const own = ['.fileHeader', '.checkbox > input'].find((name) => focused.matches(name));
-      const other = mode === null ? '[aria-pressed=true]' : `button[value="${CSS.escape(mode)}"]`;
-      const selector = own ?? other;
-
-      mounted
-        .get(-1 - index)
-        ?.element.querySelector<HTMLElement>(selector)
-        ?.focus({ preventScroll: true });
-    }
-  };
-
-  const refreshHeader = (index: number) => {
-    reportShown([index]);
-    const item = mounted.get(-1 - index);
-
-    if (!item) {
-      return;
-    }
-
-    const focused = item.element.querySelector(':focus');
-
-    item.element.replaceChildren();
-    item.headerButton = undefined;
-    item.expanded = undefined;
-    attachHeader(item.block, item.element, headerState(index));
-    stage.positionHeader(item.block, item);
-    restoreFocus(index, focused);
-  };
 
   const needs = neededPages({
     signal,
@@ -764,28 +674,22 @@ export const viewport = (
     hidden: () => hidden,
   });
 
-  const forgetHidden = () => {
-    for (const [index, document] of documents.loaded) {
-      if (!laid.plan.starts.has(index) || collapsed.has(index)) {
-        forget(document);
-      }
-    }
-  };
+  const renew = renewing({
+    laid,
+    mounted,
+    documents,
+    rowNodes,
+    isClosed: (index) => collapsed.has(index),
+    spot,
+    scroller: scrolling,
+    selection: selecting,
+    headers,
+    prune,
+    draw,
+    reportShown,
+  });
 
-  // Keeps the selection unless the pages now shown no longer hold all of it.
-  const showFiles = () => {
-    const { pages: earlier } = laid.plan;
-
-    laid.renew();
-    retain(earlier, laid.plan.pages);
-
-    if (spot.held && !laid.plan.pages.includes(spot.held.place.page)) {
-      spot.held = undefined;
-    }
-
-    forgetHidden();
-    resize(true);
-  };
+  const { showFiles } = renew;
 
   const rebuild = (anchor: number, delta: number) => {
     swap.cancel();
@@ -795,220 +699,43 @@ export const viewport = (
     draw();
   };
 
-  const seekDrawn = (line: Held) => {
-    const file = files[line.index];
-
-    return file !== undefined && seekLine(line, placeIn(file, line.place, drawing.layout));
-  };
-
-  const changedWidth = afterResize(globalThis.window, signal, () => {
-    actions.arrangeCode();
+  const code = codeArranging({
+    node,
+    signal,
+    ruler,
+    files,
+    look,
+    mounted,
+    spot,
+    scroller: scrolling,
+    settling: settle,
+    chosenStop: reading.chosen,
+    renderer,
+    prune,
+    pageHeights,
+    width,
+    heights,
+    showFiles,
+    draw,
+    keepFocus(action) {
+      comments.keepFocus(action);
+      painting.focus();
+    },
+    report: report.layout,
   });
 
-  const arrangeLater = () => {
-    // The window or sidebar can be changing size again by the time the page is drawn.
-    if (choice.layout === 'automatic') {
-      changedWidth();
-    } else {
-      actions.arrangeCode();
-    }
-  };
-
-  /** Finds the change jumped to among the stops of the layout now drawn. */
-  const keepChange = (stop: Stop | undefined) => {
-    // The lines are drawn anew, so a long one has to be panned again.
-    if (spot.chosen?.match) {
-      spot.chosen.match = 'found';
-    }
-
-    if (spot.chosen && stop?.block.rows !== undefined && stop.block.file.unified) {
-      spot.chosen.line ??= stop.line;
-      spot.chosen.change = stopIn(stop.block.file, spot.chosen.line, drawing.layout);
-    }
-  };
-
-  const lineToKeep = (textSize: number) => {
-    const line = checkHeld() ?? lineAtTop();
-    // As much of the row stays hidden, so that a smaller one does not go out of sight.
-    const grown = lineHeight(textSize) / rowHeight();
-
-    return line && { ...line, top: line.top * grown };
-  };
-
-  const redrawCode = () => {
-    const next = wantedDrawing();
-
-    if (isSame(next, drawing)) {
-      return;
-    }
-
-    if (!checkHeld() && settle.waitForTop(arrangeLater)) {
-      return;
-    }
-
-    checkChosen();
-
-    const line = lineToKeep(next.textSize);
-    const anchor = anchorAtTop();
-    const delta = scrollPosition() - (anchor?.top ?? 0);
-    const kept = Array.from(mounted).filter(([, { block }]) => block.rows === undefined);
-
-    const stop = reading.chosen();
-
-    prune(new Set(kept.map(([id]) => id)));
-    const isRestyled = !isSameStyle(next, drawing);
-
-    drawing = next;
-
-    keepChange(stop);
-
-    renderer.arrange(drawing);
-    pageHeights.clear();
-
-    if (isRestyled) {
-      dress(node, drawing);
-      width.renew();
-      heights.forget();
-    }
-
-    spot.held = undefined;
-    showFiles();
-
-    if (spot.chosen?.settling === true || !line || !seekDrawn(line)) {
-      returnTo(anchor, delta);
-    }
-
-    draw();
-    settle.settle();
-    report.layout(drawing.layout);
-  };
-
-  const arrangeCode = () => {
-    comments.keepFocus(redrawCode);
-    painting.focus();
-  };
-
-  const invalidate = (index: number) => {
-    const keep = new Set(mounted.keys());
-
-    for (const [id, item] of mounted) {
-      const row = rowNodes.get(item.element);
-
-      if (row && documents.loaded.get(index)?.passages.has(row) === true) {
-        keep.delete(id);
-      }
-    }
-
-    keep.delete(-1 - index);
-    prune(keep);
-  };
-
-  const refresh = (index: number, page?: number, hold: () => boolean = () => false) => {
-    checkChosen();
-
-    const anchor = anchorAtTop();
-    const focused = mounted.get(-1 - index)?.element.querySelector(':focus') ?? null;
-    const delta = scrollPosition() - (anchor?.top ?? 0);
-
-    invalidate(index);
-    showFiles();
-    reportShown([index]);
-
-    const target = laid.plan.blocks.find((block) => {
-      const changed = block.row ? block.row.changed : block.gap === undefined;
-
-      if (!changed || block.index !== index || page === undefined) {
-        return false;
-      }
-
-      return block.page === page || block.row?.editPages.includes(page - block.file.first) === true;
-    });
-
-    if (hold()) {
-      // Holding already moved there.
-    } else if (target) {
-      seek(target.top);
-    } else if (!holdPosition(anchor, delta) && spot.current === index) {
-      seek(startOf(index));
-    }
-
-    draw();
-
-    restoreFocus(index, focused);
-  };
-
-  /** The page of a file that shows at the top, as another layout numbers it. */
-  const pageAtTop = (index: number, target: Layout): number | undefined => {
-    const top = locate(laid.plan.blocks, scrollPosition());
-    const first = laid.plan.blocks[top];
-
-    if (first?.index !== index || first.page < 0) {
-      return undefined;
-    }
-
-    // A document has no pages for the lines that the reader opened, so take what comes after them.
-    const block = laid.plan.blocks
-      .slice(top)
-      .find((other) => other.gap === undefined || other.index !== index);
-
-    if (block?.index !== index) {
-      const { first: start, pages } = pagesIn(first.file, target);
-
-      return start + pages.length - 1;
-    }
-
-    if (block !== first) {
-      return placeIn(block.file, { page: block.page, side: 'right', line: 0 }, target).page;
-    }
-
-    const side = !block.row || block.row.block === 'del' ? 'left' : 'right';
-    const place = lineAtTop()?.place ?? { page: block.page, side, line: 0 };
-
-    return placeIn(block.file, place, target).page;
-  };
-
-  const switchMode = (index: number, rich: boolean) => {
-    if (rich === documents.rendered.has(index)) {
-      return;
-    }
-
-    const again = () => {
-      switchMode(index, rich);
-    };
-
-    if (settle.waitForTop(again, index)) {
-      return;
-    }
-
-    const target = rich ? 'split' : drawing.layout;
-    const destination = pageAtTop(index, target);
-
-    if (rich) {
-      failed.delete(index);
-      documents.rendered.add(index);
-
-      if (destination !== undefined && !documents.loaded.has(index)) {
-        targets.set(index, destination);
-      }
-    } else {
-      const view = documents.loaded.get(index);
-
-      if (view) {
-        forget(view);
-      }
-
-      documents.rendered.delete(index);
-      targets.delete(index);
-    }
-
-    // A preview that cannot be drawn gives way to the source by itself.
-    if (!failed.has(index)) {
-      stopSettling();
-      forgetChange(index);
-    }
-
-    refresh(index, destination);
-  };
+  const modes = previewModes({
+    laid,
+    documents,
+    failed,
+    spot,
+    layout: look.layout,
+    scrollPosition,
+    forgetSelection: selecting.forget,
+    waitForTop: settle.waitForTop,
+    refresh: renew.refresh,
+    holdRow: (index) => returning.holdRow(index),
+  });
 
   const setClosed = (indices: readonly number[], isClosed: (index: number) => boolean) => {
     for (const index of indices) {
@@ -1035,10 +762,10 @@ export const viewport = (
     isDrawn: heights.isDrawn,
     draw,
     drawGap: fillGap,
-    refreshHeader,
+    refreshHeader: headers.refresh,
     showFiles,
     refresh(index, hold) {
-      refresh(index, undefined, hold);
+      renew.refresh(index, undefined, hold);
     },
     openFile(index) {
       if (collapsed.has(index)) {
@@ -1048,13 +775,7 @@ export const viewport = (
   });
 
   const whitespaces = whitespaceTurning({
-    files,
-    entryOf(index) {
-      const file = given[index];
-
-      return file && entryOf(file, index);
-    },
-    isHiding,
+    quiet,
     laid,
     mounted,
     gaps,
@@ -1064,14 +785,14 @@ export const viewport = (
     hidden,
     spot,
     scroller: scrolling,
-    layout: () => drawing.layout,
+    layout: look.layout,
     waitForTop: settle.waitForTop,
     clearSelection: clear,
     showFiles,
     draw,
     settleLine: settle.settle,
     noteLine: sizes.noteLine,
-    refreshHeader,
+    refreshHeader: headers.refresh,
   });
 
   /** Opens a file that is now alone in the diff, because the page would be empty below its header. */
@@ -1122,39 +843,28 @@ export const viewport = (
     fold([index], (other) => !collapsed.has(other));
   };
 
-  const refreshStates = () => {
-    for (const { block, element } of mounted.values()) {
-      if (block.page < 0) {
-        showViewed(element, headerState(block.index));
-      }
-    }
-  };
-
   const sayStates = (next: States) => {
     states.say(next);
-    refreshStates();
+    headers.refreshStates();
   };
 
-  const mark = (next: Viewed) => {
-    const earlier = viewed;
+  const mark = (next: Marked) => {
+    const earlier = states.viewed;
 
     changes.renew();
-    viewed = new Set(next.viewed);
     states.mark(next);
-    marks.set(viewed, next.parts);
-    queued = next.waiting;
-
-    refreshStates();
+    marks.set(states.viewed, next.parts);
+    headers.refreshStates();
 
     // A file that the reader opened or closed already stays as it is, also where it is scrolled.
     const turned = [...next.viewed, ...earlier].filter((index) => {
-      const isViewed = viewed.has(index);
+      const isViewed = states.isViewed(index);
 
       return isViewed !== earlier.has(index) && isViewed !== collapsed.has(index);
     });
 
     if (turned.length > 0) {
-      fold(turned, (index) => viewed.has(index));
+      fold(turned, states.isViewed);
     }
 
     changes.show(mounted.values(), reading.now());
@@ -1171,7 +881,7 @@ export const viewport = (
     swap,
     redraw: sizes.redraw,
     hidden,
-    refreshHeader,
+    refreshHeader: headers.refresh,
     reportShown,
   });
 
@@ -1399,7 +1109,7 @@ export const viewport = (
       checkChosen();
       draw();
     },
-    isViewed: (index) => viewed.has(index),
+    isViewed: states.isViewed,
     isClosed: (index) => collapsed.has(index),
     isTurning: whitespaces.isTurning,
     isOnScreen: heights.isOnScreen,
@@ -1425,15 +1135,8 @@ export const viewport = (
 
   const actions = {
     edgeAt: pointed.edgeAt,
-    refresh,
-    switchMode,
     openRows: hidden.openRows,
     openGap: hidden.openGap,
-    turnWhole: hidden.turnWhole,
-    pin,
-    arrangeCode,
-    refreshHeader,
-    notesOn: painting.notesOn,
     paintComments: painting.paint,
     placeComments: painting.place,
     comment,
@@ -1453,7 +1156,7 @@ export const viewport = (
     mounted,
     pointed,
     marks,
-    light,
+    light: selecting.light,
     pickFile: pick,
     pickStop(stop) {
       moveToChange(stop.block.index, stops.numberOf(stop), false);
@@ -1588,7 +1291,7 @@ export const viewport = (
     diffOf: renderer.diffOf,
     mounted,
     blocks: () => laid.plan.blocks,
-    layout: () => drawing.layout,
+    layout: look.layout,
     readDocument: previewing.read,
   });
 
@@ -1601,7 +1304,7 @@ export const viewport = (
     cache,
     blocks: () => laid.plan.blocks,
     starts: () => laid.plan.starts,
-    layout: () => drawing.layout,
+    layout: look.layout,
     scrollPosition,
     lineAtTop: () => checkHeld() ?? lineAtTop(),
     isOnScreen: heights.isOnScreen,
@@ -1619,7 +1322,7 @@ export const viewport = (
     mounted,
     blocks: () => laid.plan.blocks,
     starts: () => laid.plan.starts,
-    layout: () => drawing.layout,
+    layout: look.layout,
     scrollPosition,
     isOnScreen: heights.isOnScreen,
     isDrawn: heights.isDrawn,
@@ -1656,7 +1359,7 @@ export const viewport = (
 
   openAlone(seenBefore);
   draw();
-  report.layout(drawing.layout);
+  report.layout(look.layout());
 
   reportShown(older.opened.keys());
 
@@ -1666,11 +1369,6 @@ export const viewport = (
     }
   });
 
-  const widthObserver = new ResizeObserver(changedWidth);
-
-  widthObserver.observe(ruler.card);
-  widthObserver.observe(ruler.columns);
-
   return {
     toggle,
     turnWhole: hidden.turnWhole,
@@ -1679,7 +1377,7 @@ export const viewport = (
     pick,
     turnFile: pressFile,
     part: pressPart,
-    copy,
+    copy: selecting.copy,
     locate: locateReader,
     comment,
     showComments: comments.set,
@@ -1729,33 +1427,14 @@ export const viewport = (
       enter(index, 'last');
     },
     choose(next: Choice): void {
-      if (!isSame(next, choice)) {
-        choice = next;
-        arrangeCode();
+      if (look.choose(next)) {
+        code.arrange();
       }
     },
     saveWith(next: typeof CommentKey.Type): void {
       commentKey = next;
     },
-    hide(next: Whitespace): void {
-      const isAlike =
-        next.hideWhitespace === whitespace.hideWhitespace && next.exposed === whitespace.exposed;
-
-      if (!isAlike) {
-        const index = spot.chosen?.index ?? -1;
-        const wasHiding = isHiding(index);
-
-        whitespace = next;
-
-        // The place of an earlier match is in the diff that goes away.
-        if (spot.chosen?.match && files[index]?.quiet && isHiding(index) !== wasHiding) {
-          stopSettling();
-          delete spot.chosen.match;
-        }
-
-        whitespaces.arrange();
-      }
-    },
+    hide: whitespaces.turn,
     // Files and pages keep their numbers, so the reading position and the open diffs survive.
     arrange(next: readonly number[]): void {
       checkChosen();
@@ -1808,7 +1487,7 @@ export const viewport = (
       swap.cancel();
       screen.close();
       observer.disconnect();
-      widthObserver.disconnect();
+      code.close();
       matches.set(undefined);
       comments.close();
       controller.abort();

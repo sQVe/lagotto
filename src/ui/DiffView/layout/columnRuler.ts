@@ -1,7 +1,7 @@
 import { codeStyle } from '../../../kit/style/codeStyle.ts';
 import type { CodeStyle } from '../../../kit/style/codeStyle.ts';
 
-interface ColumnRuler {
+export interface ColumnRuler {
   readonly card: HTMLElement;
   readonly columns: HTMLElement;
   readonly fits: (style: CodeStyle) => boolean;
