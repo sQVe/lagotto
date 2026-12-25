@@ -25,7 +25,9 @@ interface Use {
 /** A comment as it is drawn. */
 export interface Box {
   readonly element: HTMLElement;
-  readonly field: MarkdownField;
+  readonly field: Omit<MarkdownField, 'replace'>;
+  /** Takes another text without reporting it. */
+  readonly replace: (text: string) => void;
   /** Says whether the box is under another line than its own, because that one is hidden. */
   readonly showPlace: (isElsewhere: boolean) => void;
 }
@@ -141,5 +143,10 @@ export const commentBox = (comment: Comment, use: Use): Box => {
     element.toggleAttribute('data-elsewhere', isElsewhere);
   };
 
-  return { element, field, showPlace };
+  const replace = (text: string) => {
+    field.replace(text);
+    noteEmpty(text);
+  };
+
+  return { element, field, replace, showPlace };
 };

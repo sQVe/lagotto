@@ -649,7 +649,7 @@ export const diffComments = ({
 
       if (text !== entry.comment.text) {
         entry.comment = { ...entry.comment, text };
-        entry.box.field.replace(text);
+        entry.box.replace(text);
       }
     }
 
