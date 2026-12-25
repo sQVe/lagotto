@@ -59,5 +59,9 @@ One comment shows in both the source and the rendered text of a document.
 
 A column beside the code keeps the lines together, but takes the width that two versions need.
 
+An empty strip for the buttons of the selected lines would never cover text, but every diff would
+have a blank edge, and two stacked buttons are taller than a file of one line. A blur behind them
+fades letters out halfway, which looks like a fault.
+
 Buttons to save and cancel are common in code review, but there each comment is sent to someone.
 Here the comments are the reader's own until they share them.

@@ -675,7 +675,9 @@ file with two changes and hidden lines between them.
 1. Click a line number and press C. Expect a box under that line with the cursor in it, the line lit
    up and a line that joins the two. Type a few words with the letters j, v and c, and expect no
    other command to run. Press Escape and expect the text to stay, and C to work again. Do the same
-   with the button beside the check, with Comment in the right-click menu and with Ctrl+K.
+   with the button beside the check, with Comment in the right-click menu and with Ctrl+K. Expect
+   the two buttons in one solid box at the middle of the first selected line, and at the top of the
+   screen, not cut off, when that line is above it.
 2. Click one line number, Ctrl+click another past the hidden lines and press C. Expect one box under
    the last line that names both, a dotted line past what is between them and past the hidden lines.
    Point at another comment and expect its lines lit up and the other joining lines faint.

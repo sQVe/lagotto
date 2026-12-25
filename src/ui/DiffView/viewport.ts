@@ -1774,13 +1774,14 @@ export const viewport = (
     // The text of a document wraps, and its lines are as high as their style says.
     const line = item?.block.row && firstLineIn(item.element);
     const depth = line?.top ?? depthOf(first);
-    const start = item?.top === undefined ? undefined : item.top + depth;
+    const height = line?.height ?? rowHeight();
+    const middle = item?.top === undefined ? undefined : item.top + depth + height / 2;
     const isAbove = first.block.top < scrollPosition();
 
     // What is far below is not drawn, and has no place yet.
-    selectedButtons.hidden = start === undefined && !isAbove;
-    selectedButtons.style.top = pixels(Math.max(start ?? 0, physicalScrollTop()));
-    selectedButtons.style.height = line ? pixels(line.height) : '';
+    selectedButtons.hidden = middle === undefined && !isAbove;
+    selectedButtons.style.setProperty('--middle', pixels(middle ?? 0));
+    selectedButtons.style.setProperty('--screen-top', pixels(physicalScrollTop()));
   };
 
   const readSelected = async () => {
