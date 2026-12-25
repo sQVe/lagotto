@@ -390,12 +390,11 @@ Read Ctrl as ⌘ on macOS.
    first and last file. Search for a file, leave the field and expect N and P to visit only the
    matches. Expect a generated file to stay closed, also when picked in the tree or with Ctrl+P.
    Turn on Caps Lock and expect N and P to work the same. Click in the code first, then after a
-   click on a file header, and expect no outline around either. Tab to the diff and expect an
-   outline around the header at the top only, also after N. Add two files to Review, go to the last
-   of them and press N. Expect to stay, with “End of Review” and N again for Files at the bottom of
-   the diff for some seconds. Press N again and expect the first of Files. Press P twice and expect
-   the same on the way back, with “Start of Files”. Expect J, K, V and Space to go on without a
-   stop.
+   click on a file header, and expect no outline around either. Tab to the diff and expect no
+   outline there or in the tree, also after N. Add two files to Review, go to the last of them and
+   press N. Expect to stay, with “End of Review” and N again for Files at the bottom of the diff for
+   some seconds. Press N again and expect the first of Files. Press P twice and expect the same on
+   the way back, with “Start of Files”. Expect J, K, V and Space to go on without a stop.
 2. Press Ctrl+F. Expect the focus in the search field with its text selected. Type j, k, n and p and
    expect them in the field. Rest the pointer on Files or Text and expect a tooltip with Ctrl and F.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then

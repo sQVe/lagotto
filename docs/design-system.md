@@ -45,6 +45,8 @@ Each accent has one meaning, as [ADR 0038](./adr/0038-own-look.md) explains.
 - Mark where the reader is, and what is on, with `--color-control-selected-mark`.
 - Keep `--color-attention` for what the reader wrote and for what needs a look.
 - Draw what is skipped as dots, in `--color-trail`. Draw what belongs together as a solid line.
+- Never outline the code when it has the keyboard. The file list outlines its row while it has the
+  keyboard, so no outline there means that the keys go to the code.
 - Keep the page behind code nearly neutral. Put warm and strong colors in the margins.
 
 ## Motion
