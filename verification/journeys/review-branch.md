@@ -702,6 +702,11 @@ file with two changes and hidden lines between them.
    the last one with a line that is dotted between them. Comment on a removed paragraph, a list item
    and a row of a table too, then reload and expect all.
 
+10. Write a comment with two lines and end it with Shift+Enter. Choose Enter under Settings, Diff,
+    and do the same with the keys the other way around, also in a comment that was open before.
+    Expect the text without an extra line at its end, and the focus in the diff. With an input
+    method, expect Enter to pick its word and not to end the comment.
+
 ## Keep the choices
 
 Start the browser and Electron with the same empty `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, on two

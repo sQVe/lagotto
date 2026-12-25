@@ -22,6 +22,7 @@ const props = {
   font: '',
   textSize: 13,
   tabWidth: 4,
+  commentKey: 'shiftEnter' as const,
   hideWhitespace: true,
   exposed: [],
   comments: [],

@@ -20,6 +20,9 @@ export const textSizes = { min: 10, max: 24 };
 
 export const Layout = Schema.Literals(['automatic', 'split', 'unified']);
 
+/** The key that saves a comment. The other one starts a new line in it. */
+export const CommentKey = Schema.Literals(['enter', 'shiftEnter']);
+
 export const Choices = Schema.Struct({
   grouping: Grouping,
   /** Whether files that have another view than their source open in it. */
@@ -46,6 +49,7 @@ export const Choices = Schema.Struct({
   syntaxTheme: SyntaxTheme,
   /** The command that opens a file in the reader's editor, as they wrote it. */
   editor: Schema.String,
+  commentKey: CommentKey,
 });
 
 export const defaultChoices: typeof Choices.Type = {
@@ -64,6 +68,7 @@ export const defaultChoices: typeof Choices.Type = {
   tabWidth: tabs.usual,
   syntaxTheme: 'lagotto',
   editor: '',
+  commentKey: 'shiftEnter',
 };
 
 /** Only the choices that changed, so a window never saves over what another one chose. */
@@ -103,11 +108,16 @@ const settingNames = [
   'tabWidth',
   'syntaxTheme',
   'editor',
+  'commentKey',
 ] as const;
 
 const SavedSettings = Schema.Struct(Struct.pick(ChoiceChanges.fields, settingNames));
 
-const settingVersions = { beforeOneFile: 1, oneFile: 2, editor: 3 } as const;
+const settingVersions = { beforeOneFile: 1, oneFile: 2, editor: 3, commentKey: 4 } as const;
+
+const sinceCommentKey = ['commentKey'] as const;
+const sinceEditor = [...sinceCommentKey, 'editor'] as const;
+const sinceOneFile = [...sinceEditor, 'oneFile'] as const;
 
 export type SavedSettings = typeof SavedSettings.Type;
 
@@ -115,18 +125,19 @@ export const settingsIn = (changes: typeof ChoiceChanges.Type): SavedSettings =>
   Struct.pick(changes, settingNames);
 
 export const { parse: parseSettings, format: formatSettings } = savedFormat(
-  settingVersions.editor,
+  settingVersions.commentKey,
   new Map<number, Schema.Decoder<SavedSettings>>([
-    [settingVersions.editor, SavedSettings],
-    [settingVersions.oneFile, SavedSettings.mapFields(Struct.omit(['editor']))],
-    [settingVersions.beforeOneFile, SavedSettings.mapFields(Struct.omit(['oneFile', 'editor']))],
+    [settingVersions.commentKey, SavedSettings],
+    [settingVersions.editor, SavedSettings.mapFields(Struct.omit(sinceCommentKey))],
+    [settingVersions.oneFile, SavedSettings.mapFields(Struct.omit(sinceEditor))],
+    [settingVersions.beforeOneFile, SavedSettings.mapFields(Struct.omit(sinceOneFile))],
   ]),
   2,
 );
 
 /** Settings that were saved with the choices, until they are moved. */
 const oldSettings = {
-  ...Struct.omit(SavedSettings.fields, ['rendered', 'oneFile', 'editor']),
+  ...Struct.omit(SavedSettings.fields, ['rendered', ...sinceOneFile]),
   markdown: Schema.optionalKey(Schema.Literals(['rendered', 'source'])),
 };
 

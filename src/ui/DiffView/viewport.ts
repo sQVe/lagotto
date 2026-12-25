@@ -1,5 +1,6 @@
 import type { FileDiffMetadata } from '@pierre/diffs';
 
+import type { CommentKey } from '../../core/choices/choices.ts';
 import { addLines, countLines, noLines } from '../../core/lineRanges.ts';
 import type { LineRange } from '../../core/lineRanges.ts';
 import type { Part } from '../../core/review.ts';
@@ -311,6 +312,7 @@ export const viewport = (
       listed: readonly number[];
       rendered: boolean;
       comments: readonly Comment[];
+      commentKey: typeof CommentKey.Type;
     },
 ): {
   visit: (index: number) => void;
@@ -326,6 +328,8 @@ export const viewport = (
   last: (index: number) => void;
   arrange: (next: readonly number[]) => void;
   choose: (next: Choice) => void;
+  /** Saves comments with another key from now on. */
+  saveWith: (next: typeof CommentKey.Type) => void;
   /** Shows each file with or without its whitespace changes. */
   hide: (next: Whitespace) => void;
   toggle: (index: number) => void;
@@ -380,6 +384,7 @@ export const viewport = (
   node.append(ruler.card);
 
   let choice: Choice = initial;
+  let { commentKey } = initial;
 
   const wantedDrawing = (): Drawing => {
     const { layout: wanted, wrap, font, textSize, tabWidth } = choice;
@@ -1121,6 +1126,7 @@ export const viewport = (
 
   const comments = diffComments({
     layout: () => drawing.layout,
+    saveKey: () => commentKey,
     report: { changed: report.commented, dropped: report.uncommented },
     place: () => {
       actions.placeComments();
@@ -4551,6 +4557,9 @@ export const viewport = (
         choice = next;
         arrangeCode();
       }
+    },
+    saveWith(next: typeof CommentKey.Type): void {
+      commentKey = next;
     },
     hide(next: Whitespace): void {
       const isAlike =

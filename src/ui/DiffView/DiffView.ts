@@ -2,6 +2,7 @@ import { Context, Effect, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
+import { CommentKey } from '../../core/choices/choices.ts';
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
 import { layouts, ShownComment, Start } from '../../core/review.ts';
 import type { HiddenLines, OldFile, PageResult } from '../../core/review.ts';
@@ -83,6 +84,7 @@ const props = {
   /** The size of the code, in pixels. */
   textSize: Schema.Int,
   tabWidth: Schema.Int,
+  commentKey: CommentKey,
   hideWhitespace: Schema.Boolean,
   /** The files that show their whitespace changes all the same. */
   exposed: Schema.Array(Schema.Int),
@@ -524,6 +526,7 @@ export const RenderDiff = Mount.makeStream(
             }
 
             view.choose(next);
+            view.saveWith(next.commentKey);
             view.hide(next);
 
             const isSameQueue = next.waiting === waiting;

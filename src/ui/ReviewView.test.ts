@@ -77,6 +77,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   textSize: 13,
   tabWidth: 4 as const,
   syntaxTheme: 'lagotto' as const,
+  commentKey: 'shiftEnter' as const,
   editor: '',
 });
 
