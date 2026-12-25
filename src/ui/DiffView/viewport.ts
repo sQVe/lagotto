@@ -1564,13 +1564,17 @@ export const viewport = (
 
   /** Continues the joining line of a comment past the hidden rows of a rendered document. */
   const markHiddenRows = ({ index }: Block, element: HTMLElement) => {
+    if (!element.hasAttribute('data-passed')) {
+      return;
+    }
+
     const row = Array.from(mounted.values()).find(
       ({ block }) => block.index === index && isText(block),
     );
 
     const text = row?.element.querySelector('.rowText');
 
-    if (text && element.hasAttribute('data-passed')) {
+    if (text) {
       const edge = element.getBoundingClientRect().left + element.clientLeft;
 
       element.style.setProperty('--code-start', pixels(tieStart(text) - edge));
@@ -1789,7 +1793,8 @@ export const viewport = (
     const viewing = found ? changed : 'none';
     const menu = selectionIndex({ marked: viewing, commentable: about !== undefined });
 
-    selectedLines = found?.first ?? about?.first;
+    // The selection can start above the first line that changed.
+    selectedLines = about?.first ?? found?.first;
     node.dataset.menuIndex = String(menu);
 
     selectedButton.hidden = !found;

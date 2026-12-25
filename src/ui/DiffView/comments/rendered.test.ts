@@ -222,4 +222,9 @@ test('words from the front matter into the text below it are only those words', 
 
   expect(word).toEqual({ ...about([], [[2, 2]]), characters: [11, 16] });
   expect(fields && word && wordsIn(fields, word)).toEqual([[one.from, one.to]]);
+
+  // Between the two values is a key that is not selected.
+  const values = { from: at('minor'), to: at('field') + 5 };
+
+  expect(coverRows(fieldRows, new Set(fieldRows.slice(0, 1)), values)).toEqual(about([], [[1, 4]]));
 });

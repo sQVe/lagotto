@@ -75,10 +75,13 @@ const endsOf = (row: Row, version: Version, { from, to }: Cut) => {
 
   const inside = all.filter(({ at }) => at >= from && at < to);
   const [first] = inside;
+  const between = first ? all.slice(all.indexOf(first)) : [];
+  // Two cells of that table can have others between them in the source.
+  const isUnbroken = inside.every((one, place) => one === between[place]);
   const last = inside.at(-1);
 
   return first && last
-    ? { first, last, isFromStart: first === all[0], isToEnd: last === all.at(-1) }
+    ? { first, last, isFromStart: first === all[0], isToEnd: last === all.at(-1), isUnbroken }
     : undefined;
 };
 
@@ -99,18 +102,24 @@ const versionIn = (rows: readonly Row[], cut: Cut): Version | undefined => {
   return ([own, 'old'] as const).find((version) => endsOf(row, version, cut) !== undefined);
 };
 
-/** Where the selected text starts and ends in the source. None when it is all of the text. */
+/** Where the selected text starts and ends in the source. None when it is all of it, or in parts. */
 const bounds = (rows: readonly Row[], version: Version, { from, to }: Cut) => {
   const isOne = rows.length === 1;
   const inFirst = { from, to: isOne ? to : Infinity };
   const inLast = { from: isOne ? from : 0, to };
   const [start] = rows.slice(0, 1).flatMap((row) => endsOf(row, version, inFirst) ?? []);
   const [end] = rows.slice(-1).flatMap((row) => endsOf(row, version, inLast) ?? []);
+
+  if (!start || !end) {
+    return undefined;
+  }
+
   // Old words of an edited paragraph are never all of it.
   const isOwn = rows.every((row) => ownVersion(row) === version);
-  const isAll = isOwn && start?.isFromStart === true && end?.isToEnd === true;
+  const isAll = isOwn && start.isFromStart && end.isToEnd;
+  const isExact = start.isUnbroken && end.isUnbroken && !isAll;
 
-  return start && end && !isAll ? { from: start.first.from, to: end.last.to } : undefined;
+  return isExact ? { from: start.first.from, to: end.last.to } : undefined;
 };
 
 /** Narrows what a comment is about to the selected words, unless they are all or have no place. */

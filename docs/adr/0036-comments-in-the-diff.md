@@ -39,8 +39,9 @@ the next letter would run a hotkey.
 
 In a rendered document, put a comment under the whole block, such as a paragraph or a list item, and
 save the characters that the selected words were written as. The parser says where it read each
-word, because a search could find the same word in an address. When some text has no such place, as
-in a table of front matter, the comment is about the lines of the whole block.
+word, because a search could find the same word in an address. When some text has no such place, or
+the selected words are apart in the source, as in two cells of front matter, the comment is about
+the lines of the whole block.
 
 Leave the changes unmarked when the reader comments, because a question about a line does not mean
 that it is viewed.
