@@ -167,16 +167,19 @@
     position: absolute;
     inset-block: 0;
     left: 0;
-    width: 2px;
+
+    /* A border like the bend into the comment, because scaled screens round other widths otherwise. */
+    border-left: 2px solid transparent;
     pointer-events: none;
   }
 
   &:is([data-tie='solid'], [data-tie='faint'])::after {
-    background: var(--color-attention);
+    border-color: var(--color-attention);
   }
 
   &:is([data-tie='dotted'], [data-tie='faintDotted'])::after {
-    background: repeating-linear-gradient(var(--color-attention) 0 2px, transparent 2px 5px);
+    background: repeating-linear-gradient(var(--color-attention) 0 2px, transparent 2px 5px)
+      border-box;
   }
 
   &:is([data-tie='faint'], [data-tie='faintDotted'])::after {

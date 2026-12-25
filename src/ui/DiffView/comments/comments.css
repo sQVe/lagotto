@@ -5,7 +5,6 @@
   gap: var(--space-2);
   margin: var(--space-3) var(--space-4) var(--space-4) var(--space-6);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-surface-panel);
   color: var(--color-text);
@@ -15,12 +14,16 @@
   white-space: normal;
   cursor: auto;
 
+  /* A border would push the bend off its line, because scaled screens round how wide it is. */
+  outline: 1px solid var(--color-border);
+  outline-offset: -1px;
+
   /* Bends the joining line into the box. */
   &::before {
     content: '';
     position: absolute;
-    top: -7px;
-    left: -17px;
+    top: -6px;
+    left: -16px;
     width: 16px;
     height: 24px;
     border: solid var(--color-attention);
@@ -43,7 +46,7 @@
   }
 
   &:is([data-lit], [data-open]) {
-    border-color: var(--color-focus);
+    outline-color: var(--color-focus);
   }
 }
 
@@ -80,9 +83,19 @@
   align-items: flex-start;
   gap: var(--space-2);
 
+  /* As high as the bin, so that no code moves when it comes with the first letter. */
+  min-height: 24px;
+
   > .button {
     margin-block: calc(-1 * var(--space-1));
     color: var(--color-text-quiet);
+  }
+
+  /* An empty comment goes away by itself. */
+  &:has(:placeholder-shown) > .button,
+  &:has(:placeholder-shown) .commentDone,
+  &:not(:has(:placeholder-shown)) .commentCancel {
+    display: none;
   }
 }
 
