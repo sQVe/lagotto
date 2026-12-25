@@ -135,14 +135,31 @@ const drawComments = (h: H, model: Ready) => {
 };
 
 /** What the reader can do with everything that the area shows. */
-const drawBesideButtons = (h: H): Drawn<HTMLDivElement, 'div'> => {
+const drawBesideButtons = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> => {
+  const { beside, comments } = model;
+  const { place, copied } = beside;
+  const isListing = place.kind === 'comments';
+  const count = comments.length;
+
+  const copyTip = copied ? 'Copied ' + plural(count, 'comment') : 'Copy all comments';
+  const copyIcon = copied ? icons.check : icons.copy;
+
+  const copy =
+    isListing && count > 0
+      ? button(h, 'icon', ReviewMessage.PressedCopyComments())
+          .key('copy')
+          .attr('aria-label', 'Copy all comments')
+          .attrs(tip(copyTip))
+          .children(drawIcon(h, copyIcon))
+      : null;
+
   const close = button(h, 'icon', ReviewMessage.ClosedBeside())
     .key('close')
     .attr('aria-label', 'Close')
     .attrs(tip('Close', undefined, keysOf(commands.beside)))
     .children(drawIcon(h, icons.clear));
 
-  return h.div.class('besideButtons').children(close);
+  return h.div.class('besideButtons').children(copy, close);
 };
 
 /** Shows or hides every comment. They belong to the review, so this is beside its name. */
@@ -239,6 +256,6 @@ export const drawBeside = (
       goBack,
       drawComments(h, model),
       drawFile(h, model),
-      drawBesideButtons(h),
+      drawBesideButtons(h, model),
     );
 };

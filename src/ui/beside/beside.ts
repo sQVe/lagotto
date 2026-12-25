@@ -38,6 +38,8 @@ export const Beside = Schema.Struct({
   act: Schema.Literals(['open', 'step', 'turnWhole', 'turnView', 'locate', 'copy', 'comment']),
   target: Schema.Int,
   sequence: Schema.Int,
+  /** Whether the comments were just copied. */
+  copied: Schema.Boolean,
 });
 
 export type Beside = typeof Beside.Type;
@@ -55,6 +57,7 @@ export const closedBeside: Beside = {
   act: 'open',
   target: 0,
   sequence: 0,
+  copied: false,
 };
 
 const mostKept = 50;

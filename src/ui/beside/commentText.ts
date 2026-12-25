@@ -1,0 +1,180 @@
+import type { LineRange } from '../../core/lineRanges.ts';
+import type { Code, ShownComment } from '../../core/review.ts';
+import { codeSpan, fence, languageOf, longestLine } from './fences.ts';
+
+type Comment = typeof ShownComment.Type;
+
+interface File {
+  readonly path: string;
+  readonly status: string;
+  /** The name before a rename. */
+  readonly from?: string;
+}
+
+interface Review {
+  readonly files: readonly File[];
+  readonly branch: string;
+  readonly base: string;
+  /** The code that each comment is about, by its id. */
+  readonly code: ReadonlyMap<string, Code>;
+}
+
+const nameRange = ([from, to]: LineRange) => (from === to ? String(from) : from + '-' + to);
+
+const nameRanges = (ranges: readonly LineRange[]) => ranges.map(nameRange).join(', ');
+
+/**
+ * Lines and characters the way that editors write them: “10:3-6”, or “10:3-12.6” from one line to
+ * another. The first character is 1, and the last one is included.
+ */
+const nameCharacters = (ranges: readonly LineRange[], [from, to]: readonly [number, number]) => {
+  const first = ranges[0]?.[0] ?? 0;
+  const last = ranges.at(-1)?.[1] ?? 0;
+  const start = first + ':' + (from + 1);
+
+  if (first !== last) {
+    return start + '-' + last + '.' + to;
+  }
+
+  return to === from + 1 ? start : start + '-' + to;
+};
+
+/** A line that an editor can open after the name of the file, or else a note about the lines. */
+const placeOf = ({ lines, under, characters }: Comment): { line?: string; note?: string } => {
+  const own = lines[under];
+
+  if (lines.old.length > 0 && lines.new.length > 0) {
+    return { note: 'old ' + nameRanges(lines.old) + ', new ' + nameRanges(lines.new) };
+  }
+
+  const cut = characters && nameCharacters(own, characters);
+  const version = under === 'old' ? 'old ' : 'lines ';
+
+  if (own.length > 1) {
+    const part = cut === undefined ? '' : ', characters ' + cut;
+
+    return { note: version + nameRanges(own) + part };
+  }
+
+  const line = cut ?? nameRanges(own);
+
+  // An editor would open an old line in the new version.
+  return under === 'old' ? { note: version + line } : { line };
+};
+
+/** What happened to the file and the code since. */
+const describeChange = (file: File | undefined, isChanged: boolean) =>
+  file
+    ? [
+        file.from === undefined ? undefined : 'renamed from ' + codeSpan(file.from),
+        file.status === 'D' ? 'deleted' : undefined,
+        isChanged ? 'code changed since' : undefined,
+      ]
+    : ['no longer in the review'];
+
+/** The part of a heading after the number, such as “`src/a.ts:10:3-6`” or “`src/a.ts` (old 12)”. */
+const describePlace = (comment: Comment, file: File | undefined) => {
+  const path = file?.path ?? comment.path;
+
+  if (path === undefined) {
+    return 'A file that is no longer in the review';
+  }
+
+  const { line, note } = placeOf(comment);
+  const changes = describeChange(file, comment.was !== undefined);
+  const notes = [note, ...changes].filter((one) => one !== undefined);
+  const target = line === undefined ? path : path + ':' + line;
+  const name = codeSpan(target);
+
+  return notes.length > 0 ? name + ' (' + notes.join(', ') + ')' : name;
+};
+
+const labelOf = (side: 'Old' | 'New', range: LineRange) => {
+  const word = range[0] === range[1] ? ' line ' : ' lines ';
+
+  return side + word + nameRange(range) + ':';
+};
+
+/** The characters of the lines, for each range. */
+const selectedIn = (code: Code['new'], [from, to]: readonly [number, number]) =>
+  code.map((lines, place) =>
+    lines.map((line, row) => {
+      const isFirst = place === 0 && row === 0;
+      const isLast = place === code.length - 1 && row === lines.length - 1;
+
+      const start = isFirst ? from : 0;
+      const end = isLast ? to : undefined;
+
+      return line.slice(start, end);
+    }),
+  );
+
+const quoteSelected = (selected: Code['new'], language: string) => {
+  const [lines = [], ...others] = selected;
+  const [line = '', ...below] = lines;
+
+  return others.length + below.length === 0 && line.length <= longestLine
+    ? ['Selected: ' + codeSpan(line)]
+    : ['Selected:', ...selected.map((some) => fence(some, language))];
+};
+
+const quoteCode = (
+  { lines, under, characters }: Comment,
+  code: Code,
+  language: string,
+): readonly string[] => {
+  const label = lines.old.length + lines.new.length > 1;
+
+  const quoteSide = (side: 'Old' | 'New', ranges: readonly LineRange[], read: Code['new']) =>
+    ranges.flatMap((range, place) => {
+      const from = place === 0 ? characters?.[0] : undefined;
+      const block = fence(read[place] ?? [], language, from);
+
+      return label ? [labelOf(side, range), block] : [block];
+    });
+
+  return [
+    ...quoteSide('Old', lines.old, code.old),
+    ...quoteSide('New', lines.new, code.new),
+    ...(characters ? quoteSelected(selectedIn(code[under], characters), language) : []),
+  ];
+};
+
+/** What the reader wrote, marked so that Markdown in it cannot change what comes after. */
+const quoteText = (text: string) =>
+  text
+    // Space before the first words can mean code.
+    .replace(/^(?:[^\S\n]*\n)+/u, '')
+    .trimEnd()
+    .split('\n')
+    .map((line) => (line === '' ? '>' : '> ' + line))
+    .join('\n');
+
+/** The comments as Markdown, to hand to whoever makes the changes. */
+export const commentText = (
+  comments: readonly Comment[],
+  { files, branch, base, code }: Review,
+): string => {
+  const written = comments.map((comment, place) => {
+    const file = files[comment.index];
+    const language = languageOf(file?.path ?? comment.path ?? '');
+    const read = code.get(comment.id);
+    const missing = file ? ['Lagotto could not read this code.'] : [];
+    const now = read ? quoteCode(comment, read, language) : missing;
+
+    // The place of code that changed is a guess, so what is there now can be about something else.
+    const quoted = comment.was
+      ? ['It was:', ...comment.was.map((text) => fence(text.split('\n'), language))]
+      : now;
+
+    return [
+      '## ' + (place + 1) + '. ' + describePlace(comment, file),
+      ...quoted,
+      quoteText(comment.text),
+    ];
+  });
+
+  const title = '# Review comments on ' + codeSpan(branch) + ' (against ' + codeSpan(base) + ')';
+
+  return [title, ...written.flat()].join('\n\n') + '\n';
+};

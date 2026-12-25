@@ -7,6 +7,7 @@ import { Lines } from '../../core/lineRanges.ts';
 import {
   Cleared,
   Comment,
+  CommentCode,
   Comments,
   FileLine,
   Found,
@@ -225,6 +226,9 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   SetShare: { share: Schema.Finite },
   PressedWidth: {},
   MovedArea: { direction: Schema.Literals([1, -1]) },
+  PressedCopyComments: {},
+  ReadCode: { version: Schema.Int, code: Schema.Array(CommentCode) },
+  CopiedComments: {},
 });
 
 const ReviewModel = Schema.Union([

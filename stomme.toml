@@ -1020,6 +1020,7 @@ imports = [
   "kit/icons",
   "kit/keyboard/keyHints",
   "kit/keyboard/rowKeys",
+  "kit/latestCopy",
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
   "kit/plural",
@@ -1059,9 +1060,14 @@ imports = ["core/choices", "kit/FileTree", "kit/icons", "kit/overlays/optionMenu
 
 [modules."ui/beside"]
 path = "src/ui/beside"
-public = ["src/ui/beside/commentList.ts", "src/ui/beside/paneKeys.ts"]
+public = [
+  "src/ui/beside/commentList.ts",
+  "src/ui/beside/commentText.ts",
+  "src/ui/beside/paneKeys.ts",
+]
 imports = [
   "core/attachments",
+  "core/lineRanges",
   "core/review",
   "kit/controls/button",
   "kit/icons",

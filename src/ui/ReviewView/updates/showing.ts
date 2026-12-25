@@ -109,6 +109,7 @@ export const showingUpdates = {
           copyFailed: false,
           paused: undefined,
           gone: undefined,
+          beside: { ...model.beside, copied: false },
         }
       : model,
   ),

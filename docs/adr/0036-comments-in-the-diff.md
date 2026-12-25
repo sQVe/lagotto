@@ -48,9 +48,18 @@ word, because a search could find the same word in an address. When some text ha
 the selected words are apart in the source, as in two cells of front matter, the comment is about
 the lines of the whole block.
 
-Keep a comment in the list when its file leaves the review. The reader would otherwise not notice
-that it is gone. Show it last. Let the reader delete it there, because the diff has no place for it,
-and a file often leaves because somebody did what the comment asked.
+Copy all comments as one Markdown text for whoever makes the changes, which is most often an agent.
+Quote the code of each comment, because the line numbers are wrong after the first edit. Give the
+place as editors write it, such as `src/a.ts:10:3-6`, and never point there with an old line, which
+would open another one. For characters, quote the whole lines and then the characters. When the code
+changed since, quote only what it was, because the new place is a guess. Quote what the reader wrote
+too, so that Markdown left open in one comment cannot take in the next. Shorten long code and say by
+how much.
+
+Keep a comment in the list, and in the copied text, when its file leaves the review. The reader
+would otherwise not notice that it is gone. Show it last, with the code it was about in the copied
+text. Let the reader delete it there, because the diff has no place for it, and a file often leaves
+because somebody did what the comment asked.
 
 Leave the changes unmarked when the reader comments, because a question about a line does not mean
 that it is viewed.
@@ -70,6 +79,9 @@ A column beside the code keeps the lines together, but takes the width that two 
 An empty strip for the buttons of the selected lines would never cover text, but every diff would
 have a blank edge, and two stacked buttons are taller than a file of one line. A blur behind them
 fades letters out halfway, which looks like a fault.
+
+Copying only the places is shorter, and an agent can read the code itself. But it reads the wrong
+lines once it has edited above them.
 
 Buttons to save and cancel are common in code review, but there each comment is sent to someone.
 Here the comments are the reader's own until they share them.
