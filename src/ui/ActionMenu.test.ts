@@ -16,6 +16,9 @@ const props = {
   alone: undefined,
   listed: [0, 1],
   waiting: [],
+  unread: [],
+  clearable: 0,
+  selection: [],
   shown: [],
   folds: { open: true, closed: false },
   folderFolds: { open: false, closed: true },
@@ -148,6 +151,47 @@ it.effect.each([
   }),
 );
 
+it.effect.each([
+  ['in Files', { selection: [0, 1] }, ['Add 2 files to Review']],
+  ['in Review', { selection: [0, 1], waiting: [0, 1] }, ['Remove 2 files from Review']],
+  [
+    'in Review and Done',
+    { selection: [0, 1], waiting: [1, 2], unread: [0] },
+    ['Add 2 files to Review', 'Put off 1 file', 'Put 2 files back in Files'],
+  ],
+  ['not selected', { selection: [1, 2], unread: [0] }, ['Add to Review', 'Put back in Files']],
+] as const)('the menu of files %s moves them together', ([, marked, names]) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, { ...props, ...marked });
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
+    scene.emitted({ _tag: 'OpenedMenu' });
+
+    const moves = HtmlLocator.role('menuitem', { name: /Review|Put /u });
+
+    scene.expect(moves).toHaveCount(names.length);
+
+    for (const name of names) {
+      scene.expect(HtmlLocator.role('menuitem', { name: new RegExp('^' + name, 'u') })).toExist();
+    }
+  }),
+);
+
+it.effect.each([
+  ['reviewAll', [0, 1], { _tag: 'ToggledReview' }],
+  ['putOffAll', [0, 1], { _tag: 'PutOff' }],
+  ['putBack', [0, 1], { _tag: 'PutBack', files: [0, 1] }],
+  ['putBack', [1, 2], { _tag: 'PutBack', files: [0] }],
+] as const)('%s with %j selected is about the right files', ([action, selection, event]) =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ActionMenu, { ...props, selection, unread: [0] });
+
+    story.send(open('file')).emitted({ _tag: 'OpenedMenu' });
+    story.send(ActionMenuMessage.PickedAction({ action })).emitted(event);
+  }),
+);
+
 it.effect('dims the command for all files that would do nothing', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, props);
@@ -241,5 +285,43 @@ it.effect('offers to hide files alike only when the name has an ending', () =>
     scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
     scene.emitted({ _tag: 'OpenedMenu' });
     scene.expect(HtmlLocator.role('menuitem', { name: /^Hide/u })).toHaveCount(1);
+  }),
+);
+
+it.effect.each([
+  ['Review/', 'emptyReview', { _tag: 'PutBack', files: [1, 0] }],
+  ['Files/', 'clear', { _tag: 'PickedClear' }],
+  ['Files/', 'collapseFolders', { _tag: 'FoldedFolders', closed: true }],
+  ['Done/', 'putBackAll', { _tag: 'PutBack', files: [2] }],
+] as const)('the heading %s does %s with its files', ([path, action, event]) =>
+  Effect.gen(function* () {
+    const menu = { kind: 'heading' as const, index: 0, path, byKey: false, anchor };
+    const story = yield* Story.make(ActionMenu, { ...props, waiting: [1, 0], unread: [2] });
+
+    story.send(ActionMenuMessage.OpenedMenu({ menu })).emitted({ _tag: 'OpenedMenu' });
+    story.send(ActionMenuMessage.PickedAction({ action }));
+    story.emitted(event);
+  }),
+);
+
+it.effect.each([
+  ['Review/', 'Remove all from Review'],
+  ['Files/', 'Clear the rest'],
+  ['Done/', 'Put back files not read'],
+  ['Files/Code/', undefined],
+] as const)('the menu of the heading %s has what its list can do', ([path, own]) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, props);
+    const folds = ['Collapse all folders', 'Expand all folders'];
+    const names = own === undefined ? folds : [own, ...folds];
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'heading', index: 0, path, byKey: false, anchor });
+    scene.emitted({ _tag: 'OpenedMenu' });
+    scene.expect(HtmlLocator.role('menuitem')).toHaveCount(names.length);
+
+    for (const name of names) {
+      scene.expect(HtmlLocator.role('menuitem', { name: new RegExp(name, 'u') })).toExist();
+    }
   }),
 );

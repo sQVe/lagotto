@@ -343,6 +343,7 @@ test('clearing and undoing leave what another window viewed or put in Review', (
 
   expect(placeViewed(seen, [clear])).toEqual(seen);
   expect(placeViewed(waiting, [clear])).toEqual(waiting);
+  expect(placeViewed(waiting, [{ ...clear, waited: true }]).queue).toBeUndefined();
   expect(placeViewed(waiting, [{ ...clear, place: 'uncleared' }])).toEqual(waiting);
 });
 

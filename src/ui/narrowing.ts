@@ -82,6 +82,9 @@ const visited = (
   return isAlone && pinned !== undefined && isDone(pinned) ? pinned : undefined;
 };
 
+const describeDone = (read: number, unread: number) =>
+  (read > 0 ? read + ' viewed, ' : '') + unread + ' not read';
+
 /** Lists the files that match. Until the first answer to a text search, that is all it goes through. */
 export const narrow = <M extends Narrowed>(
   model: M,
@@ -143,7 +146,7 @@ export const narrow = <M extends Narrowed>(
 
   const finished = matching.filter(isDone);
   const unread = finished.filter((index) => !seen.has(index)).length;
-  const note = finished.length - unread + ' viewed, ' + unread + ' not read';
+  const note = describeDone(finished.length - unread, unread);
 
   const sections = [
     {

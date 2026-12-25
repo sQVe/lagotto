@@ -5,12 +5,13 @@ import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { icons } from '../icons/icons.ts';
-import { menuFor, menuForFolder } from '../overlays/contextMenu.ts';
+import { menuFor, menuForFolder, menuForHeading } from '../overlays/contextMenu.ts';
 import { tip } from '../overlays/Tooltip.ts';
 import { plural } from '../plural.ts';
 import { sinceWords } from '../sinceWords.ts';
 import { rowHeights } from '../style/rowHeights.ts';
 import { countFiles, folderPath, foldersIn, shortNames, treePaths } from './paths.ts';
+import { rowButton } from './rowButton.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
@@ -22,6 +23,7 @@ interface Whitespace {
 }
 
 interface View extends Whitespace {
+  readonly moves: number;
   readonly open: boolean;
   readonly grouped: boolean;
   readonly filtering: boolean;
@@ -31,10 +33,32 @@ interface View extends Whitespace {
   readonly changed: readonly number[];
   readonly queue: readonly { readonly index: number; readonly off: boolean }[];
   readonly cleared: readonly { readonly index: number; readonly changed: boolean }[];
-  readonly clears: { readonly name: string; readonly detail: string } | undefined;
+  readonly actions: readonly Action[];
   readonly parts: readonly { readonly index: number; readonly left: number }[];
   readonly selection: readonly number[];
 }
+
+const iconSizes = { toDone: 14, putBack: 14, check: 12, changed: 12, off: 12, unread: 12 };
+
+/** What the buttons on the heading of a section and on its files do. */
+export const Action = Schema.Struct({
+  section: Schema.String,
+  heading: Schema.optionalKey(
+    Schema.Struct({
+      icon: Schema.Literals(['toDone', 'putBack']),
+      name: Schema.String,
+      detail: Schema.String,
+    }),
+  ),
+  row: Schema.Struct({
+    /** A path from the icons. */
+    icon: Schema.String,
+    name: Schema.String,
+    keys: Schema.optionalKey(Schema.Array(Schema.String)),
+  }),
+});
+
+type Action = typeof Action.Type;
 
 /** Files under a heading of their own, in order. The tree leaves out one without any. */
 export const Section = Schema.Struct({
@@ -65,6 +89,8 @@ const TreeFile = Schema.Struct({
 
 const props = {
   files: Schema.Array(TreeFile),
+  /** How many times the review went to a file, and not only scrolled there. */
+  moves: Schema.Int,
   /** Whether the tree shows. It goes to the current file each time it opens. */
   open: Schema.Boolean,
   grouped: Schema.Boolean,
@@ -80,8 +106,7 @@ const props = {
   queue: Schema.Array(Schema.Struct({ index: Schema.Int, off: Schema.Boolean })),
   /** The files cleared without reading them, and which of them changed since. */
   cleared: Schema.Array(Schema.Struct({ index: Schema.Int, changed: Schema.Boolean })),
-  /** What the button on the heading of the folders says, while there are files to clear. */
-  clears: Schema.UndefinedOr(Schema.Struct({ name: Schema.String, detail: Schema.String })),
+  actions: Schema.Array(Action),
   /** Which files are viewed in part, and how many changed lines are left. */
   parts: Schema.Array(Schema.Struct({ index: Schema.Int, left: Schema.Int })),
   hideWhitespace: Schema.Boolean,
@@ -117,7 +142,12 @@ const Messages = UiSchema.TaggedEnum({
   ChangedFolders: { folders: Folds },
   /** The reader went up from the first row. */
   LeftTop: {},
-  PickedClear: {},
+  /** The button on the heading of a section. */
+  PickedHeading: { section: Schema.String },
+  /** The button on a file. */
+  PickedRow: { index: Schema.Int, section: Schema.String },
+  /** The keyboard went to a folder, or on from it. A heading has no files. */
+  FocusedFolder: { files: Schema.optionalKey(Schema.Array(Schema.Int)) },
   PressedEscape: {},
 });
 
@@ -162,7 +192,7 @@ export const describeRow = (
   }
 
   if (viewed) {
-    return { text: (letter + ' ✓').trimStart(), words: label + ' · Viewed' + more };
+    return { text: letter, words: label + ' · Viewed' + more };
   }
 
   if (unread) {
@@ -174,17 +204,17 @@ export const describeRow = (
   return { text: letter, words: label + changed + more };
 };
 
-const iconSizes = { toDone: 14, changed: 12, off: 12, unread: 12 };
+const treeDrawings = { ...icons, putBack: icons.undo };
 
 const treeIcon = (name: keyof typeof iconSizes) =>
-  `<symbol id="lagotto-${name}" viewBox="0 0 24 24"><path d="${icons[name]}" fill="none" ` +
+  `<symbol id="lagotto-${name}" viewBox="0 0 24 24"><path d="${treeDrawings[name]}" fill="none" ` +
   'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>';
 
 const treeIcons = {
   set: 'minimal' as const,
   spriteSheet:
     '<svg width="0" height="0">' +
-    [treeIcon('toDone'), treeIcon('changed'), treeIcon('off'), treeIcon('unread')].join('') +
+    (['toDone', 'putBack', 'check', 'changed', 'off', 'unread'] as const).map(treeIcon).join('') +
     '</svg>',
 };
 
@@ -200,14 +230,15 @@ const leadingIcon = (name: keyof typeof iconSizes) => {
 const decorateFile = (
   text: string,
   status: string,
-  icon: 'changed' | 'off' | 'unread' | undefined,
+  icon: 'check' | 'changed' | 'off' | 'unread' | undefined,
 ): FileTreeRowDecoration => {
   const leading = icon && leadingIcon(icon);
   const letter = letters[status] ?? status;
-  const rest = { text: text.slice(letter.length), color: 'var(--color-text-quiet)' };
+  const rest = { text: text.slice(letter.length).trimStart(), color: 'var(--color-text-quiet)' };
 
-  return letter === ''
-    ? { text, ...leading }
+  // Beside an icon the letter takes its room even without one, so that the icons line up.
+  return letter === '' && icon === undefined
+    ? { text }
     : { text, ...leading, parts: [{ text: letter, color: 'inherit' }, rest] };
 };
 
@@ -228,6 +259,13 @@ const selectionKeys = new Set(['a', ' ', 'arrowup', 'arrowdown']);
 const isAdding = (event: Modifiers) => event.ctrlKey || event.metaKey;
 
 const extendsSelection = (event: Modifiers) => event.shiftKey || isAdding(event);
+
+const isMovingKey = (event: KeyboardEvent) =>
+  !extendsSelection(event) && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key);
+
+/** These two go between a folder and what is in it. */
+const isReachingKey = (event: KeyboardEvent) =>
+  isMovingKey(event) || ['ArrowLeft', 'ArrowRight'].includes(event.key);
 
 /** What a key does to the selection, or `nothing` when only the tree would act on it. */
 export const readKey = (
@@ -302,7 +340,7 @@ const setAttribute = (element: Element, name: string, value: string) => {
   }
 };
 
-const describeIcon = (icon: SVGElement, said: View['clears']) => {
+const describeIcon = (icon: SVGElement, said: Action['heading']) => {
   if (said) {
     icon.dataset['tip'] = said.name;
     icon.dataset['tipDetail'] = said.detail;
@@ -345,8 +383,13 @@ const describeSelected = (row: HTMLElement) => {
   setAttribute(row, 'aria-current', String(isCurrent));
 };
 
+/** Writing the same text again would call the observer again. */
+const saysSame = ({ dataset }: SVGElement, said: Action['heading']) =>
+  dataset['tip'] === said?.name && dataset['tipDetail'] === said?.detail;
+
 // The tree passes on no ARIA attributes for a row, so say what changed once it has drawn the row.
-const describe = (root: ShadowRoot, clears: View['clears']) => {
+const describe = (root: ShadowRoot, actions: readonly Action[]) => {
+  const headings = new Map(actions.map(({ section, heading }) => [section, heading]));
   const tree = root.querySelector('[role="tree"]');
 
   if (tree) {
@@ -370,22 +413,23 @@ const describe = (root: ShadowRoot, clears: View['clears']) => {
     // The tree reuses its elements, so the icon can have been on another row.
     const icon = row.querySelector<SVGElement>('[data-item-section="decoration"] svg');
 
-    const said = row.dataset['clears'] === undefined ? undefined : clears;
+    const said = headings.get(row.dataset['button'] ?? '');
 
     describeDecoration(row, said !== undefined);
 
-    // Writing the same text again would call the observer again.
-    if (icon && icon.dataset['tipDetail'] !== said?.detail) {
+    if (icon && !saysSame(icon, said)) {
       describeIcon(icon, said);
     }
   }
 };
 
-const isClearButton = (event: Event) => {
+/** The section whose heading has the button that an event is about. */
+const pressedHeading = (event: Event) => {
   const path = event.composedPath();
   const icon = path.find((target) => target instanceof SVGSVGElement);
+  const isButton = icon?.closest('[data-item-section="decoration"]') != null;
 
-  return icon?.closest('[data-clears] [data-item-section="decoration"]') != null;
+  return isButton ? icon.closest<HTMLElement>('[data-button]')?.dataset['button'] : undefined;
 };
 
 const depthOf = (folder: string) => folder.split('/').length - 1;
@@ -435,6 +479,9 @@ const hasOnlyMoved = (one: View, other: View) => {
   return isAlike && before.length === after.size && before.every((index) => after.has(index));
 };
 
+/** A click focuses a row too, but that is not where the keyboard is. */
+const isPointing = () => 'pointing' in document.documentElement.dataset;
+
 const draw = (
   node: HTMLElement,
   files: Files,
@@ -446,7 +493,9 @@ const draw = (
     folders: (folders: Folds) => void;
     left: () => void;
     escaped: () => void;
-    clear: () => void;
+    heading: (section: string) => void;
+    row: (index: number, section: string) => void;
+    folder: (files?: readonly number[]) => void;
   },
 ) => {
   // Named among all files, so that a name stays the same in every list.
@@ -455,6 +504,8 @@ const draw = (
   let rows = list(named, view);
   let current: string | undefined;
   let marking = false;
+  /** Whether the keyboard was on the current file before the rows changed. */
+  let isHeld = false;
   let clearing = false;
   let viewed = new Set(view.viewed);
   let left = new Map(view.parts.map((part) => [part.index, part.left]));
@@ -519,6 +570,8 @@ const draw = (
 
   const fileAt = (path: string) => files[rows.indices.get(path) ?? -1];
 
+  const indexOf = (path: string | undefined) => rows.indices.get(path ?? '');
+
   const isViewed = (row: FileTreeVisibleRow) => viewed.has(rows.indices.get(row.path) ?? -1);
 
   const isUnread = (row: FileTreeVisibleRow) =>
@@ -541,7 +594,11 @@ const draw = (
   };
 
   const iconFor = (row: FileTreeVisibleRow) => {
-    if (isUnread(row) && !isViewed(row)) {
+    if (isViewed(row)) {
+      return 'check';
+    }
+
+    if (isUnread(row)) {
       return 'unread';
     }
 
@@ -591,14 +648,20 @@ const draw = (
   const sectionOf = (row: FileTreeVisibleRow) =>
     row.depth === 0 ? shown.sections.find((section) => headingOf(section) === row.path) : undefined;
 
-  const isClearing = (row: FileTreeVisibleRow) =>
-    shown.clears !== undefined && sectionOf(row)?.flat === false;
+  const actionOf = (path: string) =>
+    shown.actions.find(({ section }) => path.startsWith(section + '/'));
+
+  const buttonOn = (row: FileTreeVisibleRow) =>
+    row.depth === 0 ? actionOf(row.path)?.heading : undefined;
 
   const decorateFolder = (row: FileTreeVisibleRow) => {
     if (isHeading(row)) {
-      const text = sectionOf(row)?.note ?? String(rows.counts.get(row.path) ?? 0);
+      const { note } = sectionOf(row) ?? {};
+      const text = note ?? String(rows.counts.get(row.path) ?? 0);
+      const parts = note === undefined ? {} : { parts: [{ text, color: 'inherit' }] };
+      const button = buttonOn(row);
 
-      return { text, ...(isClearing(row) ? leadingIcon('toDone') : {}) };
+      return { text, ...parts, ...(button ? leadingIcon(button.icon) : {}) };
     }
 
     return row.isExpanded ? null : { text: folderFor(row).text };
@@ -621,7 +684,7 @@ const draw = (
 
       const said = note === undefined ? words : words + ' · ' + note;
 
-      return tip(row.name, said);
+      return { ...tip(row.name, said), ...menuForHeading(row.path) };
     }
 
     if (row.kind === 'directory') {
@@ -673,7 +736,7 @@ const draw = (
       'data-hides-current': hidesCurrent(row) ? '' : undefined,
       'data-selected': isSelected(row) ? '' : undefined,
       'data-viewed': isViewed(row) || isUnread(row) ? '' : undefined,
-      'data-clears': isClearing(row) ? '' : undefined,
+      'data-button': buttonOn(row) && row.path.slice(0, -1),
       'data-noted': sectionOf(row)?.note === undefined ? undefined : '',
       'data-outside': isOutside(row) ? '' : undefined,
       'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
@@ -713,15 +776,6 @@ const draw = (
     reportFolders();
   };
 
-  const showCurrent = () => {
-    if (current !== undefined) {
-      tree.scrollToPath(closedFolderAround(current) ?? current, {
-        focus: !node.matches(':focus-within'),
-        offset: 'nearest',
-      });
-    }
-  };
-
   /** The files that a row stands for: one, or all in a folder. */
   const filesAt = (path: string) => {
     const index = rows.indices.get(path);
@@ -731,10 +785,94 @@ const draw = (
       : [index];
   };
 
+  /** The folder that the reader went to, and not one that stands in for the current file. */
+  let ownFolder: string | undefined;
+
+  const goToFolder = (path: string | undefined) => {
+    if (path !== undefined) {
+      const isTop = depthOf(path) <= headingsAbove(shown.grouped);
+
+      const inside = isTop ? [] : filesAt(path);
+
+      report.folder(inside);
+    } else if (ownFolder !== undefined) {
+      report.folder();
+    }
+
+    ownFolder = path;
+    // Space belongs to such a folder, and to the diff otherwise.
+    node.toggleAttribute('data-on-folder', path !== undefined);
+  };
+
+  /** The keyboard stays with the current file, unless the reader went to another row with it. */
+  const holdsFocus = () => {
+    const focused = shadow?.activeElement;
+
+    if (!(focused instanceof HTMLElement)) {
+      return false;
+    }
+
+    const path = focused.dataset['itemPath'] ?? '';
+    const isStandIn = rows.counts.has(path) && ownFolder === undefined;
+
+    return isPointing() || path === current || isStandIn;
+  };
+
+  const focusedFolder = () => {
+    const focused = shadow?.activeElement;
+    const path = focused instanceof HTMLElement ? focused.dataset['itemPath'] : undefined;
+
+    return path !== undefined && rows.counts.has(path) ? path : undefined;
+  };
+
+  const showCurrent = (takesFocus = false) => {
+    if (current !== undefined) {
+      const path = closedFolderAround(current) ?? current;
+
+      tree.scrollToPath(path, {
+        focus: takesFocus || !node.matches(':focus-within'),
+        offset: 'nearest',
+      });
+
+      if (takesFocus) {
+        shadow?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus();
+        goToFolder(undefined);
+      }
+    }
+  };
+
+  const scroller = () => shadow?.querySelector<HTMLElement>('[data-file-tree-virtualized-scroll]');
+
+  /** Where the list is scrolled to, and whether the current file is in sight there. */
+  const viewNow = () => {
+    const around = scroller();
+    const { top, bottom } = (around ?? node).getBoundingClientRect();
+    const path = current === undefined ? undefined : (closedFolderAround(current) ?? current);
+    const drawn = Array.from(shadow?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? []);
+    const row = drawn.find(({ dataset }) => dataset['itemPath'] === path);
+    const place = row?.getBoundingClientRect();
+    const isSeen = place !== undefined && place.bottom > top && place.top < bottom;
+
+    return { index: indexOf(current), top: around?.scrollTop ?? 0, isSeen };
+  };
+
+  let kept: ReturnType<typeof viewNow> | undefined;
+  let restoring = 0;
+
+  /** Whether files only go to other lists, and the tree shows the same ones. */
+  const keepsView = (next: View) =>
+    next.queue !== shown.queue || next.cleared !== shown.cleared || next.viewed !== shown.viewed;
+
   const click = (event: MouseEvent) => {
-    if (isClearButton(event)) {
+    const heading = pressedHeading(event);
+
+    if (heading !== undefined) {
       event.stopPropagation();
-      report.clear();
+
+      // The button that takes it back can be right there, and a double click would press both.
+      if (event.detail <= 1) {
+        report.heading(heading);
+      }
 
       return;
     }
@@ -853,12 +991,13 @@ const draw = (
 
   // The row around the button would take these keys, and Space also marks a file as viewed.
   const press = (event: KeyboardEvent) => {
-    const isPressed = isClearButton(event) && [' ', 'Enter'].includes(event.key);
+    const heading = pressedHeading(event);
+    const isPressed = heading !== undefined && [' ', 'Enter'].includes(event.key);
 
     // The button goes, so a key that is held down would press what gets the focus next.
-    const isHeld = event.repeat && clearing;
+    const isRepeated = event.repeat && clearing;
 
-    clearing = isPressed || isHeld;
+    clearing = isPressed || isRepeated;
 
     if (clearing) {
       event.preventDefault();
@@ -867,7 +1006,58 @@ const draw = (
     }
 
     if (isPressed && !event.repeat) {
-      report.clear();
+      report.heading(heading);
+    }
+  };
+
+  /** Whether the last key in the tree was one that goes through it. */
+  let isReaching = false;
+
+  /** A hotkey acts on what has the outline, so say when the reader took that to a folder. */
+  const reportFolder = (event: Event) => {
+    const from = event instanceof FocusEvent ? event.relatedTarget : null;
+    // The button on a heading is in the tree too, but it is not a row. It can go once it is pressed.
+    const wasElsewhere = from instanceof Element && !from.matches('[role="treeitem"]');
+    const cameIn = wasElsewhere && !clearing;
+    const path = isPointing() ? undefined : focusedFolder();
+    const holdsCurrent = path !== undefined && current?.startsWith(path) === true;
+    const isEntered = cameIn && !holdsCurrent;
+    const isOwn = isReaching || isEntered || path === ownFolder;
+    const own = isOwn ? path : undefined;
+
+    goToFolder(own);
+  };
+
+  /** Whether the focus moves because of an arrow, and not because of a click. */
+  let isStepping = false;
+
+  const step = (event: KeyboardEvent) => {
+    isStepping = isMovingKey(event);
+    isReaching = isReachingKey(event);
+  };
+
+  /** Goes to the file that an arrow leads to. Among several selected files only the focus moves. */
+  const follow = (event: Event) => {
+    const path = isStepping ? focusedRow() : undefined;
+    const index = path === undefined ? undefined : rows.indices.get(path);
+
+    isStepping = false;
+    reportFolder(event);
+
+    if (index !== undefined && path !== current && selection.size <= 1) {
+      current = path;
+      mark();
+      report.open(index);
+    }
+  };
+
+  const leaveFolder = (event: Event) => {
+    const next = event instanceof FocusEvent ? event.relatedTarget : null;
+    const isInside = next instanceof Node && shadow?.contains(next) === true;
+
+    // The focus comes back to the same row with the window.
+    if (!isInside && document.hasFocus()) {
+      goToFolder(undefined);
     }
   };
 
@@ -891,26 +1081,69 @@ const draw = (
   node.addEventListener('keydown', press, { capture: true });
   node.addEventListener('keydown', selectByKey, { capture: true });
   node.addEventListener('keydown', leave, { capture: true });
+  node.addEventListener('keydown', step, { capture: true });
   tree.render({ containerWrapper: node });
   fold();
 
   const shadow = node.firstElementChild?.shadowRoot;
 
+  shadow?.addEventListener('focusin', follow);
+  shadow?.addEventListener('focusout', leaveFolder);
+
+  const over = rowButton(
+    node,
+    (row) => {
+      const { itemPath: path = '' } = row.dataset;
+      const action = rows.indices.has(path) ? actionOf(path)?.row : undefined;
+
+      return action && { path, name: action.name, icon: action.icon, keys: action.keys ?? [] };
+    },
+    (path) => {
+      const index = rows.indices.get(path);
+      const section = actionOf(path)?.section;
+
+      if (index !== undefined && section !== undefined) {
+        report.row(index, section);
+      }
+    },
+  );
+
+  shadow?.addEventListener('scroll', over.refresh, { capture: true, passive: true });
+
+  let height = node.clientHeight;
+
+  // What appears below the list can cover the file that the reader just picked at its end.
+  const resized = new ResizeObserver(() => {
+    const { bottom } = node.getBoundingClientRect();
+
+    const row = shadow?.querySelector('[data-item-selected="true"]');
+    const end = row?.getBoundingClientRect().bottom ?? 0;
+    const isCovered = end > bottom && end <= bottom + height - node.clientHeight;
+
+    height = node.clientHeight;
+
+    if (isCovered) {
+      showCurrent();
+    }
+  });
+
+  resized.observe(node);
+
   const described = new MutationObserver(() => {
     if (shadow) {
-      describe(shadow, shown.clears);
+      describe(shadow, shown.actions);
     }
   });
 
   if (shadow) {
-    describe(shadow, shown.clears);
+    describe(shadow, shown.actions);
 
     described.observe(shadow, {
       subtree: true,
       childList: true,
       attributeFilter: [
         'data-tip-detail',
-        'data-clears',
+        'data-button',
         'data-selected',
         'data-item-selected',
         'aria-selected',
@@ -939,16 +1172,24 @@ const draw = (
 
       // The number of files to clear can change without anything new to draw.
       if (shadow) {
-        describe(shadow, next.clears);
+        describe(shadow, next.actions);
       }
     },
     arrange(next: View): void {
       const isMoving = next.filtering && shown.filtering && hasOnlyMoved(shown, next);
+      const folder = focusedFolder();
+
+      isHeld ||= holdsFocus();
+      kept = keepsView(next) ? viewNow() : undefined;
 
       shown = next;
       closedNow = isMoving ? closedNow : closedIn(next);
       rows = list(named, next);
       current = undefined;
+
+      // The files of a folder moved with it, and the tree would go to the folder around it.
+      isHeld ||= folder !== undefined && !rows.counts.has(folder);
+
       countSelected();
       tree.resetPaths({ preparedInput: rows.input });
       fold();
@@ -973,16 +1214,43 @@ const draw = (
       fold();
       showCurrent();
     },
-    select(index: number): void {
+    /** Shows the current file. The keyboard goes along when the reader went there with a hotkey. */
+    select(index: number, isGoing: boolean): void {
+      const isAlong = isGoing && !isReaching && node.matches(':focus-within');
+      const isFollowing = isHeld || isAlong || holdsFocus();
+
+      isHeld = false;
       current = rows.pathOf.get(index);
       mark();
-      showCurrent();
+      showCurrent(isFollowing);
+
+      cancelAnimationFrame(restoring);
+
+      // The reader looked at another part of the list, and stays there.
+      if (kept?.index === index && !kept.isSeen) {
+        const { top } = kept;
+
+        scroller()?.scrollTo(0, top);
+
+        // The tree scrolls as it draws, so go back after that and before anything shows.
+        restoring = requestAnimationFrame(() => {
+          scroller()?.scrollTo(0, top);
+        });
+      }
+
+      kept = undefined;
+
+      over.refresh();
     },
     close(): void {
       node.removeEventListener('click', click, { capture: true });
       node.removeEventListener('keydown', press, { capture: true });
       node.removeEventListener('keydown', selectByKey, { capture: true });
       node.removeEventListener('keydown', leave, { capture: true });
+      node.removeEventListener('keydown', step, { capture: true });
+      cancelAnimationFrame(restoring);
+      over.close();
+      resized.disconnect();
       described.disconnect();
       tree.cleanUp();
       node.replaceChildren();
@@ -1008,11 +1276,19 @@ const sameParts = (first: View['parts'], second: View['parts']): boolean => {
   });
 };
 
+/** Whether a button on a heading comes, goes or says something else. */
+const describesOther = (next: View, view: View) =>
+  next.actions.some(({ heading }, place) => {
+    const before = view.actions[place]?.heading;
+
+    return heading?.name !== before?.name || heading?.detail !== before?.detail;
+  });
+
 /** Whether some rows say something else about their files. */
 const looksDifferent = (next: View, view: View) => {
   const isRecounted = next.hideWhitespace !== view.hideWhitespace || next.exposed !== view.exposed;
   const isMoved = next.queue !== view.queue || next.changed !== view.changed;
-  const isCleared = next.cleared !== view.cleared || next.clears?.detail !== view.clears?.detail;
+  const isCleared = next.cleared !== view.cleared || describesOther(next, view);
   const isViewedSame = next.viewed === view.viewed && sameParts(next.parts, view.parts);
   const isMarked = !isViewedSame || next.selection !== view.selection;
 
@@ -1046,8 +1322,16 @@ const RenderTree = Mount.makeStream(
           left: () => {
             Queue.offerUnsafe(queue, Messages.LeftTop());
           },
-          clear: () => {
-            Queue.offerUnsafe(queue, Messages.PickedClear());
+          heading: (section: string) => {
+            Queue.offerUnsafe(queue, Messages.PickedHeading({ section }));
+          },
+          row: (index: number, section: string) => {
+            Queue.offerUnsafe(queue, Messages.PickedRow({ index, section }));
+          },
+          folder: (inside?: readonly number[]) => {
+            const about = inside === undefined ? {} : { files: inside };
+
+            Queue.offerUnsafe(queue, Messages.FocusedFolder(about));
           },
           escaped: () => {
             Queue.offerUnsafe(queue, Messages.PressedEscape());
@@ -1057,6 +1341,8 @@ const RenderTree = Mount.makeStream(
         let view: View = initial;
         let folded = firstFold.sequence;
         let active: number | undefined;
+        /** Whether the review went to the file that is shown next. */
+        let isGoing = false;
         let pendingSelect: Fiber.Fiber<void> | undefined;
         const tree = draw(node, files, view, report);
 
@@ -1072,12 +1358,17 @@ const RenderTree = Mount.makeStream(
           return fiber ? Fiber.interrupt(fiber) : Effect.void;
         });
 
+        const show = (index: number) => {
+          tree.select(index, isGoing);
+          isGoing = false;
+        };
+
         const selectLater = (index: number) =>
           Effect.sleep(selectDelay).pipe(
             Effect.andThen(
               Effect.sync(() => {
                 pendingSelect = undefined;
-                tree.select(index);
+                show(index);
               }),
             ),
           );
@@ -1091,6 +1382,8 @@ const RenderTree = Mount.makeStream(
           const redrawn = looksDifferent(next, view);
           const opened = next.open && !view.open;
           const initialMount = active === undefined;
+
+          isGoing ||= next.moves !== view.moves;
 
           view = next;
 
@@ -1110,7 +1403,7 @@ const RenderTree = Mount.makeStream(
           if (arranged || opened || initialMount) {
             yield* cancelPending;
             active = selected;
-            tree.select(selected);
+            show(selected);
 
             return;
           }
@@ -1142,7 +1435,9 @@ export const FileTree = Html.component({
     ExtendedSelection: (context, message) => context.emit(message),
     ChangedFolders: (context, message) => context.emit(message),
     LeftTop: (context, message) => context.emit(message),
-    PickedClear: (context, message) => context.emit(message),
+    PickedHeading: (context, message) => context.emit(message),
+    PickedRow: (context, message) => context.emit(message),
+    FocusedFolder: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
   },
   view: (h) =>

@@ -256,7 +256,7 @@ it.effect('clearing can be undone while the sidebar is closed', () =>
     scene.expect(below).toBeAbsent();
     scene.childEmit(CommandMenu, { _tag: 'PickedClear' });
     scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
-    scene.expect(below).toHaveText('3 files not readUndo');
+    scene.expect(below).toHaveText('3 files clearedUndo');
 
     scene.click(undo);
     scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));

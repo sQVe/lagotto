@@ -3209,6 +3209,22 @@ export const viewport = (
     }
   };
 
+  const isStartSeen = (index: number) => {
+    const depth = startOf(index) - scrollPosition();
+
+    return depth >= 0 && depth < node.clientHeight;
+  };
+
+  const pickedInView = () => (chosen && isStartSeen(chosen.index) ? chosen.index : undefined);
+
+  /** The files above a picked one can go elsewhere, and take what is on screen with them. */
+  const keepSeen = (seen: number | undefined) => {
+    if (seen !== undefined && chosen?.index === seen && !isStartSeen(seen)) {
+      seek(chosenTop(seen));
+      lost = undefined;
+    }
+  };
+
   const placeAtTop = (): Place => {
     if (lost?.scroll === node.scrollTop) {
       return lost;
@@ -3999,6 +4015,8 @@ export const viewport = (
         stopSettling();
       }
 
+      const seen = pickedInView();
+
       listed = next;
       root.inert = files.length > 0 && listed.length === 0;
 
@@ -4016,6 +4034,8 @@ export const viewport = (
         seek(picked);
         lost = place.anchor && { ...place, scroll: node.scrollTop };
       }
+
+      keepSeen(seen);
 
       if (picked > scrollPosition() + node.clientHeight) {
         chosen = undefined;

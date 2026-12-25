@@ -305,7 +305,8 @@ export const placeViewed = (
   // Another window can have viewed a file since, or put it in Review. Neither may get lost.
   const isTaken = (placed: PlacedFile) => {
     const id = keyOf(placed);
-    const isQueued = placed.place === 'cleared' && waiting.has(id);
+    const isUnseen = placed.place === 'cleared' && placed.waited !== true;
+    const isQueued = isUnseen && waiting.has(id);
 
     return isQueued || isViewed(known.get(id), placed.changes);
   };

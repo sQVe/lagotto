@@ -82,6 +82,7 @@ export const synonyms = {
   unreview: 'unqueue, not important, take off list, deprioritize',
   clear: 'skip remaining, dismiss, archive, not interested, ignore others, finish without reading',
   undoClear: 'restore cleared, revert, bring back',
+  putBack: 'restore unread, reopen, return to files, unarchive',
   showAll:
     'clear filter, reset filter, remove filter, stop filtering, unhide files, show hidden files',
   showOnly:

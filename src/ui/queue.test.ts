@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { Cleared, Mark, Part } from '../core/review.ts';
-import { clearFiles, placesOf, putOff, turnReview, undoClear } from './queue.ts';
+import { clearFiles, moveFiles, placesOf, putOff, turnReview, undoClear } from './queue.ts';
 import { turnViewed } from './viewed.ts';
 
 const waiting = (...indices: number[]) => indices.map((index) => ({ index, off: false }));
@@ -111,7 +111,10 @@ test('cleared files are saved as such, and undo puts them back', () => {
 
   const undone = undoClear(model, [3]).model;
 
-  expect(placesOf(undone, [3], 'uncleared')).toEqual([{ index: 3, place: 'uncleared' }]);
+  expect(placesOf(undone, [3], { otherwise: 'uncleared' })).toEqual([
+    { index: 3, place: 'uncleared' },
+  ]);
+
   expect(undone.cleared).toEqual([{ index: 1, changed: false }]);
 });
 
@@ -135,4 +138,40 @@ test('a cleared file that is viewed is no longer one that nobody read, and never
 
   expect(turnViewed(model, 0)).toMatchObject({ next: 3 });
   expect(turnReview(model, 0)).toMatchObject({ next: 3 });
+});
+
+test.each([
+  ['before another one', [2], 0, [2, 0, 1]],
+  ['down, before the last one', [0], 1, [0, 1, 2]],
+  ['last without a place', [0], undefined, [1, 2, 0]],
+  ['together, in the order given', [3, 0], 2, [1, 3, 0, 2]],
+])('files move in Review %s', (_name, files, before, expected) => {
+  const model = { ...start, queue: waiting(0, 1, 2) };
+
+  expect(moveFiles(model, files, { to: 'review', before })).toMatchObject({
+    model: { queue: waiting(...expected) },
+    moved: files,
+  });
+});
+
+test('files from Done go back to Files, without a mark', () => {
+  const model = { ...start, viewed: [0], cleared: [{ index: 1, changed: false }] };
+
+  expect(moveFiles(model, [0, 1, 2], { to: 'files' })).toMatchObject({
+    model: { viewed: [], cleared: [] },
+    marks: [{ index: 0, viewed: false }],
+    moved: [0, 1],
+  });
+});
+
+test('only files that nobody began go to Done by hand', () => {
+  const parts = [{ index: 0, lines: { old: [], new: [[1, 1] as const] }, left: 1 }];
+  const model = { ...start, parts, viewed: [1], queue: waiting(2, 0) };
+  const { model: turned, moved } = moveFiles(model, [0, 1, 2], { to: 'done' });
+
+  expect(turned).toMatchObject({ queue: waiting(0), cleared: [{ index: 2, changed: false }] });
+
+  expect(placesOf(turned, moved, { waited: [2] })).toEqual([
+    { index: 2, place: 'cleared', waited: true },
+  ]);
 });

@@ -346,7 +346,9 @@ export const viewedCount = <M>(
     return null;
   }
 
-  const text = viewed === total ? 'All ' + total + ' viewed' : viewed + ' of ' + total + ' viewed';
+  const others = cleared > 0 ? ', ' + cleared + ' not read' : '';
+  const some = viewed + ' of ' + total + ' viewed' + others;
+  const text = viewed === total ? 'All ' + total + ' viewed' : some;
   const percent = 100;
   const widthOf = (files: number) => ({ width: (percent * files) / total + '%' });
 

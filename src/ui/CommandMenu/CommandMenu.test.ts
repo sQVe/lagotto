@@ -27,6 +27,7 @@ const props = {
   waiting: [],
   clearable: 2,
   undoable: false,
+  returnable: 0,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
   listed: [1, 0],
@@ -182,6 +183,16 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* cleared.expect(option(/^Clear the rest/u)).toHaveAttribute('aria-disabled', 'true');
       yield* cleared.click(option(/^Undo Clear the rest/u));
       expect(cleared.root.emitted).toEqual([{ _tag: 'PickedUndo' }]);
+    }),
+  );
+
+  it.effect('puts the files back that nobody read, while there are any', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, { ...props, returnable: 2 });
+
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Put back files not read/u));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedPutBack' }]);
     }),
   );
 

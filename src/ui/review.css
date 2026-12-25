@@ -153,6 +153,7 @@
 
   > [data-cleared] {
     background: var(--color-control-icon);
+    opacity: 0.45;
   }
 }
 

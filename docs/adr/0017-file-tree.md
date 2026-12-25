@@ -47,7 +47,17 @@ as not read, apart from the viewed ones, because a mark on something nobody read
 Clearing leaves files that are viewed in part and files that a filter leaves out, since the reader
 does not see that they would go. It also leaves selected files, because the rest is what the reader
 did not pick. A cleared file that changes goes back to Files and says why, because nobody chose to
-read it. Clearing can be undone until the reader does something else.
+read it. Clearing can be undone until the reader does something else, and after that the button on
+Done puts every file back that nobody read.
+
+The hotkeys act on what has the outline, because a reader looks there first. Arrows in the tree
+therefore go to the file, and on a folder the keys move all its files. A click on a folder gives it
+no outline, so the keys are then still about the current file. So they are when a closed folder has
+the outline only because the current file is in it, until the reader goes there with an arrow key. A
+heading holds too much for one key, so nothing happens there. Marking as viewed does nothing on a
+folder either, because it holds files that the reader has not seen. With several files selected, the
+keys move those together, and the selection ends, since it was for that move. Every row has a button
+for the same under the pointer, because nobody finds a hotkey that shows nowhere.
 
 Closing folders is how reviewers make room, so only they close them. The diff can scroll into a
 closed folder without opening it, and the folder then stands in for the current file. A filter opens
