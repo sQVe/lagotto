@@ -18,6 +18,8 @@ import { commentPainting } from './comments/painting.ts';
 import { placeInRows } from './comments/rendered.ts';
 import { currentLine } from './currentLine.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts';
+import { fileStates } from './fileHeader/fileStates.ts';
+import type { States } from './fileHeader/fileStates.ts';
 import { gapStore } from './gaps/gaps.ts';
 import type { From, OldReaders, Shown } from './gaps/gaps.ts';
 import { drawGap } from './gaps/row.ts';
@@ -198,16 +200,6 @@ const focusRow = (target: HTMLElement) => {
   }
 };
 
-/** What the reader did with each file that changed after that. */
-const sinceOf = ({ changed, cleared }: Viewed) => {
-  const again = cleared.filter((file) => file.changed);
-
-  return new Map([
-    ...changed.map((index) => [index, 'viewed'] as const),
-    ...again.map(({ index }) => [index, 'cleared'] as const),
-  ]);
-};
-
 /** Whether some of the diff could not be read. Unchanged code that the reader opened does not count. */
 const lacksChanges = (item: Mounted | undefined) =>
   item?.failed === true && item.block.gap === undefined;
@@ -291,7 +283,8 @@ export const viewport = (
   },
   initial: Choice &
     Viewed &
-    Whitespace & {
+    Whitespace &
+    States & {
       readonly listed: readonly number[];
       readonly rendered: boolean;
       readonly comments: readonly Comment[];
@@ -317,6 +310,8 @@ export const viewport = (
   saveWith: (next: typeof CommentKey.Type) => void;
   /** Shows each file with or without its whitespace changes. */
   hide: (next: Whitespace) => void;
+  /** Says in the headers which files are out of date. */
+  sayStates: (next: States) => void;
   toggle: (index: number) => void;
   /** Shows all code of a file, or hides the unchanged code again. */
   turnWhole: (index: number) => void;
@@ -437,7 +432,7 @@ export const viewport = (
   const pan = horizontal();
   const collapsed = new Set<number>();
   let viewed = new Set(initial.viewed);
-  let outdated = sinceOf(initial);
+  const states = fileStates(initial);
   let queued = initial.waiting;
   /** How far the diff scrolled because other files came and went, and not the reader. */
   let rearranged = 0;
@@ -572,7 +567,7 @@ export const viewport = (
       hidden: hasHiddenEdits,
       shown: shownOf(index),
       viewed: viewed.has(index),
-      changed: outdated.get(index),
+      state: states.of(index),
       waiting: queued.includes(index),
       last: queued.at(-1) === index,
       left: marks.left(index),
@@ -3284,6 +3279,19 @@ export const viewport = (
     fold([index], (other) => !collapsed.has(other));
   };
 
+  const refreshStates = () => {
+    for (const { block, element } of mounted.values()) {
+      if (block.page < 0) {
+        showViewed(element, headerState(block.index));
+      }
+    }
+  };
+
+  const sayStates = (next: States) => {
+    states.say(next);
+    refreshStates();
+  };
+
   /** Continues what waits for new marks. */
   let answer: (() => void) | undefined;
 
@@ -3292,15 +3300,11 @@ export const viewport = (
 
     viewedVersion++;
     viewed = new Set(next.viewed);
-    outdated = sinceOf(next);
+    states.mark(next);
     marks.set(viewed, next.parts);
     queued = next.waiting;
 
-    for (const { block, element } of mounted.values()) {
-      if (block.page < 0) {
-        showViewed(element, headerState(block.index));
-      }
-    }
+    refreshStates();
 
     // A file that the reader opened or closed already stays as it is, also where it is scrolled.
     const turned = [...next.viewed, ...earlier].filter((index) => {
@@ -4655,6 +4659,7 @@ export const viewport = (
       draw();
     },
     keep,
+    sayStates,
     ready,
     findPage,
     show(): void {

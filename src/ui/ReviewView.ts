@@ -1,5 +1,5 @@
-import { Effect, Layer, Schedule, Schema, Struct } from 'effect';
-import { Command, Component, Mount, UiSchema } from 'effect/ui';
+import { Effect, Layer, Schedule, Schema, Stream, Struct } from 'effect';
+import { Command, Component, Mount, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { applyChanges, ChoiceChanges, Choices, withoutChanges } from '../core/choices/choices.ts';
@@ -12,6 +12,7 @@ import {
   Comments,
   FileLine,
   Found,
+  FoundChanges,
   Mark,
   Marks,
   OpenedLines,
@@ -97,7 +98,10 @@ import {
   turnReview,
   undoClear,
 } from './queue.ts';
+import { sayAgain, sayNews } from './reload/announce.ts';
+import { lookNowAndThen } from './reload/changeWatch.ts';
 import { Connections } from './reload/connections.ts';
+import { hasNews, loadButton } from './reload/loadButton.ts';
 import { nearestNow, sameFiles, stillListed } from './reload/sameFiles.ts';
 import type { SameFiles } from './reload/sameFiles.ts';
 import { controlOf, Page, Setting, settingsDialog } from './settingsDialog/settingsDialog.ts';
@@ -612,6 +616,9 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   },
   FailedReview: { message: Schema.String },
   RequestedLoad: {},
+  ClickedLoad: {},
+  LookedAgain: { version: Schema.Int, found: FoundChanges },
+  TurnedVisible: { visible: Schema.Boolean },
   LoadedAgain: { version: Schema.Int, review: Review, marks: Marks, comments: Comments },
   FailedLoad: { version: Schema.Int, message: Schema.String },
   ClosedLoadProblem: {},
@@ -1058,9 +1065,6 @@ const manyIn = ({
   pointed,
 }: Pick<Narrowed, 'selection'> & { readonly pointed: readonly number[] | undefined }) =>
   selection.length > 1 ? selection : pointed;
-
-/** A screen reader only tells what is new, so the same words need a difference that nobody sees. */
-const sayAgain = (words: string, said: string) => (words === said ? words + '\u00A0' : words);
 
 /** Stays at the end of a list and says so, unless the reader pressed the same key there before. */
 const pauseBefore = <M extends Parameters<typeof pauseIn>[0] & { readonly reached: string }>(
@@ -1549,6 +1553,10 @@ const ReviewModel = Schema.Union([
     version: Schema.Int,
     load: Load,
     loadProblem: Schema.UndefinedOr(Schema.String),
+    /** What changed since this version was read, as far as the last look says. */
+    newer: Schema.UndefinedOr(FoundChanges),
+    /** Whether anybody can see the window. */
+    visible: Schema.Boolean,
     /** The file that the reader was in, for a moment after a load without it. */
     gone: Schema.UndefinedOr(Schema.String),
     groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
@@ -1700,6 +1708,8 @@ const openReview = ({
     version: 0,
     load: { step: 'none' as const, version: 0 },
     loadProblem: undefined,
+    newer: undefined,
+    visible: true,
     gone: undefined,
     groups: countKinds(files),
     ...noFilter,
@@ -1826,6 +1836,18 @@ const refuseLoad = (model: Ready): Ready =>
       }
     : model;
 
+const startLoad = (model: Ready): ReturnType<typeof continueLoad> => {
+  if (model.load.step !== 'none') {
+    return { model, run: [] };
+  }
+
+  // A mark can fail each time, such as on a full disk, and must not stop every load.
+  const skipsUnsaved = model.loadProblem === refusedLoad;
+  const started = { ...model, loadProblem: undefined, reached: 'Loading changes…' };
+
+  return continueLoad(started, skipsUnsaved);
+};
+
 /** Closes the files that were closed, but opens one that changed since it was viewed. */
 const closeAgain = (
   model: Ready,
@@ -1891,7 +1913,13 @@ const showNewer = (
   { version, review, marks, comments }: Omit<ReturnType<typeof ReviewMessage.LoadedAgain>, '_tag'>,
 ): Ready => {
   const { choices, repositories } = model;
-  const current = { version, load: { step: 'none' as const, version }, loadProblem: undefined };
+
+  const current = {
+    version,
+    load: { step: 'none' as const, version },
+    loadProblem: undefined,
+    newer: undefined,
+  };
 
   // Another branch is another review. Only what belongs to the window stays.
   if (review.branch !== model.review.branch) {
@@ -1902,6 +1930,7 @@ const showNewer = (
       'lacksFont',
       'fonts',
       'drawn',
+      'visible',
     ]);
 
     return {
@@ -1971,6 +2000,39 @@ const showNewer = (
   return { ...settle(withLeft({ ...newer, selected })), sequence: model.sequence };
 };
 
+const upToDate: FoundChanges['files'] = [];
+
+/** Another branch is another review, so its files are not newer ones of these. */
+const outdatedFiles = (newer: FoundChanges | undefined) =>
+  newer === undefined || newer.branch !== undefined ? upToDate : newer.files;
+
+const isSameNews = Schema.toEquivalence(Schema.UndefinedOr(FoundChanges));
+
+const drawBase = (h: Html.H<typeof ReviewMessage.Type>, { review, newer }: Ready) => {
+  const base = h.p.class('base');
+
+  return newer?.branch === undefined
+    ? base
+        .attrs(tip(review.base, 'What the branch is compared with'))
+        .children('against ' + review.base)
+    : base
+        .attr('data-outdated', '')
+        .attrs(tip(newer.branch, 'Checked out now'))
+        .children('now on ' + newer.branch);
+};
+
+/** The button that loads newer changes, in the sidebar or without it. */
+const drawLoad = (h: Html.H<typeof ReviewMessage.Type>, { newer, load, choices }: Ready) => {
+  if (!newer) {
+    return {};
+  }
+
+  const isLoading = load.step !== 'none';
+  const drawn = loadButton(h, { newer, isLoading, pressed: ReviewMessage.ClickedLoad() });
+
+  return choices.sidebar ? { mark: '', inSidebar: drawn } : { mark: '', alone: drawn };
+};
+
 export const ReviewViewNoDeps = Html.component({
   name: 'ReviewView',
   props: Schema.Struct({}),
@@ -1988,14 +2050,11 @@ export const ReviewViewNoDeps = Html.component({
         return context.set({ state: 'loading' }).run(ReadReview.make({}));
       }
 
-      if (model.state !== 'ready' || model.load.step !== 'none') {
+      if (model.state !== 'ready') {
         return model;
       }
 
-      // A mark can fail each time, such as on a full disk, and must not stop every load.
-      const skipsUnsaved = model.loadProblem === refusedLoad;
-      const started = { ...model, loadProblem: undefined, reached: 'Loading changes…' };
-      const next = continueLoad(started, skipsUnsaved);
+      const next = startLoad(model);
 
       return context.set(next.model).run(...next.run);
     },
@@ -2030,6 +2089,43 @@ export const ReviewViewNoDeps = Html.component({
 
       return context.set(model).run(...searches);
     },
+    ClickedLoad: (context) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const next = startLoad(model);
+
+      // The button goes away with what it says, and the focus must not go with it.
+      return context.set(next.model).run(...next.run, FocusDiff.make({}));
+    },
+    LookedAgain: ({ model }, { version, found }) => {
+      if (model.state !== 'ready' || model.version !== version) {
+        return model;
+      }
+
+      const { newer } = model;
+
+      if (!hasNews(found)) {
+        return newer
+          ? { ...model, newer: undefined, reached: sayNews(model, { isNew: false }) }
+          : model;
+      }
+
+      if (isSameNews(found, newer)) {
+        return model;
+      }
+
+      const isOther = found.branch !== undefined && found.branch !== newer?.branch;
+      const isNew = newer === undefined || isOther;
+      const reached = isNew ? sayNews(model, { isNew }) : model.reached;
+
+      return { ...model, newer: found, reached };
+    },
+    TurnedVisible: ({ model }, { visible }) =>
+      model.state === 'ready' ? { ...model, visible } : model,
     FailedLoad: ({ model }, { version, message }) =>
       model.state === 'ready' && model.load.version === version && model.load.step === 'reading'
         ? { ...model, load: { step: 'none', version }, loadProblem: message, reached: '' }
@@ -2978,6 +3074,7 @@ export const ReviewViewNoDeps = Html.component({
               cleared: model.cleared,
               waiting,
               comments: model.comments,
+              newer: outdatedFiles(model.newer),
               rendered: choices.rendered,
               layout,
               wrap,
@@ -3009,6 +3106,8 @@ export const ReviewViewNoDeps = Html.component({
       partial: shown < total,
       pressed: turnSidebar(!sidebar),
     });
+
+    const load = drawLoad(h, model);
 
     const viewMenu = ViewMenu(h, {
       onEmit: {
@@ -3042,25 +3141,29 @@ export const ReviewViewNoDeps = Html.component({
       .key(review.branch)
       .class('review')
       .attr('data-collapsed', collapsed)
+      .attr('data-outdated', load.mark)
       .attr('data-syntax', choices.syntaxTheme)
       .children(
-        showSidebar,
+        // One element, so that the button can come and go without drawing the rest again.
+        h.div.class('corner').children(showSidebar, load.alone),
         h.aside.class('sidebar').children(
-          h.header.class('sidebarHeader').children(
-            Logo(h, {}),
-            h.div.class('compared').children(
-              h.h1
-                .class('branch')
-                .attrs(tip(review.branch, 'Current branch'))
-                .attrs(menuFor('branch'))
-                .attr('tabindex', '0')
-                .children(review.branch),
-              h.p
-                .class('base')
-                .attrs(tip(review.base, 'What the branch is compared with'))
-                .children('against ' + review.base),
+          h.header
+            .class('sidebarHeader')
+            .children(
+              Logo(h, {}),
+              h.div
+                .class('compared')
+                .children(
+                  h.h1
+                    .class('branch')
+                    .attrs(tip(review.branch, 'Current branch'))
+                    .attrs(menuFor('branch'))
+                    .attr('tabindex', '0')
+                    .children(review.branch),
+                  drawBase(h, model),
+                ),
+              load.inSidebar,
             ),
-          ),
           h.div.class('fileTools').children(
             FileFilter(h, {
               onEmit: {
@@ -3297,7 +3400,24 @@ export const ReviewViewNoDeps = Html.component({
 
     const turnSettings = open ? ReviewMessage.ClosedSettings() : ReviewMessage.OpenedSettings({});
 
+    const { version, visible } = model;
+
+    const looks = Subscription.make('changes', version, () => {
+      const look = Effect.gen(function* () {
+        const connections = yield* Connections;
+        const { findChanges } = yield* connections.at(version);
+
+        return yield* findChanges();
+      });
+
+      return Stream.map(lookNowAndThen(look), (found) =>
+        ReviewMessage.LookedAgain({ version, found }),
+      );
+    });
+
     return [
+      ...(visible ? [looks] : []),
+      HtmlSubscription.onVisibility((next) => ReviewMessage.TurnedVisible({ visible: next })),
       HtmlSubscription.shortcuts(
         [
           ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),

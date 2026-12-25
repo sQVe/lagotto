@@ -18,7 +18,7 @@ reason = "One scroll state machine, which a load also has to save and restore"
 
 [[large_files]]
 path = "src/ui/ReviewView.ts"
-lines = 3400
+lines = 3500
 reason = "One model with every change to it"
 
 [modules."app/browserHost"]
@@ -345,6 +345,7 @@ imports = [
 
 [modules."ui/DiffView/fileHeader"]
 path = "src/ui/DiffView/fileHeader"
+public = ["src/ui/DiffView/fileHeader/fileStates.ts"]
 imports = [
   "kit/controls/button",
   "kit/controls/checkbox",
@@ -617,7 +618,10 @@ imports = [
   "ui/hiding",
   "ui/narrowing",
   "ui/queue",
+  "ui/reload/announce",
+  "ui/reload/changeWatch",
   "ui/reload/connections",
+  "ui/reload/loadButton",
   "ui/reload/sameFiles",
   "ui/settingsDialog",
   "ui/sidebarButton",
@@ -683,9 +687,28 @@ imports = [
   "ui/viewed",
 ]
 
+[modules."ui/reload/announce"]
+path = "src/ui/reload/announce.ts"
+imports = []
+
+[modules."ui/reload/changeWatch"]
+path = "src/ui/reload/changeWatch.ts"
+imports = []
+
 [modules."ui/reload/connections"]
 path = "src/ui/reload/connections.ts"
 imports = ["core/review"]
+
+[modules."ui/reload/loadButton"]
+path = "src/ui/reload/loadButton.ts"
+imports = [
+  "core/review",
+  "kit/controls/button",
+  "kit/icons",
+  "kit/overlays/Tooltip",
+  "kit/plural",
+  "ui/commands",
+]
 
 [modules."ui/reload/sameFiles"]
 path = "src/ui/reload/sameFiles.ts"

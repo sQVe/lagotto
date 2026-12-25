@@ -275,11 +275,24 @@ export const Repository = Schema.Struct({
   current: Schema.Boolean,
 });
 
+/** What the diff would show differently if it was read now. */
+export const FoundChanges = Schema.Struct({
+  /** The branch that is checked out now, when it is another one. */
+  branch: Schema.optionalKey(Schema.String),
+  /** The files of the review that changed, and whether they still differ from the base. */
+  files: Schema.Array(Schema.Struct({ index: Schema.Int, differs: Schema.Boolean })),
+  /** How many files would be new in the review. */
+  added: Schema.Int,
+});
+
+export type FoundChanges = typeof FoundChanges.Type;
+
 export class Reviews extends RpcGroup.make(
   Rpc.make('readReview', {
     success: Schema.Struct({ review: Review, marks: Marks, comments: Comments }),
     error: ReviewError,
   }),
+  Rpc.make('findChanges', { success: Schema.NullOr(FoundChanges), error: ReviewError }),
   /** The files that moved go to their places after the marks are saved. */
   Rpc.make('saveMarks', {
     payload: { marks: Schema.Array(Mark), places: Schema.optionalKey(Schema.Array(Placed)) },

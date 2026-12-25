@@ -1,7 +1,7 @@
-import { Buffer, isUtf8 } from 'node:buffer';
+import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
 
-import { Effect, Predicate, Semaphore, Stream, FileSystem } from 'effect';
+import { Effect, Option, Semaphore, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -15,52 +15,17 @@ import type { HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts'
 import { isSearchable, textPattern } from '../textPattern.ts';
 import { captureDiff, captureUntracked } from './capture.ts';
 import type { Capture } from './capture.ts';
+import { compareFiles, fileWatch } from './filesNow.ts';
 import { writeNewFile } from './newFile.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
 import type { PatchIndex, Quiet } from './pages.ts';
 import { pictureAddress } from './pictures.ts';
 import { addQuiet } from './quietDiff.ts';
+import { execute, git } from './run.ts';
 import { searchDiff } from './searchDiff.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
 import { linesOf, versionsIn } from './versions.ts';
-
-const execute = Effect.fn('execute')(
-  function* (root: string, args: string[], input?: string) {
-    const stdin = input === undefined ? 'ignore' : Stream.encodeText(Stream.make(input));
-
-    const child = yield* ChildProcess.make('git', ['-C', root, '-c', 'color.ui=false', ...args], {
-      ...gitEnvironment,
-      stdin,
-      stderr: 'ignore',
-    });
-
-    const chunks = yield* Stream.runCollect(child.stdout);
-    const bytes = Buffer.concat(chunks);
-    const output = bytes.toString('utf8');
-    const code = yield* child.exitCode;
-
-    return { code, output, bytes, valid: isUtf8(bytes) };
-  },
-  Effect.scoped,
-  Effect.mapError((error) => {
-    const message = Predicate.isTagged(error.reason, 'NotFound')
-      ? 'Git is missing. Install Git and restart Lagotto.'
-      : error.message;
-
-    return new ReviewError({ message });
-  }),
-);
-
-const git = Effect.fn('git')(function* (root: string, args: string[], message?: string) {
-  const result = yield* execute(root, args);
-
-  if (result.code !== 0) {
-    return yield* new ReviewError({ message: message ?? 'Git could not read the changes.' });
-  }
-
-  return result.output;
-});
 
 const generatedAttribute = 'linguist-generated';
 
@@ -270,6 +235,13 @@ const build = Effect.fn('build')(
     // A full ref, so a tag with the same short name cannot stand in for the branch.
     const baseRef = remote.code === 0 ? remote.output.trim() : 'refs/heads/main';
     const base = baseRef.replace(/^refs\/(?:remotes|heads)\//u, '');
+
+    // Before all else, so that a change while Git reads is noticed, at worst without a need.
+    const watch = yield* fileWatch({ root, baseRef, scratch: folder }, (args, copy) =>
+      execute(root, args, undefined, copy),
+    );
+
+    const before = yield* Effect.option(watch.read);
 
     const ancestor = yield* git(
       root,
@@ -682,6 +654,19 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
+    /** What the diff would show differently now, or nothing while a rebase is under way. */
+    const findChanges = Effect.gen(function* () {
+      const now = yield* watch.read;
+
+      if (now.isRebasing || Option.isNone(before)) {
+        return undefined;
+      }
+
+      const isUnknown = !now.hasBase && now.branch === before.value.branch;
+
+      return isUnknown ? undefined : compareFiles(before.value, now, files);
+    });
+
     return {
       branch: branch.trim(),
       base,
@@ -700,6 +685,7 @@ const build = Effect.fn('build')(
       readChanges,
       readVersions,
       searchText,
+      findChanges,
     };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),

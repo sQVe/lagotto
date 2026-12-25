@@ -924,6 +924,23 @@ Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
 11. Load from the command menu, and with Settings open. The page should never reload. Press F5 in
     the browser and expect the page to reload.
 
+## See that the review is out of date
+
+Use a fresh fixture. Allow about three seconds for each change to show.
+
+1. Expect no button beside the branch. Edit the file you are at. Expect an orange button with 1, and
+   “Out of date” in the header of the file. The code should not move. Point at both and expect a
+   tooltip.
+2. Add a file and delete another. Expect 3. Put all three back as they were and expect the button to
+   go away.
+3. Run a loop that saves files twice a second. Expect only the number to change. Close the sidebar
+   and expect the button beside the one that opens it.
+4. Focus the button and press Enter. Expect the changes, no button, and the focus in the diff.
+5. Hide the window, edit a file and show the window. Expect the button at once.
+6. Check out another branch. Expect “now on” and its name under the branch, a button without a
+   number, and no “Out of date” in the headers. Load and expect that branch.
+7. Start a rebase that stops at a conflict. Expect nothing new to show until it ends.
+
 ## Review Markdown
 
 In a fresh disposable repository, commit a README.md on main with a heading, a paragraph, a list
