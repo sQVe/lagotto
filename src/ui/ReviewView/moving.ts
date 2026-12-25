@@ -24,6 +24,7 @@ export const moveTo = (
   updated: updatedAfter(model, index),
   act,
   target: index,
+  wentTo: index,
   sequence: model.sequence + 1,
 });
 
@@ -57,8 +58,8 @@ export const refilter = (
  * only showed goes, and so does a selected one once it is no longer selected.
  */
 export const endSearch = (model: Ready): Ready => {
-  const { listed, selected, selection, target } = model;
-  const isThere = isTextSearch(model) || target === selected;
+  const { listed, selected, selection, wentTo } = model;
+  const isThere = isTextSearch(model) || wentTo === selected;
   const isDone = listed.includes(selected) && doneIn(model).has(selected);
 
   const pinned = isDone && isThere && selection.length === 0 ? selected : model.pinned;

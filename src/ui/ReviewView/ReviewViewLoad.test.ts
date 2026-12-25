@@ -772,6 +772,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       recent: [],
       act: 'visit',
       target: 0,
+      wentTo: 0,
       sequence: 0,
       closed: [1],
       folders: { open: false, closed: false },

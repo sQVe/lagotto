@@ -425,6 +425,34 @@ it.effect('a viewed file that a search by name only showed leaves the diff with 
   }),
 );
 
+it.effect('a step between changes does not count as going to the file with that number', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('');
+
+    story.send(ReviewMessage.ToggledViewed({ index: 1 }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 1, viewed: true }] }));
+    story.send(ReviewMessage.PressedNextChange());
+    story.send(ReviewMessage.TypedQuery({ query: 'test' }));
+    story.send(ReviewMessage.ViewedFile({ index: 1 })).send(ReviewMessage.ClearedSearch());
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    expect(story.model).toMatchObject({ listed: [0, 2] });
+  }),
+);
+
+it.effect('a viewed file that the reader went to in a search stays after a step in it', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('');
+
+    story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+    story.send(ReviewMessage.TypedQuery({ query: 'a.ts' }));
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    story.send(ReviewMessage.PressedNextChange()).send(ReviewMessage.ClearedSearch());
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    expect(story.model).toMatchObject({ listed: [0], selected: 0 });
+  }),
+);
+
 it.effect('a search that led elsewhere gives the current file back to a done one', () =>
   Effect.gen(function* () {
     const story = yield* startFilter('');
