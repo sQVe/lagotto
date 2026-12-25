@@ -217,7 +217,15 @@ test('reserves one extra row for each hunk break until the page is measured', ()
   const result = layout([file], new Set(), drawn, documents, [0], 'split', gaps);
 
   const heights = result.blocks.slice(1).map((block) => block.height);
-  expect(heights).toEqual([1920, 40, rowHeights.gap, 20, rowHeights.gap, 81]);
+
+  expect(heights).toEqual([
+    96 * rowHeights.line,
+    2 * rowHeights.line,
+    rowHeights.gap,
+    rowHeights.line,
+    rowHeights.gap,
+    81,
+  ]);
 });
 
 test('leaves out files that do not match and keeps the numbers of the rest', () => {

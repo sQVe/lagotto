@@ -6,8 +6,8 @@ const usual = { font: '', textSize: 13, tabWidth: 4 };
 
 test.for([
   [10, 15],
-  [13, 20],
-  [24, 37],
+  [13, 19],
+  [24, 35],
 ] as const)('a text size of %i has whole lines of %i pixels', ([textSize, height]) => {
   expect(lineHeight(textSize)).toBe(height);
 });

@@ -11,6 +11,10 @@
   &[data-menu-open] {
     background: var(--color-control-hover);
   }
+
+  > .buttonIcon {
+    padding: var(--space-2);
+  }
 }
 
 .fileHeader {

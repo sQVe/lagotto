@@ -38,7 +38,7 @@
 .review::after {
   position: absolute;
   grid-area: 1 / 1 / 2 / 2;
-  top: 10px;
+  top: var(--space-1);
   right: var(--space-4);
 }
 
@@ -100,7 +100,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-4) calc(var(--button-size) + var(--space-5)) var(--space-4) var(--corner);
+  padding: var(--space-3) calc(var(--button-size) + var(--space-5)) var(--space-2) var(--corner);
   -webkit-app-region: drag;
 }
 
