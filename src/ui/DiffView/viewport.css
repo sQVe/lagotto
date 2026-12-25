@@ -48,6 +48,7 @@
   overflow: auto;
   contain: strict;
   scrollbar-gutter: stable;
+  scrollbar-color: var(--color-control-edge) transparent;
   white-space: pre;
   font-family: var(--font-mono);
   font-size: var(--text-code);
@@ -179,27 +180,40 @@
   display: flex;
   align-items: center;
   overflow: hidden;
-  background: var(--color-surface-sunken);
   color: var(--color-text-quiet);
   font-family: var(--font-sans);
   font-size: var(--text-small);
 
-  /* Inside the row, because scrolling relies on exact heights. */
+  /* A dotted trail stands for what is skipped, here and beside a comment. */
   &::after {
     content: '';
-    position: absolute;
-    inset: 0;
-    border-block: 1px solid var(--color-border);
-    pointer-events: none;
+    flex: 1;
+    min-width: var(--space-9);
+    height: 2px;
+    margin-inline: var(--space-2) var(--space-5);
+    background: repeating-linear-gradient(to right, var(--color-trail) 0 2px, transparent 2px 7px);
+  }
+
+  /* Its label starts where the code does. */
+  > .button {
+    margin-left: calc(-1 * var(--space-1));
   }
 
   > code {
     min-width: 0;
-    margin-inline: var(--space-4) var(--space-5);
+    margin-inline: var(--space-2) var(--space-4);
     overflow: hidden;
     font-family: var(--font-source);
     text-overflow: ellipsis;
     white-space: pre;
+  }
+}
+
+/* High contrast mode drops the background that draws the dots. */
+@media (forced-colors: active) {
+  .gapRow::after {
+    height: 0;
+    border-top: 2px dotted;
   }
 }
 
@@ -245,6 +259,15 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+}
+
+.gapRow > .button:not(:hover, :focus-visible) {
+  color: var(--color-text-quiet);
+}
+
+/* A ring outside the button would cover the joining line of a comment. */
+.gapRow > .button:focus-visible {
+  outline-offset: -2px;
 }
 
 /* What a reader can do with the selected lines, at the right end of the first one. A box of its own,

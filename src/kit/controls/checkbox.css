@@ -20,12 +20,46 @@
     background-color: var(--color-control-hover);
     color: var(--color-control-text);
   }
+}
 
-  > input {
-    margin: 0;
-    width: 13px;
-    height: 13px;
-    accent-color: var(--color-control-selected-mark);
-    cursor: inherit;
+.checkbox > input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--color-control-edge);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  cursor: inherit;
+
+  &:checked {
+    border-color: var(--color-control-selected-mark);
+    background: var(--color-control-selected-mark);
+  }
+
+  /* Two sides of a tilted box draw the check. */
+  &:checked::after {
+    content: '';
+    position: absolute;
+    left: 3.5px;
+    top: 0.5px;
+    width: 4px;
+    height: 7.5px;
+    border: solid var(--color-surface);
+    border-width: 0 2px 2px 0;
+    rotate: 42deg;
+  }
+}
+
+/* High contrast mode drops the background, and with it the contrast of the check. */
+@media (forced-colors: active) {
+  .checkbox > input {
+    appearance: auto;
+
+    &:checked::after {
+      content: none;
+    }
   }
 }

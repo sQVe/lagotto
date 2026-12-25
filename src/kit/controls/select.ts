@@ -22,4 +22,10 @@ export const select = <A extends string | number, M>(
 
       return option && picked(option[0]);
     })
-    .children(options.map(([other, name]) => h.option.attr('value', String(other)).children(name)));
+    .children(
+      // Drawn in place of the name of the picked option, so that a long one can be cut short.
+      h.button.children(
+        h.span.class('selectShown').children(options.find(([other]) => other === value)?.[1] ?? ''),
+      ),
+      options.map(([other, name]) => h.option.attr('value', String(other)).children(name)),
+    );

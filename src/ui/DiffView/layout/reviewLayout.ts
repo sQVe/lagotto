@@ -372,9 +372,6 @@ export const windowBlocks = (
 export const dockedHeader = (headers: Block[], top: number): Block | undefined =>
   headers[Math.max(0, locate(headers, top) - 1)];
 
-export const fileStart = (header: Block | undefined): number =>
-  header ? header.top + header.height : 0;
-
 export const canvasHeight = (content: number, viewport: number): number =>
   Math.max(content, viewport);
 

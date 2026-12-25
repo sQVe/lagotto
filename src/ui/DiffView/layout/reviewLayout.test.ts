@@ -8,7 +8,6 @@ import {
   canvasHeight,
   canvasScale,
   dockedHeader,
-  fileStart,
   layout,
   placeOfPart,
   scrollLanding,
@@ -33,6 +32,8 @@ const plan = layout(files, new Set([1, 2]), new Map([[0, 200.25]]), {
   measured: new WeakMap(),
   estimates: new Map(),
 });
+
+const fileStart = ({ top, height }: { top: number; height: number }) => top + height;
 
 test('starts the first body at zero and reserves one boundary per later file', () => {
   expect(plan.blocks[1]?.top).toBe(0);
@@ -66,7 +67,6 @@ test('keeps the dock on the previous file until the incoming header fully passes
 test('finds the last header at the end of the document and handles empty reviews', () => {
   expect(dockedHeader(plan.headers, plan.top)?.index).toBe(3);
   expect(dockedHeader([], 0)).toBeUndefined();
-  expect(fileStart(undefined)).toBe(0);
 });
 
 test('keeps the requested file when browser rounding lands before its start', () => {

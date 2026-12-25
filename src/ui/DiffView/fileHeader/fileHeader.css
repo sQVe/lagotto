@@ -3,10 +3,9 @@
   align-items: center;
   gap: var(--space-2);
   overflow: hidden;
-  background: var(--color-surface);
+  background: var(--color-surface-panel);
   margin-inline: var(--card-start, var(--space-4)) var(--space-4);
   border: 1px solid var(--color-border);
-  border-bottom-color: transparent;
   border-top-left-radius: var(--radius-control);
   border-top-right-radius: var(--radius-control);
   padding-right: var(--space-4);
@@ -14,10 +13,6 @@
   &[data-menu-open] {
     background: var(--color-control-hover);
   }
-}
-
-[data-closed] > .fileBar {
-  border-bottom-color: var(--color-border);
 }
 
 [data-closed]:not([data-joins-next]) > .fileBar {
@@ -30,10 +25,6 @@
   border-top: none;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
-}
-
-.fileDock[data-scrolled] .fileBar {
-  border-bottom-color: var(--color-border);
 }
 
 .fileHeader {

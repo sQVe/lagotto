@@ -62,13 +62,17 @@
   font-size: var(--text-small);
 }
 
+.matchName {
+  font-weight: 600;
+}
+
 /* The folder gives way before the name does. */
 .matchFolder {
   flex: 1 1 0;
 }
 
 .matchCount {
-  font-weight: 600;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 

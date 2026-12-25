@@ -30,8 +30,8 @@
   color: var(--color-text-quiet);
 
   &[aria-current] {
-    background: var(--color-control-hover);
-    color: var(--color-control-text);
+    background: var(--color-control-selected);
+    color: var(--color-control-selected-text);
   }
 }
 

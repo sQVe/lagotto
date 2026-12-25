@@ -23,6 +23,7 @@ enough to understand the choice and why in one reading.
 - [0030: Keep a closed file closed until the reader opens it](./0030-closed-files.md)
 - [0031: Copy the icons we use from Lucide](./0031-lucide-icons.md)
 - [0032: Show controls as icons without their names](./0032-icon-controls.md)
+- [0038: Take the look of the window from the logo](./0038-own-look.md)
 
 ### Repository access
 

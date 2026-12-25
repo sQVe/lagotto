@@ -38,6 +38,15 @@ change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons for the s
 - Draw code under review with `--font-source` and `--text-source`. Use `--font-mono` for anything
   else, such as a key or a pattern. The reader changes only the first.
 
+## Color and line
+
+Each accent has one meaning, as [ADR 0038](./adr/0038-own-look.md) explains.
+
+- Mark where the reader is, and what is on, with `--color-control-selected-mark`.
+- Keep `--color-attention` for what the reader wrote and for what needs a look.
+- Draw what is skipped as dots, in `--color-trail`. Draw what belongs together as a solid line.
+- Keep the page behind code nearly neutral. Put warm and strong colors in the margins.
+
 ## Motion
 
 Changes appear at once. Only dialogs and the blur behind them fade. Never delay input, and never

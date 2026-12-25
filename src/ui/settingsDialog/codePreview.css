@@ -16,7 +16,7 @@
   &[data-change='added'] {
     --word: var(--color-code-added-word);
     --number: var(--color-code-added-sign);
-    --bar: var(--color-added-bar);
+    --bar: linear-gradient(var(--color-added-bar) 0 100%);
 
     background: var(--color-code-added);
   }
@@ -24,7 +24,8 @@
   &[data-change='removed'] {
     --word: var(--color-code-removed-word);
     --number: var(--color-code-removed-sign);
-    --bar: var(--color-removed-bar);
+
+    --bar: repeating-linear-gradient(var(--color-removed-bar) 0 1px, transparent 1px 2px);
 
     background: var(--color-code-removed);
   }
@@ -33,7 +34,7 @@
 .previewNumber {
   flex-shrink: 0;
   width: 5ch;
-  border-left: 3px solid var(--bar, transparent);
+  background: var(--bar, none) left / 3px 100% no-repeat;
   padding-right: var(--space-4);
   color: var(--number, var(--color-code-number));
   text-align: right;
@@ -46,6 +47,7 @@
 
   > [data-token='word'] {
     background: var(--word);
+    border-radius: var(--radius-small);
   }
 
   > [data-token='keyword'] {

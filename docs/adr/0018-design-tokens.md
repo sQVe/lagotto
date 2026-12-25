@@ -6,8 +6,7 @@
 ## Context
 
 Colors and sizes written into each style drift as people and coding agents add features. The diff
-draws in a shadow DOM with its own theme. The current look is temporary, so replacing it should not
-mean editing every view.
+draws in a shadow DOM with its own theme. Changing the look should not mean editing every view.
 
 ## Decision
 

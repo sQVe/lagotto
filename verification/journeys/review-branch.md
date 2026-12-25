@@ -18,8 +18,8 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
    rest below it, and the diff starts with src/main.ts. README.md shows `Committed` and
    `Working tree` added. Save a screenshot.
 2. Scroll past src/main.ts and check that the tree follows. Expect the docked header to line up with
-   the cards below it, or to stop left of any window buttons, and a line under it once its file
-   scrolls. Select guide.md and check that its header says “from manual.md” and its card “Renamed
+   the cards below it, or to stop left of any window buttons, and a line under it as under every
+   open file. Select guide.md and check that its header says “from manual.md” and its card “Renamed
    without changes”. Select src/main.ts and look for `export const count = 1;`. Select notes
    draft.txt and check the untracked line `Untracked`.
 3. Select long.txt. Drag from Line 3 down the added side. Keep the button pressed, scroll past the
@@ -116,9 +116,9 @@ Use the fixture from the previous section, with a few more source files.
 Use a review with folders and enough files to scroll the tree.
 
 1. Hold Ctrl, or ⌘ on macOS, and click a file. Expect that file and the current one in the diff,
-   every file still in the tree and a blue bar “2 files selected” at the bottom, with a cross. Add
-   another, then take the first away. Clear them, do the same on the current file and expect it
-   alone. Expect the current file in bold and with a blue edge among the selected ones.
+   every file still in the tree and a colored bar “2 files selected” at the bottom, with a cross.
+   Add another, then take the first away. Clear them, do the same on the current file and expect it
+   alone. Expect the current file in bold and with a colored edge among the selected ones.
 2. Click a file, then another one with Shift. Expect every file between them. Shift+click one on the
    other side of the first. Hold Ctrl and click a folder twice, open and closed. Expect all its
    files to come and go, and a closed folder to look selected.
@@ -159,12 +159,12 @@ Use a review with folders and enough files to scroll the tree.
 Use the same review.
 
 1. Turn on One file at a time in the View menu, from the middle of a file. Expect only that file in
-   the diff, the line at the top to stay, no blue bar and every file still in the tree. Turn it off
-   with Ctrl+K and on in Settings, and expect the same line each time.
+   the diff, the line at the top to stay, no selection bar and every file still in the tree. Turn it
+   off with Ctrl+K and on in Settings, and expect the same line each time.
 2. Click files, and press N, P and V. Expect one file in place of another, from its top. Press J and
    K past the last and first change and expect the next and previous file, at its first and last
    change. Space with lines selected marks only the lines.
-3. Hold Ctrl and click another file. Expect both in the diff and the blue bar. Press Escape and
+3. Hold Ctrl and click another file. Expect both in the diff and the selection bar. Press Escape and
    expect the current file alone. Hold Ctrl and click a third file, then take one away. Expect the
    one that is left, without a bar.
 4. Search the text. Expect matches from every file, and Enter to show the file of each match. Filter
@@ -472,9 +472,10 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    Mark a few lines of a file, then the whole file with its checkbox, and take that mark back.
    Expect the lines still marked, also after a reload.
 2. Click the checkbox of a file in the middle of the screen. Expect it to leave without a scroll and
-   the next file to be the current one, with a blue edge in the tree. When that one is off screen,
-   expect the first V to go there and the next one to mark it. Do the same with the last file, and
-   expect the one above it to be the current one. Scroll and expect the current file to follow.
+   the next file to be the current one, with a colored edge in the tree. When that one is off
+   screen, expect the first V to go there and the next one to mark it. Do the same with the last
+   file, and expect the one above it to be the current one. Scroll and expect the current file to
+   follow.
 3. Scroll to the end and click in a file that does not reach the top. Press V and expect that file
    marked.
 4. Click a file header, a row in the tree and the View button, closing its menu, and press V after

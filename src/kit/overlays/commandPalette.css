@@ -68,7 +68,7 @@
   cursor: pointer;
 
   &[data-highlighted] {
-    background: var(--color-control-hover);
+    background: var(--color-control-selected);
   }
 
   &[data-disabled] {

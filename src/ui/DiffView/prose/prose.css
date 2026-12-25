@@ -32,7 +32,7 @@
   /* The change last jumped to. */
   &[data-current] {
     --change-bar: var(--change-color);
-    --edited-bar: var(--color-attention);
+    --edited-bar: var(--color-edited-bar-current);
   }
 
   /* What a click on the colored edge selects. */
@@ -138,7 +138,8 @@
 
   --row-padding: var(--space-3);
 
-  &:has(.prose[data-style='pre']) {
+  /* The rows of a table are blocks of their own, and touch to look like one. */
+  &:has(.prose:is([data-style='pre'], [data-style^='table'])) {
     --row-padding: 0px;
 
     padding-block: 0;
@@ -278,16 +279,22 @@
     grid-auto-columns: minmax(90px, 1fr);
     white-space: normal;
     overflow: auto;
-    border-bottom: 1px solid var(--color-border);
+
+    /* Above the strip that hides the seam between two rows. */
+    position: relative;
+    z-index: 1;
   }
 
   &[data-style^='table'] > span {
-    padding: var(--space-2) var(--space-5);
-    border-left: 1px solid var(--color-border);
+    padding: var(--space-3) var(--space-5) var(--space-3) 0;
   }
 
   &[data-style='tableHead'] {
     font-weight: 650;
+  }
+
+  &[data-style='tableRow'] {
+    border-top: 1px solid var(--color-table-line);
   }
 
   &[data-style='rule'] {
@@ -297,6 +304,7 @@
   & ins {
     color: var(--color-document-added-text);
     background: var(--color-document-added-word);
+    border-radius: var(--radius-small);
     padding-inline: var(--space-1);
     text-decoration: underline var(--color-document-added-sign);
     text-underline-offset: 3px;
@@ -309,6 +317,7 @@
   & del {
     color: var(--color-document-removed-text);
     background: var(--color-document-removed-word);
+    border-radius: var(--radius-small);
   }
 
   &[data-style='rule']:has(ins) {

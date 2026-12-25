@@ -275,6 +275,15 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
   const { index } = block;
 
+  const off = moveButton('putOff', () => {
+    actions.putOff(index);
+  });
+
+  drawMove(off, moveNames.putOff, { icon: icons.off, keys: moveKeys.putOff });
+
+  // Comes and goes, so it stands first and the others stay in line with those of the next file.
+  bar.append(off);
+
   if (actions.whitespace) {
     bar.append(whitespaceButton(index, actions));
   }
@@ -298,16 +307,11 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
   const since = span('fileSince', '');
 
-  const off = moveButton('putOff', () => {
-    actions.putOff(index);
-  });
-
   const review = moveButton('review', () => {
     actions.turnReview(index);
   });
 
-  drawMove(off, moveNames.putOff, { icon: icons.off, keys: moveKeys.putOff });
-  bar.append(since, span('fileLeft'), off, review, viewed);
+  bar.append(since, span('fileLeft'), review, viewed);
   showViewed(element, actions);
 };
 

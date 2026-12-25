@@ -26,7 +26,6 @@ import {
   canvasHeight,
   canvasScale,
   dockedHeader,
-  fileStart,
   isGap,
   placeOfPart,
   isPicture,
@@ -2277,8 +2276,6 @@ export const viewport = (
         visible = dockedHeader(plan.headers, top) ?? docked;
         needed = collectNeeded(visible, top, currentHeight);
       }
-
-      dock.toggleAttribute('data-scrolled', top > fileStart(visible));
 
       const near = Array.from(needed).filter(
         ({ rows, gap }) => rows !== undefined || gap !== undefined,
