@@ -1,13 +1,13 @@
 import { parsePatchFiles } from '@pierre/diffs';
 import { expect, test } from 'vitest';
 
+import { layout } from '../layout/reviewLayout.ts';
+import type { FileEntry } from '../layout/reviewLayout.ts';
+import { stopsIn } from '../layout/stops.ts';
+import { pageCache } from '../pages/pageCache.ts';
+import { loadDocument } from '../prose/prose.ts';
+import type { Selected } from '../selection/selection.ts';
 import { currentLine } from './currentLine.ts';
-import { layout } from './layout/reviewLayout.ts';
-import type { FileEntry } from './layout/reviewLayout.ts';
-import { stopsIn } from './layout/stops.ts';
-import { pageCache } from './pages/pageCache.ts';
-import { loadDocument } from './prose/prose.ts';
-import type { Selected } from './selection/selection.ts';
 
 const entry = (path: string, first: number, more: Partial<FileEntry>): FileEntry => ({
   path,

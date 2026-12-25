@@ -1,13 +1,13 @@
-import type { Layout, Place } from './layout/place.ts';
-import { pagesIn, placeIn, startsIn } from './layout/place.ts';
-import type { Block, Documents, FileEntry } from './layout/reviewLayout.ts';
-import { isPending } from './layout/stops.ts';
-import type { Stop } from './layout/stops.ts';
-import type { PageCache } from './pages/pageCache.ts';
-import type { PageRenderer } from './pages/pageRenderer/pageRenderer.ts';
-import { linesOn, newLineAt, readRows, selectedRows } from './partMarks/changedRows.ts';
-import type { PickedLines } from './partMarks/partMarks.ts';
-import type { Selected } from './selection/selection.ts';
+import type { Layout, Place } from '../layout/place.ts';
+import { pagesIn, placeIn, startsIn } from '../layout/place.ts';
+import type { Block, Documents, FileEntry } from '../layout/reviewLayout.ts';
+import { isPending } from '../layout/stops.ts';
+import type { Stop } from '../layout/stops.ts';
+import type { PageCache } from '../pages/pageCache.ts';
+import type { PageRenderer } from '../pages/pageRenderer/pageRenderer.ts';
+import { linesOn, newLineAt, readRows, selectedRows } from '../partMarks/changedRows.ts';
+import type { PickedLines } from '../partMarks/partMarks.ts';
+import type { Selected } from '../selection/selection.ts';
 
 /** A line of the new version of a file. */
 interface FileLine {

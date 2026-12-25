@@ -1,0 +1,134 @@
+import { rowHeights } from '../../../kit/style/rowHeights.ts';
+import type { LaidOut } from '../layout/laidOut.ts';
+import type { ReadingSpot } from '../scroll/readingSpot.ts';
+import type { Scroller } from '../scroll/scroller.ts';
+
+type IsClosed = (index: number) => boolean;
+
+interface Context {
+  /** The closed files. */
+  readonly collapsed: Set<number>;
+  readonly listed: () => readonly number[];
+  readonly laid: Pick<LaidOut, 'startOf'>;
+  readonly spot: ReadingSpot;
+  readonly scroller: Pick<Scroller, 'scrollPosition' | 'seek'>;
+  /** Where to scroll for a file, or for what was chosen in it. */
+  readonly topFor: (index: number) => number;
+  /** Makes a file the current one without going there. */
+  readonly pick: (index: number) => void;
+  readonly cancelSwap: () => void;
+  readonly showFiles: () => void;
+  readonly draw: () => void;
+  readonly report: (closed: readonly number[]) => void;
+}
+
+/** Closes and opens files, and keeps their headers where they are on screen. */
+export interface Folding {
+  readonly turn: (indices: readonly number[], isClosed: IsClosed) => void;
+  readonly toggle: (index: number) => void;
+  /** Closes or opens every listed file, and keeps the header of the current one where it is. */
+  readonly turnAll: (closed: boolean) => void;
+  /** Opens a file, and leaves it to the caller to lay the review out again. */
+  readonly open: (index: number) => void;
+}
+
+export const folding = ({
+  collapsed,
+  listed,
+  laid: { startOf },
+  spot,
+  scroller: { scrollPosition, seek },
+  topFor,
+  pick,
+  cancelSwap,
+  showFiles,
+  draw,
+  report,
+}: Context): Folding => {
+  const setClosed = (indices: readonly number[], isClosed: IsClosed) => {
+    for (const index of indices) {
+      if (isClosed(index)) {
+        collapsed.add(index);
+      } else {
+        collapsed.delete(index);
+      }
+    }
+
+    report([...collapsed]);
+  };
+
+  /** The file whose header stays when files close or open, given which they are. */
+  const keptAmong = (indices: readonly number[]) => {
+    // The gap above a file goes when both files are closed, so the one at the top is no guide.
+    const [only] = indices;
+    const isAlone = indices.length === 1 && only !== undefined && spot.isBelow(only);
+
+    return isAlone ? only : spot.current;
+  };
+
+  const fold = (indices: readonly number[], isClosed: IsClosed, kept = keptAmong(indices)) => {
+    spot.checkChosen();
+    spot.stopSettling();
+    indices.forEach(spot.forgetChange);
+    setClosed(indices, isClosed);
+
+    const offset = indices.includes(spot.current) ? 0 : scrollPosition() - startOf(kept);
+    // Without the gap below a closed file, the same offset can be in the next file.
+    const furthest = collapsed.has(kept) ? rowHeights.fileHeader - 1 : offset;
+
+    cancelSwap();
+    showFiles();
+    seek(startOf(kept) + Math.min(offset, furthest));
+
+    draw();
+  };
+
+  return {
+    turn(indices, isClosed): void {
+      fold(indices, isClosed);
+    },
+    toggle(index): void {
+      fold([index], (other) => !collapsed.has(other));
+    },
+    turnAll(closed): void {
+      spot.checkChosen();
+
+      const turned = listed().filter((index) => collapsed.has(index) !== closed);
+      const index = spot.chosen?.index ?? spot.current;
+      const isTurned = turned.includes(index);
+      const keepsLines = index === spot.current && !isTurned;
+      const isAway = index !== spot.current && !spot.isBelow(index);
+
+      if (turned.length === 0) {
+        return;
+      }
+
+      pick(index);
+
+      // The reader can be far below the header of a file that stays as it is.
+      if (!spot.chosen || keepsLines || isAway) {
+        fold(turned, () => closed, spot.current);
+
+        return;
+      }
+
+      spot.stopSettling();
+
+      if (isTurned) {
+        spot.forgetChange(index);
+      }
+
+      spot.chosen.below = Math.max(0, startOf(index) - scrollPosition());
+      spot.chosen.settling = true;
+      setClosed(turned, () => closed);
+      showFiles();
+      seek(topFor(index));
+      draw();
+    },
+    open(index): void {
+      if (collapsed.has(index)) {
+        setClosed([index], () => false);
+      }
+    },
+  };
+};

@@ -1,3 +1,4 @@
+import { rowHeights } from '../../../kit/style/rowHeights.ts';
 import type { LaidOut } from '../layout/laidOut.ts';
 import type { Place } from '../layout/place.ts';
 import { blockKey, isGap, locate } from '../layout/reviewLayout.ts';
@@ -54,6 +55,8 @@ export interface ReadingSpot {
   readonly stopSettling: () => void;
   /** Folding or redrawing can move a change or match. Resume navigation from the visible lines. */
   readonly forgetChange: (index: number) => void;
+  /** Whether some of the header of a file is on screen, apart from the one at the top. */
+  readonly isBelow: (index: number) => boolean;
   /** The held line, unless the reader has scrolled since. */
   readonly checkHeld: () => Held | undefined;
   readonly lineAtTop: () => Held | undefined;
@@ -176,6 +179,11 @@ export const readingSpot = ({
         delete chosen.change;
         delete chosen.match;
       }
+    },
+    isBelow(index): boolean {
+      const bottom = laid.startOf(index) - scrollPosition();
+
+      return bottom >= 0 && bottom - rowHeights.fileHeader < node.clientHeight;
     },
     checkHeld,
     lineAtTop(): Held | undefined {
