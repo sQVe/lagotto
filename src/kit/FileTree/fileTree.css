@@ -39,8 +39,8 @@
   right: calc(var(--space-5) - var(--space-1));
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: var(--radius-small);
   color: var(--color-text-quiet);
 
@@ -76,7 +76,7 @@
   inset-inline: 0;
   display: flex;
   align-items: center;
-  height: 24px;
+  height: 23px;
   padding-left: calc(var(--space-7) + var(--space-5) + var(--space-1));
   color: var(--color-text);
   background: var(--color-surface-sidebar);
@@ -92,13 +92,13 @@
 
   /* With a place for the file in hand. */
   &[data-open] {
-    height: 48px;
+    height: 46px;
     align-items: start;
-    line-height: 24px;
+    line-height: 23px;
   }
 
   &[data-over] {
-    color: var(--color-control-selected-text);
+    color: var(--color-attention);
   }
 
   @media (prefers-reduced-motion: reduce) {
