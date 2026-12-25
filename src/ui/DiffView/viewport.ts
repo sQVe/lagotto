@@ -4,7 +4,7 @@ import type { LineRange } from '../../core/lineRanges.ts';
 import type { Part } from '../../core/review.ts';
 import { onMac } from '../../kit/keyboard/platform.ts';
 import { setTip } from '../../kit/overlays/Tooltip.ts';
-import { codeStyle, isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
+import { isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
 import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
 import { commentSubjects } from './comments/about.ts';
@@ -25,6 +25,7 @@ import type { From, OldReaders, Shown } from './gaps/gaps.ts';
 import { drawGap } from './gaps/row.ts';
 import { nothingKept } from './keptReview.ts';
 import type { KeptReview } from './keptReview.ts';
+import { columnRuler, dress } from './layout/columnRuler.ts';
 import { pagesIn, pageWith, placeIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
 import {
@@ -152,32 +153,6 @@ const idleDelay = 120;
 const filesAhead = { onward: 60, back: 20 };
 const holdLimit = 300;
 const subpixel = 0.5;
-
-const dress = (element: HTMLElement, style: CodeStyle) => {
-  for (const [name, value] of Object.entries(codeStyle(style))) {
-    element.style.setProperty(name, value);
-  }
-};
-
-/** An unseen card that measures whether each of two columns fits 80 characters. */
-const columnRuler = () => {
-  const card = document.createElement('div');
-  const columns = document.createElement('div');
-
-  card.className = 'columnRuler';
-  card.append(columns);
-
-  return {
-    card,
-    columns,
-    fits: (style: CodeStyle) => {
-      // The card has a style of its own, so that asking does not move the code on screen.
-      dress(card, style);
-
-      return columns.getBoundingClientRect().width <= card.clientWidth;
-    },
-  };
-};
 
 /** Whether a page still has the height planned for it, because it is not drawn. */
 const isReserved = (element: HTMLElement) => element.style.height.endsWith('px');

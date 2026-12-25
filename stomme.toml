@@ -377,6 +377,10 @@ imports = [
 path = "src/ui/DiffView/keptReview.ts"
 imports = ["ui/DiffView/gaps", "ui/DiffView/scroll/sameLine"]
 
+[modules."ui/DiffView/layout/columnRuler"]
+path = "src/ui/DiffView/layout/columnRuler.ts"
+imports = ["kit/style/codeStyle"]
+
 [modules."ui/DiffView/layout/place"]
 path = "src/ui/DiffView/layout/place.ts"
 imports = ["core/review"]
@@ -549,6 +553,7 @@ imports = [
   "ui/DiffView/fileHeader",
   "ui/DiffView/gaps",
   "ui/DiffView/keptReview",
+  "ui/DiffView/layout/columnRuler",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/rowLines",
