@@ -4,7 +4,9 @@ import { isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
 import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
 import { hiddenCode } from './arranging/hiddenCode.ts';
+import { lateFiles } from './arranging/lateFiles.ts';
 import { withoutWhitespace } from './arranging/quietDiff.ts';
+import { resizing } from './arranging/resizing.ts';
 import { shownLines } from './arranging/shownLines.ts';
 import type { Told } from './arranging/shownLines.ts';
 import { whitespaceTurning } from './arranging/whitespace.ts';
@@ -33,11 +35,12 @@ import type { Documents, FileEntry } from './layout/reviewLayout.ts';
 import { stopList } from './layout/stopList.ts';
 import { isPending, stopIn } from './layout/stops.ts';
 import type { Stop } from './layout/stops.ts';
-import { matchMarks, panTo } from './matchMarks.ts';
+import { textWidth } from './layout/textWidth.ts';
+import { matchMarks } from './matchMarks.ts';
 import type { Search } from './matchMarks.ts';
-import { drawnIn, isReserved } from './mounted.ts';
 import type { Mounted } from './mounted.ts';
 import { blockDrawing } from './pages/blockDrawing.ts';
+import { blockHeights } from './pages/blockHeights.ts';
 import { foreground } from './pages/foreground.ts';
 import { neededPages } from './pages/neededPages.ts';
 import { pageCache } from './pages/pageCache.ts';
@@ -59,11 +62,11 @@ import { selectedButtons } from './partMarks/selectedButtons.ts';
 import { stopDepths } from './partMarks/stopDepths.ts';
 import type { Row } from './prose/markdown.ts';
 import { announcing } from './scroll/announcing.ts';
-import { distanceTo } from './scroll/heldLine.ts';
 import { readingSpot } from './scroll/readingSpot.ts';
 import type { Held, ReadingSpot, TopPlace } from './scroll/readingSpot.ts';
 import { scroller } from './scroll/scroller.ts';
 import { afterResize } from './scroll/settle.ts';
+import { settling } from './scroll/settling.ts';
 import type { Read } from './selection/copiedText.ts';
 import type { Passage } from './selection/passage.ts';
 import { selection } from './selection/selection.ts';
@@ -99,8 +102,6 @@ interface Whitespace {
 
 const isSame = (a: Choice, b: Choice) =>
   a.layout === b.layout && a.wrap === b.wrap && isSameStyle(a, b);
-
-const noteDelay = 80;
 
 export const viewport = (
   root: HTMLElement,
@@ -232,7 +233,7 @@ export const viewport = (
     old,
     signal,
     (index) => {
-      actions.noteLearned(index);
+      late.add(index);
     },
     older.opened,
   );
@@ -263,7 +264,7 @@ export const viewport = (
 
   renderer.preload(files.map((file) => file.path));
 
-  const heights = new Map<number, number>();
+  const pageHeights = new Map<number, number>();
   const passages = new WeakMap<Element, Passage>();
   let { listed } = initial;
 
@@ -325,7 +326,7 @@ export const viewport = (
   }
 
   const makePlan = () =>
-    layout(files, collapsed, heights, documents, listed, drawing.layout, gaps, rowHeight());
+    layout(files, collapsed, pageHeights, documents, listed, drawing.layout, gaps, rowHeight());
 
   const laid = laidOut(makePlan);
   const { startOf } = laid;
@@ -370,8 +371,6 @@ export const viewport = (
     };
   };
 
-  let settleScheduled = false;
-
   const prefetcher = pagePrefetch({
     signal,
     cache,
@@ -385,37 +384,12 @@ export const viewport = (
     isVisibleLoading: () => visibleLoading.isBusy(),
   });
 
-  // What waits for the page at the top, because only a drawn page tells which line is there.
-  const waiting: (() => void)[] = [];
-
-  const resume = () => {
-    waiting.splice(0).forEach((action) => {
-      action();
-    });
-  };
-
-  const settle = () => {
-    settleScheduled = false;
-
-    if (!signal.aborted) {
-      swap.finish();
-
-      if (spot.chosen?.settling === true || spot.held !== undefined) {
-        actions.settleLine();
-      }
-
-      resume();
-    }
-  };
-
-  const scheduleSettle = () => {
-    if (!settleScheduled) {
-      settleScheduled = true;
-      queueMicrotask(settle);
-    }
-  };
-
-  const visibleLoading = foreground({ prefetcher, settled: scheduleSettle });
+  const visibleLoading = foreground({
+    prefetcher,
+    settled() {
+      settle.schedule();
+    },
+  });
 
   const scrolling = scroller({
     node,
@@ -500,7 +474,7 @@ export const viewport = (
         actions.switchMode(index, false);
       },
       noteLine() {
-        actions.noteLine();
+        sizes.noteLine();
       },
       openRows(block, row, from) {
         actions.openRows(block, row, from);
@@ -533,9 +507,7 @@ export const viewport = (
   });
 
   const { checkChosen, stopSettling, forgetChange, checkHeld, lineAtTop, anchorAtTop } = spot;
-  const { holdLine, holdPosition, returnTo, pin, seekLine } = spot;
-
-  const drawnPage = (page: number) => drawnIn(mounted, page);
+  const { holdPosition, returnTo, pin, seekLine } = spot;
 
   const stops = stopList({
     blocks: () => laid.plan.blocks,
@@ -665,106 +637,16 @@ export const viewport = (
     },
   });
 
-  /**
-   * What decides where long lines wrap: the room for text, and how wide the text is, which changes
-   * when a font loads late. A part of a pixel can move a word to the next row, so whole pixels are
-   * not enough.
-   */
-  const measureWidth = () =>
-    [ruler.card, ruler.columns].map((part) => part.getBoundingClientRect().width).join(' ');
+  const width = textWidth([ruler.card, ruler.columns]);
 
-  let width = measureWidth();
-  let noting: ReturnType<typeof setTimeout> | undefined;
-
-  const isOnScreen = (element: Element) => {
-    const { top, bottom } = node.getBoundingClientRect();
-    const box = element.getBoundingClientRect();
-
-    return box.bottom > top + 1 && box.top < bottom - 1;
-  };
-
-  /** Whether the code on screen is drawn, and the plan knows how tall it is. */
-  const isDrawn = () =>
-    Array.from(mounted.values()).every(({ element, failed: isBroken }) => {
-      const planned = element.dataset.height;
-
-      if (isBroken === true || planned === undefined || !isOnScreen(element)) {
-        return true;
-      }
-
-      const { height } = element.getBoundingClientRect();
-
-      return !isReserved(element) && Math.abs(height - Number(planned)) < 1;
-    });
-
-  /**
-   * Holds the line at the top. A new width has already moved the text by the time anything can ask
-   * where it was.
-   */
-  const noteLine = () => {
-    clearTimeout(noting);
-
-    // Run on the next turn while focus or a pinned row waits; otherwise wait until scroll settles.
-    const delay = hidden.isFollowing() || spot.pinned !== undefined ? 0 : noteDelay;
-
-    noting = setTimeout(() => {
-      if (measureWidth() === width) {
-        actions.followFocus();
-
-        const line = checkHeld() ?? lineAtTop();
-        const hasPinned = spot.pinned !== undefined && spot.pinned.scroll === scrollPosition();
-        const isPinned = hasPinned && !(line && isDrawn());
-
-        // A line survives a new width, which a block that it is in does not.
-        spot.pinned = isPinned ? spot.pinned : undefined;
-        spot.held = isPinned ? undefined : line;
-      } else {
-        actions.followWidth();
-      }
-    }, delay);
-  };
-
-  const recordHeight = (element: HTMLElement, height: number): boolean => {
-    if (height <= 0 || height === Number(element.dataset.height)) {
-      return false;
-    }
-
-    element.dataset.height = String(height);
-    const row = rowNodes.get(element);
-
-    if (row) {
-      documents.measured.set(row, height);
-    } else {
-      heights.set(Number(element.dataset.page), height);
-    }
-
-    return true;
-  };
-
-  /** Drops the heights of what is off screen, because its text now wraps or looks different. */
-  const forgetHeights = () => {
-    heights.clear();
-    documents.measured = new WeakMap();
-    documents.estimates.clear();
-
-    for (const item of mounted.values()) {
-      const { element } = item;
-
-      item.stopDepths = undefined;
-
-      if (element.dataset.height === undefined) {
-        continue;
-      }
-
-      delete element.dataset.height;
-
-      // Until it is drawn, a page keeps the height reserved for it at the old width. A page that
-      // cannot load keeps it too.
-      if (!isReserved(element)) {
-        recordHeight(element, element.getBoundingClientRect().height);
-      }
-    }
-  };
+  const heights = blockHeights({
+    node,
+    mounted,
+    pages: pageHeights,
+    documents,
+    rowNodes,
+    depths,
+  });
 
   const restoreFocus = (index: number, focused: Element | null) => {
     if (focused) {
@@ -817,22 +699,16 @@ export const viewport = (
     writtenPage: () => written.now(),
     actions: {
       settled() {
-        if (learned.size > 0) {
-          learnFrame ??= requestAnimationFrame(actions.showLearned);
-        }
+        late.schedule();
       },
       shown() {
-        actions.showLearned();
+        late.show();
       },
       scrolled() {
         actions.scrolled();
       },
     },
   });
-
-  /** The files whose old version is read, but not shown yet. */
-  const learned = new Set<number>();
-  let learnFrame: number | undefined;
 
   const screen = reviewDrawing({
     node,
@@ -854,11 +730,39 @@ export const viewport = (
     buttons,
     comments: painting,
     paint,
-    noteLine,
+    noteLine() {
+      sizes.noteLine();
+    },
     leftEnd: report.passedEnd,
   });
 
   const { draw } = screen;
+
+  const settle = settling({
+    signal,
+    laid,
+    mounted,
+    scroller: scrolling,
+    spot,
+    reading,
+    rangeIn: matches.rangeIn,
+    heights,
+    screen,
+    finishSwap: swap.finish,
+  });
+
+  const sizes = resizing({
+    node,
+    signal,
+    laid,
+    scroller: scrolling,
+    spot,
+    width,
+    heights,
+    screen,
+    settling: settle,
+    hidden: () => hidden,
+  });
 
   const forgetHidden = () => {
     for (const [index, document] of documents.loaded) {
@@ -889,104 +793,6 @@ export const viewport = (
     seek(startOf(anchor) + delta);
 
     draw();
-  };
-
-  /** Whether an action has to wait until the page at the top is drawn. */
-  const waitForTop = (action: () => void, file?: number): boolean => {
-    draw();
-
-    const block = laid.plan.blocks[locate(laid.plan.blocks, scrollPosition())];
-
-    if (block?.rows === undefined || (file ?? block.index) !== block.index) {
-      return false;
-    }
-
-    const late = mounted.get(block.page)?.loading === true;
-
-    if (late) {
-      waiting.push(action);
-    }
-
-    return late;
-  };
-
-  // A line can be past the height planned for its page, where another page would show.
-  const measurePage = (element: HTMLElement) => {
-    if (recordHeight(element, element.getBoundingClientRect().height)) {
-      laid.renew();
-      resize(true);
-    }
-  };
-
-  const panToMatch = () => {
-    const place = reading.matchPlace();
-    const item = place && mounted.get(key(place.block));
-    const range = item && matches.rangeIn(item.element);
-
-    if (spot.chosen?.match === 'found' && range) {
-      spot.chosen.match = 'panned';
-      panTo(range);
-    }
-  };
-
-  /** Moves the chosen change or match back once its page is drawn. */
-  const settleChange = (index: number) => {
-    const block = reading.matchPlace()?.block ?? reading.chosen()?.block;
-    const element = block && mounted.get(key(block))?.element;
-
-    if (element && drawnPage(block.page)) {
-      measurePage(element);
-    }
-
-    const top = reading.topFor(index);
-
-    if (!screen.isCurrent() || Math.abs(top - scrollPosition()) >= 1) {
-      seek(top);
-      draw();
-    }
-
-    panToMatch();
-  };
-
-  /** Moves the held line back once its page is drawn, because until then its place is a guess. */
-  const restoreLine = () => {
-    const line = checkHeld();
-    const drawn = line && drawnPage(line.place.page);
-    const element = line && mounted.get(line.place.page)?.element;
-
-    if (!drawn || !element) {
-      return;
-    }
-
-    measurePage(element);
-
-    const page = laid.plan.blocks.find((block) => key(block) === line.place.page);
-    const distance = distanceTo(drawn, line, element.getBoundingClientRect().top);
-
-    if (!page || distance === undefined) {
-      return;
-    }
-
-    const top = page.top + distance;
-
-    if (screen.isCurrent() && Math.abs(top - scrollPosition()) < 1) {
-      return;
-    }
-
-    seek(top);
-    line.scroll = scrollPosition();
-    draw();
-  };
-
-  const settleLine = () => {
-    checkChosen();
-
-    // A pick that is still finding its place comes before the row at the top.
-    if (spot.chosen?.settling !== true) {
-      restoreLine();
-    } else if (spot.chosen.change !== undefined || spot.chosen.match) {
-      settleChange(spot.chosen.index);
-    }
   };
 
   const seekDrawn = (line: Held) => {
@@ -1036,7 +842,7 @@ export const viewport = (
       return;
     }
 
-    if (!checkHeld() && waitForTop(arrangeLater)) {
+    if (!checkHeld() && settle.waitForTop(arrangeLater)) {
       return;
     }
 
@@ -1057,12 +863,12 @@ export const viewport = (
     keepChange(stop);
 
     renderer.arrange(drawing);
-    heights.clear();
+    pageHeights.clear();
 
     if (isRestyled) {
       dress(node, drawing);
-      width = measureWidth();
-      forgetHeights();
+      width.renew();
+      heights.forget();
     }
 
     spot.held = undefined;
@@ -1073,7 +879,7 @@ export const viewport = (
     }
 
     draw();
-    settleLine();
+    settle.settle();
     report.layout(drawing.layout);
   };
 
@@ -1170,7 +976,7 @@ export const viewport = (
       switchMode(index, rich);
     };
 
-    if (waitForTop(again, index)) {
+    if (settle.waitForTop(again, index)) {
       return;
     }
 
@@ -1226,7 +1032,7 @@ export const viewport = (
     shown,
     spot,
     scroller: scrolling,
-    isDrawn,
+    isDrawn: heights.isDrawn,
     draw,
     drawGap: fillGap,
     refreshHeader,
@@ -1259,12 +1065,12 @@ export const viewport = (
     spot,
     scroller: scrolling,
     layout: () => drawing.layout,
-    waitForTop,
+    waitForTop: settle.waitForTop,
     clearSelection: clear,
     showFiles,
     draw,
-    settleLine,
-    noteLine,
+    settleLine: settle.settle,
+    noteLine: sizes.noteLine,
     refreshHeader,
   });
 
@@ -1356,189 +1162,18 @@ export const viewport = (
     presses.answer();
   };
 
-  const recordHeights = (entries: readonly ResizeObserverEntry[]): boolean => {
-    let changed = false;
-    const resizedItems: Mounted[] = [];
-
-    for (const { target, borderBoxSize } of entries) {
-      const height = borderBoxSize[0]?.blockSize ?? target.getBoundingClientRect().height;
-
-      if (target instanceof HTMLElement && target !== node && recordHeight(target, height)) {
-        changed = true;
-        const page = target.dataset.page;
-        const item = page === undefined ? undefined : mounted.get(Number(page));
-
-        if (item?.block.rows !== undefined) {
-          resizedItems.push(item);
-        }
-      }
-    }
-
-    if (resizedItems.length > 0) {
-      depths.measure(resizedItems);
-    }
-
-    return changed;
-  };
-
-  const redraw = () => {
-    if (!signal.aborted) {
-      // Before the page is drawn anew, because its old place can now belong to another page.
-      settleLine();
-      draw();
-
-      if (spot.chosen?.settling === true || spot.held?.scroll === screen.drawnTop()) {
-        settleLine();
-      }
-
-      noteLine();
-    }
-  };
-
-  /** Adds what the old versions of files tell: their last gaps, and the names beside the others. */
-  const learn = (indices: ReadonlySet<number>) => {
-    const previous = laid.plan;
-    const previousScale = scrolling.scale();
-    const isInView = Array.from(mounted.values()).some(({ block }) => indices.has(block.index));
-
-    checkChosen();
-
-    const line = checkHeld();
-    const anchor = anchorAtTop();
-    const delta = scrollPosition() - (anchor?.top ?? 0);
-
-    laid.renew();
-    resize(true);
-
-    const isMoved =
-      anchor !== undefined && startOf(anchor.index) !== previous.starts.get(anchor.index);
-
-    const isSettled = scrolling.scale() === previousScale && spot.chosen?.settling !== true;
-
-    if (!isInView && !isMoved && isSettled) {
-      // Only what is further down moved, so the stage stays as it is. Changes are found by their
-      // block, so the drawn pages take theirs from the new plan.
-      for (const block of laid.plan.blocks) {
-        const item = mounted.get(key(block));
-
-        if (item) {
-          item.block = block;
-        }
-      }
-
-      swap.keepStage();
-      reportShown(Array.from(indices));
-
-      return;
-    }
-
-    holdPosition(anchor, delta);
-    holdLine(line);
-    redraw();
-
-    for (const index of indices) {
-      hidden.drawGaps(index);
-      refreshHeader(index);
-    }
-  };
-
-  const showLearned = () => {
-    if (learnFrame !== undefined) {
-      cancelAnimationFrame(learnFrame);
-      learnFrame = undefined;
-    }
-
-    // The pages that wait to be shown belong to the plan they were drawn for.
-    if (swap.isWaiting() || learned.size === 0 || signal.aborted) {
-      return;
-    }
-
-    const indices = new Set(learned);
-
-    learned.clear();
-    learn(indices);
-  };
-
-  /** Shows what files tell together, because each time takes a new plan. */
-  const noteLearned = (index: number) => {
-    learned.add(index);
-    learnFrame ??= requestAnimationFrame(showLearned);
-    swap.finish();
-  };
-
-  const isChosenResized = () =>
-    spot.chosen !== undefined && spot.chosen.viewport !== node.clientHeight;
-
-  const checkWidth = (): boolean => {
-    const next = measureWidth();
-    const changed = next !== width;
-
-    if (changed) {
-      width = next;
-      forgetHeights();
-    }
-
-    return changed;
-  };
-
-  /** Takes in new heights and a new width. Says whether they moved anything. */
-  const remeasure = (entries: readonly ResizeObserverEntry[], top: number): boolean => {
-    const line = checkHeld();
-    const anchor = anchorAtTop();
-    const rewrapped = checkWidth();
-    const changed = recordHeights(entries) || rewrapped || isChosenResized();
-
-    if (changed && anchor) {
-      const delta = top - anchor.top;
-
-      laid.renew();
-      resize(true);
-      holdPosition(anchor, delta);
-    } else if (entries.some(({ target }) => target === node)) {
-      screen.expectSize();
-    }
-
-    holdLine(line);
-
-    return changed;
-  };
-
-  const adjust = (entries: readonly ResizeObserverEntry[]) => {
-    checkChosen();
-
-    const physicalTop = node.scrollTop;
-    const top = scrolling.read(physicalTop);
-    const view = { top, physicalTop, height: node.clientHeight };
-    const changed = scrolling.during(view, () => remeasure(entries, top));
-
-    // At once after a new height, so no frame shows the new place with the pages not yet moved.
-    if (changed) {
-      redraw();
-    } else if (screen.expectsSize()) {
-      requestAnimationFrame(redraw);
-    } else {
-      noteLine();
-    }
-  };
-
-  /**
-   * Handles a new width. A scroll just before it has no line noted yet, so the held line moves along
-   * until the text is in place.
-   */
-  const followWidth = (entries: readonly ResizeObserverEntry[] = []) => {
-    const scroll = scrollPosition();
-    const scrolledBy = spot.held ? scroll - spot.held.scroll : 0;
-
-    if (spot.held && scrolledBy !== 0) {
-      spot.held = { ...spot.held, top: spot.held.top - scrolledBy, scroll };
-    }
-
-    adjust(entries);
-
-    if (scrolledBy !== 0) {
-      spot.held = lineAtTop();
-    }
-  };
+  const late = lateFiles({
+    signal,
+    laid,
+    mounted,
+    scroller: scrolling,
+    spot,
+    swap,
+    redraw: sizes.redraw,
+    hidden,
+    refreshHeader,
+    reportShown,
+  });
 
   const isStartSeen = (index: number) => {
     const depth = startOf(index) - scrollPosition();
@@ -1634,7 +1269,7 @@ export const viewport = (
   const moveToChange = (index: number, change: number, go: boolean) => {
     if (go) {
       choose({ index, change });
-      settleLine();
+      settle.settle();
 
       return;
     }
@@ -1767,7 +1402,7 @@ export const viewport = (
     isViewed: (index) => viewed.has(index),
     isClosed: (index) => collapsed.has(index),
     isTurning: whitespaces.isTurning,
-    isOnScreen,
+    isOnScreen: heights.isOnScreen,
     isHeldBack: announce.isHeldBack,
     pressFile,
   });
@@ -1780,12 +1415,12 @@ export const viewport = (
       return;
     }
 
-    if (measureWidth() !== width) {
-      followWidth();
+    if (!width.isSame()) {
+      sizes.followWidth();
     }
 
     swap.whileScrolling(draw);
-    resume();
+    settle.resume();
   };
 
   const actions = {
@@ -1794,32 +1429,20 @@ export const viewport = (
     switchMode,
     openRows: hidden.openRows,
     openGap: hidden.openGap,
-    followFocus: hidden.followFocus,
-    noteLine,
     turnWhole: hidden.turnWhole,
-    noteLearned,
-    showLearned,
     pin,
-    settleLine,
     arrangeCode,
     refreshHeader,
     notesOn: painting.notesOn,
     paintComments: painting.paint,
     placeComments: painting.place,
     comment,
-    followWidth,
     showSelected: buttons.show,
     pressSelected: presses.pressSelected,
     scrolled,
   };
 
-  const observer = new ResizeObserver((entries) => {
-    if (measureWidth() === width) {
-      adjust(entries);
-    } else {
-      followWidth(entries);
-    }
-  });
+  const observer = new ResizeObserver(sizes.follow);
 
   node.addEventListener('scroll', scrolled, { signal, passive: true });
 
@@ -1882,7 +1505,7 @@ export const viewport = (
     if (laid.plan.starts.has(index)) {
       clear();
       choose({ index, change });
-      settleLine();
+      settle.settle();
     }
   };
 
@@ -1908,7 +1531,7 @@ export const viewport = (
       const change = isPending(stop) ? end : place - stops.firstIn(index);
 
       choose({ index, change });
-      settleLine();
+      settle.settle();
     } else {
       report.passed(spot.chosen?.index ?? spot.current, direction);
     }
@@ -1981,7 +1604,7 @@ export const viewport = (
     layout: () => drawing.layout,
     scrollPosition,
     lineAtTop: () => checkHeld() ?? lineAtTop(),
-    isOnScreen,
+    isOnScreen: heights.isOnScreen,
   });
 
   const returning = returnToPlace({
@@ -1998,8 +1621,8 @@ export const viewport = (
     starts: () => laid.plan.starts,
     layout: () => drawing.layout,
     scrollPosition,
-    isOnScreen,
-    isDrawn,
+    isOnScreen: heights.isOnScreen,
+    isDrawn: heights.isDrawn,
     goTo(top) {
       seek(top);
       draw();
@@ -2007,9 +1630,9 @@ export const viewport = (
     goToLine(line, start) {
       seekLine({ ...line, scroll: 0 }, line.place, start);
       draw();
-      settleLine();
+      settle.settle();
     },
-    showLearned,
+    showLearned: late.show,
     pin,
   });
 
@@ -2095,7 +1718,7 @@ export const viewport = (
       if (index !== undefined && laid.plan.starts.has(index)) {
         open(index);
         choose({ index, match: 'found' });
-        settleLine();
+        settle.settle();
       }
     },
     step,
@@ -2178,13 +1801,10 @@ export const viewport = (
       draw();
     },
     close(): void {
-      clearTimeout(noting);
+      sizes.close();
       needs.close();
 
-      if (learnFrame !== undefined) {
-        cancelAnimationFrame(learnFrame);
-      }
-
+      late.close();
       swap.cancel();
       screen.close();
       observer.disconnect();
