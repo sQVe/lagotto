@@ -4,6 +4,7 @@ import { Duration, Effect, FileSystem } from 'effect';
 import { TestClock } from 'effect/testing';
 import { expect } from 'vitest';
 
+import { commentsFormat } from './comments.ts';
 import { savedComments } from './file.ts';
 
 const topic = { repository: '/code/one/.git', branch: 'refs/heads/topic' };
@@ -21,6 +22,16 @@ const readPath = Effect.fn('readPath')(function* (folder: string) {
   const names = yield* files.readDirectory(folder + '/comments');
 
   return folder + '/comments/' + (names.find((name) => name.endsWith('.json')) ?? '');
+});
+
+const stateOf = (text: string) => commentsFormat.parse(text).state;
+
+it('takes a file with a comment about no lines as damaged', () => {
+  const text = JSON.stringify({ version: 1, comments: [comment('a', 'Why?')] });
+
+  expect(stateOf(text)).toBe('saved');
+  expect(stateOf(text.replace('"line":1', '"line":0'))).toBe('damaged');
+  expect(stateOf(text.replace('["one();"]', '[]'))).toBe('damaged');
 });
 
 it.live('keeps the comments of each branch, and what they were first about', () =>

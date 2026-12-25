@@ -24,11 +24,14 @@ export const Version = Schema.Literals(['old', 'new']);
 
 type Version = typeof Version.Type;
 
+const LineNumber = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+const Code = Schema.Array(Schema.String).check(Schema.isMinLength(1));
+
 /** Some lines of one version as they were when somebody commented on them. */
 export const Quote = Schema.Struct({
   side: Version,
-  line: Schema.Int,
-  code: Schema.Array(Schema.String),
+  line: LineNumber,
+  code: Code,
   before: Schema.Array(Schema.String),
   after: Schema.Array(Schema.String),
   /** How many places in the file had the same code, with this one. */
