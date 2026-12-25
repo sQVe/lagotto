@@ -2,6 +2,16 @@
   position: relative;
   min-height: 0;
 
+  /* What a drag draws lies above the headings that stick, but never above a dialog. */
+  isolation: isolate;
+
+  /* The list makes room for the headings of lists without files. */
+  transition: padding-block 150ms ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   --trees-bg-override: var(--color-surface-sidebar);
   --trees-bg-muted-override: var(--color-control-hover);
   --trees-fg-override: var(--color-control-text);
@@ -57,4 +67,60 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+}
+
+/* The heading of a list that is out of sight, or has no files yet, during a drag. */
+.dropBar {
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding-left: calc(var(--space-7) + var(--space-5) + var(--space-1));
+  color: var(--color-text);
+  background: var(--color-surface-sidebar);
+  font-size: var(--text-code);
+  font-weight: 600;
+  transition:
+    top 150ms ease-out,
+    opacity 100ms 100ms ease-out;
+
+  &[hidden] {
+    display: none;
+  }
+
+  /* With a place for the file in hand. */
+  &[data-open] {
+    height: 48px;
+    align-items: start;
+    line-height: 24px;
+  }
+
+  &[data-over] {
+    color: var(--color-control-selected-text);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* It comes once the rows below it have made room. */
+@starting-style {
+  .dropBar[data-missing] {
+    opacity: 0;
+  }
+}
+
+/* Keeps the rest of the page from answering the pointer during a drag. */
+.dragShield {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  cursor: grabbing;
+}
+
+.fileTree[data-dragging] .rowButton {
+  display: none;
 }

@@ -95,16 +95,22 @@ export const listActions = (
   const putBack = { icon: 'putBack' as const, name: clearNames.putBack, detail };
 
   return [
-    { section: 'Review', row: { icon: icons.unreview, name: moveNames.review(true), keys } },
+    {
+      section: 'Review',
+      row: { icon: icons.unreview, name: moveNames.review(true), keys },
+      drop: { label: 'Review', icon: icons.review, sorted: true },
+    },
     {
       section: 'Files',
       ...(clear ? { heading: { icon: 'toDone' as const, ...clear } } : {}),
       row: { icon: icons.review, name: moveNames.review(false), keys },
+      drop: { label: 'Files', icon: icons.undo, sorted: false },
     },
     {
       section: 'Done',
       ...(returning > 0 ? { heading: putBack } : {}),
       row: { icon: icons.undo, name: returnName },
+      drop: { label: 'Not read', icon: icons.unread, sorted: false },
     },
   ];
 };
@@ -130,6 +136,15 @@ export const undoClear = <M extends Viewing>(
   const cleared = model.cleared.filter(({ index }) => !removed.has(index));
 
   return withUnsaved({ ...model, cleared }, []);
+};
+
+/** Where the files of a section in the sidebar are. */
+export const placeOf = (section: string): Place => {
+  if (section === 'Review') {
+    return 'review';
+  }
+
+  return section === 'Done' ? 'done' : 'files';
 };
 
 /** The files in Done that nobody read. */

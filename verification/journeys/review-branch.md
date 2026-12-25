@@ -592,6 +592,44 @@ its right-click menu.
 8. Make `lagotto/viewed` read-only and press R. Expect a message. Make it writable, press R on
    another file, reload and expect both files in Review.
 
+## Drag files
+
+Use a review with more files than fit in the sidebar, with no marks. Repeat with a dark theme.
+
+1. Press on a file in Files and move a little. Expect it to follow the pointer as the same row with
+   a shadow, a Review heading above Files, and a Done heading below the list or at the bottom. Move
+   up to Review. Expect a place to open below its heading, and “Review” on the row. Drop it and
+   expect it there, the rows below it to stay, and the diff where it was. Click a file and expect it
+   to open as before.
+2. Drag two more files into Review, one to the top and one between. Expect the others to make room
+   where it lands, and no jump when it does. Drag the first one to the end, and to where it was.
+   Move the last one a third of a row down and expect it to stay. Drop one and drag another at once.
+   Expect both to move.
+3. Hold a file near the bottom edge and then the top edge. Expect the list to scroll, faster closer
+   to the edge, and the wheel to work too. Press Escape and expect the file to go back. Let go of a
+   file over the diff and expect the same. Open a long Done list, scroll down and drag a file.
+   Expect Review and Files headings at the top, one below the other, and the list to stay in place
+   after a drop on each.
+4. Drag a file from Review over Files. Expect the Files heading to light up and the file in its
+   folder. Drag one to Done, press Undo and expect it at its place in Review. Drag a viewed file
+   from Done to Review. Expect it there without its mark. View one change of a file and drag it.
+   Expect no Done heading. Put every file in Review and drag one. Expect Files between Review and
+   Done.
+5. Select three files and drag one of them. Expect their number on it, and all three in Review, in
+   the order of the tree. Do it with one of them begun, hold them over Done and expect one less.
+   Drag a folder and expect all its files.
+6. Go to a file in Review and press Alt+Down and Alt+Up. Expect it to move, and a screen reader to
+   say its place, such as “2 of 5 in Review”.
+7. Search or pick a kind, drag a file in Review and clear the filter. Expect it before the same
+   file.
+8. Turn on reduced motion and drag. Expect the rows to make room at once.
+9. Reload and expect the same order.
+10. Put three files in Review and close Files. Drag each of the three onto the Files heading. Expect
+    it to say “Files” and to land there, not in Done. Clear the rest, open Done, scroll it a little
+    and drag a file in it. Expect Review, Files and Done below each other at the top, each once and
+    none outside the list. Scroll with the wheel during the drag and expect the same.
+11. Open a file far down in Files and drag it to Review. Expect the list to stay where it is.
+
 ## Clear the rest
 
 Go on with the same repository and data folder. Do the first three steps with the pointer, then

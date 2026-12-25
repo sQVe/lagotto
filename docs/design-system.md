@@ -41,8 +41,9 @@ change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons for the s
 ## Motion
 
 Changes appear at once. Only dialogs and the blur behind them fade. Never delay input, and never
-animate navigation, scrolling or layout. Motion that is only for fun, such as the logo's, stays off
-with reduced motion. [ADR 0029](./adr/0029-motion.md) says why.
+animate navigation, scrolling or layout. Only rows that make room for a dragged file slide. Motion
+that is only for fun, such as the logo's, stays off with reduced motion.
+[ADR 0029](./adr/0029-motion.md) says why.
 
 ## Add something new
 

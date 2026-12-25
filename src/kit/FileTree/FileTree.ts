@@ -10,6 +10,7 @@ import { tip } from '../overlays/Tooltip.ts';
 import { plural } from '../plural.ts';
 import { sinceWords } from '../sinceWords.ts';
 import { rowHeights } from '../style/rowHeights.ts';
+import { dragging } from './dragging.ts';
 import { countFiles, folderPath, foldersIn, shortNames, treePaths } from './paths.ts';
 import { rowButton } from './rowButton.ts';
 
@@ -55,6 +56,13 @@ export const Action = Schema.Struct({
     icon: Schema.String,
     name: Schema.String,
     keys: Schema.optionalKey(Schema.Array(Schema.String)),
+  }),
+  drop: Schema.Struct({
+    /** Says where a dragged file goes. */
+    label: Schema.String,
+    icon: Schema.String,
+    /** Whether the reader sorts the list by hand. */
+    sorted: Schema.Boolean,
   }),
 });
 
@@ -146,6 +154,12 @@ const Messages = UiSchema.TaggedEnum({
   PickedHeading: { section: Schema.String },
   /** The button on a file. */
   PickedRow: { index: Schema.Int, section: Schema.String },
+  /** Files were put in a section, before another one or last. */
+  Dropped: {
+    files: Schema.Array(Schema.Int),
+    section: Schema.String,
+    before: Schema.optionalKey(Schema.Int),
+  },
   /** The keyboard went to a folder, or on from it. A heading has no files. */
   FocusedFolder: { files: Schema.optionalKey(Schema.Array(Schema.Int)) },
   PressedEscape: {},
@@ -259,6 +273,13 @@ const selectionKeys = new Set(['a', ' ', 'arrowup', 'arrowdown']);
 const isAdding = (event: Modifiers) => event.ctrlKey || event.metaKey;
 
 const extendsSelection = (event: Modifiers) => event.shiftKey || isAdding(event);
+
+/** By how many places a key moves a file in a sorted list. */
+const readSortKey = (event: KeyboardEvent) => {
+  const steps: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
+
+  return event.altKey && !extendsSelection(event) ? steps[event.key] : undefined;
+};
 
 const isMovingKey = (event: KeyboardEvent) =>
   !extendsSelection(event) && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key);
@@ -442,6 +463,8 @@ const isClosed = (row: string, closed: ReadonlySet<string>) =>
 const foldable = (folders: Iterable<string>, headings: number) =>
   Array.from(folders).filter((folder) => depthOf(folder) > headings);
 
+const sectionAt = (path: string) => path.slice(0, path.indexOf('/'));
+
 const headingOf = ({ name }: Section) => name + '/';
 
 /** A folder inside a closed folder doesn't count as open. */
@@ -496,6 +519,7 @@ const draw = (
     heading: (section: string) => void;
     row: (index: number, section: string) => void;
     folder: (files?: readonly number[]) => void;
+    dropped: (files: readonly number[], section: string, before?: number) => void;
   },
 ) => {
   // Named among all files, so that a name stays the same in every list.
@@ -592,6 +616,9 @@ const draw = (
 
     return { isOff: postponed.has(index), since: sinceFor(index) };
   };
+
+  const canClear = (index: number) =>
+    !viewed.has(index) && cleared.get(index) !== false && !left.has(index);
 
   const iconFor = (row: FileTreeVisibleRow) => {
     if (isViewed(row)) {
@@ -857,6 +884,8 @@ const draw = (
   };
 
   let kept: ReturnType<typeof viewNow> | undefined;
+  /** Whether the reader dragged files to where they are now, and looks at that part of the list. */
+  let isDropped = false;
   let restoring = 0;
 
   /** Whether files only go to other lists, and the tree shows the same ones. */
@@ -1028,6 +1057,29 @@ const draw = (
     goToFolder(own);
   };
 
+  /** Moves a file up or down in the list that the reader sorts, as dragging does. */
+  const sort = (event: KeyboardEvent) => {
+    const by = readSortKey(event);
+
+    if (by === undefined) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    const index = rows.indices.get(focusedRow() ?? '') ?? -1;
+    const sorted = shown.actions.find(({ drop }) => drop.sorted)?.section ?? '';
+    const inside = shown.sections.find(({ name }) => name === sorted)?.files ?? [];
+    const next = inside.indexOf(index) + by;
+
+    if (inside.includes(index) && inside[next] !== undefined) {
+      const others = inside.filter((other) => other !== index);
+
+      report.dropped([index], sorted, others[next]);
+    }
+  };
+
   /** Whether the focus moves because of an arrow, and not because of a click. */
   let isStepping = false;
 
@@ -1081,6 +1133,7 @@ const draw = (
   node.addEventListener('keydown', press, { capture: true });
   node.addEventListener('keydown', selectByKey, { capture: true });
   node.addEventListener('keydown', leave, { capture: true });
+  node.addEventListener('keydown', sort, { capture: true });
   node.addEventListener('keydown', step, { capture: true });
   tree.render({ containerWrapper: node });
   fold();
@@ -1107,6 +1160,69 @@ const draw = (
       }
     },
   );
+
+  /** How many files would go there. Nobody clears a file that was begun, not even by hand. */
+  const countTaken = (section: string, dropped: readonly number[]) => {
+    const isSorted = shown.actions.some(
+      (action) => action.section === section && action.drop.sorted,
+    );
+
+    const isLast = shown.sections.at(-1)?.name === section;
+    const here = new Set(shown.sections.find(({ name }) => name === section)?.files);
+    const others = dropped.filter((index) => !here.has(index));
+
+    if (isLast && !isSorted) {
+      return others.filter(canClear).length;
+    }
+
+    return isSorted || others.length > 0 ? dropped.length : 0;
+  };
+
+  const drags =
+    shadow &&
+    dragging({
+      node,
+      shadow,
+      rowHeight: rowHeights.fileRow,
+      rows: () =>
+        tree.getVisibleRows(0, tree.getVisibleCount() - 1).map(({ path, depth }) => ({
+          path,
+          section: sectionAt(path),
+          isHeading: depth === 0,
+        })),
+      lists: () => shown.actions.map(({ section, drop }) => ({ section, ...drop })),
+      pickUp: (path) => {
+        const inside = filesAt(path);
+        const isTop = depthOf(path) <= headingsAbove(shown.grouped) && rows.counts.has(path);
+
+        if (isTop || inside.length === 0) {
+          return undefined;
+        }
+
+        const isPicked = selection.size > 1 && inside.every((index) => selection.has(index));
+
+        // The row in hand is a copy of the first one, so that is where it lands.
+        const picked = isPicked ? new Set([...inside, ...selection]) : inside;
+        const carried = Array.from(picked);
+        const others = isPicked ? carried.flatMap((index) => rows.pathOf.get(index) ?? []) : [];
+
+        const paths = Array.from(new Set([path, ...others]));
+        const from = new Set(paths.map(sectionAt));
+
+        return { files: carried, paths, from: from.size === 1 ? sectionAt(path) : undefined };
+      },
+      countTaken,
+      drop: (dropped, section, before) => {
+        const index = before === undefined ? undefined : rows.indices.get(before);
+
+        report.dropped(dropped, section, index);
+      },
+      rowOf: (index) => {
+        const path = rows.pathOf.get(index);
+
+        return path === undefined ? undefined : (closedFolderAround(path) ?? path);
+      },
+    });
 
   shadow?.addEventListener('scroll', over.refresh, { capture: true, passive: true });
 
@@ -1181,6 +1297,8 @@ const draw = (
 
       isHeld ||= holdsFocus();
       kept = keepsView(next) ? viewNow() : undefined;
+      isDropped = drags?.isLanding() === true;
+      drags?.settle();
 
       shown = next;
       closedNow = isMoving ? closedNow : closedIn(next);
@@ -1226,8 +1344,10 @@ const draw = (
 
       cancelAnimationFrame(restoring);
 
+      const isLeft = isDropped || kept?.isSeen === false;
+
       // The reader looked at another part of the list, and stays there.
-      if (kept?.index === index && !kept.isSeen) {
+      if (kept?.index === index && isLeft) {
         const { top } = kept;
 
         scroller()?.scrollTo(0, top);
@@ -1241,15 +1361,18 @@ const draw = (
       kept = undefined;
 
       over.refresh();
+      drags?.arrive();
     },
     close(): void {
       node.removeEventListener('click', click, { capture: true });
       node.removeEventListener('keydown', press, { capture: true });
       node.removeEventListener('keydown', selectByKey, { capture: true });
       node.removeEventListener('keydown', leave, { capture: true });
+      node.removeEventListener('keydown', sort, { capture: true });
       node.removeEventListener('keydown', step, { capture: true });
       cancelAnimationFrame(restoring);
       over.close();
+      drags?.close();
       resized.disconnect();
       described.disconnect();
       tree.cleanUp();
@@ -1327,6 +1450,11 @@ const RenderTree = Mount.makeStream(
           },
           row: (index: number, section: string) => {
             Queue.offerUnsafe(queue, Messages.PickedRow({ index, section }));
+          },
+          dropped: (dropped: readonly number[], section: string, before?: number) => {
+            const place = before === undefined ? {} : { before };
+
+            Queue.offerUnsafe(queue, Messages.Dropped({ files: dropped, section, ...place }));
           },
           folder: (inside?: readonly number[]) => {
             const about = inside === undefined ? {} : { files: inside };
@@ -1438,6 +1566,7 @@ export const FileTree = Html.component({
     PickedHeading: (context, message) => context.emit(message),
     PickedRow: (context, message) => context.emit(message),
     FocusedFolder: (context, message) => context.emit(message),
+    Dropped: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
   },
   view: (h) =>
