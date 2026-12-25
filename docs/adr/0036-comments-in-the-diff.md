@@ -38,8 +38,9 @@ Keep the page of a comment that is being written, however far the reader scrolls
 the next letter would run a hotkey.
 
 In a rendered document, put a comment under the whole block, such as a paragraph or a list item, and
-save the lines that the block was written as. Do not keep single words there: the source has marks
-between them that the reader does not see, so they cannot always be found again.
+save the characters that the selected words were written as. The parser says where it read each
+word, because a search could find the same word in an address. When some text has no such place, as
+in a table of front matter, the comment is about the lines of the whole block.
 
 Leave the changes unmarked when the reader comments, because a question about a line does not mean
 that it is viewed.
@@ -49,8 +50,7 @@ that it is viewed.
 The code moves down when a comment appears, but not when an edit starts or ends. Nothing in the
 comment says how to end an edit, because clicking elsewhere does it and the text is already saved.
 
-One comment shows in both the source and the rendered text of a document. In the rendered text, a
-comment on a few words covers more than the reader selected.
+One comment shows in both the source and the rendered text of a document.
 
 ## Alternatives considered
 

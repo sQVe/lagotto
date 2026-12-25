@@ -4,6 +4,8 @@ import type { Row } from '../prose/markdown.ts';
 import type { Comment, Covered } from './lines.ts';
 import { tiesOn } from './ties.ts';
 import type { Ties } from './ties.ts';
+import { cutWords, wordsIn } from './words.ts';
+import type { Cut } from './words.ts';
 
 type Version = Covered['under'];
 
@@ -54,18 +56,28 @@ const rangesOf = (rows: readonly Row[], picked: ReadonlySet<Row>, version: Versi
   return ranges;
 };
 
-/** Says what a comment on some rows is about. A deleted row counts as old, every other as new. */
-export const coverRows = (rows: readonly Row[], picked: ReadonlySet<Row>): Covered | undefined => {
-  const last = rows.findLast(
-    (row) => picked.has(row) && linesIn(row, versionOf(row)) !== undefined,
-  );
+/**
+ * Says what a comment on some rows is about. A deleted row counts as old, every other as new. A cut
+ * leaves out what is before it in the first row, and after it in the last one.
+ */
+export const coverRows = (
+  rows: readonly Row[],
+  picked: ReadonlySet<Row>,
+  cut?: Cut,
+): Covered | undefined => {
+  const shown = rows.filter((row) => picked.has(row) && linesIn(row, versionOf(row)) !== undefined);
+  const last = shown.at(-1);
 
-  return (
-    last && {
-      lines: { old: rangesOf(rows, picked, 'old'), new: rangesOf(rows, picked, 'new') },
-      under: versionOf(last),
-    }
-  );
+  if (!last) {
+    return undefined;
+  }
+
+  const whole: Covered = {
+    lines: { old: rangesOf(rows, picked, 'old'), new: rangesOf(rows, picked, 'new') },
+    under: versionOf(last),
+  };
+
+  return (cut && cutWords(shown, whole, cut)) ?? whole;
 };
 
 const overlaps = (own: LineRange | undefined, ranges: readonly LineRange[]) =>
@@ -111,10 +123,15 @@ export const markRows = (
   );
 
   const current = placed.find(({ id }) => id === lit)?.lines.new ?? [];
+  const inUse = comments.find(({ id }) => id === lit);
+
+  // Words light up by themselves.
+  const hasWords = (row: Row | undefined) =>
+    row !== undefined && inUse !== undefined && wordsIn(row, inUse).length > 0;
 
   return ties.map(({ beside, below }, at) => ({
     beside,
     below,
-    isAbout: overlaps([at + 1, at + 1], current),
+    isAbout: overlaps([at + 1, at + 1], current) && !hasWords(rows[at]),
   }));
 };

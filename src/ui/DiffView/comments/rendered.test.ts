@@ -5,6 +5,7 @@ import { compareDocuments, contextRows } from '../prose/markdown.ts';
 import type { Row } from '../prose/markdown.ts';
 import type { Covered } from './lines.ts';
 import { coverRows, markRows, placeInRows } from './rendered.ts';
+import { wordsIn } from './words.ts';
 
 const rowsOf = (base: string, after: string) =>
   compareDocuments({
@@ -127,4 +128,75 @@ test('joins rows apart, dotted past those between', () => {
 
   expect(marks.map(({ isAbout }) => isAbout)).toEqual([true, false, false, false, true]);
   expect(marks.at(-1)?.below).toBeUndefined();
+});
+
+const wordsBase = `Some old **words** stay here.
+
+Next one.
+`;
+
+const wordsAfter = `Some new **words** stay here.
+
+Next one.
+`;
+
+const wordRows = rowsOf(wordsBase, wordsAfter);
+
+/** A comment on the text from one phrase to another one. */
+const onWords = (first: string, last = first) => {
+  const texts = wordRows.map((row) => textOf(row) ?? '');
+  const top = texts.findIndex((text) => text.includes(first));
+  const bottom = texts.findIndex((text) => text.includes(last));
+
+  return coverRows(wordRows, new Set(wordRows.slice(top, bottom + 1)), {
+    from: texts[top]?.indexOf(first) ?? 0,
+    to: (texts[bottom]?.indexOf(last) ?? 0) + last.length,
+  });
+};
+
+const shownWords = (covered: Covered | undefined) =>
+  wordRows.map((row) =>
+    covered ? wordsIn(row, covered).map(([from, to]) => textOf(row)?.slice(from, to)) : [],
+  );
+
+test('words are about their characters in the source, and are found again', () => {
+  const covered = onWords('words');
+
+  expect(covered).toEqual({ ...about([], [[1, 1]]), characters: [11, 16] });
+  expect(shownWords(covered)).toEqual([['words'], []]);
+});
+
+test('removed words of an edited paragraph are about the old version', () => {
+  const covered = onWords('old');
+
+  expect(covered).toEqual({ ...about([[1, 1]], []), characters: [5, 8] });
+  expect(shownWords(covered)).toEqual([['old'], []]);
+});
+
+test('words from one paragraph into another leave out what was removed between them', () => {
+  const covered = onWords('Some', 'Next');
+
+  expect(covered).toEqual({ ...about([], [[1, 3]]), characters: [0, 4] });
+  expect(shownWords(covered)).toEqual([['Some ', 'new words stay here.'], ['Next']]);
+});
+
+test('all of the text is the whole block', () => {
+  expect(onWords('Next one.')).toEqual(about([], [[3, 3]]));
+});
+
+test('words of a removed and an added paragraph are about both of them', () => {
+  const cut = { from: 6, to: 7 };
+  const picked = isIn('Going away now.', 'A wholly new paragraph.');
+
+  expect(coverRows(rows, picked, cut)).toEqual(coverRows(rows, picked));
+});
+
+test('only words light up, and not the block that has them', () => {
+  const covered = onWords('words') ?? about([], []);
+  const marks = markRows(wordRows, [{ ...covered, id: 'a', index: 0, text: 'Why?' }], 'a');
+
+  expect(marks.map(({ beside, isAbout }) => [beside, isAbout])).toEqual([
+    ['solid', false],
+    [undefined, false],
+  ]);
 });

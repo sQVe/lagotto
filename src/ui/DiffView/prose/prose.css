@@ -388,6 +388,15 @@
   outline-color: var(--color-match-current);
 }
 
+::highlight(commented) {
+  text-decoration: underline 2px var(--color-attention);
+}
+
+::highlight(current-comment) {
+  background: var(--color-selection);
+  color: var(--color-selection-text);
+}
+
 ::highlight(prose) {
   background: var(--color-selection);
   color: var(--color-selection-text);

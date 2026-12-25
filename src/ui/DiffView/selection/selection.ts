@@ -42,6 +42,9 @@ export type Selected =
       readonly rows: readonly string[];
       readonly first: number;
       readonly last: number;
+      /** Where it starts in the text of its first row, and ends in that of its last one. */
+      readonly from: number;
+      readonly to: number;
     }
   | Blocks;
 
@@ -220,6 +223,25 @@ export const proseCopy = (a: Endpoint, b: Endpoint): string | undefined => {
   rows[0] = rows[0]?.slice(first.offset) ?? '';
 
   return rows.join('\n');
+};
+
+/** The rows of a document with selected text, and where it starts and ends in them. */
+const proseSelected = (a: Endpoint, b: Endpoint): Selected => {
+  const { first, last } = proseRange(a, b);
+  const { rows } = a;
+  const isOne = first.line === last.line;
+  const isPast = !isOne && first.offset > 0 && first.offset === rows[first.line]?.length;
+  const isBefore = !isOne && last.offset === 0;
+  const end = last.line - Number(isBefore);
+
+  return {
+    kind: 'prose',
+    rows,
+    first: first.line + Number(isPast),
+    last: end,
+    from: isPast ? 0 : first.offset,
+    to: isBefore ? (rows[end]?.length ?? 0) : last.offset,
+  };
 };
 
 const codePaint = (
@@ -868,14 +890,7 @@ export const selection = (
     }
 
     if (selected.kind === 'prose') {
-      const { first, last } = proseRange(selected.anchor, selected.focus);
-      const { rows } = selected.anchor;
-      const isOne = first.line === last.line;
-      const isPast = first.offset > 0 && first.offset === rows[first.line]?.length;
-      const start = first.line + Number(isPast && !isOne);
-      const end = last.line - Number(last.offset === 0 && !isOne);
-
-      return [{ kind: 'prose', rows, first: start, last: end }];
+      return [proseSelected(selected.anchor, selected.focus)];
     }
 
     const code = rangesOf(selected, pages()).map(({ side, first, last }) => ({

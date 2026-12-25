@@ -14,11 +14,19 @@ import type { After, Comment, Covered, Numbered } from './lines.ts';
 import { markRows, placeInRows } from './rendered.ts';
 import type { RowMark } from './rendered.ts';
 import { tiesOn } from './ties.ts';
+import { wordsIn } from './words.ts';
 
 /** A drawn page of code. */
 interface Page {
   readonly index: number;
   readonly root: ShadowRoot;
+}
+
+/** A drawn row of a rendered document. */
+interface DrawnRow {
+  readonly index: number;
+  readonly row: Row;
+  readonly text: HTMLElement;
 }
 
 interface Entry {
@@ -76,8 +84,8 @@ export interface Comments {
     index: number,
     hidden: Readonly<Record<'old' | 'new', LineRange>>,
   ) => Pass | undefined;
-  /** Underlines the characters of comments on the drawn pages. */
-  readonly paintCharacters: (pages: readonly Page[]) => void;
+  /** Underlines the characters of comments on the drawn pages and rows. */
+  readonly paintCharacters: (pages: readonly Page[], rows: readonly DrawnRow[]) => void;
   /** Redraws without ending the edit of the comment that has the focus. */
   readonly keepFocus: (action: () => void) => void;
   /** Puts the cursor back in its comment as soon as that is drawn, or in a new one, which it returns. */
@@ -494,20 +502,32 @@ export const diffComments = ({
     );
   };
 
-  const paintCharacters = (pages: readonly Page[]) => {
+  const rangesOnPage = ({ index, root }: Page) =>
+    columnsOf(root).flatMap((column) =>
+      commentsIn(index)
+        .filter((comment) => isJoinedIn(column, comment))
+        .flatMap((comment) =>
+          textRanges(column, comment).map((range) => ({ id: comment.id, range })),
+        ),
+    );
+
+  const rangesInRow = ({ index, row, text }: DrawnRow) =>
+    commentsIn(index).flatMap((comment) =>
+      wordsIn(row, comment)
+        .flatMap(([from, to]) => lineRange(text, from, to))
+        .map((range) => ({ id: comment.id, range })),
+    );
+
+  const paintCharacters: Comments['paintCharacters'] = (pages, rows) => {
     const all = new Highlight();
     const current = new Highlight();
+    const found = [...pages.flatMap(rangesOnPage), ...rows.flatMap(rangesInRow)];
 
-    for (const { index, root } of pages) {
-      for (const column of columnsOf(root)) {
-        const here = commentsIn(index).filter((comment) => isJoinedIn(column, comment));
+    for (const { id, range } of found) {
+      all.add(range);
 
-        here.flatMap((comment) => textRanges(column, comment)).forEach((range) => all.add(range));
-
-        here
-          .filter(({ id }) => id === lit())
-          .flatMap((comment) => textRanges(column, comment))
-          .forEach((range) => current.add(range));
+      if (id === lit()) {
+        current.add(range);
       }
     }
 

@@ -2,6 +2,16 @@ import MarkdownIt from 'markdown-it';
 import type { Token } from 'markdown-it';
 
 import { frontMatter } from './frontMatter.ts';
+import {
+  findLines,
+  followText,
+  originsIn,
+  originsInCell,
+  originsOfText,
+  shownText,
+  writtenCell,
+} from './origins.ts';
+import type { Origin } from './origins.ts';
 
 export interface Part {
   text: string;
@@ -20,11 +30,14 @@ export interface Paragraph {
   end: number;
   raw: string;
   parts: Part[];
+  /** Where its text was written, when that is known for all of it. */
+  origins?: readonly Origin[];
   style: string;
   page: number;
 }
 
 const parser = new MarkdownIt({ html: false });
+const piecesOf = followText(parser);
 
 export const splitLines = (text: string): string[] => {
   const before = text.split('\n');
@@ -58,20 +71,7 @@ const inline = (tokens: Token[]) => {
         href = '';
       }
     } else {
-      let text = token.content;
-
-      if (token.type === 'softbreak') {
-        text = ' ';
-      }
-
-      if (token.type === 'hardbreak') {
-        text = '\n';
-      }
-
-      if (token.type === 'image') {
-        text = '[Image: ' + text + ']';
-      }
-
+      const text = shownText(token);
       const tags = token.type === 'code_inline' ? [...marks, 'code'] : [...marks];
 
       const target = token.type === 'image' ? JSON.stringify(token.attrs) : '';
@@ -105,6 +105,12 @@ const frontMatterEnd = (lines: string[]) => {
   const isMapping = inside.some((line) => /^[^\s:][^:]*:(?:\s|$)/u.test(line));
 
   return isEmpty || isMapping ? closing + 1 : 0;
+};
+
+const place = (row: Paragraph, origins: readonly Origin[] | undefined) => {
+  if (origins) {
+    row.origins = origins;
+  }
 };
 
 export const paragraphs = (
@@ -173,6 +179,7 @@ export const paragraphs = (
       const row = add(line, line + 1, 'pre', [{ text, marks: [] }], editStart);
 
       row.continuesCode = index > 0;
+      place(row, originsOfText(text, lines, line));
     }
 
     cursor = end;
@@ -181,6 +188,31 @@ export const paragraphs = (
   const stack: string[] = [];
   let table: Paragraph | undefined;
   let cells = 0;
+  /** Where the next cell starts in its line. */
+  let cellAt = 0;
+
+  const placeCell = (row: Paragraph, { content, children }: Token) => {
+    const line = row.start;
+    const written = writtenCell(content);
+    const column = lines[line]?.indexOf(written, cellAt) ?? -1;
+
+    if (!row.origins || column === -1) {
+      delete row.origins;
+
+      return;
+    }
+
+    const spot = { line, column };
+    const between = cells > 0 ? [{ size: 1, from: spot, to: spot }] : [];
+
+    row.origins = [
+      ...row.origins,
+      ...between,
+      ...originsInCell(content, spot, piecesOf(children ?? [])),
+    ];
+
+    cellAt = column + written.length;
+  };
 
   const cell = (token: Token) => {
     if (token.type === 'tr_open' && token.map) {
@@ -189,10 +221,10 @@ export const paragraphs = (
 
       const end = style === 'tableHead' ? token.map[1] + 1 : token.map[1];
 
-      add(token.map[0], end, style, []);
-      table = rows.at(-1);
-
+      table = add(token.map[0], end, style, []);
+      table.origins = [];
       cells = 0;
+      cellAt = 0;
     }
 
     if (token.type === 'tr_close') {
@@ -200,6 +232,8 @@ export const paragraphs = (
     }
 
     if (table && token.type === 'inline') {
+      placeCell(table, token);
+
       if (cells++ > 0) {
         table.parts.push({ text: '\t', marks: [] });
       }
@@ -236,7 +270,11 @@ export const paragraphs = (
     const style = fields ? 'yamlTable' : 'frontmatter';
     const parts = (fields ?? [text]).map((value) => ({ text: value, marks: [] }));
 
-    add(0, end, style, parts);
+    const row = add(0, end, style, parts);
+
+    if (!fields) {
+      place(row, originsOfText(text, lines, 1));
+    }
 
     return '\n'.repeat(end) + lines.slice(end).join('\n');
   };
@@ -285,7 +323,11 @@ export const paragraphs = (
       const limit = headingEnd ?? end;
 
       headingEnd = undefined;
-      add(start, limit, style, inline(token.children ?? []));
+      const children = token.children ?? [];
+      const row = add(start, limit, style, inline(children));
+      const spots = findLines(token.content, lines, start);
+
+      place(row, spots && originsIn(token.content, spots, piecesOf(children)));
     } else if (token.type === 'fence' || token.type === 'code_block') {
       missing(start);
       code(token, start, end);

@@ -12,6 +12,7 @@ import { diffComments } from './comments/comments.ts';
 import { coverSelection, lastLine } from './comments/lines.ts';
 import type { After, Comment, Covered, SelectedPage } from './comments/lines.ts';
 import { coverRows, placeInRows } from './comments/rendered.ts';
+import type { Cut } from './comments/words.ts';
 import { currentLine } from './currentLine.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts';
 import { gapStore } from './gaps/gaps.ts';
@@ -1557,6 +1558,8 @@ export const viewport = (
         item.commentMark = commentVersion;
       }
     }
+
+    return unmarked.some(({ block }) => block.row !== undefined);
   };
 
   /** Continues the joining line of a comment past the hidden rows of a rendered document. */
@@ -1576,9 +1579,7 @@ export const viewport = (
 
   /** Draws the joining lines of pages that do not show them as they are now. */
   const markComments = (items: readonly Mounted[]) => {
-    let isChanged = false;
-
-    markRows(items);
+    let isChanged = markRows(items);
 
     for (const item of items) {
       const { block, element } = item;
@@ -1598,13 +1599,21 @@ export const viewport = (
     }
 
     if (isChanged) {
-      const pages = Array.from(mounted.values()).flatMap(({ block }) => {
-        const drawn = block.rows === undefined ? undefined : drawnPage(block.page);
+      const drawn = Array.from(mounted.values());
 
-        return drawn ? [{ index: block.index, root: drawn }] : [];
+      const pages = drawn.flatMap(({ block }) => {
+        const page = block.rows === undefined ? undefined : drawnPage(block.page);
+
+        return page ? [{ index: block.index, root: page }] : [];
       });
 
-      comments.paintCharacters(pages);
+      const rows = drawn.flatMap(({ block: { index, row }, element }) => {
+        const text = element.querySelector<HTMLElement>('.prose');
+
+        return row && text ? [{ index, row, text }] : [];
+      });
+
+      comments.paintCharacters(pages, rows);
     }
   };
 
@@ -1666,32 +1675,31 @@ export const viewport = (
     readRows(renderer.diffOf(block, await cache.load(block.page)), drawing.layout);
 
   /** What a comment on some rows would be about: those in the first rendered document. */
-  const aboutRows = (isPicked: (row: Row, index: number) => boolean): About | undefined => {
+  const aboutRows = (
+    isPicked: (row: Row, index: number) => boolean,
+    cut?: Cut,
+  ): About | undefined => {
     const all = plan.blocks.filter(({ row, index }) => row !== undefined && isPicked(row, index));
     const [first] = all;
     const blocks = all.filter(({ index }) => index === first?.index);
     const last = blocks.at(-1);
     const rows = first && documents.loaded.get(first.index)?.visible;
-    const covered = rows && coverRows(rows, new Set(blocks.flatMap(({ row }) => row ?? [])));
+    const covered = rows && coverRows(rows, new Set(blocks.flatMap(({ row }) => row ?? [])), cut);
 
     return last && covered && { index: last.index, covered, first: { block: first, row: 0 }, last };
   };
 
   const aboutSelectedRows = () => {
     const parts = selected();
+    const text = parts.find((part) => part.kind === 'prose');
 
-    return aboutRows((row, index) =>
-      parts.some((part) => {
-        if (part.kind === 'blocks') {
-          return part.blocks.includes(row);
-        }
+    return aboutRows((row, index) => {
+      const passage = documents.loaded.get(index)?.passages.get(row);
+      const isIn = text !== undefined && passage?.rows === text.rows;
+      const hasText = isIn && passage.line >= text.first && passage.line <= text.last;
 
-        const passage = documents.loaded.get(index)?.passages.get(row);
-        const isIn = part.kind === 'prose' && passage?.rows === part.rows;
-
-        return isIn && passage.line >= part.first && passage.line <= part.last;
-      }),
-    );
+      return hasText || parts.some((part) => part.kind === 'blocks' && part.blocks.includes(row));
+    }, text);
   };
 
   /** What a comment on the selected code would be about: its lines in the first file with code. */

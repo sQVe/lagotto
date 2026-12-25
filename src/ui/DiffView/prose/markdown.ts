@@ -2,6 +2,7 @@ import { diffArrays, diffWordsWithSpace } from 'diff';
 
 import type { Lines } from '../../../core/lineRanges.ts';
 import { assignLines } from '../layout/rowLines.ts';
+import type { Origin } from './origins.ts';
 import { paragraphs, showsWithoutText } from './paragraphs.ts';
 import type { Paragraph, Part } from './paragraphs.ts';
 import type { Snapshot } from './reconstruct.ts';
@@ -17,7 +18,7 @@ export interface Row extends Paragraph {
    */
   pictures?: { before?: string; after?: string };
   /** Where its earlier version was, when one row shows both. */
-  before?: { start: number; end: number };
+  before?: { start: number; end: number; origins?: readonly Origin[] };
   /** The changed lines that it shows. */
   lines?: Lines;
   gap?: { first: number; last: number; trailing: boolean };
@@ -167,6 +168,12 @@ const splitsColumns = (style: string, words: WordChange[]) => {
   });
 };
 
+const placeOf = ({ start, end, origins }: Paragraph) => ({
+  start,
+  end,
+  ...(origins ? { origins } : {}),
+});
+
 const detail = (old: Paragraph, next: Paragraph) => {
   const before = prose(old);
   const after = prose(next);
@@ -191,9 +198,7 @@ const detail = (old: Paragraph, next: Paragraph) => {
   const editPages = [...next.editPages, ...old.editPages];
   const page = editPages[0] ?? next.page;
 
-  const { start, end } = old;
-
-  return { ...next, parts, changed: true, hidden, editPages, page, before: { start, end } };
+  return { ...next, parts, changed: true, hidden, editPages, page, before: placeOf(old) };
 };
 
 const concealed = (row: Paragraph) => {
@@ -356,9 +361,9 @@ export const compareDocuments = ({
 
     if (!change.added) {
       for (const row of change.value) {
-        const { start, end } = before[oldPlace++] ?? row;
+        const old = before[oldPlace++] ?? row;
 
-        rows.push({ ...row, changed: false, hidden: false, before: { start, end } });
+        rows.push({ ...row, changed: false, hidden: false, before: placeOf(old) });
       }
     }
   }

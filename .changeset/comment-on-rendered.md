@@ -2,5 +2,5 @@
 'lagotto': minor
 ---
 
-Comment on rendered Markdown. Select some text and press C. The comment goes under the whole
-paragraph, and you see it in the source too.
+Comment on rendered Markdown. Select some text and press C. The words get an underline and the
+comment goes under their paragraph. You see it in the source too.
