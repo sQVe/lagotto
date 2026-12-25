@@ -10,17 +10,6 @@ export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'sw
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
 );
 
-/** Moves the focus out of the sidebar as it closes, because a hidden element cannot keep it. */
-export const LeaveSidebar = Command.make('LeaveSidebar', { args: {} }, () =>
-  Effect.sync(() => {
-    if (document.activeElement?.closest('.sidebar')) {
-      document.querySelector<HTMLElement>('.sidebarButton')?.focus({ preventScroll: true });
-    }
-
-    return ReviewMessage.LeftSidebar();
-  }),
-);
-
 const nextFrame = Effect.callback<number>((resume) => {
   const frame = requestAnimationFrame((time) => {
     resume(Effect.succeed(time));
@@ -30,6 +19,24 @@ const nextFrame = Effect.callback<number>((resume) => {
     cancelAnimationFrame(frame);
   });
 });
+
+/**
+ * Moves the focus out of the sidebar as it closes, because a hidden element cannot keep it. The
+ * button that opens it again is only drawn after that.
+ */
+export const LeaveSidebar = Command.make('LeaveSidebar', { args: {} }, () =>
+  Effect.suspend(() => {
+    const isInside = Boolean(document.activeElement?.closest('.sidebar'));
+
+    return Effect.map(nextFrame, () => {
+      if (isInside) {
+        document.querySelector<HTMLElement>('.sidebarButton')?.focus({ preventScroll: true });
+      }
+
+      return ReviewMessage.LeftSidebar();
+    });
+  }),
+);
 
 /** Lets the reader go on in the diff, once the closed dialog has given the focus back elsewhere. */
 export const FocusDiff = Command.make('FocusDiff', { args: {} }, () =>

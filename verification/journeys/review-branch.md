@@ -289,10 +289,10 @@ Unicode, one indented by 70 spaces, an empty line, a long link and a word of 300
 
 Use the repository from Wrap long lines, with a few more files. Repeat in light and dark.
 
-1. Scroll until the second row of a wrapped line is at the top. Close and open the sidebar with the
-   button above the file list, Ctrl+B, Ctrl+K and by dragging its edge to the left. Expect that line
-   to stay at the top each time. Expect the button at the end of the sidebar while it is open, and
-   otherwise at the start of the header at the top, which alone leaves room for it.
+1. Scroll until the second row of a wrapped line is at the top. Close and open the sidebar with
+   Ctrl+B, Ctrl+K and by dragging its edge to the left. Expect that line to stay at the top each
+   time. While it is closed, expect a button that opens it at the start of the header at the top,
+   which alone leaves room for it. Expect no such button while it is open.
 2. Drag the edge far to the left and back before you let go. Expect the sidebar to go and come back.
    Let go while it is gone, open it and expect the width from before the drag.
 3. Close the sidebar with Ctrl+B and rest on the button. Expect the branch, its base and Ctrl and B.
@@ -303,7 +303,8 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    down with N, open it and expect the tree at that file, with its closed folders still closed.
    Scroll the tree away, close and open the sidebar and expect the same.
 5. Tab to the tree and press Ctrl+B. Expect the focus on the button, and Space to press it. Repeat
-   with Ctrl+K. Click the button and press Space. Expect the current change marked as viewed.
+   with Ctrl+K. Open the sidebar with the button and press Space. Expect the current change marked
+   as viewed.
 6. Reload with the sidebar closed. Expect it closed. Make the window 600 pixels wide and expect the
    button to work there too. Expect a long path to shorten beside it.
 7. In Electron, close the sidebar. Drag the window by the empty part of the header at the top, and

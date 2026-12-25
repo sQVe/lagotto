@@ -7,7 +7,6 @@ import { tip } from '../kit/overlays/Tooltip.ts';
 import { commands, keysOf } from './commands.ts';
 
 interface SidebarButton<M> {
-  readonly open: boolean;
   /** Which branches the review compares. */
   readonly compared: string;
   /** How many files the review shows. */
@@ -19,25 +18,21 @@ interface SidebarButton<M> {
   readonly pressed: M;
 }
 
-/** Opens and closes the sidebar, and says what the closed one would. */
+/** Opens the closed sidebar, and says what it would. */
 export const sidebarButton = <M>(
   h: Html.H<M>,
-  { open, compared, counted, hiding, partial, pressed }: SidebarButton<M>,
+  { compared, counted, hiding, partial, pressed }: SidebarButton<M>,
 ): Html.Element<M, never, Html.Events, HTMLButtonElement, 'button'> => {
-  const action = open ? 'Hide sidebar' : 'Show sidebar';
+  const action = 'Show sidebar';
   const count = partial ? [counted + ' shown'] : [];
   const hidden = hiding === undefined ? [] : ['hidden: ' + hiding];
-  const state = open ? [] : [compared, ...count, ...hidden];
-  const detail = open ? undefined : state.join(' · ');
-  const icon = open ? icons.hideSidebar : icons.showSidebar;
-  const expanded = open ? 'true' : 'false';
-  const marked = partial && !open ? '' : undefined;
+  const state = [compared, ...count, ...hidden];
+  const marked = partial ? '' : undefined;
 
   return button(h, 'icon', pressed)
     .class('sidebarButton')
     .attr('aria-label', [action, ...state].join(', '))
-    .attr('aria-expanded', expanded)
     .attr('data-marked', marked)
-    .attrs(tip(action, detail, keysOf(commands.sidebar)))
-    .children(drawIcon(h, icon));
+    .attrs(tip(action, state.join(' · '), keysOf(commands.sidebar)))
+    .children(drawIcon(h, icons.showSidebar));
 };
