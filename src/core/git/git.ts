@@ -1,4 +1,4 @@
-import { isUtf8 } from 'node:buffer';
+import { Buffer, isUtf8 } from 'node:buffer';
 import { readlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -23,6 +23,7 @@ import { pictureAddress } from './pictures.ts';
 import { addQuiet } from './quietDiff.ts';
 import { searchDiff } from './searchDiff.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
+import { linesOf, versionsIn } from './versions.ts';
 
 interface Capture {
   readonly index: PatchIndex;
@@ -761,6 +762,55 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
+    // Keep a byte order mark, as the window does. Effect leaves it out when it reads a string.
+    const readLines = Effect.fn('readLines')(function* (path: string) {
+      const bytes = yield* fs.readFile(path);
+      const text = Buffer.from(bytes).toString('utf8');
+
+      return linesOf(text);
+    });
+
+    /** Reads all lines of both versions of a file. */
+    const readVersions = Effect.fn('readVersions')(
+      function* (id: number) {
+        const file = files[id];
+
+        if (!file) {
+          return yield* new ReviewError({ message: 'Unknown file.' });
+        }
+
+        // The patch of an added or deleted file has all of its lines.
+        if (file.old === undefined) {
+          return versionsIn(yield* readPatch(snapshot, file));
+        }
+
+        if (file.gaps === undefined) {
+          const patch = yield* readPatch(snapshot, file);
+
+          // Git shows no lines of a binary file.
+          if (/^(?:Binary files|GIT binary patch)/mu.test(patch.toString('latin1'))) {
+            return { old: [], new: [] };
+          }
+
+          // Only the name or the mode changed.
+          const copy = { object: file.old, target: oldCopy(id) };
+
+          yield* copying.withPermit(copyOldFile(root, copy, file));
+          const lines = yield* readLines(oldCopy(id));
+
+          return { old: lines, new: lines };
+        }
+
+        yield* openNewFile(id);
+
+        return {
+          old: yield* readLines(oldCopy(id)),
+          new: yield* readLines(newCopy(id)),
+        };
+      },
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
     let searches = 0;
 
     const searchText = Effect.fn('searchText')(
@@ -871,6 +921,7 @@ const build = Effect.fn('build')(
       readOldFile,
       readHidden,
       readChanges,
+      readVersions,
       searchText,
     };
   },

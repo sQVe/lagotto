@@ -1,0 +1,205 @@
+import { expect, it } from 'vitest';
+
+import { findQuote, quoteLines } from './quotes.ts';
+
+const code = (text: string) => text.split('\n');
+
+const file = code(`import { one } from './one.ts';
+
+const first = () => {
+  prepare();
+  return one();
+};
+
+const second = () => {
+  finish();
+  return one();
+};`);
+
+const quoteOf = (lines: readonly string[], from: number, to = from) => {
+  const [quote] = quoteLines({ old: [], new: lines }, { old: [], new: [[from, to]] }, 'new');
+
+  if (!quote) {
+    throw new Error('Nothing quoted');
+  }
+
+  return quote;
+};
+
+const cases: readonly {
+  readonly name: string;
+  readonly at: readonly [number, number];
+  readonly now: readonly string[];
+  readonly found: { readonly range: readonly [number, number]; readonly isSame: boolean };
+}[] = [
+  {
+    name: 'stays where nothing changed',
+    at: [4, 5],
+    now: file,
+    found: { range: [4, 5], isSame: true },
+  },
+  {
+    name: 'follows lines that others pushed down',
+    at: [8, 9],
+    now: ['// New', '', ...file],
+    found: { range: [10, 11], isSame: true },
+  },
+  {
+    name: 'tells lines apart that read the same by the code around them',
+    at: [10, 10],
+    now: [...file.slice(0, 3), ...file.slice(5)],
+    found: { range: [8, 8], isSame: true },
+  },
+  {
+    name: 'follows a line that occurs once when all code around it is new',
+    at: [9, 9],
+    now: ['start();', '  finish();', 'stop();'],
+    found: { range: [2, 2], isSame: true },
+  },
+  {
+    name: 'does not move to a line that reads the same elsewhere',
+    at: [10, 10],
+    now: file.slice(0, 7),
+    found: { range: [7, 7], isSame: false },
+  },
+  {
+    name: 'stays at a repeated line when most code around it is new',
+    at: [10, 10],
+    now: file.with(7, 'const third = () => {'),
+    found: { range: [10, 10], isSame: true },
+  },
+  {
+    name: 'covers what took the place of the lines',
+    at: [9, 9],
+    now: [...file.slice(0, 8), '  stop();', '  finish(true);', ...file.slice(9)],
+    found: { range: [9, 10], isSame: false },
+  },
+  {
+    name: 'stays at the line above when its lines are gone',
+    at: [9, 9],
+    now: [...file.slice(0, 8), ...file.slice(9)],
+    found: { range: [8, 8], isSame: false },
+  },
+  {
+    name: 'stays at the first line when the file is empty',
+    at: [9, 9],
+    now: [],
+    found: { range: [1, 1], isSame: false },
+  },
+];
+
+it.each(cases)('$name', ({ at, now, found }) => {
+  expect(findQuote(quoteOf(file, ...at), now)).toEqual(found);
+});
+
+it('is sure about lines without words only while the file is the same', () => {
+  const braces = ['{', '{', '}', '}', '', '{', '{', '}', '}'];
+  const quote = quoteOf(braces, 7);
+
+  expect(findQuote(quote, braces)).toEqual({ range: [7, 7], isSame: true });
+  expect(findQuote(quote, ['(', ...braces])).toEqual({ range: [7, 7], isSame: false });
+});
+
+const suite = code(`it('adds', () => {
+  const cart = open();
+  cart.add(book);
+  expect(cart.total).toBe(5);
+  cart.close();
+});
+
+it('adds twice', () => {
+  const cart = open();
+  cart.add(book);
+  expect(cart.total).toBe(5);
+  cart.close();
+});`);
+
+it('does not take code that always read the same for the lines that changed', () => {
+  const quote = quoteOf(suite, 11);
+  const fixed = suite.with(10, '  expect(cart.total).toBe(10);');
+
+  expect(findQuote(quote, fixed)).toEqual({ range: [11, 11], isSame: false });
+  expect(findQuote(quote, suite.slice(0, 6)).isSame).toBe(false);
+  expect(findQuote(quote, ['// New', ...suite])).toEqual({ range: [12, 12], isSame: true });
+});
+
+const fixedSuite = suite.with(10, '  expect(cart.total).toBe(9);');
+
+it.each([
+  ['a line is added above', suite.toSpliced(10, 0, '  // Now'), [12, 12], true],
+  ['the line above changes', suite.with(9, '  cart.add(two);'), [11, 11], true],
+  [
+    'it changes and another copy is added',
+    [...fixedSuite, '', ...suite.slice(0, 6)],
+    [11, 11],
+    false,
+  ],
+  ['it changes with the line above', fixedSuite.with(9, '  cart.add(two);'), [11, 11], false],
+  ['it changes and lines are added at the top', ['', '', '', ...fixedSuite], [14, 14], false],
+] as const)('stays with its own copy of repeated code when %s', (_, now, range, isSame) => {
+  const quote = quoteOf(suite, 11);
+
+  expect(findQuote(quote, now)).toEqual({ range, isSame });
+});
+
+it('finds the place of changed lines from the code below when that above changed too', () => {
+  const numbered = Array.from({ length: 100 }, (_, line) => 'row ' + (line + 1));
+  const quote = quoteOf(numbered, 30);
+  const edited = numbered.with(28, 'one').with(29, 'two');
+  const added = Array.from({ length: 20 }, () => 'new');
+
+  expect(findQuote(quote, [...added, ...edited])).toEqual({ range: [50, 50], isSame: false });
+  expect(findQuote(quote, edited.slice(10))).toEqual({ range: [20, 20], isSame: false });
+});
+
+it('takes the nearest of several places that look the same', () => {
+  const repeated = Array.from({ length: 5 }, () => ['one();', 'two();', 'three();']).flat();
+  const quote = quoteOf(repeated, 8);
+
+  expect(findQuote(quote, ['// New', ...repeated])).toEqual({ range: [9, 9], isSame: true });
+});
+
+it('quotes the lines of the version that the comment is under last', () => {
+  const versions = { old: ['a', 'b'], new: ['c', 'd', 'e'] };
+
+  const lines = {
+    old: [[2, 2]] as const,
+    new: [[1, 1] as const, [3, 9] as const],
+  };
+
+  const under = (side: 'old' | 'new') =>
+    quoteLines(versions, lines, side).map((quote) => [quote.side, quote.line, quote.code]);
+
+  expect(under('new')).toEqual([
+    ['old', 2, ['b']],
+    ['new', 1, ['c']],
+    ['new', 3, ['e']],
+  ]);
+
+  const lastUnderOld = under('old').at(-1);
+
+  expect(lastUnderOld).toEqual(['old', 2, ['b']]);
+});
+
+const settings = code(`api:
+  host: example
+  timeout: 30
+  retries: 2
+log:
+  level: info`);
+
+it('does not follow a line to new code elsewhere when another took its place', () => {
+  const quote = quoteOf(settings, 3);
+  const added = ['db:', '  pool: 4', '  timeout: 30'];
+
+  expect(findQuote(quote, [...settings.with(2, '  timeout: 60'), ...added])).toEqual({
+    range: [3, 3],
+    isSame: false,
+  });
+});
+
+it('follows a line that moved elsewhere in the file', () => {
+  const moved = [...settings.toSpliced(2, 1), 'db:', '  timeout: 30'];
+
+  expect(findQuote(quoteOf(settings, 3), moved)).toEqual({ range: [7, 7], isSame: true });
+});
