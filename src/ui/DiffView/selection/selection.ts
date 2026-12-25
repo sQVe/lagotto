@@ -1,12 +1,10 @@
 import { onMac } from '../../../kit/keyboard/platform.ts';
 import { latestCopy } from '../../../kit/latestCopy.ts';
 import { setMenu } from '../../../kit/overlays/contextMenu.ts';
-import { lineHeightOf } from '../../../kit/style/rowHeights.ts';
 import type { Side } from '../layout/place.ts';
 import type { Row } from '../prose/markdown.ts';
 import type { DocumentView } from '../prose/prose.ts';
 import {
-  boundary,
   emptyCell,
   inOrder,
   lineBeside,
@@ -23,30 +21,16 @@ import {
 import type { CodeRange, Point } from './codeRange.ts';
 import { pickedText, selectedText } from './copiedText.ts';
 import type { Read } from './copiedText.ts';
+import { codePaint } from './painted.ts';
+import { proseCopy, proseHit, prosePaint, proseSelected } from './passage.ts';
+import type { Endpoint, Passage, SelectedRows } from './passage.ts';
 import { dropLine, isOnlyPick, pickLines, toggleHunk } from './picks.ts';
 import type { Blocks, Hunk, Pick } from './picks.ts';
-
-export interface Passage {
-  rows: readonly string[];
-  line: number;
-}
-
-interface Endpoint extends Passage {
-  offset: number;
-}
 
 /** A selected part: code from one point to another in one version, or some rows of a document. */
 export type Selected =
   | (CodeRange & { readonly kind: 'code'; readonly pages: readonly number[] })
-  | {
-      readonly kind: 'prose';
-      readonly rows: readonly string[];
-      readonly first: number;
-      readonly last: number;
-      /** Where it starts in the text of its first row, and ends in that of its last one. */
-      readonly from: number;
-      readonly to: number;
-    }
+  | SelectedRows
   | Blocks;
 
 type SelectionState =
@@ -143,192 +127,6 @@ const isBeforeCaret = (event: MouseEvent) => {
 
 const isOwnPart = ({ target }: Event) =>
   target instanceof Element && target.closest(ownParts) !== null;
-
-const proseHit = (event: MouseEvent, passages: WeakMap<Element, Passage>) => {
-  const row = event.target instanceof Element ? event.target.closest('.prose') : null;
-
-  if (!row) {
-    return undefined;
-  }
-
-  const passage = passages.get(row);
-  const caret = document.caretPositionFromPoint(event.clientX, event.clientY);
-
-  if (!passage || !caret || !row.contains(caret.offsetNode)) {
-    return undefined;
-  }
-
-  const range = document.createRange();
-
-  range.selectNodeContents(row);
-  range.setEnd(caret.offsetNode, caret.offset);
-
-  return { ...passage, offset: range.toString().length };
-};
-
-const proseRange = (a: Endpoint, b: Endpoint) => {
-  const sameLine = a.line === b.line && a.offset <= b.offset;
-  const forward = a.line < b.line || sameLine;
-  const first = forward ? a : b;
-  const last = forward ? b : a;
-
-  return { first, last };
-};
-
-const prosePaint = (
-  node: HTMLElement,
-  passages: WeakMap<Element, Passage>,
-  a: Endpoint,
-  b: Endpoint,
-) => {
-  const { first, last } = proseRange(a, b);
-  const highlight = new Highlight();
-
-  for (const row of node.querySelectorAll<HTMLElement>('.prose')) {
-    const passage = passages.get(row);
-
-    if (passage?.rows !== a.rows || passage.line < first.line || passage.line > last.line) {
-      continue;
-    }
-
-    const range = document.createRange();
-
-    range.selectNodeContents(row);
-    const start = boundary(row, first.offset);
-    const end = boundary(row, last.offset);
-
-    if (passage.line === first.line && start) {
-      range.setStart(start.text, start.remaining);
-    }
-
-    if (passage.line === last.line && end) {
-      range.setEnd(end.text, end.remaining);
-    }
-
-    highlight.add(range);
-  }
-
-  CSS.highlights.set('prose', highlight);
-};
-
-export const proseCopy = (a: Endpoint, b: Endpoint): string | undefined => {
-  if (a.line === b.line && a.offset === b.offset) {
-    return undefined;
-  }
-
-  const { first, last } = proseRange(a, b);
-  const rows = a.rows.slice(first.line, last.line + 1);
-  const end = rows.length - 1;
-
-  rows[end] = rows[end]?.slice(0, last.offset) ?? '';
-  rows[0] = rows[0]?.slice(first.offset) ?? '';
-
-  return rows.join('\n');
-};
-
-/** The rows of a document with selected text, and where it starts and ends in them. */
-const proseSelected = (a: Endpoint, b: Endpoint): Selected => {
-  const { first, last } = proseRange(a, b);
-  const { rows } = a;
-  const isOne = first.line === last.line;
-  const isPast = !isOne && first.offset > 0 && first.offset === rows[first.line]?.length;
-  const isBefore = !isOne && last.offset === 0;
-  const end = last.line - Number(isBefore);
-
-  return {
-    kind: 'prose',
-    rows,
-    first: first.line + Number(isPast),
-    last: end,
-    from: isPast ? 0 : first.offset,
-    to: isBefore ? (rows[end]?.length ?? 0) : last.offset,
-  };
-};
-
-const codePaint = (
-  node: HTMLElement,
-  { anchor, focus, side }: { anchor: Point; focus: Point; side: Side },
-  pages: readonly number[],
-) => {
-  const highlight = new Highlight();
-  const [first, last] = inOrder(anchor, focus, pages);
-  const start = pages.indexOf(first.page);
-  const end = pages.indexOf(last.page);
-
-  for (const host of node.querySelectorAll('diffs-container')) {
-    const root = host.shadowRoot;
-    const page = pageOf(host);
-    const place = pages.indexOf(page);
-
-    if (!root || place < start || place > end) {
-      continue;
-    }
-
-    linesOf(root, side).forEach((row, line) => {
-      if (page === first.page && line < first.line) {
-        return;
-      }
-
-      if (page === last.page && line > last.line) {
-        return;
-      }
-
-      const range = document.createRange();
-
-      range.selectNodeContents(row);
-      const from = boundary(row, first.offset);
-      const to = boundary(row, last.offset);
-
-      if (from && page === first.page && line === first.line) {
-        range.setStart(from.text, from.remaining);
-      }
-
-      if (to && page === last.page && line === last.line) {
-        range.setEnd(to.text, to.remaining);
-      }
-
-      highlight.add(range);
-    });
-  }
-
-  CSS.highlights.set('review', highlight);
-};
-
-/** Where the first selected line of a rendered row is, or its first line when all of it is selected. */
-export const firstLineIn = (row: HTMLElement): { top: number; height: number } | undefined => {
-  const text = row.querySelector('.prose');
-
-  if (!text) {
-    return undefined;
-  }
-
-  const all = document.createRange();
-
-  all.selectNodeContents(text);
-
-  const painted = Array.from(CSS.highlights.get('prose') ?? []).find(
-    (range) => range instanceof Range && text.contains(range.startContainer),
-  );
-
-  const range = painted instanceof Range ? painted : all;
-  const line = Array.from(range.getClientRects()).find(({ width }) => width > 0);
-  const height = lineHeightOf(text);
-  const middle = line && line.top + line.height / 2 - row.getBoundingClientRect().top;
-
-  return middle === undefined ? undefined : { top: middle - height / 2, height };
-};
-
-/** The selected text, when it is within one line on screen, or nothing. */
-export const selectedLine = (): string => {
-  const [range, ...others] = ['review', 'prose'].flatMap((name) =>
-    Array.from(CSS.highlights.get(name) ?? []),
-  );
-
-  const text = range instanceof Range && others.length === 0 ? range.toString() : '';
-  const line = text.replace(/\n$/u, '');
-
-  return line.includes('\n') ? '' : line;
-};
 
 /** The selected code. */
 const rangesOf = (

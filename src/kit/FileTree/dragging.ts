@@ -1,16 +1,18 @@
-import { iconElement } from '../icons/iconElement.ts';
-import { fileAfter, findTarget, ownSlot, shiftOf } from './dropPlace.ts';
-import type { Dragged, DropRow, DropTarget } from './dropPlace.ts';
-
-/** A list that files can be dropped in, also while it has none. */
-interface DropList {
-  readonly section: string;
-  /** What the row in hand says over it. */
-  readonly label: string;
-  readonly icon: string;
-  /** Whether the reader sorts it by hand. */
-  readonly sorted: boolean;
-}
+import {
+  findBetween,
+  isMissing,
+  isOpenBar,
+  isShown,
+  makeBar,
+  placeOf,
+  rowsAbove,
+  shiftNow,
+} from './dropBars.ts';
+import type { Bar, DropList, DropLists } from './dropBars.ts';
+import { fileAfter, findTarget, ownSlot } from './dropPlace.ts';
+import type { DropRow } from './dropPlace.ts';
+import { scrollSpeed } from './edgeScroll.ts';
+import { describeGoal, makeGhost } from './ghost.ts';
 
 /** What the reader picked up. */
 interface Carried {
@@ -40,36 +42,19 @@ interface Point {
   readonly y: number;
 }
 
-/** Stands in for the heading of a list that is out of sight or has no files yet. */
-interface Bar {
-  readonly section: string;
-  readonly element: HTMLElement;
-  /** Whether a drop there does something. */
-  readonly takes: boolean;
-}
-
-interface Drag {
+interface Drag extends DropLists {
   readonly carried: Carried;
-  readonly dragged: Dragged;
-  readonly places: ReadonlyMap<string, number>;
-  readonly lists: readonly DropList[];
   readonly ghost: HTMLElement;
   readonly goal: HTMLElement;
   readonly shield: HTMLElement;
-  readonly bars: readonly Bar[];
   /** How far below the top of the row the pointer took it. */
   readonly held: number;
   /** Where on screen it was taken. */
   readonly from: number;
   point: Point;
-  target: DropTarget | undefined;
-  /** The open place in the sorted list. It stays open, so nothing slides away below the pointer. */
-  open: number | undefined;
   /** How far the list was scrolled in the last frame, and when that was. */
   scrolled: number;
   time: number;
-  /** Whether the target is a bar, which has no places. */
-  isBar: boolean;
   /** Whether it was dropped, and the rows do not show the new order yet. */
   isWaiting: boolean;
 }
@@ -78,15 +63,7 @@ const minDistance = 6;
 const slide = { duration: 150, easing: 'ease-out' };
 /** Not `transform`, which would draw each row on a layer of its own and show the seams between them. */
 const slideStyle = `margin-top ${slide.duration}ms ${slide.easing}`;
-const scrollEdge = 64;
-/** In a low window, some of the list between the edges has to hold still. */
-const edgeShare = 0.25;
-const goalIcon = '12';
-/** In pixels per millisecond. */
-const fastestScroll = 0.72;
 const longestFrame = 50;
-/** Heights on screen are not always whole pixels. */
-const sliver = 0.02;
 const half = 0.5;
 /** How far outside the lists the pointer has to be to let a file go where it was. */
 const awayDistance = 48;
@@ -100,54 +77,7 @@ const rowSelector = '[data-item-path]:not([data-file-tree-sticky-row="true"])';
 const holds = (folder: string, path: string) =>
   folder.endsWith('/') && folder !== path && path.startsWith(folder);
 
-const isShown = (element: HTMLElement) => !element.hasAttribute('hidden');
-
 const isStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const makeGhost = (row: HTMLElement, count: number) => {
-  const ghost = document.createElement('div');
-  const copy = document.importNode(row, true);
-  const place = row.getBoundingClientRect();
-  const goal = document.createElement('span');
-
-  for (const name of ['id', 'role', 'data-item-path', 'data-tip', 'data-menu', 'data-pointed']) {
-    copy.removeAttribute(name);
-  }
-
-  copy.removeAttribute('data-item-selected');
-  copy.style.translate = 'none';
-
-  ghost.dataset['ghost'] = '';
-  ghost.setAttribute('aria-hidden', 'true');
-  ghost.inert = true;
-  ghost.style.left = place.left + 'px';
-  ghost.style.width = place.width + 'px';
-  goal.dataset['goal'] = '';
-  ghost.append(copy);
-
-  if (count > 1) {
-    const badge = document.createElement('span');
-
-    badge.dataset['count'] = '';
-    badge.textContent = String(count);
-    ghost.append(badge);
-  }
-
-  ghost.append(goal);
-
-  return { ghost, goal };
-};
-
-const makeBar = (section: string, takes: boolean, isMissing: boolean): Bar => {
-  const element = document.createElement('div');
-
-  element.className = 'dropBar';
-  element.textContent = section;
-  element.hidden = true;
-  element.toggleAttribute('data-missing', isMissing);
-
-  return { section, element, takes };
-};
 
 const suppressClick = (event: Event) => {
   event.stopPropagation();
@@ -192,57 +122,6 @@ export const dragging = ({
     node.style.paddingTop = above === 0 ? '' : above * rowHeight + 'px';
     node.style.paddingBottom = below === 0 ? '' : below * rowHeight + 'px';
   };
-
-  const isMissing = ({ places }: Drag, section: string) => !places.has(section + '/');
-
-  /** How many rows the list makes room for above it. A list that takes a file there opens a place. */
-  const rowsAbove = (now: Drag) => {
-    const { sorted } = now.dragged;
-
-    if (!now.bars.some(({ section }) => section === sorted) || !isMissing(now, sorted)) {
-      return 0;
-    }
-
-    return now.target?.section === sorted ? 2 : 1;
-  };
-
-  /** The list without files that belongs between two others, and the row that it goes before. */
-  const findBetween = ({ bars, lists: all, places, dragged }: Drag) => {
-    for (const bar of bars) {
-      const { section } = bar;
-      const later = all.slice(all.findIndex((list) => list.section === section) + 1);
-
-      const at = later
-        .map((list) => places.get(list.section + '/'))
-        .find((row) => row !== undefined);
-
-      if (section !== dragged.sorted && !places.has(section + '/') && at !== undefined) {
-        return { bar, at };
-      }
-    }
-
-    return undefined;
-  };
-
-  /** By how many rows a row is away from its place. */
-  const shiftNow = (now: Drag, place: number) => {
-    const { dragged, open, target, isBar } = now;
-    const between = findBetween(now);
-    const shift = shiftOf(dragged, open, place);
-
-    if (!between || place < between.at) {
-      return shift;
-    }
-
-    return shift + (isBar && target?.section === between.bar.section ? 2 : 1);
-  };
-
-  const isOpenBar = ({ isBar, target }: Drag, section: string) =>
-    isBar && target?.section === section;
-
-  /** How many rows headings take, with the place that is open below one. */
-  const rowsOf = (now: Drag, bars: readonly Bar[]) =>
-    bars.length + (bars.some(({ section }) => isOpenBar(now, section)) ? 1 : 0);
 
   /** The list whose heading the tree sticks to the top. */
   const stuckSection = () => {
@@ -320,22 +199,6 @@ export const dragging = ({
   /** The list that a drop would move files to, or nothing over the one that they are in. */
   const goalOf = ({ carried, target, lists: all }: Drag) =>
     all.find(({ section }) => section === target?.section && section !== carried.from);
-
-  /** Says on the row in hand what letting go does, unless it stays in its list. */
-  const describeGoal = ({ ghost, goal: badge }: Drag, goal: DropList | undefined) => {
-    ghost.toggleAttribute('data-leaving', goal !== undefined);
-
-    if (goal && badge.textContent !== goal.label) {
-      const icon = iconElement(goal.icon);
-
-      icon.setAttribute('width', goalIcon);
-      icon.setAttribute('height', goalIcon);
-      const label = document.createElement('span');
-
-      label.textContent = goal.label;
-      badge.replaceChildren(icon, label);
-    }
-  };
 
   const markTarget = (now: Drag) => {
     const { target, bars, isBar } = now;
@@ -446,56 +309,6 @@ export const dragging = ({
     markTarget(now);
   };
 
-  /** How many rows from the top the heading of a list belongs, as far as the list is scrolled. */
-  const naturalTop = (now: Drag, section: string) => {
-    const { dragged, open, places, bars } = now;
-    const place = places.get(section + '/');
-    const from = rowsAbove(now) - (scroller()?.scrollTop ?? 0) / rowHeight;
-
-    if (place !== undefined) {
-      return from + place + shiftNow(now, place);
-    }
-
-    if (section === dragged.sorted) {
-      return 0;
-    }
-
-    const between = findBetween(now);
-
-    if (between?.bar.section === section) {
-      return from + between.at + shiftOf(dragged, open, between.at);
-    }
-
-    const count = dragged.rows.length;
-    const own = bars.findIndex((bar) => bar.section === section);
-
-    const before = bars
-      .slice(0, own)
-      .filter((bar) => bar !== between?.bar && bar.section !== dragged.sorted)
-      .filter((bar) => isMissing(now, bar.section));
-
-    return from + count + shiftNow(now, count) + rowsOf(now, before);
-  };
-
-  /** Where a heading goes, so that it stays in sight between the ones above and below it. */
-  const placeOf = (now: Drag, bar: Bar) => {
-    const place = now.bars.indexOf(bar);
-    const above = now.bars.slice(0, place);
-    const missing = above.filter(({ section }) => isMissing(now, section));
-    const highest = above.length - missing.length + rowsOf(now, missing);
-    const below = now.bars.slice(place).filter(({ takes }) => takes);
-    const lowest = node.clientHeight / rowHeight - rowsOf(now, below);
-    const natural = naturalTop(now, bar.section);
-
-    if (natural < highest - sliver) {
-      return { bar, top: highest, edge: 'top' };
-    }
-
-    return bar.takes && natural > lowest + sliver
-      ? { bar, top: Math.max(highest, lowest), edge: 'bottom' }
-      : { bar, top: natural, edge: '' };
-  };
-
   const drawBar = (now: Drag, { bar, top, edge }: ReturnType<typeof placeOf>, isDrawn: boolean) => {
     const { section, element } = bar;
     const isEmpty = isMissing(now, section);
@@ -509,9 +322,13 @@ export const dragging = ({
 
   /** Keeps the heading of each list in sight, and in order, also of one that has no files. */
   const placeBars = (now: Drag) => {
-    const placed = now.bars.map((bar) => placeOf(now, bar));
-    const last = placed.findLast(({ edge }) => edge === 'top');
     const scrolled = scroller()?.scrollTop ?? 0;
+
+    const placed = now.bars.map((bar) =>
+      placeOf(now, bar, scrolled / rowHeight, node.clientHeight / rowHeight),
+    );
+
+    const last = placed.findLast(({ edge }) => edge === 'top');
     const stuck = stuckSection();
     const isStuck = stuck === last?.bar.section;
     const passed = last ? last.top - rowsAbove(now) : 0;
@@ -532,36 +349,13 @@ export const dragging = ({
     now.scrolled = scrolled;
   };
 
-  const scrollSpeed = ({ point, bars }: Drag) => {
-    const list = scroller();
-
-    if (!list) {
-      return 0;
-    }
-
-    const place = list.getBoundingClientRect();
-    const shownBars = bars.filter(({ element }) => isShown(element));
-    const heights = shownBars.map(({ element }) => element.getBoundingClientRect());
-    const middle = place.top + place.height / 2;
-    const ends = heights.filter((bar) => bar.top < middle).map((bar) => bar.bottom);
-    const starts = heights.filter((bar) => bar.top >= middle).map((bar) => bar.top);
-    const top = Math.max(place.top, ...ends);
-    const bottom = Math.min(place.bottom, ...starts);
-    const reach = Math.max(1, Math.min(scrollEdge, (bottom - top) * edgeShare));
-    const above = top + reach - point.y;
-    const below = point.y - (bottom - reach);
-    const near = Math.max(above, below, 0) / reach;
-
-    return Math.sign(below - above) * Math.min(1, near) * fastestScroll;
-  };
-
   const step = (time: number) => {
     if (!drag) {
       return;
     }
 
     const isOverList = barAt(drag) === undefined && !isAway(drag);
-    const speed = isOverList ? scrollSpeed(drag) : 0;
+    const speed = isOverList ? scrollSpeed(scroller(), drag.bars, drag.point.y) : 0;
 
     if (speed !== 0) {
       scroller()?.scrollBy(0, speed * Math.min(longestFrame, time - drag.time));

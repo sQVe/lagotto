@@ -28,7 +28,8 @@ import {
 } from '../core/review.ts';
 import { button } from '../kit/controls/button.ts';
 import { ResizePanel } from '../kit/controls/resizer.ts';
-import { FileTree, Folds, Section } from '../kit/FileTree/FileTree.ts';
+import { FileTree } from '../kit/FileTree/FileTree.ts';
+import { Folds, Section } from '../kit/FileTree/model.ts';
 import { drawIcon } from '../kit/icons/iconElement.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { keyHints } from '../kit/keyboard/keyHints.ts';
@@ -55,7 +56,7 @@ import { isStartingComment } from './DiffView/comments/comments.ts';
 import { DiffView, Pages, Shown } from './DiffView/DiffView.ts';
 import type { PageSource } from './DiffView/DiffView.ts';
 import { hidesCode } from './DiffView/gaps/gaps.ts';
-import { selectedLine } from './DiffView/selection/selection.ts';
+import { selectedLine } from './DiffView/selection/painted.ts';
 import { FileFilter, Mode } from './FileFilter.ts';
 import {
   extendTo,
