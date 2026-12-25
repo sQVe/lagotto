@@ -2,13 +2,11 @@ import type { CommentKey } from '../../core/choices/choices.ts';
 import { addLines, countLines, noLines } from '../../core/lineRanges.ts';
 import type { LineRange } from '../../core/lineRanges.ts';
 import type { Part } from '../../core/review.ts';
-import { onMac } from '../../kit/keyboard/platform.ts';
 import { setTip } from '../../kit/overlays/Tooltip.ts';
 import { isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
 import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
 import { commentSubjects } from './comments/about.ts';
-import type { About } from './comments/about.ts';
 import { diffComments } from './comments/comments.ts';
 import type { Writing } from './comments/comments.ts';
 import type { Comment } from './comments/lines.ts';
@@ -64,9 +62,11 @@ import { pageCache } from './pages/pageCache.ts';
 import { pagePrefetch } from './pages/pagePrefetch.ts';
 import { pageRenderer } from './pages/pageRenderer/pageRenderer.ts';
 import type { Drawing } from './pages/pageRenderer/pageRenderer.ts';
-import { commentButton, markButton, partMarks, pickIn, showMark } from './partMarks/partMarks.ts';
+import { partMarks } from './partMarks/partMarks.ts';
 import type { Picked, PickedLines } from './partMarks/partMarks.ts';
-import { selectionIndex } from './partMarks/selectionMenu.ts';
+import { pointedChange, watchPointer } from './partMarks/pointing.ts';
+import { pressing } from './partMarks/pressing.ts';
+import { selectedButtons } from './partMarks/selectedButtons.ts';
 import type { Row } from './prose/markdown.ts';
 import { loadDocument, loadPictures, renderRow, reveal, rowsToOpen } from './prose/prose.ts';
 import { blockWith, codeFrom, numberOf, stretchesIn, withoutWhitespace } from './quietDiff.ts';
@@ -76,11 +76,8 @@ import { horizontal } from './scroll/horizontal.ts';
 import { keptView } from './scroll/keptView.ts';
 import { passedEnd } from './scroll/passedEnd.ts';
 import { afterResize } from './scroll/settle.ts';
-import { emptyCell, numberAt, numberCell } from './selection/codeRange.ts';
 import type { Read } from './selection/copiedText.ts';
-import { firstLineIn } from './selection/painted.ts';
 import type { Passage } from './selection/passage.ts';
-import type { Hunk } from './selection/picks.ts';
 import { selection } from './selection/selection.ts';
 import { watchSpace } from './spaceKey.ts';
 
@@ -166,29 +163,7 @@ const focusRow = (target: HTMLElement) => {
   }
 };
 
-/** Whether some of the diff could not be read. Unchanged code that the reader opened does not count. */
-const lacksChanges = (item: Mounted | undefined) =>
-  item?.failed === true && item.block.gap === undefined;
-
 const cacheSize = 64;
-
-/** How far from the left the colored edge of a change reacts where there is no line number. */
-const edgeWidth = 12;
-
-/** How far from the left a line number starts, or nothing in a cell without one. */
-const numberStart = (cell: HTMLElement) => {
-  const number = cell.querySelector('[data-line-number-content]');
-
-  if (!number) {
-    return undefined;
-  }
-
-  const text = document.createRange();
-
-  text.selectNodeContents(number);
-
-  return text.getBoundingClientRect().left - cell.getBoundingClientRect().left;
-};
 
 /** How many changes from the top of the screen to look at for one that is not viewed. */
 const mostShown = 40;
@@ -1448,96 +1423,25 @@ export const viewport = (
     isClosed: (index) => collapsed.has(index),
   });
 
-  const selectedButton = markButton(() => {
-    actions.pressSelected();
-    // The button goes away with the focus, and copying needs it.
-    node.focus({ preventScroll: true });
+  const buttons = selectedButtons({
+    node,
+    canvas,
+    signal,
+    mounted,
+    marks,
+    selected,
+    aboutSelected,
+    depthOf,
+    rowHeight,
+    scrollPosition,
+    physicalScrollTop,
+    mark() {
+      actions.pressSelected();
+    },
+    comment() {
+      actions.comment();
+    },
   });
-
-  const selectedComment = commentButton(() => {
-    actions.comment();
-  });
-
-  const selectedButtons = document.createElement('div');
-
-  selectedButtons.className = 'partButtons';
-  selectedButtons.append(selectedComment, selectedButton);
-
-  /** Only the latest read of the selected lines may update the button. */
-  let asked = 0;
-  let selectedLines: PickedLines['first'] | undefined;
-
-  /** Puts the buttons at the first selected line, or at the top of the screen when that is above it. */
-  const placeSelected = () => {
-    const first = selectedLines;
-
-    if (!first) {
-      return;
-    }
-
-    const item = mounted.get(key(first.block));
-    // The text of a document wraps, and its lines are as high as their style says.
-    const line = item?.block.row && firstLineIn(item.element);
-    const depth = line?.top ?? depthOf(first);
-    const height = line?.height ?? rowHeight();
-    const middle = item?.top === undefined ? undefined : item.top + depth + height / 2;
-    const isAbove = first.block.top < scrollPosition();
-
-    // What is far below is not drawn, and has no place yet.
-    selectedButtons.hidden = middle === undefined && !isAbove;
-    selectedButtons.style.setProperty('--middle', pixels(middle ?? 0));
-    selectedButtons.style.setProperty('--screen-top', pixels(physicalScrollTop()));
-  };
-
-  const readSelected = async () => {
-    const turn = ++asked;
-    const now = selected();
-    // Without a place for a comment, the lines can still be marked.
-    const commented = aboutSelected().catch(() => undefined);
-    const [found, about] = await Promise.all([marks.linesIn(now), commented]);
-
-    return { found, about, isLatest: turn === asked && !signal.aborted };
-  };
-
-  const showPicked = (found?: PickedLines, about?: About) => {
-    const isViewed = found !== undefined && marks.isViewed(found.picked);
-    const changed = isViewed ? 'viewed' : 'some';
-    const viewing = found ? changed : 'none';
-    const menu = selectionIndex({ marked: viewing, commentable: about !== undefined });
-
-    // The selection can start above the first line that changed.
-    selectedLines = about?.first ?? found?.first;
-    node.dataset.menuIndex = String(menu);
-
-    selectedButton.hidden = !found;
-    selectedComment.hidden = !about;
-
-    if (!selectedLines) {
-      selectedButtons.remove();
-
-      return;
-    }
-
-    showMark(selectedButton, isViewed);
-    canvas.append(selectedButtons);
-    placeSelected();
-  };
-
-  const showSelected = () => {
-    const turn = asked + 1;
-
-    readSelected()
-      .then(({ found, about, isLatest }) => {
-        if (isLatest) {
-          showPicked(found, about);
-        }
-      })
-      .catch(() => {
-        if (turn === asked) {
-          showPicked();
-        }
-      });
-  };
 
   const lineAtTop = (): typeof held => {
     const scroll = scrollPosition();
@@ -2214,7 +2118,7 @@ export const viewport = (
       reportChange();
     }
 
-    placeSelected();
+    buttons.place();
   };
 
   const drawVisible = (docked: Block, top: number, physicalTop: number, currentHeight: number) => {
@@ -3167,9 +3071,6 @@ export const viewport = (
     refreshStates();
   };
 
-  /** Continues what waits for new marks. */
-  let answer: (() => void) | undefined;
-
   const mark = (next: Viewed) => {
     const earlier = viewed;
 
@@ -3193,8 +3094,8 @@ export const viewport = (
     }
 
     markChange(mounted.values());
-    showSelected();
-    answer?.();
+    buttons.show();
+    presses.answer();
   };
 
   const recordHeights = (entries: readonly ResizeObserverEntry[]): boolean => {
@@ -3466,8 +3367,6 @@ export const viewport = (
     reportActive(index);
   };
 
-  let pressing = false;
-
   const changeNumber = (stop: Stop) => listStops().indexOf(stop) - firstStopIn(stop.block.index);
 
   /** Goes to a change of the file, or only makes it the current one. */
@@ -3499,147 +3398,12 @@ export const viewport = (
     };
   };
 
-  const isCurrentShown = () =>
-    Array.from(mounted.values()).some(({ element, block }) => {
-      const drawn = block.row ? undefined : drawnPage(block.page);
-      const lines = drawn?.querySelectorAll('[data-current]') ?? [];
-
-      return [...lines, element].some(
-        (shown) => shown.hasAttribute('data-current') && isOnScreen(shown),
-      );
-    });
-
-  /**
-   * Marks lines, or takes their marks away. After marking, the next change of the file that is not
-   * fully viewed becomes the current one. Says whether the review went on from the lines.
-   */
-  const markPicked = async (
-    picked: readonly Picked[],
-    adding: boolean,
-    stop: Stop,
-    isHere: () => boolean,
-  ): Promise<boolean> => {
-    const { index } = stop.block;
-    const change = changeNumber(stop);
-    let isGoing = false;
-
-    if (marks.isViewed(picked) !== adding) {
-      const answered = new Promise<void>((resolve) => {
-        answer = resolve;
-      });
-
-      isGoing = isHere();
-      report.lines(picked, adding, isGoing);
-      await answered;
-    }
-
-    // The review goes on from a file that is finished.
-    if (viewed.has(index)) {
-      return isGoing && chosen !== undefined && chosen.index !== index;
-    }
-
-    const next = adding ? await marks.nextFrom(index, change) : change;
-
-    // The reader can have gone elsewhere by now.
-    if (next === undefined || !isHere()) {
-      return false;
-    }
-
-    moveToChange(index, next, next !== change);
-
-    // The marked lines can be off screen, and the next press may not mark lines that nobody has seen.
-    if (next === change && !isCurrentShown()) {
-      moveToChange(index, next, true);
-    }
-
-    return adding;
-  };
-
-  /** Selects the first change from the current one on that is not fully viewed. */
-  const selectNext = async () => {
-    const { index, change } = chosen ?? {};
-
-    if (index === undefined || collapsed.has(index)) {
-      return;
-    }
-
-    if (typeof change !== 'number') {
-      const isHere = holdPlace();
-      const next = await marks.nextFrom(index, 0);
-
-      if (next === undefined || !isHere()) {
-        return;
-      }
-
-      moveToChange(index, next, true);
-    }
-
-    const stop = chosenStop();
-    const isStill = holdPlace();
-    const hunk = stop && (await marks.hunkOf(stop));
-
-    if (hunk && isStill() && selected().length === 0) {
-      select(hunk);
-    }
-  };
-
-  /** Does one thing at a time, because each press depends on the marks of the one before it. */
-  const pressOnce = (action: (isHere: () => boolean) => Promise<void>) => {
-    if (pressing) {
-      return;
-    }
-
-    pressing = true;
-
-    const done = () => {
-      pressing = false;
-    };
-
-    // A page that cannot load marks nothing.
-    action(holdPlace()).then(done).catch(done);
-  };
-
-  /** Marks the changed lines that are selected. */
-  const pressSelected = () => {
-    const pages = selected().flatMap((part) => (part.kind === 'code' ? part.pages : []));
-
-    if (pages.some((page) => lacksChanges(mounted.get(page)))) {
-      return;
-    }
-
-    pressOnce(async (isHere) => {
-      const { found, isLatest } = await readSelected();
-      const last = found?.picked.at(-1);
-
-      if (!isLatest || !found || !last) {
-        return;
-      }
-
-      const top = plan.blocks.find(({ index, page }) => index === last.index && page >= 0);
-      const isFirst = last.index === found.first.block.index;
-      const stop = isFirst ? stopAt(found.first) : top && listStops()[firstStopIn(top.index)];
-
-      const adding = !marks.isViewed(found.picked);
-
-      // Lines that lose their mark stay selected, so another press marks them again.
-      if (adding) {
-        clear();
-      }
-
-      const wentOn = stop && (await markPicked(found.picked, adding, stop, isHere));
-
-      if (wentOn === true) {
-        await selectNext();
-      }
-    });
-  };
-
   const comment = () => {
     if (isHeldBack()) {
       return;
     }
 
-    pressOnce(async (isHere) => {
+    presses.once(async (isHere) => {
       const isSelected = selected().length > 0;
       const about = await (isSelected ? aboutSelected() : aboutCurrent());
       const page = about && (await pageOf(about));
@@ -3657,73 +3421,6 @@ export const viewport = (
       }
 
       comments.add(about.index, about.covered);
-    });
-  };
-
-  /** Whether the reader sees an error or a page that still loads in the place of a change. */
-  const isMissing = (stop: Stop) => {
-    const next = stopAfter(stop);
-
-    return Array.from(mounted.values()).some(({ element, block, loading, failed: isBroken }) => {
-      const isChange = block.page >= 0 && block.gap === undefined;
-      const isInFile = isChange && block.index === stop.block.index;
-      const isInside = rowFrom(stop, block) < rowFrom(next, block);
-      const isAwaited = loading === true && isOnScreen(element);
-      const isUnread = isBroken === true || isAwaited;
-
-      return isInFile && isInside && isUnread;
-    });
-  };
-
-  const markStop = (stop: Stop) => {
-    // Reading the page again here would mark lines that nobody has seen.
-    if (isMissing(stop)) {
-      return;
-    }
-
-    pressOnce(async (isHere) => {
-      const { index } = stop.block;
-      // Read before the pages load, so a press does what the change on screen says.
-      const adding = !marks.isStopViewed(stop);
-      const lines = await marks.linesOf(stop);
-
-      const isEmpty = countLines(lines) === 0;
-      const isLeft = !adding && (marks.left(index) ?? 0) > 0;
-
-      if (isEmpty || isLeft) {
-        const next = await marks.nextFrom(index, changeNumber(stop));
-
-        // A document does not show every line. Those that are left go with the whole file.
-        if (next === undefined) {
-          report.turned(index);
-
-          return;
-        }
-
-        if (isEmpty) {
-          if (isHere()) {
-            moveToChange(index, next, true);
-          }
-
-          return;
-        }
-      }
-
-      await markPicked([pickIn(stop.block, lines)], adding, stop, isHere);
-    });
-  };
-
-  /** Whether the reader went to the current change itself, not only to its file. */
-  const isPointed = () => (chosenStop() ?? matchStop()) !== undefined;
-
-  const goToLeft = (stop: Stop) => {
-    pressOnce(async (isHere) => {
-      const { index } = stop.block;
-      const next = await marks.nextFrom(index, changeNumber(stop));
-
-      if (next !== undefined && isHere()) {
-        moveToChange(index, next, true);
-      }
     });
   };
 
@@ -3783,101 +3480,39 @@ export const viewport = (
     }
   };
 
-  const pressStop = (stop: Stop) => {
-    if (!isPointed() && marks.isStopViewed(stop)) {
-      goToLeft(stop);
-    } else if (isCurrentShown()) {
-      markStop(stop);
-    } else {
-      moveToChange(stop.block.index, changeNumber(stop), true);
-    }
-  };
+  const presses = pressing({
+    marks,
+    mounted,
+    blocks: () => plan.blocks,
+    report,
+    selection: { now: selected, select, clear, read: buttons.read },
+    stops: {
+      chosen: chosenStop,
+      match: matchStop,
+      current: currentStop,
+      after: stopAfter,
+      at: stopAt,
+      firstIn: (index) => listStops()[firstStopIn(index)],
+      numberOf: changeNumber,
+    },
+    moveTo: moveToChange,
+    picked: () => chosen,
+    currentFile: () => chosen?.index ?? current,
+    holdPlace,
+    catchUp() {
+      checkChosen();
+      draw();
+    },
+    isViewed: (index) => viewed.has(index),
+    isClosed: (index) => collapsed.has(index),
+    isTurning,
+    isOnScreen,
+    isHeldBack,
+    pressFile,
+  });
 
-  /** Marks the current change. A file without changes is marked as a whole. */
-  const pressCurrent = () => {
-    checkChosen();
-    draw();
-
-    const stop = currentStop();
-    const index = stop?.block.index ?? chosen?.index ?? current;
-
-    if (viewed.has(index) && !(stop && isPointed())) {
-      report.skipped(index);
-
-      return;
-    }
-
-    // What is left of the file is already counted for its other diff.
-    if (stop && isTurning(index)) {
-      return;
-    }
-
-    // Something besides lines can change after all of them were viewed, such as the file's mode.
-    if (!stop || marks.left(index) === 0) {
-      pressFile();
-    } else {
-      pressStop(stop);
-    }
-  };
-
-  /** Marks what is selected, or the current change. */
-  const pressPart = () => {
-    if (pressing || isHeldBack()) {
-      return;
-    }
-
-    if (selected().length > 0) {
-      pressSelected();
-    } else {
-      pressCurrent();
-    }
-  };
-
-  const changeAt = ({ block, element }: Mounted, event: MouseEvent) => {
-    const onLine = event.composedPath().some((item) => {
-      const { lineType, gutterBuffer } = item instanceof HTMLElement ? item.dataset : {};
-
-      // The empty space beside lines that only the other version has is part of their change.
-      return lineType?.startsWith('change-') === true || gutterBuffer === 'buffer';
-    });
-
-    const isChange = onLine || block.row?.changed === true;
-
-    if (block.page < 0 || !isChange) {
-      return undefined;
-    }
-
-    const stops = listStops();
-    const depth = event.clientY - element.getBoundingClientRect().top;
-
-    const place = firstStop(stops, (stop) => {
-      const isHere = stop.block === block && depthOf(stop) <= depth;
-
-      return isHere || stop.block.top < block.top;
-    });
-
-    const stop = stops[place - 1];
-
-    return stop?.block.index === block.index ? stop : undefined;
-  };
-
-  /** The change that the pointer is at the colored edge of, which reaches to the line number. */
-  const edgeAt = (event: MouseEvent) => {
-    const { target } = event;
-    const items = Array.from(mounted.values());
-    const item = items.find(({ element }) => target instanceof Node && element.contains(target));
-    const colored = item?.block.row ? item.element : (numberCell(event) ?? emptyCell(event));
-
-    if (!item || !colored) {
-      return undefined;
-    }
-
-    const { left, width: full } = colored.getBoundingClientRect();
-    const isEmpty = colored.dataset.gutterBuffer !== undefined;
-    const reach = isEmpty ? full : Math.max(edgeWidth, numberStart(colored) ?? 0);
-
-    return event.clientX - left < reach ? changeAt(item, event) : undefined;
-  };
+  const { pressPart } = presses;
+  const pointed = pointedChange({ mounted, stops: listStops, depthOf });
 
   const scrolled = () => {
     if (swap) {
@@ -3902,7 +3537,7 @@ export const viewport = (
   };
 
   const actions = {
-    edgeAt,
+    edgeAt: pointed.edgeAt,
     refresh,
     switchMode,
     openRows,
@@ -3923,8 +3558,8 @@ export const viewport = (
     placeComments: painting.place,
     comment,
     followWidth,
-    showSelected,
-    pressSelected,
+    showSelected: buttons.show,
+    pressSelected: presses.pressSelected,
     finishSwap,
     scrolled,
   };
@@ -3939,87 +3574,19 @@ export const viewport = (
 
   node.addEventListener('scroll', scrolled, { signal, passive: true });
 
-  const pickChange = (item: Mounted, event: PointerEvent) => {
-    const stop = changeAt(item, event);
-
-    if (stop) {
-      const number = changeNumber(stop);
-
-      moveToChange(stop.block.index, number, false);
-    }
-  };
-
-  let pointed: Stop | HTMLElement | undefined;
-
-  /** Lights up what a click selects: a change at its edge, or a line at its number. */
-  const pointAt = (event?: MouseEvent) => {
-    const stop = event && edgeAt(event);
-    const next = stop ?? (event && numberCell(event));
-
-    if (next === pointed) {
-      return;
-    }
-
-    pointed = next;
-
-    const line = event && !stop ? numberAt(event) : undefined;
-
-    light(line && { kind: 'code', ranges: [line] });
-
-    const show = (hunk: Hunk | undefined) => {
-      if (pointed === stop) {
-        light(hunk);
-      }
-    };
-
-    if (stop) {
-      // A page that cannot load lights up nothing.
-      marks
-        .hunkOf(stop)
-        .then(show)
-        .catch(() => undefined);
-    }
-  };
-
-  node.addEventListener(
-    'pointermove',
-    (event) => {
-      if (event.buttons === 0) {
-        pointAt(event);
-      }
+  watchPointer({
+    root,
+    node,
+    signal,
+    mounted,
+    pointed,
+    marks,
+    light,
+    pickFile: pick,
+    pickStop(stop) {
+      moveToChange(stop.block.index, changeNumber(stop), false);
     },
-    { signal },
-  );
-
-  // A scroll moves the hunk away from the pointer.
-  for (const event of ['pointerleave', 'scroll']) {
-    node.addEventListener(
-      event,
-      () => {
-        pointAt();
-      },
-      { signal },
-    );
-  }
-
-  root.addEventListener(
-    'pointerdown',
-    (event) => {
-      const { target, button } = event;
-
-      const opensMenu = onMac && event.ctrlKey;
-
-      if (button === 0 && !opensMenu && target instanceof Node) {
-        const item = Array.from(mounted.values()).find(({ element }) => element.contains(target));
-
-        if (item) {
-          pick(item.block.index);
-          pickChange(item, event);
-        }
-      }
-    },
-    { signal },
-  );
+  });
 
   root.addEventListener(
     'click',

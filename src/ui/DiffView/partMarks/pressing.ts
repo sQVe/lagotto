@@ -1,0 +1,361 @@
+import { countLines } from '../../../core/lineRanges.ts';
+import type { Block } from '../layout/reviewLayout.ts';
+import { rowFrom } from '../layout/stops.ts';
+import type { Stop } from '../layout/stops.ts';
+import { drawnIn, lacksChanges } from '../mounted.ts';
+import type { MountedBlocks } from '../mounted.ts';
+import type { Hunk } from '../selection/picks.ts';
+import type { Selected } from '../selection/selection.ts';
+import { pickIn } from './partMarks.ts';
+import type { PartMarks, Picked, PickedLines } from './partMarks.ts';
+
+/** Tells whether the reader is still where they were. */
+type IsHere = () => boolean;
+
+interface Context {
+  readonly marks: Pick<
+    PartMarks,
+    'hunkOf' | 'isStopViewed' | 'isViewed' | 'left' | 'linesOf' | 'nextFrom'
+  >;
+  readonly mounted: MountedBlocks;
+  readonly blocks: () => readonly Block[];
+  readonly report: {
+    /** Lines were marked, or their marks were taken away. */
+    readonly lines: (picked: readonly Picked[], viewed: boolean, go: boolean) => void;
+    readonly turned: (index: number) => void;
+    /** Space was pressed at a viewed file, which only V takes back. */
+    readonly skipped: (index: number) => void;
+  };
+  readonly selection: {
+    readonly now: () => readonly Selected[];
+    readonly select: (hunk: Hunk) => void;
+    readonly clear: () => void;
+    readonly read: () => Promise<{
+      readonly found: PickedLines | undefined;
+      readonly isLatest: boolean;
+    }>;
+  };
+  readonly stops: {
+    /** The change last jumped to. */
+    readonly chosen: () => Stop | undefined;
+    readonly match: () => Stop | undefined;
+    /** The change that Space marks. */
+    readonly current: () => Stop | undefined;
+    readonly after: (stop: Stop) => Stop | undefined;
+    readonly at: (place: PickedLines['first']) => Stop | undefined;
+    readonly firstIn: (index: number) => Stop | undefined;
+    /** Its place among the changes of its file. */
+    readonly numberOf: (stop: Stop) => number;
+  };
+  /** Goes to a change of a file, or only makes it the current one. */
+  readonly moveTo: (index: number, change: number, go: boolean) => void;
+  readonly picked: () => { readonly index: number; readonly change?: unknown } | undefined;
+  readonly currentFile: () => number;
+  /** Remembers where the reader is. */
+  readonly holdPlace: () => IsHere;
+  /** Takes in a scroll that was not handled yet. */
+  readonly catchUp: () => void;
+  readonly isViewed: (index: number) => boolean;
+  readonly isClosed: (index: number) => boolean;
+  /** Whether a file shows its other diff before long. */
+  readonly isTurning: (index: number) => boolean;
+  readonly isOnScreen: (element: Element) => boolean;
+  /** Whether another version of the review is on screen. */
+  readonly isHeldBack: () => boolean;
+  /** Marks the current file as a whole. */
+  readonly pressFile: () => void;
+}
+
+/** Marks what the reader presses Space at, and goes on to what is left. */
+export interface Pressing {
+  /** Does one thing at a time, because each press depends on the marks of the one before it. */
+  readonly once: (action: (isHere: IsHere) => Promise<void>) => void;
+  /** Marks the changed lines that are selected. */
+  readonly pressSelected: () => void;
+  /** Marks what is selected, or the current change. */
+  readonly pressPart: () => void;
+  /** Continues what waits for new marks. */
+  readonly answer: () => void;
+}
+
+export const pressing = ({
+  marks,
+  mounted,
+  blocks,
+  report,
+  selection,
+  stops,
+  moveTo,
+  picked: pickedFile,
+  currentFile,
+  holdPlace,
+  catchUp,
+  isViewed,
+  isClosed,
+  isTurning,
+  isOnScreen,
+  isHeldBack,
+  pressFile,
+}: Context): Pressing => {
+  let isPressing = false;
+  let answer: (() => void) | undefined;
+
+  const isCurrentShown = () =>
+    Array.from(mounted.values()).some(({ element, block }) => {
+      const drawn = block.row ? undefined : drawnIn(mounted, block.page);
+      const lines = drawn?.querySelectorAll('[data-current]') ?? [];
+
+      return [...lines, element].some(
+        (shown) => shown.hasAttribute('data-current') && isOnScreen(shown),
+      );
+    });
+
+  /**
+   * Marks lines, or takes their marks away. After marking, the next change of the file that is not
+   * fully viewed becomes the current one. Says whether the review went on from the lines.
+   */
+  const markPicked = async (
+    picked: readonly Picked[],
+    adding: boolean,
+    stop: Stop,
+    isHere: IsHere,
+  ): Promise<boolean> => {
+    const { index } = stop.block;
+    const change = stops.numberOf(stop);
+    let isGoing = false;
+
+    if (marks.isViewed(picked) !== adding) {
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+
+      isGoing = isHere();
+      report.lines(picked, adding, isGoing);
+      await answered;
+    }
+
+    // The review goes on from a file that is finished.
+    if (isViewed(index)) {
+      const now = pickedFile();
+
+      return isGoing && now !== undefined && now.index !== index;
+    }
+
+    const next = adding ? await marks.nextFrom(index, change) : change;
+
+    // The reader can have gone elsewhere by now.
+    if (next === undefined || !isHere()) {
+      return false;
+    }
+
+    moveTo(index, next, next !== change);
+
+    // The marked lines can be off screen, and the next press may not mark lines that nobody has seen.
+    if (next === change && !isCurrentShown()) {
+      moveTo(index, next, true);
+    }
+
+    return adding;
+  };
+
+  /** Selects the first change from the current one on that is not fully viewed. */
+  const selectNext = async () => {
+    const { index, change } = pickedFile() ?? {};
+
+    if (index === undefined || isClosed(index)) {
+      return;
+    }
+
+    if (typeof change !== 'number') {
+      const isHere = holdPlace();
+      const next = await marks.nextFrom(index, 0);
+
+      if (next === undefined || !isHere()) {
+        return;
+      }
+
+      moveTo(index, next, true);
+    }
+
+    const stop = stops.chosen();
+    const isStill = holdPlace();
+    const hunk = stop && (await marks.hunkOf(stop));
+
+    if (hunk && isStill() && selection.now().length === 0) {
+      selection.select(hunk);
+    }
+  };
+
+  const once = (action: (isHere: IsHere) => Promise<void>) => {
+    if (isPressing) {
+      return;
+    }
+
+    isPressing = true;
+
+    const done = () => {
+      isPressing = false;
+    };
+
+    // A page that cannot load marks nothing.
+    action(holdPlace()).then(done).catch(done);
+  };
+
+  const pressSelected = () => {
+    const pages = selection.now().flatMap((part) => (part.kind === 'code' ? part.pages : []));
+
+    if (pages.some((page) => lacksChanges(mounted.get(page)))) {
+      return;
+    }
+
+    once(async (isHere) => {
+      const { found, isLatest } = await selection.read();
+      const last = found?.picked.at(-1);
+
+      if (!isLatest || !found || !last) {
+        return;
+      }
+
+      const top = blocks().find(({ index, page }) => index === last.index && page >= 0);
+      const isFirst = last.index === found.first.block.index;
+      const stop = isFirst ? stops.at(found.first) : top && stops.firstIn(top.index);
+
+      const adding = !marks.isViewed(found.picked);
+
+      // Lines that lose their mark stay selected, so another press marks them again.
+      if (adding) {
+        selection.clear();
+      }
+
+      const wentOn = stop && (await markPicked(found.picked, adding, stop, isHere));
+
+      if (wentOn === true) {
+        await selectNext();
+      }
+    });
+  };
+
+  /** Whether the reader sees an error or a page that still loads in the place of a change. */
+  const isMissing = (stop: Stop) => {
+    const next = stops.after(stop);
+
+    return Array.from(mounted.values()).some(({ element, block, loading, failed: isBroken }) => {
+      const isChange = block.page >= 0 && block.gap === undefined;
+      const isInFile = isChange && block.index === stop.block.index;
+      const isInside = rowFrom(stop, block) < rowFrom(next, block);
+      const isAwaited = loading === true && isOnScreen(element);
+      const isUnread = isBroken === true || isAwaited;
+
+      return isInFile && isInside && isUnread;
+    });
+  };
+
+  const markStop = (stop: Stop) => {
+    // Reading the page again here would mark lines that nobody has seen.
+    if (isMissing(stop)) {
+      return;
+    }
+
+    once(async (isHere) => {
+      const { index } = stop.block;
+      // Read before the pages load, so a press does what the change on screen says.
+      const adding = !marks.isStopViewed(stop);
+      const lines = await marks.linesOf(stop);
+
+      const isEmpty = countLines(lines) === 0;
+      const isLeft = !adding && (marks.left(index) ?? 0) > 0;
+
+      if (isEmpty || isLeft) {
+        const next = await marks.nextFrom(index, stops.numberOf(stop));
+
+        // A document does not show every line. Those that are left go with the whole file.
+        if (next === undefined) {
+          report.turned(index);
+
+          return;
+        }
+
+        if (isEmpty) {
+          if (isHere()) {
+            moveTo(index, next, true);
+          }
+
+          return;
+        }
+      }
+
+      await markPicked([pickIn(stop.block, lines)], adding, stop, isHere);
+    });
+  };
+
+  /** Whether the reader went to the current change itself, not only to its file. */
+  const isPointed = () => (stops.chosen() ?? stops.match()) !== undefined;
+
+  const goToLeft = (stop: Stop) => {
+    once(async (isHere) => {
+      const { index } = stop.block;
+      const next = await marks.nextFrom(index, stops.numberOf(stop));
+
+      if (next !== undefined && isHere()) {
+        moveTo(index, next, true);
+      }
+    });
+  };
+
+  const pressStop = (stop: Stop) => {
+    if (!isPointed() && marks.isStopViewed(stop)) {
+      goToLeft(stop);
+    } else if (isCurrentShown()) {
+      markStop(stop);
+    } else {
+      moveTo(stop.block.index, stops.numberOf(stop), true);
+    }
+  };
+
+  /** Marks the current change. A file without changes is marked as a whole. */
+  const pressCurrent = () => {
+    catchUp();
+
+    const stop = stops.current();
+    const index = stop?.block.index ?? currentFile();
+
+    if (isViewed(index) && !(stop && isPointed())) {
+      report.skipped(index);
+
+      return;
+    }
+
+    // What is left of the file is already counted for its other diff.
+    if (stop && isTurning(index)) {
+      return;
+    }
+
+    // Something besides lines can change after all of them were viewed, such as the file's mode.
+    if (!stop || marks.left(index) === 0) {
+      pressFile();
+    } else {
+      pressStop(stop);
+    }
+  };
+
+  const pressPart = () => {
+    if (isPressing || isHeldBack()) {
+      return;
+    }
+
+    if (selection.now().length > 0) {
+      pressSelected();
+    } else {
+      pressCurrent();
+    }
+  };
+
+  return {
+    once,
+    pressSelected,
+    pressPart,
+    answer: () => {
+      answer?.();
+    },
+  };
+};
