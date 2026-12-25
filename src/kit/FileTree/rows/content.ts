@@ -1,0 +1,232 @@
+import type {
+  FileTreeRowAttributes,
+  FileTreeRowDecoration,
+  FileTreeVisibleRow,
+} from '@pierre/trees';
+
+import { menuFor, menuForFolder, menuForHeading } from '../../overlays/contextMenu.ts';
+import { tip } from '../../overlays/Tooltip.ts';
+import { sinceWords } from '../../sinceWords.ts';
+import type { Action, Files, TreeFile, View } from '../model.ts';
+import { folderPath } from '../paths.ts';
+import { headingOf, headingsAbove } from './rows.ts';
+import type { Rows } from './rows.ts';
+import { changedLines, decorateFile, describeFolder, describeRow, leadingIcon } from './words.ts';
+
+/** What the review knows about its files, in the form that the rows ask for. */
+export interface Marks {
+  readonly viewed: ReadonlySet<number>;
+  /** How many changed lines are left in files that are viewed in part. */
+  readonly left: ReadonlyMap<number, number>;
+  readonly changed: ReadonlySet<number>;
+  readonly postponed: ReadonlySet<number>;
+  /** Whether each cleared file changed since. */
+  readonly cleared: ReadonlyMap<number, boolean>;
+}
+
+interface Context {
+  readonly files: Files;
+  readonly rows: () => Pick<Rows, 'indices' | 'counts'>;
+  readonly shown: () => View;
+  /** The row of the current file. */
+  readonly current: () => string | undefined;
+  readonly marks: () => Marks;
+  readonly selection: () => ReadonlySet<number>;
+  /** How many selected files each folder holds. */
+  readonly selectedIn: () => ReadonlyMap<string, number>;
+}
+
+/** What each row of the tree shows and says. */
+export interface RowContent {
+  readonly decorate: (row: FileTreeVisibleRow) => FileTreeRowDecoration | null;
+  readonly attributes: (row: FileTreeVisibleRow) => FileTreeRowAttributes;
+  /** The action of the section that a row is in. */
+  readonly actionOf: (path: string) => Action | undefined;
+  readonly canClear: (index: number) => boolean;
+}
+
+const postponedIn = ({ queue, viewed }: View) => {
+  const done = new Set(viewed);
+  const postponed = queue.filter(({ index, off }) => off && !done.has(index));
+
+  return new Set(postponed.map(({ index }) => index));
+};
+
+export const marksOf = (view: View): Marks => ({
+  viewed: new Set(view.viewed),
+  left: new Map(view.parts.map((part) => [part.index, part.left])),
+  changed: new Set(view.changed),
+  postponed: postponedIn(view),
+  cleared: new Map(view.cleared.map((file) => [file.index, file.changed])),
+});
+
+export const rowContent = ({
+  files,
+  rows,
+  shown,
+  current,
+  marks,
+  selection,
+  selectedIn,
+}: Context): RowContent => {
+  const indexAt = (path: string) => rows().indices.get(path) ?? -1;
+
+  const countIn = (row: FileTreeVisibleRow) => rows().counts.get(row.path) ?? 0;
+
+  const fileAt = (path: string) => files[indexAt(path)];
+
+  const isViewed = (row: FileTreeVisibleRow) => marks().viewed.has(indexAt(row.path));
+
+  const isUnread = (row: FileTreeVisibleRow) => marks().cleared.get(indexAt(row.path)) === false;
+
+  const sinceFor = (index: number) => {
+    const wasCleared = marks().cleared.get(index);
+
+    if (wasCleared !== undefined) {
+      return wasCleared ? sinceWords.cleared : undefined;
+    }
+
+    return marks().changed.has(index) ? sinceWords.viewed : undefined;
+  };
+
+  const reasonFor = (row: FileTreeVisibleRow) => {
+    const index = indexAt(row.path);
+
+    return { isOff: marks().postponed.has(index), since: sinceFor(index) };
+  };
+
+  const canClear = (index: number) =>
+    !marks().viewed.has(index) && marks().cleared.get(index) !== false && !marks().left.has(index);
+
+  const iconFor = (row: FileTreeVisibleRow) => {
+    if (isViewed(row)) {
+      return 'check';
+    }
+
+    if (isUnread(row)) {
+      return 'unread';
+    }
+
+    const { isOff, since } = reasonFor(row);
+
+    if (isOff) {
+      return 'off';
+    }
+
+    return since !== undefined ? 'changed' : undefined;
+  };
+
+  const isOutside = ({ path }: FileTreeVisibleRow) =>
+    shown().outside !== undefined && rows().indices.get(path) === shown().outside;
+
+  const describeFile = (row: FileTreeVisibleRow, file: typeof TreeFile.Type) => {
+    const index = indexAt(row.path);
+    const linesLeft = marks().left.get(index);
+    const lines = changedLines(file, index, shown());
+
+    const { text, words } = describeRow(
+      { ...file, lines, unread: isUnread(row) },
+      isViewed(row),
+      linesLeft,
+      isOutside(row),
+    );
+
+    const { isOff, since } = reasonFor(row);
+    const why = (since === undefined ? '' : ' · ' + since) + (isOff ? ' · You put this off' : '');
+
+    return { text, words: words + why };
+  };
+
+  const isHeading = (row: FileTreeVisibleRow) =>
+    row.kind === 'directory' && row.depth < headingsAbove(shown().grouped);
+
+  const hidesCurrent = (row: FileTreeVisibleRow) =>
+    row.kind === 'directory' && !row.isExpanded && current()?.startsWith(row.path) === true;
+
+  const isSelected = (row: FileTreeVisibleRow) =>
+    row.kind === 'file'
+      ? selection().has(indexAt(row.path))
+      : !row.isExpanded && selectedIn().has(row.path);
+
+  const folderFor = (row: FileTreeVisibleRow) => {
+    const selected = selectedIn().get(row.path);
+
+    return describeFolder(countIn(row), hidesCurrent(row), selected);
+  };
+
+  const sectionOf = (row: FileTreeVisibleRow) =>
+    row.depth === 0
+      ? shown().sections.find((section) => headingOf(section) === row.path)
+      : undefined;
+
+  const actionOf = (path: string) =>
+    shown().actions.find(({ section }) => path.startsWith(section + '/'));
+
+  const buttonOn = (row: FileTreeVisibleRow) =>
+    row.depth === 0 ? actionOf(row.path)?.heading : undefined;
+
+  const decorateFolder = (row: FileTreeVisibleRow) => {
+    if (isHeading(row)) {
+      const { note } = sectionOf(row) ?? {};
+      const text = note ?? String(countIn(row));
+      const parts = note === undefined ? {} : { parts: [{ text, color: 'inherit' }] };
+      const button = buttonOn(row);
+
+      return { text, ...parts, ...(button ? leadingIcon(button.icon) : {}) };
+    }
+
+    return row.isExpanded ? null : { text: folderFor(row).text };
+  };
+
+  const decorate = (row: FileTreeVisibleRow): FileTreeRowDecoration | null => {
+    if (row.kind === 'directory') {
+      return decorateFolder(row);
+    }
+
+    const file = fileAt(row.path);
+
+    return file ? decorateFile(describeFile(row, file).text, file.status, iconFor(row)) : null;
+  };
+
+  const about = (row: FileTreeVisibleRow) => {
+    if (isHeading(row)) {
+      const { words } = folderFor(row);
+      const note = sectionOf(row)?.note;
+
+      const said = note === undefined ? words : words + ' · ' + note;
+
+      return { ...tip(row.name, said), ...menuForHeading(row.path) };
+    }
+
+    if (row.kind === 'directory') {
+      const said = row.isExpanded ? {} : tip(row.name, folderFor(row).words);
+
+      return { ...said, ...menuForFolder(folderPath(row.path, headingsAbove(shown().grouped))) };
+    }
+
+    const file = fileAt(row.path);
+
+    if (!file) {
+      return {};
+    }
+
+    const index = rows().indices.get(row.path);
+    const menu = menuFor('file', index);
+
+    return { ...tip(file.path, describeFile(row, file).words), ...menu };
+  };
+
+  const attributes = (row: FileTreeVisibleRow) => ({
+    'data-heading': isHeading(row) ? '' : undefined,
+    'data-hides-current': hidesCurrent(row) ? '' : undefined,
+    'data-selected': isSelected(row) ? '' : undefined,
+    'data-viewed': isViewed(row) || isUnread(row) ? '' : undefined,
+    'data-button': buttonOn(row) && row.path.slice(0, -1),
+    'data-noted': sectionOf(row)?.note === undefined ? undefined : '',
+    'data-outside': isOutside(row) ? '' : undefined,
+    'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
+    ...about(row),
+  });
+
+  return { decorate, attributes, actionOf, canClear };
+};

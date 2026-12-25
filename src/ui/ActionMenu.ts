@@ -3,7 +3,7 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { patternFor, patternForEnding } from '../core/pathPatterns/pathPatterns.ts';
-import { Folds } from '../kit/FileTree/FileTree.ts';
+import { Folds } from '../kit/FileTree/model.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
 import { contextMenu, OpenedMenu } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
@@ -35,8 +35,8 @@ interface Marked {
   /** The files that the reader selected. */
   readonly selection: readonly number[];
   readonly shown: readonly (typeof Shown.Type)[];
-  readonly folds: typeof Folds.Type;
-  readonly folderFolds: typeof Folds.Type;
+  readonly folds: Folds;
+  readonly folderFolds: Folds;
 }
 
 type Moving = Pick<Marked, 'waiting' | 'unread' | 'viewed' | 'selection'>;

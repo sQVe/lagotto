@@ -1,13 +1,8 @@
 import { expect, test } from 'vitest';
 
-import {
-  changedLines,
-  describeFolder,
-  describeFolders,
-  describeRow,
-  readKey,
-  topRow,
-} from './FileTree.ts';
+import { readKey } from './keys.ts';
+import { describeFolders, topRow } from './rows/rows.ts';
+import { changedLines, describeFolder, describeRow } from './rows/words.ts';
 
 test.for([
   ['M', ''],
