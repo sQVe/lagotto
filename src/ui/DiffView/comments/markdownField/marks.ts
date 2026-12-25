@@ -1,6 +1,9 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import type { EditorState } from '@codemirror/state';
 
+import { attachmentName } from '../../../../core/attachments/attachments.ts';
+import { isPicturePath } from '../../../../core/picturePath.ts';
+
 type SyntaxNode = ReturnType<typeof syntaxTree>['topNode'];
 
 interface Span {
@@ -14,6 +17,12 @@ export type Mark = Span &
     | { readonly kind: 'style' | 'line'; readonly name: string }
     | { readonly kind: 'hidden' | 'bullet' }
     | { readonly kind: 'task'; readonly done: boolean }
+    | {
+        readonly kind: 'attachment';
+        readonly path: string;
+        readonly name: string;
+        readonly isPicture: boolean;
+      }
   );
 
 interface Reading {
@@ -59,6 +68,20 @@ const markInline = (node: SyntaxNode, name: string, isOpen: boolean): readonly M
   const hidden = hiding.flatMap((end) => hide(end.from, end.to));
 
   return [{ kind: 'style', name, from, to }, ...hidden];
+};
+
+/** A link to an attached file. Its address says nothing to the reader, so it never shows. */
+const markAttachment = (state: EditorState, node: SyntaxNode): readonly Mark[] => {
+  const address = node.getChild('URL');
+  const written = address ? state.sliceDoc(address.from, address.to) : '';
+  const path = written.replace(/^<(?<path>.*)>$/u, '$<path>');
+  const name = attachmentName(path);
+  const isPicture = node.name === 'Image' && isPicturePath(path);
+  // The reader can end a sentence with an exclamation mark, right before a file.
+  const from = node.name === 'Image' && !isPicture ? node.from + 1 : node.from;
+  const { to } = node;
+
+  return name === undefined ? [] : [{ kind: 'attachment', from, to, path, name, isPicture }];
 };
 
 const markLink = (state: EditorState, node: SyntaxNode, isOpen: boolean): readonly Mark[] => {
@@ -206,9 +229,19 @@ export const marksIn = (state: EditorState, seen: Span, isFocused: boolean): rea
   tree.iterate({
     ...seen,
     enter: ({ node }) => {
+      const attached = ['Link', 'Image'].includes(node.name) ? markAttachment(state, node) : [];
+
+      if (attached.length > 0) {
+        found.push(...attached);
+
+        return false;
+      }
+
       const marks = drawers.get(node.name)?.(node, { state, isTouched }) ?? [];
 
       found.push(...marks);
+
+      return true;
     },
   });
 

@@ -6,8 +6,9 @@ import {
 import { syntaxTree } from '@codemirror/language';
 import { Annotation, EditorState, Transaction } from '@codemirror/state';
 import type { StateCommand } from '@codemirror/state';
-import { EditorView, keymap, placeholder } from '@codemirror/view';
+import { dropCursor, EditorView, keymap, placeholder } from '@codemirror/view';
 
+import type { ReadPicture } from './attachment.ts';
 import { drawMarks } from './drawing.ts';
 import { commentMarkdown } from './language.ts';
 
@@ -17,9 +18,14 @@ interface Options {
   readonly label: string;
   /** The element that says more about it. */
   readonly describedBy: string | undefined;
+  readonly readPicture: ReadPicture;
   readonly type: (text: string) => void;
-  readonly focus: () => void;
-  readonly blur: () => void;
+}
+
+/** Each part goes after the one before, with a space around it. */
+interface Place {
+  readonly insert: (part: string) => void;
+  readonly giveUp: () => void;
 }
 
 /** A field that draws Markdown while the reader writes it. The text stays exactly as typed. */
@@ -30,6 +36,11 @@ export interface MarkdownField {
   /** Takes another text without reporting it. */
   readonly replace: (text: string) => void;
   readonly select: (from: number, to: number) => void;
+  /**
+   * Keeps a place in the text for something that comes later, while the reader types on. It is under
+   * the pointer, or else what is selected.
+   */
+  readonly keepPlace: (pointer?: { readonly x: number; readonly y: number }) => Place;
   readonly hasFocus: () => boolean;
   readonly focus: () => void;
   readonly close: () => void;
@@ -96,23 +107,31 @@ const followCursor = EditorView.updateListener.of(({ transactions, view }) => {
   });
 });
 
+/** Leaves files to the box around the field. CodeMirror would put what is in them in the text. */
+const leaveFiles = EditorView.domEventHandlers({
+  drop: ({ dataTransfer }) => dataTransfer?.types.includes('Files') === true,
+});
+
 export const markdownField = ({
   text,
   label,
   describedBy,
+  readPicture,
   type,
-  focus,
-  blur,
 }: Options): MarkdownField => {
+  const places = new Set<{ from: number; to: number }>();
+
   const view = new EditorView({
     state: EditorState.create({
       doc: text,
       extensions: [
         history({ newGroupDelay: pause }),
         commentMarkdown,
-        drawMarks,
+        drawMarks(readPicture),
         keys,
         placeholder('Comment'),
+        dropCursor(),
+        leaveFiles,
         EditorView.lineWrapping,
         followCursor,
         EditorView.editorAttributes.of({ class: 'markdownField' }),
@@ -122,7 +141,15 @@ export const markdownField = ({
           spellcheck: 'true',
           ...(describedBy === undefined ? {} : { 'aria-describedby': describedBy }),
         }),
-        EditorView.updateListener.of(({ docChanged, transactions, state }) => {
+        EditorView.updateListener.of(({ docChanged, changes, transactions, state }) => {
+          for (const place of places) {
+            const isTouched = changes.touchesRange(place.from, place.to) !== false;
+
+            place.from = changes.mapPos(place.from, -1);
+            // What the reader wrote in the selection since then must stay.
+            place.to = isTouched ? place.from : changes.mapPos(place.to, -1);
+          }
+
           const isOwn = transactions.some((one) => one.annotation(replaced) === true);
 
           if (docChanged && !isOwn) {
@@ -133,8 +160,41 @@ export const markdownField = ({
     }),
   });
 
-  view.contentDOM.addEventListener('focus', focus);
-  view.contentDOM.addEventListener('blur', blur);
+  const keepPlace: MarkdownField['keepPlace'] = (pointer) => {
+    const pointed = pointer && view.posAtCoords(pointer);
+    const { from, to } = view.state.selection.main;
+    const place = pointed == null ? { from, to } : { from: pointed, to: pointed };
+
+    places.add(place);
+
+    return {
+      insert: (part) => {
+        const { doc, selection } = view.state;
+        const { from: start, to: end } = place;
+        const before = doc.sliceString(Math.max(0, start - 1), start);
+        const after = doc.sliceString(end, end + 1);
+        const insert = (/\S/u.test(before) ? ' ' : '') + part + (/\s/u.test(after) ? '' : ' ');
+        const next = start + insert.length;
+        const isAtCursor = selection.main.from === start && selection.main.to === end;
+        // Files that came later at the same place go after this one.
+        const later = Array.from(places).filter((one) => one.from >= start && one.to <= end);
+
+        view.dispatch({
+          changes: { from: start, to: end, insert },
+          ...(isAtCursor ? { selection: { anchor: next }, scrollIntoView: view.hasFocus } : {}),
+          userEvent: 'input.drop',
+        });
+
+        for (const one of later) {
+          one.from = next;
+          one.to = next;
+        }
+      },
+      giveUp: () => {
+        places.delete(place);
+      },
+    };
+  };
 
   return {
     element: view.dom,
@@ -155,6 +215,7 @@ export const markdownField = ({
 
       view.dispatch({ selection: { anchor: Math.min(from, length), head: Math.min(to, length) } });
     },
+    keepPlace,
     hasFocus: () => document.activeElement === view.contentDOM,
     focus: () => {
       view.focus();

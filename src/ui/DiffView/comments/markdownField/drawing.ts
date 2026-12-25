@@ -1,10 +1,15 @@
 import { syntaxTree } from '@codemirror/language';
-import type { Range } from '@codemirror/state';
-import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
-import type { DecorationSet, EditorView, ViewUpdate } from '@codemirror/view';
+import type { Extension, Range } from '@codemirror/state';
+import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
+import type { DecorationSet, ViewUpdate } from '@codemirror/view';
 
+import { Attachment } from './attachment.ts';
+import type { ReadPicture } from './attachment.ts';
 import { marksIn } from './marks.ts';
 import type { Mark } from './marks.ts';
+
+/** The parts of the text as they are drawn, and those that the cursor passes over as one. */
+type Drawn = Readonly<Record<'all' | 'attached', DecorationSet>>;
 
 class Bullet extends WidgetType {
   override eq() {
@@ -80,7 +85,7 @@ const bullet = Decoration.replace({ widget: new Bullet() });
 
 const classOf = (name: string) => 'markdown' + name.charAt(0).toUpperCase() + name.slice(1);
 
-const decorate = (mark: Mark): Range<Decoration> => {
+const decorate = (mark: Mark, readPicture: ReadPicture): Range<Decoration> => {
   const { from, to } = mark;
 
   if (mark.kind === 'line') {
@@ -95,25 +100,36 @@ const decorate = (mark: Mark): Range<Decoration> => {
     return Decoration.replace({ widget: new Task(mark.done) }).range(from, to);
   }
 
+  if (mark.kind === 'attachment') {
+    return Decoration.replace({ widget: new Attachment(mark, readPicture) }).range(from, to);
+  }
+
   return (mark.kind === 'bullet' ? bullet : hidden).range(from, to);
 };
 
-const draw = (view: EditorView): DecorationSet => {
+const draw = (view: EditorView, readPicture: ReadPicture) => {
   const found = view.visibleRanges.flatMap((seen) => marksIn(view.state, seen, view.hasFocus));
+  const attached = found.filter(({ kind }) => kind === 'attachment');
+  const toRange = (mark: Mark) => decorate(mark, readPicture);
 
-  return Decoration.set(found.map(decorate), true);
+  return {
+    all: Decoration.set(found.map(toRange), true),
+    attached: Decoration.set(attached.map(toRange), true),
+  };
 };
 
 class Drawing {
-  drawn: DecorationSet;
+  drawn: Drawn;
   readonly #view: EditorView;
+  readonly #readPicture: ReadPicture;
   readonly #closed = new AbortController();
   #isPressed = false;
   #isLate = false;
 
-  constructor(view: EditorView) {
+  constructor(view: EditorView, readPicture: ReadPicture) {
     this.#view = view;
-    this.drawn = draw(view);
+    this.#readPicture = readPicture;
+    this.drawn = draw(view, readPicture);
   }
 
   /** Waits with the markers, because the text would move under the pointer and select a part. */
@@ -156,22 +172,27 @@ class Drawing {
 
     // Drawing the text again would end the word that an input method is still working on.
     if (view.composing || this.#isPressed) {
+      const { all, attached } = this.drawn;
+
       this.#isLate = true;
-      this.drawn = this.drawn.map(changes);
+      this.drawn = { all: all.map(changes), attached: attached.map(changes) };
     } else if (isChanged || this.#isLate) {
       this.#isLate = false;
-      this.drawn = draw(view);
+      this.drawn = draw(view, this.#readPicture);
     }
   }
 }
 
-export const drawMarks = ViewPlugin.fromClass(Drawing, {
-  decorations: ({ drawn }) => drawn,
-  eventObservers: {
-    mousedown({ button }) {
-      if (button === 0) {
-        this.press();
-      }
+export const drawMarks = (readPicture: ReadPicture): Extension =>
+  ViewPlugin.define((view) => new Drawing(view, readPicture), {
+    decorations: ({ drawn }) => drawn.all,
+    provide: (plugin) =>
+      EditorView.atomicRanges.of((view) => view.plugin(plugin)?.drawn.attached ?? Decoration.none),
+    eventObservers: {
+      mousedown({ button }) {
+        if (button === 0) {
+          this.press();
+        }
+      },
     },
-  },
-});
+  });

@@ -29,6 +29,16 @@ if (!app) {
 
 watchPointing();
 
+// The browser would open a file that is dropped beside a comment, in place of the review.
+for (const type of ['dragover', 'drop'] as const) {
+  document.addEventListener(type, (event) => {
+    if (!event.defaultPrevented && event.dataTransfer?.types.includes('Files') === true) {
+      event.dataTransfer.dropEffect = 'none';
+      event.preventDefault();
+    }
+  });
+}
+
 const main = BrowserHost.mount(ReviewView, {}, app).pipe(
   Layer.provide(Connections.layer(protocol)),
   Layer.launch,

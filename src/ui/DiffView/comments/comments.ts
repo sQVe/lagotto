@@ -8,8 +8,9 @@ import { readRows } from '../partMarks/changedRows.ts';
 import type { Row } from '../prose/markdown.ts';
 import { showTie } from '../prose/rowNotes.ts';
 import { boundary } from '../selection/codeRange.ts';
+import { isAttaching } from './attaching.ts';
 import { commentBox } from './box.ts';
-import type { Box } from './box.ts';
+import type { Attachments, Box } from './box.ts';
 import { lastLine, placeOn, stretchOn } from './lines.ts';
 import type { After, Comment, Covered, Numbered } from './lines.ts';
 import { markRows, placeInRows } from './rendered.ts';
@@ -41,6 +42,7 @@ interface Context {
   readonly layout: () => Layout;
   /** The key that the reader chose to save a comment with. */
   readonly saveKey: () => typeof CommentKey.Type;
+  readonly attachments: Attachments;
   readonly report: {
     readonly changed: (comment: Comment) => void;
     /** A comment went away, with the text to bring back. */
@@ -60,6 +62,8 @@ interface Context {
 /** What was typed in the boxes, for a newer version of the review to go on with. */
 export interface Writing {
   readonly texts: ReadonlyMap<string, string>;
+  /** What went wrong with the files of a comment. */
+  readonly problems?: ReadonlyMap<string, string>;
   /** The comment with the cursor, and what is selected in it. */
   readonly cursor?: {
     readonly id: string;
@@ -111,6 +115,8 @@ export interface Comments {
   readonly find: (id: string) => Comment | undefined;
   /** Leaves out the texts that the review already knows. */
   readonly writing: (known: readonly Comment[]) => Writing;
+  /** Ends once no file is on its way to a comment, and is nothing when none is. */
+  readonly attaching: () => Promise<unknown> | undefined;
   /** Goes on with what was typed in an older version of the review. */
   readonly write: (older: Writing) => void;
   readonly close: () => void;
@@ -221,15 +227,9 @@ const linesOf = ({ numbers }: Column, comment: Comment | undefined): ReadonlySet
   (comment && !comment.characters ? stretchOn(numbers, comment)?.solid : undefined) ??
   new Set<number>();
 
-/** Whether the cursor is in a comment without text. */
-export const isStartingComment = (): boolean => {
-  const { activeElement } = document;
-
-  return (
-    activeElement?.matches('.commentField') === true &&
-    activeElement.closest('.comment[data-empty]') !== null
-  );
-};
+/** Whether the reader is in a comment without text, or one waits for a file. */
+export const isStartingComment = (): boolean =>
+  isAttaching() || document.activeElement?.closest('.comment[data-empty]') != null;
 
 /** Two versions of the review can be drawn at once, so each only takes its own ranges away. */
 const ownHighlight = (name: string) => {
@@ -248,6 +248,7 @@ const ownHighlight = (name: string) => {
 export const diffComments = ({
   layout,
   saveKey,
+  attachments,
   report,
   place,
   paint,
@@ -326,8 +327,9 @@ export const diffComments = ({
 
   const dropEmpty = (id: string) => {
     const entry = entries.get(id);
+    const isWaiting = entry?.box.attaching() !== undefined;
 
-    if (focused !== id && entry?.comment.text.trim() === '') {
+    if (focused !== id && !isWaiting && entry?.comment.text.trim() === '') {
       drop(id, entry.fullest);
     }
   };
@@ -372,8 +374,8 @@ export const diffComments = ({
   const make = (comment: Comment): Entry => {
     const { id } = comment;
 
-    const box = commentBox(comment, {
-      type: (text) => {
+    const use = {
+      type: (text: string) => {
         const entry = entries.get(id);
 
         if (entry) {
@@ -412,7 +414,10 @@ export const diffComments = ({
           finish(id);
         }
       },
-      point: (over) => {
+      attached: () => {
+        dropEmpty(id);
+      },
+      point: (over: boolean) => {
         const next = over ? id : undefined;
 
         if (pointed !== next) {
@@ -420,7 +425,9 @@ export const diffComments = ({
           showLit();
         }
       },
-    });
+    };
+
+    const box = commentBox(comment, use, attachments);
 
     return { comment, box, fullest: comment.text };
   };
@@ -640,10 +647,21 @@ export const diffComments = ({
     const id = focused ?? '';
     const field = entries.get(id)?.box.field;
 
-    return field ? { texts, cursor: { id, ...field.selected() } } : { texts };
+    const said = Array.from(entries, ([other, { box }]) => [other, box.problem()] as const);
+    const problems = new Map(said.filter(([, problem]) => problem !== ''));
+
+    return { texts, problems, ...(field ? { cursor: { id, ...field.selected() } } : {}) };
   };
 
-  const write = ({ texts, cursor }: Writing) => {
+  const attaching = () => {
+    const all = Array.from(entries.values()).flatMap(({ box }) => box.attaching() ?? []);
+
+    return all.length > 0 ? Promise.all(all) : undefined;
+  };
+
+  const write = ({ texts, problems, cursor }: Writing) => {
+    problems?.forEach((problem, id) => entries.get(id)?.box.say(problem));
+
     for (const [id, entry] of entries) {
       const text = texts.get(id) ?? entry.comment.text;
 
@@ -690,6 +708,7 @@ export const diffComments = ({
     editing,
     find: (id) => entries.get(id)?.comment,
     writing,
+    attaching,
     write,
     close,
   };

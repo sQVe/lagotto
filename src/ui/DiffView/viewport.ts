@@ -69,7 +69,7 @@ import { watchSpace } from './spaceKey.ts';
 export const viewport = (
   root: HTMLElement,
   given: readonly FileEntry[],
-  { page: read, base, before, after, ...old }: Readers,
+  { page: read, base, before, after, attachments, ...old }: Readers,
   report: Reports,
   initial: Opening,
 ): ReviewPane => {
@@ -358,6 +358,7 @@ export const viewport = (
   const comments = diffComments({
     ...review,
     saveKey: () => commentKey,
+    attachments,
     report: { changed: report.commented, dropped: report.uncommented },
     place: () => {
       painting.place();
@@ -705,6 +706,7 @@ export const viewport = (
     comment: actions.comment,
     showComments: comments.set,
     writing: written.writing,
+    attaching: comments.attaching,
     write(next, page): void {
       if (next.cursor && page !== undefined) {
         written.hold(next.cursor.id, page);

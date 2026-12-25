@@ -715,6 +715,17 @@ file with two changes and hidden lines between them.
     brackets. Tick a task in the middle of an edit, type on, and expect the letters in the comment.
     Click a bold word while the mouse moves a little, and expect a cursor and nothing selected.
     Press Enter many times at the bottom of the window, and expect the cursor to stay in sight.
+12. Paste a picture in a comment, drop two files between two words, and pick one with the paperclip
+    from an empty comment. Expect the picture and the names where you put them, in order, also after
+    a reload. Click the picture, expect it large, and press Escape. Press Backspace after a file,
+    expect all of it gone, and Ctrl+Z to bring it back. Attach a file of more than 50 MB and expect
+    a message in the comment. Paste a file of 50 MB in an empty comment and press Escape at once,
+    and expect the comment to stay and get the file. Drop a file beside the comments and expect the
+    review to stay. Paste a file of 50 MB, press Ctrl+R at once, and expect the file in the newer
+    review. Fill a line with pictures, press Escape, click beside the last one and type. Expect no
+    picture to go away and the code below to stay in place.
+13. Delete the copy of a picture from the `attachments` folder and reload. Expect its name, type
+    after it, and expect the saved comment to still hold the link.
 
 ## Keep the choices
 

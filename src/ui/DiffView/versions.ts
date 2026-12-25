@@ -8,7 +8,10 @@ type View = ReturnType<typeof viewport>;
 type Page = Awaited<ReturnType<View['findPage']>>;
 
 /** One version of the review, drawn in a pane of its own. */
-interface Version<Given> extends Pick<View, 'close' | 'findPage' | 'ready' | 'show' | 'write'> {
+interface Version<Given> extends Pick<
+  View,
+  'attaching' | 'close' | 'findPage' | 'ready' | 'show' | 'write'
+> {
   readonly version: number;
   readonly follow: (next: Given) => void;
   /** Says what a newer version goes on from. */
@@ -58,7 +61,7 @@ export const swapVersions = <Given extends { readonly version: number }>(
   const swap = (page?: Page) => {
     if (waiting) {
       const hadFocus = shown.hasFocus();
-      const { texts, cursor = returning } = shown.writing();
+      const { texts, problems = new Map(), cursor = returning } = shown.writing();
       const dialog = document.querySelector('dialog:modal');
       const next = waiting;
 
@@ -71,7 +74,7 @@ export const swapVersions = <Given extends { readonly version: number }>(
         shown.focus();
       }
 
-      shown.write({ texts });
+      shown.write({ texts, problems });
       returning = cursor;
 
       if (dialog) {
@@ -102,6 +105,7 @@ export const swapVersions = <Given extends { readonly version: number }>(
 
   const swapWhenReady = async (newer: Version<Given>) => {
     await newer.ready();
+    await shown.attaching();
 
     if (waiting !== newer) {
       return;
@@ -111,7 +115,14 @@ export const swapVersions = <Given extends { readonly version: number }>(
 
     const page = cursor && (await newer.findPage(cursor.id, cursor.part ?? 0));
 
-    if (waiting === newer) {
+    if (waiting !== newer) {
+      return;
+    }
+
+    // A file can have come in the meantime, and only this version can put it in its place.
+    if (shown.attaching()) {
+      await swapWhenReady(newer);
+    } else {
       swap(page);
     }
   };

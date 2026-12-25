@@ -6,6 +6,7 @@ import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
+import { attachFile, readAttachment } from '../core/attachments/file.ts';
 import { printOf } from '../core/changedLines.ts';
 import type { ChangedLines } from '../core/changedLines.ts';
 import { savedChoices } from '../core/choices/file.ts';
@@ -454,6 +455,8 @@ export const host = Effect.fn('host')(function* (
         ? Effect.uninterruptible(saving.withPermit(saveComments(session, changes)))
         : reviewGone;
     },
+    attachFile: ({ name, bytes }) => attachFile(folders.data, name, bytes),
+    readAttachment: ({ path }) => readAttachment(folders.data, path),
     readBase: ({ index }, { client }) =>
       sessions.get(client.id)?.review.readBase(index) ?? reviewGone,
     readOldFile: ({ index }, { client }) =>

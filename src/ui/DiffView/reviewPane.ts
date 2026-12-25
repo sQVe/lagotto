@@ -2,6 +2,7 @@ import type { CommentKey } from '../../core/choices/choices.ts';
 import type { Part } from '../../core/review.ts';
 import type { Whitespace } from './arranging/quietFiles.ts';
 import type { Told } from './arranging/shownLines.ts';
+import type { Attachments } from './comments/box.ts';
 import type { Writing } from './comments/comments.ts';
 import type { Comment } from './comments/lines.ts';
 import type { States, Viewed } from './fileHeader/fileStates.ts';
@@ -22,6 +23,7 @@ export interface Readers extends OldReaders {
   readonly base: Read;
   readonly before: Read;
   readonly after: Read;
+  readonly attachments: Attachments;
 }
 
 /** What the reviewer has viewed. */
@@ -112,6 +114,8 @@ export interface ReviewPane {
   readonly showComments: (next: readonly Comment[]) => void;
   /** Says what is in the boxes of the comments, for a newer version to go on with. */
   readonly writing: (known: readonly Comment[]) => Writing;
+  /** Ends once no file is on its way to a comment, and is nothing when none is. */
+  readonly attaching: () => Promise<unknown> | undefined;
   /** Reads the page of a comment, so that it can take the cursor at once. The closest come first. */
   readonly findPage: (id: string, part: number) => Promise<Key | undefined>;
   readonly write: (older: Writing, page?: Key) => void;

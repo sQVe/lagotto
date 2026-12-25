@@ -85,6 +85,10 @@
   gap: var(--space-2);
 }
 
+.comment[data-attaching] .commentAttach {
+  opacity: 0.4;
+}
+
 .commentLine {
   display: flex;
   align-items: flex-start;
@@ -99,8 +103,24 @@
   }
 
   /* An empty comment goes away by itself. */
-  .comment[data-empty] > & > .button,
-  .comment:not([data-empty]) > & > .commentHint {
+  .comment[data-empty] > & > .button:not(.commentAttach),
+  .comment:is(:not([data-empty]), [data-attaching]) > & > .commentHint {
+    display: none;
+  }
+
+  /* Keeps its room, so that the text breaks in the same places during an edit. */
+  .comment:not([data-open], [data-attaching]) > & > .commentAttach {
+    visibility: hidden;
+  }
+}
+
+.commentProblem {
+  color: var(--color-danger);
+  font-size: var(--text-small);
+  line-height: 18px;
+  white-space: pre-line;
+
+  &:empty {
     display: none;
   }
 }
