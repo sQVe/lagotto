@@ -1,9 +1,9 @@
 import { Struct } from 'effect';
 
-import type { Gaps } from './gaps/gaps.ts';
-import { pagesIn, startsIn } from './layout/place.ts';
-import type { Layout, Place, Side } from './layout/place.ts';
-import type { Block, FileEntry } from './layout/reviewLayout.ts';
+import type { Gaps } from '../gaps/gaps.ts';
+import { pagesIn, startsIn } from '../layout/place.ts';
+import type { Layout, Place, Side } from '../layout/place.ts';
+import type { Block, FileEntry } from '../layout/reviewLayout.ts';
 
 /** A page or a row of hidden lines, with its first old and new line. */
 interface Stretch {
