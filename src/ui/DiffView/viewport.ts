@@ -3873,10 +3873,10 @@ export const viewport = (
 
     places
       .inSelection(selected(), only)
+      // Without its page, a selection has no line, and the change is the closest known place.
+      .catch(() => undefined)
       .then(tell)
-      .catch(() => {
-        tell();
-      });
+      .catch(reportError);
   };
 
   watchSpace(() => {
