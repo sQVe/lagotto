@@ -5,7 +5,7 @@ import type { ChoiceChanges } from '../../../core/choices/choices.ts';
 import { applyChanges, withoutChanges } from '../../../core/choices/choices.ts';
 import { narrow, outdate } from '../../narrowing.ts';
 import { withLeft } from '../../viewed.ts';
-import { CheckFont, FocusSetting, LeaveSidebar, ReadFonts } from '../browser.ts';
+import { CheckFont, FocusSetting, KeepFocus, LeaveSidebar, ReadFonts } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { refilter, settle } from '../moving.ts';
@@ -22,6 +22,15 @@ const tryAgain = (model: Ready, { editor }: typeof ChoiceChanges.Type) =>
 
 const checkFont = (font: string | undefined) =>
   font === undefined ? [] : [CheckFont.make({ font })];
+
+/** The sidebar takes the focus along when it closes, and so does the button that opens it. */
+const moveFocus = (sidebar: boolean | undefined) => {
+  if (sidebar === undefined) {
+    return [];
+  }
+
+  return sidebar ? [KeepFocus.make({})] : [LeaveSidebar.make({})];
+};
 
 /** Changes and saves choices and settings. */
 export const choosingUpdates = {
@@ -53,15 +62,14 @@ export const choosingUpdates = {
     const isRedrawn = isRearranged || hideWhitespace !== undefined;
     const searches = isRedrawn ? searchesFor(next) : searchesAfter(model, next);
 
-    const chosenNow = context
+    const focus =
+      restored === undefined
+        ? moveFocus(changes.sidebar)
+        : [FocusSetting.make({ setting: restored })];
+
+    return context
       .set(tryAgain(next, changes))
-      .run(...searches, ...checkFont(changes.font), save);
-
-    if (restored !== undefined) {
-      return chosenNow.run(FocusSetting.make({ setting: restored }));
-    }
-
-    return changes.sidebar === false ? chosenNow.run(LeaveSidebar.make({})) : chosenNow;
+      .run(...searches, ...checkFont(changes.font), save, ...focus);
   }),
   SavedChoices: ReviewDefinition.update('SavedChoices', ({ model }, { changes }) => {
     if (model.state !== 'ready') {

@@ -22,7 +22,7 @@ import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { RowKeys } from '../../../kit/keyboard/rowKeys.ts';
 import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
 import { FileFilter } from '../../FileFilter.ts';
-import { EnterSearch, FocusDiff, ReadSelected } from '../browser.ts';
+import { EnterSearch, FocusDiff, KeepFocus, ReadSelected } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -476,6 +476,7 @@ it.effect('a text search says how many hidden files match, and Show all keeps th
       .toHaveText('1 of 1 match in 1 of 2 files · Also in 1 hidden file');
 
     scene.click(HtmlLocator.role('button', { name: 'Show all' }));
+    scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
 
     scene.expectExact(
       SearchText.make({ query: 'retry', files: [0, 1], hidden: [], opened: [], quiet: [] }),

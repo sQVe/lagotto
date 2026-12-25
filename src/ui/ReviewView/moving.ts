@@ -53,14 +53,15 @@ export const refilter = (
 };
 
 /**
- * Ends a search. A done file that it led to stays in the diff, because the reader is there. A
- * selected one stays only as long as it is selected.
+ * Ends a search. A done file that the reader went to stays in the diff. One that a search by name
+ * only showed goes, and so does a selected one once it is no longer selected.
  */
 export const endSearch = (model: Ready): Ready => {
-  const { listed, selected, selection } = model;
+  const { listed, selected, selection, target } = model;
+  const isThere = isTextSearch(model) || target === selected;
   const isDone = listed.includes(selected) && doneIn(model).has(selected);
 
-  const pinned = isDone && selection.length === 0 ? selected : model.pinned;
+  const pinned = isDone && isThere && selection.length === 0 ? selected : model.pinned;
 
   return narrow(model, { query: '', pinned });
 };
@@ -119,7 +120,11 @@ export const goToNearest = (model: Ready): Ready => {
  * Shows a file when each shows alone, also after the current one left the list. One file selected is
  * then the same as going to it, so the selection ends.
  */
-export const settle = (model: Ready): Ready => {
+export const settle = (found: Ready): Ready => {
+  const { visiting } = found;
+  // The diff shows only the done file, also after a search went elsewhere.
+  const model = visiting === undefined ? found : { ...found, selected: visiting };
+
   if (!model.choices.oneFile) {
     return model;
   }

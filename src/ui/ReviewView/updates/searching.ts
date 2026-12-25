@@ -1,10 +1,17 @@
 import { Outside } from '../../hiding.ts';
 import { hidesSome, narrow } from '../../narrowing.ts';
 import { firstMatchFrom, isTextSearch, matchIn, openAtFirst } from '../../textSearch/textSearch.ts';
-import { EnterSearch, FocusDiff, FocusList, FocusSearch, ReadSelected } from '../browser.ts';
+import {
+  EnterSearch,
+  FocusDiff,
+  FocusList,
+  FocusSearch,
+  KeepFocus,
+  ReadSelected,
+} from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import { goToMatch, keepMatch, lineAt, showMatch } from '../matches.ts';
-import { endSearch, goToFirst, openFile, refilter, settle } from '../moving.ts';
+import { endSearch, openFile, refilter, settle } from '../moving.ts';
 import { noFilter } from '../opening.ts';
 import { choose, searchesFor } from '../sending.ts';
 
@@ -20,7 +27,7 @@ export const searchingUpdates = {
       return model;
     }
 
-    const next = goToFirst(refilter(model, { query }));
+    const next = settle(refilter(model, { query }));
 
     return context.set(next).run(...searchesFor(next));
   }),
@@ -31,7 +38,7 @@ export const searchingUpdates = {
       return model;
     }
 
-    const next = goToFirst(refilter(model, { mode }));
+    const next = settle(refilter(model, { mode }));
 
     return context.set(next).run(...searchesFor(next));
   }),
@@ -49,7 +56,7 @@ export const searchingUpdates = {
 
       if (again) {
         const mode = model.mode === 'text' ? 'name' : 'text';
-        const switched = goToFirst(refilter(model, { mode }));
+        const switched = settle(refilter(model, { mode }));
 
         return context.set(switched).run(...searchesFor(switched));
       }
@@ -180,6 +187,6 @@ export const searchingUpdates = {
     const passed = hidden.length > 0 ? Outside.literals : model.passed;
     const next = settle(refilter(shown, { ...noFilter, query, passed }));
 
-    return context.set(next).run(...searchesFor(next), ...saves);
+    return context.set(next).run(KeepFocus.make({}), ...searchesFor(next), ...saves);
   }),
 };

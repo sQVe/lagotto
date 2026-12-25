@@ -47,6 +47,17 @@ export const FocusDiff = Command.make('FocusDiff', { args: {} }, () =>
   }),
 );
 
+/** Goes on in the diff when the button that was pressed is gone, because the focus went with it. */
+export const KeepFocus = Command.make('KeepFocus', { args: {} }, () =>
+  Effect.map(nextFrame, () => {
+    if (document.activeElement === document.body) {
+      document.querySelector<HTMLElement>('.diff')?.focus({ preventScroll: true });
+    }
+
+    return ReviewMessage.MovedFocus();
+  }),
+);
+
 const focusFirst = (selector: string) => {
   const place = document.querySelector<HTMLElement>(selector);
 

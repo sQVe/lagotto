@@ -12,7 +12,7 @@ import type { LagottoFile } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
 import { FileFilter } from '../FileFilter.ts';
-import { CheckFont, FocusDiff, FocusSetting, ReadFonts } from '../ReviewView/browser.ts';
+import { CheckFont, FocusDiff, FocusSetting, KeepFocus, ReadFonts } from '../ReviewView/browser.ts';
 import { ReviewMessage } from '../ReviewView/definition.ts';
 import { ReadReview, SaveChoices, SaveMarks } from '../ReviewView/host.ts';
 import { ReviewViewNoDeps } from '../ReviewView/ReviewView.ts';
@@ -258,6 +258,7 @@ it.effect('says what lagotto.json hides while the sidebar is closed too', () =>
     scene.expect(HtmlLocator.role('button', { name: 'Show sidebar, ' + state })).toExist();
     scene.expect(below).toHaveText('1 of 3 files hidden, 1 by lagotto.jsonShow all');
     scene.click(showBelow);
+    scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
     scene.expect(below).toBeAbsent();
   }),
 );
@@ -283,7 +284,8 @@ it.effect('Show all passes over the other places without changing them, until th
   Effect.gen(function* () {
     const scene = yield* start({ hideEverywhere: '*.yaml' }, { hide: ['*.snap'] });
 
-    scene.click(showAll).expectExact();
+    scene.click(showAll).expectExact(KeepFocus.make({}));
+    scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
     scene.expect(HtmlLocator.role('status')).toHaveText('3 files');
 
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
@@ -304,7 +306,8 @@ it.effect('Show all only ends a search when no file is hidden', () =>
     const scene = yield* start({ hide: '!*.snap' }, { hide: ['*.snap'] });
 
     scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: 'view' });
-    scene.childEmit(CommandMenu, { _tag: 'PickedAll' }).expectExact();
+    scene.childEmit(CommandMenu, { _tag: 'PickedAll' }).expectExact(KeepFocus.make({}));
+    scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
     scene.childEmit(FileFilter, { _tag: 'TypedHide', patterns: '' });
     scene.resolve(SaveChoices, saved({ hide: '' }));
 
@@ -321,7 +324,8 @@ it.effect('Show all keeps a picked file that lagotto.json hides', () =>
     scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: 'view.ts.snap' });
     scene.childEmit(CommandMenu, { _tag: 'PickedFile', index: 1 });
     scene.resolve(FocusDiff, ReviewMessage.FocusedDiff());
-    scene.childEmit(CommandMenu, { _tag: 'PickedAll' }).expectExact();
+    scene.childEmit(CommandMenu, { _tag: 'PickedAll' }).expectExact(KeepFocus.make({}));
+    scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
     scene.expect(HtmlLocator.role('status')).toHaveText('3 files');
   }),
 );

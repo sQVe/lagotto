@@ -20,7 +20,7 @@ import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
 import { commands, hotkey } from '../../commands.ts';
 import { FileFilter } from '../../FileFilter.ts';
 import { ViewMenu } from '../../ViewMenu.ts';
-import { LeaveSidebar } from '../browser.ts';
+import { KeepFocus, LeaveSidebar } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -264,6 +264,7 @@ it.effect('closes and opens the sidebar, and saves it', () =>
     const [{ ctrl = false, meta = false } = {}] = hotkey(commands.sidebar, undefined);
 
     const opened = () => {
+      scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
       scene.expectExact(SaveChoices.make({ changes: { sidebar: true } }));
       scene.resolve(SaveChoices, saved({ sidebar: true }));
     };
@@ -284,7 +285,8 @@ it.effect('closes and opens the sidebar, and saves it', () =>
     scene.childEmit(CommandMenu, { _tag: 'PickedSidebar' });
     left();
     scene.childEmit(FileFilter, { _tag: 'PressedSearch', again: false });
-    opened();
+    scene.expectExact(SaveChoices.make({ changes: { sidebar: true } }));
+    scene.resolve(SaveChoices, saved({ sidebar: true }));
     scene.childEmit(FileFilter, { _tag: 'PressedSearch', again: false }).expectNone();
     scene.mounted(ResizePanel, { open: false });
     left();
@@ -314,6 +316,7 @@ it.effect('the button of a closed sidebar says how many files a filter shows', (
 
     scene.expect(counted).toHaveAttribute('data-marked', '');
     scene.childEmit(CommandMenu, { _tag: 'PickedAll' });
+    scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
 
     const plain = HtmlLocator.role('button', { name: shows });
 
