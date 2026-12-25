@@ -178,6 +178,7 @@ const readUntracked = Effect.fn('readUntracked')(function* (
   const info = yield* fs.lstat(absolute).pipe(Effect.mapError(unreadable));
 
   if (info.type === 'SymbolicLink') {
+    // Effect reads a link as text, which would lose bytes that are not UTF-8.
     const link = yield* Effect.tryPromise({
       try: () => readlink(absolute, { encoding: 'buffer' }),
       catch: unreadable,
