@@ -859,6 +859,8 @@ const build = Effect.fn('build')(
       branch: branch.trim(),
       base,
       ...(lagottoFile === undefined ? {} : { lagottoFile }),
+      /** The checkout, which the paths of the files start from. */
+      root,
       place,
       repository,
       files,

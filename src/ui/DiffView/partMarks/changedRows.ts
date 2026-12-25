@@ -73,6 +73,26 @@ export const isChanged = ({ old, new: next }: PatchRow): boolean =>
   old === undefined || next === undefined;
 
 /**
+ * The new line that a line became, or the one after it when nothing took its place. Says nothing
+ * when the page has only removed lines.
+ */
+export const newLineAt = (rows: readonly PatchRow[], line: PatchRow): number | undefined => {
+  if (line.new !== undefined) {
+    return line.new;
+  }
+
+  const place = rows.indexOf(line);
+  const start = rows.slice(0, place).findLastIndex((row) => row.new !== undefined) + 1;
+  const rest = rows.slice(place).filter((row) => row.new !== undefined);
+  const unchanged = rest.findIndex((row) => row.old !== undefined);
+  const beside = unchanged === -1 ? rest : rest.slice(0, unchanged);
+  const next = beside[Math.min(place - start, beside.length - 1)] ?? rest[0];
+  const above = rows[start - 1]?.new;
+
+  return next?.new ?? (above === undefined ? undefined : above + 1);
+};
+
+/**
  * The lowest changed row from one row to another. Side by side, removed lines are listed before the
  * added ones beside them, so the last line in the list can be higher up.
  */

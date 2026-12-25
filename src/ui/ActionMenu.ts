@@ -17,6 +17,7 @@ interface Marked {
   readonly paths: readonly string[];
   readonly closed: readonly number[];
   readonly viewed: readonly number[];
+  readonly deleted: readonly number[];
   /** The file that the review shows alone. */
   readonly alone: number | undefined;
   readonly shown: readonly (typeof Shown.Type)[];
@@ -30,6 +31,8 @@ const Events = UiSchema.TaggedEnum({
   TurnedWhole: { index: Schema.Int },
   ToggledViewed: { index: Schema.Int },
   PickedOnly: { index: Schema.Int },
+  /** Without a file, it is for the selected lines. */
+  PickedEditor: { index: Schema.optionalKey(Schema.Int) },
   HidFiles: { pattern: Schema.String },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
@@ -50,6 +53,8 @@ const fileEvent = (action: string, index: number) => {
       return Events.ToggledViewed({ index });
     case 'only':
       return Events.PickedOnly({ index });
+    case 'editor':
+      return Events.PickedEditor({ index });
     default:
       return undefined;
   }
@@ -78,14 +83,23 @@ const viewedLines = 2;
 
 const labels = { file: 'File', folder: 'Folder', selection: 'Selection', branch: 'Branch' };
 
-const fileActions = (index: number, { paths, closed, viewed, alone, shown, folds }: Marked) => {
+const fileActions = (
+  index: number,
+  { paths, closed, viewed, deleted, alone, shown, folds }: Marked,
+) => {
   const fold = closed.includes(index) ? 'Expand file' : 'Collapse file';
   const mark = viewed.includes(index) ? 'Mark as not viewed' : 'Mark as viewed';
   const now = shown[index];
   const ending = patternForEnding(paths[index] ?? '');
 
   return [
-    { value: 'path', label: 'Copy path' },
+    {
+      // Without its key, because a letter goes to a row of an open menu.
+      value: 'editor',
+      label: commands.editor.name,
+      disabled: deleted.includes(index),
+    },
+    { value: 'path', label: 'Copy path', apart: true },
     { value: 'name', label: 'Copy file name' },
     { value: 'viewed', label: mark, apart: true },
     { value: 'fold', label: fold },
@@ -116,14 +130,16 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
   if (menu?.kind === 'selection') {
     const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
 
+    const editor = { value: 'editorAtLines', label: commands.editor.name, apart: true };
+
     const label =
       menu.index === viewedLines
         ? 'Mark selected lines as not viewed'
         : 'Mark selected lines as viewed';
 
-    const mark = { value: 'lines', label, keys: keysOf(commands.viewedChange), apart: true };
+    const mark = { value: 'lines', label, keys: keysOf(commands.viewedChange) };
 
-    return menu.index === 0 ? [copy] : [copy, mark];
+    return menu.index === 0 ? [copy, editor] : [copy, editor, mark];
   }
 
   return menu ? [{ value: 'branch', label: 'Copy branch name' }] : [];
@@ -152,6 +168,7 @@ export const ActionMenu = Html.component({
     branch: Schema.String,
     closed: Schema.Array(Schema.Int),
     viewed: Schema.Array(Schema.Int),
+    deleted: Schema.Array(Schema.Int),
     alone: Schema.UndefinedOr(Schema.Int),
     shown: Schema.Array(Shown),
     folds: Folds,
@@ -189,6 +206,8 @@ export const ActionMenu = Html.component({
         case 'hide':
         case 'hideAlike':
           return context.emit(Events.HidFiles({ pattern: patternToHide(action, path) }));
+        case 'editorAtLines':
+          return context.emit(Events.PickedEditor({}));
         case 'lines':
           return context.emit(Events.MarkedSelection());
         default:

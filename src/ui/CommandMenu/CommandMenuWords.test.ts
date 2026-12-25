@@ -20,6 +20,7 @@ const props = {
   kinds: kindNames.map((name) => ({ name, count: 1, picked: false })),
   filtering: true,
   viewed: false,
+  deleted: false,
   copyable: false,
   files: [{ path: 'src/ui/button.ts' }],
   order: [0],

@@ -6,6 +6,7 @@ import { setTip } from '../../kit/overlays/Tooltip.ts';
 import { codeStyle, isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
 import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
+import { currentLine } from './currentLine.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts';
 import { gapStore } from './gaps/gaps.ts';
 import type { From, OldReaders, Shown } from './gaps/gaps.ts';
@@ -241,6 +242,8 @@ export const viewport = (
     /** There is no change after the last one (1), or before the first one (-1). */
     passed: (index: number, direction: 1 | -1) => void;
     escaped: () => void;
+    /** Answers where the reader is, at a line of the new version of a file. */
+    located: (index: number, line: number) => void;
     /** The button for whitespace changes of a file was clicked. */
     whitespace: (index: number) => void;
     /** Lines were marked, or their marks were taken away. */
@@ -270,6 +273,8 @@ export const viewport = (
   /** Goes to the current match, and opens its file. */
   match: () => void;
   copy: () => void;
+  /** Asks where the reader is, in one file, or anywhere for -1. */
+  locate: (index: number) => void;
   close: () => void;
 } => {
   const controller = new AbortController();
@@ -1259,6 +1264,16 @@ export const viewport = (
 
     return stops[place - 1];
   };
+
+  const places = currentLine({
+    files,
+    documents,
+    cache,
+    diffOf: renderer.diffOf,
+    blocks: () => plan.blocks,
+    layout: () => drawing.layout,
+    stopAt,
+  });
 
   const matchStop = (): Stop | undefined => {
     const line = searching?.lines[searching.row];
@@ -3830,6 +3845,40 @@ export const viewport = (
     }
   };
 
+  /** The line of the match last jumped to. A removed one has no line, only its change. */
+  const matchedLine = () => {
+    const match = matchPlace() && searching?.lines[searching.row];
+
+    return match && match.kind !== 'removed' ? { index: match.file, line: match.line } : undefined;
+  };
+
+  const locateReader = (wanted: number) => {
+    checkChosen();
+    // A scroll just before it can have made another file the current one.
+    draw();
+
+    const stop = currentStop();
+    const near = stop?.block.index ?? chosen?.index ?? current;
+    const only = wanted < 0 ? undefined : wanted;
+    const index = only ?? near;
+    const atChange = stop?.block.index === index ? places.atStop(stop) : places.inFile(index);
+    const match = matchedLine();
+    const change = match?.index === index ? match : atChange;
+
+    const tell = (found = change) => {
+      if (!signal.aborted) {
+        report.located(found.index, found.line);
+      }
+    };
+
+    places
+      .inSelection(selected(), only)
+      // Without its page, a selection has no line, and the change is the closest known place.
+      .catch(() => undefined)
+      .then(tell)
+      .catch(reportError);
+  };
+
   watchSpace(() => {
     // Otherwise a press right after the click would mark something else.
     if (!isPicking()) {
@@ -3857,6 +3906,7 @@ export const viewport = (
     turnFile: pressFile,
     part: pressPart,
     copy,
+    locate: locateReader,
     visit,
     search(next: Search | undefined): void {
       // The line on screen stays where it is once the search ends.

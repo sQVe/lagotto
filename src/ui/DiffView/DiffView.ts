@@ -108,8 +108,12 @@ const props = {
     'collapseAll',
     'expandAll',
     'copy',
+    'locate',
   ]),
-  /** A file, or for a step 1 for the next change and -1 for the previous one. */
+  /**
+   * A file, or for a step 1 for the next change and -1 for the previous one. To locate the reader in
+   * any file, it is -1.
+   */
   target: Schema.Int,
   sequence: Schema.Int,
 };
@@ -142,6 +146,8 @@ const Messages = UiSchema.TaggedEnum({
   /** The reader asked for the change after the last one listed (1), or before the first (-1). */
   PassedChanges: { index: Schema.Int, direction: Schema.Literals([1, -1]) },
   PressedEscape: {},
+  /** Where the reader was when asked: a line of the new version of a file. */
+  LocatedLine: { index: Schema.Int, line: Schema.Int },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
   MarkedLines: { picked: Schema.Array(Picked), viewed: Schema.Boolean, go: Schema.Boolean },
 });
@@ -416,6 +422,9 @@ export const RenderDiff = Mount.makeStream(
           escaped: () => {
             Queue.offerUnsafe(queue, Messages.PressedEscape());
           },
+          located: (index: number, line: number) => {
+            Queue.offerUnsafe(queue, Messages.LocatedLine({ index, line }));
+          },
           lines: (picked: readonly (typeof Picked.Type)[], marked: boolean, go: boolean) => {
             Queue.offerUnsafe(queue, Messages.MarkedLines({ picked, viewed: marked, go }));
           },
@@ -468,6 +477,7 @@ export const RenderDiff = Mount.makeStream(
             view.foldAll(false);
           },
           copy: view.copy,
+          locate: view.locate,
         };
 
         const follow = (next: Followed) =>
@@ -539,6 +549,7 @@ export const DiffView = Html.component({
     SkippedFile: (context, message) => context.emit(message),
     PassedChanges: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
+    LocatedLine: (context, message) => context.emit(message),
     MarkedLines: (context, message) => context.emit(message),
   },
   view: (h) => h.div.class('reviewPane').onMount(RenderDiff(h.props)),

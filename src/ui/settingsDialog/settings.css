@@ -55,6 +55,10 @@
   }
 }
 
+.settingsAll {
+  margin-bottom: var(--space-5);
+}
+
 .settingsPlace {
   min-width: 0;
   overflow: hidden;
@@ -86,6 +90,22 @@
 
   & + & {
     border-top: 1px solid var(--color-border);
+  }
+}
+
+.settingExamples {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+
+  > dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono);
+    user-select: text;
   }
 }
 
@@ -144,6 +164,16 @@
 
 .settingShared {
   overflow-wrap: anywhere;
+}
+
+.settingWide {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+
+  > .settingField {
+    flex-basis: auto;
+  }
 }
 
 @media (width <= 640px) {

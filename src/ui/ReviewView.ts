@@ -4,10 +4,12 @@ import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { applyChanges, ChoiceChanges, Choices, withoutChanges } from '../core/choices/choices.ts';
+import { editorFault } from '../core/editor/editor.ts';
 import { folderOrder } from '../core/fileGroups.ts';
 import { LineRanges, Lines } from '../core/lineRanges.ts';
 import { addPattern } from '../core/pathPatterns/pathPatterns.ts';
 import {
+  FileLine,
   Found,
   Mark,
   Marks,
@@ -516,6 +518,12 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
   ChangedFolders: { folders: Folds },
+  /** Without a file, it is the one that the reader is at. */
+  PickedEditor: { index: Schema.optionalKey(Schema.Int) },
+  LocatedLine: FileLine.fields,
+  OpenedEditor: {},
+  FailedEditor: { message: Schema.String },
+  ClosedEditorProblem: {},
   CopiedSelection: {},
   OfferedCopy: { available: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
@@ -593,6 +601,26 @@ export class SaveMarks extends Command.Service<SaveMarks>()('lagotto/ui/SaveMark
   );
 }
 
+export class OpenInEditor extends Command.Service<OpenInEditor>()('lagotto/ui/OpenInEditor', {
+  args: FileLine.fields,
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* RpcClient.make(Reviews);
+
+      return ({ index, line }) =>
+        client.openInEditor({ index, line }).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: () => ReviewMessage.OpenedEditor(),
+            onFailure: (error) => ReviewMessage.FailedEditor({ message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
 export class SearchText extends Command.Service<SearchText>()('lagotto/ui/SearchText', {
   args: { query: Schema.String, ...SearchedFiles.fields },
   success: ReviewMessage,
@@ -636,6 +664,12 @@ const choose = <M extends { choices: typeof Choices.Type; unsaved: typeof Choice
   chosen: { ...model, choices: applyChanges(model.choices, changes), unsaved: {} },
   save: SaveChoices.make({ changes: applyChanges(model.unsaved, changes) }),
 });
+
+/** What is wrong with the editor is about the command before the change. */
+const tryAgain = <M extends { editorProblem: string | undefined }>(
+  model: M,
+  { editor }: typeof ChoiceChanges.Type,
+) => (editor === undefined ? model : { ...model, editorProblem: undefined });
 
 const searchesFor = (model: Searched) => {
   const { query, opened } = model;
@@ -774,6 +808,7 @@ const afterHotkey = {
   nextFile: ReviewMessage.PressedNextFile(),
   previousFile: ReviewMessage.PressedPreviousFile(),
   viewedChange: ReviewMessage.PickedLines(),
+  editor: ReviewMessage.PickedEditor({}),
   copy: ReviewMessage.CopiedSelection(),
 };
 
@@ -798,12 +833,14 @@ const drawAlerts = (
     fileProblem,
     marksProblem,
     searchProblem,
+    editorProblem,
     copyFailed,
   }: {
     problem: string | undefined;
     fileProblem: string | undefined;
     marksProblem: string | undefined;
     searchProblem: string | undefined;
+    editorProblem: string | undefined;
     copyFailed: boolean;
   },
 ) => {
@@ -822,11 +859,15 @@ const drawAlerts = (
   const wrongMarks = drawProblem(marksProblem, ReviewMessage.ClosedMarksProblem());
   const wrongSearch = drawProblem(searchProblem, ReviewMessage.ClosedSearchProblem());
 
+  const wrongEditor = drawProblem(editorProblem, ReviewMessage.ClosedEditorProblem());
+
   const copyFailure = copyFailed
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
     : null;
 
-  return h.div.class('alerts').children(wrong, wrongFile, wrongMarks, wrongSearch, copyFailure);
+  return h.div
+    .class('alerts')
+    .children(wrong, wrongFile, wrongMarks, wrongSearch, wrongEditor, copyFailure);
 };
 
 const searchIn = ({ found, at }: Pick<Narrowed, 'found'> & { at: number }) => {
@@ -1042,6 +1083,7 @@ export const ReviewViewNoDeps = Html.component({
         'collapseAll',
         'expandAll',
         'copy',
+        'locate',
       ]),
       target: Schema.Int,
       sequence: Schema.Int,
@@ -1054,6 +1096,8 @@ export const ReviewViewNoDeps = Html.component({
       folders: Folds,
       foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
       copyFailed: Schema.Boolean,
+      /** Why a file did not open in the editor, until the next try or until it is closed. */
+      editorProblem: Schema.UndefinedOr(Schema.String),
       /** Whether something in the diff is selected. */
       copyable: Schema.Boolean,
       drawn: DrawnLayout,
@@ -1110,6 +1154,7 @@ export const ReviewViewNoDeps = Html.component({
         folders: { open: false, closed: false },
         foldFolders: { closed: false, sequence: 0 },
         copyFailed: false,
+        editorProblem: undefined,
         copyable: false,
         drawn,
       });
@@ -1422,6 +1467,45 @@ export const ReviewViewNoDeps = Html.component({
         : model,
     ChangedFolders: ({ model }, { folders }) =>
       model.state === 'ready' ? { ...model, folders } : model,
+    PickedEditor: ({ model }, { index }) => {
+      // A filter can leave the current file out, and then nobody sees which one would open.
+      if (model.state !== 'ready' || (index ?? model.listed[0]) === undefined) {
+        return model;
+      }
+
+      return { ...model, act: 'locate', target: index ?? -1, sequence: model.sequence + 1 };
+    },
+    LocatedLine: (context, { index, line }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const file = model.review.files[index];
+
+      if (file?.status === 'D') {
+        return { ...model, editorProblem: file.path + ' is deleted, so no editor can open it.' };
+      }
+
+      if (editorFault(model.choices.editor) !== undefined) {
+        const asked = { page: 'files', setting: 'editor' } as const;
+
+        return context
+          .set({ ...model, editorProblem: undefined })
+          .run(HtmlCommand.waitForPaint(() => ReviewMessage.OpenedSettings(asked)));
+      }
+
+      return context
+        .set({ ...model, editorProblem: undefined })
+        .run(OpenInEditor.make({ index, line }));
+    },
+    // It comes a while after the press, and can be about an earlier file than what is wrong now.
+    OpenedEditor: ({ model }) => model,
+    FailedEditor: ({ model }, { message }) =>
+      model.state === 'ready' ? { ...model, editorProblem: message } : model,
+    ClosedEditorProblem: ({ model }) =>
+      model.state === 'ready' ? { ...model, editorProblem: undefined } : model,
     CopiedSelection: ({ model }) =>
       model.state === 'ready' ? { ...model, act: 'copy', sequence: model.sequence + 1 } : model,
     OfferedCopy: ({ model }, { available }) =>
@@ -1588,7 +1672,9 @@ export const ReviewViewNoDeps = Html.component({
       const isRedrawn = isRearranged || hideWhitespace !== undefined;
       const searches = isRedrawn ? searchesFor(next) : searchesAfter(model, next);
 
-      const saving = context.set(next).run(...searches, ...checkFont(changes.font), save);
+      const saving = context
+        .set(tryAgain(next, changes))
+        .run(...searches, ...checkFont(changes.font), save);
 
       if (restored !== undefined) {
         return saving.run(FocusSetting.make({ setting: restored }));
@@ -1762,6 +1848,7 @@ export const ReviewViewNoDeps = Html.component({
               PassedChanges: ({ index, direction }) =>
                 ReviewMessage.PassedChanges({ index, direction }),
               PressedEscape: () => ReviewMessage.ClearedSelection(),
+              LocatedLine: ({ index, line }) => ReviewMessage.LocatedLine({ index, line }),
               MarkedLines: ({ picked, viewed, go }) =>
                 ReviewMessage.MarkedLines({ picked, viewed, go }),
             },
@@ -1962,6 +2049,7 @@ export const ReviewViewNoDeps = Html.component({
             kinds,
             filtering,
             viewed: isSelectedViewed(model),
+            deleted: file?.status === 'D',
             copyable: model.copyable,
             files: review.files,
             order: model.order,
@@ -1998,6 +2086,7 @@ export const ReviewViewNoDeps = Html.component({
             TurnedWhole: ({ index }) => ReviewMessage.TurnedWhole({ index }),
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
             PickedOnly: ({ index }) => ReviewMessage.PickedOnly({ index }),
+            PickedEditor: (picked) => ReviewMessage.PickedEditor(picked),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
             HidFiles: ({ pattern }) =>
@@ -2016,6 +2105,7 @@ export const ReviewViewNoDeps = Html.component({
             closed: model.closed,
             shown: model.shown,
             viewed: model.viewed,
+            deleted: review.files.flatMap((one, index) => (one.status === 'D' ? [index] : [])),
             alone,
             folds: fileFolds,
             folderFolds: model.folders,
@@ -2041,6 +2131,7 @@ export const ReviewViewNoDeps = Html.component({
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
           ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
           ...hotkey(commands.viewed, ReviewMessage.PickedViewed()),
+          ...hotkey(commands.editor, ReviewMessage.PickedEditor({})),
           ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
           ...hotkey(commands.settings, turnSettings, { whileModal: open }),
         ],
@@ -2079,6 +2170,13 @@ const pages = Layer.effect(
 
 export const ReviewView = ReviewViewNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(ReadReview.layer, SaveChoices.layer, SaveMarks.layer, SearchText.layer, pages),
+    Layer.mergeAll(
+      ReadReview.layer,
+      SaveChoices.layer,
+      SaveMarks.layer,
+      OpenInEditor.layer,
+      SearchText.layer,
+      pages,
+    ),
   ),
 );

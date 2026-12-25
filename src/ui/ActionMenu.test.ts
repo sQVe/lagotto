@@ -12,6 +12,7 @@ const props = {
   branch: 'topic',
   closed: [],
   viewed: [],
+  deleted: [],
   alone: undefined,
   shown: [],
   folds: { open: true, closed: false },
@@ -44,10 +45,12 @@ it.effect.each([
   ['file', 'fold', { _tag: 'ToggledFile', index: 1 }],
   ['file', 'whole', { _tag: 'TurnedWhole', index: 1 }],
   ['file', 'viewed', { _tag: 'ToggledViewed', index: 1 }],
+  ['file', 'editor', { _tag: 'PickedEditor', index: 1 }],
   ['file', 'only', { _tag: 'PickedOnly', index: 1 }],
   ['file', 'collapseAll', { _tag: 'FoldedFiles', closed: true }],
   ['file', 'expandAll', { _tag: 'FoldedFiles', closed: false }],
   ['selection', 'selection', { _tag: 'CopiedSelection' }],
+  ['selection', 'editorAtLines', { _tag: 'PickedEditor' }],
   ['selection', 'lines', { _tag: 'MarkedSelection' }],
 ] as const)('leaves the action of %s to the diff', ([kind, action, event]) =>
   Effect.gen(function* () {
@@ -71,17 +74,17 @@ it.effect('reports a new menu and a failed copy', () =>
 );
 
 it.effect.each([
-  [0, []],
-  [1, ['Mark selected lines as viewed']],
-  [2, ['Mark selected lines as not viewed']],
-] as const)('a selection of kind %i offers to mark its lines', ([index, labels]) =>
+  [0, ['Copy', 'Open in editor']],
+  [1, ['Copy', 'Open in editor', 'Mark selected lines as viewed']],
+  [2, ['Copy', 'Open in editor', 'Mark selected lines as not viewed']],
+] as const)('a selection of kind %i offers what fits its lines', ([index, labels]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, props);
 
     scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, { kind: 'selection', index, byKey: false, anchor });
     scene.emitted({ _tag: 'OpenedMenu' });
-    scene.expect(HtmlLocator.role('menuitem')).toHaveCount(1 + labels.length);
+    scene.expect(HtmlLocator.role('menuitem')).toHaveCount(labels.length);
 
     for (const name of labels) {
       scene.expect(HtmlLocator.role('menuitem', { name: new RegExp(name, 'u') })).toExist();
@@ -96,7 +99,7 @@ it.effect.each([
 ] as const)('a file that shows %s of its code offers the other', ([shown, names]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, { ...props, shown: [shown] });
-    const others = 9;
+    const others = 10;
 
     scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
@@ -119,6 +122,18 @@ it.effect('dims the command for all files that would do nothing', () =>
     scene.emitted({ _tag: 'OpenedMenu' });
     action('Collapse all files').toHaveAttribute('aria-disabled', false);
     action('Expand all files').toHaveAttribute('aria-disabled', 'true');
+  }),
+);
+
+it.effect('dims the editor for a deleted file', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, { ...props, deleted: [0] });
+    const editor = HtmlLocator.role('menuitem', { name: /^Open in editor/u });
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
+    scene.emitted({ _tag: 'OpenedMenu' });
+    scene.expect(editor).toHaveAttribute('aria-disabled', 'true');
   }),
 );
 

@@ -6,6 +6,7 @@ import {
   lastChangedRow,
   linesBetween,
   linesOn,
+  newLineAt,
   rangesBetween,
   readRows,
   selectedRows,
@@ -51,6 +52,26 @@ test('takes the changed lines of both versions on some rows', () => {
   expect(linesBetween(rowsOf(page, 'split'), 1, 2)).toEqual(linesFrom([11], [21]));
   expect(linesBetween(rowsOf(page, 'unified'), 1, 2)).toEqual(linesFrom([11], []));
   expect(linesBetween(rowsOf(page, 'split'), 0, 1)).toEqual(linesFrom([], []));
+});
+
+test.for([
+  ['an unchanged line', page, 10, 20],
+  ['a changed line', page, 11, 21],
+  ['a removed line past the added ones', page, 12, 21],
+  ['a removed line', '@@ -4,4 +4,2 @@\n a\n-b\n-c\n d\n', 6, 5],
+  ['a removed line at the end', '@@ -4,2 +4 @@\n a\n-b\n', 5, 5],
+  ['a line beside its new version', '@@ -4,2 +4,2 @@\n-a\n-b\n+c\n+d\n', 5, 5],
+  ['a removed line with only removed ones', '@@ -4,2 +3,0 @@\n-a\n-b\n', 4, undefined],
+] as const)('knows where %s is now', ([, text, old, now]) => {
+  const start = page.slice(0, page.indexOf('@@'));
+  const written = text.startsWith('@@') ? start + text : text;
+
+  for (const layout of ['split', 'unified'] as const) {
+    const rows = rowsOf(written, layout);
+    const line = rows.find((row) => row.old === old);
+
+    expect(line && newLineAt(rows, line)).toBe(now);
+  }
 });
 
 const edge = (line: number, offset: number) => ({ line, offset });

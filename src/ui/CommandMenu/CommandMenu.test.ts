@@ -22,6 +22,7 @@ const props = {
   ],
   filtering: true,
   viewed: false,
+  deleted: false,
   copyable: false,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
@@ -438,6 +439,23 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(option(/^Search text or files/u)).toHaveText(/^Search text or files/u);
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'PickedHotkey', id: 'search' }]);
+    }),
+  );
+
+  it.effect('offers the editor for every file but a deleted one', () =>
+    Effect.gen(function* () {
+      const gone = yield* HtmlPlay.make(CommandMenu, { ...props, deleted: true });
+
+      yield* gone.press('k', shortcut);
+      yield* gone.type(search, 'open in editor');
+      yield* gone.expect(option(/^Open in editor/u)).toHaveAttribute('aria-disabled', 'true');
+
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'open in editor');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedHotkey', id: 'editor' }]);
     }),
   );
 

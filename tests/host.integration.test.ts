@@ -6,7 +6,7 @@ import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Schedule } from 'effe
 import { RpcClient } from 'effect/rpc';
 import type { RpcClientError } from 'effect/rpc';
 import { Socket } from 'effect/socket';
-import { expect } from 'vitest';
+import { describe, expect } from 'vitest';
 import { WebSocket } from 'ws';
 
 import { createFixture } from '../scripts/fixture.ts';
@@ -16,6 +16,7 @@ import type { Connect } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
 import type { Lines } from '../src/core/lineRanges.ts';
 import { matchLimit, pageBatchLimit, Reviews } from '../src/core/review.ts';
+import { runGit } from './runGit.ts';
 
 const makeFolders = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
@@ -28,6 +29,23 @@ const makeFolders = Effect.gen(function* () {
 
 const startBrowser = (connect: Connect) => serveBrowser(connect, 0, { prebundle: false });
 
+/** Connects the way the desktop window or the browser page does. */
+const connectAs = Effect.fn('connectAs')(function* (mode: string, connect: Connect) {
+  if (mode === 'desktop') {
+    const channel = new MessageChannel();
+
+    connect(messageSocket(channel.port2));
+
+    return yield* messageSocket(channel.port1);
+  }
+
+  const server = yield* startBrowser(connect);
+
+  return yield* Socket.fromWebSocket(
+    Effect.sync(() => new WebSocket(server.url + '/review', { origin: server.url })),
+  );
+});
+
 for (const mode of ['desktop', 'browser']) {
   it.live(
     'reads the fixture over ' + mode,
@@ -37,23 +55,7 @@ for (const mode of ['desktop', 'browser']) {
         const root = yield* files.makeTempDirectoryScoped();
         yield* createFixture(root);
         const connections = yield* host(root, yield* makeFolders);
-        const channel = new MessageChannel();
-
-        const socket =
-          mode === 'desktop'
-            ? yield* messageSocket(channel.port1)
-            : yield* Effect.gen(function* () {
-                const server = yield* startBrowser(connections);
-
-                return yield* Socket.fromWebSocket(
-                  Effect.sync(() => new WebSocket(server.url + '/review', { origin: server.url })),
-                );
-              });
-
-        if (mode === 'desktop') {
-          connections(messageSocket(channel.port2));
-        }
-
+        const socket = yield* connectAs(mode, connections);
         const transport = Layer.succeed(Socket.Socket)(socket);
         const protocol = clientProtocol.pipe(Layer.provide(transport));
 
@@ -91,6 +93,7 @@ for (const mode of ['desktop', 'browser']) {
             textSize: 13,
             tabWidth: 4,
             syntaxTheme: 'lagotto',
+            editor: '',
           },
         });
 
@@ -100,6 +103,103 @@ for (const mode of ['desktop', 'browser']) {
     15000,
   );
 }
+
+const prepareEditor = Effect.fn('prepareEditor')(function* (mode: string) {
+  const files = yield* FileSystem.FileSystem;
+  const root = yield* files.makeTempDirectoryScoped();
+  const tools = yield* files.makeTempDirectoryScoped();
+  const seen = tools + '/seen';
+  const editor = tools + '/editor';
+
+  yield* createFixture(root);
+  yield* files.writeFileString(editor, `#!/bin/sh\nprintf '%s\\n' "$@" > '${seen}'\n`);
+  yield* files.chmod(editor, 0o755);
+
+  const connect = Effect.gen(function* () {
+    const connections = yield* host(root, yield* makeFolders);
+    const socket = yield* connectAs(mode, connections);
+    const transport = Layer.succeed(Socket.Socket)(socket);
+    const protocol = yield* Layer.build(clientProtocol.pipe(Layer.provide(transport)));
+
+    return yield* RpcClient.make(Reviews).pipe(Effect.provide(protocol));
+  });
+
+  return { files, root, tools, seen, editor, connect };
+});
+
+describe.each(['desktop', 'browser'])('the editor over %s', (mode) => {
+  it.live('opens the file of the review at its line', () =>
+    Effect.gen(function* () {
+      const { files, root, seen, editor, connect } = yield* prepareEditor(mode);
+      const client = yield* connect;
+      const { review } = yield* client.readReview();
+      const index = review.files.findIndex(({ path }) => path === 'long.txt');
+
+      yield* client.saveChoices({ changes: { editor: editor + ' +{line} {file}' } });
+      yield* client.openInEditor({ index, line: 1200 });
+      expect(yield* files.readFileString(seen)).toBe(`+1200\n${root}/long.txt\n`);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live('does not open before the review is read', () =>
+    Effect.gen(function* () {
+      const { editor, connect } = yield* prepareEditor(mode);
+      const client = yield* connect;
+
+      yield* client.saveChoices({ changes: { editor: editor + ' {file}' } });
+      const error = yield* Effect.flip(client.openInEditor({ index: 0, line: 1 }));
+
+      expect(error.message).toContain('Reload');
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live('refuses a file that is not in the review', () =>
+    Effect.gen(function* () {
+      const { editor, connect } = yield* prepareEditor(mode);
+      const client = yield* connect;
+
+      yield* client.readReview();
+      yield* client.saveChoices({ changes: { editor: editor + ' {file}' } });
+      const error = yield* Effect.flip(client.openInEditor({ index: -1, line: 1 }));
+
+      expect(error.message).toBe('Unknown file.');
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live('points to Settings without a command', () =>
+    Effect.gen(function* () {
+      const { connect } = yield* prepareEditor(mode);
+      const client = yield* connect;
+
+      yield* client.readReview();
+      const error = yield* Effect.flip(client.openInEditor({ index: 0, line: 1 }));
+
+      expect(error.message).toContain('Settings');
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live('never takes the command from lagotto.json', () =>
+    Effect.gen(function* () {
+      const { files, root, tools, seen, editor, connect } = yield* prepareEditor(mode);
+      const base = tools + '/base';
+      const text = JSON.stringify({ editor: editor + ' lagotto.json {file}' });
+
+      yield* files.makeDirectory(base);
+      yield* runGit(root, ['worktree', 'add', '--quiet', base, 'main']);
+      yield* files.writeFileString(base + '/lagotto.json', text);
+      yield* runGit(base, ['add', 'lagotto.json']);
+      yield* runGit(base, ['commit', '--quiet', '-m', 'Choose an editor']);
+
+      const client = yield* connect;
+      const { review } = yield* client.readReview();
+
+      yield* Effect.exit(client.openInEditor({ index: 0, line: 1 }));
+      expect(review.lagottoFile?.problem).toContain('editor');
+      expect((yield* client.readChoices()).choices.editor).toBe('');
+      expect(yield* files.exists(seen)).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+});
 
 it.live('rejects a WebSocket from another origin', () =>
   Effect.gen(function* () {
