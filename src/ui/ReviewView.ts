@@ -208,7 +208,7 @@ const shownAtFirst = (
 
 const moveTo = <M extends { sequence: number }>(
   model: M,
-  act: 'visit' | 'match' | 'pick' | 'file' | 'part' | 'first' | 'last',
+  act: 'visit' | 'open' | 'match' | 'pick' | 'file' | 'part' | 'first' | 'last',
   index: number,
 ) => ({
   ...model,
@@ -269,10 +269,14 @@ const openFile = <
 ) => {
   const recent = recentAfter(opened, index);
   const stays = opened.selection.length === 0 || opened.selection.includes(index);
-  const model = stays ? opened : select(opened, []);
+  const kept = stays ? opened : select(opened, []);
+  const isLeaving = kept.visiting !== undefined && kept.visiting !== index;
+  const model = isLeaving ? narrow(kept, { pinned: undefined }) : kept;
+  // A viewed file is closed, and whoever goes to it wants to read it.
+  const act = doneIn(model).has(index) ? 'open' : 'visit';
 
   if (model.listed.includes(index)) {
-    return moveTo({ ...model, recent }, 'visit', index);
+    return moveTo({ ...model, recent }, act, index);
   }
 
   const pinned = narrow(model, { pinned: index });
@@ -283,7 +287,7 @@ const openFile = <
       ? pinned
       : narrow(model, { query: '', pinned: index });
 
-  return moveTo({ ...revealed, recent }, 'visit', index);
+  return moveTo({ ...revealed, recent }, act, index);
 };
 
 /** The line that holds the current match, which need not be in the file on screen. */
@@ -467,6 +471,19 @@ const goToListed = <M extends { listed: readonly number[]; selected: number; seq
   return next === undefined ? model : goOn(model, 'visit', next);
 };
 
+/** Goes from a done file back to where the reader was, or to the nearest file that is left. */
+const leaveVisit = <
+  M extends Parameters<typeof goToNearest>[0] & { readonly recent: readonly number[] },
+>(
+  model: M,
+) => {
+  const left = narrow(model, { pinned: undefined });
+  const isListed = new Set(left.listed);
+  const before = model.recent.find((index) => isListed.has(index));
+
+  return before === undefined ? goToNearest(left) : moveTo(left, 'visit', before);
+};
+
 const stepChange = <M extends { sequence: number }>(model: M, direction: 1 | -1) => ({
   ...model,
   act: 'step' as const,
@@ -474,11 +491,15 @@ const stepChange = <M extends { sequence: number }>(model: M, direction: 1 | -1)
   sequence: model.sequence + 1,
 });
 
-const stepFile = <M extends Parameters<typeof select>[0] & { sequence: number }>(
+const stepFile = <M extends Parameters<typeof leaveVisit>[0]>(
   model: M,
   distance: number,
   act: 'visit' | 'first' | 'last' = 'visit',
 ) => {
+  if (model.visiting !== undefined) {
+    return leaveVisit(model);
+  }
+
   const files = reachable(model);
   const next = files[files.indexOf(model.selected) + distance];
 
@@ -800,11 +821,26 @@ const rearrange = <M extends Searched & { readonly anchor: readonly number[] }>(
 };
 
 /** Goes on from a file that was marked or moved. Without one to go to, the reader stays. */
-const goAfter = <M extends Parameters<typeof select>[0] & Searched & { sequence: number }>(
+const goAfter = <M extends Parameters<typeof leaveVisit>[0] & Searched>(
   before: M,
   turned: M,
   { act, from, to }: { act: 'pick' | 'visit'; from: number; to: number | undefined },
 ) => {
+  if (before.visiting === from) {
+    const { left, searches } = rearrange(before, turned);
+
+    if (left.visiting === from) {
+      return { moved: left, searches };
+    }
+
+    if (doneIn(left).has(from)) {
+      return { moved: leaveVisit(left), searches };
+    }
+
+    // Within a file, the diff goes to the next change itself.
+    return { moved: to === undefined ? left : goOn(left, 'visit', from), searches };
+  }
+
   const isShown = shownFiles(before).includes(from);
   const followed = isShown && to !== undefined ? giveWay(turned, to) : turned;
   const { left, searches } = rearrange(before, followed);
@@ -1007,20 +1043,28 @@ const showAll = ({ selection }: Pick<Narrowed, 'selection'>) =>
 /** Looks like the selected rows, so that the two read as one thing. */
 const drawSelection = (
   h: Html.H<typeof ReviewMessage.Type>,
-  { selection, query }: Pick<Narrowed, 'selection' | 'query'>,
+  { selection, query, visiting }: Pick<Narrowed & Left, 'selection' | 'query' | 'visiting'>,
 ) => {
+  if (selection.length === 0 && visiting === undefined) {
+    return null;
+  }
+
   // During a search, Escape clears that first.
   const keys = query === '' ? ['Esc'] : undefined;
+  const isVisit = visiting !== undefined;
+  const name = isVisit ? 'Back to the review' : 'Clear selection';
 
-  return selection.length === 0
-    ? null
-    : h.div.class('selectionBar').children(
-        plural(selection.length, 'file') + ' selected',
-        button(h, 'icon', ReviewMessage.ClickedClearSelection())
-          .attr('aria-label', 'Clear selection')
-          .attrs(tip('Clear selection', undefined, keys))
-          .children(drawIcon(h, icons.clear)),
-      );
+  const words = isVisit
+    ? 'Showing 1 file from Done'
+    : plural(selection.length, 'file') + ' selected';
+
+  return h.div.class('selectionBar').children(
+    words,
+    button(h, 'icon', ReviewMessage.ClickedClearSelection())
+      .attr('aria-label', name)
+      .attrs(tip(name, undefined, keys))
+      .children(drawIcon(h, icons.clear)),
+  );
 };
 
 const drawShowAll = (
@@ -1078,6 +1122,27 @@ const drawHiddenBelow = (
   return model.choices.sidebar || !isUseful
     ? null
     : h.footer.class('hiddenBelow').children(hidden, drawUndo(h, model));
+};
+
+const drawHeading = (
+  h: Html.H<typeof ReviewMessage.Type>,
+  {
+    review,
+    selected,
+    listed,
+  }: {
+    readonly review: typeof PresentedReview.Type;
+    readonly selected: number;
+    readonly listed: readonly number[];
+  },
+) => {
+  const file = review.files[selected];
+
+  return file && listed.length > 0
+    ? h.h2
+        .class('detailHeading')
+        .children(file.path, h.span(statusNames[file.status] ?? file.status))
+    : null;
 };
 
 const drawNoMatches = (
@@ -1211,6 +1276,7 @@ export const ReviewViewNoDeps = Html.component({
       hidden: Schema.Array(Schema.Int),
       hiddenBy: HiddenBy,
       outside: Schema.UndefinedOr(Schema.Int),
+      visiting: Schema.UndefinedOr(Schema.Int),
       /** The places that Show all passes over until the next reload. */
       passed: Schema.Array(Outside),
       /** The repositories that Settings can change, by name. */
@@ -1230,6 +1296,7 @@ export const ReviewViewNoDeps = Html.component({
       recent: Schema.Array(Schema.Int),
       act: Schema.Literals([
         'visit',
+        'open',
         'pick',
         'file',
         'part',
@@ -1330,7 +1397,9 @@ export const ReviewViewNoDeps = Html.component({
     FailedReview: (context, { message }) => context.set({ state: 'failed', error: message }),
     // The diff can still report the file before, which must not come back in place of the next one.
     ViewedFile: ({ model }, { index }) =>
-      model.state === 'ready' && !showsCurrent(model) ? { ...model, selected: index } : model,
+      model.state === 'ready' && !showsCurrent(model) && model.visiting === undefined
+        ? { ...model, selected: index }
+        : model,
     ClickedFile: (context, { index }) => {
       const { model } = context;
 
@@ -1381,6 +1450,10 @@ export const ReviewViewNoDeps = Html.component({
     ClearedSelection: (context) => {
       const { model } = context;
 
+      if (model.state === 'ready' && model.visiting !== undefined) {
+        return leaveVisit(model);
+      }
+
       if (model.state !== 'ready' || model.selection.length === 0) {
         return model;
       }
@@ -1396,7 +1469,8 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const next = goToNearest(select(model, []));
+      const isVisit = model.visiting !== undefined;
+      const next = isVisit ? leaveVisit(model) : goToNearest(select(model, []));
       // The button is gone then. Escape goes on to clear a search only from its field.
       const focus = model.query === '' ? FocusDiff.make({}) : FocusSearch.make({});
 
@@ -1801,6 +1875,10 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
+      if (model.visiting === index) {
+        return leaveVisit(model);
+      }
+
       const within = { ...model, listed: reachable(model) };
       const next = nextUnviewed(within, index, false);
       const { moved, searches } = goAfter(model, model, { act: 'visit', from: index, to: next });
@@ -2056,6 +2134,7 @@ export const ReviewViewNoDeps = Html.component({
     const searching = isSearching(model);
     const filtering = isNarrowed(model);
     const alone = onlyShown(model);
+    const isPart = selection.length > 0 || model.visiting !== undefined;
     const fileFolds = describeFiles({ listed: onScreen, closed: model.closed });
     const searchingMark = searching ? '' : undefined;
     const { counted, status } = describeSearch(model);
@@ -2070,20 +2149,13 @@ export const ReviewViewNoDeps = Html.component({
       picked: model.kinds.includes(group.name),
     }));
 
-    const heading =
-      file && listed.length > 0
-        ? h.h2
-            .class('detailHeading')
-            .children(file.path, h.span(statusNames[file.status] ?? file.status))
-        : null;
-
     const noMatches = drawNoMatches(h, model);
 
     const resizing = resizePanel(choices);
 
     const detail = file
       ? h.section.class('detail').children(
-          heading,
+          drawHeading(h, model),
           h.p.class('reachedChange').attr('aria-live', 'polite').children(model.reached),
           DiffView(h, {
             onEmit: {
@@ -2233,7 +2305,7 @@ export const ReviewViewNoDeps = Html.component({
               ToggledFiles: ({ files }) => ReviewMessage.ToggledFiles({ files }),
               ExtendedSelection: ({ _tag, ...range }) => ReviewMessage.ExtendedSelection(range),
               PressedEscape: () =>
-                selection.length > 0 && model.query === ''
+                isPart && model.query === ''
                   ? ReviewMessage.ClearedSelection()
                   : ReviewMessage.ClearedSearch(),
               PickedClear: () => ReviewMessage.PickedClear(),

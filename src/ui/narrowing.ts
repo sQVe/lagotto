@@ -21,8 +21,8 @@ export interface Left {
   /** The files that the reader can select, which a text search leaves alone. */
   readonly rows: readonly number[];
   /**
-   * The files in the diff: the selected ones, or else all in the tree. That is without the viewed
-   * ones, until the reader goes to one.
+   * The files in the diff: the selected ones, or else all in the tree that are not done. A done file
+   * that the reader went to is there alone.
    */
   readonly listed: readonly number[];
   /** The files in Review that the tree or the diff shows, in order. */
@@ -31,6 +31,8 @@ export interface Left {
   readonly hiddenBy: typeof HiddenBy.Type;
   /** The picked file, while only that keeps it in the list. */
   readonly outside: number | undefined;
+  /** The done file that the reader went to, which is then alone in the diff until they leave it. */
+  readonly visiting: number | undefined;
 }
 
 export const Answer = Schema.Struct({
@@ -68,6 +70,17 @@ const nameIn = ({ mode, query }: Pick<Narrowed, 'mode' | 'query'>) =>
 
 export const isSearching = (model: Pick<Narrowed, 'mode' | 'query'>): boolean =>
   isTextSearch(model) || nameIn(model).trim() !== '';
+
+/** The done file that the reader went to. A search and a selection show others beside it. */
+const visited = (
+  model: Pick<Narrowed, 'mode' | 'query' | 'pinned' | 'selection'>,
+  isDone: (index: number) => boolean,
+) => {
+  const { pinned, selection } = model;
+  const isAlone = selection.length === 0 && !isSearching(model);
+
+  return isAlone && pinned !== undefined && isDone(pinned) ? pinned : undefined;
+};
 
 /** Lists the files that match. Until the first answer to a text search, that is all it goes through. */
 export const narrow = <M extends Narrowed>(
@@ -109,7 +122,12 @@ export const narrow = <M extends Narrowed>(
 
   // Whoever searches wants every match, and not only those that are left to view.
   const searching = isSearching(next);
-  const all = matching.filter((index) => searching || !isDone(index) || index === pinned);
+  const visiting = visited(next, isDone);
+
+  const isShown = (index: number) =>
+    visiting === undefined ? searching || !isDone(index) : index === visiting;
+
+  const all = matching.filter(isShown);
 
   // A search by name helps to find more files to select, so it takes none away.
   const isAnswered = holding !== undefined && found?.outdated !== true;
@@ -161,6 +179,7 @@ export const narrow = <M extends Narrowed>(
     hidden,
     hiddenBy,
     outside,
+    visiting,
   };
 };
 

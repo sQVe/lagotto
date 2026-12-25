@@ -22,8 +22,12 @@ Put the tree under a Files heading and the viewed files under Done, which starts
 the diff. What is left to view then is all there is to scroll through, and shrinks with every file.
 Done lists plain names, because nobody has to find their way there. Files that share a name with
 another one in the review show the folders that tell them apart, so a name stays the same wherever
-the file goes. Going to a viewed file puts it back in the diff, after the others, and so does a
-search, because whoever searches wants every match.
+the file goes. A search brings viewed files back to the diff, because whoever searches wants every
+match.
+
+Going to a file in Done shows it alone. Among the files that are left it would look as if it were
+one of them, and stay there after the reader went on. Space, Escape and going to another file leave
+it, and return to the file that the reader came from.
 
 Let the reader choose what to read first in a Review list above Files, which hides while it is
 empty. It is a list in the order of reading, not folders. Whoever is tired or needs an answer puts a

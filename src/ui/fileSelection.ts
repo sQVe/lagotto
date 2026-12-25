@@ -16,7 +16,12 @@ type OnScreen = Pick<Selecting, 'selection' | 'selected' | 'listed'> & {
 
 /** Shows only some files, or all of them again. The list keeps its rows, so it stays in place. */
 export const select = <M extends Selecting>(model: M, selection: readonly number[]): M => ({
-  ...narrow(model, { selection, found: outdate(model.found) }),
+  ...narrow(model, {
+    selection,
+    found: outdate(model.found),
+    // Nobody comes back to a done file when the selection ends.
+    ...(selection.length > 0 && model.visiting !== undefined ? { pinned: undefined } : {}),
+  }),
   sections: model.sections,
   matching: model.matching,
   rows: model.rows,

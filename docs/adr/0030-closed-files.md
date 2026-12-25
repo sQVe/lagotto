@@ -13,17 +13,19 @@ looked as if it had never closed.
 
 Going to a file never opens it, whichever way the reader gets there. A closed file opens when the
 reader asks for its content: from its header or menu, with Expand all files, by taking back its
-viewed mark, or by going to a text match in it. Typing a search does not open it.
+viewed mark, or by going to a text match in it. Typing a search does not open it. A file from Done
+opens too, because it is then [alone in the diff](./0017-file-tree.md).
 
 Generated files start closed and say why in their header. A viewed file that has changed starts
 open, because there is something new to read.
 
 ## Consequences
 
-Closing means the same everywhere, and the reader can walk past files that are done. Reading a
-closed file again takes one more step.
+Closing means the same in the whole review, and the reader can walk past closed files. Reading one
+of them takes one more step.
 
 ## Alternatives considered
 
 Opening a file that is picked by name saves that step, because a reader who picks it probably wants
-to read it. The same file would then open or stay closed depending on how the reader got there.
+to read it. The same file among the others would then open or stay closed depending on how the
+reader got there.

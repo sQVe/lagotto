@@ -448,14 +448,17 @@ Use the repository from Go from change to change, with a pure rename and a chang
 the browser and Electron with the same empty `XDG_DATA_HOME`.
 
 1. Press V. Expect the file to leave the diff and the tree, the next one at the top, and a closed
-   Done below Files that counts one. Open Done and click the file. Expect it at the end of the diff,
-   closed until you click its header, with a check mark in its header and on its row. Pick it with
-   Ctrl+P too. Press V there and expect it back in its folder, open and without its mark. Hold V and
-   expect one file marked. Press V until every file is viewed. Expect the review to go on in the
-   order of the tree, the bottom of the sidebar to count along, and the diff to say that nothing is
-   left to view. Two files with the same name should show their folders in Done, also while only one
-   of them is there. Mark a few lines of a file, then the whole file with its checkbox, and take
-   that mark back. Expect the lines still marked, also after a reload.
+   Done below Files that counts one. Open Done and click the file. Expect it alone in the diff,
+   open, with a check mark in its header and on its row, and a bar “Showing 1 file from Done” with a
+   cross. Press Space, and expect the file that you came from and the mark still there. Do it again
+   with Escape, the cross, N and P, and after picking the file with Ctrl+P. Go from it to another
+   file and expect it to leave the diff. Go to it again, press V and expect it back in its folder,
+   in the full diff, without its mark. Expect the same from its checkbox. Hold V and expect one file
+   marked. Press V until every file is viewed. Expect the review to go on in the order of the tree,
+   the bottom of the sidebar to count along, and the diff to say that nothing is left to view. Two
+   files with the same name should show their folders in Done, also while only one of them is there.
+   Mark a few lines of a file, then the whole file with its checkbox, and take that mark back.
+   Expect the lines still marked, also after a reload.
 2. Click the checkbox of a file in the middle of the screen. Expect it to leave without a scroll and
    the next file to be the current one, with a blue edge in the tree. When that one is off screen,
    expect the first V to go there and the next one to mark it. Scroll and expect the current file to
@@ -471,8 +474,8 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    The count still covers every file, and Done only those of the kind. Mark a file from its
    right-click menu and with Ctrl+K. Close a folder while the filter is on, press V and expect it to
    stay closed. Search for the name of a viewed file, then for text in it. Expect to find it open
-   under Done, and in the diff. Clear the search there and expect that file to stay on screen, and
-   the other viewed ones to leave the diff. Hide another file and expect it to stay too.
+   under Done, and in the diff. Clear the search there and expect that file alone. Hide another file
+   and expect it to stay.
 6. Reload both windows and expect the same marks, with the viewed files in a closed Done. Mark one
    file in each window, reload both and expect both marks. Open another worktree on the same branch
    and expect them there too. Switch to another branch and expect none.
@@ -595,8 +598,8 @@ again from Ctrl+K.
 3. Search or pick a kind and clear. Expect only the files that match to go. With more files than fit
    in the panel, scroll the tree and click the icon on the heading that stays at the top.
 4. Open Done. Expect a check on viewed files and the icon of the button on the others. Click one
-   that is not read and expect it open in the diff. Press R and expect it in Review. Press V on
-   another and expect its check.
+   that is not read and expect it open and alone in the diff. Press R and expect it in Review. Press
+   V on another and expect its check, and the file that you came from.
 5. Reload, and open another worktree on the same branch. Expect the same files in Done.
 6. Edit a file that is not read and reload. Expect it in Files, with “Changed since cleared” in its
    header and arrows on its row.
