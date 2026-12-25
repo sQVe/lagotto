@@ -73,6 +73,7 @@ const Events = UiSchema.TaggedEnum({
   CommentedBeside: {},
   MarkedSelection: {},
   CommentedSelection: {},
+  ComparedSelection: {},
   StartedCopy: {},
   FailedCopy: {},
 });
@@ -93,6 +94,7 @@ const fileEvents = new Map<string, (index: number) => typeof Events.Type>([
   ['editorAtLines', () => Events.PickedEditor({})],
   ['comment', () => Events.CommentedSelection()],
   ['commentBeside', () => Events.CommentedBeside()],
+  ['similar', () => Events.ComparedSelection()],
   ['lines', () => Events.MarkedSelection()],
   ['reviewAll', () => Events.ToggledReview({})],
   ['putOffAll', () => Events.PutOff({})],
@@ -267,7 +269,15 @@ const selectionActions = (index: number) => {
 
   const comment = { value: 'comment', label: 'Comment', keys: keysOf(commands.comment) };
 
-  return [copy, editor, ...(commentable ? [comment] : []), ...(lines === 'none' ? [] : [mark])];
+  const similar = {
+    value: 'similar',
+    label: commands.similar.name,
+    keys: keysOf(commands.similar),
+  };
+
+  const onChanged = lines === 'none' ? [] : [mark, similar];
+
+  return [copy, editor, ...(commentable ? [comment] : []), ...onChanged];
 };
 
 /** The other actions are about the place of the reader in the diff. */

@@ -21,6 +21,7 @@ import {
   Repository,
   Review,
   ShownComment,
+  Similar,
 } from '../../core/review.ts';
 import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside } from '../beside/beside.ts';
@@ -207,6 +208,12 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   WentBackInDiff: {},
   ReturnedBeside: {},
   ShowedComments: {},
+  PressedSimilar: {},
+  ComparedLines: { index: Schema.Int, lines: Lines },
+  FoundSimilar: { version: Schema.Int, by: Schema.String, since: Schema.Int, similar: Similar },
+  FailedSimilar: { version: Schema.Int, since: Schema.Int, message: Schema.String },
+  ClickedSimilar: { row: Schema.Int },
+  ClosedSimilar: {},
   /** Asked for in a menu, which gives the focus back first. */
   RequestedOpenBeside: {},
   PressedOpenBeside: {},
@@ -263,6 +270,21 @@ const ReviewModel = Schema.Union([
     /** The files that show their matches in the list. */
     openMatches: Schema.Array(Schema.Int),
     searchProblem: Schema.UndefinedOr(Schema.String),
+    /** The edits that are like the one last asked about, or why there is no answer. */
+    similar: Schema.UndefinedOr(
+      Schema.Union([
+        Schema.Struct({
+          ...Similar.fields,
+          /** Tells this answer from others. */
+          by: Schema.String,
+          /** How many files were hidden then, which it leaves out. */
+          hidden: Schema.Int,
+          /** The row that the reader went to. */
+          at: Schema.UndefinedOr(Schema.Int),
+        }),
+        Schema.Struct({ problem: Schema.String }),
+      ]),
+    ),
     choices: Choices,
     /** Choices that could not be saved. They go with the next save. */
     unsaved: ChoiceChanges,
@@ -359,6 +381,7 @@ const ReviewModel = Schema.Union([
       'expandAll',
       'copy',
       'comment',
+      'compare',
       'locate',
     ]),
     target: Schema.Int,

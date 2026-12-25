@@ -511,6 +511,8 @@ export const host = Effect.fn('host')(function* (
     },
     searchText: ({ query, ...where }, { client }) =>
       sessions.get(client.id)?.review.searchText(query, where) ?? reviewGone,
+    findSimilar: (compared, { client }) =>
+      sessions.get(client.id)?.review.findSimilar(compared) ?? reviewGone,
   });
 
   const protocol = RpcServer.layerProtocolSocketServer.pipe(

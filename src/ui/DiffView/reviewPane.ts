@@ -1,4 +1,5 @@
 import type { CommentKey } from '../../core/choices/choices.ts';
+import type { Lines } from '../../core/lineRanges.ts';
 import type { Part } from '../../core/review.ts';
 import type { Whitespace } from './arranging/quietFiles.ts';
 import type { Told } from './arranging/shownLines.ts';
@@ -52,6 +53,7 @@ export interface Reports {
   readonly escaped: () => void;
   /** Answers where the reader is, at a line of the new version of a file. */
   readonly located: (index: number, line: number) => void;
+  readonly compared: (index: number, lines: Lines) => void;
   /** The button for whitespace changes of a file was clicked. */
   readonly whitespace: (index: number) => void;
   /** Lines were marked, or their marks were taken away. */
@@ -115,6 +117,8 @@ export interface ReviewPane {
   readonly locate: (index: number) => void;
   /** Starts a comment on what is selected, or on the current change. */
   readonly comment: () => void;
+  /** Asks which lines to find similar edits for: what is selected, or the current change. */
+  readonly compare: () => void;
   readonly showComments: (next: readonly Comment[]) => void;
   /** Says what is in the boxes of the comments, for a newer version to go on with. */
   readonly writing: (known: readonly Comment[]) => Writing;

@@ -22,6 +22,7 @@ import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
 import { outdatedFiles } from './drawing.ts';
 import { drawSearch } from './drawSearch.ts';
+import { drawSimilar } from './drawSimilar.ts';
 
 type H = Html.H<Message>;
 
@@ -68,6 +69,7 @@ const drawFile = (h: H, model: Ready) => {
       PressedEscape: () => ReviewMessage.ClosedBeside(),
       LocatedLine: (located) =>
         ReviewMessage.LocatedBeside({ index: located.index, line: located.line }),
+      ComparedLines: () => undefined,
       // The main diff stays where the reader is.
       MarkedLines: ({ picked, viewed }) =>
         ReviewMessage.MarkedLines({ picked, viewed, go: false, aside: true }),
@@ -192,6 +194,10 @@ const nameBack = ({ beside, review }: Ready) => {
     return undefined;
   }
 
+  if (behind.kind === 'similar') {
+    return 'Back to similar edits';
+  }
+
   if (behind.kind !== 'file') {
     return 'Back to ' + behind.kind;
   }
@@ -199,6 +205,16 @@ const nameBack = ({ beside, review }: Ready) => {
   const path = review.files[behind.index]?.path ?? '';
 
   return 'Back to ' + path.slice(path.lastIndexOf('/') + 1);
+};
+
+const drawList = (h: H, model: Ready) => {
+  const { kind } = model.beside.place;
+
+  if (kind === 'search') {
+    return drawSearch(h, model);
+  }
+
+  return kind === 'similar' ? drawSimilar(h, model) : drawComments(h, model);
 };
 
 /** What the reader opened beside the diff. */
@@ -226,6 +242,7 @@ export const drawBeside = (
         back: ReviewMessage.WentBack(),
         shown: ReviewMessage.PressedShowInDiff(),
         whole: ReviewMessage.TurnedWholeBeside({ index }),
+        compared: ReviewMessage.ClosedSimilar(),
         next: ReviewMessage.SteppedBeside({ direction: 1 }),
         previous: ReviewMessage.SteppedBeside({ direction: -1 }),
       };
@@ -248,8 +265,6 @@ export const drawBeside = (
           .attrs(tip(backName, undefined, backKeys))
           .children(drawIcon(h, icons.back));
 
-  const list = place.kind === 'search' ? drawSearch(h, model) : drawComments(h, model);
-
   return h.aside
     .key('beside')
     .class('beside')
@@ -261,7 +276,7 @@ export const drawBeside = (
     .children(
       h.div.key('edge').class('resizer', 'besideEdge').onMount(dividing),
       goBack,
-      list,
+      drawList(h, model),
       drawFile(h, model),
       drawBesideButtons(h, model),
     );

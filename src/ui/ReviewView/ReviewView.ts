@@ -55,6 +55,7 @@ import { openingUpdates } from './opening.ts';
 import { besidingUpdates } from './updates/besiding.ts';
 import { choosingUpdates } from './updates/choosing.ts';
 import { commentingUpdates } from './updates/commenting.ts';
+import { comparingUpdates } from './updates/comparing.ts';
 import { loadingUpdates } from './updates/loading.ts';
 import { markingUpdates } from './updates/marking.ts';
 import { searchingUpdates } from './updates/searching.ts';
@@ -79,6 +80,7 @@ const afterHotkey = {
   copy: ReviewMessage.CopiedSelection(),
   beside: ReviewMessage.PressedBeside(),
   backInDiff: ReviewMessage.WentBackInDiff(),
+  similar: ReviewMessage.PressedSimilar(),
   openBeside: ReviewMessage.RequestedOpenBeside(),
   areaLeft: ReviewMessage.MovedArea({ direction: -1 }),
   areaRight: ReviewMessage.MovedArea({ direction: 1 }),
@@ -126,6 +128,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...loadingUpdates,
     ...openingUpdates,
     ...besidingUpdates,
+    ...comparingUpdates,
   },
   view: (h, model) => {
     if (model.state === 'failed') {
@@ -191,6 +194,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                 ReviewMessage.PassedChanges({ index, direction }),
               PressedEscape: () => ReviewMessage.ClearedSelection(),
               LocatedLine: ({ index, line }) => ReviewMessage.LocatedLine({ index, line }),
+              ComparedLines: ({ index, lines }) => ReviewMessage.ComparedLines({ index, lines }),
               MarkedLines: ({ picked, viewed, go }) =>
                 ReviewMessage.MarkedLines({ picked, viewed, go }),
               ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
@@ -504,6 +508,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             CopiedBeside: () => ReviewMessage.CopiedBeside(),
             CommentedBeside: () => ReviewMessage.RequestedCommentBeside(),
             MarkedSelection: () => ReviewMessage.PickedLines(),
+            ComparedSelection: () => ReviewMessage.PressedSimilar(),
             CommentedSelection: () => ReviewMessage.RequestedComment(),
             OpenedMenu: () => ReviewMessage.CompletedNotice(),
             StartedCopy: () => ReviewMessage.CompletedNotice(),
@@ -589,6 +594,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
           ...hotkey(commands.beside, ReviewMessage.PressedBeside()),
           ...hotkey(commands.backInDiff, ReviewMessage.WentBackInDiff()),
+          ...hotkey(commands.similar, ReviewMessage.PressedSimilar()),
           ...hotkey(commands.openBeside, ReviewMessage.PressedOpenBeside()),
           ...hotkey(commands.besideWidth, ReviewMessage.PressedWidth()),
           ...hotkey(commands.areaLeft, ReviewMessage.MovedArea({ direction: -1 })),

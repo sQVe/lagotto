@@ -157,6 +157,7 @@ const props = {
     'expandAll',
     'copy',
     'comment',
+    'compare',
     'locate',
   ]),
   /**
@@ -207,6 +208,8 @@ const Messages = UiSchema.TaggedEnum({
   PressedEscape: {},
   /** Where the reader was when asked: a line of the new version of a file. */
   LocatedLine: { index: Schema.Int, line: Schema.Int },
+  /** The lines to find similar edits for. There are none when nothing is changed there. */
+  ComparedLines: { index: Schema.Int, lines: Lines },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
   MarkedLines: { picked: Schema.Array(Picked), viewed: Schema.Boolean, go: Schema.Boolean },
   /** The text of a comment changed. */
@@ -431,6 +434,9 @@ const reportTo = (send: Send) => ({
   located: (index: number, line: number) => {
     send(Messages.LocatedLine({ index, line }));
   },
+  compared: (index: number, lines: Lines) => {
+    send(Messages.ComparedLines({ index, lines }));
+  },
   lines: (picked: readonly (typeof Picked.Type)[], marked: boolean, go: boolean) => {
     send(Messages.MarkedLines({ picked, viewed: marked, go }));
   },
@@ -577,6 +583,7 @@ const drawReview = (
     },
     copy: view.copy,
     comment: view.comment,
+    compare: view.compare,
     locate: view.locate,
   };
 

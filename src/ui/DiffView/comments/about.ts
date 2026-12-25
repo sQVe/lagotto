@@ -59,7 +59,8 @@ export const commentSubjects = ({
   isClosed,
 }: Context): {
   readonly aboutSelected: () => Promise<About | undefined>;
-  readonly aboutCurrent: () => Promise<About | undefined>;
+  /** What is selected, or else the current change. */
+  readonly aboutHere: () => Promise<About | undefined>;
   readonly pageOf: (about: About) => Promise<Block | undefined>;
 } => {
   const rowsOf = async (block: Block) =>
@@ -166,6 +167,8 @@ export const commentSubjects = ({
       : { index: block.index, covered, first: { block, row }, last: block };
   };
 
+  const aboutHere = () => (selected().length > 0 ? aboutSelected() : aboutCurrent());
+
   /** Finds the page that a new comment is drawn on, from the page of its first line. */
   const pageOf = async ({ covered, first, last }: About): Promise<Block | undefined> => {
     const { block: start } = first;
@@ -197,5 +200,5 @@ export const commentSubjects = ({
     return search(place);
   };
 
-  return { aboutSelected, aboutCurrent, pageOf };
+  return { aboutSelected, aboutHere, pageOf };
 };

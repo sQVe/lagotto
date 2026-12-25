@@ -244,6 +244,35 @@ export const SearchedFiles = Schema.Struct({
   quiet: Schema.Array(Schema.Int),
 });
 
+/** A line that replaced another one. */
+export const SimilarEdit = Schema.Struct({
+  file: Schema.Int,
+  /** Its number in the new version. */
+  line: Schema.Int,
+  /** The words that are new in it, between a little of the text before and after them. */
+  excerpt: Schema.Tuple([Schema.String, Schema.String, Schema.String]),
+});
+
+export const Similar = Schema.Struct({
+  /** The words that were compared, or nothing when no words were replaced. */
+  swap: Schema.optionalKey(Schema.Struct({ from: Schema.String, to: Schema.String })),
+  /** Where the same words were replaced with the same ones. */
+  same: Schema.Array(SimilarEdit),
+  /** Where the same words were replaced with other ones. */
+  other: Schema.Array(SimilarEdit),
+  /** Whether there are more than the limit. */
+  more: Schema.Boolean,
+});
+
+export const ComparedLines = Schema.Struct({
+  index: Schema.Int,
+  lines: Lines,
+  /** The files to look for similar edits in. */
+  files: Schema.Array(Schema.Int),
+  /** The files that hide whitespace changes. */
+  quiet: Schema.Array(Schema.Int),
+});
+
 const Headings = Schema.Array(
   Schema.Struct({ gap: Schema.Int, line: Schema.Int, text: Schema.String }),
 );
@@ -377,6 +406,12 @@ export class Reviews extends RpcGroup.make(
   Rpc.make('searchText', {
     payload: { query: Schema.String, ...SearchedFiles.fields },
     success: Found,
+    error: ReviewError,
+  }),
+  /** Finds edits that replaced the same words as some lines did. A newer one stops an older one. */
+  Rpc.make('findSimilar', {
+    payload: ComparedLines,
+    success: Similar,
     error: ReviewError,
   }),
 ) {}

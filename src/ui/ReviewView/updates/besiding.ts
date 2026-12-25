@@ -5,8 +5,6 @@ import {
   chooseComment,
   chosenComment,
   goBack,
-  hasLeft,
-  leaveDiff,
   listComments,
   returnToPlace,
   setShare,
@@ -17,7 +15,6 @@ import {
 import type { Beside } from '../../beside/beside.ts';
 import { commentText } from '../../beside/commentText.ts';
 import { toSave } from '../../comments.ts';
-import type { Spot } from '../../DiffView/DiffView.ts';
 import {
   CopyComments,
   EnterBeside,
@@ -29,23 +26,13 @@ import {
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { ReadCommentCode } from '../host.ts';
-import { goToLine, openFile } from '../moving.ts';
+import { moveDiff, openFile } from '../moving.ts';
 import { searchesAfter } from '../sending.ts';
 
 const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => ({
   ...model,
   beside: change(model.beside),
 });
-
-/** Moves the diff for something in the area, which Back undoes. */
-const moveDiff = (model: Ready, index: number, line: typeof Spot.Type, by: string): Ready => {
-  const { beside, selected } = model;
-  const next = goToLine(model, index, line);
-
-  return hasLeft(beside, by)
-    ? next
-    : { ...next, act: 'leave', beside: leaveDiff(beside, selected, by) };
-};
 
 /** Goes back to where the reader was in the diff. */
 const returnDiff = (model: Ready, index: number): Ready => ({

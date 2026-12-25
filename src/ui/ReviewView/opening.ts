@@ -149,6 +149,7 @@ export const openReview = ({
     atMatch: false,
     openMatches: [],
     searchProblem: undefined,
+    similar: undefined,
     choices,
     unsaved: {},
     exposed: [],
