@@ -146,7 +146,7 @@ export const writtenPage = ({
     const closest = code.toSorted((one, other) => one.far - other.far);
 
     const findIn = async ([next, ...others]: typeof closest): Promise<Key | undefined> => {
-      if (!next || performance.now() > end) {
+      if (!next || signal.aborted || performance.now() > end) {
         return undefined;
       }
 
