@@ -500,6 +500,7 @@ imports = [
   "kit/controls/button",
   "kit/controls/resizer",
   "kit/icons",
+  "kit/keyboard/keyHints",
   "kit/keyboard/rowKeys",
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",

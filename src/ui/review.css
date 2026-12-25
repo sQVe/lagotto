@@ -168,6 +168,37 @@
   min-width: 0;
 }
 
+/* Over the code for a moment, near where the reader looks for the next file. */
+.listEnd {
+  position: absolute;
+  bottom: var(--space-10);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: 0 4px 18px var(--color-shadow);
+  color: var(--color-text-quiet);
+  font-size: var(--text-code);
+  white-space: nowrap;
+  pointer-events: none;
+
+  > strong {
+    color: var(--color-text);
+    font-weight: 600;
+  }
+}
+
+/* Above any number of notices, which stay until the reader closes them. */
+.review:has(.alert) .listEnd {
+  bottom: 50%;
+}
+
 /* Only screen readers need these. The search field shows the total. Kept at the top, because hidden
    text at the bottom edge would make the page scroll. */
 .detailHeading,

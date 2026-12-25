@@ -169,7 +169,8 @@ Use the same review.
    one that is left, without a bar.
 4. Search the text. Expect matches from every file, and Enter to show the file of each match. Filter
    by kind until the current file is left out and expect the next one that matches. Press V until no
-   file is left. Open one in Done and expect it alone.
+   file is left. Open one in Done and expect it alone. Go to a generated file with N and expect it
+   open. Close it with its header and expect it to stay closed until you come back to it.
 5. Start again with no file viewed. Mark another file as viewed from its menu in the tree and expect
    the diff to stay. Mark the first file too, reload and expect the first file that is not viewed,
    alone. Turn the choice off, reload and expect the same file first.
@@ -390,7 +391,10 @@ Read Ctrl as ⌘ on macOS.
    matches. Expect a generated file to stay closed, also when picked in the tree or with Ctrl+P.
    Turn on Caps Lock and expect N and P to work the same. Click in the code first, then after a
    click on a file header, and expect no outline around either. Tab to the diff and expect an
-   outline around it, also after N.
+   outline around it, also after N. Add two files to Review, go to the last of them and press N.
+   Expect to stay, with “End of Review” and N again for Files at the bottom of the diff for some
+   seconds. Press N again and expect the first of Files. Press P twice and expect the same on the
+   way back, with “Start of Files”. Expect J, K, V and Space to go on without a stop.
 2. Press Ctrl+F. Expect the focus in the search field with its text selected. Type j, k, n and p and
    expect them in the field. Rest the pointer on Files or Text and expect a tooltip with Ctrl and F.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then
