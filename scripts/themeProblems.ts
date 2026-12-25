@@ -44,6 +44,7 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   danger: ['surface', 'surface-raised'],
   'control-text': [...windows, 'control-hover'],
   'control-selected-text': ['control-selected'],
+  'control-active-text': ['control-active'],
   'action-text': ['action'],
   'selection-text': ['selection'],
   'alert-text': ['alert'],

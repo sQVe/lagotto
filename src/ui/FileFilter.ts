@@ -7,7 +7,6 @@ import { button } from '../kit/controls/button.ts';
 import { drawIcon } from '../kit/icons/iconElement.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { tip } from '../kit/overlays/Tooltip.ts';
-import { plural } from '../kit/plural.ts';
 import { commands, commandTip, hotkey } from './commands.ts';
 import { selectedLine } from './DiffView/selection/painted.ts';
 import { filterMenu } from './filterMenu.ts';
@@ -140,9 +139,9 @@ export const FileFilter = Html.component({
     CompletedFocus: (context) => context.model,
   },
   view: (h, model) => {
-    const { query, mode, total } = h.props;
+    const { query, mode } = h.props;
     const searches = modes.find((other) => other.mode === mode)?.searches ?? '';
-    const placeholder = mode === 'text' ? 'Search text' : 'Search ' + plural(total, 'file');
+    const placeholder = mode === 'text' ? 'Search text' : 'Filter files';
 
     const drawMode = (option: (typeof modes)[number]) => {
       const pressed = option.mode === mode ? 'true' : 'false';
@@ -167,8 +166,18 @@ export const FileFilter = Html.component({
             .attrs(tip('Clear search'))
             .children(drawIcon(h, icons.clear));
 
-    const field = h.div.class('searchField').children(
-      drawIcon(h, icons.search).class('searchIcon'),
+    const menu = filterMenu(h, {
+      ...h.props,
+      open: model.open,
+      opened: Messages.OpenedFilter(),
+      closed: Messages.ClosedFilter(),
+      pickedKind: (kind) => Messages.PickedKind({ kind }),
+      typedOnly: (patterns) => Messages.TypedOnly({ patterns }),
+      typedHide: (patterns) => Messages.TypedHide({ patterns }),
+      pickedSettings: Messages.PickedSettings(),
+    });
+
+    return h.div.class('searchField').children(
       Input(h, {
         props: { value: query },
         onUpdate: ({ value }) => Messages.TypedQuery({ query: value }),
@@ -189,22 +198,9 @@ export const FileFilter = Html.component({
         .attr('role', 'group')
         .attr('aria-label', 'What to search')
         .children(modes.map(drawMode)),
+      menu,
       // The field keeps the focus when the hotkey switches, so nothing else says what it searches.
       h.span.class('searchSaid').attr('aria-live', 'polite').children(searches),
-    );
-
-    return h.div.class('fileFilter').children(
-      field,
-      filterMenu(h, {
-        ...h.props,
-        open: model.open,
-        opened: Messages.OpenedFilter(),
-        closed: Messages.ClosedFilter(),
-        pickedKind: (kind) => Messages.PickedKind({ kind }),
-        typedOnly: (patterns) => Messages.TypedOnly({ patterns }),
-        typedHide: (patterns) => Messages.TypedHide({ patterns }),
-        pickedSettings: Messages.PickedSettings(),
-      }),
     );
   },
   subscriptions: () => [

@@ -75,23 +75,23 @@ Use the repository from the previous section, grouped by folder.
 3. Group files by kind from View, close another folder, then turn it off. Expect each grouping to
    keep its own closed folders. A folder that holds only one folder shares its row, as in docs/adr,
    but never with a heading.
-4. Make the window 900 pixels wide. Expect the Filter button beside the search field and the status
+4. Make the window 900 pixels wide. Expect the filter button inside the search field and the status
    letters to stay inside the panel, and long names to shorten before the letters do.
 
 ## Filter the files
 
 Use the fixture from the previous section, with a few more source files.
 
-1. Expect the empty field to show the total, as in “Search 12 files”, with no switch in it, and no
-   window scrollbar. Click in it and expect Files, which is on, and Text. In a narrow sidebar they
-   show below it, and a click on a file still opens that file. Type part of a path in it. Expect the
+1. Expect the empty field to say “Filter files”, with only the filter button in it, and no window
+   scrollbar. Click in it and expect Files, which is on, and Text. In a narrow sidebar they show
+   below it, and a click on a file still opens that file. Type part of a path in it. Expect the
    tree, the diff and the count, such as “3 of 12 files”, to follow each letter, and the field to
    keep focus. Two words match in any order.
 2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
    put, also after Escape clears the field. Type again, press the cross in the field and expect an
    empty field that keeps the focus, and every file.
 3. With the keyboard alone, tab to Filter files, open it and pick Tests. Expect only tests, the
-   other kinds to fade, the button to get a dot and say how many files are hidden, a check at the
+   other kinds to fade, the button to turn orange and say how many files are hidden, a check at the
    end of the row, and the bottom of the sidebar to say it too, with a cross. Pick Docs too and
    expect it to darken and its files to join. Pick Docs again. Pick Tests again and expect every
    file.
