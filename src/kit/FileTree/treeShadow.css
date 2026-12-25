@@ -241,7 +241,7 @@
 
 /* The list that takes a dragged file. */
 [data-drop] {
-  color: var(--color-control-selected-text);
+  color: var(--color-attention);
 }
 
 /* A row that the reader holds leaves its place. Among several, it only fades. */
@@ -280,7 +280,7 @@
     padding: 0 var(--space-2);
     border-radius: var(--radius-group);
     color: var(--color-surface);
-    background: var(--color-control-selected-mark);
+    background: var(--color-attention);
     font-size: var(--text-small);
     font-weight: 600;
     line-height: 18px;

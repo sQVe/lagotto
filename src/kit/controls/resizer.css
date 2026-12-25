@@ -3,7 +3,7 @@
   inset-block: 0;
 
   /* The colored edge of the diff starts right after it, and has to stay free. */
-  right: -1px;
+  right: 0;
   width: 6px;
   z-index: 4;
   cursor: col-resize;

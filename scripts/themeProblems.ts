@@ -22,7 +22,14 @@ const code = [
 
 /** The backgrounds each text color appears on. */
 const pairs: Readonly<Record<string, readonly string[]>> = {
-  text: [...windows, ...documents, 'surface-inset', 'selection-line'],
+  text: [
+    ...windows,
+    ...documents,
+    'code-added-current',
+    'code-removed-current',
+    'surface-inset',
+    'selection-line',
+  ],
   'text-quiet': [
     ...windows,
     ...documents,

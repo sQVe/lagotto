@@ -51,6 +51,11 @@
   align-content: end;
   padding-right: var(--dock-end, 0);
   background: var(--color-surface-sidebar);
+
+  /* Fades the lines that scroll under it. */
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 2px 6px 2px var(--color-surface);
 }
 
 .diff {
@@ -236,6 +241,11 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+}
+
+.gapRow > .button:not(:hover) {
+  color: var(--color-text-quiet);
+  font-weight: 400;
 }
 
 /* What a reader can do with the selected lines, at the right end of the first one. A box of its own,

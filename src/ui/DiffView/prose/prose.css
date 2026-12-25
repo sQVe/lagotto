@@ -40,7 +40,7 @@
     cursor: pointer;
   }
 
-  &[data-lit].edited {
+  &:is([data-lit], [data-current]).edited {
     background: linear-gradient(
       to right,
       var(--edited-bar, var(--color-edited-bar)) 3px,
@@ -48,11 +48,11 @@
     );
   }
 
-  &[data-lit][data-change='ins'] {
+  &:is([data-lit], [data-current])[data-change='ins'] {
     --change-background: var(--color-code-added-current);
   }
 
-  &[data-lit][data-change='del'] {
+  &:is([data-lit], [data-current])[data-change='del'] {
     --change-background: var(--color-code-removed-current);
   }
 
