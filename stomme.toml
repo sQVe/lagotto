@@ -13,7 +13,7 @@ extra_docs = ["docs/design-system.md"]
 
 [[large_files]]
 path = "src/ui/DiffView/viewport.ts"
-lines = 3000
+lines = 3050
 reason = "One scroll state machine, which a load also has to save and restore"
 
 [modules."app/browserHost"]
