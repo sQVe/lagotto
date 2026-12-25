@@ -18,7 +18,7 @@ import {
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { FileTree } from '../../../kit/FileTree/FileTree.ts';
 import { FileFilter } from '../../FileFilter.ts';
-import { FocusDiff, FocusSearch } from '../browser.ts';
+import { FocusDiff, FocusSearch, KeepFocus } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -347,6 +347,7 @@ it.effect('the selection and the filter each have their own way back', () =>
 
     scene.childEmit(FileTree, { _tag: 'ToggledFiles', files: [1] });
     scene.click(HtmlLocator.role('button', { name: 'Show all' }));
+    scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
     scene.expect(count).toHaveText('1 of 2 selected');
     scene.click(HtmlLocator.role('button', { name: 'Clear selection' }));
     scene.resolve(FocusDiff, ReviewMessage.FocusedDiff());

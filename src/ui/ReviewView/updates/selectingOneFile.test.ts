@@ -14,7 +14,7 @@ import {
   startWithFour,
 } from '../../../../tests/reviewStories.ts';
 import { shownFiles } from '../../fileSelection.ts';
-import { FocusDiff } from '../browser.ts';
+import { FocusDiff, KeepFocus } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -120,6 +120,7 @@ it.effect('one file at a time goes on when a filter leaves out the current file'
     story.send(ReviewMessage.TypedOnly({ patterns: 'b/' }));
     expect(seen(story)).toEqual([2]);
     story.send(ReviewMessage.ClickedShowAll());
+    story.resolve(KeepFocus, ReviewMessage.MovedFocus());
     expect(seen(story)).toEqual([2]);
 
     for (const index of [2, 3, 0]) {

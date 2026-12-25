@@ -88,8 +88,9 @@ Use the fixture from the previous section, with a few more source files.
    tree, the diff and the count, such as “3 of 12 files”, to follow each letter, and the field to
    keep focus. Two words match in any order.
 2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
-   put, also after Escape clears the field. Type again, press the cross in the field and expect an
-   empty field that keeps the focus, and every file.
+   put, also after Escape clears the field. Do it again with something that does not match it.
+   Expect another file, and the same line as before once the field is empty. Type again, press the
+   cross in the field and expect an empty field that keeps the focus, and every file.
 3. With the keyboard alone, tab to Filter files, open it and pick Tests. Expect only tests, the
    other kinds to fade, the button to turn orange and say how many files are hidden, a check at the
    end of the row, and the bottom of the sidebar to say it too, with a cross. Pick Docs too and
@@ -101,9 +102,9 @@ Use the fixture from the previous section, with a few more source files.
 5. Leave out a file between two others. Drag from one into the next and copy. Expect no text from
    the file that is left out. Select text in one file, search for another and copy. Expect the
    clipboard to stay as it was.
-6. Type something that matches nothing. Expect “No files match.” and “0 of” in the count. Press the
-   cross below the tree and expect every file and an empty field. While nothing matches, Tab should
-   skip the diff.
+6. With the kinds still picked, type something that matches nothing. Expect “No files match.” and “0
+   of” in the count. Press the cross below the tree with Enter and expect every file, an empty field
+   and the focus in the diff. While nothing matches, Tab should skip the diff.
 7. Scroll into a file. Open Filter files and type `*.snap, docs/` in Hide, one letter at a time.
    Expect the tree and the diff to follow, and the same line at the top once its file is back, also
    after `*` hid everything. Type a folder in Only and expect what is in both to stay hidden. Press

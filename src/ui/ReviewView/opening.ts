@@ -170,6 +170,7 @@ export const openReview = ({
     recent: [],
     act: 'visit' as const,
     target: 0,
+    wentTo: 0,
     sequence: 0,
     reached: '',
     closed: closedAtFirst(files),
@@ -186,7 +187,7 @@ export const openReview = ({
 
   const first = opened.listed[0] ?? sorted[0] ?? 0;
 
-  return { ...withLeft(opened), selected: first, target: first };
+  return { ...withLeft(opened), selected: first, target: first, wentTo: first };
 };
 
 /** Opens the review once the host has read it. */

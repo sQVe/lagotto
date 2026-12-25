@@ -1,4 +1,5 @@
 import type { LaidOut } from '../layout/laidOut.ts';
+import { blockKey } from '../layout/reviewLayout.ts';
 import type { ReadingSpot, TopPlace } from '../scroll/readingSpot.ts';
 import type { Scroller } from '../scroll/scroller.ts';
 import type { Folding } from './folding.ts';
@@ -85,6 +86,14 @@ export const listing = ({
     return { anchor, delta: scrollPosition() - (anchor?.top ?? 0), order: order.listed };
   };
 
+  /** Whether too little is left below a place to show it at the top. */
+  const isCutShort = ({ anchor, delta }: TopPlace) => {
+    const atEnd = node.scrollTop >= node.scrollHeight - node.clientHeight - 1;
+    const block = anchor && laid.plan.blocks.find((other) => blockKey(other) === blockKey(anchor));
+
+    return atEnd && block !== undefined && block.top + delta - scrollPosition() >= 1;
+  };
+
   /** The file to show in a place whose own file is left out: the next one, or else the last. */
   const nextListed = ({ anchor, order: earlier }: TopPlace) => {
     const { listed } = order;
@@ -131,8 +140,13 @@ export const listing = ({
 
       spot.lost = undefined;
 
-      if (!spot.holdPosition(place.anchor, place.delta)) {
+      const isHeld = spot.holdPosition(place.anchor, place.delta);
+
+      if (!isHeld) {
         seek(picked);
+      }
+
+      if (!isHeld || isCutShort(place)) {
         spot.lost = place.anchor && { ...place, scroll: node.scrollTop };
       }
 

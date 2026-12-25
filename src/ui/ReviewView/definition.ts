@@ -317,6 +317,8 @@ const ReviewModel = Schema.Union([
       'locate',
     ]),
     target: Schema.Int,
+    /** The file that the reader last went to, rather than scrolled to. */
+    wentTo: Schema.Int,
     sequence: Schema.Int,
     /** The file and line of the change last jumped to, for a screen reader. */
     reached: Schema.String,

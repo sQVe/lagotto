@@ -104,6 +104,7 @@ export const readingSpot = ({
     const isFree = block.page < 0 || isBelowTop;
     const start = isFree ? 0 : laid.startOf(block.index);
     const line = checkHeld();
+    const lost = spot.lost?.scroll === node.scrollTop ? spot.lost : undefined;
     const top = Math.max(start, block.top + delta);
 
     // Avoid writing scrollTop when the anchor did not move; writing it cancels compositor smooth scroll.
@@ -117,6 +118,11 @@ export const readingSpot = ({
 
     if (line) {
       line.scroll = scrollPosition();
+    }
+
+    // Content above that got taller moved the page, and not the reader.
+    if (lost) {
+      lost.scroll = node.scrollTop;
     }
   };
 

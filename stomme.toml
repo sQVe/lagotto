@@ -367,6 +367,7 @@ path = "src/ui/DiffView/arranging/listing.ts"
 imports = [
   "ui/DiffView/arranging/folding",
   "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/scroller",
 ]
