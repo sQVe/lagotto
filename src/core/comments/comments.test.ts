@@ -43,8 +43,8 @@ it('shows a comment at the old lines of a file that was deleted since', () => {
 });
 
 const comment = (lines: readonly string[]) => {
-  const covered = { old: [], new: [[3, 3] as const, [9, 9] as const] };
-  const quotes = quoteLines({ old: [], new: lines }, covered, 'new', [4, 5]);
+  const parts = { old: [], new: [[3, 3] as const, [9, 9] as const] };
+  const quotes = quoteLines({ old: [], new: lines }, parts, 'new', [4, 5]);
 
   return { id: 'a', path: 'one.ts', text: 'Why?', quotes };
 };
