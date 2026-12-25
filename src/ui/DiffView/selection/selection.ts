@@ -44,6 +44,25 @@ interface Pressed {
   readonly text: string;
 }
 
+/** What the reader selects in the diff. */
+export interface Selection {
+  readonly paint: () => void;
+  /** Lights up what a click will select, or nothing. */
+  readonly light: (hunk: Hunk | undefined) => void;
+  /** Selects a hunk instead of what was selected. */
+  readonly select: (hunk: Hunk) => void;
+  /** Whether a clicked hunk is still being read. */
+  readonly isPicking: () => boolean;
+  readonly retain: (before: readonly number[], after: readonly number[]) => void;
+  /** Clears a selection in a document that goes away. */
+  readonly forget: (document: DocumentView) => void;
+  /** Copies the selected text, and says whether there was any. */
+  readonly copy: () => boolean;
+  /** What is selected, once the reader has let go. */
+  readonly selected: () => readonly Selected[];
+  readonly clear: () => void;
+}
+
 const isEmpty = (a: Point, b: Point) =>
   a.page === b.page && a.line === b.line && a.offset === b.offset;
 
@@ -211,23 +230,7 @@ export const selection = (
   selecting: () => void,
   /** The hunk whose edge is under the pointer. */
   hunkAt: (event: MouseEvent) => Promise<Hunk | undefined> | undefined,
-): {
-  paint: () => void;
-  /** Lights up what a click will select, or nothing. */
-  light: (hunk: Hunk | undefined) => void;
-  /** Selects a hunk instead of what was selected. */
-  select: (hunk: Hunk) => void;
-  /** Whether a clicked hunk is still being read. */
-  isPicking: () => boolean;
-  retain: (before: readonly number[], after: readonly number[]) => void;
-  /** Clears a selection in a document that goes away. */
-  forget: (document: DocumentView) => void;
-  /** Copies the selected text, and says whether there was any. */
-  copy: () => boolean;
-  /** What is selected, once the reader has let go. */
-  selected: () => readonly Selected[];
-  clear: () => void;
-} => {
+): Selection => {
   let selected: SelectionState | undefined;
   let offered = false;
   let lit: Hunk | undefined;

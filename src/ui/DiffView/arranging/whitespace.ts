@@ -2,7 +2,6 @@ import type { Gaps } from '../gaps/gaps.ts';
 import type { LaidOut } from '../layout/laidOut.ts';
 import type { Layout } from '../layout/place.ts';
 import { blockKey, isGap, locate } from '../layout/reviewLayout.ts';
-import type { FileEntry } from '../layout/reviewLayout.ts';
 import type { StopList } from '../layout/stopList.ts';
 import type { Stop } from '../layout/stops.ts';
 import type { MountedBlocks } from '../mounted.ts';
@@ -10,14 +9,11 @@ import type { Held, ReadingSpot } from '../scroll/readingSpot.ts';
 import type { Scroller } from '../scroll/scroller.ts';
 import type { HiddenCode } from './hiddenCode.ts';
 import { blockWith, codeFrom, numberOf, stretchesIn } from './quietDiff.ts';
+import type { QuietFiles, Whitespace } from './quietFiles.ts';
 import type { ShownLines } from './shownLines.ts';
 
 interface Context {
-  /** The files with the diff that is drawn now. */
-  readonly files: FileEntry[];
-  /** A file with the diff that it should have. */
-  readonly entryOf: (index: number) => FileEntry | undefined;
-  readonly isHiding: (index: number) => boolean;
+  readonly quiet: Omit<QuietFiles, 'stateOf'>;
   readonly laid: Pick<LaidOut, 'plan' | 'startOf'>;
   readonly mounted: MountedBlocks;
   readonly gaps: Gaps;
@@ -43,15 +39,13 @@ interface Context {
 /** Turns files to their diff with or without whitespace changes. */
 export interface WhitespaceTurning {
   /** Draws the files whose whitespace changes now hide or show, and keeps the line at the top. */
-  readonly arrange: () => void;
+  readonly turn: (next: Whitespace) => void;
   /** Whether a file has to change to its other diff. */
   readonly isTurning: (index: number) => boolean;
 }
 
 export const whitespaceTurning = ({
-  files,
-  entryOf,
-  isHiding,
+  quiet: { files, entryOf, isHiding, choose },
   laid,
   mounted,
   gaps,
@@ -234,5 +228,23 @@ export const whitespaceTurning = ({
     noteLine();
   };
 
-  return { arrange, isTurning };
+  return {
+    turn(next): void {
+      const index = spot.chosen?.index ?? -1;
+      const wasHiding = isHiding(index);
+
+      if (!choose(next)) {
+        return;
+      }
+
+      // The place of an earlier match is in the diff that goes away.
+      if (spot.chosen?.match && files[index]?.quiet && isHiding(index) !== wasHiding) {
+        spot.stopSettling();
+        delete spot.chosen.match;
+      }
+
+      arrange();
+    },
+    isTurning,
+  };
 };
