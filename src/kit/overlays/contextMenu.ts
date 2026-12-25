@@ -14,7 +14,7 @@ interface Action {
   readonly label: string;
   readonly keys?: readonly string[];
   readonly disabled?: boolean;
-  /** Sets the action apart from those above it. */
+  /** Sets the action apart from those above it, if there are any. */
   readonly apart?: boolean;
 }
 
@@ -27,7 +27,7 @@ interface ContextMenu<M> {
   readonly picked: (value: string) => M;
 }
 
-const MenuKind = Schema.Literals(['file', 'folder', 'selection', 'branch']);
+const MenuKind = Schema.Literals(['file', 'folder', 'heading', 'selection', 'branch']);
 
 type MenuKind = typeof MenuKind.Type;
 
@@ -46,6 +46,12 @@ export const menuForFolder = (path: string): MenuAttributes => ({
   'data-menu-path': path,
 });
 
+/** The menu of a heading in the file list, with its path there. It ends in a slash. */
+export const menuForHeading = (path: string): MenuAttributes => ({
+  'data-menu': 'heading',
+  'data-menu-path': path,
+});
+
 export const setMenu = (element: HTMLElement, kind: MenuKind, index = 0): void => {
   element.dataset.menu = kind;
   element.dataset.menuIndex = String(index);
@@ -54,7 +60,7 @@ export const setMenu = (element: HTMLElement, kind: MenuKind, index = 0): void =
 export const OpenedMenu = Schema.Struct({
   kind: MenuKind,
   index: Schema.Int,
-  /** The path of a folder. */
+  /** The path of a folder or a heading. */
   path: Schema.optionalKey(Schema.String),
   byKey: Schema.Boolean,
   anchor: Schema.Struct({
@@ -336,7 +342,7 @@ export const contextMenu = <M>(h: Html.H<M>, options: ContextMenu<M>): View.Node
       Settled: () => undefined,
     },
     view: (parts) => {
-      const items = actions.flatMap(({ value, label: name, keys, apart }) => {
+      const items = actions.flatMap(({ value, label: name, keys, apart }, place) => {
         const hint = keys ? keyHints(h, keys) : null;
 
         const item = parts
@@ -344,7 +350,9 @@ export const contextMenu = <M>(h: Html.H<M>, options: ContextMenu<M>): View.Node
           .class('menuItem', 'menuAction')
           .children(h.span.class('menuName').children(name), hint);
 
-        return apart === true ? [parts.separator(h.div).class('menuSeparator'), item] : [item];
+        return apart === true && place > 0
+          ? [parts.separator(h.div).class('menuSeparator'), item]
+          : [item];
       });
 
       const popup = parts.popup(h.div).class('menu').attr('aria-label', label).children(items);

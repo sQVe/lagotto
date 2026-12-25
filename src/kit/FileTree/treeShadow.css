@@ -32,9 +32,15 @@
   font-weight: 600;
 }
 
-/* Everything is below a heading, so its first step to the right says nothing. */
+/* Sets each list apart from the one above it. */
+[data-heading][aria-level='1']:not([aria-posinset='1']) {
+  box-shadow: inset 0 1px var(--color-border);
+}
+
+/* Everything is below a heading, so its first step only lines rows up with the text of it. */
 [data-item-section='spacing'] > :first-child {
-  display: none;
+  width: 0;
+  visibility: hidden;
 }
 
 /* The name says the type, and the built-in icons differ in weight. */
@@ -66,27 +72,37 @@
 }
 
 [data-noted] [data-item-section='decoration'] > span {
-  display: block;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+
+  > :not(svg) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
-[data-item-type='file'] [data-item-section='decoration'] > span {
-  white-space: pre;
-}
-
-/* A clock on a file that was put off, or arrows on one that changed since it was viewed. */
 [data-item-section='decoration'] > span > svg {
   align-self: center;
   margin-right: var(--space-2);
   color: var(--color-text-quiet);
 }
 
-/* Below the check of a viewed file. */
-[data-item-section='decoration'] > span > [data-icon-name='lagotto-unread']:only-child {
-  margin-right: 0;
+/* The lines left come first, then the icon that says where the file is, and the letter last. */
+[data-item-type='file'] [data-item-section='decoration'] > span {
+  display: flex;
+  align-items: center;
+  white-space: pre;
+
+  > svg {
+    order: 1;
+    margin: 0 var(--space-1);
+  }
+
+  > span:first-of-type {
+    order: 2;
+  }
 }
 
 /* The letter. As wide as the widest one, so that they line up. */
@@ -129,6 +145,15 @@
   height: 10px;
 }
 
+/* An open chevron looks lower than the name beside it, most of all beside capitals. */
+[aria-expanded='true'] [data-icon-name='file-tree-icon-chevron'] {
+  translate: 0 -1px;
+}
+
+[data-heading][aria-expanded='true'] [data-icon-name='file-tree-icon-chevron'] {
+  translate: 0 -1.75px;
+}
+
 /* Pierre turns hover off until scrolling settles, so it would blink on every step of a wheel. */
 [data-file-tree-virtualized-list='true'][data-is-scrolling]::after {
   content: none;
@@ -142,10 +167,12 @@
   }
 }
 
-/* The button that clears the rest. */
-[data-clears] [data-item-section='decoration'] > span > svg {
+/* The button of a heading. */
+[data-button] [data-item-section='decoration'] > span > svg {
   box-sizing: content-box;
-  margin: 0 var(--space-1);
+  flex: none;
+  order: 1;
+  margin: 0 calc(-1 * var(--space-2)) 0 var(--space-1);
   padding: var(--space-2);
   border-radius: var(--radius-small);
 
@@ -156,5 +183,26 @@
 
   &:focus-visible {
     outline: 2px solid var(--color-focus);
+  }
+}
+
+/* Every file in Done has one of these, so they line up at the end, after the letter. */
+[data-item-type='file']
+  [data-item-section='decoration']
+  > span
+  > svg:is([data-icon-name='lagotto-check'], [data-icon-name='lagotto-unread']) {
+  order: 3;
+  margin-right: 0;
+}
+
+/* The button of the row lies here, and the row stays lit while the pointer is on it. */
+[data-pointed] {
+  &:not([data-item-selected='true'], [data-selected]) {
+    background: var(--color-control-hover);
+  }
+
+  [data-item-section='decoration'] {
+    min-width: 20px;
+    visibility: hidden;
   }
 }

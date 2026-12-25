@@ -13,6 +13,8 @@ export type PlacedFile = MarkedFile & {
   /** Undoing a clear only takes the file off the list of cleared ones. */
   readonly place: 'review' | 'files' | 'cleared' | 'uncleared';
   readonly off?: boolean | undefined;
+  /** Whether the reader took a cleared file out of the queue. */
+  readonly waited?: boolean | undefined;
   /** What the reader saw it change, unless that cannot be read. */
   readonly changes?: ChangedLines | undefined;
 };

@@ -20,8 +20,8 @@ test.for([
 });
 
 test.for([
-  ['M', '✓'],
-  ['?', 'A ✓'],
+  ['M', ''],
+  ['?', 'A'],
 ] as const)('a viewed row with status %s shows “%s”', ([status, text]) => {
   const words = 'Label · Viewed';
 
@@ -53,7 +53,7 @@ test('only a row viewed in part shows a number, for what is left', () => {
 
   expect(describeRow(file, false)).toMatchObject({ text: '' });
   expect(describeRow(file, false, 3)).toMatchObject({ text: '3 left' });
-  expect(describeRow(file, true)).toEqual({ text: '✓', words: 'Label · Viewed' });
+  expect(describeRow(file, true)).toEqual({ text: '', words: 'Label · Viewed' });
 });
 
 test('a row that nobody read says so, and not how many lines are left', () => {
@@ -80,7 +80,7 @@ test('a row that the filter leaves out says why it still shows', () => {
   const words = 'Label · Viewed · Not in the filter';
 
   expect(describeRow({ status: 'M', label: 'Label' }, true, undefined, true)).toEqual({
-    text: '✓',
+    text: '',
     words,
   });
 });

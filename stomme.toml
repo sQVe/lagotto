@@ -242,11 +242,13 @@ imports = [
   "kit/FileTree",
   "kit/latestCopy",
   "kit/overlays/contextMenu",
+  "kit/plural",
   "ui/DiffView/DiffView",
   "ui/DiffView/fileHeader",
   "ui/DiffView/gaps",
   "ui/commands",
   "ui/folding",
+  "ui/queue",
 ]
 
 [modules."ui/CommandMenu"]
@@ -568,7 +570,14 @@ imports = [
 
 [modules."ui/queue"]
 path = "src/ui/queue.ts"
-imports = ["core/review", "kit/plural", "ui/viewed"]
+imports = [
+  "core/review",
+  "kit/FileTree",
+  "kit/icons",
+  "kit/plural",
+  "ui/DiffView/fileHeader",
+  "ui/viewed",
+]
 
 [modules."ui/settingsDialog"]
 path = "src/ui/settingsDialog"

@@ -123,9 +123,14 @@ Use a review with folders and enough files to scroll the tree.
    other side of the first. Hold Ctrl and click a folder twice, open and closed. Expect all its
    files to come and go, and a closed folder to look selected.
 3. Click a selected file and expect to go there. Click another file and expect every file again.
-4. With the keyboard alone, move in the tree with the arrow keys, select with Shift and an arrow,
-   and with Ctrl+Space. Go up and down past an open folder and expect to skip it. Press Escape and
-   expect every file.
+4. With the keyboard alone, move in the tree with the arrow keys and expect the diff to follow.
+   Press Space on a file and expect its current change marked, and V to mark the file. Press R and
+   expect the outlined file to move, and the outline on the next one. Go to a folder, press V and
+   expect nothing. Press R and expect all its files in Review. Press R on a heading and expect
+   nothing. Go to a folder again and press N, then V. Expect the outline to go along and that file
+   marked. Close a folder, go to the file above it and press V. Expect V and Space to go on in the
+   closed folder. Select with Shift and an arrow, and with Ctrl+Space. Go up and down past an open
+   folder and expect to skip it. Press Escape and expect every file.
 5. Select several files. Press N, P, J, K, V and Space and expect to stay within them. Show only one
    file. Expect each of those keys to go on to the next or previous file in the list, J and K only
    after its last or first change. Space with lines selected marks only the lines.
@@ -140,9 +145,12 @@ Use a review with folders and enough files to scroll the tree.
    in the diff. Hide every selected file with the filter. Expect “Every selected file is hidden.”
    Press Show all files and expect every file that is left.
 9. Run Show only this file from the menu of a file and with Ctrl+K, then Show all files with Ctrl+K.
-10. Select several files. Press R and L on them, and expect each to move in Review and stay in the
-    diff. Show only one file, press R, and expect the next one in Files. Clear the rest with files
-    selected. Expect the selected files to stay in Files and in the diff, and the others in Done.
+10. Select several files, some of them in Review. Press R and expect all of them there, in the order
+    of the tree, and every file in the diff again. Select them, press L and expect them last, with
+    clocks. Select them again and press R. Expect them all back in their folders. Right-click one of
+    several selected files and expect the menu to say how many it moves. Show only one file, press
+    R, and expect the next one in Files. Clear the rest with files selected. Expect the selected
+    files to stay in Files and in the diff, and the others in Done.
 11. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
     Expect the tree to stay where you scroll it, and both files selected. Reload and expect none.
 
@@ -461,8 +469,8 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    Expect the lines still marked, also after a reload.
 2. Click the checkbox of a file in the middle of the screen. Expect it to leave without a scroll and
    the next file to be the current one, with a blue edge in the tree. When that one is off screen,
-   expect the first V to go there and the next one to mark it. Scroll and expect the current file to
-   follow.
+   expect the first V to go there and the next one to mark it. Do the same with the last file, and
+   expect the one above it to be the current one. Scroll and expect the current file to follow.
 3. Scroll to the end and click in a file that does not reach the top. Press V and expect that file
    marked.
 4. Click a file header, a row in the tree and the View button, closing its menu, and press V after
@@ -559,8 +567,9 @@ Use the repository and the data folder from Mark files as viewed, with no marks.
 steps with the keyboard alone, then again with the pointer alone, from the header of a file and from
 its right-click menu.
 
-1. Press R on three files. Expect a Review list above Files with them in that order, and the review
-   to go on to the next file in Files each time. Expect the diff in the same order.
+1. With the pointer, use the button that shows on a row. Press R on three files. Expect a Review
+   list above Files with them in that order, and the review to go on to the next file in Files each
+   time. Expect the diff in the same order.
 2. Go to the first file in Review and press L. Expect it last there, with a clock, and the next one
    at the top of the diff. Press L on the last file in Review and on one in Files. Expect nothing to
    happen. Press R on a file in Review and expect it back in its folder, still at the top.
@@ -591,15 +600,19 @@ again from Ctrl+K.
 1. Put two files in Review, view one, and view one change of a file with several. Point at the icon
    on the Files heading and expect “Clear the rest” with the number of files. Click it. Expect the
    file viewed in part alone in Files, and the others in Done, which counts viewed files and files
-   not read apart. The count at the bottom of the sidebar says only how many are viewed, and its bar
-   shows the cleared files in gray.
+   not read apart. The count at the bottom of the sidebar says both too, and its bar shows the
+   cleared files in a faint gray. Undo, double-click the icon and expect that to count once.
 2. Press Undo above that count. Expect every file back in its folder. Clear again, press R on a file
    and expect Undo gone.
 3. Search or pick a kind and clear. Expect only the files that match to go. With more files than fit
    in the panel, scroll the tree and click the icon on the heading that stays at the top.
-4. Open Done. Expect a check on viewed files and the icon of the button on the others. Click one
+4. Open Done. Point at a file and expect “Put back in Files”. Click it and expect the file in its
+   folder. Point at the icon on the Done heading and expect how many files it puts back. Click it
+   and expect only the viewed ones left. Clear again. Expect a check on viewed files and a
+   crossed-out eye on the others, in line at the right edge with the letters before them. Click one
    that is not read and expect it open and alone in the diff. Press R and expect it in Review. Press
-   V on another and expect its check, and the file that you came from.
+   V on another and expect its check, and the file that you came from. Press Space in one with
+   several changes. Expect it in Files and the review at its next change.
 5. Reload, and open another worktree on the same branch. Expect the same files in Done.
 6. Edit a file that is not read and reload. Expect it in Files, with “Changed since cleared” in its
    header and arrows on its row.
@@ -708,7 +721,10 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    failure and expect the message to go at once.
 7. Hide a file, files like it and a folder from their menus, also a folder that shares its row, and
    a file from its header and from the matches of a text search. Expect each in the Hide field.
-   Group files by kind and expect a menu on a folder, but none on a heading.
+8. Right-click the Review, Files and Done headings, also on their button and with Shift+F10. Expect
+   Remove all from Review, Clear the rest and Put back files not read, each grey while it has no
+   files, and expect each to do what it says. Group files by kind, right-click Code and expect only
+   the actions for folders.
 
 ## Read the tooltips
 

@@ -38,7 +38,7 @@ import { plural } from '../kit/plural.ts';
 import { isUsable, readFonts } from '../kit/style/codeStyle.ts';
 import { ActionMenu } from './ActionMenu.ts';
 import { CommandMenu } from './CommandMenu/CommandMenu.ts';
-import { commands, hotkey } from './commands.ts';
+import { commands, hotkey, keysOf } from './commands.ts';
 import { DiffView, Pages, Shown } from './DiffView/DiffView.ts';
 import type { Content } from './DiffView/DiffView.ts';
 import { hidesCode } from './DiffView/gaps/gaps.ts';
@@ -74,7 +74,9 @@ import type { Left, Narrowed } from './narrowing.ts';
 import {
   clearFiles,
   clearNames,
-  describeClear,
+  listActions,
+  moveFiles,
+  returnable,
   placesOf,
   putOff,
   turnReview,
@@ -94,6 +96,7 @@ import {
 import {
   doneIn,
   isSelectedViewed,
+  isWaiting,
   nextUnviewed,
   turnLines,
   turnViewed,
@@ -101,6 +104,7 @@ import {
   withFailed,
   withLeft,
   withoutSaved,
+  withUnsaved,
 } from './viewed.ts';
 import { DrawnLayout, ViewMenu } from './ViewMenu.ts';
 import { isQuiet } from './whitespace.ts';
@@ -587,6 +591,15 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PutOff: { index: Schema.optionalKey(Schema.Int) },
   PickedClear: {},
   PickedUndo: {},
+  /** Put files in a list. In Review they go before a file, or else last. */
+  MovedFiles: {
+    files: Schema.Array(Schema.Int),
+    to: Schema.Literals(['review', 'files', 'done']),
+    before: Schema.optionalKey(Schema.Int),
+  },
+  PutBackCleared: {},
+  /** The keyboard is on a folder, or no longer. A heading holds no files to act on. */
+  FocusedFolder: { files: Schema.optionalKey(Schema.Array(Schema.Int)) },
   ToggledWhitespace: { index: Schema.Int },
   TurnedFile: { index: Schema.Int },
   SkippedFile: { index: Schema.Int },
@@ -852,18 +865,91 @@ const goAfter = <M extends Parameters<typeof leaveVisit>[0] & Searched>(
 
 /** Saves marks and moves, together with the moves that could not be saved before. */
 const saveChanges = <
-  M extends Pick<Narrowed, 'queue' | 'cleared'> & { readonly unsavedPlaces: readonly number[] },
+  M extends Pick<Narrowed, 'queue' | 'cleared'> & {
+    readonly unsavedPlaces: readonly number[];
+    readonly unsavedWaited: readonly number[];
+  },
 >(
   model: M,
   marks: readonly (typeof Mark.Type)[],
   moved: readonly number[] = [],
-  otherwise?: 'files' | 'uncleared',
+  { waited = [], ...how }: Parameters<typeof placesOf>[2] = {},
 ) => {
-  const places = placesOf(model, [...model.unsavedPlaces, ...moved], otherwise);
+  const places = placesOf(model, [...model.unsavedPlaces, ...moved], {
+    ...how,
+    waited: [...model.unsavedWaited, ...waited],
+  });
+
   const save = SaveMarks.make({ marks, ...(places.length > 0 ? { places } : {}) });
 
   // Only the last thing that the reader did can be undone.
-  return { saving: { ...model, unsavedPlaces: [], undoable: [] }, save };
+  return { saving: { ...model, unsavedPlaces: [], unsavedWaited: [], undoable: [] }, save };
+};
+
+/** The files that a hotkey is about, when that is more than the current one. */
+const manyIn = ({
+  selection,
+  pointed,
+}: Pick<Narrowed, 'selection'> & { readonly pointed: readonly number[] | undefined }) =>
+  selection.length > 1 ? selection : pointed;
+
+/** Puts files in a list together. The selection ends there, and the reader stays if they can. */
+const moveTogether = <
+  M extends Parameters<typeof saveChanges>[0] &
+    Parameters<typeof leaveVisit>[0] &
+    Parameters<typeof moveFiles>[0] &
+    Searched & { readonly undoable: readonly number[] },
+>(
+  model: M,
+  { files, ...place }: { readonly files: readonly number[] } & Parameters<typeof moveFiles>[2],
+) => {
+  const picked = new Set(files);
+  const inOrder = model.order.filter((index) => picked.has(index));
+  const { model: turned, marks, moved } = moveFiles(model, inOrder, place);
+
+  if (moved.length === 0) {
+    return { next: model, sends: [] };
+  }
+
+  const isMany = model.selection.length > 1 && model.selection.some((index) => picked.has(index));
+  const freed: M = isMany ? select(turned, []) : turned;
+  const { left, searches } = rearrange(model, freed);
+  const { visiting } = model;
+  const isBack = visiting !== undefined && !doneIn(left).has(visiting);
+  const near: M = isBack ? goOn(left, 'visit', visiting) : goToNearest(left);
+  // Also those in Review that a filter hides.
+  const waited = moved.filter((index) => isWaiting(model, index));
+  const { saving, save } = saveChanges(settle(near), marks, moved, { waited });
+  const undoable = place.to === 'done' ? moved : [];
+
+  return {
+    next: { ...saving, undoable, queueBefore: model.queue },
+    sends: [...searches, save],
+  };
+};
+
+/** Puts several files in Review off, in their order. */
+const putOffTogether = <M extends Parameters<typeof moveTogether>[0]>(
+  model: M,
+  files: readonly number[],
+) => {
+  const picked = new Set(files);
+  const waiting = model.waiting.filter((index) => picked.has(index));
+
+  if (waiting.length === 0 || waiting.length === model.waiting.length) {
+    return { next: model, sends: [] };
+  }
+
+  const others = model.queue.filter(({ index }) => !waiting.includes(index));
+  const queue = [...others, ...waiting.map((index) => ({ index, off: true }))];
+  const isSelected = model.selection.some((index) => picked.has(index));
+  const turned = { ...model, queue };
+  const freed: M = isSelected ? select(turned, []) : turned;
+  const { left, searches } = rearrange(model, freed);
+  const { model: near, marks } = withUnsaved(settle(goToNearest(left)), []);
+  const { saving, save } = saveChanges(near, marks, waiting);
+
+  return { next: saving, sends: [...searches, save] };
 };
 
 const nextFrame = Effect.callback<number>((resume) => {
@@ -1083,7 +1169,7 @@ const drawShowAll = (
   return isSearching(model) && model.selection.length === 0 ? showAllFiles : null;
 };
 
-const describeCleared = ({ length }: readonly number[]) => plural(length, 'file') + ' not read';
+const describeCleared = ({ length }: readonly number[]) => plural(length, 'file') + ' cleared';
 
 /** A screen reader only tells what is new, so the same words need a difference that nobody sees. */
 const sayAgain = (words: string, said: string) => (words === said ? words + '\u00A0' : words);
@@ -1256,10 +1342,16 @@ export const ReviewViewNoDeps = Html.component({
       cleared: Schema.Array(Cleared),
       /** The files that were just cleared, until the reader sorts or marks another one. */
       undoable: Schema.Array(Schema.Int),
+      /** Review as it was before that, which undoing brings back. */
+      queueBefore: Schema.Array(Queued),
+      /** The files in the folder that the keyboard is on, or nothing when it is elsewhere. */
+      pointed: Schema.UndefinedOr(Schema.Array(Schema.Int)),
       /** Marks that could not be saved. They go with the next save. */
       unsavedMarks: Schema.Array(Mark),
       /** Files whose move to or from Review could not be saved. They go with the next save too. */
       unsavedPlaces: Schema.Array(Schema.Int),
+      /** Which of them came out of Review. */
+      unsavedWaited: Schema.Array(Schema.Int),
       /** What is wrong with the saved marks, until it is fixed or closed. */
       marksProblem: Schema.UndefinedOr(Schema.String),
       /** Every file as it is sorted by folder or kind. */
@@ -1369,8 +1461,11 @@ export const ReviewViewNoDeps = Html.component({
         queue: marks.queue,
         cleared: marks.cleared,
         undoable: [],
+        queueBefore: [],
+        pointed: undefined,
         unsavedMarks: [],
         unsavedPlaces: [],
+        unsavedWaited: [],
         marksProblem: marks.problem,
         sorted,
         selected: 0,
@@ -1828,6 +1923,18 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
+      const many = picked === undefined ? manyIn(model) : undefined;
+
+      if (many) {
+        const isEvery = many.every((index) => isWaiting(model, index));
+        const to = isEvery ? 'files' : 'review';
+        // Those in Review keep their place while others join them.
+        const files = isEvery ? many : many.filter((index) => !isWaiting(model, index));
+        const { next, sends } = moveTogether(model, { files, to });
+
+        return context.set(next).run(...sends);
+      }
+
       const index = picked ?? model.selected;
 
       if (!model.listed.includes(index) && picked === undefined) {
@@ -1846,6 +1953,14 @@ export const ReviewViewNoDeps = Html.component({
 
       if (model.state !== 'ready') {
         return model;
+      }
+
+      const many = picked === undefined ? manyIn(model) : undefined;
+
+      if (many) {
+        const { next, sends } = putOffTogether(model, many);
+
+        return context.set(next).run(...sends);
       }
 
       const index = picked ?? model.selected;
@@ -1899,8 +2014,34 @@ export const ReviewViewNoDeps = Html.component({
 
       const reached = sayAgain(describeCleared(indices), model.reached);
 
-      return context.set({ ...saving, undoable: indices, reached }).run(...searches, save);
+      return context
+        .set({ ...saving, undoable: indices, queueBefore: model.queue, reached })
+        .run(...searches, save);
     },
+    MovedFiles: (context, { files, to, before }) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const { next, sends } = moveTogether(model, { files, to, before });
+
+      return context.set(next).run(...sends);
+    },
+    PutBackCleared: (context) => {
+      const { model } = context;
+
+      if (model.state !== 'ready') {
+        return model;
+      }
+
+      const { next, sends } = moveTogether(model, { files: returnable(model), to: 'files' });
+
+      return context.set(next).run(...sends);
+    },
+    FocusedFolder: ({ model }, { files }) =>
+      model.state === 'ready' ? { ...model, pointed: files } : model,
     PickedUndo: (context) => {
       const { model } = context;
 
@@ -1908,15 +2049,16 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
-      const { model: turned, marks } = undoClear(model, model.undoable);
+      const { model: turned, marks } = undoClear(
+        { ...model, queue: model.queueBefore },
+        model.undoable,
+      );
+
       const { left, searches } = rearrange(model, turned);
 
-      const { saving, save } = saveChanges(
-        goToListed(model, left),
-        marks,
-        model.undoable,
-        'uncleared',
-      );
+      const { saving, save } = saveChanges(goToListed(model, left), marks, model.undoable, {
+        otherwise: 'uncleared',
+      });
 
       return context.set(saving).run(...searches, save);
     },
@@ -1947,7 +2089,9 @@ export const ReviewViewNoDeps = Html.component({
       model.state === 'ready' ? moveTo(model, 'part', model.selected) : model,
     // Only the diff knows whether the reader sees the file, so it turns the mark itself.
     PickedViewed: ({ model }) =>
-      model.state === 'ready' ? moveTo(model, 'file', model.selected) : model,
+      model.state === 'ready' && model.pointed === undefined
+        ? moveTo(model, 'file', model.selected)
+        : model,
     SavedMarks: ({ model }, { marks }) => {
       if (model.state !== 'ready') {
         return model;
@@ -1965,11 +2109,14 @@ export const ReviewViewNoDeps = Html.component({
       }
 
       const unsavedPlaces = [...model.unsavedPlaces, ...places.map(({ index }) => index)];
+      const failed = places.filter((placed) => placed.waited === true);
+      const unsavedWaited = [...model.unsavedWaited, ...failed.map(({ index }) => index)];
 
       return {
         ...model,
         unsavedMarks: withFailed(model, marks),
         unsavedPlaces,
+        unsavedWaited,
         marksProblem: message,
       };
     },
@@ -2143,6 +2290,7 @@ export const ReviewViewNoDeps = Html.component({
     const cleared = doneIn(model).size - model.viewed.length;
     const counts = viewedCount(h, { viewed: model.viewed.length, cleared }, total);
     const clearing = clearable(model).length;
+    const unread = returnable(model);
 
     const kinds = model.groups.map((group) => ({
       ...group,
@@ -2308,10 +2456,17 @@ export const ReviewViewNoDeps = Html.component({
                 isPart && model.query === ''
                   ? ReviewMessage.ClearedSelection()
                   : ReviewMessage.ClearedSearch(),
-              PickedClear: () => ReviewMessage.PickedClear(),
+              PickedHeading: ({ section }) =>
+                section === 'Done' ? ReviewMessage.PutBackCleared() : ReviewMessage.PickedClear(),
+              PickedRow: ({ index, section }) =>
+                section === 'Done'
+                  ? ReviewMessage.MovedFiles({ files: [index], to: 'files' })
+                  : ReviewMessage.ToggledReview({ index }),
+              FocusedFolder: ({ _tag, ...folder }) => ReviewMessage.FocusedFolder(folder),
             },
             props: {
               files: review.files,
+              moves: model.sequence,
               open: sidebar && !model.found,
               grouped: grouping === 'kind',
               filtering: isPicking(model),
@@ -2322,7 +2477,7 @@ export const ReviewViewNoDeps = Html.component({
               changed: model.changed,
               queue: model.queue,
               cleared: model.cleared,
-              clears: describeClear(clearing),
+              actions: listActions(clearing, unread.length, keysOf(commands.review)),
               parts: model.parts.map(({ index, left }) => ({ index, left })),
               hideWhitespace,
               exposed: model.exposed,
@@ -2374,6 +2529,7 @@ export const ReviewViewNoDeps = Html.component({
             PickedPutOff: () => ReviewMessage.PutOff({}),
             PickedClear: () => ReviewMessage.PickedClear(),
             PickedUndo: () => ReviewMessage.PickedUndo(),
+            PickedPutBack: () => ReviewMessage.PutBackCleared(),
             PickedSidebar: () => turnSidebar(!sidebar),
             PickedSettings: ({ _tag, ...asked }) => ReviewMessage.RequestedSettings(asked),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
@@ -2396,6 +2552,7 @@ export const ReviewViewNoDeps = Html.component({
             waiting,
             clearable: clearing,
             undoable: model.undoable.length > 0,
+            returnable: unread.length,
             files: review.files,
             order: model.order,
             listed: offered(model),
@@ -2432,8 +2589,10 @@ export const ReviewViewNoDeps = Html.component({
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
             PickedOnly: ({ index }) => ReviewMessage.PickedOnly({ index }),
             PickedEditor: (picked) => ReviewMessage.PickedEditor(picked),
-            ToggledReview: ({ index }) => ReviewMessage.ToggledReview({ index }),
-            PutOff: ({ index }) => ReviewMessage.PutOff({ index }),
+            ToggledReview: ({ _tag, ...about }) => ReviewMessage.ToggledReview(about),
+            PutOff: ({ _tag, ...about }) => ReviewMessage.PutOff(about),
+            PutBack: ({ files }) => ReviewMessage.MovedFiles({ files, to: 'files' }),
+            PickedClear: () => ReviewMessage.PickedClear(),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
             HidFiles: ({ pattern }) =>
@@ -2456,6 +2615,9 @@ export const ReviewViewNoDeps = Html.component({
             alone,
             listed,
             waiting,
+            unread,
+            clearable: clearing,
+            selection,
             folds: fileFolds,
             folderFolds: model.folders,
           },

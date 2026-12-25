@@ -6,7 +6,16 @@ const typing = [
 ].join(',');
 
 const popup = 'dialog, [role="dialog"], [role="menu"], [role="listbox"]';
-const control = 'button, input, a[href], summary, [role="button"], [role="treeitem"]';
+
+// A folder that the reader went to opens with Space. A file in the tree has no use for it.
+const control = [
+  'button:not([role="treeitem"])',
+  'input',
+  'a[href]',
+  'summary',
+  '[role="button"]',
+  '[data-on-folder]',
+].join(',');
 
 const holds = (event: Event, selector: string) =>
   event.composedPath().some((item) => item instanceof Element && item.matches(selector));

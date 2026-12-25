@@ -87,6 +87,7 @@ const Events = UiSchema.TaggedEnum({
   PickedPutOff: {},
   PickedClear: {},
   PickedUndo: {},
+  PickedPutBack: {},
   PickedSidebar: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   FoldedFiles: { closed: Schema.Boolean },
@@ -116,6 +117,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedPutOff: {},
   PickedClear: {},
   PickedUndo: {},
+  PickedPutBack: {},
   PickedSidebar: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   ReturnedFocus: {},
@@ -160,6 +162,8 @@ export const CommandMenu = Html.component({
     /** How many files Clear the rest takes, and whether it can be undone. */
     clearable: Schema.Int,
     undoable: Schema.Boolean,
+    /** How many files in Done nobody read. */
+    returnable: Schema.Int,
     files: Schema.Array(
       Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
     ),
@@ -277,6 +281,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedUndo()),
+    PickedPutBack: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedPutBack()),
     FoldedFiles: (context, { closed }) =>
       context
         .set({ ...context.model, open: false })
@@ -490,6 +499,15 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedUndo(),
     };
 
+    const putBack = {
+      label: clearNames.putBack,
+      synonyms: synonyms.putBack,
+      note: plural(h.props.returnable, 'file'),
+      icon: icons.undo,
+      disabled: h.props.returnable === 0,
+      message: CommandMenuMessage.PickedPutBack(),
+    };
+
     const foldAll = [
       {
         label: foldFilesNames.collapse,
@@ -600,7 +618,7 @@ export const CommandMenu = Html.component({
         message: CommandMenuMessage.PickedOnly(),
       };
 
-      const idle = [showAll, showOnly, markFile, moveFile, undoClear].filter(
+      const idle = [showAll, showOnly, markFile, moveFile, undoClear, putBack].filter(
         ({ disabled }) => disabled,
       );
 
@@ -631,6 +649,7 @@ export const CommandMenu = Html.component({
         ...(hasFile ? [markFile, moveFile, putOffFile] : []),
         clearRest,
         ...whenUsable(undoClear),
+        ...whenUsable(putBack),
         ...foldAll,
         openSettings,
         showHotkeys,

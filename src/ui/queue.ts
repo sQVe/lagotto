@@ -1,5 +1,8 @@
-import type { Placed, Queued } from '../core/review.ts';
+import type { Mark, Placed, Queued } from '../core/review.ts';
+import type { Action } from '../kit/FileTree/FileTree.ts';
+import { icons } from '../kit/icons/icons.ts';
 import { plural } from '../kit/plural.ts';
+import { moveNames } from './DiffView/fileHeader/fileHeader.ts';
 import {
   doneIn,
   isWaiting,
@@ -10,6 +13,8 @@ import {
 } from './viewed.ts';
 
 type Viewing = Parameters<typeof turnViewed>[0];
+
+type Place = 'review' | 'files' | 'done';
 
 type Turned<M> = Omit<ReturnType<typeof turnViewed<M & Viewing>>, 'next' | 'below'> & {
   /** The file to go on to, or nothing to stay. */
@@ -65,13 +70,44 @@ export const putOff = <M extends Viewing>(
   return { ...withUnsaved(withLast(model, { index, off: true }), []), next };
 };
 
-export const clearNames = { clear: 'Clear the rest', undo: 'Undo Clear the rest' };
+export const clearNames = {
+  clear: 'Clear the rest',
+  undo: 'Undo Clear the rest',
+  putBack: 'Put back files not read',
+};
 
 /** What the button that clears files says, while there are any. */
-export const describeClear = (count: number): { name: string; detail: string } | undefined =>
+const describeClear = (count: number): { name: string; detail: string } | undefined =>
   count > 0
     ? { name: clearNames.clear, detail: plural(count, 'file') + ', marked as not read' }
     : undefined;
+
+export const returnName = 'Put back in Files';
+
+/** What the buttons in the sidebar do: those on the headings with many files, and the others with one. */
+export const listActions = (
+  clearing: number,
+  returning: number,
+  keys: readonly string[],
+): readonly (typeof Action.Type)[] => {
+  const clear = describeClear(clearing);
+  const detail = plural(returning, 'file') + ', back to Files';
+  const putBack = { icon: 'putBack' as const, name: clearNames.putBack, detail };
+
+  return [
+    { section: 'Review', row: { icon: icons.unreview, name: moveNames.review(true), keys } },
+    {
+      section: 'Files',
+      ...(clear ? { heading: { icon: 'toDone' as const, ...clear } } : {}),
+      row: { icon: icons.review, name: moveNames.review(false), keys },
+    },
+    {
+      section: 'Done',
+      ...(returning > 0 ? { heading: putBack } : {}),
+      row: { icon: icons.undo, name: returnName },
+    },
+  ];
+};
 
 /** Puts files in Done without a mark, because nobody read them. */
 export const clearFiles = <M extends Viewing>(
@@ -96,11 +132,79 @@ export const undoClear = <M extends Viewing>(
   return withUnsaved({ ...model, cleared }, []);
 };
 
+/** The files in Done that nobody read. */
+export const returnable = ({ viewed, cleared }: Pick<Viewing, 'viewed' | 'cleared'>): number[] => {
+  const seen = new Set(viewed);
+
+  return cleared
+    .filter(({ index, changed }) => !changed && !seen.has(index))
+    .map(({ index }) => index);
+};
+
+/** The files that a move changes. One viewed in part is not done, and nobody clears it by hand. */
+const movable = (model: Viewing, indices: readonly number[], to: Place) => {
+  const done = doneIn(model);
+  const begun = new Set(model.parts.map(({ index }) => index));
+
+  const moves = {
+    review: () => true,
+    files: (index: number) => done.has(index) || isWaiting(model, index),
+    done: (index: number) => !done.has(index) && !begun.has(index),
+  };
+
+  return indices.filter(moves[to]);
+};
+
+/** Puts files in a list, in the order given. In Review they go before a file, or else last. */
+export const moveFiles = <M extends Viewing>(
+  model: M,
+  indices: readonly number[],
+  { to, before }: { readonly to: Place; readonly before?: number | undefined },
+): Pick<Turned<M>, 'model' | 'marks'> & { readonly moved: readonly number[] } => {
+  const moved = movable(model, indices, to);
+  const isMoved = new Set(moved);
+  const marks: (typeof Mark.Type)[] = [];
+  let turned = model;
+
+  for (const index of moved) {
+    if (turned.viewed.includes(index)) {
+      const unviewed = turnViewed(turned, index);
+
+      turned = unviewed.model;
+      marks.push(...unviewed.marks);
+    }
+
+    turned = withoutCleared(turned, index);
+  }
+
+  const left = turned.queue.filter(({ index }) => !isMoved.has(index));
+  // Several files stay where they are during a drag, so they can be dropped before one of their own.
+  const from = turned.queue.findIndex(({ index }) => index === before);
+  const after = from === -1 ? [] : turned.queue.slice(from);
+  const goal = after.find(({ index }) => !isMoved.has(index));
+  const found = left.findIndex(({ index }) => index === goal?.index);
+  const place = found === -1 ? left.length : found;
+  const added = to === 'review' ? moved.map((index) => ({ index, off: false })) : [];
+  const queue = left.toSpliced(place, 0, ...added);
+  const placed = { ...turned, queue };
+
+  if (to !== 'done') {
+    return { ...withUnsaved(placed, marks), moved };
+  }
+
+  const cleared = [...turned.cleared, ...moved.map((index) => ({ index, changed: false }))];
+
+  return { ...withUnsaved({ ...placed, cleared }, marks), moved };
+};
+
 /** Says where files are now. Those in Review keep their order, because each one goes last. */
 export const placesOf = (
   { queue, cleared }: Pick<Viewing, 'queue' | 'cleared'>,
   moved: readonly number[],
-  otherwise: 'files' | 'uncleared' = 'files',
+  {
+    otherwise = 'files',
+    waited = [],
+  }: { readonly otherwise?: 'files' | 'uncleared'; readonly waited?: readonly number[] } = {},
 ): (typeof Placed.Type)[] => {
   const unread = doneIn({ viewed: [], cleared });
   const indices = new Set(moved);
@@ -110,11 +214,16 @@ export const placesOf = (
   const known = new Set(waiting.map(({ index }) => index));
   const others = Array.from(indices).filter((index) => !known.has(index));
 
+  const placeOther = (index: number): typeof Placed.Type => {
+    if (!unread.has(index)) {
+      return { index, place: otherwise };
+    }
+
+    return { index, place: 'cleared', ...(waited.includes(index) ? { waited: true } : {}) };
+  };
+
   return [
-    ...others.map((index) => ({
-      index,
-      place: unread.has(index) ? ('cleared' as const) : otherwise,
-    })),
+    ...others.map(placeOther),
     ...waiting.map(({ index, off }) => ({ index, place: 'review' as const, off })),
   ];
 };

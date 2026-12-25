@@ -6,11 +6,13 @@ import { patternFor, patternForEnding } from '../core/pathPatterns/pathPatterns.
 import { Folds } from '../kit/FileTree/FileTree.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
 import { contextMenu, OpenedMenu } from '../kit/overlays/contextMenu.ts';
+import { plural } from '../kit/plural.ts';
 import { commands, hotkey, keysOf, onlyName } from './commands.ts';
 import { Shown } from './DiffView/DiffView.ts';
 import { moveNames } from './DiffView/fileHeader/fileHeader.ts';
 import { wholeActions } from './DiffView/gaps/gaps.ts';
 import { foldFilesNames, foldFoldersNames } from './folding.ts';
+import { clearNames, returnName } from './queue.ts';
 
 type OpenedMenu = typeof OpenedMenu.Type;
 
@@ -25,10 +27,18 @@ interface Marked {
   readonly listed: readonly number[];
   /** The files in Review, in order. */
   readonly waiting: readonly number[];
+  /** The files in Done that nobody read. */
+  readonly unread: readonly number[];
+  /** How many files Clear the rest would move. */
+  readonly clearable: number;
+  /** The files that the reader selected. */
+  readonly selection: readonly number[];
   readonly shown: readonly (typeof Shown.Type)[];
   readonly folds: typeof Folds.Type;
   readonly folderFolds: typeof Folds.Type;
 }
+
+type Moving = Pick<Marked, 'waiting' | 'unread' | 'viewed' | 'selection'>;
 
 const Events = UiSchema.TaggedEnum({
   OpenedMenu: {},
@@ -38,8 +48,11 @@ const Events = UiSchema.TaggedEnum({
   PickedOnly: { index: Schema.Int },
   /** Without a file, it is for the selected lines. */
   PickedEditor: { index: Schema.optionalKey(Schema.Int) },
-  ToggledReview: { index: Schema.Int },
-  PutOff: { index: Schema.Int },
+  /** Without a file, it is about all that are selected. */
+  ToggledReview: { index: Schema.optionalKey(Schema.Int) },
+  PutOff: { index: Schema.optionalKey(Schema.Int) },
+  PutBack: { files: Schema.Array(Schema.Int) },
+  PickedClear: {},
   HidFiles: { pattern: Schema.String },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
@@ -57,6 +70,15 @@ const fileEvents = new Map<string, (index: number) => typeof Events.Type>([
   ['putOff', (index) => Events.PutOff({ index })],
   ['only', (index) => Events.PickedOnly({ index })],
   ['editor', (index) => Events.PickedEditor({ index })],
+  ['editorAtLines', () => Events.PickedEditor({})],
+  ['reviewAll', () => Events.ToggledReview({})],
+  ['putOffAll', () => Events.PutOff({})],
+]);
+
+const listEvents = new Map<string, (marked: Marked) => typeof Events.Type>([
+  ['emptyReview', ({ waiting }) => Events.PutBack({ files: waiting })],
+  ['clear', () => Events.PickedClear()],
+  ['putBackAll', ({ unread }) => Events.PutBack({ files: unread })],
 ]);
 
 export const ActionMenuMessage = UiSchema.TaggedEnum({
@@ -80,19 +102,58 @@ export const CopyText = Command.make('CopyText', { args: { text: Schema.String }
 /** What a selection says about itself: 0 without changed lines, 1 with some, 2 if all are viewed. */
 const viewedLines = 2;
 
-const labels = { file: 'File', folder: 'Folder', selection: 'Selection', branch: 'Branch' };
+const emptyName = 'Remove all from Review';
 
-const moveActions = (index: number, waiting: readonly number[]) => {
+const labels = {
+  file: 'File',
+  folder: 'Folder',
+  heading: 'List',
+  selection: 'Selection',
+  branch: 'Branch',
+};
+
+/** What a menu acts on: every selected file, when it opens on one of them, or else only the file. */
+const subjects = (index: number, { selection }: Pick<Moving, 'selection'>) =>
+  selection.length > 1 && selection.includes(index) ? selection : [index];
+
+const moveManyActions = (files: readonly number[], { waiting, unread, viewed }: Moving) => {
+  const isWaiting = files.filter((index) => waiting.includes(index)).length;
+  const count = plural(files.length, 'file');
+  const isEvery = isWaiting === files.length;
+  const isDone = files.some((index) => unread.includes(index) || viewed.includes(index));
+  const add = isEvery ? 'Remove ' + count + ' from Review' : 'Add ' + count + ' to Review';
+  const canPutOff = isWaiting > 0 && isWaiting < waiting.length;
+  const off = 'Put off ' + plural(isWaiting, 'file');
+
+  return [
+    { value: 'reviewAll', label: add, keys: keysOf(commands.review) },
+    ...(canPutOff ? [{ value: 'putOffAll', label: off, keys: keysOf(commands.putOff) }] : []),
+    ...(isDone ? [{ value: 'putBack', label: 'Put ' + count + ' back in Files' }] : []),
+  ];
+};
+
+const moveActions = (index: number, moving: Moving) => {
+  const { waiting, unread } = moving;
+  const files = subjects(index, moving);
+
+  if (files.length > 1) {
+    return moveManyActions(files, moving);
+  }
+
   const { review, putOff } = moveNames;
   const isWaiting = waiting.includes(index);
   const move = { value: 'review', label: review(isWaiting), keys: keysOf(commands.review) };
   const later = { value: 'putOff', label: putOff, keys: keysOf(commands.putOff) };
 
+  if (unread.includes(index)) {
+    return [move, { value: 'putBack', label: returnName }];
+  }
+
   return isWaiting && waiting.at(-1) !== index ? [move, later] : [move];
 };
 
 const fileActions = (index: number, marked: Marked) => {
-  const { paths, closed, viewed, deleted, alone, listed, shown, folds, waiting } = marked;
+  const { paths, closed, viewed, deleted, alone, listed, shown, folds } = marked;
   const fold = { value: 'fold', label: closed.includes(index) ? 'Expand file' : 'Collapse file' };
   const mark = viewed.includes(index) ? 'Mark as not viewed' : 'Mark as viewed';
   const now = shown[index];
@@ -109,7 +170,7 @@ const fileActions = (index: number, marked: Marked) => {
     { value: 'path', label: 'Copy path', apart: true },
     { value: 'name', label: 'Copy file name' },
     { value: 'viewed', label: mark, apart: true },
-    ...moveActions(index, waiting),
+    ...moveActions(index, marked),
     ...(listed.includes(index) ? [fold, ...whole] : []),
     { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },
     { value: 'expandAll', label: foldFilesNames.expand, disabled: !folds.closed },
@@ -119,9 +180,30 @@ const fileActions = (index: number, marked: Marked) => {
   ];
 };
 
-const folderActions = ({ folderFolds: { open, closed } }: Marked) => [
-  { value: 'collapseFolders', label: foldFoldersNames.collapse, disabled: !open },
+const foldActions = ({ folderFolds: { open, closed } }: Marked) => [
+  { value: 'collapseFolders', label: foldFoldersNames.collapse, disabled: !open, apart: true },
   { value: 'expandFolders', label: foldFoldersNames.expand, disabled: !closed },
+];
+
+/** What the menu of a heading does with all files below it. A group in a list has nothing of its own. */
+const headingActions = (path: string | undefined, marked: Marked) => {
+  const { waiting, unread, clearable } = marked;
+
+  const empty = { value: 'emptyReview', label: emptyName, disabled: waiting.length === 0 };
+  const clear = { value: 'clear', label: clearNames.clear, disabled: clearable === 0 };
+  const putBack = { value: 'putBackAll', label: clearNames.putBack, disabled: unread.length === 0 };
+
+  const own = new Map([
+    ['Review/', empty],
+    ['Files/', clear],
+    ['Done/', putBack],
+  ]).get(path ?? '');
+
+  return own ? [own, ...foldActions(marked)] : foldActions(marked);
+};
+
+const folderActions = (marked: Marked) => [
+  ...foldActions(marked),
   { value: 'hide', label: 'Hide this folder', apart: true },
 ];
 
@@ -132,6 +214,10 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
 
   if (menu?.kind === 'folder') {
     return folderActions(marked);
+  }
+
+  if (menu?.kind === 'heading') {
+    return headingActions(menu.path, marked);
   }
 
   if (menu?.kind === 'selection') {
@@ -180,6 +266,9 @@ export const ActionMenu = Html.component({
     listed: Schema.Array(Schema.Int),
     /** The files in Review, in order. */
     waiting: Schema.Array(Schema.Int),
+    unread: Schema.Array(Schema.Int),
+    clearable: Schema.Int,
+    selection: Schema.Array(Schema.Int),
     shown: Schema.Array(Shown),
     folds: Folds,
     folderFolds: Folds,
@@ -201,9 +290,14 @@ export const ActionMenu = Html.component({
       }
 
       const aboutFile = fileEvents.get(action);
+      const aboutList = listEvents.get(action);
 
       if (aboutFile) {
         return context.emit(aboutFile(index));
+      }
+
+      if (aboutList) {
+        return context.emit(aboutList(context.props));
       }
 
       switch (action) {
@@ -216,8 +310,8 @@ export const ActionMenu = Html.component({
         case 'hide':
         case 'hideAlike':
           return context.emit(Events.HidFiles({ pattern: patternToHide(action, path) }));
-        case 'editorAtLines':
-          return context.emit(Events.PickedEditor({}));
+        case 'putBack':
+          return context.emit(Events.PutBack({ files: subjects(index, context.props) }));
         case 'lines':
           return context.emit(Events.MarkedSelection());
         default:
