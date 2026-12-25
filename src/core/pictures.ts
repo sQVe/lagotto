@@ -8,9 +8,6 @@ const signatures: readonly { type: string; offset: number; bytes: string }[] = [
   { type: 'image/x-icon', offset: 0, bytes: '\0\0\u0001\0' },
 ];
 
-export const isPicturePath = (path: string): boolean =>
-  /\.(?:png|jpe?g|gif|webp|avif|ico)$/iu.test(path);
-
 const brandLength = 4;
 const firstBrand = 8;
 const versionOffset = 12;

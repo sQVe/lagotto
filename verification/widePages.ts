@@ -62,6 +62,10 @@ const others = {
   after: empty,
   old: () => Promise.resolve({ lines: 0, headings: [] }),
   hidden: empty,
+  attachments: {
+    attach: () => Promise.reject(new Error('This page keeps no files.')),
+    readPicture: empty,
+  },
 };
 
 const view = viewport(

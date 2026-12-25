@@ -22,6 +22,7 @@ imports = ["core/choices"]
 [modules."app/host"]
 path = "src/app/host.ts"
 imports = [
+  "core/attachments",
   "core/changedLines",
   "core/choices",
   "core/comments",
@@ -55,6 +56,11 @@ imports = ["app/pointing", "app/transport", "ui/ReviewView", "ui/reload/connecti
 [modules."app/transport"]
 path = "src/app/transport.ts"
 imports = []
+
+[modules."core/attachments"]
+path = "src/core/attachments"
+public = ["src/core/attachments/file.ts"]
+imports = ["core/picturePath", "core/pictures", "core/review"]
 
 [modules."core/changedLines"]
 path = "src/core/changedLines.ts"
@@ -91,6 +97,8 @@ imports = [
   "core/gitEnvironment",
   "core/lagottoFile",
   "core/lineRanges",
+  "core/picturePath",
+  "core/pictures",
   "core/review",
   "core/textPattern",
 ]
@@ -113,6 +121,14 @@ imports = ["core/pathPatterns"]
 
 [modules."core/pathPatterns"]
 path = "src/core/pathPatterns"
+imports = []
+
+[modules."core/picturePath"]
+path = "src/core/picturePath.ts"
+imports = []
+
+[modules."core/pictures"]
+path = "src/core/pictures.ts"
 imports = []
 
 [modules."core/plainText"]
@@ -437,6 +453,7 @@ path = "src/ui/DiffView/comments"
 public = [
   "src/ui/DiffView/comments/about.ts",
   "src/ui/DiffView/comments/around.ts",
+  "src/ui/DiffView/comments/box.ts",
   "src/ui/DiffView/comments/lines.ts",
   "src/ui/DiffView/comments/painting.ts",
   "src/ui/DiffView/comments/rendered.ts",
@@ -444,8 +461,10 @@ public = [
   "src/ui/DiffView/comments/writtenPage.ts",
 ]
 imports = [
+  "core/attachments",
   "core/choices",
   "core/lineRanges",
+  "core/picturePath",
   "core/review",
   "kit/controls/button",
   "kit/icons",

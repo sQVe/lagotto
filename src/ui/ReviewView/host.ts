@@ -220,6 +220,15 @@ const pages = Layer.effect(
           Effect.flatMap(client, ({ readHidden }) => readHidden(lines)).pipe(
             Effect.timeout('30 seconds'),
           ),
+        attachFile: (name, bytes) =>
+          Effect.flatMap(client, ({ attachFile }) => attachFile({ name, bytes })).pipe(
+            Effect.timeout('30 seconds'),
+            Effect.mapError((error) => new ReviewError({ message: explain(error) })),
+          ),
+        readAttachment: (path) =>
+          Effect.flatMap(client, ({ readAttachment }) => readAttachment({ path })).pipe(
+            Effect.timeout('30 seconds'),
+          ),
         batchLimit: pageBatchLimit,
         readPages: (indices) =>
           Effect.flatMap(client, ({ readPages }) => readPages({ indices })).pipe(

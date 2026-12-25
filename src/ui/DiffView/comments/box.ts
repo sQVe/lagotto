@@ -3,11 +3,20 @@ import { buttonElement } from '../../../kit/controls/button.ts';
 import { iconElement } from '../../../kit/icons/iconElement.ts';
 import { icons } from '../../../kit/icons/icons.ts';
 import { setTip } from '../../../kit/overlays/Tooltip.ts';
+import { takeFiles } from './attaching.ts';
+import type { AttachFile } from './attaching.ts';
 import { describeLines } from './lines.ts';
 import type { Comment } from './lines.ts';
+import type { ReadPicture } from './markdownField/attachment.ts';
 import { markdownField } from './markdownField/markdownField.ts';
 import type { MarkdownField } from './markdownField/markdownField.ts';
 import { isSaveKey } from './saveKey.ts';
+
+/** Keeps files for the comments, and reads the pictures among them. */
+export interface Attachments {
+  readonly attach: AttachFile;
+  readonly readPicture: ReadPicture;
+}
 
 /** What the reader does in a box. */
 interface Use {
@@ -18,6 +27,8 @@ interface Use {
   readonly saveKey: () => typeof CommentKey.Type;
   readonly focus: () => void;
   readonly blur: () => void;
+  /** The files that were attached are in the text. */
+  readonly attached: () => void;
   /** The pointer came or went. */
   readonly point: (over: boolean) => void;
 }
@@ -28,6 +39,11 @@ export interface Box {
   readonly field: Omit<MarkdownField, 'replace'>;
   /** Takes another text without reporting it. */
   readonly replace: (text: string) => void;
+  /** Ends once no file is on its way, and is nothing when none is. */
+  readonly attaching: () => Promise<void> | undefined;
+  /** What went wrong with its files, or nothing. */
+  readonly problem: () => string;
+  readonly say: (problem: string) => void;
   /** Says whether the box is under another line than its own, because that one is hidden. */
   readonly showPlace: (isElsewhere: boolean) => void;
 }
@@ -65,7 +81,11 @@ const changeNotice = (was: readonly string[]) => {
   return notice;
 };
 
-export const commentBox = (comment: Comment, use: Use): Box => {
+export const commentBox = (
+  comment: Comment,
+  use: Use,
+  { attach, readPicture }: Attachments,
+): Box => {
   const element = part('div', 'comment');
   const line = part('div', 'commentLine');
   const remove = buttonElement('icon', '', use.remove);
@@ -92,21 +112,67 @@ export const commentBox = (comment: Comment, use: Use): Box => {
     element.toggleAttribute('data-empty', text.trim() === '');
   };
 
+  const problem = part('div', 'commentProblem');
+
+  problem.setAttribute('role', 'alert');
+
+  const say = (text: string) => {
+    problem.textContent = text;
+  };
+
   const field = markdownField({
     text: comment.text,
     label: 'Comment on ' + place.replace(/^[LO]/u, (letter) => letter.toLowerCase()),
     describedBy: notice?.id,
+    readPicture,
     type: (text) => {
       noteEmpty(text);
+
+      // A file that comes in is no answer to what went wrong with another.
+      if (!element.hasAttribute('data-attaching')) {
+        say('');
+      }
+
       use.type(text);
     },
-    focus: use.focus,
-    blur: use.blur,
+  });
+
+  const { pick, attaching } = takeFiles({
+    element,
+    field,
+    attach,
+    say,
+    settled: use.attached,
+  });
+
+  const clip = buttonElement('icon', '', pick);
+
+  clip.classList.add('commentAttach');
+  clip.append(iconElement(icons.attach));
+  clip.ariaLabel = 'Attach files';
+  setTip(clip, 'Attach files', 'You can paste and drop them too');
+
+  // Without the cursor in it, an empty comment would go away before the files are picked.
+  clip.addEventListener('mousedown', (event) => {
+    event.preventDefault();
   });
 
   noteEmpty(comment.text);
-  line.append(field.element, cancelHint(), remove);
-  element.append(line);
+  line.append(field.element, cancelHint(), clip, remove);
+  element.append(line, problem);
+  element.addEventListener('focusin', use.focus);
+
+  element.addEventListener('focusout', ({ relatedTarget }) => {
+    const isInside = relatedTarget instanceof Node && element.contains(relatedTarget);
+
+    if (!isInside) {
+      if (document.hasFocus()) {
+        say('');
+      }
+
+      use.blur();
+    }
+  });
 
   const press = (event: KeyboardEvent) => {
     const isInField = field.hasFocus();
@@ -148,5 +214,13 @@ export const commentBox = (comment: Comment, use: Use): Box => {
     noteEmpty(text);
   };
 
-  return { element, field, replace, showPlace };
+  return {
+    element,
+    field,
+    replace,
+    attaching,
+    problem: () => problem.textContent,
+    say,
+    showPlace,
+  };
 };

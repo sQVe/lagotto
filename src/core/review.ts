@@ -304,6 +304,17 @@ export class Reviews extends RpcGroup.make(
     payload: { comments: Schema.Array(Comment) },
     error: ReviewError,
   }),
+  Rpc.make('attachFile', {
+    payload: { name: Schema.String, bytes: Schema.Uint8ArrayFromBase64 },
+    success: Schema.Struct({ path: Schema.String, isPicture: Schema.Boolean }),
+    error: ReviewError,
+  }),
+  /** The address of an attached picture. */
+  Rpc.make('readAttachment', {
+    payload: { path: Schema.String },
+    success: Schema.String,
+    error: ReviewError,
+  }),
   /** What is hidden in the repository comes with the choices once its review is read. */
   Rpc.make('readChoices', {
     success: Schema.Struct({

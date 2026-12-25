@@ -30,6 +30,12 @@ export interface PageSource {
   batchLimit?: number;
   readOldFile?: (index: number) => Effect.Effect<OldFile, unknown>;
   readHidden?: (lines: HiddenLines) => Effect.Effect<string, unknown>;
+  attachFile?: (
+    name: string,
+    bytes: Uint8Array<ArrayBuffer>,
+  ) => Effect.Effect<{ readonly path: string; readonly isPicture: boolean }, unknown>;
+  /** The address of an attached picture. */
+  readAttachment?: (path: string) => Effect.Effect<string, unknown>;
 }
 
 export class Pages extends Context.Service<
@@ -484,6 +490,7 @@ const readersFor = (
     });
 
   const unknown = Effect.fail('The host has no hidden lines.');
+  const noFiles = Effect.fail('The host keeps no files.');
 
   return {
     page: reader('page'),
@@ -494,6 +501,11 @@ const readersFor = (
       ask(signal, source.readOldFile?.(index) ?? unknown),
     hidden: (lines: HiddenLines, signal?: AbortSignal) =>
       ask(signal, source.readHidden?.(lines) ?? unknown),
+    attachments: {
+      attach: (name: string, bytes: Uint8Array<ArrayBuffer>) =>
+        ask(undefined, source.attachFile?.(name, bytes) ?? noFiles),
+      readPicture: (path: string) => ask(undefined, source.readAttachment?.(path) ?? noFiles),
+    },
   };
 };
 
@@ -610,6 +622,7 @@ const drawReview = (
     show: view.show,
     /** What the reader typed that the review did not know of when this version was left. */
     writing: () => view.writing(comments),
+    attaching: view.attaching,
     findPage: view.findPage,
     write: view.write,
     /** Whether a comment is there, and its file too. */

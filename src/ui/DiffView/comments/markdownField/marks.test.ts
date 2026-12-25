@@ -115,6 +115,7 @@ test.for([
   '-\n  [ ] later',
   '- [x](https://example.com/a\n"T") b',
   '[docs](https://example.com/a\n"title")',
+  '[a\nb](/data/attachments/' + '0a'.repeat(16) + '/a.log)',
 ])('draws nothing in place of the end of a line in %j', (text) => {
   const across = read(text).filter(
     ({ kind, from, to }) =>
@@ -122,4 +123,49 @@ test.for([
   );
 
   expect(across).toEqual([]);
+});
+
+const folder = '/home/a/data/attachments/' + '0a'.repeat(16) + '/';
+
+test('takes a link to an attached file as one thing, also at the cursor', () => {
+  const picture = '![shot_1_.png](' + folder + 'shot_1_.png)';
+  const file = '[a.log](<' + folder + 'a.log>)';
+  const text = picture + ' ' + file;
+
+  const attached = [
+    {
+      kind: 'attachment',
+      from: 0,
+      to: picture.length,
+      path: folder + 'shot_1_.png',
+      name: 'shot_1_.png',
+      isPicture: true,
+    },
+    {
+      kind: 'attachment',
+      from: picture.length + 1,
+      to: text.length,
+      path: folder + 'a.log',
+      name: 'a.log',
+      isPicture: false,
+    },
+  ];
+
+  expect(read(text)).toEqual(attached);
+  expect(read(text, 3)).toEqual(attached);
+});
+
+test('leaves an exclamation mark before a file that is no picture', () => {
+  const file = '[a.log](' + folder + 'a.log)';
+
+  expect(read('Look!' + file)).toEqual([
+    {
+      kind: 'attachment',
+      from: 5,
+      to: 5 + file.length,
+      path: folder + 'a.log',
+      name: 'a.log',
+      isPicture: false,
+    },
+  ]);
 });

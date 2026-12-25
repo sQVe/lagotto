@@ -106,13 +106,13 @@ export const writtenPage = ({
     blocks().filter((block) => block.index === index && block.rows !== undefined);
 
   const writing = (known: readonly Comment[]): Writing => {
-    const { texts, cursor } = comments.writing(known);
+    const { cursor, ...rest } = comments.writing(known);
     const written = comments.editing();
     const block = now();
 
     return cursor && written && block
-      ? { texts, cursor: { ...cursor, part: codeOf(written.index).indexOf(block) } }
-      : { texts, ...(cursor && { cursor }) };
+      ? { ...rest, cursor: { ...cursor, part: codeOf(written.index).indexOf(block) } }
+      : { ...rest, ...(cursor && { cursor }) };
   };
 
   const find = async (id: string, part: number) => {

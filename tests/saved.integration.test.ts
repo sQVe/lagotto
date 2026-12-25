@@ -582,3 +582,31 @@ it.live('keeps a cleared file cleared until it changes, and never one that is vi
     expect((yield* read).marks.cleared).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live('keeps a file attached to a comment for the next window', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const data = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, { data, config: data }));
+    const bytes = new Uint8Array([...new TextEncoder().encode('GIF89a'), 0, 255, 128, 10]);
+
+    const { path } = yield* inWindow((client) =>
+      client.attachFile({ name: 'one shot.gif', bytes }),
+    );
+
+    expect(path.endsWith('/one-shot.gif')).toBe(true);
+    expect(Uint8Array.from(yield* files.readFile(path))).toEqual(bytes);
+
+    const address = yield* inWindow((client) => client.readAttachment({ path }));
+
+    expect(address).toBe('data:image/gif;base64,R0lGODlhAP+ACg==');
+
+    const refused = yield* inWindow((client) =>
+      Effect.flip(client.readAttachment({ path: root + '/long.txt' })),
+    );
+
+    expect(refused).toMatchObject({ message: 'Picture unavailable.' });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

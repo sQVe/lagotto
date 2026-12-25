@@ -2,7 +2,8 @@ import { Buffer } from 'node:buffer';
 
 import { expect, test } from 'vitest';
 
-import { isPicturePath, pictureAddress } from './pictures.ts';
+import { isPicturePath } from './picturePath.ts';
+import { pictureAddress } from './pictures.ts';
 
 const box = (brands: string) =>
   Buffer.from('\0\0\0' + String.fromCodePoint(brands.length + 8) + 'ftyp' + brands, 'latin1');

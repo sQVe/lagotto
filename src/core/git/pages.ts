@@ -1,9 +1,9 @@
 import { Buffer, isUtf8 } from 'node:buffer';
 
 import type { Lines } from '../lineRanges.ts';
+import { isPicturePath } from '../picturePath.ts';
 import { pager } from './pager.ts';
 import type { Slice, Stop } from './pager.ts';
-import { isPicturePath } from './pictures.ts';
 
 /** The first old and the first new line of a page, or the next ones when it has none. */
 type Start = [number, number];
