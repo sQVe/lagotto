@@ -577,7 +577,7 @@ const drawReview = (
 
       if (next.newer !== newer) {
         ({ newer } = next);
-        view.outdate(newer);
+        view.sayStates(next);
       }
 
       if (next.sequence !== performed) {

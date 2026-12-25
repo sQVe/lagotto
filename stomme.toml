@@ -345,6 +345,7 @@ imports = [
 
 [modules."ui/DiffView/fileHeader"]
 path = "src/ui/DiffView/fileHeader"
+public = ["src/ui/DiffView/fileHeader/fileStates.ts"]
 imports = [
   "kit/controls/button",
   "kit/controls/checkbox",
