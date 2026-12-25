@@ -21,6 +21,7 @@ import type { Pages } from '../DiffView/DiffView.ts';
 import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
 import { outdatedFiles } from './drawing.ts';
+import { drawSearch } from './drawSearch.ts';
 
 type H = Html.H<Message>;
 
@@ -191,9 +192,13 @@ const nameBack = ({ beside, review }: Ready) => {
     return undefined;
   }
 
-  const path = behind.kind === 'file' ? review.files[behind.index]?.path : undefined;
+  if (behind.kind !== 'file') {
+    return 'Back to ' + behind.kind;
+  }
 
-  return 'Back to ' + (path?.slice(path.lastIndexOf('/') + 1) ?? 'comments');
+  const path = review.files[behind.index]?.path ?? '';
+
+  return 'Back to ' + path.slice(path.lastIndexOf('/') + 1);
 };
 
 /** What the reader opened beside the diff. */
@@ -243,6 +248,8 @@ export const drawBeside = (
           .attrs(tip(backName, undefined, backKeys))
           .children(drawIcon(h, icons.back));
 
+  const list = place.kind === 'search' ? drawSearch(h, model) : drawComments(h, model);
+
   return h.aside
     .key('beside')
     .class('beside')
@@ -254,7 +261,7 @@ export const drawBeside = (
     .children(
       h.div.key('edge').class('resizer', 'besideEdge').onMount(dividing),
       goBack,
-      drawComments(h, model),
+      list,
       drawFile(h, model),
       drawBesideButtons(h, model),
     );

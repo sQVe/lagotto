@@ -148,6 +148,7 @@ const props = {
     'match',
     'line',
     'leave',
+    'leaveForMatch',
     'return',
     'toggle',
     'turnWhole',
@@ -559,6 +560,10 @@ const drawReview = (
     leave: (index: number) => {
       view.remember();
       perform.line(index);
+    },
+    leaveForMatch: () => {
+      view.remember();
+      view.match();
     },
     return: view.goBack,
     toggle: view.toggle,

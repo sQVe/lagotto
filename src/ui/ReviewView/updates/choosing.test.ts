@@ -288,10 +288,8 @@ it.effect('closes and opens the sidebar, and saves it', () =>
     scene.expect(hidden).toBeAbsent();
     scene.childEmit(CommandMenu, { _tag: 'PickedSidebar' });
     left();
-    scene.childEmit(FileFilter, { _tag: 'PressedSearch', again: false });
-    scene.expectExact(SaveChoices.make({ changes: { sidebar: true } }));
-    scene.resolve(SaveChoices, saved({ sidebar: true }));
-    scene.childEmit(FileFilter, { _tag: 'PressedSearch', again: false }).expectNone();
+    scene.childEmit(CommandMenu, { _tag: 'PickedSidebar' });
+    opened();
     scene.mounted(ResizePanel, { open: false });
     left();
     scene.mounted(ResizePanel, { open: true });

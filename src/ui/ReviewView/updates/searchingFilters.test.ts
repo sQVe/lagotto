@@ -120,6 +120,32 @@ it.effect('opens with the saved files hidden, at the first one that is left', ()
   }),
 );
 
+it.effect('searches the text again when a jump shows a hidden file', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('src/a.ts');
+
+    story.send(ReviewMessage.TypedText({ text: 'retry' }));
+    story.resolve(SearchText, answer('retry', []));
+    story.send(ReviewMessage.PickedFile({ index: 0 }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+
+    story.expectExact(
+      SearchText.make({ query: 'retry', files: [0, 1, 2], hidden: [], opened: [], quiet: [] }),
+    );
+
+    story.resolve(SearchText, answer('retry', []));
+
+    // Another filter hides the file again.
+    story.send(ReviewMessage.TypedQuery({ query: 'src' }));
+
+    story.expectExact(
+      SearchText.make({ query: 'retry', files: [1, 2], hidden: [0], opened: [], quiet: [] }),
+    );
+
+    story.resolve(SearchText, answer('retry', []));
+  }),
+);
+
 it.effect('Only and Hide work together, and only Hide is saved', () =>
   Effect.gen(function* () {
     const story = yield* startFilter('');

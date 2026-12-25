@@ -1,0 +1,117 @@
+import { showBeside } from '../../beside/beside.ts';
+import { firstMatchFrom, matchIn, openAtFirst } from '../../textSearch/textSearch.ts';
+import { EnterMatches, EnterSearch, FocusDiff, FocusTextField, ReadSelected } from '../browser.ts';
+import { ReviewDefinition } from '../definition.ts';
+import type { Ready } from '../definition.ts';
+import { goToMatch, keepMatch } from '../matches.ts';
+import { searchesAfter, searchesFor } from '../sending.ts';
+import { toggle } from '../toggle.ts';
+
+/** Searches for other text. What was found stays until the answer, unless there will be none. */
+const searchFor = (model: Ready, text: string) => {
+  const next = { ...model, text };
+  const searches = searchesFor(next);
+
+  return {
+    next: searches.length === 0 ? { ...next, found: undefined, searchProblem: undefined } : next,
+    searches,
+  };
+};
+
+/** Searches the text of the changes beside the diff, which moves only to a match that is asked for. */
+export const searchingTextUpdates = {
+  RequestedSearch: ReviewDefinition.update('RequestedSearch', (context, { closes }) =>
+    context.set(context.model).run(ReadSelected.make({ closes })),
+  ),
+  PressedSearch: ReviewDefinition.update('PressedSearch', (context, { again, selected }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const { beside } = model;
+
+    if (again) {
+      return context.set({ ...model, beside: { ...beside, open: false } }).run(FocusDiff.make({}));
+    }
+
+    const shown = { ...model, beside: showBeside(beside, { kind: 'search' }) };
+
+    if (selected === '' || selected === model.text) {
+      return context.set(shown).run(EnterSearch.make({}));
+    }
+
+    const { next, searches } = searchFor(shown, selected);
+
+    return context.set(next).run(...searches, EnterSearch.make({}));
+  }),
+  TypedText: ReviewDefinition.update('TypedText', (context, { text }) => {
+    if (context.model.state !== 'ready') {
+      return context.model;
+    }
+
+    const { next, searches } = searchFor(context.model, text);
+
+    return context.set(next).run(...searches);
+  }),
+  FoundText: ReviewDefinition.update('FoundText', ({ model }, { query, found }) => {
+    if (model.state !== 'ready' || query !== model.text) {
+      return model;
+    }
+
+    const next = { ...model, found: { ...found, query }, searchProblem: undefined };
+    const kept = keepMatch(model, next);
+
+    if (kept) {
+      return { ...next, ...kept };
+    }
+
+    const at = firstMatchFrom(found.lines, model.order, model.selected);
+    const openMatches = openAtFirst(found.lines, model.closed);
+
+    return { ...next, at, atMatch: false, openMatches };
+  }),
+  FailedSearch: ReviewDefinition.update('FailedSearch', ({ model }, { query, message }) =>
+    model.state === 'ready' && query === model.text
+      ? { ...model, found: undefined, searchProblem: message }
+      : model,
+  ),
+  ClosedSearchProblem: ReviewDefinition.update('ClosedSearchProblem', ({ model }) =>
+    model.state === 'ready' ? { ...model, searchProblem: undefined } : model,
+  ),
+  SteppedMatch: ReviewDefinition.update('SteppedMatch', (context, { back }) => {
+    const { model } = context;
+
+    // The matches of what was typed before are still there until the answer.
+    if (model.state !== 'ready' || model.found?.query !== model.text) {
+      return model;
+    }
+
+    const forward = model.atMatch ? 1 : 0;
+    const step = back ? -1 : forward;
+    const next = goToMatch(model, model.at + step);
+
+    return context.set(next).run(...searchesAfter(model, next));
+  }),
+  ClickedMatch: ReviewDefinition.update('ClickedMatch', (context, { row }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready' || !model.found) {
+      return model;
+    }
+
+    const next = goToMatch(model, matchIn(model.found.lines, row));
+
+    return context.set(next).run(...searchesAfter(model, next));
+  }),
+  ToggledMatches: ReviewDefinition.update('ToggledMatches', ({ model }, { file }) =>
+    model.state === 'ready' ? { ...model, openMatches: toggle(model.openMatches, file) } : model,
+  ),
+  EnteredMatches: ReviewDefinition.update('EnteredMatches', (context) =>
+    context.set(context.model).run(EnterMatches.make({})),
+  ),
+  LeftMatches: ReviewDefinition.update('LeftMatches', (context) =>
+    context.set(context.model).run(FocusTextField.make({})),
+  ),
+};

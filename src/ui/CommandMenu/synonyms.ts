@@ -22,7 +22,7 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   settings:
     'preferences, options, configure, configuration, customize, appearance, defaults, personalize, application settings',
   search:
-    'find, grep, look for, search code, file name, contents, match, locate string, search diff, find words',
+    'find, grep, look for, search code, contents, match, locate string, search diff, find words',
   nextChange:
     'next hunk, jump forward, following edit, next difference, down, next block, modified lines, next section, next patch',
   previousChange:

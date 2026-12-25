@@ -467,11 +467,10 @@ it.effect('searches again and stays at the match that has the same text', () =>
     const answer = (lines: readonly ReturnType<typeof foundLine>[]) =>
       ReviewMessage.FoundText({ query: 'retry', found: { lines, more: false, hidden: 0 } });
 
-    story.send(ReviewMessage.PickedMode({ mode: 'text' }));
-    story.send(ReviewMessage.TypedQuery({ query: 'retry' }));
+    story.send(ReviewMessage.TypedText({ text: 'retry' }));
     story.resolve(SearchText, answer([foundLine(0, 3, 'retry one'), foundLine(1, 5, 'retry two')]));
-    story.send(ReviewMessage.PressedEnter({ back: false }));
-    expect(story.model).toMatchObject({ at: 1 });
+    story.send(ReviewMessage.ClickedMatch({ row: 1 }));
+    expect(story.model).toMatchObject({ at: 1, atMatch: true });
 
     story.send(requested).resolve(ReadAgain, again(['0.ts', 'a.ts', 'b.ts', 'c.ts']));
 
@@ -487,7 +486,7 @@ it.effect('searches again and stays at the match that has the same text', () =>
         ]),
       );
 
-    expect(story.model).toMatchObject({ at: 3, query: 'retry' });
+    expect(story.model).toMatchObject({ at: 3, atMatch: true, text: 'retry' });
   }),
 );
 
@@ -718,9 +717,10 @@ it.effect('a successful review replaces an earlier failure', () =>
         { name: 'Generated', count: 1 },
       ],
       query: '',
-      mode: 'name',
+      text: '',
       found: undefined,
       at: 0,
+      atMatch: false,
       openMatches: [],
       searchProblem: undefined,
       kinds: [],

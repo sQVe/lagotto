@@ -14,7 +14,6 @@ const model = {
   passed: [],
   sorted: [0, 1],
   query: '',
-  mode: 'name' as const,
   kinds: ['Docs'],
   only: '',
   viewed: [],
@@ -22,7 +21,6 @@ const model = {
   queue: [],
   cleared: [],
   pinned: undefined,
-  found: undefined,
 };
 
 test('knows a picked file that the filter leaves out, until the filter takes it in', () => {
@@ -144,12 +142,4 @@ test('selected files are not cleared with the rest', () => {
 
   expect(clearable({ ...selected, parts: [] })).toEqual([1]);
   expect(clearable({ ...selected, selection: [0, 1], parts: [] })).toEqual([]);
-});
-
-test('nothing can be cleared while a text search has no answer to what is typed', () => {
-  const searching = narrow({ ...model, kinds: [], mode: 'text' as const, query: 'main' });
-  const found = { query: 'mai', lines: [], hidden: 0, more: false };
-
-  expect(clearable({ ...searching, parts: [] })).toEqual([]);
-  expect(clearable({ ...searching, found, parts: [] })).toEqual([]);
 });

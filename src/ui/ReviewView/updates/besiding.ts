@@ -51,6 +51,7 @@ const moveDiff = (model: Ready, index: number, line: typeof Spot.Type, by: strin
 const returnDiff = (model: Ready, index: number): Ready => ({
   ...openFile(withBeside(model, goBack), index),
   act: 'return',
+  atMatch: false,
 });
 
 const showComment = (model: Ready): Ready => {

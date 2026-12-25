@@ -2,7 +2,6 @@ import type { Spot } from '../DiffView/DiffView.ts';
 import { fileAlone, giveWay, reachable, select, showsCurrent } from '../fileSelection.ts';
 import { narrow } from '../narrowing.ts';
 import type { Narrowed } from '../narrowing.ts';
-import { isTextSearch } from '../textSearch/textSearch.ts';
 import { doneIn } from '../viewed.ts';
 import type { Ready } from './definition.ts';
 
@@ -29,7 +28,7 @@ export const moveTo = (
   sequence: model.sequence + 1,
 });
 
-export const recentAfter = (
+const recentAfter = (
   { selected, recent }: Pick<Ready, 'selected' | 'recent'>,
   index: number,
 ): readonly number[] => {
@@ -60,7 +59,7 @@ export const refilter = (
  */
 export const endSearch = (model: Ready): Ready => {
   const { listed, selected, selection, wentTo } = model;
-  const isThere = isTextSearch(model) || wentTo === selected;
+  const isThere = wentTo === selected;
   const isDone = listed.includes(selected) && doneIn(model).has(selected);
 
   const pinned = isDone && isThere && selection.length === 0 ? selected : model.pinned;
@@ -84,11 +83,9 @@ export const openFile = (opened: Ready, index: number): Ready => {
 
   const pinned = narrow(model, { pinned: index });
 
-  // An answer that is still on its way knows nothing of this file, and would hide it again.
-  const revealed =
-    pinned.listed.includes(index) && !isTextSearch(model)
-      ? pinned
-      : narrow(model, { query: '', pinned: index });
+  const revealed = pinned.listed.includes(index)
+    ? pinned
+    : narrow(model, { query: '', pinned: index });
 
   return moveTo({ ...revealed, recent }, act, index);
 };

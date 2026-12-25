@@ -473,7 +473,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
   );
 
   it.effect.each([
-    ['Search text or files', { _tag: 'PickedHotkey', id: 'search' }],
+    ['Search text in changes', { _tag: 'PickedHotkey', id: 'search' }],
     ['Next change', { _tag: 'PickedHotkey', id: 'nextChange' }],
     ['Previous change', { _tag: 'PickedHotkey', id: 'previousChange' }],
     ['Next file', { _tag: 'PickedHotkey', id: 'nextFile' }],
@@ -527,7 +527,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
       yield* play.type(search, 'search text');
 
-      yield* play.expect(option(/^Search text or files/u)).toHaveText(/^Search text or files/u);
+      yield* play.expect(option(/^Search text in changes/u)).toHaveText(/^Search text in changes/u);
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'PickedHotkey', id: 'search' }]);
     }),

@@ -1,12 +1,6 @@
 .matchList {
   overflow: auto;
   padding-bottom: var(--space-4);
-  background: var(--color-surface-sidebar);
-
-  /* The tree stays in the page below the matches, so it keeps its folders. */
-  + .fileTree {
-    visibility: hidden;
-  }
 }
 
 .matchFile,

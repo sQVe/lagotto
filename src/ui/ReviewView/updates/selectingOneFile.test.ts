@@ -14,7 +14,7 @@ import {
   startWithFour,
 } from '../../../../tests/reviewStories.ts';
 import { shownFiles } from '../../fileSelection.ts';
-import { FocusDiff, KeepFocus } from '../browser.ts';
+import { KeepFocus } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -196,12 +196,13 @@ it.effect('one file at a time searches every file, and a match shows its file', 
     const story = yield* startWithFour(true);
     const search = { query: 'retry', hidden: [], opened: [], quiet: [] };
 
-    story.send(ReviewMessage.PressedSearch({ again: false }));
-    story.send(ReviewMessage.TypedQuery({ query: 'retry' }));
+    story.send(ReviewMessage.TypedText({ text: 'retry' }));
     story.expectExact(SearchText.make({ ...search, files: [0, 1, 2, 3] }));
     story.resolve(SearchText, answer('retry', [foundLine(1, 3), foundLine(3, 1)]));
+    expect(seen(story)).toEqual([0]);
+    story.send(ReviewMessage.ClickedMatch({ row: 0 }));
     expect(seen(story)).toEqual([1]);
-    story.send(ReviewMessage.PressedEnter({ back: false }));
+    story.send(ReviewMessage.SteppedMatch({ back: false }));
     expect(seen(story)).toEqual([3]);
     expect(story.model).toMatchObject({ act: 'match' });
   }),
@@ -239,29 +240,14 @@ it.effect(
       const changes = { oneFile: true };
 
       story.send(ReviewMessage.PickedOnly({ index: 1 }));
-      story.send(ReviewMessage.PressedSearch({ again: false }));
-      story.send(ReviewMessage.TypedQuery({ query: 'retry' }));
+      story.send(ReviewMessage.TypedText({ text: 'retry' }));
       story.resolve(SearchText, answer('retry', [foundLine(1, 3)]));
       story.send(ReviewMessage.PickedChoices({ changes }));
       story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes }));
       story.expectExact(SearchText.make({ ...search, files: [0, 1, 2, 3] }));
       story.resolve(SearchText, answer('retry', [foundLine(1, 3), foundLine(3, 1)]));
       expect(seen(story)).toEqual([1]);
-      expect(story.model).toMatchObject({ listed: [1, 3] });
     }),
-);
-
-it.effect('starting a search goes on from a file that only a pick kept in the list', () =>
-  Effect.gen(function* () {
-    const story = yield* startWithFour(true);
-
-    story.send(ReviewMessage.TypedOnly({ patterns: 'b/' }));
-    story.send(ReviewMessage.PickedFile({ index: 0 }));
-    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
-    expect(seen(story)).toEqual([0]);
-    story.send(ReviewMessage.PressedSearch({ again: false }));
-    expect(seen(story)).toEqual([2]);
-  }),
 );
 
 it.effect.each([

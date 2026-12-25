@@ -22,8 +22,8 @@ Put the tree under a Files heading and the viewed files under Done, which starts
 the diff. What is left to view then is all there is to scroll through, and shrinks with every file.
 Done lists plain names, because nobody has to find their way there. Files that share a name with
 another one in the review show the folders that tell them apart, so a name stays the same wherever
-the file goes. A search brings viewed files back to the diff, because whoever searches wants every
-match.
+the file goes. A search by name brings viewed files back to the diff, because whoever searches wants
+every match.
 
 Going to a file in Done shows it alone. Among the files that are left it would look as if it were
 one of them, and stay there after the reader went on. Space, Escape and going to another file leave
@@ -88,9 +88,9 @@ review file by file. A selection is for the moment, so nothing saves it, and it 
 filter.
 
 Readers who always review file by file can choose One file at a time, which is saved. The current
-file is then the only one in the diff, but it is not a selection: a search still covers every file.
-Selecting several files shows those until the selection ends. All files stay the default, because
-the long scroll shows how a change fits together.
+file is then the only one in the diff, but it is not a selection: a text search still covers every
+file. Selecting several files shows those until the selection ends. All files stay the default,
+because the long scroll shows how a change fits together.
 
 The diff always follows the order of the sidebar, without the files that are done. Files and pages
 keep their numbers when the order changes, so the reading position, closed files and the filter

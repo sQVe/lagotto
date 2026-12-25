@@ -5,7 +5,6 @@ import {
   describeMatches,
   firstMatchFrom,
   groupByFile,
-  isTextSearch,
   matchAt,
   matchIn,
   openAtFirst,
@@ -64,6 +63,7 @@ test.each([
   [lines, false, 2, '3 of 4 matches in 2 of 52 files'],
   [[line(1)], false, 0, '1 of 1 match in 1 of 52 files'],
   [lines, true, 0, '1 of the first 4 matches in 2 of 52 files'],
+  [lines, false, undefined, '4 matches in 2 of 52 files'],
   [[], false, 0, 'No matches'],
 ])('says where the reader is', (found, more, at, text) => {
   expect(describeMatches({ lines: found, more }, at, 52)).toBe(text);
@@ -71,12 +71,4 @@ test.each([
 
 test('does not count the files when it searched only one', () => {
   expect(describeMatches({ lines, more: false }, 0, 1)).toBe('1 of 4 matches');
-});
-
-test.each([
-  ['name', 'retry', false],
-  ['text', 'r', false],
-  ['text', 're', true],
-] as const)('a search for %s with %j is a text search: %s', (mode, query, expected) => {
-  expect(isTextSearch({ mode, query })).toBe(expected);
 });

@@ -1,4 +1,3 @@
-import { Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 
 import type { FoundChanges } from '../../core/review.ts';
@@ -6,7 +5,6 @@ import { button } from '../../kit/controls/button.ts';
 import { drawIcon } from '../../kit/icons/iconElement.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { keyHints } from '../../kit/keyboard/keyHints.ts';
-import { RowKeys } from '../../kit/keyboard/rowKeys.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
 import { drawDeleted } from '../comments.ts';
@@ -14,7 +12,6 @@ import { describeHidden, describeOutside } from '../hiding.ts';
 import { countMatching, describeSearch, isSearching } from '../narrowing.ts';
 import { clearNames } from '../queue.ts';
 import { loadButton } from '../reload/loadButton.ts';
-import { matchList } from '../textSearch/matchList.ts';
 import { doneIn, describeViewed } from '../viewed.ts';
 import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
@@ -239,10 +236,10 @@ export const drawHeading = (
 };
 
 export const drawNoMatches = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> | null => {
-  const { query, found, listed, selection } = model;
+  const { query, listed, selection } = model;
   const isSelecting = selection.length > 0;
-  // A search by name leaves the selected files alone.
-  const isFilter = isSelecting ? !found : !isSearching(model);
+  // A search leaves the selected files alone.
+  const isFilter = isSelecting || !isSearching(model);
 
   if (listed.length > 0) {
     return null;
@@ -264,36 +261,12 @@ export const drawNoMatches = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> 
     return h.div.class('notice', 'noMatches').children(text, action);
   }
 
-  const nothing = found ? 'No matches.' : 'No files match.';
-
   const clear =
     query === ''
       ? null
       : button(h, 'small', ReviewMessage.ClearedSearch()).children('Clear search');
 
-  return h.div.class('notice', 'noMatches').children(nothing, clear);
-};
-
-export const drawMatches = (
-  h: H,
-  { review, found, at, openMatches }: Pick<Ready, 'review' | 'found' | 'at' | 'openMatches'>,
-): Drawn<HTMLElement, 'nav'> | null => {
-  if (!found) {
-    return null;
-  }
-
-  const keys = RowKeys({ current: at }).pipe(
-    Mount.map((key) => (key === 'left' ? ReviewMessage.LeftList() : ReviewMessage.ClearedSearch())),
-  );
-
-  return matchList(h, {
-    files: review.files,
-    lines: found.lines,
-    at,
-    open: openMatches,
-    turned: (file) => ReviewMessage.ToggledMatches({ file }),
-    picked: (row) => ReviewMessage.ClickedMatch({ row }),
-  }).onMount(keys);
+  return h.div.class('notice', 'noMatches').children('No files match.', clear);
 };
 
 export const drawBase = (h: H, { review, newer }: Ready): Drawn<HTMLParagraphElement, 'p'> => {

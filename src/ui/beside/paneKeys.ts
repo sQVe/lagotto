@@ -18,23 +18,27 @@ const keys: Readonly<Record<string, Pressed>> = {
 /** The hotkeys of the whole review that also work from inside the area. */
 const shared = new Set<string>([commands.besideWidth.key]);
 
+/** The lists that the area shows, and the rows in them. */
+const lists = '.besideList, .matchList';
+const rows = '.besideComment, .matchFile, .matchLine';
+
 const isIn = (event: Event, selector: string) =>
   event.composedPath().some((item) => item instanceof Element && item.matches(selector));
 
 const walk = (list: Element, event: KeyboardEvent) => {
-  const rows = Array.from(list.querySelectorAll<HTMLButtonElement>('.besideComment'));
+  const buttons = Array.from(list.querySelectorAll<HTMLButtonElement>(rows));
   const active = document.activeElement;
   // The button to delete a comment stands beside the row itself.
   const own = active?.closest('.besideRow')?.querySelector('.besideComment') ?? active;
-  const row = own instanceof HTMLButtonElement ? rows.indexOf(own) : -1;
+  const row = own instanceof HTMLButtonElement ? buttons.indexOf(own) : -1;
   const moved = { j: 'ArrowDown', k: 'ArrowUp' }[event.key] ?? event.key;
-  const next = rowAfterKey(moved, row, rows.length);
+  const next = rowAfterKey(moved, row, buttons.length);
 
   if (next === undefined) {
     return false;
   }
 
-  rows[Math.max(0, next)]?.focus();
+  buttons[Math.max(0, next)]?.focus();
 
   return true;
 };
@@ -70,7 +74,7 @@ const press = (area: HTMLElement, event: KeyboardEvent, send: (pressed: Pressed)
     return;
   }
 
-  const list = isIn(event, '.besideList') ? area.querySelector('.besideList') : null;
+  const list = isIn(event, lists) ? area.querySelector(lists) : null;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   const hasWalked = list !== null && walk(list, event);
   const pressed = hasWalked ? undefined : meaningOf(key, event);

@@ -85,8 +85,6 @@
   min-width: 0;
   background: var(--color-surface-sidebar);
 
-  /* The matches cover the tree. */
-  > .matchList,
   > .fileTree {
     grid-area: 3 / 1;
   }

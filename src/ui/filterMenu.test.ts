@@ -14,7 +14,6 @@ layer(TestHost.layer(), { buildPerTest: true })('the filter menu', (it) => {
     only: '',
     hide: '*.snap',
     query: '',
-    mode: 'name' as const,
     total: 9,
     hidden: 6,
     hiddenBy: { lagottoFile: 0, everywhere: 0 },

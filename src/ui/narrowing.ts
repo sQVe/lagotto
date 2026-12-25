@@ -7,7 +7,6 @@ import type { Section } from '../kit/FileTree/model.ts';
 import { plural } from '../kit/plural.ts';
 import { countHidden, hiddenFiles } from './hiding.ts';
 import type { HiddenBy, Hiding } from './hiding.ts';
-import { describeMatches, isTextSearch } from './textSearch/textSearch.ts';
 import { doneIn } from './viewed.ts';
 
 /** What a filter and a search leave, and what the filter alone leaves out. */
@@ -18,7 +17,7 @@ export interface Left {
   readonly sections: readonly Section[];
   /** The files that the tree shows, in the same order. */
   readonly matching: readonly number[];
-  /** The files that the reader can select, which a text search leaves alone. */
+  /** The files that the reader can select. */
   readonly rows: readonly number[];
   /**
    * The files in the diff: the selected ones, or else all in the tree that are not done. A done file
@@ -35,6 +34,23 @@ export interface Left {
   readonly visiting: number | undefined;
 }
 
+export interface Narrowed extends Hiding {
+  readonly review: Hiding['review'] & { readonly files: Parameters<typeof matchFiles>[0] };
+  /** Every file as it is sorted by folder or kind. */
+  readonly sorted: readonly number[];
+  readonly query: string;
+  readonly kinds: readonly string[];
+  readonly only: string;
+  readonly viewed: readonly number[];
+  /** The files that the reader selected to see alone. Without any, the review shows all. */
+  readonly selection: readonly number[];
+  /** The files to review, in order. */
+  readonly queue: readonly (typeof Queued.Type)[];
+  /** The files that were cleared without reading them. */
+  readonly cleared: readonly (typeof Cleared.Type)[];
+  readonly pinned: number | undefined;
+}
+
 export const Answer = Schema.Struct({
   ...Found.fields,
   query: Schema.String,
@@ -46,34 +62,11 @@ export const Answer = Schema.Struct({
 export const outdate = (found: typeof Answer.Type | undefined): typeof Answer.Type | undefined =>
   found && { ...found, outdated: true };
 
-export interface Narrowed extends Hiding {
-  readonly review: Hiding['review'] & { readonly files: Parameters<typeof matchFiles>[0] };
-  /** Every file as it is sorted by folder or kind. */
-  readonly sorted: readonly number[];
-  readonly query: string;
-  readonly mode: 'name' | 'text';
-  readonly kinds: readonly string[];
-  readonly only: string;
-  readonly viewed: readonly number[];
-  /** The files that the reader selected to see alone. Without any, the review shows all. */
-  readonly selection: readonly number[];
-  /** The files to review, in order. */
-  readonly queue: readonly (typeof Queued.Type)[];
-  /** The files that were cleared without reading them. */
-  readonly cleared: readonly (typeof Cleared.Type)[];
-  readonly pinned: number | undefined;
-  readonly found: typeof Answer.Type | undefined;
-}
-
-const nameIn = ({ mode, query }: Pick<Narrowed, 'mode' | 'query'>) =>
-  mode === 'name' ? query : '';
-
-export const isSearching = (model: Pick<Narrowed, 'mode' | 'query'>): boolean =>
-  isTextSearch(model) || nameIn(model).trim() !== '';
+export const isSearching = ({ query }: Pick<Narrowed, 'query'>): boolean => query.trim() !== '';
 
 /** The done file that the reader went to. A search and a selection show others beside it. */
 const visited = (
-  model: Pick<Narrowed, 'mode' | 'query' | 'pinned' | 'selection'>,
+  model: Pick<Narrowed, 'query' | 'pinned' | 'selection'>,
   isDone: (index: number) => boolean,
 ) => {
   const { pinned, selection } = model;
@@ -85,7 +78,7 @@ const visited = (
 const describeDone = (read: number, unread: number) =>
   (read > 0 ? read + ' viewed, ' : '') + unread + ' not read';
 
-/** Lists the files that match. Until the first answer to a text search, that is all it goes through. */
+/** Lists the files that match. */
 export const narrow = <M extends Narrowed>(
   model: M,
   change: Partial<Omit<Narrowed, 'review' | 'choices'>> = {},
@@ -117,11 +110,7 @@ export const narrow = <M extends Narrowed>(
   const isKept = new Set(kept);
   const hidden = order.filter((index) => !isKept.has(index));
   const hiddenBy = countHidden(places, hidden);
-  const found = isTextSearch(next) ? next.found : undefined;
-  const holding = found && new Set(found.lines.map(({ file }) => file));
-
-  const rows = matchFiles(review.files, kept, { name: nameIn(next), kinds: [] });
-  const matching = holding ? kept.filter((index) => holding.has(index)) : rows;
+  const matching = matchFiles(review.files, kept, { name: next.query, kinds: [] });
 
   // Whoever searches wants every match, and not only those that are left to view.
   const searching = isSearching(next);
@@ -133,10 +122,8 @@ export const narrow = <M extends Narrowed>(
   const all = matching.filter(isShown);
 
   // A search by name helps to find more files to select, so it takes none away.
-  const isAnswered = holding !== undefined && found?.outdated !== true;
-  const selectable = isAnswered ? matching : kept;
   const isSelected = new Set(selection);
-  const listed = selection.length > 0 ? selectable.filter((index) => isSelected.has(index)) : all;
+  const listed = selection.length > 0 ? kept.filter((index) => isSelected.has(index)) : all;
 
   const inReview = new Set(queued);
 
@@ -173,10 +160,9 @@ export const narrow = <M extends Narrowed>(
   return {
     ...next,
     order,
-    found,
     sections,
     matching,
-    rows,
+    rows: matching,
     listed,
     waiting,
     hidden,
@@ -215,7 +201,7 @@ export const searchedIn = ({
 };
 
 /** Whether the reader asks for some files, and does not only hide others. */
-export const isPicking = (model: Pick<Narrowed, 'mode' | 'query' | 'kinds' | 'only'>): boolean =>
+export const isPicking = (model: Pick<Narrowed, 'query' | 'kinds' | 'only'>): boolean =>
   isSearching(model) || model.kinds.length > 0 || model.only.trim() !== '';
 
 /** The files to clear: those in Files that nobody began or selected and that no filter leaves out. */
@@ -224,20 +210,10 @@ export const clearable = ({
   parts,
   outside,
   selection,
-  ...search
 }: Pick<Left, 'sections' | 'outside'> &
-  Pick<Narrowed, 'mode' | 'query' | 'found' | 'selection'> & {
+  Pick<Narrowed, 'selection'> & {
     readonly parts: readonly { readonly index: number }[];
   }): readonly number[] => {
-  const { query, outdated } = search.found ?? {};
-
-  const isAnswered = query === search.query && outdated !== true;
-
-  // Until there is an answer, the tree still shows files that do not match.
-  if (isTextSearch(search) && !isAnswered) {
-    return [];
-  }
-
   const kept = new Set([...parts.map(({ index }) => index), ...selection, outside]);
 
   return (sections[1]?.files ?? []).filter((index) => !kept.has(index));
@@ -254,30 +230,18 @@ const countFiles = (total: number, matching: number | undefined) =>
 const describeSelection = ({ review, selection }: Pick<Narrowed, 'review' | 'selection'>): string =>
   selection.length + ' of ' + review.files.length + ' selected';
 
-export const describeSearch = (
-  model: Narrowed & Left & { readonly at: number },
-): { counted: string; status: string } => {
-  const { found, listed, hidden, selection, at } = model;
+export const describeSearch = (model: Narrowed & Left): { counted: string; status: string } => {
+  const { listed, hidden, selection } = model;
   const total = model.review.files.length;
   const isPartial = isSearching(model) || hidden.length > 0;
   const isSelecting = selection.length > 0;
   const matching = isPartial ? countMatching(model) : undefined;
   const shown = isSelecting ? listed.length : matching;
-  const counted = countFiles(total, shown);
-  const left = hidden.length > 0 ? ' · ' + hidden.length + ' hidden' : '';
+  const left = isSearching(model) && hidden.length > 0 ? ' · ' + hidden.length + ' hidden' : '';
+  const inList = countFiles(total, matching) + left;
 
-  if (!found) {
-    const inList = countFiles(total, matching) + (isSearching(model) ? left : '');
-
-    return {
-      counted,
-      status: isSelecting && !isSearching(model) ? describeSelection(model) : inList,
-    };
-  }
-
-  const also = found.hidden > 0 ? ' · Also in ' + plural(found.hidden, 'hidden file') : left;
-
-  const searched = isSelecting ? searchedIn(model).files.length : total;
-
-  return { counted, status: describeMatches(found, at, searched) + also };
+  return {
+    counted: countFiles(total, shown),
+    status: isSelecting && !isSearching(model) ? describeSelection(model) : inList,
+  };
 };
