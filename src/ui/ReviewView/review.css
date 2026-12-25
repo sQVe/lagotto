@@ -21,31 +21,17 @@
 
   /* Where the window has room beside its buttons. */
   --corner: calc(var(--space-5) + var(--buttons-left));
-
-  /* What drags the window covers the button, and the last element of the page decides. */
-  &::after {
-    content: '';
-    width: var(--button-size);
-    height: var(--button-size);
-    pointer-events: none;
-    -webkit-app-region: no-drag;
-  }
 }
 
 .corner {
   display: contents;
 }
 
-/* At the end of the sidebar, inside its part of the grid. */
-.sidebarButton,
-.review::after {
-  position: absolute;
-  grid-area: 1 / 1 / 2 / 2;
-  top: var(--button-top);
-  right: var(--space-4);
-}
-
+/* Shows only while the sidebar is closed. */
 .sidebarButton {
+  position: absolute;
+  top: var(--button-top);
+  left: var(--corner);
   z-index: 1;
 
   &[data-marked]::after {
@@ -105,7 +91,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) calc(var(--button-size) + var(--space-5)) var(--space-2) var(--corner);
+  padding: var(--space-3) var(--space-4) var(--space-2) var(--corner);
   -webkit-app-region: drag;
 }
 
@@ -338,12 +324,7 @@
   }
 
   .sidebarHeader {
-    padding-right: calc(var(--button-size) + var(--space-5) + var(--buttons-right));
-  }
-
-  .sidebarButton,
-  .review::after {
-    right: calc(var(--space-4) + var(--buttons-right));
+    padding-right: calc(var(--space-4) + var(--buttons-right));
   }
 
   .detail {
@@ -380,10 +361,16 @@
     --card-start: var(--space-4);
   }
 
-  > .corner > .sidebarButton,
+  /* What drags the window covers the button, and the last element of the page decides. */
   &::after {
-    right: auto;
+    content: '';
+    position: absolute;
+    top: var(--button-top);
     left: var(--corner);
+    width: var(--button-size);
+    height: var(--button-size);
+    pointer-events: none;
+    -webkit-app-region: no-drag;
   }
 
   > .corner > .loadButton {

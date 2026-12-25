@@ -222,15 +222,15 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     const shown = selection.length > 0 ? listed.length : countMatching(model);
 
     const showSidebar = sidebarButton(h, {
-      open: sidebar,
       compared: review.branch + ' against ' + review.base,
       counted,
       hiding: describeOutside(model.hiddenBy),
       partial: shown < total,
-      pressed: turnSidebar(!sidebar),
+      pressed: turnSidebar(true),
     });
 
     const load = drawLoad(h, model);
+    const wayBack = sidebar ? null : showSidebar;
 
     const viewMenu = ViewMenu(h, {
       onEmit: {
@@ -272,8 +272,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       .attr('data-outdated', load.mark)
       .attr('data-syntax', choices.syntaxTheme)
       .children(
-        // One element, so that the button can come and go without drawing the rest again.
-        h.div.class('corner').children(showSidebar, load.alone),
+        // One element, so that the buttons can come and go without drawing the rest again.
+        h.div.class('corner').children(wayBack, load.alone),
         h.aside.class('sidebar').children(
           h.header
             .class('sidebarHeader')

@@ -262,7 +262,6 @@ it.effect('closes and opens the sidebar, and saves it', () =>
     const closed = { sidebar: false };
     const hidden = HtmlLocator.role('button', { name: 'Show sidebar, topic against main' });
     const [{ ctrl = false, meta = false } = {}] = hotkey(commands.sidebar, undefined);
-    const hide = { name: 'Hide sidebar' };
 
     const opened = () => {
       scene.expectExact(SaveChoices.make({ changes: { sidebar: true } }));
@@ -276,12 +275,12 @@ it.effect('closes and opens the sidebar, and saves it', () =>
     };
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
-    scene.click(HtmlLocator.role('button', hide));
-    left();
-    scene.expect(hidden).toHaveAttribute('aria-expanded', 'false');
+    scene.expect(hidden).toBeAbsent();
     scene.fireDocument('keydown', { key: 'b', ctrl, meta, editable: true }).expectHandled();
+    left();
+    scene.click(hidden);
     opened();
-    scene.expect(HtmlLocator.role('button', hide)).toHaveAttribute('aria-expanded', 'true');
+    scene.expect(hidden).toBeAbsent();
     scene.childEmit(CommandMenu, { _tag: 'PickedSidebar' });
     left();
     scene.childEmit(FileFilter, { _tag: 'PressedSearch', again: false });
