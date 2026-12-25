@@ -1,0 +1,246 @@
+import { Effect, Layer, Schedule, Schema } from 'effect';
+import { Command } from 'effect/ui';
+
+import { ChoiceChanges } from '../../core/choices/choices.ts';
+import {
+  Comment,
+  FileLine,
+  pageBatchLimit,
+  ReviewError,
+  SearchedFiles,
+} from '../../core/review.ts';
+import { isStartingComment } from '../DiffView/comments/comments.ts';
+import { Pages } from '../DiffView/DiffView.ts';
+import type { PageSource } from '../DiffView/DiffView.ts';
+import { Connections } from '../reload/connections.ts';
+import { changesToSave, ReviewMessage } from './definition.ts';
+
+const explain = (error: unknown) =>
+  error instanceof ReviewError ? error.message : 'Cannot reach the review host. Restart Lagotto.';
+
+export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadReview', {
+  args: {},
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const connections = yield* Connections;
+
+      return () =>
+        connections
+          .open(0, (client) =>
+            // The host knows the repository, which some choices belong to, once it has read the
+            // review.
+            Effect.all([client.readReview(), client.readChoices()]).pipe(
+              Effect.timeout('30 seconds'),
+            ),
+          )
+          .pipe(
+            Effect.tap(() => connections.use(0)),
+            Effect.match({
+              onSuccess: ([opened, saved]) => ReviewMessage.LoadedReview({ ...opened, ...saved }),
+              onFailure: (error) => ReviewMessage.FailedReview({ message: explain(error) }),
+            }),
+          );
+    }),
+  );
+}
+
+/** A new comment is only known once it has text, and a load would take it away until then. */
+const waitForComment = Effect.sync(isStartingComment).pipe(
+  Effect.repeat({ while: (isStarting) => isStarting, schedule: Schedule.spaced('100 millis') }),
+);
+
+/** Reads the review as it is now, while the one on screen stays in use. */
+export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgain', {
+  args: { version: Schema.Int },
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const connections = yield* Connections;
+
+      return ({ version }) =>
+        connections
+          .open(version, (client) => client.readReview().pipe(Effect.timeout('30 seconds')))
+          .pipe(
+            Effect.tap(() => waitForComment),
+            Effect.match({
+              onSuccess: (opened) => ReviewMessage.LoadedAgain({ version, ...opened }),
+              onFailure: (error) => ReviewMessage.FailedLoad({ version, message: explain(error) }),
+            }),
+          );
+    }),
+  );
+}
+
+/** Lets everything after it read the version on screen. */
+export class UseVersion extends Command.Service<UseVersion>()('lagotto/ui/UseVersion', {
+  args: { version: Schema.Int },
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const connections = yield* Connections;
+
+      return ({ version }) => Effect.as(connections.use(version), ReviewMessage.UsedVersion());
+    }),
+  );
+}
+
+export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/SaveChoices', {
+  args: { changes: ChoiceChanges },
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return ({ changes }) =>
+        Effect.flatMap(current, (client) => client.saveChoices({ changes })).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: () => ReviewMessage.SavedChoices({ changes }),
+            onFailure: (error) => ReviewMessage.FailedSave({ changes, message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
+export class SaveMarks extends Command.Service<SaveMarks>()('lagotto/ui/SaveMarks', {
+  args: changesToSave,
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return (changes) =>
+        Effect.flatMap(current, (client) => client.saveMarks(changes)).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: () => ReviewMessage.SavedMarks(changes),
+            onFailure: (error) =>
+              ReviewMessage.FailedMarks({ ...changes, message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
+export class OpenInEditor extends Command.Service<OpenInEditor>()('lagotto/ui/OpenInEditor', {
+  args: FileLine.fields,
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return ({ index, line }) =>
+        Effect.flatMap(current, (client) => client.openInEditor({ index, line })).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: () => ReviewMessage.OpenedEditor(),
+            onFailure: (error) => ReviewMessage.FailedEditor({ message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
+export class SaveComments extends Command.Service<SaveComments>()('lagotto/ui/SaveComments', {
+  args: { comments: Schema.Array(Comment) },
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return ({ comments }) =>
+        Effect.flatMap(current, (client) => client.saveComments({ comments })).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: () => ReviewMessage.SavedComments(),
+            onFailure: (error) =>
+              ReviewMessage.FailedComments({ comments, message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
+export class SearchText extends Command.Service<SearchText>()('lagotto/ui/SearchText', {
+  args: { query: Schema.String, ...SearchedFiles.fields },
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return ({ query, ...where }) =>
+        Effect.flatMap(current, (client) => client.searchText({ query, ...where })).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: (found) => ReviewMessage.FoundText({ query, found }),
+            onFailure: (error) => ReviewMessage.FailedSearch({ query, message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
+const pages = Layer.effect(
+  Pages,
+  Effect.gen(function* () {
+    const connections = yield* Connections;
+
+    const at = (version: number): PageSource => {
+      const client = connections.at(version);
+
+      return {
+        read: (index, content) =>
+          Effect.flatMap(client, ({ readPage, readBase, readPicture }) => {
+            const requests = {
+              page: () => readPage({ index }),
+              base: () => readBase({ index }),
+              before: () => readPicture({ index, side: 'before' }),
+              after: () => readPicture({ index, side: 'after' }),
+            };
+
+            return requests[content]();
+          }).pipe(Effect.timeout('30 seconds')),
+        readOldFile: (index) =>
+          Effect.flatMap(client, ({ readOldFile }) => readOldFile({ index })).pipe(
+            Effect.timeout('30 seconds'),
+          ),
+        readHidden: (lines) =>
+          Effect.flatMap(client, ({ readHidden }) => readHidden(lines)).pipe(
+            Effect.timeout('30 seconds'),
+          ),
+        batchLimit: pageBatchLimit,
+        readPages: (indices) =>
+          Effect.flatMap(client, ({ readPages }) => readPages({ indices })).pipe(
+            Effect.timeout('30 seconds'),
+          ),
+      };
+    };
+
+    return { ...at(0), at };
+  }),
+);
+
+/** What the review needs from the host. */
+export const hostLayer = Layer.mergeAll(
+  ReadReview.layer,
+  ReadAgain.layer,
+  UseVersion.layer,
+  SaveChoices.layer,
+  SaveMarks.layer,
+  SaveComments.layer,
+  OpenInEditor.layer,
+  SearchText.layer,
+  pages,
+);

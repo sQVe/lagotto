@@ -27,7 +27,7 @@
 @import '../ui/DiffView/prose/imagePreview.css' layer(kit);
 @import '../kit/controls/resizer.css' layer(kit);
 @import '../ui/DiffView/prose/prose.css' layer(kit);
-@import '../ui/review.css' layer(views);
+@import '../ui/ReviewView/review.css' layer(views);
 @import '../ui/fileFilter.css' layer(views);
 @import '../ui/filterMenu.css' layer(views);
 @import '../ui/textSearch/matchList.css' layer(views);

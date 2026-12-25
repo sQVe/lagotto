@@ -1,6 +1,6 @@
 minimumReleaseAgeExclude:
-  - '@sqve/stomme@0.11.0'
-  - '@sqve/stomme-style@5.1.0'
+  - '@sqve/stomme@0.11.1'
+  - '@sqve/stomme-style@5.1.1'
 overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.3.8001
 patchedDependencies:

@@ -12,17 +12,10 @@ import type { LagottoFile } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
 import { FileFilter } from '../FileFilter.ts';
-import {
-  CheckFont,
-  FocusDiff,
-  FocusSetting,
-  ReadFonts,
-  ReadReview,
-  ReviewMessage,
-  ReviewViewNoDeps,
-  SaveChoices,
-  SaveMarks,
-} from '../ReviewView.ts';
+import { CheckFont, FocusDiff, FocusSetting, ReadFonts } from '../ReviewView/browser.ts';
+import { ReviewMessage } from '../ReviewView/definition.ts';
+import { ReadReview, SaveChoices, SaveMarks } from '../ReviewView/host.ts';
+import { ReviewViewNoDeps } from '../ReviewView/ReviewView.ts';
 import { ViewMenu } from '../ViewMenu.ts';
 
 const file = (path: string) => ({

@@ -1,0 +1,298 @@
+import { Mount } from 'effect/ui';
+import type { Html } from 'effect/ui/html';
+
+import { button } from '../../kit/controls/button.ts';
+import { drawIcon } from '../../kit/icons/iconElement.ts';
+import { icons } from '../../kit/icons/icons.ts';
+import { keyHints } from '../../kit/keyboard/keyHints.ts';
+import { RowKeys } from '../../kit/keyboard/rowKeys.ts';
+import { tip } from '../../kit/overlays/Tooltip.ts';
+import { plural } from '../../kit/plural.ts';
+import { drawDeleted } from '../comments.ts';
+import { describeHidden, describeOutside } from '../hiding.ts';
+import { countMatching, isSearching } from '../narrowing.ts';
+import { clearNames } from '../queue.ts';
+import { loadButton } from '../reload/loadButton.ts';
+import { matchList } from '../textSearch/matchList.ts';
+import { ReviewMessage } from './definition.ts';
+import type { Message, Ready } from './definition.ts';
+import { statusNames } from './opening.ts';
+import { describePause, pauseIn } from './pausing.ts';
+
+type H = Html.H<Message>;
+
+type Drawn<E extends HTMLElement, Tag extends string> = Html.Element<
+  Message,
+  never,
+  Html.Events,
+  E,
+  Tag
+>;
+
+export const turnSidebar = (open: boolean): Message =>
+  ReviewMessage.PickedChoices({ changes: { sidebar: open } });
+
+export const drawAlerts = (
+  h: H,
+  {
+    problem,
+    fileProblem,
+    marksProblem,
+    commentsProblem,
+    deletedComments,
+    searchProblem,
+    editorProblem,
+    loadProblem,
+    gone,
+    copyFailed,
+  }: Ready,
+): Drawn<HTMLDivElement, 'div'> => {
+  const drawProblem = (text: string | undefined, close: typeof ReviewMessage.Type) =>
+    text === undefined
+      ? null
+      : h.div
+          .class('alert')
+          .children(
+            h.p.attr('role', 'alert').children(text),
+            button(h, 'small', close).children('Close'),
+          );
+
+  const wrong = drawProblem(problem, ReviewMessage.ClosedProblem());
+  const wrongFile = drawProblem(fileProblem, ReviewMessage.ClosedFileProblem());
+  const wrongMarks = drawProblem(marksProblem, ReviewMessage.ClosedMarksProblem());
+  const wrongComments = drawProblem(commentsProblem, ReviewMessage.ClosedCommentsProblem());
+  const wrongSearch = drawProblem(searchProblem, ReviewMessage.ClosedSearchProblem());
+
+  const wrongEditor = drawProblem(editorProblem, ReviewMessage.ClosedEditorProblem());
+
+  const failedLoad = drawProblem(loadProblem, ReviewMessage.ClosedLoadProblem());
+
+  const goneFile = gone === undefined ? null : h.p.class('alert', 'calm').children(gone);
+
+  const copyFailure = copyFailed
+    ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
+    : null;
+
+  const deleted = drawDeleted(
+    h,
+    { deletedComments },
+    { undo: ReviewMessage.PressedUndoDelete(), close: ReviewMessage.ClosedDeleted() },
+  );
+
+  const saving = [wrong, wrongFile, wrongMarks, wrongComments];
+  const problems = [...saving, wrongSearch, wrongEditor, failedLoad];
+
+  return h.div.class('alerts').children(...problems, deleted, copyFailure, goneFile);
+};
+
+export const isNarrowed = (model: Ready): boolean =>
+  isSearching(model) || model.hidden.length > 0 || model.selection.length > 0;
+
+/** The files to go to without leaving a search or the filter. */
+export const offered = ({
+  selection,
+  rows,
+  matching,
+}: Pick<Ready, 'selection' | 'rows' | 'matching'>): readonly number[] =>
+  selection.length > 0 ? rows : matching;
+
+/** Shows more files. The selection goes first, because the filter can be saved. */
+export const showAll = ({ selection }: Pick<Ready, 'selection'>): Message =>
+  selection.length > 0 ? ReviewMessage.ClearedSelection() : ReviewMessage.ClickedShowAll();
+
+/** Looks like the selected rows, so that the two read as one thing. */
+export const drawSelection = (
+  h: H,
+  { selection, query, visiting }: Pick<Ready, 'selection' | 'query' | 'visiting'>,
+): Drawn<HTMLDivElement, 'div'> | null => {
+  if (selection.length === 0 && visiting === undefined) {
+    return null;
+  }
+
+  // During a search, Escape clears that first.
+  const keys = query === '' ? ['Esc'] : undefined;
+  const isVisit = visiting !== undefined;
+  const name = isVisit ? 'Back to the review' : 'Clear selection';
+
+  const words = isVisit
+    ? 'Showing 1 file from Done'
+    : plural(selection.length, 'file') + ' selected';
+
+  return h.div.class('selectionBar').children(
+    words,
+    button(h, 'icon', ReviewMessage.ClickedClearSelection())
+      .attr('aria-label', name)
+      .attrs(tip(name, undefined, keys))
+      .children(drawIcon(h, icons.clear)),
+  );
+};
+
+export const drawShowAll = (
+  h: H,
+  model: Ready,
+): Drawn<HTMLParagraphElement, 'p'> | Drawn<HTMLButtonElement, 'button'> | null => {
+  const hidden = model.hidden.length;
+  const showAllFiles = button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all');
+
+  if (hidden > 0) {
+    const words = describeHidden(hidden, model.review.files.length, model.hiddenBy);
+
+    return h.p.class('filesHidden').children(words, showAllFiles);
+  }
+
+  return isSearching(model) && model.selection.length === 0 ? showAllFiles : null;
+};
+
+export const describeCleared = ({ length }: readonly number[]): string =>
+  plural(length, 'file') + ' cleared';
+
+export const drawUndo = (
+  h: H,
+  { undoable }: Pick<Ready, 'undoable'>,
+): Drawn<HTMLDivElement, 'div'> | null => {
+  if (undoable.length === 0) {
+    return null;
+  }
+
+  const undo = button(h, 'small', ReviewMessage.PickedUndo())
+    .attr('aria-label', clearNames.undo)
+    .children('Undo');
+
+  return h.div
+    .class('justCleared')
+    .children(h.p.class('filesHidden').children(describeCleared(undoable), undo));
+};
+
+/**
+ * What the closed sidebar cannot say. A repository must not hide a file in silence, and clearing from
+ * the command menu can be undone here.
+ */
+export const drawHiddenBelow = (h: H, model: Ready): Drawn<HTMLElement, 'footer'> | null => {
+  const isHiding = describeOutside(model.hiddenBy) !== undefined;
+
+  const isUseful = isHiding || model.undoable.length > 0;
+  const hidden = isHiding ? drawShowAll(h, model) : null;
+
+  return model.choices.sidebar || !isUseful
+    ? null
+    : h.footer.class('hiddenBelow').children(hidden, drawUndo(h, model));
+};
+
+/** Says that a list ends here. A screen reader hears it with the changes that it reaches. */
+export const drawPause = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> | null => {
+  const paused = pauseIn(model);
+
+  if (!paused) {
+    return null;
+  }
+
+  const { place, next, keys } = describePause(paused);
+
+  return h.p
+    .class('listEnd')
+    .attr('aria-hidden', 'true')
+    .children(h.strong(place), keyHints(h, keys), 'again for ' + next);
+};
+
+export const drawHeading = (
+  h: H,
+  { review, selected, listed }: Pick<Ready, 'review' | 'selected' | 'listed'>,
+): Drawn<HTMLHeadingElement, 'h2'> | null => {
+  const file = review.files[selected];
+
+  return file && listed.length > 0
+    ? h.h2
+        .class('detailHeading')
+        .children(file.path, h.span(statusNames[file.status] ?? file.status))
+    : null;
+};
+
+export const drawNoMatches = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> | null => {
+  const { query, found, listed, selection } = model;
+  const isSelecting = selection.length > 0;
+  // A search by name leaves the selected files alone.
+  const isFilter = isSelecting ? !found : !isSearching(model);
+
+  if (listed.length > 0) {
+    return null;
+  }
+
+  if (isFilter && isSelecting) {
+    const all = ReviewMessage.ClickedClearSelection();
+    const showEvery = button(h, 'small', all).children('Show all files');
+
+    return h.div.class('notice', 'noMatches').children('Every selected file is hidden.', showEvery);
+  }
+
+  if (isFilter) {
+    const text = countMatching(model) > 0 ? 'Nothing left to view.' : 'Every file is hidden.';
+    const showEvery = button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all files');
+
+    const action = model.hidden.length > 0 ? showEvery : null;
+
+    return h.div.class('notice', 'noMatches').children(text, action);
+  }
+
+  const nothing = found ? 'No matches.' : 'No files match.';
+
+  const clear =
+    query === ''
+      ? null
+      : button(h, 'small', ReviewMessage.ClearedSearch()).children('Clear search');
+
+  return h.div.class('notice', 'noMatches').children(nothing, clear);
+};
+
+export const drawMatches = (
+  h: H,
+  { review, found, at, openMatches }: Pick<Ready, 'review' | 'found' | 'at' | 'openMatches'>,
+): Drawn<HTMLElement, 'nav'> | null => {
+  if (!found) {
+    return null;
+  }
+
+  const keys = RowKeys({ current: at }).pipe(
+    Mount.map((key) => (key === 'left' ? ReviewMessage.LeftList() : ReviewMessage.ClearedSearch())),
+  );
+
+  return matchList(h, {
+    files: review.files,
+    lines: found.lines,
+    at,
+    open: openMatches,
+    turned: (file) => ReviewMessage.ToggledMatches({ file }),
+    picked: (row) => ReviewMessage.ClickedMatch({ row }),
+  }).onMount(keys);
+};
+
+export const drawBase = (h: H, { review, newer }: Ready): Drawn<HTMLParagraphElement, 'p'> => {
+  const base = h.p.class('base');
+
+  return newer?.branch === undefined
+    ? base
+        .attrs(tip(review.base, 'What the branch is compared with'))
+        .children('against ' + review.base)
+    : base
+        .attr('data-outdated', '')
+        .attrs(tip(newer.branch, 'Checked out now'))
+        .children('now on ' + newer.branch);
+};
+
+/** The button that loads newer changes, in the sidebar or without it. */
+export const drawLoad = (
+  h: H,
+  { newer, load, choices }: Ready,
+): {
+  mark?: string;
+  inSidebar?: Drawn<HTMLButtonElement, 'button'>;
+  alone?: Drawn<HTMLButtonElement, 'button'>;
+} => {
+  if (!newer) {
+    return {};
+  }
+
+  const isLoading = load.step !== 'none';
+  const drawn = loadButton(h, { newer, isLoading, pressed: ReviewMessage.ClickedLoad() });
+
+  return choices.sidebar ? { mark: '', inSidebar: drawn } : { mark: '', alone: drawn };
+};

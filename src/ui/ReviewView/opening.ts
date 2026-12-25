@@ -1,0 +1,200 @@
+import type { Choices } from '../../core/choices/choices.ts';
+import { folderOrder } from '../../core/fileGroups.ts';
+import type { Marks, Review } from '../../core/review.ts';
+import type { Shown } from '../DiffView/DiffView.ts';
+import { hidesCode } from '../DiffView/gaps/gaps.ts';
+import { narrow } from '../narrowing.ts';
+import { withLeft } from '../viewed.ts';
+import type { DrawnLayout } from '../ViewMenu.ts';
+import { ReviewDefinition } from './definition.ts';
+import type { Ready, PresentedReview, ReviewMessage } from './definition.ts';
+
+type Diff = (typeof PresentedReview.Type)['files'][number];
+
+export const statusNames: Record<string, string> = {
+  A: 'Added',
+  D: 'Deleted',
+  M: 'Modified',
+  R: 'Renamed',
+  '?': 'Untracked',
+  T: 'Type changed',
+};
+
+const groupNames = {
+  code: 'Code',
+  tests: 'Tests',
+  docs: 'Docs',
+  config: 'Config',
+  generated: 'Generated',
+};
+
+export const formatFiles = (
+  review: typeof Review.Type,
+  { viewed, changed }: typeof Marks.Type,
+): Diff[] => {
+  const closed = new Set(viewed);
+  const opened = new Set(changed);
+
+  return review.files.map((file, index) => {
+    let kind = 'change';
+
+    if (file.status === 'A' || file.status === '?') {
+      kind = 'new';
+    }
+
+    if (file.status === 'D') {
+      kind = 'deleted';
+    }
+
+    const status = statusNames[file.status] ?? file.status;
+    const from = file.from === undefined ? '' : ' from ' + file.from;
+    const mode = file.mode === undefined ? '' : ' · ' + file.mode;
+
+    // A file that changed since it was viewed opens, so that the reviewer sees it.
+    const reason = opened.has(index) ? undefined : file.reason;
+    const why = reason === undefined ? '' : ' · Starts closed: ' + reason;
+
+    // Each part leads with a separator that the first one shown does not need.
+    const note = (from + mode + why).replace(/^ (?:· )?/u, '');
+
+    return {
+      ...file,
+      group: groupNames[file.group],
+      kind,
+      label: status + from + mode + why,
+      ...(note === '' ? {} : { note }),
+      ...(reason === undefined && !closed.has(index) ? {} : { closed: true }),
+    };
+  });
+};
+
+export const noFilter = { kinds: [], only: '' };
+
+const noSelection = { selection: [], anchor: [] };
+
+export const countKinds = (files: readonly { group: string }[]): Ready['groups'] => {
+  const counts = new Map<string, number>();
+
+  for (const { group } of files) {
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+
+  return Array.from(counts, ([name, count]) => ({ name, count }));
+};
+
+// The host lists files by kind, so only the other grouping needs an order of its own.
+export const orderBy = (
+  files: readonly { path: string }[],
+  grouping: (typeof Choices.Type)['grouping'],
+): number[] => (grouping === 'folder' ? folderOrder(files) : Array.from(files.keys()));
+
+export const closedAtFirst = (files: readonly { closed?: boolean }[]): readonly number[] =>
+  files.flatMap((file, index) => (file.closed === true ? [index] : []));
+
+/** A document says what it hides once it is drawn, and a file that hides only its end once it is read. */
+export const shownAtFirst = (
+  { gaps: all, quiet, markdown, image, picture }: Diff,
+  { rendered, hideWhitespace }: typeof Choices.Type,
+): typeof Shown.Type => {
+  const gaps = hideWhitespace && quiet ? quiet.gaps : all;
+  const hasSource = markdown === true || image === true;
+  const isDocument = hasSource ? rendered : picture === true;
+
+  return !isDocument && hidesCode(gaps) ? 'part' : null;
+};
+
+export const openReview = ({
+  review,
+  marks,
+  comments,
+  choices,
+  repositories,
+  problem,
+}: Omit<ReturnType<typeof ReviewMessage.LoadedReview>, '_tag'>): Ready => {
+  // The diff says which one it draws once it has measured its width.
+  const drawn: typeof DrawnLayout.Type = choices.layout === 'unified' ? 'unified' : 'split';
+  const files = formatFiles(review, marks);
+  const sorted = orderBy(files, choices.grouping);
+
+  const opened = narrow({
+    state: 'ready' as const,
+    review: { ...review, files },
+    version: 0,
+    load: { step: 'none' as const, version: 0 },
+    loadProblem: undefined,
+    newer: undefined,
+    visible: true,
+    gone: undefined,
+    groups: countKinds(files),
+    ...noFilter,
+    pinned: undefined,
+    ...noSelection,
+    query: '',
+    mode: 'name' as const,
+    found: undefined,
+    at: 0,
+    openMatches: [],
+    searchProblem: undefined,
+    choices,
+    unsaved: {},
+    exposed: [],
+    problem,
+    fileProblem: review.lagottoFile?.problem,
+    passed: [],
+    repositories,
+    settings: { open: false, page: undefined, scope: undefined },
+    lacksFont: false,
+    fonts: [],
+    viewed: marks.viewed,
+    parts: marks.parts,
+    replaced: [],
+    changed: marks.changed,
+    queue: marks.queue,
+    cleared: marks.cleared,
+    undoable: [],
+    queueBefore: [],
+    pointed: undefined,
+    updated: [],
+    unsavedMarks: [],
+    unsavedPlaces: [],
+    unsavedWaited: [],
+    saves: 0,
+    marksProblem: marks.problem,
+    comments: comments.shown,
+    unsavedComments: [],
+    savingComments: false,
+    commentsProblem: comments.problem,
+    deletedComments: [],
+    sorted,
+    selected: 0,
+    recent: [],
+    act: 'visit' as const,
+    target: 0,
+    sequence: 0,
+    reached: '',
+    closed: closedAtFirst(files),
+    shown: files.map((file) => shownAtFirst(file, choices)),
+    opened: [],
+    folders: { open: false, closed: false },
+    foldFolders: { closed: false, sequence: 0 },
+    copyFailed: false,
+    paused: undefined,
+    editorProblem: undefined,
+    copyable: false,
+    drawn,
+  });
+
+  const first = opened.listed[0] ?? sorted[0] ?? 0;
+
+  return { ...withLeft(opened), selected: first, target: first };
+};
+
+/** Opens the review once the host has read it. */
+export const openingUpdates = {
+  LoadedReview: ReviewDefinition.update('LoadedReview', (context, { _tag, ...loaded }) =>
+    context.set(openReview(loaded)),
+  ),
+  FailedReview: ReviewDefinition.update('FailedReview', (context, { message }) =>
+    context.set({ state: 'failed', error: message }),
+  ),
+};

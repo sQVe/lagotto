@@ -16,11 +16,6 @@ path = "src/ui/DiffView/viewport.ts"
 lines = 4800
 reason = "One scroll state machine, which a load also has to save and restore"
 
-[[large_files]]
-path = "src/ui/ReviewView.ts"
-lines = 3550
-reason = "One model with every change to it"
-
 [modules."app/browserHost"]
 path = "src/app/browserHost.ts"
 imports = ["app/host"]
@@ -594,7 +589,7 @@ path = "src/ui/Logo.ts"
 imports = []
 
 [modules."ui/ReviewView"]
-path = "src/ui/ReviewView.ts"
+path = "src/ui/ReviewView"
 imports = [
   "core/choices",
   "core/editor",

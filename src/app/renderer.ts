@@ -3,7 +3,7 @@ import { Socket } from 'effect/socket';
 import { BrowserHost } from 'effect/ui/html';
 
 import { Connections } from '../ui/reload/connections.ts';
-import { ReviewView } from '../ui/ReviewView.ts';
+import { ReviewView } from '../ui/ReviewView/ReviewView.ts';
 import { watchPointing } from './pointing.ts';
 import { clientProtocol, messageSocket } from './transport.ts';
 

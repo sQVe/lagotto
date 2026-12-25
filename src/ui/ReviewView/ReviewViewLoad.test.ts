@@ -4,21 +4,13 @@ import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import type { FoundChanges, Marks, Review } from '../core/review.ts';
-import { ResizePanel } from '../kit/controls/resizer.ts';
-import { commands, hotkey } from './commands.ts';
-import {
-  FocusDiff,
-  ReadAgain,
-  ReadReview,
-  ReviewMessage,
-  ReviewViewNoDeps,
-  SaveComments,
-  SaveMarks,
-  SearchText,
-  UseVersion,
-  WaitForNotice,
-} from './ReviewView.ts';
+import type { FoundChanges, Marks, Review } from '../../core/review.ts';
+import { ResizePanel } from '../../kit/controls/resizer.ts';
+import { commands, hotkey } from '../commands.ts';
+import { FocusDiff, WaitForNotice } from './browser.ts';
+import { ReviewMessage } from './definition.ts';
+import { ReadAgain, ReadReview, SaveComments, SaveMarks, SearchText, UseVersion } from './host.ts';
+import { ReviewViewNoDeps } from './ReviewView.ts';
 
 const reviewOf = (paths: readonly string[], branch = 'topic'): typeof Review.Type => ({
   branch,

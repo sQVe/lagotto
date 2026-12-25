@@ -1,0 +1,186 @@
+import { fileAlone, giveWay, reachable, select, showsCurrent } from '../fileSelection.ts';
+import { narrow } from '../narrowing.ts';
+import type { Narrowed } from '../narrowing.ts';
+import { isTextSearch } from '../textSearch/textSearch.ts';
+import { doneIn } from '../viewed.ts';
+import type { Ready } from './definition.ts';
+
+/** A file counts as updated until the reader has been there and moves on. */
+export const updatedAfter = (
+  { selected, updated }: Pick<Ready, 'selected' | 'updated'>,
+  index: number,
+): readonly number[] =>
+  index !== selected && updated.includes(selected)
+    ? updated.filter((other) => other !== selected)
+    : updated;
+
+export const moveTo = (
+  model: Ready,
+  act: 'visit' | 'open' | 'match' | 'pick' | 'file' | 'part' | 'first' | 'last' | 'comment',
+  index: number,
+): Ready => ({
+  ...model,
+  selected: index,
+  updated: updatedAfter(model, index),
+  act,
+  target: index,
+  sequence: model.sequence + 1,
+});
+
+export const recentAfter = (
+  { selected, recent }: Pick<Ready, 'selected' | 'recent'>,
+  index: number,
+): readonly number[] => {
+  const others = recent.filter((other) => other !== selected && other !== index);
+
+  return selected === index ? recent : [selected, ...others];
+};
+
+/**
+ * Filters or searches in another way. A picked file that the filter left out goes again, but a done
+ * one that the reader went to stays in the diff.
+ */
+export const refilter = (
+  model: Ready,
+  change: Partial<Omit<Narrowed, 'review' | 'choices' | 'pinned'>>,
+): Ready => {
+  const kept = narrow(model, change);
+  const isDone = model.pinned !== undefined && doneIn(model).has(model.pinned);
+
+  return isDone && kept.outside === undefined
+    ? kept
+    : narrow(model, { ...change, pinned: undefined });
+};
+
+/**
+ * Ends a search. A done file that it led to stays in the diff, because the reader is there. A
+ * selected one stays only as long as it is selected.
+ */
+export const endSearch = (model: Ready): Ready => {
+  const { listed, selected, selection } = model;
+  const isDone = listed.includes(selected) && doneIn(model).has(selected);
+
+  const pinned = isDone && selection.length === 0 ? selected : model.pinned;
+
+  return narrow(model, { query: '', pinned });
+};
+
+/** Goes to a file, out of the selection, the search and the filter when those leave it out. */
+export const openFile = (opened: Ready, index: number): Ready => {
+  const recent = recentAfter(opened, index);
+  const stays = opened.selection.length === 0 || opened.selection.includes(index);
+  const kept = stays ? opened : select(opened, []);
+  const isLeaving = kept.visiting !== undefined && kept.visiting !== index;
+  const model = isLeaving ? narrow(kept, { pinned: undefined }) : kept;
+  // A viewed file is closed, and whoever goes to it wants to read it.
+  const act = doneIn(model).has(index) ? 'open' : 'visit';
+
+  if (model.listed.includes(index)) {
+    return moveTo({ ...model, recent }, act, index);
+  }
+
+  const pinned = narrow(model, { pinned: index });
+
+  // An answer that is still on its way knows nothing of this file, and would hide it again.
+  const revealed =
+    pinned.listed.includes(index) && !isTextSearch(model)
+      ? pinned
+      : narrow(model, { query: '', pinned: index });
+
+  return moveTo({ ...revealed, recent }, act, index);
+};
+
+export const goToFirst = (model: Ready): Ready => {
+  const [first] = model.listed;
+
+  return first === undefined || model.listed.includes(model.selected)
+    ? model
+    : moveTo(model, 'visit', first);
+};
+
+/** Lets the reader stay in a file that is still listed, or goes on to the one after it. */
+export const goToNearest = (model: Ready): Ready => {
+  const { sorted, order, listed, selected } = model;
+  const isListed = new Set(listed);
+
+  if (isListed.has(selected)) {
+    return model;
+  }
+
+  // A file that is done is last in the tree, so go on from where it was.
+  const files = doneIn(model).has(selected) ? sorted : order;
+  const after = files.slice(files.indexOf(selected)).find((index) => isListed.has(index));
+  const near = after ?? listed.at(-1);
+
+  return near === undefined ? model : moveTo(model, 'visit', near);
+};
+
+/**
+ * Shows a file when each shows alone, also after the current one left the list. One file selected is
+ * then the same as going to it, so the selection ends.
+ */
+export const settle = (model: Ready): Ready => {
+  if (!model.choices.oneFile) {
+    return model;
+  }
+
+  const alone = fileAlone(model);
+
+  if (alone === undefined) {
+    return showsCurrent(model) ? goToNearest(model) : model;
+  }
+
+  const freed = select(model, []);
+  const isAway = alone !== model.selected && freed.listed.includes(alone);
+
+  return isAway ? moveTo(freed, 'visit', alone) : goToNearest(freed);
+};
+
+/** Goes to a file that is still listed. With the last one viewed and hidden, nothing is. */
+export const goOn = (model: Ready, act: 'pick' | 'visit', index: number): Ready =>
+  model.listed.includes(index) ? moveTo(model, act, index) : model;
+
+/** Stays with the file on screen while it is listed, and goes to the first one otherwise. */
+export const goToListed = (before: Pick<Ready, 'listed' | 'selected'>, model: Ready): Ready => {
+  const { listed, selected } = model;
+  const isListed = listed.includes(selected);
+
+  if (isListed && before.listed.includes(selected)) {
+    return model;
+  }
+
+  const next = isListed ? selected : listed[0];
+
+  return next === undefined ? model : goOn(model, 'visit', next);
+};
+
+/** Goes from a done file back to where the reader was, or to the nearest file that is left. */
+export const leaveVisit = (model: Ready): Ready => {
+  const left = narrow(model, { pinned: undefined });
+  const isListed = new Set(left.listed);
+  const before = model.recent.find((index) => isListed.has(index));
+
+  return before === undefined ? goToNearest(left) : moveTo(left, 'visit', before);
+};
+
+export const stepChange = (model: Ready, direction: 1 | -1): Ready => ({
+  ...model,
+  act: 'step' as const,
+  target: direction,
+  sequence: model.sequence + 1,
+});
+
+export const stepFile = (
+  model: Ready,
+  distance: number,
+  act: 'visit' | 'first' | 'last' = 'visit',
+): Ready => {
+  if (model.visiting !== undefined) {
+    return leaveVisit(model);
+  }
+
+  const files = reachable(model);
+  const next = files[files.indexOf(model.selected) + distance];
+
+  return next === undefined ? model : moveTo(giveWay(model, next), act, next);
+};

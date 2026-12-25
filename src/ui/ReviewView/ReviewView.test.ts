@@ -5,36 +5,38 @@ import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import type { ChoiceChanges } from '../core/choices/choices.ts';
-import { linesFrom } from '../core/lineRanges.ts';
-import type { Marks, Review } from '../core/review.ts';
-import { ResizePanel } from '../kit/controls/resizer.ts';
-import { FileTree } from '../kit/FileTree/FileTree.ts';
-import { RowKeys } from '../kit/keyboard/rowKeys.ts';
-import { ActionMenu } from './ActionMenu.ts';
-import { CommandMenu } from './CommandMenu/CommandMenu.ts';
-import { commands, hotkey } from './commands.ts';
-import { DiffView } from './DiffView/DiffView.ts';
-import { FileFilter } from './FileFilter.ts';
-import { shownFiles } from './fileSelection.ts';
+import type { ChoiceChanges } from '../../core/choices/choices.ts';
+import { linesFrom } from '../../core/lineRanges.ts';
+import type { Marks, Review } from '../../core/review.ts';
+import { ResizePanel } from '../../kit/controls/resizer.ts';
+import { FileTree } from '../../kit/FileTree/FileTree.ts';
+import { RowKeys } from '../../kit/keyboard/rowKeys.ts';
+import { ActionMenu } from '../ActionMenu.ts';
+import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
+import { commands, hotkey } from '../commands.ts';
+import { DiffView } from '../DiffView/DiffView.ts';
+import { FileFilter } from '../FileFilter.ts';
+import { shownFiles } from '../fileSelection.ts';
+import { ViewMenu } from '../ViewMenu.ts';
 import {
   EnterSearch,
   FocusDiff,
   FocusSearch,
   FocusSetting,
   LeaveSidebar,
+  ReadSelected,
+  WaitForNotice,
+} from './browser.ts';
+import { ReviewMessage } from './definition.ts';
+import {
   OpenInEditor,
   ReadReview,
-  ReadSelected,
-  ReviewMessage,
-  ReviewViewNoDeps,
   SaveChoices,
   SaveComments,
   SaveMarks,
   SearchText,
-  WaitForNotice,
-} from './ReviewView.ts';
-import { ViewMenu } from './ViewMenu.ts';
+} from './host.ts';
+import { ReviewViewNoDeps } from './ReviewView.ts';
 
 const review: typeof Review.Type = {
   branch: 'topic',
