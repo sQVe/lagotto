@@ -5,12 +5,8 @@ import { everyLine, holdsLine, LineRanges, linesFrom, noLines } from '../lineRan
 import type { Lines } from '../lineRanges.ts';
 import { savedFormat } from '../savedFile/format.ts';
 import { carryOver } from './carryOver.ts';
-
-/** A file that Git no longer tracks can be back as a new one, so the path alone is not enough. */
-export interface MarkedFile {
-  readonly path: string;
-  readonly deleted: boolean;
-}
+import { keyOf, placeFiles, QueuedFile, requeue } from './queue.ts';
+import type { MarkedFile, PlacedFile } from './queue.ts';
 
 export type ViewedFile = ViewedFiles['files'][number];
 
@@ -55,29 +51,45 @@ const PartFile = Schema.Struct(partFields).check(Schema.makeFilter(isInside));
 
 const PartFiles = Schema.Struct({ files: Schema.Array(PartFile) });
 
-const QuietFile = Schema.Struct({
+const quietFields = {
   ...partFields,
   /** How many of the last lines only change in the diff without whitespace changes. */
   extra: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
-}).check(Schema.makeFilter((file) => isInside(file) && (file.extra ?? 0) <= file.lines.length));
+};
 
-const ViewedFiles = Schema.Struct({ files: Schema.Array(QuietFile) });
+const holdsExtra = (file: Parameters<typeof isInside>[0] & { extra?: number }) =>
+  isInside(file) && (file.extra ?? 0) <= file.lines.length;
+
+const QuietFile = Schema.Struct(quietFields).check(Schema.makeFilter(holdsExtra));
+
+const QuietFiles = Schema.Struct({ files: Schema.Array(QuietFile) });
+
+const QueueableFile = Schema.Struct({
+  ...quietFields,
+  /** Whether the reader took it out of Review after it changed, so that it does not come back. */
+  putBack: Schema.optionalKey(Schema.Literal(true)),
+}).check(Schema.makeFilter(holdsExtra));
+
+const ViewedFiles = Schema.Struct({
+  files: Schema.Array(QueueableFile),
+  /** The files to review, in order. */
+  queue: Schema.optionalKey(Schema.Array(QueuedFile)),
+});
 
 export type ViewedFiles = typeof ViewedFiles.Type;
 
-const version = 3;
+const version = 4;
 
 export const viewedFormat = savedFormat<ViewedFiles>(
   version,
   new Map<number, Schema.Decoder<ViewedFiles>>([
     [version, ViewedFiles],
-    [version - 1, PartFiles],
-    // Marks of this format can still count, and nothing in it means something else now.
+    [version - 1, QuietFiles],
+    // Marks of these formats can still count, and nothing in them means something else now.
+    [2, PartFiles],
     [1, WholeFiles],
   ]),
 );
-
-export const keyOf = ({ path, deleted }: MarkedFile): string => JSON.stringify([path, deleted]);
 
 /** The lines that change in the whole diff, and the others. */
 const splitLines = ({ lines, extra = 0 }: DiffLines) => {
@@ -219,16 +231,46 @@ const applyMark = (
     : partOf({ ...marked, rest: file?.rest ?? rest }, after);
 };
 
+const isComplete = (file: ViewedFile | undefined): file is ViewedFile =>
+  file !== undefined && file.only === undefined;
+
+const isViewed = (file: ViewedFile | undefined, now: ChangedLines | undefined) =>
+  isComplete(file) && now !== undefined && isSame(file, now);
+
+const withQueue = (
+  files: ViewedFiles['files'],
+  queue: NonNullable<ViewedFiles['queue']>,
+): ViewedFiles => (queue.length > 0 ? { files, queue } : { files });
+
+/** Whether the file changed since all of it was viewed, which only the mark that goes now can tell. */
+const isReturnedBy = (mark: NewMark, before: ViewedFile | undefined) =>
+  isComplete(before) && before.putBack !== true && !isViewed(before, mark.changes);
+
+/** Taking away the mark of a whole file starts it over, so that file does not wait. */
+const isStartedBy = (mark: NewMark, after: ViewedFile | undefined) =>
+  after !== undefined || mark.lines !== undefined;
+
 export const markViewed = (
-  { files }: ViewedFiles,
+  saved: ViewedFiles,
   marks: readonly NewMark[],
   times: Times,
 ): ViewedFiles => {
-  const known = new Map(files.map((file) => [keyOf(file), file]));
+  const known = new Map(saved.files.map((file) => [keyOf(file), file]));
+  const done = new Set<string>();
+  const first: MarkedFile[] = [];
 
   for (const mark of marks) {
     const id = keyOf(mark);
-    const file = applyMark(known.get(id), mark, times);
+    const before = known.get(id);
+    const file = applyMark(before, mark, times);
+
+    if (mark.viewed && isComplete(file)) {
+      done.add(id);
+    }
+
+    if (isReturnedBy(mark, before) && isStartedBy(mark, file) && !isComplete(file)) {
+      first.push({ path: mark.path, deleted: mark.deleted });
+    }
 
     known.delete(id);
 
@@ -237,7 +279,27 @@ export const markViewed = (
     }
   }
 
-  return { files: [...known.values()] };
+  const queue = requeue(saved.queue ?? [], { done, first });
+
+  return withQueue([...known.values()], queue);
+};
+
+export const placeViewed = (
+  { files, queue = [] }: ViewedFiles,
+  places: readonly PlacedFile[],
+): ViewedFiles => {
+  const known = new Map(files.map((file) => [keyOf(file), file]));
+  const isDone = (placed: PlacedFile) => isViewed(known.get(keyOf(placed)), placed.changes);
+  // Another window can have viewed a file since, and that leaves nothing to review.
+  const moved = places.filter((placed) => !isDone(placed));
+  const putBack = moved.filter(({ place }) => place === 'files').map(keyOf);
+  const others = new Set(putBack);
+
+  const kept = files.map((file) =>
+    isComplete(file) && others.has(keyOf(file)) ? { ...file, putBack: true as const } : file,
+  );
+
+  return withQueue(kept, placeFiles(queue, moved));
 };
 
 const byNumber = (one: number, other: number) => one - other;
@@ -248,14 +310,17 @@ export const readViewed = (
 ): {
   viewed: boolean;
   changed: boolean;
+  /** Whether it changed after all of it was viewed. */
+  returned: boolean;
   lines: Lines;
   /** How many changed lines of the whole diff are not viewed. */
   left: number;
 } => {
   const same = isSame(file, now);
+  const returned = !same && isComplete(file) && file.putBack !== true;
 
   if (same && file.only === undefined) {
-    return { viewed: true, changed: false, lines: noLines, left: 0 };
+    return { viewed: true, changed: false, returned: false, lines: noLines, left: 0 };
   }
 
   const still = viewedLines(file, now);
@@ -268,5 +333,5 @@ export const readViewed = (
   const { own } = splitLines(now);
   const left = own.filter((_, index) => still[index] !== true).length;
 
-  return { viewed: false, changed: !same, lines, left };
+  return { viewed: false, changed: !same, returned, lines, left };
 };

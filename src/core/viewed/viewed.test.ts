@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { LineRange } from '../lineRanges.ts';
-import { markViewed as markAt, readViewed, viewedFormat } from './viewed.ts';
+import { markViewed as markAt, placeViewed, readViewed, viewedFormat } from './viewed.ts';
 import type { NewMark, ViewedFiles } from './viewed.ts';
 
 const file = { path: 'one.ts', deleted: false };
@@ -92,6 +92,7 @@ test('keeps the marks of lines that did not change, wherever they are now', () =
   expect(known && readViewed(known, now)).toEqual({
     viewed: false,
     changed: true,
+    returned: true,
     lines: lines([
       [11, 11],
       [13, 14],
@@ -240,6 +241,74 @@ test('reads back what it writes, whatever the name of the file', () => {
 
 const entry = '{"path":"one.ts","deleted":false,"lines":["a","b"],"rest":"r"';
 
+test('reads back the files to review, which the format before does not have', () => {
+  const waiting = {
+    files: [],
+    queue: [
+      { ...file, off: true },
+      { ...file, deleted: true },
+    ],
+  };
+
+  const text = viewedFormat.format(waiting);
+
+  expect(viewedFormat.parse(text)).toEqual({ state: 'saved', saved: waiting });
+
+  expect(viewedFormat.parse(text.replace('"version":4', '"version":3'))).toEqual({
+    state: 'damaged',
+  });
+});
+
+const seen = markViewed(none, [{ ...file, changes: added('a b c'), viewed: true }]);
+const longer = added('a b c d');
+
+const returned = (files: ViewedFiles) =>
+  files.files.map((known) => readViewed(known, longer).returned);
+
+test('a file that changed comes first in Review until the reader puts it back in Files', () => {
+  expect(returned(seen)).toEqual([true]);
+
+  const back = placeViewed(seen, [{ ...file, place: 'files', changes: longer }]);
+
+  expect(returned(back)).toEqual([false]);
+  expect(viewedFormat.parse(viewedFormat.format(back))).toEqual({ state: 'saved', saved: back });
+
+  const mark = { ...file, changes: longer, viewed: true };
+
+  expect(markViewed(back, [{ ...mark, lines: lines([[4, 4]]) }]).queue).toBeUndefined();
+
+  expect(markViewed(back, [mark]).files).toEqual([
+    { ...file, lines: longer.lines, rest: 'r', opened: 1 },
+  ]);
+});
+
+test('a file that changed waits in Review once some of its lines are marked or not', () => {
+  const some = { ...file, changes: longer, lines: lines([[1, 1]]) };
+
+  expect(markViewed(seen, [{ ...some, viewed: true }]).queue).toEqual([file]);
+  expect(markViewed(seen, [{ ...some, viewed: false }]).queue).toEqual([file]);
+
+  // It has no viewed lines left.
+  const unread = { ...some, viewed: false, lines: lines([[1, 4]]) };
+
+  expect(markViewed(seen, [unread])).toEqual({ files: [], queue: [file] });
+
+  // Nothing changed in this one.
+  const same = { ...some, changes: added('a b c'), viewed: false };
+
+  expect(markViewed(seen, [same]).queue).toBeUndefined();
+});
+
+test('a file that another window has viewed does not wait for review again', () => {
+  const place = { ...file, place: 'review' as const, off: true };
+
+  expect(placeViewed(seen, [{ ...place, changes: added('a b c') }])).toEqual(seen);
+
+  expect(placeViewed(seen, [{ ...place, changes: longer }]).queue).toEqual([
+    { ...file, off: true },
+  ]);
+});
+
 test('reads version 1', () => {
   expect(viewedFormat.parse('{"version":1,"files":[' + entry + '}]}')).toEqual({
     state: 'saved',
@@ -271,7 +340,7 @@ test.for([
   ['{"version":0,"files":[]}', 'retired'],
   ['{"version":2,"files":[' + entry + ',"extra":1}]}', 'damaged'],
   ['{"version":3,"files":[' + entry + ',"extra":3}]}', 'damaged'],
-  ['{"version":4,"files":[]}', 'newer'],
+  ['{"version":5,"files":[]}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
   expect(viewedFormat.parse(text)).toEqual({ state });
 });
@@ -292,6 +361,7 @@ test('the lines on screen finish a file while whitespace changes are hidden', ()
   expect(part && readViewed(part, wrapped)).toEqual({
     viewed: false,
     changed: false,
+    returned: false,
     lines: lines([[1, 1]]),
     left: 3,
   });

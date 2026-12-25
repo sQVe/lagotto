@@ -10,7 +10,9 @@ import type { NewMark } from './viewed.ts';
 
 const savedViewed = (folder: string) => {
   const viewed = savedFor(folder);
-  const save = (place: Place, marks: readonly NewMark[]) => viewed.save(place, marks, 1);
+
+  const save = (place: Place, marks: readonly NewMark[]) =>
+    viewed.save(place, { marks, places: [] }, 1);
 
   return { ...viewed, save };
 };

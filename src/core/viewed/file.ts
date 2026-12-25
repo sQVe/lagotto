@@ -5,7 +5,8 @@ import { Clock, Duration, Effect, FileSystem, Semaphore } from 'effect';
 import type { ReviewError } from '../review.ts';
 import { changeSaved, forgetSaved, isOlder, pathOf, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
-import { markViewed, viewedFormat } from './viewed.ts';
+import type { PlacedFile } from './queue.ts';
+import { markViewed, placeViewed, viewedFormat } from './viewed.ts';
 import type { NewMark, ViewedFiles } from './viewed.ts';
 
 /** What a review belongs to. Worktrees of a repository share it when they are on the same branch. */
@@ -14,6 +15,11 @@ export interface Place {
   readonly repository: string;
   /** The full name of the branch, or nothing without one. */
   readonly branch: string;
+}
+
+interface Changes {
+  readonly marks: readonly NewMark[];
+  readonly places: readonly PlacedFile[];
 }
 
 interface Opened {
@@ -34,7 +40,7 @@ export const savedViewed = (
   open: (place: Place) => Effect.Effect<Opened, never, FileSystem.FileSystem>;
   save: (
     place: Place,
-    marks: readonly NewMark[],
+    changes: Changes,
     opened: number,
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
   forgetOld: Effect.Effect<void, never, FileSystem.FileSystem>;
@@ -87,10 +93,12 @@ export const savedViewed = (
 
   return {
     open,
-    save: Effect.fn('save')(function* (place, marks, opened) {
+    save: Effect.fn('save')(function* (place, { marks, places }, opened) {
       const now = yield* Clock.currentTimeMillis;
 
-      yield* changeSaved(fileOf(place), (saved) => markViewed(saved, marks, { opened, now }));
+      yield* changeSaved(fileOf(place), (saved) =>
+        placeViewed(markViewed(saved, marks, { opened, now }), places),
+      );
     }),
     forgetOld,
   };

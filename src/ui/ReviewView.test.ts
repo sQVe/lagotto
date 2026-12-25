@@ -79,7 +79,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   editor: '',
 });
 
-const marks = { viewed: [], parts: [], changed: [] };
+const marks = { viewed: [], parts: [], changed: [], queue: [] };
 
 const loaded = ReviewMessage.LoadedReview({
   repositories: [],
@@ -939,6 +939,7 @@ const five: typeof Marks.Type = {
   viewed: [],
   parts: [{ index: 0, lines: { old: [], new: [[5, 5]] }, left: 3 }],
   changed: [],
+  queue: [],
 };
 
 const spacedReview = ReviewMessage.LoadedReview({
@@ -1071,7 +1072,7 @@ it.effect('Space marks the current file and goes to the next one not viewed, aro
       story.expectExact(command).resolve(command, ReviewMessage.SavedMarks({ marks: sent }));
     };
 
-    const folders = { review: mixed, marks: { viewed: [0], parts: [], changed: [] } };
+    const folders = { review: mixed, marks: { ...marks, viewed: [0] } };
 
     story.resolve(
       ReadReview,
@@ -1145,7 +1146,7 @@ it.effect('a filter leaves the count alone, and Space stays among the files list
 it.effect('viewed files start closed, and one that changed since starts open and says so', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
-    const known = { viewed: [0], parts: [], changed: [1] };
+    const known = { viewed: [0], parts: [], changed: [1], queue: [] };
 
     story.resolve(
       ReadReview,
@@ -1176,7 +1177,7 @@ it.effect('lines show what is left, and the last ones finish the file', () =>
       ReviewMessage.LoadedReview({
         repositories: [],
         review,
-        marks: { ...known, changed: [] },
+        marks: { ...known, changed: [], queue: [] },
         choices: choices('kind'),
       }),
     );

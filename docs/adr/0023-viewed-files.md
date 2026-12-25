@@ -47,6 +47,13 @@ marks. Without a branch, the marks belong to the worktree. The time of the file 
 last opened the branch, and the host empties it after 90 days. It never deletes the file, because
 another window could save a mark in between.
 
+The same file lists the files that the reader wants to review, in order, with those that were put
+off. Each save says which files moved, and the host puts those at the end in their order. The others
+stay where they are, so two windows can sort at the same time. A file leaves the list when all of it
+is viewed. When it changes after that, the host puts it first, because the reader has begun it,
+until the reader takes it out of the list. Git shows a deleted file as another one, so that one
+starts outside the list.
+
 ## Consequences
 
 Marks survive a rebase, a merge and an amended commit. Moving or renaming the repository, or

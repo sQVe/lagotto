@@ -51,7 +51,7 @@ const start = Effect.fn('start')(function* (
     ReadReview,
     ReviewMessage.LoadedReview({
       review,
-      marks: { viewed: [], parts: [], changed: [] },
+      marks: { viewed: [], parts: [], changed: [], queue: [] },
       choices: { ...defaultChoices, ...choices },
       repositories: [
         { folder: '/code/lagotto/.git', name: 'lagotto', path: '~/code/lagotto', current: true },
@@ -379,7 +379,7 @@ it.effect('keeps what one repository hides unsaved while another one is saved', 
       ReadReview,
       ReviewMessage.LoadedReview({
         review: { branch: 'topic', base: 'origin/main', files: [file('view.ts')] },
-        marks: { viewed: [], parts: [], changed: [] },
+        marks: { viewed: [], parts: [], changed: [], queue: [] },
         choices: defaultChoices,
         repositories: [],
       }),
