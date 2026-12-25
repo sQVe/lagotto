@@ -5,27 +5,30 @@ import { HtmlSubscription } from 'effect/ui/html';
 import type { Choices } from '../../core/choices/choices.ts';
 import { addPattern } from '../../core/pathPatterns/pathPatterns.ts';
 import type { FoundChanges } from '../../core/review.ts';
+import { button } from '../../kit/controls/button.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { FileTree } from '../../kit/FileTree/FileTree.ts';
+import { drawIcon } from '../../kit/icons/iconElement.ts';
+import { icons } from '../../kit/icons/icons.ts';
 import { menuFor } from '../../kit/overlays/contextMenu.ts';
 import { tip, Tooltip } from '../../kit/overlays/Tooltip.ts';
 import { ActionMenu } from '../ActionMenu.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
-import { commands, hotkey, keysOf } from '../commands.ts';
+import { commands, commandTip, hotkey, keysOf } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
 import { FileFilter } from '../FileFilter.ts';
 import { onlyShown, shownFiles } from '../fileSelection.ts';
 import { describeFiles } from '../folding.ts';
 import { describeOutside } from '../hiding.ts';
 import { Logo } from '../Logo.ts';
-import { clearable, countMatching, describeSearch, isPicking, isSearching } from '../narrowing.ts';
+import { clearable, countMatching, describeSearch, isPicking } from '../narrowing.ts';
 import { listActions, placeOf, returnable } from '../queue.ts';
 import { lookNowAndThen } from '../reload/changeWatch.ts';
 import { Connections } from '../reload/connections.ts';
 import { settingsDialog } from '../settingsDialog/settingsDialog.ts';
 import { sidebarButton } from '../sidebarButton.ts';
 import { matchAt } from '../textSearch/textSearch.ts';
-import { doneIn, isSelectedViewed, viewedCount } from '../viewed.ts';
+import { doneIn, isSelectedViewed } from '../viewed.ts';
 import { ViewMenu } from '../ViewMenu.ts';
 import type { Ready } from './definition.ts';
 import { ReviewDefinition, ReviewMessage } from './definition.ts';
@@ -34,12 +37,12 @@ import {
   drawBase,
   drawHeading,
   drawHiddenBelow,
+  drawListState,
   drawLoad,
   drawMatches,
   drawNoMatches,
   drawPause,
   drawSelection,
-  drawShowAll,
   drawUndo,
   isNarrowed,
   offered,
@@ -130,20 +133,16 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     const { grouping, layout, oneFile, wrap, hideWhitespace, sidebar } = choices;
     const { font, textSize, tabWidth, commentKey } = choices;
     const hidden = model.hidden.length;
-    const searching = isSearching(model);
     const filtering = isNarrowed(model);
     const alone = onlyShown(model);
     const isPart = selection.length > 0 || model.visiting !== undefined;
     const fileFolds = describeFiles({ listed: onScreen, closed: model.closed });
-    const searchingMark = searching ? '' : undefined;
-    const { counted, status } = describeSearch(model);
+    const { counted } = describeSearch(model);
     const file = review.files[selected];
     const total = review.files.length;
     const done = doneIn(model);
-    const cleared = done.size - model.viewed.length;
     const isDoneToo = model.updated.some((index) => done.has(index));
     const updated = isDoneToo ? model.updated.filter((index) => !done.has(index)) : model.updated;
-    const counts = viewedCount(h, { viewed: model.viewed.length, cleared }, total);
     const clearing = clearable(model).length;
     const unread = returnable(model);
 
@@ -244,7 +243,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
         PickedWhitespace: ({ hide }) =>
           ReviewMessage.PickedChoices({ changes: { hideWhitespace: hide } }),
         FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
-        PickedSettings: () => ReviewMessage.RequestedSettings({}),
       },
       props: {
         grouping,
@@ -257,6 +255,12 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       },
       fallback: () => h.span('Cannot change the view.'),
     });
+
+    const settingsButton = button(h, 'icon', ReviewMessage.RequestedSettings({}))
+      .attr('aria-label', commands.settings.name)
+      .attr('aria-haspopup', 'dialog')
+      .attrs(commandTip(commands.settings))
+      .children(drawIcon(h, icons.settings));
 
     const collapsed = sidebar ? undefined : '';
 
@@ -365,14 +369,12 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           }),
           h.footer
             .class('sidebarFooter')
-            .attr('data-searching', searchingMark)
             .children(
-              h.p.class('filesCount').attr('role', 'status').children(status),
-              drawShowAll(h, model),
               drawUndo(h, model),
               drawSelection(h, model),
-              counts,
+              drawListState(h, model),
               viewMenu,
+              settingsButton,
             ),
           h.div
             .class('resizer', 'fileEdge')

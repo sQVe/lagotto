@@ -422,6 +422,26 @@ it.effect('says when a search fails, until the next one works', () =>
   }),
 );
 
+it.effect('a text search says that files are hidden when none of them match', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    const some = ReviewMessage.LoadedReview({
+      comments: { shown: [] },
+      repositories: [],
+      review,
+      marks,
+      choices: hiding('*.yaml'),
+    });
+
+    scene.resolve(ReadReview, some).expectMount(ResizePanel({}));
+    scene.childEmit(FileFilter, { _tag: 'PickedMode', mode: 'text' });
+    scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: 'retry' });
+    scene.resolve(SearchText, answer('retry', [])).expectMount(RowKeys({ current: 0 }));
+    scene.expect(HtmlLocator.role('status')).toHaveText('No matches · 1 hidden');
+  }),
+);
+
 it.effect('a text search says how many hidden files match, and Show all keeps the search', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
@@ -455,7 +475,7 @@ it.effect('a text search says how many hidden files match, and Show all keeps th
       .expect(HtmlLocator.role('status'))
       .toHaveText('1 of 1 match in 1 of 2 files · Also in 1 hidden file');
 
-    scene.click('Show all');
+    scene.click(HtmlLocator.role('button', { name: 'Show all' }));
 
     scene.expectExact(
       SearchText.make({ query: 'retry', files: [0, 1], hidden: [], opened: [], quiet: [] }),

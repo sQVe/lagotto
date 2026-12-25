@@ -130,7 +130,6 @@
 }
 
 .base,
-.filesCount,
 .filesHidden {
   color: var(--color-text-quiet);
   font-size: var(--text-small);
@@ -148,10 +147,11 @@
   margin: var(--space-2) var(--space-4) var(--space-4) var(--space-5);
 }
 
+/* The buttons stay in place when the words need more lines. */
 .sidebarFooter {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-2);
   grid-row: 4;
   padding: var(--space-3) var(--space-4) var(--space-4) var(--space-5);
@@ -169,31 +169,16 @@
   flex-basis: 100%;
 }
 
-/* Starts a row, with room for the button after it. */
-.viewedCount {
-  flex: 1 0 calc(100% - var(--button-size) - var(--space-2));
+.listState {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--button-size);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   color: var(--color-text-quiet);
   font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
-}
-
-.viewedBar {
-  display: flex;
-  height: 3px;
-  margin-top: var(--space-2);
-  border-radius: var(--radius-small);
-  overflow: hidden;
-  background: var(--color-border);
-
-  > div {
-    height: 100%;
-    background: var(--color-control-selected-mark);
-  }
-
-  > [data-cleared] {
-    background: var(--color-control-icon);
-    opacity: 0.45;
-  }
 }
 
 .detail {
@@ -238,11 +223,11 @@
   bottom: 50%;
 }
 
-/* Only screen readers need these. The search field shows the total. Kept at the top, because hidden
+/* Only screen readers need these. Kept at the top, because hidden
    text at the bottom edge would make the page scroll. */
 .detailHeading,
 .reachedChange,
-.sidebarFooter:not([data-searching]) .filesCount {
+.listState:not([data-searching]) > .filesCount {
   position: absolute;
   top: 0;
   width: 1px;
