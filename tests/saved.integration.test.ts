@@ -1,7 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Deferred, Effect, Exit, Fiber, FileSystem, Layer } from 'effect';
-import { ChildProcess } from 'effect/process';
 import { RpcClient } from 'effect/rpc';
 import type { RpcClientError } from 'effect/rpc';
 import { Socket } from 'effect/socket';
@@ -11,10 +10,10 @@ import { createFixture } from '../scripts/fixture.ts';
 import { host } from '../src/app/host.ts';
 import type { Connect } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
-import { gitEnvironment } from '../src/core/gitEnvironment.ts';
 import type { Lines } from '../src/core/lineRanges.ts';
 import { Reviews } from '../src/core/review.ts';
 import { makeFolders } from './makeFolders.ts';
+import { runGit } from './runGit.ts';
 
 type ReviewsClient = RpcClient.FromGroup<typeof Reviews, RpcClientError.RpcClientError>;
 
@@ -23,26 +22,23 @@ process.env.GIT_CONFIG_NOSYSTEM = '1';
 
 const windowsOf =
   (connect: Connect) =>
-  <A, E>(
-    use: (
-      client: RpcClient.FromGroup<typeof Reviews, RpcClientError.RpcClientError>,
-    ) => Effect.Effect<A, E>,
-  ) =>
+  <A, E>(use: (client: ReviewsClient) => Effect.Effect<A, E>) =>
     Effect.gen(function* () {
       const channel = new MessageChannel();
       connect(messageSocket(channel.port2));
       const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
       const protocol = clientProtocol.pipe(Layer.provide(transport));
 
-      const result = yield* RpcClient.make(Reviews).pipe(
+      const close = Effect.sync(() => {
+        channel.port1.close();
+      });
+
+      return yield* RpcClient.make(Reviews).pipe(
         Effect.flatMap(use),
         Effect.scoped,
         Effect.provide(protocol),
+        Effect.ensuring(close),
       );
-
-      channel.port1.close();
-
-      return result;
     });
 
 const saveMarksOf = (client: ReviewsClient, changes: Parameters<ReviewsClient['saveMarks']>[0]) =>
@@ -370,26 +366,13 @@ it.live('saves the other comments when the lines of one are unknown', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-const gitIn = (root: string) =>
-  Effect.fn('git')(function* (args: string[]) {
-    const author = ['-c', 'user.name=Lagotto', '-c', 'user.email=fixture@example.invalid'];
-    const command = ['-C', root, ...author, ...args];
-
-    const child = yield* ChildProcess.make('git', command, {
-      ...gitEnvironment,
-      stdout: 'ignore',
-    });
-
-    expect(yield* child.exitCode).toBe(0);
-  }, Effect.scoped);
-
 it.live('keeps a comment on the first line after an invisible byte order mark', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
     const root = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
     const inWindow = windowsOf(yield* host(root, yield* makeFolders));
-    const git = gitIn(root);
+    const git = (args: string[]) => runGit(root, args);
     const text = '\u{FEFF}first\nsecond\n';
 
     yield* git(['checkout', '-f', 'main']);
@@ -425,7 +408,7 @@ it.live('keeps comments in view when Git lists their file in another way', () =>
     yield* createFixture(root);
     const inWindow = windowsOf(yield* host(root, yield* makeFolders));
 
-    const git = gitIn(root);
+    const git = (args: string[]) => runGit(root, args);
 
     const readComments = inWindow((client) =>
       Effect.gen(function* () {
