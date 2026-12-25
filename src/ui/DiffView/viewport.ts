@@ -1,6 +1,5 @@
 import type { CommentKey } from '../../core/choices/choices.ts';
 import type { Part } from '../../core/review.ts';
-import { setTip } from '../../kit/overlays/Tooltip.ts';
 import { isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
 import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
@@ -20,8 +19,7 @@ import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts'
 import { fileStates } from './fileHeader/fileStates.ts';
 import type { States } from './fileHeader/fileStates.ts';
 import { gapStore } from './gaps/gaps.ts';
-import type { From, OldReaders } from './gaps/gaps.ts';
-import { drawGap } from './gaps/row.ts';
+import type { OldReaders } from './gaps/gaps.ts';
 import { nothingKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { returnToPlace } from './kept/returnToPlace.ts';
@@ -34,12 +32,10 @@ import {
   blockKey as key,
   dockedHeader,
   fileStart,
-  isGap,
   placeOfPart,
   isPicture,
   layout,
   locate,
-  windowBlocks,
 } from './layout/reviewLayout.ts';
 import type { Block, Documents, FileEntry, Plan } from './layout/reviewLayout.ts';
 import { stopList } from './layout/stopList.ts';
@@ -49,10 +45,14 @@ import { matchMarks, panTo } from './matchMarks.ts';
 import type { Search } from './matchMarks.ts';
 import { drawnIn, isReserved } from './mounted.ts';
 import type { Mounted } from './mounted.ts';
+import { blockDrawing } from './pages/blockDrawing.ts';
+import { foreground } from './pages/foreground.ts';
+import { isNear, neededPages, overscan } from './pages/neededPages.ts';
 import { pageCache } from './pages/pageCache.ts';
 import { pagePrefetch } from './pages/pagePrefetch.ts';
 import { pageRenderer } from './pages/pageRenderer/pageRenderer.ts';
 import type { Drawing } from './pages/pageRenderer/pageRenderer.ts';
+import { createStage } from './pages/stage.ts';
 import { changeMarks } from './partMarks/changeMarks.ts';
 import { currentStop } from './partMarks/currentStop.ts';
 import type { Change, Chosen } from './partMarks/currentStop.ts';
@@ -63,9 +63,8 @@ import { pressing } from './partMarks/pressing.ts';
 import { selectedButtons } from './partMarks/selectedButtons.ts';
 import { stopDepths } from './partMarks/stopDepths.ts';
 import type { Row } from './prose/markdown.ts';
-import { loadDocument, loadPictures, renderRow } from './prose/prose.ts';
+import { loadDocument, loadPictures } from './prose/prose.ts';
 import { distanceTo } from './scroll/heldLine.ts';
-import { horizontal } from './scroll/horizontal.ts';
 import { passedEnd } from './scroll/passedEnd.ts';
 import { readingSpot } from './scroll/readingSpot.ts';
 import type { Held, ReadingSpot, TopPlace } from './scroll/readingSpot.ts';
@@ -107,18 +106,10 @@ interface Whitespace {
 const isSame = (a: Choice, b: Choice) =>
   a.layout === b.layout && a.wrap === b.wrap && isSameStyle(a, b);
 
-const immediateOverscan = { behind: 240, ahead: 240, maxCodeRows: 360 };
-const overscan = { behind: 600, ahead: 1600, maxCodeRows: 480 };
 const noteDelay = 80;
-const idleDelay = 120;
-/** How many files to read the old version of before they come near the screen. */
-const filesAhead = { onward: 60, back: 20 };
 const holdLimit = 300;
 
 const cacheSize = 64;
-
-const isNear = ({ top, height }: Block, view: { top: number; height: number }) =>
-  top < view.top + view.height + overscan.ahead && top + height > view.top - overscan.ahead;
 
 export const viewport = (
   root: HTMLElement,
@@ -306,7 +297,6 @@ export const viewport = (
     },
   );
 
-  const pan = horizontal();
   const collapsed = new Set<number>();
   let viewed = new Set(initial.viewed);
   const states = fileStates(initial);
@@ -350,15 +340,10 @@ export const viewport = (
   const { startOf } = laid;
   const mounted = new Map<ReturnType<typeof key>, Mounted>();
   const track = document.createElement('div');
-  const spacer = document.createElement('div');
-  const stage = document.createElement('div');
   const canvas = document.createElement('div');
 
   track.className = 'track';
-  stage.className = 'stage';
   canvas.className = 'canvas';
-  stage.append(canvas);
-  track.append(spacer, stage);
   node.append(track);
 
   let current = -1;
@@ -397,7 +382,6 @@ export const viewport = (
     };
   };
 
-  let pendingVisible = 0;
   let scrollDirection: 1 | -1 = 1;
   let lastScrollTop = 0;
   let lastDrawnTop = -1;
@@ -417,7 +401,7 @@ export const viewport = (
     readers: { base, before, after },
     getBlocks: () => laid.plan.blocks,
     isMounted: (block) => mounted.has(key(block)),
-    isVisibleLoading: () => pendingVisible > 0,
+    isVisibleLoading: () => visibleLoading.isBusy(),
   });
 
   // What waits for the page at the top, because only a drawn page tells which line is there.
@@ -450,33 +434,9 @@ export const viewport = (
     }
   };
 
-  const startForeground = (item: Mounted) => {
-    if (item.loading === true) {
-      return;
-    }
-
-    item.loading = true;
-    pendingVisible++;
-    prefetcher.pause();
-  };
-
-  const finishForeground = (item: Mounted) => {
-    if (item.loading !== true) {
-      return;
-    }
-
-    item.loading = false;
-    scheduleSettle();
-    pendingVisible = Math.max(0, pendingVisible - 1);
-
-    if (pendingVisible === 0) {
-      prefetcher.schedule();
-    }
-  };
-
+  const visibleLoading = foreground({ prefetcher, settled: scheduleSettle });
   const pendingRepaint = new Set<Mounted>();
   let repaintScheduled = false;
-  let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
   const flushRepaint = () => {
     repaintScheduled = false;
@@ -514,92 +474,6 @@ export const viewport = (
     }
   };
 
-  /**
-   * Reads what hidden lines say before they come near, because a row that changes in view flashes.
-   * What is behind can move the code in view, so it waits until the scroll stops.
-   */
-  const followGaps = (near: ReadonlySet<number>) => {
-    const order = laid.plan.headers.map(({ index }) => index);
-    const places = Array.from(near, (index) => order.indexOf(index)).filter((place) => place >= 0);
-    const first = Math.min(...places);
-    const last = Math.max(...places);
-
-    const above = (count: number) => order.slice(Math.max(0, first - count), first).toReversed();
-    const below = (count: number) => order.slice(last + 1, last + 1 + count);
-    const isDown = scrollDirection > 0;
-    const { onward, back } = filesAhead;
-
-    clearTimeout(idleTimer);
-
-    if (places.length === 0) {
-      gaps.follow(near);
-
-      return;
-    }
-
-    const ahead = isDown ? below(onward) : above(onward);
-
-    gaps.follow(near, ahead);
-
-    idleTimer = setTimeout(() => {
-      if (!signal.aborted) {
-        const behind = isDown ? above(back) : below(back);
-
-        gaps.follow(near, [...ahead, ...behind]);
-      }
-    }, idleDelay);
-  };
-
-  const displayCode = (item: Mounted, block: Block, text: string) => {
-    const { element } = item;
-
-    const repaint = () => {
-      const shadow = element.querySelector('diffs-container')?.shadowRoot;
-
-      item.markedFrom = undefined;
-      item.markedTo = undefined;
-      item.viewedMark = undefined;
-      item.commentMark = undefined;
-      item.stopDepths = undefined;
-
-      if (!drawing.wrap) {
-        shadow?.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
-          const side = code.hasAttribute('data-deletions') ? 'left' : 'right';
-
-          pan(code, block.index + ':' + side, item.controller.signal);
-        });
-      }
-
-      if (scrolling.isDrawing()) {
-        fresh.push(item);
-      } else {
-        scheduleRepaint(item);
-      }
-
-      matches.show(item);
-    };
-
-    const status = { drawn: false };
-
-    const drawn = () => {
-      status.drawn = true;
-      element.style.height = 'auto';
-      observer.observe(element);
-      finishForeground(item);
-    };
-
-    // The first diff waits for the highlighter. Until it is drawn, keep the reserved height.
-    item.slot = renderer.mount(element, block, text, {
-      paint: repaint,
-      drawn,
-      notesOn: (diff) => actions.notesOn(block, diff),
-    });
-
-    if (!status.drawn) {
-      startForeground(item);
-    }
-  };
-
   const loadPreview = ({ index, file }: Block, ending: AbortSignal) => {
     const preloaded = prefetcher.adoptDoc(index, ending);
 
@@ -614,179 +488,73 @@ export const viewport = (
     return loadDocument(index, file, base, cache.load, ending, expansions.get(index));
   };
 
-  const attachLoading = (block: Block, item: Mounted) => {
-    const { element } = item;
-    const { index } = block;
+  const matches = matchMarks((index) => documents.loaded.get(index)?.visible ?? []);
 
-    element.textContent = 'Reading preview…';
-    element.style.height = block.height + 'px';
-
-    const ready = prefetcher.takeDoc(index);
-    const loading = ready ? Promise.resolve(ready) : loadPreview(block, item.controller.signal);
-
-    if (!ready) {
-      startForeground(item);
-    }
-
-    loading
-      .then((view) => {
-        finishForeground(item);
-
-        if (item.controller.signal.aborted) {
-          return;
+  const { attach, fillGap, prune } = blockDrawing({
+    node,
+    canvas,
+    mounted,
+    cache,
+    renderer,
+    prefetcher,
+    foreground: visibleLoading,
+    gaps,
+    documents,
+    matches,
+    rowNodes,
+    passages,
+    wraps: () => drawing.wrap,
+    observer: () => observer,
+    attachHeader(block, element) {
+      attachHeader(block, element, headerState(block.index));
+      reportShown([block.index]);
+    },
+    notesOn: (block, diff) => painting.notesOn(block, diff),
+    loadPreview,
+    actions: {
+      painted(item) {
+        if (scrolling.isDrawing()) {
+          fresh.push(item);
+        } else {
+          scheduleRepaint(item);
         }
-
+      },
+      dropped(item) {
+        pendingRepaint.delete(item);
+      },
+      loaded(index, view) {
         documents.loaded.set(index, view);
         returning.openRows(index, view);
         const destination = current === index ? targets.get(index) : undefined;
 
         targets.delete(index);
         actions.refresh(index, destination, () => returning.holdRow(index));
-      })
-      .catch(() => {
-        finishForeground(item);
-
-        if (item.controller.signal.aborted) {
-          return;
-        }
-
+      },
+      unreadable(index) {
         failed.add(index);
         actions.switchMode(index, false);
-      });
-  };
-
-  const attachRow = (block: Block, row: Row, item: Mounted) => {
-    const { element } = item;
-    const { index } = block;
-
-    rowNodes.set(element, row);
-    element.dataset.height = String(block.height);
-
-    const open = (from: From) => {
-      actions.openRows(item.block, row, from);
-    };
-
-    renderRow(element, row, open, item.controller.signal);
-    fresh.push(item);
-
-    const text = element.querySelector('.prose');
-    const passage = documents.loaded.get(index)?.passages.get(row);
-
-    if (text instanceof HTMLElement && row.tableStart !== undefined) {
-      pan(text, index + ':table:' + row.tableStart, item.controller.signal);
-    }
-
-    if (text && passage) {
-      passages.set(text, passage);
-    }
-
-    observer.observe(element);
-    matches.show(item);
-  };
-
-  const fillGap = ({ block, element }: Mounted) => {
-    const { hidden } = gaps.partsOf(block.index, block.gap ?? 0);
-
-    if (hidden) {
-      drawGap(element, { ...hidden, heading: gaps.headingOf(hidden) }, (from) => {
-        actions.openGap(block.index, hidden.gap, from);
-      });
-    }
-  };
-
-  const attachCode = (block: Block, item: Mounted) => {
-    const { element } = item;
-
-    element.dataset.page = String(block.page);
-
-    element.dataset.height = String(block.height);
-    element.style.height = block.height + 'px';
-
-    const cached = cache.peek(block.page);
-
-    if (cached !== undefined || renderer.hasRendered(block.page)) {
-      displayCode(item, block, cached ?? '');
-
-      return;
-    }
-
-    element.textContent = 'Loading…';
-    element.classList.add('pageLoading');
-    startForeground(item);
-
-    cache
-      .load(block.page, item.controller.signal)
-      .then((text) => {
-        if (mounted.get(key(block)) !== item) {
-          finishForeground(item);
-        } else {
-          displayCode(item, block, text);
-        }
-      })
-      .catch(() => {
-        finishForeground(item);
-        item.failed = true;
-        element.classList.remove('pageLoading');
-        element.textContent = 'Cannot load diff. Reload the review.';
+      },
+      noteLine() {
         actions.noteLine();
-      });
-  };
+      },
+      openRows(block, row, from) {
+        actions.openRows(block, row, from);
+      },
+      openGap(index, gap, from) {
+        actions.openGap(index, gap, from);
+      },
+    },
+  });
 
-  const attach = (block: Block, anchorElement: Element | null = null) => {
-    const element = document.createElement('div');
-    const item: Mounted = { element, block, controller: new AbortController() };
-
-    mounted.set(key(block), item);
-    canvas.insertBefore(element, anchorElement);
-
-    if (block.page < 0) {
-      attachHeader(block, element, headerState(block.index));
-      reportShown([block.index]);
-
-      return;
-    }
-
-    element.className = 'page';
-
-    if (isGap(block)) {
-      element.classList.add('gapRow');
-      element.style.height = pixels(block.height);
-      fillGap(item);
-    } else if (block.loading === true) {
-      attachLoading(block, item);
-    } else if (block.row) {
-      attachRow(block, block.row, item);
-    } else {
-      attachCode(block, item);
-    }
-  };
-
-  const prune = (needed: Set<ReturnType<typeof key>>) => {
-    for (const [block, item] of mounted) {
-      if (needed.has(block)) {
-        continue;
-      }
-
-      if (item.element.contains(document.activeElement)) {
-        node.focus({ preventScroll: true });
-      }
-
-      pendingRepaint.delete(item);
-      finishForeground(item);
-      item.controller.abort();
-      matches.drop(item.element);
-
-      if (item.slot) {
-        renderer.release(item.slot, item.block);
-      }
-
-      observer.unobserve(item.element);
-      item.element.remove();
-      mounted.delete(block);
-    }
-  };
-
-  const matches = matchMarks((index) => documents.loaded.get(index)?.visible ?? []);
+  const stage = createStage({
+    node,
+    dock,
+    track,
+    canvas,
+    mounted,
+    isClosed: (index) => collapsed.has(index),
+    attach,
+  });
 
   let searching: Search | undefined;
 
@@ -1055,73 +823,7 @@ export const viewport = (
     }
   };
 
-  const positionHeader = (block: Block, item: Mounted) => {
-    item.element.toggleAttribute('data-closed', block.closed === true);
-    item.element.toggleAttribute('data-joins-previous', block.joinsPrevious === true);
-    item.element.toggleAttribute('data-joins-next', block.joinsNext === true);
-
-    const expanded = !collapsed.has(block.index);
-
-    if (item.expanded === expanded) {
-      return;
-    }
-
-    item.headerButton ??= item.element.querySelector('button') ?? undefined;
-    const button = item.headerButton;
-    const action = expanded ? 'Collapse file' : 'Expand file';
-
-    if (button) {
-      item.expanded = expanded;
-      button.setAttribute('aria-expanded', String(expanded));
-      setTip(button, action, block.file.path);
-    }
-  };
-
-  const position = (block: Block, item: Mounted, shift: number) => {
-    const { element } = item;
-
-    item.block = block;
-    const targetTop = block.top - shift;
-
-    if (item.top !== targetTop) {
-      item.top = targetTop;
-      element.style.top = targetTop + 'px';
-    }
-
-    if (block.page < 0) {
-      positionHeader(block, item);
-
-      return;
-    }
-
-    // A new width can change the plan before the page is drawn, or when it cannot load.
-    if (block.row === undefined && isReserved(element)) {
-      element.style.height = block.height + 'px';
-    }
-
-    const groupStart = block.groupStart === true;
-
-    if (item.groupStart !== groupStart) {
-      item.groupStart = groupStart;
-      element.classList.toggle('groupStart', groupStart);
-    }
-
-    const codeContinuation = block.codeContinuation === true;
-
-    if (item.codeContinuation !== codeContinuation) {
-      item.codeContinuation = codeContinuation;
-      element.classList.toggle('codeContinuation', codeContinuation);
-    }
-
-    const cardEnd = block.cardEnd === true;
-
-    if (item.cardEnd !== cardEnd) {
-      item.cardEnd = cardEnd;
-      element.classList.toggle('cardEnd', cardEnd);
-    }
-  };
-
-  const evict = (needed: Set<Block>) => {
+  const evict = (needed: ReadonlySet<Block>) => {
     if (documents.loaded.size > cacheSize) {
       let evicted = false;
       const inView = new Set(Array.from(needed, (block) => block.index));
@@ -1211,7 +913,7 @@ export const viewport = (
     item.headerButton = undefined;
     item.expanded = undefined;
     attachHeader(item.block, item.element, headerState(index));
-    positionHeader(item.block, item);
+    stage.positionHeader(item.block, item);
     restoreFocus(index, focused);
   };
 
@@ -1266,163 +968,15 @@ export const viewport = (
     return true;
   };
 
-  const dockHeader = (block: Block) => {
-    const heading = mounted.get(key(block))?.element;
-
-    if (heading && heading.parentElement !== dock) {
-      const previous = dock.firstElementChild;
-      const focused = document.activeElement;
-      const incoming = focused instanceof HTMLElement && heading.contains(focused);
-
-      if (previous) {
-        if (previous.contains(focused)) {
-          node.focus({ preventScroll: true });
-        }
-
-        canvas.append(previous);
-      }
-
-      dock.append(heading);
-
-      if (incoming) {
-        focused.focus({ preventScroll: true });
-      }
-    }
-  };
-
-  const isBlockReady = (block: Block): boolean => {
-    if (block.rows === undefined || mounted.has(key(block))) {
-      return true;
-    }
-
-    return renderer.hasRendered(block.page) || cache.peek(block.page) !== undefined;
-  };
-
-  const collectNeeded = (visible: Block, top: number, viewportHeight: number): Set<Block> => {
-    const viewSpec = { top, height: viewportHeight, direction: scrollDirection };
-    const immediate = windowBlocks(laid.plan.blocks, viewSpec, immediateOverscan);
-    const wide = windowBlocks(laid.plan.blocks, viewSpec, overscan);
-    const needed = new Set<Block>([visible]);
-    let first = immediate.first;
-    let last = immediate.last;
-
-    const canDraw = (index: number) => {
-      const block = laid.plan.blocks[index];
-
-      return block !== undefined && isBlockReady(block);
-    };
-
-    // Stops at the first page that is not read, so what is drawn has no holes.
-    while (first > wide.first && canDraw(first - 1)) {
-      first--;
-    }
-
-    while (last < wide.last && canDraw(last + 1)) {
-      last++;
-    }
-
-    const inUse = written.now();
-    const isAbove = inUse !== undefined && inUse.top < (laid.plan.blocks[first]?.top ?? 0);
-
-    // Its place in the list says where it goes, so what is held above comes first.
-    if (isAbove) {
-      needed.add(inUse);
-    }
-
-    for (const block of laid.plan.blocks.slice(first, last + 1)) {
-      needed.add(block);
-    }
-
-    if (inUse) {
-      needed.add(inUse);
-    }
-
-    return needed;
-  };
-
-  const putBefore = (element: HTMLElement, cursor: Element | null) => {
-    const above = cursor?.previousElementSibling ?? null;
-
-    if (!element.contains(document.activeElement)) {
-      canvas.insertBefore(element, cursor);
-
-      return;
-    }
-
-    // Moving it would take the focus out of it, so move what is before it.
-    while (element.previousElementSibling && element.previousElementSibling !== above) {
-      canvas.append(element.previousElementSibling);
-    }
-  };
-
-  const syncDom = (needed: Set<Block>, visible: Block, shift: number) => {
-    const added: Mounted[] = [];
-    let cursor: Element | null = null;
-
-    for (const block of needed) {
-      const id = key(block);
-      const isNew = !mounted.has(id);
-
-      if (isNew) {
-        const insertAt = block === visible ? null : cursor;
-
-        attach(block, insertAt);
-      }
-
-      const item = mounted.get(id);
-
-      if (!item) {
-        continue;
-      }
-
-      if (isNew) {
-        added.push(item);
-      }
-
-      position(block, item, shift);
-
-      if (block === visible) {
-        dockHeader(visible);
-        cursor = canvas.firstElementChild;
-      } else {
-        if (!isNew && item.element !== cursor) {
-          putBefore(item.element, cursor);
-        }
-
-        cursor = item.element.nextElementSibling;
-      }
-    }
-
-    painting.annotateRows(added);
-  };
-
-  /**
-   * Chromium scrolls before the pages are drawn. The stage spans the drawn pages and sticks at
-   * their ends, so a fast scroll stops at the last page instead of showing an empty pane.
-   */
-  const placeStage = (
-    blocks: readonly Block[],
-    view: { top: number; height: number },
-    shift: number,
-  ) => {
-    let first = view.top;
-    let last = view.top + view.height;
-
-    for (const block of blocks) {
-      first = Math.min(first, block.top);
-      last = Math.max(last, block.top + block.height);
-    }
-
-    const start = Math.max(0, first - shift);
-    const height = last - shift - start;
-    const inset = pixels(Math.min(0, view.height - height));
-
-    spacer.style.height = pixels(start);
-    stage.style.height = pixels(height);
-    stage.style.top = inset;
-    stage.style.bottom = inset;
-    canvas.style.top = pixels(-start);
-  };
+  const needs = neededPages({
+    signal,
+    laid,
+    mounted,
+    cache,
+    renderer,
+    gaps,
+    writtenPage: () => written.now(),
+  });
 
   /** What the stage shows, until the pages of a new place are read. */
   let staged = { keys: new Set<ReturnType<typeof key>>(), plan: laid.plan, shift: 0 };
@@ -1443,28 +997,6 @@ export const viewport = (
     if (learned.size > 0) {
       learnFrame ??= requestAnimationFrame(actions.showLearned);
     }
-  };
-
-  const isPageUnread = (block: Block): boolean => {
-    const item = mounted.get(key(block));
-
-    if (item) {
-      return item.loading === true;
-    }
-
-    return !renderer.hasRendered(block.page) && cache.peek(block.page) === undefined;
-  };
-
-  /** Says whether code in view, or what its hidden lines say, is still being read. */
-  const unreadIn = (needed: ReadonlySet<Block>, top: number, height: number): (() => boolean) => {
-    const inView = Array.from(needed).filter(
-      (block) => block.top < top + height && block.top + block.height > top,
-    );
-
-    const code = inView.filter(({ rows }) => rows !== undefined);
-    const partial = inView.filter(({ rows, gap }) => rows !== undefined || gap !== undefined);
-
-    return () => code.some(isPageUnread) || partial.some(({ index }) => gaps.isAsking(index));
   };
 
   const canKeepStage = (keys: ReadonlySet<ReturnType<typeof key>>, shift: number): boolean => {
@@ -1501,13 +1033,13 @@ export const viewport = (
 
   /** Draws the needed pages. A fast scroll keeps the last code in view until they are read. */
   const drawPages = (
-    needed: Set<Block>,
+    needed: ReadonlySet<Block>,
     visible: Block,
     view: { top: number; height: number },
     shift: number,
   ) => {
     const keys = new Set(Array.from(needed, key));
-    const unread = unreadIn(needed, view.top, view.height);
+    const unread = needs.unreadIn(needed, view);
 
     const show = () => {
       prune(keys);
@@ -1521,7 +1053,7 @@ export const viewport = (
         return block !== visible && !isFar;
       });
 
-      placeStage(inCanvas, view, shift);
+      stage.place(inCanvas, view, shift);
       staged = { keys, plan: laid.plan, shift };
     };
 
@@ -1532,14 +1064,14 @@ export const viewport = (
       // A slower read shows that it loads.
       swapTimer ??= setTimeout(showSwap, holdLimit);
 
-      syncDom(needed, visible, shift);
+      painting.annotateRows(stage.sync(needed, visible, shift));
 
       return;
     }
 
     cancelSwap();
     prune(keys);
-    syncDom(needed, visible, shift);
+    painting.annotateRows(stage.sync(needed, visible, shift));
     show();
   };
 
@@ -1556,10 +1088,12 @@ export const viewport = (
   };
 
   const drawVisible = (docked: Block, top: number, physicalTop: number, currentHeight: number) => {
-    scrolling.during({ top, physicalTop, height: currentHeight }, () => {
+    const view = { top, height: currentHeight };
+
+    scrolling.during({ ...view, physicalTop }, () => {
       const drawnFor = laid.plan;
       let visible = docked;
-      let needed = collectNeeded(visible, top, currentHeight);
+      let needed = needs.collect(visible, view, scrollDirection);
       const shift = top - physicalTop;
 
       prefetcher.update(top, currentHeight, scrollDirection);
@@ -1568,17 +1102,13 @@ export const viewport = (
       // Dropping a preview makes a new plan, and changes are found by the blocks of that plan.
       if (laid.plan !== drawnFor) {
         visible = dockedHeader(laid.plan.headers, top) ?? docked;
-        needed = collectNeeded(visible, top, currentHeight);
+        needed = needs.collect(visible, view, scrollDirection);
       }
 
       dock.toggleAttribute('data-scrolled', top > fileStart(visible));
 
-      const near = Array.from(needed).filter(
-        ({ rows, gap }) => rows !== undefined || gap !== undefined,
-      );
-
-      followGaps(new Set(near.map(({ index }) => index)));
-      drawPages(needed, visible, { top, height: currentHeight }, shift);
+      needs.followGaps(needed, scrollDirection);
+      drawPages(needed, visible, view, shift);
 
       for (const item of pendingRepaint) {
         fresh.push(item);
@@ -3023,7 +2553,7 @@ export const viewport = (
     },
     close(): void {
       clearTimeout(noting);
-      clearTimeout(idleTimer);
+      needs.close();
 
       if (learnFrame !== undefined) {
         cancelAnimationFrame(learnFrame);

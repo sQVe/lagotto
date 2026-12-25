@@ -13,7 +13,7 @@ extra_docs = ["docs/design-system.md"]
 
 [[large_files]]
 path = "src/ui/DiffView/viewport.ts"
-lines = 3050
+lines = 2600
 reason = "One scroll state machine, which a load also has to save and restore"
 
 [modules."app/browserHost"]
@@ -485,6 +485,38 @@ imports = [
 path = "src/ui/DiffView/mounted.ts"
 imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/pages/pageRenderer"]
 
+[modules."ui/DiffView/pages/blockDrawing"]
+path = "src/ui/DiffView/pages/blockDrawing.ts"
+imports = [
+  "kit/style/rowHeights",
+  "ui/DiffView/gaps",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/matchMarks",
+  "ui/DiffView/mounted",
+  "ui/DiffView/pages/foreground",
+  "ui/DiffView/pages/pageCache",
+  "ui/DiffView/pages/pagePrefetch",
+  "ui/DiffView/pages/pageRenderer",
+  "ui/DiffView/prose",
+  "ui/DiffView/scroll/horizontal",
+  "ui/DiffView/selection",
+]
+
+[modules."ui/DiffView/pages/foreground"]
+path = "src/ui/DiffView/pages/foreground.ts"
+imports = ["ui/DiffView/mounted", "ui/DiffView/pages/pagePrefetch"]
+
+[modules."ui/DiffView/pages/neededPages"]
+path = "src/ui/DiffView/pages/neededPages.ts"
+imports = [
+  "ui/DiffView/gaps",
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/mounted",
+  "ui/DiffView/pages/pageCache",
+  "ui/DiffView/pages/pageRenderer",
+]
+
 [modules."ui/DiffView/pages/pageCache"]
 path = "src/ui/DiffView/pages/pageCache.ts"
 imports = ["ui/DiffView/selection"]
@@ -506,6 +538,15 @@ imports = [
   "kit/style/rowHeights",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
+]
+
+[modules."ui/DiffView/pages/stage"]
+path = "src/ui/DiffView/pages/stage.ts"
+imports = [
+  "kit/overlays/Tooltip",
+  "kit/style/rowHeights",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/mounted",
 ]
 
 [modules."ui/DiffView/partMarks"]
@@ -636,7 +677,6 @@ path = "src/ui/DiffView/viewport.ts"
 imports = [
   "core/choices",
   "core/review",
-  "kit/overlays/Tooltip",
   "kit/style/codeStyle",
   "kit/style/rowHeights",
   "ui/DiffView/arranging/hiddenCode",
@@ -656,13 +696,16 @@ imports = [
   "ui/DiffView/layout/stops",
   "ui/DiffView/matchMarks",
   "ui/DiffView/mounted",
+  "ui/DiffView/pages/blockDrawing",
+  "ui/DiffView/pages/foreground",
+  "ui/DiffView/pages/neededPages",
   "ui/DiffView/pages/pageCache",
   "ui/DiffView/pages/pagePrefetch",
   "ui/DiffView/pages/pageRenderer",
+  "ui/DiffView/pages/stage",
   "ui/DiffView/partMarks",
   "ui/DiffView/prose",
   "ui/DiffView/scroll/heldLine",
-  "ui/DiffView/scroll/horizontal",
   "ui/DiffView/scroll/passedEnd",
   "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/scroller",
