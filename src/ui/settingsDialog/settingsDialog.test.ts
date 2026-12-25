@@ -61,13 +61,15 @@ const start = Effect.fn('start')(function* (
 const field = (place: string) => HtmlLocator.role('textbox', { name: 'Hide files in ' + place });
 const scope = HtmlLocator.role('combobox', { name: 'Settings for' });
 const hides = (folder: string) => ({ elsewhere: { [folder]: '*.ts' } });
+const showAll = HtmlLocator.role('button', { name: 'Show all' });
+
 const saved = (changes: typeof ChoiceChanges.Type) => ReviewMessage.SavedChoices({ changes });
 
 it.effect('changes the same choices as the menus, at once', () =>
   Effect.gen(function* () {
     const scene = yield* start();
 
-    scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.click(HtmlLocator.role('button', { name: 'Settings' }));
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.click(HtmlLocator.role('button', { name: 'Diff' }));
     scene.expect(HtmlLocator.role('button', { name: 'Put back Wrap long lines' })).toBeAbsent();
@@ -133,7 +135,7 @@ it.effect('changes how code looks, at once', () =>
   Effect.gen(function* () {
     const scene = yield* start();
 
-    scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.click(HtmlLocator.role('button', { name: 'Settings' }));
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
 
     scene.childEmit(NumberField, { _tag: 'Updated', value: 14, reason: 'increment-press' });
@@ -173,7 +175,7 @@ it.effect('says when the font is not on this computer, also when it was chosen b
     const font = HtmlLocator.role('combobox', { name: 'Font' });
     const missing = 'Not found, or without Latin letters, so IBM Plex Mono is used.';
 
-    scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.click(HtmlLocator.role('button', { name: 'Settings' }));
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.expectExact(CheckFont.make({ font: 'Gone' }));
     scene.resolve(CheckFont, ReviewMessage.CheckedFont({ lacksFont: true }));
@@ -200,7 +202,7 @@ it.effect('hides whitespace changes by the same choice as the View menu, and put
     const whitespace = HtmlLocator.role('switch', { name: 'Hide whitespace changes' });
     const back = HtmlLocator.role('button', { name: 'Put back Hide whitespace changes' });
 
-    scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.click(HtmlLocator.role('button', { name: 'Settings' }));
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.click(HtmlLocator.role('button', { name: 'Diff' }));
     scene.expect(whitespace).toBeChecked();
@@ -227,7 +229,10 @@ it.effect('hides files from all three places, and says by which', () =>
   Effect.gen(function* () {
     const scene = yield* start({ hide: 'view.ts' }, { hide: ['*.snap'] });
 
-    scene.expect(Locator.text('2 of 3 files hidden, 1 by lagotto.json')).toExist();
+    scene
+      .expect(Locator.text('2 hidden'))
+      .toHaveAttribute('data-tip', '2 of 3 files hidden, 1 by lagotto.json');
+
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.expect(field('lagotto')).toHaveValue('view.ts');
@@ -237,8 +242,8 @@ it.effect('hides files from all three places, and says by which', () =>
     scene.resolve(SaveChoices, saved({ hideEverywhere: '*.yaml' }));
 
     scene
-      .expect(Locator.text('3 of 3 files hidden, 1 by lagotto.json, 1 in all repositories'))
-      .toExist();
+      .expect(Locator.text('3 hidden'))
+      .toHaveAttribute('data-tip', '3 of 3 files hidden, 1 by lagotto.json, 1 in all repositories');
   }),
 );
 
@@ -248,11 +253,11 @@ it.effect('says what lagotto.json hides while the sidebar is closed too', () =>
     const state = 'topic against origin/main, 2 of 3 files shown, hidden: 1 by lagotto.json';
 
     const below = Locator.className('hiddenBelow');
-    const showAll = Locator.text('Show all').pipe(Locator.inside(below));
+    const showBelow = Locator.text('Show all').pipe(Locator.inside(below));
 
     scene.expect(HtmlLocator.role('button', { name: 'Show sidebar, ' + state })).toExist();
     scene.expect(below).toHaveText('1 of 3 files hidden, 1 by lagotto.jsonShow all');
-    scene.click(showAll);
+    scene.click(showBelow);
     scene.expect(below).toBeAbsent();
   }),
 );
@@ -278,7 +283,7 @@ it.effect('Show all passes over the other places without changing them, until th
   Effect.gen(function* () {
     const scene = yield* start({ hideEverywhere: '*.yaml' }, { hide: ['*.snap'] });
 
-    scene.click('Show all').expectExact();
+    scene.click(showAll).expectExact();
     scene.expect(HtmlLocator.role('status')).toHaveText('3 files');
 
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
@@ -287,7 +292,10 @@ it.effect('Show all passes over the other places without changing them, until th
     scene.expect(field('all repositories')).toHaveValue('*.yaml');
     scene.type(field('all repositories'), '*.lock, *.yaml');
     scene.resolve(SaveChoices, saved({ hideEverywhere: '*.lock, *.yaml' }));
-    scene.expect(Locator.text('1 of 3 files hidden, 1 in all repositories')).toExist();
+
+    scene
+      .expect(Locator.text('1 hidden'))
+      .toHaveAttribute('data-tip', '1 of 3 files hidden, 1 in all repositories');
   }),
 );
 
@@ -296,10 +304,13 @@ it.effect('Show all only ends a search when no file is hidden', () =>
     const scene = yield* start({ hide: '!*.snap' }, { hide: ['*.snap'] });
 
     scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: 'view' });
-    scene.click('Show all').expectExact();
+    scene.childEmit(CommandMenu, { _tag: 'PickedAll' }).expectExact();
     scene.childEmit(FileFilter, { _tag: 'TypedHide', patterns: '' });
     scene.resolve(SaveChoices, saved({ hide: '' }));
-    scene.expect(Locator.text('1 of 3 files hidden, 1 by lagotto.json')).toExist();
+
+    scene
+      .expect(Locator.text('1 hidden'))
+      .toHaveAttribute('data-tip', '1 of 3 files hidden, 1 by lagotto.json');
   }),
 );
 
@@ -310,7 +321,7 @@ it.effect('Show all keeps a picked file that lagotto.json hides', () =>
     scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: 'view.ts.snap' });
     scene.childEmit(CommandMenu, { _tag: 'PickedFile', index: 1 });
     scene.resolve(FocusDiff, ReviewMessage.FocusedDiff());
-    scene.click('Show all').expectExact();
+    scene.childEmit(CommandMenu, { _tag: 'PickedAll' }).expectExact();
     scene.expect(HtmlLocator.role('status')).toHaveText('3 files');
   }),
 );
@@ -323,7 +334,7 @@ it.effect('says in Settings that a choice is not saved', () =>
     const changes = { wrap: false };
     const message = 'The disk is full.';
 
-    scene.childEmit(ViewMenu, { _tag: 'PickedSettings' });
+    scene.click(HtmlLocator.role('button', { name: 'Settings' }));
     scene.resolve(HtmlCommand.WaitForPaint, undefined);
     scene.click(HtmlLocator.role('button', { name: 'Diff' }));
     scene.click(HtmlLocator.role('switch', { name: 'Wrap long lines' }));
@@ -383,7 +394,10 @@ it.effect('changes what another repository hides, and not this review', () =>
     scene.type(field('shop'), '*.ts');
     scene.expectExact(SaveChoices.make({ changes }));
     scene.resolve(SaveChoices, ReviewMessage.FailedSave({ changes, message }));
-    scene.expect(Locator.text('1 of 3 files hidden, 1 in all repositories')).toExist();
+
+    scene
+      .expect(Locator.text('1 hidden'))
+      .toHaveAttribute('data-tip', '1 of 3 files hidden, 1 in all repositories');
 
     scene.click(HtmlLocator.role('button', { name: 'Put back Hide files' }));
     const cleared = { elsewhere: { '/code/shop/.git': '' } };

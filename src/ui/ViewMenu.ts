@@ -28,8 +28,6 @@ export const whitespaceName = 'Hide whitespace changes';
 export const renderedName = 'Show rendered';
 const groupingName = 'Group files by kind';
 
-const settingsName = 'Settings…';
-
 const Events = UiSchema.TaggedEnum({
   PickedGrouping: { grouping: Grouping },
   PickedLayout: { layout: Layout },
@@ -37,7 +35,6 @@ const Events = UiSchema.TaggedEnum({
   PickedWrap: { wrap: Schema.Boolean },
   PickedWhitespace: { hide: Schema.Boolean },
   FoldedFiles: { closed: Schema.Boolean },
-  PickedSettings: {},
 });
 
 const Messages = UiSchema.TaggedEnum({
@@ -86,10 +83,6 @@ export const ViewMenu = Html.component({
         return context.emit(Events.FoldedFiles({ closed: option === foldFilesNames.collapse }));
       }
 
-      if (option === settingsName) {
-        return context.emit(Events.PickedSettings());
-      }
-
       const picked = layouts.find(([, name]) => name === option);
 
       return picked ? context.emit(Events.PickedLayout({ layout: picked[0] })) : context.model;
@@ -116,7 +109,7 @@ export const ViewMenu = Html.component({
       heading: 'Layout',
       description: 'View, ' + state,
       state,
-      icon: icons.view,
+      icon: icons.columns,
       open: model.open,
       options,
       switches: {
@@ -131,7 +124,6 @@ export const ViewMenu = Html.component({
       actions: [
         { name: foldFilesNames.collapse, disabled: !folds.open },
         { name: foldFilesNames.expand, disabled: !folds.closed },
-        { name: settingsName, disabled: false },
       ],
       opened: Messages.OpenedOptions(),
       closed: Messages.ClosedOptions(),

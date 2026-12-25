@@ -10,10 +10,11 @@ import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
 import { drawDeleted } from '../comments.ts';
 import { describeHidden, describeOutside } from '../hiding.ts';
-import { countMatching, isSearching } from '../narrowing.ts';
+import { countMatching, describeSearch, isSearching } from '../narrowing.ts';
 import { clearNames } from '../queue.ts';
 import { loadButton } from '../reload/loadButton.ts';
 import { matchList } from '../textSearch/matchList.ts';
+import { doneIn, describeViewed } from '../viewed.ts';
 import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
 import { statusNames } from './opening.ts';
@@ -127,20 +128,36 @@ export const drawSelection = (
   );
 };
 
-export const drawShowAll = (
-  h: H,
-  model: Ready,
-): Drawn<HTMLParagraphElement, 'p'> | Drawn<HTMLButtonElement, 'button'> | null => {
+/** Hidden files come before the progress, so that no file is missing without a word. */
+export const drawListState = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> => {
+  const total = model.review.files.length;
   const hidden = model.hidden.length;
-  const showAllFiles = button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all');
+  const viewed = model.viewed.length;
+  const cleared = doneIn(model).size - viewed;
+  const searching = isSearching(model) ? '' : undefined;
 
-  if (hidden > 0) {
-    const words = describeHidden(hidden, model.review.files.length, model.hiddenBy);
+  const progress = total === 0 ? null : h.p.children(describeViewed({ viewed, cleared }, total));
 
-    return h.p.class('filesHidden').children(words, showAllFiles);
-  }
+  const details = describeHidden(hidden, total, model.hiddenBy);
+  const left = h.p.attrs(tip(details)).children(hidden + ' hidden');
 
-  return isSearching(model) && model.selection.length === 0 ? showAllFiles : null;
+  const showAllFiles = button(h, 'icon', ReviewMessage.ClickedShowAll())
+    .attr('aria-label', 'Show all')
+    .attrs(tip('Show all', details))
+    .children(drawIcon(h, icons.clear));
+
+  const state = hidden > 0 ? left : progress;
+  const shown = isSearching(model) ? null : state;
+  const all = hidden > 0 ? showAllFiles : null;
+
+  return h.div
+    .class('listState')
+    .attr('data-searching', searching)
+    .children(
+      h.p.class('filesCount').attr('role', 'status').children(describeSearch(model).status),
+      shown,
+      all,
+    );
 };
 
 export const describeCleared = ({ length }: readonly number[]): string =>
@@ -171,7 +188,15 @@ export const drawHiddenBelow = (h: H, model: Ready): Drawn<HTMLElement, 'footer'
   const isHiding = describeOutside(model.hiddenBy) !== undefined;
 
   const isUseful = isHiding || model.undoable.length > 0;
-  const hidden = isHiding ? drawShowAll(h, model) : null;
+
+  const hidden = isHiding
+    ? h.p
+        .class('filesHidden')
+        .children(
+          describeHidden(model.hidden.length, model.review.files.length, model.hiddenBy),
+          button(h, 'small', ReviewMessage.ClickedShowAll()).children('Show all'),
+        )
+    : null;
 
   return model.choices.sidebar || !isUseful
     ? null

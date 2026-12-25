@@ -38,11 +38,11 @@ it.effect('narrows by name and kind, counts the files and shows all again', () =
     scene.expect(count).toHaveText('1 of 2 files');
 
     scene.childEmit(FileFilter, { _tag: 'PickedKind', kind: 'Generated' });
-    scene.expect(count).toHaveText('0 of 2 files');
+    scene.expect(count).toHaveText('0 of 2 files · 1 hidden');
     scene.expect(Locator.text('No files match.')).toExist();
     scene.expect(HtmlLocator.role('heading', { level: 2 })).toHaveCount(0);
 
-    scene.click('Show all');
+    scene.click(HtmlLocator.role('button', { name: 'Show all' }));
     scene.expect(count).toHaveText('2 files');
   }),
 );
@@ -259,7 +259,7 @@ it.effect('says that every file is hidden, and shows them again', () =>
 
     scene.resolve(ReadReview, none).expectMount(ResizePanel({}));
     scene.expect(Locator.text('Every file is hidden.')).toExist();
-    scene.expect(Locator.text('2 of 2 files hidden')).toExist();
+    scene.expect(Locator.text('2 hidden')).toExist();
     scene.click('Show all files');
     scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
     scene.expect(HtmlLocator.role('status')).toHaveText('2 files');
@@ -300,7 +300,7 @@ it.effect('hides what is picked in a menu, after what is hidden already', () =>
     scene.childEmit(ActionMenu, '0', { _tag: 'HidFiles', pattern: '*.yaml' });
     scene.expectExact(saveHide('docs/, *.yaml'));
     scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'docs/, *.yaml' } }));
-    scene.expect(Locator.text('1 of 2 files hidden')).toExist();
+    scene.expect(Locator.text('1 hidden')).toExist();
   }),
 );
 

@@ -266,7 +266,8 @@ export const describeSearch = (
   const counted = countFiles(total, shown);
 
   if (!found) {
-    const inList = countFiles(total, matching);
+    const isBoth = isSearching(model) && hidden.length > 0;
+    const inList = countFiles(total, matching) + (isBoth ? ' · ' + hidden.length + ' hidden' : '');
 
     return {
       counted,

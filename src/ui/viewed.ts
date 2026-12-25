@@ -1,5 +1,3 @@
-import type { Html } from 'effect/ui/html';
-
 import { addLines, countLines, everyLine, noLines, removeLines } from '../core/lineRanges.ts';
 import type { Lines } from '../core/lineRanges.ts';
 import type { Cleared, Mark, Part, Queued } from '../core/review.ts';
@@ -337,30 +335,13 @@ export const isSelectedViewed = ({
 }: Pick<Viewing, 'listed' | 'viewed'> & { readonly selected: number }): boolean | undefined =>
   listed.includes(selected) ? viewed.includes(selected) : undefined;
 
-export const viewedCount = <M>(
-  h: Html.H<M>,
+export const describeViewed = (
   { viewed, cleared }: { readonly viewed: number; readonly cleared: number },
   total: number,
-): Html.Element<M, never, Html.Events, HTMLDivElement, 'div'> | null => {
-  if (total === 0) {
-    return null;
-  }
-
+): string => {
   const others = cleared > 0 ? ', ' + cleared + ' not read' : '';
-  const some = viewed + ' of ' + total + ' viewed' + others;
-  const text = viewed === total ? 'All ' + total + ' viewed' : some;
-  const percent = 100;
-  const widthOf = (files: number) => ({ width: (percent * files) / total + '%' });
 
-  return h.div.class('viewedCount').children(
-    text,
-    // Cleared files leave nothing to do, so the bar is full once the others are viewed.
-    h.div
-      .class('viewedBar')
-      .attr('aria-hidden', 'true')
-      .children(
-        h.div.style(widthOf(viewed)),
-        h.div.attr('data-cleared', '').style(widthOf(cleared)),
-      ),
-  );
+  return viewed === total
+    ? 'All ' + total + ' viewed'
+    : viewed + ' of ' + total + ' viewed' + others;
 };

@@ -92,16 +92,18 @@ Use the fixture from the previous section, with a few more source files.
    empty field that keeps the focus, and every file.
 3. With the keyboard alone, tab to Filter files, open it and pick Tests. Expect only tests, the
    other kinds to fade, the button to get a dot and say how many files are hidden, a check at the
-   end of the row, and the bottom of the sidebar to say it too. Pick Docs too and expect it to
-   darken and its files to join. Pick Docs again. Pick Tests again and expect every file.
+   end of the row, and the bottom of the sidebar to say it too, with a cross. Pick Docs too and
+   expect it to darken and its files to join. Pick Docs again. Pick Tests again and expect every
+   file.
 4. Pick Tests and open a source file with Ctrl+P. Expect its row with “not in filter”, also in its
    tooltip. Narrow the sidebar and expect those words to go before the name. Pick Docs and expect
    the file to leave the list.
 5. Leave out a file between two others. Drag from one into the next and copy. Expect no text from
    the file that is left out. Select text in one file, search for another and copy. Expect the
    clipboard to stay as it was.
-6. Type something that matches nothing. Expect “No files match.” and “0 of” in the count. Press Show
-   all and expect every file and an empty field. While nothing matches, Tab should skip the diff.
+6. Type something that matches nothing. Expect “No files match.” and “0 of” in the count. Press the
+   cross below the tree and expect every file and an empty field. While nothing matches, Tab should
+   skip the diff.
 7. Scroll into a file. Open Filter files and type `*.snap, docs/` in Hide, one letter at a time.
    Expect the tree and the diff to follow, and the same line at the top once its file is back, also
    after `*` hid everything. Type a folder in Only and expect what is in both to stay hidden. Press
@@ -642,8 +644,8 @@ again from Ctrl+K.
 1. Put two files in Review, view one, and view one change of a file with several. Point at the icon
    on the Files heading and expect “Clear the rest” with the number of files. Click it. Expect the
    file viewed in part alone in Files, and the others in Done, which counts viewed files and files
-   not read apart. The count at the bottom of the sidebar says both too, and its bar shows the
-   cleared files in a faint gray. Undo, double-click the icon and expect that to count once.
+   not read apart. The count at the bottom of the sidebar says both too. Undo, double-click the icon
+   and expect that to count once.
 2. Press Undo above that count. Expect every file back in its folder. Clear again, press R on a file
    and expect Undo gone.
 3. Search or pick a kind and clear. Expect only the files that match to go. With more files than fit
@@ -735,16 +737,16 @@ different repositories.
 Use the same fixture. Commit `{ "hide": ["*.snap", "docs/"] }` as `lagotto.json` on its `main`, and
 change files that match on the branch.
 
-1. Open Settings with Ctrl+, or ⌘, on macOS, from the View menu, with Ctrl+K and from Filter files.
-   Close it with Escape, with the hotkey and with a click outside. Expect the focus back where it
-   was.
+1. Open Settings with Ctrl+, or ⌘, on macOS, from the button beside View, with Ctrl+K and from
+   Filter files. Close it with Escape, with the hotkey and with a click outside. Expect the focus
+   back where it was.
 2. Change each setting with the keyboard alone. Expect the diff behind to follow at once, and the
    View menu to say the same. Press the arrow beside a changed setting. Expect the default, no arrow
    and the focus on the setting. Reload and expect what you chose.
 3. On Files, expect the open repository after Settings for. Hide a file there. Pick All repositories
-   and hide another. Expect the bottom of the sidebar to count all of them, and to say how many are
-   hidden by lagotto.json and in all repositories. Expect Filter files to say so too. Close the
-   sidebar and expect a row below the diff to say it.
+   and hide another. Expect the bottom of the sidebar to count all of them, and its tooltip to say
+   how many are hidden by lagotto.json and in all repositories. Expect Filter files to say so too.
+   Close the sidebar and expect a row below the diff to say it.
 4. Go back to the open repository and expect a row for what all repositories hide. Type a pattern
    that brings a file back, such as `!one.snap` or one file from the hidden `docs/`. Expect that
    file.
