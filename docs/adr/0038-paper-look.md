@@ -16,13 +16,15 @@ page, or a warm, dark one. Space sets files apart, not borders. Only what lies o
 such as a menu, dialog or comment, has a surface of its own with an edge and a shadow.
 
 Mark changed lines with a green or red bar and line number. Fill only the words that changed, so the
-eye goes to them first. Orange marks where the reader is and what needs attention.
+eye goes to them first. In a rendered document, give new and removed blocks a faint fill too,
+because the bar is far from the text and there are no line numbers. Orange marks where the reader is
+and what needs attention.
 
 ## Consequences
 
-More of the window belongs to the code, and a comment is easy to tell from it. A line that is new
-throughout has no fill, so only its bar and number tell it apart. Those two must stay easy to see.
-New parts have to be set apart by space or tone, which takes more care than drawing a border.
+More of the window belongs to the code, and a comment is easy to tell from it. A line of code that
+is new throughout has no fill, so only its bar and number tell it apart. Those two must stay easy to
+see. New parts have to be set apart by space or tone, which takes more care than drawing a border.
 
 ## Alternatives considered
 

@@ -48,11 +48,11 @@
   --color-match-current-text: #2a2722;
 
   --color-document: #fcfbf7;
-  --color-document-added: #fcfbf7;
+  --color-document-added: #f2f6ea;
   --color-document-added-word: #cfe8cf;
   --color-document-added-text: #2a2722;
   --color-document-added-sign: #2c7341;
-  --color-document-removed: #fcfbf7;
+  --color-document-removed: #fbf0e9;
   --color-document-removed-word: #f6d3c9;
   --color-document-removed-text: #2a2722;
   --color-document-removed-sign: #b0412c;
@@ -173,11 +173,11 @@
     --color-match-current-text: #1c1a17;
 
     --color-document: #1c1a17;
-    --color-document-added: #1c1a17;
+    --color-document-added: #1e251d;
     --color-document-added-word: #29472f;
     --color-document-added-text: #ebe6dc;
     --color-document-added-sign: #84cc98;
-    --color-document-removed: #1c1a17;
+    --color-document-removed: #2a201b;
     --color-document-removed-word: #5a2c22;
     --color-document-removed-text: #ebe6dc;
     --color-document-removed-sign: #f29c86;
