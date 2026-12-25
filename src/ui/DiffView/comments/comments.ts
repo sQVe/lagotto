@@ -226,9 +226,8 @@ export const isStartingComment = (): boolean => {
   const { activeElement } = document;
 
   return (
-    activeElement instanceof HTMLTextAreaElement &&
-    activeElement.matches('.commentField') &&
-    activeElement.value.trim() === ''
+    activeElement?.matches('.commentField') === true &&
+    activeElement.closest('.comment[data-empty]') !== null
   );
 };
 
@@ -303,10 +302,13 @@ export const diffComments = ({
   };
 
   const forget = (id: string) => {
+    const entry = entries.get(id);
+
     entries.delete(id);
     pointed = pointed === id ? undefined : pointed;
     focused = focused === id ? undefined : focused;
     wanted = wanted === id ? undefined : wanted;
+    entry?.box.field.close();
   };
 
   const drop = (id: string, text: string) => {
@@ -596,7 +598,7 @@ export const diffComments = ({
     try {
       action();
 
-      if (entries.get(id)?.box.field !== document.activeElement) {
+      if (entries.get(id)?.box.field.hasFocus() !== true) {
         wanted ??= id;
       }
     } finally {
@@ -624,7 +626,7 @@ export const diffComments = ({
       return undefined;
     }
 
-    box.field.focus({ preventScroll: true });
+    box.field.focus();
     isHeld = false;
 
     // The reader can have scrolled away from a comment that they already write in.
@@ -638,9 +640,7 @@ export const diffComments = ({
     const id = focused ?? '';
     const field = entries.get(id)?.box.field;
 
-    return field
-      ? { texts, cursor: { id, from: field.selectionStart, to: field.selectionEnd } }
-      : { texts };
+    return field ? { texts, cursor: { id, ...field.selected() } } : { texts };
   };
 
   const write = ({ texts, cursor }: Writing) => {
@@ -649,12 +649,12 @@ export const diffComments = ({
 
       if (text !== entry.comment.text) {
         entry.comment = { ...entry.comment, text };
-        entry.box.field.value = text;
+        entry.box.field.replace(text);
       }
     }
 
     if (cursor && entries.has(cursor.id)) {
-      entries.get(cursor.id)?.box.field.setSelectionRange(cursor.from, cursor.to);
+      entries.get(cursor.id)?.box.field.select(cursor.from, cursor.to);
       wanted = cursor.id;
       isHeld = true;
       place();
@@ -662,7 +662,14 @@ export const diffComments = ({
   };
 
   const close = () => {
+    const boxes = Array.from(entries.values(), ({ box }) => box);
+
     entries = new Map();
+
+    boxes.forEach(({ field }) => {
+      field.close();
+    });
+
     showAll([]);
     showCurrent([]);
   };

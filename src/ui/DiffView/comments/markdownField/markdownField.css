@@ -1,0 +1,121 @@
+/*
+ * CodeMirror adds its styles outside every layer, where they win from a layer. So this file has none
+ * either, and names one class more than CodeMirror does.
+ */
+.comment .markdownField.cm-editor {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+
+  & .cm-scroller {
+    overflow: visible;
+    font-family: inherit;
+    line-height: inherit;
+  }
+
+  & .cm-content {
+    min-height: 0;
+    padding: 0;
+    caret-color: var(--color-text);
+  }
+
+  & .cm-line {
+    /* Leaves room for the header of the file above it, and for the edge of the box below. */
+    scroll-margin: 48px 0 16px;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+
+  & .cm-placeholder {
+    color: var(--color-text-quiet);
+  }
+
+  /* As high as other lines, so that no code moves while the reader writes. */
+  & .markdownHeading,
+  & .markdownHeadingLarge {
+    font-weight: 650;
+  }
+
+  & .markdownHeadingLarge {
+    font-size: var(--text-reading);
+  }
+
+  & .markdownStrong {
+    font-weight: 650;
+  }
+
+  & .markdownEmphasis {
+    font-style: italic;
+  }
+
+  & .markdownStrike {
+    text-decoration: line-through;
+  }
+
+  & .markdownLink {
+    color: var(--color-link);
+    text-decoration: underline;
+  }
+
+  & .markdownCode {
+    border-radius: var(--radius-small);
+    padding: var(--space-1) var(--space-2);
+    background: var(--color-surface-inset);
+    color: var(--color-code-text);
+    font-family: var(--font-source);
+    font-size: var(--text-code);
+  }
+
+  & .markdownQuote {
+    border-left: 2px solid var(--color-control-edge);
+    padding-left: var(--space-4);
+    color: var(--color-text-quiet);
+  }
+
+  /* A longer item goes on below its text and not below its bullet. */
+  & .markdownItem {
+    padding-left: var(--space-7);
+    text-indent: calc(-1 * var(--space-7));
+  }
+
+  & .markdownMarker {
+    display: inline-block;
+    min-width: var(--space-7);
+    padding-left: var(--space-2);
+    text-indent: 0;
+    white-space: pre;
+  }
+
+  & .markdownTask {
+    width: 13px;
+    height: 13px;
+    margin: 0 var(--space-3) 0 var(--space-1);
+    accent-color: var(--color-control-selected-mark);
+    vertical-align: -2px;
+  }
+
+  & :is(.markdownCodeFirst, .markdownCodeLine, .markdownCodeLast, .markdownTable) {
+    font-family: var(--font-source);
+    font-size: var(--text-code);
+    tab-size: var(--size-tab);
+  }
+
+  & :is(.markdownCodeFirst, .markdownCodeLine, .markdownCodeLast) {
+    padding: 0 var(--space-4);
+    background: var(--color-surface-inset);
+    color: var(--color-code-text);
+  }
+
+  & .markdownCodeFirst {
+    border-radius: var(--radius-small) var(--radius-small) 0 0;
+  }
+
+  & .markdownCodeLast {
+    border-radius: 0 0 var(--radius-small) var(--radius-small);
+  }
+
+  & .markdownRule {
+    background: linear-gradient(var(--color-border), var(--color-border)) center / 100% 1px
+      no-repeat;
+  }
+}
