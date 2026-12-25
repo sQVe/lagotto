@@ -9,13 +9,11 @@ import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
 import { commentSubjects } from './comments/about.ts';
 import type { About } from './comments/about.ts';
-import { aroundOf } from './comments/around.ts';
 import { diffComments } from './comments/comments.ts';
 import type { Writing } from './comments/comments.ts';
-import { lastLine } from './comments/lines.ts';
-import type { Comment, Covered } from './comments/lines.ts';
+import type { Comment } from './comments/lines.ts';
 import { commentPainting } from './comments/painting.ts';
-import { placeInRows } from './comments/rendered.ts';
+import { writtenPage } from './comments/writtenPage.ts';
 import { currentLine } from './currentLine.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts';
 import { fileStates } from './fileHeader/fileStates.ts';
@@ -23,10 +21,12 @@ import type { States } from './fileHeader/fileStates.ts';
 import { gapStore } from './gaps/gaps.ts';
 import type { From, OldReaders, Shown } from './gaps/gaps.ts';
 import { drawGap } from './gaps/row.ts';
-import { nothingKept } from './keptReview.ts';
-import type { KeptReview } from './keptReview.ts';
+import { nothingKept } from './kept/kept.ts';
+import type { KeptReview } from './kept/kept.ts';
+import { returnToPlace } from './kept/returnToPlace.ts';
+import { seenPlace } from './kept/seenPlace.ts';
 import { columnRuler, dress } from './layout/columnRuler.ts';
-import { pagesIn, pageWith, placeIn } from './layout/place.ts';
+import { pagesIn, placeIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
 import {
   blockKey as key,
@@ -68,23 +68,13 @@ import { commentButton, markButton, partMarks, pickIn, showMark } from './partMa
 import type { Picked, PickedLines } from './partMarks/partMarks.ts';
 import { selectionIndex } from './partMarks/selectionMenu.ts';
 import type { Row } from './prose/markdown.ts';
-import {
-  loadDocument,
-  loadPictures,
-  renderRow,
-  reveal,
-  rowsToOpen,
-  textOf,
-} from './prose/prose.ts';
-import type { DocumentView } from './prose/prose.ts';
+import { loadDocument, loadPictures, renderRow, reveal, rowsToOpen } from './prose/prose.ts';
 import { blockWith, codeFrom, numberOf, stretchesIn, withoutWhitespace } from './quietDiff.ts';
 import { lineBelow, distanceTo } from './scroll/heldLine.ts';
 import type { HeldLine } from './scroll/heldLine.ts';
 import { horizontal } from './scroll/horizontal.ts';
 import { keptView } from './scroll/keptView.ts';
 import { passedEnd } from './scroll/passedEnd.ts';
-import { findAgain, readLines, seenOn } from './scroll/sameLine.ts';
-import type { ReadPage, SeenLine } from './scroll/sameLine.ts';
 import { afterResize } from './scroll/settle.ts';
 import { emptyCell, numberAt, numberCell } from './selection/codeRange.ts';
 import type { Read } from './selection/copiedText.ts';
@@ -181,18 +171,6 @@ const lacksChanges = (item: Mounted | undefined) =>
   item?.failed === true && item.block.gap === undefined;
 
 const cacheSize = 64;
-
-/** How many pages to look through for a line at once, the closest to its earlier place first. */
-const pagesAtOnce = 40;
-
-/** How long a newer review can take to draw before it shows anyway, in milliseconds. */
-const readyLimit = 2000;
-const readyStep = 16;
-
-const waitForStep = () =>
-  new Promise((resolve) => {
-    setTimeout(resolve, readyStep);
-  });
 
 /** How far from the left the colored edge of a change reacts where there is no line number. */
 const edgeWidth = 12;
@@ -777,46 +755,6 @@ export const viewport = (
     return loadDocument(index, file, base, cache.load, ending, expansions.get(index));
   };
 
-  const closedRows = new Map(older.openedRows);
-  /** The rows of a document to find again once it has loaded. */
-  let lostRows: NonNullable<KeptReview['place']> | undefined;
-  let hasFoundRow = false;
-
-  /** Opens the hidden rows that were open in the older version of the review. */
-  const openKeptRows = (index: number, view: DocumentView) => {
-    const texts = closedRows.get(index);
-
-    if (texts && closedRows.delete(index)) {
-      for (const [place, row] of view.rows.entries()) {
-        if (!row.changed && texts.has(textOf(row))) {
-          reveal(view, place, place);
-        }
-      }
-
-      expansions.set(index, view.expanded);
-    }
-  };
-
-  /** Puts the first row back that the document still has, or its start. */
-  const holdKeptRow = (index: number) => (): boolean => {
-    const place = lostRows;
-
-    if (place?.index !== index) {
-      return false;
-    }
-
-    lostRows = undefined;
-    const rows = documents.loaded.get(index)?.visible ?? [];
-
-    hasFoundRow = place.rows.some(({ text, top }) => {
-      const row = rows.find((other) => !other.gap && textOf(other) === text);
-
-      return row !== undefined && actions.pin(row, top);
-    });
-
-    return hasFoundRow;
-  };
-
   const attachLoading = (block: Block, item: Mounted) => {
     const { element } = item;
     const { index } = block;
@@ -840,11 +778,11 @@ export const viewport = (
         }
 
         documents.loaded.set(index, view);
-        openKeptRows(index, view);
+        returning.openRows(index, view);
         const destination = current === index ? targets.get(index) : undefined;
 
         targets.delete(index);
-        actions.refresh(index, destination, holdKeptRow(index));
+        actions.refresh(index, destination, () => returning.holdRow(index));
       })
       .catch(() => {
         finishForeground(item);
@@ -1963,7 +1901,7 @@ export const viewport = (
 
       if (view) {
         documents.loaded.set(block.index, view);
-        openKeptRows(block.index, view);
+        returning.openRows(block.index, view);
         promoted.push(block.index);
       }
     }
@@ -2020,54 +1958,6 @@ export const viewport = (
     return renderer.hasRendered(block.page) || cache.peek(block.page) !== undefined;
   };
 
-  /** Where the comment being written was last, for when its page is drawn again. */
-  let heldPage: { readonly id: string; readonly page: ReturnType<typeof key> } | undefined;
-
-  /** The row of a rendered document that a comment is under. */
-  const rowOf = (comment: Covered & { readonly index: number }) => {
-    const rows = documents.loaded.get(comment.index)?.visible ?? [];
-    const place = placeInRows(rows, comment);
-    const row = place && rows[place.at];
-
-    return row && plan.blocks.find((block) => block.row === row);
-  };
-
-  /** The page of the comment being written, which stays so that no letter runs a hotkey. */
-  const heldBlock = (): Block | undefined => {
-    const comment = comments.editing();
-
-    const item = Array.from(mounted.values()).find(({ element }) =>
-      element.contains(document.activeElement),
-    );
-
-    if (!comment) {
-      heldPage = undefined;
-
-      return undefined;
-    }
-
-    if (item) {
-      heldPage = { id: comment.id, page: key(item.block) };
-    }
-
-    const { id, index, under } = comment;
-
-    if (documents.rendered.has(index)) {
-      return rowOf(comment);
-    }
-
-    const file = files[index];
-    const page = heldPage?.id === id ? heldPage.page : undefined;
-    const line = { side: under === 'old' ? 'left' : 'right', number: lastLine(comment) } as const;
-    // Another layout has other pages.
-    const moved = page === undefined ? undefined : file && pageWith(file, line, drawing.layout);
-
-    return (
-      plan.blocks.find((block) => key(block) === page) ??
-      plan.blocks.find((block) => key(block) === moved)
-    );
-  };
-
   const collectNeeded = (visible: Block, top: number, viewportHeight: number): Set<Block> => {
     const viewSpec = { top, height: viewportHeight, direction: scrollDirection };
     const immediate = windowBlocks(plan.blocks, viewSpec, immediateOverscan);
@@ -2091,7 +1981,7 @@ export const viewport = (
       last++;
     }
 
-    const inUse = heldBlock();
+    const inUse = written.now();
     const isAbove = inUse !== undefined && inUse.top < (plan.blocks[first]?.top ?? 0);
 
     // Its place in the list says where it goes, so what is held above comes first.
@@ -2283,7 +2173,7 @@ export const viewport = (
       prune(keys);
 
       // The header of the file in view is in the dock, and its place can be far above.
-      const inUse = heldBlock();
+      const inUse = written.now();
 
       const inCanvas = Array.from(needed).filter((block) => {
         const isFar = block === inUse && !isNear(block, view);
@@ -4249,284 +4139,6 @@ export const viewport = (
     }
   }, signal);
 
-  const seenLines = (index: number) => {
-    const { top, bottom } = node.getBoundingClientRect();
-    const atTop = checkHeld() ?? lineAtTop();
-
-    // The held line knows which of its wrapped rows is at the top.
-    const atHeldRow = (seen: SeenLine, { page, side, line }: NonNullable<typeof held>['place']) => {
-      const isSameSide = atTop?.place.page === page && atTop.place.side === side;
-
-      return isSameSide && atTop.place.line === line
-        ? { ...seen, offset: atTop.offset, top: atTop.top }
-        : seen;
-    };
-
-    return Array.from(mounted.values())
-      .flatMap(({ block, element }) => {
-        const isOwn = block.index === index && block.rows !== undefined && isOnScreen(element);
-        const drawn = isOwn ? drawnPage(block.page) : undefined;
-        const text = cache.peek(block.page);
-
-        const lines =
-          drawn && text !== undefined ? seenOn(drawn, readLines(text), { top, bottom }) : [];
-
-        return lines.map(({ line, ...seen }) => {
-          const place = { page: block.page, side: seen.side, line };
-
-          return atHeldRow(seen, place);
-        });
-      })
-      .toSorted((a, b) => a.top - b.top);
-  };
-
-  const seenRows = (index: number) => {
-    const scroll = scrollPosition();
-    const view = scroll + node.clientHeight;
-
-    return plan.blocks.flatMap(({ index: own, row, top, height }) => {
-      const isSeen = own === index && top + height > scroll && top < view;
-      const text = row && isSeen && !row.gap ? textOf(row) : '';
-
-      return text.trim() === '' ? [] : [{ text, top: top - scroll }];
-    });
-  };
-
-  const keepPlace = (): KeptReview['place'] => {
-    const block = plan.blocks[locate(plan.blocks, scrollPosition())];
-
-    if (!block) {
-      return undefined;
-    }
-
-    const { index, file } = block;
-    const isInside = block.page >= 0;
-
-    const scroll = scrollPosition();
-
-    // Lines that the reader opened have numbers after all pages of the diff.
-    const code = plan.blocks
-      .slice(plan.blocks.indexOf(block))
-      .find((other) => other.rows !== undefined && other.gap === undefined);
-
-    const page = code?.index === index ? code.page : Infinity;
-
-    const below = Array.from(plan.starts.keys(), (other) => ({
-      index: other,
-      top: startOf(other) - scroll,
-    }));
-
-    return {
-      index,
-      isInside,
-      past: scroll - startOf(index),
-      page: Math.max(0, page - pagesIn(file, drawing.layout).first),
-      lines: isInside ? seenLines(index) : [],
-      rows: isInside && documents.rendered.has(index) ? seenRows(index) : [],
-      below: below.filter(({ top }) => top > 0 && top < node.clientHeight),
-    };
-  };
-
-  let isReturning = false;
-
-  const waitWhile = async (isBusy: () => boolean): Promise<void> => {
-    if (!signal.aborted && isBusy()) {
-      await waitForStep();
-      await waitWhile(isBusy);
-    }
-  };
-
-  const keep = (): Omit<KeptReview, 'sameBase'> => {
-    checkChosen();
-
-    const canTurn = Array.from(files.entries()).filter(
-      ([index, { markdown, image }]) => (markdown ?? image) === true && !failed.has(index),
-    );
-
-    const openedRows = Array.from(documents.loaded).map(([index, { rows, expanded }]) => {
-      const texts = Array.from(expanded).flatMap((place) => {
-        const row = rows[place];
-
-        return row && !row.changed ? textOf(row) : [];
-      });
-
-      return [index, new Set(texts)] as const;
-    });
-
-    return {
-      // On the way back, the place is still the one to go back to.
-      place: isReturning ? older.place : keepPlace(),
-      picked: chosen?.index === current ? undefined : chosen?.index,
-      rendered: new Map(canTurn.map(([index]) => [index, documents.rendered.has(index)])),
-      opened: gaps.keep(),
-      openedRows: new Map(openedRows.filter(([, texts]) => texts.size > 0)),
-    };
-  };
-
-  /** The hidden lines of a file that are open, which have pages of their own. */
-  const openedPages = (index: number): readonly ReadPage[] =>
-    plan.blocks.flatMap(({ index: own, page }) => {
-      const opened = own === index ? gaps.openedAt(page) : undefined;
-
-      const left = Array.from({ length: opened?.lines ?? 0 }, (_, line) => ({
-        number: (opened?.old ?? 0) + line,
-        text: '',
-        isChanged: false,
-      }));
-
-      return opened ? [{ page, lines: { left, right: [] } }] : [];
-    });
-
-  type KeptPlace = NonNullable<KeptReview['place']>;
-
-  const findKept = async ({ index, page, lines }: KeptPlace, isSure: boolean) => {
-    const file = files[index];
-
-    if (!file || lines.length === 0 || collapsed.has(index)) {
-      return undefined;
-    }
-
-    const { first, pages } = pagesIn(file, drawing.layout);
-    const earlier = Math.min(page, pages.length - 1);
-
-    const closest = Array.from(pages.keys()).toSorted(
-      (a, b) => Math.abs(a - earlier) - Math.abs(b - earlier),
-    );
-
-    const readPlace = async (place: number) => {
-      const number = first + place;
-
-      return { page: number, lines: readLines(await cache.load(number, signal)) };
-    };
-
-    const findFrom = async (start: number): Promise<ReturnType<typeof findAgain>> => {
-      const near = closest.slice(start, start + pagesAtOnce).toSorted((a, b) => a - b);
-      const loaded = await Promise.all(near.map(readPlace));
-      const all = [...loaded, ...openedPages(index)];
-      const next = start + pagesAtOnce;
-      const isLast = next >= closest.length || !isReturning;
-
-      return (
-        findAgain(lines, all, older.sameBase.has(index), isSure) ??
-        (isLast ? undefined : await findFrom(next))
-      );
-    };
-
-    return findFrom(0);
-  };
-
-  const isLoading = () => {
-    const items = Array.from(mounted.values());
-
-    return items.some(({ element, loading }) => loading === true && isOnScreen(element));
-  };
-
-  /** Goes to the first line of the top file that is still there, but never above that file. */
-  const returnToLine = async (place: KeptPlace, isSure: boolean) => {
-    const found = await findKept(place, isSure);
-
-    // The review can have been shown without waiting any longer, and nothing moves after that.
-    if (!found || !isReturning || signal.aborted) {
-      return false;
-    }
-
-    const { side, offset, top, start } = found.line;
-    const now = { page: found.page, side, line: found.place };
-
-    seekLine({ place: now, offset, top, index: place.index, scroll: 0 }, now, start);
-    draw();
-    settleLine();
-
-    if (scrollPosition() < startOf(place.index)) {
-      seek(startOf(place.index));
-      draw();
-    }
-
-    return true;
-  };
-
-  /** Puts the start of a file back where it was. The files above can still get another height. */
-  const returnToStart = async ({ index, top }: KeptPlace['below'][number]) => {
-    const hold = () => {
-      seek(startOf(index) - top);
-      draw();
-    };
-
-    hold();
-    await waitWhile(() => isReturning && isLoading());
-
-    if (isReturning && !signal.aborted) {
-      hold();
-    }
-  };
-
-  const returnInside = async (place: KeptPlace) => {
-    // Hidden lines at the end of the file open only once their number is known.
-    if (older.opened.has(place.index)) {
-      await waitWhile(() => isReturning && gaps.awaitsEnd(place.index));
-      showLearned();
-    }
-
-    const next = place.below.find(({ index }) => plan.starts.has(index));
-
-    if (await returnToLine(place, next !== undefined)) {
-      return;
-    }
-
-    if (next) {
-      await returnToStart(next);
-    }
-  };
-
-  /** Goes back to what is still there of what was on screen, or else to the start of the file. */
-  const returnToKept = async (place: KeptPlace) => {
-    const { index, isInside, past, lines, rows } = place;
-
-    if (!plan.starts.has(index)) {
-      return;
-    }
-
-    const isDocument = rows.length > 0 && documents.rendered.has(index) && !collapsed.has(index);
-    const distance = lines.length + rows.length > 0 ? 0 : past;
-
-    lostRows = isDocument ? place : undefined;
-    seek(startOf(index) + distance);
-    draw();
-    await waitWhile(() => isReturning && lostRows !== undefined);
-
-    if (isInside && !hasFoundRow) {
-      await returnInside(place);
-    }
-  };
-
-  const isReady = () => {
-    const isPlaced = !isReturning && lostRows === undefined;
-
-    return isPlaced && !isLoading() && isDrawn();
-  };
-
-  const ready = async () => {
-    const end = performance.now() + readyLimit;
-
-    await waitWhile(() => performance.now() < end && !isReady());
-
-    isReturning = false;
-    lostRows = undefined;
-  };
-
-  const codeOf = (index: number) =>
-    plan.blocks.filter((block) => block.index === index && block.rows !== undefined);
-
-  const writing = (reviewed: readonly Comment[]): Writing => {
-    const { texts, cursor } = comments.writing(reviewed);
-    const written = comments.editing();
-    const block = heldBlock();
-
-    return cursor && written && block
-      ? { texts, cursor: { ...cursor, part: codeOf(written.index).indexOf(block) } }
-      : { texts, ...(cursor && { cursor }) };
-  };
-
   /** Reads a rendered document that is off screen, for the row that a comment is under. */
   const readDocument = async (index: number) => {
     const block = plan.blocks.find((other) => other.index === index && other.loading === true);
@@ -4536,59 +4148,79 @@ export const viewport = (
 
     if (view.status === 'fulfilled' && view.value && !documents.loaded.has(index)) {
       documents.loaded.set(index, view.value);
-      openKeptRows(index, view.value);
+      returning.openRows(index, view.value);
       refresh(index);
     }
   };
 
-  const findPage = async (id: string, part: number) => {
-    const written = comments.find(id);
+  const written = writtenPage({
+    comments,
+    signal,
+    files,
+    documents,
+    gaps,
+    cache,
+    diffOf: renderer.diffOf,
+    mounted,
+    blocks: () => plan.blocks,
+    layout: () => drawing.layout,
+    readDocument,
+  });
 
-    if (!written) {
-      return undefined;
-    }
+  const { placeNow, documentsNow } = seenPlace({
+    node,
+    files,
+    failed,
+    documents,
+    mounted,
+    cache,
+    blocks: () => plan.blocks,
+    starts: () => plan.starts,
+    layout: () => drawing.layout,
+    scrollPosition,
+    lineAtTop: () => checkHeld() ?? lineAtTop(),
+    isOnScreen,
+  });
 
-    const end = performance.now() + readyLimit;
+  const returning = returnToPlace({
+    older,
+    signal,
+    files,
+    gaps,
+    cache,
+    documents,
+    expansions,
+    collapsed,
+    mounted,
+    blocks: () => plan.blocks,
+    starts: () => plan.starts,
+    layout: () => drawing.layout,
+    scrollPosition,
+    isOnScreen,
+    isDrawn,
+    goTo(top) {
+      seek(top);
+      draw();
+    },
+    goToLine(line, start) {
+      seekLine({ ...line, scroll: 0 }, line.place, start);
+      draw();
+      settleLine();
+    },
+    showLearned,
+    pin,
+  });
 
-    if (documents.rendered.has(written.index)) {
-      let isRead = false;
+  const keep = (): Omit<KeptReview, 'sameBase'> => {
+    checkChosen();
 
-      const finish = () => {
-        isRead = true;
-      };
-
-      // One that takes longer shows its comment later.
-      readDocument(written.index).then(finish).catch(finish);
-      await waitWhile(() => performance.now() < end && !isRead);
-
-      return undefined;
-    }
-
-    const code = codeOf(written.index).map((block, place) => ({
-      block,
-      far: Math.abs(place - part),
-    }));
-
-    const closest = code.toSorted((one, other) => one.far - other.far);
-
-    const findIn = async ([next, ...others]: typeof closest): Promise<
-      ReturnType<typeof key> | undefined
-    > => {
-      if (!next || performance.now() > end) {
-        return undefined;
-      }
-
-      const { block } = next;
-      // A page that cannot be read says so where it is drawn.
-      const [page] = await Promise.allSettled([cache.load(block.page)]);
-      const diff = page.status === 'fulfilled' ? renderer.diffOf(block, page.value) : null;
-
-      return diff && comments.fits(written, diff, aroundOf(plan.blocks, gaps, block))
-        ? key(block)
-        : findIn(others);
+    return {
+      // On the way back, the place is still the one to go back to.
+      place: returning.isReturning() ? older.place : placeNow(),
+      picked: chosen?.index === current ? undefined : chosen?.index,
+      opened: gaps.keep(),
+      ...documentsNow(),
     };
-
-    return findIn(closest);
   };
 
   comments.set(initial.comments);
@@ -4603,22 +4235,11 @@ export const viewport = (
 
   reportShown(older.opened.keys());
 
-  if (older.place) {
-    const done = () => {
-      // The review can have been shown without waiting for this.
-      const isInTime = isReturning;
-
-      isReturning = false;
-
-      if (isInTime && older.picked !== undefined) {
-        pick(older.picked);
-      }
-    };
-
-    isReturning = true;
-    // Without its pages, the reader starts at the top of the file.
-    returnToKept(older.place).then(done).catch(done);
-  }
+  returning.start(() => {
+    if (older.picked !== undefined) {
+      pick(older.picked);
+    }
+  });
 
   const widthObserver = new ResizeObserver(changedWidth);
 
@@ -4637,10 +4258,10 @@ export const viewport = (
     locate: locateReader,
     comment,
     showComments: comments.set,
-    writing,
+    writing: written.writing,
     write(next: Writing, page?: ReturnType<typeof key>): void {
       if (next.cursor && page !== undefined) {
-        heldPage = { id: next.cursor.id, page };
+        written.hold(next.cursor.id, page);
       }
 
       comments.write(next);
@@ -4650,8 +4271,8 @@ export const viewport = (
     },
     keep,
     sayStates,
-    ready,
-    findPage,
+    ready: returning.ready,
+    findPage: written.find,
     show(): void {
       delete root.dataset.waiting;
 

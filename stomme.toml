@@ -13,7 +13,7 @@ extra_docs = ["docs/design-system.md"]
 
 [[large_files]]
 path = "src/ui/DiffView/viewport.ts"
-lines = 4800
+lines = 4500
 reason = "One scroll state machine, which a load also has to save and restore"
 
 [modules."app/browserHost"]
@@ -289,7 +289,7 @@ imports = [
   "core/lineRanges",
   "core/review",
   "ui/DiffView/comments",
-  "ui/DiffView/keptReview",
+  "ui/DiffView/kept",
   "ui/DiffView/versions",
   "ui/DiffView/viewport",
   "ui/reload/sameFiles",
@@ -304,6 +304,7 @@ public = [
   "src/ui/DiffView/comments/painting.ts",
   "src/ui/DiffView/comments/rendered.ts",
   "src/ui/DiffView/comments/words.ts",
+  "src/ui/DiffView/comments/writtenPage.ts",
 ]
 imports = [
   "core/choices",
@@ -314,6 +315,7 @@ imports = [
   "kit/overlays/Tooltip",
   "kit/style/rowHeights",
   "ui/DiffView/gaps",
+  "ui/DiffView/kept",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/rowLines",
@@ -368,9 +370,23 @@ imports = [
   "ui/DiffView/selection",
 ]
 
-[modules."ui/DiffView/keptReview"]
-path = "src/ui/DiffView/keptReview.ts"
-imports = ["ui/DiffView/gaps", "ui/DiffView/scroll/sameLine"]
+[modules."ui/DiffView/kept"]
+path = "src/ui/DiffView/kept"
+public = [
+  "src/ui/DiffView/kept/returnToPlace.ts",
+  "src/ui/DiffView/kept/seenPlace.ts",
+  "src/ui/DiffView/kept/waitWhile.ts",
+]
+imports = [
+  "ui/DiffView/gaps",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/mounted",
+  "ui/DiffView/pages/pageCache",
+  "ui/DiffView/prose",
+  "ui/DiffView/scroll/heldLine",
+  "ui/DiffView/scroll/sameLine",
+]
 
 [modules."ui/DiffView/layout/columnRuler"]
 path = "src/ui/DiffView/layout/columnRuler.ts"
@@ -528,7 +544,7 @@ imports = ["ui/DiffView/spaceKey"]
 path = "src/ui/DiffView/versions.ts"
 imports = [
   "ui/DiffView/comments",
-  "ui/DiffView/keptReview",
+  "ui/DiffView/kept",
   "ui/DiffView/strayTyping",
   "ui/DiffView/viewport",
 ]
@@ -547,7 +563,7 @@ imports = [
   "ui/DiffView/currentLine",
   "ui/DiffView/fileHeader",
   "ui/DiffView/gaps",
-  "ui/DiffView/keptReview",
+  "ui/DiffView/kept",
   "ui/DiffView/layout/columnRuler",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
