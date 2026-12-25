@@ -1,5 +1,5 @@
 import type { Mark, Placed, Queued } from '../core/review.ts';
-import type { Action } from '../kit/FileTree/FileTree.ts';
+import type { Action } from '../kit/FileTree/model.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { plural } from '../kit/plural.ts';
 import { moveNames } from './DiffView/fileHeader/fileHeader.ts';
@@ -89,7 +89,7 @@ export const listActions = (
   clearing: number,
   returning: number,
   keys: readonly string[],
-): readonly (typeof Action.Type)[] => {
+): readonly Action[] => {
   const clear = describeClear(clearing);
   const detail = plural(returning, 'file') + ', back to Files';
   const putBack = { icon: 'putBack' as const, name: clearNames.putBack, detail };

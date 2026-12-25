@@ -3,7 +3,7 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { Grouping, Layout } from '../../core/choices/choices.ts';
-import { Folds } from '../../kit/FileTree/FileTree.ts';
+import { Folds } from '../../kit/FileTree/model.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';
 import { plural } from '../../kit/plural.ts';

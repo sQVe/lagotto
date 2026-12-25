@@ -1,4 +1,4 @@
-import type { Folds } from '../kit/FileTree/FileTree.ts';
+import type { Folds } from '../kit/FileTree/model.ts';
 
 export const foldFilesNames = { collapse: 'Collapse all files', expand: 'Expand all files' };
 
@@ -13,7 +13,7 @@ export const describeFiles = ({
 }: {
   readonly listed: readonly number[];
   readonly closed: readonly number[];
-}): typeof Folds.Type => {
+}): Folds => {
   const shut = new Set(closed);
 
   return {

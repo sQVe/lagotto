@@ -31,7 +31,8 @@ import {
 import type { HiddenLines } from '../core/review.ts';
 import { button } from '../kit/controls/button.ts';
 import { ResizePanel } from '../kit/controls/resizer.ts';
-import { FileTree, Folds, Section } from '../kit/FileTree/FileTree.ts';
+import { FileTree } from '../kit/FileTree/FileTree.ts';
+import { Folds, Section } from '../kit/FileTree/model.ts';
 import { drawIcon } from '../kit/icons/iconElement.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { keyHints } from '../kit/keyboard/keyHints.ts';
