@@ -1,6 +1,7 @@
 import type { Choices } from '../../core/choices/choices.ts';
 import { folderOrder } from '../../core/fileGroups.ts';
 import type { Marks, Review } from '../../core/review.ts';
+import { closedBeside } from '../beside/beside.ts';
 import type { FileView, Shown } from '../DiffView/DiffView.ts';
 import { hidesCode } from '../DiffView/gaps/gaps.ts';
 import { narrow } from '../narrowing.ts';
@@ -183,11 +184,14 @@ export const openReview = ({
     act: 'visit' as const,
     target: 0,
     wentTo: 0,
+    line: undefined,
     sequence: 0,
+    beside: closedBeside,
     reached: '',
     closed: closedAtFirst(files),
     shown: files.map((file) => shownAtFirst(file, choices)),
     views: files.map((file) => viewAtFirst(file, choices)),
+    shownBeside: undefined,
     opened: [],
     folders: { open: false, closed: false },
     foldFolders: { closed: false, sequence: 0 },

@@ -1,3 +1,4 @@
+import type { Spot } from '../DiffView/DiffView.ts';
 import { fileAlone, giveWay, reachable, select, showsCurrent } from '../fileSelection.ts';
 import { narrow } from '../narrowing.ts';
 import type { Narrowed } from '../narrowing.ts';
@@ -91,6 +92,13 @@ export const openFile = (opened: Ready, index: number): Ready => {
 
   return moveTo({ ...revealed, recent }, act, index);
 };
+
+/** Goes to a line of a file, also when the file is closed or left out. */
+export const goToLine = (model: Ready, index: number, line: typeof Spot.Type): Ready => ({
+  ...openFile(model, index),
+  act: 'line',
+  line,
+});
 
 export const goToFirst = (model: Ready): Ready => {
   const [first] = model.listed;

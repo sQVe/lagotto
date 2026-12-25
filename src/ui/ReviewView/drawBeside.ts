@@ -1,0 +1,180 @@
+import { Mount } from 'effect/ui';
+import type { Html } from 'effect/ui/html';
+
+import { button } from '../../kit/controls/button.ts';
+import { drawIcon } from '../../kit/icons/iconElement.ts';
+import { icons } from '../../kit/icons/icons.ts';
+import { tip } from '../../kit/overlays/Tooltip.ts';
+import { hasMovedDiff, placeBehind, shareOf } from '../beside/beside.ts';
+import { DividePanes, PaneKeys } from '../beside/paneKeys.ts';
+import { commands, keysOf } from '../commands.ts';
+import { DiffView } from '../DiffView/DiffView.ts';
+import type { Pages } from '../DiffView/DiffView.ts';
+import { ReviewMessage } from './definition.ts';
+import type { Message, Ready } from './definition.ts';
+import { outdatedFiles } from './drawing.ts';
+
+type H = Html.H<Message>;
+
+type Drawn<E extends HTMLElement, Tag extends string> = Html.Element<
+  Message,
+  never,
+  Html.Events,
+  E,
+  Tag
+>;
+
+const drawFile = (h: H, model: Ready) => {
+  const { beside, choices, review } = model;
+  const { index } = beside.place;
+  const { wrap, font, textSize, tabWidth, commentKey, hideWhitespace, rendered } = choices;
+
+  return DiffView(h, {
+    // Another file is another diff, which starts where the reader left it.
+    key: 'beside ' + (review.files[index]?.path ?? ''),
+    onEmit: {
+      Scrolled: () => undefined,
+      PassedEnd: () => undefined,
+      ReachedChange: () => undefined,
+      ChangedClosed: () => undefined,
+      ChangedShown: ({ files }) => {
+        const file = files.find((one) => one.index === index);
+
+        return file && ReviewMessage.ChangedShownBeside({ file });
+      },
+      ChangedLayout: () => undefined,
+      StartedCopy: () => ReviewMessage.CompletedNotice(),
+      FailedCopy: () => ReviewMessage.FailedCopy(),
+      OfferedCopy: () => undefined,
+      ToggledWhitespace: (turned) => ReviewMessage.ToggledWhitespace({ index: turned.index }),
+      TurnedFile: (turned) => ReviewMessage.ToggledViewed({ index: turned.index, aside: true }),
+      SkippedFile: () => undefined,
+      PassedChanges: () => undefined,
+      PressedEscape: () => ReviewMessage.ClosedBeside(),
+      LocatedLine: (located) =>
+        ReviewMessage.LocatedBeside({ index: located.index, line: located.line }),
+      // The main diff stays where the reader is.
+      MarkedLines: ({ picked, viewed }) =>
+        ReviewMessage.MarkedLines({ picked, viewed, go: false, aside: true }),
+      ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
+      DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
+    },
+    props: {
+      version: model.version,
+      files: review.files,
+      listed: [index],
+      viewed: model.viewed,
+      parts: model.parts,
+      changed: model.changed,
+      cleared: model.cleared,
+      comments: model.comments,
+      newer: outdatedFiles(model),
+      updated: model.updated,
+      rendered,
+      // The area is seldom wide enough for the two columns that the reader wants in the diff.
+      layout: 'automatic',
+      wrap,
+      font,
+      textSize,
+      tabWidth,
+      commentKey,
+      hideWhitespace,
+      exposed: model.exposed,
+      aside: true,
+      act: beside.act,
+      target: beside.target,
+      sequence: beside.sequence,
+    },
+    fallback: () => h.p.class('notice').children('Cannot display changes.'),
+  });
+};
+
+/** What the reader can do with everything that the area shows. */
+const drawBesideButtons = (h: H): Drawn<HTMLDivElement, 'div'> => {
+  const close = button(h, 'icon', ReviewMessage.ClosedBeside())
+    .key('close')
+    .attr('aria-label', 'Close')
+    .attrs(tip('Close', undefined, keysOf(commands.beside)))
+    .children(drawIcon(h, icons.clear));
+
+  return h.div.class('besideButtons').children(close);
+};
+
+/** Gives the area its column. */
+export const besideMark = ({ beside }: Ready): '' | undefined => (beside.open ? '' : undefined);
+
+/** Names what the area showed before this, if there is any. */
+const nameBack = ({ beside, review }: Ready) => {
+  const behind = placeBehind(beside);
+
+  if (!behind) {
+    return undefined;
+  }
+
+  const path = review.files[behind.index]?.path ?? '';
+
+  return 'Back to ' + path.slice(path.lastIndexOf('/') + 1);
+};
+
+/** What the reader opened beside the diff. */
+export const drawBeside = (
+  h: H,
+  model: Ready,
+): Html.Element<Message, Pages, Html.Events, HTMLElement, 'aside'> | null => {
+  const { open, place } = model.beside;
+  const share = shareOf(model.beside);
+
+  if (!open) {
+    return null;
+  }
+
+  const { index } = place;
+  const backName = nameBack(model);
+  const hasBack = backName === undefined ? undefined : '';
+  // The key undoes a step in the diff first.
+  const backKeys = hasMovedDiff(model.beside) ? undefined : ['Backspace'];
+
+  const keys = PaneKeys({}).pipe(
+    Mount.map((pressed) => {
+      const messages = {
+        closed: ReviewMessage.ClosedBeside(),
+        back: ReviewMessage.WentBack(),
+        shown: ReviewMessage.PressedShowInDiff(),
+        whole: ReviewMessage.TurnedWholeBeside({ index }),
+        next: ReviewMessage.SteppedBeside({ direction: 1 }),
+        previous: ReviewMessage.SteppedBeside({ direction: -1 }),
+      };
+
+      return messages[pressed];
+    }),
+  );
+
+  const dividing = DividePanes({ share }).pipe(
+    Mount.map((next) => ReviewMessage.SetShare({ share: next })),
+  );
+
+  const goBack =
+    backName === undefined
+      ? null
+      : button(h, 'icon', ReviewMessage.ReturnedBeside())
+          .key('back')
+          .class('besideBack')
+          .attr('aria-label', backName)
+          .attrs(tip(backName, undefined, backKeys))
+          .children(drawIcon(h, icons.back));
+
+  return h.aside
+    .key('beside')
+    .class('beside')
+    .attr('aria-label', 'Beside the diff')
+    .attr('data-aside', '')
+    .attr('data-back', hasBack)
+    .attr('tabindex', '-1')
+    .onMount(keys)
+    .children(
+      h.div.key('edge').class('resizer', 'besideEdge').onMount(dividing),
+      goBack,
+      drawFile(h, model),
+      drawBesideButtons(h),
+    );
+};

@@ -46,6 +46,12 @@ const HotkeyCommand = Schema.Literals([
   'editor',
   'load',
   'copy',
+  'beside',
+  'backInDiff',
+  'openBeside',
+  'areaLeft',
+  'areaRight',
+  'besideWidth',
 ]);
 
 const whenUsable = <Row extends { readonly disabled: boolean }>(row: Row): readonly Row[] =>
@@ -202,6 +208,8 @@ export const CommandMenu = Html.component({
     returnable: Schema.Int,
     /** Whether a deleted comment can come back. */
     restorable: Schema.Boolean,
+    /** Whether something beside the diff moved it, which can be undone. */
+    movedDiff: Schema.Boolean,
     files: Schema.Array(
       Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
     ),
@@ -531,6 +539,12 @@ export const CommandMenu = Html.component({
       editor: runHotkey('editor', icons.external, !hasFile || h.props.deleted),
       load: runHotkey('load', icons.reload, false),
       copy: runHotkey('copy', icons.copy, !h.props.copyable),
+      beside: runHotkey('beside', icons.columns, false),
+      backInDiff: runHotkey('backInDiff', icons.back, !h.props.movedDiff),
+      openBeside: runHotkey('openBeside', icons.columns),
+      areaLeft: runHotkey('areaLeft', icons.back, false),
+      areaRight: runHotkey('areaRight', icons.next, false),
+      besideWidth: runHotkey('besideWidth', icons.columns, false),
     };
 
     const clearRest = {

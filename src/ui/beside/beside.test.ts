@@ -1,0 +1,102 @@
+import { expect, test } from 'vitest';
+
+import {
+  closedBeside,
+  goBack,
+  hasLeft,
+  leaveDiff,
+  moveBeside,
+  placeBehind,
+  returnToPlace,
+  shareOf,
+  showBeside,
+  turnShare,
+} from './beside.ts';
+
+const file = (index: number) => ({ kind: 'file', index }) as const;
+
+test('what opens first has nothing behind it', () => {
+  expect(showBeside(closedBeside, file(3))).toMatchObject({ open: true, place: file(3), back: [] });
+});
+
+test('going back shows what was there before, one thing at a time', () => {
+  const opened = [file(1), file(0), file(2)].reduce(showBeside, closedBeside);
+
+  expect(goBack(opened)).toMatchObject({ place: file(0), back: [file(1)] });
+  expect(goBack(goBack(opened))).toMatchObject({ place: file(1), back: [] });
+});
+
+test('opening what already shows changes nothing', () => {
+  const opened = showBeside(closedBeside, file(1));
+
+  expect(showBeside(opened, file(1))).toBe(opened);
+});
+
+test('a hidden area opens again with what it had', () => {
+  const opened = [file(1), file(2)].reduce(showBeside, closedBeside);
+  const hidden = { ...opened, open: false };
+
+  expect(showBeside(hidden, hidden.place)).toMatchObject({
+    open: true,
+    place: file(2),
+    back: [file(1)],
+  });
+});
+
+test('a step in the diff is one step back, and leaves the area as it is', () => {
+  const opened = leaveDiff([file(1), file(0)].reduce(showBeside, closedBeside), 4, 'a');
+
+  expect(hasLeft(opened, 'a')).toBe(true);
+  expect(hasLeft(opened, 'b')).toBe(false);
+  expect(goBack(opened)).toMatchObject({ place: file(0), back: [file(1)] });
+  expect(moveBeside(opened, (index) => index)).toMatchObject({ back: [file(1)] });
+});
+
+test('the arrow goes to what the area had before, also after a step in the diff', () => {
+  const opened = leaveDiff([file(0), file(1)].reduce(showBeside, closedBeside), 4, 'a');
+
+  expect(placeBehind(opened)).toEqual(file(0));
+
+  expect(returnToPlace(opened)).toMatchObject({
+    place: file(0),
+    back: [{ kind: 'diff', index: 4 }],
+  });
+
+  expect(placeBehind(leaveDiff(showBeside(closedBeside, file(0)), 4, 'a'))).toBeUndefined();
+});
+
+test('a load moves the files to their new numbers', () => {
+  const opened = [file(1), file(2)].reduce(showBeside, closedBeside);
+
+  expect(moveBeside(opened, (index) => index + 5)).toMatchObject({
+    open: true,
+    place: file(7),
+    back: [file(6)],
+  });
+});
+
+test('the area closes when a load takes its file away', () => {
+  const opened = showBeside(closedBeside, file(1));
+
+  const gone = moveBeside(opened, () => undefined);
+
+  expect(gone).toMatchObject({ open: false, place: file(-1) });
+  expect(showBeside(gone, file(2))).toMatchObject({ open: true, back: [] });
+});
+
+test('the arrow leaves the steps of the diff to undo', () => {
+  const opened = [file(1), file(0)].reduce(showBeside, closedBeside);
+  const moved = leaveDiff(leaveDiff(opened, 0, 'a'), 1, 'b');
+  const returned = returnToPlace(moved);
+
+  expect(returned).toMatchObject({ place: file(1), back: [{ index: 0 }, { index: 1 }] });
+  expect(goBack(returned)).toMatchObject({ place: file(1), back: [{ index: 0 }] });
+});
+
+test('the file goes between half and a third of the room', () => {
+  const opened = showBeside(closedBeside, file(1));
+
+  expect(shareOf(opened)).toBe(1);
+  expect(shareOf(turnShare(opened))).toBe(2);
+  expect(shareOf(turnShare(turnShare(opened)))).toBe(1);
+});

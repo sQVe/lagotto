@@ -1,0 +1,46 @@
+# ADR 0041: Open things in one area beside the diff
+
+**Date**: 2026-12-25\
+**Status**: Accepted
+
+## Context
+
+While reading a change, the reader often needs something else for a moment, such as another file, a
+search or their comments. Going there in the diff loses their place. A dialog covers the code that
+they want to compare it with.
+
+## Decision
+
+Open it in one area to the right of the diff. It shows one thing at a time and has no tabs and no
+page to start from, because things open from what the reader is looking at. What it showed before
+stays behind an arrow that names it.
+
+The diff stays still until the reader picks something in the area. Backspace then takes the diff
+back. The arrow never moves the diff, so that it has one meaning.
+
+Letters act on the area while the focus is in it, and only those that have a meaning there. Marking
+a file as viewed from the wrong side would be hard to notice.
+
+Ctrl+B shows and hides the area, so the file list moved to Ctrl+Shift+B, which is pressed less. Ctrl
+with H and L, or with the arrows, moves the focus between the parts of the window. No hotkey uses
+Alt, because desktops and keyboard layouts take many of those.
+
+Dragging its edge or pressing W sets the width. A list gets less room than code. In a narrow window
+a file covers the diff, but a list takes the place of the files, so that the diff it moves stays in
+view.
+
+## Consequences
+
+Files, comments and searches share their keys, their way back and their header. Two files can be
+read side by side only when one of them is in the diff. The diff gets narrower, so it changes to one
+column more often. The width and what was open are gone after a restart.
+
+macOS uses Ctrl with the arrows to switch desktops, so readers there need H and L.
+
+## Alternatives considered
+
+Tabs keep more things open, but have to be managed, and most things are looked at once.
+
+Tiles that split freely can show anything, but are much to learn, and repeat what many desktops do.
+
+Putting it in place of the file list takes no width from the diff, but hides the files.

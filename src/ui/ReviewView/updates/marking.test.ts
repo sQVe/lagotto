@@ -12,6 +12,7 @@ import {
   press,
   review,
   saveMark,
+  startWithFour,
 } from '../../../../tests/reviewStories.ts';
 import { linesFrom } from '../../../core/lineRanges.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
@@ -152,6 +153,26 @@ it.effect('lines show what is left, and the last ones finish the file', () =>
     scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
     scene.expect(Locator.text('1 of 2 viewed')).toExist();
     scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' })).toExist();
+  }),
+);
+
+it.effect('the last lines of a file beside the diff move the diff only from that same file', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    const mark = (index: number) => {
+      const picked = [{ index, lines: linesFrom([], [1]) }];
+
+      story.send(ReviewMessage.MarkedLines({ picked, viewed: true, go: false, aside: true }));
+      story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index, viewed: true }] }));
+    };
+
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    mark(2);
+    expect(story.model).toMatchObject({ viewed: [2], selected: 0 });
+
+    mark(0);
+    expect(story.model).toMatchObject({ viewed: [2, 0], selected: 1 });
   }),
 );
 

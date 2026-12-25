@@ -28,6 +28,8 @@ change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons for the s
 - Give an element a right-click menu with `menuFor` in views and `setMenu` in code that builds DOM
   nodes. Both are in [contextMenu.ts](../src/kit/overlays/contextMenu.ts). Put its actions in
   [ActionMenu.ts](../src/ui/ActionMenu.ts). Offer nothing that cannot be reached another way.
+- Open what the reader needs next to the code in the area beside the diff, not in a dialog.
+  [ADR 0041](./adr/0041-area-beside-the-diff.md) says how it works.
 - Style a class. Only [base.css](../src/kit/style/base.css) styles bare tags.
 - Style a state through its attribute, such as `[aria-pressed='true']`, not through another class.
 - Nest a control's states and parts inside its class, one level deep.

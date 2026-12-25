@@ -249,7 +249,9 @@ export const selection = (
     offering(available);
 
     if (available) {
-      setMenu(node, 'selection');
+      const kind = node.closest('[data-aside]') ? 'aside' : 'selection';
+
+      setMenu(node, kind);
     } else {
       delete node.dataset.menu;
     }

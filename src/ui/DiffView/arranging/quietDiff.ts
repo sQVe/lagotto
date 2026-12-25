@@ -1,7 +1,7 @@
 import { Struct } from 'effect';
 
 import type { Gaps } from '../gaps/gaps.ts';
-import { pagesIn, startsIn } from '../layout/place.ts';
+import { countStarts, pagesIn } from '../layout/place.ts';
 import type { Layout, Place, Side } from '../layout/place.ts';
 import type { Block, FileEntry } from '../layout/reviewLayout.ts';
 
@@ -33,10 +33,13 @@ export const stretchesIn = (
   layout: Layout,
   gaps: Gaps,
 ): readonly Stretch[] => {
+  const own = blocks.filter((block) => block.index === index && block.page >= 0);
+  const starts = own[0] ? countStarts(own[0].file, layout) : [];
+
   const linesOf = (block: Block) => {
     if (block.gap === undefined) {
       const { first } = pagesIn(block.file, layout);
-      const [old, next] = startsIn(block.file, layout)[block.page - first] ?? [];
+      const [old, next] = starts[block.page - first] ?? [];
 
       return { old, next };
     }
@@ -45,8 +48,6 @@ export const stretchesIn = (
       ? gaps.partsOf(index, block.gap).hidden
       : gaps.openedAt(block.page);
   };
-
-  const own = blocks.filter((block) => block.index === index && block.page >= 0);
 
   const stretches = own.flatMap((block): Stretch[] => {
     const { old, next } = linesOf(block) ?? {};
@@ -97,4 +98,25 @@ export const blockWith = (
   }
 
   return own && { block: own.block, line: 0, next: codeFrom(stretches, place)?.block };
+};
+
+/** Where a line is drawn, or the code closest to it when it is hidden. */
+export const closestCode = (
+  stretches: readonly Stretch[],
+  side: Side,
+  number: number,
+): Place | undefined => {
+  const found = blockWith(stretches, side, number);
+  const shown = found?.next ?? found?.block;
+
+  if (found && shown?.rows !== undefined) {
+    return { page: shown.page, side, line: found.next ? 0 : found.line };
+  }
+
+  // Nothing is drawn below the last hidden lines.
+  const last = stretches.findLast(({ block }) => block?.rows !== undefined)?.block;
+
+  return found && last?.rows !== undefined
+    ? { page: last.page, side, line: last.rows - 1 }
+    : undefined;
 };

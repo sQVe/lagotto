@@ -1,0 +1,156 @@
+import { Effect, Queue, Schema, Stream } from 'effect';
+import { Mount } from 'effect/ui';
+
+import { commands } from '../commands.ts';
+import { isForField } from '../DiffView/spaceKey.ts';
+
+type Pressed = 'closed' | 'back' | 'shown' | 'next' | 'previous' | 'whole';
+
+const keys: Readonly<Record<string, Pressed>> = {
+  [commands.backInDiff.key]: 'back',
+  [commands.nextChange.key]: 'next',
+  [commands.previousChange.key]: 'previous',
+  // As in the menu of a file, which has no hotkey for it.
+  f: 'whole',
+};
+
+/** The hotkeys of the whole review that also work from inside the area. */
+const shared = new Set<string>([commands.besideWidth.key]);
+
+const isIn = (event: Event, selector: string) =>
+  event.composedPath().some((item) => item instanceof Element && item.matches(selector));
+
+const isForOthers = (event: KeyboardEvent) => {
+  const isModified = event.ctrlKey || event.metaKey || event.altKey;
+  const isTaken = event.defaultPrevented || event.isComposing;
+
+  return isModified || isTaken || isForField(event);
+};
+
+const isLetter = (key: string) => key.length === 1 && key !== ' ' && !shared.has(key);
+
+/** What a key means. The diff says itself when Escape is not for a selection. */
+const meaningOf = (key: string, event: KeyboardEvent): Pressed | undefined => {
+  if (key === 'Escape') {
+    return isIn(event, '.reviewPane') ? undefined : 'closed';
+  }
+
+  if (key === 'Enter') {
+    // A button in the diff needs Enter itself.
+    const isCode = isIn(event, '.diff') && !isIn(event, 'button');
+
+    return isCode ? 'shown' : undefined;
+  }
+
+  return keys[key];
+};
+
+const press = (event: KeyboardEvent, send: (pressed: Pressed) => void) => {
+  if (isForOthers(event)) {
+    return;
+  }
+
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  const pressed = meaningOf(key, event);
+
+  if (pressed) {
+    event.preventDefault();
+    event.stopPropagation();
+  } else if (isLetter(key)) {
+    // The other letters act on the diff, which the reader is not in.
+    event.stopPropagation();
+  }
+
+  if (pressed) {
+    send(pressed);
+  }
+};
+
+/** Handles the keys inside the area, so that none of them acts on the diff beside it. */
+export const PaneKeys = Mount.makeStream('PaneKeys', { args: {} }, (area: HTMLElement) =>
+  Stream.callback<Pressed>(
+    Effect.fnUntraced(function* (queue) {
+      const signal = yield* Effect.abortSignal;
+
+      const send = (pressed: Pressed) => {
+        Queue.offerUnsafe(queue, pressed);
+      };
+
+      const listen = (event: KeyboardEvent) => {
+        press(event, send);
+      };
+
+      area.addEventListener('keydown', listen, { signal });
+    }),
+  ),
+);
+
+const smallest = 260;
+
+/** Lets the edge between the diff and the area be dragged. Sends the new share on release. */
+export const DividePanes = Mount.makeStream(
+  'DividePanes',
+  { args: { share: Schema.Finite } },
+  (handle: HTMLElement, first, changes) =>
+    Stream.callback<number>(
+      Effect.fnUntraced(function* (queue) {
+        const signal = yield* Effect.abortSignal;
+        const area = handle.parentElement;
+        const container = area?.parentElement;
+
+        if (!area || !container) {
+          return;
+        }
+
+        let { share } = first;
+        let isDragging = false;
+
+        const show = (next: number) => {
+          share = next;
+          container.style.setProperty('--diff-share', next + 'fr');
+        };
+
+        const drag = (x: number) => {
+          const start = area.previousElementSibling?.getBoundingClientRect().left ?? 0;
+          const end = area.getBoundingClientRect().right;
+          const most = Math.max(smallest, end - start - smallest);
+          const width = Math.min(most, Math.max(smallest, x - start));
+
+          show(width / Math.max(1, end - start - width));
+        };
+
+        show(share);
+
+        const grab = (event: PointerEvent) => {
+          if (event.button === 0) {
+            isDragging = true;
+            handle.setPointerCapture(event.pointerId);
+          }
+        };
+
+        const move = (event: PointerEvent) => {
+          if (isDragging) {
+            drag(event.clientX);
+          }
+        };
+
+        const release = () => {
+          if (isDragging) {
+            isDragging = false;
+            Queue.offerUnsafe(queue, share);
+          }
+        };
+
+        handle.addEventListener('pointerdown', grab, { signal });
+        handle.addEventListener('pointermove', move, { signal });
+        handle.addEventListener('lostpointercapture', release, { signal });
+
+        const follow = (next: { readonly share: number }) =>
+          Effect.sync(() => {
+            show(next.share);
+          });
+
+        yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
+      }),
+    ),
+);

@@ -27,7 +27,7 @@ interface ContextMenu<M> {
   readonly picked: (value: string) => M;
 }
 
-const MenuKind = Schema.Literals(['file', 'folder', 'heading', 'selection', 'branch']);
+const MenuKind = Schema.Literals(['file', 'folder', 'heading', 'selection', 'aside', 'branch']);
 
 type MenuKind = typeof MenuKind.Type;
 
@@ -62,6 +62,8 @@ export const OpenedMenu = Schema.Struct({
   index: Schema.Int,
   /** The path of a folder or a heading. */
   path: Schema.optionalKey(Schema.String),
+  /** Whether it is about what shows beside the diff. */
+  aside: Schema.optionalKey(Schema.Literal(true)),
   byKey: Schema.Boolean,
   anchor: Schema.Struct({
     x: Schema.Finite,
@@ -74,6 +76,8 @@ export const OpenedMenu = Schema.Struct({
 type OpenedMenu = typeof OpenedMenu.Type;
 
 const isKind = Schema.is(MenuKind);
+
+const isAboutSelection = (kind: string | undefined) => kind === 'selection' || kind === 'aside';
 
 const holder = (event: Event) =>
   event
@@ -138,7 +142,7 @@ const isOnSelection = (event: Event, point: OpenedMenu['anchor']) => {
 const keyAnchor = (element: HTMLElement) => {
   const whole = element.getBoundingClientRect();
 
-  if (element.dataset.menu !== 'selection') {
+  if (!isAboutSelection(element.dataset.menu)) {
     return whole;
   }
 
@@ -181,9 +185,10 @@ const elementAt = ({ clientX, clientY }: MouseEvent) => {
   return element;
 };
 
-const readSubject = ({ dataset }: HTMLElement) => ({
-  index: Number(dataset.menuIndex ?? 0),
-  ...(dataset.menuPath === undefined ? {} : { path: dataset.menuPath }),
+const readSubject = (element: HTMLElement) => ({
+  index: Number(element.dataset.menuIndex ?? 0),
+  ...(element.dataset.menuPath === undefined ? {} : { path: element.dataset.menuPath }),
+  ...(element.closest('[data-aside]') && { aside: true as const }),
 });
 
 const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => {
@@ -202,7 +207,7 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
       return;
     }
 
-    if (kind === 'selection' && point && !isOnSelection(event, point)) {
+    if (isAboutSelection(kind) && point && !isOnSelection(event, point)) {
       return;
     }
 

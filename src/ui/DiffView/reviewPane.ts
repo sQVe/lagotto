@@ -9,7 +9,7 @@ import type { States, Viewed } from './fileHeader/fileStates.ts';
 import type { OldReaders } from './gaps/gaps.ts';
 import type { KeptReview } from './kept/kept.ts';
 import type { Choice } from './layout/codeLook.ts';
-import type { Layout } from './layout/place.ts';
+import type { Layout, Spot } from './layout/place.ts';
 import type { blockKey } from './layout/reviewLayout.ts';
 import type { Search } from './matchMarks.ts';
 import type { Picked } from './partMarks/partMarks.ts';
@@ -67,6 +67,8 @@ export interface Opening extends Choice, Marked, Whitespace, States {
   readonly listed: readonly number[];
   readonly rendered: boolean;
   readonly comments: readonly Comment[];
+  /** Whether it is beside another diff, so that only keys pressed inside it are for it. */
+  readonly aside?: boolean;
   readonly commentKey: typeof CommentKey.Type;
   /** What to go on from, when this replaces an older version of the review. */
   readonly kept?: KeptReview;
@@ -103,6 +105,11 @@ export interface ReviewPane {
   readonly search: (next: Search | undefined) => void;
   /** Goes to the current match, and opens its file. */
   readonly match: () => void;
+  /** Goes to a line of a file, or to the code closest to it, and opens the file. */
+  readonly line: (index: number, line: Spot) => void;
+  /** Remembers what is at the top, for `goBack`. */
+  readonly remember: () => void;
+  readonly goBack: () => void;
   readonly copy: () => void;
   /** Asks where the reader is, in one file, or anywhere for -1. */
   readonly locate: (index: number) => void;

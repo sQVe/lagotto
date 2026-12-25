@@ -26,6 +26,13 @@
   --corner: calc(var(--space-5) + var(--buttons-left));
 }
 
+/* What the reader opened is beside the diff. Dragging its edge sets how the two divide the room. */
+.review[data-beside] {
+  grid-template-columns:
+    clamp(180px, var(--files-width), 60%) minmax(0, var(--diff-share, 1fr))
+    minmax(240px, 1fr);
+}
+
 .corner {
   display: contents;
 }
@@ -346,6 +353,7 @@
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
 
   > .hiddenBelow {
+    grid-column: 1 / -1;
     background: var(--color-surface-sidebar);
     padding: var(--space-2) var(--space-6);
   }
@@ -385,7 +393,7 @@
     width: var(--load-size);
   }
 
-  .fileDock .fileBar {
+  > .detail .fileDock .fileBar {
     padding-left: calc(
       var(--corner) + var(--button-size) + var(--load-size) + var(--space-2) - var(--space-4)
     );
@@ -417,5 +425,29 @@
     align-items: center;
     margin-left: calc(-1 * var(--space-8));
     padding-left: var(--space-8);
+  }
+}
+
+.review[data-beside][data-collapsed] {
+  grid-template-columns: minmax(0, var(--diff-share, 1fr)) minmax(240px, 1fr);
+}
+
+.review[data-beside] > .detail {
+  --dock-end: 0px;
+}
+
+/* A narrow window shows only what was opened last. */
+@media (width <= 640px) {
+  .review[data-beside],
+  .review[data-beside][data-collapsed] {
+    grid-template-columns: 1fr;
+
+    > .beside {
+      --card-start: var(--space-4);
+
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+    }
   }
 }

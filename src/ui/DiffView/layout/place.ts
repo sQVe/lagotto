@@ -4,6 +4,12 @@ export type Layout = 'split' | 'unified';
 
 export type Side = 'left' | 'right';
 
+/** A line of one version of a file. */
+export interface Spot {
+  readonly side: Side;
+  readonly line: number;
+}
+
 /** A line of one version of a file, counted from the start of its page. */
 export interface Place {
   readonly page: number;
@@ -44,6 +50,35 @@ export const startsIn = (file: PagedFile, layout: Layout): readonly Start[] => {
   const { unified, quiet, isQuiet = false } = file;
 
   return unified?.starts[layout] ?? quiet?.starts[isQuiet ? 'quiet' : 'whole'] ?? [];
+};
+
+/**
+ * Where the pages start, counted from their rows when the file does not tell. In such a file no old
+ * line is beside a new one, so only a hunk of many pages that both adds and removes is off.
+ */
+export const countStarts = (file: PagedFile, layout: Layout): readonly Start[] => {
+  const known = startsIn(file, layout);
+  const { pages, breaks = [] } = pagesIn(file, layout);
+  const { gaps = [] } = file;
+  let hunk = 0;
+  let next: Start = [1, 1];
+
+  const count = (rows: number, page: number): Start => {
+    if (page === 0 || page === breaks[hunk - 1]) {
+      const [old, own, hidden = 0] = gaps[hunk] ?? next;
+
+      next = [old + hidden, own + hidden];
+      hunk++;
+    }
+
+    const start = next;
+
+    next = [start[0] + rows, start[1] + rows];
+
+    return start;
+  };
+
+  return known.length > 0 ? known : pages.map(count);
 };
 
 const holds = ({ first, pages }: Pages, page: number) =>

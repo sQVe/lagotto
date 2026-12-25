@@ -5,12 +5,15 @@ import {
 } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
 import { Annotation, EditorState, Transaction } from '@codemirror/state';
-import type { StateCommand } from '@codemirror/state';
+import type { ChangeSet, ChangeSpec, StateCommand } from '@codemirror/state';
 import { dropCursor, EditorView, keymap, placeholder } from '@codemirror/view';
 
 import type { ReadPicture } from './attachment.ts';
 import { drawMarks } from './drawing.ts';
 import { commentMarkdown } from './language.ts';
+
+/** What the reader changed in one field, for another one with the same text. */
+export type Typed = ChangeSet;
 
 interface Options {
   readonly text: string;
@@ -19,7 +22,7 @@ interface Options {
   /** The element that says more about it. */
   readonly describedBy: string | undefined;
   readonly readPicture: ReadPicture;
-  readonly type: (text: string) => void;
+  readonly type: (text: string, typed: Typed) => void;
 }
 
 /** Each part goes after the one before, with a space around it. */
@@ -35,6 +38,8 @@ export interface MarkdownField {
   readonly selected: () => { readonly from: number; readonly to: number };
   /** Takes another text without reporting it. */
   readonly replace: (text: string) => void;
+  /** Takes what the reader typed in another field, which leaves the text there as given. */
+  readonly follow: (typed: Typed, text: string) => void;
   readonly select: (from: number, to: number) => void;
   /**
    * Keeps a place in the text for something that comes later, while the reader types on. It is under
@@ -153,7 +158,7 @@ export const markdownField = ({
           const isOwn = transactions.some((one) => one.annotation(replaced) === true);
 
           if (docChanged && !isOwn) {
-            type(state.doc.toString());
+            type(state.doc.toString(), changes);
           }
         }),
       ],
@@ -196,6 +201,18 @@ export const markdownField = ({
     };
   };
 
+  /** An undo here leaves it, because it was not typed here. */
+  const take = (changes: ChangeSpec) => {
+    view.dispatch({
+      changes,
+      annotations: [replaced.of(true), Transaction.addToHistory.of(false)],
+    });
+  };
+
+  const replace = (next: string) => {
+    take({ from: 0, to: view.state.doc.length, insert: next });
+  };
+
   return {
     element: view.dom,
     text: () => view.state.doc.toString(),
@@ -204,11 +221,16 @@ export const markdownField = ({
 
       return { from, to };
     },
-    replace: (next) => {
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: next },
-        annotations: [replaced.of(true), Transaction.addToHistory.of(false)],
-      });
+    replace,
+    follow: (typed, next) => {
+      const { doc } = view.state;
+      const isSame = typed.length === doc.length && typed.apply(doc).toString() === next;
+
+      if (isSame) {
+        take(typed);
+      } else {
+        replace(next);
+      }
     },
     select: (from, to) => {
       const { length } = view.state.doc;

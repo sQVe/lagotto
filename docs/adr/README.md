@@ -24,6 +24,7 @@ enough to understand the choice and why in one reading.
 - [0031: Copy the icons we use from Lucide](./0031-lucide-icons.md)
 - [0032: Show controls as icons without their names](./0032-icon-controls.md)
 - [0038: Separate parts of the window by tone and space](./0038-paper-look.md)
+- [0041: Open things in one area beside the diff](./0041-area-beside-the-diff.md)
 
 ### Repository access
 

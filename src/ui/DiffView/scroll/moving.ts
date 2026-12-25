@@ -1,6 +1,7 @@
 import type { LaidOut } from '../layout/laidOut.ts';
 import type { StopList } from '../layout/stopList.ts';
 import { isPending } from '../layout/stops.ts';
+import type { Search } from '../matchMarks.ts';
 import type { ReviewDrawing } from '../pages/reviewDrawing.ts';
 import type { Change, CurrentStop } from '../partMarks/currentStop.ts';
 import type { Announcing } from './announcing.ts';
@@ -35,8 +36,8 @@ export interface Moving {
   readonly toChange: (index: number, change: number, go: boolean) => void;
   /** Goes to the first or last change of a file, or to its start when it has none. */
   readonly enter: (index: number, change: 'first' | 'last') => void;
-  /** Goes to the current match, which is in this file. */
-  readonly toMatch: (index: number) => void;
+  /** Goes to the current match, or to the goal, which is in this file. */
+  readonly toMatch: (index: number, goal?: Search) => void;
   /** Goes to the next change (1) or the previous one (-1), from the last one or from the screen. */
   readonly step: (direction: 1 | -1) => void;
   /** Marks the current file. When it is off screen, the reader has to see it first. */
@@ -60,7 +61,7 @@ export const moving = ({
   const isListed = (index: number) => laid.plan.starts.has(index);
   const here = () => ({ scroll: node.scrollTop, viewport: node.clientHeight });
 
-  const choose = (picked: { index: number; change?: Change; match?: 'found' }) => {
+  const choose = (picked: { index: number; change?: Change; match?: 'found'; goal?: Search }) => {
     cancelSwap();
     forget();
     spot.lost = undefined;
@@ -114,8 +115,8 @@ export const moving = ({
         settle();
       }
     },
-    toMatch(index): void {
-      choose({ index, match: 'found' });
+    toMatch(index, goal): void {
+      choose({ index, match: 'found', ...(goal && { goal }) });
       settle();
     },
     step(direction): void {

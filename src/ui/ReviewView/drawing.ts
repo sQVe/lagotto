@@ -1,6 +1,7 @@
 import { Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 
+import type { FoundChanges } from '../../core/review.ts';
 import { button } from '../../kit/controls/button.ts';
 import { drawIcon } from '../../kit/icons/iconElement.ts';
 import { icons } from '../../kit/icons/icons.ts';
@@ -29,6 +30,12 @@ type Drawn<E extends HTMLElement, Tag extends string> = Html.Element<
   E,
   Tag
 >;
+
+const upToDate: FoundChanges['files'] = [];
+
+/** Another branch is another review, so its files are not newer ones of these. */
+export const outdatedFiles = ({ newer }: Pick<Ready, 'newer'>): FoundChanges['files'] =>
+  newer === undefined || newer.branch !== undefined ? upToDate : newer.files;
 
 export const turnSidebar = (open: boolean): Message =>
   ReviewMessage.PickedChoices({ changes: { sidebar: open } });

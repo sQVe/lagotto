@@ -17,18 +17,20 @@ const props = {
   alone: undefined,
   listed: [0, 1],
   waiting: [],
+  queued: [],
   unread: [],
   clearable: 0,
   selection: [],
   shown: [],
   views: [],
+  shownBeside: undefined,
   folds: { open: true, closed: false },
   folderFolds: { open: false, closed: true },
 };
 
 const anchor = { x: 0, y: 0, width: 0, height: 0 };
 
-const open = (kind: 'file' | 'selection' | 'branch', index = 0) =>
+const open = (kind: 'file' | 'selection' | 'aside' | 'branch', index = 0) =>
   ActionMenuMessage.OpenedMenu({ menu: { kind, index, byKey: false, anchor } });
 
 it.effect.each([
@@ -53,6 +55,9 @@ it.effect.each([
   ['file', 'whole', { _tag: 'TurnedWhole', index: 1 }],
   ['file', 'view', { _tag: 'TurnedView', index: 1 }],
   ['file', 'viewed', { _tag: 'ToggledViewed', index: 1 }],
+  ['file', 'wholeBeside', { _tag: 'TurnedWholeBeside', index: 1 }],
+  ['file', 'viewBeside', { _tag: 'TurnedViewBeside', index: 1 }],
+  ['file', 'viewedBeside', { _tag: 'ToggledViewedBeside', index: 1 }],
   ['file', 'editor', { _tag: 'PickedEditor', index: 1 }],
   ['file', 'only', { _tag: 'PickedOnly', index: 1 }],
   ['file', 'review', { _tag: 'ToggledReview', index: 1 }],
@@ -60,6 +65,8 @@ it.effect.each([
   ['file', 'collapseAll', { _tag: 'FoldedFiles', closed: true }],
   ['file', 'expandAll', { _tag: 'FoldedFiles', closed: false }],
   ['selection', 'selection', { _tag: 'CopiedSelection' }],
+  ['aside', 'selection', { _tag: 'CopiedBeside' }],
+  ['aside', 'commentBeside', { _tag: 'CommentedBeside' }],
   ['selection', 'editorAtLines', { _tag: 'PickedEditor' }],
   ['selection', 'comment', { _tag: 'CommentedSelection' }],
   ['selection', 'lines', { _tag: 'MarkedSelection' }],
@@ -116,6 +123,27 @@ it.effect.each([
   }),
 );
 
+it.effect.each([
+  [false, ['Copy']],
+  [true, ['Copy', 'Comment']],
+] as const)(
+  'beside the diff, a selection with room for a comment (%s) offers %o',
+  ([commentable, labels]) =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(ActionMenu, props);
+      const index = selectionIndex({ marked: 'viewed', commentable });
+
+      scene.expectMount(WatchMenus({ open: false }));
+      scene.mounted(WatchMenus, { kind: 'aside', index, byKey: false, anchor });
+      scene.emitted({ _tag: 'OpenedMenu' });
+      scene.expect(HtmlLocator.role('menuitem')).toHaveCount(labels.length);
+
+      for (const name of labels) {
+        scene.expect(HtmlLocator.role('menuitem', { name: new RegExp(`^${name}`, 'u') })).toExist();
+      }
+    }),
+);
+
 it.effect('a file that is not in the diff cannot be expanded there', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, { ...props, listed: [1], shown: ['part'] });
@@ -135,7 +163,7 @@ it.effect.each([
 ] as const)('a file that shows %s of its code offers the other', ([shown, names]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, { ...props, shown: [shown] });
-    const others = 11;
+    const others = 12;
 
     scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
@@ -161,6 +189,30 @@ it.effect.each([
     scene.emitted({ _tag: 'OpenedMenu' }).expect(item).toExist();
     scene.mounted(WatchMenus, { kind: 'file', index: 1, byKey: false, anchor });
     scene.emitted({ _tag: 'OpenedMenu' }).expect(item).toBeAbsent();
+  }),
+);
+
+it.effect('the menu of the file beside the diff is about what shows there', () =>
+  Effect.gen(function* () {
+    const shownBeside = { index: 0, shown: 'whole', view: 'source', opened: [] } as const;
+    // A filter leaves the file out of the diff, but not out of Review.
+    const inDiff = { shown: ['part' as const], views: ['rendered' as const], queued: [0] };
+    const scene = yield* HtmlScene.make(ActionMenu, { ...props, ...inDiff, shownBeside });
+    const menu = { kind: 'file', index: 0, aside: true, byKey: false, anchor } as const;
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, menu).emitted({ _tag: 'OpenedMenu' });
+
+    for (const name of [
+      'Mark as viewed',
+      'Remove from Review',
+      'Hide unchanged code',
+      'Show preview',
+    ]) {
+      scene.expect(HtmlLocator.role('menuitem', { name })).toExist();
+    }
+
+    scene.expect(HtmlLocator.role('menuitem', { name: /Collapse|Show only/u })).toBeAbsent();
   }),
 );
 

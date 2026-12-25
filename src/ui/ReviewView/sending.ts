@@ -36,14 +36,17 @@ export const searchesFor = (model: Ready): Searches => {
   return [SearchText.make({ query, files, hidden, opened, quiet })];
 };
 
-/** A text search covers only the selected files, so it starts again when those change. */
-export const searchesAfter = (before: Pick<Ready, 'selection'>, model: Ready): Searches =>
-  model.selection === before.selection ? [] : searchesFor(model);
-
 const hasSame = (some: readonly number[], others: readonly number[]) => {
   const known = new Set(others);
 
   return some.length === others.length && some.every((index) => known.has(index));
+};
+
+/** A text search covers only the files that the filter leaves, so it starts again when those change. */
+export const searchesAfter = (before: Ready, model: Ready): Searches => {
+  const isSame = hasSame(searchedIn(before).files, searchedIn(model).files);
+
+  return isSame ? [] : searchesFor(model);
 };
 
 /**

@@ -20,7 +20,13 @@ export const onlyName = 'Show only this file';
 export const commands = {
   menu: { name: 'Search commands', key: 'k', modified: true },
   files: { name: 'Go to file', key: 'p', modified: true },
-  sidebar: { name: 'Show or hide sidebar', key: 'b', modified: true },
+  sidebar: { name: 'Show or hide sidebar', key: 'b', modified: true, shifted: true },
+  beside: { name: 'Show or hide area beside diff', key: 'b', modified: true },
+  backInDiff: { name: 'Go back in diff', key: 'Backspace', modified: false },
+  openBeside: { name: 'Open file beside diff', key: 'o', modified: false },
+  areaLeft: { name: 'Focus left', key: 'h', modified: true },
+  areaRight: { name: 'Focus right', key: 'l', modified: true },
+  besideWidth: { name: 'Resize diff', key: 'w', modified: false },
   settings: { name: 'Settings', key: ',', modified: true },
   search: { name: 'Search text or files', key: 'f', modified: true },
   nextChange: { name: 'Next change', key: 'j', modified: false },
@@ -43,7 +49,8 @@ export const keysOf = (
   onMac: boolean = mac,
 ): readonly string[] => {
   const modifier = onMac ? '⌘' : 'Ctrl';
-  const written = key === ' ' ? 'Space' : key.toUpperCase();
+  const name = key === ' ' ? 'Space' : key;
+  const written = name.length === 1 ? name.toUpperCase() : name;
 
   return [...(modified ? [modifier] : []), ...(shifted ? ['Shift'] : []), written];
 };
@@ -56,7 +63,7 @@ export const commandTip = (command: Command): ReturnType<typeof tip> =>
  * types nothing, so it works in a text field too.
  */
 export const hotkey = <M>(
-  { key, modified }: Command,
+  { key, modified, shifted = false }: Command,
   message: M,
   {
     onMac = mac,
@@ -69,6 +76,8 @@ export const hotkey = <M>(
     message,
     ctrl: modified && !onMac,
     meta: modified && onMac,
+    // Without this, Shift does not count.
+    ...(shifted ? { shift: true } : {}),
     whileTyping,
     whileModal,
   }));

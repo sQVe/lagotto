@@ -12,6 +12,13 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
     'open file, jump, quick open, navigate, find filename, pick file, switch file, fuzzy search, locate, file picker',
   sidebar:
     'toggle panel, file tree, file list, left pane, navigation, explorer, close sidebar, open sidebar, more room, wide diff',
+  beside:
+    'side panel, right panel, second pane, split, evidence, toggle panel, right side, two windows',
+  backInDiff: 'return, previous place, jump back, undo jump, where I was, last position',
+  openBeside: 'side by side, split, second file, open right, two files, compare files, panel',
+  areaLeft: 'focus left, move left, previous pane, file list, switch pane, go back to diff',
+  areaRight: 'focus right, move right, next pane, side panel, switch pane',
+  besideWidth: 'resize, wider, narrower, two thirds, half, panel size, more room',
   settings:
     'preferences, options, configure, configuration, customize, appearance, defaults, personalize, application settings',
   search:

@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { gapStore } from '../gaps/gaps.ts';
 import { layout } from '../layout/reviewLayout.ts';
 import type { FileEntry } from '../layout/reviewLayout.ts';
-import { blockWith, numberOf, stretchesIn, withoutWhitespace } from './quietDiff.ts';
+import { blockWith, closestCode, numberOf, stretchesIn, withoutWhitespace } from './quietDiff.ts';
 
 // Lines 11 to 20 move to the right inside a block that starts at new line 11 and ends at 22.
 const file: FileEntry = {
@@ -97,4 +97,24 @@ test('a line goes to the text of a file where only whitespace changed', () => {
   const quiet = drawn(withoutWhitespace({ ...file, quiet: note }));
 
   expect(blockWith(quiet, 'right', 300)).toMatchObject({ block: { page: 2 }, line: 0 });
+});
+
+test('finds a line in a file that does not say where its pages start', () => {
+  const { path, label, kind, first, breaks, gaps, pages } = file;
+  const named = { path, label, kind, first, deletions: 0 };
+  const created = drawn({ ...named, pages: [100, 100, 50], additions: 250 });
+  const grown = drawn({ ...named, pages, breaks: breaks ?? [], gaps: gaps ?? [], additions: 3 });
+
+  expect(blockWith(created, 'right', 1)).toMatchObject({ block: { page: 0 }, line: 0 });
+  expect(blockWith(created, 'right', 174)).toMatchObject({ block: { page: 1 }, line: 73 });
+  // Each hunk starts after what is hidden before it.
+  expect(blockWith(grown, 'right', 43)).toMatchObject({ block: { page: 1 }, line: 1 });
+});
+
+test('goes to the code closest to a hidden line, also below the last code', () => {
+  const stretches = drawn(file);
+
+  expect(closestCode(stretches, 'right', 12)).toEqual({ page: 0, side: 'right', line: 4 });
+  expect(closestCode(stretches, 'right', 30)).toEqual({ page: 1, side: 'right', line: 0 });
+  expect(closestCode(stretches, 'right', 60)).toEqual({ page: 1, side: 'right', line: 3 });
 });

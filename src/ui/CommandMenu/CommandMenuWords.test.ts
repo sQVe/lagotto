@@ -29,6 +29,7 @@ const props = {
   undoable: false,
   returnable: 1,
   restorable: false,
+  movedDiff: false,
   files: [{ path: 'src/ui/button.ts' }],
   order: [0],
   listed: [0],
