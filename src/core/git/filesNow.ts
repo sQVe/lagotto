@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { access, copyFile, lstat, readlink, stat, utimes } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 
-import { Effect, Option } from 'effect';
+import { Effect, Option, Semaphore } from 'effect';
 
 import { ReviewError } from '../review.ts';
 import type { FoundChanges } from '../review.ts';
@@ -306,6 +306,9 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
     return { branch, name: branch === '' ? commit : name };
   });
 
+  // Two windows can ask at once, but they share the copy of the index.
+  const looking = Semaphore.makeUnsafe(1);
+
   return {
     read: Effect.gen(function* () {
       // A rebase can start or end while the files are read.
@@ -321,7 +324,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
         hasBase: files !== undefined,
         isRebasing: wasRebasing || (yield* isRebasing),
       };
-    }),
+    }).pipe(looking.withPermits(1)),
   };
 });
 

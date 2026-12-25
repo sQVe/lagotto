@@ -2,7 +2,8 @@ import { expect, test } from 'vitest';
 
 import { wholeLines } from './codeRange.ts';
 import { pickedText, selectedText } from './copiedText.ts';
-import { proseCopy, wordAt } from './selection.ts';
+import { proseCopy } from './passage.ts';
+import { wordAt } from './selection.ts';
 
 test('copies partial lines across recycled pages in either direction', async () => {
   const pages = ['@@ -1,2 +1,2 @@\n-a\n+hi🦊\n tab\there\n', '@@ -3 +3 @@\n-old\n+end!\n'];

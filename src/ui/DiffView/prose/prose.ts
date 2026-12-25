@@ -4,7 +4,7 @@ import { gapStep } from '../gaps/gaps.ts';
 import type { From } from '../gaps/gaps.ts';
 import { drawGap } from '../gaps/row.ts';
 import type { Read } from '../selection/copiedText.ts';
-import type { Passage } from '../selection/selection.ts';
+import type { Passage } from '../selection/passage.ts';
 import { pictureRow, renderPictures, svgAddress } from './imagePreview.ts';
 import { compareDocuments, contextRows } from './markdown.ts';
 import type { Row } from './markdown.ts';

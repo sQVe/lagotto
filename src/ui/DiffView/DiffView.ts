@@ -9,7 +9,7 @@ import type { HiddenLines, OldFile, PageResult } from '../../core/review.ts';
 import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
 import { moveKept } from './keptReview.ts';
 import type { KeptReview } from './keptReview.ts';
-import { ignoreTyping } from './strayTyping.ts';
+import { swapVersions } from './versions.ts';
 import { viewport } from './viewport.ts';
 
 type Content = 'page' | 'base' | 'before' | 'after';
@@ -649,109 +649,14 @@ export const RenderDiff = Mount.makeStream(
           return drawReview(node, readers, given, send, kept);
         };
 
-        let shown = drawVersion(first);
-        /** A newer version that draws out of sight, until its code is there. */
-        let waiting: typeof shown | undefined;
-
-        /** The comment that the reader goes back to when a dialog closes. */
-        let returning: ReturnType<typeof shown.writing>['cursor'];
-
-        const giveCursor = (
-          version: typeof shown,
-          page?: Awaited<ReturnType<typeof shown.findPage>>,
-        ) => {
-          const cursor = returning;
-
-          if (version !== shown) {
-            return;
-          }
-
-          returning = undefined;
-
-          const { activeElement } = document;
-          const isInClosed = activeElement?.closest('dialog:not(:modal)') != null;
-
-          // The browser gives the focus back itself, but not to a version that is gone.
-          if (activeElement === document.body || isInClosed) {
-            shown.focus();
-          }
-
-          if (cursor && shown.hasFocus() && shown.hasComment(cursor.id)) {
-            shown.write({ texts: new Map(), cursor }, page);
-          }
-        };
-
-        const swap = (page?: Awaited<ReturnType<typeof shown.findPage>>) => {
-          if (waiting) {
-            const hadFocus = shown.hasFocus();
-            const { texts, cursor = returning } = shown.writing();
-            const dialog = document.querySelector('dialog:modal');
-            const next = waiting;
-
-            waiting.show();
-            shown.close();
-            shown = waiting;
-            waiting = undefined;
-
-            if (hadFocus) {
-              shown.focus();
-            }
-
-            shown.write({ texts });
-            returning = cursor;
-
-            if (dialog) {
-              const back = () => {
-                giveCursor(next, page);
-              };
-
-              dialog.addEventListener('close', back, { once: true });
-            } else {
-              giveCursor(next, page);
-            }
-
-            // Its file can be gone, or its page too slow to read.
-            if (cursor && document.activeElement?.matches('.commentField') !== true) {
-              ignoreTyping();
-            }
-          }
-        };
-
-        const dispose = () => {
-          if (shown.writing().cursor) {
-            ignoreTyping();
-          }
-
-          waiting?.close();
-          shown.close();
-        };
-
-        yield* Effect.addFinalizer(() => Effect.sync(dispose));
-
-        const swapWhenReady = async (newer: typeof shown) => {
-          await newer.ready();
-
-          const { cursor = returning } = shown.writing();
-
-          const page = cursor && (await newer.findPage(cursor.id, cursor.part ?? 0));
-
-          if (waiting === newer) {
-            swap(page);
-          }
-        };
+        const versions = swapVersions(drawVersion, first);
 
         const follow = (next: Given) =>
           Effect.sync(() => {
-            if (next.version !== (waiting ?? shown).version) {
-              const kept = (waiting ?? shown).leave(next);
-
-              waiting?.close();
-              waiting = drawVersion(next, kept);
-              swapWhenReady(waiting).catch(reportError);
-            }
-
-            (waiting ?? shown).follow(next);
+            versions.follow(next);
           });
+
+        yield* Effect.addFinalizer(() => Effect.sync(versions.close));
 
         yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
 

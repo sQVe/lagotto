@@ -546,6 +546,25 @@ it.effect('says it again when the files change after they were put back', () =>
   }),
 );
 
+it.effect('leaves other words alone when the files change or are put back', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+    const edited = lookedAgain({ files: [], added: 1 });
+    const putBack = lookedAgain({ files: [], added: 0 });
+
+    story.send(edited).send(ReviewMessage.ReachedChange({ index: 1, line: 7, removed: false }));
+
+    expect(story.model).toMatchObject({ reached: 'b.ts, line 7' });
+    story.send(putBack);
+    expect(story.model).toMatchObject({ newer: undefined, reached: 'b.ts, line 7' });
+    story.send(requested).send(edited);
+    expect(story.model).toMatchObject({ newer: { added: 1 }, reached: 'Loading changes…' });
+    story.send(putBack);
+    expect(story.model).toMatchObject({ newer: undefined, reached: 'Loading changes…' });
+    story.resolve(ReadAgain, again(all)).resolve(UseVersion, used);
+  }),
+);
+
 it.effect('names another branch that is checked out, without a number', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
@@ -581,5 +600,146 @@ it.effect('forgets what was found about a version that is no longer on screen', 
     expect(story.model).toMatchObject({ newer: undefined });
     story.send(lookedAgain({ files: [], added: 1 }, 1));
     expect(story.model).toMatchObject({ newer: { added: 1 } });
+  }),
+);
+
+const mixed: typeof Review.Type = {
+  branch: 'topic',
+  base: 'main',
+  files: [
+    {
+      path: 'one.ts',
+      status: 'M',
+      first: 0,
+      pages: [1],
+      group: 'code',
+      additions: 1,
+      deletions: 1,
+    },
+    {
+      path: 'pnpm-lock.yaml',
+      status: 'A',
+      first: 1,
+      pages: [1],
+      group: 'generated',
+      reason: 'lock file',
+      additions: 1,
+      deletions: 0,
+    },
+  ],
+};
+
+it.effect('a successful review replaces an earlier failure', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, ReviewMessage.FailedReview({ message: 'Offline' }));
+
+    story.send(
+      ReviewMessage.LoadedReview({
+        comments: { shown: [] },
+        repositories: [],
+        review: mixed,
+        marks: noMarks,
+        choices: { ...choices, grouping: 'kind' },
+      }),
+    );
+
+    expect(story.model).toEqual({
+      state: 'ready',
+      review: {
+        ...mixed,
+        files: [
+          { ...mixed.files[0], group: 'Code', kind: 'change', label: 'Modified' },
+          {
+            ...mixed.files[1],
+            group: 'Generated',
+            kind: 'new',
+            label: 'Added · Starts closed: lock file',
+            note: 'Starts closed: lock file',
+            closed: true,
+          },
+        ],
+      },
+      version: 0,
+      load: { step: 'none', version: 0 },
+      loadProblem: undefined,
+      newer: undefined,
+      visible: true,
+      gone: undefined,
+      saves: 0,
+      groups: [
+        { name: 'Code', count: 1 },
+        { name: 'Generated', count: 1 },
+      ],
+      query: '',
+      mode: 'name',
+      found: undefined,
+      at: 0,
+      openMatches: [],
+      searchProblem: undefined,
+      kinds: [],
+      only: '',
+      pinned: undefined,
+      selection: [],
+      anchor: [],
+      outside: undefined,
+      choices: { ...choices, grouping: 'kind' },
+      unsaved: {},
+      exposed: [],
+      problem: undefined,
+      viewed: [],
+      parts: [],
+      replaced: [],
+      changed: [],
+      queue: [],
+      cleared: [],
+      unsavedMarks: [],
+      unsavedPlaces: [],
+      unsavedWaited: [],
+      undoable: [],
+      queueBefore: [],
+      pointed: undefined,
+      marksProblem: undefined,
+      sorted: [0, 1],
+      comments: [],
+      unsavedComments: [],
+      savingComments: false,
+      commentsProblem: undefined,
+      deletedComments: [],
+      order: [0, 1],
+      sections: [
+        { name: 'Review', files: [], flat: true, folded: false },
+        { name: 'Files', files: [0, 1], flat: false, folded: false },
+        { name: 'Done', files: [], flat: true, folded: true },
+      ],
+      matching: [0, 1],
+      waiting: [],
+      rows: [0, 1],
+      listed: [0, 1],
+      hidden: [],
+      hiddenBy: { lagottoFile: 0, everywhere: 0 },
+      passed: [],
+      repositories: [],
+      settings: { open: false, page: undefined, scope: undefined },
+      lacksFont: false,
+      fonts: [],
+      fileProblem: undefined,
+      selected: 0,
+      recent: [],
+      act: 'visit',
+      target: 0,
+      sequence: 0,
+      closed: [1],
+      folders: { open: false, closed: false },
+      foldFolders: { closed: false, sequence: 0 },
+      reached: '',
+      shown: [null, null],
+      opened: [],
+      copyFailed: false,
+      editorProblem: undefined,
+      copyable: false,
+      drawn: 'split',
+    });
   }),
 );
