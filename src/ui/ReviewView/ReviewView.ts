@@ -83,8 +83,7 @@ const searchIn = ({ found, at }: Pick<Ready, 'found' | 'at'>) => {
   return place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
 };
 
-/** The review for tests, which bring a host of their own. */
-export const reviewWithoutHost = ReviewDefinition.make({
+export const ReviewViewNoDeps = ReviewDefinition.make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
     ...selectingUpdates,
@@ -510,4 +509,4 @@ export const reviewWithoutHost = ReviewDefinition.make({
   },
 });
 
-export const ReviewView = Component.provide(hostLayer)(reviewWithoutHost);
+export const ReviewView = ReviewViewNoDeps.pipe(Component.provide(hostLayer));

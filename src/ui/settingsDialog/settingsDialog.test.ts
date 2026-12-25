@@ -15,7 +15,7 @@ import { FileFilter } from '../FileFilter.ts';
 import { CheckFont, FocusDiff, FocusSetting, ReadFonts } from '../ReviewView/browser.ts';
 import { ReviewMessage } from '../ReviewView/definition.ts';
 import { ReadReview, SaveChoices, SaveMarks } from '../ReviewView/host.ts';
-import { reviewWithoutHost } from '../ReviewView/ReviewView.ts';
+import { ReviewViewNoDeps } from '../ReviewView/ReviewView.ts';
 import { ViewMenu } from '../ViewMenu.ts';
 
 const file = (path: string) => ({
@@ -32,7 +32,7 @@ const start = Effect.fn('start')(function* (
   choices: Partial<typeof Choices.Type> = {},
   lagottoFile?: typeof LagottoFile.Type,
 ) {
-  const scene = yield* HtmlScene.make(reviewWithoutHost, {});
+  const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
   const review = {
     branch: 'topic',
@@ -401,7 +401,7 @@ it.effect('changes what another repository hides, and not this review', () =>
 
 it.effect('keeps what one repository hides unsaved while another one is saved', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(reviewWithoutHost, {});
+    const story = yield* Story.make(ReviewViewNoDeps, {});
 
     story.resolve(
       ReadReview,
