@@ -13,7 +13,7 @@ extra_docs = ["docs/design-system.md"]
 
 [[large_files]]
 path = "src/ui/DiffView/viewport.ts"
-lines = 4000
+lines = 3700
 reason = "One scroll state machine, which a load also has to save and restore"
 
 [modules."app/browserHost"]
@@ -409,6 +409,14 @@ imports = [
 path = "src/ui/DiffView/layout/rowLines.ts"
 imports = ["core/lineRanges"]
 
+[modules."ui/DiffView/layout/stopList"]
+path = "src/ui/DiffView/layout/stopList.ts"
+imports = [
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/stops",
+]
+
 [modules."ui/DiffView/layout/stops"]
 path = "src/ui/DiffView/layout/stops.ts"
 imports = ["core/lineRanges", "ui/DiffView/layout/place", "ui/DiffView/layout/reviewLayout"]
@@ -455,11 +463,14 @@ imports = [
 [modules."ui/DiffView/partMarks"]
 path = "src/ui/DiffView/partMarks"
 public = [
+  "src/ui/DiffView/partMarks/changeMarks.ts",
   "src/ui/DiffView/partMarks/changedRows.ts",
+  "src/ui/DiffView/partMarks/currentStop.ts",
   "src/ui/DiffView/partMarks/pointing.ts",
   "src/ui/DiffView/partMarks/pressing.ts",
   "src/ui/DiffView/partMarks/selectedButtons.ts",
   "src/ui/DiffView/partMarks/selectionMenu.ts",
+  "src/ui/DiffView/partMarks/stopDepths.ts",
 ]
 imports = [
   "core/lineRanges",
@@ -471,7 +482,9 @@ imports = [
   "kit/style/rowHeights",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/stopList",
   "ui/DiffView/layout/stops",
+  "ui/DiffView/matchMarks",
   "ui/DiffView/mounted",
   "ui/DiffView/pages/pageCache",
   "ui/DiffView/pages/pageRenderer",
@@ -577,6 +590,7 @@ imports = [
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/rowLines",
+  "ui/DiffView/layout/stopList",
   "ui/DiffView/layout/stops",
   "ui/DiffView/matchMarks",
   "ui/DiffView/mounted",

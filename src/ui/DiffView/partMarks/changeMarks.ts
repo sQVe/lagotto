@@ -1,0 +1,112 @@
+import { countLines, noLines } from '../../../core/lineRanges.ts';
+import type { Layout } from '../layout/place.ts';
+import { blockKey } from '../layout/reviewLayout.ts';
+import type { Block } from '../layout/reviewLayout.ts';
+import type { StopList } from '../layout/stopList.ts';
+import { markLines, rowFrom, showViewedLines } from '../layout/stops.ts';
+import type { Stop } from '../layout/stops.ts';
+import { drawnIn } from '../mounted.ts';
+import type { Mounted, MountedBlocks } from '../mounted.ts';
+import type { PartMarks } from './partMarks.ts';
+import type { StopDepths } from './stopDepths.ts';
+
+interface Context {
+  readonly mounted: MountedBlocks;
+  readonly marks: Pick<PartMarks, 'isViewed' | 'viewed'>;
+  readonly stops: Pick<StopList, 'after'>;
+  readonly depths: Pick<StopDepths, 'isUnwrapped'>;
+  readonly layout: () => Layout;
+  readonly isFileViewed: (index: number) => boolean;
+  /** Whether pages are being drawn, when each measurement would lay them out again. */
+  readonly isDrawing: () => boolean;
+}
+
+/** Shows on the drawn pages which change is the current one, and what is viewed. */
+export interface ChangeMarks {
+  readonly show: (items: Iterable<Mounted>, current: Stop | undefined) => void;
+  /** Other lines are viewed, so every page shows its marks again. */
+  readonly renew: () => void;
+  /** The wrapped pages that are still there and whose changes are at a guess, once each. */
+  readonly takeUnmeasured: () => readonly Mounted[];
+}
+
+export const changeMarks = ({
+  mounted,
+  marks,
+  stops,
+  depths,
+  layout,
+  isFileViewed,
+  isDrawing,
+}: Context): ChangeMarks => {
+  let viewedVersion = 1;
+  const unmeasured = new Set<Mounted>();
+
+  const isRowViewed = ({ index, row }: Block) => {
+    if (row?.changed !== true) {
+      return false;
+    }
+
+    const lines = row.lines ?? noLines;
+
+    return countLines(lines) > 0 ? marks.isViewed([{ index, lines }]) : isFileViewed(index);
+  };
+
+  const markPage = (item: Mounted, drawn: ShadowRoot, from: number, to: number) => {
+    if (item.markedFrom !== from || item.markedTo !== to) {
+      markLines(drawn, layout(), from, to);
+      item.markedFrom = from;
+      item.markedTo = to;
+    }
+
+    if (item.viewedMark !== viewedVersion) {
+      showViewedLines(drawn, marks.viewed(item.block.index));
+      item.viewedMark = viewedVersion;
+    }
+
+    if (isDrawing() && item.stopDepths === undefined && !depths.isUnwrapped(item)) {
+      unmeasured.add(item);
+    }
+  };
+
+  const markItem = (item: Mounted, stop: Stop | undefined, next: Stop | undefined) => {
+    const { block, element } = item;
+    const inside = block.index === stop?.block.index;
+    const from = inside ? rowFrom(stop, block) : Infinity;
+    const to = rowFrom(next, block);
+    const drawn = block.row ? undefined : drawnIn(mounted, block.page);
+    const whole = (block.row?.changed ?? true) && !drawn;
+
+    element.toggleAttribute('data-current', whole && from === 0 && to > 0);
+    element.toggleAttribute('data-viewed', isRowViewed(block));
+
+    if (drawn) {
+      markPage(item, drawn, from, to);
+    }
+  };
+
+  return {
+    show(items, current): void {
+      const next = current && stops.after(current);
+
+      for (const item of items) {
+        // Unchanged code that the reader opened is part of no change.
+        if (item.block.page >= 0 && item.block.gap === undefined) {
+          markItem(item, current, next);
+        }
+      }
+    },
+    renew(): void {
+      viewedVersion++;
+    },
+    takeUnmeasured(): readonly Mounted[] {
+      const items = Array.from(unmeasured).filter(
+        (item) => mounted.get(blockKey(item.block)) === item,
+      );
+
+      unmeasured.clear();
+
+      return items;
+    },
+  };
+};

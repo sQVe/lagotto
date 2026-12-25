@@ -33,3 +33,6 @@ export const drawnIn = (mounted: MountedBlocks, page: number): ShadowRoot | unde
 /** Whether some of the diff could not be read. Unchanged code that the reader opened does not count. */
 export const lacksChanges = (item: Mounted | undefined): boolean =>
   item?.failed === true && item.block.gap === undefined;
+
+/** Whether a page still has the height planned for it, because it is not drawn. */
+export const isReserved = (element: HTMLElement): boolean => element.style.height.endsWith('px');
