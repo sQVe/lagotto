@@ -2,12 +2,13 @@ import { Schema } from 'effect';
 
 import { matchFiles } from '../core/narrow.ts';
 import { Found } from '../core/review.ts';
-import type { Queued } from '../core/review.ts';
+import type { Cleared, Queued } from '../core/review.ts';
 import type { Section } from '../kit/FileTree/FileTree.ts';
 import { plural } from '../kit/plural.ts';
 import { countHidden, hiddenFiles } from './hiding.ts';
 import type { HiddenBy, Hiding } from './hiding.ts';
 import { describeMatches, isTextSearch } from './textSearch/textSearch.ts';
+import { doneIn } from './viewed.ts';
 
 /** What a filter and a search leave, and what the filter alone leaves out. */
 export interface Left {
@@ -56,6 +57,8 @@ export interface Narrowed extends Hiding {
   readonly selection: readonly number[];
   /** The files to review, in order. */
   readonly queue: readonly (typeof Queued.Type)[];
+  /** The files that were cleared without reading them. */
+  readonly cleared: readonly (typeof Cleared.Type)[];
   readonly pinned: number | undefined;
   readonly found: typeof Answer.Type | undefined;
 }
@@ -74,15 +77,17 @@ export const narrow = <M extends Narrowed>(
   const next = { ...model, ...change };
   const { review, sorted, kinds, only, viewed, queue, pinned, selection } = next;
 
-  const done = new Set(viewed);
+  const seen = new Set(viewed);
+  const done = doneIn(next);
   const isDone = (index: number) => done.has(index);
   const queued = queue.map(({ index }) => index).filter((index) => !isDone(index));
-  const taken = new Set([...viewed, ...queued]);
+  const taken = new Set([...done, ...queued]);
 
   const order = [
     ...queued,
     ...sorted.filter((index) => !taken.has(index)),
-    ...sorted.filter(isDone),
+    ...sorted.filter((index) => seen.has(index)),
+    ...sorted.filter((index) => isDone(index) && !seen.has(index)),
   ];
 
   const places = hiddenFiles(next);
@@ -118,6 +123,10 @@ export const narrow = <M extends Narrowed>(
   const present = new Set([...matching, ...listed]);
   const waiting = queued.filter((index) => present.has(index));
 
+  const finished = matching.filter(isDone);
+  const unread = finished.filter((index) => !seen.has(index)).length;
+  const note = finished.length - unread + ' viewed, ' + unread + ' not read';
+
   const sections = [
     {
       name: 'Review',
@@ -131,7 +140,13 @@ export const narrow = <M extends Narrowed>(
       flat: false,
       folded: false,
     },
-    { name: 'Done', files: matching.filter(isDone), flat: true, folded: !searching },
+    {
+      name: 'Done',
+      files: finished,
+      flat: true,
+      folded: !searching,
+      ...(unread > 0 ? { note } : {}),
+    },
   ];
 
   return {
@@ -180,6 +195,31 @@ export const searchedIn = ({
 /** Whether the reader asks for some files, and does not only hide others. */
 export const isPicking = (model: Pick<Narrowed, 'mode' | 'query' | 'kinds' | 'only'>): boolean =>
   isSearching(model) || model.kinds.length > 0 || model.only.trim() !== '';
+
+/** The files to clear: those in Files that nobody began or selected and that no filter leaves out. */
+export const clearable = ({
+  sections,
+  parts,
+  outside,
+  selection,
+  ...search
+}: Pick<Left, 'sections' | 'outside'> &
+  Pick<Narrowed, 'mode' | 'query' | 'found' | 'selection'> & {
+    readonly parts: readonly { readonly index: number }[];
+  }): readonly number[] => {
+  const { query, outdated } = search.found ?? {};
+
+  const isAnswered = query === search.query && outdated !== true;
+
+  // Until there is an answer, the tree still shows files that do not match.
+  if (isTextSearch(search) && !isAnswered) {
+    return [];
+  }
+
+  const kept = new Set([...parts.map(({ index }) => index), ...selection, outside]);
+
+  return (sections[1]?.files ?? []).filter((index) => !kept.has(index));
+};
 
 /** How many files the tree shows. */
 export const countMatching = ({ sections }: Pick<Left, 'sections'>): number =>

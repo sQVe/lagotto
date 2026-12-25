@@ -5,7 +5,7 @@ import { everyLine, holdsLine, LineRanges, linesFrom, noLines } from '../lineRan
 import type { Lines } from '../lineRanges.ts';
 import { savedFormat } from '../savedFile/format.ts';
 import { carryOver } from './carryOver.ts';
-import { keyOf, placeFiles, QueuedFile, requeue } from './queue.ts';
+import { ClearedFile, clearFiles, keyOf, placeFiles, QueuedFile, requeue } from './queue.ts';
 import type { MarkedFile, PlacedFile } from './queue.ts';
 
 export type ViewedFile = ViewedFiles['files'][number];
@@ -70,22 +70,29 @@ const QueueableFile = Schema.Struct({
   putBack: Schema.optionalKey(Schema.Literal(true)),
 }).check(Schema.makeFilter(holdsExtra));
 
-const ViewedFiles = Schema.Struct({
+const QueuedFiles = Schema.Struct({
   files: Schema.Array(QueueableFile),
   /** The files to review, in order. */
   queue: Schema.optionalKey(Schema.Array(QueuedFile)),
 });
 
+const ViewedFiles = Schema.Struct({
+  ...QueuedFiles.fields,
+  /** The files that were cleared without reading them. One that is viewed as well counts as viewed. */
+  cleared: Schema.optionalKey(Schema.Array(ClearedFile)),
+});
+
 export type ViewedFiles = typeof ViewedFiles.Type;
 
-const version = 4;
+const version = 5;
 
 export const viewedFormat = savedFormat<ViewedFiles>(
   version,
   new Map<number, Schema.Decoder<ViewedFiles>>([
     [version, ViewedFiles],
-    [version - 1, QuietFiles],
+    [version - 1, QueuedFiles],
     // Marks of these formats can still count, and nothing in them means something else now.
+    [version - 2, QuietFiles],
     [2, PartFiles],
     [1, WholeFiles],
   ]),
@@ -237,10 +244,12 @@ const isComplete = (file: ViewedFile | undefined): file is ViewedFile =>
 const isViewed = (file: ViewedFile | undefined, now: ChangedLines | undefined) =>
   isComplete(file) && now !== undefined && isSame(file, now);
 
-const withQueue = (
-  files: ViewedFiles['files'],
-  queue: NonNullable<ViewedFiles['queue']>,
-): ViewedFiles => (queue.length > 0 ? { files, queue } : { files });
+/** Leaves out the lists without any files. */
+const savedOf = ({ files, queue = [], cleared = [] }: ViewedFiles): ViewedFiles => ({
+  files,
+  ...(queue.length > 0 ? { queue } : {}),
+  ...(cleared.length > 0 ? { cleared } : {}),
+});
 
 /** Whether the file changed since all of it was viewed, which only the mark that goes now can tell. */
 const isReturnedBy = (mark: NewMark, before: ViewedFile | undefined) =>
@@ -280,26 +289,41 @@ export const markViewed = (
   }
 
   const queue = requeue(saved.queue ?? [], { done, first });
+  const marked = new Set(marks.map(keyOf));
+  const cleared = (saved.cleared ?? []).filter((file) => !marked.has(keyOf(file)));
 
-  return withQueue([...known.values()], queue);
+  return savedOf({ files: [...known.values()], queue, cleared });
 };
 
 export const placeViewed = (
-  { files, queue = [] }: ViewedFiles,
+  { files, queue = [], cleared = [] }: ViewedFiles,
   places: readonly PlacedFile[],
 ): ViewedFiles => {
   const known = new Map(files.map((file) => [keyOf(file), file]));
-  const isDone = (placed: PlacedFile) => isViewed(known.get(keyOf(placed)), placed.changes);
-  // Another window can have viewed a file since, and that leaves nothing to review.
-  const moved = places.filter((placed) => !isDone(placed));
+  const waiting = new Set(queue.map(keyOf));
+
+  // Another window can have viewed a file since, or put it in Review. Neither may get lost.
+  const isTaken = (placed: PlacedFile) => {
+    const id = keyOf(placed);
+    const isQueued = placed.place === 'cleared' && waiting.has(id);
+
+    return isQueued || isViewed(known.get(id), placed.changes);
+  };
+
+  const moved = places.filter((placed) => !isTaken(placed));
   const putBack = moved.filter(({ place }) => place === 'files').map(keyOf);
   const others = new Set(putBack);
+  const sorted = moved.filter(({ place }) => place !== 'uncleared');
 
   const kept = files.map((file) =>
     isComplete(file) && others.has(keyOf(file)) ? { ...file, putBack: true as const } : file,
   );
 
-  return withQueue(kept, placeFiles(queue, moved));
+  return savedOf({
+    files: kept,
+    queue: placeFiles(queue, sorted),
+    cleared: clearFiles(cleared, moved),
+  });
 };
 
 const byNumber = (one: number, other: number) => one - other;

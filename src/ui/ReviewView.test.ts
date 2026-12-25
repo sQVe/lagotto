@@ -79,7 +79,7 @@ const choices = (grouping: 'folder' | 'kind') => ({
   editor: '',
 });
 
-const marks = { viewed: [], parts: [], changed: [], queue: [] };
+const marks = { viewed: [], parts: [], changed: [], queue: [], cleared: [] };
 
 const loaded = ReviewMessage.LoadedReview({
   repositories: [],
@@ -184,8 +184,10 @@ it.effect('a successful review replaces an earlier failure', () =>
       replaced: [],
       changed: [],
       queue: [],
+      cleared: [],
       unsavedMarks: [],
       unsavedPlaces: [],
+      undoable: [],
       marksProblem: undefined,
       sorted: [0, 1],
       order: [0, 1],
@@ -944,6 +946,7 @@ const five: typeof Marks.Type = {
   parts: [{ index: 0, lines: { old: [], new: [[5, 5]] }, left: 3 }],
   changed: [],
   queue: [],
+  cleared: [],
 };
 
 const spacedReview = ReviewMessage.LoadedReview({
@@ -1150,7 +1153,7 @@ it.effect('a filter leaves the count alone, and Space stays among the files list
 it.effect('viewed files start closed, and one that changed since starts open and says so', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
-    const known = { viewed: [0], parts: [], changed: [1], queue: [] };
+    const known = { viewed: [0], parts: [], changed: [1], queue: [], cleared: [] };
 
     story.resolve(
       ReadReview,
@@ -1181,7 +1184,7 @@ it.effect('lines show what is left, and the last ones finish the file', () =>
       ReviewMessage.LoadedReview({
         repositories: [],
         review,
-        marks: { ...known, changed: [], queue: [] },
+        marks: { ...known, changed: [], queue: [], cleared: [] },
         choices: choices('kind'),
       }),
     );
@@ -1869,6 +1872,67 @@ it.effect('a click on a checkbox goes on to the file that takes its place, not t
   }),
 );
 
+it.effect('Clear the rest takes the files that nobody began, and undo brings them back', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('guide.md');
+
+    const save = (indices: number[], where: 'cleared' | 'uncleared') => {
+      const sent = { marks: [], places: indices.map((index) => ({ index, place: where })) };
+
+      story.expectExact(SaveMarks.make(sent)).resolve(SaveMarks, ReviewMessage.SavedMarks(sent));
+    };
+
+    story.send(ReviewMessage.PickedClear());
+    save([0, 1], 'cleared');
+
+    expect(story.model).toMatchObject({
+      listed: [],
+      hidden: [2],
+      viewed: [],
+      cleared: [{ index: 0 }, { index: 1 }],
+      undoable: [0, 1],
+      reached: '2 files not read',
+    });
+
+    story.send(ReviewMessage.PickedClear());
+    expect(story.model).toMatchObject({ undoable: [0, 1] });
+
+    story.send(ReviewMessage.PickedUndo());
+    save([0, 1], 'uncleared');
+    expect(story.model).toMatchObject({ listed: [0, 1], selected: 0, cleared: [], undoable: [] });
+  }),
+);
+
+it.effect('Clear the rest leaves Review and files viewed in part, and goes on to one of them', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const parts = [{ index: 1, lines: { old: [], new: [[1, 1] as const] }, left: 1 }];
+    const queue = [{ index: 2, off: false }];
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({
+        repositories: [],
+        review: mixed,
+        marks: { ...marks, parts, queue },
+        choices: hiding(''),
+      }),
+    );
+
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+
+    const sent = { marks: [], places: [{ index: 0, place: 'cleared' as const }] };
+
+    story.send(ReviewMessage.PickedClear()).expectExact(SaveMarks.make(sent));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks(sent));
+    expect(story.model).toMatchObject({ listed: [2, 1], selected: 2, act: 'visit' });
+
+    story.send(ReviewMessage.ToggledReview({ index: 1 }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
+    expect(story.model).toMatchObject({ cleared: [{ index: 0 }], undoable: [] });
+  }),
+);
+
 it.effect('a move that is not saved goes with the next save, as the file is by then', () =>
   Effect.gen(function* () {
     const story = yield* startFilter('');
@@ -1887,6 +1951,31 @@ it.effect('a move that is not saved goes with the next save, as the file is by t
     story.resolve(SaveMarks, ReviewMessage.SavedMarks(both));
     expect(story.model).toMatchObject({ unsavedPlaces: [], marksProblem: undefined });
   }),
+);
+
+it.effect(
+  'cleared files that are not saved go as cleared with the next save, which ends undo',
+  () =>
+    Effect.gen(function* () {
+      const story = yield* startFilter('guide.md');
+      const cleared = [0, 1].map((index) => ({ index, place: 'cleared' as const }));
+      const lost = { marks: [], places: cleared };
+
+      story.send(ReviewMessage.PickedClear());
+      story.resolve(SaveMarks, ReviewMessage.FailedMarks({ ...lost, message: 'Disk full' }));
+
+      expect(story.model).toMatchObject({
+        unsavedPlaces: [0, 1],
+        undoable: [0, 1],
+        marksProblem: 'Disk full',
+      });
+
+      const both = { marks: [{ index: 2, viewed: true }], places: cleared };
+
+      story.send(ReviewMessage.ToggledViewed({ index: 2 })).expectExact(SaveMarks.make(both));
+      story.resolve(SaveMarks, ReviewMessage.SavedMarks(both));
+      expect(story.model).toMatchObject({ unsavedPlaces: [], undoable: [], cleared: [{}, {}] });
+    }),
 );
 
 it.effect('hides what is picked in a menu, after what is hidden already', () =>
@@ -2399,6 +2488,35 @@ it.effect('selected files stay in the diff when they move to Review, and nothing
   }),
 );
 
+it.effect(
+  'clearing the rest leaves the selected files in Files, and undo leaves them selected',
+  () =>
+    Effect.gen(function* () {
+      const story = yield* startWithFour();
+
+      move(story, ReviewMessage.ToggledReview({ index: 3 }));
+      story.send(ReviewMessage.ToggledFiles({ files: [2] }));
+      move(story, ReviewMessage.PickedClear());
+
+      expect(story.model).toMatchObject({
+        listed: [0, 2],
+        selected: 0,
+        sections: [{ files: [3] }, { files: [0, 2] }, { files: [1] }],
+      });
+
+      story.send(ReviewMessage.ClearedSelection());
+      expect(story.model).toMatchObject({ listed: [3, 0, 2], selected: 0 });
+      story.send(ReviewMessage.ToggledFiles({ files: [1] }));
+      move(story, ReviewMessage.PickedUndo());
+
+      expect(story.model).toMatchObject({
+        listed: [0, 1],
+        selected: 0,
+        sections: [{ files: [3] }, { files: [0, 1, 2] }, { files: [] }],
+      });
+    }),
+);
+
 it.effect('the review goes on after selected files that are all viewed and hidden', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
@@ -2692,6 +2810,25 @@ it.effect('one file at a time goes on after R and L', () =>
   }),
 );
 
+it.effect('one file at a time goes to a file that is left after clearing, and back with undo', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour(true);
+
+    move(story, ReviewMessage.ToggledReview({ index: 3 }));
+    move(story, ReviewMessage.PickedClear());
+    expect(seen(story)).toEqual([3]);
+    pressSpace(story, 3);
+    expect(seen(story)).toEqual([]);
+
+    const again = yield* startWithFour(true);
+
+    move(again, ReviewMessage.PickedClear());
+    expect(seen(again)).toEqual([]);
+    move(again, ReviewMessage.PickedUndo());
+    expect(seen(again)).toEqual([0]);
+  }),
+);
+
 it.effect('marking another file from its menu leaves the one on screen', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour(true);
@@ -2832,5 +2969,21 @@ it.effect('a viewed file that only matches a search leaves the diff with it', ()
     story.send(ReviewMessage.ClickedFile({ index: 1 })).send(ReviewMessage.ClearedSearch());
     story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
     expect(story.model).toMatchObject({ listed: [1, 2], matching: [1, 2, 0] });
+  }),
+);
+
+it.effect('a cleared file that the reader went to stays in the diff through searches', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('guide.md');
+
+    story.send(ReviewMessage.PickedClear());
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
+    story.send(ReviewMessage.TypedQuery({ query: 'a.ts' }));
+    story.send(ReviewMessage.ClickedFile({ index: 0 })).send(ReviewMessage.ClearedSearch());
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    expect(story.model).toMatchObject({ listed: [0], selected: 0 });
+
+    story.send(ReviewMessage.TypedOnly({ patterns: 'src/' }));
+    expect(story.model).toMatchObject({ listed: [0] });
   }),
 );

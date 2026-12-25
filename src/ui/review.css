@@ -126,6 +126,10 @@
   gap: var(--space-2);
 }
 
+.justCleared {
+  flex-basis: 100%;
+}
+
 /* Starts a row, with room for the button after it. */
 .viewedCount {
   flex: 1 0 calc(100% - var(--button-size) - var(--space-2));
@@ -135,6 +139,7 @@
 }
 
 .viewedBar {
+  display: flex;
   height: 3px;
   margin-top: var(--space-2);
   border-radius: var(--radius-small);
@@ -144,6 +149,10 @@
   > div {
     height: 100%;
     background: var(--color-control-selected-mark);
+  }
+
+  > [data-cleared] {
+    background: var(--color-control-icon);
   }
 }
 

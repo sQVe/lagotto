@@ -77,10 +77,14 @@ const moves = new Set([
 const opensMenu = (element: HTMLElement) =>
   element.hasAttribute('aria-haspopup') && element.getAttribute('aria-expanded') === 'true';
 
+/** An icon can have a tooltip of its own. */
+const isDrawn = (item: EventTarget | undefined): item is HTMLElement | SVGElement =>
+  item instanceof HTMLElement || item instanceof SVGElement;
+
 const holder = (event: Event) => {
   const element = event
     .composedPath()
-    .find((item) => item instanceof HTMLElement && item.dataset['tip'] !== undefined);
+    .find((item) => isDrawn(item) && item.dataset['tip'] !== undefined);
 
   return element instanceof HTMLElement && opensMenu(element) ? undefined : element;
 };
@@ -89,7 +93,7 @@ const movesCaret = (event: KeyboardEvent) =>
   event.key !== 'Tab' && event.target instanceof HTMLInputElement;
 
 const read = (element: EventTarget | undefined): Tip | null => {
-  if (!(element instanceof HTMLElement)) {
+  if (!isDrawn(element)) {
     return null;
   }
 

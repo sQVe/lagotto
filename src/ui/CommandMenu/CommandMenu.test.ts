@@ -25,6 +25,8 @@ const props = {
   deleted: false,
   copyable: false,
   waiting: [],
+  clearable: 2,
+  undoable: false,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
   listed: [1, 0],
@@ -116,7 +118,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(search).toBeAbsent();
 
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(20);
+      yield* play.expect(options).toHaveCount(21);
       yield* play.click(option(/^Show all files/u));
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
     }),
@@ -158,6 +160,28 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
       yield* last.press('k', shortcut);
       yield* last.expect(option(/^Put off/u)).toHaveAttribute('aria-disabled', 'true');
+    }),
+  );
+
+  it.effect('clears the rest while there is any, and offers undo only after that', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.expect(option(/^Undo Clear the rest/u)).toBeAbsent();
+      yield* play.click(option(/^Clear the rest/u));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedClear' }]);
+
+      const cleared = yield* HtmlPlay.make(CommandMenu, {
+        ...props,
+        clearable: 0,
+        undoable: true,
+      });
+
+      yield* cleared.press('k', shortcut);
+      yield* cleared.expect(option(/^Clear the rest/u)).toHaveAttribute('aria-disabled', 'true');
+      yield* cleared.click(option(/^Undo Clear the rest/u));
+      expect(cleared.root.emitted).toEqual([{ _tag: 'PickedUndo' }]);
     }),
   );
 
@@ -308,10 +332,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expectIgnored();
       yield* play.expect(options).toHaveCount(2);
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(20);
+      yield* play.expect(options).toHaveCount(21);
       yield* play.press('k', shortcut);
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(20);
+      yield* play.expect(options).toHaveCount(21);
     }),
   );
 
@@ -389,7 +413,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(options).toHaveText('Next fileN');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(20);
+      yield* play.expect(options).toHaveCount(21);
     }),
   );
 

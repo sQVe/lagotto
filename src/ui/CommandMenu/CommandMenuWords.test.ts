@@ -23,6 +23,8 @@ const props = {
   deleted: false,
   copyable: false,
   waiting: [],
+  clearable: 1,
+  undoable: false,
   files: [{ path: 'src/ui/button.ts' }],
   order: [0],
   listed: [0],
@@ -82,6 +84,7 @@ const phrases: readonly (readonly [string, readonly string[]])[] = [
   ['mark this file as done', ['Mark file as viewed']],
   ['read this one first', ['Add to Review']],
   ['postpone this file', ['Put off']],
+  ['skip the remaining files', ['Clear the rest']],
   ['check off the lines i read', ['Mark change or selected lines as viewed']],
   ['show only unit test files', ['Filter by kind: Tests']],
   ['only show documentation changes', ['Filter by kind: Docs']],
@@ -152,7 +155,12 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
 
   it.effect('goes by names alone when only small words were typed', () =>
     Effect.gen(function* () {
-      expect(yield* listFor('the')).toEqual(['Syntax theme']);
+      expect(yield* listFor('the')).toEqual([
+        'Clear the rest',
+        'Syntax theme',
+        'Undo Clear the rest',
+      ]);
+
       expect(yield* listFor('to be')).toEqual([]);
     }),
   );

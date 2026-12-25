@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
-import type { Mark, Part } from '../core/review.ts';
-import { placesOf, putOff, turnReview } from './queue.ts';
+import type { Cleared, Mark, Part } from '../core/review.ts';
+import { clearFiles, placesOf, putOff, turnReview, undoClear } from './queue.ts';
 import { turnViewed } from './viewed.ts';
 
 const waiting = (...indices: number[]) => indices.map((index) => ({ index, off: false }));
@@ -16,6 +16,7 @@ const start = {
   parts: new Array<typeof Part.Type>(),
   changed: new Array<number>(),
   queue: waiting(),
+  cleared: new Array<typeof Cleared.Type>(),
   unsavedMarks: new Array<typeof Mark.Type>(),
 };
 
@@ -81,15 +82,57 @@ test('a file marked as viewed leaves Review, and the first one there follows', (
 test('moves are saved in the order of Review, as files are now', () => {
   const queue = [...waiting(2), { index: 0, off: true }];
 
-  expect(placesOf({ queue }, [0, 3, 2, 0])).toEqual([
+  expect(placesOf({ queue, cleared: [] }, [0, 3, 2, 0])).toEqual([
     { index: 3, place: 'files' },
     { index: 2, place: 'review', off: false },
     { index: 0, place: 'review', off: true },
   ]);
 
   // A move that is saved late takes along what came after it.
-  expect(placesOf({ queue }, [2])).toEqual([
+  expect(placesOf({ queue, cleared: [] }, [2])).toEqual([
     { index: 2, place: 'review', off: false },
     { index: 0, place: 'review', off: true },
   ]);
+});
+
+test('cleared files are saved as such, and undo puts them back', () => {
+  const { model } = clearFiles({ ...start, cleared: [{ index: 1, changed: true }] }, [1, 3]);
+
+  expect(model.cleared).toEqual([
+    { index: 1, changed: false },
+    { index: 3, changed: false },
+  ]);
+
+  expect(placesOf(model, [1, 3, 4])).toEqual([
+    { index: 1, place: 'cleared' },
+    { index: 3, place: 'cleared' },
+    { index: 4, place: 'files' },
+  ]);
+
+  const undone = undoClear(model, [3]).model;
+
+  expect(placesOf(undone, [3], 'uncleared')).toEqual([{ index: 3, place: 'uncleared' }]);
+  expect(undone.cleared).toEqual([{ index: 1, changed: false }]);
+});
+
+test('a cleared file goes back to Review, and the reader stays with it', () => {
+  const { model } = clearFiles(start, [2]);
+
+  expect(turnReview(model, 2)).toMatchObject({
+    model: { cleared: [], queue: waiting(2) },
+    marks: [],
+    next: undefined,
+  });
+});
+
+test('a cleared file that is viewed is no longer one that nobody read, and never comes next', () => {
+  const { model } = clearFiles(start, [1, 2]);
+
+  expect(turnViewed(model, 2)).toMatchObject({
+    model: { viewed: [2], cleared: [{ index: 1 }] },
+    next: 3,
+  });
+
+  expect(turnViewed(model, 0)).toMatchObject({ next: 3 });
+  expect(turnReview(model, 0)).toMatchObject({ next: 3 });
 });

@@ -8,6 +8,7 @@ import { icons } from '../icons/icons.ts';
 import { menuFor, menuForFolder } from '../overlays/contextMenu.ts';
 import { tip } from '../overlays/Tooltip.ts';
 import { plural } from '../plural.ts';
+import { sinceWords } from '../sinceWords.ts';
 import { rowHeights } from '../style/rowHeights.ts';
 import { countFiles, folderPath, foldersIn, shortNames, treePaths } from './paths.ts';
 
@@ -29,6 +30,8 @@ interface View extends Whitespace {
   readonly viewed: readonly number[];
   readonly changed: readonly number[];
   readonly queue: readonly { readonly index: number; readonly off: boolean }[];
+  readonly cleared: readonly { readonly index: number; readonly changed: boolean }[];
+  readonly clears: { readonly name: string; readonly detail: string } | undefined;
   readonly parts: readonly { readonly index: number; readonly left: number }[];
   readonly selection: readonly number[];
 }
@@ -41,6 +44,8 @@ export const Section = Schema.Struct({
   flat: Schema.Boolean,
   /** Whether it is closed until the reader opens it. */
   folded: Schema.Boolean,
+  /** What the heading says instead of the number of files. */
+  note: Schema.optionalKey(Schema.String),
 });
 
 type Section = typeof Section.Type;
@@ -73,6 +78,10 @@ const props = {
   changed: Schema.Array(Schema.Int),
   /** The files to review, and which of them the reader put off. */
   queue: Schema.Array(Schema.Struct({ index: Schema.Int, off: Schema.Boolean })),
+  /** The files cleared without reading them, and which of them changed since. */
+  cleared: Schema.Array(Schema.Struct({ index: Schema.Int, changed: Schema.Boolean })),
+  /** What the button on the heading of the folders says, while there are files to clear. */
+  clears: Schema.UndefinedOr(Schema.Struct({ name: Schema.String, detail: Schema.String })),
   /** Which files are viewed in part, and how many changed lines are left. */
   parts: Schema.Array(Schema.Struct({ index: Schema.Int, left: Schema.Int })),
   hideWhitespace: Schema.Boolean,
@@ -108,6 +117,7 @@ const Messages = UiSchema.TaggedEnum({
   ChangedFolders: { folders: Folds },
   /** The reader went up from the first row. */
   LeftTop: {},
+  PickedClear: {},
   PressedEscape: {},
 });
 
@@ -132,7 +142,12 @@ export const describeRow = (
     status,
     label,
     lines = 0,
-  }: Pick<typeof TreeFile.Type, 'status' | 'label'> & { readonly lines?: number },
+    unread = false,
+  }: Pick<typeof TreeFile.Type, 'status' | 'label'> & {
+    readonly lines?: number;
+    /** Whether it was cleared without reading it. */
+    readonly unread?: boolean;
+  },
   viewed: boolean,
   left?: number,
   outside = false,
@@ -150,28 +165,44 @@ export const describeRow = (
     return { text: (letter + ' ✓').trimStart(), words: label + ' · Viewed' + more };
   }
 
+  if (unread) {
+    return { text: letter, words: label + ' · Not read' + more };
+  }
+
   const changed = lines > 0 ? ' · ' + plural(lines, 'changed line') : '';
 
   return { text: letter, words: label + changed + more };
 };
 
-const treeIcon = (name: 'changed' | 'off') =>
+const iconSizes = { toDone: 14, changed: 12, off: 12, unread: 12 };
+
+const treeIcon = (name: keyof typeof iconSizes) =>
   `<symbol id="lagotto-${name}" viewBox="0 0 24 24"><path d="${icons[name]}" fill="none" ` +
   'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>';
 
 const treeIcons = {
   set: 'minimal' as const,
-  spriteSheet: `<svg width="0" height="0">${treeIcon('off')}${treeIcon('changed')}</svg>`,
+  spriteSheet:
+    '<svg width="0" height="0">' +
+    [treeIcon('toDone'), treeIcon('changed'), treeIcon('off'), treeIcon('unread')].join('') +
+    '</svg>',
+};
+
+const leadingIcon = (name: keyof typeof iconSizes) => {
+  const size = iconSizes[name];
+
+  return {
+    leadingIcon: { name: 'lagotto-' + name, width: size, height: size, viewBox: '0 0 24 24' },
+  };
 };
 
 /** Draws the letter apart, so that it stands out from what is beside it. */
 const decorateFile = (
   text: string,
   status: string,
-  icon: 'changed' | 'off' | undefined,
+  icon: 'changed' | 'off' | 'unread' | undefined,
 ): FileTreeRowDecoration => {
-  const name = 'lagotto-' + icon;
-  const leading = icon && { leadingIcon: { name, width: 12, height: 12, viewBox: '0 0 24 24' } };
+  const leading = icon && leadingIcon(icon);
   const letter = letters[status] ?? status;
   const rest = { text: text.slice(letter.length), color: 'var(--color-text-quiet)' };
 
@@ -271,27 +302,90 @@ const setAttribute = (element: Element, name: string, value: string) => {
   }
 };
 
+const describeIcon = (icon: SVGElement, said: View['clears']) => {
+  if (said) {
+    icon.dataset['tip'] = said.name;
+    icon.dataset['tipDetail'] = said.detail;
+    icon.setAttribute('role', 'button');
+    icon.setAttribute('tabindex', '0');
+    icon.setAttribute('aria-label', said.name);
+    icon.setAttribute('aria-description', said.detail);
+    icon.setAttribute('aria-hidden', 'false');
+  } else {
+    delete icon.dataset['tip'];
+    delete icon.dataset['tipDetail'];
+
+    icon.setAttribute('aria-hidden', 'true');
+
+    for (const name of ['role', 'tabindex', 'aria-label', 'aria-description']) {
+      icon.removeAttribute(name);
+    }
+  }
+};
+
+/**
+ * The tree hides a decoration made of parts from screen readers, because the name of the row has its
+ * text. That would hide the button too. The tree reuses the element and does not hide it again.
+ */
+const describeDecoration = (row: HTMLElement, holdsButton: boolean) => {
+  const drawn = row.querySelector<HTMLElement>('[data-item-section="decoration"] > span');
+
+  if (holdsButton || drawn?.firstElementChild == null) {
+    drawn?.removeAttribute('aria-hidden');
+  } else {
+    drawn.setAttribute('aria-hidden', 'true');
+  }
+};
+
+const describeSelected = (row: HTMLElement) => {
+  const { selected, itemSelected } = row.dataset;
+  const isCurrent = itemSelected === 'true';
+
+  setAttribute(row, 'aria-selected', String(isCurrent || selected !== undefined));
+  setAttribute(row, 'aria-current', String(isCurrent));
+};
+
 // The tree passes on no ARIA attributes for a row, so say what changed once it has drawn the row.
-const describe = (root: ShadowRoot) => {
+const describe = (root: ShadowRoot, clears: View['clears']) => {
   const tree = root.querySelector('[role="tree"]');
 
   if (tree) {
     setAttribute(tree, 'aria-multiselectable', 'true');
   }
 
-  for (const row of root.querySelectorAll<HTMLElement>('[role="treeitem"]')) {
-    const { tipDetail, selected, itemSelected } = row.dataset;
-    const isCurrent = itemSelected === 'true';
+  for (const row of root.querySelectorAll<HTMLElement>('[data-item-path]')) {
+    const { tipDetail } = row.dataset;
 
-    setAttribute(row, 'aria-selected', String(isCurrent || selected !== undefined));
-    setAttribute(row, 'aria-current', String(isCurrent));
+    // Rows that stick to the top have no role.
+    if (row.role === 'treeitem') {
+      describeSelected(row);
+    }
 
     if (tipDetail === undefined) {
       row.removeAttribute('aria-description');
     } else {
       row.setAttribute('aria-description', tipDetail);
     }
+
+    // The tree reuses its elements, so the icon can have been on another row.
+    const icon = row.querySelector<SVGElement>('[data-item-section="decoration"] svg');
+
+    const said = row.dataset['clears'] === undefined ? undefined : clears;
+
+    describeDecoration(row, said !== undefined);
+
+    // Writing the same text again would call the observer again.
+    if (icon && icon.dataset['tipDetail'] !== said?.detail) {
+      describeIcon(icon, said);
+    }
   }
+};
+
+const isClearButton = (event: Event) => {
+  const path = event.composedPath();
+  const icon = path.find((target) => target instanceof SVGSVGElement);
+
+  return icon?.closest('[data-clears] [data-item-section="decoration"]') != null;
 };
 
 const depthOf = (folder: string) => folder.split('/').length - 1;
@@ -352,6 +446,7 @@ const draw = (
     folders: (folders: Folds) => void;
     left: () => void;
     escaped: () => void;
+    clear: () => void;
   },
 ) => {
   // Named among all files, so that a name stays the same in every list.
@@ -360,10 +455,12 @@ const draw = (
   let rows = list(named, view);
   let current: string | undefined;
   let marking = false;
+  let clearing = false;
   let viewed = new Set(view.viewed);
   let left = new Map(view.parts.map((part) => [part.index, part.left]));
   let changed = new Set(view.changed);
   let postponed = postponedIn(view);
+  let cleared = new Map(view.cleared.map((file) => [file.index, file.changed]));
   let selection = new Set(view.selection);
   /** How many selected files each folder holds. */
   let selectedIn = new Map<string, number>();
@@ -424,23 +521,37 @@ const draw = (
 
   const isViewed = (row: FileTreeVisibleRow) => viewed.has(rows.indices.get(row.path) ?? -1);
 
+  const isUnread = (row: FileTreeVisibleRow) =>
+    cleared.get(rows.indices.get(row.path) ?? -1) === false;
+
+  const sinceFor = (index: number) => {
+    const wasCleared = cleared.get(index);
+
+    if (wasCleared !== undefined) {
+      return wasCleared ? sinceWords.cleared : undefined;
+    }
+
+    return changed.has(index) ? sinceWords.viewed : undefined;
+  };
+
   const reasonFor = (row: FileTreeVisibleRow) => {
     const index = rows.indices.get(row.path) ?? -1;
 
-    return {
-      isOff: postponed.has(index),
-      isChanged: changed.has(index),
-    };
+    return { isOff: postponed.has(index), since: sinceFor(index) };
   };
 
   const iconFor = (row: FileTreeVisibleRow) => {
-    const { isOff, isChanged } = reasonFor(row);
+    if (isUnread(row) && !isViewed(row)) {
+      return 'unread';
+    }
+
+    const { isOff, since } = reasonFor(row);
 
     if (isOff) {
       return 'off';
     }
 
-    return isChanged ? 'changed' : undefined;
+    return since !== undefined ? 'changed' : undefined;
   };
 
   const isOutside = ({ path }: FileTreeVisibleRow) =>
@@ -451,14 +562,14 @@ const draw = (
     const lines = changedLines(file, index, shown);
 
     const { text, words } = describeRow(
-      { ...file, lines },
+      { ...file, lines, unread: isUnread(row) },
       isViewed(row),
       left.get(index),
       isOutside(row),
     );
 
-    const { isOff, isChanged } = reasonFor(row);
-    const why = (isChanged ? ' · Changed since viewed' : '') + (isOff ? ' · You put this off' : '');
+    const { isOff, since } = reasonFor(row);
+    const why = (since === undefined ? '' : ' · ' + since) + (isOff ? ' · You put this off' : '');
 
     return { text, words: words + why };
   };
@@ -477,9 +588,17 @@ const draw = (
   const folderFor = (row: FileTreeVisibleRow) =>
     describeFolder(rows.counts.get(row.path) ?? 0, hidesCurrent(row), selectedIn.get(row.path));
 
+  const sectionOf = (row: FileTreeVisibleRow) =>
+    row.depth === 0 ? shown.sections.find((section) => headingOf(section) === row.path) : undefined;
+
+  const isClearing = (row: FileTreeVisibleRow) =>
+    shown.clears !== undefined && sectionOf(row)?.flat === false;
+
   const decorateFolder = (row: FileTreeVisibleRow) => {
     if (isHeading(row)) {
-      return { text: String(rows.counts.get(row.path) ?? 0) };
+      const text = sectionOf(row)?.note ?? String(rows.counts.get(row.path) ?? 0);
+
+      return { text, ...(isClearing(row) ? leadingIcon('toDone') : {}) };
     }
 
     return row.isExpanded ? null : { text: folderFor(row).text };
@@ -497,7 +616,12 @@ const draw = (
 
   const about = (row: FileTreeVisibleRow) => {
     if (isHeading(row)) {
-      return tip(row.name, folderFor(row).words);
+      const { words } = folderFor(row);
+      const note = sectionOf(row)?.note;
+
+      const said = note === undefined ? words : words + ' · ' + note;
+
+      return tip(row.name, said);
     }
 
     if (row.kind === 'directory') {
@@ -548,7 +672,9 @@ const draw = (
       'data-heading': isHeading(row) ? '' : undefined,
       'data-hides-current': hidesCurrent(row) ? '' : undefined,
       'data-selected': isSelected(row) ? '' : undefined,
-      'data-viewed': isViewed(row) ? '' : undefined,
+      'data-viewed': isViewed(row) || isUnread(row) ? '' : undefined,
+      'data-clears': isClearing(row) ? '' : undefined,
+      'data-noted': sectionOf(row)?.note === undefined ? undefined : '',
       'data-outside': isOutside(row) ? '' : undefined,
       'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
       ...about(row),
@@ -606,6 +732,13 @@ const draw = (
   };
 
   const click = (event: MouseEvent) => {
+    if (isClearButton(event)) {
+      event.stopPropagation();
+      report.clear();
+
+      return;
+    }
+
     const row = event
       .composedPath()
       .find((target) => target instanceof HTMLElement && target.dataset.itemPath !== undefined);
@@ -718,6 +851,26 @@ const draw = (
     }
   };
 
+  // The row around the button would take these keys, and Space also marks a file as viewed.
+  const press = (event: KeyboardEvent) => {
+    const isPressed = isClearButton(event) && [' ', 'Enter'].includes(event.key);
+
+    // The button goes, so a key that is held down would press what gets the focus next.
+    const isHeld = event.repeat && clearing;
+
+    clearing = isPressed || isHeld;
+
+    if (clearing) {
+      event.preventDefault();
+      // With Ctrl, the row would also take Space, to select its files.
+      event.stopImmediatePropagation();
+    }
+
+    if (isPressed && !event.repeat) {
+      report.clear();
+    }
+  };
+
   const leave = (event: KeyboardEvent) => {
     if (event.defaultPrevented) {
       return;
@@ -735,6 +888,7 @@ const draw = (
 
   // Capture, so the new file is known before the tree reports its selection.
   node.addEventListener('click', click, { capture: true });
+  node.addEventListener('keydown', press, { capture: true });
   node.addEventListener('keydown', selectByKey, { capture: true });
   node.addEventListener('keydown', leave, { capture: true });
   tree.render({ containerWrapper: node });
@@ -744,17 +898,23 @@ const draw = (
 
   const described = new MutationObserver(() => {
     if (shadow) {
-      describe(shadow);
+      describe(shadow, shown.clears);
     }
   });
 
   if (shadow) {
-    describe(shadow);
+    describe(shadow, shown.clears);
 
     described.observe(shadow, {
       subtree: true,
       childList: true,
-      attributeFilter: ['data-tip-detail', 'data-selected', 'data-item-selected', 'aria-selected'],
+      attributeFilter: [
+        'data-tip-detail',
+        'data-clears',
+        'data-selected',
+        'data-item-selected',
+        'aria-selected',
+      ],
     });
   }
 
@@ -766,6 +926,7 @@ const draw = (
       left = new Map(next.parts.map((part) => [part.index, part.left]));
       changed = new Set(next.changed);
       postponed = postponedIn(next);
+      cleared = new Map(next.cleared.map((file) => [file.index, file.changed]));
       selection = new Set(next.selection);
 
       // The selection can end or move on without the tree.
@@ -775,6 +936,11 @@ const draw = (
 
       countSelected();
       tree.setIcons(treeIcons);
+
+      // The number of files to clear can change without anything new to draw.
+      if (shadow) {
+        describe(shadow, next.clears);
+      }
     },
     arrange(next: View): void {
       const isMoving = next.filtering && shown.filtering && hasOnlyMoved(shown, next);
@@ -814,6 +980,7 @@ const draw = (
     },
     close(): void {
       node.removeEventListener('click', click, { capture: true });
+      node.removeEventListener('keydown', press, { capture: true });
       node.removeEventListener('keydown', selectByKey, { capture: true });
       node.removeEventListener('keydown', leave, { capture: true });
       described.disconnect();
@@ -845,10 +1012,11 @@ const sameParts = (first: View['parts'], second: View['parts']): boolean => {
 const looksDifferent = (next: View, view: View) => {
   const isRecounted = next.hideWhitespace !== view.hideWhitespace || next.exposed !== view.exposed;
   const isMoved = next.queue !== view.queue || next.changed !== view.changed;
+  const isCleared = next.cleared !== view.cleared || next.clears?.detail !== view.clears?.detail;
   const isViewedSame = next.viewed === view.viewed && sameParts(next.parts, view.parts);
   const isMarked = !isViewedSame || next.selection !== view.selection;
 
-  return isRecounted || isMoved || isMarked;
+  return [isRecounted, isMoved, isCleared, isMarked].includes(true);
 };
 
 const RenderTree = Mount.makeStream(
@@ -877,6 +1045,9 @@ const RenderTree = Mount.makeStream(
           },
           left: () => {
             Queue.offerUnsafe(queue, Messages.LeftTop());
+          },
+          clear: () => {
+            Queue.offerUnsafe(queue, Messages.PickedClear());
           },
           escaped: () => {
             Queue.offerUnsafe(queue, Messages.PressedEscape());
@@ -971,6 +1142,7 @@ export const FileTree = Html.component({
     ExtendedSelection: (context, message) => context.emit(message),
     ChangedFolders: (context, message) => context.emit(message),
     LeftTop: (context, message) => context.emit(message),
+    PickedClear: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
   },
   view: (h) =>

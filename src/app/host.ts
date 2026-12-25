@@ -6,18 +6,20 @@ import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
+import { printOf } from '../core/changedLines.ts';
+import type { ChangedLines } from '../core/changedLines.ts';
 import { savedChoices } from '../core/choices/file.ts';
 import type { Folders } from '../core/choices/file.ts';
 import { startEditor } from '../core/editor/start.ts';
 import { readReview } from '../core/git/git.ts';
-import { countLines } from '../core/lineRanges.ts';
+import { countLines, noLines } from '../core/lineRanges.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
-import type { FileLine, Mark, Part, Placed, Queued } from '../core/review.ts';
+import type { Cleared, FileLine, Mark, Part, Placed, Queued } from '../core/review.ts';
 import { savedViewed } from '../core/viewed/file.ts';
 import { keyOf } from '../core/viewed/queue.ts';
 import type { MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
 import { readViewed } from '../core/viewed/viewed.ts';
-import type { NewMark, ViewedFiles } from '../core/viewed/viewed.ts';
+import type { NewMark, ViewedFile, ViewedFiles } from '../core/viewed/viewed.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
 
@@ -35,6 +37,7 @@ interface ReadMarks {
   readonly changed: number[];
   /** Files that changed after all of them was viewed. */
   readonly returned: number[];
+  readonly cleared: (typeof Cleared.Type)[];
 }
 
 const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile => ({
@@ -82,6 +85,26 @@ const readQueue = (
   return [...first.map((index) => ({ index, off: false })), ...waiting];
 };
 
+/** Compares what is saved about a file with what it changes now. */
+const compareMark = (
+  marks: ReadMarks,
+  index: number,
+  {
+    file,
+    print,
+    now,
+  }: { file: ViewedFile | undefined; print: string | undefined; now: ChangedLines },
+) => {
+  const read = file && readViewed(file, now);
+  const isUnread = read?.viewed !== true && countLines(read?.lines ?? noLines) === 0;
+
+  if (print !== undefined && isUnread) {
+    marks.cleared.push({ index, changed: print !== printOf(now) });
+  } else if (read) {
+    addMark(marks, index, read);
+  }
+};
+
 const unknownFile = Effect.fail(new ReviewError({ message: 'Unknown file.' }));
 const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }));
 
@@ -120,19 +143,22 @@ export const host = Effect.fn('host')(function* (
   const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
     const { saved, problem } = yield* saving.withPermit(viewed.open(review.place));
     const known = new Map(saved.files.map((file) => [keyOf(file), file]));
-    const marks: ReadMarks = { viewed: [], parts: [], changed: [], returned: [] };
+    const prints = new Map(saved.cleared?.map((file) => [keyOf(file), file.print]));
+    const marks: ReadMarks = { viewed: [], parts: [], changed: [], returned: [], cleared: [] };
     let unread = problem;
 
     for (const [index, listed] of review.files.entries()) {
-      const file = known.get(keyOf(markedFile(listed)));
+      const id = keyOf(markedFile(listed));
+      const file = known.get(id);
+      const print = prints.get(id);
 
-      if (file) {
+      if (file || print !== undefined) {
         const now = yield* Effect.option(review.readChanges(index));
 
         if (Option.isNone(now)) {
           unread ??= 'Lagotto could not check every viewed file. Reload to try again.';
         } else {
-          addMark(marks, index, readViewed(file, now.value));
+          compareMark(marks, index, { file, print, now: now.value });
         }
       }
     }
@@ -160,10 +186,12 @@ export const host = Effect.fn('host')(function* (
         return yield* unknownFile;
       }
 
-      const read = yield* Effect.option(review.readChanges(index));
-      const changes = Option.getOrUndefined(read);
+      const reading = review.readChanges(index);
+      // Only clearing cannot do without them.
+      const isCleared = placed.place === 'cleared';
+      const read = isCleared ? Option.some(yield* reading) : yield* Effect.option(reading);
 
-      places.push({ ...markedFile(file), ...placed, changes });
+      places.push({ ...markedFile(file), ...placed, changes: Option.getOrUndefined(read) });
     }
 
     for (const mark of marks) {

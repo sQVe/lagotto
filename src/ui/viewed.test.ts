@@ -19,6 +19,7 @@ const start = {
   replaced: new Array<typeof Part.Type>(),
   changed: new Array<number>(),
   queue: new Array<typeof Queued.Type>(),
+  cleared: [],
   unsavedMarks: new Array<typeof Mark.Type>(),
 };
 

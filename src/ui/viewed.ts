@@ -2,7 +2,7 @@ import type { Html } from 'effect/ui/html';
 
 import { addLines, countLines, everyLine, noLines, removeLines } from '../core/lineRanges.ts';
 import type { Lines } from '../core/lineRanges.ts';
-import type { Mark, Part, Queued } from '../core/review.ts';
+import type { Cleared, Mark, Part, Queued } from '../core/review.ts';
 import { isQuiet } from './whitespace.ts';
 import type { Hiding } from './whitespace.ts';
 
@@ -30,6 +30,7 @@ interface Viewing extends Hiding {
   readonly changed: readonly number[];
   /** The files to review, in order. */
   readonly queue: readonly (typeof Queued.Type)[];
+  readonly cleared: readonly (typeof Cleared.Type)[];
   readonly unsavedMarks: Marks;
 }
 
@@ -45,22 +46,31 @@ interface Turned<M> {
 export const isWaiting = ({ queue }: Pick<Viewing, 'queue'>, index: number): boolean =>
   queue.some((queued) => queued.index === index);
 
-/** The next file that is not viewed in the order listed, and from the start again after the last. */
-const nextListed = (
-  { listed: files, viewed }: Pick<Viewing, 'listed' | 'viewed'>,
-  index: number,
-) => {
-  const done = new Set(viewed);
-  const place = files.indexOf(index);
-  const after = files.slice(place + 1);
-  const before = files.slice(0, Math.max(0, place));
+/** The files that nobody has to look at again: those viewed, and those cleared that did not change. */
+export const doneIn = ({
+  viewed,
+  cleared,
+}: Pick<Viewing, 'viewed' | 'cleared'>): ReadonlySet<number> => {
+  const unread = cleared.filter(({ changed }) => !changed);
+
+  return new Set([...viewed, ...unread.map(({ index }) => index)]);
+};
+
+/** The next file that is not done in the order listed, and from the start again after the last. */
+const nextListed = (model: Pick<Viewing, 'listed' | 'viewed' | 'cleared'>, index: number) => {
+  const { listed } = model;
+  const done = doneIn(model);
+  const place = listed.indexOf(index);
+  const after = listed.slice(place + 1);
+  const before = listed.slice(0, Math.max(0, place));
 
   return [...after, ...before].find((other) => !done.has(other));
 };
 
 /** The file that takes the place of another on screen: the one below it, or else the one above. */
-const nextOnScreen = ({ listed, viewed }: Pick<Viewing, 'listed' | 'viewed'>, index: number) => {
-  const done = new Set(viewed);
+const nextOnScreen = (model: Pick<Viewing, 'listed' | 'viewed' | 'cleared'>, index: number) => {
+  const { listed } = model;
+  const done = doneIn(model);
   const place = listed.indexOf(index);
   const below = listed.slice(place + 1).find((other) => !done.has(other));
 
@@ -69,22 +79,23 @@ const nextOnScreen = ({ listed, viewed }: Pick<Viewing, 'listed' | 'viewed'>, in
 
 /** The next file in Files, in the order listed and from the start again after the last. */
 export const nextInFiles = (
-  { listed, viewed, queue }: Pick<Viewing, 'listed' | 'viewed' | 'queue'>,
+  model: Pick<Viewing, 'listed' | 'viewed' | 'queue' | 'cleared'>,
   index: number,
 ): number | undefined => {
+  const { listed, queue } = model;
   const waiting = new Set(queue.map((queued) => queued.index));
 
-  return nextListed({ listed: listed.filter((other) => !waiting.has(other)), viewed }, index);
+  return nextListed({ ...model, listed: listed.filter((other) => !waiting.has(other)) }, index);
 };
 
 /** The next file to read: one in the same list, or else one in the other. */
 export const nextUnviewed = (
-  model: Pick<Viewing, 'listed' | 'viewed' | 'queue'>,
+  model: Pick<Viewing, 'listed' | 'viewed' | 'queue' | 'cleared'>,
   index: number,
   wasWaiting: boolean,
 ): number | undefined => {
-  const { listed, viewed, queue } = model;
-  const done = new Set(viewed);
+  const { listed, queue } = model;
+  const done = doneIn(model);
   const shown = new Set(listed);
 
   const first = queue.find((queued) => {
@@ -191,11 +202,17 @@ export const withUnsaved = <M extends Viewing>(
   };
 };
 
+/** Forgets that a file was cleared, because the reader looks at it after all. */
+export const withoutCleared = <M extends Viewing>(model: M, index: number): M =>
+  model.cleared.some((file) => file.index === index)
+    ? { ...model, cleared: model.cleared.filter((file) => file.index !== index) }
+    : model;
+
 const setWhole = <M extends Viewing>(model: M, index: number, adding: boolean): M => {
   const others = model.viewed.filter((other) => other !== index);
 
   return {
-    ...model,
+    ...withoutCleared(model, index),
     viewed: adding ? [...others, index] : others,
     parts: model.parts.filter((part) => part.index !== index),
     changed: model.changed.filter((other) => other !== index),
@@ -213,7 +230,7 @@ const setPart = <M extends Viewing>(model: M, part: typeof Part.Type): M => {
     : left < leftOf(model, index, noLines);
 
   return {
-    ...model,
+    ...withoutCleared(model, index),
     viewed: model.viewed.filter((other) => other !== index),
     parts: countLines(lines) > 0 && isAnyViewed ? [...parts, part] : parts,
   };
@@ -322,7 +339,7 @@ export const isSelectedViewed = ({
 
 export const viewedCount = <M>(
   h: Html.H<M>,
-  viewed: number,
+  { viewed, cleared }: { readonly viewed: number; readonly cleared: number },
   total: number,
 ): Html.Element<M, never, Html.Events, HTMLDivElement, 'div'> | null => {
   if (total === 0) {
@@ -331,12 +348,17 @@ export const viewedCount = <M>(
 
   const text = viewed === total ? 'All ' + total + ' viewed' : viewed + ' of ' + total + ' viewed';
   const percent = 100;
-  const width = (percent * viewed) / total + '%';
+  const widthOf = (files: number) => ({ width: (percent * files) / total + '%' });
 
-  return h.div
-    .class('viewedCount')
-    .children(
-      text,
-      h.div.class('viewedBar').attr('aria-hidden', 'true').children(h.div.style({ width })),
-    );
+  return h.div.class('viewedCount').children(
+    text,
+    // Cleared files leave nothing to do, so the bar is full once the others are viewed.
+    h.div
+      .class('viewedBar')
+      .attr('aria-hidden', 'true')
+      .children(
+        h.div.style(widthOf(viewed)),
+        h.div.attr('data-cleared', '').style(widthOf(cleared)),
+      ),
+  );
 };

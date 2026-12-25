@@ -56,6 +56,12 @@ test('only a row viewed in part shows a number, for what is left', () => {
   expect(describeRow(file, true)).toEqual({ text: '✓', words: 'Label · Viewed' });
 });
 
+test('a row that nobody read says so, and not how many lines are left', () => {
+  const file = { status: 'A', label: 'Label', lines: 84, unread: true };
+
+  expect(describeRow(file, false)).toEqual({ text: 'A', words: 'Label · Not read' });
+});
+
 const spaced = {
   additions: 9,
   deletions: 3,

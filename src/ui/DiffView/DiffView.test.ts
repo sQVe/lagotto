@@ -14,6 +14,7 @@ const props = {
   viewed: [],
   parts: [],
   waiting: [],
+  cleared: [],
   changed: [],
   rendered: true,
   layout: 'automatic' as const,
