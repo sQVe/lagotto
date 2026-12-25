@@ -1,5 +1,3 @@
-import type { FileDiffMetadata } from '@pierre/diffs';
-
 import type { CommentKey } from '../../core/choices/choices.ts';
 import { addLines, countLines, noLines } from '../../core/lineRanges.ts';
 import type { LineRange } from '../../core/lineRanges.ts';
@@ -9,15 +7,17 @@ import { setTip } from '../../kit/overlays/Tooltip.ts';
 import { codeStyle, isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
 import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
+import { commentSubjects } from './comments/about.ts';
+import type { About } from './comments/about.ts';
 import { diffComments } from './comments/comments.ts';
-import { coverSelection, lastLine } from './comments/lines.ts';
-import type { After, Comment, Covered, SelectedPage } from './comments/lines.ts';
-import { coverRows, placeInRows } from './comments/rendered.ts';
-import type { Cut } from './comments/words.ts';
+import { lastLine } from './comments/lines.ts';
+import type { Comment, Covered } from './comments/lines.ts';
+import { commentPainting } from './comments/painting.ts';
+import { placeInRows } from './comments/rendered.ts';
 import { currentLine } from './currentLine.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts';
 import { gapStore } from './gaps/gaps.ts';
-import type { From, Gap, OldReaders, Shown } from './gaps/gaps.ts';
+import type { From, OldReaders, Shown } from './gaps/gaps.ts';
 import { drawGap } from './gaps/row.ts';
 import { pagesIn, pageWith, placeIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
@@ -51,18 +51,17 @@ import {
 import type { Stop } from './layout/stops.ts';
 import { depthIn, matchMarks, panTo, placeOf } from './matchMarks.ts';
 import type { Search } from './matchMarks.ts';
+import { drawnIn } from './mounted.ts';
+import type { Mounted } from './mounted.ts';
 import { pageCache } from './pages/pageCache.ts';
 import { pagePrefetch } from './pages/pagePrefetch.ts';
 import { pageRenderer } from './pages/pageRenderer/pageRenderer.ts';
-import type { DiffSlot, Drawing } from './pages/pageRenderer/pageRenderer.ts';
-import { linesOn, readRows } from './partMarks/changedRows.ts';
-import type { PatchRow } from './partMarks/changedRows.ts';
+import type { Drawing } from './pages/pageRenderer/pageRenderer.ts';
 import { commentButton, markButton, partMarks, pickIn, showMark } from './partMarks/partMarks.ts';
 import type { Picked, PickedLines } from './partMarks/partMarks.ts';
 import { selectionIndex } from './partMarks/selectionMenu.ts';
 import type { Row } from './prose/markdown.ts';
 import { loadDocument, loadPictures, renderRow, reveal, rowsToOpen } from './prose/prose.ts';
-import { showNotes, showRowMark, tieStart } from './prose/rowNotes.ts';
 import { blockWith, codeFrom, numberOf, stretchesIn, withoutWhitespace } from './quietDiff.ts';
 import { lineBelow, distanceTo } from './scroll/heldLine.ts';
 import type { HeldLine } from './scroll/heldLine.ts';
@@ -76,28 +75,6 @@ import type { Passage } from './selection/passage.ts';
 import type { Hunk } from './selection/picks.ts';
 import { selection } from './selection/selection.ts';
 import { watchSpace } from './spaceKey.ts';
-
-interface Mounted {
-  element: HTMLElement;
-  block: Block;
-  slot?: DiffSlot | undefined;
-  controller: AbortController;
-  loading?: boolean | undefined;
-  top?: number | undefined;
-  groupStart?: boolean | undefined;
-  codeContinuation?: boolean | undefined;
-  cardEnd?: boolean | undefined;
-  headerButton?: HTMLButtonElement | undefined;
-  expanded?: boolean | undefined;
-  /** Measured vertical offsets of stops inside a wrapped page. */
-  stopDepths?: Map<number, number> | undefined;
-  markedFrom?: number | undefined;
-  markedTo?: number | undefined;
-  viewedMark?: number | undefined;
-  commentMark?: number | undefined;
-  /** Its page could not be read, so an error is in its place. */
-  failed?: boolean | undefined;
-}
 
 interface Readers extends OldReaders {
   readonly page: Read;
@@ -138,15 +115,6 @@ interface Place {
 interface Whitespace {
   readonly hideWhitespace: boolean;
   readonly exposed: readonly number[];
-}
-
-/** Lines to comment on, and where the first of them is. */
-interface About {
-  readonly index: number;
-  readonly covered: Covered;
-  readonly first: PickedLines['first'];
-  /** The page of the last one. */
-  readonly last: Block;
 }
 
 /** One of the changes of a file, or its first or last one once its preview has loaded. */
@@ -253,20 +221,8 @@ const numberStart = (cell: HTMLElement) => {
 /** How many changes from the top of the screen to look at for one that is not viewed. */
 const mostShown = 40;
 
-/** The numbers of hidden lines in both versions. */
-const hiddenLines = ({ old, next, lines }: Pick<Gap, 'old' | 'next' | 'lines'>) => ({
-  old: [old, old + lines - 1] as const,
-  new: [next, next + lines - 1] as const,
-});
-
-/** Whether a block is a row of a rendered document that shows text. */
-const isText = ({ row }: Block) => row !== undefined && !row.gap && row.parts.length > 0;
-
 const isNear = ({ top, height }: Block, view: { top: number; height: number }) =>
   top < view.top + view.height + overscan.ahead && top + height > view.top - overscan.ahead;
-
-const firstRow = ({ rows, side, first }: SelectedPage & { readonly rows: readonly PatchRow[] }) =>
-  linesOn(rows, side)[first?.line ?? 0]?.row ?? 0;
 
 /** The room above a change, for the lines that come before it. */
 const leadLines = 3;
@@ -1100,8 +1056,7 @@ export const viewport = (
   const checkHeld = () =>
     held !== undefined && held.scroll === scrollPosition() ? held : undefined;
 
-  const drawnPage = (page: number) =>
-    mounted.get(page)?.element.querySelector('diffs-container')?.shadowRoot ?? undefined;
+  const drawnPage = (page: number) => drawnIn(mounted, page);
 
   const listStops = () => {
     if (known?.plan !== plan) {
@@ -1122,9 +1077,6 @@ export const viewport = (
 
   marks.set(viewed, initial.parts);
 
-  /** Grows when other comments are there, or another one is lit up. */
-  let commentVersion = 1;
-
   const comments = diffComments({
     layout: () => drawing.layout,
     saveKey: () => commentKey,
@@ -1133,8 +1085,7 @@ export const viewport = (
       actions.placeComments();
     },
     paint: () => {
-      commentVersion++;
-      actions.markComments(Array.from(mounted.values()));
+      actions.paintComments();
     },
     leave: () => {
       node.focus({ preventScroll: true });
@@ -1146,33 +1097,6 @@ export const viewport = (
     },
     signal,
   });
-
-  /** What is around a page of code in its file, because hidden lines can have comments. */
-  const aroundOf = (block: Block): { readonly isFirst: boolean; readonly after: After } => {
-    const place = plan.blocks.indexOf(block);
-    const next = plan.blocks[place + 1];
-
-    const start = plan.blocks.findIndex(
-      ({ index, rows }) => index === block.index && rows !== undefined,
-    );
-
-    const isFirst = start === place;
-
-    if (next?.index !== block.index || next.page < 0) {
-      return { isFirst, after: 'end' };
-    }
-
-    const { hidden } = next.rows === undefined ? gaps.partsOf(next.index, next.gap ?? 0) : {};
-
-    return { isFirst, after: hidden ? hiddenLines(hidden) : 'page' };
-  };
-
-  /** A page can finish loading after the plan that it was asked for. */
-  const notesOn = (asked: Block, diff: FileDiffMetadata) => {
-    const block = plan.blocks.find((other) => key(other) === key(asked));
-
-    return block ? comments.notesOn(block, diff, aroundOf(block)) : [];
-  };
 
   const firstStopIn = (index: number) => {
     const start = startOf(index);
@@ -1507,165 +1431,28 @@ export const viewport = (
     }
   };
 
-  /** How far right the code of a version starts in the pages of a file. */
-  const codeStart = (index: number, version: 'old' | 'new') => {
-    const side = (version === 'old' ? '[data-deletions]' : '[data-additions]') + ' [data-line]';
+  const painting = commentPainting({
+    comments,
+    mounted,
+    blocks: () => plan.blocks,
+    documents,
+    gaps,
+    renderer,
+  });
 
-    for (const { block, element } of mounted.values()) {
-      const isCode = block.index === index && block.rows !== undefined;
-      const drawn = isCode ? drawnPage(block.page) : undefined;
-
-      if (!drawn) {
-        continue;
-      }
-
-      const line = drawn.querySelector(side) ?? drawn.querySelector('[data-unified] [data-line]');
-
-      if (line) {
-        const edge = element.getBoundingClientRect().left + element.clientLeft;
-
-        return line.getBoundingClientRect().left - edge;
-      }
-    }
-
-    return undefined;
-  };
-
-  /** Continues the joining line of a comment past lines that are hidden. */
-  const markGap = ({ index, gap = 0 }: Block, element: HTMLElement) => {
-    const { hidden } = gaps.partsOf(index, gap);
-    const pass = hidden && comments.passes(index, hiddenLines(hidden));
-
-    element.toggleAttribute('data-passed', pass !== undefined);
-    element.toggleAttribute('data-faint', pass?.isFaint === true);
-
-    if (pass) {
-      element.style.setProperty('--code-start', pixels(codeStart(index, pass.version) ?? 0));
-    }
-  };
-
-  /** The drawn rows of rendered documents, by file. */
-  const rowsByFile = (items: readonly Mounted[]) => {
-    const drawn = items.filter(({ block }) => block.row !== undefined);
-
-    return Map.groupBy(drawn, ({ block }) => block.index);
-  };
-
-  const markRows = (items: readonly Mounted[]) => {
-    const unmarked = items.filter(({ commentMark }) => commentMark !== commentVersion);
-
-    for (const [index, drawn] of rowsByFile(unmarked)) {
-      const rows = documents.loaded.get(index)?.visible ?? [];
-      const joined = comments.markRows(index, rows);
-
-      for (const item of drawn) {
-        const { row } = item.block;
-
-        showRowMark(item.element, row && joined[rows.indexOf(row)]);
-        item.commentMark = commentVersion;
-      }
-    }
-
-    return unmarked.some(({ block }) => block.row !== undefined);
-  };
-
-  /** Continues the joining line of a comment past the hidden rows of a rendered document. */
-  const markHiddenRows = ({ index }: Block, element: HTMLElement) => {
-    if (!element.hasAttribute('data-passed')) {
-      return;
-    }
-
-    const row = Array.from(mounted.values()).find(
-      ({ block }) => block.index === index && isText(block),
-    );
-
-    const text = row?.element.querySelector('.rowText');
-
-    if (text) {
-      const edge = element.getBoundingClientRect().left + element.clientLeft;
-
-      element.style.setProperty('--code-start', pixels(tieStart(text) - edge));
-    }
-  };
-
-  /** Draws the joining lines of pages that do not show them as they are now. */
-  const markComments = (items: readonly Mounted[]) => {
-    let isChanged = markRows(items);
-
-    for (const item of items) {
-      const { block, element } = item;
-      const drawn = block.rows === undefined ? undefined : drawnPage(block.page);
-
-      if (drawn && item.commentMark !== commentVersion) {
-        comments.paintPage({ index: block.index, root: drawn });
-        item.commentMark = commentVersion;
-        isChanged = true;
-      }
-
-      if (block.page >= 0 && isGap(block)) {
-        markGap(block, element);
-      } else if (block.row?.gap) {
-        markHiddenRows(block, element);
-      }
-    }
-
-    if (isChanged) {
-      const drawn = Array.from(mounted.values());
-
-      const pages = drawn.flatMap(({ block }) => {
-        const page = block.rows === undefined ? undefined : drawnPage(block.page);
-
-        return page ? [{ index: block.index, root: page }] : [];
-      });
-
-      const rows = drawn.flatMap(({ block: { index, row }, element }) => {
-        const text = element.querySelector<HTMLElement>('.prose');
-
-        return row && text ? [{ index, row, text }] : [];
-      });
-
-      comments.paintCharacters(pages, rows);
-    }
-  };
-
-  /** Puts the cursor in a comment that was drawn again, or in a new one. */
-  const focusComment = () => {
-    const element = comments.restoreFocus();
-
-    if (element) {
-      // The new height counts from the next frame on.
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          element.scrollIntoView({ block: 'nearest' });
-        });
-      });
-    }
-  };
-
-  const annotateRows = (items: readonly Mounted[]) => {
-    for (const [index, drawn] of rowsByFile(items)) {
-      const notes = comments.notesInRows(index, documents.loaded.get(index)?.visible ?? []);
-
-      for (const { block, element } of drawn) {
-        showNotes(element, notes.get(block.row) ?? []);
-      }
-    }
-  };
-
-  const annotate = () => {
-    annotateRows(Array.from(mounted.values()));
-
-    for (const { block, slot } of mounted.values()) {
-      if (slot?.fileDiff) {
-        renderer.annotate(slot, notesOn(block, slot.fileDiff));
-      }
-    }
-  };
-
-  const placeComments = () => {
-    comments.keepFocus(annotate);
-    focusComment();
-  };
+  const { aboutSelected, aboutCurrent, pageOf } = commentSubjects({
+    comments,
+    blocks: () => plan.blocks,
+    documents,
+    gaps,
+    cache,
+    diffOf: renderer.diffOf,
+    marks,
+    layout: () => drawing.layout,
+    selected,
+    currentStop,
+    isClosed: (index) => collapsed.has(index),
+  });
 
   const selectedButton = markButton(() => {
     actions.pressSelected();
@@ -1681,83 +1468,6 @@ export const viewport = (
 
   selectedButtons.className = 'partButtons';
   selectedButtons.append(selectedComment, selectedButton);
-
-  const rowsOf = async (block: Block) =>
-    readRows(renderer.diffOf(block, await cache.load(block.page)), drawing.layout);
-
-  /** What a comment on some rows would be about: those in the first rendered document. */
-  const aboutRows = (
-    isPicked: (row: Row, index: number) => boolean,
-    cut?: Cut,
-  ): About | undefined => {
-    const all = plan.blocks.filter(({ row, index }) => row !== undefined && isPicked(row, index));
-    const [first] = all;
-    const blocks = all.filter(({ index }) => index === first?.index);
-    const last = blocks.at(-1);
-    const rows = first && documents.loaded.get(first.index)?.visible;
-    const covered = rows && coverRows(rows, new Set(blocks.flatMap(({ row }) => row ?? [])), cut);
-
-    return last && covered && { index: last.index, covered, first: { block: first, row: 0 }, last };
-  };
-
-  const aboutSelectedRows = () => {
-    const parts = selected();
-    const text = parts.find((part) => part.kind === 'prose');
-
-    return aboutRows((row, index) => {
-      const passage = documents.loaded.get(index)?.passages.get(row);
-      const isIn = text !== undefined && passage?.rows === text.rows;
-      const hasText = isIn && passage.line >= text.first && passage.line <= text.last;
-
-      return hasText || parts.some((part) => part.kind === 'blocks' && part.blocks.includes(row));
-    }, text);
-  };
-
-  /** What a comment on the selected code would be about: its lines in the first file with code. */
-  const aboutSelectedCode = async (): Promise<About | undefined> => {
-    const parts = selected().filter((part) => part.kind === 'code');
-    const pages = new Set(parts.flatMap((part) => part.pages));
-    const drawn = plan.blocks.filter(({ page, rows }) => rows !== undefined && pages.has(page));
-    const blocks = drawn.filter(({ index }) => index === drawn[0]?.index);
-    const last = blocks.at(-1);
-
-    const sources = await Promise.all(
-      blocks.map(async (block) => ({ block, rows: await rowsOf(block) })),
-    );
-
-    const some = sources.flatMap(({ block, rows }) =>
-      parts
-        .filter((part) => part.pages.includes(block.page))
-        .map((part) => ({
-          block,
-          rows,
-          side: part.side,
-          first: part.first.page === block.page ? part.first : undefined,
-          last: part.last.page === block.page ? part.last : undefined,
-        })),
-    );
-
-    const [start] = some;
-    const covered = coverSelection(some satisfies SelectedPage[], last?.file.isQuiet === true);
-
-    return start && last && covered
-      ? {
-          index: last.index,
-          covered,
-          first: { block: start.block, row: firstRow(start) },
-          last,
-        }
-      : undefined;
-  };
-
-  /** A comment is about one file, so take the first one that is selected. */
-  const aboutSelected = async (): Promise<About | undefined> => {
-    const inRows = aboutSelectedRows();
-    const inCode = await aboutSelectedCode();
-    const isFirst = (inRows?.last.top ?? Infinity) < (inCode?.last.top ?? Infinity);
-
-    return isFirst ? inRows : inCode;
-  };
 
   /** Only the latest read of the selected lines may update the button. */
   let asked = 0;
@@ -2386,7 +2096,7 @@ export const viewport = (
       }
     }
 
-    annotateRows(added);
+    painting.annotateRows(added);
   };
 
   /**
@@ -2585,14 +2295,14 @@ export const viewport = (
 
       if (commentedPlan !== plan) {
         commentedPlan = plan;
-        placeComments();
+        painting.place();
       }
 
       current = visible.index;
       reportChange();
       reportActive(chosen?.index ?? current);
       paint();
-      markComments(Array.from(mounted.values()));
+      painting.mark(Array.from(mounted.values()));
 
       prefetcher.schedule();
 
@@ -2602,7 +2312,7 @@ export const viewport = (
     }
 
     placeAfterDraw();
-    focusComment();
+    painting.focus();
   };
 
   const updateScroll = (top: number) => {
@@ -2925,7 +2635,7 @@ export const viewport = (
 
   const arrangeCode = () => {
     comments.keepFocus(redrawCode);
-    focusComment();
+    painting.focus();
   };
 
   const invalidate = (index: number) => {
@@ -3949,62 +3659,6 @@ export const viewport = (
     });
   };
 
-  /** What a comment on the current change would be about. */
-  const aboutCurrent = async (): Promise<About | undefined> => {
-    const stop = currentStop();
-
-    if (!stop || collapsed.has(stop.block.index)) {
-      return undefined;
-    }
-
-    if (stop.block.row) {
-      const hunk = await marks.hunkOf(stop);
-
-      return aboutRows((row) => hunk?.kind === 'blocks' && hunk.blocks.includes(row));
-    }
-
-    if (stop.block.rows === undefined) {
-      return undefined;
-    }
-
-    const lines = await marks.linesOf(stop);
-    const { block, row } = stop;
-    const covered = { lines, under: lines.new.length > 0 ? 'new' : 'old' } as const;
-
-    return countLines(lines) === 0
-      ? undefined
-      : { index: block.index, covered, first: { block, row }, last: block };
-  };
-
-  /** Finds the page that a new comment is drawn on, from the page of its first line. */
-  const pageOf = async ({ covered, first, last }: About): Promise<Block | undefined> => {
-    const { block: start } = first;
-
-    if (last.row) {
-      return last;
-    }
-
-    const search = async (place: number): Promise<Block | undefined> => {
-      const block = plan.blocks[place];
-
-      if (block?.index !== start.index) {
-        return undefined;
-      }
-
-      if (block.rows !== undefined && block.page >= 0) {
-        const diff = renderer.diffOf(block, await cache.load(block.page));
-
-        if (diff && comments.fits(covered, diff, aroundOf(block))) {
-          return block;
-        }
-      }
-
-      return search(place + 1);
-    };
-
-    return search(plan.blocks.findIndex((block) => key(block) === key(start)));
-  };
-
   const comment = () => {
     pressOnce(async (isHere) => {
       const isSelected = selected().length > 0;
@@ -4279,9 +3933,10 @@ export const viewport = (
     arrangeCode,
     markChange,
     placeAfterDraw,
-    notesOn,
-    markComments,
-    placeComments,
+    notesOn: painting.notesOn,
+    markComments: painting.mark,
+    paintComments: painting.paint,
+    placeComments: painting.place,
     comment,
     followWidth,
     showSelected,

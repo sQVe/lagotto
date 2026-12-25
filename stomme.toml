@@ -283,7 +283,9 @@ imports = ["core/choices", "core/lineRanges", "core/review", "ui/DiffView/viewpo
 [modules."ui/DiffView/comments"]
 path = "src/ui/DiffView/comments"
 public = [
+  "src/ui/DiffView/comments/about.ts",
   "src/ui/DiffView/comments/lines.ts",
+  "src/ui/DiffView/comments/painting.ts",
   "src/ui/DiffView/comments/rendered.ts",
   "src/ui/DiffView/comments/words.ts",
 ]
@@ -294,8 +296,14 @@ imports = [
   "kit/controls/button",
   "kit/icons",
   "kit/overlays/Tooltip",
+  "kit/style/rowHeights",
+  "ui/DiffView/gaps",
   "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/rowLines",
+  "ui/DiffView/layout/stops",
+  "ui/DiffView/mounted",
+  "ui/DiffView/pages/pageCache",
   "ui/DiffView/pages/pageRenderer",
   "ui/DiffView/partMarks",
   "ui/DiffView/prose",
@@ -375,6 +383,10 @@ imports = [
   "ui/DiffView/prose",
   "ui/DiffView/selection",
 ]
+
+[modules."ui/DiffView/mounted"]
+path = "src/ui/DiffView/mounted.ts"
+imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/pages/pageRenderer"]
 
 [modules."ui/DiffView/pages/pageCache"]
 path = "src/ui/DiffView/pages/pageCache.ts"
@@ -494,6 +506,7 @@ imports = [
   "ui/DiffView/layout/rowLines",
   "ui/DiffView/layout/stops",
   "ui/DiffView/matchMarks",
+  "ui/DiffView/mounted",
   "ui/DiffView/pages/pageCache",
   "ui/DiffView/pages/pagePrefetch",
   "ui/DiffView/pages/pageRenderer",
