@@ -1,6 +1,7 @@
 import type { Html } from 'effect/ui/html';
 
-import type { Comment, ShownComment } from '../core/review.ts';
+import { noFile } from '../core/review.ts';
+import type { Comment, Comments, ShownComment } from '../core/review.ts';
 import { button } from '../kit/controls/button.ts';
 import { plural } from '../kit/plural.ts';
 
@@ -85,6 +86,50 @@ export const failSave = <M extends Commented>(model: M, failed: Unsaved, message
     savingComments: false,
     commentsProblem: message,
     unsavedComments: [...failed.filter(({ id }) => !newer.has(id)), ...model.unsavedComments],
+  };
+};
+
+/**
+ * Goes on with the comments of a newer version of the review. Text that is not saved yet stays, for
+ * the next save, while its file is there.
+ */
+export const loadComments = <M extends Commented>(
+  model: M,
+  { shown, unsaved = [], problem }: typeof Comments.Type,
+  now: (index: number) => number | undefined,
+): M => {
+  const places = new Map([...shown, ...unsaved].map((comment) => [comment.id, comment]));
+
+  const move = (comment: Shown): Shown => {
+    const place = places.get(comment.id);
+
+    return place
+      ? { ...place, text: comment.text }
+      : { ...comment, index: now(comment.index) ?? noFile };
+  };
+
+  const texts = new Map(model.unsavedComments.map(({ id, text }) => [id, text]));
+  const known = new Set(shown.map(({ id }) => id));
+
+  const added = model.comments
+    .filter(({ id }) => texts.has(id) && !known.has(id))
+    .map(move)
+    .filter(({ index }) => index !== noFile);
+
+  const all = [...shown, ...added].map((comment): Shown => {
+    const text = texts.get(comment.id);
+
+    return text === undefined ? comment : Object.assign({}, comment, { text });
+  });
+
+  const left = all.filter(({ id }) => texts.has(id));
+
+  return {
+    ...model,
+    comments: all.filter((comment) => comment.text !== ''),
+    unsavedComments: left.map(toSave),
+    commentsProblem: left.length > 0 ? model.commentsProblem : problem,
+    deletedComments: model.deletedComments.map(move),
   };
 };
 

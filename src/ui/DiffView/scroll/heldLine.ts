@@ -18,7 +18,7 @@ const firstRow = (line: HTMLElement): DOMRect => {
   return new DOMRect(left, top, width, lineHeightOf(line));
 };
 
-const boundsAt = (line: HTMLElement, offset: number): DOMRect => {
+export const boundsAt = (line: HTMLElement, offset: number): DOMRect => {
   const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
   let remaining = offset;
 

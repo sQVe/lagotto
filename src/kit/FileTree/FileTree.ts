@@ -7,21 +7,17 @@ import { Html } from 'effect/ui/html';
 import { icons } from '../icons/icons.ts';
 import { menuFor, menuForFolder, menuForHeading } from '../overlays/contextMenu.ts';
 import { tip } from '../overlays/Tooltip.ts';
-import { plural } from '../plural.ts';
 import { sinceWords } from '../sinceWords.ts';
 import { rowHeights } from '../style/rowHeights.ts';
 import { dragging } from './dragging.ts';
 import { countFiles, folderPath, foldersIn, shortNames, treePaths } from './paths.ts';
 import { rowButton } from './rowButton.ts';
+import { changedLines, describeFolder, describeRow, letterFor } from './rowWords.ts';
+import type { Whitespace } from './rowWords.ts';
 
 import shadowStyles from './treeShadow.css?inline';
 
 type Modifiers = Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'shiftKey'>;
-
-interface Whitespace {
-  readonly hideWhitespace: boolean;
-  readonly exposed: readonly number[];
-}
 
 interface View extends Whitespace {
   readonly moves: number;
@@ -165,59 +161,6 @@ const Messages = UiSchema.TaggedEnum({
   PressedEscape: {},
 });
 
-// Most files are modified, so those show nothing. An untracked file is new to the reviewer.
-const letters: Readonly<Record<string, string>> = { M: '', '?': 'A' };
-
-/** How many changed lines of a file are on screen. */
-export const changedLines = (
-  file: Pick<typeof TreeFile.Type, 'additions' | 'deletions' | 'quiet'>,
-  index: number,
-  { hideWhitespace, exposed }: Whitespace,
-): number => {
-  const isQuiet = hideWhitespace && !exposed.includes(index);
-  const { additions, deletions } = (isQuiet ? file.quiet : undefined) ?? file;
-
-  return additions + deletions;
-};
-
-/** What a row says about its file, in short for the eye and in words for a tooltip or a reader. */
-export const describeRow = (
-  {
-    status,
-    label,
-    lines = 0,
-    unread = false,
-  }: Pick<typeof TreeFile.Type, 'status' | 'label'> & {
-    readonly lines?: number;
-    /** Whether it was cleared without reading it. */
-    readonly unread?: boolean;
-  },
-  viewed: boolean,
-  left?: number,
-  outside = false,
-): { text: string; words: string } => {
-  const letter = letters[status] ?? status;
-  const more = outside ? ' · Not in the filter' : '';
-
-  if (left !== undefined && !viewed) {
-    const text = (letter + ' ' + left + ' left').trimStart();
-
-    return { text, words: label + ' · ' + plural(left, 'changed line') + ' not viewed' + more };
-  }
-
-  if (viewed) {
-    return { text: letter, words: label + ' · Viewed' + more };
-  }
-
-  if (unread) {
-    return { text: letter, words: label + ' · Not read' + more };
-  }
-
-  const changed = lines > 0 ? ' · ' + plural(lines, 'changed line') : '';
-
-  return { text: letter, words: label + changed + more };
-};
-
 const treeDrawings = { ...icons, putBack: icons.undo };
 
 const treeIcon = (name: keyof typeof iconSizes) =>
@@ -247,25 +190,13 @@ const decorateFile = (
   icon: 'check' | 'changed' | 'off' | 'unread' | undefined,
 ): FileTreeRowDecoration => {
   const leading = icon && leadingIcon(icon);
-  const letter = letters[status] ?? status;
+  const letter = letterFor(status);
   const rest = { text: text.slice(letter.length).trimStart(), color: 'var(--color-text-quiet)' };
 
   // Beside an icon the letter takes its room even without one, so that the icons line up.
   return letter === '' && icon === undefined
     ? { text }
     : { text, ...leading, parts: [{ text: letter, color: 'inherit' }, rest] };
-};
-
-export const describeFolder = (
-  files: number,
-  holdsCurrent: boolean,
-  selected = 0,
-): { text: string; words: string } => {
-  const text = plural(files, 'file');
-  const current = holdsCurrent ? ', including the current file' : '';
-  const some = selected > 0 ? ' · ' + selected + ' selected' : '';
-
-  return { text, words: text + current + some };
 };
 
 const selectionKeys = new Set(['a', ' ', 'arrowup', 'arrowdown']);
@@ -507,7 +438,7 @@ const isPointing = () => 'pointing' in document.documentElement.dataset;
 
 const draw = (
   node: HTMLElement,
-  files: Files,
+  given: Files,
   view: View,
   report: {
     open: (index: number) => void;
@@ -523,7 +454,9 @@ const draw = (
   },
 ) => {
   // Named among all files, so that a name stays the same in every list.
-  const named = { files, names: shortNames(files.map(({ path }) => path)) };
+  const nameAll = (files: Files) => ({ files, names: shortNames(files.map(({ path }) => path)) });
+
+  let named = nameAll(given);
   let shown = view;
   let rows = list(named, view);
   let current: string | undefined;
@@ -592,7 +525,7 @@ const draw = (
     }
   };
 
-  const fileAt = (path: string) => files[rows.indices.get(path) ?? -1];
+  const fileAt = (path: string) => named.files[rows.indices.get(path) ?? -1];
 
   const indexOf = (path: string | undefined) => rows.indices.get(path ?? '');
 
@@ -831,6 +764,13 @@ const draw = (
     node.toggleAttribute('data-on-folder', path !== undefined);
   };
 
+  /** Says which files the folder has in a newer version of the review. */
+  const renumberFolder = () => {
+    if (ownFolder !== undefined && rows.counts.has(ownFolder)) {
+      goToFolder(ownFolder);
+    }
+  };
+
   /** The keyboard stays with the current file, unless the reader went to another row with it. */
   const holdsFocus = () => {
     const focused = shadow?.activeElement;
@@ -870,8 +810,11 @@ const draw = (
 
   const scroller = () => shadow?.querySelector<HTMLElement>('[data-file-tree-virtualized-scroll]');
 
-  /** Where the list is scrolled to, and whether the current file is in sight there. */
-  const viewNow = () => {
+  /**
+   * Where the list is scrolled to, and whether the current file is in sight there. That file can have
+   * another number in a newer version of the review.
+   */
+  const viewNow = (isNewer: boolean) => {
     const around = scroller();
     const { top, bottom } = (around ?? node).getBoundingClientRect();
     const path = current === undefined ? undefined : (closedFolderAround(current) ?? current);
@@ -880,7 +823,9 @@ const draw = (
     const place = row?.getBoundingClientRect();
     const isSeen = place !== undefined && place.bottom > top && place.top < bottom;
 
-    return { index: indexOf(current), top: around?.scrollTop ?? 0, isSeen };
+    const index = isNewer ? undefined : indexOf(current);
+
+    return { index, top: around?.scrollTop ?? 0, isSeen };
   };
 
   let kept: ReturnType<typeof viewNow> | undefined;
@@ -888,9 +833,34 @@ const draw = (
   let isDropped = false;
   let restoring = 0;
 
+  /** Goes back to another part of the list, when the reader looked at that. */
+  const restoreView = (index: number) => {
+    const { top, isSeen } = kept ?? {};
+    const isLeft = isDropped || isSeen === false;
+    const isSame = (kept?.index ?? index) === index;
+
+    if (top === undefined || !isLeft || !isSame) {
+      return;
+    }
+
+    scroller()?.scrollTo(0, top);
+
+    // The tree scrolls as it draws, so go back after that and before anything shows.
+    restoring = requestAnimationFrame(() => {
+      scroller()?.scrollTo(0, top);
+    });
+  };
+
   /** Whether files only go to other lists, and the tree shows the same ones. */
   const keepsView = (next: View) =>
     next.queue !== shown.queue || next.cleared !== shown.cleared || next.viewed !== shown.viewed;
+
+  /** Whether the folders that the reader closed in a filter stay closed. */
+  const keepsFolders = (next: View, isNewer: boolean) => {
+    const isAlike = isNewer || hasOnlyMoved(shown, next);
+
+    return next.filtering && shown.filtering && isAlike;
+  };
 
   const click = (event: MouseEvent) => {
     const heading = pressedHeading(event);
@@ -1291,14 +1261,20 @@ const draw = (
         describe(shadow, next.actions);
       }
     },
-    arrange(next: View): void {
-      const isMoving = next.filtering && shown.filtering && hasOnlyMoved(shown, next);
+    /** Shows other rows, of a newer version of the review when the files are others too. */
+    arrange(next: View, files: Files): void {
+      const isNewer = files !== named.files;
+      const isMoving = keepsFolders(next, isNewer);
       const folder = focusedFolder();
 
       isHeld ||= holdsFocus();
-      kept = keepsView(next) ? viewNow() : undefined;
+      kept = keepsView(next) ? viewNow(isNewer) : undefined;
       isDropped = drags?.isLanding() === true;
       drags?.settle();
+
+      if (isNewer) {
+        named = nameAll(files);
+      }
 
       shown = next;
       closedNow = isMoving ? closedNow : closedIn(next);
@@ -1311,6 +1287,10 @@ const draw = (
       countSelected();
       tree.resetPaths({ preparedInput: rows.input });
       fold();
+
+      if (isNewer) {
+        renumberFolder();
+      }
     },
     fold(isClosing: boolean): void {
       if (isClosing) {
@@ -1343,21 +1323,7 @@ const draw = (
       showCurrent(isFollowing);
 
       cancelAnimationFrame(restoring);
-
-      const isLeft = isDropped || kept?.isSeen === false;
-
-      // The reader looked at another part of the list, and stays there.
-      if (kept?.index === index && isLeft) {
-        const { top } = kept;
-
-        scroller()?.scrollTo(0, top);
-
-        // The tree scrolls as it draws, so go back after that and before anything shows.
-        restoring = requestAnimationFrame(() => {
-          scroller()?.scrollTo(0, top);
-        });
-      }
-
+      restoreView(index);
       kept = undefined;
 
       over.refresh();
@@ -1467,6 +1433,7 @@ const RenderTree = Mount.makeStream(
         };
 
         let view: View = initial;
+        let drawn = files;
         let folded = firstFold.sequence;
         let active: number | undefined;
         /** Whether the review went to the file that is shown next. */
@@ -1504,9 +1471,10 @@ const RenderTree = Mount.makeStream(
         const follow = Effect.fnUntraced(function* ({
           selected,
           fold,
+          files: nextFiles,
           ...next
-        }: View & Pick<typeof Props.Type, 'selected' | 'fold'>) {
-          const arranged = next.sections !== view.sections;
+        }: typeof Props.Type) {
+          const arranged = nextFiles !== drawn || next.sections !== view.sections;
           const redrawn = looksDifferent(next, view);
           const opened = next.open && !view.open;
           const initialMount = active === undefined;
@@ -1515,8 +1483,10 @@ const RenderTree = Mount.makeStream(
 
           view = next;
 
+          drawn = nextFiles;
+
           if (arranged) {
-            tree.arrange(view);
+            tree.arrange(view, nextFiles);
           }
 
           if (redrawn) {

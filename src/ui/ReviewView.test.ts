@@ -162,6 +162,11 @@ it.effect('a successful review replaces an earlier failure', () =>
           },
         ],
       },
+      version: 0,
+      load: { step: 'none', version: 0 },
+      loadProblem: undefined,
+      gone: undefined,
+      saves: 0,
       groups: [
         { name: 'Code', count: 1 },
         { name: 'Generated', count: 1 },
@@ -665,10 +670,15 @@ it.effect('says when copying failed for a while, or until the next menu opens', 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toHaveText('Could not copy');
     scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice()).expect(alert).toBeAbsent();
-    scene.childEmit(ActionMenu, { _tag: 'FailedCopy' }).expect(alert).toHaveText('Could not copy');
-    scene.childEmit(ActionMenu, { _tag: 'OpenedMenu' }).expect(alert).toBeAbsent();
+
+    scene
+      .childEmit(ActionMenu, '0', { _tag: 'FailedCopy' })
+      .expect(alert)
+      .toHaveText('Could not copy');
+
+    scene.childEmit(ActionMenu, '0', { _tag: 'OpenedMenu' }).expect(alert).toBeAbsent();
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
-    scene.childEmit(ActionMenu, { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
+    scene.childEmit(ActionMenu, '0', { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
     scene.childEmit(DiffView, { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
@@ -1137,7 +1147,7 @@ it.effect('the checkbox makes the next file current without going to it', () =>
     scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' })).toExist();
     scene.expect(Locator.text('1 of 2 viewed')).toExist();
 
-    scene.childEmit(ActionMenu, { _tag: 'ToggledViewed', index: 1 });
+    scene.childEmit(ActionMenu, '0', { _tag: 'ToggledViewed', index: 1 });
     scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 1, viewed: true }] }));
     scene.expect(Locator.text('All 2 viewed')).toExist();
   }),
@@ -2146,7 +2156,7 @@ it.effect('hides what is picked in a menu, after what is hidden already', () =>
     });
 
     scene.resolve(ReadReview, some).expectMount(ResizePanel({}));
-    scene.childEmit(ActionMenu, { _tag: 'HidFiles', pattern: '*.yaml' });
+    scene.childEmit(ActionMenu, '0', { _tag: 'HidFiles', pattern: '*.yaml' });
     scene.expectExact(saveHide('docs/, *.yaml'));
     scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'docs/, *.yaml' } }));
     scene.expect(Locator.text('1 of 2 files hidden')).toExist();

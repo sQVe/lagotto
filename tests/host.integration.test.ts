@@ -688,6 +688,24 @@ it.live('keeps comments at their code in both versions, also while files change'
     expect(yield* readComments).toHaveLength(1);
     yield* files.writeFileString(root + '/long.txt', text);
     expect(yield* readComments).toHaveLength(2);
+
+    yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review, comments } = yield* client.readReview();
+        const [deleted = expect.fail('No comment.')] = comments.shown;
+
+        yield* client.saveComments({ comments: [{ ...deleted, text: '' }] });
+        yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);
+
+        const again = yield* client.readReview();
+
+        expect(again.comments.unsaved).toMatchObject([
+          { id: 'a', index: deleted.index, lines: { old: [], new: [[12, 21]] } },
+        ]);
+
+        expect(again.review.files[deleted.index]?.path).toBe(review.files[deleted.index]?.path);
+      }),
+    );
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

@@ -18,6 +18,8 @@ export interface DocumentView {
   passages: Map<Row, Passage>;
 }
 
+export const textOf = ({ parts }: Row): string => parts.map(({ text }) => text).join('');
+
 const passages = (visible: Row[]) => {
   const result = new Map<Row, Passage>();
   const rows: string[] = [];
@@ -28,9 +30,7 @@ const passages = (visible: Row[]) => {
     }
 
     result.set(row, { rows, line: rows.length });
-    const text = row.parts.map((part) => part.text).join('');
-
-    rows.push(text);
+    rows.push(textOf(row));
   }
 
   return result;
