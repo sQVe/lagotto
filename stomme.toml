@@ -463,6 +463,7 @@ imports = [
   "kit/keyboard/platform",
   "kit/latestCopy",
   "kit/overlays/contextMenu",
+  "kit/style/rowHeights",
   "ui/DiffView/layout/place",
   "ui/DiffView/prose",
 ]

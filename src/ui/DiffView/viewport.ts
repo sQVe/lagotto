@@ -71,7 +71,7 @@ import { afterResize } from './scroll/settle.ts';
 import { emptyCell, numberAt, numberCell } from './selection/codeRange.ts';
 import type { Read } from './selection/copiedText.ts';
 import type { Hunk } from './selection/picks.ts';
-import { selection } from './selection/selection.ts';
+import { firstLineIn, selection } from './selection/selection.ts';
 import type { Passage } from './selection/selection.ts';
 import { watchSpace } from './spaceKey.ts';
 
@@ -1752,7 +1752,7 @@ export const viewport = (
   let asked = 0;
   let selectedLines: PickedLines['first'] | undefined;
 
-  /** Puts the button at the first selected row, or at the top of the screen when that is above it. */
+  /** Puts the buttons at the first selected line, or at the top of the screen when that is above it. */
   const placeSelected = () => {
     const first = selectedLines;
 
@@ -1761,12 +1761,16 @@ export const viewport = (
     }
 
     const item = mounted.get(key(first.block));
-    const start = item?.top === undefined ? undefined : item.top + depthOf(first);
+    // The text of a document wraps, and its lines are as high as their style says.
+    const line = item?.block.row && firstLineIn(item.element);
+    const depth = line?.top ?? depthOf(first);
+    const start = item?.top === undefined ? undefined : item.top + depth;
     const isAbove = first.block.top < scrollPosition();
 
     // What is far below is not drawn, and has no place yet.
     selectedButtons.hidden = start === undefined && !isAbove;
     selectedButtons.style.top = pixels(Math.max(start ?? 0, physicalScrollTop()));
+    selectedButtons.style.height = line ? pixels(line.height) : '';
   };
 
   const readSelected = async () => {

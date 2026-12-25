@@ -1,6 +1,7 @@
 import { onMac } from '../../../kit/keyboard/platform.ts';
 import { latestCopy } from '../../../kit/latestCopy.ts';
 import { setMenu } from '../../../kit/overlays/contextMenu.ts';
+import { lineHeightOf } from '../../../kit/style/rowHeights.ts';
 import type { Side } from '../layout/place.ts';
 import type { Row } from '../prose/markdown.ts';
 import type { DocumentView } from '../prose/prose.ts';
@@ -291,6 +292,30 @@ const codePaint = (
   }
 
   CSS.highlights.set('review', highlight);
+};
+
+/** Where the first selected line of a rendered row is, or its first line when all of it is selected. */
+export const firstLineIn = (row: HTMLElement): { top: number; height: number } | undefined => {
+  const text = row.querySelector('.prose');
+
+  if (!text) {
+    return undefined;
+  }
+
+  const all = document.createRange();
+
+  all.selectNodeContents(text);
+
+  const painted = Array.from(CSS.highlights.get('prose') ?? []).find(
+    (range) => range instanceof Range && text.contains(range.startContainer),
+  );
+
+  const range = painted instanceof Range ? painted : all;
+  const line = Array.from(range.getClientRects()).find(({ width }) => width > 0);
+  const height = lineHeightOf(text);
+  const middle = line && line.top + line.height / 2 - row.getBoundingClientRect().top;
+
+  return middle === undefined ? undefined : { top: middle - height / 2, height };
 };
 
 /** The selected text, when it is within one line on screen, or nothing. */
