@@ -30,14 +30,14 @@ interface Context {
   readonly mounted: MountedBlocks;
   readonly scroller: Pick<Scroller, 'scrollPosition' | 'seek'>;
   readonly rowHeight: () => number;
-  /** The file at the top of the screen. */
-  readonly current: () => number;
   /** Where to scroll for a file, or for what was chosen in it. */
   readonly topFor: (index: number) => number;
 }
 
 /** What to keep in place while the review around it changes, until the reader scrolls. */
 export interface ReadingSpot {
+  /** The file at the top of the screen, or -1 when there is none. */
+  current: number;
   held: Held | undefined;
   /** A block that stays at its place on screen until the reader scrolls. */
   pinned: { key: Key; scroll: number } | undefined;
@@ -82,7 +82,6 @@ export const readingSpot = ({
   mounted,
   scroller: { scrollPosition, seek },
   rowHeight,
-  current,
   topFor,
 }: Context): ReadingSpot => {
   const checkHeld = () => (spot.held?.scroll === scrollPosition() ? spot.held : undefined);
@@ -98,7 +97,7 @@ export const readingSpot = ({
     const { pinned } = spot;
     const isPinned = pinned?.key === blockKey(block);
     // A pinned block can be in a file further down, whose start is on screen.
-    const isBelowTop = isPinned && block.index !== current();
+    const isBelowTop = isPinned && block.index !== spot.current;
     const isFree = block.page < 0 || isBelowTop;
     const start = isFree ? 0 : laid.startOf(block.index);
     const line = checkHeld();
@@ -136,6 +135,7 @@ export const readingSpot = ({
   };
 
   const spot: ReadingSpot = {
+    current: -1,
     held: undefined,
     pinned: undefined,
     chosen: undefined,

@@ -1,0 +1,278 @@
+import type { CommentPainting } from '../comments/painting.ts';
+import type { LaidOut } from '../layout/laidOut.ts';
+import { dockedHeader, fileStart } from '../layout/reviewLayout.ts';
+import type { Block, Plan } from '../layout/reviewLayout.ts';
+import type { Mounted, MountedBlocks } from '../mounted.ts';
+import type { ChangeMarks } from '../partMarks/changeMarks.ts';
+import type { CurrentStop } from '../partMarks/currentStop.ts';
+import type { SelectedButtons } from '../partMarks/selectedButtons.ts';
+import type { StopDepths } from '../partMarks/stopDepths.ts';
+import type { Announcing } from '../scroll/announcing.ts';
+import { passedEnd } from '../scroll/passedEnd.ts';
+import type { ReadingSpot } from '../scroll/readingSpot.ts';
+import type { Scroller } from '../scroll/scroller.ts';
+import type { BlockDrawing } from './blockDrawing.ts';
+import type { NeededPages } from './neededPages.ts';
+import type { PagePrefetch } from './pagePrefetch.ts';
+import type { Previews } from './previews.ts';
+import type { StageSwap } from './stageSwap.ts';
+
+interface Context {
+  readonly node: HTMLElement;
+  readonly dock: HTMLElement;
+  readonly signal: AbortSignal;
+  readonly laid: Pick<LaidOut, 'plan'>;
+  readonly mounted: MountedBlocks;
+  readonly scroller: Scroller;
+  readonly spot: Pick<ReadingSpot, 'checkChosen' | 'chosen' | 'current' | 'held'>;
+  readonly prefetcher: Pick<PagePrefetch, 'hasPrefetchedDocs' | 'schedule' | 'update'>;
+  readonly needs: Pick<NeededPages, 'collect' | 'followGaps'>;
+  readonly previews: Pick<Previews, 'evict' | 'takeBelow'>;
+  readonly swap: Pick<StageSwap, 'cancel' | 'draw'>;
+  readonly prune: BlockDrawing['prune'];
+  readonly announcing: Omit<Announcing, 'passOver' | 'release'>;
+  readonly reading: Pick<CurrentStop, 'now'>;
+  readonly changes: Pick<ChangeMarks, 'show' | 'takeUnmeasured'>;
+  readonly depths: Pick<StopDepths, 'measure'>;
+  readonly buttons: Pick<SelectedButtons, 'place'>;
+  readonly comments: Pick<CommentPainting, 'focus' | 'mark' | 'place'>;
+  /** Shows what is selected. */
+  readonly paint: () => void;
+  readonly noteLine: () => void;
+  /** Which files were on screen at the end, once the reader leaves it. */
+  readonly leftEnd: (files: readonly number[]) => void;
+}
+
+/** Draws the review at the place it is scrolled to. */
+export interface ReviewDrawing {
+  readonly draw: () => void;
+  /** Draws next time, also when nothing seems to have changed. */
+  readonly forget: () => void;
+  /** Whether what was drawn last is still where the plan has it. */
+  readonly isCurrent: () => boolean;
+  /** Where the review was scrolled to when it was drawn last. */
+  readonly drawnTop: () => number;
+  /** The pane has another size, which the next draw takes in. */
+  readonly expectSize: () => void;
+  readonly expectsSize: () => boolean;
+  /** A block has other elements, which do not show their marks yet. */
+  readonly painted: (item: Mounted) => void;
+  readonly dropped: (item: Mounted) => void;
+  readonly close: () => void;
+}
+
+export const reviewDrawing = ({
+  node,
+  dock,
+  signal,
+  laid,
+  mounted,
+  scroller,
+  spot,
+  prefetcher,
+  needs,
+  previews,
+  swap,
+  prune,
+  announcing,
+  reading,
+  changes,
+  depths,
+  buttons,
+  comments,
+  paint,
+  noteLine,
+  leftEnd,
+}: Context): ReviewDrawing => {
+  const { scrollPosition, seek, resize } = scroller;
+  const followEnd = passedEnd(leftEnd);
+  const pending = new Set<Mounted>();
+  let isScheduled = false;
+  let direction: 1 | -1 = 1;
+  let lastScrollTop = 0;
+
+  let last:
+    | { readonly top: number; readonly physicalTop: number; readonly height: number }
+    | undefined;
+
+  let lastPlan: Plan | undefined;
+  let commentedPlan: Plan | undefined;
+  let expectsSize = false;
+
+  /** Measures once after a draw, because each read during it would lay out the pages again. */
+  const placeAfterDraw = () => {
+    const items = changes.takeUnmeasured();
+
+    if (items.length > 0) {
+      depths.measure(items);
+      announcing.tellChange();
+    }
+
+    buttons.place();
+  };
+
+  const repaint = () => {
+    isScheduled = false;
+
+    if (signal.aborted || pending.size === 0) {
+      pending.clear();
+
+      return;
+    }
+
+    const items = Array.from(pending);
+
+    pending.clear();
+
+    const physicalTop = last?.physicalTop ?? node.scrollTop;
+    const height = last?.height ?? node.clientHeight;
+    const top = last?.top ?? scroller.read(physicalTop);
+
+    scroller.during({ top, physicalTop, height }, () => {
+      paint();
+      changes.show(items, reading.now());
+      comments.mark(items);
+    });
+
+    placeAfterDraw();
+  };
+
+  const drawVisible = (docked: Block, top: number, physicalTop: number, height: number) => {
+    const view = { top, height };
+
+    scroller.during({ ...view, physicalTop }, () => {
+      const drawnFor = laid.plan;
+      let visible = docked;
+      let needed = needs.collect(visible, view, direction);
+      const shift = top - physicalTop;
+
+      prefetcher.update(top, height, direction);
+      previews.evict(needed);
+
+      // Dropping a preview makes a new plan, and changes are found by the blocks of that plan.
+      if (laid.plan !== drawnFor) {
+        visible = dockedHeader(laid.plan.headers, top) ?? docked;
+        needed = needs.collect(visible, view, direction);
+      }
+
+      dock.toggleAttribute('data-scrolled', top > fileStart(visible));
+
+      needs.followGaps(needed, direction);
+      swap.draw(needed, visible, view, shift);
+
+      pending.forEach(announcing.add);
+      pending.clear();
+
+      if (commentedPlan !== laid.plan) {
+        commentedPlan = laid.plan;
+        comments.place();
+      }
+
+      spot.current = visible.index;
+      announcing.tellChange();
+      announcing.tellFile(spot.chosen?.index ?? spot.current);
+
+      if (!announcing.isHeldBack()) {
+        followEnd({ top, maximum: scroller.maximum(), headers: laid.plan.headers });
+      }
+
+      paint();
+      comments.mark(Array.from(mounted.values()));
+
+      prefetcher.schedule();
+
+      noteLine();
+    });
+
+    placeAfterDraw();
+    comments.focus();
+  };
+
+  const updateScroll = (top: number) => {
+    if (top !== lastScrollTop) {
+      direction = top > lastScrollTop ? 1 : -1;
+      lastScrollTop = top;
+    }
+
+    if (spot.held !== undefined && spot.held.scroll !== top) {
+      spot.held = undefined;
+    }
+  };
+
+  return {
+    draw(): void {
+      spot.checkChosen();
+
+      const previousScale = scroller.scale();
+      const previousTop = scrollPosition();
+
+      resize(expectsSize);
+      expectsSize = false;
+
+      if (previousScale !== scroller.scale()) {
+        seek(previousTop);
+      }
+
+      let physicalTop = node.scrollTop;
+      const height = node.clientHeight;
+      let top = scroller.read(physicalTop);
+      const isSameView = top === last?.top && height === last.height;
+
+      if (isSameView && laid.plan === lastPlan && !prefetcher.hasPrefetchedDocs()) {
+        return;
+      }
+
+      updateScroll(top);
+
+      if (previews.takeBelow(top, height)) {
+        physicalTop = node.scrollTop;
+        top = scroller.read(physicalTop);
+      }
+
+      const visible = dockedHeader(laid.plan.headers, top);
+
+      last = { top, physicalTop, height };
+      lastPlan = laid.plan;
+
+      if (visible === undefined) {
+        swap.cancel();
+        prune(new Set());
+        spot.current = -1;
+        announcing.forget();
+
+        return;
+      }
+
+      drawVisible(visible, top, physicalTop, height);
+    },
+    forget(): void {
+      lastPlan = undefined;
+    },
+    isCurrent: () => laid.plan === lastPlan,
+    drawnTop: () => last?.top ?? -1,
+    expectSize(): void {
+      expectsSize = true;
+    },
+    expectsSize: () => expectsSize,
+    painted(item): void {
+      if (scroller.isDrawing()) {
+        announcing.add(item);
+
+        return;
+      }
+
+      pending.add(item);
+
+      if (!isScheduled) {
+        isScheduled = true;
+        queueMicrotask(repaint);
+      }
+    },
+    dropped(item): void {
+      pending.delete(item);
+    },
+    close(): void {
+      pending.clear();
+    },
+  };
+};

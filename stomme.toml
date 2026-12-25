@@ -13,7 +13,7 @@ extra_docs = ["docs/design-system.md"]
 
 [[large_files]]
 path = "src/ui/DiffView/viewport.ts"
-lines = 2600
+lines = 2210
 reason = "One scroll state machine, which a load also has to save and restore"
 
 [modules."app/browserHost"]
@@ -540,6 +540,38 @@ imports = [
   "ui/DiffView/layout/reviewLayout",
 ]
 
+[modules."ui/DiffView/pages/previews"]
+path = "src/ui/DiffView/pages/previews.ts"
+imports = [
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/pages/neededPages",
+  "ui/DiffView/pages/pageCache",
+  "ui/DiffView/pages/pagePrefetch",
+  "ui/DiffView/prose",
+  "ui/DiffView/scroll/scroller",
+  "ui/DiffView/selection",
+]
+
+[modules."ui/DiffView/pages/reviewDrawing"]
+path = "src/ui/DiffView/pages/reviewDrawing.ts"
+imports = [
+  "ui/DiffView/comments",
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/mounted",
+  "ui/DiffView/pages/blockDrawing",
+  "ui/DiffView/pages/neededPages",
+  "ui/DiffView/pages/pagePrefetch",
+  "ui/DiffView/pages/previews",
+  "ui/DiffView/pages/stageSwap",
+  "ui/DiffView/partMarks",
+  "ui/DiffView/scroll/announcing",
+  "ui/DiffView/scroll/passedEnd",
+  "ui/DiffView/scroll/readingSpot",
+  "ui/DiffView/scroll/scroller",
+]
+
 [modules."ui/DiffView/pages/stage"]
 path = "src/ui/DiffView/pages/stage.ts"
 imports = [
@@ -547,6 +579,15 @@ imports = [
   "kit/style/rowHeights",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/mounted",
+]
+
+[modules."ui/DiffView/pages/stageSwap"]
+path = "src/ui/DiffView/pages/stageSwap.ts"
+imports = [
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/pages/neededPages",
+  "ui/DiffView/pages/stage",
 ]
 
 [modules."ui/DiffView/partMarks"]
@@ -595,6 +636,15 @@ imports = [
   "ui/DiffView/gaps",
   "ui/DiffView/layout/rowLines",
   "ui/DiffView/selection",
+]
+
+[modules."ui/DiffView/scroll/announcing"]
+path = "src/ui/DiffView/scroll/announcing.ts"
+imports = [
+  "ui/DiffView/layout/stops",
+  "ui/DiffView/mounted",
+  "ui/DiffView/partMarks",
+  "ui/DiffView/scroll/readingSpot",
 ]
 
 [modules."ui/DiffView/scroll/heldLine"]
@@ -702,11 +752,14 @@ imports = [
   "ui/DiffView/pages/pageCache",
   "ui/DiffView/pages/pagePrefetch",
   "ui/DiffView/pages/pageRenderer",
+  "ui/DiffView/pages/previews",
+  "ui/DiffView/pages/reviewDrawing",
   "ui/DiffView/pages/stage",
+  "ui/DiffView/pages/stageSwap",
   "ui/DiffView/partMarks",
   "ui/DiffView/prose",
+  "ui/DiffView/scroll/announcing",
   "ui/DiffView/scroll/heldLine",
-  "ui/DiffView/scroll/passedEnd",
   "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/scroller",
   "ui/DiffView/scroll/settle",

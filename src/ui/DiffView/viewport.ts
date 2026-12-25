@@ -28,16 +28,8 @@ import { columnRuler, dress } from './layout/columnRuler.ts';
 import { laidOut } from './layout/laidOut.ts';
 import { pagesIn, placeIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
-import {
-  blockKey as key,
-  dockedHeader,
-  fileStart,
-  placeOfPart,
-  isPicture,
-  layout,
-  locate,
-} from './layout/reviewLayout.ts';
-import type { Block, Documents, FileEntry, Plan } from './layout/reviewLayout.ts';
+import { blockKey as key, placeOfPart, isPicture, layout, locate } from './layout/reviewLayout.ts';
+import type { Documents, FileEntry } from './layout/reviewLayout.ts';
 import { stopList } from './layout/stopList.ts';
 import { isPending, stopIn } from './layout/stops.ts';
 import type { Stop } from './layout/stops.ts';
@@ -47,15 +39,18 @@ import { drawnIn, isReserved } from './mounted.ts';
 import type { Mounted } from './mounted.ts';
 import { blockDrawing } from './pages/blockDrawing.ts';
 import { foreground } from './pages/foreground.ts';
-import { isNear, neededPages, overscan } from './pages/neededPages.ts';
+import { neededPages } from './pages/neededPages.ts';
 import { pageCache } from './pages/pageCache.ts';
 import { pagePrefetch } from './pages/pagePrefetch.ts';
 import { pageRenderer } from './pages/pageRenderer/pageRenderer.ts';
 import type { Drawing } from './pages/pageRenderer/pageRenderer.ts';
+import { previews } from './pages/previews.ts';
+import { reviewDrawing } from './pages/reviewDrawing.ts';
 import { createStage } from './pages/stage.ts';
+import { stageSwap } from './pages/stageSwap.ts';
 import { changeMarks } from './partMarks/changeMarks.ts';
 import { currentStop } from './partMarks/currentStop.ts';
-import type { Change, Chosen } from './partMarks/currentStop.ts';
+import type { Change } from './partMarks/currentStop.ts';
 import { partMarks } from './partMarks/partMarks.ts';
 import type { Picked } from './partMarks/partMarks.ts';
 import { pointedChange, watchPointer } from './partMarks/pointing.ts';
@@ -63,9 +58,8 @@ import { pressing } from './partMarks/pressing.ts';
 import { selectedButtons } from './partMarks/selectedButtons.ts';
 import { stopDepths } from './partMarks/stopDepths.ts';
 import type { Row } from './prose/markdown.ts';
-import { loadDocument, loadPictures } from './prose/prose.ts';
+import { announcing } from './scroll/announcing.ts';
 import { distanceTo } from './scroll/heldLine.ts';
-import { passedEnd } from './scroll/passedEnd.ts';
 import { readingSpot } from './scroll/readingSpot.ts';
 import type { Held, ReadingSpot, TopPlace } from './scroll/readingSpot.ts';
 import { scroller } from './scroll/scroller.ts';
@@ -107,9 +101,6 @@ const isSame = (a: Choice, b: Choice) =>
   a.layout === b.layout && a.wrap === b.wrap && isSameStyle(a, b);
 
 const noteDelay = 80;
-const holdLimit = 300;
-
-const cacheSize = 64;
 
 export const viewport = (
   root: HTMLElement,
@@ -346,9 +337,6 @@ export const viewport = (
   canvas.className = 'canvas';
   node.append(track);
 
-  let current = -1;
-  let reported = -1;
-
   const shown = shownLines({ documents, expansions, gaps, tell: report.shown });
   const { report: reportShown } = shown;
 
@@ -382,13 +370,6 @@ export const viewport = (
     };
   };
 
-  let scrollDirection: 1 | -1 = 1;
-  let lastScrollTop = 0;
-  let lastDrawnTop = -1;
-  let lastDrawnPhysicalTop = 0;
-  let lastDrawnHeight = -1;
-  let lastDrawnPlan: Plan | undefined;
-  let needsResize = false;
   let settleScheduled = false;
 
   const prefetcher = pagePrefetch({
@@ -417,7 +398,7 @@ export const viewport = (
     settleScheduled = false;
 
     if (!signal.aborted) {
-      actions.finishSwap();
+      swap.finish();
 
       if (spot.chosen?.settling === true || spot.held !== undefined) {
         actions.settleLine();
@@ -435,58 +416,46 @@ export const viewport = (
   };
 
   const visibleLoading = foreground({ prefetcher, settled: scheduleSettle });
-  const pendingRepaint = new Set<Mounted>();
-  let repaintScheduled = false;
 
-  const flushRepaint = () => {
-    repaintScheduled = false;
+  const scrolling = scroller({
+    node,
+    track,
+    laid,
+    moved() {
+      if (spot.chosen) {
+        spot.chosen.scroll = scrolling.physicalScrollTop();
+        spot.chosen.viewport = scrolling.viewHeight();
+      }
+    },
+  });
 
-    if (signal.aborted || pendingRepaint.size === 0) {
-      pendingRepaint.clear();
+  const { scrollPosition, seek, resize } = scrolling;
 
-      return;
-    }
-
-    const items = Array.from(pendingRepaint);
-
-    pendingRepaint.clear();
-
-    const isKnown = lastDrawnHeight >= 0;
-    const height = isKnown ? lastDrawnHeight : node.clientHeight;
-    const physicalTop = isKnown ? lastDrawnPhysicalTop : node.scrollTop;
-    const top = isKnown ? lastDrawnTop : scrolling.read(physicalTop);
-
-    scrolling.during({ top, physicalTop, height }, () => {
-      paint();
-      actions.markChange(items);
-      actions.markComments(items);
-    });
-
-    actions.placeAfterDraw();
-  };
-
-  const scheduleRepaint = (item: Mounted) => {
-    pendingRepaint.add(item);
-
-    if (!repaintScheduled) {
-      repaintScheduled = true;
-      queueMicrotask(flushRepaint);
-    }
-  };
-
-  const loadPreview = ({ index, file }: Block, ending: AbortSignal) => {
-    const preloaded = prefetcher.adoptDoc(index, ending);
-
-    if (preloaded) {
-      return preloaded;
-    }
-
-    if (file.picture === true) {
-      return loadPictures(index, before, after, ending);
-    }
-
-    return loadDocument(index, file, base, cache.load, ending, expansions.get(index));
-  };
+  const { load: loadPreview, ...previewing } = previews({
+    signal,
+    laid,
+    scroller: scrolling,
+    cache,
+    prefetcher,
+    documents,
+    expansions,
+    readers: { base, before, after },
+    actions: {
+      added(index, view) {
+        returning.openRows(index, view);
+      },
+      dropped(index, view) {
+        forget(view);
+        reportShown([index]);
+      },
+      refreshHeader(index) {
+        actions.refreshHeader(index);
+      },
+      refresh(index) {
+        actions.refresh(index);
+      },
+    },
+  });
 
   const matches = matchMarks((index) => documents.loaded.get(index)?.visible ?? []);
 
@@ -513,19 +482,15 @@ export const viewport = (
     loadPreview,
     actions: {
       painted(item) {
-        if (scrolling.isDrawing()) {
-          fresh.push(item);
-        } else {
-          scheduleRepaint(item);
-        }
+        screen.painted(item);
       },
       dropped(item) {
-        pendingRepaint.delete(item);
+        screen.dropped(item);
       },
       loaded(index, view) {
         documents.loaded.set(index, view);
         returning.openRows(index, view);
-        const destination = current === index ? targets.get(index) : undefined;
+        const destination = spot.current === index ? targets.get(index) : undefined;
 
         targets.delete(index);
         actions.refresh(index, destination, () => returning.holdRow(index));
@@ -558,37 +523,17 @@ export const viewport = (
 
   let searching: Search | undefined;
 
-  const scrolling = scroller({
-    node,
-    track,
-    laid,
-    moved() {
-      if (spot.chosen) {
-        spot.chosen.scroll = scrolling.physicalScrollTop();
-        spot.chosen.viewport = scrolling.viewHeight();
-      }
-    },
-  });
-
-  const { scrollPosition, seek, resize } = scrolling;
-
   const spot: ReadingSpot = readingSpot({
     node,
     laid,
     mounted,
     scroller: scrolling,
     rowHeight,
-    current: () => current,
     topFor: (index) => reading.topFor(index),
   });
 
   const { checkChosen, stopSettling, forgetChange, checkHeld, lineAtTop, anchorAtTop } = spot;
   const { holdLine, holdPosition, returnTo, pin, seekLine } = spot;
-
-  let announced: Chosen | undefined;
-  let marked: Stop | undefined;
-  /** Rows of documents that came on screen and do not show their marks yet. */
-  let fresh: Mounted[] = [];
 
   const drawnPage = (page: number) => drawnIn(mounted, page);
 
@@ -645,7 +590,7 @@ export const viewport = (
     startOf,
     layout: () => drawing.layout,
     chosen: () => spot.chosen,
-    current: () => current,
+    current: () => spot.current,
     searching: () => searching,
     rangeIn: matches.rangeIn,
     depthOf: depths.depthOf,
@@ -675,9 +620,7 @@ export const viewport = (
     isDrawing: scrolling.isDrawing,
   });
 
-  const markChange = (items: Iterable<Mounted>) => {
-    changes.show(items, reading.now());
-  };
+  const announce = announcing({ root, mounted, spot, reading, changes, report });
 
   const painting = commentPainting({
     comments,
@@ -823,68 +766,6 @@ export const viewport = (
     }
   };
 
-  const evict = (needed: ReadonlySet<Block>) => {
-    if (documents.loaded.size > cacheSize) {
-      let evicted = false;
-      const inView = new Set(Array.from(needed, (block) => block.index));
-
-      for (const [index, document] of documents.loaded) {
-        if (documents.loaded.size <= cacheSize) {
-          break;
-        }
-
-        if (!inView.has(index)) {
-          forget(document);
-          documents.loaded.delete(index);
-          reportShown([index]);
-          evicted = true;
-        }
-      }
-
-      if (evicted) {
-        laid.renew();
-        resize(true);
-      }
-    }
-  };
-
-  /** Whether an older version is still on screen in its place, or a newer one takes over. */
-  const isHeldBack = () => 'waiting' in root.dataset || 'leaving' in root.dataset;
-
-  /** The current file, until this version is on screen. On the way there, others are for a moment. */
-  let unreported: number | undefined;
-
-  const reportActive = (next: number) => {
-    if (isHeldBack()) {
-      unreported = next;
-    } else if (reported !== next) {
-      reported = next;
-      report.active(reported);
-    }
-  };
-
-  const followEnd = passedEnd(report.passedEnd);
-
-  const reportChange = () => {
-    const stop = reading.chosen();
-    const now = reading.now();
-
-    // A page drawn later marks itself.
-    if (now?.block !== marked?.block || now?.row !== marked?.row) {
-      marked = now;
-      changes.show(mounted.values(), now);
-    } else if (fresh.length > 0) {
-      changes.show(fresh, now);
-    }
-
-    fresh = [];
-
-    if (stop && !isPending(stop) && announced !== spot.chosen) {
-      announced = spot.chosen;
-      report.reached(stop.block.index, stop.removed ?? stop.line, stop.removed !== undefined);
-    }
-  };
-
   const restoreFocus = (index: number, focused: Element | null) => {
     if (focused) {
       const mode = focused.getAttribute('value');
@@ -917,57 +798,6 @@ export const viewport = (
     restoreFocus(index, focused);
   };
 
-  const promotePrefetchedBelow = (top: number, viewportHeight: number): boolean => {
-    if (!prefetcher.hasPrefetchedDocs() || laid.plan.blocks.length === 0) {
-      return false;
-    }
-
-    const bottom = top + viewportHeight;
-    const first = locate(laid.plan.blocks, bottom);
-
-    const last = Math.min(
-      laid.plan.blocks.length - 1,
-      locate(laid.plan.blocks, bottom + overscan.ahead),
-    );
-
-    const promoted: number[] = [];
-
-    for (let index = first; index <= last; index++) {
-      const block = laid.plan.blocks[index];
-
-      if (block?.loading !== true || block.top < bottom) {
-        continue;
-      }
-
-      const view = prefetcher.takeDoc(block.index);
-
-      if (view) {
-        documents.loaded.set(block.index, view);
-        returning.openRows(block.index, view);
-        promoted.push(block.index);
-      }
-    }
-
-    if (promoted.length === 0) {
-      return false;
-    }
-
-    const previousScale = scrolling.scale();
-
-    laid.renew();
-    resize(true);
-
-    if (previousScale !== scrolling.scale()) {
-      seek(top);
-    }
-
-    for (const index of promoted) {
-      refreshHeader(index);
-    }
-
-    return true;
-  };
-
   const needs = neededPages({
     signal,
     laid,
@@ -978,229 +808,57 @@ export const viewport = (
     writtenPage: () => written.now(),
   });
 
-  /** What the stage shows, until the pages of a new place are read. */
-  let staged = { keys: new Set<ReturnType<typeof key>>(), plan: laid.plan, shift: 0 };
-  let swap: { readonly unread: () => boolean; readonly show: () => void } | undefined;
-  let swapTimer: ReturnType<typeof setTimeout> | undefined;
-  let isBehind = false;
+  const swap = stageSwap({
+    laid,
+    needs,
+    stage,
+    prune,
+    annotate: painting.annotateRows,
+    writtenPage: () => written.now(),
+    actions: {
+      settled() {
+        if (learned.size > 0) {
+          learnFrame ??= requestAnimationFrame(actions.showLearned);
+        }
+      },
+      shown() {
+        actions.showLearned();
+      },
+      scrolled() {
+        actions.scrolled();
+      },
+    },
+  });
+
   /** The files whose old version is read, but not shown yet. */
   const learned = new Set<number>();
   let learnFrame: number | undefined;
-  let isScrolling = false;
 
-  const cancelSwap = () => {
-    clearTimeout(swapTimer);
-    swapTimer = undefined;
-    swap = undefined;
-    isBehind = false;
+  const screen = reviewDrawing({
+    node,
+    dock,
+    signal,
+    laid,
+    mounted,
+    scroller: scrolling,
+    spot,
+    prefetcher,
+    needs,
+    previews: previewing,
+    swap,
+    prune,
+    announcing: announce,
+    reading,
+    changes,
+    depths,
+    buttons,
+    comments: painting,
+    paint,
+    noteLine,
+    leftEnd: report.passedEnd,
+  });
 
-    if (learned.size > 0) {
-      learnFrame ??= requestAnimationFrame(actions.showLearned);
-    }
-  };
-
-  const canKeepStage = (keys: ReadonlySet<ReturnType<typeof key>>, shift: number): boolean => {
-    const isScroll = isScrolling || swap !== undefined;
-
-    if (!isScroll || staged.keys.size === 0) {
-      return false;
-    }
-
-    // Pages that stay but get another place would move on the stage before it does.
-    const isStill = staged.plan === laid.plan && staged.shift === shift;
-
-    return isStill || !Array.from(keys).some((id) => staged.keys.has(id));
-  };
-
-  const showSwap = () => {
-    const show = swap?.show;
-    const wasBehind = isBehind;
-
-    cancelSwap();
-    show?.();
-    actions.showLearned();
-
-    if (wasBehind) {
-      actions.scrolled();
-    }
-  };
-
-  const finishSwap = () => {
-    if (swap?.unread() === false) {
-      showSwap();
-    }
-  };
-
-  /** Draws the needed pages. A fast scroll keeps the last code in view until they are read. */
-  const drawPages = (
-    needed: ReadonlySet<Block>,
-    visible: Block,
-    view: { top: number; height: number },
-    shift: number,
-  ) => {
-    const keys = new Set(Array.from(needed, key));
-    const unread = needs.unreadIn(needed, view);
-
-    const show = () => {
-      prune(keys);
-
-      // The header of the file in view is in the dock, and its place can be far above.
-      const inUse = written.now();
-
-      const inCanvas = Array.from(needed).filter((block) => {
-        const isFar = block === inUse && !isNear(block, view);
-
-        return block !== visible && !isFar;
-      });
-
-      stage.place(inCanvas, view, shift);
-      staged = { keys, plan: laid.plan, shift };
-    };
-
-    if (unread() && canKeepStage(keys, shift)) {
-      prune(new Set([...staged.keys, ...keys]));
-      swap = { unread, show };
-
-      // A slower read shows that it loads.
-      swapTimer ??= setTimeout(showSwap, holdLimit);
-
-      painting.annotateRows(stage.sync(needed, visible, shift));
-
-      return;
-    }
-
-    cancelSwap();
-    prune(keys);
-    painting.annotateRows(stage.sync(needed, visible, shift));
-    show();
-  };
-
-  /** Measures once after a draw, because each read during it would lay out the pages again. */
-  const placeAfterDraw = () => {
-    const items = changes.takeUnmeasured();
-
-    if (items.length > 0) {
-      depths.measure(items);
-      reportChange();
-    }
-
-    buttons.place();
-  };
-
-  const drawVisible = (docked: Block, top: number, physicalTop: number, currentHeight: number) => {
-    const view = { top, height: currentHeight };
-
-    scrolling.during({ ...view, physicalTop }, () => {
-      const drawnFor = laid.plan;
-      let visible = docked;
-      let needed = needs.collect(visible, view, scrollDirection);
-      const shift = top - physicalTop;
-
-      prefetcher.update(top, currentHeight, scrollDirection);
-      evict(needed);
-
-      // Dropping a preview makes a new plan, and changes are found by the blocks of that plan.
-      if (laid.plan !== drawnFor) {
-        visible = dockedHeader(laid.plan.headers, top) ?? docked;
-        needed = needs.collect(visible, view, scrollDirection);
-      }
-
-      dock.toggleAttribute('data-scrolled', top > fileStart(visible));
-
-      needs.followGaps(needed, scrollDirection);
-      drawPages(needed, visible, view, shift);
-
-      for (const item of pendingRepaint) {
-        fresh.push(item);
-      }
-
-      pendingRepaint.clear();
-
-      if (commentedPlan !== laid.plan) {
-        commentedPlan = laid.plan;
-        painting.place();
-      }
-
-      current = visible.index;
-      reportChange();
-      reportActive(spot.chosen?.index ?? current);
-
-      if (!isHeldBack()) {
-        followEnd({ top, maximum: scrolling.maximum(), headers: laid.plan.headers });
-      }
-
-      paint();
-      painting.mark(Array.from(mounted.values()));
-
-      prefetcher.schedule();
-
-      noteLine();
-    });
-
-    placeAfterDraw();
-    painting.focus();
-  };
-
-  const updateScroll = (top: number) => {
-    if (top !== lastScrollTop) {
-      scrollDirection = top > lastScrollTop ? 1 : -1;
-      lastScrollTop = top;
-    }
-
-    if (spot.held !== undefined && spot.held.scroll !== top) {
-      spot.held = undefined;
-    }
-  };
-
-  let commentedPlan: Plan | undefined;
-
-  const draw = () => {
-    checkChosen();
-
-    const previousScale = scrolling.scale();
-    const previousTop = scrollPosition();
-
-    resize(needsResize);
-    needsResize = false;
-
-    if (previousScale !== scrolling.scale()) {
-      seek(previousTop);
-    }
-
-    let physicalTop = node.scrollTop;
-    const currentHeight = node.clientHeight;
-    let top = scrolling.read(physicalTop);
-    const unchangedView = top === lastDrawnTop && currentHeight === lastDrawnHeight;
-
-    if (unchangedView && laid.plan === lastDrawnPlan && !prefetcher.hasPrefetchedDocs()) {
-      return;
-    }
-
-    updateScroll(top);
-
-    if (promotePrefetchedBelow(top, currentHeight)) {
-      physicalTop = node.scrollTop;
-      top = scrolling.read(physicalTop);
-    }
-
-    const visible = dockedHeader(laid.plan.headers, top);
-
-    lastDrawnTop = top;
-    lastDrawnPhysicalTop = physicalTop;
-    lastDrawnHeight = currentHeight;
-    lastDrawnPlan = laid.plan;
-
-    if (visible === undefined) {
-      cancelSwap();
-      prune(new Set());
-      current = -1;
-      reported = -1;
-
-      return;
-    }
-
-    drawVisible(visible, top, physicalTop, currentHeight);
-  };
+  const { draw } = screen;
 
   const forgetHidden = () => {
     for (const [index, document] of documents.loaded) {
@@ -1226,7 +884,7 @@ export const viewport = (
   };
 
   const rebuild = (anchor: number, delta: number) => {
-    cancelSwap();
+    swap.cancel();
     showFiles();
     seek(startOf(anchor) + delta);
 
@@ -1282,7 +940,7 @@ export const viewport = (
 
     const top = reading.topFor(index);
 
-    if (laid.plan !== lastDrawnPlan || Math.abs(top - scrollPosition()) >= 1) {
+    if (!screen.isCurrent() || Math.abs(top - scrollPosition()) >= 1) {
       seek(top);
       draw();
     }
@@ -1311,7 +969,7 @@ export const viewport = (
 
     const top = page.top + distance;
 
-    if (laid.plan === lastDrawnPlan && Math.abs(top - scrollPosition()) < 1) {
+    if (screen.isCurrent() && Math.abs(top - scrollPosition()) < 1) {
       return;
     }
 
@@ -1464,7 +1122,7 @@ export const viewport = (
       // Holding already moved there.
     } else if (target) {
       seek(target.top);
-    } else if (!holdPosition(anchor, delta) && current === index) {
+    } else if (!holdPosition(anchor, delta) && spot.current === index) {
       seek(startOf(index));
     }
 
@@ -1633,7 +1291,7 @@ export const viewport = (
     const [only] = indices;
     const isAlone = indices.length === 1 && only !== undefined && isBelow(only);
 
-    return isAlone ? only : current;
+    return isAlone ? only : spot.current;
   };
 
   /** Closes or opens files, and keeps their headers where they are on screen. */
@@ -1647,7 +1305,7 @@ export const viewport = (
     indices.forEach(forgetChange);
     setClosed(indices, isClosed);
 
-    const offset = indices.includes(current) ? 0 : scrollPosition() - startOf(kept);
+    const offset = indices.includes(spot.current) ? 0 : scrollPosition() - startOf(kept);
     // Without the gap below a closed file, the same offset can be in the next file.
     const furthest = collapsed.has(kept) ? rowHeights.fileHeader - 1 : offset;
 
@@ -1693,7 +1351,7 @@ export const viewport = (
       fold(turned, (index) => viewed.has(index));
     }
 
-    markChange(mounted.values());
+    changes.show(mounted.values(), reading.now());
     buttons.show();
     presses.answer();
   };
@@ -1729,7 +1387,7 @@ export const viewport = (
       settleLine();
       draw();
 
-      if (spot.chosen?.settling === true || spot.held?.scroll === lastDrawnTop) {
+      if (spot.chosen?.settling === true || spot.held?.scroll === screen.drawnTop()) {
         settleLine();
       }
 
@@ -1768,7 +1426,7 @@ export const viewport = (
         }
       }
 
-      staged = { ...staged, plan: laid.plan };
+      swap.keepStage();
       reportShown(Array.from(indices));
 
       return;
@@ -1791,7 +1449,7 @@ export const viewport = (
     }
 
     // The pages that wait to be shown belong to the plan they were drawn for.
-    if (swap || learned.size === 0 || signal.aborted) {
+    if (swap.isWaiting() || learned.size === 0 || signal.aborted) {
       return;
     }
 
@@ -1805,7 +1463,7 @@ export const viewport = (
   const noteLearned = (index: number) => {
     learned.add(index);
     learnFrame ??= requestAnimationFrame(showLearned);
-    finishSwap();
+    swap.finish();
   };
 
   const isChosenResized = () =>
@@ -1836,8 +1494,8 @@ export const viewport = (
       laid.renew();
       resize(true);
       holdPosition(anchor, delta);
-    } else {
-      needsResize ||= entries.some(({ target }) => target === node);
+    } else if (entries.some(({ target }) => target === node)) {
+      screen.expectSize();
     }
 
     holdLine(line);
@@ -1856,7 +1514,7 @@ export const viewport = (
     // At once after a new height, so no frame shows the new place with the pages not yet moved.
     if (changed) {
       redraw();
-    } else if (needsResize) {
+    } else if (screen.expectsSize()) {
       requestAnimationFrame(redraw);
     } else {
       noteLine();
@@ -1925,8 +1583,8 @@ export const viewport = (
   };
 
   const choose = (picked: { index: number; change?: Change; match?: 'found' }) => {
-    cancelSwap();
-    lastDrawnPlan = undefined;
+    swap.cancel();
+    screen.forget();
     spot.lost = undefined;
 
     spot.chosen = {
@@ -1968,8 +1626,8 @@ export const viewport = (
       spot.chosen = { index, settling: false, scroll: node.scrollTop, viewport: node.clientHeight };
     }
 
-    reportChange();
-    reportActive(index);
+    announce.tellChange();
+    announce.tellFile(index);
   };
 
   /** Goes to a change of the file, or only makes it the current one. */
@@ -1984,8 +1642,8 @@ export const viewport = (
     const scroll = node.scrollTop;
 
     spot.chosen = { index, change, settling: false, scroll, viewport: node.clientHeight };
-    announced = spot.chosen;
-    reportChange();
+    announce.passOver();
+    announce.tellChange();
   };
 
   /** Remembers where the reader is. Tells later whether they are still there. */
@@ -2002,7 +1660,7 @@ export const viewport = (
   };
 
   const comment = () => {
-    if (isHeldBack()) {
+    if (announce.isHeldBack()) {
       return;
     }
 
@@ -2032,10 +1690,10 @@ export const viewport = (
     checkChosen();
 
     const turned = listed.filter((index) => collapsed.has(index) !== closed);
-    const index = spot.chosen?.index ?? current;
+    const index = spot.chosen?.index ?? spot.current;
     const isTurned = turned.includes(index);
-    const keepsLines = index === current && !isTurned;
-    const isAway = index !== current && !isBelow(index);
+    const keepsLines = index === spot.current && !isTurned;
+    const isAway = index !== spot.current && !isBelow(index);
 
     if (turned.length === 0) {
       return;
@@ -2045,7 +1703,7 @@ export const viewport = (
 
     // The reader can be far below the header of a file that stays as it is.
     if (!spot.chosen || keepsLines || isAway) {
-      fold(turned, () => closed, current);
+      fold(turned, () => closed, spot.current);
 
       return;
     }
@@ -2066,7 +1724,7 @@ export const viewport = (
 
   /** A file picked with its checkbox above can be off screen. The reader has to see it first. */
   const pressFile = () => {
-    if (isHeldBack()) {
+    if (announce.isHeldBack()) {
       return;
     }
 
@@ -2074,9 +1732,9 @@ export const viewport = (
     // A scroll just before it can have made another file the current one.
     draw();
 
-    const index = spot.chosen?.index ?? current;
+    const index = spot.chosen?.index ?? spot.current;
 
-    if (index === current || isBelow(index)) {
+    if (index === spot.current || isBelow(index)) {
       report.turned(index);
     } else {
       visit(index);
@@ -2100,7 +1758,7 @@ export const viewport = (
     },
     moveTo: moveToChange,
     picked: () => spot.chosen,
-    currentFile: () => spot.chosen?.index ?? current,
+    currentFile: () => spot.chosen?.index ?? spot.current,
     holdPlace,
     catchUp() {
       checkChosen();
@@ -2110,7 +1768,7 @@ export const viewport = (
     isClosed: (index) => collapsed.has(index),
     isTurning: whitespaces.isTurning,
     isOnScreen,
-    isHeldBack,
+    isHeldBack: announce.isHeldBack,
     pressFile,
   });
 
@@ -2118,9 +1776,7 @@ export const viewport = (
   const pointed = pointedChange({ mounted, stops: stops.all, depthOf: depths.depthOf });
 
   const scrolled = () => {
-    if (swap) {
-      isBehind = true;
-
+    if (swap.putOff()) {
       return;
     }
 
@@ -2128,14 +1784,7 @@ export const viewport = (
       followWidth();
     }
 
-    isScrolling = true;
-
-    try {
-      draw();
-    } finally {
-      isScrolling = false;
-    }
-
+    swap.whileScrolling(draw);
     resume();
   };
 
@@ -2153,17 +1802,14 @@ export const viewport = (
     pin,
     settleLine,
     arrangeCode,
-    markChange,
-    placeAfterDraw,
+    refreshHeader,
     notesOn: painting.notesOn,
-    markComments: painting.mark,
     paintComments: painting.paint,
     placeComments: painting.place,
     comment,
     followWidth,
     showSelected: buttons.show,
     pressSelected: presses.pressSelected,
-    finishSwap,
     scrolled,
   };
 
@@ -2264,7 +1910,7 @@ export const viewport = (
       choose({ index, change });
       settleLine();
     } else {
-      report.passed(spot.chosen?.index ?? current, direction);
+      report.passed(spot.chosen?.index ?? spot.current, direction);
     }
   };
 
@@ -2281,7 +1927,7 @@ export const viewport = (
     draw();
 
     const stop = reading.now();
-    const near = stop?.block.index ?? spot.chosen?.index ?? current;
+    const near = stop?.block.index ?? spot.chosen?.index ?? spot.current;
     const only = wanted < 0 ? undefined : wanted;
     const index = only ?? near;
     const atChange = stop?.block.index === index ? places.atStop(stop) : places.inFile(index);
@@ -2309,20 +1955,6 @@ export const viewport = (
     }
   }, signal);
 
-  /** Reads a rendered document that is off screen, for the row that a comment is under. */
-  const readDocument = async (index: number) => {
-    const block = laid.plan.blocks.find((other) => other.index === index && other.loading === true);
-    const fetched = block && prefetcher.takeDoc(index);
-    const loading = fetched ?? (block && loadPreview(block, signal));
-    const [view] = await Promise.allSettled([loading]);
-
-    if (view.status === 'fulfilled' && view.value && !documents.loaded.has(index)) {
-      documents.loaded.set(index, view.value);
-      returning.openRows(index, view.value);
-      refresh(index);
-    }
-  };
-
   const written = writtenPage({
     comments,
     signal,
@@ -2334,7 +1966,7 @@ export const viewport = (
     mounted,
     blocks: () => laid.plan.blocks,
     layout: () => drawing.layout,
-    readDocument,
+    readDocument: previewing.read,
   });
 
   const { placeNow, documentsNow } = seenPlace({
@@ -2387,7 +2019,7 @@ export const viewport = (
     return {
       // On the way back, the place is still the one to go back to.
       place: returning.isReturning() ? older.place : placeNow(),
-      picked: spot.chosen?.index === current ? undefined : spot.chosen?.index,
+      picked: spot.chosen?.index === spot.current ? undefined : spot.chosen?.index,
       opened: gaps.keep(),
       ...documentsNow(),
     };
@@ -2436,20 +2068,14 @@ export const viewport = (
 
       comments.write(next);
       // The comment with the cursor can be far from the code on screen.
-      lastDrawnPlan = undefined;
+      screen.forget();
       draw();
     },
     keep,
     sayStates,
     ready: returning.ready,
     findPage: written.find,
-    show(): void {
-      delete root.dataset.waiting;
-
-      if (unreported !== undefined) {
-        reportActive(unreported);
-      }
-    },
+    show: announce.release,
     visit,
     open,
     search(next: Search | undefined): void {
@@ -2559,8 +2185,8 @@ export const viewport = (
         cancelAnimationFrame(learnFrame);
       }
 
-      cancelSwap();
-      pendingRepaint.clear();
+      swap.cancel();
+      screen.close();
       observer.disconnect();
       widthObserver.disconnect();
       matches.set(undefined);
