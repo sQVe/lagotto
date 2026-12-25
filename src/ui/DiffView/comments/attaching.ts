@@ -86,6 +86,7 @@ export const takeFiles = ({ element, field, attach, say, settled }: Target): Tak
         element.toggleAttribute('data-attaching', false);
       }
 
+      // An empty comment stays with its message, because the reader can have left it by then.
       if (problems.length > 0) {
         say(problems.join('\n'));
       } else {

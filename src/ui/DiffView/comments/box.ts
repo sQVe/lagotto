@@ -36,7 +36,9 @@ interface Use {
 /** A comment as it is drawn. */
 export interface Box {
   readonly element: HTMLElement;
-  readonly field: MarkdownField;
+  readonly field: Omit<MarkdownField, 'replace'>;
+  /** Takes another text without reporting it. */
+  readonly replace: (text: string) => void;
   /** Ends once no file is on its way, and is nothing when none is. */
   readonly attaching: () => Promise<void> | undefined;
   /** What went wrong with its files, or nothing. */
@@ -207,5 +209,18 @@ export const commentBox = (
     element.toggleAttribute('data-elsewhere', isElsewhere);
   };
 
-  return { element, field, attaching, problem: () => problem.textContent, say, showPlace };
+  const replace = (text: string) => {
+    field.replace(text);
+    noteEmpty(text);
+  };
+
+  return {
+    element,
+    field,
+    replace,
+    attaching,
+    problem: () => problem.textContent,
+    say,
+    showPlace,
+  };
 };

@@ -228,8 +228,11 @@ const linesOf = ({ numbers }: Column, comment: Comment | undefined): ReadonlySet
   new Set<number>();
 
 /** Whether the reader is in a comment without text, or one waits for a file. */
-export const isStartingComment = (): boolean =>
-  isAttaching() || document.activeElement?.closest('.comment[data-empty]') != null;
+export const isStartingComment = (): boolean => {
+  const empty = document.activeElement?.closest('.comment[data-empty]');
+
+  return isAttaching() || empty instanceof Element;
+};
 
 /** Two versions of the review can be drawn at once, so each only takes its own ranges away. */
 const ownHighlight = (name: string) => {
@@ -667,7 +670,7 @@ export const diffComments = ({
 
       if (text !== entry.comment.text) {
         entry.comment = { ...entry.comment, text };
-        entry.box.field.replace(text);
+        entry.box.replace(text);
       }
     }
 
