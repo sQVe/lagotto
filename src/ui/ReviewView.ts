@@ -77,6 +77,7 @@ import {
   listActions,
   moveFiles,
   returnable,
+  placeOf,
   placesOf,
   putOff,
   turnReview,
@@ -893,12 +894,15 @@ const manyIn = ({
 }: Pick<Narrowed, 'selection'> & { readonly pointed: readonly number[] | undefined }) =>
   selection.length > 1 ? selection : pointed;
 
+/** A screen reader only tells what is new, so the same words need a difference that nobody sees. */
+const sayAgain = (words: string, said: string) => (words === said ? words + '\u00A0' : words);
+
 /** Puts files in a list together. The selection ends there, and the reader stays if they can. */
 const moveTogether = <
   M extends Parameters<typeof saveChanges>[0] &
     Parameters<typeof leaveVisit>[0] &
     Parameters<typeof moveFiles>[0] &
-    Searched & { readonly undoable: readonly number[] },
+    Searched & { readonly undoable: readonly number[]; readonly reached: string },
 >(
   model: M,
   { files, ...place }: { readonly files: readonly number[] } & Parameters<typeof moveFiles>[2],
@@ -922,8 +926,13 @@ const moveTogether = <
   const { saving, save } = saveChanges(settle(near), marks, moved, { waited });
   const undoable = place.to === 'done' ? moved : [];
 
+  // The eye sees where a file lands, and a screen reader has to hear it.
+  const at = saving.waiting.indexOf(moved[0] ?? -1) + 1;
+  const where = at + ' of ' + saving.waiting.length + ' in Review';
+  const reached = at > 0 ? sayAgain(where, model.reached) : model.reached;
+
   return {
-    next: { ...saving, undoable, queueBefore: model.queue },
+    next: { ...saving, undoable, queueBefore: model.queue, reached },
     sends: [...searches, save],
   };
 };
@@ -1170,9 +1179,6 @@ const drawShowAll = (
 };
 
 const describeCleared = ({ length }: readonly number[]) => plural(length, 'file') + ' cleared';
-
-/** A screen reader only tells what is new, so the same words need a difference that nobody sees. */
-const sayAgain = (words: string, said: string) => (words === said ? words + '\u00A0' : words);
 
 const drawUndo = (
   h: Html.H<typeof ReviewMessage.Type>,
@@ -2462,6 +2468,8 @@ export const ReviewViewNoDeps = Html.component({
                 section === 'Done'
                   ? ReviewMessage.MovedFiles({ files: [index], to: 'files' })
                   : ReviewMessage.ToggledReview({ index }),
+              Dropped: ({ _tag, section, ...dropped }) =>
+                ReviewMessage.MovedFiles({ ...dropped, to: placeOf(section) }),
               FocusedFolder: ({ _tag, ...folder }) => ReviewMessage.FocusedFolder(folder),
             },
             props: {

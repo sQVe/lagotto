@@ -59,6 +59,18 @@ folder either, because it holds files that the reader has not seen. With several
 keys move those together, and the selection ends, since it was for that move. Every row has a button
 for the same under the pointer, because nobody finds a hotkey that shows nowhere.
 
+Readers can drag files too, one, several selected ones or a folder. Only Review opens a place for
+them, because the reader sorts it. It stays open during the drag, because a list that slides up
+would put another one below the pointer. The others sort themselves, so only their heading lights
+up. The row in hand looks like the row that it was and says what letting go does. An empty list
+shows its heading where it belongs during the drag, and one that is out of sight shows it at the
+edge. A box to drop in would look like nothing else in the list, and the reader would have to learn
+it. Dropping a file in Done clears it and does not mark it as viewed, because nobody says by
+dragging that they read it. Undo puts it back in its place, also in Review. A file that was begun
+stays out of Done for the same reason as when clearing. Letting go outside the sidebar changes
+nothing, because that is how people give up a drag. The library can only drag files to other
+folders, so the dragging is our own.
+
 Closing folders is how reviewers make room, so only they close them. The diff can scroll into a
 closed folder without opening it, and the folder then stands in for the current file. A filter opens
 every folder with a match, and clearing it closes them again. Reviewers can still close a folder

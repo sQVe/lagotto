@@ -2605,6 +2605,28 @@ it.effect('files move before another one in Review, and to Done as not read', ()
   }),
 );
 
+it.effect('says where files are after they are dropped in a list', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const done = ReviewMessage.SavedMarks({ marks: [] });
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.childEmit(FileTree, { _tag: 'Dropped', files: [0], section: 'Review' });
+    scene.resolve(SaveMarks, done).expect(Locator.text('1 of 1 in Review')).toExist();
+    scene.childEmit(FileTree, { _tag: 'Dropped', files: [1], section: 'Review' });
+    scene.resolve(SaveMarks, done).expect(Locator.text('2 of 2 in Review')).toExist();
+    scene.childEmit(FileTree, { _tag: 'Dropped', files: [1], section: 'Review', before: 0 });
+    scene.resolve(SaveMarks, done).expect(Locator.text('1 of 2 in Review')).toExist();
+
+    scene
+      .childEmit(FileTree, { _tag: 'Dropped', files: [1], section: 'Files' })
+      .resolve(SaveMarks, done);
+
+    scene.childEmit(FileTree, { _tag: 'Dropped', files: [0], section: 'Done' });
+    scene.resolve(SaveMarks, done).expect(Locator.text('0 of 2 viewed, 1 not read')).toExist();
+  }),
+);
+
 it.effect('files that are dropped beside themselves in Review stay in their place', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
