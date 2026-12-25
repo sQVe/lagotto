@@ -166,6 +166,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       load: { step: 'none', version: 0 },
       loadProblem: undefined,
       newer: undefined,
+      updated: [],
       visible: true,
       gone: undefined,
       saves: 0,

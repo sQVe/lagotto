@@ -32,6 +32,7 @@ interface View extends Whitespace {
   readonly cleared: readonly { readonly index: number; readonly changed: boolean }[];
   readonly actions: readonly Action[];
   readonly parts: readonly { readonly index: number; readonly left: number }[];
+  readonly updated: readonly number[];
   readonly selection: readonly number[];
 }
 
@@ -116,6 +117,8 @@ const props = {
   hideWhitespace: Schema.Boolean,
   /** Files that show their whitespace changes anyway. */
   exposed: Schema.Array(Schema.Int),
+  /** Which files to set apart, because the reader has not seen how they are now. */
+  updated: Schema.Array(Schema.Int),
   /** The files that the reader selected. Without any, only the current file is marked. */
   selection: Schema.Array(Schema.Int),
   /** The current file. */
@@ -469,6 +472,7 @@ const draw = (
   let changed = new Set(view.changed);
   let postponed = postponedIn(view);
   let cleared = new Map(view.cleared.map((file) => [file.index, file.changed]));
+  let updated = new Set(view.updated);
   let selection = new Set(view.selection);
   /** How many selected files each folder holds. */
   let selectedIn = new Map<string, number>();
@@ -571,6 +575,19 @@ const draw = (
     return since !== undefined ? 'changed' : undefined;
   };
 
+  /** A closed folder says it for the files in it. */
+  const isUpdated = (row: FileTreeVisibleRow) =>
+    row.kind === 'directory'
+      ? !row.isExpanded &&
+        Array.from(updated).some((index) => rows.pathOf.get(index)?.startsWith(row.path) === true)
+      : updated.has(rows.indices.get(row.path) ?? -1);
+
+  /** How far the reader is with a file, for its looks. */
+  const progressOf = (row: FileTreeVisibleRow) => ({
+    'data-viewed': isViewed(row) || isUnread(row) ? '' : undefined,
+    'data-updated': isUpdated(row) ? '' : undefined,
+  });
+
   const isOutside = ({ path }: FileTreeVisibleRow) =>
     shown.outside !== undefined && rows.indices.get(path) === shown.outside;
 
@@ -588,7 +605,9 @@ const draw = (
     const { isOff, since } = reasonFor(row);
     const why = (since === undefined ? '' : ' · ' + since) + (isOff ? ' · You put this off' : '');
 
-    return { text, words: words + why };
+    const news = isUpdated(row) ? ' · Updated' : '';
+
+    return { text, words: words + why + news };
   };
 
   const isHeading = (row: FileTreeVisibleRow) =>
@@ -648,7 +667,8 @@ const draw = (
     }
 
     if (row.kind === 'directory') {
-      const said = row.isExpanded ? {} : tip(row.name, folderFor(row).words);
+      const news = isUpdated(row) ? ' · Updated' : '';
+      const said = row.isExpanded ? {} : tip(row.name, folderFor(row).words + news);
 
       return { ...said, ...menuForFolder(folderPath(row.path, headingsAbove(shown.grouped))) };
     }
@@ -695,9 +715,9 @@ const draw = (
       'data-heading': isHeading(row) ? '' : undefined,
       'data-hides-current': hidesCurrent(row) ? '' : undefined,
       'data-selected': isSelected(row) ? '' : undefined,
-      'data-viewed': isViewed(row) || isUnread(row) ? '' : undefined,
       'data-button': buttonOn(row) && row.path.slice(0, -1),
       'data-noted': sectionOf(row)?.note === undefined ? undefined : '',
+      ...progressOf(row),
       'data-outside': isOutside(row) ? '' : undefined,
       'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
       ...about(row),
@@ -1246,6 +1266,7 @@ const draw = (
       changed = new Set(next.changed);
       postponed = postponedIn(next);
       cleared = new Map(next.cleared.map((file) => [file.index, file.changed]));
+      updated = new Set(next.updated);
       selection = new Set(next.selection);
 
       // The selection can end or move on without the tree.
@@ -1381,7 +1402,9 @@ const looksDifferent = (next: View, view: View) => {
   const isViewedSame = next.viewed === view.viewed && sameParts(next.parts, view.parts);
   const isMarked = !isViewedSame || next.selection !== view.selection;
 
-  return [isRecounted, isMoved, isCleared, isMarked].includes(true);
+  const isUpdated = next.updated !== view.updated;
+
+  return [isRecounted, isMoved, isCleared, isMarked, isUpdated].includes(true);
 };
 
 const RenderTree = Mount.makeStream(

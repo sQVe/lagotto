@@ -70,6 +70,7 @@ const view = viewport(
   { page: read, ...others },
   {
     active: () => undefined,
+    passedEnd: () => undefined,
     reached: () => undefined,
     closed: () => undefined,
     shown: () => undefined,
@@ -97,6 +98,7 @@ const view = viewport(
     cleared: [],
     changed: [],
     newer: [],
+    updated: [],
     rendered: true,
     layout: 'split',
     wrap: false,
@@ -176,6 +178,7 @@ const largeView = viewport(
   { page: () => Promise.resolve(largePatch), ...others },
   {
     active: () => undefined,
+    passedEnd: () => undefined,
     reached: () => undefined,
     closed: () => undefined,
     shown: () => undefined,
@@ -203,6 +206,7 @@ const largeView = viewport(
     cleared: [],
     changed: [],
     newer: [],
+    updated: [],
     rendered: true,
     layout: 'split',
     wrap: true,

@@ -18,7 +18,7 @@ reason = "One scroll state machine, which a load also has to save and restore"
 
 [[large_files]]
 path = "src/ui/ReviewView.ts"
-lines = 3500
+lines = 3550
 reason = "One model with every change to it"
 
 [modules."app/browserHost"]

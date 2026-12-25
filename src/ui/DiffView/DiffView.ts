@@ -116,6 +116,8 @@ const props = {
   comments: Schema.Array(ShownComment),
   /** Which files are out of date, and whether each still differs from the base. */
   newer: Schema.Array(Schema.Struct({ index: Schema.Int, differs: Schema.Boolean })),
+  /** Which files came with the last load, until the reader has been there. */
+  updated: Schema.Array(Schema.Int),
   search: Schema.optionalKey(Search),
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals([
@@ -151,6 +153,8 @@ export const Shown = Schema.NullOr(Schema.Literals(['part', 'whole']));
 
 const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
+  /** The reader left the end of the diff, where these files were on screen. */
+  PassedEnd: { files: Schema.Array(Schema.Int) },
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
   /** How much each file shows, and the new numbers of the hidden lines that are open. */
@@ -363,6 +367,9 @@ const reportTo = (send: Send) => ({
   active: (index: number) => {
     send(Messages.Scrolled({ index }));
   },
+  passedEnd: (files: readonly number[]) => {
+    send(Messages.PassedEnd({ files }));
+  },
   reached: (index: number, line: number, removed: boolean) => {
     send(Messages.ReachedChange({ index, line, removed }));
   },
@@ -512,7 +519,8 @@ const drawReview = (
 
   let performed = sequence;
   let searched: typeof Search.Type | undefined;
-  let { listed: arranged, viewed, parts, changed, cleared, waiting, comments, newer } = given;
+  let { listed: arranged, viewed, parts, changed, cleared, waiting, comments } = given;
+  let { newer, updated } = given;
   const view = viewport(pane, files, readers, reportTo(send), { ...given, ...(kept && { kept }) });
 
   const perform = {
@@ -575,9 +583,9 @@ const drawReview = (
         view.showComments(comments);
       }
 
-      if (next.newer !== newer) {
-        ({ newer } = next);
-        view.outdate(newer);
+      if (next.newer !== newer || next.updated !== updated) {
+        ({ newer, updated } = next);
+        view.sayStates(next);
       }
 
       if (next.sequence !== performed) {

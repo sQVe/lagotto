@@ -583,3 +583,48 @@ it.effect('forgets what was found about a version that is no longer on screen', 
     expect(story.model).toMatchObject({ newer: { added: 1 } });
   }),
 );
+
+const versioned = (versions: readonly string[]) => {
+  const { files, ...review } = reviewOf(['a.ts', 'b.ts', 'c.ts', 'd.ts']);
+
+  const known = versions.flatMap((version, index) => {
+    const file = files[index];
+
+    return file ? [{ ...file, version }] : [];
+  });
+
+  return { ...review, files: known };
+};
+
+it.effect('marks what came with a load until the reader has been there and moved on', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    const loadNext = (version: number, versions: readonly string[], marks = noMarks) => {
+      const comments = { shown: [] };
+      const newer = { version, review: versioned(versions), marks, comments };
+
+      story.send(requested).resolve(ReadAgain, ReviewMessage.LoadedAgain(newer));
+      story.resolve(UseVersion, used);
+    };
+
+    // Without versions to compare, only the file that was not there is new.
+    loadNext(1, ['1', '1', '1', '1']);
+    expect(story.model).toMatchObject({ updated: [3] });
+
+    // A viewed file says that it changed since then instead.
+    loadNext(2, ['2', '2', '2', '1'], { ...noMarks, changed: [2] });
+    expect(story.model).toMatchObject({ selected: 0, updated: [0, 1, 3] });
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ updated: [1, 3] });
+
+    loadNext(3, ['2', '2', '2', '1']);
+    story.send(ReviewMessage.ViewedFile({ index: 2 }));
+    expect(story.model).toMatchObject({ updated: [3] });
+
+    // The last files never reach the top of a diff that ends with them.
+    story.send(ReviewMessage.PassedEnd({ files: [2, 3] }));
+    expect(story.model).toMatchObject({ updated: [] });
+  }),
+);

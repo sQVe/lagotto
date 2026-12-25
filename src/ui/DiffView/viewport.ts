@@ -305,6 +305,8 @@ export const viewport = (
   { page: read, base, before, after, ...old }: Readers,
   report: {
     active: (index: number) => void;
+    /** Which files were on screen at the end, once the reader leaves it. */
+    passedEnd: (files: readonly number[]) => void;
     /** A change was reached, at a line or a removed line of a file, or at 0 when it has none. */
     reached: (index: number, line: number, removed: boolean) => void;
     closed: (indices: readonly number[]) => void;
@@ -343,6 +345,7 @@ export const viewport = (
       readonly comments: readonly Comment[];
       readonly commentKey: typeof CommentKey.Type;
       readonly newer: Newer;
+      readonly updated: readonly number[];
       /** What to go on from, when this replaces an older version of the review. */
       readonly kept?: KeptReview;
     },
@@ -364,8 +367,8 @@ export const viewport = (
   saveWith: (next: typeof CommentKey.Type) => void;
   /** Shows each file with or without its whitespace changes. */
   hide: (next: Whitespace) => void;
-  /** Says in the headers which files are out of date. */
-  outdate: (next: Newer) => void;
+  /** Says in the headers which files are out of date, and which came with the last load. */
+  sayStates: (next: { readonly newer: Newer; readonly updated: readonly number[] }) => void;
   toggle: (index: number) => void;
   /** Shows all code of a file, or hides the unchanged code again. */
   turnWhole: (index: number) => void;
@@ -488,6 +491,7 @@ export const viewport = (
   let viewed = new Set(initial.viewed);
   let changedSince = sinceOf(initial);
   let newer = new Map(initial.newer.map(({ index, differs }) => [index, differs]));
+  let updated = new Set(initial.updated);
   let queued = initial.waiting;
   /** How far the diff scrolled because other files came and went, and not the reader. */
   let rearranged = 0;
@@ -619,7 +623,7 @@ export const viewport = (
       return differs ? 'outdated' : 'settled';
     }
 
-    return changedSince.get(index);
+    return changedSince.get(index) ?? (updated.has(index) ? 'updated' : undefined);
   };
 
   const headerState = (index: number) => {
@@ -2221,6 +2225,26 @@ export const viewport = (
     }
   };
 
+  /** The files on screen at the end of the diff, which has no room to bring each of them to the top. */
+  let seenAtEnd: { readonly files: readonly number[]; readonly top: number } | undefined;
+
+  /** Reports them once the reader moves on, as with a file at the top. */
+  const reportEnd = (top: number) => {
+    if (isHeldBack()) {
+      return;
+    }
+
+    if (maximum > 0 && top >= maximum - 1) {
+      const onScreen = plan.headers.filter((header) => header.top >= top);
+
+      seenAtEnd = { files: onScreen.map(({ index }) => index), top };
+    } else if (seenAtEnd && top < seenAtEnd.top - 1) {
+      // Opening a file moves the end away too, but not the reader.
+      report.passedEnd(seenAtEnd.files);
+      seenAtEnd = undefined;
+    }
+  };
+
   const reportChange = () => {
     const stop = chosenStop();
     const shown = currentStop();
@@ -2699,6 +2723,7 @@ export const viewport = (
       current = visible.index;
       reportChange();
       reportActive(chosen?.index ?? current);
+      reportEnd(top);
       paint();
       markComments(Array.from(mounted.values()));
 
@@ -3598,8 +3623,9 @@ export const viewport = (
     }
   };
 
-  const outdate = (next: Newer) => {
-    newer = new Map(next.map(({ index, differs }) => [index, differs]));
+  const sayStates = (next: { readonly newer: Newer; readonly updated: readonly number[] }) => {
+    newer = new Map(next.newer.map(({ index, differs }) => [index, differs]));
+    updated = new Set(next.updated);
     refreshStates();
   };
 
@@ -5023,7 +5049,7 @@ export const viewport = (
       draw();
     },
     keep,
-    outdate,
+    sayStates,
     ready,
     findPage,
     show(): void {
