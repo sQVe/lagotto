@@ -5,36 +5,38 @@ import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import type { ChoiceChanges } from '../core/choices/choices.ts';
-import { linesFrom } from '../core/lineRanges.ts';
-import type { Marks, Review } from '../core/review.ts';
-import { ResizePanel } from '../kit/controls/resizer.ts';
-import { FileTree } from '../kit/FileTree/FileTree.ts';
-import { RowKeys } from '../kit/keyboard/rowKeys.ts';
-import { ActionMenu } from './ActionMenu.ts';
-import { CommandMenu } from './CommandMenu/CommandMenu.ts';
-import { commands, hotkey } from './commands.ts';
-import { DiffView } from './DiffView/DiffView.ts';
-import { FileFilter } from './FileFilter.ts';
-import { shownFiles } from './fileSelection.ts';
+import type { ChoiceChanges } from '../../core/choices/choices.ts';
+import { linesFrom } from '../../core/lineRanges.ts';
+import type { Marks, Review } from '../../core/review.ts';
+import { ResizePanel } from '../../kit/controls/resizer.ts';
+import { FileTree } from '../../kit/FileTree/FileTree.ts';
+import { RowKeys } from '../../kit/keyboard/rowKeys.ts';
+import { ActionMenu } from '../ActionMenu.ts';
+import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
+import { commands, hotkey } from '../commands.ts';
+import { DiffView } from '../DiffView/DiffView.ts';
+import { FileFilter } from '../FileFilter.ts';
+import { shownFiles } from '../fileSelection.ts';
+import { ViewMenu } from '../ViewMenu.ts';
 import {
   EnterSearch,
   FocusDiff,
   FocusSearch,
   FocusSetting,
   LeaveSidebar,
+  ReadSelected,
+  WaitForNotice,
+} from './browser.ts';
+import { ReviewMessage } from './definition.ts';
+import {
   OpenInEditor,
   ReadReview,
-  ReadSelected,
-  ReviewMessage,
-  ReviewViewNoDeps,
   SaveChoices,
   SaveComments,
   SaveMarks,
   SearchText,
-  WaitForNotice,
-} from './ReviewView.ts';
-import { ViewMenu } from './ViewMenu.ts';
+} from './host.ts';
+import { reviewWithoutHost } from './ReviewView.ts';
 
 const review: typeof Review.Type = {
   branch: 'topic',
@@ -93,7 +95,7 @@ const loaded = ReviewMessage.LoadedReview({
 
 it.effect('selects the first change and follows file selection', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     story.expectExact(ReadReview).resolve(ReadReview, loaded);
     expect(story.model).toMatchObject({ selected: 0 });
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
@@ -103,7 +105,7 @@ it.effect('selects the first change and follows file selection', () =>
 
 it.effect('opens another file from the list', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     scene
       .resolve(ReadReview, loaded)
@@ -116,7 +118,7 @@ it.effect('opens another file from the list', () =>
 
 it.effect('shows the host failure', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     scene
       .resolve(ReadReview, ReviewMessage.FailedReview({ message: 'No base' }))
@@ -130,7 +132,7 @@ it.effect.prop(
   [Schema.Array(Schema.Literals([0, 1]))],
   ([indices]) =>
     Effect.gen(function* () {
-      const story = yield* Story.make(ReviewViewNoDeps, {});
+      const story = yield* Story.make(reviewWithoutHost, {});
       story.resolve(ReadReview, loaded);
 
       for (const index of indices) {
@@ -143,7 +145,7 @@ it.effect.prop(
 
 it.effect('a successful review replaces an earlier failure', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     story.resolve(ReadReview, ReviewMessage.FailedReview({ message: 'Offline' })).send(loaded);
 
     expect(story.model).toEqual({
@@ -240,7 +242,7 @@ it.effect('a successful review replaces an earlier failure', () =>
 
 it.effect('keeps the same files mounted through navigation until a new review loads', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     story.resolve(ReadReview, loaded);
 
     const files = () => {
@@ -275,7 +277,7 @@ it.effect('keeps the same files mounted through navigation until a new review lo
 
 it.effect('narrows by name and kind, counts the files and shows all again', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const count = HtmlLocator.role('status');
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
@@ -296,7 +298,7 @@ it.effect('narrows by name and kind, counts the files and shows all again', () =
 
 it.effect('picking a kind twice shows every file again', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     story.resolve(ReadReview, loaded);
     story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
     expect(story.model).toMatchObject({ kinds: ['Generated'], listed: [1] });
@@ -320,7 +322,7 @@ const mixed = {
 
 it.effect('regrouping keeps the open file and the filter, and is saved', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(
       ReadReview,
@@ -361,7 +363,7 @@ it.effect('regrouping keeps the open file and the filter, and is saved', () =>
 
 it.effect('a review opened by folder starts at the first file in the tree', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(
       ReadReview,
@@ -380,7 +382,7 @@ it.effect('a review opened by folder starts at the first file in the tree', () =
 
 it.effect('a picked file joins the ones a filter shows, until the filter changes', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(ReadReview, loaded);
     story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
@@ -407,7 +409,7 @@ it.effect('a picked file joins the ones a filter shows, until the filter changes
 
 it.effect('a picked file that the search leaves out clears the search', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     const focused = ReviewMessage.FocusedDiff();
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.TypedQuery({ query: 'one' }));
@@ -420,7 +422,7 @@ it.effect('a picked file that the search leaves out clears the search', () =>
 
 it.effect('a picked file keeps a search that finds it when only its kind is left out', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.TypedQuery({ query: 'one' }));
     story.send(ReviewMessage.PickedKind({ kind: 'Generated' }));
@@ -433,7 +435,7 @@ it.effect('a picked file keeps a search that finds it when only its kind is left
 
 it.effect('remembers the files jumped from, also after scrolling, the newest first', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(
       ReadReview,
@@ -464,7 +466,7 @@ it.effect('remembers the files jumped from, also after scrolling, the newest fir
 
 it.effect('N and P follow the files listed, in their order, and stop at the ends', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const heading = scene.expect(HtmlLocator.role('heading', { level: 2 }));
 
     const folders = ReviewMessage.LoadedReview({
@@ -492,7 +494,7 @@ it.effect('N and P follow the files listed, in their order, and stop at the ends
 
 it.effect('goes to a closed file without opening it', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.PressedNextChange());
     expect(story.model).toMatchObject({ act: 'step', target: 1, sequence: 1 });
@@ -507,7 +509,7 @@ it.effect('goes to a closed file without opening it', () =>
 
 it.effect('J and K are handled when nothing is being typed', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.fireDocument('keydown', { key: 'j' }).expectHandled();
@@ -517,7 +519,7 @@ it.effect('J and K are handled when nothing is being typed', () =>
 
 it.effect('J is ignored while typing and while a dialog is open', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
 
@@ -531,7 +533,7 @@ it.effect('J is ignored while typing and while a dialog is open', () =>
 
 it.effect('says the file and line of the change it reached', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story
       .resolve(ReadReview, loaded)
@@ -550,7 +552,7 @@ it.effect('says the file and line of the change it reached', () =>
 
 it.effect('closing a file from its menu keeps the reviewer in place', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.ToggledFile({ index: 1 }));
 
@@ -560,7 +562,7 @@ it.effect('closing a file from its menu keeps the reviewer in place', () =>
 
 it.effect('shows a whole file from its menu', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.TurnedWhole({ index: 1 }));
 
@@ -573,7 +575,7 @@ it.effect.each([
   ['source', ['part', 'part', null]],
 ] as const)('knows at first which files hide code, with Markdown %s', ([markdown, shown]) =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     const gaps = [[1, 1, 9] as const, [12, 12] as const];
 
     const files = review.files.flatMap((file, index) => [
@@ -603,7 +605,7 @@ it.effect.each([
   [false, 'part'],
 ] as const)('with Show rendered %s, an SVG shows %s of its code at first', ([rendered, shown]) =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     const gaps = [[1, 1, 9] as const, [12, 12] as const];
     const files = review.files.map((file) => ({ ...file, gaps, image: true }));
 
@@ -624,7 +626,7 @@ it.effect.each([
 
 it.effect('remembers how much a file shows, for its menus', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(ReadReview, loaded);
     const files = [{ index: 1, shown: 'whole' as const, opened: [] }];
@@ -637,7 +639,7 @@ it.effect('remembers how much a file shows, for its menus', () =>
 
 it.effect('collapses and expands all files without leaving the current one', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.FoldedFiles({ closed: true }));
     expect(story.model).toMatchObject({ selected: 0, act: 'collapseAll', sequence: 1 });
@@ -648,7 +650,7 @@ it.effect('collapses and expands all files without leaving the current one', () 
 
 it.effect('asks the tree to fold its folders once for each press', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.FoldedFolders({ closed: true }));
     expect(story.model).toMatchObject({ foldFolders: { closed: true, sequence: 1 }, sequence: 0 });
@@ -659,7 +661,7 @@ it.effect('asks the tree to fold its folders once for each press', () =>
 
 it.effect('says when copying failed for a while, or until the next menu opens', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const alert = HtmlLocator.role('alert');
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
@@ -687,7 +689,7 @@ const withEditor = (editor: string) =>
 
 it.effect('opens the line that the diff locates, and says when that failed', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const alert = HtmlLocator.role('alert');
     const place = { index: 1, line: 7 };
 
@@ -705,7 +707,7 @@ it.effect('opens the line that the diff locates, and says when that failed', () 
 
 it.effect('asks the diff for the current line, or for a line of the file that was clicked', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.PickedEditor({}));
     expect(story.model).toMatchObject({ act: 'locate', target: -1, sequence: 1 });
@@ -721,7 +723,7 @@ it.effect.each([[''], ['sh -c "ed {file}"']])(
   'opens Settings at the field for the editor command %j',
   ([editor]) =>
     Effect.gen(function* () {
-      const story = yield* Story.make(ReviewViewNoDeps, {});
+      const story = yield* Story.make(reviewWithoutHost, {});
 
       story.resolve(ReadReview, withEditor(editor ?? ''));
       story.send(ReviewMessage.LocatedLine({ index: 0, line: 7 }));
@@ -734,7 +736,7 @@ it.effect.each([[''], ['sh -c "ed {file}"']])(
 
 it.effect('says why a deleted file does not open', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     const files = review.files.map((file) => ({ ...file, status: 'D' }));
 
     const gone = ReviewMessage.LoadedReview({
@@ -763,7 +765,7 @@ it.effect('says why a deleted file does not open', () =>
 
 it.effect('opens the saved Markdown default and reports a failed save', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const alert = HtmlLocator.role('alert');
 
     const source = ReviewMessage.LoadedReview({
@@ -790,7 +792,7 @@ it.effect('opens the saved Markdown default and reports a failed save', () =>
 
 it.effect('says what is wrong with the saved choices until a save replaces them', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const alert = HtmlLocator.role('alert');
 
     const damaged = ReviewMessage.LoadedReview({
@@ -816,7 +818,7 @@ it.effect('says what is wrong with the saved choices until a save replaces them'
 
 it.effect('starts with the saved width and saves a new one without moving the files', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     const wide = ReviewMessage.LoadedReview({
       comments: { shown: [] },
@@ -841,7 +843,7 @@ const failed = (changes: typeof ChoiceChanges.Type) =>
 
 it.effect('saves a choice that failed together with the next one', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     const both = { grouping: 'folder', filesWidth: 400 } as const;
 
     story.resolve(ReadReview, loaded).send(pick({ grouping: 'folder' }));
@@ -856,7 +858,7 @@ it.effect('saves a choice that failed together with the next one', () =>
 
 it.effect('sends each choice at once, without those still being saved', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     const grouping = SaveChoices.make({ changes: { grouping: 'folder' } });
     const width = SaveChoices.make({ changes: { filesWidth: 300 } });
 
@@ -875,7 +877,7 @@ it.effect('sends each choice at once, without those still being saved', () =>
 
 it.effect('remembers the newest choice when an earlier or a later save of it fails', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     const wide = SaveChoices.make({ changes: { filesWidth: 400 } });
     const narrower = SaveChoices.make({ changes: { filesWidth: 300 } });
 
@@ -896,7 +898,7 @@ it.effect('remembers the newest choice when an earlier or a later save of it fai
 
 it.effect('saves the layout picked in either menu', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
 
@@ -912,7 +914,7 @@ it.effect('saves the layout picked in either menu', () =>
 
 it.effect('draws the picked layout in place, and knows which one is drawn', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.ChangedLayout({ layout: 'unified' }));
     expect(story.model).toMatchObject({ choices: { layout: 'automatic' }, drawn: 'unified' });
@@ -924,7 +926,7 @@ it.effect('draws the picked layout in place, and knows which one is drawn', () =
 
 it.effect('saves whether long lines wrap, from either menu', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
 
@@ -982,7 +984,7 @@ const spacedReview = ReviewMessage.LoadedReview({
 
 it.effect('one file can show its whitespace changes until the choice for all changes', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     const turn = ReviewMessage.ToggledWhitespace({ index: 0 });
     const hiding = { exposed: [], parts: [{ left: 1 }], shown: [null] };
 
@@ -1005,7 +1007,7 @@ it.effect('one file can show its whitespace changes until the choice for all cha
 
 it.effect('saves whether whitespace changes hide, from either menu', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
 
@@ -1021,7 +1023,7 @@ it.effect('saves whether whitespace changes hide, from either menu', () =>
 
 it.effect('closes and opens the sidebar, and saves it', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const closed = { sidebar: false };
     const hidden = HtmlLocator.role('button', { name: 'Show sidebar, topic against main' });
     const [{ ctrl = false, meta = false } = {}] = hotkey(commands.sidebar, undefined);
@@ -1059,7 +1061,7 @@ it.effect('closes and opens the sidebar, and saves it', () =>
 
 it.effect('the button of a closed sidebar says how many files a filter shows', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     const closed = ReviewMessage.LoadedReview({
       comments: { shown: [] },
@@ -1095,7 +1097,7 @@ const press = (index: number) => ReviewMessage.TurnedFile({ index });
 
 it.effect('Space marks the current file and goes to the next one not viewed, around the end', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     const save = (index: number, viewed: boolean) => {
       const sent = [{ index, viewed }];
@@ -1128,7 +1130,7 @@ it.effect('Space marks the current file and goes to the next one not viewed, aro
 
 it.effect('the checkbox makes the next file current without going to it', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.childEmit(DiffView, { _tag: 'ToggledViewed', index: 0 });
@@ -1155,7 +1157,7 @@ const saveComment = (text: string) => SaveComments.make({ comments: [{ ...commen
 
 it.effect('saves a comment, and says when that fails', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const message = 'Could not save your comment.';
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
@@ -1175,7 +1177,7 @@ it.effect('saves a comment, and says when that fails', () =>
 
 it.effect('brings a deleted comment back and saves it again', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     scene.resolve(
       ReadReview,
@@ -1198,7 +1200,7 @@ it.effect('brings a deleted comment back and saves it again', () =>
 
 it.effect('Space marks nothing while no file is listed', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(ReadReview, loaded).send(ReviewMessage.TypedQuery({ query: 'nothing' }));
     story.send(press(0));
@@ -1208,7 +1210,7 @@ it.effect('Space marks nothing while no file is listed', () =>
 
 it.effect('a filter leaves the count alone, and Space stays among the files listed', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(
       ReadReview,
@@ -1231,7 +1233,7 @@ it.effect('a filter leaves the count alone, and Space stays among the files list
 
 it.effect('viewed files start closed, and one that changed since starts open and says so', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     const known = { viewed: [0], parts: [], changed: [1], queue: [], cleared: [] };
 
     story.resolve(
@@ -1254,7 +1256,7 @@ it.effect('viewed files start closed, and one that changed since starts open and
 
 it.effect('lines show what is left, and the last ones finish the file', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const known = { viewed: [], parts: [{ index: 0, lines: linesFrom([], [2]), left: 1 }] };
     const rest = { index: 0, lines: linesFrom([1], []) };
     const sent = [{ ...rest, viewed: true }];
@@ -1285,7 +1287,7 @@ const failure = (index: number, viewed: boolean) =>
 
 it.effect('says when a mark is not saved, and sends it again as it is now', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const alert = HtmlLocator.role('alert');
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
@@ -1311,7 +1313,7 @@ it.effect('says when a mark is not saved, and sends it again as it is now', () =
 
 it.effect('says what is wrong with the saved marks beside other problems', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     const damaged = ReviewMessage.LoadedReview({
       comments: { shown: [] },
@@ -1329,7 +1331,7 @@ it.effect('says what is wrong with the saved marks beside other problems', () =>
 
 it.effect('leaves marking from the command menu to the diff, which knows what is on screen', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(
       ReadReview,
@@ -1370,7 +1372,7 @@ const answer = (query: string, lines: readonly ReturnType<typeof foundLine>[], m
   ReviewMessage.FoundText({ query, found: { lines, more, hidden: 0 } });
 
 const startTextSearch = Effect.fn('startTextSearch')(function* (query: string) {
-  const story = yield* Story.make(ReviewViewNoDeps, {});
+  const story = yield* Story.make(reviewWithoutHost, {});
 
   story.resolve(
     ReadReview,
@@ -1592,7 +1594,7 @@ it.effect('searches for the text that is selected in the diff, in place of an ea
 
 it.effect('the command menu asks for the search', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.childEmit(CommandMenu, { _tag: 'PickedHotkey', id: 'search' });
@@ -1688,7 +1690,7 @@ it.effect('stays in the file on screen when the file of the current match has no
 
 it.effect('searches the diff that is drawn, for all files or for one', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     const searches = (quiet: readonly number[]) => {
       story.expectExact(
@@ -1719,7 +1721,7 @@ it.effect('searches the diff that is drawn, for all files or for one', () =>
 
 it.effect('searches a file that lagotto.json hides in the diff that it would draw', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     const hiding = { ...spaced, lagottoFile: { hide: ['*'] } };
 
     story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...spacedReview, review: hiding }));
@@ -1736,7 +1738,7 @@ it.effect('searches a file that lagotto.json hides in the diff that it would dra
 
 it.effect('shows the matches below their files, and says where the reader is', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const status = HtmlLocator.role('status');
     const found = [foundLine(0, 3), foundLine(1, 8, 12)];
 
@@ -1759,7 +1761,7 @@ it.effect('shows the matches below their files, and says where the reader is', (
 
 it.effect('says when nothing matches, and offers to clear the search', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.childEmit(FileFilter, { _tag: 'PickedMode', mode: 'text' });
@@ -1787,7 +1789,7 @@ it.effect('says when a search fails, until the next one works', () =>
 const hiding = (hide: string) => ({ ...choices('kind'), hide });
 
 const startFilter = Effect.fn('startFilter')(function* (hide: string) {
-  const story = yield* Story.make(ReviewViewNoDeps, {});
+  const story = yield* Story.make(reviewWithoutHost, {});
 
   story.resolve(
     ReadReview,
@@ -1941,7 +1943,7 @@ it.effect('the current file stays the one from Done while the diff still shows o
 
 it.effect('says that every file is hidden, and shows them again', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     const none = ReviewMessage.LoadedReview({
       comments: { shown: [] },
@@ -1962,7 +1964,7 @@ it.effect('says that every file is hidden, and shows them again', () =>
 
 it.effect('says when nothing is left to view, and offers no files to show', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     const viewed = ReviewMessage.LoadedReview({
       comments: { shown: [] },
@@ -2059,7 +2061,7 @@ it.effect('Clear the rest takes the files that nobody began, and undo brings the
 
 it.effect('Clear the rest leaves Review and files viewed in part, and goes on to one of them', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
     const parts = [{ index: 1, lines: { old: [], new: [[1, 1] as const] }, left: 1 }];
     const queue = [{ index: 2, off: false }];
 
@@ -2135,7 +2137,7 @@ it.effect(
 
 it.effect('hides what is picked in a menu, after what is hidden already', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     const some = ReviewMessage.LoadedReview({
       comments: { shown: [] },
@@ -2167,7 +2169,7 @@ it.effect('a search by name goes to the first file it finds, unless the current 
 
 it.effect('a text search says how many hidden files match, and Show all keeps the search', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
 
     const some = ReviewMessage.LoadedReview({
       comments: { shown: [] },
@@ -2213,7 +2215,7 @@ it.effect('a text search says how many hidden files match, and Show all keeps th
 
 it.effect('filtering while whitespace switches searches hidden files as they are drawn', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     const searches = (where: { files: number[]; hidden: number[]; quiet: number[] }) =>
       story.expectExact(SearchText.make({ query: 'retry', opened: [], ...where }));
@@ -2350,7 +2352,7 @@ const four = {
 };
 
 const startWithFour = Effect.fn('startWithFour')(function* (oneFile?: boolean) {
-  const story = yield* Story.make(ReviewViewNoDeps, {});
+  const story = yield* Story.make(reviewWithoutHost, {});
 
   story.resolve(
     ReadReview,
@@ -2470,7 +2472,7 @@ it.effect('a click on a selected file goes to it, and on another one shows every
 
 it.effect('a file that was not read stays where the reader is when they mark a part of it', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     const long = {
       ...mixed,
@@ -2802,7 +2804,7 @@ it.effect('files move before another one in Review, and to Done as not read', ()
 
 it.effect('says where files are after they are dropped in a list', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const done = ReviewMessage.SavedMarks({ marks: [] });
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
@@ -3015,7 +3017,7 @@ it.effect('a text search covers the selected files, and all of them again afterw
 
 it.effect('the selection and the filter each have their own way back', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const count = HtmlLocator.role('status');
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
@@ -3040,7 +3042,7 @@ it.effect('the selection and the filter each have their own way back', () =>
 
 it.effect('Escape in the list clears a search first, and then ends the selection', () =>
   Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const scene = yield* HtmlScene.make(reviewWithoutHost, {});
     const count = HtmlLocator.role('status');
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
@@ -3352,7 +3354,7 @@ it.effect.each([
   [false, [0, 1], 2],
 ] as const)('one file at a time %s, with %j viewed, opens at file %i', ([oneFile, viewed, first]) =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const story = yield* Story.make(reviewWithoutHost, {});
 
     story.resolve(
       ReadReview,

@@ -540,7 +540,7 @@ path = "src/ui/Logo.ts"
 imports = []
 
 [modules."ui/ReviewView"]
-path = "src/ui/ReviewView.ts"
+path = "src/ui/ReviewView"
 imports = [
   "core/choices",
   "core/editor",

@@ -1,0 +1,147 @@
+import { reachable } from '../../fileSelection.ts';
+import { clearable } from '../../narrowing.ts';
+import { clearFiles, putOff, returnable, turnReview, undoClear } from '../../queue.ts';
+import { isWaiting } from '../../viewed.ts';
+import { ReviewDefinition } from '../definition.ts';
+import type { Ready } from '../definition.ts';
+import { describeCleared } from '../drawing.ts';
+import { goToListed } from '../moving.ts';
+import { sayAgain } from '../pausing.ts';
+import { goAfter, moveTogether, putOffTogether, rearrange, saveChanges } from '../sending.ts';
+
+/** The files that a hotkey is about, when that is more than the current one. */
+const manyIn = ({ selection, pointed }: Pick<Ready, 'selection' | 'pointed'>) =>
+  selection.length > 1 ? selection : pointed;
+
+/** Moves files between Review, Files and Done. */
+export const sortingUpdates = {
+  ToggledReview: ReviewDefinition.update('ToggledReview', (context, { index: picked }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const many = picked === undefined ? manyIn(model) : undefined;
+
+    if (many) {
+      const isEvery = many.every((index) => isWaiting(model, index));
+      const to = isEvery ? 'files' : 'review';
+      // Those in Review keep their place while others join them.
+      const files = isEvery ? many : many.filter((index) => !isWaiting(model, index));
+      const { next, sends } = moveTogether(model, { files, to });
+
+      return context.set(next).run(...sends);
+    }
+
+    const index = picked ?? model.selected;
+
+    if (!model.listed.includes(index) && picked === undefined) {
+      return model;
+    }
+
+    const { model: turned, marks, next } = turnReview(model, index, reachable(model));
+    const to = index === model.selected ? next : undefined;
+    const { moved, searches } = goAfter(model, turned, { act: 'visit', from: index, to });
+    const { saving, save } = saveChanges(moved, marks, [index]);
+
+    return context.set(saving).run(...searches, save);
+  }),
+  PutOff: ReviewDefinition.update('PutOff', (context, { index: picked }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const many = picked === undefined ? manyIn(model) : undefined;
+
+    if (many) {
+      const { next, sends } = putOffTogether(model, many);
+
+      return context.set(next).run(...sends);
+    }
+
+    const index = picked ?? model.selected;
+    const turned = putOff(model, model.waiting, index, reachable(model));
+
+    if (!turned) {
+      return model;
+    }
+
+    const to = index === model.selected ? turned.next : undefined;
+
+    const { moved, searches } = goAfter(model, turned.model, {
+      act: 'visit',
+      from: index,
+      to,
+    });
+
+    const { saving, save } = saveChanges(moved, turned.marks, [index]);
+
+    return context.set(saving).run(...searches, save);
+  }),
+  PickedClear: ReviewDefinition.update('PickedClear', (context) => {
+    const { model } = context;
+    const indices = model.state === 'ready' ? clearable(model) : [];
+
+    if (model.state !== 'ready' || indices.length === 0) {
+      return model;
+    }
+
+    const { model: turned, marks } = clearFiles(model, indices);
+    const { left, searches } = rearrange(model, turned);
+    const { saving, save } = saveChanges(goToListed(model, left), marks, indices);
+
+    const reached = sayAgain(describeCleared(indices), model.reached);
+
+    return context
+      .set({ ...saving, undoable: indices, queueBefore: model.queue, reached })
+      .run(...searches, save);
+  }),
+  PickedUndo: ReviewDefinition.update('PickedUndo', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready' || model.undoable.length === 0) {
+      return model;
+    }
+
+    const { model: turned, marks } = undoClear(
+      { ...model, queue: model.queueBefore },
+      model.undoable,
+    );
+
+    const { left, searches } = rearrange(model, turned);
+
+    const { saving, save } = saveChanges(goToListed(model, left), marks, model.undoable, {
+      otherwise: 'uncleared',
+    });
+
+    return context.set(saving).run(...searches, save);
+  }),
+  MovedFiles: ReviewDefinition.update('MovedFiles', (context, { files, to, before }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const { next, sends } = moveTogether(model, { files, to, before });
+
+    return context.set(next).run(...sends);
+  }),
+  PutBackCleared: ReviewDefinition.update('PutBackCleared', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const { next, sends } = moveTogether(model, { files: returnable(model), to: 'files' });
+
+    return context.set(next).run(...sends);
+  }),
+  FocusedFolder: ReviewDefinition.update('FocusedFolder', ({ model }, { files }) =>
+    model.state === 'ready' ? { ...model, pointed: files } : model,
+  ),
+};

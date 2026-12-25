@@ -1,0 +1,95 @@
+import { onlyShown, reachable } from '../../fileSelection.ts';
+import { nextUnviewed } from '../../viewed.ts';
+import { WaitForNotice } from '../browser.ts';
+import { ReviewDefinition } from '../definition.ts';
+import { leaveVisit, stepChange, stepFile } from '../moving.ts';
+import { pauseBefore, sayAgain } from '../pausing.ts';
+import { goAfter, searchesAfter } from '../sending.ts';
+
+/** Goes to the next or previous change or file. */
+export const steppingUpdates = {
+  PressedNextChange: ReviewDefinition.update('PressedNextChange', ({ model }) =>
+    model.state === 'ready' ? stepChange(model, 1) : model,
+  ),
+  PressedPreviousChange: ReviewDefinition.update('PressedPreviousChange', ({ model }) =>
+    model.state === 'ready' ? stepChange(model, -1) : model,
+  ),
+  ReachedChange: ReviewDefinition.update('ReachedChange', ({ model }, { index, line, removed }) => {
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const path = model.review.files[index]?.path ?? '';
+
+    const place = removed ? ', removed line ' : ', line ';
+    const reached = line > 0 ? path + place + line : path;
+
+    // A screen reader only says a text that differs from the last one.
+    return { ...model, reached: sayAgain(reached, model.reached) };
+  }),
+  PassedChanges: ReviewDefinition.update('PassedChanges', (context, { index, direction }) => {
+    const { model } = context;
+
+    // Another file can be the current one since the key was pressed.
+    if (model.state !== 'ready' || index !== model.selected || onlyShown(model) !== index) {
+      return model;
+    }
+
+    const act = direction === 1 ? 'first' : 'last';
+    const next = stepFile(model, direction, act);
+
+    return context.set(next).run(...searchesAfter(model, next));
+  }),
+  PressedNextFile: ReviewDefinition.update('PressedNextFile', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const paused = pauseBefore(model, 1);
+
+    if (paused) {
+      return context.set(paused).run(WaitForNotice.make({}));
+    }
+
+    const next = stepFile(model, 1);
+
+    return context.set(next).run(...searchesAfter(model, next));
+  }),
+  PressedPreviousFile: ReviewDefinition.update('PressedPreviousFile', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const paused = pauseBefore(model, -1);
+
+    if (paused) {
+      return context.set(paused).run(WaitForNotice.make({}));
+    }
+
+    const next = stepFile(model, -1);
+
+    return context.set(next).run(...searchesAfter(model, next));
+  }),
+  SkippedFile: ReviewDefinition.update('SkippedFile', (context, { index }) => {
+    const { model } = context;
+
+    // Another file can be the current one since the key was pressed.
+    if (model.state !== 'ready' || index !== model.selected) {
+      return model;
+    }
+
+    if (model.visiting === index) {
+      return leaveVisit(model);
+    }
+
+    const within = { ...model, listed: reachable(model) };
+    const next = nextUnviewed(within, index, false);
+    const { moved, searches } = goAfter(model, model, { act: 'visit', from: index, to: next });
+
+    return context.set(moved).run(...searches);
+  }),
+};

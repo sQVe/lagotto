@@ -2,7 +2,7 @@ import { Effect, Fiber, Layer } from 'effect';
 import { Socket } from 'effect/socket';
 import { BrowserHost } from 'effect/ui/html';
 
-import { ReviewView } from '../ui/ReviewView.ts';
+import { ReviewView } from '../ui/ReviewView/ReviewView.ts';
 import { watchPointing } from './pointing.ts';
 import { clientProtocol, messageSocket } from './transport.ts';
 
