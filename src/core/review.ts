@@ -130,11 +130,20 @@ export const Marks = Schema.Struct({
   problem: Schema.optionalKey(Schema.String),
 });
 
+/**
+ * Where a comment starts in its first line and ends in its last one, when it is not about whole
+ * lines. All its lines are then of one version.
+ */
+const Characters = Schema.Tuple([Schema.Int, Schema.Int]);
+
+export type Characters = typeof Characters.Type;
+
 const commented = {
   id: Schema.String,
   /** The file it is in. */
   index: Schema.Int,
   lines: Lines,
+  characters: Schema.optionalKey(Characters),
   /** The version whose last line the comment is under. */
   under: Schema.Literals(['old', 'new']),
   text: Schema.String,

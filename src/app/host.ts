@@ -307,8 +307,8 @@ export const host = Effect.fn('host')(function* (
     const versions = yield* review.readVersions(index);
     let isComplete = true;
 
-    for (const { id, lines, under, text } of some) {
-      const quotes = quoteLines(versions, lines, under);
+    for (const { id, lines, under, characters, text } of some) {
+      const quotes = quoteLines(versions, lines, under, characters);
 
       if (file && quotes.length > 0) {
         const { path, from } = file;

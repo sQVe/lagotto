@@ -2,9 +2,16 @@ import { Schema } from 'effect';
 
 import { addLines, noLines } from '../lineRanges.ts';
 import type { LineRange, Lines } from '../lineRanges.ts';
+import type { Characters } from '../review.ts';
 import { savedFormat } from '../savedFile/format.ts';
+import { charactersOf, textOf } from './characters.ts';
 import { findQuote, Quote } from './quotes.ts';
 import type { Versions } from './quotes.ts';
+
+interface Placed {
+  readonly range: LineRange;
+  readonly characters?: Characters;
+}
 
 const Quotes = Schema.Array(Quote).check(Schema.isMinLength(1));
 
@@ -53,6 +60,25 @@ export const changeComments = (
 
 const linesOf = (side: Quote['side'], range: LineRange): Lines => ({ ...noLines, [side]: [range] });
 
+/** The characters of all quotes together, unless their order changed. */
+const joinCharacters = (quotes: SavedComment['quotes'], placed: readonly Placed[]) => {
+  const isCut = placed.some(({ characters }) => characters !== undefined);
+
+  const isInOrder = placed.every(
+    ({ range }, index) => range[0] > (placed[index - 1]?.range[1] ?? 0),
+  );
+
+  if (!isCut || !isInOrder) {
+    return {};
+  }
+
+  const from = placed[0]?.characters?.[0] ?? 0;
+  const lengthOfLast = quotes.at(-1)?.code.at(-1)?.length ?? 0;
+  const to = placed.at(-1)?.characters?.[1] ?? lengthOfLast;
+
+  return { characters: [from, to] as const };
+};
+
 /**
  * Where a comment is now, and the code it was about when that changed. Without the file, the lines
  * are those it was about at first.
@@ -62,6 +88,7 @@ export const placeComment = (
   versions: Versions | undefined,
 ): {
   readonly lines: Lines;
+  readonly characters?: Characters;
   readonly under: Quote['side'];
   readonly was?: readonly string[];
 } => {
@@ -69,7 +96,10 @@ export const placeComment = (
     const { side, line, code } = quote;
 
     if (!versions) {
-      return { under: side, lines: linesOf(side, [line, line + code.length - 1]), isSame: true };
+      const range = [line, line + code.length - 1] as const;
+      const characters = charactersOf(quote);
+
+      return { under: side, range, isSame: true, ...(characters ? { characters } : {}) };
     }
 
     const other: Quote['side'] = side === 'old' ? 'new' : 'old';
@@ -77,16 +107,16 @@ export const placeComment = (
 
     // A file that was deleted since has only its old lines to show the comment at.
     const under = isGone ? other : side;
-    const { range, isSame } = findQuote(quote, versions[under]);
+    const place = findQuote(quote, versions[under]);
 
-    return { under, lines: linesOf(under, range), isSame: isSame && !isGone };
+    return { ...place, under, isSame: place.isSame && !isGone };
   });
 
   const isChanged = found.some(({ isSame }) => !isSame);
 
   return {
-    lines: addLines(...found.map(({ lines }) => lines)),
+    lines: addLines(...found.map(({ under, range }) => linesOf(under, range))),
     under: found.at(-1)?.under ?? 'new',
-    ...(isChanged ? { was: quotes.map(({ code }) => code.join('\n')) } : {}),
+    ...(isChanged ? { was: quotes.map(textOf) } : joinCharacters(quotes, found)),
   };
 };
