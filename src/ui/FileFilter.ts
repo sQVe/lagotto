@@ -9,7 +9,7 @@ import { icons } from '../kit/icons/icons.ts';
 import { tip } from '../kit/overlays/Tooltip.ts';
 import { plural } from '../kit/plural.ts';
 import { commands, commandTip, hotkey } from './commands.ts';
-import { selectedLine } from './DiffView/selection/selection.ts';
+import { selectedLine } from './DiffView/selection/painted.ts';
 import { filterMenu } from './filterMenu.ts';
 import { HiddenBy } from './hiding.ts';
 

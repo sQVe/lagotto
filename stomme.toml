@@ -458,6 +458,8 @@ path = "src/ui/DiffView/selection"
 public = [
   "src/ui/DiffView/selection/codeRange.ts",
   "src/ui/DiffView/selection/copiedText.ts",
+  "src/ui/DiffView/selection/painted.ts",
+  "src/ui/DiffView/selection/passage.ts",
   "src/ui/DiffView/selection/picks.ts",
 ]
 imports = [

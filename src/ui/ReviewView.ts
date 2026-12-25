@@ -56,7 +56,7 @@ import type { Commented } from './comments.ts';
 import { DiffView, Pages, Shown } from './DiffView/DiffView.ts';
 import type { Content } from './DiffView/DiffView.ts';
 import { hidesCode } from './DiffView/gaps/gaps.ts';
-import { selectedLine } from './DiffView/selection/selection.ts';
+import { selectedLine } from './DiffView/selection/painted.ts';
 import { FileFilter, Mode } from './FileFilter.ts';
 import {
   extendTo,

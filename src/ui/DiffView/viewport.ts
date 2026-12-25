@@ -71,9 +71,10 @@ import { keptView } from './scroll/keptView.ts';
 import { afterResize } from './scroll/settle.ts';
 import { emptyCell, numberAt, numberCell } from './selection/codeRange.ts';
 import type { Read } from './selection/copiedText.ts';
+import { firstLineIn } from './selection/painted.ts';
+import type { Passage } from './selection/passage.ts';
 import type { Hunk } from './selection/picks.ts';
-import { firstLineIn, selection } from './selection/selection.ts';
-import type { Passage } from './selection/selection.ts';
+import { selection } from './selection/selection.ts';
 import { watchSpace } from './spaceKey.ts';
 
 interface Mounted {
