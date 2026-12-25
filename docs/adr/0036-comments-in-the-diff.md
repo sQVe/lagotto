@@ -21,6 +21,8 @@ the other joining lines. Underline characters instead, because a line beside the
 which words are meant. All the text of a line counts as the line, because the space around it says
 nothing.
 
+A comment about lines beside each other does not name them, because the joining line shows them.
+
 A comment on a line that is hidden sits at the nearest line that shows. Name its own line there, and
 draw the bend dotted, so that it does not seem to be about the other one.
 

@@ -1,4 +1,3 @@
-import { countLines } from '../../../core/lineRanges.ts';
 import { buttonElement } from '../../../kit/controls/button.ts';
 import { iconElement } from '../../../kit/icons/iconElement.ts';
 import { icons } from '../../../kit/icons/icons.ts';
@@ -138,7 +137,8 @@ export const commentBox = (comment: Comment, use: Use): Box => {
   const line = part('div', 'commentLine');
   const remove = buttonElement('icon', '', use.remove);
   const place = describeLines(comment);
-  const isOneLine = countLines(comment.lines) === 1;
+  // The line beside the code already shows where a single stretch is.
+  const isOneStretch = comment.lines.old.length <= 1 && comment.lines.new.length <= 1;
 
   field.className = 'commentField';
   field.value = comment.text;
@@ -151,7 +151,7 @@ export const commentBox = (comment: Comment, use: Use): Box => {
 
   const placeName = part('div', 'commentPlace', place);
 
-  placeName.hidden = isOneLine;
+  placeName.hidden = isOneStretch;
   element.append(placeName);
 
   if (comment.was) {
@@ -198,7 +198,7 @@ export const commentBox = (comment: Comment, use: Use): Box => {
   });
 
   const showPlace = (isElsewhere: boolean) => {
-    placeName.hidden = isOneLine && !isElsewhere;
+    placeName.hidden = isOneStretch && !isElsewhere;
     element.toggleAttribute('data-elsewhere', isElsewhere);
   };
 
