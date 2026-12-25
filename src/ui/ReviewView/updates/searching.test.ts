@@ -92,7 +92,9 @@ it.effect('code that opens is searched too, and the reader stays where they are'
     const before = story.model.state === 'ready' && story.model.sequence;
 
     story.send(
-      ReviewMessage.ChangedShown({ files: [{ index: 0, shown: 'part', opened: shownLines }] }),
+      ReviewMessage.ChangedShown({
+        files: [{ index: 0, shown: 'part', view: null, opened: shownLines }],
+      }),
     );
 
     story.expectExact(
@@ -112,13 +114,18 @@ it.effect('code that opens is searched too, and the reader stays where they are'
 
     // The limit left room for only one of the two matches in the line.
     story.send(
-      ReviewMessage.ChangedShown({ files: [{ index: 0, shown: 'part', opened: [[1, 25]] }] }),
+      ReviewMessage.ChangedShown({
+        files: [{ index: 0, shown: 'part', view: null, opened: [[1, 25]] }],
+      }),
     );
 
     story.resolve(SearchText, answer('retry', [foundLine(0, 6), foundLine(0, 30)], true));
     expect(story.model).toMatchObject({ at: 0, sequence: before });
 
-    story.send(ReviewMessage.ChangedShown({ files: [{ index: 0, shown: 'part', opened: [] }] }));
+    story.send(
+      ReviewMessage.ChangedShown({ files: [{ index: 0, shown: 'part', view: null, opened: [] }] }),
+    );
+
     story.resolve(SearchText, answer('retry', [foundLine(0, 31), foundLine(2, 5)]));
     expect(story.model).toMatchObject({ at: 0, opened: [], sequence: before });
   }),

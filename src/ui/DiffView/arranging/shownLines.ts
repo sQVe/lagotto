@@ -1,24 +1,27 @@
 import { addLines } from '../../../core/lineRanges.ts';
 import type { LineRange } from '../../../core/lineRanges.ts';
 import type { Gaps, Shown } from '../gaps/gaps.ts';
-import type { Documents } from '../layout/reviewLayout.ts';
+import type { Documents, FileEntry } from '../layout/reviewLayout.ts';
 import { newSpan } from '../layout/rowLines.ts';
 
 /** How much a file shows, and which of its hidden lines are open. */
 export interface Told {
   readonly shown?: Shown;
+  /** How a file that has a preview is drawn. */
+  readonly view?: 'source' | 'rendered';
   readonly opened: readonly LineRange[];
 }
 
 interface Context {
   readonly documents: Pick<Documents, 'loaded' | 'rendered'>;
+  readonly files: readonly Pick<FileEntry, 'image' | 'markdown'>[];
   /** The rows of each document that the reader opened, by their place. */
   readonly expansions: ReadonlyMap<number, ReadonlySet<number>>;
   readonly gaps: Pick<Gaps, 'openedIn' | 'shown'>;
   readonly tell: (now: ReadonlyMap<number, Told>) => void;
 }
 
-/** Tells the page how much each file shows, when that changes. */
+/** Tells the page how much each file shows, and in which way, when that changes. */
 export interface ShownLines {
   readonly of: (index: number) => Shown | undefined;
   readonly report: (indices: Iterable<number>) => void;
@@ -26,7 +29,7 @@ export interface ShownLines {
   readonly note: (index: number) => void;
 }
 
-export const shownLines = ({ documents, expansions, gaps, tell }: Context): ShownLines => {
+export const shownLines = ({ files, documents, expansions, gaps, tell }: Context): ShownLines => {
   const told = new Map<number, Told>();
 
   const shownOf = (index: number): Shown | undefined => {
@@ -61,12 +64,24 @@ export const shownLines = ({ documents, expansions, gaps, tell }: Context): Show
     return view && addLines({ old: [], new: spans }).new;
   };
 
+  const viewOf = (index: number) => {
+    const file = files[index];
+
+    if (file?.markdown !== true && file?.image !== true) {
+      return undefined;
+    }
+
+    return documents.rendered.has(index) ? ('rendered' as const) : ('source' as const);
+  };
+
   /** Until the document loads, keep the last reported open lines, if any. */
   const toldNow = (index: number): Told => {
     const shown = shownOf(index);
     const opened = openedOf(index) ?? told.get(index)?.opened ?? [];
 
-    return { ...(shown ? { shown } : {}), opened };
+    const view = viewOf(index);
+
+    return { ...(shown && { shown }), ...(view && { view }), opened };
   };
 
   return {
@@ -79,7 +94,9 @@ export const shownLines = ({ documents, expansions, gaps, tell }: Context): Show
         const now = toldNow(index);
         const isSameLines = String(last?.opened ?? []) === String(now.opened);
 
-        if (last?.shown !== now.shown || !isSameLines) {
+        const isSame = last?.shown === now.shown && last?.view === now.view && isSameLines;
+
+        if (!isSame) {
           told.set(index, now);
           changed.set(index, now);
         }

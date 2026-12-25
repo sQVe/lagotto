@@ -13,14 +13,14 @@ interface Context {
   /** The files whose preview cannot be drawn. */
   readonly failed: ReadonlySet<number>;
   readonly states: Pick<FileStates, 'isViewed' | 'of'>;
-  readonly shown: Pick<ShownLines, 'of' | 'report'>;
+  readonly shown: Pick<ShownLines, 'report'>;
   readonly leftIn: PartMarks['left'];
   readonly whitespaceOf: (index: number) => State['whitespace'];
   readonly position: (block: Block, item: Mounted) => void;
   readonly report: {
     readonly whitespace: (index: number) => void;
   };
-  readonly actions: Pick<State, 'switchMode' | 'turnWhole'>;
+  readonly actions: Pick<State, 'showSource'>;
 }
 
 /** Draws the headers of the files, and keeps them up to date. */
@@ -50,10 +50,10 @@ export const fileHeaders = ({
 
   const stateOf = (index: number): State => ({
     ...actions,
-    rendered: documents.rendered.has(index),
     failed: failed.has(index),
-    hidden: documents.loaded.get(index)?.rows.some((row) => row.hidden) ?? false,
-    shown: shown.of(index),
+    hidden:
+      documents.rendered.has(index) &&
+      (documents.loaded.get(index)?.rows.some((row) => row.hidden) ?? false),
     viewed: states.isViewed(index),
     state: states.of(index),
     left: leftIn(index),
@@ -65,11 +65,14 @@ export const fileHeaders = ({
 
   const restoreFocus = (index: number, focused: Element | null) => {
     if (focused) {
-      const mode = focused.getAttribute('value');
-      const other = mode === null ? '[aria-pressed=true]' : `button[value="${CSS.escape(mode)}"]`;
-      const selector = focused.matches('.fileHeader') ? '.fileHeader' : other;
+      const value = CSS.escape(focused.getAttribute('value') ?? '');
+      const element = itemOf(index)?.element;
+      const same = element?.querySelector<HTMLElement>(`button[value="${value}"]`);
 
-      itemOf(index)?.element.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+      // The button that showed what was hidden is gone after its click.
+      const target = same ?? element?.querySelector<HTMLElement>('.fileHeader');
+
+      target?.focus({ preventScroll: true });
     }
   };
 

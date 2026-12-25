@@ -50,8 +50,6 @@ export const createStage = ({
   track.append(spacer, stage);
 
   const positionHeader = (block: Block, item: Mounted) => {
-    item.element.toggleAttribute('data-closed', block.closed === true);
-
     const expanded = !isClosed(block.index);
 
     if (item.expanded === expanded) {

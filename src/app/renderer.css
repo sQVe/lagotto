@@ -9,7 +9,6 @@
 @import '../kit/style/theme.css' layer(tokens);
 @import '../kit/style/base.css' layer(base);
 @import '../kit/controls/button.css' layer(kit);
-@import '../kit/controls/toggle.css' layer(kit);
 @import '../kit/overlays/menu.css' layer(kit);
 @import '../kit/overlays/optionMenu.css' layer(kit);
 @import '../kit/overlays/dialog.css' layer(kit);

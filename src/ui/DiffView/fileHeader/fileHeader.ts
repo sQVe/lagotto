@@ -1,5 +1,4 @@
 import { buttonElement } from '../../../kit/controls/button.ts';
-import { toggleElement } from '../../../kit/controls/toggle.ts';
 import { iconElement } from '../../../kit/icons/iconElement.ts';
 import { icons } from '../../../kit/icons/icons.ts';
 import { setMenu } from '../../../kit/overlays/contextMenu.ts';
@@ -7,9 +6,6 @@ import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { plural } from '../../../kit/plural.ts';
 import { sinceWords } from '../../../kit/sinceWords.ts';
 import { pixels, rowHeights } from '../../../kit/style/rowHeights.ts';
-import { wholeActions } from '../gaps/gaps.ts';
-import type { Shown } from '../gaps/gaps.ts';
-import { commandKeys } from './shortcut.ts';
 
 interface Header {
   index: number;
@@ -19,20 +15,15 @@ interface Header {
     note?: string;
     additions: number;
     deletions: number;
-    markdown?: boolean;
-    image?: boolean;
-    picture?: boolean;
   };
 }
 
 export type FileState = 'outdated' | 'settled' | 'updated' | keyof typeof sinceWords;
 
 interface Actions {
-  rendered: boolean;
   failed: boolean;
+  /** Whether the preview leaves out some changes, which only the source shows. */
   hidden: boolean;
-  /** How much of the file is on screen, when the diff hides some of it. */
-  shown: Shown | undefined;
   viewed: boolean;
   /** What to say about the version of the file. */
   state: FileState | undefined;
@@ -41,8 +32,7 @@ interface Actions {
   /** What happens to whitespace changes, when the file has any that can hide. */
   whitespace: 'hidden' | 'shown' | undefined;
   turnWhitespace: (index: number) => void;
-  turnWhole: (index: number) => void;
-  switchMode: (index: number, rich: boolean) => void;
+  showSource: (index: number) => void;
 }
 
 const states: Record<FileState, { text: string; tip: string; detail?: string }> = {
@@ -112,60 +102,31 @@ const noteElement = (note: string) => {
   return element;
 };
 
-const viewToggle = ({ index }: Header, { rendered, hidden, switchMode }: Actions) => {
-  const action = rendered ? 'Show source' : 'Show rendered';
-  const icon = rendered ? icons.code : icons.rendered;
+/** Says that the file hides something, and shows it when clicked. */
+const hidingButton = (value: string, text: string, tip: string, pick: () => void) => {
+  const button = buttonElement('small', text, pick);
 
-  const hidesEdits = rendered && hidden;
-
-  const setting = commandKeys + ' sets the default';
-  const detail = hidesEdits ? 'Some changes are only visible in source' : setting;
-
-  return toggleElement({
-    label: 'Rendered view',
-    action,
-    detail,
-    icon,
-    pressed: rendered,
-    marked: hidesEdits,
-    pick: () => {
-      switchMode(index, !rendered);
-    },
-  });
-};
-
-const wholeToggle = (index: number, { shown, turnWhole }: Actions) => {
-  const isWhole = shown === 'whole';
-  const action = wholeActions[isWhole ? 'whole' : 'part'];
-  const icon = isWhole ? icons.fold : icons.unfold;
-
-  return toggleElement({
-    label: 'Whole file',
-    action,
-    icon,
-    pressed: isWhole,
-    marked: false,
-    pick: () => {
-      turnWhole(index);
-    },
-  });
-};
-
-const whitespaceButton = (index: number, { whitespace, turnWhitespace }: Actions) => {
-  const isShown = whitespace === 'shown';
-  const action = isShown ? 'Hide' : 'Show';
-
-  const button = buttonElement('small', 'Whitespace ' + whitespace, () => {
-    turnWhitespace(index);
-  });
-
-  button.classList.add('fileWhitespace');
+  button.classList.add('fileHiding');
   // Finds the button again after a click, when the header is drawn anew.
-  button.value = 'whitespace';
-  setTip(button, action + ' whitespace changes in this file');
+  button.value = value;
+  setTip(button, tip);
 
   return button;
 };
+
+const whitespaceButton = (index: number, { whitespace, turnWhitespace }: Actions) => {
+  const action = whitespace === 'shown' ? 'Hide' : 'Show';
+  const tip = action + ' whitespace changes in this file';
+
+  return hidingButton('whitespace', 'Whitespace ' + whitespace, tip, () => {
+    turnWhitespace(index);
+  });
+};
+
+const sourceButton = (index: number, { showSource }: Actions) =>
+  hidingButton('source', 'Some changes hidden', 'Show the source, which has every change', () => {
+    showSource(index);
+  });
 
 /** Shows how far the reviewer is with the file, without a new header that would lose the focus. */
 export const showViewed = (
@@ -255,12 +216,8 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
     bar.append(whitespaceButton(index, actions));
   }
 
-  if (actions.shown) {
-    bar.append(wholeToggle(index, actions));
-  }
-
-  if (block.file.markdown === true || block.file.image === true) {
-    bar.append(viewToggle(block, actions));
+  if (actions.hidden) {
+    bar.append(sourceButton(index, actions));
   }
 
   bar.append(span('fileLeft'));

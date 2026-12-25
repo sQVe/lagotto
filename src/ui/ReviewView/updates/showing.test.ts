@@ -96,16 +96,26 @@ it.effect.each([
   }),
 );
 
+it.effect('shows the source or the preview of a file from its menu', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.TurnedView({ index: 1 }));
+
+    expect(story.model).toMatchObject({ selected: 0, act: 'turnView', target: 1, sequence: 1 });
+  }),
+);
+
 it.effect('remembers how much a file shows, for its menus', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
     story.resolve(ReadReview, loaded);
-    const files = [{ index: 1, shown: 'whole' as const, opened: [] }];
+    const files = [{ index: 1, shown: 'whole' as const, view: 'source' as const, opened: [] }];
 
     story.send(ReviewMessage.ChangedShown({ files }));
 
-    expect(story.model).toMatchObject({ shown: [null, 'whole'] });
+    expect(story.model).toMatchObject({ shown: [null, 'whole'], views: [null, 'source'] });
   }),
 );
 

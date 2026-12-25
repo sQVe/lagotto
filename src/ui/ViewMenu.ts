@@ -25,7 +25,7 @@ export const wrapName = 'Wrap long lines';
 
 export const whitespaceName = 'Hide whitespace changes';
 
-export const renderedName = 'Show rendered';
+export const renderedName = 'Show previews by default';
 const groupingName = 'Group files by kind';
 
 const Events = UiSchema.TaggedEnum({

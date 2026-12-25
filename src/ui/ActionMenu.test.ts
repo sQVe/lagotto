@@ -21,6 +21,7 @@ const props = {
   clearable: 0,
   selection: [],
   shown: [],
+  views: [],
   folds: { open: true, closed: false },
   folderFolds: { open: false, closed: true },
 };
@@ -50,6 +51,7 @@ it.effect.each([
 it.effect.each([
   ['file', 'fold', { _tag: 'ToggledFile', index: 1 }],
   ['file', 'whole', { _tag: 'TurnedWhole', index: 1 }],
+  ['file', 'view', { _tag: 'TurnedView', index: 1 }],
   ['file', 'viewed', { _tag: 'ToggledViewed', index: 1 }],
   ['file', 'editor', { _tag: 'PickedEditor', index: 1 }],
   ['file', 'only', { _tag: 'PickedOnly', index: 1 }],
@@ -143,6 +145,22 @@ it.effect.each([
     for (const name of names) {
       scene.expect(HtmlLocator.role('menuitem', { name })).toExist();
     }
+  }),
+);
+
+it.effect.each([
+  ['rendered', 'Show source'],
+  ['source', 'Show preview'],
+] as const)('a file drawn as %s offers the other view', ([view, name]) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, { ...props, views: [view, null] });
+    const item = HtmlLocator.role('menuitem', { name });
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
+    scene.emitted({ _tag: 'OpenedMenu' }).expect(item).toExist();
+    scene.mounted(WatchMenus, { kind: 'file', index: 1, byKey: false, anchor });
+    scene.emitted({ _tag: 'OpenedMenu' }).expect(item).toBeAbsent();
   }),
 );
 

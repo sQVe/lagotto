@@ -15,8 +15,8 @@ Draw one right-click menu in the window with Effect UI’s menu. An element says
 through data attributes, as it does for [the tooltip](./0019-shared-tooltip.md).
 
 Offer only actions that apply to what was clicked, and open no menu where none do. Never hide
-anything in a menu alone. What a menu copies is also on screen, and a file also collapses from its
-header.
+anything in this menu alone. What it copies is also on screen, a file also collapses from its
+header, and the command menu has what else can be done with a file.
 
 Leave text fields and everything else without a menu of ours to the browser or Electron.
 

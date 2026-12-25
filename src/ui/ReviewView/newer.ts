@@ -16,6 +16,7 @@ import {
   openReview,
   orderBy,
   shownAtFirst,
+  viewAtFirst,
 } from './opening.ts';
 
 const describeGone = (path: string, hasComments: boolean) =>
@@ -188,6 +189,7 @@ export const showNewer = (
     fileProblem: shownProblem,
     closed: closedAtFirst(files),
     shown: files.map((file) => shownAtFirst(file, choices)),
+    views: files.map((file) => viewAtFirst(file, choices)),
     opened: [],
     copyable: false,
     gone,

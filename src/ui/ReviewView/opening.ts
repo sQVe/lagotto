@@ -1,7 +1,7 @@
 import type { Choices } from '../../core/choices/choices.ts';
 import { folderOrder } from '../../core/fileGroups.ts';
 import type { Marks, Review } from '../../core/review.ts';
-import type { Shown } from '../DiffView/DiffView.ts';
+import type { FileView, Shown } from '../DiffView/DiffView.ts';
 import { hidesCode } from '../DiffView/gaps/gaps.ts';
 import { narrow } from '../narrowing.ts';
 import { withLeft } from '../viewed.ts';
@@ -103,6 +103,18 @@ export const shownAtFirst = (
   return !isDocument && hidesCode(gaps) ? 'part' : null;
 };
 
+/** How a file with a preview is drawn, until the diff says something else. */
+export const viewAtFirst = (
+  { markdown, image }: Pick<Diff, 'image' | 'markdown'>,
+  { rendered }: Pick<typeof Choices.Type, 'rendered'>,
+): typeof FileView.Type => {
+  if (markdown !== true && image !== true) {
+    return null;
+  }
+
+  return rendered ? 'rendered' : 'source';
+};
+
 export const openReview = ({
   review,
   marks,
@@ -175,6 +187,7 @@ export const openReview = ({
     reached: '',
     closed: closedAtFirst(files),
     shown: files.map((file) => shownAtFirst(file, choices)),
+    views: files.map((file) => viewAtFirst(file, choices)),
     opened: [],
     folders: { open: false, closed: false },
     foldFolders: { closed: false, sequence: 0 },

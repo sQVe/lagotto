@@ -20,6 +20,11 @@ export const showingUpdates = {
       ? { ...model, act: 'turnWhole', target: index, sequence: model.sequence + 1 }
       : model,
   ),
+  TurnedView: ReviewDefinition.update('TurnedView', ({ model }, { index }) =>
+    model.state === 'ready'
+      ? { ...model, act: 'turnView', target: index, sequence: model.sequence + 1 }
+      : model,
+  ),
   FoldedFiles: ReviewDefinition.update('FoldedFiles', ({ model }, { closed }) =>
     model.state === 'ready'
       ? { ...model, act: closed ? 'collapseAll' : 'expandAll', sequence: model.sequence + 1 }
@@ -57,7 +62,9 @@ export const showingUpdates = {
       return now ? now.shown : known;
     });
 
-    const next = { ...model, shown, opened: [...others, ...added] };
+    const views = model.views.map((known, index) => changed.get(index)?.view ?? known);
+
+    const next = { ...model, shown, views, opened: [...others, ...added] };
 
     const isSame = files.every(
       ({ index, opened }) => String(before.get(index) ?? []) === String(opened),

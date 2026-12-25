@@ -28,6 +28,8 @@ export interface Folding {
   readonly toggle: (index: number) => void;
   /** Closes or opens every listed file, and keeps the header of the current one where it is. */
   readonly turnAll: (closed: boolean) => void;
+  /** Opens a closed file, and keeps its header where it is. */
+  readonly expand: (index: number) => void;
   /** Opens a file, and leaves it to the caller to lay the review out again. */
   readonly open: (index: number) => void;
 }
@@ -89,6 +91,11 @@ export const folding = ({
     },
     toggle(index): void {
       fold([index], (other) => !collapsed.has(other));
+    },
+    expand(index): void {
+      if (collapsed.has(index)) {
+        fold([index], () => false);
+      }
     },
     turnAll(closed): void {
       spot.checkChosen();

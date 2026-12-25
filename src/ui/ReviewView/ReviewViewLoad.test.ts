@@ -779,6 +779,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       foldFolders: { closed: false, sequence: 0 },
       reached: '',
       shown: [null, null],
+      views: [null, null],
       opened: [],
       copyFailed: false,
       editorProblem: undefined,

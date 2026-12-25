@@ -73,6 +73,9 @@ export interface Gaps {
 
 export const wholeActions = { part: 'Show the whole file', whole: 'Hide unchanged code' };
 
+/** What turns a file to its other view, by the one that shows. */
+export const viewActions = { rendered: 'Show source', source: 'Show preview' };
+
 /** Each arrow reveals this many lines. Only larger gaps have arrows. */
 export const gapStep = 20;
 

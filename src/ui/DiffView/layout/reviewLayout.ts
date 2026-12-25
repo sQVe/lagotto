@@ -46,8 +46,6 @@ export interface Block {
   /** The new line that a page of opened lines starts with. */
   next?: number;
   codeContinuation?: boolean;
-  /** The header of a file that shows nothing below it. */
-  closed?: boolean;
 }
 
 export interface Documents {
@@ -243,10 +241,6 @@ export const layout = (
       const add = documents.rendered.has(index) ? addDocument : addPages;
 
       add(file, index);
-    }
-
-    if (blocks.at(-1) === heading) {
-      heading.closed = true;
     }
   }
 

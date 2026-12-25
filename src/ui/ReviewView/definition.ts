@@ -3,7 +3,7 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
-import { LineRanges, Lines } from '../../core/lineRanges.ts';
+import { Lines } from '../../core/lineRanges.ts';
 import {
   Cleared,
   Comment,
@@ -22,7 +22,7 @@ import {
   ShownComment,
 } from '../../core/review.ts';
 import { Folds, Section } from '../../kit/FileTree/model.ts';
-import { Shown } from '../DiffView/DiffView.ts';
+import { FileView, Shown, ShownFile } from '../DiffView/DiffView.ts';
 import { Mode } from '../FileFilter.ts';
 import { HiddenBy, Outside } from '../hiding.ts';
 import { Answer } from '../narrowing.ts';
@@ -173,6 +173,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PressedPreviousFile: {},
   ToggledFile: { index: Schema.Int },
   TurnedWhole: { index: Schema.Int },
+  TurnedView: { index: Schema.Int },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
   ChangedFolders: { folders: Folds },
@@ -185,9 +186,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   CopiedSelection: {},
   OfferedCopy: { available: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
-  ChangedShown: {
-    files: Schema.Array(Schema.Struct({ index: Schema.Int, shown: Shown, opened: LineRanges })),
-  },
+  ChangedShown: { files: Schema.Array(ShownFile) },
   ChangedLayout: { layout: DrawnLayout },
   FailedCopy: {},
   CompletedNotice: {},
@@ -310,6 +309,7 @@ const ReviewModel = Schema.Union([
       'match',
       'toggle',
       'turnWhole',
+      'turnView',
       'collapseAll',
       'expandAll',
       'copy',
@@ -324,6 +324,7 @@ const ReviewModel = Schema.Union([
     reached: Schema.String,
     closed: Schema.Array(Schema.Int),
     shown: Schema.Array(Shown),
+    views: Schema.Array(FileView),
     /** The hidden code that the reader opened, which a text search goes through too. */
     opened: Schema.Array(OpenedLines),
     folders: Folds,
