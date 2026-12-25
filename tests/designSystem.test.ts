@@ -35,9 +35,9 @@ describe('themes', () => {
     const [light = '', dark = '', ...rest] = theme.split('@media (prefers-color-scheme: dark) {');
 
     expect(light).toContain('color-scheme: light dark;');
-    expect(light).toContain('--color-surface: #ffffff;');
+    expect(light).toContain('--color-surface: #fcfbf7;');
     expect(light).not.toContain('@media');
-    expect(dark).toContain('--color-surface: #151517;');
+    expect(dark).toContain('--color-surface: #1c1a17;');
     expect(rest).toEqual([]);
   });
 
@@ -66,7 +66,7 @@ describe('themes', () => {
     const problems = themeProblems(theme.replace('#b51e28', '#cf222e'));
 
     expect(problems).toContain(
-      '--color-syntax-keyword on --color-code-removed-word is 3.67:1. Text needs 4.5:1.',
+      '--color-syntax-keyword on --color-code-removed-word is 3.85:1. Text needs 4.5:1.',
     );
   });
 
@@ -103,7 +103,7 @@ describe('themes', () => {
 
   test('text that is hard to read is reported', () => {
     expect(replaceColor('--color-syntax-comment', '--color-syntax-comment: #82828b;')).toContain(
-      '--color-syntax-comment on --color-code is 3.81:1. Text needs 4.5:1.',
+      '--color-syntax-comment on --color-code is 3.68:1. Text needs 4.5:1.',
     );
   });
 

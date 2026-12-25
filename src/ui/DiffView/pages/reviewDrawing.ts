@@ -1,6 +1,6 @@
 import type { CommentPainting } from '../comments/painting.ts';
 import type { LaidOut } from '../layout/laidOut.ts';
-import { dockedHeader, fileStart } from '../layout/reviewLayout.ts';
+import { dockedHeader } from '../layout/reviewLayout.ts';
 import type { Block, Plan } from '../layout/reviewLayout.ts';
 import type { Mounted, MountedBlocks } from '../mounted.ts';
 import type { ChangeMarks } from '../partMarks/changeMarks.ts';
@@ -19,7 +19,6 @@ import type { StageSwap } from './stageSwap.ts';
 
 interface Context {
   readonly node: HTMLElement;
-  readonly dock: HTMLElement;
   readonly signal: AbortSignal;
   readonly laid: Pick<LaidOut, 'plan'>;
   readonly mounted: MountedBlocks;
@@ -63,7 +62,6 @@ export interface ReviewDrawing {
 
 export const reviewDrawing = ({
   node,
-  dock,
   signal,
   laid,
   mounted,
@@ -154,8 +152,6 @@ export const reviewDrawing = ({
         visible = dockedHeader(laid.plan.headers, top) ?? docked;
         needed = needs.collect(visible, view, direction);
       }
-
-      dock.toggleAttribute('data-scrolled', top > fileStart(visible));
 
       needs.followGaps(needed, direction);
       swap.draw(needed, visible, view, shift);

@@ -2,6 +2,9 @@
   height: 100%;
   min-width: 0;
   position: relative;
+
+  /* The buttons over the header stay on top of it. */
+  isolation: isolate;
 }
 
 .reviewPane {
@@ -51,6 +54,11 @@
   align-content: end;
   padding-right: var(--dock-end, 0);
   background: var(--color-surface-sidebar);
+
+  /* Fades the lines that scroll under it. */
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 2px 6px 2px var(--color-surface);
 }
 
 .diff {
@@ -103,8 +111,6 @@
 .columnRuler {
   height: 0;
   margin-inline: var(--card-start, var(--space-4)) var(--space-4);
-  border: solid transparent;
-  border-width: 0 1px;
   overflow: hidden;
   visibility: hidden;
 
@@ -134,14 +140,11 @@
   }
 }
 
-/* The pages of a file continue the card its header starts. */
 .page {
   position: absolute;
   left: var(--card-start, var(--space-4));
   right: var(--space-4);
   background: var(--color-surface);
-  border: solid var(--color-border);
-  border-width: 0 1px;
   overflow: clip;
   contain: layout style;
   line-height: var(--size-line);
@@ -149,13 +152,6 @@
   --diffs-gap-block: 0px;
   --diffs-scrollbar-gutter-override: 0px;
   --diffs-min-number-column-width: 4ch;
-
-  &.cardEnd {
-    /* A border can round to less than a pixel of height, and scrolling relies on exact heights. */
-    box-shadow: 0 1px var(--color-border);
-    border-bottom-left-radius: var(--radius-control);
-    border-bottom-right-radius: var(--radius-control);
-  }
 
   &:focus {
     outline: none;
@@ -192,19 +188,9 @@
   display: flex;
   align-items: center;
   overflow: hidden;
-  background: var(--color-surface-sunken);
   color: var(--color-text-quiet);
   font-family: var(--font-sans);
   font-size: var(--text-small);
-
-  /* Inside the row, because scrolling relies on exact heights. */
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-block: 1px solid var(--color-border);
-    pointer-events: none;
-  }
 
   > code {
     min-width: 0;
@@ -260,6 +246,11 @@
   }
 }
 
+.gapRow > .button:not(:hover) {
+  color: var(--color-text-quiet);
+  font-weight: 400;
+}
+
 /* What a reader can do with the selected lines, at the right end of the first one. A box of its own,
    because it covers text and lines of any color. */
 .partButtons {
@@ -278,7 +269,7 @@
   height: var(--box);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   box-shadow: 0 1px 4px var(--color-shadow);
 
   &[hidden] {

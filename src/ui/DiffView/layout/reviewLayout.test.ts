@@ -265,31 +265,27 @@ test('gives each open file a card and joins closed files next to each other', ()
     pages: [1, 1],
   }));
 
-  const { blocks, headers } = layout(six, new Set([1, 2, 3, 5]), new Map(), {
+  const { headers } = layout(six, new Set([1, 2, 3, 5]), new Map(), {
     rendered: new Set([4]),
     loaded: new Map(),
     measured: new WeakMap(),
     estimates: new Map(),
   });
 
-  const shapes = headers.map(({ closed = false, joinsPrevious = false, joinsNext = false }) => [
-    closed,
-    joinsPrevious,
-    joinsNext,
+  const [, first, second, third, open] = headers.map(({ top }) => top);
+
+  expect(headers.map(({ closed = false }) => closed)).toEqual([
+    false,
+    true,
+    true,
+    true,
+    false,
+    true,
   ]);
 
-  expect(shapes).toEqual([
-    [false, false, false],
-    [true, false, true],
-    [true, true, true],
-    [true, true, false],
-    [false, false, false],
-    [true, false, false],
-  ]);
-
-  const ends = blocks.filter((block) => block.page >= 0).map((block) => block.cardEnd === true);
-
-  expect(ends).toEqual([false, true, true]);
+  expect(second).toBe(first! + rowHeights.fileHeader);
+  expect(third).toBe(second! + rowHeights.fileHeader);
+  expect(open).toBe(third! + rowHeights.fileHeader + rowHeights.fileGap);
 });
 
 test('keeps an open file without content apart from closed files', () => {
@@ -300,7 +296,10 @@ test('keeps an open file without content apart from closed files', () => {
     { rendered: new Set(), loaded: new Map(), measured: new WeakMap(), estimates: new Map() },
   );
 
-  expect(headers.map(({ joinsPrevious = false }) => joinsPrevious)).toEqual([false, false, false]);
+  const step = rowHeights.fileHeader + rowHeights.fileGap;
+  const [first] = headers.map(({ top }) => top);
+
+  expect(headers.map(({ top }) => top - first!)).toEqual([0, step, 2 * step]);
   expect(headers.map(({ closed = false }) => closed)).toEqual([true, true, true]);
 });
 

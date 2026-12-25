@@ -32,11 +32,6 @@
   font-weight: 600;
 }
 
-/* Sets each list apart from the one above it. */
-[data-heading][aria-level='1']:not([aria-posinset='1']) {
-  box-shadow: inset 0 1px var(--color-border);
-}
-
 /* Everything is below a heading, so its first step only lines rows up with the text of it. */
 [data-item-section='spacing'] > :first-child {
   width: 0;
@@ -246,7 +241,7 @@
 
 /* The list that takes a dragged file. */
 [data-drop] {
-  color: var(--color-control-selected-text);
+  color: var(--color-attention);
 }
 
 /* A row that the reader holds leaves its place. Among several, it only fades. */
@@ -285,7 +280,7 @@
     padding: 0 var(--space-2);
     border-radius: var(--radius-group);
     color: var(--color-surface);
-    background: var(--color-control-selected-mark);
+    background: var(--color-attention);
     font-size: var(--text-small);
     font-weight: 600;
     line-height: 18px;

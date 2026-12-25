@@ -9,6 +9,8 @@ change pass. [ADR 0018](./adr/0018-design-tokens.md) holds the reasons for the s
 
 - Take colors from [theme.css](../src/kit/style/theme.css). Take fonts, text sizes, spaces and
   corner radii from [tokens.css](../src/kit/style/tokens.css). Those files are the only list.
+- Set parts apart with space or tone, not with lines. Use `--color-surface-raised` for what lies on
+  top of the page, such as a menu or a comment. [ADR 0038](./adr/0038-paper-look.md) says why.
 - Pick a token by its purpose, not its value. Use `--color-danger` for errors only, even when
   another label needs the same red.
 - Use `button` in views and `buttonElement` in code that builds DOM nodes. Both are in
