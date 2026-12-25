@@ -25,6 +25,8 @@ const nameLength = 100;
 const executable = 0o111;
 const newline = 10;
 
+const systemFolders = ['/usr/bin', '/bin'];
+
 const quote = (text: string) => '“' + plainText(text, nameLength) + '”';
 
 const countBreaks = (chunk: Uint8Array) =>
@@ -93,7 +95,8 @@ const start = Effect.fn('start')(
       detached: true,
       // The program can start others, and those must not come from the checkout either.
       extendEnv: true,
-      env: { PATH: folders.join(delimiter) },
+      // An empty PATH means the current folder, which is the checkout.
+      env: { PATH: (folders.length > 0 ? folders : systemFolders).join(delimiter) },
       stdin: 'ignore',
       stdout: 'ignore',
       stderr: 'ignore',

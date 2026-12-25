@@ -50,6 +50,7 @@ it.effect.each([
   ['file', 'collapseAll', { _tag: 'FoldedFiles', closed: true }],
   ['file', 'expandAll', { _tag: 'FoldedFiles', closed: false }],
   ['selection', 'selection', { _tag: 'CopiedSelection' }],
+  ['selection', 'editorAtLines', { _tag: 'PickedEditor' }],
   ['selection', 'lines', { _tag: 'MarkedSelection' }],
 ] as const)('leaves the action of %s to the diff', ([kind, action, event]) =>
   Effect.gen(function* () {
@@ -73,17 +74,17 @@ it.effect('reports a new menu and a failed copy', () =>
 );
 
 it.effect.each([
-  [0, []],
-  [1, ['Mark selected lines as viewed']],
-  [2, ['Mark selected lines as not viewed']],
-] as const)('a selection of kind %i offers to mark its lines', ([index, labels]) =>
+  [0, ['Copy', 'Open in editor']],
+  [1, ['Copy', 'Open in editor', 'Mark selected lines as viewed']],
+  [2, ['Copy', 'Open in editor', 'Mark selected lines as not viewed']],
+] as const)('a selection of kind %i offers what fits its lines', ([index, labels]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, props);
 
     scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, { kind: 'selection', index, byKey: false, anchor });
     scene.emitted({ _tag: 'OpenedMenu' });
-    scene.expect(HtmlLocator.role('menuitem')).toHaveCount(1 + labels.length);
+    scene.expect(HtmlLocator.role('menuitem')).toHaveCount(labels.length);
 
     for (const name of labels) {
       scene.expect(HtmlLocator.role('menuitem', { name: new RegExp(name, 'u') })).toExist();

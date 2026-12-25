@@ -31,7 +31,8 @@ const Events = UiSchema.TaggedEnum({
   TurnedWhole: { index: Schema.Int },
   ToggledViewed: { index: Schema.Int },
   PickedOnly: { index: Schema.Int },
-  PickedEditor: { index: Schema.Int },
+  /** Without a file, it is for the selected lines. */
+  PickedEditor: { index: Schema.optionalKey(Schema.Int) },
   HidFiles: { pattern: Schema.String },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
@@ -129,14 +130,16 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
   if (menu?.kind === 'selection') {
     const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
 
+    const editor = { value: 'editorAtLines', label: commands.editor.name, apart: true };
+
     const label =
       menu.index === viewedLines
         ? 'Mark selected lines as not viewed'
         : 'Mark selected lines as viewed';
 
-    const mark = { value: 'lines', label, keys: keysOf(commands.viewedChange), apart: true };
+    const mark = { value: 'lines', label, keys: keysOf(commands.viewedChange) };
 
-    return menu.index === 0 ? [copy] : [copy, mark];
+    return menu.index === 0 ? [copy, editor] : [copy, editor, mark];
   }
 
   return menu ? [{ value: 'branch', label: 'Copy branch name' }] : [];
@@ -203,6 +206,8 @@ export const ActionMenu = Html.component({
         case 'hide':
         case 'hideAlike':
           return context.emit(Events.HidFiles({ pattern: patternToHide(action, path) }));
+        case 'editorAtLines':
+          return context.emit(Events.PickedEditor({}));
         case 'lines':
           return context.emit(Events.MarkedSelection());
         default:

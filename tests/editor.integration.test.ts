@@ -34,11 +34,13 @@ const prepare = Effect.gen(function* () {
     Effect.map((text) => text.split('\0')),
   );
 
-  const start = (command: string, path = 'three.ts', line = 2) =>
+  const folders = `bin:${root}/bin:${tools}:/usr/bin:/bin`;
+
+  const start = (command: string, path = 'three.ts', line = 2, searched = folders) =>
     startEditor({ command, root, path, line }).pipe(
       Effect.provideService(
         ConfigProvider.ConfigProvider,
-        ConfigProvider.fromUnknown({ PATH: `bin:${root}/bin:${tools}:/usr/bin:/bin` }),
+        ConfigProvider.fromUnknown({ PATH: searched }),
       ),
     );
 
@@ -108,11 +110,13 @@ it.live('never runs a program from inside the checkout', () =>
 
 it.live('starts programs that find no others in the checkout', () =>
   Effect.gen(function* () {
-    const { files, tools, write, start } = yield* prepare;
+    const { files, root, tools, write, start } = yield* prepare;
 
     yield* write(tools + '/wrapper', '#!/bin/sh\necho "$PATH" > "$0.out"\n');
     yield* start('wrapper {file}');
     expect(yield* files.readFileString(tools + '/wrapper.out')).toBe(tools + ':/usr/bin:/bin\n');
+    yield* start(tools + '/wrapper {file}', 'three.ts', 1, `bin:${root}/bin`);
+    expect(yield* files.readFileString(tools + '/wrapper.out')).toBe('/usr/bin:/bin\n');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

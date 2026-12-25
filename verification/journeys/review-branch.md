@@ -399,7 +399,8 @@ line, and then waits for ten minutes.
    to be back at the field.
 2. Fill in the path of the script, `+{line} {file}`. Press J, then E. Expect the full path and the
    line of that change. Select lines further down and press E. Expect the first selected line. Do
-   the same on a removed line and expect the line that is now in its place.
+   the same on a removed line and expect the line that is now in its place. Right-click the
+   selection, run Open in editor and expect the same line.
 3. Run Open in editor with Ctrl+K, and from the right-click menu of another file in the tree. Expect
    the first change of that file, and the review to stay where it is. Search the text, go to a match
    and expect E to open its line. Open the file with the odd name. Expect its name in one piece, and
