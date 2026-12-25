@@ -724,6 +724,10 @@ export const RenderDiff = Mount.makeStream(
         const swapWhenReady = async (newer: typeof shown) => {
           await newer.ready();
 
+          if (waiting !== newer) {
+            return;
+          }
+
           const { cursor = returning } = shown.writing();
 
           const page = cursor && (await newer.findPage(cursor.id, cursor.part ?? 0));
