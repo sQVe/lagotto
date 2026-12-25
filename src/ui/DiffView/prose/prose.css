@@ -80,8 +80,17 @@
     color: var(--color-code-viewed-picked);
   }
 
+  &[data-change] {
+    background: linear-gradient(to right, var(--change-bar) 3px, var(--change-background) 3px);
+  }
+
+  /* The text of the comment that the reader points at or writes in. */
+  &[data-about] {
+    background-color: var(--color-selection-line);
+  }
+
   /* Whole blocks, selected as a change. */
-  &[data-selected].edited {
+  &:is([data-selected], [data-about]).edited {
     background: linear-gradient(
       to right,
       var(--edited-bar, var(--color-edited-bar)) 3px,
@@ -89,16 +98,13 @@
     );
   }
 
-  &[data-selected][data-change] {
+  &:is([data-selected], [data-about])[data-change] {
     --change-background: var(--color-selection-line);
-  }
-
-  &[data-change] {
-    background: linear-gradient(to right, var(--change-bar) 3px, var(--change-background) 3px);
   }
 
   /* Adjacent fractional rows can rasterize with a one-pixel seam. */
   &.codeContinuation,
+  &[data-passed],
   &[data-change]:not(.groupStart) {
     overflow: visible;
   }
@@ -130,8 +136,77 @@
     padding: 0;
   }
 
+  --row-padding: var(--space-3);
+
   &:has(.prose[data-style='pre']) {
+    --row-padding: 0px;
+
     padding-block: 0;
+  }
+}
+
+.rowText,
+.rowNotes {
+  position: relative;
+  max-width: 780px;
+  margin-inline: auto;
+
+  /* Joins a comment to its text, as in the diff. */
+  &[data-tie]::before {
+    content: '';
+    position: absolute;
+
+    /* Above the strip that hides the seam between two rows. */
+    z-index: 1;
+    left: calc(-1 * var(--space-5));
+    border-left: 2px solid transparent;
+    pointer-events: none;
+  }
+
+  &:is([data-tie='solid'], [data-tie='faint'])::before {
+    border-color: var(--color-attention);
+  }
+
+  &:is([data-tie='dotted'], [data-tie='faintDotted'])::before {
+    background: repeating-linear-gradient(var(--color-attention) 0 2px, transparent 2px 5px)
+      border-box;
+  }
+
+  &:is([data-tie='faint'], [data-tie='faintDotted'])::before {
+    opacity: 0.25;
+  }
+}
+
+.rowText {
+  /* Keeps the margin of a heading beside the joining line. */
+  display: flow-root;
+
+  &::before {
+    /* Starts over the seam above, where a strip can hide the line of the row before. */
+    inset-block: calc(-1 * var(--row-padding, 0px) - 1px) calc(-1 * var(--row-padding, 0px));
+  }
+
+  &:not(:last-child)::before {
+    bottom: 0;
+  }
+}
+
+.rowNotes {
+  /* Keeps the margins of a comment beside a line that goes on past it. */
+  display: flow-root;
+
+  &::before {
+    top: 0;
+    bottom: calc(-1 * var(--row-padding, 0px));
+  }
+
+  > .comment {
+    margin: var(--space-3) 0;
+  }
+
+  > .comment::before {
+    left: calc(-1 * var(--space-5));
+    width: var(--space-5);
   }
 }
 
@@ -311,6 +386,15 @@
 
 .page[data-match='current'] {
   outline-color: var(--color-match-current);
+}
+
+::highlight(commented) {
+  text-decoration: underline 2px var(--color-attention);
+}
+
+::highlight(current-comment) {
+  background: var(--color-selection);
+  color: var(--color-selection-text);
 }
 
 ::highlight(prose) {

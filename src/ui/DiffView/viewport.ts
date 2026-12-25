@@ -11,6 +11,8 @@ import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
 import { diffComments } from './comments/comments.ts';
 import { coverSelection, lastLine } from './comments/lines.ts';
 import type { After, Comment, Covered, SelectedPage } from './comments/lines.ts';
+import { coverRows, placeInRows } from './comments/rendered.ts';
+import type { Cut } from './comments/words.ts';
 import { currentLine } from './currentLine.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts';
 import { gapStore } from './gaps/gaps.ts';
@@ -59,6 +61,7 @@ import type { Picked, PickedLines } from './partMarks/partMarks.ts';
 import { selectionIndex } from './partMarks/selectionMenu.ts';
 import type { Row } from './prose/markdown.ts';
 import { loadDocument, loadPictures, renderRow, reveal, rowsToOpen } from './prose/prose.ts';
+import { showNotes, showRowMark, tieStart } from './prose/rowNotes.ts';
 import { blockWith, codeFrom, numberOf, stretchesIn, withoutWhitespace } from './quietDiff.ts';
 import { lineBelow, distanceTo } from './scroll/heldLine.ts';
 import type { HeldLine } from './scroll/heldLine.ts';
@@ -68,7 +71,7 @@ import { afterResize } from './scroll/settle.ts';
 import { emptyCell, numberAt, numberCell } from './selection/codeRange.ts';
 import type { Read } from './selection/copiedText.ts';
 import type { Hunk } from './selection/picks.ts';
-import { selection } from './selection/selection.ts';
+import { firstLineIn, selection } from './selection/selection.ts';
 import type { Passage } from './selection/selection.ts';
 import { watchSpace } from './spaceKey.ts';
 
@@ -253,6 +256,9 @@ const hiddenLines = ({ old, next, lines }: Pick<Gap, 'old' | 'next' | 'lines'>) 
   old: [old, old + lines - 1] as const,
   new: [next, next + lines - 1] as const,
 });
+
+/** Whether a block is a row of a rendered document that shows text. */
+const isText = ({ row }: Block) => row !== undefined && !row.gap && row.parts.length > 0;
 
 const isNear = ({ top, height }: Block, view: { top: number; height: number }) =>
   top < view.top + view.height + overscan.ahead && top + height > view.top - overscan.ahead;
@@ -1121,7 +1127,7 @@ export const viewport = (
     },
     paint: () => {
       commentVersion++;
-      actions.markComments(mounted.values());
+      actions.markComments(Array.from(mounted.values()));
     },
     leave: () => {
       node.focus({ preventScroll: true });
@@ -1531,9 +1537,53 @@ export const viewport = (
     }
   };
 
+  /** The drawn rows of rendered documents, by file. */
+  const rowsByFile = (items: readonly Mounted[]) => {
+    const drawn = items.filter(({ block }) => block.row !== undefined);
+
+    return Map.groupBy(drawn, ({ block }) => block.index);
+  };
+
+  const markRows = (items: readonly Mounted[]) => {
+    const unmarked = items.filter(({ commentMark }) => commentMark !== commentVersion);
+
+    for (const [index, drawn] of rowsByFile(unmarked)) {
+      const rows = documents.loaded.get(index)?.visible ?? [];
+      const joined = comments.markRows(index, rows);
+
+      for (const item of drawn) {
+        const { row } = item.block;
+
+        showRowMark(item.element, row && joined[rows.indexOf(row)]);
+        item.commentMark = commentVersion;
+      }
+    }
+
+    return unmarked.some(({ block }) => block.row !== undefined);
+  };
+
+  /** Continues the joining line of a comment past the hidden rows of a rendered document. */
+  const markHiddenRows = ({ index }: Block, element: HTMLElement) => {
+    if (!element.hasAttribute('data-passed')) {
+      return;
+    }
+
+    const row = Array.from(mounted.values()).find(
+      ({ block }) => block.index === index && isText(block),
+    );
+
+    const text = row?.element.querySelector('.rowText');
+
+    if (text) {
+      const edge = element.getBoundingClientRect().left + element.clientLeft;
+
+      element.style.setProperty('--code-start', pixels(tieStart(text) - edge));
+    }
+  };
+
   /** Draws the joining lines of pages that do not show them as they are now. */
-  const markComments = (items: Iterable<Mounted>) => {
-    let isChanged = false;
+  const markComments = (items: readonly Mounted[]) => {
+    let isChanged = markRows(items);
 
     for (const item of items) {
       const { block, element } = item;
@@ -1547,17 +1597,27 @@ export const viewport = (
 
       if (block.page >= 0 && isGap(block)) {
         markGap(block, element);
+      } else if (block.row?.gap) {
+        markHiddenRows(block, element);
       }
     }
 
     if (isChanged) {
-      const pages = Array.from(mounted.values()).flatMap(({ block }) => {
-        const drawn = block.rows === undefined ? undefined : drawnPage(block.page);
+      const drawn = Array.from(mounted.values());
 
-        return drawn ? [{ index: block.index, root: drawn }] : [];
+      const pages = drawn.flatMap(({ block }) => {
+        const page = block.rows === undefined ? undefined : drawnPage(block.page);
+
+        return page ? [{ index: block.index, root: page }] : [];
       });
 
-      comments.paintCharacters(pages);
+      const rows = drawn.flatMap(({ block: { index, row }, element }) => {
+        const text = element.querySelector<HTMLElement>('.prose');
+
+        return row && text ? [{ index, row, text }] : [];
+      });
+
+      comments.paintCharacters(pages, rows);
     }
   };
 
@@ -1575,7 +1635,19 @@ export const viewport = (
     }
   };
 
+  const annotateRows = (items: readonly Mounted[]) => {
+    for (const [index, drawn] of rowsByFile(items)) {
+      const notes = comments.notesInRows(index, documents.loaded.get(index)?.visible ?? []);
+
+      for (const { block, element } of drawn) {
+        showNotes(element, notes.get(block.row) ?? []);
+      }
+    }
+  };
+
   const annotate = () => {
+    annotateRows(Array.from(mounted.values()));
+
     for (const { block, slot } of mounted.values()) {
       if (slot?.fileDiff) {
         renderer.annotate(slot, notesOn(block, slot.fileDiff));
@@ -1606,8 +1678,36 @@ export const viewport = (
   const rowsOf = async (block: Block) =>
     readRows(renderer.diffOf(block, await cache.load(block.page)), drawing.layout);
 
-  /** What a comment on the selection would be about: its lines in the first file with code. */
-  const aboutSelected = async (): Promise<About | undefined> => {
+  /** What a comment on some rows would be about: those in the first rendered document. */
+  const aboutRows = (
+    isPicked: (row: Row, index: number) => boolean,
+    cut?: Cut,
+  ): About | undefined => {
+    const all = plan.blocks.filter(({ row, index }) => row !== undefined && isPicked(row, index));
+    const [first] = all;
+    const blocks = all.filter(({ index }) => index === first?.index);
+    const last = blocks.at(-1);
+    const rows = first && documents.loaded.get(first.index)?.visible;
+    const covered = rows && coverRows(rows, new Set(blocks.flatMap(({ row }) => row ?? [])), cut);
+
+    return last && covered && { index: last.index, covered, first: { block: first, row: 0 }, last };
+  };
+
+  const aboutSelectedRows = () => {
+    const parts = selected();
+    const text = parts.find((part) => part.kind === 'prose');
+
+    return aboutRows((row, index) => {
+      const passage = documents.loaded.get(index)?.passages.get(row);
+      const isIn = text !== undefined && passage?.rows === text.rows;
+      const hasText = isIn && passage.line >= text.first && passage.line <= text.last;
+
+      return hasText || parts.some((part) => part.kind === 'blocks' && part.blocks.includes(row));
+    }, text);
+  };
+
+  /** What a comment on the selected code would be about: its lines in the first file with code. */
+  const aboutSelectedCode = async (): Promise<About | undefined> => {
     const parts = selected().filter((part) => part.kind === 'code');
     const pages = new Set(parts.flatMap((part) => part.pages));
     const drawn = plan.blocks.filter(({ page, rows }) => rows !== undefined && pages.has(page));
@@ -1643,11 +1743,20 @@ export const viewport = (
       : undefined;
   };
 
+  /** A comment is about one file, so take the first one that is selected. */
+  const aboutSelected = async (): Promise<About | undefined> => {
+    const inRows = aboutSelectedRows();
+    const inCode = await aboutSelectedCode();
+    const isFirst = (inRows?.last.top ?? Infinity) < (inCode?.last.top ?? Infinity);
+
+    return isFirst ? inRows : inCode;
+  };
+
   /** Only the latest read of the selected lines may update the button. */
   let asked = 0;
   let selectedLines: PickedLines['first'] | undefined;
 
-  /** Puts the button at the first selected row, or at the top of the screen when that is above it. */
+  /** Puts the buttons at the first selected line, or at the top of the screen when that is above it. */
   const placeSelected = () => {
     const first = selectedLines;
 
@@ -1656,12 +1765,16 @@ export const viewport = (
     }
 
     const item = mounted.get(key(first.block));
-    const start = item?.top === undefined ? undefined : item.top + depthOf(first);
+    // The text of a document wraps, and its lines are as high as their style says.
+    const line = item?.block.row && firstLineIn(item.element);
+    const depth = line?.top ?? depthOf(first);
+    const start = item?.top === undefined ? undefined : item.top + depth;
     const isAbove = first.block.top < scrollPosition();
 
     // What is far below is not drawn, and has no place yet.
     selectedButtons.hidden = start === undefined && !isAbove;
     selectedButtons.style.top = pixels(Math.max(start ?? 0, physicalScrollTop()));
+    selectedButtons.style.height = line ? pixels(line.height) : '';
   };
 
   const readSelected = async () => {
@@ -1680,7 +1793,8 @@ export const viewport = (
     const viewing = found ? changed : 'none';
     const menu = selectionIndex({ marked: viewing, commentable: about !== undefined });
 
-    selectedLines = found?.first ?? about?.first;
+    // The selection can start above the first line that changed.
+    selectedLines = about?.first ?? found?.first;
     node.dataset.menuIndex = String(menu);
 
     selectedButton.hidden = !found;
@@ -2124,6 +2238,15 @@ export const viewport = (
   /** Where the comment being written was last, for when its page is drawn again. */
   let heldPage: { readonly id: string; readonly page: ReturnType<typeof key> } | undefined;
 
+  /** The row of a rendered document that a comment is under. */
+  const rowOf = (comment: Covered & { readonly index: number }) => {
+    const rows = documents.loaded.get(comment.index)?.visible ?? [];
+    const place = placeInRows(rows, comment);
+    const row = place && rows[place.at];
+
+    return row && plan.blocks.find((block) => block.row === row);
+  };
+
   /** The page of the comment being written, which stays so that no letter runs a hotkey. */
   const heldBlock = (): Block | undefined => {
     const comment = comments.editing();
@@ -2143,6 +2266,11 @@ export const viewport = (
     }
 
     const { id, index, under } = comment;
+
+    if (documents.rendered.has(index)) {
+      return rowOf(comment);
+    }
+
     const file = files[index];
     const page = heldPage?.id === id ? heldPage.page : undefined;
     const line = { side: under === 'old' ? 'left' : 'right', number: lastLine(comment) } as const;
@@ -2213,6 +2341,7 @@ export const viewport = (
   };
 
   const syncDom = (needed: Set<Block>, visible: Block, shift: number) => {
+    const added: Mounted[] = [];
     let cursor: Element | null = null;
 
     for (const block of needed) {
@@ -2231,6 +2360,10 @@ export const viewport = (
         continue;
       }
 
+      if (isNew) {
+        added.push(item);
+      }
+
       position(block, item, shift);
 
       if (block === visible) {
@@ -2244,6 +2377,8 @@ export const viewport = (
         cursor = item.element.nextElementSibling;
       }
     }
+
+    annotateRows(added);
   };
 
   /**
@@ -2449,7 +2584,7 @@ export const viewport = (
       reportChange();
       reportActive(chosen?.index ?? current);
       paint();
-      markComments(mounted.values());
+      markComments(Array.from(mounted.values()));
 
       prefetcher.schedule();
 
@@ -3806,11 +3941,21 @@ export const viewport = (
     });
   };
 
-  /** What a comment on the current change would be about. A preview has no lines to put it under. */
+  /** What a comment on the current change would be about. */
   const aboutCurrent = async (): Promise<About | undefined> => {
     const stop = currentStop();
 
-    if (stop?.block.rows === undefined || collapsed.has(stop.block.index)) {
+    if (!stop || collapsed.has(stop.block.index)) {
+      return undefined;
+    }
+
+    if (stop.block.row) {
+      const hunk = await marks.hunkOf(stop);
+
+      return aboutRows((row) => hunk?.kind === 'blocks' && hunk.blocks.includes(row));
+    }
+
+    if (stop.block.rows === undefined) {
       return undefined;
     }
 
@@ -3824,8 +3969,12 @@ export const viewport = (
   };
 
   /** Finds the page that a new comment is drawn on, from the page of its first line. */
-  const pageOf = async ({ covered, first }: About): Promise<Block | undefined> => {
+  const pageOf = async ({ covered, first, last }: About): Promise<Block | undefined> => {
     const { block: start } = first;
+
+    if (last.row) {
+      return last;
+    }
 
     const search = async (place: number): Promise<Block | undefined> => {
       const block = plan.blocks[place];

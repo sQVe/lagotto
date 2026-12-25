@@ -254,24 +254,16 @@
   top: 0;
   right: calc(var(--space-4) + var(--space-2));
   display: flex;
-
-  &[hidden] {
-    display: none;
-  }
-}
-
-.partButton {
-  position: relative;
+  align-items: center;
   height: var(--size-line);
-  color: var(--color-text-quiet);
 
   &[hidden] {
     display: none;
   }
 
-  /* Without a background of its own, code that reaches the edge would run into the icon. Blurred, it
-     takes the color of any line. */
-  &:not(:hover, :focus-visible)::before {
+  /* Without a background of their own, code that reaches the edge would run into the icons. Blurred,
+     it takes the color of any line. */
+  &::before {
     content: '';
     position: absolute;
     inset: 0 calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-7));
@@ -279,6 +271,15 @@
     backdrop-filter: blur(12px);
     mask-image: linear-gradient(to right, transparent, var(--color-text) var(--space-5));
     pointer-events: none;
+  }
+}
+
+.partButton {
+  height: var(--size-line);
+  color: var(--color-text-quiet);
+
+  &[hidden] {
+    display: none;
   }
 
   &:focus-visible {

@@ -4,17 +4,29 @@ import type { LineRange } from '../../../core/lineRanges.ts';
 import type { Layout } from '../layout/place.ts';
 import type { Note } from '../pages/pageRenderer/pageRenderer.ts';
 import { readRows } from '../partMarks/changedRows.ts';
+import type { Row } from '../prose/markdown.ts';
+import { showTie } from '../prose/rowNotes.ts';
 import { boundary } from '../selection/codeRange.ts';
 import { commentBox } from './box.ts';
 import type { Box } from './box.ts';
 import { lastLine, placeOn, stretchOn } from './lines.ts';
 import type { After, Comment, Covered, Numbered } from './lines.ts';
+import { markRows, placeInRows } from './rendered.ts';
+import type { RowMark } from './rendered.ts';
 import { tiesOn } from './ties.ts';
+import { wordsIn } from './words.ts';
 
 /** A drawn page of code. */
 interface Page {
   readonly index: number;
   readonly root: ShadowRoot;
+}
+
+/** A drawn row of a rendered document. */
+interface DrawnRow {
+  readonly index: number;
+  readonly row: Row;
+  readonly text: HTMLElement;
 }
 
 interface Entry {
@@ -52,6 +64,13 @@ export interface Comments {
     diff: FileDiffMetadata,
     around: { readonly isFirst: boolean; readonly after: After },
   ) => readonly Note[];
+  /** The boxes under each row of a rendered document that has some. */
+  readonly notesInRows: (
+    index: number,
+    rows: readonly Row[],
+  ) => ReadonlyMap<Row | undefined, readonly HTMLElement[]>;
+  /** What to draw beside each row of a rendered document. */
+  readonly markRows: (index: number, rows: readonly Row[]) => readonly RowMark[];
   /** Whether something about these lines would be drawn on a page. */
   readonly fits: (
     covered: Covered,
@@ -65,8 +84,8 @@ export interface Comments {
     index: number,
     hidden: Readonly<Record<'old' | 'new', LineRange>>,
   ) => Pass | undefined;
-  /** Underlines the characters of comments on the drawn pages. */
-  readonly paintCharacters: (pages: readonly Page[]) => void;
+  /** Underlines the characters of comments on the drawn pages and rows. */
+  readonly paintCharacters: (pages: readonly Page[], rows: readonly DrawnRow[]) => void;
   /** Redraws without ending the edit of the comment that has the focus. */
   readonly keepFocus: (action: () => void) => void;
   /** Puts the cursor back in its comment as soon as that is drawn, or in a new one, which it returns. */
@@ -104,14 +123,6 @@ const numbersIn = (column: Element, lines: readonly HTMLElement[]): readonly Num
 
     return other === undefined ? { new: number } : { new: number, old: other };
   });
-
-const showTie = (element: HTMLElement, tie: string | undefined) => {
-  if (tie === undefined) {
-    element.removeAttribute('data-tie');
-  } else {
-    element.dataset.tie = tie;
-  }
-};
 
 /** What is drawn between a line and the next one: comments, and room for lines on the other side. */
 const partsBelow = (line: HTMLElement) => {
@@ -424,6 +435,27 @@ export const diffComments = ({
       });
   };
 
+  const notesInRows: Comments['notesInRows'] = (index, rows) => {
+    const notes = new Map<Row | undefined, HTMLElement[]>();
+    const here = Array.from(entries.values()).filter(({ comment }) => comment.index === index);
+    const inOrder = here.toSorted((a, b) => spanOf(a.comment)[0] - spanOf(b.comment)[0]);
+
+    for (const { comment, box } of inOrder) {
+      const spot = placeInRows(rows, comment);
+
+      if (spot) {
+        const row = rows[spot.at];
+        const boxes = notes.get(row) ?? [];
+
+        box.showPlace(spot.about.length === 0);
+        box.element.toggleAttribute('data-stacked', boxes.length > 0);
+        notes.set(row, [...boxes, box.element]);
+      }
+    }
+
+    return notes;
+  };
+
   const paintPage = ({ index, root }: Page) => {
     const here = commentsIn(index);
 
@@ -470,20 +502,32 @@ export const diffComments = ({
     );
   };
 
-  const paintCharacters = (pages: readonly Page[]) => {
+  const rangesOnPage = ({ index, root }: Page) =>
+    columnsOf(root).flatMap((column) =>
+      commentsIn(index)
+        .filter((comment) => isJoinedIn(column, comment))
+        .flatMap((comment) =>
+          textRanges(column, comment).map((range) => ({ id: comment.id, range })),
+        ),
+    );
+
+  const rangesInRow = ({ index, row, text }: DrawnRow) =>
+    commentsIn(index).flatMap((comment) =>
+      wordsIn(row, comment)
+        .flatMap(([from, to]) => lineRange(text, from, to))
+        .map((range) => ({ id: comment.id, range })),
+    );
+
+  const paintCharacters: Comments['paintCharacters'] = (pages, rows) => {
     const all = new Highlight();
     const current = new Highlight();
+    const found = [...pages.flatMap(rangesOnPage), ...rows.flatMap(rangesInRow)];
 
-    for (const { index, root } of pages) {
-      for (const column of columnsOf(root)) {
-        const here = commentsIn(index).filter((comment) => isJoinedIn(column, comment));
+    for (const { id, range } of found) {
+      all.add(range);
 
-        here.flatMap((comment) => textRanges(column, comment)).forEach((range) => all.add(range));
-
-        here
-          .filter(({ id }) => id === lit())
-          .flatMap((comment) => textRanges(column, comment))
-          .forEach((range) => current.add(range));
+      if (id === lit()) {
+        current.add(range);
       }
     }
 
@@ -552,6 +596,8 @@ export const diffComments = ({
     set,
     add,
     notesOn,
+    notesInRows,
+    markRows: (index, rows) => markRows(rows, commentsIn(index), lit()),
     paintPage,
     fits: (covered, diff, around) =>
       placeOn(readRows(diff, layout()), covered, around) !== undefined,

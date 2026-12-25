@@ -1,6 +1,7 @@
 import { onMac } from '../../../kit/keyboard/platform.ts';
 import { latestCopy } from '../../../kit/latestCopy.ts';
 import { setMenu } from '../../../kit/overlays/contextMenu.ts';
+import { lineHeightOf } from '../../../kit/style/rowHeights.ts';
 import type { Side } from '../layout/place.ts';
 import type { Row } from '../prose/markdown.ts';
 import type { DocumentView } from '../prose/prose.ts';
@@ -42,6 +43,9 @@ export type Selected =
       readonly rows: readonly string[];
       readonly first: number;
       readonly last: number;
+      /** Where it starts in the text of its first row, and ends in that of its last one. */
+      readonly from: number;
+      readonly to: number;
     }
   | Blocks;
 
@@ -222,6 +226,25 @@ export const proseCopy = (a: Endpoint, b: Endpoint): string | undefined => {
   return rows.join('\n');
 };
 
+/** The rows of a document with selected text, and where it starts and ends in them. */
+const proseSelected = (a: Endpoint, b: Endpoint): Selected => {
+  const { first, last } = proseRange(a, b);
+  const { rows } = a;
+  const isOne = first.line === last.line;
+  const isPast = !isOne && first.offset > 0 && first.offset === rows[first.line]?.length;
+  const isBefore = !isOne && last.offset === 0;
+  const end = last.line - Number(isBefore);
+
+  return {
+    kind: 'prose',
+    rows,
+    first: first.line + Number(isPast),
+    last: end,
+    from: isPast ? 0 : first.offset,
+    to: isBefore ? (rows[end]?.length ?? 0) : last.offset,
+  };
+};
+
 const codePaint = (
   node: HTMLElement,
   { anchor, focus, side }: { anchor: Point; focus: Point; side: Side },
@@ -269,6 +292,30 @@ const codePaint = (
   }
 
   CSS.highlights.set('review', highlight);
+};
+
+/** Where the first selected line of a rendered row is, or its first line when all of it is selected. */
+export const firstLineIn = (row: HTMLElement): { top: number; height: number } | undefined => {
+  const text = row.querySelector('.prose');
+
+  if (!text) {
+    return undefined;
+  }
+
+  const all = document.createRange();
+
+  all.selectNodeContents(text);
+
+  const painted = Array.from(CSS.highlights.get('prose') ?? []).find(
+    (range) => range instanceof Range && text.contains(range.startContainer),
+  );
+
+  const range = painted instanceof Range ? painted : all;
+  const line = Array.from(range.getClientRects()).find(({ width }) => width > 0);
+  const height = lineHeightOf(text);
+  const middle = line && line.top + line.height / 2 - row.getBoundingClientRect().top;
+
+  return middle === undefined ? undefined : { top: middle - height / 2, height };
 };
 
 /** The selected text, when it is within one line on screen, or nothing. */
@@ -868,14 +915,7 @@ export const selection = (
     }
 
     if (selected.kind === 'prose') {
-      const { first, last } = proseRange(selected.anchor, selected.focus);
-      const { rows } = selected.anchor;
-      const isOne = first.line === last.line;
-      const isPast = first.offset > 0 && first.offset === rows[first.line]?.length;
-      const start = first.line + Number(isPast && !isOne);
-      const end = last.line - Number(last.offset === 0 && !isOne);
-
-      return [{ kind: 'prose', rows, first: start, last: end }];
+      return [proseSelected(selected.anchor, selected.focus)];
     }
 
     const code = rangesOf(selected, pages()).map(({ side, first, last }) => ({

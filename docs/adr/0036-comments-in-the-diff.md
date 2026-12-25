@@ -37,6 +37,12 @@ in one comment could change another without the reader seeing it.
 Keep the page of a comment that is being written, however far the reader scrolls. Without the field,
 the next letter would run a hotkey.
 
+In a rendered document, put a comment under the whole block, such as a paragraph or a list item, and
+save the characters that the selected words were written as. The parser says where it read each
+word, because a search could find the same word in an address. When some text has no such place, or
+the selected words are apart in the source, as in two cells of front matter, the comment is about
+the lines of the whole block.
+
 Leave the changes unmarked when the reader comments, because a question about a line does not mean
 that it is viewed.
 
@@ -45,7 +51,7 @@ that it is viewed.
 The code moves down when a comment appears, but not when an edit starts or ends. Nothing in the
 comment says how to end an edit, because clicking elsewhere does it and the text is already saved.
 
-A rendered preview has no code lines, so its text cannot get a comment there.
+One comment shows in both the source and the rendered text of a document.
 
 ## Alternatives considered
 

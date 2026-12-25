@@ -305,6 +305,10 @@ export const renderRow = (
   }
 
   if (row.parts.length > 0) {
-    node.append(content(row));
+    const text = document.createElement('div');
+
+    text.className = 'rowText';
+    text.append(content(row));
+    node.append(text);
   }
 };
