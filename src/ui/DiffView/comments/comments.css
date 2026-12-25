@@ -78,6 +78,12 @@
   overflow-wrap: anywhere;
 }
 
+.commentHint {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
 .commentLine {
   display: flex;
   align-items: flex-start;
@@ -93,8 +99,7 @@
 
   /* An empty comment goes away by itself. */
   &:has(:placeholder-shown) > .button,
-  &:has(:placeholder-shown) .commentDone,
-  &:not(:has(:placeholder-shown)) .commentCancel {
+  &:not(:has(:placeholder-shown)) > .commentHint {
     display: none;
   }
 }
@@ -114,16 +119,5 @@
 
   &::placeholder {
     color: var(--color-text-quiet);
-  }
-}
-
-.commentHint {
-  display: flex;
-  flex: none;
-  gap: var(--space-2);
-
-  /* Keeps its room, so that no code moves when an edit starts or ends. */
-  .comment:not([data-open]) & {
-    visibility: hidden;
   }
 }

@@ -39,8 +39,8 @@ that it is viewed.
 
 ## Consequences
 
-The code moves down when a comment appears. The room for the hint that ends an edit is always there,
-so nothing moves when an edit starts or ends.
+The code moves down when a comment appears, but not when an edit starts or ends. Nothing in the
+comment says how to end an edit, because clicking elsewhere does it and the text is already saved.
 
 A rendered preview has no code lines, so its text cannot get a comment there.
 

@@ -37,18 +37,13 @@ const part = (tag: 'div' | 'pre', name: string, text = ''): HTMLElement => {
   return element;
 };
 
-const leaveHint = () => {
+const cancelHint = () => {
   const hint = part('div', 'commentHint');
   const key = document.createElement('kbd');
 
   key.className = 'keyHint';
   key.textContent = 'Esc';
-
-  hint.append(
-    key,
-    part('div', 'commentCancel', 'to cancel'),
-    part('div', 'commentDone', 'when done'),
-  );
+  hint.append(key, 'to cancel');
 
   return hint;
 };
@@ -152,7 +147,7 @@ export const commentBox = (comment: Comment, use: Use): Box => {
   remove.append(iconElement(icons.trash));
   remove.ariaLabel = 'Delete comment';
   setTip(remove, 'Delete comment');
-  line.append(field, leaveHint(), remove);
+  line.append(field, cancelHint(), remove);
 
   const placeName = part('div', 'commentPlace', place);
 
