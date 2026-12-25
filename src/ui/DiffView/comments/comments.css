@@ -99,26 +99,8 @@
   }
 
   /* An empty comment goes away by itself. */
-  &:has(:placeholder-shown) > .button,
-  &:not(:has(:placeholder-shown)) > .commentHint {
+  .comment[data-empty] > & > .button,
+  .comment:not([data-empty]) > & > .commentHint {
     display: none;
-  }
-}
-
-.commentField {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  resize: none;
-  field-sizing: content;
-  overflow-wrap: anywhere;
-
-  &::placeholder {
-    color: var(--color-text-quiet);
   }
 }

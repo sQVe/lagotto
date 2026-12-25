@@ -33,6 +33,8 @@ a time and then the latest one, so that an older text never replaces a newer. An
 away when the reader leaves it. Offer to undo every delete, one by one, until the reader closes that
 message, because deleting asks no question.
 
+Draw Markdown as [ADR 0039](./0039-markdown-field.md) says.
+
 Give each comment its own history to undo. The browser has one for the whole page, so there an undo
 in one comment could change another without the reader seeing it.
 
@@ -50,8 +52,9 @@ that it is viewed.
 
 ## Consequences
 
-The code moves down when a comment appears, but not when an edit starts or ends. Nothing in the
-comment says how to end an edit, because clicking elsewhere does it and the text is already saved.
+The code moves down when a comment appears. Starting or ending an edit moves it only when the
+markers of the Markdown at the cursor need another line. Nothing in the comment says how to end an
+edit, because clicking elsewhere does it and the text is already saved.
 
 One comment shows in both the source and the rendered text of a document.
 

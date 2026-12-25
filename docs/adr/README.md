@@ -57,6 +57,7 @@ enough to understand the choice and why in one reading.
 - [0035: Run the reader's own editor command without a shell](./0035-editor-command.md)
 - [0036: Write comments under the lines they are about](./0036-comments-in-the-diff.md)
 - [0037: Ask Git now and then what changed](./0037-notice-changes.md)
+- [0039: Draw Markdown in the field where it is written](./0039-markdown-field.md)
 
 ## Retired
 

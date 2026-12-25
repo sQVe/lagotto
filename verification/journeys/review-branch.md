@@ -712,6 +712,13 @@ file with two changes and hidden lines between them.
     and do the same with the keys the other way around, also in a comment that was open before.
     Expect the text without an extra line at its end, and the focus in the diff. With an input
     method, expect Enter to pick its word and not to end the comment.
+11. Write a comment with bold text, code between backticks, a link, a list, a task, a quote and a
+    fenced block. Expect each drawn as you type, Enter to go on with the list, and markers only at
+    the cursor. Leave it and expect no markers, and the code below in the same place. Click the task
+    and expect it done, also after a reload. Write `rows[0]` without backticks and expect its
+    brackets. Tick a task in the middle of an edit, type on, and expect the letters in the comment.
+    Click a bold word while the mouse moves a little, and expect a cursor and nothing selected.
+    Press Enter many times at the bottom of the window, and expect the cursor to stay in sight.
 
 ## Keep the choices
 
