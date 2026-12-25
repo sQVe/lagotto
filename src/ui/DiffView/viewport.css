@@ -6,20 +6,14 @@
   position: relative;
 }
 
-/* Code covers an outline on the diff itself, or on lines that the reader opened. */
-.diffFocus {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-}
-
-:root:not([data-pointing]) .diff:focus-visible + .diffFocus,
+/* The header stands for the diff. An outline around all of it would draw the eye from the code. */
+:root:not([data-pointing]) .fileDock:has(+ .diff:focus-visible) .fileBar,
 :root:not([data-pointing]) .page:focus-visible::after {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
 
+/* Code covers an outline on the lines themselves. */
 :root:not([data-pointing]) .page:focus-visible::after {
   content: '';
   position: absolute;

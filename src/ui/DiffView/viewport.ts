@@ -308,15 +308,12 @@ export const viewport = (
   const { signal } = controller;
   const dock = document.createElement('div');
   const node = document.createElement('div');
-  const focusRing = document.createElement('div');
 
   dock.className = 'fileDock';
   dock.style.height = pixels(rowHeights.windowHeader);
   node.className = 'diff';
   node.tabIndex = 0;
-  focusRing.className = 'diffFocus';
-  focusRing.setAttribute('aria-hidden', 'true');
-  root.replaceChildren(dock, node, focusRing);
+  root.replaceChildren(dock, node);
   dockInput(dock, node, signal);
 
   let whitespace: Whitespace = initial;
