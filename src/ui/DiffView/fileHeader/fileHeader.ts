@@ -26,6 +26,8 @@ interface Header {
   };
 }
 
+export type FileState = 'outdated' | 'settled' | keyof typeof sinceWords;
+
 interface Actions {
   rendered: boolean;
   failed: boolean;
@@ -33,8 +35,8 @@ interface Actions {
   /** How much of the file is on screen, when the diff hides some of it. */
   shown: Shown | undefined;
   viewed: boolean;
-  /** What the reader did with the file before it changed. */
-  changed: keyof typeof sinceWords | undefined;
+  /** What to say about the version of the file. */
+  state: FileState | undefined;
   /** Whether the file waits in Review, and whether it is the last one there. */
   waiting: boolean;
   last: boolean;
@@ -49,6 +51,21 @@ interface Actions {
   turnWhole: (index: number) => void;
   switchMode: (index: number, rich: boolean) => void;
 }
+
+const states: Record<FileState, { text: string; tip: string; detail?: string }> = {
+  outdated: {
+    text: 'Out of date',
+    tip: 'Changed since you loaded',
+    detail: 'You are reading an older version',
+  },
+  settled: {
+    text: 'Out of date',
+    tip: 'Changed since you loaded',
+    detail: 'It no longer differs from the base',
+  },
+  viewed: { text: sinceWords.viewed, tip: sinceWords.viewed },
+  cleared: { text: sinceWords.cleared, tip: sinceWords.cleared },
+};
 
 export const countLines = ({
   additions,
@@ -197,10 +214,10 @@ export const showViewed = (
   element: HTMLElement,
   {
     viewed,
-    changed,
+    state,
     left,
     ...place
-  }: Pick<Actions, 'viewed' | 'changed' | 'left' | 'waiting' | 'last'>,
+  }: Pick<Actions, 'viewed' | 'state' | 'left' | 'waiting' | 'last'>,
 ): void => {
   showMoves(element, place);
 
@@ -217,10 +234,13 @@ export const showViewed = (
 
   if (box && since) {
     box.checked = viewed;
-    since.hidden = changed === undefined;
-    since.textContent = changed ? sinceWords[changed] : '';
-    setTip(since, since.textContent);
-    box.ariaDescription = since.textContent || null;
+    const { text, tip, detail } = states[state ?? 'viewed'];
+
+    since.hidden = state === undefined;
+    since.textContent = text;
+    since.dataset.state = state;
+    setTip(since, tip, detail);
+    box.ariaDescription = state === undefined ? null : text;
   }
 };
 
@@ -262,7 +282,8 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   bar.className = 'fileBar';
   bar.style.height = pixels(rowHeights.fileHeader);
   setMenu(bar, 'file', block.index);
-  bar.append(button);
+  // Before the controls, which must stay in place when it shows.
+  bar.append(button, span('fileSince'));
   element.append(bar);
 
   if (actions.failed) {
@@ -296,8 +317,6 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
     },
   });
 
-  const since = span('fileSince', '');
-
   const off = moveButton('putOff', () => {
     actions.putOff(index);
   });
@@ -307,7 +326,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   });
 
   drawMove(off, moveNames.putOff, { icon: icons.off, keys: moveKeys.putOff });
-  bar.append(since, span('fileLeft'), off, review, viewed);
+  bar.append(span('fileLeft'), off, review, viewed);
   showViewed(element, actions);
 };
 

@@ -114,6 +114,8 @@ const props = {
   waiting: Schema.Array(Schema.Int),
   /** The comments of the review. The text in a box counts from the moment it is there. */
   comments: Schema.Array(ShownComment),
+  /** Which files are out of date, and whether each still differs from the base. */
+  newer: Schema.Array(Schema.Struct({ index: Schema.Int, differs: Schema.Boolean })),
   search: Schema.optionalKey(Search),
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals([
@@ -510,7 +512,7 @@ const drawReview = (
 
   let performed = sequence;
   let searched: typeof Search.Type | undefined;
-  let { listed: arranged, viewed, parts, changed, cleared, waiting, comments } = given;
+  let { listed: arranged, viewed, parts, changed, cleared, waiting, comments, newer } = given;
   const view = viewport(pane, files, readers, reportTo(send), { ...given, ...(kept && { kept }) });
 
   const perform = {
@@ -571,6 +573,11 @@ const drawReview = (
       if (next.comments !== comments) {
         ({ comments } = next);
         view.showComments(comments);
+      }
+
+      if (next.newer !== newer) {
+        ({ newer } = next);
+        view.outdate(newer);
       }
 
       if (next.sequence !== performed) {

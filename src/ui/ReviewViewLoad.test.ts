@@ -1,10 +1,10 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
-import { Story } from 'effect/ui/testing';
+import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import type { Marks, Review } from '../core/review.ts';
+import type { FoundChanges, Marks, Review } from '../core/review.ts';
 import { ResizePanel } from '../kit/controls/resizer.ts';
 import { commands, hotkey } from './commands.ts';
 import {
@@ -505,5 +505,81 @@ it.effect('reads the review again after it could not be read at all', () =>
     expect(story.model).toEqual({ state: 'loading' });
     story.resolve(ReadReview, first());
     expect(story.model).toMatchObject({ state: 'ready' });
+  }),
+);
+
+const lookedAgain = (found: FoundChanges, version = 0) =>
+  ReviewMessage.LookedAgain({ version, found });
+
+const loadButton = HtmlLocator.role('button', { name: /^Load changes/u });
+
+it.effect('says how many files changed, and nothing once they are put back', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const edited = { index: 1, differs: true };
+
+    scene.resolve(ReadReview, first()).expectMount(ResizePanel({}));
+    scene.expect(loadButton).toBeAbsent();
+
+    scene.subscription('changes:0', lookedAgain({ files: [edited], added: 2 }));
+    scene.expect(loadButton).toHaveText('3');
+    scene.expect(loadButton).toHaveAttribute('aria-busy', 'false');
+
+    scene.subscription('changes:0', lookedAgain({ files: [], added: 0 }));
+    scene.expect(loadButton).toBeAbsent();
+  }),
+);
+
+it.effect('says it again when the files change after they were put back', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+    const news = lookedAgain({ files: [], added: 1 });
+
+    story.send(news);
+    expect(story.model).toMatchObject({ reached: 'The review is out of date.' });
+    story.send(lookedAgain({ files: [], added: 2 }));
+    expect(story.model).toMatchObject({ reached: 'The review is out of date.' });
+    story.send(lookedAgain({ files: [], added: 0 }));
+    expect(story.model).toMatchObject({ reached: '' });
+    story.send(news).send(lookedAgain({ branch: 'fix/rounding', files: [], added: 1 }));
+    expect(story.model).toMatchObject({ reached: 'The review is out of date.\u00A0' });
+  }),
+);
+
+it.effect('names another branch that is checked out, without a number', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const files = [{ index: 1, differs: true }];
+
+    scene.resolve(ReadReview, first()).expectMount(ResizePanel({}));
+    scene.subscription('changes:0', lookedAgain({ branch: 'fix/rounding', files, added: 2 }));
+    scene.expect(Locator.text('now on fix/rounding')).toExist();
+    scene.expect(loadButton).toHaveText('');
+  }),
+);
+
+it.effect('loads with the button, which shows that it is busy and then goes away', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, first()).expectMount(ResizePanel({}));
+    scene.subscription('changes:0', lookedAgain({ files: [], added: 1 }));
+    scene.click(loadButton);
+    scene.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    scene.expect(loadButton).toHaveAttribute('aria-busy', 'true');
+    scene.resolve(ReadAgain, again(all)).resolve(UseVersion, used);
+    scene.expect(loadButton).toBeAbsent();
+  }),
+);
+
+it.effect('forgets what was found about a version that is no longer on screen', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    story.send(requested).resolve(ReadAgain, again(all)).resolve(UseVersion, used);
+    story.send(lookedAgain({ files: [], added: 1 }, 0));
+    expect(story.model).toMatchObject({ newer: undefined });
+    story.send(lookedAgain({ files: [], added: 1 }, 1));
+    expect(story.model).toMatchObject({ newer: { added: 1 } });
   }),
 );

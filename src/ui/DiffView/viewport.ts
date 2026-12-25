@@ -17,6 +17,7 @@ import { coverRows, placeInRows } from './comments/rendered.ts';
 import type { Cut } from './comments/words.ts';
 import { currentLine } from './currentLine.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts';
+import type { FileState } from './fileHeader/fileHeader.ts';
 import { gapStore } from './gaps/gaps.ts';
 import type { From, Gap, OldReaders, Shown } from './gaps/gaps.ts';
 import { drawGap } from './gaps/row.ts';
@@ -127,6 +128,9 @@ interface Viewed {
   /** The files in Review, in order. */
   readonly waiting: readonly number[];
 }
+
+/** The files that are out of date, and whether each still differs from the base. */
+export type Newer = readonly { readonly index: number; readonly differs: boolean }[];
 
 /** How much a file shows, and which of its hidden lines are open. */
 interface Told {
@@ -338,6 +342,7 @@ export const viewport = (
       readonly rendered: boolean;
       readonly comments: readonly Comment[];
       readonly commentKey: typeof CommentKey.Type;
+      readonly newer: Newer;
       /** What to go on from, when this replaces an older version of the review. */
       readonly kept?: KeptReview;
     },
@@ -359,6 +364,8 @@ export const viewport = (
   saveWith: (next: typeof CommentKey.Type) => void;
   /** Shows each file with or without its whitespace changes. */
   hide: (next: Whitespace) => void;
+  /** Says in the headers which files are out of date. */
+  outdate: (next: Newer) => void;
   toggle: (index: number) => void;
   /** Shows all code of a file, or hides the unchanged code again. */
   turnWhole: (index: number) => void;
@@ -479,7 +486,8 @@ export const viewport = (
   const pan = horizontal();
   const collapsed = new Set<number>();
   let viewed = new Set(initial.viewed);
-  let outdated = sinceOf(initial);
+  let changedSince = sinceOf(initial);
+  let newer = new Map(initial.newer.map(({ index, differs }) => [index, differs]));
   let queued = initial.waiting;
   /** How far the diff scrolled because other files came and went, and not the reader. */
   let rearranged = 0;
@@ -604,6 +612,16 @@ export const viewport = (
     return isHiding(index) ? 'hidden' : 'shown';
   };
 
+  const stateOf = (index: number): FileState | undefined => {
+    const differs = newer.get(index);
+
+    if (differs !== undefined) {
+      return differs ? 'outdated' : 'settled';
+    }
+
+    return changedSince.get(index);
+  };
+
   const headerState = (index: number) => {
     const hasHiddenEdits = documents.loaded.get(index)?.rows.some((row) => row.hidden) ?? false;
 
@@ -614,7 +632,7 @@ export const viewport = (
       hidden: hasHiddenEdits,
       shown: shownOf(index),
       viewed: viewed.has(index),
-      changed: outdated.get(index),
+      state: stateOf(index),
       waiting: queued.includes(index),
       last: queued.at(-1) === index,
       left: marks.left(index),
@@ -3572,6 +3590,19 @@ export const viewport = (
     fold([index], (other) => !collapsed.has(other));
   };
 
+  const refreshStates = () => {
+    for (const { block, element } of mounted.values()) {
+      if (block.page < 0) {
+        showViewed(element, headerState(block.index));
+      }
+    }
+  };
+
+  const outdate = (next: Newer) => {
+    newer = new Map(next.map(({ index, differs }) => [index, differs]));
+    refreshStates();
+  };
+
   /** Continues what waits for new marks. */
   let answer: (() => void) | undefined;
 
@@ -3580,15 +3611,11 @@ export const viewport = (
 
     viewedVersion++;
     viewed = new Set(next.viewed);
-    outdated = sinceOf(next);
+    changedSince = sinceOf(next);
     marks.set(viewed, next.parts);
     queued = next.waiting;
 
-    for (const { block, element } of mounted.values()) {
-      if (block.page < 0) {
-        showViewed(element, headerState(block.index));
-      }
-    }
+    refreshStates();
 
     // A file that the reader opened or closed already stays as it is, also where it is scrolled.
     const turned = [...next.viewed, ...earlier].filter((index) => {
@@ -4996,6 +5023,7 @@ export const viewport = (
       draw();
     },
     keep,
+    outdate,
     ready,
     findPage,
     show(): void {

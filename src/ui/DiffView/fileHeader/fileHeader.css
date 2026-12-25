@@ -119,6 +119,11 @@
   color: var(--color-text);
   font-family: var(--font-sans);
   font-size: var(--text-small);
+
+  &[data-state='outdated'],
+  &[data-state='settled'] {
+    color: var(--color-attention);
+  }
 }
 
 .fileLeft {

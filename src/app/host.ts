@@ -431,6 +431,11 @@ export const host = Effect.fn('host')(function* (
 
       return gate.withPermit(Effect.uninterruptibleMask(reload));
     },
+    findChanges: (_, { client }) =>
+      Effect.map(
+        sessions.get(client.id)?.review.findChanges ?? reviewGone,
+        (found) => found ?? null,
+      ),
     readChoices: (_, { client }) => choices.read(sessions.get(client.id)?.review.repository),
     saveChoices: ({ changes }, { client }) =>
       choices.save(changes, sessions.get(client.id)?.review.repository),

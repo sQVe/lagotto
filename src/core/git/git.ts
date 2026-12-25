@@ -1,8 +1,8 @@
-import { Buffer, isUtf8 } from 'node:buffer';
+import { Buffer } from 'node:buffer';
 import { readlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { Effect, Predicate, Semaphore, Stream, FileSystem } from 'effect';
+import { Effect, Option, Predicate, Semaphore, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -14,13 +14,16 @@ import { readLagottoFile } from '../lagottoFile.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from '../review.ts';
 import type { HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts';
 import { isSearchable, textPattern } from '../textPattern.ts';
+import { compareFiles, fileWatch } from './filesNow.ts';
 import { writeNewFile } from './newFile.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex, Quiet } from './pages.ts';
+import { linkPatch, unreadablePatch } from './patchText.ts';
 import { pictureAddress } from './pictures.ts';
 import { addQuiet } from './quietDiff.ts';
+import { execute, git } from './run.ts';
 import { searchDiff } from './searchDiff.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
 import { linesOf, versionsIn } from './versions.ts';
@@ -30,43 +33,6 @@ interface Capture {
   readonly output: FileSystem.File;
   offset: number;
 }
-
-const execute = Effect.fn('execute')(
-  function* (root: string, args: string[], input?: string) {
-    const stdin = input === undefined ? 'ignore' : Stream.encodeText(Stream.make(input));
-
-    const child = yield* ChildProcess.make('git', ['-C', root, '-c', 'color.ui=false', ...args], {
-      ...gitEnvironment,
-      stdin,
-      stderr: 'ignore',
-    });
-
-    const chunks = yield* Stream.runCollect(child.stdout);
-    const bytes = Buffer.concat(chunks);
-    const output = bytes.toString('utf8');
-    const code = yield* child.exitCode;
-
-    return { code, output, bytes, valid: isUtf8(bytes) };
-  },
-  Effect.scoped,
-  Effect.mapError((error) => {
-    const message = Predicate.isTagged(error.reason, 'NotFound')
-      ? 'Git is missing. Install Git and restart Lagotto.'
-      : error.message;
-
-    return new ReviewError({ message });
-  }),
-);
-
-const git = Effect.fn('git')(function* (root: string, args: string[], message?: string) {
-  const result = yield* execute(root, args);
-
-  if (result.code !== 0) {
-    return yield* new ReviewError({ message: message ?? 'Git could not read the changes.' });
-  }
-
-  return result.output;
-});
 
 const options = [
   '-c',
@@ -89,68 +55,8 @@ const options = [
   '--full-index',
 ];
 
-const escapes = new Map([
-  ['\u0007', '\\a'],
-  ['\b', '\\b'],
-  ['\t', '\\t'],
-  ['\n', '\\n'],
-  ['\v', '\\v'],
-  ['\f', '\\f'],
-  ['\r', '\\r'],
-  ['"', '\\"'],
-  ['\\', '\\\\'],
-]);
-
-const octal = 8;
-const octalLength = 3;
-
-const quoteByte = (byte: number) => {
-  const character = String.fromCharCode(byte);
-  const code = '\\' + byte.toString(octal).padStart(octalLength, '0');
-
-  return escapes.get(character) ?? (/[ -~]/u.test(character) ? character : code);
-};
-
-/** Writes a name as Git does in a diff, so a mark still counts once Git tracks the file. */
-const quoteName = (name: string) => {
-  const quoted = Array.from(Buffer.from(name), quoteByte).join('');
-
-  return quoted === name ? name : '"' + quoted + '"';
-};
-
-/**
- * Stands in for an untracked file that cannot be read.
- * src/ui/DiffView/pages/pageRenderer/summary.ts looks for the words.
- */
-const unreadablePatch = (path: string) =>
-  Buffer.from(
-    `diff --git ${quoteName('a/' + path)} ${quoteName('b/' + path)}\nThis file cannot be read.\n`,
-    'latin1',
-  );
-
 // Git's names are decoded with this in place of bytes that are not UTF-8.
 const replacement = '\uFFFD';
-
-// Git's no-index comparison treats a directory symlink as a directory and looks for a child named null.
-const linkPatch = (path: string, target: Buffer) => {
-  // A target need not be UTF-8, and this keeps every byte. The names are plain ASCII once quoted.
-  const link = target.toString('latin1');
-  const source = quoteName('a/' + path);
-  const destination = quoteName('b/' + path);
-  const rows = link.split('\n');
-  const ending = link.endsWith('\n') ? '' : '\\ No newline at end of file\n';
-
-  if (!ending) {
-    rows.pop();
-  }
-
-  const body = rows.map((row) => '+' + row + '\n').join('');
-
-  return Buffer.from(
-    `diff --git ${source} ${destination}\nnew file mode 120000\n--- /dev/null\n+++ ${destination}\n@@ -0,0 +1,${rows.length} @@\n${body}${ending}`,
-    'latin1',
-  );
-};
 
 const generatedAttribute = 'linguist-generated';
 
@@ -493,6 +399,13 @@ const build = Effect.fn('build')(
     // A full ref, so a tag with the same short name cannot stand in for the branch.
     const baseRef = remote.code === 0 ? remote.output.trim() : 'refs/heads/main';
     const base = baseRef.replace(/^refs\/(?:remotes|heads)\//u, '');
+
+    // Before all else, so that a change while Git reads is noticed, at worst without a need.
+    const watch = yield* fileWatch({ root, baseRef, scratch: folder }, (args, copy) =>
+      execute(root, args, undefined, copy),
+    );
+
+    const before = yield* Effect.option(watch.read);
 
     const ancestor = yield* git(
       root,
@@ -905,6 +818,19 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
+    /** What the diff would show differently now, or nothing while a rebase is under way. */
+    const findChanges = Effect.gen(function* () {
+      const now = yield* watch.read;
+
+      if (now.isRebasing || Option.isNone(before)) {
+        return undefined;
+      }
+
+      const isUnknown = !now.hasBase && now.branch === before.value.branch;
+
+      return isUnknown ? undefined : compareFiles(before.value, now, files);
+    });
+
     return {
       branch: branch.trim(),
       base,
@@ -923,6 +849,7 @@ const build = Effect.fn('build')(
       readChanges,
       readVersions,
       searchText,
+      findChanges,
     };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),
