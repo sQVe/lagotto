@@ -70,7 +70,15 @@ const endIn = (page: SelectedPage, length: number) => {
   return isTouched === true ? Math.min(last.offset, length) : length;
 };
 
-/** Which characters of its lines a selection covers, unless it covers them all. */
+/** Whether a selection leaves out only space around the text of its first and last line. */
+const isWhole = (from: number, to: number, first?: PatchRow, last?: PatchRow) => {
+  const [start] = first?.text ?? [0];
+  const [, end] = last?.text ?? [0, 0];
+
+  return from <= start && to >= end;
+};
+
+/** Which characters of its lines a selection covers, unless it leaves out only space around them. */
 const charactersIn = (pages: readonly SelectedPage[]): Covered['characters'] => {
   const touched = pages.filter((page) => touchedRows(page).length > 0);
   const start = touched[0];
@@ -81,11 +89,11 @@ const charactersIn = (pages: readonly SelectedPage[]): Covered['characters'] => 
     return undefined;
   }
 
-  const length = touchedRows(end).at(-1)?.length ?? 0;
+  const last = touchedRows(end).at(-1);
   const from = startIn(start);
-  const to = endIn(end, length);
+  const to = endIn(end, last?.length ?? 0);
 
-  return from === 0 && to === length ? undefined : [from, to];
+  return isWhole(from, to, touchedRows(start)[0], last) ? undefined : [from, to];
 };
 
 /**

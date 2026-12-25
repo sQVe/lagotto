@@ -680,7 +680,8 @@ file with two changes and hidden lines between them.
    the last line that names both, a dotted line past what is between them and past the hidden lines.
    Point at another comment and expect its lines lit up and the other joining lines faint.
 3. Select a few words and press C. Expect them underlined, also after a reload. Select from one line
-   into the next and expect exactly that text underlined.
+   into the next and expect exactly that text underlined. Select all the text of two lines, without
+   the space before it, and expect both lines lit up and nothing underlined.
 4. Write a comment in a long file, scroll several screens away without leaving it and type. Expect
    the letters in the comment and no command to run. Make the window wide enough for the other
    layout, and expect the same.

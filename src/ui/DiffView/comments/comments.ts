@@ -175,7 +175,9 @@ const textRanges = ({ lines, numbers }: Column, covered: Comment): readonly Rang
 
   return lines.flatMap((line, at) => {
     const number = numbers[at]?.[under] ?? 0;
-    const start = number === from ? characters[0] : 0;
+    // The space before a line says nothing, so it gets no underline.
+    const indent = Math.max(0, line.textContent.search(/\S/u));
+    const start = number === from ? characters[0] : indent;
     const end = number === to ? characters[1] : line.textContent.length;
 
     return number >= from && number <= to ? lineRange(line, start, end) : [];

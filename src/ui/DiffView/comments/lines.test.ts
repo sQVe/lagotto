@@ -59,6 +59,21 @@ test.for([
   });
 });
 
+const indented = rowsOf('@@ -0,0 +1,3 @@\n+  one();\n+  two(); \n+  three();\n');
+
+test.for([
+  ['one line', edge(0, 2), edge(0, 8), [1], undefined],
+  ['several lines', edge(0, 2), edge(1, 8), [1, 2], undefined],
+  ['all but the first letter', edge(0, 3), edge(1, 8), [1, 2], [3, 8]],
+  ['all but the last letter', edge(0, 2), edge(1, 7), [1, 2], [2, 7]],
+] as const)('all the text of lines is those lines: %s', ([, first, last, lines, characters]) => {
+  expect(coverSelection([right({ rows: indented, first, last })], false)).toEqual({
+    lines: linesFrom([], lines),
+    under: 'new',
+    ...(characters ? { characters } : {}),
+  });
+});
+
 test('keeps the characters of a selection that goes on to the next page', () => {
   const pages = [right({ first: edge(3, 2) }), right({ rows: next, last: edge(0, 3) })];
 

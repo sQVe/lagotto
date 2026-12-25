@@ -13,6 +13,8 @@ export interface PatchRow {
   readonly old: number | undefined;
   readonly new: number | undefined;
   readonly length: number;
+  /** Where its text starts and ends, without the space around it. */
+  readonly text: readonly [number, number];
 }
 
 interface DrawnPage {
@@ -27,7 +29,11 @@ export interface Edge {
 
 type Drawn = Pick<FileDiffMetadata, 'hunks' | 'additionLines' | 'deletionLines'>;
 
-const lengthOf = (text = '') => text.replace(/\n$/u, '').length;
+const measure = (line = ''): Pick<PatchRow, 'length' | 'text'> => {
+  const { length } = line.replace(/\n$/u, '');
+
+  return { length, text: [line.length - line.trimStart().length, line.trimEnd().length] };
+};
 
 /**
  * Lists the lines of a page with the row each one is drawn in. Pierre puts lines that look alike
@@ -51,16 +57,16 @@ export const readRows = (diff: Drawn | null, layout: Layout): readonly PatchRow[
     const below = layout === 'unified' ? removed : 0;
 
     for (let line = 0; line < removed; line++) {
-      const length = lengthOf(diff.deletionLines[part.deletionLineIndex + line]);
+      const size = measure(diff.deletionLines[part.deletionLineIndex + line]);
 
-      rows.push({ row: top + line, old: old++, new: undefined, length });
+      rows.push({ row: top + line, old: old++, new: undefined, ...size });
     }
 
     for (let line = 0; line < added; line++) {
-      const length = lengthOf(diff.additionLines[part.additionLineIndex + line]);
+      const size = measure(diff.additionLines[part.additionLineIndex + line]);
       const both = isContext ? old++ : undefined;
 
-      rows.push({ row: top + below + line, old: both, new: next++, length });
+      rows.push({ row: top + below + line, old: both, new: next++, ...size });
     }
 
     top += Math.max(removed, below + added);
