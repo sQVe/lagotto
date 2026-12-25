@@ -161,6 +161,30 @@
   color: var(--color-text-quiet);
 }
 
+/* The bubble follows the name, because the button of the row covers the end. */
+[data-commented] [data-item-section='decoration'] {
+  order: 1;
+}
+
+/* A file with comments. Quiet, because the names matter more. The outline is Lucide's. */
+[data-commented] [data-item-section='content']::after {
+  content: '';
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-left: var(--space-3);
+  background: var(--color-control-icon);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* High contrast mode drops other backgrounds. */
+@media (forced-colors: active) {
+  [data-commented] [data-item-section='content']::after {
+    background: CanvasText;
+  }
+}
+
 /* Smaller than its slot, so it stays lighter than the names. */
 [data-icon-name='file-tree-icon-chevron'] {
   width: 10px;

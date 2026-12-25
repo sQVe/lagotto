@@ -17,6 +17,8 @@ export interface View extends Whitespace {
   readonly changed: readonly number[];
   readonly queue: readonly { readonly index: number; readonly off: boolean }[];
   readonly cleared: readonly { readonly index: number; readonly changed: boolean }[];
+  /** Files with comments. */
+  readonly commented: readonly number[];
   readonly actions: readonly Action[];
   readonly parts: readonly { readonly index: number; readonly left: number }[];
   readonly updated: readonly number[];
@@ -111,6 +113,8 @@ export const props = {
   queue: Schema.Array(Schema.Struct({ index: Schema.Int, off: Schema.Boolean })),
   /** The files cleared without reading them, and which of them changed since. */
   cleared: Schema.Array(Schema.Struct({ index: Schema.Int, changed: Schema.Boolean })),
+  /** Files with comments. */
+  commented: Schema.Array(Schema.Int),
   actions: Schema.Array(Action),
   /** Which files are viewed in part, and how many changed lines are left. */
   parts: Schema.Array(Schema.Struct({ index: Schema.Int, left: Schema.Int })),

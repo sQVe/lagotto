@@ -31,6 +31,8 @@ const view: View = {
   exposed: [],
   updated: [0],
   outdated: [{ index: 0 }],
+  // The first comment is on a file that is not in the review.
+  commented: [-1, 1],
   selection: [],
 };
 
@@ -74,8 +76,14 @@ test('a file says that it came with a load and that it is out of date again', ()
   expect(fileRow('Files/src/b.ts')).toMatchObject({
     'data-updated': undefined,
     'data-outdated': undefined,
-    'data-tip-detail': 'Modified · 1 changed line',
+    'data-tip-detail': 'Modified · 1 changed line · Has comments',
   });
+});
+
+test('only a file with comments shows that it has them', () => {
+  expect(fileRow('Files/src/a.ts')).toMatchObject({ 'data-commented': undefined });
+  expect(fileRow('Files/src/b.ts')).toMatchObject({ 'data-commented': '' });
+  expect(folderRow(false)).toMatchObject({ 'data-commented': undefined });
 });
 
 test('a folder says that files in it are out of date only while it is closed', () => {
