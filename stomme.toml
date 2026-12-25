@@ -212,7 +212,13 @@ imports = ["kit/keyboard/keyHints"]
 
 [modules."kit/overlays/commandPalette"]
 path = "src/kit/overlays/commandPalette.ts"
-imports = ["kit/icons", "kit/keyboard/keyHints", "kit/overlays/Tooltip", "kit/overlays/dialog"]
+imports = [
+  "kit/icons",
+  "kit/keyboard/keyHints",
+  "kit/overlays/Tooltip",
+  "kit/overlays/dialog",
+  "kit/overlays/restingPointer",
+]
 
 [modules."kit/overlays/contextMenu"]
 path = "src/kit/overlays/contextMenu.ts"
@@ -229,6 +235,10 @@ imports = ["kit/icons"]
 [modules."kit/overlays/optionMenu"]
 path = "src/kit/overlays/optionMenu.ts"
 imports = ["kit/controls/button", "kit/icons", "kit/overlays/Tooltip", "kit/overlays/menuCheck"]
+
+[modules."kit/overlays/restingPointer"]
+path = "src/kit/overlays/restingPointer.ts"
+imports = []
 
 [modules."kit/plural"]
 path = "src/kit/plural.ts"
