@@ -39,10 +39,11 @@ const looksDifferent = (next: View, view: View) => {
   const isCleared = next.cleared !== view.cleared || describesOther(next, view);
   const isViewedSame = next.viewed === view.viewed && sameParts(next.parts, view.parts);
   const isMarked = !isViewedSame || next.selection !== view.selection;
+  const isCommented = next.commented.join(',') !== view.commented.join(',');
 
   const isUpdated = next.updated !== view.updated || next.outdated !== view.outdated;
 
-  return [isRecounted, isMoved, isCleared, isMarked, isUpdated].includes(true);
+  return [isRecounted, isMoved, isCleared, isMarked, isUpdated, isCommented].includes(true);
 };
 
 const RenderTree = Mount.makeStream(

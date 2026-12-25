@@ -680,7 +680,9 @@ file with two changes and hidden lines between them.
    screen, not cut off, when that line is above it.
 2. Click one line number, Ctrl+click another past the hidden lines and press C. Expect one box under
    the last line that names both, a dotted line past what is between them and past the hidden lines.
-   Point at another comment and expect its lines lit up and the other joining lines faint.
+   Point at another comment and expect its lines lit up and the other joining lines faint. Expect a
+   speech bubble on the file in the tree, also while the pointer is on it, and “Has comments” in its
+   tooltip. Delete the comments of a file and expect its speech bubble to go.
 3. Select a few words and press C. Expect them underlined, also after a reload. Select from one line
    into the next and expect exactly that text underlined. Select all the text of two lines, without
    the space before it, and expect both lines lit up and nothing underlined.

@@ -161,6 +161,29 @@
   color: var(--color-text-quiet);
 }
 
+/* The bubble follows the name, because the button of the row covers the end. */
+[data-commented] [data-item-section='decoration'] {
+  order: 1;
+}
+
+/* A file with comments. In the color that joins a comment to its lines. */
+[data-commented] [data-item-section='content']::after {
+  content: '';
+  flex: none;
+  width: 12px;
+  height: 11px;
+  margin-left: var(--space-3);
+  background: var(--color-attention);
+  clip-path: path('M2 0h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5L2 11V9a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2z');
+}
+
+/* High contrast mode drops other backgrounds. */
+@media (forced-colors: active) {
+  [data-commented] [data-item-section='content']::after {
+    background: CanvasText;
+  }
+}
+
 /* Smaller than its slot, so it stays lighter than the names. */
 [data-icon-name='file-tree-icon-chevron'] {
   width: 10px;

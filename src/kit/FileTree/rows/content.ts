@@ -24,6 +24,7 @@ export interface Marks {
   readonly cleared: ReadonlyMap<number, boolean>;
   readonly updated: ReadonlySet<number>;
   readonly outdated: ReadonlySet<number>;
+  readonly commented: ReadonlySet<number>;
 }
 
 interface Context {
@@ -47,6 +48,8 @@ export interface RowContent {
   readonly canClear: (index: number) => boolean;
 }
 
+const flag = (isOn: boolean) => (isOn ? '' : undefined);
+
 const postponedIn = ({ queue, viewed }: View) => {
   const done = new Set(viewed);
   const postponed = queue.filter(({ index, off }) => off && !done.has(index));
@@ -62,6 +65,7 @@ export const marksOf = (view: View): Marks => ({
   cleared: new Map(view.cleared.map((file) => [file.index, file.changed])),
   updated: new Set(view.updated),
   outdated: new Set(view.outdated.map(({ index }) => index)),
+  commented: new Set(view.commented),
 });
 
 export const rowContent = ({
@@ -133,10 +137,13 @@ export const rowContent = ({
 
   /** How far the reader is with a file, for its looks. */
   const progressOf = (row: FileTreeVisibleRow) => ({
-    'data-viewed': isViewed(row) || isUnread(row) ? '' : undefined,
-    'data-updated': isAmong(marks().updated, row) ? '' : undefined,
-    'data-outdated': isAmong(marks().outdated, row) ? '' : undefined,
+    'data-viewed': flag(isViewed(row) || isUnread(row)),
+    'data-updated': flag(isAmong(marks().updated, row)),
+    'data-outdated': flag(isAmong(marks().outdated, row)),
   });
+
+  const hasComments = ({ kind, path }: FileTreeVisibleRow) =>
+    kind === 'file' && marks().commented.has(indexAt(path));
 
   const isOutside = ({ path }: FileTreeVisibleRow) =>
     shown().outside !== undefined && rows().indices.get(path) === shown().outside;
@@ -155,10 +162,11 @@ export const rowContent = ({
 
     const { isOff, since } = reasonFor(row);
     const why = (since === undefined ? '' : ' · ' + since) + (isOff ? ' · You put this off' : '');
+    const comments = hasComments(row) ? ' · Has comments' : '';
 
     const news = newsFor(row);
 
-    return { text, words: words + why + news };
+    return { text, words: words + why + news + comments };
   };
 
   const isHeading = (row: FileTreeVisibleRow) =>
@@ -242,13 +250,14 @@ export const rowContent = ({
   };
 
   const attributes = (row: FileTreeVisibleRow) => ({
-    'data-heading': isHeading(row) ? '' : undefined,
-    'data-hides-current': hidesCurrent(row) ? '' : undefined,
-    'data-selected': isSelected(row) ? '' : undefined,
+    'data-heading': flag(isHeading(row)),
+    'data-hides-current': flag(hidesCurrent(row)),
+    'data-selected': flag(isSelected(row)),
     ...progressOf(row),
     'data-button': buttonOn(row) && row.path.slice(0, -1),
-    'data-noted': sectionOf(row)?.note === undefined ? undefined : '',
-    'data-outside': isOutside(row) ? '' : undefined,
+    'data-noted': flag(sectionOf(row)?.note !== undefined),
+    'data-outside': flag(isOutside(row)),
+    'data-commented': flag(hasComments(row)),
     'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
     ...about(row),
   });

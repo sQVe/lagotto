@@ -351,6 +351,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               changed: model.changed,
               queue: model.queue,
               cleared: model.cleared,
+              commented: Array.from(new Set(model.comments.map(({ index }) => index))),
               actions: listActions(clearing, unread.length, keysOf(commands.review)),
               parts: model.parts.map(({ index, left }) => ({ index, left })),
               hideWhitespace,
