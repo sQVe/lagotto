@@ -177,7 +177,7 @@ export const showViewed = (
   const rest = element.querySelector<HTMLElement>('.fileLeft');
 
   if (!button || !since || !rest) {
-    return;
+    throw new Error('The header of a file lacks its parts');
   }
 
   const { text, tip, detail } = states[state ?? 'viewed'];
