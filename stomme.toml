@@ -13,7 +13,7 @@ extra_docs = ["docs/design-system.md"]
 
 [[large_files]]
 path = "src/ui/DiffView/viewport.ts"
-lines = 2210
+lines = 1830
 reason = "One scroll state machine, which a load also has to save and restore"
 
 [modules."app/browserHost"]
@@ -309,9 +309,35 @@ imports = [
   "ui/DiffView/scroll/scroller",
 ]
 
+[modules."ui/DiffView/arranging/lateFiles"]
+path = "src/ui/DiffView/arranging/lateFiles.ts"
+imports = [
+  "ui/DiffView/arranging/hiddenCode",
+  "ui/DiffView/arranging/resizing",
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/mounted",
+  "ui/DiffView/pages/stageSwap",
+  "ui/DiffView/scroll/readingSpot",
+  "ui/DiffView/scroll/scroller",
+]
+
 [modules."ui/DiffView/arranging/quietDiff"]
 path = "src/ui/DiffView/arranging/quietDiff.ts"
 imports = ["ui/DiffView/gaps", "ui/DiffView/layout/place", "ui/DiffView/layout/reviewLayout"]
+
+[modules."ui/DiffView/arranging/resizing"]
+path = "src/ui/DiffView/arranging/resizing.ts"
+imports = [
+  "ui/DiffView/arranging/hiddenCode",
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/textWidth",
+  "ui/DiffView/pages/blockHeights",
+  "ui/DiffView/pages/reviewDrawing",
+  "ui/DiffView/scroll/readingSpot",
+  "ui/DiffView/scroll/scroller",
+  "ui/DiffView/scroll/settling",
+]
 
 [modules."ui/DiffView/arranging/shownLines"]
 path = "src/ui/DiffView/arranging/shownLines.ts"
@@ -469,6 +495,10 @@ imports = [
 path = "src/ui/DiffView/layout/stops.ts"
 imports = ["core/lineRanges", "ui/DiffView/layout/place", "ui/DiffView/layout/reviewLayout"]
 
+[modules."ui/DiffView/layout/textWidth"]
+path = "src/ui/DiffView/layout/textWidth.ts"
+imports = []
+
 [modules."ui/DiffView/matchMarks"]
 path = "src/ui/DiffView/matchMarks.ts"
 imports = [
@@ -500,6 +530,15 @@ imports = [
   "ui/DiffView/prose",
   "ui/DiffView/scroll/horizontal",
   "ui/DiffView/selection",
+]
+
+[modules."ui/DiffView/pages/blockHeights"]
+path = "src/ui/DiffView/pages/blockHeights.ts"
+imports = [
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/mounted",
+  "ui/DiffView/partMarks",
+  "ui/DiffView/prose",
 ]
 
 [modules."ui/DiffView/pages/foreground"]
@@ -687,6 +726,21 @@ imports = ["ui/DiffView/layout/laidOut", "ui/DiffView/layout/reviewLayout"]
 path = "src/ui/DiffView/scroll/settle.ts"
 imports = []
 
+[modules."ui/DiffView/scroll/settling"]
+path = "src/ui/DiffView/scroll/settling.ts"
+imports = [
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/matchMarks",
+  "ui/DiffView/mounted",
+  "ui/DiffView/pages/blockHeights",
+  "ui/DiffView/pages/reviewDrawing",
+  "ui/DiffView/partMarks",
+  "ui/DiffView/scroll/heldLine",
+  "ui/DiffView/scroll/readingSpot",
+  "ui/DiffView/scroll/scroller",
+]
+
 [modules."ui/DiffView/selection"]
 path = "src/ui/DiffView/selection"
 public = [
@@ -730,7 +784,9 @@ imports = [
   "kit/style/codeStyle",
   "kit/style/rowHeights",
   "ui/DiffView/arranging/hiddenCode",
+  "ui/DiffView/arranging/lateFiles",
   "ui/DiffView/arranging/quietDiff",
+  "ui/DiffView/arranging/resizing",
   "ui/DiffView/arranging/shownLines",
   "ui/DiffView/arranging/whitespace",
   "ui/DiffView/comments",
@@ -744,9 +800,11 @@ imports = [
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/stopList",
   "ui/DiffView/layout/stops",
+  "ui/DiffView/layout/textWidth",
   "ui/DiffView/matchMarks",
   "ui/DiffView/mounted",
   "ui/DiffView/pages/blockDrawing",
+  "ui/DiffView/pages/blockHeights",
   "ui/DiffView/pages/foreground",
   "ui/DiffView/pages/neededPages",
   "ui/DiffView/pages/pageCache",
@@ -759,10 +817,10 @@ imports = [
   "ui/DiffView/partMarks",
   "ui/DiffView/prose",
   "ui/DiffView/scroll/announcing",
-  "ui/DiffView/scroll/heldLine",
   "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/scroller",
   "ui/DiffView/scroll/settle",
+  "ui/DiffView/scroll/settling",
   "ui/DiffView/selection",
   "ui/DiffView/spaceKey",
 ]
