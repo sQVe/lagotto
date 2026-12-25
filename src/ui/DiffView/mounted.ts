@@ -29,3 +29,7 @@ export type MountedBlocks = ReadonlyMap<ReturnType<typeof blockKey>, Mounted>;
 /** The drawn code of a page, once it is there. */
 export const drawnIn = (mounted: MountedBlocks, page: number): ShadowRoot | undefined =>
   mounted.get(page)?.element.querySelector('diffs-container')?.shadowRoot ?? undefined;
+
+/** Whether some of the diff could not be read. Unchanged code that the reader opened does not count. */
+export const lacksChanges = (item: Mounted | undefined): boolean =>
+  item?.failed === true && item.block.gap === undefined;

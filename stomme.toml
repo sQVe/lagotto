@@ -13,7 +13,7 @@ extra_docs = ["docs/design-system.md"]
 
 [[large_files]]
 path = "src/ui/DiffView/viewport.ts"
-lines = 4500
+lines = 4000
 reason = "One scroll state machine, which a load also has to save and restore"
 
 [modules."app/browserHost"]
@@ -454,16 +454,25 @@ imports = [
 
 [modules."ui/DiffView/partMarks"]
 path = "src/ui/DiffView/partMarks"
-public = ["src/ui/DiffView/partMarks/changedRows.ts", "src/ui/DiffView/partMarks/selectionMenu.ts"]
+public = [
+  "src/ui/DiffView/partMarks/changedRows.ts",
+  "src/ui/DiffView/partMarks/pointing.ts",
+  "src/ui/DiffView/partMarks/pressing.ts",
+  "src/ui/DiffView/partMarks/selectedButtons.ts",
+  "src/ui/DiffView/partMarks/selectionMenu.ts",
+]
 imports = [
   "core/lineRanges",
   "core/review",
   "kit/controls/button",
   "kit/icons",
+  "kit/keyboard/platform",
   "kit/overlays/Tooltip",
+  "kit/style/rowHeights",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/stops",
+  "ui/DiffView/mounted",
   "ui/DiffView/pages/pageCache",
   "ui/DiffView/pages/pageRenderer",
   "ui/DiffView/prose",
