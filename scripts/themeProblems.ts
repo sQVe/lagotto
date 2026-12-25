@@ -56,7 +56,13 @@ const pairs: Readonly<Record<string, readonly string[]>> = {
   'document-added-sign': ['document-added', 'selection-line'],
   'document-removed-sign': ['document-removed', 'selection-line'],
   'code-text': code,
-  'code-number': ['code', 'surface-inset', 'selection-line'],
+  'code-number': [
+    'code',
+    'code-added-current',
+    'code-removed-current',
+    'surface-inset',
+    'selection-line',
+  ],
   'code-viewed': ['code', 'document'],
   'code-viewed-picked': [
     'selection-line',
