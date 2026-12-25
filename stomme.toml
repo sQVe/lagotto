@@ -295,7 +295,7 @@ imports = [
   "core/review",
   "ui/DiffView/comments",
   "ui/DiffView/keptReview",
-  "ui/DiffView/strayTyping",
+  "ui/DiffView/versions",
   "ui/DiffView/viewport",
   "ui/reload/sameFiles",
 ]
@@ -519,6 +519,15 @@ imports = []
 [modules."ui/DiffView/strayTyping"]
 path = "src/ui/DiffView/strayTyping.ts"
 imports = ["ui/DiffView/spaceKey"]
+
+[modules."ui/DiffView/versions"]
+path = "src/ui/DiffView/versions.ts"
+imports = [
+  "ui/DiffView/comments",
+  "ui/DiffView/keptReview",
+  "ui/DiffView/strayTyping",
+  "ui/DiffView/viewport",
+]
 
 [modules."ui/DiffView/viewport"]
 path = "src/ui/DiffView/viewport.ts"

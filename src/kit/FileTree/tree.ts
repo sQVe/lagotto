@@ -61,15 +61,15 @@ const foldedIn = ({ sections }: Pick<View, 'sections'>) => {
   return new Set(folded);
 };
 
+/** Named among all files, so that a name stays the same in every list. */
+const nameAll = (files: Files) => ({ files, names: shortNames(files.map(({ path }) => path)) });
+
 export const drawTree = (
   node: HTMLElement,
   given: Files,
   view: View,
   report: Report,
 ): DrawnTree => {
-  // Named among all files, so that a name stays the same in every list.
-  const nameAll = (files: Files) => ({ files, names: shortNames(files.map(({ path }) => path)) });
-
   let named = nameAll(given);
   let shown = view;
   let rows = list(named, view);
