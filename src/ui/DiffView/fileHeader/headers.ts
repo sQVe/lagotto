@@ -12,15 +12,12 @@ interface Context {
   readonly documents: Pick<Documents, 'loaded' | 'rendered'>;
   /** The files whose preview cannot be drawn. */
   readonly failed: ReadonlySet<number>;
-  readonly states: Pick<FileStates, 'isLast' | 'isViewed' | 'isWaiting' | 'of'>;
+  readonly states: Pick<FileStates, 'isViewed' | 'of'>;
   readonly shown: Pick<ShownLines, 'of' | 'report'>;
   readonly leftIn: PartMarks['left'];
   readonly whitespaceOf: (index: number) => State['whitespace'];
   readonly position: (block: Block, item: Mounted) => void;
   readonly report: {
-    readonly view: (index: number) => void;
-    readonly review: (index: number) => void;
-    readonly putOff: (index: number) => void;
     readonly whitespace: (index: number) => void;
   };
   readonly actions: Pick<State, 'switchMode' | 'turnWhole'>;
@@ -59,13 +56,8 @@ export const fileHeaders = ({
     shown: shown.of(index),
     viewed: states.isViewed(index),
     state: states.of(index),
-    waiting: states.isWaiting(index),
-    last: states.isLast(index),
     left: leftIn(index),
     whitespace: whitespaceOf(index),
-    view: report.view,
-    turnReview: report.review,
-    putOff: report.putOff,
     turnWhitespace: report.whitespace,
   });
 
@@ -74,9 +66,8 @@ export const fileHeaders = ({
   const restoreFocus = (index: number, focused: Element | null) => {
     if (focused) {
       const mode = focused.getAttribute('value');
-      const own = ['.fileHeader', '.checkbox > input'].find((name) => focused.matches(name));
       const other = mode === null ? '[aria-pressed=true]' : `button[value="${CSS.escape(mode)}"]`;
-      const selector = own ?? other;
+      const selector = focused.matches('.fileHeader') ? '.fileHeader' : other;
 
       itemOf(index)?.element.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
     }

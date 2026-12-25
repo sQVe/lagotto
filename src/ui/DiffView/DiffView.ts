@@ -116,8 +116,6 @@ const props = {
   changed: Schema.Array(Schema.Int),
   /** Which files were cleared without reading them, and which of them changed since. */
   cleared: Schema.Array(Schema.Struct({ index: Schema.Int, changed: Schema.Boolean })),
-  /** Which files wait in Review, in order. */
-  waiting: Schema.Array(Schema.Int),
   /** The comments of the review. The text in a box counts from the moment it is there. */
   comments: Schema.Array(ShownComment),
   /** Which files are out of date, and whether each still differs from the base. */
@@ -173,9 +171,6 @@ const Messages = UiSchema.TaggedEnum({
   FailedCopy: {},
   /** Whether there is something to copy. */
   OfferedCopy: { available: Schema.Boolean },
-  ToggledViewed: { index: Schema.Int },
-  ToggledReview: { index: Schema.Int },
-  PutOff: { index: Schema.Int },
   ToggledWhitespace: { index: Schema.Int },
   /** A press can turn the mark of the whole current file. */
   TurnedFile: { index: Schema.Int },
@@ -407,15 +402,6 @@ const reportTo = (send: Send) => ({
   offering: (available: boolean) => {
     send(Messages.OfferedCopy({ available }));
   },
-  view: (index: number) => {
-    send(Messages.ToggledViewed({ index }));
-  },
-  review: (index: number) => {
-    send(Messages.ToggledReview({ index }));
-  },
-  putOff: (index: number) => {
-    send(Messages.PutOff({ index }));
-  },
   whitespace: (index: number) => {
     send(Messages.ToggledWhitespace({ index }));
   },
@@ -531,7 +517,7 @@ const drawReview = (
 
   let performed = sequence;
   let searched: typeof Search.Type | undefined;
-  let { listed: arranged, viewed, parts, changed, cleared, waiting, comments } = given;
+  let { listed: arranged, viewed, parts, changed, cleared, comments } = given;
   let { newer, updated } = given;
   const view = viewport(pane, files, readers, reportTo(send), { ...given, ...(kept && { kept }) });
 
@@ -585,8 +571,8 @@ const drawReview = (
       const isSame = next.viewed === viewed && next.parts === parts;
       const isAsRead = next.changed === changed && next.cleared === cleared;
 
-      if (!isSame || !isAsRead || next.waiting !== waiting) {
-        ({ viewed, parts, changed, cleared, waiting } = next);
+      if (!isSame || !isAsRead) {
+        ({ viewed, parts, changed, cleared } = next);
         view.mark(next);
       }
 

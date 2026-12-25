@@ -9,11 +9,10 @@ import { contextMenu, OpenedMenu } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
 import { commands, hotkey, keysOf, onlyName } from './commands.ts';
 import { Shown } from './DiffView/DiffView.ts';
-import { moveNames } from './DiffView/fileHeader/fileHeader.ts';
 import { wholeActions } from './DiffView/gaps/gaps.ts';
 import { selectionOf } from './DiffView/partMarks/selectionMenu.ts';
 import { foldFilesNames, foldFoldersNames } from './folding.ts';
-import { clearNames, returnName } from './queue.ts';
+import { clearNames, moveNames, returnName } from './queue.ts';
 
 type OpenedMenu = typeof OpenedMenu.Type;
 
@@ -170,7 +169,7 @@ const fileActions = (index: number, marked: Marked) => {
     },
     { value: 'path', label: 'Copy path', apart: true },
     { value: 'name', label: 'Copy file name' },
-    { value: 'viewed', label: mark, apart: true },
+    { value: 'viewed', label: mark, keys: keysOf(commands.viewed), apart: true },
     ...moveActions(index, marked),
     ...(listed.includes(index) ? [fold, ...whole] : []),
     { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },

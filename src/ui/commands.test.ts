@@ -1,16 +1,11 @@
 import { expect, test } from 'vitest';
 
 import { commands, hotkey, keysOf } from './commands.ts';
-import { moveKeys } from './DiffView/fileHeader/shortcut.ts';
 
 test('Shift is written before its key', () => {
   const command = { name: 'Example', key: ' ', modified: false, shifted: true };
 
   expect(keysOf(command, false)).toEqual(['Shift', 'Space']);
-});
-
-test('the buttons of a file header show the keys that work', () => {
-  expect(moveKeys).toEqual({ review: keysOf(commands.review), putOff: keysOf(commands.putOff) });
 });
 
 test.for([

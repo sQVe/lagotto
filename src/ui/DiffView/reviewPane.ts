@@ -44,11 +44,6 @@ export interface Reports {
   readonly copying: (step: 'started' | 'failed') => void;
   /** There is something to copy, or no longer. */
   readonly offering: (available: boolean) => void;
-  /** The checkbox of a file was clicked. */
-  readonly view: (index: number) => void;
-  /** The button that moves a file to or from Review was clicked. */
-  readonly review: (index: number) => void;
-  readonly putOff: (index: number) => void;
   readonly turned: (index: number) => void;
   /** Space was pressed at a viewed file, which only V takes back. */
   readonly skipped: (index: number) => void;

@@ -34,7 +34,6 @@
 .filePath {
   display: flex;
   min-width: 0;
-  margin-right: auto;
 }
 
 .fileFolder,

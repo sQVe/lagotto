@@ -23,7 +23,6 @@ const props = {
   listed: [0],
   viewed: [],
   parts: [],
-  waiting: [],
   cleared: [],
   changed: [],
   newer: [],
@@ -55,7 +54,7 @@ it.effect('hands the patch to Pierre', () =>
 it.effect('leaves out what is reported about another version, whose files have other numbers', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(DiffView, { ...props, version: 1 });
-    const message = { _tag: 'ToggledViewed' as const, index: 0 };
+    const message = { _tag: 'ToggledWhitespace' as const, index: 0 };
 
     scene.expectMount(RenderDiff({ ...props, version: 1 }));
     scene.mounted(RenderDiff, Reported.Reported({ version: 0, message }));

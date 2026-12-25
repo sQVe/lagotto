@@ -45,10 +45,10 @@ name.
    Tests, Docs, Config and Generated, in that order, with the diff in the same order. Added and
    deleted files have an A or a D at the right edge of their row, and modified files have no letter.
    Point at a row and expect how many changed lines are on screen. Press Whitespace hidden in a file
-   header and expect that number to follow. Each file header shows the lines added and removed.
-   Closed files next to each other join into one list, apart from the open files around it. The
-   replaced file and its folder both have a row. Drag from the end of one file into the next and
-   copy. Expect exactly the dragged text.
+   header and expect that number to follow. Each file header shows the lines added and removed,
+   right after the name. Closed files next to each other join into one list, apart from the open
+   files around it. The replaced file and its folder both have a row. Drag from the end of one file
+   into the next and copy. Expect exactly the dragged text.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
    and expect it to stay closed and selected, also after making the window taller. Click its header
@@ -310,7 +310,7 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    button to work there too. Expect a long path to shorten beside it.
 7. In Electron, close the sidebar. Drag the window by the empty part of the header at the top, and
    with no matching file by the empty page. Click the file name and expect the file to close. Click
-   the button, the checkbox and the window buttons, and expect each to work.
+   the button and the window buttons, and expect each to work.
 
 ## Collapse and expand all
 
@@ -465,27 +465,27 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
 
 1. Press V. Expect the file to leave the diff and the tree, the next one at the top, and a closed
    Done below Files that counts one. Open Done and click the file. Expect it alone in the diff,
-   open, with a check mark in its header and on its row, and a bar “Showing 1 file from Done” with a
-   cross. Press Space, and expect the file that you came from and the mark still there. Do it again
-   with Escape, the cross, N and P, and after picking the file with Ctrl+P. Go from it to another
-   file and expect it to leave the diff. Go to it again, press V and expect it back in its folder,
-   in the full diff, without its mark. Expect the same from its checkbox. Hold V and expect one file
-   marked. Press V until every file is viewed. Expect the review to go on in the order of the tree,
-   the bottom of the sidebar to count along, and the diff to say that nothing is left to view. Two
-   files with the same name should show their folders in Done, also while only one of them is there.
-   Mark a few lines of a file, then the whole file with its checkbox, and take that mark back.
-   Expect the lines still marked, also after a reload.
-2. Click the checkbox of a file in the middle of the screen. Expect it to leave without a scroll and
-   the next file to be the current one, with a orange edge in the tree. When that one is off screen,
-   expect the first V to go there and the next one to mark it. Do the same with the last file, and
-   expect the one above it to be the current one. Scroll and expect the current file to follow.
+   open, with “Viewed” in its header and a check mark on its row, and a bar “Showing 1 file from
+   Done” with a cross. Press Space, and expect the file that you came from and the mark still there.
+   Do it again with Escape, the cross, N and P, and after picking the file with Ctrl+P. Go from it
+   to another file and expect it to leave the diff. Go to it again, press V and expect it back in
+   its folder, in the full diff, without its mark. Expect the same from its right-click menu. Hold V
+   and expect one file marked. Press V until every file is viewed. Expect the review to go on in the
+   order of the tree, the bottom of the sidebar to count along, and the diff to say that nothing is
+   left to view. Two files with the same name should show their folders in Done, also while only one
+   of them is there. Mark a few lines of a file, then the whole file with V, and take that mark
+   back. Expect the lines still marked, also after a reload.
+2. Mark a file in the middle of the screen from its right-click menu. Expect it to leave without a
+   scroll and the next file to be the current one, with a orange edge in the tree. When that one is
+   off screen, expect the first V to go there and the next one to mark it. Do the same with the last
+   file, and expect the one above it to be the current one. Scroll and expect the current file to
+   follow.
 3. Scroll to the end and click in a file that does not reach the top. Press V and expect that file
    marked.
 4. Click a file header, a row in the tree and the View button, closing its menu, and press V after
-   each. Expect the file marked. Do the same with Space on a closed file. Reach a header and a
-   checkbox with Tab and expect Space to press them instead. Type a space and a v in the search
-   field and in the command menu. Click Text in the search field, type “viewed” and expect the word
-   there and no file marked.
+   each. Expect the file marked. Do the same with Space on a closed file. Reach a header with Tab
+   and expect Space to press it instead. Type a space and a v in the search field and in the command
+   menu. Click Text in the search field, type “viewed” and expect the word there and no file marked.
 5. Pick a kind, then press V at its last file. Expect to go on at its first file that is not viewed.
    The count still covers every file, and Done only those of the kind. Mark a file from its
    right-click menu and with Ctrl+K. Close a folder while the filter is on, press V and expect it to
@@ -584,10 +584,9 @@ its right-click menu.
 3. Go to a file in Files and press V. Expect the next file in Files. Go to one in Review and press
    V. Expect the first one left there. Mark the last change of a file in each list with Space and
    expect the same. View the last file in Files with V and expect the first file in Review. Put one
-   back in Files with its header button. Its tooltip should say “Remove from Review” and show R.
-   Click the checkbox of a file in Files instead and press R. Expect the file that took its place on
-   screen in Review. View the rest of Review and expect the list to go and the review to go on in
-   Files.
+   back in Files from its right-click menu, which should say “Remove from Review” and show R. Mark a
+   file in Files as viewed from its menu and press R. Expect the file that took its place on screen
+   in Review. View the rest of Review and expect the list to go and the review to go on in Files.
 4. Scroll into a file, then add a file above it to Review from its right-click menu. Expect the code
    on screen to stay. Open a viewed file from Done and press R. Expect it last in Review, without
    its mark.
