@@ -4,7 +4,7 @@ import type { LineRange } from '../../core/lineRanges.ts';
 import type { Part } from '../../core/review.ts';
 import { onMac } from '../../kit/keyboard/platform.ts';
 import { setTip } from '../../kit/overlays/Tooltip.ts';
-import { codeStyle, isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
+import { isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
 import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
 import { commentSubjects } from './comments/about.ts';
@@ -25,6 +25,7 @@ import type { From, OldReaders, Shown } from './gaps/gaps.ts';
 import { drawGap } from './gaps/row.ts';
 import { nothingKept } from './keptReview.ts';
 import type { KeptReview } from './keptReview.ts';
+import { columnRuler, dress } from './layout/columnRuler.ts';
 import { pagesIn, pageWith, placeIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
 import {
@@ -81,6 +82,7 @@ import { lineBelow, distanceTo } from './scroll/heldLine.ts';
 import type { HeldLine } from './scroll/heldLine.ts';
 import { horizontal } from './scroll/horizontal.ts';
 import { keptView } from './scroll/keptView.ts';
+import { passedEnd } from './scroll/passedEnd.ts';
 import { findAgain, readLines, seenOn } from './scroll/sameLine.ts';
 import type { ReadPage, SeenLine } from './scroll/sameLine.ts';
 import { afterResize } from './scroll/settle.ts';
@@ -151,32 +153,6 @@ const idleDelay = 120;
 const filesAhead = { onward: 60, back: 20 };
 const holdLimit = 300;
 const subpixel = 0.5;
-
-const dress = (element: HTMLElement, style: CodeStyle) => {
-  for (const [name, value] of Object.entries(codeStyle(style))) {
-    element.style.setProperty(name, value);
-  }
-};
-
-/** An unseen card that measures whether each of two columns fits 80 characters. */
-const columnRuler = () => {
-  const card = document.createElement('div');
-  const columns = document.createElement('div');
-
-  card.className = 'columnRuler';
-  card.append(columns);
-
-  return {
-    card,
-    columns,
-    fits: (style: CodeStyle) => {
-      // The card has a style of its own, so that asking does not move the code on screen.
-      dress(card, style);
-
-      return columns.getBoundingClientRect().width <= card.clientWidth;
-    },
-  };
-};
 
 /** Whether a page still has the height planned for it, because it is not drawn. */
 const isReserved = (element: HTMLElement) => element.style.height.endsWith('px');
@@ -251,6 +227,8 @@ export const viewport = (
   { page: read, base, before, after, ...old }: Readers,
   report: {
     active: (index: number) => void;
+    /** Which files were on screen at the end, once the reader leaves it. */
+    passedEnd: (files: readonly number[]) => void;
     /** A change was reached, at a line or a removed line of a file, or at 0 when it has none. */
     reached: (index: number, line: number, removed: boolean) => void;
     closed: (indices: readonly number[]) => void;
@@ -310,7 +288,7 @@ export const viewport = (
   saveWith: (next: typeof CommentKey.Type) => void;
   /** Shows each file with or without its whitespace changes. */
   hide: (next: Whitespace) => void;
-  /** Says in the headers which files are out of date. */
+  /** Says in the headers which files are out of date, and which came with the last load. */
   sayStates: (next: States) => void;
   toggle: (index: number) => void;
   /** Shows all code of a file, or hides the unchanged code again. */
@@ -1910,6 +1888,8 @@ export const viewport = (
     }
   };
 
+  const followEnd = passedEnd(report.passedEnd);
+
   const reportChange = () => {
     const stop = chosenStop();
     const shown = currentStop();
@@ -2388,6 +2368,11 @@ export const viewport = (
       current = visible.index;
       reportChange();
       reportActive(chosen?.index ?? current);
+
+      if (!isHeldBack()) {
+        followEnd({ top, maximum, headers: plan.headers });
+      }
+
       paint();
       painting.mark(Array.from(mounted.values()));
 

@@ -219,6 +219,28 @@ for (const [name, expected, change] of cases) {
   );
 }
 
+it.live('gives a file another version only when its diff changes', () =>
+  Effect.gen(function* () {
+    const { git, root, write } = yield* prepare();
+
+    const versions = Effect.map(readReview(root), ({ files }) =>
+      Object.fromEntries(files.map(({ path, version }) => [path, version])),
+    );
+
+    const before = yield* versions;
+
+    yield* git('add', '.');
+    yield* git('commit', '-qm', 'Rest');
+    expect(yield* versions).toEqual(before);
+
+    yield* write('edited.txt', long('Newer'));
+    const { 'edited.txt': edited, ...others } = yield* versions;
+
+    expect(edited).not.toBe(before['edited.txt']);
+    expect({ ...others, 'edited.txt': before['edited.txt'] }).toEqual(before);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('leaves the index alone, however Git refreshes it', () =>
   Effect.gen(function* () {
     const { git, root, look } = yield* prepare();
@@ -254,17 +276,26 @@ it.live('knows a submodule by its commit', () =>
   Effect.gen(function* () {
     const { git, root } = yield* prepare();
     const commit = ['commit', '-q', '--allow-empty', '-m', 'Next'];
+    const read = readReview(root);
+
+    const versionOf = ({ files }: Effect.Success<typeof read>) =>
+      files.find(({ path }) => path === 'module')?.version;
 
     yield* runGit(root + '/module', commit);
-    const { findChanges } = yield* readReview(root);
+    const before = yield* read;
 
     yield* git('add', 'module');
-    expect(yield* findChanges).toEqual(nothing);
+    expect(yield* before.findChanges).toEqual(nothing);
 
     yield* git('commit', '-qm', 'Module');
     yield* git('submodule', '--quiet', 'deinit', '--force', 'module');
     yield* git('commit', '-q', '--allow-empty', '-m', 'Next');
-    expect(yield* findChanges).toEqual(nothing);
+    expect(yield* before.findChanges).toEqual(nothing);
+
+    const version = versionOf(before);
+
+    expect(version).toBeDefined();
+    expect(versionOf(yield* read)).toBe(version);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

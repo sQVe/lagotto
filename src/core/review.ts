@@ -84,6 +84,8 @@ export const Review = Schema.Struct({
       /** The id of the old version, for a file that can hide lines. */
       old: Schema.optionalKey(Schema.String),
       mode: Schema.optionalKey(Schema.String),
+      /** Differs from that in another review when the diff of the file does. */
+      version: Schema.optionalKey(Schema.String),
       group: Group,
       reason: Schema.optionalKey(Schema.String),
     }),

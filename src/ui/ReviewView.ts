@@ -141,6 +141,13 @@ interface Pause {
 
 type Searched = Narrowed & Hiding & Parameters<typeof searchedIn>[0] & { opened: Opened };
 
+/** Where the reader is, and which files are still to be seen after a load. */
+interface Reading {
+  readonly selected: number;
+  readonly updated: readonly number[];
+  readonly sequence: number;
+}
+
 const statusNames: Record<string, string> = {
   A: 'Added',
   D: 'Deleted',
@@ -237,13 +244,23 @@ const shownAtFirst = (
   return !isDocument && hidesCode(gaps) ? 'part' : null;
 };
 
-const moveTo = <M extends { sequence: number }>(
+/** A file counts as updated until the reader has been there and moves on. */
+const updatedAfter = (
+  { selected, updated }: { selected: number; updated: readonly number[] },
+  index: number,
+) =>
+  index !== selected && updated.includes(selected)
+    ? updated.filter((other) => other !== selected)
+    : updated;
+
+const moveTo = <M extends Reading>(
   model: M,
   act: 'visit' | 'open' | 'match' | 'pick' | 'file' | 'part' | 'first' | 'last' | 'comment',
   index: number,
 ) => ({
   ...model,
   selected: index,
+  updated: updatedAfter(model, index),
   act,
   target: index,
   sequence: model.sequence + 1,
@@ -292,9 +309,7 @@ const endSearch = <
 };
 
 /** Goes to a file, out of the selection, the search and the filter when those leave it out. */
-const openFile = <
-  M extends Parameters<typeof select>[0] & { recent: readonly number[]; sequence: number },
->(
+const openFile = <M extends Parameters<typeof select>[0] & Reading & { recent: readonly number[] }>(
   opened: M,
   index: number,
 ) => {
@@ -389,7 +404,7 @@ const keepMatch = (
 };
 
 /** Makes a match the current one and goes to it, or only to its file while that stays closed. */
-const showMatch = <M extends Narrowed & { selected: number; sequence: number }>(
+const showMatch = <M extends Narrowed & Reading>(
   model: M,
   at: number,
   closed: readonly number[] = [],
@@ -407,13 +422,12 @@ const showMatch = <M extends Narrowed & { selected: number; sequence: number }>(
 
 /** Wrap in either direction and open the file. Stop on stale results or a hidden match. */
 const goToMatch = <
-  M extends Narrowed & {
-    selected: number;
-    sequence: number;
-    listed: readonly number[];
-    recent: readonly number[];
-    openMatches: readonly number[];
-  },
+  M extends Narrowed &
+    Reading & {
+      listed: readonly number[];
+      recent: readonly number[];
+      openMatches: readonly number[];
+    },
 >(
   model: M,
   at: number,
@@ -439,11 +453,7 @@ const goToMatch = <
   return { ...shown, openMatches, recent: recentAfter(model, selected) };
 };
 
-const goToFirst = <
-  M extends Narrowed & { listed: readonly number[]; selected: number; sequence: number },
->(
-  model: M,
-) => {
+const goToFirst = <M extends Narrowed & Reading & { listed: readonly number[] }>(model: M) => {
   const [first] = model.listed;
 
   return first === undefined || model.listed.includes(model.selected)
@@ -452,7 +462,7 @@ const goToFirst = <
 };
 
 /** Lets the reader stay in a file that is still listed, or goes on to the one after it. */
-const goToNearest = <M extends Parameters<typeof select>[0] & { sequence: number }>(model: M) => {
+const goToNearest = <M extends Parameters<typeof select>[0] & Reading>(model: M) => {
   const { sorted, order, listed, selected } = model;
   const isListed = new Set(listed);
 
@@ -472,7 +482,7 @@ const goToNearest = <M extends Parameters<typeof select>[0] & { sequence: number
  * Shows a file when each shows alone, also after the current one left the list. One file selected is
  * then the same as going to it, so the selection ends.
  */
-const settle = <M extends Parameters<typeof select>[0] & { sequence: number }>(model: M) => {
+const settle = <M extends Parameters<typeof select>[0] & Reading>(model: M) => {
   if (!model.choices.oneFile) {
     return model;
   }
@@ -490,14 +500,14 @@ const settle = <M extends Parameters<typeof select>[0] & { sequence: number }>(m
 };
 
 /** Goes to a file that is still listed. With the last one viewed and hidden, nothing is. */
-const goOn = <M extends { listed: readonly number[]; sequence: number }>(
+const goOn = <M extends Reading & { listed: readonly number[] }>(
   model: M,
   act: 'pick' | 'visit',
   index: number,
 ) => (model.listed.includes(index) ? moveTo(model, act, index) : model);
 
 /** Stays with the file on screen while it is listed, and goes to the first one otherwise. */
-const goToListed = <M extends { listed: readonly number[]; selected: number; sequence: number }>(
+const goToListed = <M extends Reading & { listed: readonly number[] }>(
   before: Pick<M, 'listed' | 'selected'>,
   model: M,
 ) => {
@@ -624,6 +634,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ClosedLoadProblem: {},
   UsedVersion: {},
   ViewedFile: { index: Schema.Int },
+  PassedEnd: { files: Schema.Array(Schema.Int) },
   ClickedFile: { index: Schema.Int },
   ToggledFiles: { files: Schema.Array(Schema.Int) },
   ExtendedSelection: {
@@ -1596,6 +1607,8 @@ const ReviewModel = Schema.Union([
     queueBefore: Schema.Array(Queued),
     /** The files in the folder that the keyboard is on, or nothing when it is elsewhere. */
     pointed: Schema.UndefinedOr(Schema.Array(Schema.Int)),
+    /** Files that came with a load, until the reader has been there. */
+    updated: Schema.Array(Schema.Int),
     /** Marks that could not be saved. They go with the next save. */
     unsavedMarks: Schema.Array(Mark),
     /** Files whose move to or from Review could not be saved. They go with the next save too. */
@@ -1740,6 +1753,7 @@ const openReview = ({
     undoable: [],
     queueBefore: [],
     pointed: undefined,
+    updated: [],
     unsavedMarks: [],
     unsavedPlaces: [],
     unsavedWaited: [],
@@ -1907,6 +1921,32 @@ const currentNow = (model: Ready, newer: Pick<Ready, 'listed' | 'sorted'>, same:
   return near ?? same.now(model.selected) ?? newer.sorted[0] ?? 0;
 };
 
+/** The files that are new or have another diff, and those the reader has not been to since a load. */
+const findUpdated = (
+  model: Ready,
+  files: ReturnType<typeof formatFiles>,
+  { viewed, changed, cleared }: typeof Marks.Type,
+  same: SameFiles,
+) => {
+  const versions = new Map(
+    model.review.files.map(({ version }, index) => [same.now(index), version]),
+  );
+
+  const left = new Set(same.allNow(model.updated));
+  // One that changed since the reader was done with it says that instead.
+  const known = new Set([...viewed, ...changed, ...cleared.map(({ index }) => index)]);
+
+  return files.flatMap(({ version }, index) => {
+    const before = versions.get(index);
+    const isChanged = before !== undefined && version !== undefined && before !== version;
+    const isNewer = !same.isKnown(index) || isChanged;
+
+    const isUpdated = isNewer || left.has(index);
+
+    return isUpdated && !known.has(index) ? [index] : [];
+  });
+};
+
 /** Shows a newer version of the review and keeps what the reader set, opened and closed. */
 const showNewer = (
   model: Ready,
@@ -1978,6 +2018,7 @@ const showNewer = (
     changed: marks.changed,
     queue: marks.queue,
     cleared: marks.cleared,
+    updated: findUpdated(model, files, marks, same),
     replaced: [],
     undoable: [],
     queueBefore: [],
@@ -2135,7 +2176,11 @@ export const ReviewViewNoDeps = Html.component({
     // The diff can still report the file before, which must not come back in place of the next one.
     ViewedFile: ({ model }, { index }) =>
       model.state === 'ready' && !showsCurrent(model) && model.visiting === undefined
-        ? { ...model, selected: index }
+        ? { ...model, selected: index, updated: updatedAfter(model, index) }
+        : model,
+    PassedEnd: ({ model }, { files }) =>
+      model.state === 'ready'
+        ? { ...model, updated: model.updated.filter((index) => !files.includes(index)) }
         : model,
     ClickedFile: (context, { index }) => {
       const { model } = context;
@@ -3020,7 +3065,10 @@ export const ReviewViewNoDeps = Html.component({
     const { counted, status } = describeSearch(model);
     const file = review.files[selected];
     const total = review.files.length;
-    const cleared = doneIn(model).size - model.viewed.length;
+    const done = doneIn(model);
+    const cleared = done.size - model.viewed.length;
+    const isDoneToo = model.updated.some((index) => done.has(index));
+    const updated = isDoneToo ? model.updated.filter((index) => !done.has(index)) : model.updated;
     const counts = viewedCount(h, { viewed: model.viewed.length, cleared }, total);
     const clearing = clearable(model).length;
     const unread = returnable(model);
@@ -3041,6 +3089,7 @@ export const ReviewViewNoDeps = Html.component({
           DiffView(h, {
             onEmit: {
               Scrolled: ({ index }) => ReviewMessage.ViewedFile({ index }),
+              PassedEnd: ({ files }) => ReviewMessage.PassedEnd({ files }),
               ReachedChange: ({ index, line, removed }) =>
                 ReviewMessage.ReachedChange({ index, line, removed }),
               ChangedClosed: ({ closed }) => ReviewMessage.ChangedClosed({ closed }),
@@ -3075,6 +3124,7 @@ export const ReviewViewNoDeps = Html.component({
               waiting,
               comments: model.comments,
               newer: outdatedFiles(model.newer),
+              updated,
               rendered: choices.rendered,
               layout,
               wrap,
@@ -3231,6 +3281,7 @@ export const ReviewViewNoDeps = Html.component({
               parts: model.parts.map(({ index, left }) => ({ index, left })),
               hideWhitespace,
               exposed: model.exposed,
+              updated,
               selected,
               fold: model.foldFolders,
             },

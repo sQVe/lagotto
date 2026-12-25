@@ -344,6 +344,20 @@ const areSame = (before: readonly FileState[] = [], now: readonly FileState[] = 
     return other !== undefined && isSameState(state, other);
   });
 
+/** Stands for what the diff of each file is made of, in a few characters. */
+export const versionIds = ({
+  files,
+}: FilesNow): ((file: { readonly path: string; readonly from?: string }) => string) => {
+  const byName = new Map(Array.from(files, ([path, states]) => [decode(path), states]));
+
+  return ({ path, from }) => {
+    const states = [path, from ?? path].flatMap((name) => byName.get(name) ?? []);
+    const parts = states.flatMap(({ before, mode, id, bytes }) => [before, mode, bytes ?? id]);
+
+    return createHash('sha1').update(parts.join('\0')).digest('base64url');
+  };
+};
+
 /** Finds which files of a review changed since the files were read before it. */
 export const compareFiles = (
   before: FilesNow,

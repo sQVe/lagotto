@@ -941,6 +941,19 @@ Use a fresh fixture. Allow about three seconds for each change to show.
    number, and no “Out of date” in the headers. Load and expect that branch.
 7. Start a rebase that stops at a conflict. Expect nothing new to show until it ends.
 
+## See what came with a load
+
+1. Mark one file as viewed. Edit it, the file you are at and two others, add a file, and load.
+   Expect a blue dot in the tree and “Updated” in the header of each, except the viewed one, which
+   says “Changed since viewed”.
+2. Go to another file with a dot. Expect the dot of the file you left to go away. Edit a file
+   without a dot and load. Expect a dot there too, and the others still there.
+3. Go through the files with a dot. Expect each dot to go away once you move on.
+4. Load changes in the last files of the diff, all short. Scroll to the end and back up. Expect
+   their dots to go away. Load again and mark a file with a dot as viewed. Expect only its dot to go
+   away.
+5. Close a folder with such files. Expect a dot on it.
+
 ## Review Markdown
 
 In a fresh disposable repository, commit a README.md on main with a heading, a paragraph, a list

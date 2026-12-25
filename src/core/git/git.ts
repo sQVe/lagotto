@@ -15,7 +15,7 @@ import type { HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts'
 import { isSearchable, textPattern } from '../textPattern.ts';
 import { captureDiff, captureUntracked } from './capture.ts';
 import type { Capture } from './capture.ts';
-import { compareFiles, fileWatch } from './filesNow.ts';
+import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
 import { writeNewFile } from './newFile.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
@@ -667,6 +667,14 @@ const build = Effect.fn('build')(
       return isUnknown ? undefined : compareFiles(before.value, now, files);
     });
 
+    const versionOf = Option.getOrUndefined(Option.map(before, versionIds));
+
+    const versioned = Array.from(files, (file) => {
+      const version = versionOf?.(file);
+
+      return { ...file, ...(version === undefined ? {} : { version }) };
+    });
+
     return {
       branch: branch.trim(),
       base,
@@ -675,7 +683,7 @@ const build = Effect.fn('build')(
       root,
       place,
       repository,
-      files,
+      files: versioned,
       readPage: (page: number) => readPage(snapshot, page),
       readPages,
       readBase,

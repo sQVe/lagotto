@@ -22,11 +22,12 @@ export interface Marks {
   readonly postponed: ReadonlySet<number>;
   /** Whether each cleared file changed since. */
   readonly cleared: ReadonlyMap<number, boolean>;
+  readonly updated: ReadonlySet<number>;
 }
 
 interface Context {
   readonly files: () => Files;
-  readonly rows: () => Pick<Rows, 'indices' | 'counts'>;
+  readonly rows: () => Pick<Rows, 'indices' | 'pathOf' | 'counts'>;
   readonly shown: () => View;
   /** The row of the current file. */
   readonly current: () => string | undefined;
@@ -58,6 +59,7 @@ export const marksOf = (view: View): Marks => ({
   changed: new Set(view.changed),
   postponed: postponedIn(view),
   cleared: new Map(view.cleared.map((file) => [file.index, file.changed])),
+  updated: new Set(view.updated),
 });
 
 export const rowContent = ({
@@ -116,6 +118,24 @@ export const rowContent = ({
     return since !== undefined ? 'changed' : undefined;
   };
 
+  /** A closed folder says it for the files in it. */
+  const isUpdated = (row: FileTreeVisibleRow) => {
+    const { updated } = marks();
+
+    return row.kind === 'directory'
+      ? !row.isExpanded &&
+          Array.from(updated).some(
+            (index) => rows().pathOf.get(index)?.startsWith(row.path) === true,
+          )
+      : updated.has(indexAt(row.path));
+  };
+
+  /** How far the reader is with a file, for its looks. */
+  const progressOf = (row: FileTreeVisibleRow) => ({
+    'data-viewed': isViewed(row) || isUnread(row) ? '' : undefined,
+    'data-updated': isUpdated(row) ? '' : undefined,
+  });
+
   const isOutside = ({ path }: FileTreeVisibleRow) =>
     shown().outside !== undefined && rows().indices.get(path) === shown().outside;
 
@@ -134,7 +154,9 @@ export const rowContent = ({
     const { isOff, since } = reasonFor(row);
     const why = (since === undefined ? '' : ' · ' + since) + (isOff ? ' · You put this off' : '');
 
-    return { text, words: words + why };
+    const news = isUpdated(row) ? ' · Updated' : '';
+
+    return { text, words: words + why + news };
   };
 
   const isHeading = (row: FileTreeVisibleRow) =>
@@ -199,7 +221,8 @@ export const rowContent = ({
     }
 
     if (row.kind === 'directory') {
-      const said = row.isExpanded ? {} : tip(row.name, folderFor(row).words);
+      const news = isUpdated(row) ? ' · Updated' : '';
+      const said = row.isExpanded ? {} : tip(row.name, folderFor(row).words + news);
 
       return { ...said, ...menuForFolder(folderPath(row.path, headingsAbove(shown().grouped))) };
     }
@@ -220,7 +243,7 @@ export const rowContent = ({
     'data-heading': isHeading(row) ? '' : undefined,
     'data-hides-current': hidesCurrent(row) ? '' : undefined,
     'data-selected': isSelected(row) ? '' : undefined,
-    'data-viewed': isViewed(row) || isUnread(row) ? '' : undefined,
+    ...progressOf(row),
     'data-button': buttonOn(row) && row.path.slice(0, -1),
     'data-noted': sectionOf(row)?.note === undefined ? undefined : '',
     'data-outside': isOutside(row) ? '' : undefined,

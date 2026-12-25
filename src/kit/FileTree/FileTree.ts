@@ -40,7 +40,9 @@ const looksDifferent = (next: View, view: View) => {
   const isViewedSame = next.viewed === view.viewed && sameParts(next.parts, view.parts);
   const isMarked = !isViewedSame || next.selection !== view.selection;
 
-  return [isRecounted, isMoved, isCleared, isMarked].includes(true);
+  const isUpdated = next.updated !== view.updated;
+
+  return [isRecounted, isMoved, isCleared, isMarked, isUpdated].includes(true);
 };
 
 const RenderTree = Mount.makeStream(

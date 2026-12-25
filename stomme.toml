@@ -18,7 +18,7 @@ reason = "One scroll state machine, which a load also has to save and restore"
 
 [[large_files]]
 path = "src/ui/ReviewView.ts"
-lines = 3500
+lines = 3550
 reason = "One model with every change to it"
 
 [modules."app/browserHost"]
@@ -377,6 +377,10 @@ imports = [
 path = "src/ui/DiffView/keptReview.ts"
 imports = ["ui/DiffView/gaps", "ui/DiffView/scroll/sameLine"]
 
+[modules."ui/DiffView/layout/columnRuler"]
+path = "src/ui/DiffView/layout/columnRuler.ts"
+imports = ["kit/style/codeStyle"]
+
 [modules."ui/DiffView/layout/place"]
 path = "src/ui/DiffView/layout/place.ts"
 imports = ["core/review"]
@@ -487,6 +491,10 @@ imports = []
 path = "src/ui/DiffView/scroll/keptView.ts"
 imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/prose"]
 
+[modules."ui/DiffView/scroll/passedEnd"]
+path = "src/ui/DiffView/scroll/passedEnd.ts"
+imports = []
+
 [modules."ui/DiffView/scroll/sameLine"]
 path = "src/ui/DiffView/scroll/sameLine.ts"
 imports = ["ui/DiffView/layout/place", "ui/DiffView/scroll/heldLine", "ui/DiffView/selection"]
@@ -545,6 +553,7 @@ imports = [
   "ui/DiffView/fileHeader",
   "ui/DiffView/gaps",
   "ui/DiffView/keptReview",
+  "ui/DiffView/layout/columnRuler",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/layout/rowLines",
@@ -560,6 +569,7 @@ imports = [
   "ui/DiffView/scroll/heldLine",
   "ui/DiffView/scroll/horizontal",
   "ui/DiffView/scroll/keptView",
+  "ui/DiffView/scroll/passedEnd",
   "ui/DiffView/scroll/sameLine",
   "ui/DiffView/scroll/settle",
   "ui/DiffView/selection",

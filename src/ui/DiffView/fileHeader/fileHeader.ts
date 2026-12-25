@@ -26,7 +26,7 @@ interface Header {
   };
 }
 
-export type FileState = 'outdated' | 'settled' | keyof typeof sinceWords;
+export type FileState = 'outdated' | 'settled' | 'updated' | keyof typeof sinceWords;
 
 interface Actions {
   rendered: boolean;
@@ -65,6 +65,7 @@ const states: Record<FileState, { text: string; tip: string; detail?: string }> 
   },
   viewed: { text: sinceWords.viewed, tip: sinceWords.viewed },
   cleared: { text: sinceWords.cleared, tip: sinceWords.cleared },
+  updated: { text: 'Updated', tip: 'Came with the changes you loaded' },
 };
 
 export const countLines = ({

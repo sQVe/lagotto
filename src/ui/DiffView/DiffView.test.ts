@@ -27,6 +27,7 @@ const props = {
   cleared: [],
   changed: [],
   newer: [],
+  updated: [],
   rendered: true,
   layout: 'automatic' as const,
   wrap: true,

@@ -19,6 +19,7 @@ export interface View extends Whitespace {
   readonly cleared: readonly { readonly index: number; readonly changed: boolean }[];
   readonly actions: readonly Action[];
   readonly parts: readonly { readonly index: number; readonly left: number }[];
+  readonly updated: readonly number[];
   readonly selection: readonly number[];
 }
 
@@ -115,6 +116,8 @@ export const props = {
   hideWhitespace: Schema.Boolean,
   /** Files that show their whitespace changes anyway. */
   exposed: Schema.Array(Schema.Int),
+  /** Which files to set apart, because the reader has not seen how they are now. */
+  updated: Schema.Array(Schema.Int),
   /** The files that the reader selected. Without any, only the current file is marked. */
   selection: Schema.Array(Schema.Int),
   /** The current file. */

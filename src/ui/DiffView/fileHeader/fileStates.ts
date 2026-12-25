@@ -10,6 +10,8 @@ interface Since {
 export interface States {
   /** The files that are out of date, and whether each still differs from the base. */
   readonly newer: readonly { readonly index: number; readonly differs: boolean }[];
+  /** The files that came with the last load. */
+  readonly updated: readonly number[];
 }
 
 interface FileStates {
@@ -34,14 +36,17 @@ const newerOf = ({ newer }: States) =>
 export const fileStates = (initial: Since & States): FileStates => {
   let since = sinceOf(initial);
   let newer = newerOf(initial);
+  let updated = new Set(initial.updated);
 
   return {
-    of: (index) => newer.get(index) ?? since.get(index),
+    of: (index) =>
+      newer.get(index) ?? since.get(index) ?? (updated.has(index) ? 'updated' : undefined),
     mark: (next) => {
       since = sinceOf(next);
     },
     say: (next) => {
       newer = newerOf(next);
+      updated = new Set(next.updated);
     },
   };
 };
