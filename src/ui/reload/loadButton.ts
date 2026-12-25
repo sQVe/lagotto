@@ -25,7 +25,9 @@ export const loadButton = <M>(
   const { name } = commands.load;
   const count = files.length + added;
   // Another branch is another review, so counting its files would say little.
-  const changed = plural(count, 'file') + ' changed since you loaded';
+  const unlisted = added === count ? 'not listed yet' : added + ' not listed yet';
+  const about = added === 0 ? '' : ', ' + unlisted;
+  const changed = plural(count, 'file') + ' changed since you loaded' + about;
   const reason = branch === undefined ? changed : branch + ' is checked out now';
   const number = branch === undefined ? String(count) : '';
   const action = isLoading ? 'Loading changes…' : name;

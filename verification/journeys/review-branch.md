@@ -936,7 +936,8 @@ Use a fresh fixture. Allow about three seconds for each change to show.
 3. Edit four files, one of them in a closed folder. Expect no marks in the tree. Point at the button
    and expect an orange ring on each file and on the folder. Move away and expect them to go. Reach
    the button with Tab and expect the rings again. Point at a file with one and expect “Out of date”
-   in its tooltip.
+   in its tooltip. Add a file while you point at the button. Expect its tooltip to say that the file
+   is not listed yet.
 4. Run a loop that saves files twice a second. Expect only the number to change. Close the sidebar
    and expect the button beside the one that opens it.
 5. Focus the button and press Enter. Expect the changes, no button, and the focus in the diff.

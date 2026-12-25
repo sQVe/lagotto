@@ -147,8 +147,9 @@
 
 /* An agent can change most files, so the rings only show while the page asks for them. */
 @container style(--tree-outdated: shown) {
-  [data-outdated]:not([data-outside]) [data-item-section='decoration']::before {
+  [data-type='item'][data-outdated] [data-item-section='decoration']::before {
     content: '';
+    flex: none;
     box-sizing: border-box;
     align-self: center;
     width: 7px;
