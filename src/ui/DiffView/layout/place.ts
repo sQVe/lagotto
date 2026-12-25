@@ -49,6 +49,19 @@ export const startsIn = (file: PagedFile, layout: Layout): readonly Start[] => {
 const holds = ({ first, pages }: Pages, page: number) =>
   page >= first && page < first + pages.length;
 
+/** Finds the page of a layout that a line of one version is on, or belongs before. */
+export const pageWith = (
+  file: PagedFile,
+  line: { readonly side: Side; readonly number: number },
+  layout: Layout,
+): number | undefined => {
+  const version = line.side === 'left' ? 0 : 1;
+  const starts = startsIn(file, layout);
+  const part = starts.findLastIndex((start) => start[version] <= line.number);
+
+  return starts.length === 0 ? undefined : pagesIn(file, layout).first + Math.max(0, part);
+};
+
 /** Finds the same line in the pages of a layout. */
 export const placeIn = (file: PagedFile, place: Place, layout: Layout): Place => {
   const target = pagesIn(file, layout);

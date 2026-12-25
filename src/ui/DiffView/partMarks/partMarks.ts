@@ -386,6 +386,19 @@ export const markButton = (press: () => void): HTMLButtonElement => {
   return button;
 };
 
+/** Starts a comment on the selected lines. */
+export const commentButton = (press: () => void): HTMLButtonElement => {
+  const button = buttonElement('icon', '', press);
+
+  button.append(iconElement(icons.comment));
+  button.classList.add('partButton');
+  button.tabIndex = -1;
+  button.ariaLabel = 'Comment';
+  setTip(button, 'Comment');
+
+  return button;
+};
+
 export const showMark = (button: HTMLButtonElement, viewed: boolean): void => {
   const action = 'Mark selected lines ' + (viewed ? 'as not viewed' : 'as viewed');
 

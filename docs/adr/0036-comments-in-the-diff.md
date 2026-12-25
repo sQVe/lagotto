@@ -1,0 +1,55 @@
+# ADR 0036: Write comments under the lines they are about
+
+**Date**: 2026-12-25\
+**Status**: Accepted
+
+## Context
+
+A reviewer writes many short comments while reading, and one comment can be about several places in
+a file. The reader has to see what each one is about without losing the code around it.
+
+## Decision
+
+Show a comment under the last of its lines, in the column of that version, as an annotation of the
+renderer in [ADR 0004](./0004-diff-renderer.md). It pushes the code down instead of covering it. The
+diff view owns the box and the renderer only gives it a place, so a page that is drawn again keeps
+the text, the cursor and an unfinished input method.
+
+Join it to its lines with a line in the gap beside the code: solid beside those lines, dotted past
+the ones between them. Light up the lines of the comment that is pointed at or written in, and fade
+the other joining lines. Underline characters instead, because a line beside the code cannot say
+which words are meant. All the text of a line counts as the line, because the space around it says
+nothing.
+
+A comment about lines beside each other does not name them, because the joining line shows them.
+
+A comment on a line that is hidden sits at the nearest line that shows. Name its own line there, and
+draw the bend dotted, so that it does not seem to be about the other one.
+
+Save while the reader types. There is no button to save or cancel, and only a failure says anything.
+Save one text at a time and then the latest one, so that an older text never replaces a newer. An
+empty comment goes away when the reader leaves it. Offer to undo every delete, one by one, until the
+reader closes that message, because deleting asks no question.
+
+Give each comment its own history to undo. The browser has one for the whole page, so there an undo
+in one comment could change another without the reader seeing it.
+
+Keep the page of a comment that is being written, however far the reader scrolls. Without the field,
+the next letter would run a hotkey.
+
+Leave the changes unmarked when the reader comments, because a question about a line does not mean
+that it is viewed.
+
+## Consequences
+
+The code moves down when a comment appears, but not when an edit starts or ends. Nothing in the
+comment says how to end an edit, because clicking elsewhere does it and the text is already saved.
+
+A rendered preview has no code lines, so its text cannot get a comment there.
+
+## Alternatives considered
+
+A column beside the code keeps the lines together, but takes the width that two versions need.
+
+Buttons to save and cancel are common in code review, but there each comment is sent to someone.
+Here the comments are the reader's own until they share them.

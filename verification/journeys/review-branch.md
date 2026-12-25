@@ -667,6 +667,36 @@ again from Ctrl+K.
    Press Undo and expect that line gone. Open the sidebar, make it as narrow as it goes and expect
    Done to keep its name, with the counts cut off and in full in the tooltip.
 
+## Comment on lines
+
+Go on with the same repository, in Unified, then do the first three steps in Side by side too. Use a
+file with two changes and hidden lines between them.
+
+1. Click a line number and press C. Expect a box under that line with the cursor in it, the line lit
+   up and a line that joins the two. Type a few words with the letters j, v and c, and expect no
+   other command to run. Press Escape and expect the text to stay, and C to work again. Do the same
+   with the button beside the check, with Comment in the right-click menu and with Ctrl+K.
+2. Click one line number, Ctrl+click another past the hidden lines and press C. Expect one box under
+   the last line that names both, a dotted line past what is between them and past the hidden lines.
+   Point at another comment and expect its lines lit up and the other joining lines faint.
+3. Select a few words and press C. Expect them underlined, also after a reload. Select from one line
+   into the next and expect exactly that text underlined. Select all the text of two lines, without
+   the space before it, and expect both lines lit up and nothing underlined.
+4. Write a comment in a long file, scroll several screens away without leaving it and type. Expect
+   the letters in the comment and no command to run. Make the window wide enough for the other
+   layout, and expect the same.
+5. Start a comment, write nothing and click a button below it. Expect the box gone and the button to
+   have worked. Comment on a line between hidden ones after showing the whole file, then hide them
+   again. Expect the comment at the nearest line, with the number of its own and a dotted bend.
+6. Click the bin of two comments. Expect “2 comments deleted.” Press Ctrl+Z twice and expect both
+   back. Empty a comment, press Escape and Undo, and expect its text back. Press Ctrl+Z in a comment
+   and expect only its text to change.
+7. Reload, and expect every comment in place. Change a commented line in the working tree, add lines
+   above another and reload. Expect the first to say that the line changed and show the old code,
+   and the second to have followed its line without a word.
+8. Make the saved comments read-only and type. Expect a message that says what to do and the text to
+   stay. Make them writable again, type once more and expect the message gone.
+
 ## Keep the choices
 
 Start the browser and Electron with the same empty `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, on two

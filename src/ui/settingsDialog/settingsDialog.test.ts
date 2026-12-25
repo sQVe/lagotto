@@ -51,6 +51,7 @@ const start = Effect.fn('start')(function* (
   scene.resolve(
     ReadReview,
     ReviewMessage.LoadedReview({
+      comments: { shown: [] },
       review,
       marks: { viewed: [], parts: [], changed: [], queue: [], cleared: [] },
       choices: { ...defaultChoices, ...choices },
@@ -396,6 +397,7 @@ it.effect('keeps what one repository hides unsaved while another one is saved', 
     story.resolve(
       ReadReview,
       ReviewMessage.LoadedReview({
+        comments: { shown: [] },
         review: { branch: 'topic', base: 'origin/main', files: [file('view.ts')] },
         marks: { viewed: [], parts: [], changed: [], queue: [], cleared: [] },
         choices: defaultChoices,

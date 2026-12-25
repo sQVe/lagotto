@@ -1,0 +1,77 @@
+import { expect, it } from 'vitest';
+
+import {
+  changeComment,
+  dropComment,
+  failSave,
+  finishSave,
+  startSave,
+  undoDelete,
+} from './comments.ts';
+import type { Commented } from './comments.ts';
+
+const about = { index: 0, lines: { old: [], new: [[3, 3] as const] }, under: 'new' as const };
+
+const comment = (id: string, text: string) => ({ ...about, id, text });
+
+const nothing: Commented = {
+  comments: [],
+  unsavedComments: [],
+  savingComments: false,
+  commentsProblem: undefined,
+  deletedComments: [],
+};
+
+const texts = (all: readonly { readonly text: string }[]) => all.map(({ text }) => text);
+
+it('saves the latest text once the save before it is done', () => {
+  const first = startSave(changeComment(nothing, comment('a', 'W')));
+
+  const typed = startSave(
+    changeComment(changeComment(first.model, comment('a', 'Wh')), comment('a', 'Why')),
+  );
+
+  expect(first.saves.map(texts)).toEqual([['W']]);
+  expect(typed.saves).toEqual([]);
+
+  const next = startSave(finishSave(typed.model));
+
+  expect(next.saves.map(texts)).toEqual([['Why']]);
+  expect(startSave(finishSave(next.model)).saves).toEqual([]);
+});
+
+it('keeps a text that could not be saved, unless there is a newer one', () => {
+  const both = changeComment(changeComment(nothing, comment('a', 'One')), comment('b', 'Two'));
+  const { model, saves } = startSave(both);
+  const typed = changeComment(model, comment('a', 'One more'));
+  const failed = failSave(typed, saves[0] ?? [], 'Disk is full.');
+
+  expect(failed.commentsProblem).toBe('Disk is full.');
+  expect(texts(failed.unsavedComments)).toEqual(['Two', 'One more']);
+  expect(finishSave(failed).commentsProblem).toBeUndefined();
+});
+
+it('brings back deleted comments one by one, the last one first', () => {
+  const both = changeComment(changeComment(nothing, comment('a', 'One')), comment('b', 'Two'));
+  const none = dropComment(dropComment(both, comment('a', 'One')), comment('b', 'Two'));
+
+  expect(none.comments).toEqual([]);
+  expect(texts(none.unsavedComments)).toEqual(['', '']);
+
+  const one = undoDelete(none);
+
+  expect(texts(one.comments)).toEqual(['Two']);
+  expect(texts(one.unsavedComments)).toEqual(['', 'Two']);
+  expect(texts(undoDelete(one).comments)).toEqual(['Two', 'One']);
+  expect(undoDelete(nothing)).toEqual(nothing);
+});
+
+it('does not offer to bring back a comment that never had text', () => {
+  expect(dropComment(nothing, comment('a', ' ')).deletedComments).toEqual([]);
+});
+
+it('does not save the old code of a comment again', () => {
+  const { saves } = startSave(changeComment(nothing, { ...comment('a', 'Why?'), was: ['old'] }));
+
+  expect(saves[0]?.[0]).toEqual(comment('a', 'Why?'));
+});

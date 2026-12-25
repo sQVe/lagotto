@@ -151,3 +151,52 @@
 [data-line][data-selected] {
   --diffs-line-bg: var(--color-selection-line);
 }
+
+/* A comment is drawn between two lines, and has no line number. */
+[data-line-annotation],
+[data-gutter-buffer='annotation'] {
+  --diffs-annotation-bg: var(--color-code);
+}
+
+/* Joins a comment to its lines: solid beside them, dotted past the lines between them. */
+[data-tie] {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+
+    /* A border like the bend into the comment, because scaled screens round other widths otherwise. */
+    border-left: 2px solid transparent;
+    pointer-events: none;
+  }
+
+  &:is([data-tie='solid'], [data-tie='faint'])::after {
+    border-color: var(--color-attention);
+  }
+
+  &:is([data-tie='dotted'], [data-tie='faintDotted'])::after {
+    background: repeating-linear-gradient(var(--color-attention) 0 2px, transparent 2px 5px)
+      border-box;
+  }
+
+  &:is([data-tie='faint'], [data-tie='faintDotted'])::after {
+    opacity: 0.25;
+  }
+}
+
+/* The lines of the comment that the reader points at or writes in. */
+[data-line][data-line-type][data-about] {
+  --diffs-line-bg: var(--color-selection-line);
+}
+
+::highlight(commented) {
+  text-decoration: underline 2px var(--color-attention);
+}
+
+::highlight(current-comment) {
+  background: var(--color-selection);
+  color: var(--color-selection-text);
+}

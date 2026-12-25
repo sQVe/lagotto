@@ -203,6 +203,20 @@
   }
 }
 
+/* The joining line of a comment goes on past the hidden lines. */
+.gapRow[data-passed]::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: var(--code-start, 0);
+  width: 2px;
+  background: repeating-linear-gradient(var(--color-attention) 0 2px, transparent 2px 5px);
+}
+
+.gapRow[data-faint]::before {
+  opacity: 0.25;
+}
+
 /* As wide as the line numbers. */
 .gapArrows {
   display: flex;
@@ -233,12 +247,21 @@
   }
 }
 
-/* Marks the selected lines as viewed, at the right end of the first one. */
-.partButton {
+/* What a reader can do with the selected lines, at the right end of the first one. */
+.partButtons {
   position: absolute;
   z-index: 1;
   top: 0;
   right: calc(var(--space-4) + var(--space-2));
+  display: flex;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.partButton {
+  position: relative;
   height: var(--size-line);
   color: var(--color-text-quiet);
 

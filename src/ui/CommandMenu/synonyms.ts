@@ -29,6 +29,10 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   putOff: 'later, postpone, defer, snooze, delay, not now, come back',
   viewedChange:
     'reviewed selection, read lines, done selection, finished block, checked lines, seen lines, selected code, review range, partially reviewed',
+  comment:
+    'note, annotate, remark, write feedback, add comment, review comment, leave note, message, ask question, reply',
+  undoDelete:
+    'restore comment, bring back, recover, revert deletion, get back, undelete, removed comment, return note',
   editor:
     'ide, external editor, vim, neovim, vscode, zed, emacs, jetbrains, edit file, launch, open externally',
   copy: 'clipboard, copy text, selected lines, copy code, highlighted text, copy snippet, copy range, copy diff',

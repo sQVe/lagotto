@@ -6,6 +6,7 @@ import { Story } from 'effect/ui/testing';
 
 import { WatchMenus } from '../kit/overlays/contextMenu.ts';
 import { ActionMenu, ActionMenuMessage, CopyText } from './ActionMenu.ts';
+import { selectionIndex } from './DiffView/partMarks/selectionMenu.ts';
 
 const props = {
   paths: ['src/one.ts', 'two.ts'],
@@ -58,6 +59,7 @@ it.effect.each([
   ['file', 'expandAll', { _tag: 'FoldedFiles', closed: false }],
   ['selection', 'selection', { _tag: 'CopiedSelection' }],
   ['selection', 'editorAtLines', { _tag: 'PickedEditor' }],
+  ['selection', 'comment', { _tag: 'CommentedSelection' }],
   ['selection', 'lines', { _tag: 'MarkedSelection' }],
 ] as const)('leaves the action of %s to the diff', ([kind, action, event]) =>
   Effect.gen(function* () {
@@ -81,14 +83,27 @@ it.effect('reports a new menu and a failed copy', () =>
 );
 
 it.effect.each([
-  [0, ['Copy', 'Open in editor']],
-  [1, ['Copy', 'Open in editor', 'Mark selected lines as viewed']],
-  [2, ['Copy', 'Open in editor', 'Mark selected lines as not viewed']],
-] as const)('a selection of kind %i offers what fits its lines', ([index, labels]) =>
+  [{ marked: 'none', commentable: false }, ['Copy', 'Open in editor']],
+  [
+    { marked: 'some', commentable: false },
+    ['Copy', 'Open in editor', 'Mark selected lines as viewed'],
+  ],
+  [
+    { marked: 'viewed', commentable: false },
+    ['Copy', 'Open in editor', 'Mark selected lines as not viewed'],
+  ],
+  [{ marked: 'none', commentable: true }, ['Copy', 'Open in editor', 'Comment']],
+  [
+    { marked: 'viewed', commentable: true },
+    ['Copy', 'Open in editor', 'Comment', 'Mark selected lines as not viewed'],
+  ],
+] as const)('offers what a selection of %o can do', ([selection, labels]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, props);
 
     scene.expectMount(WatchMenus({ open: false }));
+    const index = selectionIndex(selection);
+
     scene.mounted(WatchMenus, { kind: 'selection', index, byKey: false, anchor });
     scene.emitted({ _tag: 'OpenedMenu' });
     scene.expect(HtmlLocator.role('menuitem')).toHaveCount(labels.length);

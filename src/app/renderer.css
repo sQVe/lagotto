@@ -22,6 +22,7 @@
 @import '../kit/keyboard/keyHints.css' layer(kit);
 @import '../ui/DiffView/fileHeader/fileHeader.css' layer(kit);
 @import '../ui/DiffView/viewport.css' layer(kit);
+@import '../ui/DiffView/comments/comments.css' layer(kit);
 @import '../kit/FileTree/fileTree.css' layer(kit);
 @import '../ui/DiffView/prose/imagePreview.css' layer(kit);
 @import '../kit/controls/resizer.css' layer(kit);

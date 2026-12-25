@@ -1,3 +1,5 @@
+import type { FileDiffMetadata } from '@pierre/diffs';
+
 import { addLines, countLines, noLines } from '../../core/lineRanges.ts';
 import type { LineRange } from '../../core/lineRanges.ts';
 import type { Part } from '../../core/review.ts';
@@ -6,12 +8,15 @@ import { setTip } from '../../kit/overlays/Tooltip.ts';
 import { codeStyle, isSameStyle, lineHeight } from '../../kit/style/codeStyle.ts';
 import type { CodeStyle } from '../../kit/style/codeStyle.ts';
 import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
+import { diffComments } from './comments/comments.ts';
+import { coverSelection, lastLine } from './comments/lines.ts';
+import type { After, Comment, Covered, SelectedPage } from './comments/lines.ts';
 import { currentLine } from './currentLine.ts';
 import { attachHeader, dockInput, showViewed } from './fileHeader/fileHeader.ts';
 import { gapStore } from './gaps/gaps.ts';
-import type { From, OldReaders, Shown } from './gaps/gaps.ts';
+import type { From, Gap, OldReaders, Shown } from './gaps/gaps.ts';
 import { drawGap } from './gaps/row.ts';
-import { pagesIn, placeIn } from './layout/place.ts';
+import { pagesIn, pageWith, placeIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
 import {
   blockKey as key,
@@ -47,8 +52,11 @@ import { pageCache } from './pages/pageCache.ts';
 import { pagePrefetch } from './pages/pagePrefetch.ts';
 import { pageRenderer } from './pages/pageRenderer/pageRenderer.ts';
 import type { DiffSlot, Drawing } from './pages/pageRenderer/pageRenderer.ts';
-import { markButton, partMarks, pickIn, showMark } from './partMarks/partMarks.ts';
+import { linesOn, readRows } from './partMarks/changedRows.ts';
+import type { PatchRow } from './partMarks/changedRows.ts';
+import { commentButton, markButton, partMarks, pickIn, showMark } from './partMarks/partMarks.ts';
 import type { Picked, PickedLines } from './partMarks/partMarks.ts';
+import { selectionIndex } from './partMarks/selectionMenu.ts';
 import type { Row } from './prose/markdown.ts';
 import { loadDocument, loadPictures, renderRow, reveal, rowsToOpen } from './prose/prose.ts';
 import { blockWith, codeFrom, numberOf, stretchesIn, withoutWhitespace } from './quietDiff.ts';
@@ -81,6 +89,7 @@ interface Mounted {
   markedFrom?: number | undefined;
   markedTo?: number | undefined;
   viewedMark?: number | undefined;
+  commentMark?: number | undefined;
   /** Its page could not be read, so an error is in its place. */
   failed?: boolean | undefined;
 }
@@ -124,6 +133,15 @@ interface Place {
 interface Whitespace {
   readonly hideWhitespace: boolean;
   readonly exposed: readonly number[];
+}
+
+/** Lines to comment on, and where the first of them is. */
+interface About {
+  readonly index: number;
+  readonly covered: Covered;
+  readonly first: PickedLines['first'];
+  /** The page of the last one. */
+  readonly last: Block;
 }
 
 /** One of the changes of a file, or its first or last one once its preview has loaded. */
@@ -230,6 +248,18 @@ const numberStart = (cell: HTMLElement) => {
 /** How many changes from the top of the screen to look at for one that is not viewed. */
 const mostShown = 40;
 
+/** The numbers of hidden lines in both versions. */
+const hiddenLines = ({ old, next, lines }: Pick<Gap, 'old' | 'next' | 'lines'>) => ({
+  old: [old, old + lines - 1] as const,
+  new: [next, next + lines - 1] as const,
+});
+
+const isNear = ({ top, height }: Block, view: { top: number; height: number }) =>
+  top < view.top + view.height + overscan.ahead && top + height > view.top - overscan.ahead;
+
+const firstRow = ({ rows, side, first }: SelectedPage & { readonly rows: readonly PatchRow[] }) =>
+  linesOn(rows, side)[first?.line ?? 0]?.row ?? 0;
+
 /** The room above a change, for the lines that come before it. */
 const leadLines = 3;
 
@@ -264,8 +294,18 @@ export const viewport = (
     whitespace: (index: number) => void;
     /** Lines were marked, or their marks were taken away. */
     lines: (picked: readonly Picked[], viewed: boolean, go: boolean) => void;
+    /** The text of a comment changed. */
+    commented: (comment: Comment) => void;
+    /** A comment was deleted or emptied, with the text to bring back. */
+    uncommented: (comment: Comment) => void;
   },
-  initial: Choice & Viewed & Whitespace & { listed: readonly number[]; rendered: boolean },
+  initial: Choice &
+    Viewed &
+    Whitespace & {
+      listed: readonly number[];
+      rendered: boolean;
+      comments: readonly Comment[];
+    },
 ): {
   visit: (index: number) => void;
   /** Opens a closed file. */
@@ -293,6 +333,9 @@ export const viewport = (
   copy: () => void;
   /** Asks where the reader is, in one file, or anywhere for -1. */
   locate: (index: number) => void;
+  /** Starts a comment on what is selected, or on the current change. */
+  comment: () => void;
+  showComments: (next: readonly Comment[]) => void;
   close: () => void;
 } => {
   const controller = new AbortController();
@@ -626,6 +669,7 @@ export const viewport = (
     try {
       paint();
       actions.markChange(items);
+      actions.markComments(items);
     } finally {
       activeView = undefined;
     }
@@ -687,6 +731,7 @@ export const viewport = (
       item.markedFrom = undefined;
       item.markedTo = undefined;
       item.viewedMark = undefined;
+      item.commentMark = undefined;
       item.stopDepths = undefined;
 
       if (!drawing.wrap) {
@@ -716,7 +761,11 @@ export const viewport = (
     };
 
     // The first diff waits for the highlighter. Until it is drawn, keep the reserved height.
-    item.slot = renderer.mount(element, block, text, { paint: repaint, drawn });
+    item.slot = renderer.mount(element, block, text, {
+      paint: repaint,
+      drawn,
+      notesOn: (diff) => actions.notesOn(block, diff),
+    });
 
     if (!status.drawn) {
       startForeground(item);
@@ -1061,6 +1110,57 @@ export const viewport = (
 
   marks.set(viewed, initial.parts);
 
+  /** Grows when other comments are there, or another one is lit up. */
+  let commentVersion = 1;
+
+  const comments = diffComments({
+    layout: () => drawing.layout,
+    report: { changed: report.commented, dropped: report.uncommented },
+    place: () => {
+      actions.placeComments();
+    },
+    paint: () => {
+      commentVersion++;
+      actions.markComments(mounted.values());
+    },
+    leave: () => {
+      node.focus({ preventScroll: true });
+    },
+    isAway: () => {
+      const { activeElement } = document;
+
+      return activeElement !== document.body && !node.contains(activeElement);
+    },
+    signal,
+  });
+
+  /** What is around a page of code in its file, because hidden lines can have comments. */
+  const aroundOf = (block: Block): { readonly isFirst: boolean; readonly after: After } => {
+    const place = plan.blocks.indexOf(block);
+    const next = plan.blocks[place + 1];
+
+    const start = plan.blocks.findIndex(
+      ({ index, rows }) => index === block.index && rows !== undefined,
+    );
+
+    const isFirst = start === place;
+
+    if (next?.index !== block.index || next.page < 0) {
+      return { isFirst, after: 'end' };
+    }
+
+    const { hidden } = next.rows === undefined ? gaps.partsOf(next.index, next.gap ?? 0) : {};
+
+    return { isFirst, after: hidden ? hiddenLines(hidden) : 'page' };
+  };
+
+  /** A page can finish loading after the plan that it was asked for. */
+  const notesOn = (asked: Block, diff: FileDiffMetadata) => {
+    const block = plan.blocks.find((other) => key(other) === key(asked));
+
+    return block ? comments.notesOn(block, diff, aroundOf(block)) : [];
+  };
+
   const firstStopIn = (index: number) => {
     const start = startOf(index);
 
@@ -1115,7 +1215,12 @@ export const viewport = (
     return result;
   };
 
-  const isUnwrapped = ({ block, element }: Mounted): boolean => {
+  const isUnwrapped = ({ block, element, slot }: Mounted): boolean => {
+    // A comment pushes down the lines below it.
+    if (slot && slot.notes.length > 0) {
+      return false;
+    }
+
     if (!drawing.wrap) {
       return true;
     }
@@ -1389,19 +1494,162 @@ export const viewport = (
     }
   };
 
+  /** How far right the code of a version starts in the pages of a file. */
+  const codeStart = (index: number, version: 'old' | 'new') => {
+    const side = (version === 'old' ? '[data-deletions]' : '[data-additions]') + ' [data-line]';
+
+    for (const { block, element } of mounted.values()) {
+      const isCode = block.index === index && block.rows !== undefined;
+      const drawn = isCode ? drawnPage(block.page) : undefined;
+
+      if (!drawn) {
+        continue;
+      }
+
+      const line = drawn.querySelector(side) ?? drawn.querySelector('[data-unified] [data-line]');
+
+      if (line) {
+        const edge = element.getBoundingClientRect().left + element.clientLeft;
+
+        return line.getBoundingClientRect().left - edge;
+      }
+    }
+
+    return undefined;
+  };
+
+  /** Continues the joining line of a comment past lines that are hidden. */
+  const markGap = ({ index, gap = 0 }: Block, element: HTMLElement) => {
+    const { hidden } = gaps.partsOf(index, gap);
+    const pass = hidden && comments.passes(index, hiddenLines(hidden));
+
+    element.toggleAttribute('data-passed', pass !== undefined);
+    element.toggleAttribute('data-faint', pass?.isFaint === true);
+
+    if (pass) {
+      element.style.setProperty('--code-start', pixels(codeStart(index, pass.version) ?? 0));
+    }
+  };
+
+  /** Draws the joining lines of pages that do not show them as they are now. */
+  const markComments = (items: Iterable<Mounted>) => {
+    let isChanged = false;
+
+    for (const item of items) {
+      const { block, element } = item;
+      const drawn = block.rows === undefined ? undefined : drawnPage(block.page);
+
+      if (drawn && item.commentMark !== commentVersion) {
+        comments.paintPage({ index: block.index, root: drawn });
+        item.commentMark = commentVersion;
+        isChanged = true;
+      }
+
+      if (block.page >= 0 && isGap(block)) {
+        markGap(block, element);
+      }
+    }
+
+    if (isChanged) {
+      const pages = Array.from(mounted.values()).flatMap(({ block }) => {
+        const drawn = block.rows === undefined ? undefined : drawnPage(block.page);
+
+        return drawn ? [{ index: block.index, root: drawn }] : [];
+      });
+
+      comments.paintCharacters(pages);
+    }
+  };
+
+  /** Puts the cursor in a comment that was drawn again, or in a new one. */
+  const focusComment = () => {
+    const element = comments.restoreFocus();
+
+    if (element) {
+      // The new height counts from the next frame on.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          element.scrollIntoView({ block: 'nearest' });
+        });
+      });
+    }
+  };
+
+  const annotate = () => {
+    for (const { block, slot } of mounted.values()) {
+      if (slot?.fileDiff) {
+        renderer.annotate(slot, notesOn(block, slot.fileDiff));
+      }
+    }
+  };
+
+  const placeComments = () => {
+    comments.keepFocus(annotate);
+    focusComment();
+  };
+
   const selectedButton = markButton(() => {
     actions.pressSelected();
     // The button goes away with the focus, and copying needs it.
     node.focus({ preventScroll: true });
   });
 
+  const selectedComment = commentButton(() => {
+    actions.comment();
+  });
+
+  const selectedButtons = document.createElement('div');
+
+  selectedButtons.className = 'partButtons';
+  selectedButtons.append(selectedComment, selectedButton);
+
+  const rowsOf = async (block: Block) =>
+    readRows(renderer.diffOf(block, await cache.load(block.page)), drawing.layout);
+
+  /** What a comment on the selection would be about: its lines in the first file with code. */
+  const aboutSelected = async (): Promise<About | undefined> => {
+    const parts = selected().filter((part) => part.kind === 'code');
+    const pages = new Set(parts.flatMap((part) => part.pages));
+    const drawn = plan.blocks.filter(({ page, rows }) => rows !== undefined && pages.has(page));
+    const blocks = drawn.filter(({ index }) => index === drawn[0]?.index);
+    const last = blocks.at(-1);
+
+    const sources = await Promise.all(
+      blocks.map(async (block) => ({ block, rows: await rowsOf(block) })),
+    );
+
+    const some = sources.flatMap(({ block, rows }) =>
+      parts
+        .filter((part) => part.pages.includes(block.page))
+        .map((part) => ({
+          block,
+          rows,
+          side: part.side,
+          first: part.first.page === block.page ? part.first : undefined,
+          last: part.last.page === block.page ? part.last : undefined,
+        })),
+    );
+
+    const [start] = some;
+    const covered = coverSelection(some satisfies SelectedPage[], last?.file.isQuiet === true);
+
+    return start && last && covered
+      ? {
+          index: last.index,
+          covered,
+          first: { block: start.block, row: firstRow(start) },
+          last,
+        }
+      : undefined;
+  };
+
   /** Only the latest read of the selected lines may update the button. */
   let asked = 0;
-  let selectedLines: PickedLines | undefined;
+  let selectedLines: PickedLines['first'] | undefined;
 
   /** Puts the button at the first selected row, or at the top of the screen when that is above it. */
   const placeSelected = () => {
-    const first = selectedLines?.first;
+    const first = selectedLines;
 
     if (!first) {
       return;
@@ -1412,32 +1660,40 @@ export const viewport = (
     const isAbove = first.block.top < scrollPosition();
 
     // What is far below is not drawn, and has no place yet.
-    selectedButton.hidden = start === undefined && !isAbove;
-    selectedButton.style.top = pixels(Math.max(start ?? 0, physicalScrollTop()));
+    selectedButtons.hidden = start === undefined && !isAbove;
+    selectedButtons.style.top = pixels(Math.max(start ?? 0, physicalScrollTop()));
   };
 
   const readSelected = async () => {
     const turn = ++asked;
     const now = selected();
-    const found = await marks.linesIn(now);
+    // Without a place for a comment, the lines can still be marked.
+    const commented = aboutSelected().catch(() => undefined);
+    const [found, about] = await Promise.all([marks.linesIn(now), commented]);
 
-    return { found, isLatest: turn === asked && !signal.aborted };
+    return { found, about, isLatest: turn === asked && !signal.aborted };
   };
 
-  const showPicked = (found: PickedLines | undefined) => {
-    selectedLines = found;
+  const showPicked = (found?: PickedLines, about?: About) => {
+    const isViewed = found !== undefined && marks.isViewed(found.picked);
+    const changed = isViewed ? 'viewed' : 'some';
+    const viewing = found ? changed : 'none';
+    const menu = selectionIndex({ marked: viewing, commentable: about !== undefined });
 
-    if (!found) {
-      selectedButton.remove();
+    selectedLines = found?.first ?? about?.first;
+    node.dataset.menuIndex = String(menu);
+
+    selectedButton.hidden = !found;
+    selectedComment.hidden = !about;
+
+    if (!selectedLines) {
+      selectedButtons.remove();
 
       return;
     }
 
-    const isViewed = marks.isViewed(found.picked);
-
     showMark(selectedButton, isViewed);
-    node.dataset.menuIndex = isViewed ? '2' : '1';
-    canvas.append(selectedButton);
+    canvas.append(selectedButtons);
     placeSelected();
   };
 
@@ -1445,14 +1701,14 @@ export const viewport = (
     const turn = asked + 1;
 
     readSelected()
-      .then(({ found, isLatest }) => {
+      .then(({ found, about, isLatest }) => {
         if (isLatest) {
-          showPicked(found);
+          showPicked(found, about);
         }
       })
       .catch(() => {
         if (turn === asked) {
-          showPicked(undefined);
+          showPicked();
         }
       });
   };
@@ -1865,6 +2121,40 @@ export const viewport = (
     return renderer.hasRendered(block.page) || cache.peek(block.page) !== undefined;
   };
 
+  /** Where the comment being written was last, for when its page is drawn again. */
+  let heldPage: { readonly id: string; readonly page: ReturnType<typeof key> } | undefined;
+
+  /** The page of the comment being written, which stays so that no letter runs a hotkey. */
+  const heldBlock = (): Block | undefined => {
+    const comment = comments.editing();
+
+    const item = Array.from(mounted.values()).find(({ element }) =>
+      element.contains(document.activeElement),
+    );
+
+    if (!comment) {
+      heldPage = undefined;
+
+      return undefined;
+    }
+
+    if (item) {
+      heldPage = { id: comment.id, page: key(item.block) };
+    }
+
+    const { id, index, under } = comment;
+    const file = files[index];
+    const page = heldPage?.id === id ? heldPage.page : undefined;
+    const line = { side: under === 'old' ? 'left' : 'right', number: lastLine(comment) } as const;
+    // Another layout has other pages.
+    const moved = page === undefined ? undefined : file && pageWith(file, line, drawing.layout);
+
+    return (
+      plan.blocks.find((block) => key(block) === page) ??
+      plan.blocks.find((block) => key(block) === moved)
+    );
+  };
+
   const collectNeeded = (visible: Block, top: number, viewportHeight: number): Set<Block> => {
     const viewSpec = { top, height: viewportHeight, direction: scrollDirection };
     const immediate = windowBlocks(plan.blocks, viewSpec, immediateOverscan);
@@ -1888,11 +2178,38 @@ export const viewport = (
       last++;
     }
 
+    const inUse = heldBlock();
+    const isAbove = inUse !== undefined && inUse.top < (plan.blocks[first]?.top ?? 0);
+
+    // Its place in the list says where it goes, so what is held above comes first.
+    if (isAbove) {
+      needed.add(inUse);
+    }
+
     for (const block of plan.blocks.slice(first, last + 1)) {
       needed.add(block);
     }
 
+    if (inUse) {
+      needed.add(inUse);
+    }
+
     return needed;
+  };
+
+  const putBefore = (element: HTMLElement, cursor: Element | null) => {
+    const above = cursor?.previousElementSibling ?? null;
+
+    if (!element.contains(document.activeElement)) {
+      canvas.insertBefore(element, cursor);
+
+      return;
+    }
+
+    // Moving it would take the focus out of it, so move what is before it.
+    while (element.previousElementSibling && element.previousElementSibling !== above) {
+      canvas.append(element.previousElementSibling);
+    }
   };
 
   const syncDom = (needed: Set<Block>, visible: Block, shift: number) => {
@@ -1921,7 +2238,7 @@ export const viewport = (
         cursor = canvas.firstElementChild;
       } else {
         if (!isNew && item.element !== cursor) {
-          canvas.insertBefore(item.element, cursor);
+          putBefore(item.element, cursor);
         }
 
         cursor = item.element.nextElementSibling;
@@ -2046,7 +2363,13 @@ export const viewport = (
       prune(keys);
 
       // The header of the file in view is in the dock, and its place can be far above.
-      const inCanvas = Array.from(needed).filter((block) => block !== visible);
+      const inUse = heldBlock();
+
+      const inCanvas = Array.from(needed).filter((block) => {
+        const isFar = block === inUse && !isNear(block, view);
+
+        return block !== visible && !isFar;
+      });
 
       placeStage(inCanvas, view, shift);
       staged = { keys, plan, shift };
@@ -2117,10 +2440,16 @@ export const viewport = (
 
       pendingRepaint.clear();
 
+      if (commentedPlan !== plan) {
+        commentedPlan = plan;
+        placeComments();
+      }
+
       current = visible.index;
       reportChange();
       reportActive(chosen?.index ?? current);
       paint();
+      markComments(mounted.values());
 
       prefetcher.schedule();
 
@@ -2130,6 +2459,7 @@ export const viewport = (
     }
 
     placeAfterDraw();
+    focusComment();
   };
 
   const updateScroll = (top: number) => {
@@ -2142,6 +2472,8 @@ export const viewport = (
       held = undefined;
     }
   };
+
+  let commentedPlan: typeof plan | undefined;
 
   const draw = () => {
     checkChosen();
@@ -2400,7 +2732,7 @@ export const viewport = (
     return line && { ...line, top: line.top * grown };
   };
 
-  const arrangeCode = () => {
+  const redrawCode = () => {
     const next = wantedDrawing();
 
     if (isSame(next, drawing)) {
@@ -2446,6 +2778,11 @@ export const viewport = (
     draw();
     settleLine();
     report.layout(drawing.layout);
+  };
+
+  const arrangeCode = () => {
+    comments.keepFocus(redrawCode);
+    focusComment();
   };
 
   const invalidate = (index: number) => {
@@ -3469,6 +3806,70 @@ export const viewport = (
     });
   };
 
+  /** What a comment on the current change would be about. A preview has no lines to put it under. */
+  const aboutCurrent = async (): Promise<About | undefined> => {
+    const stop = currentStop();
+
+    if (stop?.block.rows === undefined || collapsed.has(stop.block.index)) {
+      return undefined;
+    }
+
+    const lines = await marks.linesOf(stop);
+    const { block, row } = stop;
+    const covered = { lines, under: lines.new.length > 0 ? 'new' : 'old' } as const;
+
+    return countLines(lines) === 0
+      ? undefined
+      : { index: block.index, covered, first: { block, row }, last: block };
+  };
+
+  /** Finds the page that a new comment is drawn on, from the page of its first line. */
+  const pageOf = async ({ covered, first }: About): Promise<Block | undefined> => {
+    const { block: start } = first;
+
+    const search = async (place: number): Promise<Block | undefined> => {
+      const block = plan.blocks[place];
+
+      if (block?.index !== start.index) {
+        return undefined;
+      }
+
+      if (block.rows !== undefined && block.page >= 0) {
+        const diff = renderer.diffOf(block, await cache.load(block.page));
+
+        if (diff && comments.fits(covered, diff, aroundOf(block))) {
+          return block;
+        }
+      }
+
+      return search(place + 1);
+    };
+
+    return search(plan.blocks.findIndex((block) => key(block) === key(start)));
+  };
+
+  const comment = () => {
+    pressOnce(async (isHere) => {
+      const isSelected = selected().length > 0;
+      const about = await (isSelected ? aboutSelected() : aboutCurrent());
+      const page = about && (await pageOf(about));
+
+      if (!page || !isHere()) {
+        return;
+      }
+
+      clear();
+
+      if (!mounted.has(key(page))) {
+        stopSettling();
+        seek(page.top);
+        draw();
+      }
+
+      comments.add(about.index, about.covered);
+    });
+  };
+
   /** Whether the reader sees an error or a page that still loads in the place of a change. */
   const isMissing = (stop: Stop) => {
     const next = stopAfter(stop);
@@ -3721,6 +4122,10 @@ export const viewport = (
     arrangeCode,
     markChange,
     placeAfterDraw,
+    notesOn,
+    markComments,
+    placeComments,
+    comment,
     followWidth,
     showSelected,
     pressSelected,
@@ -3938,6 +4343,7 @@ export const viewport = (
     }
   }, signal);
 
+  comments.set(initial.comments);
   root.inert = files.length > 0 && listed.length === 0;
   observer.observe(node);
   observer.observe(ruler.columns);
@@ -3960,6 +4366,8 @@ export const viewport = (
     part: pressPart,
     copy,
     locate: locateReader,
+    comment,
+    showComments: comments.set,
     visit,
     open,
     search(next: Search | undefined): void {
@@ -4071,6 +4479,7 @@ export const viewport = (
       observer.disconnect();
       widthObserver.disconnect();
       matches.set(undefined);
+      comments.close();
       controller.abort();
       prefetcher.close();
       prune(new Set());

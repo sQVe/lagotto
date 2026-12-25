@@ -3,7 +3,7 @@ import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
-import { layouts, Start } from '../../core/review.ts';
+import { layouts, ShownComment, Start } from '../../core/review.ts';
 import type { HiddenLines, OldFile, PageResult } from '../../core/review.ts';
 import { viewport } from './viewport.ts';
 
@@ -96,6 +96,8 @@ const props = {
   cleared: Schema.Array(Schema.Struct({ index: Schema.Int, changed: Schema.Boolean })),
   /** Which files wait in Review, in order. */
   waiting: Schema.Array(Schema.Int),
+  /** The comments of the review. The text in a box counts from the moment it is there. */
+  comments: Schema.Array(ShownComment),
   search: Schema.optionalKey(Search),
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals([
@@ -113,6 +115,7 @@ const props = {
     'collapseAll',
     'expandAll',
     'copy',
+    'comment',
     'locate',
   ]),
   /**
@@ -157,6 +160,10 @@ const Messages = UiSchema.TaggedEnum({
   LocatedLine: { index: Schema.Int, line: Schema.Int },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
   MarkedLines: { picked: Schema.Array(Picked), viewed: Schema.Boolean, go: Schema.Boolean },
+  /** The text of a comment changed. */
+  ChangedComment: { comment: ShownComment },
+  /** A comment was deleted or emptied. It has the text to bring back. */
+  DroppedComment: { comment: ShownComment },
 });
 
 const answer = Effect.fn('answer')(function* (
@@ -441,11 +448,17 @@ export const RenderDiff = Mount.makeStream(
           lines: (picked: readonly (typeof Picked.Type)[], marked: boolean, go: boolean) => {
             Queue.offerUnsafe(queue, Messages.MarkedLines({ picked, viewed: marked, go }));
           },
+          commented: (comment: typeof ShownComment.Type) => {
+            Queue.offerUnsafe(queue, Messages.ChangedComment({ comment }));
+          },
+          uncommented: (comment: typeof ShownComment.Type) => {
+            Queue.offerUnsafe(queue, Messages.DroppedComment({ comment }));
+          },
         };
 
         let performed = sequence;
         let searched: typeof Search.Type | undefined;
-        let { listed: arranged, viewed, parts, changed, cleared, waiting } = first;
+        let { listed: arranged, viewed, parts, changed, cleared, waiting, comments } = first;
 
         const view = viewport(
           node,
@@ -494,6 +507,7 @@ export const RenderDiff = Mount.makeStream(
             view.foldAll(false);
           },
           copy: view.copy,
+          comment: view.comment,
           locate: view.locate,
         };
 
@@ -520,6 +534,11 @@ export const RenderDiff = Mount.makeStream(
             if (!isSame || !isAsRead || !isSameQueue) {
               ({ viewed, parts, changed, cleared, waiting } = next);
               view.mark(next);
+            }
+
+            if (next.comments !== comments) {
+              ({ comments } = next);
+              view.showComments(comments);
             }
 
             if (next.sequence !== performed) {
@@ -573,6 +592,8 @@ export const DiffView = Html.component({
     PressedEscape: (context, message) => context.emit(message),
     LocatedLine: (context, message) => context.emit(message),
     MarkedLines: (context, message) => context.emit(message),
+    ChangedComment: (context, message) => context.emit(message),
+    DroppedComment: (context, message) => context.emit(message),
   },
   view: (h) => h.div.class('reviewPane').onMount(RenderDiff(h.props)),
 });

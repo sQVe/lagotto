@@ -1,0 +1,123 @@
+/* Under the last line that it is about, in the column of that line. */
+.comment {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) var(--space-4) var(--space-4) var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-panel);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 21px;
+  white-space: normal;
+  cursor: auto;
+
+  /* A border would push the bend off its line, because scaled screens round how wide it is. */
+  outline: 1px solid var(--color-border);
+  outline-offset: -1px;
+
+  /* Bends the joining line into the box. */
+  &::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    left: -16px;
+    width: 16px;
+    height: 24px;
+    border: solid var(--color-attention);
+    border-width: 0 0 2px 2px;
+    border-bottom-left-radius: var(--radius-control);
+    pointer-events: none;
+  }
+
+  /* Its own line is hidden further on. */
+  &[data-elsewhere]::before {
+    border-style: dotted;
+  }
+
+  &[data-faint]::before {
+    opacity: 0.25;
+  }
+
+  &[data-stacked]::before {
+    display: none;
+  }
+
+  &:is([data-lit], [data-open]) {
+    outline-color: var(--color-focus);
+  }
+}
+
+.commentPlace,
+.commentChanged,
+.commentHint {
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+  line-height: 18px;
+}
+
+.commentPlace[hidden] {
+  display: none;
+}
+
+.commentChanged {
+  color: var(--color-attention);
+}
+
+.commentCode {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-small);
+  background: var(--color-surface-inset);
+  color: var(--color-code-text);
+  font-family: var(--font-source);
+  font-size: var(--text-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.commentHint {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+.commentLine {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+
+  /* As high as the bin, so that no code moves when it comes with the first letter. */
+  min-height: 24px;
+
+  > .button {
+    margin-block: calc(-1 * var(--space-1));
+    color: var(--color-text-quiet);
+  }
+
+  /* An empty comment goes away by itself. */
+  &:has(:placeholder-shown) > .button,
+  &:not(:has(:placeholder-shown)) > .commentHint {
+    display: none;
+  }
+}
+
+.commentField {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+  overflow-wrap: anywhere;
+
+  &::placeholder {
+    color: var(--color-text-quiet);
+  }
+}
