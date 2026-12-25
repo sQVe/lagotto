@@ -1,11 +1,26 @@
 import { HtmlCommand } from 'effect/ui/html';
 
+import type { ShownComment } from '../../../core/review.ts';
 import { changeComment, dropComment, failSave, finishSave, undoDelete } from '../../comments.ts';
-import { FocusDiff } from '../browser.ts';
+import { EnterBeside, FocusDiff, WaitForDeleted } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
+import type { Ready } from '../definition.ts';
 import { afterSave, refuseLoad } from '../loading.ts';
 import { moveTo } from '../moving.ts';
 import { saveComments } from '../sending.ts';
+
+type Shown = typeof ShownComment.Type;
+
+const drop = (before: Ready, comment: Shown) => {
+  const { model, saving } = saveComments(dropComment(before, comment));
+  const count = model.deletedComments.length - before.deletedComments.length;
+  const notice = count > 0 ? [WaitForDeleted.make({})] : [];
+
+  return {
+    model: { ...model, justDeleted: before.justDeleted + count },
+    run: [...saving, ...notice],
+  };
+};
 
 /** Writes, deletes and saves comments. */
 export const commentingUpdates = {
@@ -29,9 +44,25 @@ export const commentingUpdates = {
       return context.model;
     }
 
-    const { model, saving } = saveComments(dropComment(context.model, comment));
+    const { model, run } = drop(context.model, comment);
 
-    return context.set(model).run(...saving);
+    return context.set(model).run(...run);
+  }),
+  RemovedComment: ReviewDefinition.update('RemovedComment', (context, { id }) => {
+    if (context.model.state !== 'ready') {
+      return context.model;
+    }
+
+    const comment = context.model.comments.find((one) => one.id === id);
+
+    if (!comment) {
+      return context.model;
+    }
+
+    const { model, run } = drop(context.model, comment);
+
+    // The button that had the focus is gone.
+    return context.set(model).run(...run, EnterBeside.make({}));
   }),
   PressedUndoDelete: ReviewDefinition.update('PressedUndoDelete', (context) => {
     if (context.model.state !== 'ready') {
@@ -39,15 +70,19 @@ export const commentingUpdates = {
     }
 
     const { model, saving } = saveComments(undoDelete(context.model));
+    const justDeleted = Math.max(0, model.justDeleted - 1);
     // The button is gone then.
-    const focus = model.deletedComments.length === 0 ? [FocusDiff.make({})] : [];
+    const focus = model.justDeleted === 1 ? [FocusDiff.make({})] : [];
 
-    return context.set(model).run(...saving, ...focus);
+    return context.set({ ...model, justDeleted }).run(...saving, ...focus);
   }),
   ClosedDeleted: ReviewDefinition.update('ClosedDeleted', (context) =>
     context.model.state === 'ready'
-      ? context.set({ ...context.model, deletedComments: [] }).run(FocusDiff.make({}))
+      ? context.set({ ...context.model, justDeleted: 0 }).run(FocusDiff.make({}))
       : context.model,
+  ),
+  PassedDeleted: ReviewDefinition.update('PassedDeleted', ({ model }) =>
+    model.state === 'ready' ? { ...model, justDeleted: 0 } : model,
   ),
   SavedComments: ReviewDefinition.update('SavedComments', (context) => {
     if (context.model.state !== 'ready') {

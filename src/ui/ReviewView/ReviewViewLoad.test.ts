@@ -8,7 +8,7 @@ import type { FoundChanges, Marks, Review } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { closedBeside } from '../beside/beside.ts';
 import { commands, hotkey } from '../commands.ts';
-import { FocusDiff, WaitForNotice } from './browser.ts';
+import { WaitForDeleted, FocusDiff, WaitForNotice } from './browser.ts';
 import { ReviewMessage } from './definition.ts';
 import { ReadAgain, ReadReview, SaveComments, SaveMarks, SearchText, UseVersion } from './host.ts';
 import { ReviewViewNoDeps } from './ReviewView.ts';
@@ -430,6 +430,8 @@ it.effect('brings a deleted comment back at the line where its code is now', () 
     story.resolve(SaveComments, ReviewMessage.SavedComments());
     story.send(ReviewMessage.DroppedComment({ comment: written(1, 'Why') }));
     story.resolve(SaveComments, ReviewMessage.SavedComments());
+    // The hotkey reaches it after the message.
+    story.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
     story.send(requested);
 
     story
@@ -447,7 +449,6 @@ it.effect('brings a deleted comment back at the line where its code is now', () 
     story.send(ReviewMessage.PressedUndoDelete());
     expect(story.model).toMatchObject({ comments: [moved] });
     story.resolve(SaveComments, ReviewMessage.SavedComments());
-    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
   }),
 );
 
@@ -751,6 +752,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       savingComments: false,
       commentsProblem: undefined,
       deletedComments: [],
+      justDeleted: 0,
       order: [0, 1],
       sections: [
         { name: 'Review', files: [], flat: true, folded: false },

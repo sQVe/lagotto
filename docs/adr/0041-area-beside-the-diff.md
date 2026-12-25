@@ -18,6 +18,8 @@ stays behind an arrow that names it.
 The diff stays still until the reader picks something in the area. Backspace then takes the diff
 back. The arrow never moves the diff, so that it has one meaning.
 
+Show the comments only as a list there. A copy of the code beside the diff says nothing new.
+
 Letters act on the area while the focus is in it, and only those that have a meaning there. Marking
 a file as viewed from the wrong side would be hard to notice.
 

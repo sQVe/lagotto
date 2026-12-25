@@ -6,7 +6,7 @@ import { Locator } from 'effect/ui/testing';
 import { loaded } from '../../../../tests/reviewStories.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
-import { FocusDiff } from '../browser.ts';
+import { FocusDiff, WaitForDeleted } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveComments } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -52,13 +52,14 @@ it.effect('brings a deleted comment back and saves it again', () =>
 
     scene.expectMount(ResizePanel({}));
     scene.childEmit(DiffView, { _tag: 'DroppedComment', comment });
-    scene.expectExact(saveComment(''));
+    scene.expectExact(saveComment(''), WaitForDeleted.make({}));
     scene.resolve(SaveComments, ReviewMessage.SavedComments());
     scene.expect(Locator.text('Comment deleted.')).toExist();
 
     scene.click(HtmlLocator.role('button', { name: 'Undo' }));
-    scene.expectExact(saveComment('Why?'), FocusDiff);
+    scene.expectExact(WaitForDeleted.make({}), saveComment('Why?'), FocusDiff);
     scene.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    scene.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
     scene.resolve(SaveComments, ReviewMessage.SavedComments());
     scene.expect(HtmlLocator.role('button', { name: 'Undo' })).toBeAbsent();
   }),

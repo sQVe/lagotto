@@ -206,6 +206,17 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
+  it.effect('shows the comments, which have no hotkey of their own', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'all comments');
+      yield* play.click(option(/^Show comments/u));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedComments' }]);
+    }),
+  );
+
   it.effect('puts the files back that nobody read, while there are any', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, { ...props, returnable: 2 });

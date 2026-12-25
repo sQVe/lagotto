@@ -12,7 +12,7 @@ import type { ChangedLines } from '../core/changedLines.ts';
 import { savedChoices } from '../core/choices/file.ts';
 import type { Folders } from '../core/choices/file.ts';
 import type { SavedComment } from '../core/comments/comments.ts';
-import { placeComment } from '../core/comments/comments.ts';
+import { placeComment, withoutFile } from '../core/comments/comments.ts';
 import { savedComments } from '../core/comments/file.ts';
 import { quoteLines } from '../core/comments/quotes.ts';
 import { startEditor } from '../core/editor/start.ts';
@@ -281,6 +281,9 @@ export const host = Effect.fn('host')(function* (
 
     for (const [index, some] of byFile) {
       if (index === undefined) {
+        some.forEach((comment) => quoted.set(comment.id, comment));
+        placed.push(...some.map(withoutFile));
+
         continue;
       }
 

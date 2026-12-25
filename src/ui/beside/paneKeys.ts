@@ -1,6 +1,7 @@
 import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount } from 'effect/ui';
 
+import { rowAfterKey } from '../../kit/keyboard/rowKeys.ts';
 import { commands } from '../commands.ts';
 import { isForField } from '../DiffView/spaceKey.ts';
 
@@ -20,6 +21,24 @@ const shared = new Set<string>([commands.besideWidth.key]);
 const isIn = (event: Event, selector: string) =>
   event.composedPath().some((item) => item instanceof Element && item.matches(selector));
 
+const walk = (list: Element, event: KeyboardEvent) => {
+  const rows = Array.from(list.querySelectorAll<HTMLButtonElement>('.besideComment'));
+  const active = document.activeElement;
+  // The button to delete a comment stands beside the row itself.
+  const own = active?.closest('.besideRow')?.querySelector('.besideComment') ?? active;
+  const row = own instanceof HTMLButtonElement ? rows.indexOf(own) : -1;
+  const moved = { j: 'ArrowDown', k: 'ArrowUp' }[event.key] ?? event.key;
+  const next = rowAfterKey(moved, row, rows.length);
+
+  if (next === undefined) {
+    return false;
+  }
+
+  rows[Math.max(0, next)]?.focus();
+
+  return true;
+};
+
 const isForOthers = (event: KeyboardEvent) => {
   const isModified = event.ctrlKey || event.metaKey || event.altKey;
   const isTaken = event.defaultPrevented || event.isComposing;
@@ -29,31 +48,34 @@ const isForOthers = (event: KeyboardEvent) => {
 
 const isLetter = (key: string) => key.length === 1 && key !== ' ' && !shared.has(key);
 
-/** What a key means. The diff says itself when Escape is not for a selection. */
+/** What a key means outside the list. The diff says itself when Escape is not for a selection. */
 const meaningOf = (key: string, event: KeyboardEvent): Pressed | undefined => {
   if (key === 'Escape') {
     return isIn(event, '.reviewPane') ? undefined : 'closed';
   }
 
   if (key === 'Enter') {
+    const isRow = isIn(event, '.besideComment');
     // A button in the diff needs Enter itself.
     const isCode = isIn(event, '.diff') && !isIn(event, 'button');
 
-    return isCode ? 'shown' : undefined;
+    return isRow || isCode ? 'shown' : undefined;
   }
 
   return keys[key];
 };
 
-const press = (event: KeyboardEvent, send: (pressed: Pressed) => void) => {
+const press = (area: HTMLElement, event: KeyboardEvent, send: (pressed: Pressed) => void) => {
   if (isForOthers(event)) {
     return;
   }
 
+  const list = isIn(event, '.besideList') ? area.querySelector('.besideList') : null;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  const pressed = meaningOf(key, event);
+  const hasWalked = list !== null && walk(list, event);
+  const pressed = hasWalked ? undefined : meaningOf(key, event);
 
-  if (pressed) {
+  if (hasWalked || pressed) {
     event.preventDefault();
     event.stopPropagation();
   } else if (isLetter(key)) {
@@ -77,7 +99,7 @@ export const PaneKeys = Mount.makeStream('PaneKeys', { args: {} }, (area: HTMLEl
       };
 
       const listen = (event: KeyboardEvent) => {
-        press(event, send);
+        press(area, event, send);
       };
 
       area.addEventListener('keydown', listen, { signal });

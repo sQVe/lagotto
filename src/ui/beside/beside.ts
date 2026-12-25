@@ -1,9 +1,20 @@
 import { Schema } from 'effect';
 
 import { noFile } from '../../core/review.ts';
+import type { ShownComment } from '../../core/review.ts';
+import type { Spot } from '../DiffView/DiffView.ts';
+
+type Comment = typeof ShownComment.Type;
 
 /** Something that the area shows. */
-const Place = Schema.Struct({ kind: Schema.Literal('file'), index: Schema.Int });
+const Place = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal('comments'),
+    /** The comment that the reader chose. */
+    at: Schema.UndefinedOr(Schema.String),
+  }),
+  Schema.Struct({ kind: Schema.Literal('file'), index: Schema.Int }),
+]);
 
 type Place = typeof Place.Type;
 
@@ -22,7 +33,7 @@ export const Beside = Schema.Struct({
   /** What it showed before, the last one at the end. */
   back: Schema.Array(Schema.Union([Place, Left])),
   /** How much wider than the area the diff is, for each kind of thing. */
-  shares: Schema.Struct({ file: Schema.Finite }),
+  shares: Schema.Struct({ comments: Schema.Finite, file: Schema.Finite }),
   /** What its diff does, once each time `sequence` changes. */
   act: Schema.Literals(['open', 'step', 'turnWhole', 'turnView', 'locate', 'copy', 'comment']),
   target: Schema.Int,
@@ -33,12 +44,14 @@ export type Beside = typeof Beside.Type;
 
 const equalShare = 1;
 const wideShare = 2;
+/** A list needs less room than code. */
+const listShare = 3;
 
 export const closedBeside: Beside = {
   open: false,
-  place: { kind: 'file', index: noFile },
+  place: { kind: 'comments', at: undefined },
   back: [],
-  shares: { file: equalShare },
+  shares: { comments: listShare, file: equalShare },
   act: 'open',
   target: 0,
   sequence: 0,
@@ -46,13 +59,54 @@ export const closedBeside: Beside = {
 
 const mostKept = 50;
 
-const isSamePlace = (a: Place, b: Place) => a.index === b.index;
+/** The comments in the order of the files. Those whose file has left the review come last. */
+export const listComments = (
+  comments: readonly Comment[],
+  order: readonly number[],
+): readonly Comment[] => {
+  const places = new Map(order.map((index, place) => [index, place]));
+  const last = order.length;
+
+  const placeOf = ({ index }: Comment) => places.get(index) ?? (index === noFile ? last + 1 : last);
+
+  const pathOf = ({ path = '' }: Comment) => path;
+  const lineOf = ({ lines, under }: Comment) => lines[under][0]?.[0] ?? 0;
+
+  return comments.toSorted(
+    (a, b) =>
+      placeOf(a) - placeOf(b) || pathOf(a).localeCompare(pathOf(b)) || lineOf(a) - lineOf(b),
+  );
+};
+
+/** The chosen comment, which is the first one until the reader chooses. */
+export const chosenComment = (
+  { place }: Pick<Beside, 'place'>,
+  listed: readonly Comment[],
+): Comment | undefined =>
+  place.kind === 'comments' ? (listed.find(({ id }) => id === place.at) ?? listed[0]) : undefined;
+
+const linesAbove = 20;
+
+/** Where a comment is about, close enough to its end that the comment itself is in view too. */
+export const spotOf = ({ lines, under }: Comment): typeof Spot.Type => {
+  const first = lines[under][0]?.[0] ?? 1;
+  const last = lines[under].at(-1)?.[1] ?? first;
+
+  return {
+    side: under === 'old' ? 'left' : 'right',
+    line: Math.max(first, last - linesAbove),
+  };
+};
+
+const isSamePlace = (a: Place, b: Place) =>
+  a.kind === 'file' && b.kind === 'file' ? a.index === b.index : a.kind === b.kind;
 
 /** Goes to the place that shows now, for a diff that opens again or shows something else. */
 const settleBeside = (beside: Beside): Beside => {
   const { place, sequence } = beside;
+  const target = place.kind === 'file' ? place.index : 0;
 
-  return { ...beside, act: 'open', target: place.index, sequence: sequence + 1 };
+  return { ...beside, act: 'open', target, sequence: sequence + 1 };
 };
 
 /** Shows something, and keeps what was there behind Back. */
@@ -61,8 +115,9 @@ export const showBeside = (beside: Beside, place: Place): Beside => {
     return beside.open ? beside : settleBeside({ ...beside, open: true });
   }
 
-  const isEmpty = beside.place.index === noFile;
-  const back = isEmpty ? [] : [...beside.back, beside.place].slice(-mostKept);
+  // Nobody has seen what a closed area starts with.
+  const isNew = !beside.open && beside.sequence === 0;
+  const back = isNew ? [] : [...beside.back, beside.place].slice(-mostKept);
 
   return settleBeside({ ...beside, open: true, place, back });
 };
@@ -129,10 +184,17 @@ export const setShare = (beside: Beside, share: number): Beside => ({
 
 /** Goes between the two widths that suit what shows. */
 export const turnShare = (beside: Beside): Beside => {
-  const next = shareOf(beside) === wideShare ? equalShare : wideShare;
+  const wide = beside.place.kind === 'file' ? wideShare : listShare;
+
+  const next = shareOf(beside) === wide ? equalShare : wide;
 
   return setShare(beside, next);
 };
+
+export const chooseComment = (beside: Beside, id: string): Beside =>
+  beside.place.kind === 'comments' && beside.place.at !== id
+    ? { ...beside, place: { kind: 'comments', at: id } }
+    : beside;
 
 export const actBeside = (beside: Beside, act: Beside['act'], target: number): Beside => ({
   ...beside,
@@ -144,6 +206,10 @@ export const actBeside = (beside: Beside, act: Beside['act'], target: number): B
 /** Moves the files to their numbers in a newer version, without those that are gone. */
 export const moveBeside = (beside: Beside, now: (index: number) => number | undefined): Beside => {
   const move = (place: Place): readonly Place[] => {
+    if (place.kind === 'comments') {
+      return [place];
+    }
+
     const index = now(place.index);
 
     return index === undefined ? [] : [{ ...place, index }];
@@ -160,5 +226,7 @@ export const moveBeside = (beside: Beside, now: (index: number) => number | unde
     place: place ?? closedBeside.place,
     back: isGone ? [] : back,
     open: beside.open && !isGone,
+    // What it falls back to is as unseen as at the start.
+    sequence: isGone ? closedBeside.sequence : beside.sequence,
   };
 };

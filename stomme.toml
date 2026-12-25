@@ -1059,8 +1059,19 @@ imports = ["core/choices", "kit/FileTree", "kit/icons", "kit/overlays/optionMenu
 
 [modules."ui/beside"]
 path = "src/ui/beside"
-public = ["src/ui/beside/paneKeys.ts"]
-imports = ["core/review", "ui/DiffView/spaceKey", "ui/commands"]
+public = ["src/ui/beside/commentList.ts", "src/ui/beside/paneKeys.ts"]
+imports = [
+  "core/attachments",
+  "core/review",
+  "kit/controls/button",
+  "kit/icons",
+  "kit/keyboard/rowKeys",
+  "kit/overlays/Tooltip",
+  "ui/DiffView/DiffView",
+  "ui/DiffView/comments",
+  "ui/DiffView/spaceKey",
+  "ui/commands",
+]
 
 [modules."ui/commands"]
 path = "src/ui/commands.ts"

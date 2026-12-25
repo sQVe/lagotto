@@ -160,9 +160,11 @@ export const ShownComment = Schema.Struct({
   ...commented,
   /** The code it was about, for each range of lines, when that has changed since. */
   was: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The file it was in, when that has left the review. */
+  path: Schema.optionalKey(Schema.String),
 });
 
-/** For a comment whose file has left the review. It is saved, and shows again with its file. */
+/** The file of a comment whose own file has left the review, until that is back. */
 export const noFile = -1;
 
 export const Comments = Schema.Struct({

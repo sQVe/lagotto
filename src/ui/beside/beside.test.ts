@@ -1,28 +1,42 @@
 import { expect, test } from 'vitest';
 
 import {
+  chooseComment,
+  chosenComment,
   closedBeside,
   goBack,
   hasLeft,
   leaveDiff,
+  listComments,
   moveBeside,
   placeBehind,
   returnToPlace,
+  setShare,
   shareOf,
   showBeside,
+  spotOf,
   turnShare,
 } from './beside.ts';
 
+const comments = { kind: 'comments', at: undefined } as const;
 const file = (index: number) => ({ kind: 'file', index }) as const;
+
+const comment = (id: string, index: number, line: number) => ({
+  id,
+  index,
+  text: id,
+  lines: { old: [], new: [[line, line] as const] },
+  under: 'new' as const,
+});
 
 test('what opens first has nothing behind it', () => {
   expect(showBeside(closedBeside, file(3))).toMatchObject({ open: true, place: file(3), back: [] });
 });
 
 test('going back shows what was there before, one thing at a time', () => {
-  const opened = [file(1), file(0), file(2)].reduce(showBeside, closedBeside);
+  const opened = [file(1), comments, file(2)].reduce(showBeside, closedBeside);
 
-  expect(goBack(opened)).toMatchObject({ place: file(0), back: [file(1)] });
+  expect(goBack(opened)).toMatchObject({ place: comments, back: [file(1)] });
   expect(goBack(goBack(opened))).toMatchObject({ place: file(1), back: [] });
 });
 
@@ -43,26 +57,69 @@ test('a hidden area opens again with what it had', () => {
   });
 });
 
+test('comments follow the order of the files and their lines', () => {
+  const all = [comment('gone', -1, 1), comment('b', 0, 9), comment('a', 0, 2), comment('c', 1, 1)];
+
+  const ids = listComments(all, [1, 0]).map(({ id }) => id);
+
+  expect(ids).toEqual(['c', 'a', 'b', 'gone']);
+});
+
+test('the first comment is chosen until the reader chooses one', () => {
+  const listed = [comment('a', 0, 1), comment('b', 0, 2)];
+  const opened = showBeside(closedBeside, comments);
+
+  expect(chosenComment(opened, listed)?.id).toBe('a');
+  expect(chosenComment(chooseComment(opened, 'b'), listed)?.id).toBe('b');
+  expect(chosenComment(chooseComment(opened, 'deleted'), listed)?.id).toBe('a');
+});
+
+test.each([
+  [[[3, 9]], 3],
+  [[[1, 94]], 74],
+  [
+    [
+      [5, 5],
+      [300, 301],
+    ],
+    281,
+  ],
+] as const)('goes to where a comment on %j is in view', (ranges, line) => {
+  const about = { ...comment('a', 0, 1), lines: { old: [], new: ranges } };
+
+  expect(spotOf(about)).toEqual({ side: 'right', line });
+});
+
 test('a step in the diff is one step back, and leaves the area as it is', () => {
-  const opened = leaveDiff([file(1), file(0)].reduce(showBeside, closedBeside), 4, 'a');
+  const opened = leaveDiff([file(1), comments].reduce(showBeside, closedBeside), 4, 'a');
 
   expect(hasLeft(opened, 'a')).toBe(true);
   expect(hasLeft(opened, 'b')).toBe(false);
-  expect(goBack(opened)).toMatchObject({ place: file(0), back: [file(1)] });
+  expect(goBack(opened)).toMatchObject({ place: comments, back: [file(1)] });
   expect(moveBeside(opened, (index) => index)).toMatchObject({ back: [file(1)] });
 });
 
 test('the arrow goes to what the area had before, also after a step in the diff', () => {
-  const opened = leaveDiff([file(0), file(1)].reduce(showBeside, closedBeside), 4, 'a');
+  const opened = leaveDiff([comments, file(1)].reduce(showBeside, closedBeside), 4, 'a');
 
-  expect(placeBehind(opened)).toEqual(file(0));
+  expect(placeBehind(opened)).toEqual(comments);
 
   expect(returnToPlace(opened)).toMatchObject({
-    place: file(0),
+    place: comments,
     back: [{ kind: 'diff', index: 4 }],
   });
 
-  expect(placeBehind(leaveDiff(showBeside(closedBeside, file(0)), 4, 'a'))).toBeUndefined();
+  expect(placeBehind(leaveDiff(showBeside(closedBeside, comments), 4, 'a'))).toBeUndefined();
+});
+
+test('a list and a file each keep their own width', () => {
+  const list = showBeside(closedBeside, comments);
+  const wider = setShare(list, 5);
+  const opened = showBeside(wider, file(1));
+
+  expect(shareOf(opened)).toBe(1);
+  expect(shareOf(turnShare(opened))).toBe(2);
+  expect(shareOf(goBack(opened))).toBe(5);
 });
 
 test('a load moves the files to their new numbers', () => {
@@ -80,12 +137,12 @@ test('the area closes when a load takes its file away', () => {
 
   const gone = moveBeside(opened, () => undefined);
 
-  expect(gone).toMatchObject({ open: false, place: file(-1) });
+  expect(gone).toMatchObject({ open: false, place: comments });
   expect(showBeside(gone, file(2))).toMatchObject({ open: true, back: [] });
 });
 
 test('the arrow leaves the steps of the diff to undo', () => {
-  const opened = [file(1), file(0)].reduce(showBeside, closedBeside);
+  const opened = [file(1), comments].reduce(showBeside, closedBeside);
   const moved = leaveDiff(leaveDiff(opened, 0, 'a'), 1, 'b');
   const returned = returnToPlace(moved);
 

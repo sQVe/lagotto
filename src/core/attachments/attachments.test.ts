@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { attachmentMarkdown, attachmentName, safeName } from './attachments.ts';
+import { attachmentMarkdown, attachmentName, nameAttachments, safeName } from './attachments.ts';
 
 const folder = '/home/a/.local/share/lagotto/attachments/' + '0a'.repeat(16) + '/';
 
@@ -36,4 +36,13 @@ test('quotes an address with a space, and shows only pictures', () => {
   expect(attachmentMarkdown({ path: spaced, isPicture: true })).toBe(
     '![shot.png](<' + spaced + '>)',
   );
+});
+
+const attach = (path: string, isPicture = false) => attachmentMarkdown({ path, isPicture });
+
+test('leaves only the names of attached files in a text', () => {
+  const picture = attach(folder.replace('/a/', '/a b (c)/') + 'shot.png', true);
+  const text = 'See [ ' + picture + ' and ' + attach(folder + 'log.txt') + ' in [docs](guide.md).';
+
+  expect(nameAttachments(text)).toBe('See [ shot.png and log.txt in [docs](guide.md).');
 });

@@ -47,7 +47,7 @@ export const drawAlerts = (
     fileProblem,
     marksProblem,
     commentsProblem,
-    deletedComments,
+    justDeleted,
     searchProblem,
     editorProblem,
     loadProblem,
@@ -81,11 +81,10 @@ export const drawAlerts = (
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
     : null;
 
-  const deleted = drawDeleted(
-    h,
-    { deletedComments },
-    { undo: ReviewMessage.PressedUndoDelete(), close: ReviewMessage.ClosedDeleted() },
-  );
+  const deleted = drawDeleted(h, justDeleted, {
+    undo: ReviewMessage.PressedUndoDelete(),
+    close: ReviewMessage.ClosedDeleted(),
+  });
 
   const saving = [wrong, wrongFile, wrongMarks, wrongComments];
   const problems = [...saving, wrongSearch, wrongEditor, failedLoad];

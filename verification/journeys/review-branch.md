@@ -180,17 +180,18 @@ Use the same review.
 
 ## Open things beside the diff
 
-Use a review with several files.
+Use a review with several files and comments in more than one of them.
 
 1. Press O at a file. Expect it beside the diff, with the focus on it and the diff still in place.
    Press J and K there and expect only that file to move. Press V and C and expect nothing.
 2. Press Ctrl+B twice. Expect the area gone and the focus in the diff, then the same file again.
-3. Press Enter at a change in the file beside the diff. Expect the diff there. Press Backspace in
-   the diff and expect the place you came from.
-4. Open another file, then use the arrow. Expect the first file again and the diff still. Press
-   Escape. Expect the area closed.
+3. Use the button with the number of comments. Expect their whole texts in the order of the diff,
+   and an arrow that names the file. Go through them with the arrow keys and expect the diff to
+   stay. Press Enter and expect the diff at the comment. Press Backspace in the diff and expect the
+   place you came from.
+4. Use the arrow. Expect the file again and the diff still. Press Escape. Expect the area closed.
 5. Drag the edge of the area, then press W. Expect the code to follow and nothing to be cut off.
-   Make the window 600 pixels wide. Expect a file over the diff.
+   Make the window 600 pixels wide. Expect a file over the diff, and the comments above it.
 6. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area.
 
 ## Search the text

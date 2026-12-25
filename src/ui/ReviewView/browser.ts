@@ -10,6 +10,19 @@ export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'sw
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
 );
 
+/** Gives the reader time to press Undo. The focus must not go away with the button. */
+export const WaitForDeleted = Command.make('WaitForDeleted', { args: {}, mode: 'switch' }, () =>
+  Effect.sleep('8 seconds').pipe(
+    Effect.map(() => {
+      if (document.activeElement?.closest('.alerts')) {
+        document.querySelector<HTMLElement>('.diff')?.focus({ preventScroll: true });
+      }
+
+      return ReviewMessage.PassedDeleted();
+    }),
+  ),
+);
+
 const nextFrame = Effect.callback<number>((resume) => {
   const frame = requestAnimationFrame((time) => {
     resume(Effect.succeed(time));
@@ -108,12 +121,17 @@ export const FocusSetting = Command.make(
   ({ setting }) => Effect.map(nextFrame, () => focusFirst('#' + controlOf(setting))),
 );
 
-const besidePlaces = ['.beside .diff', '.beside'];
+const besidePlaces = ['.beside .besideList [aria-current]', '.beside .diff', '.beside'];
 
 const enter = (places: readonly string[]) => {
   const found = places.flatMap((place) => document.querySelector<HTMLElement>(place) ?? []);
 
   found[0]?.focus({ preventScroll: true });
+
+  // A list is drawn anew from its top.
+  if (found[0]?.matches('button') === true) {
+    found[0].scrollIntoView({ block: 'nearest' });
+  }
 };
 
 const isWaitingBeside = () => document.querySelector('.beside [data-waiting]') !== null;
