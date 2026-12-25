@@ -90,6 +90,8 @@ export const announcing = ({
     },
     forget(): void {
       told = -1;
+      untold = undefined;
+      fresh = [];
     },
     release(): void {
       delete root.dataset.waiting;
