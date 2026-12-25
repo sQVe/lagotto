@@ -115,3 +115,22 @@ export const fileHeaders = ({
     restoreFocus,
   };
 };
+
+/** Calls back when the header of a file is clicked. */
+export const watchHeaders = (
+  root: HTMLElement,
+  signal: AbortSignal,
+  click: (index: number) => void,
+): void => {
+  root.addEventListener(
+    'click',
+    (event) => {
+      const button = event.target instanceof Element ? event.target.closest('button') : null;
+
+      if (button?.dataset.file !== undefined) {
+        click(Number(button.dataset.file));
+      }
+    },
+    { signal },
+  );
+};
