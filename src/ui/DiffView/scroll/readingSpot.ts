@@ -1,0 +1,253 @@
+import type { LaidOut } from '../layout/laidOut.ts';
+import type { Place } from '../layout/place.ts';
+import { blockKey, isGap, locate } from '../layout/reviewLayout.ts';
+import type { Block } from '../layout/reviewLayout.ts';
+import { drawnIn } from '../mounted.ts';
+import type { MountedBlocks } from '../mounted.ts';
+import type { Chosen } from '../partMarks/currentStop.ts';
+import { lineBelow } from './heldLine.ts';
+import type { HeldLine } from './heldLine.ts';
+import type { Scroller } from './scroller.ts';
+
+type Key = ReturnType<typeof blockKey>;
+
+/** A line that stays where it is, until the reader scrolls. */
+export interface Held extends HeldLine {
+  readonly index: number;
+  scroll: number;
+}
+
+/** What is at the top of the screen, and how far it is scrolled past. */
+export interface TopPlace {
+  readonly anchor: Block | undefined;
+  readonly delta: number;
+  readonly order: readonly number[];
+}
+
+interface Context {
+  readonly node: HTMLElement;
+  readonly laid: Pick<LaidOut, 'plan' | 'startOf'>;
+  readonly mounted: MountedBlocks;
+  readonly scroller: Pick<Scroller, 'scrollPosition' | 'seek'>;
+  readonly rowHeight: () => number;
+  /** The file at the top of the screen. */
+  readonly current: () => number;
+  /** Where to scroll for a file, or for what was chosen in it. */
+  readonly topFor: (index: number) => number;
+}
+
+/** What to keep in place while the review around it changes, until the reader scrolls. */
+export interface ReadingSpot {
+  held: Held | undefined;
+  /** A block that stays at its place on screen until the reader scrolls. */
+  pinned: { key: Key; scroll: number } | undefined;
+  /**
+   * A file near the end cannot reach the top, so the picked file stays the active one until the
+   * reader scrolls away.
+   */
+  chosen: Chosen | undefined;
+  /** What was at the top before it was left out, while the reader stays where that led. */
+  lost: (TopPlace & { scroll: number }) | undefined;
+  /** Lets go of what was chosen once the reader has scrolled away from it. */
+  readonly checkChosen: () => void;
+  /** Once the reader works inside a file, content that loads later must not move it. */
+  readonly stopSettling: () => void;
+  /** Folding or redrawing can move a change or match. Resume navigation from the visible lines. */
+  readonly forgetChange: (index: number) => void;
+  /** The held line, unless the reader has scrolled since. */
+  readonly checkHeld: () => Held | undefined;
+  readonly lineAtTop: () => Held | undefined;
+  /** The first line on screen of a drawn page. */
+  readonly firstLineOf: (block: Block) => Held | undefined;
+  readonly anchorAtTop: () => Block | undefined;
+  readonly holdLine: (line: Held | undefined) => void;
+  /**
+   * Holds the content still after a new layout, or moves a picked file as near the top as it can
+   * be. Says whether there was something to hold.
+   */
+  readonly holdPosition: (anchor: Block | undefined, delta: number) => boolean;
+  /** Does the same, or else goes to the start of the file. */
+  readonly returnTo: (anchor: Block | undefined, delta: number) => void;
+  /** Puts a block at a distance below the top of the screen, and keeps it there. */
+  readonly pin: (id: Key, distance: number) => boolean;
+  /** Scrolls to a line and holds it, if its page is there. */
+  readonly seekLine: (line: Held, place?: Place, start?: number) => boolean;
+}
+
+const subpixel = 0.5;
+
+export const readingSpot = ({
+  node,
+  laid,
+  mounted,
+  scroller: { scrollPosition, seek },
+  rowHeight,
+  current,
+  topFor,
+}: Context): ReadingSpot => {
+  const checkHeld = () => (spot.held?.scroll === scrollPosition() ? spot.held : undefined);
+
+  const firstLineOf = (block: Block): Held | undefined => {
+    const drawn = drawnIn(mounted, block.page);
+    const line = drawn && lineBelow(drawn, block.page, node.getBoundingClientRect().top);
+
+    return line && { ...line, index: block.index, scroll: scrollPosition() };
+  };
+
+  const keepPosition = (block: Block, delta: number) => {
+    const { pinned } = spot;
+    const isPinned = pinned?.key === blockKey(block);
+    // A pinned block can be in a file further down, whose start is on screen.
+    const isBelowTop = isPinned && block.index !== current();
+    const isFree = block.page < 0 || isBelowTop;
+    const start = isFree ? 0 : laid.startOf(block.index);
+    const line = checkHeld();
+    const top = Math.max(start, block.top + delta);
+
+    // Avoid writing scrollTop when the anchor did not move; writing it cancels compositor smooth scroll.
+    if (Math.abs(top - scrollPosition()) >= subpixel) {
+      seek(top);
+    }
+
+    if (pinned && isPinned) {
+      pinned.scroll = scrollPosition();
+    }
+
+    if (line) {
+      line.scroll = scrollPosition();
+    }
+  };
+
+  const holdPosition = (anchor: Block | undefined, delta: number): boolean => {
+    if (spot.chosen?.settling === true) {
+      seek(topFor(spot.chosen.index));
+
+      return true;
+    }
+
+    const retained =
+      anchor && laid.plan.blocks.find((block) => blockKey(block) === blockKey(anchor));
+
+    if (retained) {
+      keepPosition(retained, delta);
+    }
+
+    return retained !== undefined;
+  };
+
+  const spot: ReadingSpot = {
+    held: undefined,
+    pinned: undefined,
+    chosen: undefined,
+    lost: undefined,
+    checkChosen(): void {
+      const { chosen } = spot;
+
+      if (!chosen || node.scrollTop === chosen.scroll) {
+        return;
+      }
+
+      // A taller window pulls the end of the review down without the reader scrolling.
+      const resized = node.clientHeight !== chosen.viewport;
+      const atEnd = node.scrollTop >= node.scrollHeight - node.clientHeight - 1;
+
+      if (!resized || !atEnd) {
+        spot.chosen = undefined;
+      }
+    },
+    stopSettling(): void {
+      const { chosen } = spot;
+
+      if (!chosen) {
+        return;
+      }
+
+      chosen.settling = false;
+
+      // A change that is not known yet would be marked without going there.
+      if (typeof chosen.change === 'string') {
+        delete chosen.change;
+      }
+    },
+    forgetChange(index): void {
+      const { chosen } = spot;
+
+      if (chosen?.index === index) {
+        delete chosen.change;
+        delete chosen.match;
+      }
+    },
+    checkHeld,
+    lineAtTop(): Held | undefined {
+      const { blocks } = laid.plan;
+      const block = blocks[locate(blocks, scrollPosition())];
+
+      // A row of hidden lines names the page beside it, which can be further down.
+      return !block || isGap(block) ? undefined : firstLineOf(block);
+    },
+    firstLineOf,
+    anchorAtTop(): Block | undefined {
+      const { blocks } = laid.plan;
+      const { pinned } = spot;
+
+      if (pinned?.scroll === scrollPosition()) {
+        const match = blocks.find((block) => blockKey(block) === pinned.key);
+
+        if (match) {
+          return match;
+        }
+      }
+
+      spot.pinned = undefined;
+      const first = locate(blocks, scrollPosition());
+      const top = blocks[first];
+
+      if (!top?.row?.gap) {
+        return top;
+      }
+
+      return blocks[first + 1] ?? blocks[first - 1];
+    },
+    holdLine(line): void {
+      // A shorter review can end above the place of the line.
+      if (line && spot.chosen?.settling !== true) {
+        line.scroll = scrollPosition();
+        spot.held = line;
+      }
+    },
+    holdPosition,
+    returnTo(anchor, delta): void {
+      // A page that could not load has no line to find, and the other layout can lack the page.
+      if (!holdPosition(anchor, delta) && anchor) {
+        seek(laid.startOf(anchor.index));
+      }
+    },
+    pin(id, distance): boolean {
+      const block = laid.plan.blocks.find((other) => blockKey(other) === id);
+
+      if (block) {
+        spot.held = undefined;
+        spot.pinned = { key: id, scroll: 0 };
+        keepPosition(block, -distance);
+      }
+
+      return block !== undefined;
+    },
+    seekLine(line, place = line.place, start = line.top): boolean {
+      const target = laid.plan.blocks.find(
+        ({ page, rows }) => rows !== undefined && page === place.page,
+      );
+
+      if (!target) {
+        return false;
+      }
+
+      seek(target.top + place.line * rowHeight() - start);
+      spot.held = { ...line, place, scroll: scrollPosition() };
+
+      return true;
+    },
+  };
+
+  return spot;
+};

@@ -24,12 +24,11 @@ import type { KeptReview } from './kept/kept.ts';
 import { returnToPlace } from './kept/returnToPlace.ts';
 import { seenPlace } from './kept/seenPlace.ts';
 import { columnRuler, dress } from './layout/columnRuler.ts';
+import { laidOut } from './layout/laidOut.ts';
 import { pagesIn, placeIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
 import {
   blockKey as key,
-  canvasHeight,
-  canvasScale,
   dockedHeader,
   fileStart,
   isGap,
@@ -37,10 +36,9 @@ import {
   isPicture,
   layout,
   locate,
-  scrollLanding,
   windowBlocks,
 } from './layout/reviewLayout.ts';
-import type { Block, Documents, FileEntry } from './layout/reviewLayout.ts';
+import type { Block, Documents, FileEntry, Plan } from './layout/reviewLayout.ts';
 import { newSpan } from './layout/rowLines.ts';
 import { stopList } from './layout/stopList.ts';
 import { isPending, stopIn } from './layout/stops.ts';
@@ -65,11 +63,13 @@ import { stopDepths } from './partMarks/stopDepths.ts';
 import type { Row } from './prose/markdown.ts';
 import { loadDocument, loadPictures, renderRow, reveal, rowsToOpen } from './prose/prose.ts';
 import { blockWith, codeFrom, numberOf, stretchesIn, withoutWhitespace } from './quietDiff.ts';
-import { lineBelow, distanceTo } from './scroll/heldLine.ts';
-import type { HeldLine } from './scroll/heldLine.ts';
+import { distanceTo } from './scroll/heldLine.ts';
 import { horizontal } from './scroll/horizontal.ts';
 import { keptView } from './scroll/keptView.ts';
 import { passedEnd } from './scroll/passedEnd.ts';
+import { readingSpot } from './scroll/readingSpot.ts';
+import type { Held, ReadingSpot, TopPlace } from './scroll/readingSpot.ts';
+import { scroller } from './scroll/scroller.ts';
 import { afterResize } from './scroll/settle.ts';
 import type { Read } from './selection/copiedText.ts';
 import type { Passage } from './selection/passage.ts';
@@ -104,13 +104,6 @@ interface Choice extends CodeStyle {
   readonly wrap: boolean;
 }
 
-/** What is at the top of the screen, and how far it is scrolled past. */
-interface Place {
-  readonly anchor: Block | undefined;
-  readonly delta: number;
-  readonly order: readonly number[];
-}
-
 /** Whether whitespace changes are hidden, and the files that show them all the same. */
 interface Whitespace {
   readonly hideWhitespace: boolean;
@@ -122,16 +115,11 @@ const isSame = (a: Choice, b: Choice) =>
 
 const immediateOverscan = { behind: 240, ahead: 240, maxCodeRows: 360 };
 const overscan = { behind: 600, ahead: 1600, maxCodeRows: 480 };
-// Zoom can lower Chromium’s canvas limit. Scale against the scroll range it actually exposes.
-const canvasLimit = 30_000_000;
-// Below this height Chromium does not clamp the canvas at normal zoom, avoiding a layout read.
-const safeCanvasHeight = 4_000_000;
 const noteDelay = 80;
 const idleDelay = 120;
 /** How many files to read the old version of before they come near the screen. */
 const filesAhead = { onward: 60, back: 20 };
 const holdLimit = 300;
-const subpixel = 0.5;
 
 /** Whether opening lines keeps the code below the gap in place, and not the code above it. */
 const opensUpward = (from: From, isFirst: boolean) =>
@@ -329,8 +317,8 @@ export const viewport = (
     signal,
     passages,
     (element) => rowNodes.get(element),
-    () => plan.pages,
-    (part) => placeOfPart(plan.blocks, part),
+    () => laid.plan.pages,
+    (part) => placeOfPart(laid.plan.blocks, part),
     report.copying,
     report.offering,
     () => {
@@ -383,8 +371,8 @@ export const viewport = (
   const makePlan = () =>
     layout(files, collapsed, heights, documents, listed, drawing.layout, gaps, rowHeight());
 
-  let plan = makePlan();
-  const startOf = (index: number) => plan.starts.get(index) ?? 0;
+  const laid = laidOut(makePlan);
+  const { startOf } = laid;
   const mounted = new Map<ReturnType<typeof key>, Mounted>();
   const track = document.createElement('div');
   const spacer = document.createElement('div');
@@ -499,7 +487,7 @@ export const viewport = (
   let lastDrawnTop = -1;
   let lastDrawnPhysicalTop = 0;
   let lastDrawnHeight = -1;
-  let lastDrawnPlan: typeof plan | undefined;
+  let lastDrawnPlan: Plan | undefined;
   let needsResize = false;
   let settleScheduled = false;
 
@@ -511,7 +499,7 @@ export const viewport = (
     expansions,
     failed,
     readers: { base, before, after },
-    getBlocks: () => plan.blocks,
+    getBlocks: () => laid.plan.blocks,
     isMounted: (block) => mounted.has(key(block)),
     isVisibleLoading: () => pendingVisible > 0,
   });
@@ -531,7 +519,7 @@ export const viewport = (
     if (!signal.aborted) {
       actions.finishSwap();
 
-      if (chosen?.settling === true || held !== undefined) {
+      if (spot.chosen?.settling === true || spot.held !== undefined) {
         actions.settleLine();
       }
 
@@ -587,19 +575,16 @@ export const viewport = (
 
     pendingRepaint.clear();
 
-    const height = lastDrawnHeight >= 0 ? lastDrawnHeight : node.clientHeight;
-    const physicalTop = lastDrawnHeight >= 0 ? lastDrawnPhysicalTop : node.scrollTop;
-    const top = lastDrawnHeight >= 0 ? lastDrawnTop : landing.read(physicalTop, scale, maximum);
+    const isKnown = lastDrawnHeight >= 0;
+    const height = isKnown ? lastDrawnHeight : node.clientHeight;
+    const physicalTop = isKnown ? lastDrawnPhysicalTop : node.scrollTop;
+    const top = isKnown ? lastDrawnTop : scrolling.read(physicalTop);
 
-    activeView = { top, physicalTop, height };
-
-    try {
+    scrolling.during({ top, physicalTop, height }, () => {
       paint();
       actions.markChange(items);
       actions.markComments(items);
-    } finally {
-      activeView = undefined;
-    }
+    });
 
     actions.placeAfterDraw();
   };
@@ -618,7 +603,7 @@ export const viewport = (
    * What is behind can move the code in view, so it waits until the scroll stops.
    */
   const followGaps = (near: ReadonlySet<number>) => {
-    const order = plan.headers.map(({ index }) => index);
+    const order = laid.plan.headers.map(({ index }) => index);
     const places = Array.from(near, (index) => order.indexOf(index)).filter((place) => place >= 0);
     const first = Math.min(...places);
     const last = Math.max(...places);
@@ -669,7 +654,7 @@ export const viewport = (
         });
       }
 
-      if (activeView) {
+      if (scrolling.isDrawing()) {
         fresh.push(item);
       } else {
         scheduleRepaint(item);
@@ -889,112 +874,42 @@ export const viewport = (
 
   let searching: Search | undefined;
 
-  let scale = 1;
-  let maximum = 0;
-  /** A block that stays at its place on screen until the reader scrolls. */
-  let pinned: { key: ReturnType<typeof key>; scroll: number } | undefined;
-  let held: (HeldLine & { readonly index: number; scroll: number }) | undefined;
+  const scrolling = scroller({
+    node,
+    track,
+    laid,
+    moved() {
+      if (spot.chosen) {
+        spot.chosen.scroll = scrolling.physicalScrollTop();
+        spot.chosen.viewport = scrolling.viewHeight();
+      }
+    },
+  });
 
-  // A file near the end cannot reach the top, so the picked file stays the active one until the
-  // reader scrolls away.
-  let chosen: Chosen | undefined;
+  const { scrollPosition, seek, resize } = scrolling;
 
-  /** What was at the top before it was left out, while the reader stays where that led. */
-  let lost: (Place & { scroll: number }) | undefined;
+  const spot: ReadingSpot = readingSpot({
+    node,
+    laid,
+    mounted,
+    scroller: scrolling,
+    rowHeight,
+    current: () => current,
+    topFor: (index) => reading.topFor(index),
+  });
 
-  let announced: typeof chosen;
+  const { checkChosen, stopSettling, forgetChange, checkHeld, lineAtTop, anchorAtTop } = spot;
+  const { holdLine, holdPosition, returnTo, pin, seekLine } = spot;
+
+  let announced: Chosen | undefined;
   let marked: Stop | undefined;
   /** Rows of documents that came on screen and do not show their marks yet. */
   let fresh: Mounted[] = [];
 
-  const landing = scrollLanding();
-  let activeView: { top: number; physicalTop: number; height: number } | undefined;
-
-  const viewHeight = () => activeView?.height ?? node.clientHeight;
-  const physicalScrollTop = () => activeView?.physicalTop ?? node.scrollTop;
-  const scrollPosition = () => activeView?.top ?? landing.read(node.scrollTop, scale, maximum);
-
-  const trackChosen = () => {
-    if (chosen) {
-      chosen.scroll = physicalScrollTop();
-      chosen.viewport = viewHeight();
-    }
-  };
-
-  const checkChosen = () => {
-    if (!chosen || node.scrollTop === chosen.scroll) {
-      return;
-    }
-
-    // A taller window pulls the end of the review down without the reader scrolling.
-    const resized = node.clientHeight !== chosen.viewport;
-    const atEnd = node.scrollTop >= node.scrollHeight - node.clientHeight - 1;
-
-    if (!resized || !atEnd) {
-      chosen = undefined;
-    }
-  };
-
-  // Once the reader works inside a file, content that loads later must not move it.
-  const stopSettling = () => {
-    if (!chosen) {
-      return;
-    }
-
-    chosen.settling = false;
-
-    // A change that is not known yet would be marked without going there.
-    if (typeof chosen.change === 'string') {
-      delete chosen.change;
-    }
-  };
-
-  const seek = (top: number) => {
-    node.scrollTop = top / scale;
-    landing.record(node.scrollTop, top);
-
-    if (activeView) {
-      activeView.physicalTop = node.scrollTop;
-      activeView.top = landing.read(node.scrollTop, scale, maximum);
-    }
-
-    trackChosen();
-  };
-
-  let lastPlanTop = -1;
-  let lastViewportHeight = -1;
-
-  const resize = (force = false) => {
-    const currentHeight = viewHeight();
-
-    if (!force && plan.top === lastPlanTop && currentHeight === lastViewportHeight) {
-      return;
-    }
-
-    lastPlanTop = plan.top;
-    lastViewportHeight = currentHeight;
-    const height = canvasHeight(plan.top, currentHeight);
-
-    maximum = height - currentHeight;
-    track.style.height = Math.min(height, canvasLimit) + 'px';
-
-    if (height <= safeCanvasHeight) {
-      scale = 1;
-    } else {
-      scale = canvasScale(height, currentHeight, node.scrollHeight - currentHeight);
-    }
-
-    trackChosen();
-  };
-
-  /** The held line, unless the reader has scrolled since. */
-  const checkHeld = () =>
-    held !== undefined && held.scroll === scrollPosition() ? held : undefined;
-
   const drawnPage = (page: number) => drawnIn(mounted, page);
 
   const stops = stopList({
-    blocks: () => plan.blocks,
+    blocks: () => laid.plan.blocks,
     startOf,
     layout: () => drawing.layout,
   });
@@ -1003,7 +918,7 @@ export const viewport = (
     diffOf: renderer.diffOf,
     documents,
     cache,
-    blocks: () => plan.blocks,
+    blocks: () => laid.plan.blocks,
     stops: stops.all,
     layout: () => drawing.layout,
   });
@@ -1031,41 +946,37 @@ export const viewport = (
     signal,
   });
 
-  const isDrawing = () => activeView !== undefined;
-
-  const depths = stopDepths({ mounted, stops, drawing: () => drawing, rowHeight, isDrawing });
+  const depths = stopDepths({
+    mounted,
+    stops,
+    drawing: () => drawing,
+    rowHeight,
+    isDrawing: scrolling.isDrawing,
+  });
 
   const reading = currentStop({
     stops,
     mounted,
-    blocks: () => plan.blocks,
+    blocks: () => laid.plan.blocks,
     startOf,
     layout: () => drawing.layout,
-    chosen: () => chosen,
+    chosen: () => spot.chosen,
     current: () => current,
     searching: () => searching,
     rangeIn: matches.rangeIn,
     depthOf: depths.depthOf,
     rowHeight,
     scrollPosition,
-    viewHeight,
+    viewHeight: scrolling.viewHeight,
     isStopViewed: marks.isStopViewed,
   });
-
-  /** Folding or redrawing can move a change or match. Resume navigation from the visible lines. */
-  const forgetChange = (index: number) => {
-    if (chosen?.index === index) {
-      delete chosen.change;
-      delete chosen.match;
-    }
-  };
 
   const places = currentLine({
     files,
     documents,
     cache,
     diffOf: renderer.diffOf,
-    blocks: () => plan.blocks,
+    blocks: () => laid.plan.blocks,
     layout: () => drawing.layout,
     stopAt: stops.at,
   });
@@ -1077,7 +988,7 @@ export const viewport = (
     depths,
     layout: () => drawing.layout,
     isFileViewed: (index) => viewed.has(index),
-    isDrawing,
+    isDrawing: scrolling.isDrawing,
   });
 
   const markChange = (items: Iterable<Mounted>) => {
@@ -1087,7 +998,7 @@ export const viewport = (
   const painting = commentPainting({
     comments,
     mounted,
-    blocks: () => plan.blocks,
+    blocks: () => laid.plan.blocks,
     documents,
     gaps,
     renderer,
@@ -1095,7 +1006,7 @@ export const viewport = (
 
   const { aboutSelected, aboutCurrent, pageOf } = commentSubjects({
     comments,
-    blocks: () => plan.blocks,
+    blocks: () => laid.plan.blocks,
     documents,
     gaps,
     cache,
@@ -1118,7 +1029,7 @@ export const viewport = (
     depthOf: depths.depthOf,
     rowHeight,
     scrollPosition,
-    physicalScrollTop,
+    physicalScrollTop: scrolling.physicalScrollTop,
     mark() {
       actions.pressSelected();
     },
@@ -1126,21 +1037,6 @@ export const viewport = (
       actions.comment();
     },
   });
-
-  const lineAtTop = (): typeof held => {
-    const scroll = scrollPosition();
-    const block = plan.blocks[locate(plan.blocks, scroll)];
-
-    // A row of hidden lines names the page beside it, which can be further down.
-    if (!block || isGap(block)) {
-      return undefined;
-    }
-
-    const drawn = drawnPage(block.page);
-    const line = drawn && lineBelow(drawn, block.page, node.getBoundingClientRect().top);
-
-    return line && { ...line, index: block.index, scroll };
-  };
 
   /**
    * What decides where long lines wrap: the room for text, and how wide the text is, which changes
@@ -1182,19 +1078,19 @@ export const viewport = (
     clearTimeout(noting);
 
     // Run on the next turn while focus or a pinned row waits; otherwise wait until scroll settles.
-    const delay = followed !== undefined || pinned !== undefined ? 0 : noteDelay;
+    const delay = followed !== undefined || spot.pinned !== undefined ? 0 : noteDelay;
 
     noting = setTimeout(() => {
       if (measureWidth() === width) {
         actions.followFocus();
 
         const line = checkHeld() ?? lineAtTop();
-        const hasPinned = pinned !== undefined && pinned.scroll === scrollPosition();
+        const hasPinned = spot.pinned !== undefined && spot.pinned.scroll === scrollPosition();
         const isPinned = hasPinned && !(line && isDrawn());
 
         // A line survives a new width, which a block that it is in does not.
-        pinned = isPinned ? pinned : undefined;
-        held = isPinned ? undefined : line;
+        spot.pinned = isPinned ? spot.pinned : undefined;
+        spot.held = isPinned ? undefined : line;
       } else {
         actions.followWidth();
       }
@@ -1243,66 +1139,13 @@ export const viewport = (
     }
   };
 
-  const keepPosition = (block: Block, delta: number) => {
-    const isPinned = pinned?.key === key(block);
-    // A pinned block can be in a file further down, whose start is on screen.
-    const isBelowTop = isPinned && block.index !== current;
-    const isFree = block.page < 0 || isBelowTop;
-    const start = isFree ? 0 : startOf(block.index);
-    const line = checkHeld();
-    const top = Math.max(start, block.top + delta);
-
-    // Avoid writing scrollTop when the anchor did not move; writing it cancels compositor smooth scroll.
-    if (Math.abs(top - scrollPosition()) >= subpixel) {
-      seek(top);
-    }
-
-    if (pinned && isPinned) {
-      pinned.scroll = scrollPosition();
-    }
-
-    if (line) {
-      line.scroll = scrollPosition();
-    }
-  };
-
-  // Holds the content still after a new layout, or moves a picked file as near the top as it can be.
-  const holdPosition = (anchor: Block | undefined, delta: number): boolean => {
-    if (chosen?.settling === true) {
-      seek(reading.topFor(chosen.index));
-
-      return true;
-    }
-
-    const retained = anchor && plan.blocks.find((block) => key(block) === key(anchor));
-
-    if (retained) {
-      keepPosition(retained, delta);
-    }
-
-    return retained !== undefined;
-  };
-
-  /** Puts a block at a distance below the top of the screen, and keeps it there. */
-  const pin = (id: ReturnType<typeof key>, distance: number): boolean => {
-    const block = plan.blocks.find((other) => key(other) === id);
-
-    if (block) {
-      held = undefined;
-      pinned = { key: id, scroll: 0 };
-      keepPosition(block, -distance);
-    }
-
-    return block !== undefined;
-  };
-
   /** Remembers what is on screen, to hold it once other lines are open. */
   const holdView = () => {
     const seen = { top: scrollPosition(), height: node.clientHeight };
-    const find = keptView(plan.blocks, seen, (index) => documents.loaded.get(index)?.rows);
+    const find = keptView(laid.plan.blocks, seen, (index) => documents.loaded.get(index)?.rows);
 
     return () => {
-      const kept = find(plan.blocks);
+      const kept = find(laid.plan.blocks);
 
       return kept !== undefined && pin(key(kept.block), kept.distance);
     };
@@ -1393,7 +1236,7 @@ export const viewport = (
       }
 
       if (evicted) {
-        plan = makePlan();
+        laid.renew();
         resize(true);
       }
     }
@@ -1430,8 +1273,8 @@ export const viewport = (
 
     fresh = [];
 
-    if (stop && !isPending(stop) && announced !== chosen) {
-      announced = chosen;
+    if (stop && !isPending(stop) && announced !== spot.chosen) {
+      announced = spot.chosen;
       report.reached(stop.block.index, stop.removed ?? stop.line, stop.removed !== undefined);
     }
   };
@@ -1469,17 +1312,22 @@ export const viewport = (
   };
 
   const promotePrefetchedBelow = (top: number, viewportHeight: number): boolean => {
-    if (!prefetcher.hasPrefetchedDocs() || plan.blocks.length === 0) {
+    if (!prefetcher.hasPrefetchedDocs() || laid.plan.blocks.length === 0) {
       return false;
     }
 
     const bottom = top + viewportHeight;
-    const first = locate(plan.blocks, bottom);
-    const last = Math.min(plan.blocks.length - 1, locate(plan.blocks, bottom + overscan.ahead));
+    const first = locate(laid.plan.blocks, bottom);
+
+    const last = Math.min(
+      laid.plan.blocks.length - 1,
+      locate(laid.plan.blocks, bottom + overscan.ahead),
+    );
+
     const promoted: number[] = [];
 
     for (let index = first; index <= last; index++) {
-      const block = plan.blocks[index];
+      const block = laid.plan.blocks[index];
 
       if (block?.loading !== true || block.top < bottom) {
         continue;
@@ -1498,12 +1346,12 @@ export const viewport = (
       return false;
     }
 
-    const previousScale = scale;
+    const previousScale = scrolling.scale();
 
-    plan = makePlan();
+    laid.renew();
     resize(true);
 
-    if (previousScale !== scale) {
+    if (previousScale !== scrolling.scale()) {
       seek(top);
     }
 
@@ -1548,14 +1396,14 @@ export const viewport = (
 
   const collectNeeded = (visible: Block, top: number, viewportHeight: number): Set<Block> => {
     const viewSpec = { top, height: viewportHeight, direction: scrollDirection };
-    const immediate = windowBlocks(plan.blocks, viewSpec, immediateOverscan);
-    const wide = windowBlocks(plan.blocks, viewSpec, overscan);
+    const immediate = windowBlocks(laid.plan.blocks, viewSpec, immediateOverscan);
+    const wide = windowBlocks(laid.plan.blocks, viewSpec, overscan);
     const needed = new Set<Block>([visible]);
     let first = immediate.first;
     let last = immediate.last;
 
     const canDraw = (index: number) => {
-      const block = plan.blocks[index];
+      const block = laid.plan.blocks[index];
 
       return block !== undefined && isBlockReady(block);
     };
@@ -1570,14 +1418,14 @@ export const viewport = (
     }
 
     const inUse = written.now();
-    const isAbove = inUse !== undefined && inUse.top < (plan.blocks[first]?.top ?? 0);
+    const isAbove = inUse !== undefined && inUse.top < (laid.plan.blocks[first]?.top ?? 0);
 
     // Its place in the list says where it goes, so what is held above comes first.
     if (isAbove) {
       needed.add(inUse);
     }
 
-    for (const block of plan.blocks.slice(first, last + 1)) {
+    for (const block of laid.plan.blocks.slice(first, last + 1)) {
       needed.add(block);
     }
 
@@ -1673,7 +1521,7 @@ export const viewport = (
   };
 
   /** What the stage shows, until the pages of a new place are read. */
-  let staged = { keys: new Set<ReturnType<typeof key>>(), plan, shift: 0 };
+  let staged = { keys: new Set<ReturnType<typeof key>>(), plan: laid.plan, shift: 0 };
   let swap: { readonly unread: () => boolean; readonly show: () => void } | undefined;
   let swapTimer: ReturnType<typeof setTimeout> | undefined;
   let isBehind = false;
@@ -1723,7 +1571,7 @@ export const viewport = (
     }
 
     // Pages that stay but get another place would move on the stage before it does.
-    const isStill = staged.plan === plan && staged.shift === shift;
+    const isStill = staged.plan === laid.plan && staged.shift === shift;
 
     return isStill || !Array.from(keys).some((id) => staged.keys.has(id));
   };
@@ -1770,7 +1618,7 @@ export const viewport = (
       });
 
       placeStage(inCanvas, view, shift);
-      staged = { keys, plan, shift };
+      staged = { keys, plan: laid.plan, shift };
     };
 
     if (unread() && canKeepStage(keys, shift)) {
@@ -1804,10 +1652,8 @@ export const viewport = (
   };
 
   const drawVisible = (docked: Block, top: number, physicalTop: number, currentHeight: number) => {
-    activeView = { top, physicalTop, height: currentHeight };
-
-    try {
-      const drawnFor = plan;
+    scrolling.during({ top, physicalTop, height: currentHeight }, () => {
+      const drawnFor = laid.plan;
       let visible = docked;
       let needed = collectNeeded(visible, top, currentHeight);
       const shift = top - physicalTop;
@@ -1816,8 +1662,8 @@ export const viewport = (
       evict(needed);
 
       // Dropping a preview makes a new plan, and changes are found by the blocks of that plan.
-      if (plan !== drawnFor) {
-        visible = dockedHeader(plan.headers, top) ?? docked;
+      if (laid.plan !== drawnFor) {
+        visible = dockedHeader(laid.plan.headers, top) ?? docked;
         needed = collectNeeded(visible, top, currentHeight);
       }
 
@@ -1836,17 +1682,17 @@ export const viewport = (
 
       pendingRepaint.clear();
 
-      if (commentedPlan !== plan) {
-        commentedPlan = plan;
+      if (commentedPlan !== laid.plan) {
+        commentedPlan = laid.plan;
         painting.place();
       }
 
       current = visible.index;
       reportChange();
-      reportActive(chosen?.index ?? current);
+      reportActive(spot.chosen?.index ?? current);
 
       if (!isHeldBack()) {
-        followEnd({ top, maximum, headers: plan.headers });
+        followEnd({ top, maximum: scrolling.maximum(), headers: laid.plan.headers });
       }
 
       paint();
@@ -1855,9 +1701,7 @@ export const viewport = (
       prefetcher.schedule();
 
       noteLine();
-    } finally {
-      activeView = undefined;
-    }
+    });
 
     placeAfterDraw();
     painting.focus();
@@ -1869,32 +1713,32 @@ export const viewport = (
       lastScrollTop = top;
     }
 
-    if (held !== undefined && held.scroll !== top) {
-      held = undefined;
+    if (spot.held !== undefined && spot.held.scroll !== top) {
+      spot.held = undefined;
     }
   };
 
-  let commentedPlan: typeof plan | undefined;
+  let commentedPlan: Plan | undefined;
 
   const draw = () => {
     checkChosen();
 
-    const previousScale = scale;
+    const previousScale = scrolling.scale();
     const previousTop = scrollPosition();
 
     resize(needsResize);
     needsResize = false;
 
-    if (previousScale !== scale) {
+    if (previousScale !== scrolling.scale()) {
       seek(previousTop);
     }
 
     let physicalTop = node.scrollTop;
     const currentHeight = node.clientHeight;
-    let top = landing.read(physicalTop, scale, maximum);
+    let top = scrolling.read(physicalTop);
     const unchangedView = top === lastDrawnTop && currentHeight === lastDrawnHeight;
 
-    if (unchangedView && plan === lastDrawnPlan && !prefetcher.hasPrefetchedDocs()) {
+    if (unchangedView && laid.plan === lastDrawnPlan && !prefetcher.hasPrefetchedDocs()) {
       return;
     }
 
@@ -1902,15 +1746,15 @@ export const viewport = (
 
     if (promotePrefetchedBelow(top, currentHeight)) {
       physicalTop = node.scrollTop;
-      top = landing.read(physicalTop, scale, maximum);
+      top = scrolling.read(physicalTop);
     }
 
-    const visible = dockedHeader(plan.headers, top);
+    const visible = dockedHeader(laid.plan.headers, top);
 
     lastDrawnTop = top;
     lastDrawnPhysicalTop = physicalTop;
     lastDrawnHeight = currentHeight;
-    lastDrawnPlan = plan;
+    lastDrawnPlan = laid.plan;
 
     if (visible === undefined) {
       cancelSwap();
@@ -1926,7 +1770,7 @@ export const viewport = (
 
   const forgetHidden = () => {
     for (const [index, document] of documents.loaded) {
-      if (!plan.starts.has(index) || collapsed.has(index)) {
+      if (!laid.plan.starts.has(index) || collapsed.has(index)) {
         forget(document);
       }
     }
@@ -1934,13 +1778,13 @@ export const viewport = (
 
   // Keeps the selection unless the pages now shown no longer hold all of it.
   const showFiles = () => {
-    const { pages } = plan;
+    const { pages: earlier } = laid.plan;
 
-    plan = makePlan();
-    retain(pages, plan.pages);
+    laid.renew();
+    retain(earlier, laid.plan.pages);
 
-    if (held && !plan.pages.includes(held.place.page)) {
-      held = undefined;
+    if (spot.held && !laid.plan.pages.includes(spot.held.place.page)) {
+      spot.held = undefined;
     }
 
     forgetHidden();
@@ -1955,31 +1799,11 @@ export const viewport = (
     draw();
   };
 
-  const anchorAtTop = () => {
-    if (pinned && pinned.scroll === scrollPosition()) {
-      const match = plan.blocks.find((block) => key(block) === pinned?.key);
-
-      if (match) {
-        return match;
-      }
-    }
-
-    pinned = undefined;
-    const first = locate(plan.blocks, scrollPosition());
-    const top = plan.blocks[first];
-
-    if (!top?.row?.gap) {
-      return top;
-    }
-
-    return plan.blocks[first + 1] ?? plan.blocks[first - 1];
-  };
-
   /** Whether an action has to wait until the page at the top is drawn. */
   const waitForTop = (action: () => void, file?: number): boolean => {
     draw();
 
-    const block = plan.blocks[locate(plan.blocks, scrollPosition())];
+    const block = laid.plan.blocks[locate(laid.plan.blocks, scrollPosition())];
 
     if (block?.rows === undefined || (file ?? block.index) !== block.index) {
       return false;
@@ -1997,7 +1821,7 @@ export const viewport = (
   // A line can be past the height planned for its page, where another page would show.
   const measurePage = (element: HTMLElement) => {
     if (recordHeight(element, element.getBoundingClientRect().height)) {
-      plan = makePlan();
+      laid.renew();
       resize(true);
     }
   };
@@ -2007,8 +1831,8 @@ export const viewport = (
     const item = place && mounted.get(key(place.block));
     const range = item && matches.rangeIn(item.element);
 
-    if (chosen?.match === 'found' && range) {
-      chosen.match = 'panned';
+    if (spot.chosen?.match === 'found' && range) {
+      spot.chosen.match = 'panned';
       panTo(range);
     }
   };
@@ -2024,7 +1848,7 @@ export const viewport = (
 
     const top = reading.topFor(index);
 
-    if (plan !== lastDrawnPlan || Math.abs(top - scrollPosition()) >= 1) {
+    if (laid.plan !== lastDrawnPlan || Math.abs(top - scrollPosition()) >= 1) {
       seek(top);
       draw();
     }
@@ -2044,7 +1868,7 @@ export const viewport = (
 
     measurePage(element);
 
-    const page = plan.blocks.find((block) => key(block) === line.place.page);
+    const page = laid.plan.blocks.find((block) => key(block) === line.place.page);
     const distance = distanceTo(drawn, line, element.getBoundingClientRect().top);
 
     if (!page || distance === undefined) {
@@ -2053,7 +1877,7 @@ export const viewport = (
 
     const top = page.top + distance;
 
-    if (plan === lastDrawnPlan && Math.abs(top - scrollPosition()) < 1) {
+    if (laid.plan === lastDrawnPlan && Math.abs(top - scrollPosition()) < 1) {
       return;
     }
 
@@ -2066,41 +1890,17 @@ export const viewport = (
     checkChosen();
 
     // A pick that is still finding its place comes before the row at the top.
-    if (chosen?.settling !== true) {
+    if (spot.chosen?.settling !== true) {
       restoreLine();
-    } else if (chosen.change !== undefined || chosen.match) {
-      settleChange(chosen.index);
+    } else if (spot.chosen.change !== undefined || spot.chosen.match) {
+      settleChange(spot.chosen.index);
     }
   };
 
-  const seekLine = (
-    line: NonNullable<typeof held>,
-    place = line.place,
-    start = line.top,
-  ): boolean => {
-    const target = plan.blocks.find(({ page, rows }) => rows !== undefined && page === place.page);
-
-    if (!target) {
-      return false;
-    }
-
-    seek(target.top + place.line * rowHeight() - start);
-    held = { ...line, place, scroll: scrollPosition() };
-
-    return true;
-  };
-
-  const seekDrawn = (line: NonNullable<typeof held>) => {
+  const seekDrawn = (line: Held) => {
     const file = files[line.index];
 
     return file !== undefined && seekLine(line, placeIn(file, line.place, drawing.layout));
-  };
-
-  const returnTo = (anchor: Block | undefined, delta: number) => {
-    // A page that could not load has no line to find, and the other layout can lack the page.
-    if (!holdPosition(anchor, delta) && anchor) {
-      seek(startOf(anchor.index));
-    }
   };
 
   const changedWidth = afterResize(globalThis.window, signal, () => {
@@ -2119,13 +1919,13 @@ export const viewport = (
   /** Finds the change jumped to among the stops of the layout now drawn. */
   const keepChange = (stop: Stop | undefined) => {
     // The lines are drawn anew, so a long one has to be panned again.
-    if (chosen?.match) {
-      chosen.match = 'found';
+    if (spot.chosen?.match) {
+      spot.chosen.match = 'found';
     }
 
-    if (chosen && stop?.block.rows !== undefined && stop.block.file.unified) {
-      chosen.line ??= stop.line;
-      chosen.change = stopIn(stop.block.file, chosen.line, drawing.layout);
+    if (spot.chosen && stop?.block.rows !== undefined && stop.block.file.unified) {
+      spot.chosen.line ??= stop.line;
+      spot.chosen.change = stopIn(stop.block.file, spot.chosen.line, drawing.layout);
     }
   };
 
@@ -2173,10 +1973,10 @@ export const viewport = (
       forgetHeights();
     }
 
-    held = undefined;
+    spot.held = undefined;
     showFiles();
 
-    if (chosen?.settling === true || !line || !seekDrawn(line)) {
+    if (spot.chosen?.settling === true || !line || !seekDrawn(line)) {
       returnTo(anchor, delta);
     }
 
@@ -2216,7 +2016,7 @@ export const viewport = (
     showFiles();
     reportShown([index]);
 
-    const target = plan.blocks.find((block) => {
+    const target = laid.plan.blocks.find((block) => {
       const changed = block.row ? block.row.changed : block.gap === undefined;
 
       if (!changed || block.index !== index || page === undefined) {
@@ -2241,15 +2041,15 @@ export const viewport = (
 
   /** The page of a file that shows at the top, as another layout numbers it. */
   const pageAtTop = (index: number, target: Layout): number | undefined => {
-    const top = locate(plan.blocks, scrollPosition());
-    const first = plan.blocks[top];
+    const top = locate(laid.plan.blocks, scrollPosition());
+    const first = laid.plan.blocks[top];
 
     if (first?.index !== index || first.page < 0) {
       return undefined;
     }
 
     // A document has no pages for the lines that the reader opened, so take what comes after them.
-    const block = plan.blocks
+    const block = laid.plan.blocks
       .slice(top)
       .find((other) => other.gap === undefined || other.index !== index);
 
@@ -2319,7 +2119,7 @@ export const viewport = (
     opened: () => ReturnType<typeof key> | undefined,
   ) => {
     const scroll = scrollPosition();
-    const next = plan.blocks[plan.blocks.findIndex(({ top }) => top === gap.top) + 1];
+    const next = laid.plan.blocks[laid.plan.blocks.findIndex(({ top }) => top === gap.top) + 1];
 
     return () => {
       const id = isUpward ? next && key(next) : opened();
@@ -2334,7 +2134,7 @@ export const viewport = (
 
   /** Moves the focus to what is left of a gap, and goes there with a reader without a pointer. */
   const focusGap = (id: ReturnType<typeof key>, from: From) => {
-    const block = plan.blocks.find((other) => key(other) === id);
+    const block = laid.plan.blocks.find((other) => key(other) === id);
     const above = block ? block.top - scrollPosition() : 0;
     const isSeen = above >= 0 && above + (block?.height ?? 0) <= node.clientHeight;
 
@@ -2347,7 +2147,7 @@ export const viewport = (
 
   /** Long lines can push a gap away once they are drawn, so the focus goes after it. */
   const followFocus = () => {
-    const isStill = pinned !== undefined && pinned.scroll === scrollPosition();
+    const isStill = spot.pinned !== undefined && spot.pinned.scroll === scrollPosition();
 
     const isWaiting = isStill && !isDrawn();
 
@@ -2428,7 +2228,7 @@ export const viewport = (
   };
 
   const openGap = (index: number, gap: number, from: From) => {
-    const block = plan.blocks.find(
+    const block = laid.plan.blocks.find(
       (other) => other.index === index && other.gap === gap && isGap(other),
     );
 
@@ -2460,31 +2260,11 @@ export const viewport = (
     }
   };
 
-  const holdLine = (line: typeof held) => {
-    // A shorter review can end above the place of the line.
-    if (line && chosen?.settling !== true) {
-      line.scroll = scrollPosition();
-      held = line;
-    }
-  };
-
-  const firstLineOf = (block: Block | undefined): typeof held => {
-    const drawn = block?.rows === undefined ? undefined : drawnPage(block.page);
-
-    if (!block || !drawn) {
-      return undefined;
-    }
-
-    const line = lineBelow(drawn, block.page, node.getBoundingClientRect().top);
-
-    return line && { ...line, index: block.index, scroll: scrollPosition() };
-  };
-
-  const stretchesOf = (index: number) => stretchesIn(plan.blocks, index, drawing.layout, gaps);
+  const stretchesOf = (index: number) => stretchesIn(laid.plan.blocks, index, drawing.layout, gaps);
 
   /** What to hold when hidden lines are at the top: the code below, or else those lines. */
   const holdBelow = (stretches: ReturnType<typeof stretchesOf>) => {
-    const top = plan.blocks[locate(plan.blocks, scrollPosition())];
+    const top = laid.plan.blocks[locate(laid.plan.blocks, scrollPosition())];
 
     if (!top || !isGap(top)) {
       return undefined;
@@ -2497,10 +2277,11 @@ export const viewport = (
   };
 
   /** Remembers the line at the top of a file, to find it again in the other diff of the file. */
-  const holdNumber = (index: number, atTop: typeof held) => {
+  const holdNumber = (index: number, atTop: Held | undefined) => {
     const stretches = stretchesOf(index);
     const below = holdBelow(stretches);
-    const line = atTop ?? firstLineOf(below?.block);
+    const code = below?.block.rows === undefined ? undefined : below.block;
+    const line = atTop ?? (code && spot.firstLineOf(code));
     const { side } = line?.place ?? { side: 'right' };
     const number = line ? numberOf(stretches, line.place) : below?.number;
     const distance = below?.distance ?? 0;
@@ -2535,13 +2316,13 @@ export const viewport = (
           block.index === index && line === stop.line && removed === stop.removed,
       );
 
-    delete chosen?.line;
+    delete spot.chosen?.line;
 
     if (place === -1) {
       stopSettling();
       forgetChange(index);
-    } else if (chosen) {
-      chosen.change = place - stops.firstIn(index);
+    } else if (spot.chosen) {
+      spot.chosen.change = place - stops.firstIn(index);
     }
   };
 
@@ -2589,7 +2370,7 @@ export const viewport = (
     const isMoved = turned.has(index) && !isHeader;
 
     return () => {
-      if (chosen?.settling === true || !isMoved) {
+      if (spot.chosen?.settling === true || !isMoved) {
         returnTo(anchor, delta);
         holdLine(line);
       } else if (!hold()) {
@@ -2608,7 +2389,7 @@ export const viewport = (
       return;
     }
 
-    const top = plan.blocks[locate(plan.blocks, scrollPosition())]?.index ?? -1;
+    const top = laid.plan.blocks[locate(laid.plan.blocks, scrollPosition())]?.index ?? -1;
 
     // Only the pages of the files that change are drawn anew.
     if (turned.has(top) && !checkHeld() && waitForTop(arrangeWhitespace)) {
@@ -2618,9 +2399,9 @@ export const viewport = (
     checkChosen();
 
     // A match chosen while the top page loaded needs to be found again in the new diff.
-    if (chosen?.match && turned.has(chosen.index)) {
-      chosen.match = 'found';
-      chosen.settling = true;
+    if (spot.chosen?.match && turned.has(spot.chosen.index)) {
+      spot.chosen.match = 'found';
+      spot.chosen.settling = true;
     }
 
     const goBack = holdReader(turned);
@@ -2629,8 +2410,8 @@ export const viewport = (
     clear();
     turnFiles(turned);
     followed = undefined;
-    held = undefined;
-    lost = undefined;
+    spot.held = undefined;
+    spot.lost = undefined;
     showFiles();
 
     if (stop && turned.has(stop.block.index)) {
@@ -2812,7 +2593,7 @@ export const viewport = (
       settleLine();
       draw();
 
-      if (chosen?.settling === true || held?.scroll === lastDrawnTop) {
+      if (spot.chosen?.settling === true || spot.held?.scroll === lastDrawnTop) {
         settleLine();
       }
 
@@ -2822,8 +2603,8 @@ export const viewport = (
 
   /** Adds what the old versions of files tell: their last gaps, and the names beside the others. */
   const learn = (indices: ReadonlySet<number>) => {
-    const previous = plan;
-    const previousScale = scale;
+    const previous = laid.plan;
+    const previousScale = scrolling.scale();
     const isInView = Array.from(mounted.values()).some(({ block }) => indices.has(block.index));
 
     checkChosen();
@@ -2832,18 +2613,18 @@ export const viewport = (
     const anchor = anchorAtTop();
     const delta = scrollPosition() - (anchor?.top ?? 0);
 
-    plan = makePlan();
+    laid.renew();
     resize(true);
 
     const isMoved =
       anchor !== undefined && startOf(anchor.index) !== previous.starts.get(anchor.index);
 
-    const isSettled = scale === previousScale && chosen?.settling !== true;
+    const isSettled = scrolling.scale() === previousScale && spot.chosen?.settling !== true;
 
     if (!isInView && !isMoved && isSettled) {
       // Only what is further down moved, so the stage stays as it is. Changes are found by their
       // block, so the drawn pages take theirs from the new plan.
-      for (const block of plan.blocks) {
+      for (const block of laid.plan.blocks) {
         const item = mounted.get(key(block));
 
         if (item) {
@@ -2851,7 +2632,7 @@ export const viewport = (
         }
       }
 
-      staged = { ...staged, plan };
+      staged = { ...staged, plan: laid.plan };
       reportShown(Array.from(indices));
 
       return;
@@ -2891,7 +2672,8 @@ export const viewport = (
     finishSwap();
   };
 
-  const isChosenResized = () => chosen !== undefined && chosen.viewport !== node.clientHeight;
+  const isChosenResized = () =>
+    spot.chosen !== undefined && spot.chosen.viewport !== node.clientHeight;
 
   const checkWidth = (): boolean => {
     const next = measureWidth();
@@ -2905,39 +2687,35 @@ export const viewport = (
     return changed;
   };
 
+  /** Takes in new heights and a new width. Says whether they moved anything. */
+  const remeasure = (entries: readonly ResizeObserverEntry[], top: number): boolean => {
+    const line = checkHeld();
+    const anchor = anchorAtTop();
+    const rewrapped = checkWidth();
+    const changed = recordHeights(entries) || rewrapped || isChosenResized();
+
+    if (changed && anchor) {
+      const delta = top - anchor.top;
+
+      laid.renew();
+      resize(true);
+      holdPosition(anchor, delta);
+    } else {
+      needsResize ||= entries.some(({ target }) => target === node);
+    }
+
+    holdLine(line);
+
+    return changed;
+  };
+
   const adjust = (entries: readonly ResizeObserverEntry[]) => {
     checkChosen();
 
     const physicalTop = node.scrollTop;
-    const currentHeight = node.clientHeight;
-    const top = landing.read(physicalTop, scale, maximum);
-
-    activeView = { top, physicalTop, height: currentHeight };
-
-    let line: typeof held;
-    let changed = false;
-
-    try {
-      line = checkHeld();
-      const anchor = anchorAtTop();
-      const rewrapped = checkWidth();
-
-      changed = recordHeights(entries) || rewrapped || isChosenResized();
-
-      if (changed && anchor) {
-        const delta = top - anchor.top;
-
-        plan = makePlan();
-        resize(true);
-        holdPosition(anchor, delta);
-      } else {
-        needsResize ||= entries.some(({ target }) => target === node);
-      }
-
-      holdLine(line);
-    } finally {
-      activeView = undefined;
-    }
+    const top = scrolling.read(physicalTop);
+    const view = { top, physicalTop, height: node.clientHeight };
+    const changed = scrolling.during(view, () => remeasure(entries, top));
 
     // At once after a new height, so no frame shows the new place with the pages not yet moved.
     if (changed) {
@@ -2955,16 +2733,16 @@ export const viewport = (
    */
   const followWidth = (entries: readonly ResizeObserverEntry[] = []) => {
     const scroll = scrollPosition();
-    const scrolledBy = held ? scroll - held.scroll : 0;
+    const scrolledBy = spot.held ? scroll - spot.held.scroll : 0;
 
-    if (held && scrolledBy !== 0) {
-      held = { ...held, top: held.top - scrolledBy, scroll };
+    if (spot.held && scrolledBy !== 0) {
+      spot.held = { ...spot.held, top: spot.held.top - scrolledBy, scroll };
     }
 
     adjust(entries);
 
     if (scrolledBy !== 0) {
-      held = lineAtTop();
+      spot.held = lineAtTop();
     }
   };
 
@@ -2974,19 +2752,20 @@ export const viewport = (
     return depth >= 0 && depth < node.clientHeight;
   };
 
-  const pickedInView = () => (chosen && isStartSeen(chosen.index) ? chosen.index : undefined);
+  const pickedInView = () =>
+    spot.chosen && isStartSeen(spot.chosen.index) ? spot.chosen.index : undefined;
 
   /** The files above a picked one can go elsewhere, and take what is on screen with them. */
   const keepSeen = (seen: number | undefined) => {
-    if (seen !== undefined && chosen?.index === seen && !isStartSeen(seen)) {
+    if (seen !== undefined && spot.chosen?.index === seen && !isStartSeen(seen)) {
       seek(reading.topFor(seen));
-      lost = undefined;
+      spot.lost = undefined;
     }
   };
 
-  const placeAtTop = (): Place => {
-    if (lost?.scroll === node.scrollTop) {
-      return lost;
+  const placeAtTop = (): TopPlace => {
+    if (spot.lost?.scroll === node.scrollTop) {
+      return spot.lost;
     }
 
     const anchor = anchorAtTop();
@@ -2995,7 +2774,7 @@ export const viewport = (
   };
 
   /** The file to show in a place whose own file is left out: the next one, or else the last. */
-  const nextListed = ({ anchor, order }: Place) => {
+  const nextListed = ({ anchor, order }: TopPlace) => {
     if (!anchor) {
       return listed[0] ?? -1;
     }
@@ -3012,15 +2791,22 @@ export const viewport = (
   const choose = (picked: { index: number; change?: Change; match?: 'found' }) => {
     cancelSwap();
     lastDrawnPlan = undefined;
-    lost = undefined;
-    chosen = { ...picked, settling: true, scroll: node.scrollTop, viewport: node.clientHeight };
+    spot.lost = undefined;
+
+    spot.chosen = {
+      ...picked,
+      settling: true,
+      scroll: node.scrollTop,
+      viewport: node.clientHeight,
+    };
+
     seek(reading.topFor(picked.index));
     draw();
   };
 
   const visit = (index: number) => {
     // A pick can arrive together with a filter that leaves its file out.
-    if (plan.starts.has(index)) {
+    if (laid.plan.starts.has(index)) {
       // With a selection left behind, nobody could tell what Space marks.
       clear();
       choose({ index });
@@ -3028,7 +2814,7 @@ export const viewport = (
   };
 
   const open = (index: number) => {
-    if (plan.starts.has(index) && collapsed.has(index)) {
+    if (laid.plan.starts.has(index) && collapsed.has(index)) {
       setClosed([index], () => false);
       showFiles();
     }
@@ -3038,12 +2824,12 @@ export const viewport = (
   const pick = (index: number) => {
     checkChosen();
 
-    if (!plan.starts.has(index)) {
+    if (!laid.plan.starts.has(index)) {
       return;
     }
 
-    if (chosen?.index !== index) {
-      chosen = { index, settling: false, scroll: node.scrollTop, viewport: node.clientHeight };
+    if (spot.chosen?.index !== index) {
+      spot.chosen = { index, settling: false, scroll: node.scrollTop, viewport: node.clientHeight };
     }
 
     reportChange();
@@ -3061,21 +2847,21 @@ export const viewport = (
 
     const scroll = node.scrollTop;
 
-    chosen = { index, change, settling: false, scroll, viewport: node.clientHeight };
-    announced = chosen;
+    spot.chosen = { index, change, settling: false, scroll, viewport: node.clientHeight };
+    announced = spot.chosen;
     reportChange();
   };
 
   /** Remembers where the reader is. Tells later whether they are still there. */
   const holdPlace = (): (() => boolean) => {
     checkChosen();
-    const from = chosen;
+    const from = spot.chosen;
     const scroll = node.scrollTop - rearranged;
 
     return () => {
       checkChosen();
 
-      return from ? chosen === from : !chosen && node.scrollTop - rearranged === scroll;
+      return from ? spot.chosen === from : !spot.chosen && node.scrollTop - rearranged === scroll;
     };
   };
 
@@ -3110,7 +2896,7 @@ export const viewport = (
     checkChosen();
 
     const turned = listed.filter((index) => collapsed.has(index) !== closed);
-    const index = chosen?.index ?? current;
+    const index = spot.chosen?.index ?? current;
     const isTurned = turned.includes(index);
     const keepsLines = index === current && !isTurned;
     const isAway = index !== current && !isBelow(index);
@@ -3122,7 +2908,7 @@ export const viewport = (
     pick(index);
 
     // The reader can be far below the header of a file that stays as it is.
-    if (!chosen || keepsLines || isAway) {
+    if (!spot.chosen || keepsLines || isAway) {
       fold(turned, () => closed, current);
 
       return;
@@ -3134,8 +2920,8 @@ export const viewport = (
       forgetChange(index);
     }
 
-    chosen.below = Math.max(0, startOf(index) - scrollPosition());
-    chosen.settling = true;
+    spot.chosen.below = Math.max(0, startOf(index) - scrollPosition());
+    spot.chosen.settling = true;
     setClosed(turned, () => closed);
     showFiles();
     seek(reading.topFor(index));
@@ -3152,7 +2938,7 @@ export const viewport = (
     // A scroll just before it can have made another file the current one.
     draw();
 
-    const index = chosen?.index ?? current;
+    const index = spot.chosen?.index ?? current;
 
     if (index === current || isBelow(index)) {
       report.turned(index);
@@ -3164,7 +2950,7 @@ export const viewport = (
   const presses = pressing({
     marks,
     mounted,
-    blocks: () => plan.blocks,
+    blocks: () => laid.plan.blocks,
     report,
     selection: { now: selected, select, clear, read: buttons.read },
     stops: {
@@ -3177,8 +2963,8 @@ export const viewport = (
       numberOf: stops.numberOf,
     },
     moveTo: moveToChange,
-    picked: () => chosen,
-    currentFile: () => chosen?.index ?? current,
+    picked: () => spot.chosen,
+    currentFile: () => spot.chosen?.index ?? current,
     holdPlace,
     catchUp() {
       checkChosen();
@@ -3311,7 +3097,7 @@ export const viewport = (
   );
 
   const enter = (index: number, change: 'first' | 'last') => {
-    if (plan.starts.has(index)) {
+    if (laid.plan.starts.has(index)) {
       clear();
       choose({ index, change });
       settleLine();
@@ -3328,7 +3114,7 @@ export const viewport = (
     const end = direction > 0 ? 'first' : 'last';
 
     // Its other changes are not known yet, and going on would pass them by.
-    if (last && isPending(last) && chosen?.change === end) {
+    if (last && isPending(last) && spot.chosen?.change === end) {
       return;
     }
 
@@ -3342,7 +3128,7 @@ export const viewport = (
       choose({ index, change });
       settleLine();
     } else {
-      report.passed(chosen?.index ?? current, direction);
+      report.passed(spot.chosen?.index ?? current, direction);
     }
   };
 
@@ -3359,7 +3145,7 @@ export const viewport = (
     draw();
 
     const stop = reading.now();
-    const near = stop?.block.index ?? chosen?.index ?? current;
+    const near = stop?.block.index ?? spot.chosen?.index ?? current;
     const only = wanted < 0 ? undefined : wanted;
     const index = only ?? near;
     const atChange = stop?.block.index === index ? places.atStop(stop) : places.inFile(index);
@@ -3389,7 +3175,7 @@ export const viewport = (
 
   /** Reads a rendered document that is off screen, for the row that a comment is under. */
   const readDocument = async (index: number) => {
-    const block = plan.blocks.find((other) => other.index === index && other.loading === true);
+    const block = laid.plan.blocks.find((other) => other.index === index && other.loading === true);
     const fetched = block && prefetcher.takeDoc(index);
     const loading = fetched ?? (block && loadPreview(block, signal));
     const [view] = await Promise.allSettled([loading]);
@@ -3410,7 +3196,7 @@ export const viewport = (
     cache,
     diffOf: renderer.diffOf,
     mounted,
-    blocks: () => plan.blocks,
+    blocks: () => laid.plan.blocks,
     layout: () => drawing.layout,
     readDocument,
   });
@@ -3422,8 +3208,8 @@ export const viewport = (
     documents,
     mounted,
     cache,
-    blocks: () => plan.blocks,
-    starts: () => plan.starts,
+    blocks: () => laid.plan.blocks,
+    starts: () => laid.plan.starts,
     layout: () => drawing.layout,
     scrollPosition,
     lineAtTop: () => checkHeld() ?? lineAtTop(),
@@ -3440,8 +3226,8 @@ export const viewport = (
     expansions,
     collapsed,
     mounted,
-    blocks: () => plan.blocks,
-    starts: () => plan.starts,
+    blocks: () => laid.plan.blocks,
+    starts: () => laid.plan.starts,
     layout: () => drawing.layout,
     scrollPosition,
     isOnScreen,
@@ -3465,7 +3251,7 @@ export const viewport = (
     return {
       // On the way back, the place is still the one to go back to.
       place: returning.isReturning() ? older.place : placeNow(),
-      picked: chosen?.index === current ? undefined : chosen?.index,
+      picked: spot.chosen?.index === current ? undefined : spot.chosen?.index,
       opened: gaps.keep(),
       ...documentsNow(),
     };
@@ -3532,9 +3318,9 @@ export const viewport = (
     open,
     search(next: Search | undefined): void {
       // The line on screen stays where it is once the search ends.
-      if (!next && chosen?.match) {
+      if (!next && spot.chosen?.match) {
         stopSettling();
-        delete chosen.match;
+        delete spot.chosen.match;
       }
 
       searching = next;
@@ -3544,7 +3330,7 @@ export const viewport = (
     match(): void {
       const index = searching?.lines[searching.row]?.file;
 
-      if (index !== undefined && plan.starts.has(index)) {
+      if (index !== undefined && laid.plan.starts.has(index)) {
         open(index);
         choose({ index, match: 'found' });
         settleLine();
@@ -3571,15 +3357,15 @@ export const viewport = (
         next.hideWhitespace === whitespace.hideWhitespace && next.exposed === whitespace.exposed;
 
       if (!isAlike) {
-        const index = chosen?.index ?? -1;
+        const index = spot.chosen?.index ?? -1;
         const wasHiding = isHiding(index);
 
         whitespace = next;
 
         // The place of an earlier match is in the diff that goes away.
-        if (chosen?.match && files[index]?.quiet && isHiding(index) !== wasHiding) {
+        if (spot.chosen?.match && files[index]?.quiet && isHiding(index) !== wasHiding) {
           stopSettling();
-          delete chosen.match;
+          delete spot.chosen.match;
         }
 
         arrangeWhitespace();
@@ -3593,7 +3379,7 @@ export const viewport = (
       const scroll = node.scrollTop;
 
       // A picked file that never reached the top must not pull the reader away from the one there.
-      if (chosen && Math.abs(scrollPosition() - reading.topFor(chosen.index)) >= 1) {
+      if (spot.chosen && Math.abs(scrollPosition() - reading.topFor(spot.chosen.index)) >= 1) {
         stopSettling();
       }
 
@@ -3607,23 +3393,23 @@ export const viewport = (
 
       showFiles();
 
-      if (chosen && !plan.starts.has(chosen.index)) {
-        chosen = undefined;
+      if (spot.chosen && !laid.plan.starts.has(spot.chosen.index)) {
+        spot.chosen = undefined;
       }
 
-      const picked = reading.topFor(chosen?.index ?? nextListed(place));
+      const picked = reading.topFor(spot.chosen?.index ?? nextListed(place));
 
-      lost = undefined;
+      spot.lost = undefined;
 
       if (!holdPosition(place.anchor, place.delta)) {
         seek(picked);
-        lost = place.anchor && { ...place, scroll: node.scrollTop };
+        spot.lost = place.anchor && { ...place, scroll: node.scrollTop };
       }
 
       keepSeen(seen);
 
       if (picked > scrollPosition() + node.clientHeight) {
-        chosen = undefined;
+        spot.chosen = undefined;
       }
 
       rearranged += node.scrollTop - scroll;
