@@ -39,6 +39,10 @@ After a file is viewed, go on in the list that it was in, and in the other list 
 is done. Whoever sorts through Files marks the small ones on the way, and would lose their place
 there if the review went on in Review.
 
+Going from file to file with the hotkeys stops once between Review and Files, and says so, because
+the end of what the reader chose to read is worth noticing. The same key again goes on. Going from
+change to change and marking files do not stop, since they follow the reading and not the list.
+
 A viewed file that changes comes first in Review, because the reader has begun it, and says why it
 is back.
 

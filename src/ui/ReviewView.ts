@@ -31,6 +31,7 @@ import { ResizePanel } from '../kit/controls/resizer.ts';
 import { FileTree, Folds, Section } from '../kit/FileTree/FileTree.ts';
 import { drawIcon } from '../kit/icons/iconElement.ts';
 import { icons } from '../kit/icons/icons.ts';
+import { keyHints } from '../kit/keyboard/keyHints.ts';
 import { RowKeys } from '../kit/keyboard/rowKeys.ts';
 import { menuFor } from '../kit/overlays/contextMenu.ts';
 import { tip, Tooltip } from '../kit/overlays/Tooltip.ts';
@@ -112,6 +113,11 @@ import { isQuiet } from './whitespace.ts';
 import type { Hiding } from './whitespace.ts';
 
 type Opened = readonly (typeof OpenedLines.Type)[];
+
+interface Pause {
+  readonly from: number;
+  readonly direction: 1 | -1;
+}
 
 type Searched = Narrowed & Hiding & Parameters<typeof searchedIn>[0] & { opened: Opened };
 
@@ -511,6 +517,36 @@ const stepFile = <M extends Parameters<typeof leaveVisit>[0]>(
   return next === undefined ? model : moveTo(giveWay(model, next), act, next);
 };
 
+type Steps = Parameters<typeof leaveVisit>[0];
+
+/** Whether a step goes between Review and Files. A search also has files from Done to go to. */
+const leavesList = (model: Steps, { from, direction }: Pause) => {
+  const files = reachable(model);
+  const next = files[files.indexOf(from) + direction];
+  const done = doneIn(model);
+
+  if (next === undefined || done.has(from) || done.has(next)) {
+    return false;
+  }
+
+  return model.visiting === undefined && isWaiting(model, next) !== isWaiting(model, from);
+};
+
+/** Where the reader stopped at the end of a list, while they are still there. */
+const pauseIn = (
+  model: Steps & { readonly paused: (Pause & { sequence: number }) | undefined },
+) => {
+  const { paused, selected, sequence } = model;
+  const isHere = paused?.from === selected && paused.sequence === sequence;
+
+  return isHere && leavesList(model, paused) ? paused : undefined;
+};
+
+const describePause = ({ direction }: Pause) =>
+  direction === 1
+    ? { place: 'End of Review', next: 'Files', keys: keysOf(commands.nextFile) }
+    : { place: 'Start of Files', next: 'Review', keys: keysOf(commands.previousFile) };
+
 const PresentedReview = Schema.Struct({
   ...Review.fields,
   files: Schema.Array(
@@ -897,6 +933,27 @@ const manyIn = ({
 /** A screen reader only tells what is new, so the same words need a difference that nobody sees. */
 const sayAgain = (words: string, said: string) => (words === said ? words + '\u00A0' : words);
 
+/** Stays at the end of a list and says so, unless the reader pressed the same key there before. */
+const pauseBefore = <M extends Parameters<typeof pauseIn>[0] & { readonly reached: string }>(
+  model: M,
+  direction: Pause['direction'],
+) => {
+  const step = { from: model.selected, direction };
+
+  if (!leavesList(model, step) || pauseIn(model)?.direction === direction) {
+    return undefined;
+  }
+
+  const { place, next, keys } = describePause(step);
+  const words = place + '. Press ' + keys.join(' ') + ' again for ' + next + '.';
+
+  return {
+    ...model,
+    paused: { ...step, sequence: model.sequence },
+    reached: sayAgain(words, model.reached),
+  };
+};
+
 /** Puts files in a list together. The selection ends there, and the reader stays if they can. */
 const moveTogether = <
   M extends Parameters<typeof saveChanges>[0] &
@@ -1216,6 +1273,22 @@ const drawHiddenBelow = (
     : h.footer.class('hiddenBelow').children(hidden, drawUndo(h, model));
 };
 
+/** Says that a list ends here. A screen reader hears it with the changes that it reaches. */
+const drawPause = (h: Html.H<typeof ReviewMessage.Type>, model: Parameters<typeof pauseIn>[0]) => {
+  const paused = pauseIn(model);
+
+  if (!paused) {
+    return null;
+  }
+
+  const { place, next, keys } = describePause(paused);
+
+  return h.p
+    .class('listEnd')
+    .attr('aria-hidden', 'true')
+    .children(h.strong(place), keyHints(h, keys), 'again for ' + next);
+};
+
 const drawHeading = (
   h: Html.H<typeof ReviewMessage.Type>,
   {
@@ -1420,6 +1493,14 @@ export const ReviewViewNoDeps = Html.component({
       folders: Folds,
       foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
       copyFailed: Schema.Boolean,
+      /** Where a step to the next or previous file stopped at the end of a list. */
+      paused: Schema.UndefinedOr(
+        Schema.Struct({
+          from: Schema.Int,
+          direction: Schema.Literals([1, -1]),
+          sequence: Schema.Int,
+        }),
+      ),
       /** Why a file did not open in the editor, until the next try or until it is closed. */
       editorProblem: Schema.UndefinedOr(Schema.String),
       /** Whether something in the diff is selected. */
@@ -1486,6 +1567,7 @@ export const ReviewViewNoDeps = Html.component({
         folders: { open: false, closed: false },
         foldFolders: { closed: false, sequence: 0 },
         copyFailed: false,
+        paused: undefined,
         editorProblem: undefined,
         copyable: false,
         drawn,
@@ -1623,6 +1705,12 @@ export const ReviewViewNoDeps = Html.component({
         return model;
       }
 
+      const paused = pauseBefore(model, 1);
+
+      if (paused) {
+        return context.set(paused).run(WaitForNotice.make({}));
+      }
+
       const next = stepFile(model, 1);
 
       return context.set(next).run(...searchesAfter(model, next));
@@ -1632,6 +1720,12 @@ export const ReviewViewNoDeps = Html.component({
 
       if (model.state !== 'ready') {
         return model;
+      }
+
+      const paused = pauseBefore(model, -1);
+
+      if (paused) {
+        return context.set(paused).run(WaitForNotice.make({}));
       }
 
       const next = stepFile(model, -1);
@@ -1873,7 +1967,7 @@ export const ReviewViewNoDeps = Html.component({
         ? context.set({ ...context.model, copyFailed: true }).run(WaitForNotice.make({}))
         : context.model,
     CompletedNotice: ({ model }) =>
-      model.state === 'ready' ? { ...model, copyFailed: false } : model,
+      model.state === 'ready' ? { ...model, copyFailed: false, paused: undefined } : model,
     ToggledViewed: (context, { index }) => {
       const { model } = context;
 
@@ -2359,6 +2453,7 @@ export const ReviewViewNoDeps = Html.component({
             fallback: () => h.p.class('notice').children('Cannot display changes.'),
           }),
           noMatches,
+          drawPause(h, model),
         )
       : h.section.class('notice').children('No changes since the merge base.');
 

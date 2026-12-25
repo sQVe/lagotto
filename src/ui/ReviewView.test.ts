@@ -2446,6 +2446,102 @@ it.effect('N, P and Space stay within several selected files', () =>
   }),
 );
 
+/** Files 0 and 1 are in Review, and 2 and 3 in Files. */
+const startInReview = Effect.fn('startInReview')(function* () {
+  const story = yield* startWithFour();
+
+  for (const index of [0, 1]) {
+    story.send(ReviewMessage.ToggledReview({ index }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
+  }
+
+  story.send(ReviewMessage.ClickedFile({ index: 1 }));
+
+  return story;
+});
+
+const passNotice = (story: Effect.Success<ReturnType<typeof startInReview>>) => {
+  story.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+};
+
+it.effect('N and P stop once between Review and Files, and say so', () =>
+  Effect.gen(function* () {
+    const story = yield* startInReview();
+    const next = ReviewMessage.PressedNextFile();
+    const previous = ReviewMessage.PressedPreviousFile();
+
+    story.send(next);
+
+    expect(story.model).toMatchObject({
+      selected: 1,
+      reached: 'End of Review. Press N again for Files.',
+    });
+
+    story.send(next);
+    expect(story.model).toMatchObject({ selected: 2 });
+    passNotice(story);
+
+    story.send(previous);
+
+    expect(story.model).toMatchObject({
+      selected: 2,
+      reached: 'Start of Files. Press P again for Review.',
+    });
+
+    story.send(previous);
+    expect(story.model).toMatchObject({ selected: 1 });
+    passNotice(story);
+  }),
+);
+
+it.effect('N stops again after the message is gone, or after the reader went elsewhere', () =>
+  Effect.gen(function* () {
+    const story = yield* startInReview();
+    const next = ReviewMessage.PressedNextFile();
+
+    story.send(next);
+    passNotice(story);
+    expect(story.model).toMatchObject({ paused: undefined });
+    story.send(next);
+    expect(story.model).toMatchObject({ selected: 1 });
+    story.send(ReviewMessage.PressedPreviousFile());
+    expect(story.model).toMatchObject({ selected: 0 });
+    story.send(next).send(next);
+    expect(story.model).toMatchObject({ selected: 1 });
+    passNotice(story);
+  }),
+);
+
+it.effect('N does not promise Files when a search goes on in Done', () =>
+  Effect.gen(function* () {
+    const story = yield* startInReview();
+
+    for (const index of [2, 3]) {
+      story.send(ReviewMessage.ClickedFile({ index }));
+      pressSpace(story, index);
+    }
+
+    story.send(ReviewMessage.TypedQuery({ query: 'ts' }));
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    story.send(ReviewMessage.PressedNextFile());
+    expect(story.model).toMatchObject({ selected: 2, paused: undefined });
+  }),
+);
+
+it.effect('J and Space go on from Review to Files without a stop', () =>
+  Effect.gen(function* () {
+    const story = yield* startInReview();
+
+    story.send(ReviewMessage.PickedOnly({ index: 1 }));
+    story.send(ReviewMessage.PassedChanges({ index: 1, direction: 1 }));
+    expect(story.model).toMatchObject({ selected: 2 });
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    pressSpace(story, 0);
+    pressSpace(story, 1);
+    expect(story.model).toMatchObject({ selected: 2, paused: undefined });
+  }),
+);
+
 it.effect('one file alone gives way to the next one', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();

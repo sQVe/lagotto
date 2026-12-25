@@ -13,8 +13,12 @@ looked as if it had never closed.
 
 Going to a file never opens it, whichever way the reader gets there. A closed file opens when the
 reader asks for its content: from its header or menu, with Expand all files, by taking back its
-viewed mark, or by going to a text match in it. Typing a search does not open it. A file from Done
-opens too, because it is then [alone in the diff](./0017-file-tree.md).
+viewed mark, or by going to a text match in it. Typing a search does not open it.
+
+A file that becomes the only one in the diff opens, however it got there. The page below its header
+would otherwise be empty, which looks like a fault, and there is nothing to walk past. That holds
+for a file from [Done](./0017-file-tree.md), for one file at a time and for a single selected file.
+The reader can still close it.
 
 Generated files start closed and say why in their header. A viewed file that has changed starts
 open, because there is something new to read.

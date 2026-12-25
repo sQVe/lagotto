@@ -2917,6 +2917,16 @@ export const viewport = (
     report.closed([...collapsed]);
   };
 
+  /** Opens a file that is now alone in the diff, because the page would be empty below its header. */
+  const openAlone = (wasListed: readonly number[]) => {
+    const only = listed.length === 1 ? listed[0] : undefined;
+    const wasAlone = wasListed.length === 1 && wasListed[0] === only;
+
+    if (only !== undefined && !wasAlone && collapsed.has(only)) {
+      setClosed([only], () => false);
+    }
+  };
+
   const turnWhole = (index: number) => {
     const shown = shownOf(index);
     const view = documents.rendered.has(index) ? documents.loaded.get(index) : undefined;
@@ -3931,6 +3941,7 @@ export const viewport = (
   root.inert = files.length > 0 && listed.length === 0;
   observer.observe(node);
   observer.observe(ruler.columns);
+  openAlone([]);
   draw();
   report.layout(drawing.layout);
 
@@ -4016,8 +4027,11 @@ export const viewport = (
       }
 
       const seen = pickedInView();
+      const wasListed = listed;
 
       listed = next;
+      openAlone(wasListed);
+
       root.inert = files.length > 0 && listed.length === 0;
 
       showFiles();
