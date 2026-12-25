@@ -44,11 +44,9 @@
   pointer-events: none;
 }
 
-/* Reserves the width of the scrollbar beside the diff, so its header lines up with those below. */
 .fileDock {
   min-width: 0;
   overflow: hidden;
-  scrollbar-gutter: stable;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: end;
@@ -68,7 +66,9 @@
   min-height: 0;
   overflow: auto;
   contain: strict;
-  scrollbar-gutter: stable;
+
+  /* bar.ts draws one that is as high as the pane. */
+  scrollbar-width: none;
   white-space: pre;
   font-family: var(--font-mono);
   font-size: var(--text-code);
@@ -110,13 +110,43 @@
 
 .columnRuler {
   height: 0;
-  margin-inline: var(--card-start, var(--space-4)) var(--space-4);
+  margin-inline: var(--card-start, var(--space-4)) var(--card-end);
   overflow: hidden;
   visibility: hidden;
 
   /* Each column has 80 characters, 9 around and in its line numbers, and a line beside them. */
   > div {
     width: calc(2 * (89ch + 2px) + 1px);
+  }
+}
+
+/* In the space after the cards. It starts below the buttons of the window when they are there. */
+.scrollBar {
+  position: absolute;
+  top: max(var(--space-2), min(var(--dock-end, 0px) * 99, 44px));
+  right: 0;
+  bottom: var(--space-2);
+  z-index: 2;
+  width: var(--card-end);
+  touch-action: none;
+  -webkit-app-region: no-drag;
+
+  &[data-idle] {
+    display: none;
+  }
+
+  > div {
+    width: 4px;
+    margin-inline: auto;
+    border-radius: var(--radius-small);
+    background: var(--color-control-edge);
+    opacity: 0.35;
+  }
+
+  &:hover > div,
+  &[data-held] > div {
+    width: 6px;
+    opacity: 0.8;
   }
 }
 
@@ -143,7 +173,7 @@
 .page {
   position: absolute;
   left: var(--card-start, var(--space-4));
-  right: var(--space-4);
+  right: var(--card-end);
   background: var(--color-surface);
   overflow: clip;
   contain: layout style;
@@ -264,7 +294,7 @@
     calc(var(--middle, 0px) - var(--box) / 2),
     calc(var(--screen-top, 0px) + var(--space-1))
   );
-  right: calc(var(--space-4) + var(--space-2));
+  right: calc(var(--card-end) + var(--space-2));
   display: flex;
   height: var(--box);
   border: 1px solid var(--color-border);

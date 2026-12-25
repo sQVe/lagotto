@@ -701,6 +701,10 @@ imports = [
   "ui/DiffView/pages/stage",
 ]
 
+[modules."ui/DiffView/paneFrame"]
+path = "src/ui/DiffView/paneFrame.ts"
+imports = ["kit/style/rowHeights", "ui/DiffView/fileHeader", "ui/DiffView/scroll/bar"]
+
 [modules."ui/DiffView/partMarks"]
 path = "src/ui/DiffView/partMarks"
 public = [
@@ -776,6 +780,10 @@ imports = [
   "ui/DiffView/partMarks",
   "ui/DiffView/scroll/readingSpot",
 ]
+
+[modules."ui/DiffView/scroll/bar"]
+path = "src/ui/DiffView/scroll/bar.ts"
+imports = ["kit/style/rowHeights"]
 
 [modules."ui/DiffView/scroll/currentLine"]
 path = "src/ui/DiffView/scroll/currentLine.ts"
@@ -908,7 +916,6 @@ imports = [
 [modules."ui/DiffView/viewport"]
 path = "src/ui/DiffView/viewport.ts"
 imports = [
-  "kit/style/rowHeights",
   "ui/DiffView/arranging/codeArranging",
   "ui/DiffView/arranging/folding",
   "ui/DiffView/arranging/hiddenCode",
@@ -944,6 +951,7 @@ imports = [
   "ui/DiffView/pages/reviewDrawing",
   "ui/DiffView/pages/stage",
   "ui/DiffView/pages/stageSwap",
+  "ui/DiffView/paneFrame",
   "ui/DiffView/partMarks",
   "ui/DiffView/prose",
   "ui/DiffView/reviewPane",

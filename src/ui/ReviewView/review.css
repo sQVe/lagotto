@@ -2,6 +2,9 @@
 .review {
   --load-size: 0px;
 
+  /* Between the cards and the edge, with room for the scrollbar. */
+  --card-end: var(--space-5);
+
   position: relative;
   height: 100dvh;
   display: grid;
