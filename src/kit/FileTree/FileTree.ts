@@ -40,7 +40,7 @@ const looksDifferent = (next: View, view: View) => {
   const isViewedSame = next.viewed === view.viewed && sameParts(next.parts, view.parts);
   const isMarked = !isViewedSame || next.selection !== view.selection;
 
-  const isUpdated = next.updated !== view.updated;
+  const isUpdated = next.updated !== view.updated || next.outdated !== view.outdated;
 
   return [isRecounted, isMoved, isCleared, isMarked, isUpdated].includes(true);
 };

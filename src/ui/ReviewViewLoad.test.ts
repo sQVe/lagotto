@@ -523,6 +523,11 @@ it.effect('says how many files changed, and nothing once they are put back', () 
 
     scene.subscription('changes:0', lookedAgain({ files: [edited], added: 2 }));
     scene.expect(loadButton).toHaveText('3');
+
+    scene
+      .expect(loadButton)
+      .toHaveAttribute('data-tip-detail', '3 files changed since you loaded, 2 not listed yet');
+
     scene.expect(loadButton).toHaveAttribute('aria-busy', 'false');
 
     scene.subscription('changes:0', lookedAgain({ files: [], added: 0 }));

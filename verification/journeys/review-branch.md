@@ -935,13 +935,18 @@ Use a fresh fixture. Allow about three seconds for each change to show.
    tooltip.
 2. Add a file and delete another. Expect 3. Put all three back as they were and expect the button to
    go away.
-3. Run a loop that saves files twice a second. Expect only the number to change. Close the sidebar
+3. Edit four files, one of them in a closed folder. Expect no marks in the tree. Point at the button
+   and expect an orange ring on each file and on the folder. Move away and expect them to go. Reach
+   the button with Tab and expect the rings again. Point at a file with one and expect “Out of date”
+   in its tooltip. Add a file while you point at the button. Expect its tooltip to say that the file
+   is not listed yet.
+4. Run a loop that saves files twice a second. Expect only the number to change. Close the sidebar
    and expect the button beside the one that opens it.
-4. Focus the button and press Enter. Expect the changes, no button, and the focus in the diff.
-5. Hide the window, edit a file and show the window. Expect the button at once.
-6. Check out another branch. Expect “now on” and its name under the branch, a button without a
-   number, and no “Out of date” in the headers. Load and expect that branch.
-7. Start a rebase that stops at a conflict. Expect nothing new to show until it ends.
+5. Focus the button and press Enter. Expect the changes, no button, and the focus in the diff.
+6. Hide the window, edit a file and show the window. Expect the button at once.
+7. Check out another branch. Expect “now on” and its name under the branch, a button without a
+   number, no “Out of date” in the headers, and no rings. Load and expect that branch.
+8. Start a rebase that stops at a conflict. Expect nothing new to show until it ends.
 
 ## See what came with a load
 

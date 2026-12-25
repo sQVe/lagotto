@@ -3282,6 +3282,7 @@ export const ReviewViewNoDeps = Html.component({
               hideWhitespace,
               exposed: model.exposed,
               updated,
+              outdated: outdatedFiles(model.newer),
               selected,
               fold: model.foldFolders,
             },

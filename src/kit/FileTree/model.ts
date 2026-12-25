@@ -20,6 +20,7 @@ export interface View extends Whitespace {
   readonly actions: readonly Action[];
   readonly parts: readonly { readonly index: number; readonly left: number }[];
   readonly updated: readonly number[];
+  readonly outdated: readonly { readonly index: number }[];
   readonly selection: readonly number[];
 }
 
@@ -118,6 +119,8 @@ export const props = {
   exposed: Schema.Array(Schema.Int),
   /** Which files to set apart, because the reader has not seen how they are now. */
   updated: Schema.Array(Schema.Int),
+  /** Files that are different now, which only shows when the page asks for it. */
+  outdated: Schema.Array(Schema.Struct({ index: Schema.Int })),
   /** The files that the reader selected. Without any, only the current file is marked. */
   selection: Schema.Array(Schema.Int),
   /** The current file. */

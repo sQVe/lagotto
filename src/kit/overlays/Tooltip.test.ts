@@ -48,6 +48,26 @@ it.effect('leaving before the pointer has rested shows nothing', () =>
   }),
 );
 
+it.effect('says what the element says now, also while it waits, but shows nothing by itself', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(Tooltip, {});
+    const one = { ...filter, detail: 'One kind' };
+    const two = { ...filter, detail: 'Two kinds' };
+
+    story.send(TooltipMessage.Reworded({ tip: one }));
+    expect(story.model).toEqual({ waiting: null, shown: null });
+
+    story
+      .send(TooltipMessage.PointedAt({ tip: filter }))
+      .send(TooltipMessage.Reworded({ tip: one }))
+      .resolve(WaitForRest, TooltipMessage.CompletedRest());
+
+    expect(story.model.shown).toEqual(one);
+    story.send(TooltipMessage.Reworded({ tip: two }));
+    expect(story.model).toEqual({ waiting: null, shown: two });
+  }),
+);
+
 it.effect('a press or a key hides the tip and the next one waits again', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Tooltip, {});
