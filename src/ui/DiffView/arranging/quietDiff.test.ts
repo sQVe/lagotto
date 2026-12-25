@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 
-import { gapStore } from './gaps/gaps.ts';
-import { layout } from './layout/reviewLayout.ts';
-import type { FileEntry } from './layout/reviewLayout.ts';
+import { gapStore } from '../gaps/gaps.ts';
+import { layout } from '../layout/reviewLayout.ts';
+import type { FileEntry } from '../layout/reviewLayout.ts';
 import { blockWith, numberOf, stretchesIn, withoutWhitespace } from './quietDiff.ts';
 
 // Lines 11 to 20 move to the right inside a block that starts at new line 11 and ends at 22.

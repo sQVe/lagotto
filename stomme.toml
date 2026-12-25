@@ -13,7 +13,7 @@ extra_docs = ["docs/design-system.md"]
 
 [[large_files]]
 path = "src/ui/DiffView/viewport.ts"
-lines = 3500
+lines = 3050
 reason = "One scroll state machine, which a load also has to save and restore"
 
 [modules."app/browserHost"]
@@ -295,6 +295,50 @@ imports = [
   "ui/reload/sameFiles",
 ]
 
+[modules."ui/DiffView/arranging/hiddenCode"]
+path = "src/ui/DiffView/arranging/hiddenCode.ts"
+imports = [
+  "ui/DiffView/arranging/shownLines",
+  "ui/DiffView/gaps",
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/mounted",
+  "ui/DiffView/prose",
+  "ui/DiffView/scroll/keptView",
+  "ui/DiffView/scroll/readingSpot",
+  "ui/DiffView/scroll/scroller",
+]
+
+[modules."ui/DiffView/arranging/quietDiff"]
+path = "src/ui/DiffView/arranging/quietDiff.ts"
+imports = ["ui/DiffView/gaps", "ui/DiffView/layout/place", "ui/DiffView/layout/reviewLayout"]
+
+[modules."ui/DiffView/arranging/shownLines"]
+path = "src/ui/DiffView/arranging/shownLines.ts"
+imports = [
+  "core/lineRanges",
+  "ui/DiffView/gaps",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/rowLines",
+]
+
+[modules."ui/DiffView/arranging/whitespace"]
+path = "src/ui/DiffView/arranging/whitespace.ts"
+imports = [
+  "ui/DiffView/arranging/hiddenCode",
+  "ui/DiffView/arranging/quietDiff",
+  "ui/DiffView/arranging/shownLines",
+  "ui/DiffView/gaps",
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/stopList",
+  "ui/DiffView/layout/stops",
+  "ui/DiffView/mounted",
+  "ui/DiffView/scroll/readingSpot",
+  "ui/DiffView/scroll/scroller",
+]
+
 [modules."ui/DiffView/comments"]
 path = "src/ui/DiffView/comments"
 public = [
@@ -512,10 +556,6 @@ imports = [
   "ui/DiffView/selection",
 ]
 
-[modules."ui/DiffView/quietDiff"]
-path = "src/ui/DiffView/quietDiff.ts"
-imports = ["ui/DiffView/gaps", "ui/DiffView/layout/place", "ui/DiffView/layout/reviewLayout"]
-
 [modules."ui/DiffView/scroll/heldLine"]
 path = "src/ui/DiffView/scroll/heldLine.ts"
 imports = ["kit/style/rowHeights", "ui/DiffView/layout/place", "ui/DiffView/selection"]
@@ -595,12 +635,14 @@ imports = [
 path = "src/ui/DiffView/viewport.ts"
 imports = [
   "core/choices",
-  "core/lineRanges",
   "core/review",
-  "kit/keyboard/platform",
   "kit/overlays/Tooltip",
   "kit/style/codeStyle",
   "kit/style/rowHeights",
+  "ui/DiffView/arranging/hiddenCode",
+  "ui/DiffView/arranging/quietDiff",
+  "ui/DiffView/arranging/shownLines",
+  "ui/DiffView/arranging/whitespace",
   "ui/DiffView/comments",
   "ui/DiffView/currentLine",
   "ui/DiffView/fileHeader",
@@ -610,7 +652,6 @@ imports = [
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
-  "ui/DiffView/layout/rowLines",
   "ui/DiffView/layout/stopList",
   "ui/DiffView/layout/stops",
   "ui/DiffView/matchMarks",
@@ -620,13 +661,10 @@ imports = [
   "ui/DiffView/pages/pageRenderer",
   "ui/DiffView/partMarks",
   "ui/DiffView/prose",
-  "ui/DiffView/quietDiff",
   "ui/DiffView/scroll/heldLine",
   "ui/DiffView/scroll/horizontal",
-  "ui/DiffView/scroll/keptView",
   "ui/DiffView/scroll/passedEnd",
   "ui/DiffView/scroll/readingSpot",
-  "ui/DiffView/scroll/sameLine",
   "ui/DiffView/scroll/scroller",
   "ui/DiffView/scroll/settle",
   "ui/DiffView/selection",
