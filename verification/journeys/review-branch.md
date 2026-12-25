@@ -737,8 +737,8 @@ file with two changes and hidden lines between them.
 Start the browser and Electron with the same empty `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, on two
 different repositories.
 
-1. In the browser, group by kind, drag the sidebar wider and turn off Show rendered in Settings.
-   Reload both windows. Expect all three in both.
+1. In the browser, group by kind, drag the sidebar wider and turn off Show previews by default in
+   Settings. Reload both windows. Expect all three in both.
 2. Change the grouping in one window and the width in the other without reloading. Reload both and
    expect both changes in both.
 3. Cut the end off `lagotto/choices.json` in that folder and reload. Expect the review with the
@@ -746,12 +746,13 @@ different repositories.
    file. Reload and expect the grouping.
 4. Set `version` in the file to 1000 and reload. Expect the review, the defaults and a message to
    update Lagotto. Pick a grouping and expect the file unchanged. Close the message.
-5. Expect Show rendered in `lagotto/settings.json` in the config folder, and nothing of it in
-   `lagotto/choices.json`. Repeat steps 3 and 4 with `settings.json` and the layout.
+5. Expect Show previews by default in `lagotto/settings.json` in the config folder, and nothing of
+   it in `lagotto/choices.json`. Repeat steps 3 and 4 with `settings.json` and the layout.
 6. Move `settings.json` elsewhere, leave a link to it and change the layout. Expect the link still
    there and the change in the file.
 7. Replace both files with `{ "version": 8, "markdown": "source", "wrap": false }` as `choices.json`
-   and reload the app. Expect Show rendered and Wrap long lines off, and both in `settings.json`.
+   and reload the app. Expect Show previews by default and Wrap long lines off, and both in
+   `settings.json`.
 
 ## Change the settings
 
@@ -845,8 +846,8 @@ light and dark.
    Scroll and expect the tooltip to go. Rest on a closed folder and expect how many files it holds.
    Read the branch name, a file header, its old name, its line counts and a link in rendered
    Markdown the same way.
-3. Rest on a file header and on the button for the source of a Markdown file, at the right. Expect
-   both tooltips inside the window.
+3. Rest on a file header and on “4 left” or “Viewed” at its right end. Expect both tooltips inside
+   the window.
 4. With the keyboard alone, tab through the sidebar and move along the tree. Expect a tooltip for
    each control and file, gone after Escape. Go back with Shift+Tab, letting go of Shift first, and
    expect the same tooltips.
@@ -884,10 +885,10 @@ so one gap is shorter than 20 lines. Let another file end without a newline.
 3. Drag from one change across opened lines into the next, copy and compare. Press Space. Only
    changed lines should count as viewed. Press J and K. They should skip the opened lines.
 4. Open gaps with the keyboard alone. The focus should stay on the gap while there is one.
-5. Close a file and expect no button for the whole file or its source in its header. Open it. Show a
-   whole file from its middle, from its header and from its right-click menu, and hide the unchanged
-   code again. The line at the top should stay where it can. Collapse and expand a file with open
-   gaps. They should still be open.
+5. Show a whole file from its middle with Ctrl+K and from its right-click menu, and hide the
+   unchanged code again. Do it for a closed file from its menu and expect it to open, with its
+   header where it was. Do the same with Show source. The line at the top should stay where it can.
+   Collapse and expand a file with open gaps. They should still be open.
 6. Show the whole file of a million lines. Jump to its start, middle and end. The number of mounted
    rows should stay in the hundreds.
 
@@ -992,23 +993,23 @@ comment. Include a remote image with a disposable URL. On a feature branch chang
 end, the link destination and the comment. Run both hosts as above.
 
 1. With an empty `XDG_DATA_HOME`, check that the rendered view shows the old word struck through and
-   the new word underlined. Verify a dot on the source button in the header marks hidden edits, and
-   that the background of an edited block is as that of the others. Check the network log for zero
-   image requests. On a fresh load, tab from the file title to the source button while the rendered
-   view is loading. Wait for the preview, press Enter and check that the source opens with the exact
-   edits and the button keeps focus. Switch back to the rendered view and scroll into the next file
-   before loading finishes. The dock should stay on that file. With an earlier file docked, open
-   hidden lines in a Markdown file below it. The dock and scroll position should stay put.
+   the new word underlined. Verify that the header says “Some changes hidden”, and that the
+   background of an edited block is as that of the others. Check the network log for zero image
+   requests. On a fresh load, wait for the preview, tab from the file title to those words and press
+   Enter. Check that the source opens with the exact edits and the title has the focus. Pick Show
+   preview in the right-click menu of the header and scroll into the next file before loading
+   finishes. The dock should stay on that file. With an earlier file docked, open hidden lines in a
+   Markdown file below it. The dock and scroll position should stay put.
 2. Return to the rendered view. Modify the working file without reloading. Open lines from each end,
    then the rest of the gap. Expect the original snapshot. Check that the header stays put and only
    nearby paragraphs are mounted. Drag between partial words across the gap and copy in a disposable
    clipboard. Check the text in both directions, excluding controls. Scroll down and hide unchanged
-   code from the header. If the file now fits and another file follows it, its first row should sit
-   directly below the dock. Repeat by switching from a lower source hunk to the rendered view. Check
-   that the top remains reachable when a loading page measures shorter than estimated.
-3. Press Ctrl+K, or ⌘K on macOS, search for `rendered` and run Show rendered. Check that the
-   selected file and scroll position stay the same. Reload to check the default. Switch just this
-   file to the rendered view and reload again. Expect the source.
+   code from the menu of the header. If the file now fits and another file follows it, its first row
+   should sit directly below the dock. Repeat by switching from a lower source hunk to the rendered
+   view. Check that the top remains reachable when a loading page measures shorter than estimated.
+3. Press Ctrl+K, or ⌘K on macOS, search for `rendered` and run Show previews by default. Check that
+   the selected file and scroll position stay the same. Reload to check the default. Switch just
+   this file to the rendered view and reload again. Expect the source.
 4. Add an oversized Markdown document to the large branch journey. Check for an explicit source
    fallback, distant jumps and bounded mounted rows. Follow [cleanup](../README.md#cleanup).
 
@@ -1021,8 +1022,8 @@ as above.
 
 1. Check that both versions sit side by side with their sizes, and that orange marks only the pixels
    that changed. Expect a sentence instead of a third picture for the one with the same pixels.
-2. Expect the SVG drawn at first, with a button for its source. Turn off Show rendered, reload and
-   expect its source, and the PNGs still drawn. Turn it on again.
+2. Expect the SVG drawn at first, with Show source in its menu. Turn off Show previews by default,
+   reload and expect its source, and the PNGs still drawn. Turn it on again.
 3. Expect one version for the added and the deleted picture, and Preview unavailable with Git's own
    message for the text file.
 4. Expect the orange marks to line up with the faint picture for the PNG that changed size. For the

@@ -232,12 +232,11 @@ export const hiddenCode = ({
     spot.checkChosen();
     spot.stopSettling();
 
-    const hold = holdView();
     const isOpening = now === 'part';
 
-    if (isOpening) {
-      openFile(index);
-    }
+    openFile(index);
+
+    const hold = holdView();
 
     if (view) {
       view.expanded.clear();

@@ -136,6 +136,7 @@ const props = {
     'match',
     'toggle',
     'turnWhole',
+    'turnView',
     'collapseAll',
     'expandAll',
     'copy',
@@ -155,6 +156,17 @@ const Props = Schema.Struct(props);
 /** Whether a file hides code, or shows all of it because the reader opened it. */
 export const Shown = Schema.NullOr(Schema.Literals(['part', 'whole']));
 
+/** How a file that has a preview is drawn, or nothing for other files. */
+export const FileView = Schema.NullOr(Schema.Literals(['source', 'rendered']));
+
+/** What the diff tells about how it shows a file. */
+export const ShownFile = Schema.Struct({
+  index: Schema.Int,
+  shown: Shown,
+  view: FileView,
+  opened: LineRanges,
+});
+
 const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
   /** The reader left the end of the diff, where these files were on screen. */
@@ -162,9 +174,7 @@ const Messages = UiSchema.TaggedEnum({
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
   /** How much each file shows, and the new numbers of the hidden lines that are open. */
-  ChangedShown: {
-    files: Schema.Array(Schema.Struct({ index: Schema.Int, shown: Shown, opened: LineRanges })),
-  },
+  ChangedShown: { files: Schema.Array(ShownFile) },
   /** Which layout is drawn, at first and after each change. */
   ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
   StartedCopy: {},
@@ -380,12 +390,17 @@ const reportTo = (send: Send) => ({
   shown: (
     now: ReadonlyMap<
       number,
-      { readonly shown?: 'part' | 'whole'; readonly opened: typeof LineRanges.Type }
+      {
+        readonly shown?: 'part' | 'whole';
+        readonly view?: 'source' | 'rendered';
+        readonly opened: typeof LineRanges.Type;
+      }
     >,
   ) => {
-    const changed = Array.from(now, ([index, { shown = null, opened }]) => ({
+    const changed = Array.from(now, ([index, { shown = null, view = null, opened }]) => ({
       index,
       shown,
+      view,
       opened,
     }));
 
@@ -540,6 +555,7 @@ const drawReview = (
     match: view.match,
     toggle: view.toggle,
     turnWhole: view.turnWhole,
+    turnView: view.turnView,
     collapseAll: () => {
       view.foldAll(true);
     },

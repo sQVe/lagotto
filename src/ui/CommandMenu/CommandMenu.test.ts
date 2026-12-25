@@ -22,6 +22,8 @@ const props = {
   ],
   filtering: true,
   viewed: false,
+  shown: null,
+  view: null,
   deleted: false,
   copyable: false,
   waiting: [],
@@ -51,9 +53,25 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
-      yield* play.click(option(/^Show renderedOn, after reload/u));
+      yield* play.click(option(/^Show previews by defaultOn, after reload/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedRendered', rendered: false }]);
       yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
+  it.effect.each([
+    [{ shown: 'part' }, 'Show the whole file', 'PickedWhole'],
+    [{ shown: 'whole' }, 'Hide unchanged code', 'PickedWhole'],
+    [{ view: 'rendered' }, 'Show source', 'PickedView'],
+    [{ view: 'source' }, 'Show preview', 'PickedView'],
+  ] as const)('shows the current file in another way', ([now, name, event]) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, { ...props, ...now });
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, name);
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: event }]);
     }),
   );
 

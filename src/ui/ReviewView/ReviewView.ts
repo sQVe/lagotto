@@ -100,6 +100,12 @@ const searchIn = ({ found, at }: Pick<Ready, 'found' | 'at'>) => {
   return place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
 };
 
+/** How the diff shows the current file. */
+const showingOf = ({ shown, views, selected }: Pick<Ready, 'selected' | 'shown' | 'views'>) => ({
+  shown: shown[selected] ?? null,
+  view: views[selected] ?? null,
+});
+
 export const ReviewViewNoDeps = ReviewDefinition.make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
@@ -398,6 +404,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
             PickedAll: () => showAll(model),
             PickedOnly: () => ReviewMessage.PickedOnly({ index: selected }),
+            PickedWhole: () => ReviewMessage.TurnedWhole({ index: selected }),
+            PickedView: () => ReviewMessage.TurnedView({ index: selected }),
             PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
             PickedViewed: () => ReviewMessage.PickedViewed(),
             PickedReview: () => ReviewMessage.ToggledReview({}),
@@ -422,6 +430,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             kinds,
             filtering,
             viewed: isSelectedViewed(model),
+            ...showingOf(model),
             deleted: file?.status === 'D',
             copyable: model.copyable,
             waiting,
@@ -464,6 +473,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           onEmit: {
             ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
             TurnedWhole: ({ index }) => ReviewMessage.TurnedWhole({ index }),
+            TurnedView: ({ index }) => ReviewMessage.TurnedView({ index }),
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
             PickedOnly: ({ index }) => ReviewMessage.PickedOnly({ index }),
             PickedEditor: (picked) => ReviewMessage.PickedEditor(picked),
@@ -489,6 +499,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             branch: review.branch,
             closed: model.closed,
             shown: model.shown,
+            views: model.views,
             viewed: model.viewed,
             deleted: review.files.flatMap((one, index) => (one.status === 'D' ? [index] : [])),
             alone,

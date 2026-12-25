@@ -170,7 +170,7 @@ export const viewport = (
   );
 
   const { selected, clear } = selecting;
-  const shown = shownLines({ documents, expansions, gaps, tell: report.shown });
+  const shown = shownLines({ files, documents, expansions, gaps, tell: report.shown });
 
   /** What most parts of the review work with. */
   const review = {
@@ -219,11 +219,8 @@ export const viewport = (
     },
     report,
     actions: {
-      switchMode(index, rich) {
-        modes.turn(index, rich);
-      },
-      turnWhole(index) {
-        hidden.turnWhole(index);
+      showSource(index) {
+        modes.turnOver(index);
       },
     },
   });
@@ -491,6 +488,9 @@ export const viewport = (
   const modes = previewModes({
     ...arranged,
     refresh: renew.refresh,
+    openFile(index) {
+      folds.expand(index);
+    },
     holdRow: (index) => returning.holdRow(index),
   });
 
@@ -511,7 +511,7 @@ export const viewport = (
     refresh(index, hold) {
       renew.refresh(index, undefined, hold);
     },
-    openFile: folds.open,
+    openFile: folds.expand,
   });
 
   const whitespaces = whitespaceTurning({ ...arranged, quiet, hidden });
@@ -663,7 +663,7 @@ export const viewport = (
   list.start(listedBefore);
   draw();
   report.layout(look.layout());
-  shown.report(older.opened.keys());
+  shown.report([...older.opened.keys(), ...older.rendered.keys()]);
 
   returning.start(() => {
     if (older.picked !== undefined) {
@@ -674,6 +674,7 @@ export const viewport = (
   return {
     toggle: folds.toggle,
     turnWhole: hidden.turnWhole,
+    turnView: modes.turnOver,
     foldAll: folds.turnAll,
     mark(next): void {
       const earlier = states.viewed;

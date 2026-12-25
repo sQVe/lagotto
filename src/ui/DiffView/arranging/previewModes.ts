@@ -19,6 +19,7 @@ interface Context {
   /** Whether an action has to wait until the page at the top is drawn. */
   readonly waitForTop: (action: () => void, file?: number) => boolean;
   readonly refresh: Renewing['refresh'];
+  readonly openFile: (index: number) => void;
   /** Puts the first row back that the document had in the older version of the review. */
   readonly holdRow: (index: number) => boolean;
 }
@@ -26,6 +27,8 @@ interface Context {
 /** Turns documents to their preview or their source, and keeps the reader at the same page. */
 export interface PreviewModes {
   readonly turn: (index: number, rich: boolean) => void;
+  /** Turns a file to the other of the two, and opens it to show that. */
+  readonly turnOver: (index: number) => void;
   /** The preview of a file is there. */
   readonly loaded: (index: number) => void;
   /** A preview that cannot be drawn gives way to the source by itself. */
@@ -42,6 +45,7 @@ export const previewModes = ({
   forgetSelection,
   waitForTop,
   refresh,
+  openFile,
   holdRow,
 }: Context): PreviewModes => {
   /** The page to go to in a preview once it is there. */
@@ -121,6 +125,10 @@ export const previewModes = ({
 
   return {
     turn,
+    turnOver(index): void {
+      openFile(index);
+      turn(index, !documents.rendered.has(index));
+    },
     loaded(index): void {
       const destination = spot.current === index ? targets.get(index) : undefined;
 

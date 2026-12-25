@@ -15,6 +15,7 @@
 
 .fileHeader {
   flex: 1;
+  border-radius: inherit;
 
   /* Leaves some of the name when the controls beside it need the rest. */
   min-width: min(96px, 20%);
@@ -110,8 +111,8 @@
 }
 
 /* Says something about the file, so it looks like text until the pointer is on it. */
-.fileWhitespace {
-  /* Gives way before the checkbox beside it does. */
+.fileHiding {
+  /* Gives way before the text beside it does. */
   display: block;
   min-width: 0;
   overflow: hidden;

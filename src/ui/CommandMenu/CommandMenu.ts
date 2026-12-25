@@ -8,6 +8,8 @@ import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';
 import { plural } from '../../kit/plural.ts';
 import { commands, hotkey, keysOf, onlyName } from '../commands.ts';
+import { FileView, Shown } from '../DiffView/DiffView.ts';
+import { viewActions, wholeActions } from '../DiffView/gaps/gaps.ts';
 import { foldFilesNames, foldFoldersNames } from '../folding.ts';
 import { clearNames, moveNames } from '../queue.ts';
 import { foundSettings, Page, Setting } from '../settingsDialog/settingsDialog.ts';
@@ -83,6 +85,8 @@ const Events = UiSchema.TaggedEnum({
   PickedKind: { kind: Schema.String },
   PickedAll: {},
   PickedOnly: {},
+  PickedWhole: {},
+  PickedView: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
   PickedReview: {},
@@ -113,6 +117,8 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedKind: { kind: Schema.String },
   PickedAll: {},
   PickedOnly: {},
+  PickedWhole: {},
+  PickedView: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
   PickedReview: {},
@@ -139,6 +145,31 @@ const describeMove = (isWaiting: boolean) =>
     ? { label: moveNames.review(true), synonyms: synonyms.unreview, icon: icons.unreview }
     : { label: moveNames.review(false), synonyms: hotkeySynonyms.review, icon: icons.review };
 
+/** What shows the current file in another way. */
+const describeShowing = ({
+  shown,
+  view,
+}: {
+  readonly shown: typeof Shown.Type;
+  readonly view: typeof FileView.Type;
+}) => {
+  const whole = shown && {
+    label: wholeActions[shown],
+    synonyms: synonyms.whole,
+    icon: shown === 'whole' ? icons.fold : icons.unfold,
+    message: CommandMenuMessage.PickedWhole(),
+  };
+
+  const other = view && {
+    label: viewActions[view],
+    synonyms: synonyms.view,
+    icon: view === 'rendered' ? icons.code : icons.rendered,
+    message: CommandMenuMessage.PickedView(),
+  };
+
+  return [whole, other].filter((row) => row !== null);
+};
+
 export const CommandMenu = Html.component({
   name: 'CommandMenu',
   props: Schema.Struct({
@@ -155,6 +186,9 @@ export const CommandMenu = Html.component({
     filtering: Schema.Boolean,
     /** Whether the current file is viewed, or nothing without one. */
     viewed: Schema.UndefinedOr(Schema.Boolean),
+    /** How much of the current file the diff shows, and in which way. */
+    shown: Shown,
+    view: FileView,
     /** Whether the current file is deleted, so that no editor can open it. */
     deleted: Schema.Boolean,
     /** Whether something in the diff is selected. */
@@ -255,6 +289,16 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedOnly()),
+    PickedWhole: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedWhole()),
+    PickedView: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedView()),
     PickedFile: (context, { index }) =>
       context
         .set({ ...context.model, open: false })
@@ -648,6 +692,8 @@ export const CommandMenu = Html.component({
         goToFile,
         ...whenUsable(showOnly),
         ...actions,
+        // Before the default, which has much the same name.
+        ...(hasFile ? describeShowing(h.props) : []),
         changeOneFile,
         changeWrap,
         changeWhitespace,

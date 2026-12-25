@@ -96,6 +96,8 @@ export interface ReviewPane {
   readonly toggle: (index: number) => void;
   /** Shows all code of a file, or hides the unchanged code again. */
   readonly turnWhole: (index: number) => void;
+  /** Turns a file between its source and its preview. */
+  readonly turnView: (index: number) => void;
   readonly foldAll: (closed: boolean) => void;
   readonly mark: (next: Marked) => void;
   readonly search: (next: Search | undefined) => void;

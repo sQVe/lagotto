@@ -185,10 +185,6 @@ imports = []
 path = "src/kit/controls/switch.ts"
 imports = []
 
-[modules."kit/controls/toggle"]
-path = "src/kit/controls/toggle.ts"
-imports = ["kit/controls/button", "kit/icons", "kit/overlays/Tooltip"]
-
 [modules."kit/icons"]
 path = "src/kit/icons"
 public = ["src/kit/icons/iconElement.ts"]
@@ -280,6 +276,8 @@ imports = [
   "kit/icons",
   "kit/overlays/commandPalette",
   "kit/plural",
+  "ui/DiffView/DiffView",
+  "ui/DiffView/gaps",
   "ui/ViewMenu",
   "ui/commands",
   "ui/folding",
@@ -484,7 +482,6 @@ path = "src/ui/DiffView/fileHeader"
 public = ["src/ui/DiffView/fileHeader/fileStates.ts", "src/ui/DiffView/fileHeader/headers.ts"]
 imports = [
   "kit/controls/button",
-  "kit/controls/toggle",
   "kit/icons",
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
@@ -492,7 +489,6 @@ imports = [
   "kit/sinceWords",
   "kit/style/rowHeights",
   "ui/DiffView/arranging/shownLines",
-  "ui/DiffView/gaps",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/mounted",
   "ui/DiffView/partMarks",

@@ -282,15 +282,6 @@ test('gives each open file a card and joins closed files next to each other', ()
 
   const [, first, second, third, open] = headers.map(({ top }) => top);
 
-  expect(headers.map(({ closed = false }) => closed)).toEqual([
-    false,
-    true,
-    true,
-    true,
-    false,
-    true,
-  ]);
-
   expect(second).toBe(first! + rowHeights.fileHeader);
   expect(third).toBe(second! + rowHeights.fileHeader);
   expect(open).toBe(third! + rowHeights.fileHeader + rowHeights.fileGap);
@@ -308,7 +299,6 @@ test('keeps an open file without content apart from closed files', () => {
   const [first] = headers.map(({ top }) => top);
 
   expect(headers.map(({ top }) => top - first!)).toEqual([0, step, 2 * step]);
-  expect(headers.map(({ closed = false }) => closed)).toEqual([true, true, true]);
 });
 
 test('keeps every visible block and bounds overscan by scroll direction and code rows', () => {

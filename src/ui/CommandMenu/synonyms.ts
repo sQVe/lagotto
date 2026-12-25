@@ -101,6 +101,9 @@ export const synonyms = {
     'ignore spaces, indentation, tabs, formatting, trailing spaces, blank lines, ignore whitespace, spacing, white space, indent changes',
   rendered:
     'markdown, svg, preview, render, formatted, raw source, images, graphics, readme, vector, md, visual preview',
+  whole:
+    'expand code, unfold code, full file, entire file, all lines, unchanged lines, context, hidden lines, fold code',
+  view: 'markdown, svg, preview, rendered, render, raw, code, formatted, this file',
   collapseFiles:
     'fold files, close files, hide diffs, minimize files, hide code, headers only, fold changes, shrink files, close everything, hide contents',
   expandFiles:

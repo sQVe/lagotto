@@ -8,8 +8,8 @@ import { latestCopy } from '../kit/latestCopy.ts';
 import { contextMenu, OpenedMenu } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
 import { commands, hotkey, keysOf, onlyName } from './commands.ts';
-import { Shown } from './DiffView/DiffView.ts';
-import { wholeActions } from './DiffView/gaps/gaps.ts';
+import { FileView, Shown } from './DiffView/DiffView.ts';
+import { viewActions, wholeActions } from './DiffView/gaps/gaps.ts';
 import { selectionOf } from './DiffView/partMarks/selectionMenu.ts';
 import { foldFilesNames, foldFoldersNames } from './folding.ts';
 import { clearNames, moveNames, returnName } from './queue.ts';
@@ -34,6 +34,7 @@ interface Marked {
   /** The files that the reader selected. */
   readonly selection: readonly number[];
   readonly shown: readonly (typeof Shown.Type)[];
+  readonly views: readonly (typeof FileView.Type)[];
   readonly folds: Folds;
   readonly folderFolds: Folds;
 }
@@ -44,6 +45,7 @@ const Events = UiSchema.TaggedEnum({
   OpenedMenu: {},
   ToggledFile: { index: Schema.Int },
   TurnedWhole: { index: Schema.Int },
+  TurnedView: { index: Schema.Int },
   ToggledViewed: { index: Schema.Int },
   PickedOnly: { index: Schema.Int },
   /** Without a file, it is for the selected lines. */
@@ -66,6 +68,7 @@ const Events = UiSchema.TaggedEnum({
 const fileEvents = new Map<string, (index: number) => typeof Events.Type>([
   ['fold', (index) => Events.ToggledFile({ index })],
   ['whole', (index) => Events.TurnedWhole({ index })],
+  ['view', (index) => Events.TurnedView({ index })],
   ['viewed', (index) => Events.ToggledViewed({ index })],
   ['review', (index) => Events.ToggledReview({ index })],
   ['putOff', (index) => Events.PutOff({ index })],
@@ -153,11 +156,13 @@ const moveActions = (index: number, moving: Moving) => {
 };
 
 const fileActions = (index: number, marked: Marked) => {
-  const { paths, closed, viewed, deleted, alone, listed, shown, folds } = marked;
+  const { paths, closed, viewed, deleted, alone, listed, shown, views, folds } = marked;
   const fold = { value: 'fold', label: closed.includes(index) ? 'Expand file' : 'Collapse file' };
   const mark = viewed.includes(index) ? 'Mark as not viewed' : 'Mark as viewed';
   const now = shown[index];
   const whole = now ? [{ value: 'whole', label: wholeActions[now] }] : [];
+  const drawn = views[index];
+  const view = drawn ? [{ value: 'view', label: viewActions[drawn] }] : [];
   const ending = patternForEnding(paths[index] ?? '');
 
   return [
@@ -171,7 +176,7 @@ const fileActions = (index: number, marked: Marked) => {
     { value: 'name', label: 'Copy file name' },
     { value: 'viewed', label: mark, keys: keysOf(commands.viewed), apart: true },
     ...moveActions(index, marked),
-    ...(listed.includes(index) ? [fold, ...whole] : []),
+    ...(listed.includes(index) ? [fold, ...whole, ...view] : []),
     { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },
     { value: 'expandAll', label: foldFilesNames.expand, disabled: !folds.closed },
     { value: 'only', label: onlyName, disabled: alone === index, apart: true },
@@ -275,6 +280,7 @@ export const ActionMenu = Html.component({
     clearable: Schema.Int,
     selection: Schema.Array(Schema.Int),
     shown: Schema.Array(Shown),
+    views: Schema.Array(FileView),
     folds: Folds,
     folderFolds: Folds,
   }),
