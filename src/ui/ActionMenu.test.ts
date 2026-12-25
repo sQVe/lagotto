@@ -15,6 +15,7 @@ const props = {
   deleted: [],
   alone: undefined,
   listed: [0, 1],
+  waiting: [],
   shown: [],
   folds: { open: true, closed: false },
   folderFolds: { open: false, closed: true },
@@ -48,6 +49,8 @@ it.effect.each([
   ['file', 'viewed', { _tag: 'ToggledViewed', index: 1 }],
   ['file', 'editor', { _tag: 'PickedEditor', index: 1 }],
   ['file', 'only', { _tag: 'PickedOnly', index: 1 }],
+  ['file', 'review', { _tag: 'ToggledReview', index: 1 }],
+  ['file', 'putOff', { _tag: 'PutOff', index: 1 }],
   ['file', 'collapseAll', { _tag: 'FoldedFiles', closed: true }],
   ['file', 'expandAll', { _tag: 'FoldedFiles', closed: false }],
   ['selection', 'selection', { _tag: 'CopiedSelection' }],
@@ -112,7 +115,7 @@ it.effect.each([
 ] as const)('a file that shows %s of its code offers the other', ([shown, names]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, { ...props, shown: [shown] });
-    const others = 10;
+    const others = 11;
 
     scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
@@ -121,6 +124,26 @@ it.effect.each([
 
     for (const name of names) {
       scene.expect(HtmlLocator.role('menuitem', { name })).toExist();
+    }
+  }),
+);
+
+it.effect.each([
+  ['in Files', [], ['Add to Review']],
+  ['last in Review', [1, 0], ['Remove from Review']],
+  ['before another in Review', [0, 1], ['Remove from Review', 'Put off']],
+] as const)('a file that is %s offers the moves that change something', ([, waiting, names]) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, { ...props, waiting });
+    const moves = HtmlLocator.role('menuitem', { name: /Review|Put off/u });
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
+    scene.emitted({ _tag: 'OpenedMenu' });
+    scene.expect(moves).toHaveCount(names.length);
+
+    for (const name of names) {
+      scene.expect(HtmlLocator.role('menuitem', { name: new RegExp(name, 'u') })).toExist();
     }
   }),
 );

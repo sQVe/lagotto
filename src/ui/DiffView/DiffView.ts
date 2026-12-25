@@ -92,6 +92,8 @@ const props = {
   parts: Schema.Array(Schema.Struct({ ...Picked.fields, left: Schema.Int })),
   /** Which files changed after they were viewed. */
   changed: Schema.Array(Schema.Int),
+  /** Which files wait in Review, in order. */
+  waiting: Schema.Array(Schema.Int),
   search: Schema.optionalKey(Search),
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals([
@@ -138,6 +140,8 @@ const Messages = UiSchema.TaggedEnum({
   /** Whether there is something to copy. */
   OfferedCopy: { available: Schema.Boolean },
   ToggledViewed: { index: Schema.Int },
+  ToggledReview: { index: Schema.Int },
+  PutOff: { index: Schema.Int },
   ToggledWhitespace: { index: Schema.Int },
   /** A press can turn the mark of the whole current file. */
   TurnedFile: { index: Schema.Int },
@@ -407,6 +411,12 @@ export const RenderDiff = Mount.makeStream(
           view: (index: number) => {
             Queue.offerUnsafe(queue, Messages.ToggledViewed({ index }));
           },
+          review: (index: number) => {
+            Queue.offerUnsafe(queue, Messages.ToggledReview({ index }));
+          },
+          putOff: (index: number) => {
+            Queue.offerUnsafe(queue, Messages.PutOff({ index }));
+          },
           whitespace: (index: number) => {
             Queue.offerUnsafe(queue, Messages.ToggledWhitespace({ index }));
           },
@@ -432,7 +442,7 @@ export const RenderDiff = Mount.makeStream(
 
         let performed = sequence;
         let searched: typeof Search.Type | undefined;
-        let { listed: arranged, viewed, parts, changed } = first;
+        let { listed: arranged, viewed, parts, changed, waiting } = first;
 
         const view = viewport(
           node,
@@ -495,10 +505,13 @@ export const RenderDiff = Mount.makeStream(
             view.choose(next);
             view.hide(next);
 
-            const same = next.viewed === viewed && next.parts === parts && next.changed === changed;
+            const isSameQueue = next.waiting === waiting;
 
-            if (!same) {
-              ({ viewed, parts, changed } = next);
+            const isSame =
+              next.viewed === viewed && next.parts === parts && next.changed === changed;
+
+            if (!isSame || !isSameQueue) {
+              ({ viewed, parts, changed, waiting } = next);
               view.mark(next);
             }
 
@@ -544,6 +557,8 @@ export const DiffView = Html.component({
     FailedCopy: (context, message) => context.emit(message),
     OfferedCopy: (context, message) => context.emit(message),
     ToggledViewed: (context, message) => context.emit(message),
+    ToggledReview: (context, message) => context.emit(message),
+    PutOff: (context, message) => context.emit(message),
     ToggledWhitespace: (context, message) => context.emit(message),
     TurnedFile: (context, message) => context.emit(message),
     SkippedFile: (context, message) => context.emit(message),

@@ -7,6 +7,7 @@ import { Folds } from '../../kit/FileTree/FileTree.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';
 import { commands, hotkey, keysOf, onlyName } from '../commands.ts';
+import { moveNames } from '../DiffView/fileHeader/fileHeader.ts';
 import { foldFilesNames, foldFoldersNames } from '../folding.ts';
 import { foundSettings, Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import {
@@ -77,6 +78,8 @@ const Events = UiSchema.TaggedEnum({
   PickedOnly: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
+  PickedReview: {},
+  PickedPutOff: {},
   PickedSidebar: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   FoldedFiles: { closed: Schema.Boolean },
@@ -102,6 +105,8 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedOnly: {},
   PickedFile: { index: Schema.Int },
   PickedViewed: {},
+  PickedReview: {},
+  PickedPutOff: {},
   PickedSidebar: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   ReturnedFocus: {},
@@ -115,6 +120,11 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
 const FadeOut = Command.make('FadeOut', { args: {}, mode: 'switch' }, () =>
   Effect.sleep('200 millis').pipe(Effect.as(CommandMenuMessage.FadedOut())),
 );
+
+const describeMove = (isWaiting: boolean) =>
+  isWaiting
+    ? { label: moveNames.review(true), synonyms: synonyms.unreview, icon: icons.unreview }
+    : { label: moveNames.review(false), synonyms: hotkeySynonyms.review, icon: icons.review };
 
 export const CommandMenu = Html.component({
   name: 'CommandMenu',
@@ -136,6 +146,8 @@ export const CommandMenu = Html.component({
     deleted: Schema.Boolean,
     /** Whether something in the diff is selected. */
     copyable: Schema.Boolean,
+    /** The files in Review, in order. */
+    waiting: Schema.Array(Schema.Int),
     files: Schema.Array(
       Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
     ),
@@ -233,6 +245,16 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedViewed()),
+    PickedReview: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedReview()),
+    PickedPutOff: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedPutOff()),
     FoldedFiles: (context, { closed }) =>
       context
         .set({ ...context.model, open: false })
@@ -264,7 +286,9 @@ export const CommandMenu = Html.component({
   },
   view: (h, model) => {
     const { grouping, layout, drawn, wrap, hideWhitespace, rendered, kinds } = h.props;
-    const { oneFile, filtering, viewed, selected, alone, fileFolds, folderFolds } = h.props;
+    const { oneFile, filtering, viewed, waiting } = h.props;
+    const { selected, alone, fileFolds, folderFolds } = h.props;
+    const isWaiting = waiting.includes(selected);
 
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
@@ -391,6 +415,22 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedViewed(),
     };
 
+    const moveFile = {
+      ...describeMove(isWaiting),
+      keys: keysOf(commands.review),
+      disabled: !hasFile,
+      message: CommandMenuMessage.PickedReview(),
+    };
+
+    const putOffFile = {
+      label: moveNames.putOff,
+      synonyms: hotkeySynonyms.putOff,
+      icon: icons.off,
+      keys: keysOf(commands.putOff),
+      disabled: !hasFile || !isWaiting || waiting.at(-1) === selected,
+      message: CommandMenuMessage.PickedPutOff(),
+    };
+
     const runHotkey = (id: typeof HotkeyCommand.Type, icon: string, disabled = !hasFile) => ({
       label: commands[id].name,
       synonyms: hotkeySynonyms[id],
@@ -472,6 +512,8 @@ export const CommandMenu = Html.component({
         sidebar: changeSidebar,
         settings: openSettings,
         viewed: markFile,
+        review: moveFile,
+        putOff: putOffFile,
       };
 
       return Struct.keys(commands).map((id) => rows[id]);
@@ -519,7 +561,7 @@ export const CommandMenu = Html.component({
         message: CommandMenuMessage.PickedOnly(),
       };
 
-      const idle = [showAll, showOnly, markFile].filter(({ disabled }) => disabled);
+      const idle = [showAll, showOnly, markFile, moveFile].filter(({ disabled }) => disabled);
 
       // Typing reaches every choice at once, so nobody has to know which list holds it.
       const isTyping = model.query.trim() !== '';
@@ -545,7 +587,7 @@ export const CommandMenu = Html.component({
         changeWhitespace,
         changeRendered,
         changeSidebar,
-        ...(hasFile ? [markFile] : []),
+        ...(hasFile ? [markFile, moveFile, putOffFile] : []),
         ...foldAll,
         openSettings,
         showHotkeys,

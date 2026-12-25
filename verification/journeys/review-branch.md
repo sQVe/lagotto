@@ -140,7 +140,9 @@ Use a review with folders and enough files to scroll the tree.
    in the diff. Hide every selected file with the filter. Expect “Every selected file is hidden.”
    Press Show all files and expect every file that is left.
 9. Run Show only this file from the menu of a file and with Ctrl+K, then Show all files with Ctrl+K.
-10. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
+10. Select several files. Press R and L on them, and expect each to move in Review and stay in the
+    diff. Show only one file, press R, and expect the next one in Files.
+11. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
     Expect the tree to stay where you scroll it, and both files selected. Reload and expect none.
 
 ## Review one file at a time
@@ -474,9 +476,9 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    file in each window, reload both and expect both marks. Open another worktree on the same branch
    and expect them there too. Switch to another branch and expect none.
 7. Edit a changed line of a viewed file and reload. Expect the file open, without its mark, and
-   “Changed since viewed” in its header and its row back in its folder. Undo the edit, reload and
-   expect the mark back. Merge a base that adds lines far above the change and expect the mark to
-   stay.
+   first in Review, with “Changed since viewed” in its header and arrows on its row. Undo the edit,
+   reload and expect the mark back. Merge a base that adds lines far above the change and expect the
+   mark to stay.
 8. Cut the end off the file in `lagotto/viewed` and reload. Expect the review with no marks and a
    message that names the file. Mark a file and expect the message gone. Set `version` in the file
    to 1000, reload, mark a file and expect the saved file unchanged.
@@ -546,6 +548,36 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    and expect both marks.
 10. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not
     viewed. Press Space and expect it viewed.
+
+## Choose what to review first
+
+Use the repository and the data folder from Mark files as viewed, with no marks. Do the first three
+steps with the keyboard alone, then again with the pointer alone, from the header of a file and from
+its right-click menu.
+
+1. Press R on three files. Expect a Review list above Files with them in that order, and the review
+   to go on to the next file in Files each time. Expect the diff in the same order.
+2. Go to the first file in Review and press L. Expect it last there, with a clock, and the next one
+   at the top of the diff. Press L on the last file in Review and on one in Files. Expect nothing to
+   happen. Press R on a file in Review and expect it back in its folder, still at the top.
+3. Go to a file in Files and press V. Expect the next file in Files. Go to one in Review and press
+   V. Expect the first one left there. Mark the last change of a file in each list with Space and
+   expect the same. View the last file in Files with V and expect the first file in Review. Put one
+   back in Files with its header button. Its tooltip should say “Remove from Review” and show R.
+   Click the checkbox of a file in Files instead and press R. Expect the file that took its place on
+   screen in Review. View the rest of Review and expect the list to go and the review to go on in
+   Files.
+4. Scroll into a file, then add a file above it to Review from its right-click menu. Expect the code
+   on screen to stay. Open a viewed file from Done and press R. Expect it last in Review, without
+   its mark.
+5. Reload, restart, and open another worktree on the same branch. Expect the same files in Review,
+   in the same order and with their clocks. Add a file in each of two windows, reload both and
+   expect both.
+6. Edit a file that waits in Review and reload. Expect it at the same place. Edit a viewed file and
+   reload, press R on it and reload again. Expect it to stay in Files.
+7. Search, and pick a kind. Expect Review to keep its order and show only the files that match.
+8. Make `lagotto/viewed` read-only and press R. Expect a message. Make it writable, press R on
+   another file, reload and expect both files in Review.
 
 ## Keep the choices
 

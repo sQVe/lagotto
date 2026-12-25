@@ -8,6 +8,7 @@ import { latestCopy } from '../kit/latestCopy.ts';
 import { contextMenu, OpenedMenu } from '../kit/overlays/contextMenu.ts';
 import { commands, hotkey, keysOf, onlyName } from './commands.ts';
 import { Shown } from './DiffView/DiffView.ts';
+import { moveNames } from './DiffView/fileHeader/fileHeader.ts';
 import { wholeActions } from './DiffView/gaps/gaps.ts';
 import { foldFilesNames, foldFoldersNames } from './folding.ts';
 
@@ -22,6 +23,8 @@ interface Marked {
   readonly alone: number | undefined;
   /** The files in the diff. */
   readonly listed: readonly number[];
+  /** The files in Review, in order. */
+  readonly waiting: readonly number[];
   readonly shown: readonly (typeof Shown.Type)[];
   readonly folds: typeof Folds.Type;
   readonly folderFolds: typeof Folds.Type;
@@ -35,6 +38,8 @@ const Events = UiSchema.TaggedEnum({
   PickedOnly: { index: Schema.Int },
   /** Without a file, it is for the selected lines. */
   PickedEditor: { index: Schema.optionalKey(Schema.Int) },
+  ToggledReview: { index: Schema.Int },
+  PutOff: { index: Schema.Int },
   HidFiles: { pattern: Schema.String },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
@@ -44,23 +49,15 @@ const Events = UiSchema.TaggedEnum({
   FailedCopy: {},
 });
 
-/** The actions on one file that the review carries out itself. */
-const fileEvent = (action: string, index: number) => {
-  switch (action) {
-    case 'fold':
-      return Events.ToggledFile({ index });
-    case 'whole':
-      return Events.TurnedWhole({ index });
-    case 'viewed':
-      return Events.ToggledViewed({ index });
-    case 'only':
-      return Events.PickedOnly({ index });
-    case 'editor':
-      return Events.PickedEditor({ index });
-    default:
-      return undefined;
-  }
-};
+const fileEvents = new Map<string, (index: number) => typeof Events.Type>([
+  ['fold', (index) => Events.ToggledFile({ index })],
+  ['whole', (index) => Events.TurnedWhole({ index })],
+  ['viewed', (index) => Events.ToggledViewed({ index })],
+  ['review', (index) => Events.ToggledReview({ index })],
+  ['putOff', (index) => Events.PutOff({ index })],
+  ['only', (index) => Events.PickedOnly({ index })],
+  ['editor', (index) => Events.PickedEditor({ index })],
+]);
 
 export const ActionMenuMessage = UiSchema.TaggedEnum({
   OpenedMenu: { menu: OpenedMenu },
@@ -85,8 +82,17 @@ const viewedLines = 2;
 
 const labels = { file: 'File', folder: 'Folder', selection: 'Selection', branch: 'Branch' };
 
+const moveActions = (index: number, waiting: readonly number[]) => {
+  const { review, putOff } = moveNames;
+  const isWaiting = waiting.includes(index);
+  const move = { value: 'review', label: review(isWaiting), keys: keysOf(commands.review) };
+  const later = { value: 'putOff', label: putOff, keys: keysOf(commands.putOff) };
+
+  return isWaiting && waiting.at(-1) !== index ? [move, later] : [move];
+};
+
 const fileActions = (index: number, marked: Marked) => {
-  const { paths, closed, viewed, deleted, alone, listed, shown, folds } = marked;
+  const { paths, closed, viewed, deleted, alone, listed, shown, folds, waiting } = marked;
   const fold = { value: 'fold', label: closed.includes(index) ? 'Expand file' : 'Collapse file' };
   const mark = viewed.includes(index) ? 'Mark as not viewed' : 'Mark as viewed';
   const now = shown[index];
@@ -103,6 +109,7 @@ const fileActions = (index: number, marked: Marked) => {
     { value: 'path', label: 'Copy path', apart: true },
     { value: 'name', label: 'Copy file name' },
     { value: 'viewed', label: mark, apart: true },
+    ...moveActions(index, waiting),
     ...(listed.includes(index) ? [fold, ...whole] : []),
     { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },
     { value: 'expandAll', label: foldFilesNames.expand, disabled: !folds.closed },
@@ -171,6 +178,8 @@ export const ActionMenu = Html.component({
     deleted: Schema.Array(Schema.Int),
     alone: Schema.UndefinedOr(Schema.Int),
     listed: Schema.Array(Schema.Int),
+    /** The files in Review, in order. */
+    waiting: Schema.Array(Schema.Int),
     shown: Schema.Array(Shown),
     folds: Folds,
     folderFolds: Folds,
@@ -191,10 +200,10 @@ export const ActionMenu = Html.component({
         return context.run(CopyText.make({ text: copied })).emit(Events.StartedCopy());
       }
 
-      const aboutFile = fileEvent(action, index);
+      const aboutFile = fileEvents.get(action);
 
       if (aboutFile) {
-        return context.emit(aboutFile);
+        return context.emit(aboutFile(index));
       }
 
       switch (action) {

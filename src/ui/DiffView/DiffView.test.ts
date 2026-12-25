@@ -13,6 +13,7 @@ const props = {
   listed: [0],
   viewed: [],
   parts: [],
+  waiting: [],
   changed: [],
   rendered: true,
   layout: 'automatic' as const,

@@ -132,7 +132,13 @@ imports = ["core/changedLines", "core/lineRanges", "core/review", "core/savedFil
 
 [modules."kit/FileTree"]
 path = "src/kit/FileTree"
-imports = ["kit/overlays/Tooltip", "kit/overlays/contextMenu", "kit/plural", "kit/style/rowHeights"]
+imports = [
+  "kit/icons",
+  "kit/overlays/Tooltip",
+  "kit/overlays/contextMenu",
+  "kit/plural",
+  "kit/style/rowHeights",
+]
 
 [modules."kit/controls/button"]
 path = "src/kit/controls/button.ts"
@@ -231,6 +237,7 @@ imports = [
   "kit/latestCopy",
   "kit/overlays/contextMenu",
   "ui/DiffView/DiffView",
+  "ui/DiffView/fileHeader",
   "ui/DiffView/gaps",
   "ui/commands",
   "ui/folding",
@@ -245,6 +252,7 @@ imports = [
   "kit/FileTree",
   "kit/icons",
   "kit/overlays/commandPalette",
+  "ui/DiffView/fileHeader",
   "ui/ViewMenu",
   "ui/commands",
   "ui/folding",
@@ -499,6 +507,7 @@ imports = [
   "ui/folding",
   "ui/hiding",
   "ui/narrowing",
+  "ui/queue",
   "ui/settingsDialog",
   "ui/sidebarButton",
   "ui/textSearch",
@@ -539,6 +548,10 @@ imports = ["core/choices", "core/pathPatterns", "core/review", "kit/plural"]
 [modules."ui/narrowing"]
 path = "src/ui/narrowing.ts"
 imports = ["core/narrow", "core/review", "kit/FileTree", "kit/plural", "ui/hiding", "ui/textSearch"]
+
+[modules."ui/queue"]
+path = "src/ui/queue.ts"
+imports = ["core/review", "ui/viewed"]
 
 [modules."ui/settingsDialog"]
 path = "src/ui/settingsDialog"

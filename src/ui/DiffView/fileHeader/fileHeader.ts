@@ -9,7 +9,7 @@ import { plural } from '../../../kit/plural.ts';
 import { pixels, rowHeights } from '../../../kit/style/rowHeights.ts';
 import { wholeActions } from '../gaps/gaps.ts';
 import type { Shown } from '../gaps/gaps.ts';
-import { commandKeys } from './shortcut.ts';
+import { commandKeys, moveKeys } from './shortcut.ts';
 
 interface Header {
   index: number;
@@ -34,11 +34,16 @@ interface Actions {
   viewed: boolean;
   /** Whether the file changed after it was viewed. */
   changed: boolean;
+  /** Whether the file waits in Review, and whether it is the last one there. */
+  waiting: boolean;
+  last: boolean;
   /** How many changed lines are left, when some are viewed. */
   left: number | undefined;
   /** What happens to whitespace changes, when the file has any that can hide. */
   whitespace: 'hidden' | 'shown' | undefined;
   view: (index: number) => void;
+  turnReview: (index: number) => void;
+  putOff: (index: number) => void;
   turnWhitespace: (index: number) => void;
   turnWhole: (index: number) => void;
   switchMode: (index: number, rich: boolean) => void;
@@ -150,11 +155,54 @@ const whitespaceButton = (index: number, { whitespace, turnWhitespace }: Actions
   return button;
 };
 
-/** Shows whether the reviewer has viewed the file, without a new header that would lose the focus. */
+export const moveNames = {
+  review: (isWaiting: boolean): string => (isWaiting ? 'Remove from Review' : 'Add to Review'),
+  putOff: 'Put off',
+};
+
+const moveButton = (value: 'review' | 'putOff', move: () => void) => {
+  const button = buttonElement('toggle', '', move);
+
+  button.classList.add('fileMove');
+  button.value = value;
+
+  return button;
+};
+
+const drawMove = (
+  button: HTMLButtonElement,
+  action: string,
+  { icon, keys }: { readonly icon: string; readonly keys: readonly string[] },
+) => {
+  button.setAttribute('aria-label', action);
+  setTip(button, action, undefined, keys);
+  button.replaceChildren(iconElement(icon));
+};
+
+const showMoves = (element: HTMLElement, { waiting, last }: Pick<Actions, 'waiting' | 'last'>) => {
+  const review = element.querySelector<HTMLButtonElement>('.fileMove[value="review"]');
+  const off = element.querySelector<HTMLButtonElement>('.fileMove[value="putOff"]');
+
+  if (review && off) {
+    const icon = waiting ? icons.unreview : icons.review;
+
+    drawMove(review, moveNames.review(waiting), { icon, keys: moveKeys.review });
+    off.hidden = !waiting || last;
+  }
+};
+
+/** Shows how far the reviewer is with the file, without a new header that would lose the focus. */
 export const showViewed = (
   element: HTMLElement,
-  { viewed, changed, left }: Pick<Actions, 'viewed' | 'changed' | 'left'>,
+  {
+    viewed,
+    changed,
+    left,
+    ...place
+  }: Pick<Actions, 'viewed' | 'changed' | 'left' | 'waiting' | 'last'>,
 ): void => {
+  showMoves(element, place);
+
   const box = element.querySelector<HTMLInputElement>('.checkbox > input');
   const since = element.querySelector<HTMLElement>('.fileSince');
 
@@ -248,7 +296,17 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   const since = span('fileSince', 'Changed since viewed');
 
   setTip(since, 'Changed since viewed');
-  bar.append(since, span('fileLeft'), viewed);
+
+  const off = moveButton('putOff', () => {
+    actions.putOff(index);
+  });
+
+  const review = moveButton('review', () => {
+    actions.turnReview(index);
+  });
+
+  drawMove(off, moveNames.putOff, { icon: icons.off, keys: moveKeys.putOff });
+  bar.append(since, span('fileLeft'), off, review, viewed);
   showViewed(element, actions);
 };
 
