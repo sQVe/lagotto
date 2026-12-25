@@ -19,6 +19,7 @@ import {
 } from './beside.ts';
 
 const comments = { kind: 'comments', at: undefined } as const;
+const alone = (path: string) => ({ kind: 'unchanged', path }) as const;
 const file = (index: number) => ({ kind: 'file', index }) as const;
 
 const comment = (id: string, index: number, line: number) => ({
@@ -96,7 +97,7 @@ test('a step in the diff is one step back, and leaves the area as it is', () => 
   expect(hasLeft(opened, 'a')).toBe(true);
   expect(hasLeft(opened, 'b')).toBe(false);
   expect(goBack(opened)).toMatchObject({ place: comments, back: [file(1)] });
-  expect(moveBeside(opened, (index) => index)).toMatchObject({ back: [file(1)] });
+  expect(moveBeside(opened, (index) => index, [])).toMatchObject({ back: [file(1)] });
 });
 
 test('the arrow goes to what the area had before, also after a step in the diff', () => {
@@ -125,7 +126,7 @@ test('a list and a file each keep their own width', () => {
 test('a load moves the files to their new numbers', () => {
   const opened = [file(1), file(2)].reduce(showBeside, closedBeside);
 
-  expect(moveBeside(opened, (index) => index + 5)).toMatchObject({
+  expect(moveBeside(opened, (index) => index + 5, [])).toMatchObject({
     open: true,
     place: file(7),
     back: [file(6)],
@@ -135,10 +136,22 @@ test('a load moves the files to their new numbers', () => {
 test('the area closes when a load takes its file away', () => {
   const opened = showBeside(closedBeside, file(1));
 
-  const gone = moveBeside(opened, () => undefined);
+  const gone = moveBeside(opened, () => undefined, []);
 
   expect(gone).toMatchObject({ open: false, place: comments });
   expect(showBeside(gone, file(2))).toMatchObject({ open: true, back: [] });
+});
+
+test('a file that was left alone becomes a changed one when a newer version changes it', () => {
+  const opened = [alone('a.ts'), alone('b.ts')].reduce(showBeside, closedBeside);
+
+  expect(opened.back).toEqual([alone('a.ts')]);
+
+  expect(moveBeside(opened, (index) => index, ['c.ts', 'b.ts'])).toMatchObject({
+    open: true,
+    place: file(1),
+    back: [alone('a.ts')],
+  });
 });
 
 test('the arrow leaves the steps of the diff to undo', () => {

@@ -66,30 +66,33 @@ export const LagottoFile = Schema.Struct({
   problem: Schema.optionalKey(Schema.String),
 });
 
+/** The status of a file that the review leaves alone, which Git has no letter for. */
+export const unchangedStatus = '=';
+
+export const ReviewFile = Schema.Struct({
+  path: Schema.String,
+  ...layouts,
+  /** The diff without whitespace changes, when that hides something. */
+  quiet: Schema.optionalKey(Quiet),
+  markdown: Schema.optionalKey(Schema.Boolean),
+  image: Schema.optionalKey(Schema.Boolean),
+  picture: Schema.optionalKey(Schema.Boolean),
+  status: Schema.String,
+  from: Schema.optionalKey(Schema.String),
+  /** The id of the old version, for a file that can hide lines. */
+  old: Schema.optionalKey(Schema.String),
+  mode: Schema.optionalKey(Schema.String),
+  /** Differs from that in another review when the diff of the file does. */
+  version: Schema.optionalKey(Schema.String),
+  group: Group,
+  reason: Schema.optionalKey(Schema.String),
+});
+
 export const Review = Schema.Struct({
   branch: Schema.String,
   base: Schema.String,
   lagottoFile: Schema.optionalKey(LagottoFile),
-  files: Schema.Array(
-    Schema.Struct({
-      path: Schema.String,
-      ...layouts,
-      /** The diff without whitespace changes, when that hides something. */
-      quiet: Schema.optionalKey(Quiet),
-      markdown: Schema.optionalKey(Schema.Boolean),
-      image: Schema.optionalKey(Schema.Boolean),
-      picture: Schema.optionalKey(Schema.Boolean),
-      status: Schema.String,
-      from: Schema.optionalKey(Schema.String),
-      /** The id of the old version, for a file that can hide lines. */
-      old: Schema.optionalKey(Schema.String),
-      mode: Schema.optionalKey(Schema.String),
-      /** Differs from that in another review when the diff of the file does. */
-      version: Schema.optionalKey(Schema.String),
-      group: Group,
-      reason: Schema.optionalKey(Schema.String),
-    }),
-  ),
+  files: Schema.Array(ReviewFile),
 });
 
 /** A file of which only some changed lines are viewed. */
@@ -412,6 +415,18 @@ export class Reviews extends RpcGroup.make(
   Rpc.make('findSimilar', {
     payload: ComparedLines,
     success: Similar,
+    error: ReviewError,
+  }),
+  /** Finds files that the review leaves alone by their path, the best match first. */
+  Rpc.make('findUnchanged', {
+    payload: { query: Schema.String },
+    success: Schema.Array(Schema.String),
+    error: ReviewError,
+  }),
+  /** Adds the pages of such a file to those of the review. */
+  Rpc.make('openUnchanged', {
+    payload: { path: Schema.String },
+    success: ReviewFile,
     error: ReviewError,
   }),
 ) {}

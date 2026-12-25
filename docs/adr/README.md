@@ -26,6 +26,7 @@ enough to understand the choice and why in one reading.
 - [0038: Separate parts of the window by tone and space](./0038-paper-look.md)
 - [0041: Open things in one area beside the diff](./0041-area-beside-the-diff.md)
 - [0042: Find similar edits by the words that were swapped](./0042-similar-edits.md)
+- [0043: Read files that did not change from the base](./0043-unchanged-files.md)
 
 ### Repository access
 

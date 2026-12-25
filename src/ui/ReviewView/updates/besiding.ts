@@ -28,6 +28,7 @@ import type { Ready } from '../definition.ts';
 import { ReadCommentCode } from '../host.ts';
 import { moveDiff, openFile } from '../moving.ts';
 import { searchesAfter } from '../sending.ts';
+import { readShown } from './openingUnchanged.ts';
 
 const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => ({
   ...model,
@@ -59,13 +60,15 @@ export const besidingUpdates = {
       return model;
     }
 
-    return model.beside.open
-      ? context
-          .set(withBeside(model, (beside) => ({ ...beside, open: false })))
-          .run(FocusDiff.make({}))
-      : context
-          .set(withBeside(model, (beside) => showBeside(beside, beside.place)))
-          .run(EnterBeside.make({}));
+    if (model.beside.open) {
+      const hidden = withBeside(model, (beside) => ({ ...beside, open: false }));
+
+      return context.set(hidden).run(FocusDiff.make({}));
+    }
+
+    const next = withBeside(model, (beside) => showBeside(beside, beside.place));
+
+    return context.set(next).run(...readShown(next), EnterBeside.make({}));
   }),
   ClosedBeside: ReviewDefinition.update('ClosedBeside', (context) =>
     context.model.state === 'ready'
@@ -87,7 +90,9 @@ export const besidingUpdates = {
 
     const next = last.kind === 'diff' ? returnDiff(model, last.index) : withBeside(model, goBack);
 
-    return context.set(next).run(...searchesAfter(model, next), EnterBeside.make({}));
+    return context
+      .set(next)
+      .run(...searchesAfter(model, next), ...readShown(next), EnterBeside.make({}));
   }),
   WentBackInDiff: ReviewDefinition.update('WentBackInDiff', (context) => {
     const { model } = context;
@@ -101,11 +106,15 @@ export const besidingUpdates = {
 
     return context.set(next).run(...searchesAfter(model, next));
   }),
-  ReturnedBeside: ReviewDefinition.update('ReturnedBeside', (context) =>
-    context.model.state === 'ready'
-      ? context.set(withBeside(context.model, returnToPlace)).run(EnterBeside.make({}))
-      : context.model,
-  ),
+  ReturnedBeside: ReviewDefinition.update('ReturnedBeside', (context) => {
+    if (context.model.state !== 'ready') {
+      return context.model;
+    }
+
+    const next = withBeside(context.model, returnToPlace);
+
+    return context.set(next).run(...readShown(next), EnterBeside.make({}));
+  }),
   ShowedComments: ReviewDefinition.update('ShowedComments', (context) =>
     context.model.state === 'ready'
       ? context

@@ -197,6 +197,48 @@ export class ReadCommentCode extends Command.Service<ReadCommentCode>()(
   );
 }
 
+/** Finds files outside the change. Without an answer, the changed ones are still there to pick. */
+export class FindUnchanged extends Command.Service<FindUnchanged>()('lagotto/ui/FindUnchanged', {
+  args: { version: Schema.Int, query: Schema.String },
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return ({ version, query }) =>
+        Effect.flatMap(current, (client) => client.findUnchanged({ query })).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.orElseSucceed(() => []),
+          Effect.map((paths) => ReviewMessage.FoundUnchanged({ version, paths })),
+        );
+    }),
+  );
+}
+
+export class OpenUnchanged extends Command.Service<OpenUnchanged>()('lagotto/ui/OpenUnchanged', {
+  args: { version: Schema.Int, path: Schema.String },
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return ({ version, path }) =>
+        Effect.flatMap(current, (client) => client.openUnchanged({ path })).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: (file) => ReviewMessage.OpenedUnchanged({ version, path, file }),
+            onFailure: (error) =>
+              ReviewMessage.OpenedUnchanged({ version, path, problem: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
 export class FindSimilar extends Command.Service<FindSimilar>()('lagotto/ui/FindSimilar', {
   args: { version: Schema.Int, by: Schema.String, since: Schema.Int, ...ComparedLines.fields },
   success: ReviewMessage,
@@ -299,6 +341,8 @@ export const hostLayer = Layer.mergeAll(
   SaveComments.layer,
   ReadCommentCode.layer,
   OpenInEditor.layer,
+  FindUnchanged.layer,
+  OpenUnchanged.layer,
   FindSimilar.layer,
   SearchText.layer,
   pages,

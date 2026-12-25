@@ -9,38 +9,66 @@ interface PickedFrom {
   readonly selected: number;
   /** The files last jumped from, the newest first. */
   readonly recent: readonly number[];
+  /** The paths last found among the files that the review leaves alone. */
+  readonly unchanged: readonly string[];
 }
 
-/** The files to go to. Nothing typed starts with the last ones, so that Enter goes back. */
+interface Picks<M> {
+  readonly changed: (index: number) => M;
+  readonly unchanged: (path: string) => M;
+}
+
+const describePath = (path: string, marks: readonly number[]) => {
+  const letters = Array.from(path);
+  const start = letters.lastIndexOf('/') + 1;
+
+  return {
+    label: path,
+    name: letters.slice(start).join(''),
+    note: letters.slice(0, Math.max(0, start - 1)).join(''),
+    marks: {
+      name: marks.filter((mark) => mark >= start).map((mark) => mark - start),
+      note: marks.filter((mark) => mark < start - 1),
+    },
+    icon: icons.file,
+  };
+};
+
+/**
+ * The files to go to. Nothing typed starts with the last ones, so that Enter goes back. Typing also
+ * finds files that the review leaves alone, below the changed ones.
+ */
 export const listFiles = <M>(
-  { files, order, listed, selected, recent }: PickedFrom,
+  { files, order, listed, selected, recent, unchanged }: PickedFrom,
   query: string,
-  pick: (index: number) => M,
+  pick: Picks<M>,
 ): readonly PaletteGroup<M>[] => {
   const shown = new Set(listed);
 
-  const describe = ({ index, marks }: { index: number; marks: readonly number[] }) => {
-    const { path = '' } = files[index] ?? {};
-    const letters = Array.from(path);
-    const start = letters.lastIndexOf('/') + 1;
+  const describe = ({ index, marks }: { index: number; marks: readonly number[] }) => ({
+    ...describePath(files[index]?.path ?? '', marks),
+    detail: shown.has(index) ? undefined : 'Hidden',
+    current: index === selected && shown.has(index),
+    message: pick.changed(index),
+  });
 
-    return {
-      label: path,
-      name: letters.slice(start).join(''),
-      note: letters.slice(0, Math.max(0, start - 1)).join(''),
-      marks: {
-        name: marks.filter((mark) => mark >= start).map((mark) => mark - start),
-        note: marks.filter((mark) => mark < start - 1),
-      },
-      icon: icons.file,
-      detail: shown.has(index) ? undefined : 'Hidden',
-      current: index === selected && shown.has(index),
-      message: pick(index),
-    };
-  };
+  const describeUnchanged = (path: string, marks: readonly number[]) => ({
+    ...describePath(path, marks),
+    message: pick.unchanged(path),
+  });
 
   if (query.trim() !== '') {
-    return [{ name: 'Files', commands: findFiles(files, order, query).map(describe) }];
+    const others = unchanged.map((path) => ({ path }));
+    // They can be the answer to what was typed before.
+    const found = findFiles(others, Array.from(others.keys()), query);
+
+    return [
+      { name: 'Files', commands: findFiles(files, order, query).map(describe) },
+      {
+        name: 'Not changed',
+        commands: found.map(({ index, marks }) => describeUnchanged(unchanged[index] ?? '', marks)),
+      },
+    ];
   }
 
   const last = recent.filter((index) => index !== selected);

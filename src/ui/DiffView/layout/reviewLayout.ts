@@ -24,6 +24,8 @@ export interface FileEntry extends PagedFile {
   readonly image?: boolean;
   /** A picture without readable source. */
   readonly picture?: boolean;
+  /** Whether it has no changes, so that nobody can view, move or comment on it. */
+  readonly unchanged?: boolean;
 }
 
 export interface Block {

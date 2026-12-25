@@ -26,6 +26,7 @@ import { execute, git } from './run.ts';
 import { searchDiff } from './searchDiff.ts';
 import { similarEdits } from './similarEdits.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
+import { unchangedFiles } from './unchangedFiles.ts';
 import { linesOf, versionsIn } from './versions.ts';
 
 const generatedAttribute = 'linguist-generated';
@@ -315,9 +316,12 @@ const build = Effect.fn('build')(
     const quietPatch = yield* fs.open(quietTarget, { flag: 'r' });
     const firstQuiet = slices.length;
 
+    const unchanged = unchangedFiles({ root, base: ancestor.trim(), files, slices });
+
     const snapshot = {
       slices,
-      fileOf: (page: number) => (page < firstQuiet ? wholePatch : quietPatch),
+      fileOf: (page: number) =>
+        page < firstQuiet ? wholePatch : (unchanged.fileOf(page) ?? quietPatch),
     };
 
     if (hasQuiet) {
@@ -717,6 +721,8 @@ const build = Effect.fn('build')(
       readVersions,
       searchText,
       findSimilar,
+      findUnchanged: unchanged.find,
+      openUnchanged: unchanged.open,
       findChanges,
     };
   },

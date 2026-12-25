@@ -99,6 +99,8 @@ const props = {
       label: Schema.String,
       note: Schema.optionalKey(Schema.String),
       kind: Schema.String,
+      /** Whether it has no changes, so that nobody can view, move or comment on it. */
+      unchanged: Schema.optionalKey(Schema.Boolean),
     }),
   ),
   /** Which files to draw, and in what order. */

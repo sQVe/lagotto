@@ -15,6 +15,7 @@ interface Header {
     note?: string;
     additions: number;
     deletions: number;
+    unchanged?: boolean;
   };
 }
 
@@ -197,7 +198,11 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
   bar.className = 'fileBar';
   bar.style.height = pixels(rowHeights.fileHeader);
-  setMenu(bar, 'file', block.index);
+
+  if (block.file.unchanged !== true) {
+    setMenu(bar, 'file', block.index);
+  }
+
   // Before the controls, which must stay in place when it shows.
   bar.append(button, span('fileSince'));
   element.append(bar);

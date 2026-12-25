@@ -195,6 +195,20 @@ export const EnterBeside = Command.make('EnterBeside', { args: {}, mode: 'switch
   }),
 );
 
+/** Goes on to what the area shows once that is read, unless the reader went elsewhere since. */
+export const EnterDrawn = Command.make('EnterDrawn', { args: {}, mode: 'switch' }, () =>
+  Effect.gen(function* () {
+    yield* nextFrame;
+    yield* nextFrame;
+
+    if (document.activeElement?.matches('body, .beside') === true) {
+      enter(besidePlaces);
+    }
+
+    return ReviewMessage.MovedFocus();
+  }),
+);
+
 /** The file that the keyboard is on in the list, or else the current one. */
 export const ReadPointed = Command.make('ReadPointed', { args: {} }, () =>
   Effect.sync(() => {

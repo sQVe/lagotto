@@ -95,6 +95,9 @@ const Events = UiSchema.TaggedEnum({
   PickedWhole: {},
   PickedView: {},
   PickedFile: { index: Schema.Int },
+  /** Typed to find a file, also among those that the review leaves alone. */
+  TypedFile: { query: Schema.String },
+  PickedUnchanged: { path: Schema.String },
   PickedViewed: {},
   PickedReview: {},
   PickedPutOff: {},
@@ -128,6 +131,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedWhole: {},
   PickedView: {},
   PickedFile: { index: Schema.Int },
+  PickedUnchanged: { path: Schema.String },
   PickedViewed: {},
   PickedReview: {},
   PickedPutOff: {},
@@ -221,6 +225,8 @@ export const CommandMenu = Html.component({
     selected: Schema.Int,
     /** The file that the review shows alone. */
     alone: Schema.UndefinedOr(Schema.Int),
+    /** The paths last found among the files that the review leaves alone. */
+    unchanged: Schema.Array(Schema.String),
     /** The files last jumped from, the newest first. */
     recent: Schema.Array(Schema.Int),
     fileFolds: Folds,
@@ -254,7 +260,18 @@ export const CommandMenu = Html.component({
     ClosedMenu: (context) => context.set({ ...context.model, open: false }).run(FadeOut.make({})),
     OpenedSubmenu: ({ model }, { submenu }) => ({ ...model, submenu, query: '' }),
     LeftSubmenu: ({ model }) => ({ ...model, submenu: undefined, query: '' }),
-    TypedQuery: ({ model }, { query }) => ({ ...model, query }),
+    TypedQuery: (context, { query }) => {
+      const next = { ...context.model, query };
+
+      return next.submenu === 'files' && query.trim() !== ''
+        ? context.set(next).emit(Events.TypedFile({ query }))
+        : next;
+    },
+    PickedUnchanged: (context, { path }) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedUnchanged({ path })),
     PickedGrouping: (context, { grouping }) =>
       context
         .set({ ...context.model, open: false })
@@ -659,7 +676,10 @@ export const CommandMenu = Html.component({
 
     const listGroups = () => {
       if (model.submenu === 'files') {
-        return listFiles(h.props, model.query, (index) => CommandMenuMessage.PickedFile({ index }));
+        return listFiles<typeof CommandMenuMessage.Type>(h.props, model.query, {
+          changed: (index) => CommandMenuMessage.PickedFile({ index }),
+          unchanged: (path) => CommandMenuMessage.PickedUnchanged({ path }),
+        });
       }
 
       if (model.submenu === 'hotkeys') {

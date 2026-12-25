@@ -9,6 +9,7 @@ import { ReadReview, UseVersion } from '../host.ts';
 import { startLoad } from '../loading.ts';
 import { showNewer } from '../newer.ts';
 import { searchesFor } from '../sending.ts';
+import { readShown } from './openingUnchanged.ts';
 
 const isSameNews = Schema.toEquivalence(Schema.UndefinedOr(FoundChanges));
 
@@ -54,9 +55,11 @@ export const loadingUpdates = {
   UsedVersion: ReviewDefinition.update('UsedVersion', (context) => {
     const { model } = context;
 
-    const searches = model.state === 'ready' ? searchesFor(model) : [];
+    if (model.state !== 'ready') {
+      return model;
+    }
 
-    return context.set(model).run(...searches);
+    return context.set(model).run(...searchesFor(model), ...readShown(model));
   }),
   ClickedLoad: ReviewDefinition.update('ClickedLoad', (context) => {
     const { model } = context;

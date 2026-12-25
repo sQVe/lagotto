@@ -38,6 +38,7 @@ const props = {
   selected: 1,
   alone: undefined,
   recent: [],
+  unchanged: [],
   fileFolds: { open: true, closed: true },
   folderFolds: { open: true, closed: true },
 };
@@ -267,7 +268,32 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.type(search, 'button src');
       yield* play.expect(options).toHaveCount(1);
       yield* play.keydown(search, 'Enter');
-      expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 0 }]);
+      expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedFile', index: 0 });
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
+  it.effect('finds files that the review leaves alone below the changed ones', () =>
+    Effect.gen(function* () {
+      const unchanged = ['src/kit/button.css', 'src/kit/other.css'];
+      const play = yield* HtmlPlay.make(CommandMenu, { ...props, unchanged });
+      const group = HtmlLocator.role('group', { name: 'Not changed' });
+
+      yield* play.press('p', shortcut);
+      yield* play.expect(group).toBeAbsent();
+      yield* play.type(search, 'button');
+      expect(play.root.emitted).toEqual([{ _tag: 'TypedFile', query: 'button' }]);
+
+      // An answer to what was typed before can hold paths that no longer match.
+      yield* play.expect(options).toHaveCount(2);
+      yield* play.expect(group).toHaveText('Not changedbutton.csssrc/kit');
+      yield* play.click(option(/button\.css/u));
+
+      expect(play.root.emitted.at(-1)).toEqual({
+        _tag: 'PickedUnchanged',
+        path: 'src/kit/button.css',
+      });
+
       yield* play.expect(search).toBeAbsent();
     }),
   );
@@ -282,7 +308,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(option(/^button.ts/u)).toHaveText('button.tssrc/ui');
       yield* play.expect(Locator.tag('mark')).toHaveCount(5);
       yield* play.keydown(search, 'Enter');
-      expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 0 }]);
+      expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedFile', index: 0 });
       yield* play.expect(search).toBeAbsent();
     }),
   );
@@ -323,7 +349,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
         .toHaveText('All filesa.tsCurrentb.ts');
 
       yield* play.keydown(search, 'Enter');
-      expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 2 }]);
+      expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedFile', index: 2 });
     }),
   );
 
@@ -390,7 +416,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(options).toHaveCount(1);
       yield* play.type(search, 'src/ui/button.ts');
       yield* play.keydown(search, 'Enter');
-      expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 0 }]);
+      expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedFile', index: 0 });
     }),
   );
 
@@ -630,7 +656,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.press('p', shortcut);
       yield* play.type(search, 'commands');
       yield* play.keydown(search, 'Enter');
-      expect(play.root.emitted).toEqual([{ _tag: 'PickedFile', index: 0 }]);
+      expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedFile', index: 0 });
     }),
   );
 

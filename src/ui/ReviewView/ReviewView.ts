@@ -58,6 +58,7 @@ import { commentingUpdates } from './updates/commenting.ts';
 import { comparingUpdates } from './updates/comparing.ts';
 import { loadingUpdates } from './updates/loading.ts';
 import { markingUpdates } from './updates/marking.ts';
+import { openingUnchangedUpdates } from './updates/openingUnchanged.ts';
 import { searchingUpdates } from './updates/searching.ts';
 import { searchingTextUpdates } from './updates/searchingText.ts';
 import { selectingUpdates } from './updates/selecting.ts';
@@ -129,6 +130,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...openingUpdates,
     ...besidingUpdates,
     ...comparingUpdates,
+    ...openingUnchangedUpdates,
   },
   view: (h, model) => {
     if (model.state === 'failed') {
@@ -418,6 +420,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             PickedWhole: () => ReviewMessage.TurnedWhole({ index: selected }),
             PickedView: () => ReviewMessage.TurnedView({ index: selected }),
             PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
+            TypedFile: ({ query }) => ReviewMessage.TypedFile({ query }),
+            PickedUnchanged: ({ path }) => ReviewMessage.PickedUnchanged({ path }),
             PickedViewed: () => ReviewMessage.PickedViewed(),
             PickedReview: () => ReviewMessage.ToggledReview({}),
             PickedPutOff: () => ReviewMessage.PutOff({}),
@@ -457,6 +461,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             alone,
             selected,
             recent: model.recent,
+            unchanged: model.foundUnchanged,
             fileFolds,
             folderFolds: model.folders,
           },

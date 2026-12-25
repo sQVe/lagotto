@@ -60,7 +60,7 @@ const quoteByte = (byte: number) => {
 };
 
 /** Writes a name as Git does in a diff, so a mark still counts once Git tracks the file. */
-const quoteName = (name: string) => {
+export const quoteName = (name: string): string => {
   const quoted = Array.from(Buffer.from(name), quoteByte).join('');
 
   return quoted === name ? name : '"' + quoted + '"';
