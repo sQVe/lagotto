@@ -200,3 +200,26 @@ test('only words light up, and not the block that has them', () => {
     [undefined, false],
   ]);
 });
+
+test('words from the front matter into the text below it are only those words', () => {
+  const fieldRows = rowsOf('', "---\n'lagotto': minor\nother: field\n---\n\nSome text here.\n");
+  const [fields, text] = fieldRows;
+
+  // The table has both keys above both values.
+  const at = (word: string) =>
+    fields?.parts
+      .map((part) => part.text)
+      .join('')
+      .indexOf(word) ?? 0;
+
+  const covered = coverRows(fieldRows, new Set(fieldRows), { from: at('field'), to: 9 });
+
+  expect(covered).toEqual({ ...about([], [[3, 6]]), characters: [7, 9] });
+  expect(text && covered && wordsIn(text, covered)).toEqual([[0, 9]]);
+
+  const one = { from: at('minor'), to: at('minor') + 5 };
+  const word = coverRows(fieldRows, new Set(fieldRows.slice(0, 1)), one);
+
+  expect(word).toEqual({ ...about([], [[2, 2]]), characters: [11, 16] });
+  expect(fields && word && wordsIn(fields, word)).toEqual([[one.from, one.to]]);
+});

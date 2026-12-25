@@ -90,3 +90,17 @@ test('an escaped | in a cell stands for both characters', () => {
     ...same(' c', ' d'),
   ]);
 });
+
+test('the cells of front matter are found in the lines of their fields', () => {
+  expect(written('---\n\'a b\': a b\nc: "d \\u0041"\n---')).toEqual([
+    [
+      ...same('a b'),
+      ['\t', ''],
+      ...same('c'),
+      ['\n', ''],
+      ...same('a b'),
+      ['\t', ''],
+      ['d A', ' "d \\u0041"'],
+    ],
+  ]);
+});

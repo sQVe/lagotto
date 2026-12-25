@@ -7,6 +7,7 @@ import {
   followText,
   originsIn,
   originsInCell,
+  originsOfFields,
   originsOfText,
   shownText,
   writtenCell,
@@ -272,9 +273,9 @@ export const paragraphs = (
 
     const row = add(0, end, style, parts);
 
-    if (!fields) {
-      place(row, originsOfText(text, lines, 1));
-    }
+    const origins = fields ? originsOfFields(fields, lines, 1) : originsOfText(text, lines, 1);
+
+    place(row, origins);
 
     return '\n'.repeat(end) + lines.slice(end).join('\n');
   };

@@ -68,7 +68,11 @@ const charactersOf = (row: Row, version: Version): readonly Character[] => {
 
 /** The first and last character of the text in a part of a row, without the space around it. */
 const endsOf = (row: Row, version: Version, { from, to }: Cut) => {
-  const all = charactersOf(row, version).filter(({ isSpace }) => !isSpace);
+  // A table of front matter shows its text in another order than the source.
+  const all = charactersOf(row, version)
+    .filter(({ isSpace }) => !isSpace)
+    .toSorted((a, b) => a.from.line - b.from.line || a.from.column - b.from.column);
+
   const inside = all.filter(({ at }) => at >= from && at < to);
   const [first] = inside;
   const last = inside.at(-1);
@@ -146,6 +150,8 @@ export const cutWords = (
 const isInOrder = (a: Spot, b: Spot) =>
   a.line === b.line ? a.column <= b.column : a.line < b.line;
 
+const isAt = (a: Spot, b: Spot) => a.line === b.line && a.column === b.column;
+
 /** Whether a row shows some of the lines of a comment, in its version. */
 const showsLines = (row: Row, { lines, under }: Covered) => {
   const span = under === 'old' ? oldSpan(row) : newSpan(row);
@@ -169,8 +175,9 @@ export const wordsIn = (
   const start = { line: (lines[under][0]?.[0] ?? 0) - 1, column: characters[0] };
   const end = { line: (lines[under].at(-1)?.[1] ?? 0) - 1, column: characters[1] };
 
+  // What takes no room in the source, such as the space between two cells, has to be inside.
   const inside = charactersOf(row, under).filter(
-    ({ from, to }) => isInOrder(start, from) && isInOrder(to, end),
+    ({ from, to }) => isInOrder(start, from) && isInOrder(to, end) && !isAt(from, end),
   );
 
   const found: [number, number][] = [];

@@ -243,3 +243,38 @@ export const originsOfText = (
 
   return spots && originsIn(text, spots, [{ size: text.length, at: 0, end: text.length }]);
 };
+
+/**
+ * Says where the cells of a table of fields were written. The table has all keys in a row and their
+ * values below, and the source has a key with its value on each line.
+ */
+export const originsOfFields = (
+  cells: readonly string[],
+  lines: readonly string[],
+  first: number,
+): readonly Origin[] => {
+  const middle = cells.indexOf('\n');
+  let last: Spot = { line: first, column: 0 };
+
+  return cells.map((cell, index): Origin => {
+    if (index % 2 === 1) {
+      return { size: cell.length, from: last, to: last };
+    }
+
+    const isKey = index < middle;
+    const line = first + (isKey ? index : index - middle - 1) / 2;
+    const written = lines[line] ?? '';
+    const key = cells[(line - first) * 2] ?? '';
+    const colon = written.indexOf(':', Math.max(0, written.indexOf(key)) + key.length);
+    const after = isKey ? 0 : colon + 1;
+    const found = written.indexOf(cell, after);
+    // A value with escaped characters stands for all of it.
+    const isSame = found !== -1;
+    const from = { line, column: isSame ? found : after };
+    const to = { line, column: isSame ? found + cell.length : written.length };
+
+    last = to;
+
+    return { size: cell.length, from, to };
+  });
+};
