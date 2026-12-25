@@ -103,6 +103,7 @@ const view = viewport(
     hideWhitespace: true,
     exposed: [],
     comments: [],
+    commentKey: 'shiftEnter',
   },
 );
 
@@ -207,6 +208,7 @@ const largeView = viewport(
     hideWhitespace: true,
     exposed: [],
     comments: [],
+    commentKey: 'shiftEnter',
   },
 );
 

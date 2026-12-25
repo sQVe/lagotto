@@ -158,6 +158,22 @@ it.effect('changes how code looks, at once', () =>
   }),
 );
 
+it.effect('lets the reader choose the key that saves a comment', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+    const key = HtmlLocator.role('combobox', { name: 'Save a comment with' });
+
+    scene.childEmit(CommandMenu, { _tag: 'PickedSettings', page: 'diff', setting: 'commentKey' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.resolve(FocusSetting, ReviewMessage.MovedFocus());
+    scene.expect(key).toHaveValue('shiftEnter');
+    scene.change(key, 'enter');
+    scene.expectExact(SaveChoices.make({ changes: { commentKey: 'enter' } }));
+    scene.resolve(SaveChoices, saved({ commentKey: 'enter' }));
+    scene.expect(key).toHaveValue('enter');
+  }),
+);
+
 it.effect('says when the font is not on this computer, also when it was chosen before', () =>
   Effect.gen(function* () {
     const scene = yield* start({ font: 'Gone' });

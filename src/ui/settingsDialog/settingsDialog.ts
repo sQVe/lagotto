@@ -3,7 +3,13 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
-import { defaultChoices, SyntaxTheme, TabWidth, textSizes } from '../../core/choices/choices.ts';
+import {
+  CommentKey,
+  defaultChoices,
+  SyntaxTheme,
+  TabWidth,
+  textSizes,
+} from '../../core/choices/choices.ts';
 import type { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
 import { editorFault } from '../../core/editor/editor.ts';
 import { listPatterns, patternsIn } from '../../core/pathPatterns/pathPatterns.ts';
@@ -38,6 +44,7 @@ export const Setting = Schema.Literals([
   'hideWhitespace',
   'rendered',
   'editor',
+  'commentKey',
   'hide',
 ]);
 
@@ -80,6 +87,7 @@ export const foundSettings = {
   textSize: { name: 'Text size', page: 'appearance' },
   tabWidth: { name: 'Tab width', page: 'appearance' },
   syntaxTheme: { name: 'Syntax theme', page: 'appearance' },
+  commentKey: { name: 'Save a comment with', page: 'diff' },
   editor: { name: 'Editor command', page: 'files' },
   hide: { name: 'Hide files', page: 'files' },
 } as const satisfies Partial<Record<Setting, { name: string; page: typeof Page.Type }>>;
@@ -97,6 +105,11 @@ const themeNames: Record<typeof SyntaxTheme.Type, string> = {
   catppuccin: 'Catppuccin',
   gruvbox: 'Gruvbox',
   solarized: 'Solarized',
+};
+
+const commentKeyNames: Record<typeof CommentKey.Type, string> = {
+  enter: 'Enter',
+  shiftEnter: 'Shift+Enter',
 };
 
 const fontList = 'installed-fonts';
@@ -441,6 +454,19 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
             label: whitespaceName,
             on: choices.hideWhitespace,
             turned: (hideWhitespace) => settings.changed({ hideWhitespace }),
+          }),
+        }),
+      ]),
+      drawCard('Comments', [
+        drawSetting('commentKey', {
+          name: foundSettings.commentKey.name,
+          about: 'The other one starts a new line.',
+          control: select(h, {
+            id: controlOf('commentKey'),
+            label: foundSettings.commentKey.name,
+            value: choices.commentKey,
+            options: CommentKey.literals.map((key) => [key, commentKeyNames[key]]),
+            picked: (commentKey) => settings.changed({ commentKey }),
           }),
         }),
       ]),

@@ -1,9 +1,11 @@
+import type { CommentKey } from '../../../core/choices/choices.ts';
 import { buttonElement } from '../../../kit/controls/button.ts';
 import { iconElement } from '../../../kit/icons/iconElement.ts';
 import { icons } from '../../../kit/icons/icons.ts';
 import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { describeLines } from './lines.ts';
 import type { Comment } from './lines.ts';
+import { isSaveKey } from './saveKey.ts';
 import { textHistory } from './textHistory.ts';
 import type { Snapshot } from './textHistory.ts';
 
@@ -11,8 +13,9 @@ import type { Snapshot } from './textHistory.ts';
 interface Use {
   readonly type: (text: string) => void;
   readonly remove: () => void;
-  /** Esc or Ctrl+Enter. */
+  /** Esc, Ctrl+Enter or the key that the reader chose. */
   readonly leave: () => void;
+  readonly saveKey: () => typeof CommentKey.Type;
   readonly focus: () => void;
   readonly blur: () => void;
   /** The pointer came or went. */
@@ -173,11 +176,13 @@ export const commentBox = (comment: Comment, use: Use): Box => {
     // The key that opened the comment can still be down.
     if (event.repeat && field.value === '') {
       event.preventDefault();
+
+      return;
     }
 
-    const isModified = event.ctrlKey || event.metaKey;
-    const isSent = event.key === 'Enter' && isModified;
-    const isDone = event.key === 'Escape' || isSent;
+    const isInField = event.target === field;
+    const isSaved = isInField && isSaveKey(event, use.saveKey());
+    const isDone = event.key === 'Escape' || isSaved;
 
     // Esc first closes the suggestions of an input method.
     if (isDone && !event.isComposing) {

@@ -78,6 +78,7 @@ test('reads back the settings it writes', () => {
     tabWidth: 8,
     syntaxTheme: 'solarized',
     editor: 'kitty nvim +{line} {file}',
+    commentKey: 'enter',
   } as const;
 
   expect(parseSettings(formatSettings(saved))).toEqual({ state: 'saved', saved });
@@ -89,7 +90,9 @@ test.for([
   ['{"version":2,"oneFile":true}', { state: 'saved', saved: { oneFile: true } }],
   ['{"version":2,"editor":"ed {file}"}', { state: 'damaged' }],
   ['{"version":3,"editor":"ed {file}"}', { state: 'saved', saved: { editor: 'ed {file}' } }],
-  ['{"version":4}', { state: 'newer' }],
+  ['{"version":3,"commentKey":"enter"}', { state: 'damaged' }],
+  ['{"version":4,"commentKey":"enter"}', { state: 'saved', saved: { commentKey: 'enter' } }],
+  ['{"version":5}', { state: 'newer' }],
 ] as const)('reads the settings in %s', ([text, parsed]) => {
   expect(parseSettings(text)).toEqual(parsed);
 });

@@ -1,5 +1,6 @@
 import type { FileDiffMetadata } from '@pierre/diffs';
 
+import type { CommentKey } from '../../../core/choices/choices.ts';
 import type { LineRange } from '../../../core/lineRanges.ts';
 import type { Layout } from '../layout/place.ts';
 import type { Note } from '../pages/pageRenderer/pageRenderer.ts';
@@ -38,6 +39,8 @@ interface Entry {
 
 interface Context {
   readonly layout: () => Layout;
+  /** The key that the reader chose to save a comment with. */
+  readonly saveKey: () => typeof CommentKey.Type;
   readonly report: {
     readonly changed: (comment: Comment) => void;
     /** A comment went away, with the text to bring back. */
@@ -202,6 +205,7 @@ const linesOf = ({ numbers }: Column, comment: Comment | undefined): ReadonlySet
 
 export const diffComments = ({
   layout,
+  saveKey,
   report,
   place,
   paint,
@@ -342,6 +346,7 @@ export const diffComments = ({
         leave();
       },
       leave,
+      saveKey,
       focus: () => {
         const entry = entries.get(id);
 

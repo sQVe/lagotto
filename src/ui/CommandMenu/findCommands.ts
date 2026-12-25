@@ -82,7 +82,7 @@ const weigh = (word: string, known: readonly Known[]) => {
 
 /**
  * The commands that the typed words can mean, the likeliest first. Those with every word in their
- * name come first, then those with every word in their name or synonyms. Those with only some of the
+ * name come first, starting with those whose name begins with them, then those with every word in their name or synonyms. Those with only some of the
  * words show when no name has them all.
  */
 export const findCommands = <C extends Findable>(
@@ -96,7 +96,12 @@ export const findCommands = <C extends Findable>(
   }
 
   const isNamed = ({ label }: C) => typed.every((word) => label.toLowerCase().includes(word));
-  const named = commands.filter(isNamed);
+  const opening = typed.join(' ');
+  const isOpened = ({ label }: C) => label.toLowerCase().startsWith(opening);
+
+  const named = commands
+    .filter(isNamed)
+    .toSorted((one, other) => Number(isOpened(other)) - Number(isOpened(one)));
 
   const words = wordsOf(query);
   const said = ' ' + words.join(' ') + ' ';

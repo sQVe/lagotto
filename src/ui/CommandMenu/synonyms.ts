@@ -76,6 +76,8 @@ export const settingSynonyms: Record<FoundSetting, Synonyms> = {
     'indentation, tab size, spaces, indent width, tab stops, number spaces, tabs, indent size, tab spacing',
   syntaxTheme:
     'colors, colours, highlighting, color scheme, dark mode, light mode, code colors, palette, syntax highlighting, contrast',
+  commentKey:
+    'enter, shift enter, return key, new line, submit comment, send comment, finish comment, comment hotkey, comment shortcut, line break',
   editor:
     'ide, external editor, vim, neovim, vscode, zed, emacs, jetbrains, choose editor, terminal, program',
   hide: 'ignore files, exclude, glob, wildcard, gitignore, pattern, skip files, omit paths, filter out, hide extension, mask files',

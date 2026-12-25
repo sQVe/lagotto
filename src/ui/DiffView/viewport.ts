@@ -1,5 +1,6 @@
 import type { FileDiffMetadata } from '@pierre/diffs';
 
+import type { CommentKey } from '../../core/choices/choices.ts';
 import { addLines, countLines, noLines } from '../../core/lineRanges.ts';
 import type { LineRange } from '../../core/lineRanges.ts';
 import type { Part } from '../../core/review.ts';
@@ -311,6 +312,7 @@ export const viewport = (
       listed: readonly number[];
       rendered: boolean;
       comments: readonly Comment[];
+      commentKey: typeof CommentKey.Type;
     },
 ): {
   visit: (index: number) => void;
@@ -326,6 +328,8 @@ export const viewport = (
   last: (index: number) => void;
   arrange: (next: readonly number[]) => void;
   choose: (next: Choice) => void;
+  /** Saves comments with another key from now on. */
+  saveWith: (next: typeof CommentKey.Type) => void;
   /** Shows each file with or without its whitespace changes. */
   hide: (next: Whitespace) => void;
   toggle: (index: number) => void;
@@ -380,6 +384,7 @@ export const viewport = (
   node.append(ruler.card);
 
   let choice: Choice = initial;
+  let { commentKey } = initial;
 
   const wantedDrawing = (): Drawing => {
     const { layout: wanted, wrap, font, textSize, tabWidth } = choice;
@@ -1121,6 +1126,7 @@ export const viewport = (
 
   const comments = diffComments({
     layout: () => drawing.layout,
+    saveKey: () => commentKey,
     report: { changed: report.commented, dropped: report.uncommented },
     place: () => {
       actions.placeComments();
@@ -1768,13 +1774,14 @@ export const viewport = (
     // The text of a document wraps, and its lines are as high as their style says.
     const line = item?.block.row && firstLineIn(item.element);
     const depth = line?.top ?? depthOf(first);
-    const start = item?.top === undefined ? undefined : item.top + depth;
+    const height = line?.height ?? rowHeight();
+    const middle = item?.top === undefined ? undefined : item.top + depth + height / 2;
     const isAbove = first.block.top < scrollPosition();
 
     // What is far below is not drawn, and has no place yet.
-    selectedButtons.hidden = start === undefined && !isAbove;
-    selectedButtons.style.top = pixels(Math.max(start ?? 0, physicalScrollTop()));
-    selectedButtons.style.height = line ? pixels(line.height) : '';
+    selectedButtons.hidden = middle === undefined && !isAbove;
+    selectedButtons.style.setProperty('--middle', pixels(middle ?? 0));
+    selectedButtons.style.setProperty('--screen-top', pixels(physicalScrollTop()));
   };
 
   const readSelected = async () => {
@@ -4551,6 +4558,9 @@ export const viewport = (
         choice = next;
         arrangeCode();
       }
+    },
+    saveWith(next: typeof CommentKey.Type): void {
+      commentKey = next;
     },
     hide(next: Whitespace): void {
       const isAlike =

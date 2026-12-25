@@ -512,18 +512,18 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    Expect Shift+Space to mark nothing. Press Space at the end, with every file viewed, and expect
    nothing to change. Take one mark back with V, reload at a viewed file and press Space. Expect the
    review to go to the file that is left, and no mark gone. Do the same after P and after a scroll.
-2. Select code from the middle of one change to the middle of the next. Expect a gray check without
-   a box at the right edge. On a long line that reaches it, expect the code to fade out before the
-   check, in light and dark. Point at it and expect “Mark selected lines as viewed”. Press Space and
-   expect those lines quiet, the rest as before and the next change selected. Press Space until the
-   file is viewed, and expect the first change of the next file selected, not that file marked. Do
-   the same with the check instead of Space. Press Escape and expect nothing selected. With files
-   selected too, expect the first Escape to keep them and the second to clear them. Select viewed
-   lines and expect the button to take the marks back. Press Space on viewed lines twice, and expect
-   the marks gone, then back. Select upwards, within one line, over unchanged lines only and from
-   one file into the next. With only unchanged lines selected, expect Space to mark nothing and V to
-   mark the file. Side by side, select a changed line in one version and press Space. Expect the
-   line beside it in the other version to stay as it was.
+2. Select code from the middle of one change to the middle of the next. Expect a gray check in a
+   solid box at the right edge, over the code of a long line that reaches it, in light and dark.
+   Point at it and expect “Mark selected lines as viewed”. Press Space and expect those lines quiet,
+   the rest as before and the next change selected. Press Space until the file is viewed, and expect
+   the first change of the next file selected, not that file marked. Do the same with the check
+   instead of Space. Press Escape and expect nothing selected. With files selected too, expect the
+   first Escape to keep them and the second to clear them. Select viewed lines and expect the button
+   to take the marks back. Press Space on viewed lines twice, and expect the marks gone, then back.
+   Select upwards, within one line, over unchanged lines only and from one file into the next. With
+   only unchanged lines selected, expect Space to mark nothing and V to mark the file. Side by side,
+   select a changed line in one version and press Space. Expect the line beside it in the other
+   version to stay as it was.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
 4. Expect nothing to cover a line number, also on viewed lines. Point anywhere between the colored
    edge and the number, or at the empty space beside lines that only one version has. Expect the
@@ -675,7 +675,9 @@ file with two changes and hidden lines between them.
 1. Click a line number and press C. Expect a box under that line with the cursor in it, the line lit
    up and a line that joins the two. Type a few words with the letters j, v and c, and expect no
    other command to run. Press Escape and expect the text to stay, and C to work again. Do the same
-   with the button beside the check, with Comment in the right-click menu and with Ctrl+K.
+   with the button beside the check, with Comment in the right-click menu and with Ctrl+K. Expect
+   the two buttons in one solid box at the middle of the first selected line, and at the top of the
+   screen, not cut off, when that line is above it.
 2. Click one line number, Ctrl+click another past the hidden lines and press C. Expect one box under
    the last line that names both, a dotted line past what is between them and past the hidden lines.
    Point at another comment and expect its lines lit up and the other joining lines faint.
@@ -701,6 +703,11 @@ file with two changes and hidden lines between them.
    removed one. Select from one paragraph into another, past hidden rows, and expect one box under
    the last one with a line that is dotted between them. Comment on a removed paragraph, a list item
    and a row of a table too, then reload and expect all.
+
+10. Write a comment with two lines and end it with Shift+Enter. Choose Enter under Settings, Diff,
+    and do the same with the keys the other way around, also in a comment that was open before.
+    Expect the text without an extra line at its end, and the focus in the diff. With an input
+    method, expect Enter to pick its word and not to end the comment.
 
 ## Keep the choices
 

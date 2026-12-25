@@ -278,7 +278,7 @@ imports = [
 
 [modules."ui/DiffView/DiffView"]
 path = "src/ui/DiffView/DiffView.ts"
-imports = ["core/lineRanges", "core/review", "ui/DiffView/viewport"]
+imports = ["core/choices", "core/lineRanges", "core/review", "ui/DiffView/viewport"]
 
 [modules."ui/DiffView/comments"]
 path = "src/ui/DiffView/comments"
@@ -288,6 +288,7 @@ public = [
   "src/ui/DiffView/comments/words.ts",
 ]
 imports = [
+  "core/choices",
   "core/lineRanges",
   "core/review",
   "kit/controls/button",
@@ -475,6 +476,7 @@ imports = []
 [modules."ui/DiffView/viewport"]
 path = "src/ui/DiffView/viewport.ts"
 imports = [
+  "core/choices",
   "core/lineRanges",
   "core/review",
   "kit/keyboard/platform",

@@ -101,6 +101,7 @@ for (const mode of ['desktop', 'browser']) {
             tabWidth: 4,
             syntaxTheme: 'lagotto',
             editor: '',
+            commentKey: 'shiftEnter',
           },
         });
 

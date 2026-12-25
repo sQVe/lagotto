@@ -2513,7 +2513,7 @@ export const ReviewViewNoDeps = Html.component({
     const { review, selected, listed, waiting, selection, choices } = model;
     const onScreen = shownFiles(model);
     const { grouping, layout, oneFile, wrap, hideWhitespace, sidebar } = choices;
-    const { font, textSize, tabWidth } = choices;
+    const { font, textSize, tabWidth, commentKey } = choices;
     const hidden = model.hidden.length;
     const searching = isSearching(model);
     const filtering = isNarrowed(model);
@@ -2583,6 +2583,7 @@ export const ReviewViewNoDeps = Html.component({
               font,
               textSize,
               tabWidth,
+              commentKey,
               ...searchIn(model),
               hideWhitespace,
               exposed: model.exposed,

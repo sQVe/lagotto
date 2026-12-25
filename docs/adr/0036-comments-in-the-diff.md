@@ -26,10 +26,12 @@ A comment about lines beside each other does not name them, because the joining 
 A comment on a line that is hidden sits at the nearest line that shows. Name its own line there, and
 draw the bend dotted, so that it does not seem to be about the other one.
 
-Save while the reader types. There is no button to save or cancel, and only a failure says anything.
-Save one text at a time and then the latest one, so that an older text never replaces a newer. An
-empty comment goes away when the reader leaves it. Offer to undo every delete, one by one, until the
-reader closes that message, because deleting asks no question.
+Save while the reader types. Let the reader choose whether Enter or Shift+Enter ends the edit,
+because people are used to both. Until they do, Enter starts a new line, so that none ends a comment
+by mistake. There is no button to save or cancel, and only a failure says anything. Save one text at
+a time and then the latest one, so that an older text never replaces a newer. An empty comment goes
+away when the reader leaves it. Offer to undo every delete, one by one, until the reader closes that
+message, because deleting asks no question.
 
 Give each comment its own history to undo. The browser has one for the whole page, so there an undo
 in one comment could change another without the reader seeing it.
@@ -56,6 +58,10 @@ One comment shows in both the source and the rendered text of a document.
 ## Alternatives considered
 
 A column beside the code keeps the lines together, but takes the width that two versions need.
+
+An empty strip for the buttons of the selected lines would never cover text, but every diff would
+have a blank edge, and two stacked buttons are taller than a file of one line. A blur behind them
+fades letters out halfway, which looks like a fault.
 
 Buttons to save and cancel are common in code review, but there each comment is sent to someone.
 Here the comments are the reader's own until they share them.
