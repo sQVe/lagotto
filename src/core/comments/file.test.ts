@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Duration, Effect, FileSystem } from 'effect';
+import { Duration, Effect, FileSystem, PlatformError } from 'effect';
 import { TestClock } from 'effect/testing';
 import { expect } from 'vitest';
 
@@ -59,6 +59,48 @@ it.live('keeps the comments of each branch, and what they were first about', () 
     const { saved } = yield* savedComments(folder).open(topic);
 
     expect(saved.comments).toEqual([comment('a', 'First, again'), comment('b', 'Second')]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+/** Saves on a disk that answers with this code when asked to finish writing. */
+const saveOn = Effect.fn('saveOn')(function* (folder: string, code: string, text: string) {
+  const refuse = Effect.fail(
+    PlatformError.systemError({
+      _tag: 'Unknown',
+      module: 'FileSystem',
+      method: 'sync',
+      cause: Object.assign(new Error(code), { code }),
+    }),
+  );
+
+  return yield* savedComments(folder)
+    .save(topic, [comment('a', text)])
+    .pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        open: (...input) =>
+          service.open(...input).pipe(
+            Effect.map((file) => ({
+              ...file,
+              writeAll: (bytes: Uint8Array) => file.writeAll(bytes),
+              sync: refuse,
+            })),
+          ),
+      })),
+    );
+});
+
+it.live('saves on a disk that cannot say when it is done, but not on a full one', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+
+    yield* saveOn(folder, 'EINVAL', 'First');
+    yield* Effect.flip(saveOn(folder, 'ENOSPC', 'Second'));
+
+    const { saved } = yield* savedComments(folder).open(topic);
+
+    expect(saved.comments).toEqual([comment('a', 'First')]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

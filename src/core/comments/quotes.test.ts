@@ -154,6 +154,47 @@ it('stays in its own one of many equal parts when the line above changes', () =>
   });
 });
 
+const rules = code(`&:hover {
+  color: red;
+  background: grey;
+}
+
+&:active {
+  color: red;
+}
+
+&::after {
+  content: '';
+}`);
+
+it('goes with its own part when two that share a line change places', () => {
+  const swapped = [...rules.slice(5, 9), ...rules.slice(0, 5), ...rules.slice(9)];
+
+  expect(findQuote(quoteOf(rules, 7), swapped)).toEqual({ range: [2, 2], isSame: true });
+});
+
+it('does not take a new copy elsewhere for a commented one that is gone', () => {
+  const others = Array.from({ length: 30 }, (_, index) => `const value${index} = read(${index});`);
+
+  const drop = ['const drop = () => {', '  clear();', '};'];
+  const guarded = drop.toSpliced(1, 0, '  if (isEmpty) {', '    return;', '  }');
+
+  const keep = [
+    'const keep = (all) => {',
+    '  if (!picked) {',
+    '    return;',
+    '  }',
+    '  store(all);',
+  ];
+
+  const rewritten = ['const keep = (rows) => {', '  picked = rows.find(isKept);'];
+  const last = ['if (!page) {', '    return;', '  }'];
+  const lines = [...drop, ...others, ...keep, ...others.toReversed(), ...last];
+  const now = [...guarded, ...others, ...rewritten, ...others.toReversed(), ...last];
+
+  expect(findQuote(quoteOf(lines, 36), now).isSame).toBe(false);
+});
+
 const calls = code(`it('checks one', () => {
   open({
     whileTyping: false,

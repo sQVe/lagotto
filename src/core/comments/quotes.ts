@@ -425,7 +425,14 @@ const findWithin = (
   const { code, copies } = quote;
   const { start, end } = guess;
   const inside = starts.filter((copy) => copy >= start && copy + code.length <= end);
-  const own = bestOf(quote, inside, () => 0)?.start;
+
+  const own = bestOf(quote, inside, (copy) => {
+    const words = wordsAround(quote, lines, copy);
+
+    // A copy that fits no better than another one always did says nothing.
+    return words > quote.rival ? words : 0;
+  })?.start;
+
   const isComplete = copies > 1 && starts.length >= copies;
 
   if (own !== undefined) {
@@ -439,6 +446,20 @@ const findWithin = (
   }
 
   return findCharacters(quote, lines, guess);
+};
+
+/** Whether the order of the copies says nothing, because the code around them moved or is gone. */
+const isReordered = (
+  quote: Quote,
+  lines: readonly string[],
+  ordered: number,
+  starts: readonly number[],
+) => {
+  const enough = Math.max(quote.rival, wordsAround(quote, lines, ordered));
+  const hasContext = [...quote.before, ...quote.after].some(hasWord);
+  const isAlone = hasContext && wordsNear(quote, lines, ordered) === 0;
+
+  return isAlone || starts.some((start) => wordsAround(quote, lines, start) > enough);
 };
 
 /** Where the quoted code itself is, unless other code seems to have taken its place. */
@@ -456,7 +477,11 @@ const findOwn = (
 
   const ordered = inOrder(quote, starts);
 
-  return ordered === undefined || isElsewhere(quote, lines, ordered, guess) ? undefined : ordered;
+  if (ordered === undefined || isElsewhere(quote, lines, ordered, guess)) {
+    return undefined;
+  }
+
+  return isReordered(quote, lines, ordered, starts) ? undefined : ordered;
 };
 
 /** Finds a quote in the file as it is now, or the lines that took its place. */

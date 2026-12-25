@@ -44,6 +44,11 @@ const isTaken = (error: PlatformError.PlatformError) =>
   Predicate.isTagged(error.reason, 'DirectoryNotEmpty') ||
   Predicate.isTagged(error.reason, 'AlreadyExists');
 
+/** Some network folders cannot do this, but still save. A full disk also shows up here. */
+const cannotSync = ({ cause }: PlatformError.PlatformError) =>
+  Predicate.hasProperty(cause, 'code') &&
+  ['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'].includes(String(cause.code));
+
 const lostLock = (error: PlatformError.PlatformError | ReviewError) =>
   Predicate.isTagged(error, 'PlatformError') && isMissing(error);
 
@@ -199,7 +204,7 @@ const write = Effect.fn('write')(function* (path: string, text: string) {
   const file = yield* files.open(path, { flag: 'r+' });
 
   yield* file.writeAll(new TextEncoder().encode(text));
-  yield* file.sync;
+  yield* file.sync.pipe(Effect.catchIf(cannotSync, () => Effect.void));
 }, Effect.scoped);
 
 const replace = Effect.fn('replace')(function* <A>(

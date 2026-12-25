@@ -22,8 +22,9 @@ else, and a line that others were added beside is not taken for an edited one.
 Code that is repeated needs more care, because an author often fixes the commented copy and leaves
 the others. So save how alike the other copies were, and follow only a copy that fits better than
 they did. While there are as many copies as before, none has to be chosen: the commented one is
-still the same one, counted from the top. Save too how alike any other place in the file was,
-because a place that fits no better says nothing.
+still the same one, counted from the top. That says nothing when other code is around that one, or
+when another copy has more of the code that was around the comment. Save too how alike any other
+place in the file was, because a place that fits no better says nothing.
 
 Otherwise put the comment at the lines that took the place of the code, or at the line above when
 nothing did. Say that the lines changed and show the code that the comment was about. Never drop a
