@@ -264,10 +264,10 @@ export const describeSearch = (
   const matching = isPartial ? countMatching(model) : undefined;
   const shown = isSelecting ? listed.length : matching;
   const counted = countFiles(total, shown);
+  const left = hidden.length > 0 ? ' · ' + hidden.length + ' hidden' : '';
 
   if (!found) {
-    const isBoth = isSearching(model) && hidden.length > 0;
-    const inList = countFiles(total, matching) + (isBoth ? ' · ' + hidden.length + ' hidden' : '');
+    const inList = countFiles(total, matching) + (isSearching(model) ? left : '');
 
     return {
       counted,
@@ -275,7 +275,7 @@ export const describeSearch = (
     };
   }
 
-  const also = found.hidden > 0 ? ' · Also in ' + plural(found.hidden, 'hidden file') : '';
+  const also = found.hidden > 0 ? ' · Also in ' + plural(found.hidden, 'hidden file') : left;
 
   const searched = isSelecting ? searchedIn(model).files.length : total;
 
