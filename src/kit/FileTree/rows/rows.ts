@@ -1,7 +1,7 @@
 import { preparePresortedFileTreeInput } from '@pierre/trees';
 
 import type { Files, Folds, Section, View } from '../model.ts';
-import { countFiles, foldersIn, treePaths } from '../paths.ts';
+import { countFiles, foldersIn, takeOutLone, treePaths } from '../paths.ts';
 
 /** The rows of the tree, which it names by their paths. */
 export interface Rows {
@@ -10,6 +10,8 @@ export interface Rows {
   readonly pathOf: ReadonlyMap<number, string>;
   /** The rows of files that do not show their exact path. */
   readonly inexact: readonly string[];
+  /** The folders of files that have no row for them. */
+  readonly beside: ReadonlyMap<string, string>;
   /** How many files each folder holds. */
   readonly counts: ReturnType<typeof countFiles>;
   readonly input: ReturnType<typeof preparePresortedFileTreeInput>;
@@ -23,11 +25,27 @@ export const topRow = (first: string): string => {
   return end === -1 ? first : first.slice(0, end + 1);
 };
 
+/** Where each file of the review goes below its heading. */
+const placeAll = (files: Files, grouped: boolean) => {
+  const kinds = Map.groupBy(files.entries(), ([, { group }]) => (grouped ? group : ''));
+  const places = new Map<number, ReturnType<typeof takeOutLone>[number]>();
+
+  for (const inside of kinds.values()) {
+    const placed = takeOutLone(inside.map(([, { path, shownPath = path }]) => shownPath));
+
+    for (const [position, place] of placed.entries()) {
+      places.set(inside[position]?.[0] ?? -1, place);
+    }
+  }
+
+  return places;
+};
+
 const placeSection = (
   { files, names }: { readonly files: Files; readonly names: readonly string[] },
   { name, files: listed, flat }: Section,
   grouped: boolean,
-) => {
+): { path: string; group: string; beside?: string | undefined }[] => {
   if (flat) {
     return listed.flatMap((index) => {
       const path = names[index];
@@ -36,12 +54,20 @@ const placeSection = (
     });
   }
 
-  const shown = listed.flatMap((index) => files[index] ?? []);
+  const places = placeAll(files, grouped);
 
-  return shown.map(({ path, shownPath = path, group }) => ({
-    path: shownPath,
-    group: grouped ? name + '/' + group : name,
-  }));
+  return listed.flatMap((index) => {
+    const file = files[index];
+    const place = places.get(index);
+
+    if (file === undefined || place === undefined) {
+      return [];
+    }
+
+    const heading = grouped ? name + '/' + file.group : name;
+
+    return { path: place.path, beside: place.beside, group: heading };
+  });
 };
 
 /** How many headings are above the folders of a section. */
@@ -56,19 +82,26 @@ export const list = (
   const paths = treePaths(placed);
   const indices = new Map<string, number>();
   const pathOf = new Map<number, string>();
+  const beside = new Map<string, string>();
 
   for (const [row, path] of paths.entries()) {
     const index = listed[row] ?? -1;
 
     indices.set(path, index);
     pathOf.set(index, path);
+
+    const folder = placed[row]?.beside;
+
+    if (folder !== undefined) {
+      beside.set(path, folder);
+    }
   }
 
   const inexact = paths.filter((_, row) => named.files[listed[row] ?? -1]?.shownPath !== undefined);
   const input = preparePresortedFileTreeInput(paths);
   const top = topRow(paths[0] ?? '');
 
-  return { indices, pathOf, inexact, counts: countFiles(paths), input, top };
+  return { indices, pathOf, inexact, beside, counts: countFiles(paths), input, top };
 };
 
 export const depthOf = (folder: string): number => folder.split('/').length - 1;

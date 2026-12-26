@@ -29,7 +29,7 @@ export interface Marks {
 
 interface Context {
   readonly files: () => Files;
-  readonly rows: () => Pick<Rows, 'indices' | 'pathOf' | 'inexact' | 'counts'>;
+  readonly rows: () => Pick<Rows, 'indices' | 'pathOf' | 'inexact' | 'beside' | 'counts'>;
   readonly shown: () => View;
   /** The row of the current file. */
   readonly current: () => string | undefined;
@@ -268,6 +268,7 @@ export const rowContent = ({
     'data-noted': flag(sectionOf(row)?.note !== undefined),
     'data-outside': flag(isOutside(row)),
     'data-commented': flag(hasComments(row)),
+    'data-beside': rows().beside.get(row.path),
     'data-kind': row.kind === 'file' ? fileAt(row.path)?.kind : undefined,
     ...about(row),
   });

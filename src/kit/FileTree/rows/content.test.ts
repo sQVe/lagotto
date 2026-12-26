@@ -94,8 +94,9 @@ test('a folder says that files in it are out of date only while it is closed', (
 test('a name shows in the list as it is drawn, and a folder keeps its real path for its menu', () => {
   const path = 'src/s\u200Bub/photo\u202Egnp.ts';
   const shownPath = 'src/s\uFFFDub/photo\uFFFDgnp.ts';
+  const beside = { path: 'src/s\u200Bub/a.ts', shownPath: 'src/s\uFFFDub/a.ts' };
   const [first, ...others] = files;
-  const odd = first === undefined ? [] : [{ ...first, path, shownPath }, ...others];
+  const odd = first ? [{ ...first, path, shownPath }, ...others, { ...first, ...beside }] : [];
   const rows = list({ files: odd, names: [] }, view);
   const drawn = 'Files/' + shownPath;
 

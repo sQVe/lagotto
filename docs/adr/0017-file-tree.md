@@ -18,6 +18,11 @@ to groups of code, tests, docs, config and generated, in that order, because rev
 defects in files that come late. Decide the group from the path. Let `linguist-generated` in
 `.gitattributes` overrule it, because hosting sites already read it.
 
+Give a folder that holds one changed file no row. Show its name after the name of the file, because
+in a small change such folders would take about half of the rows and say little. Count the files of
+the whole review, not those left or those in the filter, so that rows keep their shape while the
+reader works. The file name gets its room first, since the header above the code has the whole path.
+
 Put the tree under a Files heading and the viewed files under Done, which starts closed and leaves
 the diff. What is left to view then is all there is to scroll through, and shrinks with every file.
 Done lists plain names, because nobody has to find their way there. Files that share a name with
@@ -102,6 +107,9 @@ Folder nesting, keyboard navigation and virtual scrolling come from the library.
 React. It brings in Preact, currently a beta release, and draws in a shadow DOM, so we style it
 through its own variables and injected CSS.
 
+The library draws the end of a path as the name. A file without a row for its folder can then share
+its path with another one, so we number such files with characters that have no width.
+
 A path can land in the wrong group. We join folders that hold only one folder ourselves, because the
 library would join a group heading to them too. It also reads a slash as nesting, so joined names
 show a character that only looks like one.
@@ -120,6 +128,9 @@ screen, so it would pass by the files in a closed folder, and it copies the whol
 row we add. We therefore handle the keys and clicks that select, and set the ARIA attributes.
 
 ## Alternatives considered
+
+A flat list, as an option, would save the most rows. It would lose closing, selecting and moving a
+folder, repeat long folder names in a large change, and add a choice to find and save.
 
 Extending our flat file list would add no dependency. We would have to build and maintain nesting,
 keyboard navigation and accessibility ourselves.

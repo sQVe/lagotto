@@ -46,6 +46,11 @@
   background-color: var(--color-control-hover);
 }
 
+/* The end of a row is a part of its name, and the folder beside a file goes between them. */
+[data-beside] [data-item-section='content'] {
+  display: contents;
+}
+
 [data-selected]:is([data-item-selected='true'], [data-hides-current])
   [data-item-section='content'] {
   font-weight: 600;
@@ -199,6 +204,41 @@
   background: var(--color-control-icon);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z'/%3E%3C/svg%3E")
     center / contain no-repeat;
+}
+
+/* The folder of a file that is alone in it. The name gets its room first. The folder loses its start,
+   because its end says most, and the marks keep a dot or slash there from moving to the other side. */
+[data-beside]::after {
+  content: '\200e' attr(data-beside) '\200e' / '';
+  flex: 1 1 0;
+  order: 1;
+  min-width: 0;
+  margin-left: var(--space-1);
+  overflow: hidden;
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+  font-weight: 400;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+
+  /* Without room for a few letters, the size is negative and nothing shows. */
+  mask: linear-gradient(var(--color-text) 0 0) no-repeat 0 0 / calc((100% - 28px) * 999) 100%;
+}
+
+/* The words that say why the file is here need the room. */
+[data-beside][data-outside]::after {
+  content: none;
+}
+
+[data-beside] [data-item-section='decoration'] {
+  flex: none;
+  order: 2;
+}
+
+[data-outside] [data-item-section='decoration'] {
+  flex: 1 0 auto;
 }
 
 /* High contrast mode drops other backgrounds. */
@@ -367,6 +407,10 @@
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+
+  > [data-beside]::after {
+    content: none;
   }
 
   /* The name hangs where it lands, and not below folders that it leaves. */
