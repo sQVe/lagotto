@@ -66,7 +66,7 @@ describe('themes', () => {
     const problems = themeProblems(theme.replace('#b51e28', '#cf222e'));
 
     expect(problems).toContain(
-      '--color-syntax-keyword on --color-code-removed-word is 3.85:1. Text needs 4.5:1.',
+      '--color-syntax-keyword on --color-code-removed-word is 4.21:1. Text needs 4.5:1.',
     );
   });
 

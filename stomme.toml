@@ -696,6 +696,7 @@ imports = [
   "kit/style/rowHeights",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/selection",
 ]
 
 [modules."ui/DiffView/pages/previews"]

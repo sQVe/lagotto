@@ -943,9 +943,13 @@ Markdown file. In Electron, change the system theme. In a browser, emulate `pref
 2. Read the computed text and background colors on a changed word in both themes. Expect the
    `--color-syntax-*` and `--color-code-*-word` values from `theme.css` for that theme, and at least
    4.5:1 between them.
-3. Repeat the switch on rendered Markdown and on the command menu. Save a screenshot of each theme.
-4. Check that text renders in IBM Plex Sans and code in IBM Plex Mono with the network offline.
-5. In Electron, resize the window after the switch. The edge should not flash the old background.
+3. Expect a faint fill behind the code of each changed line, but not behind its number, and a
+   slightly stronger one on the words that changed. Expect no fill in a new or a removed file. Do it
+   in one column and side by side. Mark the lines as viewed and expect both fills gone. Scroll far
+   away and back, and expect the marks on the same words.
+4. Repeat the switch on rendered Markdown and on the command menu. Save a screenshot of each theme.
+5. Check that text renders in IBM Plex Sans and code in IBM Plex Mono with the network offline.
+6. In Electron, resize the window after the switch. The edge should not flash the old background.
    The window buttons should match the file header and not cover its controls. Drag the window by
    the top of the sidebar, then check that the filter button below it still responds to a click.
 

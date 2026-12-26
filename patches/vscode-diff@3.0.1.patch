@@ -1,0 +1,13 @@
+diff --git a/dist/vs/editor/common/diff/defaultLinesDiffComputer/heuristicSequenceOptimizations.js b/dist/vs/editor/common/diff/defaultLinesDiffComputer/heuristicSequenceOptimizations.js
+index f467e548e9dffb676380d724040a6cf76632e4b2..03eed25dca7cc957e0e8b722b09ec362abc2aac6 100644
+--- a/dist/vs/editor/common/diff/defaultLinesDiffComputer/heuristicSequenceOptimizations.js
++++ b/dist/vs/editor/common/diff/defaultLinesDiffComputer/heuristicSequenceOptimizations.js
+@@ -316,7 +316,7 @@ function removeVeryShortMatchingTextBetweenLongDiffs(sequence1, sequence2, seque
+                     return false;
+                 }
+                 const unchangedText = sequence1.getText(unchangedRange).trim();
+-                if (unchangedText.length > 20 || unchangedText.split(/\r\n|\r|\n/).length > 1) {
++                if (unchangedText.length > 20 || unchangedText.split(/\r\n|\r|\n/).length > 2) {
+                     return false;
+                 }
+                 const beforeLineCount1 = sequence1.countLinesIn(before.seq1Range);

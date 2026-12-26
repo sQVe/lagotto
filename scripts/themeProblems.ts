@@ -13,9 +13,11 @@ const code = [
   'code-added',
   'code-added-word',
   'code-added-current',
+  'code-added-current-word',
   'code-removed',
   'code-removed-word',
   'code-removed-current',
+  'code-removed-current-word',
   'surface-inset',
   'selection-line',
 ];

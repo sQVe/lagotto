@@ -17,6 +17,8 @@ export default defineConfig({
       'mods/**/gpui-kit.d.ts',
     ],
   },
+  // Only a worker imports it, so the dev server would find it late and drop the first comparisons.
+  optimizeDeps: { include: ['vscode-diff'] },
   test: {
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts', 'mods/**/*.test.ts'],
   },

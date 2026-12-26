@@ -64,13 +64,15 @@
   --color-code-number: #6b6458;
   --color-code-viewed: #77705f;
   --color-code-viewed-picked: #665f54;
-  --color-code-added: #fcfbf7;
-  --color-code-added-word: #cfe8cf;
+  --color-code-added: #f2f6ea;
+  --color-code-added-word: #ddeeda;
   --color-code-added-current: #e4efdd;
+  --color-code-added-current-word: #cfe8cf;
   --color-code-added-sign: #2c7341;
-  --color-code-removed: #fcfbf7;
-  --color-code-removed-word: #f6d3c9;
+  --color-code-removed: #fbf0e9;
+  --color-code-removed-word: #f8dfd6;
   --color-code-removed-current: #f7e4db;
+  --color-code-removed-current-word: #f6d3c9;
   --color-code-removed-sign: #b0412c;
 
   --color-syntax-keyword: #7034b8;
@@ -191,13 +193,15 @@
     --color-code-number: #a69e90;
     --color-code-viewed: #8c8577;
     --color-code-viewed-picked: #b8b0a1;
-    --color-code-added: #1c1a17;
-    --color-code-added-word: #29472f;
+    --color-code-added: #1e251d;
+    --color-code-added-word: #253928;
     --color-code-added-current: #27382a;
+    --color-code-added-current-word: #29472f;
     --color-code-added-sign: #84cc98;
-    --color-code-removed: #1c1a17;
-    --color-code-removed-word: #5a2c22;
+    --color-code-removed: #2a201b;
+    --color-code-removed-word: #47271f;
     --color-code-removed-current: #452a23;
+    --color-code-removed-current-word: #5a2c22;
     --color-code-removed-sign: #f29c86;
 
     --color-syntax-keyword: #c4a7f5;
