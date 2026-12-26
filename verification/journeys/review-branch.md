@@ -1054,7 +1054,9 @@ Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
 3. Mark a file as viewed and load at once. Expect the mark. Edit that file and load. Expect it open,
    with “Changed since viewed” in its header.
 4. Undo every change of the file you are at and load. Expect the next file, and a message that the
-   other one is no longer in the diff, which goes away by itself.
+   other one is no longer in the diff, which goes away by itself. Select only the file you are at
+   and do the same, once with a file that is viewed. Expect the next file, with every file in the
+   diff again.
 5. Rename `.git` and load. Expect a message, and the review as it was, which still scrolls to pages
    you have not seen. Rename it back and load. Expect the message to go away.
 6. Scroll to the end of long.txt, so that the next file fills most of the screen. Undo the last
