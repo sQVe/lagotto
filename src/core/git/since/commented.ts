@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer';
 import { addLines, noLines, removeLines } from '../../lineRanges.ts';
 import type { LineRange } from '../../lineRanges.ts';
 import { quoteName } from '../capture.ts';
+import { unchangedFile } from '../pages.ts';
 import { readHunk, splitHunks } from './sections.ts';
 import type { HunkPlaces } from './sections.ts';
 
@@ -117,12 +118,23 @@ export const versionNames = (
   return Buffer.from('index ' + ids + '\n' + names + '\n', 'latin1');
 };
 
-/** The start of the diff of a file without any edits. */
-export const uneditedHead = (path: string, version: NewVersion): Buffer => {
-  const names = quoteName('a/' + path) + ' ' + quoteName('b/' + path);
+const header = (path: string) =>
+  Buffer.from(
+    'diff --git ' + quoteName('a/' + path) + ' ' + quoteName('b/' + path) + '\n',
+    'latin1',
+  );
 
-  return Buffer.concat([
-    Buffer.from('diff --git ' + names + '\n', 'latin1'),
-    versionNames({ from: path, path }, version),
-  ]);
+/** The diff of a file without any edits, with the lines that comments are about. */
+export const writeUnchanged = (
+  { path, lines, content }: CommentedFile & { readonly content: Buffer },
+  version: NewVersion,
+): Buffer => {
+  // Such as a picture, of which there is no line to show.
+  if (content.length === 0 || content.includes(0)) {
+    return Buffer.concat([header(path), Buffer.from(unchangedFile + '\n')]);
+  }
+
+  const head = Buffer.concat([header(path), versionNames({ from: path, path }, version)]);
+
+  return addCommented(head, { lines, content });
 };

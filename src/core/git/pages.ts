@@ -202,6 +202,12 @@ const separator = '\0\0';
 const binary = 'Binary files ';
 const ids = 'index ';
 
+/**
+ * Stands in for the lines of a file that nobody edited and that has none to show.
+ * src/ui/DiffView/pages/pageRenderer/summary.ts looks for the words.
+ */
+export const unchangedFile = 'This file did not change.';
+
 export const readNames = (
   names: Uint8Array[],
   chunk: Uint8Array,
@@ -305,6 +311,8 @@ export const indexPatch = (
     unified = pager(1);
   };
 
+  const findCommented = (entry: Entry | undefined) => commented.get(entry?.path ?? '');
+
   const nextFile = (data: Buffer) => {
     if (!secondHalf) {
       closeFile();
@@ -344,7 +352,7 @@ export const indexPatch = (
 
     inHunk = false;
 
-    const lines = commented.get(file?.path ?? '');
+    const lines = findCommented(file);
 
     split.open(lines);
     unified.open(lines);
@@ -380,7 +388,9 @@ export const indexPatch = (
 
   const read = (entry: Entry, marker: string, data: Buffer) => {
     if (!inHunk) {
-      if (data.toString('utf8', 0, binary.length) === binary) {
+      const isBinary = data.toString('utf8', 0, binary.length) === binary;
+
+      if (isBinary || data.toString('utf8', 0, unchangedFile.length) === unchangedFile) {
         split.binary();
         unified.binary();
       } else if (marker === 'i' && data.toString('utf8', 0, ids.length) === ids) {

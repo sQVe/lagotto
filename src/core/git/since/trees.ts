@@ -8,6 +8,7 @@ import type { ChildProcessSpawner } from 'effect/process';
 import { ReviewError } from '../../review.ts';
 import { execute, git } from '../run.ts';
 import { applicable } from './sections.ts';
+import type { StandIns } from './sections.ts';
 
 type Spawner = ChildProcessSpawner.ChildProcessSpawner;
 
@@ -17,6 +18,11 @@ type Services = FileSystem.FileSystem | Spawner;
 export interface Version {
   readonly base: string;
   readonly patch: Buffer;
+}
+
+interface Written {
+  readonly tree: string;
+  readonly standIns: StandIns;
 }
 
 /** Git answers this when files conflict, and then takes our choice for them. */
@@ -38,6 +44,10 @@ export const makeScratch = Effect.fn('makeScratch')(function* (
   yield* files.makeDirectory(scratch);
   yield* git(scratch, ['init', '--quiet', '--template=', '--object-format=' + format.trim()]);
   yield* files.makeDirectory(scratch + '/.git/objects/info', { recursive: true });
+
+  yield* files.makeDirectory(scratch + '/.git/info', { recursive: true });
+  // A merge tool of the reader would decide for itself which side wins a conflict.
+  yield* files.writeFileString(scratch + '/.git/info/attributes', '* merge=text\n');
 
   yield* files.writeFileString(
     scratch + '/.git/objects/info/alternates',
@@ -65,7 +75,7 @@ export const writeTree = Effect.fn('writeTree')(function* (
   scratch: string,
   { base, patch }: Version,
   indexFile?: string,
-): Effect.fn.Return<string, ReviewError, Spawner> {
+): Effect.fn.Return<Written, ReviewError, Spawner> {
   const run = Effect.fnUntraced(function* (args: string[], input?: string | Uint8Array) {
     const { code, output } = yield* execute(scratch, args, input, indexFile);
 
@@ -76,7 +86,7 @@ export const writeTree = Effect.fn('writeTree')(function* (
     return output.trim();
   });
 
-  const { removed, parts } = applicable(patch);
+  const { removed, parts, standIns } = applicable(patch);
 
   yield* run(['read-tree', base]);
 
@@ -94,7 +104,77 @@ export const writeTree = Effect.fn('writeTree')(function* (
     );
   }
 
-  return yield* run(['write-tree']);
+  // A partial clone lacks the content of files that were never checked out.
+  return { tree: yield* run(['write-tree', '--missing-ok']), standIns };
+});
+
+/** Puts other files in a tree. Each entry is one that Git can read into an index. */
+const changeTree = Effect.fn('changeTree')(function* (
+  scratch: string,
+  tree: string,
+  entries: readonly string[],
+) {
+  const index = scratch + '/.git/changing';
+  const list = entries.map((entry) => entry + '\n').join('');
+
+  const steps = [
+    { args: ['read-tree', tree] },
+    { args: ['update-index', '--index-info'], input: list },
+    { args: ['write-tree', '--missing-ok'] },
+  ];
+
+  let changed = '';
+
+  for (const { args, input } of steps) {
+    const { code, output } = yield* execute(scratch, args, input, index);
+
+    if (code !== 0) {
+      return yield* new ReviewError({ message: 'Git could not build an earlier version.' });
+    }
+
+    changed = output.trim();
+  }
+
+  return changed;
+});
+
+/**
+ * Takes over the files of a later version whose content is the same. One version can have a stand-in
+ * where the other has the content, such as when Git was told to take a file for a binary one.
+ */
+export const takeSame = Effect.fn('takeSame')(function* (
+  scratch: string,
+  before: Written,
+  after: Written,
+): Effect.fn.Return<string, ReviewError, Spawner> {
+  if (before.standIns.size === 0 && after.standIns.size === 0) {
+    return before.tree;
+  }
+
+  const { code, output } = yield* execute(scratch, [
+    '-c',
+    'core.quotePath=true',
+    'diff-tree',
+    '-r',
+    '--no-renames',
+    '--no-abbrev',
+    before.tree,
+    after.tree,
+  ]);
+
+  if (code !== 0) {
+    return yield* new ReviewError({ message: 'Git could not compare the versions.' });
+  }
+
+  const same = output.split('\n').flatMap((line) => {
+    const [record = '', name = ''] = line.split('\t');
+    const [mode = '', , object = '', next = ''] = record.slice(1).split(' ');
+    const isSame = after.standIns.get(name) === object || before.standIns.get(name) === next;
+
+    return isSame ? [mode + ' ' + next + '\t' + name] : [];
+  });
+
+  return same.length === 0 ? before.tree : yield* changeTree(scratch, before.tree, same);
 });
 
 /** Moves changes to another base, as a rebase does. Where the two conflict, the changes win. */

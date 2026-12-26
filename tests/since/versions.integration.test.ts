@@ -7,8 +7,7 @@ import { expect } from 'vitest';
 
 import { readReview } from '../../src/core/git/git.ts';
 import type { CommentedFile } from '../../src/core/git/since/commented.ts';
-import { printPatch } from '../../src/core/git/since/sections.ts';
-import { compareSince } from '../../src/core/git/since/since.ts';
+import { openVersion } from '../../src/core/git/since/since.ts';
 import { runGit } from '../runGit.ts';
 
 // The review reads Git with the user's configuration, so keep a developer's settings out.
@@ -51,7 +50,8 @@ const start = Effect.fn('start')(function* () {
     commented: readonly CommentedFile[] = [],
   ) {
     const { review, version } = yield* load();
-    const since = yield* compareSince(review, version, before.version);
+    const { print, compareSince } = yield* openVersion(review, version);
+    const since = yield* compareSince(before.version);
     const shown = yield* since.open(commented);
 
     const pages = Effect.fnUntraced(function* (path: string) {
@@ -64,7 +64,7 @@ const start = Effect.fn('start')(function* () {
 
     const names = shown.files.map(({ status, path }) => status + ' ' + path).toSorted();
 
-    return { since, shown, names, pages, review, version };
+    return { since, shown, names, pages, review, version, print };
   });
 
   return { files, root, write, run, load, compare };
@@ -150,26 +150,27 @@ it.live(
   'says the same about code that was committed or squashed',
   () =>
     Effect.gen(function* () {
-      const { write, run, load, compare } = yield* start();
+      const { files, root, write, run, load, compare } = yield* start();
 
       yield* write('edited.ts', edited({ 5: 'first' }));
       yield* write('added.ts', 'one\n');
+      yield* files.symlink('kept.ts', root + '/link');
+      yield* files.rename(root + '/moved.ts', root + '/here.ts');
 
       const before = yield* load();
+      const { print: first } = yield* compare(before);
 
       yield* run('add', '.');
       yield* run('commit', '-qm', 'Work');
 
-      const { since, names, version } = yield* compare(before);
+      const { since, names, version, print } = yield* compare(before);
 
       expect(names).toEqual([]);
       expect(since.edits).toBe(0);
       // Git lists the new file elsewhere once it is tracked.
       expect(version.patch.equals(before.version.patch)).toBe(false);
 
-      const print = printPatch(before.version.base, before.version.patch);
-
-      expect(printPatch(version.base, version.patch)).toBe(print);
+      expect(print).toBe(first);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15_000,
 );
@@ -206,13 +207,99 @@ it.live(
 );
 
 it.live(
+  'compares with odd files and settings there',
+  () =>
+    Effect.gen(function* () {
+      const { write, load, compare } = yield* start();
+
+      yield* write('-', 'left behind\n');
+      yield* write('edited.ts', edited({ 5: 'first' }));
+
+      const before = yield* load();
+
+      yield* write('.gitattributes', 'edited.ts -diff\n');
+      expect((yield* compare(before)).names).toEqual(['A .gitattributes']);
+
+      yield* write('-', 'left again\n');
+      yield* write('edited.ts', edited({ 5: 'second' }));
+
+      const { names, pages } = yield* compare(before);
+
+      expect(names).toEqual(['A .gitattributes', 'M -', 'M edited.ts']);
+      expect(yield* pages('edited.ts')).toContain('Binary files');
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
+  'compares in a clone that lacks files that were not checked out',
+  () =>
+    Effect.gen(function* () {
+      const { files, root, run } = yield* start();
+      const partial = (yield* files.makeTempDirectoryScoped()) + '/partial';
+      const within = (...args: string[]) => runGit(partial, args);
+
+      yield* run('config', 'uploadpack.allowFilter', 'true');
+      yield* run('clone', '-q', '--filter=blob:none', '--no-checkout', 'file://' + root, partial);
+      yield* within('sparse-checkout', 'set', '--no-cone', '/edited.ts');
+      yield* within('checkout', '-q', 'feature');
+      yield* within('branch', 'main', 'origin/main');
+      yield* files.writeFileString(partial + '/edited.ts', edited({ 5: 'first' }));
+
+      const read = Effect.gen(function* () {
+        const review = yield* readReview(partial);
+
+        return { review, version: { base: review.mergeBase, patch: yield* review.readWhole } };
+      });
+
+      const before = yield* read;
+
+      yield* files.writeFileString(partial + '/edited.ts', edited({ 5: 'second' }));
+
+      const { review, version } = yield* read;
+      const { compareSince } = yield* openVersion(review, version);
+
+      expect((yield* compareSince(before.version)).edits).toBe(1);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
+  'shows a link and a picture that comments are about, with a stop at each',
+  () =>
+    Effect.gen(function* () {
+      const { files, root, write, load, compare } = yield* start();
+
+      yield* files.symlink('kept.ts', root + '/link');
+      yield* write('other.bin', Buffer.from([9, 0, 9]));
+
+      const before = yield* load();
+
+      const { shown, since, pages } = yield* compare(before, [
+        { path: 'link', lines: [[1, 1]] },
+        { path: 'other.bin', lines: [[1, 1]] },
+      ]);
+
+      expect(since.edits).toBe(0);
+      const paths = shown.files.map(({ path }) => path).toSorted();
+
+      expect(paths).toEqual(['link', 'other.bin']);
+      expect(shown.files.map(({ stops }) => stops?.length)).toEqual([1, 1]);
+      expect(yield* pages('link')).toContain(' kept.ts\n');
+      expect(yield* pages('other.bin')).toContain('This file did not change.');
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
   'cannot compare with a base that is gone',
   () =>
     Effect.gen(function* () {
       const { load } = yield* start();
       const { review, version } = yield* load();
+      const opened = yield* openVersion(review, version);
       const gone = { base: 'a'.repeat(40), patch: Buffer.of() };
-      const error = yield* Effect.flip(compareSince(review, version, gone));
+      const error = yield* Effect.flip(opened.compareSince(gone));
 
       expect(error.message).toBe('Git could not build an earlier version.');
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -362,7 +449,7 @@ it.live(
       yield* write('edited.ts', edited({ 5: 'five' }));
 
       const { review, version } = yield* load();
-      const since = yield* compareSince(review, version, before.version);
+      const since = yield* (yield* openVersion(review, version)).compareSince(before.version);
 
       yield* write('.gitattributes', '');
 

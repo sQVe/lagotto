@@ -1,5 +1,7 @@
 import { Buffer } from 'node:buffer';
-import { hash } from 'node:crypto';
+
+/** The id that Git gave to the content of a file, by the name that it wrote. */
+export type StandIns = ReadonlyMap<string, string>;
 
 /** The first line of a hunk in both versions, how many lines of each it has, and what is below its header. */
 export interface HunkPlaces {
@@ -71,16 +73,6 @@ export const readHunk = (hunk: Buffer): HunkPlaces => {
   };
 };
 
-/**
- * One fingerprint of what a patch changes and where from. The order of its files does not count,
- * because Git lists a file elsewhere once it is tracked.
- */
-export const printPatch = (base: string, patch: Buffer): string => {
-  const prints = splitPatch(patch).map((part) => hash('sha256', part, 'hex'));
-
-  return hash('sha256', [base, ...prints.toSorted()].join(' '), 'hex');
-};
-
 /** The value of a line of the header, such as the mode of a new file. */
 const valueOf = (head: string, name: string) =>
   head
@@ -124,6 +116,19 @@ const standIn = (head: string, path: string) => {
   );
 };
 
+/** Git gets an untracked file named - in this way, and refuses to apply a patch with that name. */
+const dash = 'diff --git a/./- b/./-\n';
+
+const nameDash = (part: Buffer) => {
+  if (!part.toString('latin1', 0, dash.length).startsWith(dash)) {
+    return part;
+  }
+
+  const { head, hunks } = splitHunks(part);
+
+  return Buffer.concat([Buffer.from(head.replaceAll('/./-', '/-'), 'latin1'), ...hunks]);
+};
+
 /** Also of a file that could not be read when it was loaded. */
 const lacksLines = /^(?:Binary files .* differ|This file cannot be read\.)$/mu;
 
@@ -139,11 +144,16 @@ const isInBase = (head: string) =>
  */
 export const applicable = (
   patch: Buffer,
-): { readonly removed: readonly string[]; readonly parts: readonly Buffer[] } => {
+): {
+  readonly removed: readonly string[];
+  readonly parts: readonly Buffer[];
+  readonly standIns: StandIns;
+} => {
   const removed: string[] = [];
   const parts: Buffer[] = [];
+  const standIns = new Map<string, string>();
 
-  for (const part of splitPatch(patch)) {
+  for (const part of splitPatch(patch).map(nameDash)) {
     const { head, hunks } = splitHunks(part);
 
     if (hunks.length > 0 || !lacksLines.test(head)) {
@@ -159,9 +169,12 @@ export const applicable = (
     }
 
     if (valueOf(head, 'deleted file mode') === undefined) {
+      const [ids = ''] = (valueOf(head, 'index') ?? '').split(' ');
+
       parts.push(standIn(head, path));
+      standIns.set(path, ids.slice(ids.indexOf('..') + '..'.length));
     }
   }
 
-  return { removed, parts };
+  return { removed, parts, standIns };
 };

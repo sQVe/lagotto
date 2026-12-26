@@ -10,13 +10,15 @@ import { orderFiles, readGenerated } from '../orderFiles.ts';
 import type { PatchIndex } from '../pages.ts';
 import { execute, git } from '../run.ts';
 import { serve } from '../serving.ts';
-import { addCommented, uneditedHead, versionNames } from './commented.ts';
+import { addCommented, versionNames, writeUnchanged } from './commented.ts';
 import type { CommentedFile } from './commented.ts';
 import { splitHunks } from './sections.ts';
 
 /** The review that is compared with an earlier version of itself. */
 export interface Whole {
   readonly root: string;
+  /** Where it keeps its files for as long as it is open. */
+  readonly folder: string;
   readonly files: readonly { readonly path: string }[];
   readonly findChanges: Effect.Effect<
     FoundChanges | undefined,
@@ -154,7 +156,7 @@ const findQuiet = (
   return { entries: files.flatMap(writeEntry), listed: files, sections: parts };
 };
 
-const regularFile = /^(100\d{3}) blob ([\da-f]+)\t/u;
+const fileOrLink = /^(1[02]0\d{3}) blob ([\da-f]+)\t/u;
 
 /** Writes the diffs of files that have comments and no edits. */
 const writeUnedited = Effect.fn('writeUnedited')(function* (
@@ -168,7 +170,7 @@ const writeUnedited = Effect.fn('writeUnedited')(function* (
   for (const file of commented) {
     const args = ['--literal-pathspecs', 'ls-tree', '-z', after, '--', file.path];
     const output = yield* git(scratch, args, 'Git could not find a file with comments.');
-    const [, mode, object] = regularFile.exec(output) ?? [];
+    const [, mode, object] = fileOrLink.exec(output) ?? [];
 
     if (mode === undefined || object === undefined) {
       continue;
@@ -176,12 +178,8 @@ const writeUnedited = Effect.fn('writeUnedited')(function* (
 
     const content = yield* readObject(scratch, object);
 
-    if (!content.includes(0)) {
-      const head = uneditedHead(file.path, { object, mode });
-
-      entries.push([':' + mode, mode, object, object, 'M'].join(' '), file.path);
-      parts.push(addCommented(head, { ...file, content }));
-    }
+    entries.push([':' + mode, mode, object, object, 'M'].join(' '), file.path);
+    parts.push(writeUnchanged({ ...file, content }, { object, mode }));
   }
 
   return { entries, parts };

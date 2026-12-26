@@ -205,6 +205,8 @@ const build = Effect.fn('build')(
       ...(lagottoFile === undefined ? {} : { lagottoFile }),
       /** The checkout, which the paths of the files start from. */
       root,
+      /** Where the review keeps its files for as long as it is open. */
+      folder,
       place,
       repository,
       files: versioned,

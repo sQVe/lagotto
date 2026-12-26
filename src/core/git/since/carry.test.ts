@@ -3,7 +3,7 @@ import { Buffer } from 'node:buffer';
 import { expect, it } from 'vitest';
 
 import type { Lines } from '../../lineRanges.ts';
-import { commentSince, linesInWhole, linesLeft, viewedSince } from './carry.ts';
+import { commentSince, linesInWhole, linesLeft, viewedEdits, viewedSince } from './carry.ts';
 import { lineMap } from './lineMap.ts';
 
 // The earlier version had two lines added after line 10 of the base, and line 20 taken out.
@@ -96,5 +96,42 @@ it('puts a comment on lines that were gone by then where they were', () => {
     ...comment,
     lines: { old: [], new: [[11, 11]] },
     under: 'new',
+  });
+});
+
+it('knows which edits of the comparison the whole review shows too', () => {
+  const edited: Lines = {
+    old: [
+      [5, 6],
+      [12, 12],
+      [30, 30],
+    ],
+    new: [
+      [5, 5],
+      [20, 21],
+      [40, 40],
+    ],
+  };
+
+  // The second edit only removes and the third only adds, so neither goes with the other.
+  const whole: Lines = {
+    old: [],
+    new: [
+      [5, 5],
+      [21, 21],
+    ],
+  };
+
+  const both = { whole, since: edited, map };
+  const partly: Lines = { old: [], new: [[21, 21]] };
+
+  expect(viewedEdits(both, edited, partly)).toEqual({ old: [], new: [[20, 21]] });
+
+  expect(viewedEdits(both, edited, whole)).toEqual({
+    old: [[5, 6]],
+    new: [
+      [5, 5],
+      [20, 21],
+    ],
   });
 });

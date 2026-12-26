@@ -1,5 +1,5 @@
 import { addLines, countLines, noLines, removeLines, sharedLines } from '../../lineRanges.ts';
-import type { Lines } from '../../lineRanges.ts';
+import type { LineRange, Lines } from '../../lineRanges.ts';
 import type { ShownLinesComment } from '../../review.ts';
 import type { LineMap } from './lineMap.ts';
 
@@ -34,14 +34,57 @@ export const viewedSince = (
 export const linesLeft = (all: Lines, viewed: Lines): number =>
   countLines(removeLines(all, viewed));
 
+const countIn = (ranges: readonly LineRange[]) =>
+  ranges.reduce((total, [from, to]) => total + to - from + 1, 0);
+
+/** Cuts changed lines into edits: the removed lines at a place, and those that came there. */
+const cutEdits = ({ old, new: added }: Lines): Lines[] => {
+  const edits: Lines[] = [];
+  let removed = 0;
+  let next = 0;
+  /** How far down the unchanged lines have moved so far. */
+  let moved = 0;
+
+  while (removed < old.length || next < added.length) {
+    const gone = old[removed];
+    const come = added[next];
+    const left = gone ? gone[0] + moved : Infinity;
+    const right = come ? come[0] : Infinity;
+
+    const edit: Lines = {
+      old: gone && left <= right ? [gone] : [],
+      new: come && right <= left ? [come] : [],
+    };
+
+    edits.push(edit);
+    moved += countIn(edit.new) - countIn(edit.old);
+    removed += edit.old.length;
+    next += edit.new.length;
+  }
+
+  return edits;
+};
+
+/** The edits of the comparison of which the whole review shows some lines, all of them viewed. */
+export const viewedEdits = (file: Carried, edited: Lines, viewed: Lines): Lines => {
+  const edits = cutEdits(edited).filter((edit) => {
+    const shown = linesInWhole(file, edit);
+
+    return countLines(shown) > 0 && linesLeft(shown, viewed) === 0;
+  });
+
+  return addLines(...edits);
+};
+
 /**
  * Moves a comment of the whole review to the comparison. The new version is the same in both. When
- * all its lines were gone by then, it goes to `near`, the line above them that is still there.
+ * all its lines were gone by then, it goes to `near`, the line above them that is still there. Without
+ * code, its lines did not change and are at `near`.
  */
 export const commentSince = (
   comment: LinesComment,
   { map, since }: Pick<Carried, 'map' | 'since'>,
-  gone: { readonly near: Lines; readonly code: readonly string[] },
+  gone: { readonly near: Lines; readonly code?: readonly string[] },
 ): LinesComment => {
   const { characters, ...rest } = comment;
   const { lines, under } = comment;
@@ -52,7 +95,10 @@ export const commentSince = (
   if (left === 0) {
     const side = gone.near.new.length > 0 ? 'new' : 'old';
 
-    return { ...rest, lines: gone.near, under: side, was: comment.was ?? gone.code };
+    const was = comment.was ?? gone.code;
+    const same = characters ? { characters } : {};
+
+    return { ...rest, lines: gone.near, under: side, ...(was ? { was } : same) };
   }
 
   const isWhole = left === countLines(lines);

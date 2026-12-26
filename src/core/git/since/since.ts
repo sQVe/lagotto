@@ -16,8 +16,18 @@ import type { LineMap } from './lineMap.ts';
 import { splitHunks, splitPatch } from './sections.ts';
 import { openSince, sectionsOf } from './showing.ts';
 import type { Diff, Listed, Whole } from './showing.ts';
-import { makeScratch, moveTree, writeTree } from './trees.ts';
+import { makeScratch, moveTree, takeSame, writeTree } from './trees.ts';
 import type { Version } from './trees.ts';
+
+interface Opened {
+  readonly whole: Whole;
+  readonly now: Version;
+  readonly folder: string;
+  readonly scratch: string;
+  readonly written: Effect.Success<ReturnType<typeof writeTree>>;
+}
+
+type Services = Scope.Scope | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 
 const readListed = (entries: readonly string[]) => {
   const listed: Listed[] = [];
@@ -66,23 +76,17 @@ const mapsOf = ({ listed, sections }: Diff) => {
   };
 };
 
-/**
- * Compares a review with a version of it that was loaded earlier. Both are written as trees in a
- * repository of their own, so that Git can show the difference like any other.
- */
-const build = Effect.fn('compareSince')(
-  function* (whole: Whole, now: Version, start: Version) {
-    const files = yield* FileSystem.FileSystem;
-    const folder = yield* files.makeTempDirectoryScoped();
-    const scratch = yield* makeScratch(whole.root, folder);
-    // Git reads the attributes of the files from this index, because no file is checked out.
-    const after = yield* writeTree(scratch, now);
-    const written = yield* writeTree(scratch, start, folder + '/index');
+const compareWith = Effect.fn('compareSince')(
+  function* ({ whole, now, folder, scratch, written }: Opened, start: Version) {
+    const { tree: after } = written;
+    const earlier = yield* writeTree(scratch, start, folder + '/index');
     const isMoved = start.base !== now.base;
 
-    const before = isMoved
-      ? yield* moveTree(scratch, written, { from: start.base, to: now.base })
-      : written;
+    const moved = isMoved
+      ? yield* moveTree(scratch, earlier.tree, { from: start.base, to: now.base })
+      : earlier.tree;
+
+    const before = yield* takeSame(scratch, { ...earlier, tree: moved }, written);
 
     const diff = Effect.fnUntraced(function* (args: readonly string[]) {
       const { code, bytes } = yield* execute(scratch, [...diffOptions, ...args]);
@@ -162,14 +166,37 @@ const build = Effect.fn('compareSince')(
   Effect.mapError((error) => new ReviewError({ message: error.message })),
 );
 
-type Since = Effect.Success<ReturnType<typeof build>>;
+export type Since = Effect.Success<ReturnType<typeof compareWith>>;
 
-export const compareSince = (
+/**
+ * Opens a review to compare it with versions that were loaded earlier. All are written as trees in a
+ * repository of their own, so that Git can show the difference like any other.
+ */
+export const openVersion: (
   whole: Whole,
   now: Version,
-  start: Version,
-): Effect.Effect<
-  Since,
+) => Effect.Effect<
+  {
+    /** The same for the same code on the same base, also when Git writes the patch in another way. */
+    readonly print: string;
+    readonly compareSince: (start: Version) => Effect.Effect<Since, ReviewError, Services>;
+  },
   ReviewError,
-  Scope.Scope | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> => build(whole, now, start);
+  Services
+> = Effect.fn('openVersion')(
+  function* (whole: Whole, now: Version) {
+    const files = yield* FileSystem.FileSystem;
+    // Goes away with the files of the review.
+    const folder = yield* files.makeTempDirectory({ directory: whole.folder });
+    const scratch = yield* makeScratch(whole.root, folder);
+    // Git reads the attributes of the files from this index, because no file is checked out.
+    const written = yield* writeTree(scratch, now);
+
+    return {
+      print: now.base + ' ' + written.tree,
+      compareSince: (start: Version) =>
+        compareWith({ whole, now, folder, scratch, written }, start),
+    };
+  },
+  Effect.mapError((error) => new ReviewError({ message: error.message })),
+);

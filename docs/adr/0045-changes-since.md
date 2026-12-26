@@ -25,7 +25,8 @@ onto the new base first, and let the changes of the branch win a conflict. What 
 then stays out. When the old base is gone, there is nothing to compare with.
 
 A patch does not hold the content of a picture. Write a stand-in that differs when its content does,
-so the comparison says that it changed and no more.
+so the comparison says that it changed and no more. A stand-in knows the id of the content, so it
+counts as the same file when the other version has that content.
 
 Show the comparison over a connection of its own, like a newer load in
 [ADR 0014](./0014-review-snapshot.md). Both views belong to one loaded review, so switching reads no
@@ -34,8 +35,9 @@ working files.
 Marks stay those of the whole review. A line viewed in the comparison is marked where the whole
 review shows the same line. A line that only the comparison shows, such as one that was put back, is
 remembered until the next load. Comments stay at their lines too. The comparison shows their code
-even when nobody edited it, and the hotkeys for the next change stop there. A comment on a line that
-was removed before the start goes to the line above, with the code it was about.
+even when nobody edited it, and the hotkeys for the next change stop there. A picture without edits
+is listed for its comment, with words in place of lines. A comment on a line that was removed before
+the start goes to the line above, with the code it was about.
 
 Keep the files beside the comments in the data folder, readable only by the user. Keep the last five
 loads of a branch and the start, and forget them after 90 days, like the marks in
