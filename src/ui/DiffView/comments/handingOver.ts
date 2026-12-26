@@ -33,7 +33,10 @@ interface Late extends Pick<Drawn, 'files'> {
 /** What goes on with a comment in the main diff. Two versions of that can be drawn at once. */
 const takers = new Set<(late: Late) => void>();
 
-/** Goes on in the main diff with a comment whose own diff closes while files are on their way to it. */
+/**
+ * Goes on in the main diff with a comment whose own diff closes while files are on their way to it,
+ * or before the review knows its text.
+ */
 export const handingOver = ({
   files,
   aside,
@@ -47,7 +50,7 @@ export const handingOver = ({
    */
   readonly close: <Entry extends Written>(
     entries: ReadonlyMap<string, Entry>,
-    known: { readonly has: (id: string) => boolean },
+    known: ReadonlyMap<string, string>,
     leave: () => void,
   ) => Map<string, Entry>;
 } => {
@@ -82,26 +85,38 @@ export const handingOver = ({
       const late = all.filter(([, { box }]) => box.attaching() !== undefined);
       const waiting = new Map(late);
 
+      const give = ({ comment, box }: Written) => {
+        const isNew = !known.has(comment.id);
+
+        takers.forEach((giveTo) => {
+          giveTo({ comment, files, isNew, problem: box.problem() });
+        });
+      };
+
       const finish = () => {
         leave();
 
-        for (const [id, { comment, box }] of late) {
-          const isNew = !known.has(id);
-
-          takers.forEach((give) => {
-            give({ comment, files, isNew, problem: box.problem() });
-          });
-
-          box.field.close();
+        for (const [, entry] of late) {
+          give(entry);
+          entry.box.field.close();
         }
       };
 
       takers.delete(take);
 
-      for (const [id, { box }] of all) {
-        if (!waiting.has(id)) {
-          box.field.close();
+      for (const [id, entry] of all) {
+        const { text } = entry.comment;
+
+        if (waiting.has(id)) {
+          continue;
         }
+
+        // What this diff reports as it closes can get lost.
+        if (aside === true && text.trim() !== '' && text !== known.get(id)) {
+          give(entry);
+        }
+
+        entry.box.field.close();
       }
 
       if (late.length === 0) {

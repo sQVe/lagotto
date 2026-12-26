@@ -159,6 +159,38 @@ test('a file that was on its way when the area closed is in the comment', async 
   expect(main.told.map(({ text }) => text)).toEqual(['see ' + link]);
 });
 
+test.for(['see ', ''])(
+  'a file that came to the comment "%s" right before the area closed is not lost',
+  async (text) => {
+    const main = open(false);
+    const beside = open(true);
+
+    if (text === '') {
+      beside.comments.add(1, covered);
+    } else {
+      main.comments.set([given(text)]);
+      beside.comments.set([given(text)]);
+    }
+
+    // The review does not answer to what the closing diff says.
+    await lastBox().attach()(link);
+    beside.comments.close();
+
+    expect(main.told.map((comment) => comment.text)).toEqual([text + link]);
+  },
+);
+
+test('a comment that the review knows is not said again when the area closes', () => {
+  const main = open(false);
+  const beside = open(true);
+
+  main.comments.set([given('see ')]);
+  beside.comments.set([given('see ')]);
+  beside.comments.close();
+
+  expect(main.told).toEqual([]);
+});
+
 test('an empty comment is there once its file is, although the area closed', async () => {
   const main = open(false);
   const beside = open(true);
