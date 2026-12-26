@@ -1,7 +1,6 @@
 import type { LaidOut } from '../layout/laidOut.ts';
 import type { StopList } from '../layout/stopList.ts';
 import { isPending } from '../layout/stops.ts';
-import type { Stop } from '../layout/stops.ts';
 import type { Search } from '../matchMarks.ts';
 import type { ReviewDrawing } from '../pages/reviewDrawing.ts';
 import type { Change, CurrentStop } from '../partMarks/currentStop.ts';
@@ -18,7 +17,10 @@ interface Context {
   readonly spot: ReadingSpot;
   readonly scroller: Pick<Scroller, 'seek'>;
   readonly stops: Pick<StopList, 'all' | 'firstIn' | 'numberOf'>;
-  readonly reading: Pick<CurrentStop, 'chosen' | 'fromScreen' | 'match' | 'topFor'>;
+  readonly reading: Pick<
+    CurrentStop,
+    'chosen' | 'fromScreen' | 'isBelowScreen' | 'match' | 'now' | 'topFor'
+  >;
   readonly announcing: Announcing;
   readonly screen: Pick<ReviewDrawing, 'draw' | 'forget'>;
   readonly cancelSwap: () => void;
@@ -45,7 +47,7 @@ export interface Moving {
   readonly toMatch: (index: number, goal?: Search) => void;
   /** Ends a search without a scroll. The change with its match stays the current one. */
   readonly leaveMatch: () => void;
-  /** Goes to the next change (1) or the previous one (-1), from the last one or from the screen. */
+  /** Goes to the next change (1) or the previous one (-1), from the highlighted one. */
   readonly step: (direction: 1 | -1) => void;
   /** Marks the current file. When it is off screen, the reader has to see it first. */
   readonly pressFile: () => void;
@@ -111,16 +113,37 @@ export const moving = ({
     }
   };
 
-  /** The place of the next change or the previous one, from the last one or from the screen. */
-  const placeFrom = (last: Stop | undefined, direction: 1 | -1) => {
+  /** The place of the next change or the previous one, from the highlighted one. */
+  const placeFrom = (direction: 1 | -1) => {
     const all = stops.all();
     const fromScreen = reading.fromScreen(direction);
-    // K inside a long change goes to its start first.
-    // A preview that still loads has one stop for all its changes, so it has no start to go to.
-    const hasStart = last !== undefined && !isPending(last);
-    const isInside = hasStart && direction < 0 && last === all[fromScreen];
+    const chosen = reading.chosen();
 
-    return last && !isInside ? all.indexOf(last) + direction : fromScreen;
+    if (chosen) {
+      // K inside a long change goes to its start first.
+      // A preview that still loads has one stop for all its changes, so it has no start to go to.
+      const isInside = direction < 0 && !isPending(chosen) && chosen === all[fromScreen];
+
+      return isInside ? fromScreen : all.indexOf(chosen) + direction;
+    }
+
+    const marked = reading.now();
+
+    if (!marked) {
+      return fromScreen;
+    }
+
+    const place = all.indexOf(marked);
+    const isUnseen = isPending(marked) || reading.isBelowScreen(marked);
+
+    // Going on would pass by changes that the reader has not seen.
+    if (direction > 0 && isUnseen) {
+      return place;
+    }
+
+    const startsAbove = place < reading.fromScreen(1);
+
+    return startsAbove ? fromScreen : place + direction;
   };
 
   return {
@@ -200,8 +223,11 @@ export const moving = ({
       clearSelection();
       spot.checkChosen();
 
-      const all = stops.all();
-      const last = reading.chosen();
+      if (!reading.chosen()) {
+        // A scroll just before it can have made another file the current one.
+        draw();
+      }
+
       const end = direction > 0 ? 'first' : 'last';
 
       // Going on would pass by changes that are not known yet.
@@ -209,8 +235,8 @@ export const moving = ({
         return;
       }
 
-      const place = placeFrom(last, direction);
-      const stop = all[place];
+      const place = placeFrom(direction);
+      const stop = stops.all()[place];
 
       if (stop) {
         const { index } = stop.block;

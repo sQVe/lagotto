@@ -632,11 +632,14 @@ file longer than 100 lines with several changes. Repeat in both layouts.
 2. Change every third line over more than 30 rows. Expect one more stop about every 30 rows. Rewrite
    40 lines in a row and expect a single stop.
 3. Scroll on by hand. Expect the mark on the first change that starts on the screen. Press J and
-   expect the first change below the top of the screen. Scroll into the middle of a long change,
-   press K and expect its start.
+   expect the change after the marked one. Scroll again, press K and expect the change before the
+   marked one. Scroll into the middle of a long change, press K and expect its start. Show the whole
+   of a file whose first change is below the bottom of the window. At its top, press J and expect
+   that change. Press Space at the first of three changes that fit on the screen, then scroll up
+   until all three show. Expect the mark on the second one, and J to go to the third.
 4. Stop at a change, then switch layout, wrap long lines and resize the window. Expect the same
    change to stay at its place, still marked. Close its file and open it again. Expect the first
-   change of the file marked, and J to go there.
+   change of the file marked, and J to go to its second.
 5. Slow the page down with the developer tools and press J ten times quickly in code. Expect to end
    ten changes further on, and scrolling by hand on the way to win over the jump.
 6. Select code and press J. Expect the selection gone and one change marked with bold numbers.
