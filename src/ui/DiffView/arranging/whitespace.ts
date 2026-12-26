@@ -154,7 +154,8 @@ export const whitespaceTurning = ({
   const refreshHeaders = () => {
     for (const { block } of Array.from(mounted.values())) {
       const { quiet: own, inWhole } = block.file;
-      const saysCounts = own !== undefined || inWhole !== undefined;
+      const comparesQuiet = typeof inWhole === 'object' && inWhole.quiet !== undefined;
+      const saysCounts = own !== undefined || comparesQuiet;
 
       if (block.page < 0 && saysCounts) {
         refreshHeader(block.index);

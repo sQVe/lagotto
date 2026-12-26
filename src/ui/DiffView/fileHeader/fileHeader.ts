@@ -95,17 +95,22 @@ export const describeWhole = (
   const quiet = hidesWhitespace ? inWhole.quiet : undefined;
   const counts = countLines(quiet ?? inWhole);
 
-  // A picture has no lines to count.
-  const lines =
-    counts.length > 0 ? ['Whole branch ' + counts.map(({ text }) => text).join(' ')] : [];
+  const text = inWhole.isEdited ? [] : ['No new edits'];
+  const words = [...text];
 
-  const spoken =
-    counts.length > 0 ? ['Whole branch: ' + counts.map(({ words }) => words).join(', ')] : [];
+  // A picture has no lines to count either, but nothing hides there.
+  if (counts.length > 0) {
+    const shown = counts.map((count) => count.text).join(' ');
+    const spoken = counts.map((count) => count.words).join(', ');
 
-  const edits = inWhole.isEdited ? [] : ['No new edits'];
-  const text = [...edits, ...lines].join(' · ');
+    text.push('Whole branch ' + shown);
+    words.push('Whole branch: ' + spoken);
+  } else if (quiet) {
+    text.push('Whole branch only whitespace');
+    words.push('Whole branch: only whitespace');
+  }
 
-  return text === '' ? undefined : { text, words: [...edits, ...spoken].join('. ') };
+  return text.length === 0 ? undefined : { text: text.join(' · '), words: words.join('. ') };
 };
 
 export const splitPath = (path: string): { folder: string; name: string } => {

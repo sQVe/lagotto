@@ -28,6 +28,11 @@ test.for([
     true,
     'Whole branch +1',
   ],
+  [
+    { additions: 5, deletions: 5, isEdited: true, quiet: { additions: 0, deletions: 0 } },
+    true,
+    'Whole branch only whitespace',
+  ],
   [{ additions: 0, deletions: 0, isEdited: true }, false, undefined],
   [{ additions: 0, deletions: 0, isEdited: false }, false, 'No new edits'],
   [{ additions: 2, deletions: 1, isEdited: false }, false, 'No new edits · Whole branch +2 −1'],
