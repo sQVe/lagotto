@@ -113,8 +113,8 @@ const locate = Effect.fn('locate')(function* (
 });
 
 /**
- * Finds the repository that a folder is in. With `core.worktree`, its files can be where Git finds
- * no repository, or another one. Then Git runs in a folder in `scratch` that points to the right one.
+ * Finds the repository that a folder is in. With `core.worktree`, its files can be in a folder
+ * without its `.git`. Then Git runs in a folder in `scratch` that points to the repository.
  */
 export const findPlace = Effect.fn('findPlace')(function* (folder: string, scratch: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -122,7 +122,7 @@ export const findPlace = Effect.fn('findPlace')(function* (folder: string, scrat
   const gitFolder = yield* locate(folder, '--absolute-git-dir');
   const found = yield* Effect.option(locate(top, '--absolute-git-dir'));
 
-  if (Option.contains(found, gitFolder)) {
+  if (Option.contains(found, gitFolder) && (yield* fs.exists(top + '/.git'))) {
     return { root: top, top } satisfies Place;
   }
 

@@ -13,24 +13,27 @@ import { readReview } from './git.ts';
 process.env.GIT_CONFIG_GLOBAL = '/dev/null';
 process.env.GIT_CONFIG_NOSYSTEM = '1';
 
-it.effect.each(['a folder of its own', 'another repository'])(
+it.effect.each(['a folder of its own', 'another repository', 'a folder beside its Git folder'])(
   'opens a repository whose files are in %s',
   (where) =>
     Effect.gen(function* () {
       const files = yield* FileSystem.FileSystem;
       const root = yield* files.makeTempDirectoryScoped();
-      const elsewhere = yield* files.makeTempDirectoryScoped();
       yield* createFixture(root);
       const picture = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
       yield* files.writeFile(root + '/new.png', picture);
       yield* files.writeFileString(root + '/.gitattributes', 'guide.md linguist-generated\n');
       const usual = yield* readReview(root);
 
+      const names = yield* files.readDirectory(root);
+      const place = where === 'a folder beside its Git folder' ? { directory: root } : {};
+      const elsewhere = yield* files.makeTempDirectoryScoped(place);
+
       if (where === 'another repository') {
         yield* runGit(elsewhere, ['init', '--quiet']);
       }
 
-      for (const name of yield* files.readDirectory(root)) {
+      for (const name of names) {
         if (name !== '.git') {
           yield* files.rename(root + '/' + name, elsewhere + '/' + name);
         }
