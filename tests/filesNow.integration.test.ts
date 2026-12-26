@@ -405,6 +405,39 @@ it.live('lists a file once when the index changes while Git reads', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('lists the branches from a copy that a check for changes leaves alone', () =>
+  Effect.gen(function* () {
+    const { git, root } = yield* prepare();
+    const { files, findBases, findChanges } = yield* readReview(root);
+
+    // The check copies the index because of the touched file, and that copy lacks the link.
+    const check = git('rm', '-q', '--cached', 'link').pipe(
+      Effect.andThen(Effect.promise(() => utimes(root + '/kept.txt', 1, 1))),
+      Effect.andThen(findChanges),
+      Effect.asVoid,
+      Effect.orDie,
+    );
+
+    const bases = yield* findBases.pipe(
+      Effect.updateService(ChildProcessSpawner.ChildProcessSpawner, (service) => ({
+        ...service,
+        spawn: (command) => {
+          const words = ChildProcess.isStandardCommand(command) ? command.args : [];
+          const meanwhile = words.includes('--others') ? check : Effect.void;
+
+          return meanwhile.pipe(
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, service),
+            Effect.andThen(service.spawn(command)),
+          );
+        },
+      })),
+    );
+
+    expect(yield* git('status', '--short')).toContain('D  link');
+    expect(bases.default.files).toBe(files.length);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('finds an edit in the same second as the index, of the same size', () =>
   Effect.gen(function* () {
     const { git, root, write, look } = yield* prepare();

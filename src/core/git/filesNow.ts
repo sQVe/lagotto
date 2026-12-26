@@ -45,12 +45,8 @@ interface FilesNow {
 
 interface FileWatch<R> {
   readonly read: Effect.Effect<FilesNow, ReviewError, R>;
-  /** Copies the index as it is now and gives the path, until the next read copies it again. */
-  readonly copyIndex: () => Effect.Effect<string, ReviewError>;
-  /** Lends a copy that no read replaces meanwhile, because the two wait for each other. */
-  readonly withIndex: <A, E, S>(
-    use: (copy: string) => Effect.Effect<A, E, S>,
-  ) => Effect.Effect<A, E | ReviewError, S>;
+  /** Copies the index as it is now and gives the path. The next copy with the same name replaces it. */
+  readonly copyIndex: (name: string) => Effect.Effect<string, ReviewError>;
 }
 
 /** What a file is on the disk, and when it was last changed. */
@@ -211,9 +207,9 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   const diff = ['--raw', '--no-renames', '--no-abbrev', '--ignore-submodules=dirty', '-z'];
 
   /** `git diff` locks and rewrites the index, which would stop the Git commands of others. */
-  const copyIndex = Effect.fnUntraced(function* () {
+  const copyIndex = Effect.fnUntraced(function* (name: string) {
     // Git would look for a relative path from the repository, and find no index there.
-    const copy = resolve(scratch, 'index');
+    const copy = resolve(scratch, name);
     const hasIndex = yield* isInGitFolder('index');
 
     yield* attempt(async () => {
@@ -252,7 +248,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
       const isText = !names.some((name) => name.includes('\uFFFD'));
       const only = isText && names.length <= pathsAtOnce ? names : [];
       const compare = [...refreshCopy, '--literal-pathspecs', 'diff', ...diff, base, '--', ...only];
-      const output = yield* read(compare, yield* copyIndex());
+      const output = yield* read(compare, yield* copyIndex('check.index'));
       const listed = readEntries(output);
       const differing = new Set(listed.map(({ path }) => path));
 
@@ -339,7 +335,6 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
 
   return {
     copyIndex,
-    withIndex: (use) => copyIndex().pipe(Effect.flatMap(use), looking.withPermits(1)),
     read: Effect.gen(function* () {
       // A rebase can start or end while the files are read.
       const wasRebasing = yield* isRebasing;

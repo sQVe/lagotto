@@ -305,7 +305,7 @@ const build = Effect.fn('build')(
         const whole: Capture = { index, output, offset: 0 };
         const hiding = yield* fs.open(quietTarget, { flag: 'w' });
         // One copy for all, so that a file is listed once, also when it is staged while Git reads.
-        const checkout = { root, indexFile: yield* watch.copyIndex() };
+        const checkout = { root, indexFile: yield* watch.copyIndex('load.index') };
 
         const hide = captureDiff(checkout, { index: quiet, output: hiding, offset: 0 }, [
           '--find-renames',
@@ -779,7 +779,7 @@ const build = Effect.fn('build')(
       findUnchanged: unchanged.find,
       openUnchanged: unchanged.open,
       findChanges,
-      findBases: watch.withIndex((indexFile) =>
+      findBases: Effect.flatMap(watch.copyIndex('bases.index'), (indexFile) =>
         listBases({ root, indexFile }, usual, { asked: remembered, own }),
       ),
     };
