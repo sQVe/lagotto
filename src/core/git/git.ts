@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
 
-import { Effect, Option, Semaphore, Stream, FileSystem } from 'effect';
+import { Effect, Equal, Option, Predicate, Semaphore, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -17,8 +17,8 @@ import { isSearchable, textPattern } from '../textPattern.ts';
 import { nameOf, putAside, readDefault, settleBase } from './base/base.ts';
 import type { AskedBase } from './base/base.ts';
 import { listBases } from './base/listBases.ts';
-import { findParent } from './base/parent.ts';
-import { captureDiff, captureUntracked } from './capture.ts';
+import { readSuggestion } from './base/parent.ts';
+import { captureDiff, captureUntracked, OutdatedRead } from './capture.ts';
 import type { Capture } from './capture.ts';
 import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
 import { nameLinks } from './nameLinks.ts';
@@ -227,26 +227,9 @@ type AskBase = (
   place: Effect.Success<ReturnType<typeof readPlace>>['place'],
 ) => Effect.Effect<AskedBase | undefined, never, FileSystem.FileSystem>;
 
-/** Says which branch this one is built on. The review opens without it too. */
-const readSuggestion = (
-  root: string,
-  defaultRef: string,
-  { own, remembered }: { readonly own: string; readonly remembered: AskedBase | undefined },
-) =>
-  // The reader who went back to the default branch knows about the other one.
-  remembered
-    ? Effect.undefined
-    : findParent(root, defaultRef, own).pipe(
-        Effect.map((parent) =>
-          parent?.isGuess === false ? { kind: 'suggested' as const, name: parent.name } : undefined,
-        ),
-        Effect.orElseSucceed(() => undefined),
-      );
-
 const build = Effect.fn('build')(
-  function* (directory: string, askBase: AskBase) {
+  function* (directory: string, askBase: AskBase, folder: string) {
     const fs = yield* FileSystem.FileSystem;
-    const folder = yield* fs.makeTempDirectoryScoped();
     const index: PatchIndex = { files: [], slices: [] };
     const quiet: PatchIndex = { files: [], slices: [] };
     const target = folder + '/snapshot';
@@ -297,6 +280,9 @@ const build = Effect.fn('build')(
     const baseNote = base.note ?? suggested;
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
 
+    // Not by content alone, because a file that was gone can be back as it was.
+    const isOutdated = Effect.map(Effect.option(watch.read), (now) => !Equal.equals(before, now));
+
     const hasQuiet = yield* Effect.scoped(
       Effect.gen(function* () {
         // A checkout-local temp directory can hold snapshots from several live reviews.
@@ -341,6 +327,10 @@ const build = Effect.fn('build')(
 
         return isQuietRead;
       }),
+    ).pipe(
+      Effect.tapError(({ message }) =>
+        Effect.when(Effect.fail(new OutdatedRead({ message })), isOutdated),
+      ),
     );
 
     const paths = index.files.map((file) => file.path);
@@ -784,7 +774,9 @@ const build = Effect.fn('build')(
       ),
     };
   },
-  Effect.mapError((error) => new ReviewError({ message: error.message })),
+  // Git stops when a file goes that it already listed. The branch can be another one by then, so
+  // nothing of the failed read counts.
+  Effect.retry({ times: 2, while: Predicate.isTagged('OutdatedRead') }),
 );
 
 export const readReview = (
@@ -794,4 +786,9 @@ export const readReview = (
   Effect.Success<ReturnType<typeof build>>,
   ReviewError,
   Scope.Scope | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> => build(directory, askBase);
+> =>
+  FileSystem.FileSystem.pipe(
+    Effect.flatMap((fs) => fs.makeTempDirectoryScoped()),
+    Effect.flatMap((folder) => build(directory, askBase, folder)),
+    Effect.mapError((error) => new ReviewError({ message: error.message })),
+  );

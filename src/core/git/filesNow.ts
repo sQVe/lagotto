@@ -41,6 +41,8 @@ interface FilesNow {
   readonly hasBase: boolean;
   /** A file that Git stopped tracking is there twice, as deleted and as new. */
   readonly files: ReadonlyMap<BytePath, readonly FileState[]>;
+  /** What Git reads for the diff, so also the files that were only touched. */
+  readonly seen: ReadonlyMap<BytePath, Seen>;
 }
 
 interface FileWatch<R> {
@@ -52,6 +54,7 @@ interface FileWatch<R> {
 /** What a file is on the disk, and when it was last changed. */
 interface Seen {
   readonly mode: string;
+  /** Differs after a file was written again or put back, also with the same bytes. */
   readonly stamp: string;
   readonly bytes: string;
 }
@@ -267,9 +270,10 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
 
   const readDifferences = Effect.fnUntraced(function* () {
     const base = yield* findBase;
+    const files = new Map<BytePath, FileState[]>();
 
     if (base === undefined) {
-      return undefined;
+      return { hasBase: false, files, seen: new Map<BytePath, Seen>() };
     }
 
     const [listed, others] = yield* Effect.all(
@@ -287,7 +291,6 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
     const entries = readEntries(listed);
     const present = entries.filter(({ newMode }) => newMode !== noMode);
     const seen = yield* lookAll([...present.map(({ path }) => path), ...untracked]);
-    const files = new Map<BytePath, FileState[]>();
 
     const add = (path: BytePath, state: FileState) => {
       files.set(path, [...(files.get(path) ?? []), state]);
@@ -318,7 +321,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
       add(path, { before: noMode, mode: submoduleMode, id: undefined, bytes: undefined });
     }
 
-    return files;
+    return { hasBase: true, files, seen };
   });
 
   const readBranch = Effect.fnUntraced(function* () {
@@ -339,14 +342,13 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
       // A rebase can start or end while the files are read.
       const wasRebasing = yield* isRebasing;
 
-      const [head, files] = yield* Effect.all([readBranch(), readDifferences()], {
+      const [head, differences] = yield* Effect.all([readBranch(), readDifferences()], {
         concurrency: 'unbounded',
       });
 
       return {
         ...head,
-        files: files ?? new Map<BytePath, FileState[]>(),
-        hasBase: files !== undefined,
+        ...differences,
         isRebasing: wasRebasing || (yield* isRebasing),
       };
     }).pipe(looking.withPermits(1)),
