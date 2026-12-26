@@ -71,6 +71,33 @@ const listFor = Effect.fn('listFor')(function* (query: string) {
   return Locator.all(play.root.container, names).map(Locator.textOf);
 });
 
+/** Opens the menu, or the list behind one of its rows, for a file that also has a preview. */
+const openList = Effect.fn('openList')(function* (list?: string) {
+  const play = yield* HtmlPlay.make(CommandMenu, { ...props, view: 'source' });
+
+  yield* play.press('k', shortcut);
+
+  if (list !== undefined) {
+    yield* play.click(HtmlLocator.role('option', { name: new RegExp('^' + list, 'u') }));
+  }
+
+  const namesFor = Effect.fn('namesFor')(function* (query: string) {
+    yield* play.type(search, query);
+
+    return Locator.all(play.root.container, names).map(Locator.textOf);
+  });
+
+  return { play, namesFor };
+});
+
+/** Every command, because each name has one of these letters. */
+const everyName = Effect.gen(function* () {
+  const { namesFor } = yield* openList();
+  const found = yield* Effect.forEach(['a', 'e', 'i', 'o', 'u'], namesFor);
+
+  return [...new Set(found.flat())];
+});
+
 /** Written by someone who had not seen the synonyms. */
 const phrases: readonly (readonly [string, readonly string[]])[] = [
   ['inline diff', ['Diff layout: Unified']],
@@ -290,6 +317,80 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
       yield* play.type(search, 'clipboard');
       yield* play.expect(options).toHaveCount(1);
       yield* play.expect(names).toHaveText('Copy selection');
+    }),
+  );
+
+  it.effect.each([
+    'Current file…',
+    'Review queue…',
+    'Filter and group files…',
+    'Diff view…',
+    'Hotkeys…',
+  ])('puts every command first by its name in the list behind %s', (list) =>
+    Effect.gen(function* () {
+      const { namesFor } = yield* openList(list);
+
+      const answers = yield* Effect.forEach(yield* everyName, (name) =>
+        Effect.map(namesFor(name.replace('…', '')), ([first]) => ({ name, first })),
+      );
+
+      expect(answers.length).toBeGreaterThan(60);
+      expect(answers.filter(({ name, first }) => first !== name)).toEqual([]);
+    }),
+  );
+
+  it.effect('runs the command that was named, not a row of the open list', () =>
+    Effect.gen(function* () {
+      const { play } = yield* openList('Current file…');
+
+      yield* play.type(search, 'add to review');
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedReview' }]);
+    }),
+  );
+
+  it.effect.each([
+    ['Current file…', 'copy file name'],
+    ['Current file…', 'empty review'],
+    ['Review queue…', 'empty review'],
+    ['Hotkeys…', 'empty review'],
+  ] as const)('runs nothing in the list behind %s when only some words fit: %s', ([list, query]) =>
+    Effect.gen(function* () {
+      const { play } = yield* openList(list);
+
+      yield* play.type(search, query);
+      yield* play.expect(options).toHaveCount(0);
+      yield* play.keydown(search, 'Enter');
+      yield* play.expectIgnored();
+    }),
+  );
+
+  it.effect.each([
+    ['delete', 'Delete all comments'],
+    ['all comments', 'Delete all comments'],
+    ['done', 'Mark file as viewed'],
+    ['checked lines', 'Mark change or selected lines as viewed'],
+    ['dismiss', 'Clear the rest'],
+  ] as const)('asks another list for the whole name, where %s finds %s', ([query, name]) =>
+    Effect.gen(function* () {
+      const { namesFor } = yield* openList('Diff view…');
+
+      expect(yield* listFor(query)).toContain(name);
+      expect(yield* namesFor(query)).not.toContain(name);
+      expect((yield* namesFor(name))[0]).toBe(name);
+    }),
+  );
+
+  it.effect.each([
+    ['Current file…', 'review', 'Review queue…'],
+    ['Filter and group files…', 'clear', 'Show all files'],
+    ['Filter and group files…', 'mark', 'Filter by kind: Docs'],
+    ['Diff view…', 'zoom', 'Text size'],
+  ] as const)('puts first what fits best in the list behind %s: %s', ([list, query, expected]) =>
+    Effect.gen(function* () {
+      const { namesFor } = yield* openList(list);
+
+      expect((yield* namesFor(query))[0]).toBe(expected);
     }),
   );
 });
