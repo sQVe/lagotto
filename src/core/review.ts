@@ -88,9 +88,35 @@ export const ReviewFile = Schema.Struct({
   reason: Schema.optionalKey(Schema.String),
 });
 
+/** What the reader should know about the commit that the review compares with. */
+export const BaseNote = Schema.Union([
+  /** It is the default branch, while this branch is built on another one. */
+  Schema.Struct({ kind: Schema.Literal('suggested'), name: Schema.String }),
+  /** The chosen branch does not have it any more. */
+  Schema.Struct({
+    kind: Schema.Literal('earlier'),
+    commit: Schema.String,
+    /** Whether that branch is deleted, and not just rewritten. */
+    isGone: Schema.Boolean,
+  }),
+  /** Changes from the default branch show too, because only this branch has them merged. */
+  Schema.Struct({ kind: Schema.Literal('mixed') }),
+]);
+
 export const Review = Schema.Struct({
   branch: Schema.String,
   base: Schema.String,
+  /** The default branch, when the reader chose another one to compare with. */
+  defaultBase: Schema.optionalKey(Schema.String),
+  /** The branch the reader chose, when it gives nothing to compare with any more. */
+  leftBase: Schema.optionalKey(
+    Schema.Struct({
+      name: Schema.String,
+      /** Whether its commits are in the default branch now. */
+      isMerged: Schema.Boolean,
+    }),
+  ),
+  baseNote: Schema.optionalKey(BaseNote),
   lagottoFile: Schema.optionalKey(LagottoFile),
   files: Schema.Array(ReviewFile),
 });
@@ -401,11 +427,38 @@ export const FoundChanges = Schema.Struct({
 
 export type FoundChanges = typeof FoundChanges.Type;
 
+/** The branch to compare with, or nothing for the default one. */
+export const PickedBase = Schema.Struct({
+  /** The branch that it was picked for, because another one can be checked out meanwhile. */
+  branch: Schema.String,
+  name: Schema.NullOr(Schema.String),
+});
+
+const CountedBase = Schema.Struct({
+  name: Schema.String,
+  /** How many files the diff with it has. */
+  files: Schema.Int,
+});
+
+/** The branches to compare with. */
+export const Bases = Schema.Struct({
+  /** The branch that this one is built on. */
+  parent: Schema.optionalKey(CountedBase),
+  /** Whether it only shares commits with this one. */
+  isGuess: Schema.optionalKey(Schema.Literal(true)),
+  default: CountedBase,
+  /** The other ones, the newest first. */
+  others: Schema.Array(Schema.String),
+});
+
 export class Reviews extends RpcGroup.make(
+  /** Without a base, it is the one last chosen for the branch. */
   Rpc.make('readReview', {
+    payload: { base: Schema.optionalKey(PickedBase) },
     success: Schema.Struct({ review: Review, marks: Marks, comments: Comments }),
     error: ReviewError,
   }),
+  Rpc.make('findBases', { success: Bases, error: ReviewError }),
   Rpc.make('findChanges', { success: Schema.NullOr(FoundChanges), error: ReviewError }),
   /** The files that moved go to their places after the marks are saved. */
   Rpc.make('saveMarks', {

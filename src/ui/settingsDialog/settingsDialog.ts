@@ -62,7 +62,7 @@ interface SettingsDialog<M> {
   readonly lacksFont: boolean;
   /** The fonts to suggest, once they are known. */
   readonly fonts: readonly string[];
-  readonly review: Pick<typeof Review.Type, 'base' | 'lagottoFile'>;
+  readonly review: Pick<typeof Review.Type, 'base' | 'defaultBase' | 'lagottoFile'>;
   readonly hiddenBy: typeof HiddenBy.Type;
   readonly passed: Hiding['passed'];
   /** Why a choice is not saved. What the page says about it is out of reach while this is open. */
@@ -123,7 +123,7 @@ const editorExamples = [
 
 export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): View.Content<M> => {
   const { open, page, choices, review, hiddenBy, passed, problem } = settings;
-  const { base, lagottoFile } = review;
+  const { lagottoFile, defaultBase: base = review.base } = review;
 
   const drawText = (name: string, about: View.Input<M>, back: View.Input<M> = null) =>
     h.div

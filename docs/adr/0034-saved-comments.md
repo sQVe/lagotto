@@ -29,7 +29,9 @@ place in the file was, because a place that fits no better says nothing.
 Otherwise put the comment at the lines that took the place of the code, or at the line above when
 nothing did. Say that the lines changed and show the code that the comment was about. Never drop a
 comment because its place is a guess. This is the opposite of a viewed mark, which
-[ADR 0023](./0023-viewed-files.md) drops when it is uncertain.
+[ADR 0023](./0023-viewed-files.md) drops when it is uncertain. The old lines of a comment are those
+of the base, which can differ while nobody edits the file. So while its new lines are the same, say
+nothing and show it at those.
 
 A comment can be about some characters of its lines. Save the whole lines all the same, and where
 the characters start and end. When the lines change but the characters are still in their place

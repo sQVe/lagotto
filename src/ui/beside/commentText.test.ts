@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { ShownComment, ShownLinesComment } from '../../core/review.ts';
-import { commentText } from './commentText.ts';
+import { commentText, describeAbsence } from './commentText.ts';
 
 type Comment = typeof ShownComment.Type;
 type LinesComment = typeof ShownLinesComment.Type;
@@ -152,12 +152,60 @@ test('a comment whose file has left the review keeps its place and shows what th
   );
 });
 
+test('a comment whose file the chosen base also has does not say that it was edited', () => {
+  expect(describeAbsence({ base: 'main' })).toBe('no longer in the review');
+
+  expect(describeAbsence({ base: 'feat/parent', defaultBase: 'main' })).toBe(
+    'not changed since feat/parent',
+  );
+});
+
 test('Markdown in the code or in the comment stays inside it', () => {
   const comment = about({ text: '# Two things\n\n- one\n```\nleft open\n', characters: [0, 3] });
 
   expect(copy(comment, { new: [['`a` ```']] }, { path: 'a`b.md', status: 'M' })).toBe(
     '``a`b.md:3:1-3``\n\n````md\n`a` ```\n````\n\nSelected: `` `a` ``\n\n' +
       '> # Two things\n>\n> - one\n> ```\n> left open\n',
+  );
+});
+
+test.each<[string, Comment, Parameters<typeof copy>[2], string]>([
+  [
+    'the file',
+    about({}),
+    { path: 'a.ts\n\n# Title\n\nx.ts', status: 'M' },
+    '`a.ts\uFFFD\uFFFD# Title\uFFFD\uFFFDx.ts:3`',
+  ],
+  [
+    'the file before a rename',
+    about({}),
+    { path: 'b.ts', status: 'R', from: 'a.ts\r\r# Title\r\nx.ts' },
+    '`b.ts:3` (renamed from `a.ts\uFFFD\uFFFD# Title\uFFFD\uFFFDx.ts`)',
+  ],
+  [
+    'a file that has left the review',
+    { kind: 'file', id: 'a', index: -1, path: 'a.ts\n# Title', text: 'Why?' },
+    file,
+    '`a.ts\uFFFD# Title` (whole file, no longer in the review)',
+  ],
+])('line breaks in the name of %s stay in the heading', (_, comment, own, heading) => {
+  expect(headingOf(comment, own)).toBe(heading);
+});
+
+test.each([
+  ['long', 'src/' + 'a/'.repeat(2000) + 'b.ts'],
+  ['accented', 'résumé/日本語.ts'],
+  ['spaced', 'my file  2.ts'],
+  ['emoji', '👩‍💻/🦊.ts'],
+])('a heading keeps the whole of a name that is %s', (_, path) => {
+  expect(headingOf(about({}), { path, status: 'M' })).toBe('`' + path + ':3`');
+});
+
+test('selected characters with an old line break in them are a block of their own', () => {
+  const comment = about({ characters: [0, 13] });
+
+  expect(copy(comment, { new: [['one;\r\r# Title;']] })).toContain(
+    '\n\nSelected:\n\n```ts\none;\r\r# Title\n```\n\n> Why?\n',
   );
 });
 

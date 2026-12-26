@@ -16,7 +16,8 @@ export interface Capture {
   offset: number;
 }
 
-const options = [
+/** What Git must do the same in each diff, whatever its settings say. */
+export const diffOptions = [
   '-c',
   'diff.suppressBlankEmpty=false',
   '-c',
@@ -107,7 +108,7 @@ export const captureDiff = Effect.fn('captureDiff')(
 
     const child = yield* ChildProcess.make(
       'git',
-      ['-C', root, '-c', 'color.ui=false', ...options, ...args],
+      ['-C', root, '-c', 'color.ui=false', ...diffOptions, ...args],
       { ...gitEnvironment, stderr: 'ignore' },
     );
 
@@ -126,7 +127,7 @@ export const captureDiff = Effect.fn('captureDiff')(
           return Effect.void;
         }
 
-        parser = indexPatch(header.entries, index.files, index.slices, into.offset);
+        parser = indexPatch(header, index.files, index.slices, into.offset);
         data = header.patch;
       }
 

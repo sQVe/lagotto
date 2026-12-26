@@ -44,7 +44,9 @@ test('does not mind where the lines are and what surrounds them', () => {
     '+new',
   );
 
-  expect(moved).toEqual({ ...edited, places: [-90, 195] });
+  const { lines, rest } = edited;
+
+  expect(moved).toMatchObject({ lines, rest, places: [-90, 195] });
 });
 
 test('tells a line that starts with dashes from the header', () => {
@@ -157,6 +159,34 @@ test('knows two old names apart by a space at the end', () => {
   expect(renamed('old ')).not.toEqual(renamed('old'));
 });
 
+test('knows what a file holds now, whatever it is compared with', () => {
+  const lines = ['@@ -1 +1 @@', '-old', '+new'];
+  const { content } = read(...head, ...lines);
+  const other = read(head[0] ?? '', 'index 3333..2222 100644', ...lines);
+
+  const added = read(
+    head[0] ?? '',
+    'new file mode 100644',
+    'index 0000..2222',
+    '@@ -0,0 +1 @@',
+    '+new',
+  );
+
+  const mode = read(
+    head[0] ?? '',
+    'old mode 100644',
+    'new mode 100755',
+    'index 1111..2222',
+    ...lines,
+  );
+
+  expect(content).toBeDefined();
+  expect(other).toMatchObject({ content, isPlain: true });
+  expect(added).toMatchObject({ content, isPlain: false });
+  expect(mode.content).not.toBe(content);
+  expect(renamed('old').content).toBeUndefined();
+});
+
 test('adds the lines that only the diff without whitespace changes shows', () => {
   const whole = read(...head, '@@ -1,2 +1,4 @@', '-a {', '+if {', '+  a {', '+  }', ' }');
   const quiet = read(...head, '@@ -1,2 +1,4 @@', '+if {', '   a {', '   }', '+}');
@@ -186,4 +216,14 @@ test('one fingerprint tells two changes apart, but not where they are or what wh
   for (const other of others) {
     expect(printOf({ ...changes, ...other })).not.toBe(print);
   }
+});
+
+test('does not say what the file holds when Git names more than one old version', () => {
+  const combined = read(
+    'diff --git a/a.png b/a.png',
+    'index 1111,2222..3333',
+    'Binary files differ',
+  );
+
+  expect(combined.content).toBeUndefined();
 });
