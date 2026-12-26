@@ -808,7 +808,10 @@ file with two changes and hidden lines between them.
     a message in the comment. Paste a file of 50 MB in an empty comment and press Escape at once,
     and expect the comment to stay and get the file. Drop a file beside the comments and expect the
     review to stay. Paste a file of 50 MB, press Ctrl+R at once, and expect the file in the newer
-    review. Fill a line with pictures, press Escape, click beside the last one and type. Expect no
+    review. Open a file beside the diff, paste a file of 50 MB in a comment there and press Ctrl+B
+    at once. Expect the file in the comment in the main diff, in the copied text, and beside the
+    diff when you press Ctrl+B again. Do the same with an empty comment, and by opening another file
+    there. Fill a line with pictures, press Escape, click beside the last one and type. Expect no
     picture to go away and the code below to stay in place.
 13. Delete the copy of a picture from the `attachments` folder and reload. Expect its name, type
     after it, and expect the saved comment to still hold the link.
