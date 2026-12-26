@@ -28,6 +28,7 @@ enough to understand the choice and why in one reading.
 - [0042: Find similar edits by the words that were swapped](./0042-similar-edits.md)
 - [0043: Read files that did not change from the base](./0043-unchanged-files.md)
 - [0046: Say in the header of a file that its code has hidden characters](./0046-hidden-characters.md)
+- [0047: Go from change to change from the highlighted one](./0047-step-from-highlighted-change.md)
 
 ### Repository access
 

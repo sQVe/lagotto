@@ -54,10 +54,14 @@ export interface CurrentStop {
   readonly chosen: () => Stop | undefined;
   /** The change that the current match is in. */
   readonly match: () => Stop | undefined;
-  /** The change that Space marks: the one last jumped to, or the first on screen that is left. */
+  /**
+   * The highlighted change, which Space marks and J and K go on from: the one last jumped to, or the
+   * first on screen that is left.
+   */
   readonly now: () => Stop | undefined;
   /** The place of the first change below the top of the screen, or of the last one above it. */
   readonly fromScreen: (direction: number) => number;
+  readonly isBelowScreen: (stop: Stop) => boolean;
   readonly matchPlace: () => ReturnType<typeof placeOf>;
   /** Where to scroll for a file, or for what was chosen in it. */
   readonly topFor: (index: number) => number;
@@ -174,11 +178,9 @@ export const currentStop = ({
     return direction > 0 ? below : below - 1;
   };
 
-  const isShown = (stop: Stop) => {
-    const top = topOf(stop) - scrollPosition();
+  const isBelowScreen = (stop: Stop) => topOf(stop) - scrollPosition() >= viewHeight();
 
-    return top >= -1 && top < viewHeight();
-  };
+  const isShown = (stop: Stop) => topOf(stop) - scrollPosition() >= -1 && !isBelowScreen(stop);
 
   const matchStop = (): Stop | undefined => {
     const search = searching();
@@ -215,5 +217,13 @@ export const currentStop = ({
     return [above, next, first].find((stop) => stop?.block.index === index);
   };
 
-  return { chosen: chosenStop, match: matchStop, now, fromScreen, matchPlace, topFor };
+  return {
+    chosen: chosenStop,
+    match: matchStop,
+    now,
+    fromScreen,
+    isBelowScreen,
+    matchPlace,
+    topFor,
+  };
 };

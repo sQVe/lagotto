@@ -28,8 +28,11 @@ const loadAgain = (
   {
     listed = [0, 1],
     loading = [],
+    viewed = [],
   }: {
     readonly listed?: readonly number[];
+    /** The first lines of the changes that are viewed. */
+    readonly viewed?: readonly number[];
     /** The files whose preview still has to load. */
     readonly loading?: readonly number[];
   } = {},
@@ -70,7 +73,7 @@ const loadAgain = (
     rowHeight: () => rowHeight,
     scrollPosition: () => node.scrollTop,
     viewHeight: () => node.clientHeight,
-    isStopViewed: () => false,
+    isStopViewed: ({ line }) => viewed.includes(line),
   });
 
   const announce = announcing({
@@ -104,14 +107,20 @@ const loadAgain = (
     stops,
     reading,
     announcing: announce,
-    screen: { draw: announce.tellChange, forget: () => undefined },
+    screen: {
+      draw() {
+        spot.current = node.scrollTop >= startOf(1) ? 1 : 0;
+        announce.tellChange();
+      },
+      forget: () => undefined,
+    },
     cancelSwap: () => undefined,
     settling: { settle: () => undefined },
     clearSelection: () => undefined,
     report: { turned: () => undefined, passed: () => undefined },
   });
 
-  return { move, spot, told };
+  return { move, spot, told, node, reading, startOf };
 };
 
 test('J goes on from the change that the reader was at before a load', () => {
@@ -128,14 +137,96 @@ test('J goes on from the change that the reader was at before a load', () => {
 test.for([
   ['the file changed', undefined],
   ['its preview was still loading', 'first'],
-] as const)('J starts at the top of the screen when %s', ([, change]) => {
-  const { move, spot, told } = loadAgain({ picked: 0, change });
+] as const)('J goes on from the highlighted change when %s', ([, change]) => {
+  const { move, reading, spot, told } = loadAgain({ picked: 0, change });
 
   move.pickAgain();
   expect(told.file).toBe(0);
+  expect(reading.now()?.line).toBe(11);
 
   move.step(1);
-  expect(spot.chosen).toMatchObject({ index: 0, change: 1 });
+  expect(spot.chosen).toMatchObject({ index: 0, change: 2 });
+});
+
+const nowhere = { picked: undefined, change: undefined };
+
+/** Scrolls until a row of the first file is at the top, with nothing chosen. */
+const scrollTo = (row: number, options: Parameters<typeof loadAgain>[1] = {}) => {
+  const review = loadAgain(nowhere, options);
+
+  review.node.scrollTop = review.startOf(0) + row * rowHeight;
+
+  return review;
+};
+
+test.for([
+  ['J', 1, 2],
+  ['K', -1, 0],
+] as const)('after a scroll, %s goes on from the highlighted change', ([, way, change]) => {
+  const { move, reading, spot } = scrollTo(0, { viewed: [6] });
+
+  expect(reading.now()?.line).toBe(11);
+
+  move.step(way);
+  expect(spot.chosen).toMatchObject({ index: 0, change });
+});
+
+test('J goes to a change below the screen before it goes past it', () => {
+  const { move, node, reading, spot } = scrollTo(0);
+
+  node.clientHeight = 3 * rowHeight;
+  expect(reading.now()?.line).toBe(6);
+
+  move.step(1);
+  expect(spot.chosen).toMatchObject({ index: 0, change: 0 });
+});
+
+test.for([
+  ['J', 1, 1],
+  ['K', -1, 0],
+] as const)('%s leaves a change that starts above the screen', ([, way, change]) => {
+  const { move, node, reading, spot } = scrollTo(8);
+
+  node.clientHeight = rowHeight;
+  expect(reading.now()?.line).toBe(6);
+
+  move.step(way);
+  expect(spot.chosen).toMatchObject({ index: 0, change });
+});
+
+test('J right after a scroll goes on from the change highlighted in the file there', () => {
+  const { move, node, spot, startOf } = loadAgain(nowhere);
+
+  node.scrollTop = startOf(1);
+  move.step(1);
+
+  expect(spot.chosen).toMatchObject({ index: 1, change: 1 });
+});
+
+test.for([
+  ['J', 1, 1],
+  ['K', -1, 0],
+] as const)('%s goes on from the screen when a file far above is picked', ([, way, change]) => {
+  const { move, node, reading, spot, startOf } = loadAgain(nowhere);
+
+  node.scrollTop = startOf(1) + 8 * rowHeight;
+  move.pick(0);
+  expect(reading.now()?.block.index).toBe(0);
+
+  move.step(way);
+  expect(spot.chosen).toMatchObject({ index: 1, change });
+});
+
+test('J does not go past the highlighted preview while it loads', () => {
+  const { move, reading, spot } = scrollTo(0, { loading: [0] });
+
+  expect(reading.now()?.block.index).toBe(0);
+
+  move.step(1);
+  expect(spot.chosen).toMatchObject({ index: 0, change: 'first' });
+
+  move.step(1);
+  expect(spot.chosen).toMatchObject({ index: 0, change: 'first' });
 });
 
 test('J waits for the other changes of a preview that still loads after a load', () => {
