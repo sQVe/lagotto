@@ -17,6 +17,7 @@ interface Review {
   readonly files: readonly File[];
   readonly branch: string;
   readonly base: string;
+  readonly defaultBase?: string;
   /** The code that each comment is about, by its id. */
   readonly code: ReadonlyMap<string, Code>;
 }
@@ -71,18 +72,25 @@ const placeOf = (
   return under === 'old' ? { note: version + line } : { line };
 };
 
+/** Why a comment has no file in the diff. Against another branch, that need not mean an edit. */
+export const describeAbsence = ({
+  base,
+  defaultBase,
+}: Pick<Review, 'base' | 'defaultBase'>): string =>
+  defaultBase === undefined ? 'no longer in the review' : 'not changed since ' + base;
+
 /** What happened to the file and the code since. */
-const describeChange = (file: File | undefined, isChanged: boolean) =>
+const describeChange = (file: File | undefined, isChanged: boolean, gone: string) =>
   file
     ? [
         file.from === undefined ? undefined : 'renamed from ' + codeSpan(file.from),
         file.status === 'D' ? 'deleted' : undefined,
         isChanged ? 'code changed since' : undefined,
       ]
-    : ['no longer in the review'];
+    : [gone];
 
 /** The part of a heading after the number, such as “`src/a.ts:10:3-6`” or “`src/a.ts` (old 12)”. */
-const describePlace = (comment: Comment, file: File | undefined) => {
+const describePlace = (comment: Comment, file: File | undefined, gone: string) => {
   if (comment.kind === 'review') {
     return 'The whole review';
   }
@@ -95,7 +103,7 @@ const describePlace = (comment: Comment, file: File | undefined) => {
 
   const { line, note } = placeOf(comment);
   const isChanged = comment.kind === 'lines' && comment.was !== undefined;
-  const changes = describeChange(file, isChanged);
+  const changes = describeChange(file, isChanged, gone);
   const notes = [note, ...changes].filter((one) => one !== undefined);
   const target = line === undefined ? path : path + ':' + line;
   const name = codeSpan(target);
@@ -187,8 +195,11 @@ const quoteText = (text: string) =>
 /** The comments as Markdown, to hand to whoever makes the changes. */
 export const commentText = (
   comments: readonly Comment[],
-  { files, branch, base, code }: Review,
+  { files, code, ...review }: Review,
 ): string => {
+  const { branch, base } = review;
+  const gone = describeAbsence(review);
+
   const written = comments.map((comment, place) => {
     const file = comment.kind === 'review' ? undefined : files[comment.index];
 
@@ -196,7 +207,7 @@ export const commentText = (
       comment.kind === 'lines' ? quoteSubject(comment, file, code.get(comment.id)) : [];
 
     return [
-      '## ' + (place + 1) + '. ' + describePlace(comment, file),
+      '## ' + (place + 1) + '. ' + describePlace(comment, file, gone),
       ...quoted,
       quoteText(comment.text),
     ];

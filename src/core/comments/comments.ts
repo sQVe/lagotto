@@ -150,12 +150,24 @@ export const placeComment = (
     return { ...place, under, isSame: place.isSame && !isGone };
   });
 
-  const isChanged = found.some(({ isSame }) => !isSame);
+  const ownLines = quotes.flatMap((quote, index) => {
+    const place = found[index];
+
+    return place && quote.side === 'new' ? [{ quote, place }] : [];
+  });
+
+  // The old lines are those of the base, which can differ while nobody changed the file.
+  const isFileSame = ownLines.length > 0 && ownLines.every(({ place }) => place.isSame);
+  const isSame = found.every((place) => place.isSame);
+  const isBaseOther = isFileSame && !isSame;
+  const about = isBaseOther ? ownLines.map(({ quote }) => quote) : quotes;
+  const placed = isBaseOther ? ownLines.map(({ place }) => place) : found;
+  const isChanged = !isSame && !isFileSame;
 
   return {
-    lines: addLines(...found.map(({ under, range }) => linesOf(under, range))),
-    under: found.at(-1)?.under ?? 'new',
-    ...(isChanged ? { was: quotes.map(textOf) } : joinCharacters(quotes, found)),
+    lines: addLines(...placed.map(({ under, range }) => linesOf(under, range))),
+    under: placed.at(-1)?.under ?? 'new',
+    ...(isChanged ? { was: quotes.map(textOf) } : joinCharacters(about, placed)),
   };
 };
 

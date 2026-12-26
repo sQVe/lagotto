@@ -3,6 +3,7 @@ import { Command } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { Grouping, Layout } from '../../core/choices/choices.ts';
+import { Bases } from '../../core/review.ts';
 import { Folds } from '../../kit/FileTree/model.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';
@@ -31,6 +32,7 @@ import {
   whitespaceName,
   wrapName,
 } from '../ViewMenu.ts';
+import { listBases, whenAsked } from './basePicker.ts';
 import { describeMoves } from './describeMoves.ts';
 import { listFiles } from './filePicker.ts';
 import { findCommands } from './findCommands.ts';
@@ -141,6 +143,12 @@ export const CommandMenu = Html.component({
     unchanged: Schema.Array(Schema.String),
     /** The files last jumped from, the newest first. */
     recent: Schema.Array(Schema.Int),
+    /** The branch that the review compares with, if it is for what is checked out, and the others. */
+    base: Schema.String,
+    bases: Schema.UndefinedOr(Bases),
+    basesProblem: Schema.UndefinedOr(Schema.String),
+    /** How often something else than the menu asked for that list. */
+    askedBases: Schema.Int,
     fileFolds: Folds,
     folderFolds: Folds,
   }),
@@ -169,6 +177,12 @@ export const CommandMenu = Html.component({
       context.model.open && context.model.submenu === 'files'
         ? context.set({ ...context.model, open: false }).run(FadeOut.make({}))
         : { open: true, drawn: true, submenu: 'files', query: '' },
+    RequestedBases: (context) =>
+      context.model.open && context.model.submenu === 'bases'
+        ? context.set({ ...context.model, open: false }).run(FadeOut.make({}))
+        : context
+            .set({ open: true, drawn: true, submenu: 'bases', query: '' })
+            .emit(Events.OpenedBases()),
     ClosedMenu: (context) => context.set({ ...context.model, open: false }).run(FadeOut.make({})),
     OpenedSubmenu: ({ model }, { submenu }) => ({ ...model, submenu, query: '' }),
     LeftSubmenu: ({ model }) => ({ ...model, submenu: undefined, query: '' }),
@@ -184,6 +198,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedUnchanged({ path })),
+    PickedBase: (context, { name }) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedBase({ name })),
     PickedGrouping: (context, { grouping }) =>
       context
         .set({ ...context.model, open: false })
@@ -357,6 +376,16 @@ export const CommandMenu = Html.component({
       keys: keysOf(commands.files),
       opens: true,
       message: CommandMenuMessage.OpenedSubmenu({ submenu: 'files' }),
+    };
+
+    const compareWith = {
+      label: commands.base.name + '…',
+      synonyms: hotkeySynonyms.base,
+      note: h.props.base,
+      icon: icons.branch,
+      keys: keysOf(commands.base),
+      opens: true,
+      message: CommandMenuMessage.RequestedBases(),
     };
 
     const changeOneFile = {
@@ -599,6 +628,7 @@ export const CommandMenu = Html.component({
       view: {
         name: 'Diff view',
         commands: [
+          compareWith,
           ...pickLayout,
           changeOneFile,
           changeWrap,
@@ -649,6 +679,7 @@ export const CommandMenu = Html.component({
           message: CommandMenuMessage.LeftSubmenu(),
         },
         files: goToFile,
+        base: compareWith,
         sidebar: changeSidebar,
         settings: openSettings,
         viewed: markFile,
@@ -667,6 +698,12 @@ export const CommandMenu = Html.component({
           changed: (index) => CommandMenuMessage.PickedFile({ index }),
           unchanged: (path) => CommandMenuMessage.PickedUnchanged({ path }),
         });
+      }
+
+      if (model.submenu === 'bases') {
+        return listBases<typeof CommandMenuMessage.Type>(h.props, model.query, (name) =>
+          CommandMenuMessage.PickedBase({ name }),
+        );
       }
 
       if (model.submenu === 'hotkeys') {
@@ -691,6 +728,7 @@ export const CommandMenu = Html.component({
       const listed = [
         ...whenUsable(showAll),
         goToFile,
+        compareWith,
         ...whenUsable(showOnly),
         ...pickKind,
         ...pickGrouping,
@@ -728,7 +766,7 @@ export const CommandMenu = Html.component({
     const groups = model.drawn ? listGroups() : [];
 
     return commandPalette(h, {
-      ...describeList(model.submenu),
+      ...describeList(model.submenu, h.props),
       open: model.open,
       drawn: model.drawn,
       query: model.query,
@@ -739,15 +777,19 @@ export const CommandMenu = Html.component({
       inColumn: isStart,
     });
   },
-  subscriptions: ({ model }) => {
+  subscriptions: ({ model, props }) => {
     // Works in a dialog only when it is its own.
     const options = { whileModal: model.open };
 
     const rows = [
       ...hotkey(commands.menu, CommandMenuMessage.RequestedMenu(), options),
       ...hotkey(commands.files, CommandMenuMessage.RequestedFiles(), options),
+      ...hotkey(commands.base, CommandMenuMessage.RequestedBases(), options),
     ];
 
-    return [HtmlSubscription.shortcuts(rows, { preventDefault: true })];
+    return [
+      HtmlSubscription.shortcuts(rows, { preventDefault: true }),
+      ...whenAsked(props.askedBases, CommandMenuMessage.RequestedBases()),
+    ];
   },
 });
