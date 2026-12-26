@@ -5,6 +5,7 @@ import type { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 
 import { keyHints } from '../keyboard/keyHints.ts';
+import { namedMenuGroup } from './menuGroup.ts';
 
 type MenuAttributes = Readonly<Record<'data-menu', string>> &
   Readonly<Partial<Record<'data-menu-index' | 'data-menu-path', string>>>;
@@ -380,18 +381,7 @@ export const contextMenu = <M>(h: Html.H<M>, options: ContextMenu<M>): View.Node
       const drawGroup = ({ name, actions: inside }: ActionGroup) => {
         const rows = h.div.children(inside.map(drawAction));
 
-        return name === undefined
-          ? rows.class('menuGroup')
-          : parts
-              .group({ element: h.div, group: name })
-              .class('menuGroup', 'menuNamedGroup')
-              .children(
-                parts
-                  .groupLabel({ element: h.div, group: name })
-                  .class('menuGroupName')
-                  .children(name),
-                rows,
-              );
+        return name === undefined ? rows.class('menuGroup') : namedMenuGroup(h, name, rows);
       };
 
       const popup = parts

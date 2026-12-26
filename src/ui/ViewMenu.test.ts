@@ -59,7 +59,14 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
       yield* play.expect(option(/^Automatic/u)).toBeChecked();
       yield* play.expect(option(/^Unified/u)).toBeChecked(false);
       yield* play.expect(HtmlLocator.role('group', { name: 'Layout' })).toExist();
-      yield* play.expect(HtmlLocator.role('group', { name: 'Display' })).toExist();
+
+      const groupText = (name: string) => play.expect(HtmlLocator.role('group', { name }));
+
+      yield* groupText('Display').toHaveText(
+        'One file at a timeWrap long linesHide whitespace changes',
+      );
+
+      yield* groupText('Files').toHaveText('Group by kindCollapse allExpand all');
     }),
   );
 

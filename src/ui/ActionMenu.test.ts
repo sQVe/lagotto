@@ -332,7 +332,7 @@ it.effect.each([
     scene.expect(HtmlLocator.role('group')).toHaveCount(groups.length);
 
     for (const [name, rows] of groups) {
-      scene.expect(HtmlLocator.role('group', { name })).toHaveText(name + rows.join(''));
+      scene.expect(HtmlLocator.role('group', { name })).toHaveText(rows.join(''));
     }
   }),
 );
