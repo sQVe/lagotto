@@ -14,7 +14,7 @@ import { host } from '../src/app/host.ts';
 import type { Connect } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
 import { matchLimit, pageBatchLimit, Reviews } from '../src/core/review.ts';
-import { makeFolders } from './makeFolders.ts';
+import { makeFolders } from './hosts/makeFolders.ts';
 import { runGit } from './runGit.ts';
 
 process.env.GIT_CONFIG_GLOBAL = '/dev/null';

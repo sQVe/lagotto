@@ -1,0 +1,158 @@
+import { hash, randomUUID } from 'node:crypto';
+
+import { Clock, Deferred, Effect, Exit, Fiber, Scope } from 'effect';
+import type { FileSystem } from 'effect';
+import type { ChildProcessSpawner } from 'effect/process';
+
+import { readReview } from '../core/git/git.ts';
+import type { AskBase } from '../core/git/git.ts';
+import { printPatch } from '../core/git/since/sections.ts';
+import { compareSince } from '../core/git/since/since.ts';
+import type { savedLoads } from '../core/loads/file.ts';
+import { ReviewError } from '../core/review.ts';
+import type { Seen } from './sinceView.ts';
+
+export type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
+
+interface Comparison {
+  readonly opened: number;
+  readonly since: Effect.Success<ReturnType<typeof compareSince>>;
+}
+
+/** What was loaded. Windows can show it in more than one view at once. */
+export interface Loaded {
+  readonly id: string;
+  readonly scope: Scope.Closeable;
+  readonly review: OpenReview;
+  readonly opened: number;
+  readonly seen: Seen;
+  /** What the load is known by, once the changes are kept for a later one. */
+  readonly remembered: Effect.Effect<string, ReviewError>;
+  /** What is compared with an earlier load, unless there is none. */
+  readonly comparison: Effect.Effect<Comparison | undefined, ReviewError>;
+  /** How many windows show it. */
+  sessions: number;
+}
+
+type Services = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
+
+interface LoadedReviews {
+  /** Reads the review as it is now, against the base that is asked for. */
+  readonly load: (askBase: AskBase) => Effect.Effect<Loaded, ReviewError, Services>;
+  /** Goes on with a review that another window shows, which is there until that one closes. */
+  readonly share: (id: string) => Effect.Effect<Loaded, ReviewError>;
+  /** Deletes what was loaded once no window shows it. */
+  readonly release: (loaded: Loaded) => Effect.Effect<void>;
+  readonly noteCopy: (
+    loaded: Loaded,
+    copied: readonly { readonly id: string; readonly text: string }[],
+  ) => Effect.Effect<void, ReviewError, Services>;
+}
+
+/** Another branch to compare with is no edit, so each has loads of its own. */
+const placeOf = ({ place, base }: OpenReview) => ({ ...place, against: base });
+
+/** The reviews that the windows of a host have loaded. */
+export const loadedReviews = (
+  root: string,
+  loads: ReturnType<typeof savedLoads>,
+  lifetime: Scope.Scope,
+): LoadedReviews => {
+  const known = new Map<string, Loaded>();
+
+  /** Keeps the changes, and compares them with earlier ones. */
+  const compare = Effect.fn('compare')(function* (
+    review: OpenReview,
+    opened: number,
+    remembered: Deferred.Deferred<string, ReviewError>,
+  ) {
+    const keep = Effect.gen(function* () {
+      const version = { base: review.mergeBase, patch: yield* review.readWhole };
+      const print = printPatch(version.base, version.patch);
+      const kept = yield* loads.remember(placeOf(review), { ...version, opened, print });
+
+      return { ...kept, version };
+    });
+
+    // The next load has to know what was on screen, also when the window closes at once.
+    const { id, start, version } = yield* Effect.uninterruptible(keep);
+
+    yield* Deferred.succeed(remembered, id);
+
+    if (!start) {
+      return undefined;
+    }
+
+    // Its base can be gone, and then there is nothing to compare with.
+    return yield* compareSince(review, version, start).pipe(
+      Effect.map((since) => ({ opened: start.opened, since })),
+      Effect.orElseSucceed(() => undefined),
+    );
+  });
+
+  const load = Effect.fn('load')(function* (askBase: AskBase) {
+    const scope = yield* Scope.fork(lifetime);
+
+    return yield* Effect.gen(function* () {
+      const opened = yield* Clock.currentTimeMillis;
+      const review = yield* Scope.provide(readReview(root, askBase), scope);
+      // Closes after what is forked below, which can still be writing to its folder.
+      const files = yield* Scope.fork(scope);
+      const remembered = yield* Deferred.make<string, ReviewError>();
+
+      const comparing = yield* compare(review, opened, remembered).pipe(
+        Effect.onError((cause) => Deferred.failCause(remembered, cause)),
+        Scope.provide(files),
+        Effect.forkIn(scope),
+      );
+
+      const loaded: Loaded = {
+        id: randomUUID(),
+        scope,
+        review,
+        opened,
+        seen: new Map(),
+        remembered: Deferred.await(remembered),
+        comparison: Fiber.join(comparing),
+        sessions: 1,
+      };
+
+      known.set(loaded.id, loaded);
+
+      return loaded;
+    }).pipe(Effect.onError(() => Scope.close(scope, Exit.void)));
+  });
+
+  return {
+    load,
+    share: (id) =>
+      Effect.suspend(() => {
+        const loaded = known.get(id);
+
+        if (!loaded) {
+          return Effect.fail(new ReviewError({ message: 'Reload the review.' }));
+        }
+
+        loaded.sessions++;
+
+        return Effect.succeed(loaded);
+      }),
+    release: Effect.fn('release')(function* (loaded: Loaded) {
+      loaded.sessions--;
+
+      if (loaded.sessions === 0) {
+        known.delete(loaded.id);
+        yield* Scope.close(loaded.scope, Exit.void);
+      }
+    }),
+    noteCopy: Effect.fn('noteCopy')(function* ({ review, remembered }, copied) {
+      const id = yield* remembered;
+      const texts = copied.map((comment) => JSON.stringify([comment.id, comment.text])).toSorted();
+
+      return yield* loads.noteCopy(placeOf(review), {
+        load: id,
+        print: hash('sha256', texts.join('\n'), 'hex'),
+      });
+    }),
+  };
+};

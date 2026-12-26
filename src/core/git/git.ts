@@ -48,7 +48,7 @@ const readPlace = Effect.fn('readPlace')(function* (root: string) {
 });
 
 /** Tells which branch the reader chose, once it is known which one is checked out. */
-type AskBase = (
+export type AskBase = (
   place: Effect.Success<ReturnType<typeof readPlace>>['place'],
 ) => Effect.Effect<AskedBase | undefined, never, FileSystem.FileSystem>;
 
