@@ -26,21 +26,10 @@
   padding-left: var(--button-size);
 }
 
-/* The name needs the room. The settings and Ctrl+K say and turn the same. */
+/* The name needs the room. */
 @container (width <= 480px) {
-  .beside .fileWhitespace {
-    display: none;
-  }
-
   .beside .fileHeader {
     min-width: 40%;
-  }
-}
-
-/* A right-click and the keys still do the same. */
-@container (width <= 380px) {
-  .beside .fileBar > .buttonToggle {
-    display: none;
   }
 }
 
