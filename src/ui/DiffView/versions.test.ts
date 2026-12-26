@@ -66,6 +66,7 @@ const kept: KeptReview = {
   opened: new Map(),
   openedRows: new Map(),
   sameBase: new Set(),
+  change: undefined,
 };
 
 /** The lines that the reader is at in the version that shows first. */

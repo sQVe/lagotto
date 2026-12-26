@@ -49,7 +49,9 @@ it, because wrapping makes pages taller than expected. A new width also drops th
 off screen. Until they are drawn again their height is a guess, so the scrollbar can move a little.
 
 Leave out the scrollbar for long lines that do not wrap, because it would take an empty strip below
-every file. They still move sideways with a trackpad or Shift and the wheel.
+every file. They still move sideways with a trackpad or Shift and the wheel. In rendered Markdown,
+each line of code and each row of a table is an element of its own. Move all of a block sideways
+together, so that nothing in it looks cut off on its own.
 
 Draw hidden lines that the reader opens as extra pages. Give them page numbers after those of the
 review, so everything that works with pages needs to know little about them. They are no change, so

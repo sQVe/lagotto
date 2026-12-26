@@ -480,6 +480,7 @@ imports = [
 path = "src/ui/DiffView/arranging/listing.ts"
 imports = [
   "ui/DiffView/arranging/folding",
+  "ui/DiffView/kept",
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/scroll/readingSpot",
@@ -643,6 +644,7 @@ path = "src/ui/DiffView/kept"
 public = [
   "src/ui/DiffView/kept/goOn.ts",
   "src/ui/DiffView/kept/leftPlaces.ts",
+  "src/ui/DiffView/kept/moveKeptAndLost.ts",
   "src/ui/DiffView/kept/returnToPlace.ts",
   "src/ui/DiffView/kept/seenPlace.ts",
   "src/ui/DiffView/kept/waitWhile.ts",
@@ -1023,6 +1025,7 @@ imports = []
 path = "src/ui/DiffView/scroll/readingSpot.ts"
 imports = [
   "kit/style/rowHeights",
+  "ui/DiffView/kept",
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",

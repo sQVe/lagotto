@@ -9,6 +9,7 @@ import { nearestNow, sameDiff, sameFiles, stillListed } from '../reload/sameFile
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { leavePlace, leftPlace, watchPlace } from './kept/leftPlaces.ts';
+import { moveKeptAndLost } from './kept/moveKeptAndLost.ts';
 import { Pages, readersFor } from './pageReaders.ts';
 import { swapVersions } from './versions.ts';
 import type { Subject } from './versions.ts';
@@ -79,6 +80,7 @@ const props = {
           starts: Schema.Struct({ quiet: Schema.Array(Start), whole: Schema.Array(Start) }),
         }),
       ),
+      pageStarts: Schema.optionalKey(Schema.Array(Start)),
       markdown: Schema.optionalKey(Schema.Boolean),
       image: Schema.optionalKey(Schema.Boolean),
       picture: Schema.optionalKey(Schema.Boolean),
@@ -359,7 +361,7 @@ const drawReview = (
   let { newer, updated, line } = given;
   const { startsAt } = given;
   const isMoving = kept !== undefined && startsAt !== undefined;
-  const older = isMoving ? { ...kept, place: undefined, picked: undefined } : kept;
+  const older = isMoving ? { ...kept, place: undefined, picked: undefined, lost: undefined } : kept;
 
   const view = viewport(pane, files, readers, report, {
     ...given,
@@ -479,9 +481,10 @@ const drawReview = (
       const shown = { now: stillListed(same, next.listed) };
       const near = (index: number) => nearestNow(shown, arranged, index) ?? next.target;
 
-      return moveKept(view.keep(next.holdsCurrent === true), files, next.files, {
+      return moveKeptAndLost(view.keep(next.holdsCurrent === true), files, next.files, {
         now: same.now,
         near,
+        nearIn: (order, index) => nearestNow(same, order, index),
       });
     },
     keep: (): KeptReview =>
@@ -536,13 +539,14 @@ export const RenderDiff = Mount.makeStream(
     Stream.callback<typeof Reported.Type, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const pages = yield* Pages;
+        // Ends what is asked once nothing answers any more, such as for a file that is picked late.
+        const closed = yield* Effect.abortSignal;
         const requests = yield* Queue.unbounded<Effect.Effect<void>>();
         const batches = yield* Queue.unbounded<Effect.Effect<unknown>>();
 
         const drawVersion = (given: Given, putOff: () => void, kept?: KeptReview) => {
           const { version } = given;
           const source = pages.at?.(version) ?? pages;
-          const closing = new AbortController();
 
           const send: Send = (message) => {
             Queue.offerUnsafe(queue, Reported.Reported({ version, message }));
@@ -556,18 +560,12 @@ export const RenderDiff = Mount.makeStream(
             (batch) => {
               Queue.offerUnsafe(batches, Effect.provideService(batch, Pages, source));
             },
-            closing.signal,
+            closed,
           );
 
           const drawn = drawReview(node, readers, given, reportTo(send, putOff), kept);
 
-          const close = () => {
-            // Nothing answers after this, and a load waits for files that are on their way.
-            closing.abort();
-            drawn.close();
-          };
-
-          return { ...drawn, close };
+          return drawn;
         };
 
         let latest = first;
@@ -593,8 +591,9 @@ export const RenderDiff = Mount.makeStream(
           }
         });
 
-        const leave = () => {
+        const leave = async () => {
           const shown = asideOf(latest);
+          const coming = versions.attaching();
 
           stopWatching();
 
@@ -604,11 +603,8 @@ export const RenderDiff = Mount.makeStream(
           }
 
           versions.close();
+          await coming;
         };
-
-        yield* Effect.addFinalizer(() => Effect.sync(leave));
-
-        yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
 
         yield* Stream.fromQueue(requests).pipe(
           Stream.mapEffect((request) => request, { concurrency: 8 }),
@@ -621,6 +617,11 @@ export const RenderDiff = Mount.makeStream(
           Stream.runDrain,
           Effect.forkScoped,
         );
+
+        // After what answers, so that files that are on their way still arrive when this ends.
+        yield* Effect.addFinalizer(() => Effect.promise(leave));
+
+        yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
       }),
     ),
 );

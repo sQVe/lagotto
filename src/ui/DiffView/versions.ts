@@ -66,6 +66,7 @@ export const swapVersions = <Given extends Request>(
 ): {
   readonly follow: (next: Given) => void;
   readonly keep: () => KeptReview;
+  readonly attaching: View['attaching'];
   readonly close: () => void;
 } => {
   /** A newer version that draws out of sight, until its code is there. */
@@ -226,5 +227,5 @@ export const swapVersions = <Given extends Request>(
     showFirst(shown).catch(reportError);
   }
 
-  return { follow, keep: () => shown.keep(), close };
+  return { follow, keep: () => shown.keep(), attaching: () => shown.attaching(), close };
 };

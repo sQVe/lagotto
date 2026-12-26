@@ -100,13 +100,17 @@ export const commentSubjects = ({
     }, text);
   };
 
-  /** What a comment on the selected code would be about: its lines in the first file with code. */
-  const aboutSelectedCode = async (): Promise<About | undefined> => {
-    const parts = selected().filter((part) => part.kind === 'code');
-    const pages = new Set(parts.flatMap((part) => part.pages));
-    const drawn = blocks().filter(({ page, rows }) => rows !== undefined && pages.has(page));
+  /** What a comment on selected code would be about: its lines in the first file that has some. */
+  const aboutCode = async (
+    parts: readonly Extract<Selected, { kind: 'code' }>[],
+    drawn: readonly Block[],
+  ): Promise<About | undefined> => {
     const inFile = drawn.filter(({ index }) => index === drawn[0]?.index);
     const last = inFile.at(-1);
+
+    if (!last) {
+      return undefined;
+    }
 
     const sources = await Promise.all(
       inFile.map(async (block) => ({ block, rows: await rowsOf(block) })),
@@ -125,16 +129,28 @@ export const commentSubjects = ({
     );
 
     const [start] = some;
-    const covered = coverSelection(some satisfies SelectedPage[], last?.file.isQuiet === true);
+    const covered = coverSelection(some satisfies SelectedPage[], last.file.isQuiet === true);
 
-    return start && last && covered
+    // A selection can start past the last line of a file, and then has no line of it.
+    return start && covered
       ? {
           index: last.index,
           covered,
           first: { block: start.block, row: firstRow(start) },
           last,
         }
-      : undefined;
+      : aboutCode(
+          parts,
+          drawn.filter(({ index }) => index !== last.index),
+        );
+  };
+
+  const aboutSelectedCode = () => {
+    const parts = selected().filter((part) => part.kind === 'code');
+    const pages = new Set(parts.flatMap((part) => part.pages));
+    const drawn = blocks().filter(({ page, rows }) => rows !== undefined && pages.has(page));
+
+    return aboutCode(parts, drawn);
   };
 
   /** A comment is about one file, so take the first one that is selected. */
