@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { access, copyFile, lstat, readlink, stat, utimes } from 'node:fs/promises';
+import { access, copyFile, lstat, readlink, rm, stat, utimes } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 
 import { Effect, Option, Semaphore } from 'effect';
@@ -44,6 +44,8 @@ interface FilesNow {
 
 interface FileWatch<R> {
   readonly read: Effect.Effect<FilesNow, ReviewError, R>;
+  /** Copies the index as it is now and gives the path, until the next read copies it again. */
+  readonly copyIndex: () => Effect.Effect<string, ReviewError>;
 }
 
 /** What a file is on the disk, and when it was last changed. */
@@ -69,6 +71,12 @@ const looksAtOnce = 32;
 /** Git takes paths as arguments, whose number has a limit. */
 const pathsAtOnce = 200;
 const oneSecond = 1000;
+
+/**
+ * Makes `git diff` leave out files that were only touched. It notes them in the index, so give it a
+ * copy. Without the last option, it writes a part of a split index to the repository all the same.
+ */
+export const refreshCopy = ['-c', 'diff.autoRefreshIndex=true', '-c', 'core.splitIndex=false'];
 
 const encode = (path: BytePath) => Buffer.from(path, 'latin1');
 const decode = (path: BytePath) => encode(path).toString();
@@ -191,8 +199,16 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   /** `git diff` locks and rewrites the index, which would stop the Git commands of others. */
   const copyIndex = Effect.fnUntraced(function* () {
     const copy = scratch + '/index';
+    const hasIndex = yield* isInGitFolder('index');
 
     yield* attempt(async () => {
+      await rm(copy, { force: true });
+
+      // Git takes a missing index for an empty one, and so it does with the copy.
+      if (!hasIndex) {
+        return;
+      }
+
       const index = encode(gitFolder + '/index');
       const { mtimeMs } = await stat(index);
       const second = Math.floor(mtimeMs / oneSecond);
@@ -220,8 +236,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
       const names = left.map(({ path }) => decode(path));
       const isText = !names.some((name) => name.includes('\uFFFD'));
       const only = isText && names.length <= pathsAtOnce ? names : [];
-      const refresh = ['-c', 'diff.autoRefreshIndex=true', '--literal-pathspecs'];
-      const compare = [...refresh, 'diff', ...diff, base, '--', ...only];
+      const compare = [...refreshCopy, '--literal-pathspecs', 'diff', ...diff, base, '--', ...only];
       const output = yield* read(compare, yield* copyIndex());
       const listed = readEntries(output);
       const differing = new Set(listed.map(({ path }) => path));
@@ -310,6 +325,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   const looking = Semaphore.makeUnsafe(1);
 
   return {
+    copyIndex,
     read: Effect.gen(function* () {
       // A rebase can start or end while the files are read.
       const wasRebasing = yield* isRebasing;

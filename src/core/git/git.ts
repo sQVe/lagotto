@@ -262,8 +262,10 @@ const build = Effect.fn('build')(
         const output = yield* fs.open(target, { flag: 'w' });
         const whole: Capture = { index, output, offset: 0 };
         const hiding = yield* fs.open(quietTarget, { flag: 'w' });
+        // One copy for all, so that a file is listed once, also when it is staged while Git reads.
+        const checkout = { root, indexFile: yield* watch.copyIndex() };
 
-        const hide = captureDiff(root, { index: quiet, output: hiding, offset: 0 }, [
+        const hide = captureDiff(checkout, { index: quiet, output: hiding, offset: 0 }, [
           '--find-renames',
           '--ignore-all-space',
           // Git's own choice takes many seconds on a long file with edits all over.
@@ -279,7 +281,7 @@ const build = Effect.fn('build')(
         const [, isQuietRead] = yield* Effect.all(
           [
             captureDiff(
-              root,
+              checkout,
               whole,
               ['--find-renames', '--no-abbrev', '--raw', '-z', '-p', ancestor.trim(), '--'],
               'listed',
@@ -293,10 +295,15 @@ const build = Effect.fn('build')(
           { concurrency: 'unbounded' },
         );
 
-        const others = yield* git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
+        const others = yield* git(
+          root,
+          ['ls-files', '--others', '--exclude-standard', '-z'],
+          undefined,
+          checkout.indexFile,
+        );
 
         for (const path of others.split('\0').filter(Boolean)) {
-          yield* captureUntracked(root, whole, path);
+          yield* captureUntracked(checkout, whole, path);
         }
 
         return isQuietRead;

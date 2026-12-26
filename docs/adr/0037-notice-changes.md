@@ -22,7 +22,8 @@ line endings. For the same reason, Git says whether a file differs that was only
 Take the first answer just before the review is read. An edit between the two then counts as a
 change too early, which a load clears.
 
-Never write to the repository. `git diff` locks the index to refresh it, so it gets a copy.
+Never write to the repository, also not when a review loads. `git diff` locks the index to refresh
+it, so it gets a copy. Otherwise a `git add` or a commit at the same moment could fail.
 
 Wait two seconds between checks, or 20 times as long as the last one took when that is more, but at
 most a minute. Read a file again only when its size, times or place on the disk changed. Say nothing
