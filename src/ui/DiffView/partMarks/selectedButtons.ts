@@ -61,7 +61,7 @@ export const selectedButtons = ({
 }: Context): SelectedButtons => {
   const marking = markButton(() => {
     mark();
-    // The button goes away with the focus, and copying needs it.
+    // The button goes away with the focus, and the keys that scroll need it.
     node.focus({ preventScroll: true });
   });
 

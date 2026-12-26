@@ -817,10 +817,12 @@ const prepareBases = Effect.gen(function* () {
   yield* runGit(root, ['add', 'own.txt']);
   yield* runGit(root, ['commit', '-qm', 'Own file']);
   const folders = yield* makeFolders;
+  const repository = yield* files.realPath(root + '/.git');
 
   /** Each window is of a new host, as after a restart. */
   const read = Effect.fnUntraced(function* (name?: string | null, branch?: string) {
-    const asked = name === undefined ? {} : { base: { branch: branch ?? 'feature', name } };
+    const picked = { repository, branch: branch ?? 'feature', name: name ?? null };
+    const asked = name === undefined ? {} : { base: picked };
     const connect = yield* host(root, folders);
 
     return yield* windowsOf(connect)((client) =>
