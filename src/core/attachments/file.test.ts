@@ -6,7 +6,7 @@ import { expect } from 'vitest';
 import { attachmentLimit } from './attachments.ts';
 import { attachFile, readAttachment } from './file.ts';
 
-const gif = new TextEncoder().encode('GIF89a and more');
+const gif = new TextEncoder().encode('GIF89a \0 \0 and more');
 const text = new TextEncoder().encode('one\ntwo');
 
 it.effect('keeps one copy of a file under its own name, and leaves nothing else behind', () =>
