@@ -21,7 +21,7 @@ import {
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { ActionMenu } from '../../ActionMenu.ts';
 import { FileFilter } from '../../FileFilter.ts';
-import { FocusDiff, KeepFocus } from '../browser.ts';
+import { EnterDrawn, FocusDiff, KeepFocus } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -356,6 +356,7 @@ it.effect('hiding the current match elsewhere goes on from the file on screen', 
     story.send(ReviewMessage.PickedChoices({ changes: { hide: 'src/a.ts' } }));
     story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'src/a.ts' } }));
     story.resolve(SearchText, answer('retry', found.slice(1)));
+    story.resolve(EnterDrawn, ReviewMessage.MovedFocus());
     expect(story.model).toMatchObject({ at: 1, selected: 2 });
   }),
 );

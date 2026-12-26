@@ -1,4 +1,5 @@
 import { showBeside } from '../../beside/beside.ts';
+import { searchedIn } from '../../narrowing.ts';
 import { firstMatchFrom, matchIn, openAtFirst } from '../../textSearch/textSearch.ts';
 import {
   EnterDrawn,
@@ -71,9 +72,10 @@ export const searchingTextUpdates = {
 
     const next = { ...model, found: { ...found, query }, searchProblem: undefined };
     const kept = keepMatch(model, next);
-    const before = model.found?.query === query ? model.found.hidden : found.hidden;
-    // A file that was hidden from its row here takes the focus with it.
-    const focus = found.hidden > before ? [EnterDrawn.make({})] : [];
+    const files = new Set(searchedIn(model).files);
+    const before = model.found?.query === query ? model.found.lines : [];
+    // A file that the filter took out of the list takes the focus of its row with it.
+    const focus = before.some(({ file }) => !files.has(file)) ? [EnterDrawn.make({})] : [];
 
     if (kept) {
       return context.set({ ...next, ...kept }).run(...focus);
