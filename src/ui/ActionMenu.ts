@@ -74,6 +74,8 @@ const Events = UiSchema.TaggedEnum({
   MarkedSelection: {},
   CommentedSelection: {},
   ComparedSelection: {},
+  NamedSelection: {},
+  NamedBeside: {},
   StartedCopy: {},
   FailedCopy: {},
 });
@@ -95,6 +97,8 @@ const fileEvents = new Map<string, (index: number) => typeof Events.Type>([
   ['comment', () => Events.CommentedSelection()],
   ['commentBeside', () => Events.CommentedBeside()],
   ['similar', () => Events.ComparedSelection()],
+  ['names', () => Events.NamedSelection()],
+  ['namesBeside', () => Events.NamedBeside()],
   ['lines', () => Events.MarkedSelection()],
   ['reviewAll', () => Events.ToggledReview({})],
   ['putOffAll', () => Events.PutOff({})],
@@ -258,9 +262,11 @@ const folderActions = (marked: Marked) => [
 
 const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
 
+const names = { label: commands.names.name, keys: keysOf(commands.names) };
+
 const selectionActions = (index: number) => {
   const editor = { value: 'editorAtLines', label: commands.editor.name, apart: true };
-  const { marked: lines, commentable } = selectionOf(index);
+  const { marked: lines, commentable, named } = selectionOf(index);
 
   const label =
     lines === 'viewed' ? 'Mark selected lines as not viewed' : 'Mark selected lines as viewed';
@@ -277,14 +283,22 @@ const selectionActions = (index: number) => {
 
   const onChanged = lines === 'none' ? [] : [mark, similar];
 
-  return [copy, editor, ...(commentable ? [comment] : []), ...onChanged];
+  const onName = named ? [{ value: 'names', ...names }] : [];
+
+  return [copy, editor, ...onName, ...(commentable ? [comment] : []), ...onChanged];
 };
 
 /** The other actions are about the place of the reader in the diff. */
 const asideActions = (index: number) => {
   const comment = { value: 'commentBeside', label: 'Comment' };
 
-  return selectionOf(index).commentable ? [copy, comment] : [copy];
+  const { commentable, named } = selectionOf(index);
+
+  return [
+    copy,
+    ...(named ? [{ value: 'namesBeside', ...names }] : []),
+    ...(commentable ? [comment] : []),
+  ];
 };
 
 const actionsForFile = ({ index, aside }: OpenedMenu, marked: Marked) =>

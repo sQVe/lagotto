@@ -26,6 +26,7 @@ export const commands = {
   beside: { name: 'Show or hide area beside diff', key: 'b', modified: true },
   backInDiff: { name: 'Go back in diff', key: 'Backspace', modified: false },
   similar: { name: 'Find similar edits', key: 's', modified: false },
+  names: { name: 'Show definition and uses', key: 'd', modified: false },
   openBeside: { name: 'Open file beside diff', key: 'o', modified: false },
   areaLeft: { name: 'Focus left', key: 'h', modified: true },
   areaRight: { name: 'Focus right', key: 'l', modified: true },

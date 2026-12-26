@@ -7,13 +7,14 @@ import {
   LinesComment,
   ComparedLines,
   FileLine,
+  NameAt,
   pageBatchLimit,
   ReviewError,
   SearchedFiles,
 } from '../../core/review.ts';
 import { isStartingComment } from '../DiffView/comments/comments.ts';
-import { Pages } from '../DiffView/DiffView.ts';
-import type { PageSource } from '../DiffView/DiffView.ts';
+import { Pages } from '../DiffView/pageReaders.ts';
+import type { PageSource } from '../DiffView/pageReaders.ts';
 import { Connections } from '../reload/connections.ts';
 import { changesToSave, ReviewMessage } from './definition.ts';
 
@@ -262,6 +263,29 @@ export class FindSimilar extends Command.Service<FindSimilar>()('lagotto/ui/Find
   );
 }
 
+export class FindName extends Command.Service<FindName>()('lagotto/ui/FindName', {
+  args: { version: Schema.Int, by: Schema.String, ...NameAt.fields },
+  success: ReviewMessage,
+  // The reader can go back to an earlier name, which still needs its answer.
+  mode: 'concurrent',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return ({ version, by, ...at }) =>
+        Effect.flatMap(current, (client) => client.findName(at)).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: (found) => ReviewMessage.FoundName({ version, by, found }),
+            onFailure: (error) =>
+              ReviewMessage.FailedName({ version, by, message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
 export class SearchText extends Command.Service<SearchText>()('lagotto/ui/SearchText', {
   args: { query: Schema.String, ...SearchedFiles.fields },
   success: ReviewMessage,
@@ -345,6 +369,7 @@ export const hostLayer = Layer.mergeAll(
   FindUnchanged.layer,
   OpenUnchanged.layer,
   FindSimilar.layer,
+  FindName.layer,
   SearchText.layer,
   pages,
 );

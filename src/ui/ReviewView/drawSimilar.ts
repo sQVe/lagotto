@@ -2,62 +2,18 @@ import type { Html } from 'effect/ui/html';
 
 import type { SimilarEdit } from '../../core/review.ts';
 import { matchLimit } from '../../core/review.ts';
-import { plainButton } from '../../kit/controls/button.ts';
 import { drawIcon } from '../../kit/icons/iconElement.ts';
 import { icons } from '../../kit/icons/icons.ts';
-import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
 import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
+import { drawPlaces } from './drawPlaces.ts';
 
 type H = Html.H<Message>;
 
 type Edits = readonly (typeof SimilarEdit.Type)[];
 
 type Found = Exclude<Ready['similar'], undefined | { readonly problem: string }>;
-
-interface Row {
-  readonly row: number;
-  readonly edit: Edits[number];
-}
-
-const drawRow = (h: H, { row, edit }: Row, at: number | undefined) => {
-  const [before, added, after] = edit.excerpt;
-  const isCurrent = row === at;
-  const marked = isCurrent ? 'true' : undefined;
-  const stops = row === (at ?? 0);
-  const tabIndex = stops ? '0' : '-1';
-  const mark = added === '' ? null : h.mark.class('matchFound').children(added);
-
-  return plainButton(h, 'row')
-    .class('matchLine')
-    .on('click', ReviewMessage.ClickedSimilar({ row }))
-    .attr('data-kind', 'added')
-    .attr('aria-current', marked)
-    .attr('aria-label', `Line ${edit.line}: ${before}${added}${after}`)
-    .attr('tabindex', tabIndex)
-    .children(
-      h.span.class('matchNumber').children(String(edit.line)),
-      h.span.class('matchText').children(before, mark, after),
-    );
-};
-
-/** The edits come file by file, so a new file starts where the number changes. */
-const byFile = (rows: readonly Row[]) => {
-  const files: Row[][] = [];
-
-  for (const row of rows) {
-    const last = files.at(-1);
-
-    if (last?.[0]?.edit.file === row.edit.file) {
-      last.push(row);
-    } else {
-      files.push([row]);
-    }
-  }
-
-  return files;
-};
 
 const drawGroup = (
   h: H,
@@ -68,29 +24,21 @@ const drawGroup = (
     return null;
   }
 
-  const rows = edits.map((edit, place) => ({ row: from + place, edit }));
-
-  const files = byFile(rows).map((own) => {
-    const path = review.files[own[0]?.edit.file ?? 0]?.path ?? '';
-    const start = path.lastIndexOf('/') + 1;
-
-    const name = h.p
-      .class('similarFile')
-      .attrs(tip(path))
-      .children(
-        h.span.class('matchName').children(path.slice(start)),
-        h.span.class('matchFolder').children(path.slice(0, Math.max(0, start - 1))),
-      );
-
-    return h.div.children(
-      name,
-      own.map((row) => drawRow(h, row, similar.at)),
-    );
+  const files = drawPlaces(h, {
+    rows: edits.map(({ file, line, excerpt }, place) => ({
+      row: from + place,
+      path: review.files[file]?.path ?? '',
+      line,
+      excerpt,
+    })),
+    at: similar.at,
+    areAdded: true,
+    clicked: (row) => ReviewMessage.ClickedSimilar({ row }),
   });
 
   return h.section
     .attr('aria-label', title)
-    .children(h.h3.class('similarGroup').children(title), files);
+    .children(h.h3.class('placeGroup').children(title), files);
 };
 
 const describe = ({ swap, same, other, more, hidden }: Found) => {

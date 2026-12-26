@@ -244,6 +244,8 @@ export const FoundLine = Schema.Struct({
    */
   places: Schema.optionalKey(Schema.Tuple([Place, Place])),
   count: Schema.Int,
+  /** The character of the line that each match starts at. */
+  starts: Schema.Array(Schema.Int),
   /** The first match, between a little of the text before and after it. */
   excerpt: Schema.Tuple([Schema.String, Schema.String, Schema.String]),
 });

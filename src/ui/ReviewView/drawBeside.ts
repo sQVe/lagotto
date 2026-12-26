@@ -17,12 +17,14 @@ import { commentList } from '../beside/commentList.ts';
 import { DividePanes, PaneKeys } from '../beside/paneKeys.ts';
 import { commands, commentsName, keysOf } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
-import type { Pages } from '../DiffView/DiffView.ts';
+import type { Pages } from '../DiffView/pageReaders.ts';
 import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
 import { outdatedFiles } from './drawing.ts';
 import { drawSearch } from './drawSearch.ts';
 import { drawSimilar } from './drawSimilar.ts';
+import { nameIn } from './names/answers.ts';
+import { drawNames } from './names/drawNames.ts';
 
 type H = Html.H<Message>;
 
@@ -70,6 +72,8 @@ const drawFile = (h: H, model: Ready) => {
       LocatedLine: (located) =>
         ReviewMessage.LocatedBeside({ index: located.index, line: located.line }),
       ComparedLines: () => undefined,
+      AskedName: ({ at, wentOn }) =>
+        ReviewMessage.AskedName({ at: nameIn(review.files, at), wentOn }),
       // The main diff stays where the reader is.
       MarkedLines: ({ picked, viewed }) =>
         ReviewMessage.MarkedLines({ picked, viewed, go: false, aside: true }),
@@ -109,7 +113,7 @@ const drawFile = (h: H, model: Ready) => {
 /** A file that the review leaves alone, which is only there to read. */
 const drawUnchanged = (h: H, model: Ready) => {
   const { beside, choices } = model;
-  const { place } = beside;
+  const { place, named } = beside;
 
   if (place.kind !== 'unchanged') {
     return null;
@@ -153,6 +157,7 @@ const drawUnchanged = (h: H, model: Ready) => {
       PressedEscape: () => ReviewMessage.ClosedBeside(),
       LocatedLine: () => undefined,
       ComparedLines: () => undefined,
+      AskedName: ({ at, wentOn }) => ReviewMessage.AskedName({ at: nameIn([place], at), wentOn }),
       MarkedLines: () => undefined,
       ChangedComment: () => undefined,
       DroppedComment: () => undefined,
@@ -178,6 +183,7 @@ const drawUnchanged = (h: H, model: Ready) => {
       hideWhitespace: false,
       exposed: [],
       aside: true,
+      ...(named && { named, line: named }),
       act: beside.act,
       target: 0,
       sequence: beside.sequence,
@@ -267,7 +273,7 @@ export const commentsButton = (
 export const besideMark = ({ beside }: Ready): '' | undefined => (beside.open ? '' : undefined);
 
 /** Names what the area showed before this, if there is any. */
-const nameBack = ({ beside, review }: Ready) => {
+const nameBack = ({ beside, review, names }: Ready) => {
   const behind = placeBehind(beside);
 
   if (!behind) {
@@ -276,6 +282,12 @@ const nameBack = ({ beside, review }: Ready) => {
 
   if (behind.kind === 'similar') {
     return 'Back to similar edits';
+  }
+
+  if (behind.kind === 'names') {
+    const answer = names.find(({ by }) => by === behind.by);
+
+    return 'Back to ' + (answer?.state === 'found' ? answer.found.name : 'definition and uses');
   }
 
   if (behind.kind === 'comments' || behind.kind === 'search') {
@@ -295,7 +307,11 @@ const drawList = (h: H, model: Ready) => {
     return drawSearch(h, model);
   }
 
-  return kind === 'similar' ? drawSimilar(h, model) : drawComments(h, model);
+  if (kind === 'similar') {
+    return drawSimilar(h, model);
+  }
+
+  return kind === 'names' ? drawNames(h, model) : drawComments(h, model);
 };
 
 /** What the reader opened beside the diff. */
@@ -324,6 +340,7 @@ export const drawBeside = (
         shown: ReviewMessage.PressedShowInDiff(),
         whole: ReviewMessage.TurnedWholeBeside({ index }),
         compared: ReviewMessage.ClosedSimilar(),
+        named: ReviewMessage.PressedNameBeside(),
         next: ReviewMessage.SteppedBeside({ direction: 1 }),
         previous: ReviewMessage.SteppedBeside({ direction: -1 }),
       };

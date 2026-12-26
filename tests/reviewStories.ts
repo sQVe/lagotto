@@ -158,6 +158,7 @@ export const foundLine = (file: number, line: number, count = 1): FoundLine => (
     [0, line],
     [0, line],
   ],
+  starts: [5],
   excerpt: ['call ', 'retry', '();'],
 });
 

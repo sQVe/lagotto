@@ -98,6 +98,7 @@ it.effect('finds added, removed and unchanged lines, but no headers', () =>
           [0, 1],
         ],
         count: 1,
+        starts: [6],
         excerpt: ['const ', 'retry', ' = 5;'],
       },
       {
@@ -109,6 +110,7 @@ it.effect('finds added, removed and unchanged lines, but no headers', () =>
           [0, 2],
         ],
         count: 1,
+        starts: [12],
         excerpt: ['…st old = ', 'retry', ';'],
       },
       {
@@ -120,6 +122,7 @@ it.effect('finds added, removed and unchanged lines, but no headers', () =>
           [1, 0],
         ],
         count: 1,
+        starts: [4],
         excerpt: ['end(', 'retry', ');'],
       },
       {
@@ -131,6 +134,7 @@ it.effect('finds added, removed and unchanged lines, but no headers', () =>
           [1, 1],
         ],
         count: 1,
+        starts: [9],
         excerpt: ['finish(', 'Retry', ');'],
       },
     ]);

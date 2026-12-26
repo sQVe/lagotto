@@ -23,6 +23,8 @@ import {
   ReviewFile,
   ShownComment,
   Similar,
+  NameAt,
+  NamePlaces,
 } from '../../core/review.ts';
 import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside } from '../beside/beside.ts';
@@ -31,6 +33,7 @@ import { HiddenBy, Outside } from '../hiding.ts';
 import { Answer } from '../narrowing.ts';
 import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import { DrawnLayout } from '../ViewMenu.ts';
+import { NameAnswer } from './names/answers.ts';
 
 const PresentedFile = Schema.Struct({
   ...ReviewFile.fields,
@@ -228,6 +231,21 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedSimilar: { version: Schema.Int, since: Schema.Int, message: Schema.String },
   ClickedSimilar: { row: Schema.Int },
   ClosedSimilar: {},
+  PressedName: {},
+  /** The same in the area, where the key also closes the list. */
+  PressedNameBeside: {},
+  /** Asks about the name in a line that the search found, or in the current one. */
+  AskedMatch: { row: Schema.optionalKey(Schema.Int) },
+  /** Without a name, says whether the reader went on to something else since the last one. */
+  AskedName: { at: Schema.UndefinedOr(NameAt), wentOn: Schema.optionalKey(Schema.Boolean) },
+  FoundName: {
+    version: Schema.Int,
+    by: Schema.String,
+    found: Schema.UndefinedOr(NamePlaces),
+  },
+  FailedName: { version: Schema.Int, by: Schema.String, message: Schema.String },
+  ToggledUnknown: {},
+  ClickedNamedPlace: { row: Schema.Int },
   /** Asked for in a menu, which gives the focus back first. */
   RequestedOpenBeside: {},
   PressedOpenBeside: {},
@@ -309,6 +327,8 @@ const ReviewModel = Schema.Union([
         Schema.Struct({ problem: Schema.String }),
       ]),
     ),
+    /** The names that the reader asked about, as far as the area can go back to them. */
+    names: Schema.Array(NameAnswer),
     choices: Choices,
     /** Choices that could not be saved. They go with the next save. */
     unsaved: ChoiceChanges,
@@ -406,6 +426,7 @@ const ReviewModel = Schema.Union([
       'copy',
       'comment',
       'compare',
+      'name',
       'locate',
     ]),
     target: Schema.Int,

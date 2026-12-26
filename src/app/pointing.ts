@@ -1,8 +1,19 @@
 const treeKeys = new Set(['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
-const movesInTree = (event: KeyboardEvent) =>
-  treeKeys.has(event.key) &&
-  event.composedPath().some((item) => item instanceof Element && item.role === 'treeitem');
+const listKeys = new Set([...treeKeys, 'j', 'k']);
+
+const isIn = (event: Event, selector: string) =>
+  event.composedPath().some((item) => item instanceof Element && item.matches(selector));
+
+/** Whether the key moves the focus between rows, which then has to show. */
+const movesInList = (event: KeyboardEvent) => {
+  const { key } = event;
+  const inTree = treeKeys.has(key) && isIn(event, '[role="treeitem"]');
+  const inList = listKeys.has(key) && isIn(event, '.matchList, .besideList');
+  const entersList = key === 'ArrowDown' && isIn(event, '.textQuery');
+
+  return inTree || inList || entersList;
+};
 
 /**
  * Marks the page while the reviewer works with the pointer. The browser rings an element focused by a
@@ -22,7 +33,7 @@ export const watchPointing = (): void => {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.key === 'Tab' || movesInTree(event)) {
+      if (event.key === 'Tab' || movesInList(event)) {
         delete dataset['pointing'];
       }
     },

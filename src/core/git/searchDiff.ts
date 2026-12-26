@@ -29,13 +29,21 @@ const matchIn = (content: string, pattern: RegExp, room: number) => {
     return undefined;
   }
 
-  let count = 1;
+  const starts = [first.index];
 
-  while (count < room && pattern.test(content)) {
-    count++;
+  while (starts.length < room) {
+    const next = pattern.exec(content);
+
+    if (!next) {
+      break;
+    }
+
+    starts.push(next.index);
   }
 
-  return { count, excerpt: excerptOf(content, first.index, first[0].length) };
+  const excerpt = excerptOf(content, first.index, first[0].length);
+
+  return { count: starts.length, starts, excerpt };
 };
 
 const diffReader = (file: number, pattern: RegExp): ReadLine => {

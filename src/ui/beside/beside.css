@@ -287,14 +287,14 @@
   color: var(--color-added);
 }
 
-.similarGroup {
+.placeGroup {
   padding: var(--space-4) var(--space-5) var(--space-1);
   color: var(--color-text-quiet);
   font-size: var(--text-small);
   font-weight: 600;
 }
 
-.similarFile {
+.placeFile {
   display: flex;
   align-items: baseline;
   gap: var(--space-3);
@@ -302,4 +302,39 @@
   padding: var(--space-1) var(--space-5);
   font-size: var(--text-code);
   white-space: nowrap;
+}
+
+/* In a narrow area, the text around the name gives way and the name stays. */
+.placeText {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+
+  > * {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  > .placeLead {
+    flex-shrink: 1000;
+  }
+
+  > .placeRest {
+    flex: 1 1 0;
+  }
+}
+
+.placeNote {
+  flex: none;
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+}
+
+.placeToggle {
+  margin-top: var(--space-4);
+  gap: var(--space-3);
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+  font-weight: 600;
 }

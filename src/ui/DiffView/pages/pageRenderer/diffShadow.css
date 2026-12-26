@@ -90,6 +90,19 @@
   color: var(--color-match-current-text);
 }
 
+::highlight(named-place) {
+  background: var(--color-match-current);
+  color: var(--color-match-current-text);
+}
+
+::highlight(linked-name) {
+  text-decoration: underline;
+}
+
+[data-linked] {
+  cursor: pointer;
+}
+
 ::highlight(review) {
   background: var(--color-selection);
   color: var(--color-selection-text);

@@ -225,6 +225,31 @@ Use a branch that replaces the same words in several files, and with other words
 5. Press S at code that was only added. Expect “No words are replaced here”.
 6. Hide a file and press S. Expect the list to say that a hidden file is not compared.
 
+## Find where a name is defined and used
+
+Use a TypeScript branch where a changed file calls a function from a file that did not change.
+
+1. Hold Ctrl, or ⌘ on macOS, and point at names in the diff. Expect a line under each name, and none
+   under keywords, comments and code in other languages. Click the function. Expect its definition
+   and its uses beside the diff, with “Not changed” beside files outside the review, and the diff to
+   stay where it is.
+2. Go to a use in a changed file, also one in code that is hidden or in a closed file. Expect the
+   diff at that name, with the name marked, and the list still open.
+3. Go to the definition. Expect its file in place of the list, at that name. Press Backspace and
+   expect the list, with the place you came from as the current row.
+4. Press D in the list. Expect it closed and the focus in the diff. Press D again and expect the
+   same list, with the row you were at. Click another name, press D and expect that name. Click a
+   name, go to another change with J and press D. Expect no list for the name you clicked.
+5. Right-click a name and choose Show definition and uses. Expect the name selected and its list.
+   Right-click inside a longer selection and expect that selection kept. Run it from Ctrl+K too.
+6. Search for a name with Ctrl+F, go through the lines with the arrows and press D on one. Expect
+   the name in that line, and Backspace to return to the search.
+7. Look up a property of an object. Expect the words “Lagotto cannot tell where this is defined” and
+   the places with the same name apart, closed with their number when there are more than 20.
+8. Look up a name on a removed line. Expect places from before the change.
+9. Click a blank line of Markdown or press D before you click anything. Expect “No name to look up
+   here”.
+
 ## Search the text
 
 Use the same fixture, with a word that is in several files, on added, removed and unchanged lines.

@@ -1,7 +1,8 @@
 import { Schema } from 'effect';
 
 import { noFile } from '../../core/review.ts';
-import type { ShownComment, ShownLinesComment } from '../../core/review.ts';
+import type { NamedPlace, ShownComment, ShownLinesComment } from '../../core/review.ts';
+import { NamePlace } from '../DiffView/DiffView.ts';
 import type { Spot } from '../DiffView/DiffView.ts';
 
 type Comment = typeof ShownComment.Type;
@@ -15,6 +16,8 @@ const Place = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal('search') }),
   Schema.Struct({ kind: Schema.Literal('similar') }),
+  /** Where a name is defined and used. `by` tells which question that answers. */
+  Schema.Struct({ kind: Schema.Literal('names'), by: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('file'), index: Schema.Int }),
   /** A file that the review leaves alone. */
   Schema.Struct({ kind: Schema.Literal('unchanged'), path: Schema.String }),
@@ -41,13 +44,26 @@ export const Beside = Schema.Struct({
     comments: Schema.Finite,
     search: Schema.Finite,
     similar: Schema.Finite,
+    names: Schema.Finite,
     file: Schema.Finite,
     unchanged: Schema.Finite,
   }),
   /** What its diff does, once each time `sequence` changes. */
-  act: Schema.Literals(['open', 'step', 'turnWhole', 'turnView', 'locate', 'copy', 'comment']),
+  act: Schema.Literals([
+    'open',
+    'line',
+    'step',
+    'turnWhole',
+    'turnView',
+    'locate',
+    'copy',
+    'comment',
+    'name',
+  ]),
   target: Schema.Int,
   sequence: Schema.Int,
+  /** The name that the reader went to in the file that shows. */
+  named: Schema.UndefinedOr(NamePlace),
   /** Whether the comments were just copied. */
   copied: Schema.Boolean,
 });
@@ -67,12 +83,14 @@ export const closedBeside: Beside = {
     comments: listShare,
     search: wideShare,
     similar: wideShare,
+    names: wideShare,
     file: equalShare,
     unchanged: equalShare,
   },
   act: 'open',
   target: 0,
   sequence: 0,
+  named: undefined,
   copied: false,
 };
 
@@ -133,6 +151,10 @@ const isSamePlace = (a: Place, b: Place) => {
     return a.path === b.path;
   }
 
+  if (a.kind === 'names' && b.kind === 'names') {
+    return a.by === b.by;
+  }
+
   return a.kind === 'file' && b.kind === 'file' ? a.index === b.index : a.kind === b.kind;
 };
 
@@ -141,7 +163,7 @@ const settleBeside = (beside: Beside): Beside => {
   const { place, sequence } = beside;
   const target = place.kind === 'file' ? place.index : 0;
 
-  return { ...beside, act: 'open', target, sequence: sequence + 1 };
+  return { ...beside, act: 'open', target, named: undefined, sequence: sequence + 1 };
 };
 
 /** Shows something, and keeps what was there behind Back. */
@@ -156,6 +178,16 @@ export const showBeside = (beside: Beside, place: Place): Beside => {
 
   return settleBeside({ ...beside, open: true, place, back });
 };
+
+/** Shows a name in a file that the review leaves alone. */
+export const showLine = (
+  beside: Beside,
+  { path, line, start, end }: typeof NamedPlace.Type,
+): Beside => ({
+  ...showBeside(beside, { kind: 'unchanged', path }),
+  act: 'line',
+  named: { index: 0, side: 'right', line, start, end },
+});
 
 /** Remembers where the reader is in the diff, before something here moves it. */
 export const leaveDiff = (beside: Beside, index: number, by: string): Beside => ({
@@ -248,8 +280,8 @@ export const moveBeside = (
   paths: readonly string[],
 ): Beside => {
   const move = (place: Place): readonly Place[] => {
-    // Its lines are those of the version that it was asked in.
-    if (place.kind === 'similar') {
+    // Their lines are those of the version that they were asked in.
+    if (place.kind === 'similar' || place.kind === 'names') {
       return [];
     }
 

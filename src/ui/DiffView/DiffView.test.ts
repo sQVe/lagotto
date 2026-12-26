@@ -4,7 +4,8 @@ import { HtmlPlay, HtmlScene } from 'effect/ui/html/testing';
 import { TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { DiffView, Pages, RenderDiff, Reported, serveBatch } from './DiffView.ts';
+import { DiffView, RenderDiff, Reported } from './DiffView.ts';
+import { Pages, serveBatch } from './pageReaders.ts';
 import { pageRequest } from './pageRequest.ts';
 
 const props = {

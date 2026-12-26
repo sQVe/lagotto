@@ -10,10 +10,12 @@ import type { States, Viewed } from './fileHeader/fileStates.ts';
 import type { OldReaders } from './gaps/gaps.ts';
 import type { KeptReview } from './kept/kept.ts';
 import type { Choice } from './layout/codeLook.ts';
-import type { Layout, Spot } from './layout/place.ts';
+import type { Layout } from './layout/place.ts';
 import type { blockKey } from './layout/reviewLayout.ts';
 import type { Search } from './matchMarks.ts';
+import type { Names, NameSpot } from './names/names.ts';
 import type { Picked } from './partMarks/partMarks.ts';
+import type { Aim } from './scroll/lineJump.ts';
 import type { Read } from './selection/copiedText.ts';
 
 type Key = ReturnType<typeof blockKey>;
@@ -54,6 +56,8 @@ export interface Reports {
   /** Answers where the reader is, at a line of the new version of a file. */
   readonly located: (index: number, line: number) => void;
   readonly compared: (index: number, lines: Lines) => void;
+  /** The name that the reader asks about, or nothing when there is none where they are. */
+  readonly named: (spot: NameSpot | undefined, wentOn: boolean) => void;
   /** The button for whitespace changes of a file was clicked. */
   readonly whitespace: (index: number) => void;
   /** Lines were marked, or their marks were taken away. */
@@ -108,7 +112,7 @@ export interface ReviewPane {
   /** Goes to the current match, and opens its file. */
   readonly match: () => void;
   /** Goes to a line of a file, or to the code closest to it, and opens the file. */
-  readonly line: (index: number, line: Spot) => void;
+  readonly line: (index: number, line: Aim) => void;
   /** Remembers what is at the top, for `goBack`. */
   readonly remember: () => void;
   readonly goBack: () => void;
@@ -119,6 +123,7 @@ export interface ReviewPane {
   readonly comment: () => void;
   /** Asks which lines to find similar edits for: what is selected, or the current change. */
   readonly compare: () => void;
+  readonly names: Pick<Names, 'ask' | 'mark' | 'follow' | 'forget'>;
   readonly showComments: Comments['set'];
   /** Says what is in the boxes of the comments, for a newer version to go on with. */
   readonly writing: Comments['writing'];

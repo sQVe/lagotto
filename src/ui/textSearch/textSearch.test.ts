@@ -19,6 +19,7 @@ const line = (file: number, count = 1): typeof FoundLine.Type => ({
     [0, 0],
   ],
   count,
+  starts: [0],
   excerpt: ['', 'text', ''],
 });
 

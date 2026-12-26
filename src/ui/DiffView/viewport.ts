@@ -32,6 +32,7 @@ import { textWidth } from './layout/textWidth.ts';
 import { matchMarks } from './matchMarks.ts';
 import type { Search } from './matchMarks.ts';
 import type { Mounted } from './mounted.ts';
+import { diffNames } from './names/names.ts';
 import { blockDrawing } from './pages/blockDrawing.ts';
 import { blockHeights } from './pages/blockHeights.ts';
 import { foreground } from './pages/foreground.ts';
@@ -260,12 +261,13 @@ export const viewport = (
 
   const matches = matchMarks((index) => documents.loaded.get(index)?.visible ?? []);
   let searching: Search | undefined;
+  const names = diffNames({ ...review, matches, selecting, report: report.named });
 
   const { attach, fillGap, prune } = blockDrawing({
     ...review,
     prefetcher,
     foreground: visibleLoading,
-    matches,
+    matches: names.marks,
     wraps: () => look.drawing.wrap,
     observer: () => observer,
     attachHeader: headers.attach,
@@ -367,6 +369,7 @@ export const viewport = (
   const buttons = selectedButtons({
     ...place,
     aboutSelected: subjects.aboutSelected,
+    noteName: names.note,
     depthOf: depths.depthOf,
     mark() {
       presses.pressSelected();
@@ -646,7 +649,7 @@ export const viewport = (
     }
   };
 
-  const jump = lineJump({ ...arranged, placeAtTop: list.placeAtTop, move, open });
+  const jump = lineJump({ ...arranged, list, hidden, late, move, open });
 
   comments.set(initial.comments);
   observer.observe(node);
@@ -702,6 +705,7 @@ export const viewport = (
     locate,
     comment: actions.comment,
     compare: comparing({ ...arranged, aboutHere: subjects.aboutHere, report: report.compared }),
+    names,
     showComments: comments.set,
     writing: written.writing,
     attaching: comments.attaching,
