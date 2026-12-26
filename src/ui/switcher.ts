@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 import type { Html } from 'effect/ui/html';
 
-import { relevantBranches } from '../core/branchList.ts';
+import { lastOpened, relevantBranches } from '../core/branchList.ts';
 import { ListedBranches } from '../core/review.ts';
 import type { ListedBranch, Repository, Review } from '../core/review.ts';
 import { icons } from '../kit/icons/icons.ts';
@@ -110,10 +110,12 @@ export const listGroups = <M>(
 ): readonly PaletteGroup<M>[] => {
   const words = wordsOf(query);
 
-  const describe = ({ folder, name, remote, changed }: ListedBranch) => {
+  const describe = ({ folder, name, remote, changed, seen }: ListedBranch) => {
     const place = lastName(folder);
     const isByFolder = words.some((word) => !name.toLowerCase().includes(word));
     const age = ageOf(changed, now);
+    // The page itself says when the one on screen has newer changes.
+    const isNew = seen?.isOutdated === true && folder !== current;
 
     return {
       label: folder,
@@ -121,13 +123,15 @@ export const listGroups = <M>(
       ...(isByFolder ? { note: place } : {}),
       marks: { name: marksIn(name, words), note: isByFolder ? marksIn(place, words) : [] },
       icon: icons.branch,
+      ...(isNew && { mark: 'Changed since you were here' }),
       detail: remote === 'deleted' ? 'Remote deleted · ' + age : age,
       current: folder === current,
       message: picked(folder),
     };
   };
 
-  const relevant = relevantBranches(branches, { opened: [current, ...visited], now });
+  const opened = Array.from(new Set([current, ...visited, ...lastOpened(branches, now)]));
+  const relevant = relevantBranches(branches, { opened, now });
 
   if (words.length > 0) {
     const others = branches
@@ -148,11 +152,22 @@ export const listGroups = <M>(
     return [{ name: project, commands: last.map(describe) }];
   }
 
-  const recent = visited
+  // The one that the reader just left is always there, so that Enter goes back to it.
+  const recent = opened
     .flatMap((folder) => branches.filter((branch) => branch.folder === folder))
+    .filter((branch) => visited.includes(branch.folder) || relevant.includes(branch))
+    .filter(({ folder }) => folder !== current)
     .slice(0, mostRecent);
 
-  const listed = relevant.filter((branch) => !recent.includes(branch)).slice(0, mostListed);
+  // Many quiet ones that were opened would otherwise push out the ones to look at again.
+  const first = [
+    ...relevant.filter(({ folder }) => folder === current),
+    ...relevant.filter(({ seen }) => seen?.isOutdated === true),
+  ];
+
+  const listed = Array.from(new Set([...first, ...relevant]))
+    .filter((branch) => !recent.includes(branch))
+    .slice(0, mostListed);
 
   return [
     { name: 'Recent', commands: recent.map(describe) },

@@ -47,7 +47,11 @@ branch, delete the upstream of one, and leave one without changes.
 3. Press Ctrl+O and Enter. Expect the first branch, and its marks and comments as they were.
 4. Type the branch whose upstream is gone. Expect “Remote deleted” beside it. Press Ctrl+O and
    expect the list to close.
-5. Delete the folder of a listed worktree while the list is open, and pick it. Expect a message that
+5. Commit in the first worktree and press Ctrl+O. Expect an orange dot in place of its icon, and
+   none on a branch that you never opened. Go there and back, and expect the dot to be gone.
+6. Reload the page. Expect the branch that was on screen. Restart the app and press Ctrl+O. Expect
+   the last branches under Recent.
+7. Delete the folder of a listed worktree while the list is open, and pick it. Expect a message that
    says so, and the review on screen as it was.
 
 ## Find files in the tree

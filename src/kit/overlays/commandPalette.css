@@ -108,6 +108,22 @@
   }
 }
 
+/* As wide as an icon, so that the names stay in line. */
+.paletteMark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 16px;
+
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-control-selected-mark);
+  }
+}
+
 .paletteName,
 .paletteNote {
   overflow: hidden;

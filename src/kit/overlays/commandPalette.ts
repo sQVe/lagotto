@@ -18,6 +18,8 @@ interface PaletteCommand<M> {
   /** The letters to mark, because typing found them, counted in whole characters. */
   readonly marks?: { readonly name: readonly number[]; readonly note: readonly number[] };
   readonly icon: string;
+  /** What a dot in place of the icon says. */
+  readonly mark?: string;
   readonly detail?: string | undefined;
   /** Marks an option that is in effect now. */
   readonly current?: boolean;
@@ -79,13 +81,19 @@ export const commandPalette = <M>(
   };
 
   const drawRow = (command: PaletteCommand<M>) => {
-    const { label, name = label, note = '', marks, icon, detail, keys, current, opens } = command;
+    const { label, name = label, note = '', marks, icon, mark, detail } = command;
+    const { keys, current, opens } = command;
     const marker = current === true ? h.span.class('paletteCurrent').children('Current') : null;
     const hint = keys ? keyHints(h, keys) : null;
     const arrow = opens === true ? drawPaletteIcon(icons.next) : null;
 
+    const start =
+      mark === undefined
+        ? drawPaletteIcon(icon)
+        : h.span.class('paletteMark').attr('role', 'img').attr('aria-label', mark).attrs(tip(mark));
+
     return [
-      drawPaletteIcon(icon),
+      start,
       h.span.class('paletteName').children(drawText(name, marks?.name)),
       note === '' ? null : h.span.class('paletteNote').children(drawText(note, marks?.note)),
       h.span.class('paletteDetail').children(marker, detail, hint, arrow),

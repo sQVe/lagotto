@@ -9,6 +9,7 @@ import { openVersion } from '../core/git/since/since.ts';
 import type { Since } from '../core/git/since/since.ts';
 import type { savedLoads } from '../core/loads/file.ts';
 import { ReviewError } from '../core/review.ts';
+import type { Reading } from './openings.ts';
 import type { Seen } from './sinceView.ts';
 
 export type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
@@ -24,6 +25,8 @@ export interface Loaded {
   readonly scope: Scope.Closeable;
   readonly review: OpenReview;
   readonly opened: number;
+  /** Differs once the worktree holds something else than just before the load. */
+  readonly held: string;
   readonly seen: Seen;
   /** What the load is known by, once the changes are kept for a later one. */
   readonly remembered: Effect.Effect<string, ReviewError>;
@@ -37,9 +40,7 @@ type Services = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 
 interface LoadedReviews {
   /** Keeps the review that is read, until no window shows it. */
-  readonly load: (
-    reading: Effect.Effect<OpenReview, ReviewError, Services | Scope.Scope>,
-  ) => Effect.Effect<Loaded, ReviewError, Services>;
+  readonly load: (reading: Reading) => Effect.Effect<Loaded, ReviewError, Services>;
   /** Goes on with a review that another window shows, which is there until that one closes. */
   readonly share: (id: string) => Effect.Effect<Loaded, ReviewError>;
   /** Deletes what was loaded once no window shows it. */
@@ -93,12 +94,12 @@ export const loadedReviews = (
     );
   });
 
-  const load = Effect.fn('load')(function* (reading: Parameters<LoadedReviews['load']>[0]) {
+  const load = Effect.fn('load')(function* (reading: Reading) {
     const scope = yield* Scope.fork(lifetime);
 
     return yield* Effect.gen(function* () {
       const opened = yield* Clock.currentTimeMillis;
-      const review = yield* Scope.provide(reading, scope);
+      const { review, held } = yield* Scope.provide(reading, scope);
       // Closes after what is forked below, which can still be writing to its folder.
       const files = yield* Scope.fork(scope);
       const remembered = yield* Deferred.make<string, ReviewError>();
@@ -114,6 +115,7 @@ export const loadedReviews = (
         scope,
         review,
         opened,
+        held,
         seen: new Map(),
         remembered: Deferred.await(remembered),
         comparison: Fiber.join(comparing),

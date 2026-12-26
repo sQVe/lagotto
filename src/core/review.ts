@@ -480,6 +480,15 @@ export const ListedBranch = Schema.Struct({
   /** When a file or a commit in it last changed, and when it was made, in milliseconds. */
   changed: Schema.Finite,
   made: Schema.Finite,
+  /** Nothing when the reader never opened it. */
+  seen: Schema.optionalKey(
+    Schema.Struct({
+      /** When the reader last opened it. */
+      at: Schema.Finite,
+      /** Whether it holds something else now. */
+      isOutdated: Schema.Boolean,
+    }),
+  ),
 });
 
 export type ListedBranch = typeof ListedBranch.Type;

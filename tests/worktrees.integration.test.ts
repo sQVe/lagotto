@@ -1,12 +1,13 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Effect, FileSystem, Layer } from 'effect';
+import { Effect, FileSystem, Layer, Schedule } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import { Socket } from 'effect/socket';
 import { expect } from 'vitest';
 
 import { host } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
+import type { Folders } from '../src/core/choices/file.ts';
 import { Reviews } from '../src/core/review.ts';
 import { makeFolders } from './hosts/makeFolders.ts';
 import { runGit } from './runGit.ts';
@@ -23,8 +24,8 @@ const commitFile = Effect.fn('commitFile')(function* (folder: string, name: stri
 });
 
 /** Starts a host in a folder, and connects to it. */
-const connectTo = Effect.fn('connectTo')(function* (root: string) {
-  const connect = yield* host(root, yield* makeFolders);
+const connectTo = Effect.fn('connectTo')(function* (root: string, folders?: Folders) {
+  const connect = yield* host(root, folders ?? (yield* makeFolders));
   const channel = new MessageChannel();
 
   connect(messageSocket(channel.port2));
@@ -53,6 +54,18 @@ const start = Effect.gen(function* () {
     );
 
   return { files, outside, root, client, addWorktree };
+});
+
+/** A repository with a program that Git starts when it looks for changes. It leaves a file behind. */
+const makeWatched = Effect.fn('makeWatched')(function* (folder: string, ran: string) {
+  const files = yield* FileSystem.FileSystem;
+
+  yield* files.makeDirectory(folder);
+  yield* runGit(folder, ['init', '-qb', 'main']);
+  yield* commitFile(folder, 'secret.txt');
+  yield* files.writeFileString(folder + '/watch.sh', '#!/bin/sh\ntouch "' + ran + '"\n');
+  yield* files.chmod(folder + '/watch.sh', 0o755);
+  yield* runGit(folder, ['config', 'core.fsmonitor', folder + '/watch.sh']);
 });
 
 it.live('lists each worktree with what it changes', () =>
@@ -156,13 +169,28 @@ it.live('refuses a folder that is not a worktree of the repository', () =>
     const { files, outside, client } = yield* start;
     const other = outside + '/other';
 
-    yield* files.makeDirectory(other);
-    yield* runGit(other, ['init', '-qb', 'main']);
-    yield* commitFile(other, 'secret.txt');
+    yield* makeWatched(other, outside + '/ran');
     yield* client.readReview({});
 
     const error = yield* Effect.flip(client.readReview({ folder: other }));
     expect(error).toMatchObject({ message: 'There is no worktree in ' + other + ' any more.' });
+    expect(yield* files.exists(outside + '/ran')).toBe(false);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('never looks for changes in another repository that took the place of a worktree', () =>
+  Effect.gen(function* () {
+    const { files, outside, client, addWorktree } = yield* start;
+    const topic = yield* addWorktree('topic', '-b', 'topic');
+
+    yield* client.readReview({});
+    yield* client.readReview({ folder: topic });
+    yield* files.remove(topic, { recursive: true });
+    yield* makeWatched(topic, outside + '/ran');
+
+    const error = yield* Effect.flip(client.readReview({ folder: topic }));
+    expect(error).toMatchObject({ message: 'There is no worktree in ' + topic + ' any more.' });
+    expect(yield* files.exists(outside + '/ran')).toBe(false);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -341,6 +369,161 @@ it.live('knows a branch that follows another one from one that is pushed', () =>
 
     const { branches } = yield* client.findBranches();
     expect(new Set(branches.map(({ remote }) => remote))).toEqual(new Set(['none']));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('knows after a restart when each branch was opened', () =>
+  Effect.gen(function* () {
+    const { root, addWorktree } = yield* start;
+    const folders = yield* makeFolders;
+    const topic = yield* addWorktree('topic', '-b', 'topic');
+    const detached = yield* addWorktree('detached', '--detach');
+
+    yield* addWorktree('never', '-b', 'never');
+
+    const client = yield* connectTo(root, folders);
+
+    const { now: before } = yield* client
+      .readReview({})
+      .pipe(Effect.andThen(client.findBranches()));
+
+    yield* client.readReview({ folder: topic });
+    yield* client.readReview({ folder: detached });
+
+    const findSeen = Effect.gen(function* () {
+      const again = yield* connectTo(root, folders);
+
+      yield* again.readReview({});
+      const { branches } = yield* again.findBranches();
+
+      return new Map(branches.map(({ name, seen }) => [name, seen?.at]));
+    });
+
+    const seen = yield* findSeen.pipe(
+      Effect.repeat({
+        until: (found) => found.get('detached') !== undefined,
+        schedule: Schedule.spaced('20 millis'),
+      }),
+      Effect.timeout('5 seconds'),
+    );
+
+    expect(seen.get('topic')).toBeGreaterThanOrEqual(before);
+    expect(seen.get('detached')).toBeGreaterThanOrEqual(seen.get('topic') ?? Infinity);
+    expect(seen.get('never')).toBeUndefined();
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('opens the last worktree again when the page reloads, or the first when it is gone', () =>
+  Effect.gen(function* () {
+    const { files, root, client, addWorktree } = yield* start;
+    const topic = yield* addWorktree('topic', '-b', 'topic');
+
+    yield* client.readReview({});
+    yield* client.readReview({ folder: topic });
+
+    const last = yield* client.readReview({});
+    expect(last.review).toMatchObject({ folder: topic });
+
+    yield* files.remove(topic, { recursive: true });
+
+    const first = yield* client.readReview({});
+    expect(first.review).toMatchObject({ folder: root });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('says which branches changed since they were opened', () =>
+  Effect.gen(function* () {
+    const { files, root, client, addWorktree } = yield* start;
+    const names = ['same', 'pulled', 'restored', 'deleted', 'edited', 'committed'] as const;
+
+    for (const name of names) {
+      const folder = yield* addWorktree(name, '-b', name);
+
+      yield* commitFile(folder, name + '.txt');
+    }
+
+    const folderOf = (name: (typeof names)[number]) => root.replace(/main$/u, name);
+
+    const editIn = (name: (typeof names)[number], text: string) =>
+      files.writeFileString(folderOf(name) + '/first.txt', text);
+
+    yield* editIn('restored', 'Edited.\n');
+    yield* editIn('same', 'Edited.\n');
+    // Git lists new files last, until they are staged.
+    yield* files.writeFileString(folderOf('same') + '/a.txt', 'New.\n');
+    yield* files.remove(folderOf('deleted') + '/first.txt');
+    yield* files.writeFileString(root + '/.git/info/exclude', '*.log\n');
+
+    yield* client.readReview({});
+
+    for (const name of names) {
+      yield* client.readReview({ folder: folderOf(name) });
+    }
+
+    const findChanged = Effect.map(client.findBranches(), ({ branches }) =>
+      branches.flatMap(({ name, seen }) => (seen?.isOutdated === true ? [name] : [])),
+    );
+
+    yield* client.findBranches().pipe(
+      Effect.repeat({
+        until: ({ branches }) => branches.every(({ seen }) => seen !== undefined),
+        schedule: Schedule.spaced('20 millis'),
+      }),
+      Effect.timeout('5 seconds'),
+    );
+
+    expect(yield* findChanged).toEqual([]);
+
+    yield* files.writeFileString(folderOf('pulled') + '/theirs.txt', 'Theirs.\n');
+    yield* runGit(folderOf('pulled'), ['add', '.']);
+
+    yield* runGit(folderOf('pulled'), ['commit', '-qm', 'theirs'], {
+      GIT_COMMITTER_DATE: '2001-01-01T00:00:00Z',
+    });
+
+    yield* runGit(folderOf('restored'), ['checkout', '-q', '--', 'first.txt']);
+    yield* runGit(folderOf('same'), ['add', '.']);
+    yield* files.writeFileString(folderOf('deleted') + '/build.log', 'Built.\n');
+    yield* editIn('edited', 'Edited.\n');
+    yield* commitFile(folderOf('committed'), 'more.txt');
+
+    expect((yield* findChanged).toSorted()).toEqual(['committed', 'edited', 'pulled', 'restored']);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('says why the last worktree cannot be read, and opens the first after that', () =>
+  Effect.gen(function* () {
+    const { root, client, addWorktree } = yield* start;
+    const topic = yield* addWorktree('topic', '-b', 'topic');
+
+    yield* client.readReview({});
+    yield* client.readReview({ folder: topic });
+    yield* runGit(topic, ['switch', '-q', '--orphan', 'alone']);
+    yield* commitFile(topic, 'alone.txt');
+
+    const error = yield* Effect.flip(client.readReview({}));
+    expect(error).toMatchObject({ message: 'No common base found with main.' });
+
+    const { review } = yield* client.readReview({});
+    expect(review).toMatchObject({ folder: root });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('never opens the repository around the first worktree when the page reloads', () =>
+  Effect.gen(function* () {
+    const { files, outside, root } = yield* start;
+    const inner = root + '/inner';
+
+    yield* runGit(root, ['clone', '-q', root, outside + '/other']);
+    yield* runGit(outside + '/other', ['worktree', 'add', '-q', '-b', 'inner', inner]);
+
+    const client = yield* connectTo(inner);
+
+    yield* client.readReview({});
+    yield* files.remove(inner + '/.git');
+
+    const error = yield* Effect.flip(client.readReview({}));
+    expect(error).toMatchObject({ message: 'There is no worktree in ' + inner + ' any more.' });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

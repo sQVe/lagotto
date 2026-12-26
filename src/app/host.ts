@@ -1,15 +1,4 @@
-import {
-  Clock,
-  Effect,
-  Exit,
-  Layer,
-  Option,
-  Queue,
-  Schema,
-  Scope,
-  Semaphore,
-  Struct,
-} from 'effect';
+import { Effect, Exit, Layer, Option, Queue, Schema, Scope, Semaphore, Struct } from 'effect';
 import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -28,6 +17,7 @@ import { codeAt, quoteLines } from '../core/comments/quotes.ts';
 import { startEditor } from '../core/editor/start.ts';
 import { countLines, noLines } from '../core/lineRanges.ts';
 import { savedLoads } from '../core/loads/file.ts';
+import { savedReviews } from '../core/openedReviews.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 import type {
   Cleared,
@@ -47,6 +37,7 @@ import { isEditedSince, keyOf } from '../core/viewed/queue.ts';
 import type { ClearedFile, MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
 import { ChosenBase, readViewed } from '../core/viewed/viewed.ts';
 import type { NewMark, ViewedFile, ViewedFiles } from '../core/viewed/viewed.ts';
+import { branchLists } from './branchLists.ts';
 import { loadedReviews } from './loadedReviews.ts';
 import type { Loaded, OpenReview } from './loadedReviews.ts';
 import { openings } from './openings.ts';
@@ -252,6 +243,7 @@ export const host = Effect.fn('host')(function* (
   const viewed = savedViewed(folders.data);
   const comments = savedComments(folders.data);
   const loads = savedLoads(folders.data);
+  const visits = savedReviews(folders.data);
   const reviews = loadedReviews(loads, lifetime);
   /** What each comment is about, so that one that was deleted by mistake can come back as it was. */
   const quoted = new Map<string, SavedComment>();
@@ -532,6 +524,7 @@ export const host = Effect.fn('host')(function* (
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
   const opening = openings(root);
+  const findBranches = branchLists({ opening, visits });
   const reloads = new Map<number, Semaphore.Semaphore>();
 
   const clear = Effect.fn('clear')(function* (id: number) {
@@ -548,12 +541,6 @@ export const host = Effect.fn('host')(function* (
 
       yield* reviews.release(previous.loaded);
     }
-  });
-
-  const findBranches = Effect.gen(function* () {
-    const branches = yield* opening.list;
-
-    return { branches, now: yield* Clock.currentTimeMillis };
   });
 
   const show = Effect.fn('show')(function* (loaded: Loaded, isSince: boolean) {
@@ -599,6 +586,7 @@ export const host = Effect.fn('host')(function* (
     client: number,
     acquire: ReturnType<typeof reviews.load>,
     view: 'whole' | 'since',
+    /** Only for a review that is read. Another view of a loaded one opens nothing. */
     saveBaseOf?: ReturnType<typeof askFor>['save'],
   ) => {
     const gate = reloads.get(client) ?? Semaphore.makeUnsafe(1);
@@ -631,7 +619,19 @@ export const host = Effect.fn('host')(function* (
         return yield* Effect.interrupt;
       }
 
-      opening.wentTo(loaded.review);
+      if (saveBaseOf) {
+        opening.wentTo(loaded.review);
+
+        const remembering = visits.remember({
+          repository: loaded.review.repository,
+          branch: loaded.review.place.branch,
+          folder: loaded.review.root,
+          opened: loaded.opened,
+          state: loaded.held,
+        });
+
+        yield* Effect.forkIn(remembering, lifetime);
+      }
 
       const forgetting = Effect.all([viewed.forgetOld, loads.forgetOld]);
 
@@ -671,7 +671,7 @@ export const host = Effect.fn('host')(function* (
       const { ask, save } = askFor(picked);
 
       const reading =
-        folder === undefined ? opening.openFirst(ask) : opening.openFolder(folder, ask);
+        folder === undefined ? opening.openLast(ask) : opening.openFolder(folder, ask);
 
       return open(client.id, reviews.load(reading), 'whole', save);
     },

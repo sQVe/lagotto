@@ -61,7 +61,8 @@ Before the reader types, list only branches with changes that are not finished a
 the last week, and only a few of them. Agents leave many worktrees behind, and no rule about Git
 alone made the list short. A branch that was deleted on the remote counts as finished. Say that it
 was deleted and not that it was merged, because Git cannot tell after a squash merge. Typing finds
-every worktree.
+every worktree. Put those that the reader opened first, and of those the ones that changed since,
+because a busy week would otherwise fill the list with branches that need nothing.
 
 ## Consequences
 

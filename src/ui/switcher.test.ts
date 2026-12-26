@@ -98,3 +98,69 @@ it.each([
 ])('says how long ago %i was as %s', (age, words) => {
   expect(ageOf(now - age, now)).toBe(words);
 });
+
+const day = 86_400_000;
+const seenAt = (at: number) => ({ at, isOutdated: false });
+
+it.each([
+  ['was never opened', {}, false],
+  ['changed since the reader was there', { seen: { at: now, isOutdated: true } }, true],
+  ['is as the reader left it', { seen: { at: now, isOutdated: false } }, false],
+] as const)('marks a branch that %s: %o', (_, own, isMarked) => {
+  const listed = [branch('feat/one', 5, own)];
+
+  const [row] = listGroups(
+    { branches: listed, now },
+    { folder: '/work/other', visited: [], project: 'Lagotto' },
+    '',
+    (picked) => picked,
+  ).flatMap(({ commands }) => commands);
+
+  expect(row?.mark !== undefined).toBe(isMarked);
+});
+
+it('does not mark the one on screen, which says it by itself', () => {
+  const listed = [branch('feat/two', 5, { seen: { at: 0, isOutdated: true } })];
+
+  const [row] = listGroups(
+    { branches: listed, now },
+    { folder: '/work/feat-two', visited: [], project: 'Lagotto' },
+    '',
+    (picked) => picked,
+  ).flatMap(({ commands }) => commands);
+
+  expect(row?.mark).toBeUndefined();
+});
+
+it('starts with those that were opened before, the last one first', () => {
+  const listed = [
+    branch('feat/new', 1),
+    branch('feat/earlier', 2, { seen: seenAt(now - 2 * day) }),
+    branch('feat/later', 3, { seen: seenAt(now - day) }),
+    branch('feat/merged', 4, { seen: seenAt(now), remote: 'deleted' }),
+    branch('feat/old', 30 * 1440, { seen: seenAt(now - 8 * day) }),
+    branch('feat/now', 6, { seen: seenAt(now) }),
+  ];
+
+  const place = { folder: '/work/feat-now', visited: [], project: 'Lagotto' };
+
+  expect(namesIn(listGroups({ branches: listed, now }, place, '', (picked) => picked))).toEqual({
+    Recent: ['feat/later', 'feat/earlier'],
+    Lagotto: ['feat/now', 'feat/new'],
+  });
+});
+
+it('lists the changed ones that were opened before the quiet ones, after the one on screen', () => {
+  const quiet = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((name, index) =>
+    branch(name, 10, { seen: seenAt(now - index * minute) }),
+  );
+
+  const changed = branch('changed', 1, { seen: { at: now - day, isOutdated: true } });
+  const place = { folder: '/work/a', visited: [], project: 'Lagotto' };
+  const found = { branches: [...quiet, changed], now };
+
+  expect(namesIn(listGroups(found, place, '', (picked) => picked))).toEqual({
+    Recent: ['b', 'c', 'd'],
+    Lagotto: ['a', 'changed', 'e', 'f', 'g'],
+  });
+});
