@@ -17,8 +17,9 @@ const cannotRun = (error: PlatformError.PlatformError) => {
 };
 
 export const execute = Effect.fn('execute')(
-  function* (root: string, args: string[], input?: string, indexFile?: string) {
-    const stdin = input === undefined ? 'ignore' : Stream.encodeText(Stream.make(input));
+  function* (root: string, args: string[], input?: string | Uint8Array, indexFile?: string) {
+    const bytesIn = typeof input === 'string' ? new TextEncoder().encode(input) : input;
+    const stdin = bytesIn === undefined ? 'ignore' : Stream.make(bytesIn);
 
     const child = yield* ChildProcess.make('git', ['-C', root, '-c', 'color.ui=false', ...args], {
       ...gitEnvironment,

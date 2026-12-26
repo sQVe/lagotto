@@ -244,6 +244,8 @@ export const indexPatch = (
   files: Entry[],
   slices: Slice[],
   start: number,
+  /** The first and last lines of the comments in each path, in the new version. */
+  commented: ReadonlyMap<string, ReadonlyMap<number, number>> = new Map(),
 ): { push: (chunk: Uint8Array) => void; finish: () => number } => {
   const listed = Array.isArray(names) ? undefined : names;
   const entries = Array.isArray(names) ? names : names?.entries;
@@ -341,8 +343,11 @@ export const indexPatch = (
     }
 
     inHunk = false;
-    split.open();
-    unified.open();
+
+    const lines = commented.get(file?.path ?? '');
+
+    split.open(lines);
+    unified.open(lines);
   };
 
   const begin = (data: Buffer) => {
