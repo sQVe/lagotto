@@ -18,6 +18,7 @@ interface Viewing extends Hiding {
     readonly files: readonly (Hiding['review']['files'][number] & {
       readonly additions: number;
       readonly deletions: number;
+      readonly commented?: Lines['new'];
     })[];
   };
   readonly listed: readonly number[];
@@ -127,9 +128,10 @@ const leftOf = (model: Viewing, index: number, viewed: Lines) => {
     return countLines(removeLines(changes.drawn, viewed));
   }
 
-  const { additions = 0, deletions = 0 } = model.review.files[index] ?? {};
+  const { additions = 0, deletions = 0, commented = [] } = model.review.files[index] ?? {};
+  const asked = countLines({ old: [], new: commented });
 
-  return additions + deletions - countLines(viewed);
+  return additions + deletions + asked - countLines(viewed);
 };
 
 /** Counts what is left of each file again, after its whitespace changes hide or show. */

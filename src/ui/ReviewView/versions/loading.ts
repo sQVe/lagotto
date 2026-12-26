@@ -1,15 +1,22 @@
 import { Struct } from 'effect';
 
-import { withUnsaved } from '../viewed.ts';
-import type { Ready } from './definition.ts';
-import type { SaveComments, SaveMarks } from './host.ts';
-import { ReadAgain } from './host.ts';
-import { saveChanges, saveComments } from './sending.ts';
+import { withUnsaved } from '../../viewed.ts';
+import type { Ready } from '../definition.ts';
+import type { SaveComments, SaveMarks } from '../host.ts';
+import { ReadAgain, ShowLoaded } from '../host.ts';
+import { saveChanges, saveComments } from '../sending.ts';
 
 type Saves = ReturnType<typeof SaveMarks.make | typeof SaveComments.make>;
 
-const refusedLoad =
-  'The changes are not loaded, because some of your marks or comments are not saved. Load again to go on without them.';
+type View = Ready['load']['view'];
+
+const unsaved = ', because some of your marks or comments are not saved. ';
+
+const refusals: Record<View, string> = {
+  newest: 'The changes are not loaded' + unsaved + 'Load again to go on without them.',
+  since: 'The new edits are not shown' + unsaved + 'Try again to go on without them.',
+  whole: 'The whole branch is not shown' + unsaved + 'Try again to go on without them.',
+};
 
 /** Saves marks, moves and comments that could not be saved before. */
 const saveAgain = (model: Ready): { model: Ready; run: Saves[] } => {
@@ -29,11 +36,14 @@ const saveAgain = (model: Ready): { model: Ready; run: Saves[] } => {
 const continueLoad = (
   model: Ready,
   skipsUnsaved = false,
-): { model: Ready; run: (Saves | ReturnType<typeof ReadAgain.make>)[] } => {
+): {
+  model: Ready;
+  run: (Saves | ReturnType<typeof ReadAgain.make | typeof ShowLoaded.make>)[];
+} => {
   const { load } = model;
   const isSaving = model.saves > 0 || model.savingComments;
-  const unsaved = [model.unsavedMarks, model.unsavedPlaces, model.unsavedComments];
-  const isUnsaved = unsaved.some(({ length }) => length > 0);
+  const failed = [model.unsavedMarks, model.unsavedPlaces, model.unsavedComments];
+  const isUnsaved = failed.some(({ length }) => length > 0);
 
   if (isSaving) {
     return { model: { ...model, load: { ...load, step: 'waiting' } }, run: [] };
@@ -44,11 +54,16 @@ const continueLoad = (
   }
 
   const version = load.version + 1;
-  const { base } = load;
+  const { view, base } = load;
+
+  const read =
+    view === 'newest'
+      ? ReadAgain.make({ version, ...(base ? { base } : {}) })
+      : ShowLoaded.make({ version, id: model.review.id, view });
 
   return {
     model: { ...model, load: { ...load, step: 'reading', version } },
-    run: [ReadAgain.make({ version, ...(base ? { base } : {}) })],
+    run: [read],
   };
 };
 
@@ -63,24 +78,30 @@ export const refuseLoad = (model: Ready): Ready =>
         ...model,
         load: { ...model.load, step: 'none' },
         reached: '',
-        loadProblem: refusedLoad,
+        loadProblem: refusals[model.load.view],
       }
     : model;
 
-const beginLoad = (model: Ready) => {
+const beginLoad = (model: Ready, view: View) => {
   // A mark can fail each time, such as on a full disk, and must not stop every load.
-  const skipsUnsaved = model.loadProblem === refusedLoad;
-  const started = { ...model, loadProblem: undefined, reached: 'Loading changes…' };
+  const skipsUnsaved = model.loadProblem === refusals[view];
+  const reached = view === 'newest' ? 'Loading changes…' : model.reached;
+  const load = { ...model.load, view };
+  const started = { ...model, load, loadProblem: undefined, reached };
 
   return continueLoad(started, skipsUnsaved);
 };
 
-export const startLoad = (model: Ready): ReturnType<typeof continueLoad> => {
+/** Reads newer changes, or another view of those that are loaded. */
+export const startLoad = (model: Ready, view: View = 'newest'): ReturnType<typeof continueLoad> => {
   if (model.load.step !== 'none') {
     return { model, run: [] };
   }
 
-  return beginLoad(model);
+  // Another view is of what is loaded, so it says nothing about a branch that was picked.
+  const load = view === 'newest' ? model.load : Struct.omit(model.load, ['base']);
+
+  return beginLoad({ ...model, load }, view);
 };
 
 /** Loads the review against another branch. A load that is under way starts over. */
@@ -90,5 +111,5 @@ export const loadBase = (model: Ready, name: string | null): ReturnType<typeof c
 
   const load = { ...Struct.omit(model.load, ['left']), base: { branch, name } };
 
-  return beginLoad({ ...model, load });
+  return beginLoad({ ...model, load }, 'newest');
 };

@@ -18,6 +18,7 @@ import { writtenPage } from './comments/writtenPage.ts';
 import { fileStates } from './fileHeader/fileStates.ts';
 import { fileHeaders, watchHeaders } from './fileHeader/headers.ts';
 import { gapStore } from './gaps/gaps.ts';
+import { goOn } from './kept/goOn.ts';
 import { nothingKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { returnToPlace } from './kept/returnToPlace.ts';
@@ -621,11 +622,13 @@ export const viewport = (
   const seen = seenPlace({
     ...arranged,
     lineAtTop: () => spot.checkHeld() ?? spot.lineAtTop(),
+    heldLine: spot.checkHeld,
   });
 
   const returning = returnToPlace({
     ...arranged,
     older,
+    initial,
     showLearned: late.show,
     pin: spot.pin,
   });
@@ -657,11 +660,7 @@ export const viewport = (
 
   shown.report(unknown);
 
-  returning.start(() => {
-    if (older.picked !== undefined) {
-      move.pick(older.picked);
-    }
-  });
+  returning.start(goOn({ ...arranged, depths, move, older, initial }));
 
   return {
     toggle: folds.toggle,
@@ -712,12 +711,12 @@ export const viewport = (
       screen.forget();
       draw();
     },
-    keep(): Omit<KeptReview, 'sameBase'> {
+    keep(holdsCurrent): Omit<KeptReview, 'sameBase'> {
       spot.checkChosen();
 
       return {
         // On the way back, the place is still the one to go back to.
-        place: returning.isReturning() ? older.place : seen.placeNow(),
+        place: returning.isReturning() ? older.place : seen.placeNow(holdsCurrent),
         picked: spot.chosen?.index === spot.current ? undefined : spot.chosen?.index,
         opened: gaps.keep(),
         ...seen.documentsNow(),
@@ -772,7 +771,7 @@ export const viewport = (
     hide: whitespaces.turn,
     // Files and pages keep their numbers, so the reading position and the open diffs survive.
     arrange(next): void {
-      const placeBefore = seen.placeNow();
+      const placeBefore = seen.placeNow(false);
 
       list.arrange(next);
       returning.goBack(placeBefore, move.pick);

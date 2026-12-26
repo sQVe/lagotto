@@ -1,6 +1,6 @@
 import { Buffer, isUtf8 } from 'node:buffer';
 
-import type { Lines } from '../lineRanges.ts';
+import type { LineRange, Lines } from '../lineRanges.ts';
 import { isPicturePath } from '../picturePath.ts';
 import { pager } from './pager.ts';
 import type { Slice, Stop } from './pager.ts';
@@ -32,6 +32,8 @@ interface Paged {
   headings?: string[];
   additions: number;
   deletions: number;
+  /** The unchanged new lines that are there because comments are about them. */
+  commented?: readonly LineRange[];
 }
 
 /** The diff of a file that leaves out whitespace changes, and how it compares with the whole one. */
@@ -202,6 +204,12 @@ const separator = '\0\0';
 const binary = 'Binary files ';
 const ids = 'index ';
 
+/**
+ * Stands in for the lines of a file that nobody edited and that has none to show.
+ * src/ui/DiffView/pages/pageRenderer/summary.ts looks for the words.
+ */
+export const unchangedFile = 'This file did not change.';
+
 export const readNames = (
   names: Uint8Array[],
   chunk: Uint8Array,
@@ -244,6 +252,8 @@ export const indexPatch = (
   files: Entry[],
   slices: Slice[],
   start: number,
+  /** The first and last lines of the comments in each path, in the new version. */
+  commented: ReadonlyMap<string, ReadonlyMap<number, number>> = new Map(),
 ): { push: (chunk: Uint8Array) => void; finish: () => number } => {
   const listed = Array.isArray(names) ? undefined : names;
   const entries = Array.isArray(names) ? names : names?.entries;
@@ -288,6 +298,10 @@ export const indexPatch = (
 
     file.changed = two.changed;
 
+    if (two.commented.length > 0) {
+      file.commented = two.commented;
+    }
+
     // Both layouts have the same pages unless a line replaces another, which takes a row more.
     if (sum(one.rows) !== sum(two.rows)) {
       file.unified = {
@@ -302,6 +316,8 @@ export const indexPatch = (
     split = pager(2);
     unified = pager(1);
   };
+
+  const findCommented = (entry: Entry | undefined) => commented.get(entry?.path ?? '');
 
   const nextFile = (data: Buffer) => {
     if (!secondHalf) {
@@ -341,8 +357,11 @@ export const indexPatch = (
     }
 
     inHunk = false;
-    split.open();
-    unified.open();
+
+    const lines = findCommented(file);
+
+    split.open(lines);
+    unified.open(lines);
   };
 
   const begin = (data: Buffer) => {
@@ -375,7 +394,9 @@ export const indexPatch = (
 
   const read = (entry: Entry, marker: string, data: Buffer) => {
     if (!inHunk) {
-      if (data.toString('utf8', 0, binary.length) === binary) {
+      const isBinary = data.toString('utf8', 0, binary.length) === binary;
+
+      if (isBinary || data.toString('utf8', 0, unchangedFile.length) === unchangedFile) {
         split.binary();
         unified.binary();
       } else if (marker === 'i' && data.toString('utf8', 0, ids.length) === ids) {

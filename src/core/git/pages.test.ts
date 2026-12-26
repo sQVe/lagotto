@@ -341,6 +341,36 @@ test('stops count on across hunks, also when Git shows no lines around an edit',
   ]);
 });
 
+test('a comment under unchanged lines is a stop, unless an edit is within three lines', () => {
+  const index: PatchIndex = { files: [], slices: [] };
+
+  const comments = new Map([
+    [2, 3],
+    [6, 7],
+    [14, 14],
+    [30, 30],
+  ]);
+
+  const parser = indexPatch(['M', 'a'], index.files, index.slices, 0, new Map([['a', comments]]));
+
+  parser.push(
+    Buffer.from('diff --git a/a b/a\n@@ -1,40 +1,41 @@\n' + same(15) + '+edit\n' + same(25)),
+  );
+
+  parser.finish();
+
+  expect(index.files[0]?.stops).toEqual([
+    [1, 2],
+    [15, 16],
+    [29, 30],
+  ]);
+
+  expect(index.files[0]?.commented).toEqual([
+    [2, 7],
+    [30, 30],
+  ]);
+});
+
 test('a binary file that changed is one stop, and a pure rename is none', () => {
   const names = ['R100', 'a', 'b'];
   const binary = patchOf('index 1..2 100644\nBinary files a/example and b/example differ\n');

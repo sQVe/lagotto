@@ -10,6 +10,7 @@ import { ReviewViewNoDeps } from '../src/ui/ReviewView/ReviewView.ts';
 type FoundLine = (typeof Found.Type)['lines'][number];
 
 export const review: typeof Review.Type = {
+  id: 'loaded',
   branch: 'topic',
   base: 'main',
   files: [

@@ -121,6 +121,7 @@ const openReview = (
   const returning = returnToPlace({
     ...parts,
     older,
+    initial: {},
     signal,
     files,
     collapsed,
@@ -425,6 +426,19 @@ test('a filter that ends before a load is back at its place wins', async () => {
 
   expect(await newer.filter([0, 1, 2])).toBe('Code 41');
   expect(newer.spot.lost).toBeUndefined();
+});
+
+test('a newer version that lists every file does not go back to what the filter left out', async () => {
+  const review = openReview(files);
+
+  review.scrollTo(1, 40);
+  await review.filter([0]);
+
+  const newer = await review.load(files, { shown: [0, 1, 2], now: [0, 1, 2] });
+
+  expect(newer.spot.lost).toBeUndefined();
+  await newer.filter([0]);
+  expect(await newer.filter([0, 1, 2])).toBe('Note 1');
 });
 
 test('a load keeps the distance into a file whose place has no text, such as a picture', async () => {

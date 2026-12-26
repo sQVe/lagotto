@@ -1,16 +1,16 @@
 import { Struct } from 'effect';
 
-import { commentedFile } from '../../core/review.ts';
-import type { Marks, Review } from '../../core/review.ts';
-import { moveBeside } from '../beside/beside.ts';
-import { loadComments } from '../comments.ts';
-import { narrow, outdate } from '../narrowing.ts';
-import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
-import type { SameFiles } from '../reload/sameFiles.ts';
-import { countMatches, matchAt } from '../textSearch/textSearch.ts';
-import { doneIn, withLeft } from '../viewed.ts';
-import type { Ready, ReviewMessage } from './definition.ts';
-import { settle } from './moving.ts';
+import { commentedFile } from '../../../core/review.ts';
+import type { Marks, Review } from '../../../core/review.ts';
+import { moveBeside } from '../../beside/beside.ts';
+import { loadComments } from '../../comments.ts';
+import { narrow, outdate } from '../../narrowing.ts';
+import { nearestNow, sameFiles, stillListed } from '../../reload/sameFiles.ts';
+import type { SameFiles } from '../../reload/sameFiles.ts';
+import { countMatches, matchAt } from '../../textSearch/textSearch.ts';
+import { doneIn, withLeft } from '../../viewed.ts';
+import type { Ready, ReviewMessage } from '../definition.ts';
+import { settle } from '../moving.ts';
 import {
   closedAtFirst,
   countKinds,
@@ -20,7 +20,7 @@ import {
   orderBy,
   shownAtFirst,
   viewAtFirst,
-} from './opening.ts';
+} from '../opening.ts';
 
 const describeGone = (path: string, hasComments: boolean) =>
   path +
@@ -31,11 +31,13 @@ const describeLoaded = (model: Ready, { base }: typeof Review.Type) =>
   base === model.review.base ? 'Loaded changes' : 'Compared with ' + base;
 
 /** Remembers which branch an answer left that a mark came before. A pick is about something else. */
-export const keepLeft = (model: Ready, { branch, leftBase }: typeof Review.Type): Ready => {
+export const keepLeft = (model: Ready, { id, branch, leftBase }: typeof Review.Type): Ready => {
   const isPicked = model.load.base !== undefined;
-  const isOther = branch !== model.review.branch;
+  // Another view of what is loaded says it again.
+  const isKnown = id === model.review.id;
+  const isAboutThis = branch === model.review.branch && !isKnown;
 
-  return leftBase === undefined || isPicked || isOther
+  return leftBase === undefined || isPicked || !isAboutThis
     ? model
     : { ...model, load: { ...model.load, left: leftBase } };
 };
@@ -78,7 +80,10 @@ const closeAgain = (
 };
 
 /** Moves the matches to where their files are now, until the search has run again. */
-const moveMatches = ({ found, at }: Pick<Ready, 'found' | 'at'>, { now }: SameFiles) => {
+export const moveMatches = (
+  { found, at }: Pick<Ready, 'found' | 'at'>,
+  { now }: SameFiles,
+): Pick<Ready, 'found' | 'at'> => {
   if (!found) {
     return { found, at };
   }
@@ -160,7 +165,7 @@ export const showNewer = (
 
   const current = {
     version,
-    load: { step: 'none' as const, version },
+    load: { step: 'none' as const, version, view: 'newest' as const },
     loadProblem: undefined,
     newer: undefined,
   };

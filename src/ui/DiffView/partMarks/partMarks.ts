@@ -133,7 +133,7 @@ export const partMarks = ({
 
     return text === undefined
       ? undefined
-      : linesBetween(readRows(diffOf(block, text), drawn), from, to);
+      : linesBetween(readRows(diffOf(block, text), drawn), from, to, block.file.commented);
   };
 
   const stretchesOf = (stop: Stop): readonly Stretch[] => {
