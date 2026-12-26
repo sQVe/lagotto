@@ -14,7 +14,7 @@ The empty folder keeps your own saved choices out of the journey.
 
 Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in both windows.
 
-1. Expect `feature` against `main` and five files. The tree shows src/main.ts in its folder and the
+1. Expect `feature` against `main` and five files. The tree shows main.ts with src beside it and the
    rest below it, and the diff starts with src/main.ts. README.md shows `Committed` and
    `Working tree` added. Save a screenshot.
 2. Press Page Down before you click anything. Expect the diff to scroll, with no outline around it.
@@ -66,8 +66,8 @@ branch, delete the upstream of one, and leave one without changes.
 ## Find files in the tree
 
 In the fixture, add a test, a workflow under `.github/`, a `pnpm-lock.yaml`, and a source file that
-`.gitattributes` marks `linguist-generated`. Replace a committed file with a folder of the same
-name.
+`.gitattributes` marks `linguist-generated`. Replace a committed file with a folder of the same name
+that holds two files.
 
 1. Open View, at the bottom of the sidebar, and pick Group files by kind. Expect the groups Code,
    Tests, Docs, Config and Generated, in that order, with the diff in the same order. Added and
@@ -95,16 +95,23 @@ name.
 
 Use the repository from the previous section, grouped by folder.
 
-1. Open a file and close its folder. Expect the folder to show how many files it hides, filled like
-   a selected file. Scroll the diff through the folder's files and on. Expect the folder to stay
-   closed, and the fill to move to the next file once the diff leaves the folder. Scroll back and
-   expect the folder filled again. Its accessible name says it includes the current file.
+1. Open a file in a folder with several and close that folder. Expect the folder to show how many
+   files it hides, filled like a selected file. Scroll the diff through the folder's files and on.
+   Expect the folder to stay closed, and the fill to move to the next file once the diff leaves the
+   folder. Scroll back and expect the folder filled again. Its accessible name says it includes the
+   current file.
 2. Search for a file in the closed folder. Expect the folder to open and show the match. Clear the
    search and expect it to close again.
 3. Group files by kind from View, close another folder, then turn it off. Expect each grouping to
    keep its own closed folders. A folder that holds only one folder shares its row, as in docs/adr,
    but never with a heading.
-4. Make the window 900 pixels wide. Expect the filter button inside the search field and the status
+4. Add files so that two folders in the same place hold one file each, both named index.ts. Expect
+   two rows with that name, each with its folder beside it, and the path in the tooltip. Collapse
+   all folders and expect both rows to stay. View all but one file of a folder with several, then
+   type the name of the last one in the filter. Expect the folder to keep its row each time. Narrow
+   the sidebar and expect the folder beside a name to lose its start, then to go, before the name
+   shortens.
+5. Make the window 900 pixels wide. Expect the filter button inside the search field and the status
    letters to stay inside the panel, and long names to shorten before the letters do.
 
 ## Filter the files

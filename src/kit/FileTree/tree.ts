@@ -665,6 +665,7 @@ export const drawTree = (
       childList: true,
       attributeFilter: [
         'data-tip-detail',
+        'data-beside',
         'data-button',
         'data-selected',
         'data-item-selected',

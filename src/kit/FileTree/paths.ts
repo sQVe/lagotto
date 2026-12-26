@@ -9,6 +9,12 @@ interface Folder {
   files: number;
 }
 
+interface Placed {
+  path: string;
+  /** The folders that have no row, because this is the only file in them. */
+  beside?: string;
+}
+
 const newFolder = (): Folder => ({ folders: new Map(), files: 0 });
 
 const segmentsOf = (path: string) => path.split('/').filter(Boolean);
@@ -40,6 +46,13 @@ const join = (parent: string, name: string) => (parent === '' ? name : parent + 
 // touching the letters.
 const joiner = '\u2009\u2215\u2009';
 
+// Pierre draws the end of a path as the name and keeps the focus by path. Characters without width
+// number the files that would get the same path, because paths from Git never show them.
+const digits = ['\u2060', '\u2061'];
+
+const hiddenNumber = (count: number) =>
+  Array.from(count.toString(2), (digit) => digits[Number(digit)]).join('');
+
 const holdsOnlyOneFolder = ({ folders, files }: Folder) => files === 0 && folders.size === 1;
 
 /** How many files each folder holds, at any depth. Folder paths end in a slash. */
@@ -55,6 +68,34 @@ export const countFiles = (paths: readonly string[]): Map<string, number> => {
   }
 
   return counts;
+};
+
+/**
+ * Take files out of folders that hold no other file. Give every file of the review, also those that
+ * the list leaves out, so that no file gets another path while others go.
+ */
+export const takeOutLone = (paths: readonly string[]): Placed[] => {
+  const counts = countFiles(paths);
+  const taken = new Map<string, number>();
+
+  return paths.map((path) => {
+    const folders = Array.from(path.matchAll(/\//gu), ({ index }) => path.slice(0, index + 1));
+    const folder = folders.find((around) => counts.get(around) === 1);
+
+    if (folder === undefined) {
+      return { path };
+    }
+
+    const outside = folder.lastIndexOf('/', folder.length - 2) + 1;
+    const start = path.lastIndexOf('/') + 1;
+    const around = path.slice(0, outside);
+    const name = path.slice(start);
+    const count = (taken.get(around + name) ?? 0) + 1;
+
+    taken.set(around + name, count);
+
+    return { path: around + hiddenNumber(count) + name, beside: path.slice(outside, start - 1) };
+  });
 };
 
 /**

@@ -64,28 +64,29 @@ export const describe = (root: ShadowRoot, actions: readonly Action[]): void => 
   }
 
   for (const row of root.querySelectorAll<HTMLElement>('[data-item-path]')) {
-    const { tipDetail } = row.dataset;
+    const { beside, tipDetail } = row.dataset;
+    const said = [beside, tipDetail].filter((part) => part !== undefined).join(' · ');
 
     // Rows that stick to the top have no role.
     if (row.role === 'treeitem') {
       describeSelected(row);
     }
 
-    if (tipDetail === undefined) {
+    if (said === '') {
       row.removeAttribute('aria-description');
     } else {
-      row.setAttribute('aria-description', tipDetail);
+      row.setAttribute('aria-description', said);
     }
 
     // The tree reuses its elements, so the icon can have been on another row.
     const icon = row.querySelector<SVGElement>('[data-item-section="decoration"] svg');
 
-    const said = headings.get(row.dataset['button'] ?? '');
+    const button = headings.get(row.dataset['button'] ?? '');
 
-    describeDecoration(row, said !== undefined);
+    describeDecoration(row, button !== undefined);
 
-    if (icon && !saysSame(icon, said)) {
-      describeIcon(icon, said);
+    if (icon && !saysSame(icon, button)) {
+      describeIcon(icon, button);
     }
   }
 };
