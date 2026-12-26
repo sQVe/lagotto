@@ -73,6 +73,7 @@ imports = ["core/review", "core/savedFile"]
 
 [modules."core/codeLinks"]
 path = "src/core/codeLinks"
+public = ["src/core/codeLinks/languages.ts"]
 imports = []
 
 [modules."core/comments"]
@@ -97,6 +98,7 @@ imports = []
 path = "src/core/git"
 imports = [
   "core/changedLines",
+  "core/codeLinks",
   "core/fileGroups",
   "core/findFiles",
   "core/gitEnvironment",

@@ -18,6 +18,12 @@ type Opened = typeof ReviewFile.Type;
 
 /** What reads other files of the project than those that changed. */
 interface UnchangedFiles {
+  /** Every path, with the name that Git has for its content. */
+  readonly list: Effect.Effect<
+    ReadonlyMap<string, string>,
+    ReviewError,
+    ChildProcessSpawner.ChildProcessSpawner
+  >;
   readonly find: (
     query: string,
   ) => Effect.Effect<readonly string[], ReviewError, ChildProcessSpawner.ChildProcessSpawner>;
@@ -201,6 +207,7 @@ export const unchangedFiles = ({
   });
 
   return {
+    list,
     find: Effect.fn('findUnchanged')(function* (query) {
       if (query.trim() === '') {
         return [];
