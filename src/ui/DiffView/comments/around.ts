@@ -1,12 +1,8 @@
 import type { LineRange } from '../../../core/lineRanges.ts';
 import type { Gap, Gaps } from '../gaps/gaps.ts';
+import { isGap } from '../layout/reviewLayout.ts';
 import type { Block } from '../layout/reviewLayout.ts';
-import type { After } from './lines.ts';
-
-export interface Around {
-  readonly isFirst: boolean;
-  readonly after: After;
-}
+import type { Around } from './lines.ts';
 
 /** The numbers of hidden lines in both versions. */
 export const hiddenLines = ({
@@ -31,11 +27,18 @@ export const aroundOf = (
 
   const isFirst = start === place;
 
+  const hiddenIn = (beside: Block | undefined) => {
+    const isOwn = beside?.index === block.index && isGap(beside);
+    const { hidden } = isOwn ? gaps.partsOf(beside.index, beside.gap ?? 0) : {};
+
+    return hidden && hiddenLines(hidden);
+  };
+
+  const before = hiddenIn(blocks[place - 1]);
+
   if (next?.index !== block.index || next.page < 0) {
-    return { isFirst, after: 'end' };
+    return { isFirst, before, after: 'end' };
   }
 
-  const { hidden } = next.rows === undefined ? gaps.partsOf(next.index, next.gap ?? 0) : {};
-
-  return { isFirst, after: hidden ? hiddenLines(hidden) : 'page' };
+  return { isFirst, before, after: hiddenIn(next) ?? 'page' };
 };

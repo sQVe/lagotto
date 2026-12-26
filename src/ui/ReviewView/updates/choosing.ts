@@ -3,6 +3,7 @@ import { HtmlCommand } from 'effect/ui/html';
 
 import type { ChoiceChanges } from '../../../core/choices/choices.ts';
 import { applyChanges, withoutChanges } from '../../../core/choices/choices.ts';
+import { patternsIn } from '../../../core/pathPatterns/pathPatterns.ts';
 import { narrow, outdate } from '../../narrowing.ts';
 import { withLeft } from '../../viewed.ts';
 import { CheckFont, FocusSetting, KeepFocus, LeaveSidebar, ReadFonts } from '../browser.ts';
@@ -42,8 +43,8 @@ export const choosingUpdates = {
     }
 
     const { chosen, save } = choose(model, changes);
-    const { grouping, hide, hideEverywhere, hideWhitespace } = changes;
-    const isHidden = hide !== undefined || hideEverywhere !== undefined;
+    const { grouping, hide, hideAlso, hideEverywhere, hideWhitespace } = changes;
+    const isHidden = [hide, hideAlso, hideEverywhere].some((hidden) => hidden !== undefined);
     const turned = hideWhitespace === undefined ? chosen : redrawAll(chosen);
 
     // What the reader types has to show at once, also after Show all.
@@ -87,14 +88,16 @@ export const choosingUpdates = {
     }
 
     // The reader may have chosen again since, so keep what is chosen now.
-    const chosen = Struct.pick(model.choices, Struct.keys(changes));
+    const chosen = Struct.pick(model.choices, Struct.keys(Struct.omit(changes, ['hideAlso'])));
     const folders = Struct.keys(changes.elsewhere ?? {});
 
     const elsewhere = changes.elsewhere && {
       elsewhere: Struct.pick(model.choices.elsewhere, folders),
     };
 
-    const unsaved = applyChanges(model.unsaved, { ...chosen, ...elsewhere });
+    const hidden = patternsIn(model.choices.hide);
+    const hideAlso = (changes.hideAlso ?? []).filter((pattern) => hidden.includes(pattern));
+    const unsaved = applyChanges(model.unsaved, { ...chosen, ...elsewhere, hideAlso });
 
     return { ...model, unsaved, problem: message };
   }),

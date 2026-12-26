@@ -20,7 +20,9 @@ the usual places on Linux and macOS. They are the same for the browser, Electron
 repository. When a file is a link, the host changes the file that it leads to.
 
 A window sends only what the reader changed. The host adds it to what the file holds at that moment,
-under a lock that all hosts share, and replaces the file in one step.
+under a lock that all hosts share, and replaces the file in one step. A file that the reader hides
+from a menu goes to the host as one more pattern. What they type to hide replaces the whole list,
+because they edit it as one text.
 
 What to hide depends on how a repository names its files, so `choices.json` keeps it for each
 repository. A repository goes by its shared Git folder, as for
@@ -34,10 +36,10 @@ fixed.
 
 ## Consequences
 
-Windows do not lose each other's choices, but an open window shows another one's choice only after a
-reload. Each new choice changes the version, so an older checkout stops saving once a newer one has
-saved. Development shares the choices with everyday use unless `XDG_DATA_HOME` and `XDG_CONFIG_HOME`
-say otherwise.
+Windows do not lose each other's choices, except in a list of what to hide that the reader types. An
+open window shows another one's choice only after a reload. Each new choice changes the version, so
+an older checkout stops saving once a newer one has saved. Development shares the choices with
+everyday use unless `XDG_DATA_HOME` and `XDG_CONFIG_HOME` say otherwise.
 
 ## Alternatives considered
 

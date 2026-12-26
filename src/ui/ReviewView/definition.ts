@@ -329,6 +329,11 @@ const ReviewModel = Schema.Union([
     /** Those of them that were opened in this version, or why one cannot be. */
     unchanged: Schema.Array(
       Schema.Struct({
+        /**
+         * The version that has its pages. After a load, the file on screen keeps an older one until it
+         * is read again.
+         */
+        version: Schema.Int,
         path: Schema.String,
         file: Schema.optionalKey(PresentedFile),
         problem: Schema.optionalKey(Schema.String),
