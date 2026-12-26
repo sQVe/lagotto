@@ -47,6 +47,20 @@ export const diffOptions: readonly string[] = [
   '--full-index',
 ];
 
+/** Lists the files first, and then shows all changes. */
+export const wholeOptions = ['--find-renames', '--no-abbrev', '--raw', '-z', '-p'];
+
+/** Leaves out what only differs in whitespace. */
+export const quietOptions = [
+  '--find-renames',
+  '--ignore-all-space',
+  // Git's own choice takes many seconds on a long file with edits all over.
+  '--patience',
+  // Other files show the same lines either way.
+  '--diff-filter=MR',
+  '-p',
+];
+
 const escapes = new Map([
   ['\u0007', '\\a'],
   ['\b', '\\b'],
@@ -238,7 +252,7 @@ const readUntracked = Effect.fn('readUntracked')(function* (
 });
 
 /** Adds an untracked file. One that cannot be read says so, and one that is gone is left out. */
-const captureFile = Effect.fn('captureFile')(function* (
+export const captureFile = Effect.fn('captureFile')(function* (
   checkout: Checkout,
   into: Capture,
   path: string,

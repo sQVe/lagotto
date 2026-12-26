@@ -22,7 +22,9 @@ it.effect.each(['a folder of its own', 'another repository', 'a folder beside it
       yield* createFixture(root);
       const picture = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
       yield* files.writeFile(root + '/new.png', picture);
-      yield* files.writeFileString(root + '/.gitattributes', 'guide.md linguist-generated\n');
+      const rules = 'guide.md linguist-generated\n*.ts ident\n';
+      yield* files.writeFileString(root + '/.gitattributes', rules);
+      yield* files.writeFileString(root + '/src/main.ts', 'run(); // $Id: hidden() $\n');
       const usual = yield* readReview(root);
 
       const names = yield* files.readDirectory(root);

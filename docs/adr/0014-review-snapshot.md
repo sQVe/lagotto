@@ -64,6 +64,10 @@ an agent stages in the meantime is then in the review, and only once.
 A file can change between the two runs. Use its second diff only when Git read the same content both
 times. Git leaves out a file where only whitespace changed, so check that in the first patch.
 
+When a branch hides code ([ADR 0015](./0015-checkout-trust.md)), run both once more for those files
+alone, and show these diffs of them instead. The snapshot is the only patch there is, so search,
+similar edits, marks and comments all see the same code.
+
 Git stops when a file goes that it already listed. When a file or the branch changed since the load
 began, read all of it again, at most twice, and keep nothing of the read that failed. A file that
 went and is back as it was counts too, because its times on the disk differ. Git itself misses that
