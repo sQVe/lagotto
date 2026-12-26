@@ -57,6 +57,9 @@ pages of the second diff follow all others in the same series. Let the second ru
 algorithm. Git's default takes many seconds on a long file that was indented anew and edited all
 over.
 
+Copy the index first, and let these runs and the list of untracked files read that copy. A file that
+an agent stages in the meantime is then in the review, and only once.
+
 A file can change between the two runs. Use its second diff only when Git read the same content both
 times. Git leaves out a file where only whitespace changed, so check that in the first patch.
 

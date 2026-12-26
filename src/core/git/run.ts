@@ -34,8 +34,13 @@ export const execute = Effect.fn('execute')(
   }),
 );
 
-export const git = Effect.fn('git')(function* (root: string, args: string[], message?: string) {
-  const result = yield* execute(root, args);
+export const git = Effect.fn('git')(function* (
+  root: string,
+  args: string[],
+  message?: string,
+  indexFile?: string,
+) {
+  const result = yield* execute(root, args, undefined, indexFile);
 
   if (result.code !== 0) {
     return yield* new ReviewError({ message: message ?? 'Git could not read the changes.' });
