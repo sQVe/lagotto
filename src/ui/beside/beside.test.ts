@@ -6,7 +6,6 @@ import {
   closedBeside,
   goBack,
   hasLeft,
-  hasMovedDiff,
   leaveDiff,
   listComments,
   moveBeside,
@@ -17,7 +16,9 @@ import {
   showBeside,
   showLine,
   spotOf,
+  stepBehind,
   turnShare,
+  undoStep,
 } from './beside.ts';
 
 const comments = { kind: 'comments', at: undefined } as const;
@@ -74,8 +75,8 @@ test('the steps of the diff stay when something else opens in a hidden area', ()
   const fresh = showBeside({ ...moved, open: false }, file(2));
 
   expect(placeBehind(fresh)).toBeUndefined();
-  expect(hasMovedDiff(fresh)).toBe(true);
-  expect(goBack(fresh)).toMatchObject({ place: file(2), back: [] });
+  expect(stepBehind(fresh)).toMatchObject({ index: 4 });
+  expect(undoStep(fresh)).toMatchObject({ place: file(2), back: [] });
 
   // The reader may have moved the diff since, so the same comment is a step of its own.
   expect(hasLeft(fresh, 'a')).toBe(false);
@@ -130,7 +131,7 @@ test('a step in the diff is one step back, and leaves the area as it is', () => 
 
   expect(hasLeft(opened, 'a')).toBe(true);
   expect(hasLeft(opened, 'b')).toBe(false);
-  expect(goBack(opened)).toMatchObject({ place: comments, back: [file(1)] });
+  expect(undoStep(opened)).toMatchObject({ place: comments, back: [file(1)] });
   expect(moveBeside(opened, (index) => index, [])).toMatchObject({ back: [file(1)] });
 });
 
@@ -194,7 +195,7 @@ test('the arrow leaves the steps of the diff to undo', () => {
   const returned = returnToPlace(moved);
 
   expect(returned).toMatchObject({ place: file(1), back: [{ index: 0 }, { index: 1 }] });
-  expect(goBack(returned)).toMatchObject({ place: file(1), back: [{ index: 0 }] });
+  expect(undoStep(returned)).toMatchObject({ place: file(1), back: [{ index: 0 }] });
 });
 
 test('the file goes between half and a third of the room', () => {

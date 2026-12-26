@@ -13,7 +13,7 @@ import { icons } from '../../kit/icons/icons.ts';
 import { menuFor } from '../../kit/overlays/contextMenu.ts';
 import { tip, Tooltip } from '../../kit/overlays/Tooltip.ts';
 import { ActionMenu } from '../ActionMenu.ts';
-import { hasMovedDiff } from '../beside/beside.ts';
+import { stepBehind } from '../beside/beside.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
 import { commands, commandTip, hotkey, keysOf } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
@@ -617,7 +617,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           returnable: unread.length,
           deletable: model.comments.length,
           restorable: model.deletedComments.length > 0,
-          movedDiff: hasMovedDiff(model.beside),
+          movedDiff: stepBehind(model.beside) !== undefined,
           comparable: hasSince(model),
           files: review.files,
           order: model.order,

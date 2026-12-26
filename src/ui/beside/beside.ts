@@ -219,20 +219,13 @@ export const hasLeft = ({ back }: Pick<Beside, 'back'>, by: string): boolean => 
   return last?.kind === 'diff' && last.by === by;
 };
 
-/** Goes one step back. A step in the diff leaves the area as it is. */
+/** Goes back to what the area showed last, unless a step in the diff came after it. */
 export const goBack = (beside: Beside): Beside => {
   const last = beside.back.at(-1);
-  const back = beside.back.slice(0, -1);
 
-  if (!last) {
-    return beside;
-  }
-
-  if (last.kind === 'diff') {
-    return { ...beside, back };
-  }
-
-  return settleBeside({ ...beside, place: last, back });
+  return last && isPlace(last)
+    ? settleBeside({ ...beside, place: last, back: beside.back.slice(0, -1) })
+    : beside;
 };
 
 /** What the area showed before this, under any steps in the diff since. */
@@ -252,9 +245,26 @@ export const returnToPlace = (beside: Beside): Beside => {
   return settleBeside({ ...beside, place, back });
 };
 
-/** Whether something in the area moved the diff last. */
-export const hasMovedDiff = ({ back }: Pick<Beside, 'back'>): boolean =>
-  back.at(-1)?.kind === 'diff';
+/**
+ * The step in the diff that the reader can undo now. In an open area, what opened since comes first.
+ */
+export const stepBehind = ({
+  open,
+  back,
+}: Pick<Beside, 'open' | 'back'>): typeof Left.Type | undefined => {
+  const last = open ? back.at(-1) : back.findLast((step) => !isPlace(step));
+
+  return last?.kind === 'diff' ? last : undefined;
+};
+
+/** Forgets the step in the diff that was undone. The area stays as it is. */
+export const undoStep = (beside: Beside): Beside => {
+  const step = stepBehind(beside);
+
+  return step
+    ? { ...beside, back: beside.back.toSpliced(beside.back.lastIndexOf(step), 1) }
+    : beside;
+};
 
 export const shareOf = ({ place, shares }: Pick<Beside, 'place' | 'shares'>): number =>
   shares[place.kind];

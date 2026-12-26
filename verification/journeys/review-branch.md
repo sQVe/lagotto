@@ -233,7 +233,8 @@ Use a review with several files and comments in more than one of them.
    Open the comments and expect no arrow. Press O in the diff and expect an arrow to the comments.
    Press Ctrl+B twice and expect the same file and arrow. Close the area, press Ctrl+F and expect no
    arrow. Go to a comment, close the area and open a file with O. Press Backspace in the diff and
-   expect the place you came from.
+   expect the place you came from. Go to a comment, open a file with O and close the area. Press
+   Backspace and expect the same.
 5. Copy the comments and paste them. Expect the place, code and text of each one.
 6. Press Ctrl+H, then drag the edge of the area. Press J and expect the diff at its next change.
    Press W. Expect the code to follow each time and nothing to be cut off. Make the window 600

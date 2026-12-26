@@ -12,7 +12,9 @@ import {
   setShare,
   showBeside,
   spotOf,
+  stepBehind,
   turnShare,
+  undoStep,
 } from '../../beside/beside.ts';
 import type { Beside } from '../../beside/beside.ts';
 import { commentText } from '../../beside/commentText.ts';
@@ -41,7 +43,7 @@ const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => 
 
 /** Goes back to where the reader was in the diff. */
 const returnDiff = (model: Ready, index: number): Ready => ({
-  ...openFile(withBeside(model, goBack), index),
+  ...openFile(withBeside(model, undoStep), index),
   act: 'return',
   atMatch: false,
 });
@@ -125,13 +127,13 @@ export const besidingUpdates = {
   }),
   WentBackInDiff: ReviewDefinition.update('WentBackInDiff', (context) => {
     const { model } = context;
-    const last = model.state === 'ready' ? model.beside.back.at(-1) : undefined;
+    const step = model.state === 'ready' ? stepBehind(model.beside) : undefined;
 
-    if (model.state !== 'ready' || last?.kind !== 'diff') {
+    if (model.state !== 'ready' || !step) {
       return model;
     }
 
-    const next = returnDiff(model, last.index);
+    const next = returnDiff(model, step.index);
 
     return context.set(next).run(...searchesAfter(model, next));
   }),
