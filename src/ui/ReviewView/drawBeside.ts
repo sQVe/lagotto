@@ -374,7 +374,12 @@ export const drawBeside = (
     .attr('tabindex', '-1')
     .onMount(keys)
     .children(
-      h.div.key('edge').class('resizer', 'besideEdge').onMount(dividing),
+      h.div
+        .key('edge')
+        .class('resizer', 'besideEdge')
+        // Keeps the focus where it is. The area around the edge would take it.
+        .on('mousedown', () => undefined, { preventDefault: 'always' })
+        .onMount(dividing),
       goBack,
       drawList(h, model),
       drawFile(h, model),

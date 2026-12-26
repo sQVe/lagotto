@@ -192,8 +192,9 @@ Use a review with several files and comments in more than one of them.
    place you came from.
 4. Use the arrow. Expect the file again and the diff still. Press Escape. Expect the area closed.
 5. Copy the comments and paste them. Expect the place, code and text of each one.
-6. Drag the edge of the area, then press W. Expect the code to follow and nothing to be cut off.
-   Make the window 600 pixels wide. Expect a file over the diff, and the comments above it.
+6. Press Ctrl+H, then drag the edge of the area. Press J and expect the diff at its next change.
+   Press W. Expect the code to follow each time and nothing to be cut off. Make the window 600
+   pixels wide. Expect a file over the diff, and the comments above it.
 7. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area. With a
    file in the area, expect a thin outline around it while the focus is there, and none around the
    diff.
