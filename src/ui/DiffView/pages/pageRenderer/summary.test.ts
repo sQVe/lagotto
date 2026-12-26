@@ -8,11 +8,13 @@ const renamed = 'diff --git a/a b/b\nsimilarity index 100%\nrename from a\nrenam
 const mode = 'diff --git a/a b/b\nold mode 100644\nnew mode 100755\nsimilarity index 100%\n';
 const binary = 'index 0000000..1234567\nBinary files /dev/null and b/a differ\n';
 const unreadable = 'diff --git a/a b/a\nThis file cannot be read.\n';
+const unchanged = 'diff --git a/a b/a\nThis file is empty.\n';
 
 test.for([
   ['an added empty file', added, 'Empty file'],
   ['a deleted empty file', deleted, 'Empty file'],
   ['a file that cannot be read', unreadable, 'This file cannot be read.'],
+  ['an unchanged empty file', unchanged, 'This file is empty.'],
   ['a rename', renamed, 'Renamed without changes'],
   ['a binary file', binary, 'index 0000000..1234567  ·  Binary files /dev/null and b/a differ'],
 ] as const)('%s without lines says so', ([, text, words]) => {
