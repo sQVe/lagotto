@@ -132,7 +132,10 @@ Use a review with folders and enough files to scroll the tree.
    nothing. Go to a folder again and press N, then V. Expect the outline to go along and that file
    marked. Close a folder, go to the file above it and press V. Expect V and Space to go on in the
    closed folder. Select with Shift and an arrow, and with Ctrl+Space. Go up and down past an open
-   folder and expect to skip it. Press Escape and expect every file.
+   folder and expect to skip it. Press Escape and expect every file, and the outline back on the
+   current one. Press V and expect that file marked. From a file several folders deep, select with
+   Shift and an arrow until that file is out of sight. Press Escape. Select the same files again,
+   press the cross in the bar and then Ctrl+H. Expect the outline on that file both times, in sight.
 5. Select several files. Press N, P, J, K, V and Space and expect to stay within them. Show only one
    file. Expect each of those keys to go on to the next or previous file in the list, J and K only
    after its last or first change. Space with lines selected marks only the lines.
@@ -147,11 +150,12 @@ Use a review with folders and enough files to scroll the tree.
    Press Show all files and expect every file that is left.
 9. Run Show only this file from the menu of a file and with Ctrl+K, then Show all files with Ctrl+K.
 10. Select several files, some of them in Review. Press R and expect all of them there, in the order
-    of the tree, and every file in the diff again. Select them, press L and expect them last, with
-    clocks. Select them again and press R. Expect them all back in their folders. Right-click one of
-    several selected files and expect the menu to say how many it moves. Expect the same count with
-    Ctrl+K. Show only one file, press R, and expect the next one in Files. Clear the rest with files
-    selected. Expect the selected files to stay in Files and in the diff, and the others in Done.
+    of the tree, and every file in the diff again. Select them with Shift and an arrow, press L and
+    expect them last, with clocks, and the outline on the current file. Select them again and press
+    R. Expect them all back in their folders. Right-click one of several selected files and expect
+    the menu to say how many it moves. Expect the same count with Ctrl+K. Show only one file, press
+    R, and expect the next one in Files. Clear the rest with files selected. Expect the selected
+    files to stay in Files and in the diff, and the others in Done.
 11. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
     Expect the tree to stay where you scroll it, and both files selected. Reload and expect none.
 
