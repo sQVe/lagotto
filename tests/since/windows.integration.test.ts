@@ -4,6 +4,7 @@ import { Effect, FileSystem, Schedule } from 'effect';
 import { expect } from 'vitest';
 
 import { host } from '../../src/app/host.ts';
+import { everyLine, removeLines } from '../../src/core/lineRanges.ts';
 import { noFile } from '../../src/core/review.ts';
 import type { Comment } from '../../src/core/review.ts';
 import { makeFolders } from '../hosts/makeFolders.ts';
@@ -787,6 +788,48 @@ it.live(
       );
 
       expect(kept).toHaveLength(1);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
+  'keeps the marks that are not on screen when a mark among the edits is taken back',
+  () =>
+    Effect.gen(function* () {
+      const { write, inWindow } = yield* start();
+      const before = { old: [[5, 5]], new: [[5, 5]] } as const;
+      const edit = { old: [[40, 40]], new: [[40, 40]] } as const;
+
+      yield* inWindow(copy('Why?'));
+      yield* write('code.ts', edited({ 5: 'five', 30: 'thirty', 40: 'forty', 50: 'fifty' }));
+
+      yield* compare(
+        inWindow,
+        ({ review }, { since }) =>
+          Effect.gen(function* () {
+            const index = review.files.findIndex(({ path }) => path === 'code.ts');
+            const others = removeLines(everyLine, edit);
+
+            yield* since.saveMarks({ marks: [{ index, viewed: true }] });
+
+            yield* since.saveMarks({
+              marks: [
+                { index, viewed: true, lines: edit },
+                { index, viewed: false, lines: others },
+              ],
+            });
+
+            const { marks } = yield* inWindow((client) => client.readReview({}));
+
+            const both = [
+              [5, 5],
+              [40, 40],
+            ];
+
+            expect(marks.parts).toEqual([{ index: 0, left: 4, lines: { old: both, new: both } }]);
+          }),
+        (_, client) => client.saveMarks({ marks: [{ index: 0, viewed: true, lines: before }] }),
+      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15_000,
 );

@@ -21,7 +21,7 @@ const reviewOf = (paths: readonly string[], since?: number): typeof Review.Type 
     first: index,
     pages: [1],
     group: 'code',
-    additions: 1,
+    additions: 2,
     deletions: 0,
   })),
 });
@@ -260,5 +260,24 @@ it.effect('says when the next load has nothing to compare with', () =>
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.subscription('since:0', ReviewMessage.FailedSince({ version: 0, message }));
     scene.expect(alert).toHaveText(message);
+  }),
+);
+
+it.effect('gives no file the marked lines of another one after the edits', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const part = { index: 0, lines: { old: [], new: [[2, 2]] }, left: 1 } as const;
+    const toggled = ReviewMessage.ToggledViewed({ index: 0 });
+    const saved = ReviewMessage.SavedMarks({ marks: [] });
+    const partly = { ...marks, viewed: [], parts: [part] };
+
+    story.send(pressed).resolve(ShowLoaded, shown(1, reviewOf(['c.ts'], 1), partly));
+    story.resolve(UseVersion, used).send(toggled).resolve(SaveMarks, saved);
+    expect(story.model).toMatchObject({ viewed: [0], replaced: [part] });
+    story.send(pressed);
+    story.resolve(ShowLoaded, shown(2, reviewOf(all), { ...marks, viewed: [0, 2] }));
+    story.resolve(UseVersion, used).send(toggled);
+    expect(story.model).toMatchObject({ viewed: [2], parts: [] });
+    story.resolve(SaveMarks, saved);
   }),
 );

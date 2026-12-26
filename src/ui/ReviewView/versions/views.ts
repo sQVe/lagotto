@@ -65,6 +65,7 @@ const returnToWhole = (model: Ready): Ready => {
     selected: same.now(model.selected) ?? left.listed[0] ?? 0,
     pointed: undefined,
     recent: same.allNow(model.recent),
+    replaced: [],
     openMatches: same.allNow(model.openMatches),
     comments: model.comments.map(move),
     deletedComments: model.deletedComments.map((some) => some.map(move)),
@@ -121,7 +122,7 @@ export const showRead = (model: Ready, newer: Newer): Ready => {
   }
 
   const left = returnToWhole(model);
-  const from = view === 'since' ? { ...left, ...everyFile } : left;
+  const from = view === 'since' ? { ...left, ...everyFile, replaced: [] } : left;
   const next = showNewer(from, newer);
   const same = sameFiles(model.review.files, newer.review.files);
 
