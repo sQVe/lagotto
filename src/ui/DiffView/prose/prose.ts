@@ -1,3 +1,4 @@
+import type { Lines } from '../../../core/lineRanges.ts';
 import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { pixels, rowHeights } from '../../../kit/style/rowHeights.ts';
 import { gapStep } from '../gaps/gaps.ts';
@@ -6,7 +7,7 @@ import { drawGap } from '../gaps/row.ts';
 import type { Read } from '../selection/copiedText.ts';
 import type { Passage } from '../selection/passage.ts';
 import { pictureRow, renderPictures, svgAddress } from './imagePreview.ts';
-import { compareDocuments, contextRows } from './markdown.ts';
+import { assignCommented, compareDocuments, contextRows } from './markdown.ts';
 import type { CodeBlock, Row } from './markdown.ts';
 import { showsWithoutText } from './paragraphs.ts';
 import { reconstruct } from './reconstruct.ts';
@@ -19,6 +20,13 @@ export interface DocumentView {
 }
 
 export const textOf = ({ parts }: Row): string => parts.map(({ text }) => text).join('');
+
+/** The text that tells a row apart in another diff of the same version, which can strike out other words. */
+export const keptTextOf = (row: Row): string => {
+  const isRemoved = row.block === 'del';
+
+  return textOf({ ...row, parts: row.parts.filter(({ tag }) => isRemoved || tag !== 'del') });
+};
 
 const passages = (visible: Row[]) => {
   const result = new Map<Row, Passage>();
@@ -68,7 +76,13 @@ export const loadPictures = async (
 
 export const loadDocument = async (
   index: number,
-  file: { first: number; pages: readonly number[]; kind?: string; image?: boolean },
+  file: {
+    first: number;
+    pages: readonly number[];
+    kind?: string;
+    image?: boolean;
+    commented?: Lines['new'];
+  },
   base: Read,
   read: Read,
   signal: AbortSignal,
@@ -99,6 +113,8 @@ export const loadDocument = async (
   ) {
     throw new Error('No visible Markdown');
   }
+
+  assignCommented(rows, file.commented ?? []);
 
   const visible = contextRows(rows, expanded);
 

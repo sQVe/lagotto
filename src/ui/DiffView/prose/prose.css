@@ -43,6 +43,8 @@
   &[data-current] {
     --change-bar: var(--change-color);
     --edited-bar: var(--color-attention);
+
+    background: var(--color-surface-inset);
   }
 
   /* What a click on the colored edge selects. */
@@ -100,8 +102,8 @@
     );
   }
 
-  /* The text of the comment that the reader points at or writes in. */
-  &[data-about] {
+  /* What is selected, or the text of the comment that the reader points at or writes in. */
+  &:is([data-selected], [data-about]) {
     background-color: var(--color-selection-line);
   }
 

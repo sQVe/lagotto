@@ -7,6 +7,7 @@ import type { Block } from '../layout/reviewLayout.ts';
 import { drawnIn } from '../mounted.ts';
 import type { MountedBlocks } from '../mounted.ts';
 import type { Chosen } from '../partMarks/currentStop.ts';
+import type { Row } from '../prose/markdown.ts';
 import { lineBelow } from './heldLine.ts';
 import type { HeldLine } from './heldLine.ts';
 import type { Scroller } from './scroller.ts';
@@ -58,7 +59,16 @@ export interface ReadingSpot {
   current: number;
   held: Held | undefined;
   /** A block that stays at its place on screen until the reader scrolls. */
-  pinned: { key: Key; scroll: number } | undefined;
+  pinned:
+    | {
+        key: Key;
+        scroll: number;
+        /** Whether it stays only until the screen is drawn. What is at the top then stays instead. */
+        readonly isBrief: boolean;
+      }
+    | undefined;
+  /** The row of a document that a switch between views put back in place. */
+  returned: Row | undefined;
   /**
    * A file near the end cannot reach the top, so the picked file stays the active one until the
    * reader scrolls away.
@@ -91,8 +101,11 @@ export interface ReadingSpot {
   readonly holdPosition: (anchor: Block | undefined, delta: number) => boolean;
   /** Does the same, or else goes to the start of the file. */
   readonly returnTo: (anchor: Block | undefined, delta: number) => void;
-  /** Puts a block at a distance below the top of the screen, and keeps it there. */
-  readonly pin: (id: Key, distance: number) => boolean;
+  /**
+   * Puts a block at a distance below the top of the screen, and keeps it there. Its file stays at
+   * the top. For a row that a switch puts back, tells whether its file may start further down.
+   */
+  readonly pin: (id: Key, distance: number, back?: { readonly startsBelow: boolean }) => boolean;
   /** Scrolls to a line and holds it, if its page is there. */
   readonly seekLine: (line: Held, place?: Place, start?: number) => boolean;
 }
@@ -120,12 +133,12 @@ export const readingSpot = ({
   const isAt = (top: number) =>
     read(physicalScrollTop()) === scrollPosition() && Math.abs(top - scrollPosition()) < subpixel;
 
-  const keepPosition = (block: Block, delta: number) => {
+  const keepPosition = (block: Block, delta: number, startsBelow = false) => {
     const { pinned } = spot;
     const isPinned = pinned?.key === blockKey(block);
     // A pinned block can be in a file further down, whose start is on screen.
     const isBelowTop = isPinned && block.index !== spot.current;
-    const isFree = block.page < 0 || isBelowTop;
+    const isFree = block.page < 0 || isBelowTop || startsBelow;
     const start = isFree ? 0 : laid.startOf(block.index);
     const line = checkHeld();
     const top = Math.max(start, block.top + delta);
@@ -165,6 +178,7 @@ export const readingSpot = ({
     current: -1,
     held: undefined,
     pinned: undefined,
+    returned: undefined,
     chosen: undefined,
     lost: undefined,
     checkChosen(): void {
@@ -273,13 +287,14 @@ export const readingSpot = ({
         seek(laid.startOf(anchor.index));
       }
     },
-    pin(id, distance): boolean {
+    pin(id, distance, back): boolean {
       const block = laid.plan.blocks.find((other) => blockKey(other) === id);
 
       if (block) {
         spot.held = undefined;
-        spot.pinned = { key: id, scroll: 0 };
-        keepPosition(block, -distance);
+        spot.pinned = { key: id, scroll: 0, isBrief: back !== undefined };
+        spot.returned = back ? block.row : spot.returned;
+        keepPosition(block, -distance, back?.startsBelow);
       }
 
       return block !== undefined;

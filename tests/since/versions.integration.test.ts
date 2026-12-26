@@ -622,3 +622,59 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15_000,
 );
+
+const guide = (title: string, end: string) => `# ${title}\n\nFirst.\n\n${end}\n`;
+
+it.live(
+  'renders the edits of Markdown, against the version that was on screen',
+  () =>
+    Effect.gen(function* () {
+      const { files, root, write, run, load, compare } = yield* start();
+
+      yield* run('switch', '-q', 'main');
+      yield* write('edited.md', guide('Title', 'Last.'));
+      yield* write('old name.md', edited({}));
+      yield* write('gone.md', 'Gone.\n');
+      yield* write('asked.md', edited({}));
+      yield* write('drawing.svg', '<svg/>\n');
+      yield* run('add', '.');
+      yield* run('commit', '-qm', 'Documents');
+      yield* run('switch', '-q', 'feature');
+      yield* run('rebase', '-q', 'main');
+      yield* write('edited.md', guide('Title', 'Mine.'));
+      yield* run('commit', '-qam', 'Mine');
+
+      const before = yield* load();
+
+      yield* run('switch', '-q', 'main');
+      yield* write('edited.md', guide('Title of main', 'Last.'));
+      yield* run('commit', '-qam', 'Theirs');
+      yield* run('switch', '-q', 'feature');
+      yield* run('rebase', '-q', 'main');
+      yield* write('edited.md', guide('Title of main', '  Mine again.  '));
+      yield* write('new.md', 'New.\n');
+      yield* run('mv', 'old name.md', 'new name.md');
+      yield* write('new name.md', edited({ 30: 'thirty' }));
+      yield* files.remove(root + '/gone.md');
+      yield* write('drawing.svg', '<svg></svg>\n');
+
+      const { shown } = yield* compare(before, [
+        { path: 'asked.md', lines: [[20, 20]] },
+        { path: 'new name.md', lines: [[5, 5]] },
+      ]);
+
+      const place = (path: string) => shown.files.findIndex((file) => file.path === path);
+      const rendered = shown.files.flatMap(({ path, markdown }) => (markdown === true ? path : []));
+
+      expect(rendered.toSorted()).toEqual(['edited.md', 'gone.md', 'new name.md', 'new.md']);
+      expect(yield* shown.readBase(place('edited.md'))).toBe(guide('Title of main', 'Mine.'));
+      expect(yield* shown.readBase(place('new.md'))).toBe('');
+      expect(yield* shown.readBase(place('new name.md'))).toBe(edited({}));
+      expect(yield* shown.readBase(place('gone.md'))).toBe('Gone.\n');
+
+      expect(shown.files[place('edited.md')]?.quiet).toBeUndefined();
+      expect(shown.files[place('new name.md')]?.commented).toEqual([[5, 5]]);
+      expect(shown.files[place('drawing.svg')]?.image).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);

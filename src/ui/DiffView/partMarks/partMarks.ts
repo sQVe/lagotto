@@ -8,6 +8,7 @@ import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import type { Layout } from '../layout/place.ts';
 import { locate } from '../layout/reviewLayout.ts';
 import type { Block, Documents } from '../layout/reviewLayout.ts';
+import { isToView } from '../layout/rowLines.ts';
 import { isPending, rowFrom } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
 import type { PageCache } from '../pages/pageCache.ts';
@@ -102,9 +103,9 @@ const newText = (rows: readonly Row[]) => {
 };
 
 const hunkInProse = (stretches: readonly Stretch[]): Hunk => {
-  const changed = stretches.flatMap(({ block: { row } }) => (row?.changed === true ? row : []));
+  const blocks = stretches.flatMap(({ block: { row } }) => (row && isToView(row) ? row : []));
 
-  return { kind: 'blocks', blocks: changed, text: newText(changed) };
+  return { kind: 'blocks', blocks, text: newText(blocks) };
 };
 
 export const partMarks = ({
@@ -254,7 +255,7 @@ export const partMarks = ({
   const endOf = (stop: Stop) => {
     for (const { block, from, to } of stretchesOf(stop).toReversed()) {
       if (block.rows === undefined) {
-        if (block.row?.changed === true) {
+        if (block.row && isToView(block.row)) {
           return { block, row: 0 };
         }
 

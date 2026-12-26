@@ -7,10 +7,14 @@ interface Shown {
   readonly block?: 'ins' | 'del';
   readonly before?: { readonly start: number; readonly end: number };
   readonly changed: boolean;
+  readonly commented?: boolean;
   lines?: Lines;
 }
 
 type Span = readonly [place: number, start: number, end: number];
+
+/** Whether the reader has to view a row: it changed, or a comment is about it. */
+export const isToView = ({ changed, commented = false }: Shown): boolean => changed || commented;
 
 /** The lines of the old version that a row shows. The first number is one less than its line. */
 export const oldSpan = ({ start, end, block, before }: Shown): Shown['before'] =>

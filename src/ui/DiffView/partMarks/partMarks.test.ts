@@ -198,3 +198,48 @@ test.for([
     expect(found && [found.last.block.page, found.last.row]).toEqual(last);
   },
 );
+
+test('stops at an unchanged block that a comment is about, and marks its lines', async () => {
+  const lines = Array.from({ length: 24 }, (_, at) => (at % 2 === 0 ? `Text ${at + 1}` : ''));
+  const base = lines.join('\n') + '\n';
+  const top = '@@ -1,2 +1,2 @@\n-Text 1\n+New 1\n \n';
+  const below = '@@ -12,5 +12,5 @@\n \n Text 13\n \n Text 15\n \n';
+  const patches = [top, below];
+  // The second line is the blank one below its paragraph.
+  const file: FileEntry = { ...guide, pages: [2, 5], breaks: [1], commented: [[13, 14]] };
+  const { signal } = new AbortController();
+
+  const view = await loadDocument(
+    0,
+    file,
+    async () => base,
+    async (page) => patches[page] ?? '',
+    signal,
+  );
+
+  const documents = {
+    rendered: new Set([0]),
+    loaded: new Map([[0, view]]),
+    measured: new WeakMap<object, number>(),
+    estimates: new Map<number, number>(),
+  };
+
+  const { blocks } = layout([file], new Set(), new Map(), documents, [0]);
+  const stops = stopsIn(blocks, 'split');
+
+  const marks = partMarks({
+    documents,
+    cache: pageCache(async () => ''),
+    diffOf: () => null,
+    blocks: () => blocks,
+    stops: () => stops,
+    layout: () => 'split',
+  });
+
+  const [, asked] = stops;
+
+  expect(stops.map(({ line }) => line)).toEqual([1, 13]);
+  expect(asked && (await marks.linesOf(asked))).toEqual({ old: [], new: [[13, 14]] });
+  expect(asked && (await marks.hunkOf(asked))).toMatchObject({ kind: 'blocks', text: 'Text 13' });
+  expect(asked && marks.endOf(asked)?.block).toBe(asked?.block);
+});

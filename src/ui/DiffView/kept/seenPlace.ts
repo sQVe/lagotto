@@ -3,10 +3,11 @@ import type { Layout } from '../layout/place.ts';
 import { locate } from '../layout/reviewLayout.ts';
 import type { Block, Documents, FileEntry } from '../layout/reviewLayout.ts';
 import { drawnIn } from '../mounted.ts';
-import type { MountedBlocks } from '../mounted.ts';
+import type { Mounted, MountedBlocks } from '../mounted.ts';
 import type { PageCache } from '../pages/pageCache.ts';
-import { textOf } from '../prose/prose.ts';
+import { keptTextOf, textOf } from '../prose/prose.ts';
 import type { HeldLine } from '../scroll/heldLine.ts';
+import type { ReadingSpot } from '../scroll/readingSpot.ts';
 import { readLines, seenOn } from '../scroll/sameLine.ts';
 import type { SeenLine } from '../scroll/sameLine.ts';
 import type { KeptPlace, KeptReview } from './kept.ts';
@@ -26,6 +27,8 @@ interface Context {
   readonly lineAtTop: () => HeldLine | undefined;
   /** The line that stays in place until the reader scrolls. */
   readonly heldLine: () => HeldLine | undefined;
+  /** The row of a document that a switch between views put back in place. */
+  readonly returned: () => ReadingSpot['returned'];
   readonly isOnScreen: (element: Element) => boolean;
 }
 
@@ -43,6 +46,7 @@ export const seenPlace = ({
   scrollPosition,
   lineAtTop,
   heldLine,
+  returned,
   isOnScreen,
 }: Context): {
   readonly placeNow: (holdsCurrent: boolean) => KeptPlace | undefined;
@@ -79,16 +83,31 @@ export const seenPlace = ({
       .toSorted((a, b) => a.top - b.top);
   };
 
-  const seenRows = (index: number) => {
+  const seenRows = (index: number, from = -Infinity) => {
     const scroll = scrollPosition();
     const view = scroll + node.clientHeight;
 
-    return blocks().flatMap(({ index: own, row, top, height }) => {
+    const rows = blocks().flatMap(({ index: own, row, top, height }) => {
       const isSeen = own === index && top + height > scroll && top < view;
-      const text = row && isSeen && !row.gap ? textOf(row) : '';
+      const text = row && isSeen && !row.gap ? keptTextOf(row) : '';
 
       return text.trim() === '' ? [] : [{ text, top: top - scroll }];
     });
+
+    const next = rows.filter(({ top }) => top >= from);
+
+    return [...next, ...rows.filter(({ top }) => top < from).toReversed()];
+  };
+
+  /** The first line of the current change on a page, or the row of a document that is part of it. */
+  const currentIn = ({ block, element }: Mounted) => {
+    if (block.row) {
+      return element.hasAttribute('data-current') ? element : undefined;
+    }
+
+    const drawn = block.rows === undefined ? undefined : drawnIn(mounted, block.page);
+
+    return drawn?.querySelector('[data-current]') ?? undefined;
   };
 
   /** The page that the reader is at a change of, and how far below the top of the screen that is. */
@@ -96,11 +115,14 @@ export const seenPlace = ({
     const { top: edge, bottom } = node.getBoundingClientRect();
 
     const inOrder = Array.from(mounted.values()).toSorted((a, b) => a.block.top - b.block.top);
+    // Inside a long change, go on from the row that a switch put back before.
+    const back = returned();
+    const isBack = ({ block: { row } }: Mounted) => row !== undefined && row === back;
+    const nextFirst = [...inOrder.filter(isBack), ...inOrder];
 
-    for (const { block } of inOrder) {
-      const drawn = block.rows === undefined ? undefined : drawnIn(mounted, block.page);
-      const lines = Array.from(drawn?.querySelectorAll('[data-current]') ?? []);
-      const top = lines[0]?.getBoundingClientRect().top;
+    for (const item of nextFirst) {
+      const { block } = item;
+      const top = currentIn(item)?.getBoundingClientRect().top;
 
       if (top !== undefined && top >= edge && top < bottom) {
         return { block, top: top - edge };
@@ -117,12 +139,19 @@ export const seenPlace = ({
     return held && block && { block, top: held.top };
   };
 
-  /** The file of the current change, and its lines from that change on. */
+  /** The file of the current change, and its lines or rows from that change on. */
   const currentPlace = () => {
     const current = findCurrent();
 
     if (!current) {
       return undefined;
+    }
+
+    if (current.block.row) {
+      const from = current.block.top - scrollPosition();
+      const rows = seenRows(current.block.index, from);
+
+      return rows.length === 0 ? undefined : { block: current.block, lines: [], rows };
     }
 
     const lines = seenLines(current.block.index);
@@ -134,6 +163,7 @@ export const seenPlace = ({
       : {
           block: current.block,
           lines: [...lines.slice(next), ...lines.slice(0, next).toReversed()],
+          rows: [],
         };
   };
 
@@ -169,7 +199,7 @@ export const seenPlace = ({
         past: scroll - (starts().get(place) ?? 0),
         page: Math.max(0, number - pagesIn(own, layout()).first),
         lines: current.lines,
-        rows: [],
+        rows: current.rows,
         below: shown,
       };
     }

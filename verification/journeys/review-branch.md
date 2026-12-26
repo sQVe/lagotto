@@ -1306,6 +1306,14 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
     back to the first branch and expect the same edits and time as before.
 12. Check out another branch while the edits are shown. Expect “now on” and its name beside “Since”,
     and that to still go back to the whole branch.
+13. Render a long Markdown file, comment on a paragraph and load. Edit another paragraph far from it
+    and one in a second Markdown file, load and press U. Expect both files rendered, with only the
+    new edits marked. Press J and expect a stop at the edit and at the paragraph with the comment,
+    which shows the comment under it. Press J to an edit, then U twice, and expect it to be the
+    current one both times, also in a short document that comes last, below long code. Press Space
+    there, then U, and expect it to be viewed in the whole branch. Press U and Show source in the
+    menu of the header, and expect the same edits. Comment on a Markdown file, edit only another
+    file and load. Expect the first one as source.
 
 ## Review Markdown
 

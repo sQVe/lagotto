@@ -526,6 +526,7 @@ imports = [
   "ui/DiffView/fileHeader",
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/rowLines",
   "ui/DiffView/mounted",
   "ui/DiffView/pages/blockDrawing",
   "ui/DiffView/prose",
@@ -714,7 +715,12 @@ imports = [
 
 [modules."ui/DiffView/layout/stops"]
 path = "src/ui/DiffView/layout/stops.ts"
-imports = ["core/lineRanges", "ui/DiffView/layout/place", "ui/DiffView/layout/reviewLayout"]
+imports = [
+  "core/lineRanges",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/rowLines",
+]
 
 [modules."ui/DiffView/layout/textWidth"]
 path = "src/ui/DiffView/layout/textWidth.ts"
@@ -901,6 +907,7 @@ imports = [
   "kit/style/rowHeights",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/rowLines",
   "ui/DiffView/layout/stopList",
   "ui/DiffView/layout/stops",
   "ui/DiffView/matchMarks",
@@ -1045,6 +1052,7 @@ imports = [
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/mounted",
   "ui/DiffView/partMarks",
+  "ui/DiffView/prose",
   "ui/DiffView/scroll/heldLine",
   "ui/DiffView/scroll/scroller",
 ]

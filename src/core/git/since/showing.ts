@@ -230,11 +230,15 @@ export const openSince = Effect.fn('openSince')(
       parts: yield* addToEdited(scratch, other, commented),
     });
 
-    // A picture or a document is shown as code, because it has no earlier version to draw.
     for (const file of all.files) {
+      // A saved patch has only a stand-in for the content of a picture.
       delete file.picture;
-      delete file.markdown;
       delete file.image;
+
+      // Without edits, a document is there for a comment, and has nothing to compare when rendered.
+      if (file.additions + file.deletions === 0) {
+        delete file.markdown;
+      }
     }
 
     const paths = all.files.map(({ path }) => path);

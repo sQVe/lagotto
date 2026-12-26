@@ -3,7 +3,7 @@ import type { Layout } from '../layout/place.ts';
 import { blockKey } from '../layout/reviewLayout.ts';
 import type { Block } from '../layout/reviewLayout.ts';
 import type { StopList } from '../layout/stopList.ts';
-import { markLines, rowFrom, showViewedLines } from '../layout/stops.ts';
+import { holdsChange, markLines, rowFrom, showViewedLines } from '../layout/stops.ts';
 import type { Stop } from '../layout/stops.ts';
 import { drawnIn } from '../mounted.ts';
 import type { Mounted, MountedBlocks } from '../mounted.ts';
@@ -42,8 +42,10 @@ export const changeMarks = ({
   let viewedVersion = 1;
   const unmeasured = new Set<Mounted>();
 
-  const isRowViewed = ({ index, row }: Block) => {
-    if (row?.changed === false) {
+  const isRowViewed = (block: Block) => {
+    const { index, row } = block;
+
+    if (!holdsChange(block)) {
       return false;
     }
 
@@ -77,9 +79,9 @@ export const changeMarks = ({
     const from = inside ? rowFrom(stop, block) : Infinity;
     const to = rowFrom(next, block);
     const drawn = block.row ? undefined : drawnIn(mounted, block.page);
-    const whole = (block.row?.changed ?? true) && !drawn;
+    const isWhole = !drawn && holdsChange(block);
 
-    element.toggleAttribute('data-current', whole && from === 0 && to > 0);
+    element.toggleAttribute('data-current', isWhole && from === 0 && to > 0);
     element.toggleAttribute('data-viewed', !drawn && isRowViewed(block));
 
     if (drawn) {
