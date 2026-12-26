@@ -320,7 +320,8 @@ Use the same fixture, with a word that is in several files, on added, removed an
    the text marked, or the whole block when the text does not show the match. Expect the same of an
    SVG image.
 9. Select a word in the diff and press Ctrl+F. Expect a search for that word. A selection of several
-   lines changes nothing.
+   lines changes nothing. Go to a match in another file, then press Escape and Ctrl+C. Expect
+   nothing to be copied, and Space to mark a change in that file.
 10. Search for something absent. Expect “No matches” and the diff as it was.
 11. Hide a folder with matches. Expect the count to say how many hidden files match. Press Show all
     in the sidebar and expect the search to stay, with the same match current.
