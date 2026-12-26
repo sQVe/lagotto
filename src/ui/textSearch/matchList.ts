@@ -4,6 +4,7 @@ import type { Found } from '../../core/review.ts';
 import { plainButton } from '../../kit/controls/button.ts';
 import { drawIcon } from '../../kit/icons/iconElement.ts';
 import { icons } from '../../kit/icons/icons.ts';
+import { oneLine } from '../../kit/oneLine.ts';
 import { menuFor } from '../../kit/overlays/contextMenu.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
@@ -64,7 +65,8 @@ export const matchList = <M>(
 
   const drawFile = ({ file, count, rows }: FoundFile) => {
     const path = files[file]?.path ?? '';
-    const start = path.lastIndexOf('/') + 1;
+    const shown = oneLine(path);
+    const start = shown.lastIndexOf('/') + 1;
     const isOpen = open.includes(file);
     const expanded = isOpen ? 'true' : 'false';
     // Tab stops at the current line, or at its file while that is closed.
@@ -83,8 +85,8 @@ export const matchList = <M>(
       .attrs(menuFor('file', file))
       .children(
         drawIcon(h, icons.open),
-        h.span.class('matchName').children(path.slice(start)),
-        h.span.class('matchFolder').children(path.slice(0, Math.max(0, start - 1))),
+        h.span.class('matchName').children(shown.slice(start)),
+        h.span.class('matchFolder').children(shown.slice(0, Math.max(0, start - 1))),
         h.span.class('matchCount').children(String(count)),
       );
 
