@@ -3,7 +3,7 @@ import { lineHeightOf } from '../../kit/style/rowHeights.ts';
 import { pagesIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
 import { isDrawn, isGap } from './layout/reviewLayout.ts';
-import type { Block } from './layout/reviewLayout.ts';
+import type { Block, Documents } from './layout/reviewLayout.ts';
 import { oldSpan, newSpan } from './layout/rowLines.ts';
 import type { Row } from './prose/markdown.ts';
 import { linesOf } from './selection/codeRange.ts';
@@ -42,6 +42,10 @@ type Match = readonly StaticRange[];
 interface Marks {
   readonly all: readonly Match[];
   readonly current?: Match | undefined;
+  /** The buttons that draw the rest of a long line, when that holds matches. */
+  readonly buttons?: readonly HTMLElement[];
+  /** The one of them that the current match is behind. */
+  readonly behind?: HTMLElement | undefined;
   /** Says that the whole block is marked, and whether it holds the current match. */
   readonly whole?: 'match' | 'current';
 }
@@ -50,7 +54,7 @@ export interface MatchMarks {
   readonly set: (next: Search | undefined) => void;
   readonly show: (drawn: Drawn) => void;
   readonly drop: (element: HTMLElement) => void;
-  /** The current match, if it is drawn as text here. */
+  /** The current match, if it is drawn as text here, or the button that it is behind. */
   readonly rangeIn: (element: HTMLElement) => Range | undefined;
 }
 
@@ -210,7 +214,42 @@ export const placeOf = (
   return block && { block, row: below };
 };
 
-export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMarks => {
+/** How many matches a line holds, also in the part that is not drawn. Its button has both numbers. */
+const countIn = (listed: readonly FoundLine[], { dataset }: HTMLElement, button: HTMLElement) => {
+  const { additionLineNumber, deletionLineNumber } = button.dataset;
+  const isRemoved = dataset.lineType === 'change-deletion';
+  const number = isRemoved ? deletionLineNumber : additionLineNumber;
+
+  const held = listed.find(
+    ({ kind, line }) => line === Number(number) && (kind === 'removed') === isRemoved,
+  );
+
+  return held?.count ?? 0;
+};
+
+const rangeOf = ({ current, behind }: Marks): Range | undefined => {
+  const first = current?.[0];
+  const last = current?.at(-1);
+  const range = document.createRange();
+
+  if (first && last) {
+    range.setStart(first.startContainer, first.startOffset);
+    range.setEnd(last.endContainer, last.endOffset);
+  } else if (behind) {
+    range.selectNode(behind);
+  } else {
+    return undefined;
+  }
+
+  return range;
+};
+
+export const matchMarks = (
+  { loaded }: Pick<Documents, 'loaded'>,
+  /** The button in front of the current match was pressed, and the match is drawn now. */
+  uncovered: (index: number) => void,
+): MatchMarks => {
+  const rowsIn = (index: number) => loaded.get(index)?.visible ?? [];
   let search: Search | undefined;
   let byFile = new Map<number, FoundLine[]>();
   let byRow = new WeakMap<readonly Row[], Map<Row | undefined, FoundLine[]>>();
@@ -229,19 +268,24 @@ export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMark
         (dataset.lineType === 'change-deletion') === isRemoved,
     );
 
-    let current: Match | undefined;
+    const elements = Array.from(root.querySelectorAll('[data-line]'));
+    const drawn = new Map(elements.map((element) => [element, findIn(element, pattern)]));
+    const listed = byFile.get(index) ?? [];
 
-    const all = Array.from(root.querySelectorAll('[data-line]')).flatMap((element) => {
-      const ranges = findIn(element, pattern);
+    const buttons = Array.from(root.querySelectorAll<HTMLElement>('[data-expand-line]')).filter(
+      (button) => {
+        const element = button.closest<HTMLElement>('[data-line]');
 
-      if (element === line) {
-        current = ranges[nth];
-      }
+        return (
+          element !== null && countIn(listed, element, button) > (drawn.get(element)?.length ?? 0)
+        );
+      },
+    );
 
-      return ranges;
-    });
+    const current = line && drawn.get(line)?.[nth];
+    const behind = current ? undefined : buttons.find((button) => line?.contains(button) === true);
 
-    return { all, current };
+    return { all: Array.from(drawn.values()).flat(), current, buttons, behind };
   };
 
   const linesByRow = (rows: readonly Row[], listed: readonly FoundLine[]) => {
@@ -301,6 +345,10 @@ export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMark
     delete element.dataset.match;
     marks?.all.flat().forEach((range) => CSS.highlights.get(names.all)?.delete(range));
     marks?.current?.forEach((range) => CSS.highlights.get(names.current)?.delete(range));
+
+    marks?.buttons?.forEach((button) => {
+      delete button.dataset.match;
+    });
   };
 
   return {
@@ -332,6 +380,7 @@ export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMark
     },
     show: (drawn) => {
       const { element, block } = drawn;
+      const wasBehind = shown.get(element)?.behind !== undefined;
 
       drop(element);
 
@@ -345,26 +394,26 @@ export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMark
       marks.all.flat().forEach((range) => CSS.highlights.get(names.all)?.add(range));
       marks.current?.forEach((range) => CSS.highlights.get(names.current)?.add(range));
 
+      marks.buttons?.forEach((button) => {
+        button.dataset.match = button === marks.behind ? 'current' : 'match';
+      });
+
       if (marks.whole) {
         element.dataset.match = marks.whole;
+      }
+
+      if (wasBehind && marks.current) {
+        // The page is still being drawn.
+        queueMicrotask(() => {
+          uncovered(block.index);
+        });
       }
     },
     drop,
     rangeIn: (element) => {
-      const parts = shown.get(element)?.current;
-      const first = parts?.[0];
-      const last = parts?.at(-1);
+      const marks = shown.get(element);
 
-      if (!first || !last) {
-        return undefined;
-      }
-
-      const range = document.createRange();
-
-      range.setStart(first.startContainer, first.startOffset);
-      range.setEnd(last.endContainer, last.endOffset);
-
-      return range;
+      return marks && rangeOf(marks);
     },
   };
 };

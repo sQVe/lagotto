@@ -266,7 +266,10 @@ export const viewport = (
     },
   });
 
-  const matches = matchMarks((index) => documents.loaded.get(index)?.visible ?? []);
+  const matches = matchMarks(documents, (index) => {
+    move.toMatch(index);
+  });
+
   let searching: Search | undefined;
   const names = diffNames({ ...review, matches, selecting, report: report.named });
 

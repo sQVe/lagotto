@@ -294,6 +294,10 @@ imports = ["kit/icons"]
 path = "src/kit/keyboard/platform.ts"
 imports = []
 
+[modules."kit/keyboard/pressAgain"]
+path = "src/kit/keyboard/pressAgain.ts"
+imports = ["kit/keyboard/platform"]
+
 [modules."kit/keyboard/rowKeys"]
 path = "src/kit/keyboard/rowKeys.ts"
 imports = []
@@ -1165,6 +1169,7 @@ path = "src/ui/FileFilter.ts"
 imports = [
   "kit/controls/button",
   "kit/icons",
+  "kit/keyboard/pressAgain",
   "kit/overlays/Tooltip",
   "kit/plural",
   "ui/DiffView/selection",
@@ -1236,7 +1241,15 @@ imports = [
 
 [modules."ui/ViewMenu"]
 path = "src/ui/ViewMenu.ts"
-imports = ["core/choices", "kit/FileTree", "kit/icons", "kit/overlays/optionMenu", "ui/folding"]
+imports = [
+  "core/choices",
+  "kit/FileTree",
+  "kit/icons",
+  "kit/keyboard/pressAgain",
+  "kit/overlays/optionMenu",
+  "ui/commands",
+  "ui/folding",
+]
 
 [modules."ui/beside"]
 path = "src/ui/beside"
