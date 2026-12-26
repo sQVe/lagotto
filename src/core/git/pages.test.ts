@@ -267,6 +267,16 @@ test('says nothing about pages whose rows already tell where they start', () => 
   expect(created).not.toHaveProperty('pageStarts');
 });
 
+test('leaves out where the pages start when a link takes the place of a file', () => {
+  const removed = '@@ -1,200 +0,0 @@\n' + '-old\n'.repeat(200);
+  const link = 'diff --git a/example b/example\n@@ -0,0 +1 @@\n+target\n';
+  const { file } = indexed(removed + link, 'T');
+
+  expect(file).toMatchObject({ pages: [96, 96, 8, 1] });
+  // The link starts at old line 1 again, so a search for an old line would end there.
+  expect(file).not.toHaveProperty('pageStarts');
+});
+
 test('keeps the hunks apart in one column', () => {
   const { file } = indexed('@@ -1 +1 @@\n-a\n+b\n@@ -100 +100 @@\n-c\n+d\n');
 

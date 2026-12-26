@@ -77,9 +77,6 @@ interface Listed {
   bytes: string[];
 }
 
-/** Whether a file has only one version, so that each row of its diff is the next line of it. */
-const isOneSided = ({ status }: Entry) => status === 'A' || status === 'D';
-
 const newline = 10;
 const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?(?: @@ ?([^\n]*))?/u;
 
@@ -316,7 +313,7 @@ export const indexPatch = (
         stops: one.stops,
         starts: { split: startsOf(two.slices), unified: startsOf(one.slices) },
       };
-    } else if (!isOneSided(file) && two.rows.length > two.breaks.length + 1) {
+    } else if (keptStatuses.has(file.status) && two.rows.length > two.breaks.length + 1) {
       file.pageStarts = startsOf(two.slices);
     }
 
