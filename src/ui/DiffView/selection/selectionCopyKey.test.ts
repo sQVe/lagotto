@@ -42,12 +42,12 @@ class FakeClipboardItem {
 
 const page = new FakeElement();
 let copies: Promise<string>[] = [];
-let textElsewhere = '';
+let elsewhere = { text: '', isCollapsed: true };
 let closing = new AbortController();
 
 beforeEach(() => {
   copies = [];
-  textElsewhere = '';
+  elsewhere = { text: '', isCollapsed: true };
   closing = new AbortController();
 
   const windowTarget = new EventTarget();
@@ -64,7 +64,13 @@ beforeEach(() => {
 
   vi.stubGlobal('addEventListener', windowTarget.addEventListener.bind(windowTarget));
   vi.stubGlobal('dispatchEvent', windowTarget.dispatchEvent.bind(windowTarget));
-  vi.stubGlobal('document', Object.assign(page, { getSelection: () => textElsewhere }));
+
+  const getSelection = () => ({
+    isCollapsed: elsewhere.isCollapsed,
+    toString: () => elsewhere.text,
+  });
+
+  vi.stubGlobal('document', Object.assign(page, { getSelection }));
   vi.stubGlobal('CSS', { highlights: new Map() });
   vi.stubGlobal('Element', FakeElement);
   vi.stubGlobal('ClipboardItem', FakeClipboardItem);
@@ -168,10 +174,21 @@ test('leaves Ctrl+C in a comment to the browser', () => {
 
 test('leaves Ctrl+C to the browser when text outside the diff is selected', () => {
   openDiff().select('const total = 1;');
-  textElsewhere = 'feature-branch';
+  elsewhere = { text: 'feature-branch', isCollapsed: false };
 
   expect(press(button)).toBe(true);
   expect(copies).toEqual([]);
+});
+
+test.each([
+  ['only empty space', { text: '\n', isCollapsed: false }],
+  ['text in a field without the focus', { text: 'cart', isCollapsed: true }],
+])('Ctrl+C copies what is selected in the diff while the browser selected %s', async (_, own) => {
+  openDiff().select('const total = 1;');
+  elsewhere = own;
+
+  expect(press(button)).toBe(false);
+  expect(await Promise.all(copies)).toEqual(['const total = 1;']);
 });
 
 test('leaves Ctrl+C to the browser when nothing is selected in the diff', () => {
@@ -217,16 +234,23 @@ test('Ctrl+C outside two diffs copies from the one that was selected in last', a
   expect(await Promise.all(copies)).toEqual(['beside', 'main again', 'beside']);
 });
 
-test('Ctrl+C in one of two diffs copies nothing from the other', async () => {
+test('Ctrl+C in one of two diffs copies what is selected there', async () => {
+  const main = openDiff();
+  const beside = openDiff();
+
+  main.select('main');
+  beside.select('beside');
+
+  expect(press(main.node)).toBe(false);
+  expect(await Promise.all(copies)).toEqual(['main']);
+});
+
+test('Ctrl+C in a diff with nothing selected copies from the other', async () => {
   const main = openDiff();
   const beside = openDiff();
 
   main.select('main');
 
-  expect(press(beside.node)).toBe(true);
-
-  beside.select('beside');
-  press(main.node);
-
+  expect(press(beside.node)).toBe(false);
   expect(await Promise.all(copies)).toEqual(['main']);
 });

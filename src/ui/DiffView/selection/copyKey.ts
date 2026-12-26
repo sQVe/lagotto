@@ -29,27 +29,40 @@ const isCopy = ({ ctrlKey, metaKey, key }: KeyboardEvent) => {
 const isForBrowser = (event: KeyboardEvent) =>
   holds(event, typing) || holds(event, 'dialog, [role="dialog"]');
 
-const isDiff = (item: EventTarget) => item instanceof Element && item.matches('.diff');
+/**
+ * Whether the browser has text to copy. Text that stays selected in a field without the focus counts
+ * as collapsed, and the browser does not copy it.
+ */
+const hasOwnText = () => {
+  const text = document.getSelection();
+  const isInPage = text !== null && !text.isCollapsed;
+
+  return isInPage && String(text).trim() !== '';
+};
 
 /**
  * Copies what is selected in a diff on Ctrl+C, also after a click on a button took the focus. A diff
- * with the focus answers for itself, and otherwise the one that the reader selected in last.
+ * with the focus goes first, and then the one that the reader selected in last.
  */
 export const watchCopy = ({ diff, signal, copy }: Context): void => {
+  const press = (event: KeyboardEvent) => {
+    const isFree = isCopy(event) && !event.defaultPrevented && !isForBrowser(event);
+
+    if (isFree && copy()) {
+      event.preventDefault();
+    }
+  };
+
+  diff.addEventListener('keydown', press, { signal });
+
   // The window hears a key after the right-click menu, which copies for itself.
   globalThis.addEventListener(
     'keydown',
     (event) => {
-      if (!isCopy(event) || event.defaultPrevented || isForBrowser(event)) {
-        return;
-      }
+      const isLatest = (latest ?? diff) === diff;
 
-      const focused = event.composedPath().find(isDiff);
-      const isOwn = (focused ?? latest ?? diff) === diff;
-      const isOtherText = !focused && String(document.getSelection()) !== '';
-
-      if (isOwn && !isOtherText && copy()) {
-        event.preventDefault();
+      if (isLatest && !hasOwnText()) {
+        press(event);
       }
     },
     { signal },
