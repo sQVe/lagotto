@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
-import { countHidden, describeHidden, hiddenFiles } from './hiding.ts';
+import { hiddenFiles } from '../core/hiddenFiles.ts';
+import { countHidden, describeHidden } from './hiding.ts';
 
 const files = [
   { path: 'src/view.ts' },

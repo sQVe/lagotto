@@ -51,8 +51,12 @@ const refsOf = (name: string) =>
   ['heads/', 'remotes/origin/', 'remotes/'].map((folder) => 'refs/' + folder + name);
 
 /** The default branch. */
-export const readDefault = Effect.fn('readDefault')(function* (root: string) {
-  const remote = yield* execute(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
+export const readDefault = Effect.fn('readDefault')(function* (
+  root: string,
+  options: readonly string[] = [],
+) {
+  const asked = [...options, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'];
+  const remote = yield* execute(root, asked);
   // A full ref, so a tag with the same short name cannot stand in for the branch.
   const ref = remote.code === 0 ? firstLine(remote.output) : 'refs/heads/main';
 
