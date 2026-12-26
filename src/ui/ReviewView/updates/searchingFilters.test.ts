@@ -425,6 +425,48 @@ it.effect(
     }),
 );
 
+const typeQuery = (query: string) => ReviewMessage.TypedQuery({ query });
+
+it.effect.each([
+  { how: 'the cross in the field', queries: [''] },
+  { how: 'Backspace', queries: ['a.t', 'a.', 'a', ''] },
+  { how: 'a space instead', queries: [' '] },
+])('a viewed file that a search led to stays after $how', ({ queries }) =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('');
+
+    story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+    story.send(typeQuery('a.ts')).send(ReviewMessage.ClickedFile({ index: 0 }));
+    queries.forEach((query) => story.send(typeQuery(query)));
+    expect(story.model).toMatchObject({ query: queries.at(-1), listed: [0], selected: 0 });
+  }),
+);
+
+it.effect('a viewed file that a search led to stays after Show all', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('');
+
+    story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+    story.send(ReviewMessage.TypedOnly({ patterns: 'src/' })).send(typeQuery('a.ts'));
+    story.send(ReviewMessage.ClickedFile({ index: 0 })).send(ReviewMessage.ClickedShowAll());
+    story.resolve(KeepFocus, ReviewMessage.MovedFocus());
+    expect(story.model).toMatchObject({ query: '', hidden: [], listed: [0], selected: 0 });
+  }),
+);
+
+it.effect('a picked file that the filter leaves out stays after the search is emptied', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.PickedKind({ kind: 'Generated' }));
+    story.send(typeQuery('one')).send(ReviewMessage.PickedFile({ index: 0 }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff()).send(typeQuery(''));
+    expect(story.model).toMatchObject({ query: '', listed: [0, 1], selected: 0 });
+  }),
+);
+
 it.effect('a viewed file that only matches a search leaves the diff with it', () =>
   Effect.gen(function* () {
     const story = yield* startFilter('');

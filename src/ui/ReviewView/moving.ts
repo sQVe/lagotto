@@ -56,16 +56,17 @@ export const refilter = (
 
 /**
  * Ends a search. A done file that the reader went to stays in the diff. One that a search by name
- * only showed goes, and so does a selected one once it is no longer selected.
+ * only showed goes, and so does a selected one once it is no longer selected. Spaces search for
+ * nothing, but have to stay in the field while the reader types.
  */
-export const endSearch = (model: Ready): Ready => {
+export const endSearch = (model: Ready, spaces = ''): Ready => {
   const { listed, selected, selection, wentTo } = model;
   const isThere = wentTo === selected;
   const isDone = listed.includes(selected) && doneIn(model).has(selected);
 
   const pinned = isDone && isThere && selection.length === 0 ? selected : model.pinned;
 
-  return narrow(model, { query: '', pinned });
+  return narrow(model, { query: spaces, pinned });
 };
 
 /** Goes to a file, out of the selection, the search and the filter when those leave it out. */
