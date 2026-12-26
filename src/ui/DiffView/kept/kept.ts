@@ -3,15 +3,15 @@ import type { SeenLine } from '../scroll/sameLine.ts';
 
 /** What was on screen. */
 export interface KeptPlace {
-  /** The file at the top. */
+  /** The file at the top, or that of the line to hold. */
   readonly index: number;
   /** Whether the top of the screen is past the header of the file. */
   readonly isInside: boolean;
-  /** How far past the start of the file the top of the screen is, in pixels. */
+  /** How far past the start of the file the top of the screen is, in pixels. Less than 0 above it. */
   readonly past: number;
   /** Which page of the file was at the top. */
   readonly page: number;
-  /** The code of the file on screen, unless its header is at the top. */
+  /** The code of the file on screen, unless its header is at the top. The first one found is held. */
   readonly lines: readonly SeenLine[];
   /** The same for a rendered document. */
   readonly rows: readonly { readonly text: string; readonly top: number }[];
@@ -22,7 +22,7 @@ export interface KeptPlace {
 /** Where the reader is and what they opened, to go on from in a newer version of the review. */
 export interface KeptReview {
   readonly place: KeptPlace | undefined;
-  /** The file that is the current one although another is at the top. */
+  /** The file that is the current one, also when another is at the top. */
   readonly picked: number | undefined;
   /** Whether each file is rendered, for those that can be. */
   readonly rendered: ReadonlyMap<number, boolean>;
@@ -95,7 +95,8 @@ export const moveKept = (
 
   return {
     place: stays ? { ...place, index: next, below } : elsewhere,
-    picked: picked === undefined ? undefined : now(picked),
+    // Near the end of the review, a short file cannot reach the top, even if it was there before.
+    picked: picked === undefined ? next : near(picked),
     rendered: moveKeys(rendered, now),
     opened: moveKeys(opened, nowIfSame),
     openedRows: moveKeys(openedRows, nowIfSame),

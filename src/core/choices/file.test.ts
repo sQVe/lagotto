@@ -369,9 +369,13 @@ it.live('says so when what is hidden cannot be saved, because no repository is k
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
     const folder = yield* files.makeTempDirectoryScoped();
-    const { message } = yield* Effect.flip(save(folder, { hide: '*.snap' }));
 
-    expect(message).toContain('Reload');
+    for (const changes of [{ hide: '*.snap' }, { hideAlso: ['*.snap'] }]) {
+      const { message } = yield* Effect.flip(save(folder, changes));
+
+      expect(message).toContain('Reload');
+    }
+
     expect(yield* savedIn(folder).read()).toEqual({ repositories: [], choices: defaults });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

@@ -17,8 +17,9 @@ viewed mark, or by going to a text match in it. Typing a search does not open it
 
 A file that becomes the only one in the diff opens, however it got there. The page below its header
 would otherwise be empty, which looks like a fault, and there is nothing to walk past. That holds
-for a file from [Done](./0017-file-tree.md), for one file at a time and for a single selected file.
-The reader can still close it.
+for the only file of a branch, for a file from [Done](./0017-file-tree.md), for one file at a time,
+for a single selected file and for a file beside the diff. The reader can still close it. It opens
+again when they come back to it or load newer changes.
 
 Generated files start closed and say why in their header. A viewed file that has changed starts
 open, because there is something new to read.

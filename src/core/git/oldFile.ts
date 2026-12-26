@@ -156,7 +156,7 @@ const partIn = ({ starts, isNew }: Version, gap: Gap, [from, to]: LineRange): Op
   const [old, next] = gap;
   const first = isNew ? next : old;
   const lines = gap[2] ?? starts.length - first;
-  const above = Math.max(from - next, 0);
+  const above = Math.min(Math.max(from - next, 0), lines);
   const below = Math.min(to - next + 1, lines);
 
   return {

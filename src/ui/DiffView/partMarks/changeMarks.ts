@@ -53,14 +53,16 @@ export const changeMarks = ({
   };
 
   const markPage = (item: Mounted, drawn: ShadowRoot, from: number, to: number) => {
+    const { commented = [] } = item.block.file;
+
     if (item.markedFrom !== from || item.markedTo !== to) {
-      markLines(drawn, layout(), from, to);
+      markLines(drawn, layout(), { from, to, commented });
       item.markedFrom = from;
       item.markedTo = to;
     }
 
     if (item.viewedMark !== viewedVersion) {
-      showViewedLines(drawn, marks.viewed(item.block.index));
+      showViewedLines(drawn, marks.viewed(item.block.index), commented);
       item.viewedMark = viewedVersion;
     }
 
