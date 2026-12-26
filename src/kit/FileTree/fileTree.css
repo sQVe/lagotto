@@ -20,8 +20,8 @@
   --trees-selected-fg-override: var(--color-control-selected-text);
   --trees-focus-ring-color-override: var(--color-focus);
   --trees-selected-focused-border-color-override: var(--color-focus);
-  --trees-focus-ring-width-override: 2px;
-  --trees-focus-ring-offset-override: -2px;
+  --trees-focus-ring-width-override: 1px;
+  --trees-focus-ring-offset-override: -1px;
   --trees-indent-guide-bg-override: var(--color-border);
   --trees-scrollbar-thumb-override: var(--color-control-edge);
   --trees-file-icon-color: var(--color-text-quiet);

@@ -33,8 +33,13 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
+  outline: 1px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+/* These have a border of nearly the same color, so a thin outline on it would not show. */
+:is(input, select, textarea):focus-visible {
+  outline-width: 2px;
 }
 
 :root[data-pointing] :focus-visible {
