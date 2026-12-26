@@ -9,17 +9,23 @@ import { describeCleared } from '../drawing.ts';
 import { goToListed } from '../moving.ts';
 import { goAfter, moveTogether, putOffTogether, rearrange, saveChanges } from '../sending.ts';
 
-/** The files that a hotkey is about, when that is more than the current one. */
-const manyIn = ({ selection, pointed }: Pick<Ready, 'selection' | 'pointed'>) =>
-  selection.length > 1 ? selection : pointed;
-
-/** The same files, for the names of the commands that move them. */
-export const movedTogether = (model: Pick<Ready, 'selection' | 'pointed'>): readonly number[] =>
-  manyIn(model) ?? [];
+type Moving = Pick<Ready, 'selection' | 'pointed' | 'waiting' | 'finishing'>;
 
 /** Whether a file is done, although the list still shows it in Review. */
-const isLeavingReview = (model: Ready, index: number) =>
+const isLeavingReview = (model: Pick<Ready, 'waiting' | 'finishing'>, index: number) =>
   model.waiting.includes(index) && finishedIn(model).includes(index);
+
+/** The files that a hotkey is about, when that is more than the current one. */
+const manyIn = (model: Moving) => {
+  const { selection, pointed } = model;
+  const many = selection.length > 1 ? selection : pointed;
+
+  // Those leave Review by themselves, and taking them out here would take their marks back.
+  return many?.filter((index) => !isLeavingReview(model, index));
+};
+
+/** The same files, for the names of the commands that move them. */
+export const movedTogether = (model: Moving): readonly number[] => manyIn(model) ?? [];
 
 /** Moves files between Review, Files and Done. */
 export const sortingUpdates = {
@@ -39,12 +45,11 @@ export const sortingUpdates = {
       const files = isEvery ? many : many.filter((index) => !isWaiting(model, index));
       const { next, sends } = moveTogether(leaveFinished(model), { files, to });
 
-      return context.set(next).run(...sends);
+      return sends.length > 0 ? context.set(next).run(...sends) : model;
     }
 
     const index = picked ?? model.selected;
 
-    // It leaves Review by itself, and taking it out here would take its mark back.
     if (isLeavingReview(model, index)) {
       return model;
     }
@@ -72,7 +77,7 @@ export const sortingUpdates = {
     if (many) {
       const { next, sends } = putOffTogether(leaveFinished(model), many);
 
-      return context.set(next).run(...sends);
+      return sends.length > 0 ? context.set(next).run(...sends) : model;
     }
 
     const index = picked ?? model.selected;

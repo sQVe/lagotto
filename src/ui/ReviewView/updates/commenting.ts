@@ -6,7 +6,7 @@ import { EnterBeside, FocusDiff, LeaveComments, WaitForDeleted } from '../browse
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { moveTo, openFile } from '../moving.ts';
-import { saveComments } from '../sending.ts';
+import { saveComments, searchesAfter } from '../sending.ts';
 import { afterSave, refuseLoad, startOver } from '../versions/loading.ts';
 
 type Shown = typeof ShownComment.Type;
@@ -47,7 +47,7 @@ export const commentingUpdates = {
 
     const next = startOver({ ...openFile(model, target), act: 'fileComment' });
 
-    return context.set(next.model).run(...next.run);
+    return context.set(next.model).run(...next.run, ...searchesAfter(model, next.model));
   }),
   RequestedComment: ReviewDefinition.update('RequestedComment', (context) =>
     context.set(context.model).run(HtmlCommand.waitForPaint(() => ReviewMessage.PressedComment())),

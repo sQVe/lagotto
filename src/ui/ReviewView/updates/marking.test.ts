@@ -5,6 +5,7 @@ import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import {
+  answer,
   choices,
   four,
   loaded,
@@ -13,8 +14,10 @@ import {
   move,
   place,
   press,
+  pressSpace,
   review,
   saveMark,
+  startFilter,
   startWithFour,
 } from '../../../../tests/reviewStories.ts';
 import { linesFrom } from '../../../core/lineRanges.ts';
@@ -23,17 +26,23 @@ import { ActionMenu } from '../../ActionMenu.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
 import { FocusDiff } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
-import { ReadReview, SaveMarks } from '../host.ts';
+import { ReadAgain, ReadReview, SaveMarks, SearchText, UseVersion } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
-/** Goes to a file and marks its only line with Space. */
-const finish = (story: Effect.Success<ReturnType<typeof startWithFour>>, index: number) => {
+type FourStory = Effect.Success<ReturnType<typeof startWithFour>>;
+
+/** Marks the only line of a file with Space. */
+const markWithSpace = (story: FourStory, index: number) => {
   const sent = [{ index, lines: linesFrom([], [1]), viewed: true }];
 
-  story.send(ReviewMessage.ClickedFile({ index }));
   story.send(ReviewMessage.MarkedLines({ picked: sent, viewed: true, go: true }));
   story.expectExact(SaveMarks.make({ marks: sent }));
   story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
+};
+
+const finish = (story: FourStory, index: number) => {
+  story.send(ReviewMessage.ClickedFile({ index }));
+  markWithSpace(story, index);
 };
 
 it.effect('Space marks the current file and goes to the next one not viewed, around the end', () =>
@@ -228,6 +237,19 @@ it.effect('a scroll to another file leaves a finished one in place, and both go 
   }),
 );
 
+it.effect('V after a click in the next file takes both files away in one step', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    finish(story, 0);
+    story.send(ReviewMessage.ViewedFile({ index: 1 }));
+    story.send(ReviewMessage.PickedViewed());
+    expect(story.model).toMatchObject({ act: 'file', listed: [0, 1, 2, 3], selected: 1 });
+    pressSpace(story, 1);
+    expect(story.model).toMatchObject({ viewed: [0, 1], listed: [2, 3], selected: 2 });
+  }),
+);
+
 it.effect('clearing a search by name does not leave a finished file alone in the diff', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
@@ -262,6 +284,80 @@ it.effect('nothing takes a finished file out of Review by hand, or clears it', (
     move(story, ReviewMessage.PickedClear());
     expect(story.model).toMatchObject({ viewed: [1, 0], cleared: [{ index: 2 }] });
   }),
+);
+
+it.effect('R leaves a finished file alone when it moves several', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    for (const index of [1, 3]) {
+      move(story, ReviewMessage.ToggledReview({ index }));
+    }
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    story.send(ReviewMessage.ToggledFiles({ files: [3] }));
+    markWithSpace(story, 1);
+    expect(story.model).toMatchObject({ viewed: [1], waiting: [1, 3], selection: [1, 3] });
+    move(story, ReviewMessage.ToggledReview({}));
+    expect(story.model).toMatchObject({ viewed: [1], queue: [] });
+  }),
+);
+
+it.effect('V keeps a finished file that a filter leaves out', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('src/a.ts');
+
+    story.send(ReviewMessage.PickedFile({ index: 0 }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    markWithSpace(story, 0);
+    move(story, ReviewMessage.TurnedFile({ index: 0 }));
+    expect(story.model).toMatchObject({ viewed: [], listed: [0, 1, 2], selected: 0 });
+  }),
+);
+
+it.effect('new changes let a finished file go that a filter leaves out', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('src/a.ts');
+    const [file] = mixed.files;
+
+    story.send(ReviewMessage.PickedFile({ index: 0 }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    markWithSpace(story, 0);
+    story.send(ReviewMessage.RequestedLoad());
+
+    story.resolve(
+      ReadAgain,
+      ReviewMessage.LoadedAgain({
+        version: 1,
+        // The first one is new, so the others get other numbers.
+        review: { ...mixed, files: [{ ...file!, path: 'src/0.ts' }, ...mixed.files] },
+        marks: { ...marks, viewed: [1] },
+        comments: { shown: [] },
+      }),
+    );
+
+    story.resolve(UseVersion, ReviewMessage.UsedVersion());
+    expect(story.model).toMatchObject({ viewed: [1], pinned: undefined, visiting: undefined });
+  }),
+);
+
+it.effect(
+  'a comment on another file than the finished one searches the text again in the new order',
+  () =>
+    Effect.gen(function* () {
+      const story = yield* startWithFour();
+
+      story.send(ReviewMessage.TypedText({ text: 'retry' }));
+      story.resolve(SearchText, answer('retry', []));
+      finish(story, 0);
+      story.send(ReviewMessage.PressedFileComment({ index: 1 }));
+
+      story.expectExact(
+        SearchText.make({ query: 'retry', files: [1, 2, 3, 0], hidden: [], opened: [], quiet: [] }),
+      );
+
+      story.resolve(SearchText, answer('retry', []));
+    }),
 );
 
 it.effect('a selection keeps a file that it finished while another one is left', () =>

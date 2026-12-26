@@ -20,7 +20,8 @@ export const moveTo = (
   act: 'visit' | 'open' | 'match' | 'pick' | 'file' | 'part' | 'first' | 'last' | 'comment',
   index: number,
 ): Ready => ({
-  ...leaveFinished(model, index),
+  // What the reader does at the current file must not move it.
+  ...(index === model.selected ? model : leaveFinished(model, index)),
   selected: index,
   updated: updatedAfter(model, index),
   act,

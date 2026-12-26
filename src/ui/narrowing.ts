@@ -110,12 +110,12 @@ export const narrow = <M extends Narrowed>(
 ): Omit<M, keyof Left> & M & Left => {
   const next = { ...model, ...change };
   const { review, sorted, kinds, only, viewed, queue, selection, finishing } = next;
-  const isFinished = next.pinned !== undefined && finishing?.files.includes(next.pinned) === true;
-  // Nobody went to it as a done file, so it must not stay alone in the diff.
-  const pinned = isFinished ? undefined : next.pinned;
-
   const seen = new Set(viewed);
   const done = doneIn(next);
+  const finished = finishedIn({ finishing }).filter((index) => done.has(index));
+  // Nobody went to it as a done file, so it must not stay alone in the diff.
+  const pinned = finished.some((index) => index === next.pinned) ? undefined : next.pinned;
+
   const isDone = (index: number) => done.has(index);
   const queued = queue.map(({ index }) => index).filter((index) => !isDone(index));
   const taken = new Set([...done, ...queued]);
@@ -159,9 +159,9 @@ export const narrow = <M extends Narrowed>(
   const present = new Set([...matching, ...listed]);
   const waiting = queued.filter((index) => present.has(index));
 
-  const finished = matching.filter(isDone);
-  const unread = finished.filter((index) => !seen.has(index)).length;
-  const note = describeDone(finished.length - unread, unread);
+  const listedDone = matching.filter(isDone);
+  const unread = listedDone.filter((index) => !seen.has(index)).length;
+  const note = describeDone(listedDone.length - unread, unread);
 
   const sections = [
     {
@@ -178,7 +178,7 @@ export const narrow = <M extends Narrowed>(
     },
     {
       name: 'Done',
-      files: finished,
+      files: listedDone,
       flat: true,
       folded: !searching,
       ...(unread > 0 ? { note } : {}),
