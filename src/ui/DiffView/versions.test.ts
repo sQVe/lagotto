@@ -6,7 +6,7 @@ import type { Subject } from './versions.ts';
 
 interface Given {
   readonly version: number;
-  readonly act: 'visit' | 'comment';
+  readonly act: 'visit' | 'comment' | 'fileComment';
   readonly sequence: number;
 }
 
@@ -85,9 +85,13 @@ const load = (next = newer, readLines = async () => subject) => {
   let scrolled = 0;
 
   /** A pane out of sight has no lines that the reader can mean, so it only puts a comment off. */
-  const draw = ({ version, sequence: performed }: Given, putOff: () => void) => ({
+  const draw = ({ version, sequence: performed }: Given, putOff: (file?: Subject) => void) => ({
     version,
     follow: ({ act, sequence }: Given) => {
+      if (act === 'fileComment' && sequence !== performed) {
+        putOff({ file: subject.file });
+      }
+
       if (act === 'comment' && sequence !== performed) {
         putOff();
       }
@@ -152,6 +156,13 @@ test('a comment asked for while a newer version draws starts there, on the lines
 
   await finish();
   expect(begun).toEqual([[1, subject]]);
+});
+
+test('a file comment waits for the new pane and needs no lines', async () => {
+  const { begun, finish } = load({ ...commenting, act: 'fileComment' });
+  expect(begun).toEqual([]);
+  await finish();
+  expect(begun).toEqual([[1, { file: subject.file }]]);
 });
 
 test('a comment that was put off starts only once', async () => {

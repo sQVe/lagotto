@@ -5,7 +5,7 @@ import { changeComment, dropComments, failSave, finishSave, undoDelete } from '.
 import { EnterBeside, FocusDiff, LeaveComments, WaitForDeleted } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
-import { moveTo } from '../moving.ts';
+import { moveTo, openFile } from '../moving.ts';
 import { saveComments } from '../sending.ts';
 import { afterSave, refuseLoad, startOver } from '../versions/loading.ts';
 
@@ -27,6 +27,28 @@ const drop = (before: Ready, comments: readonly Shown[]) => {
 
 /** Writes, deletes and saves comments. */
 export const commentingUpdates = {
+  RequestedFileComment: ReviewDefinition.update('RequestedFileComment', (context, { index }) =>
+    context
+      .set(context.model)
+      .run(HtmlCommand.waitForPaint(() => ReviewMessage.PressedFileComment({ index }))),
+  ),
+  PressedFileComment: ReviewDefinition.update('PressedFileComment', (context, { index }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const target = index ?? model.selected;
+
+    if (!model.review.files[target]) {
+      return model;
+    }
+
+    const next = startOver({ ...openFile(model, target), act: 'fileComment' });
+
+    return context.set(next.model).run(...next.run);
+  }),
   RequestedComment: ReviewDefinition.update('RequestedComment', (context) =>
     context.set(context.model).run(HtmlCommand.waitForPaint(() => ReviewMessage.PressedComment())),
   ),

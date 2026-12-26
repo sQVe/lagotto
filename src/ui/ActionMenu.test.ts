@@ -175,7 +175,7 @@ it.effect.each([
 ] as const)('a file that shows %s of its code offers the other', ([shown, names]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, { ...props, shown: [shown] });
-    const others = 10;
+    const others = 11;
 
     scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
@@ -309,7 +309,7 @@ it.effect.each([
     [
       ['Open', ['Beside diffO', 'In editorE']],
       ['Copy', ['Path', 'File name']],
-      ['Review', ['Mark as viewedV', 'Add to ReviewR']],
+      ['Review', ['Mark as viewedV', 'Comment on fileShiftC', 'Add to ReviewR']],
       ['Display', ['Collapse file', 'Show the whole file', 'Show source']],
       ['Filter', ['Show only this file', 'Hide this file', 'Hide *.ts files']],
     ],

@@ -43,13 +43,19 @@ export const commands = {
   previousFile: { name: 'Previous file', key: 'p', modified: false },
   viewedChange: { name: 'Mark change or selected lines as viewed', key: ' ', modified: false },
   viewed: { name: 'Mark file as viewed', key: 'v', modified: false },
-  comment: { name: 'Comment on change or selected lines', key: 'c', modified: false },
+  fileComment: { name: 'Comment on file', key: 'c', modified: false, shifted: true },
+  comment: {
+    name: 'Comment on change or selected lines',
+    key: 'c',
+    modified: false,
+    shifted: false,
+  },
   undoDelete: { name: 'Undo deleting a comment', key: 'z', modified: true },
   editor: { name: 'Open in editor', key: 'e', modified: false },
   review: { name: 'Add file to Review, or put it back', key: 'r', modified: false },
   putOff: { name: 'Put off file in Review', key: 'l', modified: false },
   load: { name: 'Load changes', key: 'r', modified: true },
-  copy: { name: 'Copy selection', key: 'c', modified: true },
+  copy: { name: 'Copy selection', key: 'c', modified: true, shifted: false },
 } as const satisfies Record<string, Command>;
 
 export const keysOf = (
@@ -71,7 +77,7 @@ export const commandTip = (command: Command): ReturnType<typeof tip> =>
  * types nothing, so it works in a text field too.
  */
 export const hotkey = <M>(
-  { key, modified, shifted = false }: Command,
+  { key, modified, shifted }: Command,
   message: M,
   {
     onMac = mac,
@@ -84,8 +90,8 @@ export const hotkey = <M>(
     message,
     ctrl: modified && !onMac,
     meta: modified && onMac,
-    // Without this, Shift does not count.
-    ...(shifted ? { shift: true } : {}),
+    // Omitted ignores Shift. Explicit false reserves Shift for another command.
+    ...(shifted === undefined ? {} : { shift: shifted }),
     whileTyping,
     whileModal,
   }));

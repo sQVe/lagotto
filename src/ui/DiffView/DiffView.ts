@@ -128,6 +128,7 @@ const props = {
   /** Whether a newer version holds the current change in place, and not the top of the screen. */
   holdsCurrent: Schema.optionalKey(Schema.Boolean),
   /** The line to go to, which stays the same until the next one. */
+  noteId: Schema.optional(Schema.String),
   line: Schema.optionalKey(Spot),
   /** The name to mark, which the reader went to. */
   named: Schema.optionalKey(NamePlace),
@@ -155,6 +156,9 @@ const props = {
     'expandAll',
     'copy',
     'comment',
+    'fileComment',
+    'leaveNote',
+    'showNote',
     'compare',
     'name',
     'locate',
@@ -244,7 +248,7 @@ const isSameList = (a: readonly number[], b: readonly number[]) => {
 
 type Send = (message: typeof Messages.Type) => void;
 
-const reportTo = (send: Send, putOff: () => void) => ({
+const reportTo = (send: Send, putOff: (index?: number) => void) => ({
   putOff,
   active: (index: number) => {
     send(Messages.Scrolled({ index }));
@@ -360,7 +364,7 @@ const drawReview = (
   let marked: Named;
   let searched: typeof Search.Type | undefined;
   let { listed: arranged, viewed, parts, changed, cleared, comments } = given;
-  let { newer, updated, line } = given;
+  let { newer, updated, line, noteId } = given;
   const { startsAt } = given;
   const isMoving = kept !== undefined && startsAt !== undefined;
   const older = isMoving ? { ...kept, place: undefined, picked: undefined, lost: undefined } : kept;
@@ -416,6 +420,16 @@ const drawReview = (
       view.foldAll(false);
     },
     copy: view.copy,
+    fileComment: view.fileComment,
+    showNote: (index: number) => {
+      if (noteId !== undefined) {
+        view.showNote(index, noteId);
+      }
+    },
+    leaveNote: (index: number) => {
+      view.remember();
+      perform.showNote(index);
+    },
     comment: () => {
       view.comment();
     },
@@ -427,7 +441,7 @@ const drawReview = (
   return {
     version,
     follow: (next: Given) => {
-      ({ line } = next);
+      ({ line, noteId } = next);
 
       if (!isSameSearch(next.search, searched)) {
         searched = next.search;
@@ -498,16 +512,28 @@ const drawReview = (
     holdPlace: view.holdPlace,
     subject: async (): Promise<Subject | undefined> => {
       const about = await view.subject();
-      const file = about && files[about.index];
 
-      return file && { file, covered: about.covered };
+      if (about) {
+        const file = files[about.index];
+
+        return file && { file, covered: about.covered };
+      }
+
+      const index = view.fallbackFile();
+      const file = index === undefined ? undefined : files[index];
+
+      return file && { file };
     },
     comment: ({ file, covered }: Subject) => {
-      const index = sameDiff(file, files);
+      const index = covered ? sameDiff(file, files) : sameFiles([file], files).now(0);
 
       // In another diff, the same lines can be other code.
       if (index !== undefined) {
-        view.comment({ index, covered });
+        if (covered) {
+          view.comment({ index, covered });
+        } else {
+          view.fileComment(index);
+        }
       }
     },
     attaching: view.attaching,
@@ -546,7 +572,7 @@ export const RenderDiff = Mount.makeStream(
         const requests = yield* Queue.unbounded<Effect.Effect<void>>();
         const batches = yield* Queue.unbounded<Effect.Effect<unknown>>();
 
-        const drawVersion = (given: Given, putOff: () => void, kept?: KeptReview) => {
+        const drawVersion = (given: Given, putOff: (file?: Subject) => void, kept?: KeptReview) => {
           const { version } = given;
           const source = pages.at?.(version) ?? pages;
 
@@ -565,7 +591,21 @@ export const RenderDiff = Mount.makeStream(
             closed,
           );
 
-          const drawn = drawReview(node, readers, given, reportTo(send, putOff), kept);
+          const drawn = drawReview(
+            node,
+            readers,
+            given,
+            reportTo(send, (index) => {
+              const file = index === undefined ? undefined : given.files[index];
+
+              if (file) {
+                putOff({ file });
+              } else {
+                putOff();
+              }
+            }),
+            kept,
+          );
 
           return drawn;
         };

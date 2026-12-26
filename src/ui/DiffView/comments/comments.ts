@@ -8,7 +8,7 @@ import { handingOver } from './handingOver.ts';
 import type { Drawn } from './handingOver.ts';
 import { lineNotes } from './lineNotes.ts';
 import type { LineNotes } from './lineNotes.ts';
-import type { Comment, Covered } from './lines.ts';
+import type { DiffComment as Comment, Covered } from './lines.ts';
 import type { Typed } from './markdownField/markdownField.ts';
 
 interface Entry {
@@ -58,10 +58,11 @@ export interface Writing {
 export type KnownText = Pick<Comment, 'id' | 'text'>;
 
 export interface Comments extends LineNotes {
-  /** Those that are not about lines have no place here. */
+  readonly fileBox: (id: string) => HTMLElement | undefined;
+  readonly fileBoxes: () => ReadonlyMap<number, readonly HTMLElement[]>;
   readonly set: (next: readonly (typeof ShownComment.Type)[]) => void;
   /** Starts a new comment, and puts the cursor in it once it is drawn. */
-  readonly add: (index: number, covered: Covered) => void;
+  readonly add: (index: number, covered?: Covered) => void;
   /** Redraws without ending the edit of the comment that has the focus. */
   readonly keepFocus: (action: () => void) => void;
   /** Puts the cursor back in its comment as soon as that is drawn, or in a new one, which it returns. */
@@ -151,7 +152,9 @@ export const diffComments = ({
     layout,
     lit,
     entriesIn: (index) =>
-      Array.from(entries.values()).filter(({ comment }) => comment.index === index),
+      Array.from(entries.values()).flatMap(({ comment, box }) =>
+        comment.kind === 'lines' && comment.index === index ? [{ comment, box }] : [],
+      ),
   });
 
   const showLit = () => {
@@ -329,7 +332,7 @@ export const diffComments = ({
   };
 
   const set: Comments['set'] = (all) => {
-    const next = all.filter((comment) => comment.kind === 'lines');
+    const next = all.filter((comment) => comment.kind !== 'review');
     const now = new Map(next.map((comment) => [comment.id, comment]));
     const gone = Array.from(given.keys()).filter((id) => !now.has(id) && entries.has(id));
     const added = next.filter(({ id }) => !entries.has(id) && !given.has(id));
@@ -364,12 +367,17 @@ export const diffComments = ({
     showLit();
   };
 
-  const add = (index: number, covered: Covered) => {
+  const add = (index: number, covered?: Covered) => {
     const id = crypto.randomUUID();
 
     letGo();
     wanted = id;
-    start({ kind: 'lines', id, index, text: '', ...covered });
+
+    const added: Comment = covered
+      ? { kind: 'lines', id, index, text: '', ...covered }
+      : { kind: 'file', id, index, text: '' };
+
+    start(added);
   };
 
   const editing = () => entries.get(focused ?? wanted ?? '')?.comment;
@@ -482,6 +490,21 @@ export const diffComments = ({
     set,
     add,
     ...notes,
+    fileBox: (id) => entries.get(id)?.box.element,
+    fileBoxes() {
+      const byFile = new Map<number, HTMLElement[]>();
+
+      for (const { comment, box } of entries.values()) {
+        if (comment.kind === 'file') {
+          const boxes = byFile.get(comment.index) ?? [];
+
+          boxes.push(box.element);
+          byFile.set(comment.index, boxes);
+        }
+      }
+
+      return byFile;
+    },
     keepFocus,
     restoreFocus,
     editing,

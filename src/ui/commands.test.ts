@@ -38,3 +38,9 @@ test.for([
 test('a key without a capital runs its command once', () => {
   expect(hotkey(commands.settings, 'pressed')).toHaveLength(1);
 });
+
+test('Shift distinguishes file comments from line comments and copy', () => {
+  expect(hotkey(commands.comment, 0)[0]?.shift).toBe(false);
+  expect(hotkey(commands.fileComment, 0)[0]?.shift).toBe(true);
+  expect(hotkey(commands.copy, 0)[0]?.shift).toBe(false);
+});

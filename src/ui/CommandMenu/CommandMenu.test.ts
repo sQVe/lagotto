@@ -556,7 +556,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play
         .expect(HtmlLocator.role('group', { name: 'Current file' }))
         .toHaveText(
-          'Current fileMark file as viewedVOpen file beside diffOOpen in editorE' +
+          'Current fileMark file as viewedVComment on fileShiftCOpen file beside diffOOpen in editorE' +
             'Show the whole fileShow preview',
         );
 
@@ -692,8 +692,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.press('k', shortcut);
       yield* play.expect(symbols).toHaveCount(1);
       yield* play.click(option(/^Hotkeys…/u));
-      yield* play.expect(symbols).toHaveCount(4);
-      yield* play.expect(Locator.className('keyName')).toHaveCount(4);
+      yield* play.expect(symbols).toHaveCount(5);
+      yield* play.expect(Locator.className('keyName')).toHaveCount(5);
     }),
   );
 
