@@ -823,7 +823,9 @@ again from Ctrl+K.
    not read apart. The count at the bottom of the sidebar says both too. Undo, double-click the icon
    and expect that to count once.
 2. Press Undo above that count. Expect every file back in its folder. Clear again, press R on a file
-   and expect Undo gone.
+   and expect Undo gone. Put a rendered Markdown file and a short file in Review, view one change of
+   a file near the end of Files and make the sidebar a little wider. Clear and undo twice, without a
+   click on a file in between. Expect that file at the top and current after each Undo.
 3. Search or pick a kind and clear. Expect only the files that match to go. With more files than fit
    in the panel, scroll the tree and click the icon on the heading that stays at the top.
 4. Open Done. Point at a file and expect “Put back in Files”. Click it and expect the file in its
@@ -1261,7 +1263,10 @@ end, the link destination and the comment. Run both hosts as above.
    of a long Markdown file with no file below it and pick Show preview. Expect the same change at
    the top. Repeat with a last file whose preview is shorter than the window but whose source is
    not. Expect V to mark that file, although the one above is at the top.
-4. Add an oversized Markdown document to the large branch journey. Check for an explicit source
+4. End a branch with three long Markdown files and a short file of code. Click in the code of the
+   first file, press End once and expect the last line of the review at the bottom edge. Scroll up
+   at once after End on a fresh load, and expect the diff to stay where you scrolled to.
+5. Add an oversized Markdown document to the large branch journey. Check for an explicit source
    fallback, distant jumps and bounded mounted rows. Follow [cleanup](../README.md#cleanup).
 
 ## Review pictures

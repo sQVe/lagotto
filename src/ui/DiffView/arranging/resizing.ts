@@ -107,6 +107,7 @@ export const resizing = ({
   /** Takes in new heights and a new width. Says whether they moved anything. */
   const remeasure = (entries: Entries, top: number): boolean => {
     const line = spot.checkHeld();
+    const lost = spot.lost?.scroll === node.scrollTop ? spot.lost : undefined;
     const anchor = spot.anchorAtTop();
     const rewrapped = checkWidth();
     const changed = heights.read(entries) || rewrapped || isChosenResized();
@@ -117,6 +118,11 @@ export const resizing = ({
       laid.renew();
       scroller.resize(true);
       spot.holdPosition(anchor, delta);
+
+      // A review that got shorter moved its end, and not the reader.
+      if (lost) {
+        lost.scroll = node.scrollTop;
+      }
     } else if (entries.some(({ target }) => target === node)) {
       screen.expectSize();
     }
