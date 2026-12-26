@@ -424,11 +424,13 @@ it.live(
       const known = new Map(shown.files.map((file) => [file.path, file]));
 
       expect(yield* pages('here.ts')).toContain(' line 20\n');
-      expect(known.get('here.ts')).toMatchObject({ from: 'moved.ts' });
-      expect(yield* pages('kept.ts')).toContain(' line 20\n');
+      expect(known.get('here.ts')).toMatchObject({ from: 'moved.ts', commented: [[20, 20]] });
+      expect(known.get('kept.ts')).toMatchObject({ commented: [[20, 20]] });
 
       expect(known.get('edited.ts')?.quiet).toMatchObject({
         additions: 0,
+        commented: [[20, 20]],
+        stops: [[expect.any(Number), 20]],
       });
 
       expect(known.get('dropped.ts')?.quiet).toBeUndefined();

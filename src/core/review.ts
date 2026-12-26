@@ -48,6 +48,8 @@ export const layouts = {
   gaps: Schema.optionalKey(Schema.Array(Gap)),
   additions: Schema.Int,
   deletions: Schema.Int,
+  /** The unchanged new lines that comments are about, which the reader has to view too. */
+  commented: Schema.optionalKey(LineRanges),
 };
 
 const Quiet = Schema.Struct({
