@@ -20,7 +20,9 @@ change does not, and a file that is put back stops counting.
 
 Let Git list the files, and compare the bytes on the disk ourselves. Asking Git for the id of an
 edited file would run its filters, which can be slow, and can give another answer than the diff for
-line endings. For the same reason, Git says whether a file differs that was only touched.
+line endings. For the same reason, Git says whether a file differs that was only touched. Code that
+a branch hides from Git counts too, because the review shows it
+([ADR 0015](./0015-checkout-trust.md)).
 
 Take the first answer just before the review is read. An edit between the two then counts as a
 change too early, which a load clears.

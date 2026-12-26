@@ -44,6 +44,8 @@ interface FilesNow {
 
 interface FileWatch<R> {
   readonly read: Effect.Effect<FilesNow, ReviewError, R>;
+  /** Copies the index as it is now and gives the path, until the next read copies it again. */
+  readonly copyIndex: () => Effect.Effect<string, ReviewError>;
 }
 
 /** What a file is on the disk, and when it was last changed. */
@@ -111,11 +113,17 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   {
     root,
     findBase,
+    findFolded,
     scratch,
   }: {
     readonly root: string;
     /** Finds the commit to compare with, if there is one. */
     readonly findBase: Effect.Effect<string | undefined, ReviewError, R>;
+    /** Finds the files whose changes the branch hides from Git. */
+    readonly findFolded: (
+      base: string,
+      paths: readonly string[],
+    ) => Effect.Effect<readonly string[], ReviewError, R>;
     readonly scratch: string;
   },
   run: Run<R>,
@@ -214,6 +222,22 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
     return copy;
   });
 
+  /** Finds files that Git calls the same, although it has other code for them than the base. */
+  const readFolded = Effect.fnUntraced(function* (base: string, names: readonly string[]) {
+    const found = yield* findFolded(base, names);
+    const folded = new Set(found);
+
+    if (folded.size === 0) {
+      return folded;
+    }
+
+    // Code that is only on the disk never gets into a commit, and Git soon forgets that it is there.
+    const staged = yield* read(['diff-index', '--cached', '--name-only', '-z', base, '--']);
+    const differing = splitNames(staged).filter((path) => folded.has(decode(path)));
+
+    return new Set(differing);
+  });
+
   /** Leaves out the files that were only touched. Git compares them, since it can change line endings. */
   const withoutTouched = Effect.fnUntraced(function* (
     base: string,
@@ -234,11 +258,14 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
       const output = yield* read(compare, yield* copyIndex());
       const listed = readEntries(output);
       const differing = new Set(listed.map(({ path }) => path));
+      const folded = yield* readFolded(base, names);
 
       for (const entry of left) {
-        compared.set(entry.path, {
+        const { path } = entry;
+
+        compared.set(path, {
           versions: versionsOf(entry),
-          differs: differing.has(entry.path),
+          differs: differing.has(path) || folded.has(path),
         });
       }
     }
@@ -317,6 +344,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   const looking = Semaphore.makeUnsafe(1);
 
   return {
+    copyIndex,
     read: Effect.gen(function* () {
       // A rebase can start or end while the files are read.
       const wasRebasing = yield* isRebasing;
@@ -334,6 +362,9 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
     }).pipe(looking.withPermits(1)),
   };
 });
+
+/** The paths of the files that differ. */
+export const pathsOf = ({ files }: FilesNow): readonly string[] => Array.from(files.keys(), decode);
 
 /** Git has no id for a file before it is staged, and then only its bytes tell. */
 const isSameState = (one: FileState, other: FileState) => {

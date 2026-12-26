@@ -14,13 +14,15 @@ import { pictureAddress } from '../pictures.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from '../review.ts';
 import type { ComparedLines, HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts';
 import { isSearchable, textPattern } from '../textPattern.ts';
+import { readGenerated } from './attributes/attributes.ts';
+import { findFolded, showHiddenCode } from './attributes/hiddenCode.ts';
 import { nameOf, putAside, readDefault, settleBase } from './base/base.ts';
 import type { AskedBase } from './base/base.ts';
 import { listBases } from './base/listBases.ts';
 import { findParent } from './base/parent.ts';
-import { captureDiff, captureUntracked } from './capture.ts';
+import { captureDiff, captureUntracked, quietOptions, wholeOptions } from './capture.ts';
 import type { Capture } from './capture.ts';
-import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
+import { compareFiles, fileWatch, pathsOf, versionIds } from './filesNow.ts';
 import { nameLinks } from './nameLinks.ts';
 import { writeNewFile } from './newFile.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
@@ -33,15 +35,6 @@ import { similarEdits } from './similarEdits.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
 import { unchangedFiles } from './unchangedFiles.ts';
 import { linesOf, versionsIn } from './versions.ts';
-
-const generatedAttribute = 'linguist-generated';
-
-const generatedValues = new Map([
-  ['set', true],
-  ['true', true],
-  ['unset', false],
-  ['false', false],
-]);
 
 const previews = (file: PatchIndex['files'][number]) =>
   file.markdown === true || file.image === true;
@@ -112,39 +105,6 @@ const readPlace = Effect.fn('readPlace')(function* (root: string) {
   const repository = branch === '' ? yield* readFolder('--absolute-git-dir') : shared;
 
   return { place: { repository, branch }, repository: shared };
-});
-
-const attributeFields = 3;
-
-const readGenerated = Effect.fn('readGenerated')(function* (root: string, paths: string[]) {
-  const marked = new Map<string, boolean>();
-
-  if (paths.length === 0) {
-    return marked;
-  }
-
-  const result = yield* execute(
-    root,
-    ['check-attr', '-z', '--stdin', generatedAttribute],
-    paths.join('\0') + '\0',
-  );
-
-  if (result.code !== 0) {
-    return yield* new ReviewError({ message: 'Git could not read the file attributes.' });
-  }
-
-  // Each record is the path, the attribute and its value.
-  const fields = result.output.split('\0');
-
-  for (let index = 0; index + 2 < fields.length; index += attributeFields) {
-    const value = generatedValues.get(fields[index + 2] ?? '');
-
-    if (value !== undefined) {
-      marked.set(fields[index] ?? '', value);
-    }
-  }
-
-  return marked;
 });
 
 // Selecting and copying across files relies on page numbers that rise down the screen.
@@ -269,7 +229,12 @@ const build = Effect.fn('build')(
 
       // Before the files are read, so that a change while Git reads is noticed, at worst without a need.
       const watch = yield* fileWatch(
-        { root, findBase: findCommit, scratch: folder },
+        {
+          root,
+          findBase: findCommit,
+          findFolded: (from, paths) => findFolded({ root, base: from }, paths),
+          scratch: folder,
+        },
         (args, copy) => execute(root, args, undefined, copy),
       );
 
@@ -305,27 +270,13 @@ const build = Effect.fn('build')(
         const whole: Capture = { index, output, offset: 0 };
         const hiding = yield* fs.open(quietTarget, { flag: 'w' });
 
-        const hide = captureDiff(root, { index: quiet, output: hiding, offset: 0 }, [
-          '--find-renames',
-          '--ignore-all-space',
-          // Git's own choice takes many seconds on a long file with edits all over.
-          '--patience',
-          // Other files show the same lines either way.
-          '--diff-filter=MR',
-          '-p',
-          ancestor,
-          '--',
-        ]);
+        const hidden: Capture = { index: quiet, output: hiding, offset: 0 };
+        const hide = captureDiff(root, hidden, [...quietOptions, ancestor, '--']);
 
         // At the same time, so that a file is seldom edited between the two.
         const [, isQuietRead] = yield* Effect.all(
           [
-            captureDiff(
-              root,
-              whole,
-              ['--find-renames', '--no-abbrev', '--raw', '-z', '-p', ancestor, '--'],
-              'listed',
-            ),
+            captureDiff(root, whole, [...wholeOptions, ancestor, '--'], 'listed'),
             // Without it, the review is still whole and only hides nothing.
             hide.pipe(
               Effect.as(true),
@@ -340,6 +291,16 @@ const build = Effect.fn('build')(
         for (const path of others.split('\0').filter(Boolean)) {
           yield* captureUntracked(root, whole, path);
         }
+
+        yield* showHiddenCode(
+          { root, base: ancestor },
+          {
+            whole,
+            quiet: hidden,
+            others: Option.match(before, { onNone: () => [], onSome: pathsOf }),
+            copyIndex: watch.copyIndex,
+          },
+        );
 
         return isQuietRead;
       }),

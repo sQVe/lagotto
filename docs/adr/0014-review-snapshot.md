@@ -56,6 +56,10 @@ over.
 A file can change between the two runs. Use its second diff only when Git read the same content both
 times. Git leaves out a file where only whitespace changed, so check that in the first patch.
 
+When a branch hides code ([ADR 0015](./0015-checkout-trust.md)), run both once more for those files
+alone, and show these diffs of them instead. The snapshot is the only patch there is, so search,
+similar edits, marks and comments all see the same code.
+
 Lines that a diff without whitespace changes leaves out can differ in their whitespace. Show those
 of the new version, like Git does for the lines around a change. Build that version from the copy of
 the old file and the first patch, because the working file can be newer.
