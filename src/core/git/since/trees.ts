@@ -25,9 +25,6 @@ interface Written {
   readonly standIns: StandIns;
 }
 
-/** Git answers this when files conflict, and then takes our choice for them. */
-const conflicts = 1;
-
 /**
  * Makes a repository of its own that can read the objects of another, so that nothing is ever written
  * to that one.
@@ -109,11 +106,11 @@ export const writeTree = Effect.fn('writeTree')(function* (
 });
 
 /** Puts other files in a tree. Each entry is one that Git can read into an index. */
-const changeTree = Effect.fn('changeTree')(function* (
+export const changeTree = Effect.fn('changeTree')(function* (
   scratch: string,
   tree: string,
   entries: readonly string[],
-) {
+): Effect.fn.Return<string, ReviewError, Spawner> {
   const index = scratch + '/.git/changing';
   const list = entries.map((entry) => entry + '\n').join('');
 
@@ -175,30 +172,4 @@ export const takeSame = Effect.fn('takeSame')(function* (
   });
 
   return same.length === 0 ? before.tree : yield* changeTree(scratch, before.tree, same);
-});
-
-/** Moves changes to another base, as a rebase does. Where the two conflict, the changes win. */
-export const moveTree = Effect.fn('moveTree')(function* (
-  scratch: string,
-  tree: string,
-  { from, to }: { readonly from: string; readonly to: string },
-): Effect.fn.Return<string, ReviewError, Spawner> {
-  const { code, output } = yield* execute(scratch, [
-    'merge-tree',
-    '--write-tree',
-    '--no-messages',
-    '-X',
-    'theirs',
-    '--merge-base=' + from,
-    to,
-    tree,
-  ]);
-
-  const [moved = ''] = output.split('\n');
-
-  if (code > conflicts || moved === '') {
-    return yield* new ReviewError({ message: 'Git could not move an earlier version.' });
-  }
-
-  return moved;
 });
