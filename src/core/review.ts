@@ -76,6 +76,8 @@ export const ReviewFile = Schema.Struct({
   ...layouts,
   /** The diff without whitespace changes, when that hides something. */
   quiet: Schema.optionalKey(Quiet),
+  /** Where each page starts, when the rows of the pages above it do not tell. */
+  pageStarts: Schema.optionalKey(Schema.Array(Start)),
   markdown: Schema.optionalKey(Schema.Boolean),
   image: Schema.optionalKey(Schema.Boolean),
   picture: Schema.optionalKey(Schema.Boolean),

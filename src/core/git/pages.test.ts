@@ -183,9 +183,9 @@ test('offers a picture of an SVG and not a Markdown preview', () => {
   expect(index.files[0]?.markdown).toBeUndefined();
 });
 
-const indexed = (body: string) => {
+const indexed = (body: string, status = 'M') => {
   const index: PatchIndex = { files: [], slices: [] };
-  const parser = indexPatch(['M', 'example'], index.files, index.slices, 0);
+  const parser = indexPatch([status, 'example'], index.files, index.slices, 0);
   const data = Buffer.from('diff --git a/example b/example\n' + body);
 
   parser.push(data);
@@ -234,6 +234,37 @@ test('a long rewrite in one column shows every removed line before the added one
       [101, 93],
     ],
   });
+});
+
+// Lines 21 to 170 go away, two lines stay, and 100 lines come in under them.
+const moved =
+  '@@ -18,158 +18,108 @@\n' +
+  ' above\n'.repeat(3) +
+  '-gone\n'.repeat(150) +
+  ' kept\n'.repeat(2) +
+  '+fresh\n'.repeat(100) +
+  ' below\n'.repeat(3);
+
+test('says where the pages start when no line replaces another', () => {
+  const { file } = indexed(moved);
+
+  expect(file).toMatchObject({ pages: [96, 96, 66] });
+  expect(file).not.toHaveProperty('unified');
+
+  expect(file?.pageStarts).toEqual([
+    [18, 18],
+    [114, 21],
+    [173, 60],
+  ]);
+});
+
+test('says nothing about pages whose rows already tell where they start', () => {
+  const short = indexed('@@ -1 +1 @@\n-a\n+b\n@@ -100 +100 @@\n-c\n+d\n').file;
+  const created = indexed('@@ -0,0 +1,200 @@\n' + '+new\n'.repeat(200), 'A').file;
+
+  expect(short).not.toHaveProperty('pageStarts');
+  expect(created).toMatchObject({ pages: [96, 96, 8] });
+  expect(created).not.toHaveProperty('pageStarts');
 });
 
 test('keeps the hunks apart in one column', () => {

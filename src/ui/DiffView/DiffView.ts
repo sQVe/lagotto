@@ -77,6 +77,7 @@ const props = {
           starts: Schema.Struct({ quiet: Schema.Array(Start), whole: Schema.Array(Start) }),
         }),
       ),
+      pageStarts: Schema.optionalKey(Schema.Array(Start)),
       markdown: Schema.optionalKey(Schema.Boolean),
       image: Schema.optionalKey(Schema.Boolean),
       picture: Schema.optionalKey(Schema.Boolean),

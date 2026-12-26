@@ -35,7 +35,8 @@ that is back to the base by then has no patch, so leave it out.
 List the pages for two columns and for one in the same pass. A long rewrite in one column shows all
 removed lines before the added ones, so it needs other pages than two columns do. Number both in one
 series, so a page number says all there is to know about a page. Leave out the second list for a
-file that replaces no lines, because its pages are the same.
+file that replaces no lines, because its pages are the same. Send the first old and new line of each
+page when its rows do not tell, because going to a line has to find the page before it is loaded.
 
 Note in the same pass where the changes start in each list, and send that with the file list. The
 hotkeys for the next and previous change can then go straight to a page that is not loaded.

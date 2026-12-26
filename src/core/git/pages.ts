@@ -52,6 +52,8 @@ export interface Entry extends Paged {
   from?: string;
   mode?: string;
   quiet?: Quiet;
+  /** Where each page starts, when the rows of the pages above it do not tell. */
+  pageStarts?: Start[];
   markdown?: boolean;
   image?: boolean;
   picture?: boolean;
@@ -74,6 +76,9 @@ interface Listed {
   entries: string[];
   bytes: string[];
 }
+
+/** Whether a file has only one version, so that each row of its diff is the next line of it. */
+const isOneSided = ({ status }: Entry) => status === 'A' || status === 'D';
 
 const newline = 10;
 const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?(?: @@ ?([^\n]*))?/u;
@@ -311,6 +316,8 @@ export const indexPatch = (
         stops: one.stops,
         starts: { split: startsOf(two.slices), unified: startsOf(one.slices) },
       };
+    } else if (!isOneSided(file) && two.rows.length > two.breaks.length + 1) {
+      file.pageStarts = startsOf(two.slices);
     }
 
     split = pager(2);
