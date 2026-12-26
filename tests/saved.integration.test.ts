@@ -525,6 +525,55 @@ it.live('saves the other comments when the lines of one are unknown', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('saves the last texts of a window that closes while an earlier save waits', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const started = yield* Deferred.make<undefined>();
+    const release = yield* Deferred.make<undefined>();
+
+    // Holds the first save until the window is closed.
+    const connect = yield* host(root, yield* makeFolders).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        makeTempDirectoryScoped: (options) =>
+          options?.prefix === 'saving-' && options.directory?.endsWith('/comments') === true
+            ? Deferred.succeed(started, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.andThen(service.makeTempDirectoryScoped(options)),
+              )
+            : service.makeTempDirectoryScoped(options),
+      })),
+    );
+
+    const inWindow = windowsOf(connect);
+
+    const index = yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview({});
+        const long = review.files.findIndex(({ path }) => path === 'long.txt');
+        const first = { ...commentAt('first', long, 15), text: 'W' };
+        const last = [commentAt('first', long, 15), commentAt('second', long, 16)];
+
+        yield* Effect.forkChild(client.saveComments({ comments: [first] }));
+        yield* Deferred.await(started);
+
+        yield* Effect.forkChild(client.saveComments({ comments: last }), {
+          startImmediately: true,
+        });
+
+        return long;
+      }),
+    );
+
+    yield* Deferred.succeed(release, undefined);
+    const { comments } = yield* inWindow((client) => client.readReview({}));
+
+    expect(comments.shown).toEqual([commentAt('first', index, 15), commentAt('second', index, 16)]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('keeps a comment on the first line after an invisible byte order mark', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;

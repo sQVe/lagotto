@@ -208,6 +208,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   SavedComments: {},
   FailedComments: { comments: Schema.Array(Comment), message: Schema.String },
   ClosedCommentsProblem: {},
+  ClosedPage: {},
   PressedNextChange: {},
   PressedPreviousChange: {},
   PassedChanges: { index: Schema.Int, direction: Schema.Literals([1, -1]) },

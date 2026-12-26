@@ -127,6 +127,9 @@ const showingOf = ({ shown, views, selected }: Pick<Ready, 'selected' | 'shown' 
   view: views[selected] ?? null,
 });
 
+/** The document gets this event while the page closes, before the connection does. */
+export const pageCloses = 'lagotto:pageCloses';
+
 export const ReviewViewNoDeps = ReviewDefinition.make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
@@ -616,6 +619,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     return [
       ...(visible ? [looks] : []),
       ...(model.since ? [] : [finds]),
+      HtmlSubscription.onCustomEvent(pageCloses, ReviewMessage.ClosedPage()),
       HtmlSubscription.onVisibility((next) => ReviewMessage.TurnedVisible({ visible: next })),
       HtmlSubscription.shortcuts(
         [
