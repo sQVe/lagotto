@@ -239,7 +239,8 @@ export const host = Effect.fn('host')(function* (
       ).pipe(Effect.scoped),
   });
 
-  const lifetime = yield* Effect.scope;
+  /** Ends after the server, because the saves that the server waits for still read a snapshot. */
+  const lifetime = yield* Scope.fork(yield* Effect.scope);
 
   const sessions = new Map<number, Session>();
 
