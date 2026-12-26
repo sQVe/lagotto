@@ -240,7 +240,9 @@ Use a branch in a project with files that it leaves alone.
    changed files that match. Clear the text and expect only changed files.
 2. Pick it. Expect it beside the diff from its first line to its last, with “Not changed” in its
    header and no Viewed checkbox. Expect the diff to stay where it is.
-3. Select a few lines. Expect no button to comment on them, and Copy to copy them.
+3. Select a few lines. Expect no button to comment on them, and Copy to copy them. Select code in
+   the diff and then in this file. Open the View menu, press Escape and Ctrl+C, and expect the code
+   of this file.
 4. Open another one, then use the arrow. Expect the first file again.
 5. Pick a picture that did not change. Expect a message instead of its text.
 6. Scroll down in the open file. Edit another file in an editor and load the newer changes. Expect
@@ -316,9 +318,11 @@ Use the same fixture, with a word that is in several files, on added, removed an
    sideways until you see it.
 8. Go to matches in rendered Markdown: in bold text, in a table and in the address of a link. Expect
    the text marked, or the whole block when the text does not show the match. Expect the same of an
-   SVG image.
+   SVG image. Search for words that you can read in the first and the last line of a long paragraph
+   with one changed line, and in a paragraph beside it. Expect each of them once, at its own line.
 9. Select a word in the diff and press Ctrl+F. Expect a search for that word. A selection of several
-   lines changes nothing.
+   lines changes nothing. Go to a match in another file, then press Escape and Ctrl+C. Expect
+   nothing to be copied, and Space to mark a change in that file.
 10. Search for something absent. Expect “No matches” and the diff as it was.
 11. Hide a folder with matches. Expect the count to say how many hidden files match. Press Show all
     in the sidebar and expect the search to stay, with the same match current.
@@ -394,7 +398,8 @@ Unicode, one indented by 70 spaces, an empty line, a long link and a word of 300
    above the old place, but expect the same line at the top. Scroll up from the middle of a long
    file and expect the lines to move evenly, without a flash.
 4. Turn Wrap long lines off in the View menu. Expect Shift with the wheel to scroll sideways, and a
-   selection to stay. Turn it on with Ctrl+K. Reload after each and expect the same choice.
+   selection to stay. Press Ctrl+C and expect the selected code. Turn it on with Ctrl+K. Reload
+   after each and expect the same choice.
 5. Commit a line of a million characters. Expect a button with three dots after the first 1,000.
    Press it with wrapping on and off, and expect the whole line in under a second.
 
@@ -613,8 +618,11 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    The count still covers every file, and Done only those of the kind. Mark a file from its
    right-click menu and with Ctrl+K. Close a folder while the filter is on, press V and expect it to
    stay closed. Search for the name of a viewed file. Expect to find it open under Done, and in the
-   diff. Clear the search there and expect that file alone. Hide another file and expect it to stay.
-   Search for text in it, go to the match and expect that file alone.
+   diff. Click it, clear the search with Escape and expect that file alone. Do it again with the
+   cross in the field, with Backspace and, while a filter hides other files, with Show all. Then
+   search for a file that is not viewed, click it, clear the search and expect to stay there. Go
+   back to the viewed file, hide another one and expect it to stay. Search for text in it, go to the
+   match and expect that file alone.
 6. Reload both windows and expect the same marks, with the viewed files in a closed Done. Mark one
    file in each window, reload both and expect both marks. Open another worktree on the same branch
    and expect them there too. Switch to another branch and expect none.
@@ -949,7 +957,10 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    to stay. Right-click a line outside it and expect no menu of ours.
 4. Right-click the branch name and copy it. Copy it with Ctrl+K too. Expect Tab to skip the name.
    With a menu open, right-click a file and expect its menu instead. Open the menu of a selection,
-   press Ctrl+C and expect the menu gone and the text copied.
+   press Ctrl+C and expect the menu gone and the text copied. Double-click a word of the branch name
+   and drag over code. Open the View menu, press Escape and Ctrl+C, and expect the code. Comment on
+   a line, drag over other code and double-click a word of the comment. Press Escape and Ctrl+C, and
+   expect the word.
 5. With the keyboard alone, open the menu of a file in the tree and of a selection with Shift+F10.
    Expect it beside what it is for, with its first action marked. Go through every group with the
    arrow keys. In the menu of the file, type `path` and expect Path marked. Wait, type O and expect

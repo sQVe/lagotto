@@ -16,7 +16,8 @@ export const searchingUpdates = {
       return model;
     }
 
-    const next = settle(refilter(model, { query }));
+    const found = isSearching({ query }) ? refilter(model, { query }) : endSearch(model, query);
+    const next = settle(found);
 
     return context.set(next).run(...searchesAfter(model, next));
   }),
@@ -81,7 +82,7 @@ export const searchingUpdates = {
     // A hidden file that was picked shows only until the filter goes.
     const { hidden } = narrow(model, { pinned: undefined });
     const passed = hidden.length > 0 ? Outside.literals : model.passed;
-    const next = settle(refilter(shown, { ...noFilter, query: '', passed }));
+    const next = settle(refilter(endSearch(shown), { ...noFilter, passed }));
 
     return context.set(next).run(KeepFocus.make({}), ...searchesFor(next), ...saves);
   }),
