@@ -64,7 +64,7 @@ const start = Effect.fn('start')(function* (
 const field = (place: string) => HtmlLocator.role('textbox', { name: 'Hide files in ' + place });
 const scope = HtmlLocator.role('combobox', { name: 'Settings for' });
 const hides = (folder: string) => ({ elsewhere: { [folder]: '*.ts' } });
-const showAll = HtmlLocator.role('button', { name: 'Show all' });
+const showHidden = (count: number) => Locator.text(`Show ${count} hidden`);
 
 const saved = (changes: typeof ChoiceChanges.Type) => ReviewMessage.SavedChoices({ changes });
 
@@ -233,7 +233,7 @@ it.effect('hides files from all three places, and says by which', () =>
     const scene = yield* start({ hide: 'view.ts' }, { hide: ['*.snap'] });
 
     scene
-      .expect(Locator.text('2 hidden'))
+      .expect(showHidden(2))
       .toHaveAttribute('data-tip', '2 of 3 files hidden, 1 by lagotto.json');
 
     scene.childEmit(FileFilter, { _tag: 'PickedSettings' });
@@ -245,7 +245,7 @@ it.effect('hides files from all three places, and says by which', () =>
     scene.resolve(SaveChoices, saved({ hideEverywhere: '*.yaml' }));
 
     scene
-      .expect(Locator.text('3 hidden'))
+      .expect(showHidden(3))
       .toHaveAttribute('data-tip', '3 of 3 files hidden, 1 by lagotto.json, 1 in all repositories');
   }),
 );
@@ -287,7 +287,7 @@ it.effect('Show all passes over the other places without changing them, until th
   Effect.gen(function* () {
     const scene = yield* start({ hideEverywhere: '*.yaml' }, { hide: ['*.snap'] });
 
-    scene.click(showAll).expectExact(KeepFocus.make({}));
+    scene.click(showHidden(2)).expectExact(KeepFocus.make({}));
     scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
     scene.expect(HtmlLocator.role('status')).toHaveText('3 files');
 
@@ -299,7 +299,7 @@ it.effect('Show all passes over the other places without changing them, until th
     scene.resolve(SaveChoices, saved({ hideEverywhere: '*.lock, *.yaml' }));
 
     scene
-      .expect(Locator.text('1 hidden'))
+      .expect(showHidden(1))
       .toHaveAttribute('data-tip', '1 of 3 files hidden, 1 in all repositories');
   }),
 );
@@ -315,7 +315,7 @@ it.effect('Show all only ends a search when no file is hidden', () =>
     scene.resolve(SaveChoices, saved({ elsewhere: { '/code/lagotto/.git': '' } }));
 
     scene
-      .expect(Locator.text('1 hidden'))
+      .expect(showHidden(1))
       .toHaveAttribute('data-tip', '1 of 3 files hidden, 1 by lagotto.json');
   }),
 );
@@ -403,7 +403,7 @@ it.effect('changes what another repository hides, and not this review', () =>
     scene.resolve(SaveChoices, ReviewMessage.FailedSave({ changes, message }));
 
     scene
-      .expect(Locator.text('1 hidden'))
+      .expect(showHidden(1))
       .toHaveAttribute('data-tip', '1 of 3 files hidden, 1 in all repositories');
 
     scene.click(HtmlLocator.role('button', { name: 'Put back Hide files' }));

@@ -140,15 +140,15 @@ Use the fixture from the previous section, with a few more source files.
    the file that is left out. Select text in one file, search for another and copy. Expect the
    clipboard to stay as it was.
 6. With the kinds still picked, type something that matches nothing. Expect “No files match.” and “0
-   of” in the count. Press the cross below the tree with Enter and expect every file, an empty field
+   of” in the count. Press Show all below the tree with Enter and expect every file, an empty field
    and the focus in the diff. While nothing matches, Tab should skip the diff.
 7. Scroll into a file. Open Filter files and type `*.snap, docs/` in Hide, one letter at a time.
    Expect the tree and the diff to follow, and the same line at the top once its file is back, also
    after `*` hid everything. Type a folder in Only and expect what is in both to stay hidden. Press
    Escape and expect the focus on the button.
 8. Reload, and open another worktree of the repository. Expect the same files hidden, and Only
-   empty. Open another repository and expect nothing hidden. Press Show all, reload and expect every
-   file.
+   empty. Open another repository and expect nothing hidden. Press the button that shows the hidden
+   files, reload and expect every file.
 9. Hide everything. Expect “Every file is hidden.” with Show all files. Press it.
 
 ## Select files to review
@@ -360,9 +360,10 @@ Use the same fixture, with a word that is in several files, on added, removed an
    lines changes nothing. Go to a match in another file, then press Escape and Ctrl+C. Expect
    nothing to be copied, and Space to mark a change in that file.
 10. Search for something absent. Expect “No matches” and the diff as it was.
-11. Hide a folder with matches. Expect the count to say how many hidden files match. Press Show all
-    in the sidebar and expect the search to stay, with the same match current. With the keyboard,
-    hide a file from its menu among the matches. Expect the focus on a match.
+11. Hide a folder with matches. Expect the count to say how many hidden files match. Press the
+    button that shows them in the sidebar and expect the search to stay, with the same match
+    current. With the keyboard, hide a file from its menu among the matches. Expect the focus on a
+    match.
 12. Drag the area as narrow as it goes, in light and dark. Expect to read what you type and to see
     where each line matches. In Electron, expect the lines to reach the edge of the window, with
     room for the window buttons only in the header. Open the comments, then the search, and expect
@@ -1010,8 +1011,9 @@ change files that match on the branch.
 4. Go back to the open repository and expect a row for what all repositories hide. Type a pattern
    that brings a file back, such as `!one.snap` or one file from the hidden `docs/`. Expect that
    file.
-5. Press Show all. Expect every file, and Settings to say that they show until you reload. Reload
-   and expect the files that lagotto.json and all repositories hide to be gone again.
+5. Press the button that shows the hidden files. Expect every file, and Settings to say that they
+   show until you reload. Reload and expect the files that lagotto.json and all repositories hide to
+   be gone again.
 6. Change `lagotto.json` on the branch, also without a commit. Reload and expect no difference.
 7. Commit a `lagotto.json` on `main` with an unknown name, then one that is no JSON, and then a link
    to another file. Expect each review to open and to name what is wrong, also in Settings. Expect

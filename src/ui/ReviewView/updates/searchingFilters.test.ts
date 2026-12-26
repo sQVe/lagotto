@@ -43,7 +43,9 @@ it.effect('narrows by name and kind, counts the files and shows all again', () =
     scene.expect(Locator.text('No files match.')).toExist();
     scene.expect(HtmlLocator.role('heading', { level: 2 })).toHaveCount(0);
 
-    scene.click(HtmlLocator.role('button', { name: 'Show all' }));
+    const showAll = HtmlLocator.role('button', { name: 'Show all' });
+    scene.expect(showAll).toHaveAttribute('data-tip', 'Show all and clear the search');
+    scene.click(showAll);
     scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
     scene.expect(count).toHaveText('2 files');
   }),
@@ -291,7 +293,7 @@ it.effect('says that every file is hidden, and shows them again', () =>
 
     scene.resolve(ReadReview, none).expectMount(ResizePanel({}));
     scene.expect(Locator.text('Every file is hidden.')).toExist();
-    scene.expect(Locator.text('2 hidden')).toExist();
+    scene.expect(HtmlLocator.role('button', { name: 'Show 2 hidden' })).toExist();
     scene.click('Show all files');
     scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
 
@@ -345,7 +347,7 @@ it.effect('hides what is picked in a menu, after what is hidden already', () =>
       }),
     );
 
-    scene.expect(Locator.text('1 hidden')).toExist();
+    scene.expect(HtmlLocator.role('button', { name: 'Show 1 hidden' })).toExist();
   }),
 );
 
