@@ -453,7 +453,7 @@ const drawReview = (
       const same = sameFiles(files, next.files);
       // A file that is done now is out of the diff, although the review still has it.
       const shown = { now: stillListed(same, next.listed) };
-      const near = (index: number) => nearestNow(shown, arranged, index);
+      const near = (index: number) => nearestNow(shown, arranged, index) ?? next.target;
 
       return moveKeptAndLost(view.keep(), files, next.files, {
         now: same.now,

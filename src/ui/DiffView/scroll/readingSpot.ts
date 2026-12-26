@@ -46,7 +46,7 @@ interface Context {
   readonly node: HTMLElement;
   readonly laid: Pick<LaidOut, 'plan' | 'startOf'>;
   readonly mounted: MountedBlocks;
-  readonly scroller: Pick<Scroller, 'scrollPosition' | 'seek'>;
+  readonly scroller: Pick<Scroller, 'physicalScrollTop' | 'read' | 'scrollPosition' | 'seek'>;
   readonly rowHeight: () => number;
   /** Where to scroll for a file, or for what was chosen in it. */
   readonly topFor: (index: number) => number;
@@ -99,7 +99,7 @@ export const readingSpot = ({
   node,
   laid,
   mounted,
-  scroller: { scrollPosition, seek },
+  scroller: { physicalScrollTop, read, scrollPosition, seek },
   rowHeight,
   topFor,
 }: Context): ReadingSpot => {
@@ -112,6 +112,10 @@ export const readingSpot = ({
     return line && { ...line, index: block.index, scroll: scrollPosition() };
   };
 
+  // A new height of the review can have moved the page since its place was read.
+  const isAt = (top: number) =>
+    read(physicalScrollTop()) === scrollPosition() && Math.abs(top - scrollPosition()) < subpixel;
+
   const keepPosition = (block: Block, delta: number) => {
     const { pinned } = spot;
     const isPinned = pinned?.key === blockKey(block);
@@ -123,7 +127,7 @@ export const readingSpot = ({
     const top = Math.max(start, block.top + delta);
 
     // Avoid writing scrollTop when the anchor did not move; writing it cancels compositor smooth scroll.
-    if (Math.abs(top - scrollPosition()) >= subpixel) {
+    if (!isAt(top)) {
       seek(top);
     }
 

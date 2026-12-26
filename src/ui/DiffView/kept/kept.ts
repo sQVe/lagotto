@@ -32,7 +32,7 @@ interface KeptLost {
 /** Where the reader is and what they opened, to go on from in a newer version of the review. */
 export interface KeptReview {
   readonly place: KeptPlace | undefined;
-  /** The file that is the current one although another is at the top. */
+  /** The file that is the current one, also when another is at the top. */
   readonly picked: number | undefined;
   /** Whether each file is rendered, for those that can be. */
   readonly rendered: ReadonlyMap<number, boolean>;
@@ -107,7 +107,8 @@ export const moveKept = (
 
   return {
     place: stays ? { ...place, index: next, below } : elsewhere,
-    picked: picked === undefined ? undefined : now(picked),
+    // Near the end of the review, a short file cannot reach the top, even if it was there before.
+    picked: picked === undefined ? next : near(picked),
     rendered: moveKeys(rendered, now),
     opened: moveKeys(opened, nowIfSame),
     openedRows: moveKeys(openedRows, nowIfSame),
