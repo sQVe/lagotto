@@ -4,7 +4,7 @@ import { Effect, FileSystem } from 'effect';
 import type { PlatformError } from 'effect';
 
 import { indexOldFile } from './oldFile.ts';
-import { fillFrom } from './snapshot.ts';
+import { fillFrom } from './pages/snapshot.ts';
 import { eachLine } from './whitespace.ts';
 
 /** Some of a new file: lines of the old one, from the first to before the last, or text of its own. */

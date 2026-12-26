@@ -3,7 +3,7 @@ import { Buffer } from 'node:buffer';
 import { Effect } from 'effect';
 import type { FileSystem, PlatformError } from 'effect';
 
-import { ReviewError } from '../review.ts';
+import { ReviewError } from '../../review.ts';
 import type { Slice } from './pager.ts';
 
 interface Pages {

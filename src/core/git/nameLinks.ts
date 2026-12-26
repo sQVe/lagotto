@@ -8,8 +8,8 @@ import { codeLinks } from '../codeLinks/codeLinks.ts';
 import { hasRules, longestText, ruledFiles } from '../codeLinks/languages.ts';
 import { matchLimit, ReviewError } from '../review.ts';
 import type { NameAt, NamedPlace, NamePlaces, Side } from '../review.ts';
-import { excerptOf } from './diffText.ts';
-import type { Entry } from './pages.ts';
+import { excerptOf } from './pages/diffText.ts';
+import type { Entry } from './pages/pages.ts';
 import { execute } from './run.ts';
 
 type Services = ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem;
