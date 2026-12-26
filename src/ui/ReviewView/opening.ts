@@ -199,6 +199,7 @@ export const openReview = ({
     unchanged: [],
     choices,
     unsaved: {},
+    saving: [],
     exposed: [],
     problem,
     fileProblem: review.lagottoFile?.problem,

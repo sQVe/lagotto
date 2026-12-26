@@ -55,6 +55,19 @@
   font-weight: 500;
 }
 
+.paletteHeading:empty {
+  display: none;
+}
+
+.paletteHeadingButton {
+  color: inherit;
+  font: inherit;
+
+  &:hover {
+    color: var(--color-text);
+  }
+}
+
 .paletteItem {
   display: flex;
   align-items: center;
@@ -133,6 +146,11 @@
 /* A long note shortens before the name does. */
 .paletteNote {
   flex-shrink: 10000;
+
+  &[data-kept] {
+    flex-shrink: 0;
+    max-width: 40%;
+  }
 }
 
 .paletteNote,

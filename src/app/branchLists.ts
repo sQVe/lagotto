@@ -44,10 +44,10 @@ export const branchLists = ({
       return yield* new ReviewError({ message: 'This project is not in Lagotto.' });
     }
 
-    const { find: findOpened, before: findBefore } = yield* visits.read;
+    const { find: findOpened, before: findBefore, foldersOf } = yield* visits.read;
     const before = findBefore(open?.root ?? '')?.repository;
 
-    const reading = opening.list(repository);
+    const reading = opening.list(repository, foldersOf(repository));
     const isAwaited = [open?.repository, before].includes(repository);
     // The reader waits for these, so others must not hold them up.
     const found = yield* isAwaited ? reading : listing.withPermit(reading);

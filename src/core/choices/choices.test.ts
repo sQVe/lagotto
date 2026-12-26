@@ -115,6 +115,11 @@ test.for([
   [{ hideAlso: ['docs/'] }, { hideAlso: ['*.snap'] }, { hideAlso: ['docs/', '*.snap'] }],
   [{ hideAlso: ['docs/'] }, { wrap: false }, { hideAlso: ['docs/'], wrap: false }],
   [{ hide: 'docs/' }, { hide: '', hideAlso: ['*.snap'] }, { hide: '' }],
+  [
+    { elsewhere: { a: 'docs/' }, alsoElsewhere: { b: ['*.md'] } },
+    { alsoElsewhere: { a: ['*.snap'], b: ['*.snap'] } },
+    { elsewhere: { a: 'docs/, *.snap' }, alsoElsewhere: { b: ['*.md', '*.snap'] } },
+  ],
 ] as const)('puts on top of %j the changes %j', ([onto, changes, changed]) => {
   expect(applyChanges(onto, changes)).toEqual(changed);
 });
@@ -122,8 +127,19 @@ test.for([
 test.for([
   [{ hideAlso: ['docs/', '*.snap'] }, { hideAlso: ['docs/'] }, { hideAlso: ['*.snap'] }],
   [{ hideAlso: ['docs/'] }, { hideAlso: ['docs/'] }, {}],
+  [{ hide: '*.lock', wrap: true }, { hide: '*.loc', wrap: true }, { hide: '*.lock' }],
+  [
+    { elsewhere: { a: '*.lock', b: '*.md' } },
+    { elsewhere: { a: '*.loc', b: '*.md' } },
+    { elsewhere: { a: '*.lock' } },
+  ],
   [{ hideAlso: ['*.snap'] }, { hide: 'docs/' }, { hideAlso: ['*.snap'] }],
   [{ hideAlso: ['docs/', '*.snap'] }, { hide: '*.yaml, docs/' }, { hideAlso: ['*.snap'] }],
+  [
+    { alsoElsewhere: { a: ['docs/', '*.snap'], b: ['*.md'] } },
+    { elsewhere: { b: '*.md' }, alsoElsewhere: { a: ['docs/'] } },
+    { alsoElsewhere: { a: ['*.snap'] } },
+  ],
   [{ hide: 'docs/', wrap: false }, { hideAlso: ['docs/'], wrap: false }, { hide: 'docs/' }],
 ] as const)('takes out of the unsaved %j the saved %j', ([unsaved, saved, left]) => {
   expect(withoutChanges(unsaved, saved)).toEqual(left);

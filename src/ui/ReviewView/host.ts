@@ -1,7 +1,6 @@
-import { Clock, Effect, Layer, Schedule, Schema } from 'effect';
+import { Clock, Effect, Layer, Schedule, Schema, Struct } from 'effect';
 import { Command } from 'effect/ui';
 
-import { ChoiceChanges } from '../../core/choices/choices.ts';
 import {
   Comment,
   LinesComment,
@@ -17,7 +16,7 @@ import { isSendingComment, isStartingComment } from '../DiffView/comments/commen
 import { Pages } from '../DiffView/pageReaders.ts';
 import type { PageSource } from '../DiffView/pageReaders.ts';
 import { Connections } from '../reload/connections.ts';
-import { changesToSave, copiedComments, ReviewMessage } from './definition.ts';
+import { changedChoices, changesToSave, copiedComments, ReviewMessage } from './definition.ts';
 import { nameTime } from './versions/nameTime.ts';
 
 const explain = (error: unknown) =>
@@ -80,7 +79,14 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
 
       return ({ version, leaves, ...asked }) =>
         connections
-          .open(version, (client) => client.readReview(asked).pipe(Effect.timeout('30 seconds')))
+          .open(version, (client) =>
+            Effect.gen(function* () {
+              const opened = yield* client.readReview(asked);
+
+              // The review can be in another project now, which hides other files.
+              return { ...opened, chosen: Struct.omit(yield* client.readChoices(), ['problem']) };
+            }).pipe(Effect.timeout('30 seconds')),
+          )
           .pipe(
             Effect.tap(() => (leaves ? waitForSending : waitForComment)),
             Effect.match({
@@ -113,23 +119,27 @@ export class CountLeft extends Command.Service<CountLeft>()('lagotto/ui/CountLef
   );
 }
 
+/** Lists the branches of a project. Without a name, it is the one on screen. */
 export class FindBranches extends Command.Service<FindBranches>()('lagotto/ui/FindBranches', {
-  args: {},
+  args: { repository: Schema.String },
   success: ReviewMessage,
-  mode: 'switch',
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const { current } = yield* Connections;
 
-      return () =>
-        Effect.flatMap(current, (client) => client.findBranches({})).pipe(
+      return ({ repository }) => {
+        const asked = repository === '' ? {} : { repository };
+
+        return Effect.flatMap(current, (client) => client.findBranches(asked)).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
-            onSuccess: (found) => ReviewMessage.FoundBranches({ found }),
-            onFailure: (error) => ReviewMessage.FailedBranches({ message: explain(error) }),
+            onSuccess: (found) => ReviewMessage.FoundBranches({ repository, found }),
+            onFailure: (error) =>
+              ReviewMessage.FailedBranches({ repository, message: explain(error) }),
           }),
         );
+      };
     }),
   );
 }
@@ -224,7 +234,7 @@ export class UseVersion extends Command.Service<UseVersion>()('lagotto/ui/UseVer
 }
 
 export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/SaveChoices', {
-  args: { changes: ChoiceChanges },
+  args: changedChoices,
   success: ReviewMessage,
 }) {
   static readonly layer = this.toLayer(

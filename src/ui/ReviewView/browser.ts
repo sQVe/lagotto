@@ -17,6 +17,13 @@ export const FadeSwitcher = Command.make('FadeSwitcher', { args: {}, mode: 'swit
   Effect.as(Effect.sleep('200 millis'), ReviewMessage.FadedSwitcher()),
 );
 
+/** The time that the list waits for the project before this one, which can be on a slow disk. */
+export const WaitForProject = Command.make(
+  'WaitForProject',
+  { args: { opening: Schema.Int }, mode: 'switch' },
+  ({ opening }) => Effect.as(Effect.sleep('1 second'), ReviewMessage.WaitedForProject({ opening })),
+);
+
 /** Gives the reader time to press Undo. The focus must not go away with the button. */
 export const WaitForDeleted = Command.make('WaitForDeleted', { args: {}, mode: 'switch' }, () =>
   Effect.sleep('5 seconds').pipe(
@@ -64,6 +71,18 @@ export const FocusDiff = Command.make('FocusDiff', { args: {} }, () =>
     document.querySelector<HTMLElement>('.diff')?.focus({ preventScroll: true });
 
     return ReviewMessage.FocusedDiff();
+  }),
+);
+
+/** Puts the cursor after what was filled in, so that the reader can type on. */
+export const GoToEnd = Command.make('GoToEnd', { args: {} }, () =>
+  Effect.map(nextFrame, () => {
+    const field = document.querySelector<HTMLInputElement>('dialog[open] .paletteInput');
+
+    field?.focus();
+    field?.setSelectionRange(field.value.length, field.value.length);
+
+    return ReviewMessage.WentToEnd();
   }),
 );
 

@@ -8,7 +8,7 @@ import { loaded, marks, review } from '../../../../tests/reviewStories.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { IgnoreHeldEnter } from '../../../kit/overlays/heldEnter.ts';
 import { RestPointer } from '../../../kit/overlays/restingPointer.ts';
-import { FadeSwitcher, FocusDiff, WaitForDeleted } from '../browser.ts';
+import { FadeSwitcher, FocusDiff, GoToEnd, WaitForDeleted, WaitForProject } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import {
   CountLeft,
@@ -91,7 +91,7 @@ describe('the files left', () => {
       const { story } = yield* start;
 
       story.send(ReviewMessage.OpenedSwitcher());
-      story.resolve(FindBranches, ReviewMessage.FoundBranches({ found: others }));
+      story.resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '', found: others }));
       story.expectExact(CountLeft.make({ folder: '/work/a' }));
       story.resolve(CountLeft, countedLeft('/work/a', 3));
       story.expectExact(CountLeft.make({ folder: '/work/b' }));
@@ -110,7 +110,7 @@ describe('the files left', () => {
       story.send(ReviewMessage.OpenedSwitcher());
 
       story
-        .resolve(FindBranches, ReviewMessage.FoundBranches({ found: others }))
+        .resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '', found: others }))
         .keepPending(CountLeft);
 
       story
@@ -121,7 +121,7 @@ describe('the files left', () => {
 
       story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
       expect(story.model).toMatchObject({ switcher: { left: [{ folder: '/work/a', left: 3 }] } });
-      story.resolve(FindBranches, ReviewMessage.FoundBranches({ found: others }));
+      story.resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '', found: others }));
       story.resolve(CountLeft, countedLeft('/work/a', 2));
       story.resolve(CountLeft, countedLeft('/work/b', 1));
 
@@ -139,7 +139,7 @@ describe('the files left', () => {
   it.effect('are counted again when the list opened during a count', () =>
     Effect.gen(function* () {
       const { story } = yield* start;
-      const answered = ReviewMessage.FoundBranches({ found: others });
+      const answered = ReviewMessage.FoundBranches({ repository: '', found: others });
 
       story.send(ReviewMessage.OpenedSwitcher());
       story.resolve(FindBranches, answered).keepPending(CountLeft);
@@ -202,6 +202,51 @@ describe('another branch', () => {
       pick('/work/copy');
       answerOther(1, '/work/copy', 'topic');
       expect(story.model).toMatchObject({ selected: 0, visited: ['/work/topic'] });
+    }),
+  );
+
+  it.effect('opens in the same folder once another one is checked out there', () =>
+    Effect.gen(function* () {
+      const { story, answerOther } = yield* start;
+      const [other] = found.branches;
+      const now = other ? [{ ...other, folder: '/work/topic', name: 'now' }] : [];
+
+      story.send(ReviewMessage.OpenedSwitcher());
+
+      story.resolve(
+        FindBranches,
+        ReviewMessage.FoundBranches({ repository: '', found: { ...found, branches: now } }),
+      );
+
+      story.resolve(CountLeft, countedLeft('/work/topic', 1));
+      story.send(ReviewMessage.PickedBranch({ folder: '/work/topic' }));
+      story.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
+      story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+      answerOther(1, '/work/topic', 'now');
+      expect(story.model).toMatchObject({ review: { branch: 'now' }, reached: 'Loaded now' });
+    }),
+  );
+
+  it.effect('opens in the same folder once a commit without a branch is checked out there', () =>
+    Effect.gen(function* () {
+      const { story, answerOther } = yield* start;
+      const [other] = found.branches;
+      const at = { folder: '/work/topic', name: 'topic', isDetached: true };
+      const now = other ? [{ ...other, ...at }] : [];
+
+      story.send(ReviewMessage.OpenedSwitcher());
+
+      story.resolve(
+        FindBranches,
+        ReviewMessage.FoundBranches({ repository: '', found: { ...found, branches: now } }),
+      );
+
+      story.resolve(CountLeft, countedLeft('/work/topic', 1));
+      story.send(ReviewMessage.PickedBranch({ folder: '/work/topic' }));
+      story.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
+      story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+      answerOther(1, '/work/topic', 'HEAD');
+      expect(story.model).toMatchObject({ review: { branch: 'HEAD' } });
     }),
   );
 
@@ -456,7 +501,7 @@ describe('another branch', () => {
       story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
       story.send(ReviewMessage.TypedBranch({ query: 'oth' })).keepPending(FindBranches);
       story.send(ReviewMessage.EnteredBranch());
-      story.resolve(FindBranches, ReviewMessage.FoundBranches({ found }));
+      story.resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '', found }));
       story.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
       story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
       answerOther(1, '/work/other', 'other');
@@ -470,7 +515,7 @@ describe('another branch', () => {
       story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
       story.send(ReviewMessage.EnteredBranch()).keepPending(FindBranches);
       story.send(ReviewMessage.TypedBranch({ query: 'other' }));
-      story.resolve(FindBranches, ReviewMessage.FoundBranches({ found }));
+      story.resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '', found }));
       story.resolve(CountLeft, countedLeft('/work/other', 1));
       expect(story.model).toMatchObject({ switcher: { open: true }, load: { step: 'none' } });
     }),
@@ -558,13 +603,13 @@ it.effect('lists the branches from the name of the current one', () =>
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.click(HtmlLocator.role('button', { name: 'topic' }));
-    scene.expect(HtmlLocator.role('combobox', { name: 'Go to branch' })).toExist();
-    const input = HtmlLocator.role('combobox', { name: 'Go to branch' });
+    const input = HtmlLocator.role('combobox', { name: 'Go to branch or project' });
 
-    scene.expectMount(RestPointer({})).expectMount(IgnoreHeldEnter({}));
-    scene.keydown(input, 'Enter', { composing: true }).expectIgnored();
+    scene.expect(input).toExist();
+    scene.expectMount(RestPointer({})).expectMount(IgnoreHeldEnter({})).keepPending(FindBranches);
+    scene.keydown(input, 'Enter', { composing: true }).expectIgnored().keepPending(FindBranches);
     scene.keydown(input, 'Enter', { repeat: true }).expectIgnored();
-    scene.resolve(FindBranches, ReviewMessage.FoundBranches({ found }));
+    scene.resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '', found }));
     scene.expect(HtmlLocator.role('option', { name: /other/u })).toExist();
     scene.resolve(CountLeft, countedLeft('/work/other', 9));
     scene.expect(HtmlLocator.role('option', { name: /9 files left/u })).toExist();
@@ -576,7 +621,11 @@ it.effect('says why the branches cannot be listed', () =>
     const { story } = yield* start;
 
     story.send(ReviewMessage.OpenedSwitcher());
-    story.resolve(FindBranches, ReviewMessage.FailedBranches({ message: 'Git is missing.' }));
+
+    story.resolve(
+      FindBranches,
+      ReviewMessage.FailedBranches({ repository: '', message: 'Git is missing.' }),
+    );
 
     expect(story.model).toMatchObject({ switcher: { open: true, problem: 'Git is missing.' } });
   }),
@@ -588,9 +637,9 @@ it.effect('names the branch that is opening in the header', () =>
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.click(HtmlLocator.role('button', { name: 'topic' }));
-    scene.expectMount(RestPointer({})).expectMount(IgnoreHeldEnter({}));
-    scene.keydown(HtmlLocator.role('combobox', { name: 'Go to branch' }), 'Enter');
-    scene.resolve(FindBranches, ReviewMessage.FoundBranches({ found }));
+    scene.expectMount(RestPointer({})).expectMount(IgnoreHeldEnter({})).keepPending(FindBranches);
+    scene.keydown(HtmlLocator.role('combobox', { name: 'Go to branch or project' }), 'Enter');
+    scene.resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '', found }));
     scene.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
     scene.resolve(FocusDiff, ReviewMessage.FocusedDiff());
     scene.expect(Locator.text('opening other…')).toExist();
@@ -607,5 +656,287 @@ it.effect('shows the folder of a worktree without a branch', () =>
     scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, review: detached }));
     scene.expectMount(ResizePanel({}));
     scene.expect(HtmlLocator.role('button', { name: /try-one/u })).toExist();
+  }),
+);
+
+const projectsAt = (open: string) =>
+  ['here', 'there'].map((name) => ({
+    folder: '/repos/' + name,
+    name,
+    path: '~/' + name,
+    current: name === open,
+  }));
+
+const startTwo = Effect.gen(function* () {
+  const story = yield* Story.make(ReviewViewNoDeps, {});
+
+  story.resolve(
+    ReadReview,
+    ReviewMessage.LoadedReview({ ...loaded, repositories: projectsAt('here') }),
+  );
+
+  return story;
+});
+
+it.effect('lets an early Enter wait for the open project, also when another one is faster', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+
+    story.send(ReviewMessage.OpenedSwitcher());
+
+    story
+      .expectExact(
+        FindBranches.make({ repository: '/repos/here' }),
+        FindBranches.make({ repository: '/repos/there' }),
+      )
+      .keepPending(FindBranches);
+
+    story.send(ReviewMessage.EnteredBranch()).keepPending(FindBranches);
+
+    story
+      .resolve(
+        FindBranches,
+        ReviewMessage.FoundBranches({ repository: '/repos/there', found: others }),
+      )
+      .keepPending(FindBranches);
+
+    expect(story.model).toMatchObject({ load: { step: 'none' }, switcher: { isEntered: true } });
+
+    story.resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '/repos/here', found }));
+    story.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    expect(story.model).toMatchObject({ load: { folder: '/work/other' } });
+    story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'It is gone.' }));
+  }),
+);
+
+it.effect('keeps the other projects when one cannot be read', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+
+    story.send(ReviewMessage.OpenedSwitcher());
+    story.resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '/repos/here', found }));
+
+    story.resolve(
+      FindBranches,
+      ReviewMessage.FailedBranches({ repository: '/repos/there', message: 'It is gone.' }),
+    );
+
+    story.resolve(CountLeft, countedLeft('/work/other', 1));
+
+    expect(story.model).toMatchObject({
+      switcher: { problem: undefined, finding: [], found: [{ repository: '/repos/here' }] },
+    });
+  }),
+);
+
+it.effect('forgets an early Enter when the open project cannot be read', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+    const message = 'It is gone.';
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+    story.send(ReviewMessage.EnteredBranch());
+
+    story
+      .resolve(FindBranches, ReviewMessage.FailedBranches({ repository: '/repos/here', message }))
+      .keepPending(FindBranches);
+
+    story.resolve(
+      FindBranches,
+      ReviewMessage.FoundBranches({ repository: '/repos/there', found: others }),
+    );
+
+    story.resolve(CountLeft, countedLeft('/work/a', 1));
+    story.resolve(CountLeft, countedLeft('/work/b', 1));
+
+    expect(story.model).toMatchObject({ load: { step: 'none' }, switcher: { open: true } });
+  }),
+);
+
+it.effect('shows the open project after a while when the one before is slow', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+    const own = { ...found, before: '/repos/there' };
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+    story.send(ReviewMessage.EnteredBranch());
+
+    story
+      .resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '/repos/here', found: own }))
+      .keepPending(FindBranches)
+      .keepPending(WaitForProject);
+
+    story
+      .resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }))
+      .keepPending(FindBranches);
+
+    expect(story.model).toMatchObject({ load: { step: 'none' }, switcher: { counting: 'now' } });
+
+    story
+      .resolve(CountLeft, ReviewMessage.CountedLeft({ folder: '/work/other' }))
+      .keepPending(FindBranches);
+
+    story.resolve(
+      FindBranches,
+      ReviewMessage.FailedBranches({ repository: '/repos/there', message: 'It is gone.' }),
+    );
+  }),
+);
+
+it.effect('waits for a slow project once, also when others answer meanwhile', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+    const own = { ...found, before: '/repos/slow' };
+    const slow = { folder: '/repos/slow', name: 'slow', path: '~/slow', current: false };
+
+    story.given((model) =>
+      model.state === 'ready' ? { ...model, repositories: [...model.repositories, slow] } : model,
+    );
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+
+    story
+      .resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '/repos/here', found: own }))
+      .keepPending(FindBranches);
+
+    story.resolve(
+      FindBranches,
+      ReviewMessage.FoundBranches({ repository: '/repos/there', found: others }),
+    );
+
+    expect(story.interrupted).toEqual([]);
+
+    story
+      .resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }))
+      .keepPending(FindBranches);
+
+    for (const { folder } of [...found.branches, ...others.branches]) {
+      story.resolve(CountLeft, countedLeft(folder, 1)).keepPending(FindBranches);
+    }
+
+    const message = 'It is gone.';
+
+    story.resolve(
+      FindBranches,
+      ReviewMessage.FailedBranches({ repository: '/repos/slow', message }),
+    );
+  }),
+);
+
+it.effect('gives a slow project its time again when the list opens once more', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+    const own = { ...found, before: '/repos/there' };
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+
+    story
+      .resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '/repos/here', found: own }))
+      .keepPending(FindBranches)
+      .keepPending(WaitForProject);
+
+    story
+      .send(ReviewMessage.ClosedSwitcher())
+      .keepPending(FindBranches)
+      .keepPending(WaitForProject)
+      .resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
+
+    story
+      .send(ReviewMessage.OpenedSwitcher())
+      .keepPending(FindBranches)
+      .keepPending(WaitForProject);
+
+    story.send(ReviewMessage.EnteredBranch()).keepPending(FindBranches).keepPending(WaitForProject);
+
+    story
+      .resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }))
+      .keepPending(FindBranches);
+
+    expect(story.model).toMatchObject({ switcher: { gaveUp: false, isEntered: true } });
+
+    story.send(ReviewMessage.ClosedSwitcher()).keepPending(FindBranches);
+    story.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher()).keepPending(FindBranches);
+
+    for (const repository of ['/repos/there', '/repos/here']) {
+      story.resolve(FindBranches, ReviewMessage.FailedBranches({ repository, message: 'Gone' }));
+    }
+  }),
+);
+
+it.effect('goes on after an early Enter when the project before cannot be read', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+    const own = { ...found, before: '/repos/there' };
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+    story.send(ReviewMessage.EnteredBranch());
+
+    story
+      .resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '/repos/here', found: own }))
+      .keepPending(FindBranches)
+      .keepPending(WaitForProject);
+
+    expect(story.model).toMatchObject({ load: { step: 'none' } });
+
+    story
+      .resolve(
+        FindBranches,
+        ReviewMessage.FailedBranches({ repository: '/repos/there', message: 'It is gone.' }),
+      )
+      .keepPending(WaitForProject);
+
+    story.resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }));
+
+    story.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    expect(story.model).toMatchObject({ load: { folder: '/work/other' } });
+    story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'It is gone.' }));
+  }),
+);
+
+it.effect('fills in the name of a project, with the cursor after it', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+
+    story.send(ReviewMessage.PickedProject({ name: 'there' }));
+    story.resolve(GoToEnd, ReviewMessage.WentToEnd());
+    expect(story.model).toMatchObject({ switcher: { query: 'there ' } });
+  }),
+);
+
+it.effect('waits for the project typed before Enter even when another branch matches', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+
+    const local = {
+      ...found,
+      branches: found.branches.map((branch) => Object.assign({}, branch, { name: 'there-fix' })),
+    };
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+    story.send(ReviewMessage.TypedBranch({ query: 'there' })).keepPending(FindBranches);
+    story.send(ReviewMessage.EnteredBranch()).keepPending(FindBranches);
+
+    story
+      .resolve(
+        FindBranches,
+        ReviewMessage.FoundBranches({ repository: '/repos/here', found: local }),
+      )
+      .keepPending(FindBranches)
+      .keepPending(WaitForProject);
+
+    expect(story.model).toMatchObject({ load: { step: 'none' }, switcher: { isEntered: true } });
+
+    story.resolve(
+      FindBranches,
+      ReviewMessage.FoundBranches({ repository: '/repos/there', found: others }),
+    );
+
+    story.resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }));
+    story.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    expect(story.model).toMatchObject({ load: { folder: '/work/a' } });
+    story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'Gone' }));
   }),
 );

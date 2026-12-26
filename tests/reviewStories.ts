@@ -183,8 +183,11 @@ export const hiding = (hide: string): typeof Choices.Type => ({ ...choices('kind
 
 export const startFilter = (hide: string): typeof opened => startWith(mixed, hiding(hide));
 
+export const savedHide = (hide: string): typeof ReviewMessage.Type =>
+  ReviewMessage.SavedChoices({ changes: { elsewhere: { [review.repository]: hide } } });
+
 export const saveHide = (hide: string): ReturnType<typeof SaveChoices.make> =>
-  SaveChoices.make({ changes: { hide } });
+  SaveChoices.make({ changes: { elsewhere: { [review.repository]: hide } } });
 
 export const place = (index: number, off = false): typeof Queued.Type & { place: 'review' } => ({
   index,

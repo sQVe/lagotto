@@ -33,6 +33,7 @@ export interface Openings {
   /** Lists the branches of a repository, so that the page can ask for them. */
   readonly list: (
     repository: string,
+    visited: readonly string[],
   ) => Effect.Effect<Effect.Success<ReturnType<typeof listBranches>>, ReviewError, Services>;
   readonly hasOpened: (repository: string) => boolean;
   /** The repository that the host was started in, once a review of it was read. */
@@ -62,10 +63,10 @@ export const openings = (root: string): Openings => {
   /** The worktree that was read last, which a page that reloads goes back to. */
   let last: string | undefined;
 
-  const knownOf = (repository: string) => {
+  const knownOf = (repository: string, visited: readonly string[]) => {
     const own = Array.from(opened).filter(([, other]) => other === repository);
 
-    return { repository, opened: new Set(own.map(([folder]) => folder)) };
+    return { repository, opened: new Set([...own.map(([folder]) => folder), ...visited]) };
   };
 
   /**
@@ -82,7 +83,9 @@ export const openings = (root: string): Openings => {
     // One that was read before needs no list, so it loads again also when Git cannot make one.
     const isKnown = opened.get(folder) === repository;
 
-    if (!isKnown && !(yield* isListed(knownOf(repository), folder))) {
+    const candidates = listed.has(folder) ? [folder] : [];
+
+    if (!isKnown && !(yield* isListed(knownOf(repository, candidates), folder))) {
       return undefined;
     }
 
@@ -125,8 +128,8 @@ export const openings = (root: string): Openings => {
       first ??= review.repository;
       last = review.root;
     },
-    list: Effect.fn('list')(function* (repository: string) {
-      const found = yield* listBranches(knownOf(repository));
+    list: Effect.fn('list')(function* (repository: string, visited) {
+      const found = yield* listBranches(knownOf(repository, visited));
 
       found.forEach(({ folder }) => listed.set(folder, repository));
 

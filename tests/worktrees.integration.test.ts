@@ -910,3 +910,24 @@ it.live('lists the checkout of a submodule after another worktree of it was dele
     expect(branches.map(({ folder }) => folder)).toEqual([inner]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live('reopens a checkout with a separate Git directory from another host', () =>
+  Effect.gen(function* () {
+    const { root, outside } = yield* start;
+    const folders = yield* makeFolders;
+    const repository = outside + '/metadata';
+    const other = outside + '/other';
+
+    yield* runGit(root, ['init', '-q', '--separate-git-dir', repository]);
+    yield* runGit(root, ['clone', '-q', root, other]);
+    const first = yield* connectTo(root, folders);
+    yield* first.readReview({});
+    yield* savedChoices(folders).remember(repository);
+    const second = yield* connectTo(other, folders);
+
+    yield* second.readReview({});
+    const listed = yield* second.findBranches({ repository });
+    expect(foldersIn(listed)).toEqual([root]);
+    expect((yield* second.readReview({ folder: root })).review.repository).toBe(repository);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
