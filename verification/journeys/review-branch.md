@@ -393,8 +393,8 @@ In a disposable repository, commit a TypeScript file with 300 lines and a file w
 newline on main. On a feature branch, replace all 300 lines, change the last line of the other file,
 and add, delete and rename a file. Include tabs and Unicode. Change a picture and a Markdown file.
 
-1. Open View, right of the branch name. Expect Automatic picked, with the layout it chose beside it.
-   Make the window wider until the diff shows two columns. Expect at least 80 characters in each.
+1. Open View, below the file list. Expect Automatic picked, with the layout it chose beside it. Make
+   the window wider until the diff shows two columns. Expect at least 80 characters in each.
 2. Drag the edge of the sidebar until the columns are too narrow and pause. Expect no change until
    you let go, then exactly one. Resize the window past the limit and expect the same once it stops.
 3. Scroll far into the rewritten file, also to where a line is half hidden, and pick each layout.
@@ -450,9 +450,10 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    Shift and B. Filter by kind with Ctrl+K. Expect a dot, and a count such as “2 of 12 files shown”.
    Filter until no file matches and expect the button to stay. Run Show all files with Ctrl+K and
    expect every file.
-4. Press Ctrl+F. Expect the sidebar open with the focus in the field. Close it, go to a file far
-   down with N, open it and expect the tree at that file, with its closed folders still closed.
-   Scroll the tree away, close and open the sidebar and expect the same.
+4. Close the sidebar and press Ctrl+F. Expect the text search beside the diff with the focus in its
+   field, and the sidebar still closed. Press Ctrl+F again to close the search, go to a file far
+   down with N, open the sidebar and expect the tree at that file, with its closed folders still
+   closed. Scroll the tree away, close and open the sidebar and expect the same.
 5. Tab to the tree and press Ctrl+Shift+B. Expect the focus on the button, and Space to press it.
    Repeat with Ctrl+K. Open the sidebar with the button and press Space. Expect the current change
    marked as viewed.
@@ -563,10 +564,10 @@ Read Ctrl as ⌘ on macOS.
    way back, with “Start of Files”. Expect J, K, V and Space to go on without a stop.
 2. Press Ctrl+F. Expect the search beside the diff, with the focus in its field and its text
    selected. Type j, k, n and p and expect them in the field.
-3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then
-   clear the field and press Backspace for the first list. Press Ctrl+F there and expect no change
-   behind the menu. Press J with Filter files open and expect nothing to happen. Press Ctrl+P there
-   and expect the files.
+3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect Next change,
+   Next file and Focus right, then clear the field and press Backspace for the first list. Press
+   Ctrl+F there and expect no change behind the menu. Press J with Filter files open and expect
+   nothing to happen. Press Ctrl+P there and expect the files.
 4. Run each hotkey from Hotkeys… with Enter and expect what its key does. Expect Copy selection
    dimmed while nothing is selected. Select a word and run Search text in changes. Expect the word
    selected in the field beside the diff, with the focus there. Type another word, run it again and
@@ -607,11 +608,12 @@ file longer than 100 lines with several changes. Repeat in both layouts.
    same stops.
 2. Change every third line over more than 30 rows. Expect one more stop about every 30 rows. Rewrite
    40 lines in a row and expect a single stop.
-3. Scroll on by hand. Expect the mark to go. Press J and expect the first change below the top of
-   the screen. Scroll into the middle of a long change, press K and expect its start.
+3. Scroll on by hand. Expect the mark on the first change that starts on the screen. Press J and
+   expect the first change below the top of the screen. Scroll into the middle of a long change,
+   press K and expect its start.
 4. Stop at a change, then switch layout, wrap long lines and resize the window. Expect the same
-   change to stay at its place, still marked. Close its file and open it again. Expect no mark, and
-   J to go to the first change of the file.
+   change to stay at its place, still marked. Close its file and open it again. Expect the first
+   change of the file marked, and J to go there.
 5. Slow the page down with the developer tools and press J ten times quickly in code. Expect to end
    ten changes further on, and scrolling by hand on the way to win over the jump.
 6. Select code and press J. Expect the selection gone and one change marked with bold numbers.
@@ -727,10 +729,11 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
 8. Do the second step in a rendered Markdown file. Click the colored edge of a change there and
    expect all its blocks selected. Copy and expect the new text without the removed words. Select a
    viewed block and expect its text quieter than that of one that is not viewed.
-9. View one of three equal changes, then add a line above them and reload. Expect the mark on the
-   same change, and the header to say that the file changed. Edit that change, reload and expect it
-   without its mark. Mark lines in one window and other lines of that file in another, reload both
-   and expect both marks.
+9. In a file with only three equal changes, view one, add a line above them and reload. Expect no
+   mark, because it is not certain which of them you viewed, and the header to say that the file
+   changed. Repeat with a different change above and below the three and expect the mark to stay.
+   Edit the viewed change, reload and expect it without its mark. Mark lines in one window and other
+   lines of that file in another, reload both and expect both marks.
 10. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not
     viewed. Press Space and expect it viewed.
 
@@ -988,9 +991,10 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    stay put. Open the menu again and expect Expand file. Repeat from a file header.
 3. Select code and right-click it. Expect the selection to stay and Copy to copy it. Repeat with
    rendered Markdown. On macOS, use Ctrl with a click too. Click to clear the selection, right-click
-   and expect no menu of ours. With code selected, collapse its file from the menu and expect the
-   selection to go. Select code again, collapse another file from the tree and expect the selection
-   to stay. Right-click a line outside it and expect no menu of ours.
+   a keyword or a comment and expect no menu of ours. With code selected, collapse its file from the
+   menu and expect the selection to go. Select code again, collapse another file from the tree and
+   expect the selection to stay. Right-click a keyword on a line outside it and expect no menu of
+   ours.
 4. Right-click the branch name and copy it. Copy it with Ctrl+K too. Expect Tab to skip the name.
    With a menu open, right-click a file and expect its menu instead. Open the menu of a selection,
    press Ctrl+C and expect the menu gone and the text copied. Double-click a word of the branch name
@@ -1009,9 +1013,10 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
 7. Hide a file, files like it and a folder from their menus, also a folder that shares its row, and
    a file from its header and from the matches of a text search. Expect each in the Hide field.
 8. Right-click the Review, Files and Done headings, also on their button and with Shift+F10. Expect
-   Remove all from Review, Clear the rest and Put back files not read, each grey while it has no
-   files, and expect each to do what it says. Group files by kind, right-click Code and expect only
-   the actions for folders.
+   Remove all from Review, Clear the rest and Put back files not read, and expect each to do what it
+   says. Expect no heading without files. Expect Clear the rest grey while every file in Files is
+   viewed in part, and Put back files not read grey while Done has only viewed files. Group files by
+   kind, right-click Code and expect only the actions for folders.
 
 ## Read the tooltips
 
@@ -1043,10 +1048,10 @@ Markdown file. In Electron, change the system theme. In a browser, emulate `pref
 2. Read the computed text and background colors on a changed word in both themes. Expect the
    `--color-syntax-*` and `--color-code-*-word` values from `theme.css` for that theme, and at least
    4.5:1 between them.
-3. Expect a faint fill behind the code of each changed line, but not behind its number, and a
-   slightly stronger one on the words that changed. Expect no fill in a new or a removed file. Do it
-   in one column and side by side. Mark the lines as viewed and expect both fills gone. Scroll far
-   away and back, and expect the marks on the same words.
+3. Expect a faint fill behind the code of each changed line, but behind its number only at the
+   current change, and a slightly stronger one on the words that changed. Expect no fill behind the
+   code of a new or a removed file. Do it in one column and side by side. Mark the lines as viewed
+   and expect both fills gone. Scroll far away and back, and expect the marks on the same words.
 4. Repeat the switch on rendered Markdown and on the command menu. Save a screenshot of each theme.
 5. Check that text renders in IBM Plex Sans and code in IBM Plex Mono with the network offline.
 6. In Electron, resize the window after the switch. The edge should not flash the old background.
