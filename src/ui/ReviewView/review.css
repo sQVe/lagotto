@@ -1,6 +1,7 @@
 /* The window has no title bar of its own. Its buttons sit on top of the sidebar or the diff. */
 .review {
   --load-size: 0px;
+  --base-size: 0px;
 
   /* Between the cards and the edge, with room for the scrollbar. */
   --card-end: var(--space-5);
@@ -54,6 +55,14 @@
     border-radius: 50%;
     background: var(--color-control-selected-mark);
   }
+}
+
+/* Beside it, and only when the review is not against the default branch. */
+.otherBase {
+  position: absolute;
+  top: var(--button-top);
+  left: calc(var(--corner) + var(--button-size) + var(--space-1));
+  z-index: 1;
 }
 
 .loadButton {
@@ -131,6 +140,35 @@
 
 .base[data-outdated] {
   color: var(--color-attention);
+}
+
+/* Its padding hangs out, so that the words stay in line with the name above. */
+.baseLine > button.base {
+  gap: var(--space-2);
+  max-width: calc(100% + 2 * var(--space-2));
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  font-weight: 400;
+
+  &:hover {
+    color: var(--color-control-text);
+  }
+}
+
+.baseName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.baseNote {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--color-text-quiet);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .fileTools {
@@ -346,6 +384,10 @@
   }
 }
 
+.review:has(> .corner > .otherBase) {
+  --base-size: calc(var(--button-size) + var(--space-1));
+}
+
 /* Always as wide, so that the header stays in place when the number grows. */
 .review[data-outdated] {
   --load-size: 60px;
@@ -381,7 +423,7 @@
     position: absolute;
     top: var(--button-top);
     left: var(--corner);
-    width: calc(var(--button-size) + var(--space-1) + var(--load-size));
+    width: calc(var(--button-size) + var(--base-size) + var(--space-1) + var(--load-size));
     height: var(--button-size);
     pointer-events: none;
     -webkit-app-region: no-drag;
@@ -391,14 +433,15 @@
     position: absolute;
     top: var(--button-top);
     margin-top: 0;
-    left: calc(var(--corner) + var(--button-size) + var(--space-1));
+    left: calc(var(--corner) + var(--button-size) + var(--base-size) + var(--space-1));
     z-index: 1;
     width: var(--load-size);
   }
 
   > .detail .fileDock .fileBar {
     padding-left: calc(
-      var(--corner) + var(--button-size) + var(--load-size) + var(--space-2) - var(--space-4)
+      var(--corner) + var(--button-size) + var(--base-size) + var(--load-size) + var(--space-2) -
+        var(--space-4)
     );
   }
 
