@@ -43,11 +43,11 @@ export const changeMarks = ({
   const unmeasured = new Set<Mounted>();
 
   const isRowViewed = ({ index, row }: Block) => {
-    if (row?.changed !== true) {
+    if (row?.changed === false) {
       return false;
     }
 
-    const lines = row.lines ?? noLines;
+    const lines = row?.lines ?? noLines;
 
     return countLines(lines) > 0 ? marks.isViewed([{ index, lines }]) : isFileViewed(index);
   };
@@ -80,7 +80,7 @@ export const changeMarks = ({
     const whole = (block.row?.changed ?? true) && !drawn;
 
     element.toggleAttribute('data-current', whole && from === 0 && to > 0);
-    element.toggleAttribute('data-viewed', isRowViewed(block));
+    element.toggleAttribute('data-viewed', !drawn && isRowViewed(block));
 
     if (drawn) {
       markPage(item, drawn, from, to);

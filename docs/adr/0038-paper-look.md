@@ -22,6 +22,10 @@ number stays on the page. Do this in one column and in two. A new or removed fil
 because all of it changed and a fill would say nothing. In a rendered document, give new and removed
 blocks a faint fill too. Orange marks where the reader is and what needs attention.
 
+Let color say that a change is not viewed yet. A viewed change turns gray, also when it is the
+current one or pointed at. The current one keeps a bold number on a gray shade, so the reader can
+still find it. When it kept its red or green number, it was hard to see that it was viewed.
+
 ## Consequences
 
 More of the window belongs to the code, and a comment is easy to tell from it. The fills cover much

@@ -702,10 +702,13 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    Expect a closed file and a pure rename marked as a whole, and never an open file with changes.
    The file header and the tree say how many lines are left. Hold Space and expect one change
    marked. Press N to a file of which the first change is viewed, then Space. Expect that mark to
-   stay. Press K to a viewed change, then Space. Expect its mark gone, and back after another press.
-   Expect Shift+Space to mark nothing. Press Space at the end, with every file viewed, and expect
-   nothing to change. Take one mark back with V, reload at a viewed file and press Space. Expect the
-   review to go to the file that is left, and no mark gone. Do the same after P and after a scroll.
+   stay. Press K to a viewed change. Expect its numbers bold on a gray shade and its bar faded, also
+   while you point at its edge, in light and dark. Press Space. Expect its colors back and its mark
+   gone, and both undone after another press. Click a viewed Markdown file, a picture and a binary
+   file under Done. Expect the current block, picture or text gray, but easy to find. Expect
+   Shift+Space to mark nothing. Press Space at the end, with every file viewed, and expect nothing
+   to change. Take one mark back with V, reload at a viewed file and press Space. Expect the review
+   to go to the file that is left, and no mark gone. Do the same after P and after a scroll.
 2. Select code from the middle of one change to the middle of the next. Expect a gray check in a
    solid box at the right edge, over the code of a long line that reaches it, in light and dark.
    Point at it and expect “Mark selected lines as viewed”. Press Space and expect those lines quiet,

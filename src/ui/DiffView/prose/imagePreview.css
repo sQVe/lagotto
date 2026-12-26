@@ -9,6 +9,11 @@
   &[data-current] {
     box-shadow: inset 3px 0 var(--color-attention);
   }
+
+  &[data-current][data-viewed] {
+    background: var(--color-surface-inset);
+    box-shadow: inset 3px 0 var(--color-border);
+  }
 }
 
 .picture {
