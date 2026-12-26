@@ -140,6 +140,46 @@ it.effect('goes on to the next file when the one on screen is gone, and says so 
   }),
 );
 
+it.effect('goes on to the next file when the only selected one is gone', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    story.send(ReviewMessage.ToggledFiles({ files: [1] }));
+    expect(story.model).toMatchObject({ selected: 1, selection: [1], listed: [1] });
+    story.send(requested);
+
+    story
+      .resolve(ReadAgain, again(['0.ts', 'a.ts', 'c.ts']))
+      .resolve(UseVersion, used)
+      .resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+
+    expect(story.model).toMatchObject({ selected: 2, target: 2, selection: [], listed: [0, 1, 2] });
+  }),
+);
+
+it.effect.each([
+  { how: 'went to', message: ReviewMessage.ClickedFile({ index: 1 }), visiting: 1 },
+  { how: 'selected', message: ReviewMessage.PickedOnly({ index: 1 }), visiting: undefined },
+])('goes on to the next file when the done one that the reader $how is gone', (alone) =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const review = reviewOf(['a.ts', 'b.ts', 'c.ts', 'd.ts']);
+
+    story.resolve(ReadReview, { ...first({ ...noMarks, viewed: [1] }), review });
+    story.send(alone.message);
+    expect(story.model).toMatchObject({ selected: 1, visiting: alone.visiting, listed: [1] });
+    story.send(requested);
+
+    story
+      .resolve(ReadAgain, again(['0.ts', 'a.ts', 'c.ts', 'd.ts']))
+      .resolve(UseVersion, used)
+      .resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+
+    expect(story.model).toMatchObject({ selected: 2, target: 2, listed: [0, 1, 2, 3] });
+  }),
+);
+
 it.effect('starts another branch from the top with its own marks', () =>
   Effect.gen(function* () {
     const story = yield* start({ ...noMarks, viewed: [0] });

@@ -8,7 +8,7 @@ import { narrow, outdate } from '../narrowing.ts';
 import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
 import type { SameFiles } from '../reload/sameFiles.ts';
 import { countMatches, matchAt } from '../textSearch/textSearch.ts';
-import { withLeft } from '../viewed.ts';
+import { doneIn, withLeft } from '../viewed.ts';
 import type { Ready, ReviewMessage } from './definition.ts';
 import { settle } from './moving.ts';
 import {
@@ -101,11 +101,22 @@ const moveMatches = ({ found, at }: Pick<Ready, 'found' | 'at'>, { now }: SameFi
   };
 };
 
+/** The unchanged file beside the diff, which stays there until the newer version has read it too. */
+const unchangedOnScreen = ({ beside: { open, place }, unchanged }: Ready) =>
+  unchanged.filter(({ path }) => open && place.kind === 'unchanged' && place.path === path);
+
 /** The file to be in after a load: the same one, or else the closest one that is listed. */
 const currentNow = (model: Ready, newer: Pick<Ready, 'listed' | 'sorted'>, same: SameFiles) => {
   const now = stillListed(same, newer.listed);
   const around = model.listed.includes(model.selected) ? model.listed : model.order;
-  const near = nearestNow({ now }, around, model.selected) ?? newer.listed[0];
+  // The files that the reader saw alone can all be gone. A done one is last in the tree, so go on
+  // from where it was.
+  const everything = doneIn(model).has(model.selected) ? model.sorted : model.order;
+
+  const near =
+    nearestNow({ now }, around, model.selected) ??
+    nearestNow({ now }, everything, model.selected) ??
+    newer.listed[0];
 
   return near ?? same.now(model.selected) ?? newer.sorted[0] ?? 0;
 };
@@ -230,7 +241,7 @@ export const showNewer = (
     similar: undefined,
     names: [],
     foundUnchanged: [],
-    unchanged: [],
+    unchanged: unchangedOnScreen(model),
     gone,
     baseNotice,
     bases: keepBases(model, review),
@@ -242,8 +253,9 @@ export const showNewer = (
     ),
   });
 
-  const selected = currentNow(model, newer, same);
+  const settled = settle(withLeft({ ...newer, selected: currentNow(model, newer, same) }));
 
-  // The diff finds the place of the reader itself, so it has nothing to go to.
-  return { ...settle(withLeft({ ...newer, selected })), sequence: model.sequence };
+  // The diff finds the place of the reader itself, so it has nothing to do. It needs the target only
+  // when no file that was on screen is left.
+  return { ...settled, act: 'visit', target: settled.selected, sequence: model.sequence };
 };
