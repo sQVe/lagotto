@@ -238,12 +238,12 @@
   position: absolute;
   inset-block: 0;
   left: var(--code-start, 0);
-  width: 2px;
-  background: repeating-linear-gradient(var(--color-attention) 0 2px, transparent 2px 5px);
+  width: 1px;
+  background: repeating-linear-gradient(var(--color-control-edge) 0 2px, transparent 2px 5px);
 }
 
 .gapRow[data-faint]::before {
-  opacity: 0.25;
+  opacity: 0.4;
 }
 
 /* As wide as the line numbers. */
