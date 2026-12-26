@@ -4,7 +4,7 @@ import { Effect } from 'effect';
 
 import { byReadingOrder, classify } from '../fileGroups.ts';
 import { readAttribute } from './attributes/attributes.ts';
-import type { Entry, PatchIndex } from './pages.ts';
+import type { Entry, PatchIndex } from './pages/pages.ts';
 
 export type Files = (Entry & ReturnType<typeof classify>)[];
 

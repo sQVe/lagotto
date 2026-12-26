@@ -5,9 +5,9 @@ import { Effect, Exit } from 'effect';
 import { expect } from 'vitest';
 
 import { textPattern } from '../../textPattern.ts';
-import { indexPatch } from '../pages.ts';
-import type { PatchIndex } from '../pages.ts';
-import type { Readable } from '../snapshot.ts';
+import { indexPatch } from '../pages/pages.ts';
+import type { PatchIndex } from '../pages/pages.ts';
+import type { Readable } from '../pages/snapshot.ts';
 import { searchDiff } from './searchDiff.ts';
 
 const changed = [

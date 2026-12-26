@@ -4,7 +4,7 @@ import { it } from '@effect/vitest';
 import { Effect, Schema } from 'effect';
 import { test, expect } from 'vitest';
 
-import { quoteName } from './capture.ts';
+import { quoteName } from '../capture.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 

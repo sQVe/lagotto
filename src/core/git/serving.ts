@@ -14,13 +14,13 @@ import { writeNewFile } from './newFile.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
 import type { Files } from './orderFiles.ts';
-import type { Slice } from './pager.ts';
-import type { PatchIndex, Quiet } from './pages.ts';
-import { addQuiet } from './quietDiff.ts';
+import type { Slice } from './pages/pager.ts';
+import type { PatchIndex, Quiet } from './pages/pages.ts';
+import { addQuiet } from './pages/quietDiff.ts';
+import { eachPart, fillFrom, readPage, readPatch } from './pages/snapshot.ts';
 import { execute, git } from './run.ts';
 import { searchDiff } from './searching/searchDiff.ts';
 import { similarEdits } from './searching/similarEdits.ts';
-import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
 import { unchangedFiles } from './unchangedFiles.ts';
 import { linesOf, versionsIn } from './versions.ts';
 

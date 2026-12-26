@@ -6,8 +6,8 @@ import type { ChildProcessSpawner } from 'effect/process';
 
 import { ReviewError } from '../../review.ts';
 import { diffOptions } from '../capture.ts';
-import { indexPatch, readNames } from '../pages.ts';
-import type { PatchIndex } from '../pages.ts';
+import { indexPatch, readNames } from '../pages/pages.ts';
+import type { PatchIndex } from '../pages/pages.ts';
 import { execute } from '../run.ts';
 import { linesOf } from '../versions.ts';
 import type { CommentedFile } from './commented.ts';

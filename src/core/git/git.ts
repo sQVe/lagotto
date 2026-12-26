@@ -21,7 +21,7 @@ import {
 import type { Capture } from './capture.ts';
 import { compareFiles, fileWatch, pathsOf, versionIds } from './filesNow.ts';
 import { orderFiles, patchOf, readGenerated } from './orderFiles.ts';
-import type { PatchIndex } from './pages.ts';
+import type { PatchIndex } from './pages/pages.ts';
 import { execute, findPlace, git } from './run.ts';
 import { serve } from './serving.ts';
 import { readPlace } from './worktrees/place.ts';
