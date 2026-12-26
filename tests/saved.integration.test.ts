@@ -723,3 +723,41 @@ it.live('keeps a file attached to a comment for the next window', () =>
     expect(refused).toMatchObject({ message: 'Picture unavailable.' });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live('keeps a file viewed when the default branch takes over a part of it', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const data = yield* files.makeTempDirectoryScoped();
+    const write = (text: string) => files.writeFileString(root + '/one.txt', text);
+    const git = (...args: string[]) => runGit(root, args);
+
+    yield* git('init', '-q', '-b', 'main');
+    yield* write('start\n');
+    yield* git('add', '.');
+    yield* git('commit', '-qm', 'start');
+    yield* git('switch', '-qc', 'child');
+    yield* write('start\nparent\n');
+    yield* git('commit', '-qam', 'parent');
+    yield* write('start\nparent\nchild\n');
+    yield* git('commit', '-qam', 'child');
+
+    const inWindow = windowsOf(yield* host(root, { data, config: data }));
+
+    yield* inWindow((client) =>
+      client
+        .readReview()
+        .pipe(Effect.andThen(client.saveMarks({ marks: [{ index: 0, viewed: true }] }))),
+    );
+
+    yield* git('branch', '-f', 'main', 'child~1');
+
+    const read = inWindow((client) => client.readReview());
+
+    expect((yield* read).marks).toMatchObject({ viewed: [0], changed: [], queue: [] });
+
+    yield* write('start\nparent\n\nchild\n');
+
+    expect((yield* read).marks).toMatchObject({ viewed: [], changed: [0] });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

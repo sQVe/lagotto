@@ -7,7 +7,6 @@ import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
 import { attachFile, readAttachment } from '../core/attachments/file.ts';
-import { printOf } from '../core/changedLines.ts';
 import type { ChangedLines } from '../core/changedLines.ts';
 import { savedChoices } from '../core/choices/file.ts';
 import type { Folders } from '../core/choices/file.ts';
@@ -32,8 +31,8 @@ import type {
   ShownComment,
 } from '../core/review.ts';
 import { savedViewed } from '../core/viewed/file.ts';
-import { keyOf } from '../core/viewed/queue.ts';
-import type { MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
+import { isEditedSince, keyOf } from '../core/viewed/queue.ts';
+import type { ClearedFile, MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
 import { readViewed } from '../core/viewed/viewed.ts';
 import type { NewMark, ViewedFile, ViewedFiles } from '../core/viewed/viewed.ts';
 
@@ -150,15 +149,19 @@ const compareMark = (
   index: number,
   {
     file,
-    print,
+    clearing,
     now,
-  }: { file: ViewedFile | undefined; print: string | undefined; now: ChangedLines },
+  }: {
+    file: ViewedFile | undefined;
+    clearing: typeof ClearedFile.Type | undefined;
+    now: ChangedLines;
+  },
 ) => {
   const read = file && readViewed(file, now);
   const isUnread = read?.viewed !== true && countLines(read?.lines ?? noLines) === 0;
 
-  if (print !== undefined && isUnread) {
-    marks.cleared.push({ index, changed: print !== printOf(now) });
+  if (clearing && isUnread) {
+    marks.cleared.push({ index, changed: isEditedSince(clearing, now) });
   } else if (read) {
     addMark(marks, index, read);
   }
@@ -205,22 +208,22 @@ export const host = Effect.fn('host')(function* (
   const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
     const { saved, problem } = yield* saving.withPermit(viewed.open(review.place));
     const known = new Map(saved.files.map((file) => [keyOf(file), file]));
-    const prints = new Map(saved.cleared?.map((file) => [keyOf(file), file.print]));
+    const cleared = new Map(saved.cleared?.map((file) => [keyOf(file), file]));
     const marks: ReadMarks = { viewed: [], parts: [], changed: [], returned: [], cleared: [] };
     let unread = problem;
 
     for (const [index, listed] of review.files.entries()) {
       const id = keyOf(markedFile(listed));
       const file = known.get(id);
-      const print = prints.get(id);
+      const clearing = cleared.get(id);
 
-      if (file || print !== undefined) {
+      if (file || clearing) {
         const now = yield* Effect.option(review.readChanges(index));
 
         if (Option.isNone(now)) {
           unread ??= 'Lagotto could not check every viewed file. Reload to try again.';
         } else {
-          compareMark(marks, index, { file, print, now: now.value });
+          compareMark(marks, index, { file, clearing, now: now.value });
         }
       }
     }
