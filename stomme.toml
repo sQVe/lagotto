@@ -71,6 +71,10 @@ path = "src/core/choices"
 public = ["src/core/choices/file.ts"]
 imports = ["core/review", "core/savedFile"]
 
+[modules."core/codeLinks"]
+path = "src/core/codeLinks"
+imports = []
+
 [modules."core/comments"]
 path = "src/core/comments"
 public = ["src/core/comments/file.ts", "src/core/comments/quotes.ts"]
