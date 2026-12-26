@@ -207,7 +207,7 @@ export const commandPalette = <M>(
               const editing = repeat || composing || palette.query !== '';
 
               if (key === 'Enter') {
-                return palette.entered;
+                return composing || repeat ? undefined : palette.entered;
               }
 
               return key === 'Backspace' && !editing ? back : undefined;

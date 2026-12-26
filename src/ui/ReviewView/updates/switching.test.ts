@@ -559,7 +559,11 @@ it.effect('lists the branches from the name of the current one', () =>
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.click(HtmlLocator.role('button', { name: 'topic' }));
     scene.expect(HtmlLocator.role('combobox', { name: 'Go to branch' })).toExist();
+    const input = HtmlLocator.role('combobox', { name: 'Go to branch' });
+
     scene.expectMount(RestPointer({})).expectMount(IgnoreHeldEnter({}));
+    scene.keydown(input, 'Enter', { composing: true }).expectIgnored();
+    scene.keydown(input, 'Enter', { repeat: true }).expectIgnored();
     scene.resolve(FindBranches, ReviewMessage.FoundBranches({ found }));
     scene.expect(HtmlLocator.role('option', { name: /other/u })).toExist();
     scene.resolve(CountLeft, countedLeft('/work/other', 9));

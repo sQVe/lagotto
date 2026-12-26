@@ -3,7 +3,7 @@ import type { ListedBranch } from './review.ts';
 const week = 604_800_000;
 
 const isGone = ({ remote, isEdited }: ListedBranch) => remote === 'deleted' && !isEdited;
-const hasChanges = ({ isAhead, isEdited }: ListedBranch) => isAhead || isEdited;
+const hasChanges = ({ isAhead, isEdited }: ListedBranch) => isAhead !== false || isEdited;
 
 /** The folders of those that the reader opened in the last week, the last one first. */
 export const lastOpened = (branches: readonly ListedBranch[], now: number): readonly string[] =>
