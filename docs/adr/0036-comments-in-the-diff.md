@@ -41,7 +41,8 @@ loaded changes. Offer it only in the command menu, without a button elsewhere.
 Draw Markdown as [ADR 0039](./0039-markdown-field.md) says.
 
 Give each comment its own history to undo. The browser has one for the whole page, so there an undo
-in one comment could change another without the reader seeing it.
+in one comment could change another without the reader seeing it. The browser asks the field that
+was typed in last to undo, wherever the focus is. A comment refuses that unless the focus is in it.
 
 Keep the page of a comment that is being written, however far the reader scrolls. Without the field,
 the next letter would run a hotkey.
