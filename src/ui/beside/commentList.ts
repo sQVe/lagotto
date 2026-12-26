@@ -18,7 +18,11 @@ interface Subject {
   readonly detail: string;
 }
 
-const subjectOf = (comment: Comment, files: readonly { readonly path: string }[]): Subject => {
+const subjectOf = (
+  comment: Comment,
+  files: readonly { readonly path: string }[],
+  absence: string,
+): Subject => {
   if (comment.kind === 'review') {
     return { whole: 'Whole review', name: 'Whole review', detail: '' };
   }
@@ -26,7 +30,7 @@ const subjectOf = (comment: Comment, files: readonly { readonly path: string }[]
   const file = files[comment.index];
   const path = file?.path ?? comment.path ?? 'Unknown file';
   const part = comment.kind === 'file' ? 'whole file' : describeLines(comment).toLowerCase();
-  const gone = file ? '' : ', no longer in the review';
+  const gone = file ? '' : ', ' + absence;
 
   return {
     whole: path,
@@ -41,6 +45,7 @@ export const commentList = <M>(
   {
     comments,
     files,
+    absence,
     chosen,
     picked,
     opened,
@@ -48,6 +53,8 @@ export const commentList = <M>(
   }: {
     readonly comments: readonly Comment[];
     readonly files: readonly { readonly path: string }[];
+    /** Says why a comment has no file in the diff. */
+    readonly absence: string;
     readonly chosen: string | undefined;
     readonly picked: (id: string) => M;
     /** The reader wants to see it in the diff. */
@@ -58,7 +65,7 @@ export const commentList = <M>(
   const drawComment = (comment: Comment) => {
     const { id } = comment;
     const text = nameAttachments(comment.text);
-    const { whole, name, detail } = subjectOf(comment, files);
+    const { whole, name, detail } = subjectOf(comment, files, absence);
     const isInDiff = comment.kind === 'lines' && files[comment.index] !== undefined;
     const isChosen = id === chosen;
     const current = isChosen ? 'true' : undefined;

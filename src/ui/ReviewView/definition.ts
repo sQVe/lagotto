@@ -5,6 +5,7 @@ import { Html } from 'effect/ui/html';
 import { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
 import { Lines } from '../../core/lineRanges.ts';
 import {
+  Bases,
   Cleared,
   Comment,
   CommentCode,
@@ -16,6 +17,7 @@ import {
   Marks,
   OpenedLines,
   Part,
+  PickedBase,
   Placed,
   Queued,
   Repository,
@@ -62,6 +64,10 @@ export const Load = Schema.Struct({
   step: Schema.Literals(['none', 'waiting', 'reading']),
   /** The version last asked for. */
   version: Schema.Int,
+  /** The branch to compare with, when the reader picked one. */
+  base: Schema.optionalKey(PickedBase),
+  /** The branch left by an answer that a mark came before. The host says it only once. */
+  left: Review.fields.leftBase,
 });
 
 export const ReviewMessage = UiSchema.TaggedEnum({
@@ -81,6 +87,12 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedAgain: { version: Schema.Int, review: Review, marks: Marks, comments: Comments },
   FailedLoad: { version: Schema.Int, message: Schema.String },
   ClosedLoadProblem: {},
+  RequestedBases: {},
+  OpenedBases: {},
+  FoundBases: { bases: Bases },
+  FailedBases: { message: Schema.String },
+  PickedBase: { name: Schema.NullOr(Schema.String) },
+  ClosedBaseNotice: {},
   UsedVersion: {},
   ViewedFile: { index: Schema.Int },
   PassedEnd: { files: Schema.Array(Schema.Int) },
@@ -306,6 +318,14 @@ const ReviewModel = Schema.Union([
     searchProblem: Schema.UndefinedOr(Schema.String),
     /** The paths last found among the files that the review leaves alone. */
     foundUnchanged: Schema.Array(Schema.String),
+    /** The branches to compare with, or why they cannot be listed. */
+    bases: Schema.UndefinedOr(Bases),
+    basesProblem: Schema.UndefinedOr(Schema.String),
+    /** Whether the list was opened, so that it can still be open or on its way. */
+    openedBases: Schema.Boolean,
+    askedBases: Schema.Int,
+    /** Why the review compares with another branch than the reader chose, until it is closed. */
+    baseNotice: Schema.UndefinedOr(Schema.String),
     /** Those of them that were opened in this version, or why one cannot be. */
     unchanged: Schema.Array(
       Schema.Struct({
