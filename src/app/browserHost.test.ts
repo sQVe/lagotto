@@ -1,7 +1,8 @@
 import { request } from 'node:http';
 
+import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, FileSystem } from 'effect';
 import { expect } from 'vitest';
 
 import { serveBrowser } from './browserHost.ts';
@@ -38,7 +39,7 @@ it.live(
   'rejects an upgrade that neither review nor HMR claims',
   () =>
     Effect.gen(function* () {
-      const server = yield* serveBrowser(() => {}, 0, { prebundle: false });
+      const server = yield* serveBrowser(() => {}, 0, {});
 
       const other = yield* upgrade(server.url, '/other', 'chat').pipe(Effect.timeout('2 seconds'));
 
@@ -47,7 +48,7 @@ it.live(
       );
 
       expect([other, offPath]).toEqual([400, 400]);
-    }).pipe(Effect.scoped),
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15000,
 );
 
@@ -55,14 +56,14 @@ it.live(
   'rejects unclaimed upgrades without a review connection',
   () =>
     Effect.gen(function* () {
-      const server = yield* serveBrowser(undefined, 0, { prebundle: false });
+      const server = yield* serveBrowser(undefined, 0, {});
 
       const review = yield* upgrade(server.url, '/review', 'chat').pipe(
         Effect.timeout('2 seconds'),
       );
 
       expect(review).toBe(400);
-    }).pipe(Effect.scoped),
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15000,
 );
 
@@ -70,11 +71,33 @@ it.live(
   'leaves HMR upgrades to Vite',
   () =>
     Effect.gen(function* () {
-      const server = yield* serveBrowser(() => {}, 0, { prebundle: false });
+      const server = yield* serveBrowser(() => {}, 0, {});
 
       const result = yield* upgrade(server.url, '/', 'vite-hmr').pipe(Effect.timeout('2 seconds'));
 
       expect(result).toBe(101);
-    }).pipe(Effect.scoped),
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15000,
+);
+
+it.live(
+  'leaves no cache behind without a cache name',
+  () =>
+    Effect.gen(function* () {
+      const port = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const server = yield* serveBrowser(() => {}, 0, {});
+
+          yield* upgrade(server.url, '/', 'vite-hmr').pipe(Effect.timeout('2 seconds'));
+
+          return server.port;
+        }),
+      );
+
+      const files = yield* FileSystem.FileSystem;
+      const caches = yield* files.readDirectory('node_modules/.vite');
+
+      expect(caches.filter((name) => name.endsWith('-' + port))).toEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer)),
   15000,
 );

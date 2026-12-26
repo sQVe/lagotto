@@ -1,7 +1,7 @@
 import { createServer as createHttpServer } from 'node:http';
 import type { Server } from 'node:http';
 
-import { Effect, Schema } from 'effect';
+import { Effect, FileSystem, Schema } from 'effect';
 import type { Scope } from 'effect';
 import { Socket } from 'effect/socket';
 import { createServer } from 'vite-plus';
@@ -84,22 +84,32 @@ const listen = Effect.fn('listen')(function* (port: number) {
   return { server, port: address.port };
 });
 
+/** Only one running server may use a `cache` name. Without a name, nothing stays on disk. */
 export const serveBrowser = Effect.fn('serveBrowser')(function* (
   connect: Connect | undefined,
   requestedPort: number,
-  options: { branch?: string; prebundle?: boolean },
-): Effect.fn.Return<{ url: string; port: number }, DevError, Scope.Scope> {
+  options: { branch?: string; cache?: string },
+): Effect.fn.Return<{ url: string; port: number }, DevError, FileSystem.FileSystem | Scope.Scope> {
+  const files = yield* FileSystem.FileSystem;
   const { server, port } = yield* listen(requestedPort);
   const url = 'http://127.0.0.1:' + port;
   const title = (options.branch ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+
+  const cacheDir = 'node_modules/.vite/' + (options.cache ?? 'temporary-' + port);
+
+  if (options.cache === undefined) {
+    yield* Effect.addFinalizer(() =>
+      files.remove(cacheDir, { recursive: true, force: true }).pipe(Effect.ignore),
+    );
+  }
 
   const vite = yield* Effect.acquireRelease(
     Effect.tryPromise({
       try: () =>
         createServer({
-          cacheDir: 'node_modules/.vite/lagotto-' + port,
+          cacheDir,
           // Vite can still write its bundles after close resolves, so a short-lived server turns them off.
-          ...(options.prebundle === false && { optimizeDeps: { noDiscovery: true, include: [] } }),
+          ...(options.cache === undefined && { optimizeDeps: { noDiscovery: true, include: [] } }),
           server: {
             host: '127.0.0.1',
             port,

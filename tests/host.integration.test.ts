@@ -20,7 +20,7 @@ import { runGit } from './runGit.ts';
 process.env.GIT_CONFIG_GLOBAL = '/dev/null';
 process.env.GIT_CONFIG_NOSYSTEM = '1';
 
-const startBrowser = (connect: Connect) => serveBrowser(connect, 0, { prebundle: false });
+const startBrowser = (connect: Connect) => serveBrowser(connect, 0, {});
 
 /** Connects the way the desktop window or the browser page does. */
 const connectAs = Effect.fn('connectAs')(function* (mode: string, connect: Connect) {
