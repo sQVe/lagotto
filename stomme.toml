@@ -23,19 +23,31 @@ imports = ["app/host"]
 path = "src/app/dataFolder.ts"
 imports = ["core/choices"]
 
+[modules."app/filesLeft"]
+path = "src/app/filesLeft.ts"
+imports = [
+  "app/loadedReviews",
+  "app/openings",
+  "app/reviewMarks",
+  "core/choices",
+  "core/hiddenFiles",
+  "core/review",
+  "core/viewed",
+]
+
 [modules."app/host"]
 path = "src/app/host.ts"
 imports = [
   "app/branchLists",
+  "app/filesLeft",
   "app/loadedReviews",
   "app/openings",
+  "app/reviewMarks",
   "app/sinceView",
   "core/attachments",
-  "core/changedLines",
   "core/choices",
   "core/comments",
   "core/editor",
-  "core/lineRanges",
   "core/loads",
   "core/openedReviews",
   "core/review",
@@ -69,6 +81,16 @@ imports = []
 [modules."app/renderer"]
 path = "src/app/renderer.ts"
 imports = ["app/pointing", "app/transport", "ui/ReviewView", "ui/reload/connections"]
+
+[modules."app/reviewMarks"]
+path = "src/app/reviewMarks.ts"
+imports = [
+  "app/loadedReviews",
+  "core/changedLines",
+  "core/lineRanges",
+  "core/review",
+  "core/viewed",
+]
 
 [modules."app/sinceComments"]
 path = "src/app/sinceComments.ts"
@@ -155,6 +177,10 @@ imports = [
 [modules."core/gitEnvironment"]
 path = "src/core/gitEnvironment.ts"
 imports = []
+
+[modules."core/hiddenFiles"]
+path = "src/core/hiddenFiles.ts"
+imports = ["core/choices", "core/pathPatterns", "core/review"]
 
 [modules."core/lagottoFile"]
 path = "src/core/lagottoFile.ts"
@@ -1140,6 +1166,7 @@ imports = [
   "core/choices",
   "core/editor",
   "core/fileGroups",
+  "core/hiddenFiles",
   "core/lineRanges",
   "core/pathPatterns",
   "core/review",
@@ -1242,11 +1269,12 @@ imports = ["kit/FileTree"]
 
 [modules."ui/hiding"]
 path = "src/ui/hiding.ts"
-imports = ["core/choices", "core/pathPatterns", "core/review", "kit/plural"]
+imports = ["core/hiddenFiles", "kit/plural"]
 
 [modules."ui/narrowing"]
 path = "src/ui/narrowing.ts"
 imports = [
+  "core/hiddenFiles",
   "core/narrow",
   "core/review",
   "kit/FileTree",
@@ -1292,6 +1320,7 @@ path = "src/ui/settingsDialog"
 imports = [
   "core/choices",
   "core/editor",
+  "core/hiddenFiles",
   "core/pathPatterns",
   "core/plainText",
   "core/review",

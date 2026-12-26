@@ -176,6 +176,11 @@
   text-align: right;
 }
 
+.paletteAside {
+  min-width: 11ch;
+  text-align: right;
+}
+
 .paletteCurrent {
   color: var(--color-text);
   font-weight: 500;

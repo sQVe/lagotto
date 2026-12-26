@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import type { ListedBranch } from '../core/review.ts';
-import { ageOf, listGroups } from './switcher.ts';
+import { ageOf, closedSwitcher, listGroups, nextToCount } from './switcher.ts';
 
 const now = 1_000_000_000_000;
 const minute = 60_000;
@@ -34,7 +34,11 @@ const branches = [
 ];
 
 const list = (query: string, visited: readonly string[] = [], folder = '/work/feat-two') =>
-  listGroups({ branches, now }, { folder, visited, project: 'Lagotto' }, query, (picked) => picked);
+  listGroups(
+    { found: { branches, now }, query, left: [] },
+    { folder, visited, project: 'Lagotto' },
+    (picked) => picked,
+  );
 
 const namesIn = (groups: ReturnType<typeof list>) =>
   Object.fromEntries(groups.map(({ name, commands }) => [name, commands.map((row) => row.name)]));
@@ -111,9 +115,8 @@ it.each([
   const listed = [branch('feat/one', 5, own)];
 
   const [row] = listGroups(
-    { branches: listed, now },
+    { found: { branches: listed, now }, query: '', left: [] },
     { folder: '/work/other', visited: [], project: 'Lagotto' },
-    '',
     (picked) => picked,
   ).flatMap(({ commands }) => commands);
 
@@ -124,9 +127,8 @@ it('does not mark the one on screen, which says it by itself', () => {
   const listed = [branch('feat/two', 5, { seen: { at: 0, isOutdated: true } })];
 
   const [row] = listGroups(
-    { branches: listed, now },
+    { found: { branches: listed, now }, query: '', left: [] },
     { folder: '/work/feat-two', visited: [], project: 'Lagotto' },
-    '',
     (picked) => picked,
   ).flatMap(({ commands }) => commands);
 
@@ -145,7 +147,15 @@ it('starts with those that were opened before, the last one first', () => {
 
   const place = { folder: '/work/feat-now', visited: [], project: 'Lagotto' };
 
-  expect(namesIn(listGroups({ branches: listed, now }, place, '', (picked) => picked))).toEqual({
+  expect(
+    namesIn(
+      listGroups(
+        { found: { branches: listed, now }, query: '', left: [] },
+        place,
+        (picked) => picked,
+      ),
+    ),
+  ).toEqual({
     Recent: ['feat/later', 'feat/earlier'],
     Lagotto: ['feat/now', 'feat/new'],
   });
@@ -160,7 +170,7 @@ it('lists the changed ones that were opened before the quiet ones, after the one
   const place = { folder: '/work/a', visited: [], project: 'Lagotto' };
   const found = { branches: [...quiet, changed], now };
 
-  expect(namesIn(listGroups(found, place, '', (picked) => picked))).toEqual({
+  expect(namesIn(listGroups({ found, query: '', left: [] }, place, (picked) => picked))).toEqual({
     Recent: ['b', 'c', 'd'],
     Lagotto: ['a', 'changed', 'e', 'f', 'g'],
   });
@@ -172,11 +182,49 @@ it.each([
   [12, '12 comments'],
 ] as const)('says that a branch has %i comments: %s', (comments, says) => {
   const [row] = listGroups(
-    { branches: [branch('feat/one', 5, { comments })], now },
+    { found: { branches: [branch('feat/one', 5, { comments })], now }, query: '', left: [] },
     { folder: '/work/other', visited: [], project: 'Lagotto' },
-    '',
     (picked) => picked,
   ).flatMap(({ commands }) => commands);
 
   expect(row?.count?.says).toBe(says);
+});
+
+it('says how many files are left, and keeps the room for it until that is known', () => {
+  const [group] = listGroups(
+    {
+      found: { branches, now },
+      query: 'feat',
+      left: [
+        { folder: '/work/feat-one', left: 9 },
+        { folder: '/work/feat-two', left: 1 },
+      ],
+    },
+    { folder: '/work/main', visited: [], project: 'Lagotto' },
+    (picked) => picked,
+  );
+
+  const rows = group?.commands ?? [];
+
+  expect(Object.fromEntries(rows.map(({ name, aside }) => [name, aside]))).toMatchObject({
+    'feat/one': '9 files left',
+    'feat/two': '1 file left',
+    'feat/five': '',
+  });
+});
+
+it('counts every row from the top, each once', () => {
+  const place = { folder: '/work/main', visited: [], project: 'Lagotto' };
+  const many = Array.from({ length: 30 }, (_, index) => branch('fix/' + index, index));
+  const open = { ...closedSwitcher, open: true, found: { branches: many, now } };
+  const typed = { ...open, query: 'fix' };
+
+  expect(nextToCount(open, place)).toBe('/work/fix-0');
+  expect(nextToCount({ ...open, counted: ['/work/fix-0'] }, place)).toBe('/work/fix-1');
+  expect(nextToCount({ ...open, open: false }, place)).toBeUndefined();
+  expect(nextToCount(typed, { ...place, folder: '/work/fix-7' })).toBe('/work/fix-7');
+
+  const all = many.map(({ folder }) => folder);
+  expect(nextToCount({ ...typed, counted: all.slice(0, -1) }, place)).toBe('/work/fix-29');
+  expect(nextToCount({ ...typed, counted: all }, place)).toBeUndefined();
 });

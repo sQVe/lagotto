@@ -33,6 +33,12 @@ export const Switcher = Schema.Struct({
   /** What the host last found, until it answers again. */
   found: Schema.UndefinedOr(ListedBranches),
   problem: Schema.UndefinedOr(Schema.String),
+  /** The files left to view in each folder, as last counted. */
+  left: Schema.Array(Schema.Struct({ folder: Schema.String, left: Schema.Int })),
+  /** The folders that were counted since the list opened. */
+  counted: Schema.Array(Schema.String),
+  /** Whether a count is under way, and whether that began before the list opened again. */
+  counting: Schema.Literals(['no', 'now', 'before']),
   /** Whether Enter came before the branches, so that the first one opens once they are known. */
   isEntered: Schema.Boolean,
 });
@@ -43,6 +49,9 @@ export const closedSwitcher: typeof Switcher.Type = {
   query: '',
   found: undefined,
   problem: undefined,
+  left: [],
+  counted: [],
+  counting: 'no',
   isEntered: false,
 };
 
@@ -104,17 +113,23 @@ const marksIn = (name: string, words: readonly string[]) => {
 
 /** The branches to go to. Nothing typed starts with the last one, so that Enter goes back. */
 export const listGroups = <M>(
-  { branches, now }: typeof ListedBranches.Type,
+  { found: known, query, left }: Pick<typeof Switcher.Type, 'found' | 'query' | 'left'>,
   { folder: current, visited, project }: Place,
-  query: string,
   picked: (folder: string) => M,
 ): readonly PaletteGroup<M>[] => {
+  if (!known) {
+    return [];
+  }
+
+  const { branches, now } = known;
+  const leftIn = new Map(left.map((counted) => [counted.folder, counted.left]));
   const words = wordsOf(query);
 
   const describe = ({ folder, name, remote, changed, seen, comments }: ListedBranch) => {
     const place = lastName(folder);
     const isByFolder = words.some((word) => !name.toLowerCase().includes(word));
     const age = ageOf(changed, now);
+    const unviewed = leftIn.get(folder);
     // The page itself says when the one on screen has newer changes.
     const isNew = seen?.isOutdated === true && folder !== current;
 
@@ -128,6 +143,7 @@ export const listGroups = <M>(
       ...(comments > 0 && {
         count: { icon: icons.comments, number: comments, says: plural(comments, 'comment') },
       }),
+      aside: unviewed === undefined ? '' : plural(unviewed, 'file') + ' left',
       detail: remote === 'deleted' ? 'Remote deleted · ' + age : age,
       current: folder === current,
       message: picked(folder),
@@ -179,14 +195,25 @@ export const listGroups = <M>(
   ];
 };
 
-/** What Enter picks when nobody moved through the list. */
-export const firstBranch = (
-  { found, query }: typeof Switcher.Type,
-  place: Place,
-): string | undefined => {
-  const groups = found ? listGroups(found, place, query, (folder) => folder) : [];
+const listFolders = (switcher: typeof Switcher.Type, place: Place) =>
+  listGroups(switcher, place, (folder) => folder).flatMap(({ commands: rows }) =>
+    rows.map(({ message }) => message),
+  );
 
-  return groups.flatMap(({ commands: rows }) => rows)[0]?.message;
+/** What Enter picks when nobody moved through the list. */
+export const firstBranch = (switcher: typeof Switcher.Type, place: Place): string | undefined =>
+  listFolders(switcher, place)[0];
+
+/** The next folder to count the files left in, while the list is open. */
+export const nextToCount = (switcher: typeof Switcher.Type, place: Place): string | undefined => {
+  if (!switcher.open || switcher.counting !== 'no') {
+    return undefined;
+  }
+
+  const left = listFolders(switcher, place).filter((folder) => !switcher.counted.includes(folder));
+
+  // The reader changes the number of the one on screen, so that is the one that is most often old.
+  return left.find((folder) => folder === place.folder) ?? left[0];
 };
 
 const describeNothing = ({ found, problem, query }: typeof Switcher.Type) => {
@@ -211,7 +238,7 @@ export const switcherDialog = <M>(
   const { open, drawn, query, found } = state;
   const { name } = commands.branches;
 
-  const groups = drawn && found ? listGroups(found, state, query, picked) : [];
+  const groups = drawn ? listGroups(state, state, picked) : [];
 
   // Without a list there is nothing to pick, so Enter waits for it.
   const waits = found ? undefined : entered;

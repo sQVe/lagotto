@@ -23,6 +23,8 @@ interface PaletteCommand<M> {
   readonly detail?: string | undefined;
   /** A number with an icon, and what it says in words. */
   readonly count?: { readonly icon: string; readonly number: number; readonly says: string };
+  /** Keeps its room in the row while it is empty, so that the row stays still once it is known. */
+  readonly aside?: string;
   /** Marks an option that is in effect now. */
   readonly current?: boolean;
   /** Marks a command that opens another list. */
@@ -82,9 +84,8 @@ export const commandPalette = <M>(
       : letters.map((letter, index) => (marked.has(index) ? h.mark.children(letter) : letter));
   };
 
-  const drawRow = (command: PaletteCommand<M>) => {
-    const { label, name = label, note = '', marks, icon, mark, detail } = command;
-    const { keys, current, opens, count } = command;
+  const drawDetail = (command: PaletteCommand<M>) => {
+    const { detail, keys, current, opens, count, aside } = command;
     const marker = current === true ? h.span.class('paletteCurrent').children('Current') : null;
     const hint = keys ? keyHints(h, keys) : null;
     const arrow = opens === true ? drawPaletteIcon(icons.next) : null;
@@ -99,8 +100,17 @@ export const commandPalette = <M>(
             .attrs(tip(count.says))
             .children(drawIcon(h, count.icon).class('paletteCountIcon'), String(count.number));
 
-    // Next to a count, the text keeps its width, so that the counts are in line.
-    const said = counted === null ? detail : h.span.class('paletteSaid').children(detail);
+    const beside = aside === undefined ? null : h.span.class('paletteAside').children(aside);
+    const isAlone = counted === null && beside === null;
+
+    // The text keeps its width next to others, so that those are in line.
+    const said = isAlone ? detail : h.span.class('paletteSaid').children(detail);
+
+    return h.span.class('paletteDetail').children(marker, counted, beside, said, hint, arrow);
+  };
+
+  const drawRow = (command: PaletteCommand<M>) => {
+    const { label, name = label, note = '', marks, icon, mark } = command;
 
     const start =
       mark === undefined
@@ -111,7 +121,7 @@ export const commandPalette = <M>(
       start,
       h.span.class('paletteName').children(drawText(name, marks?.name)),
       note === '' ? null : h.span.class('paletteNote').children(drawText(note, marks?.note)),
-      h.span.class('paletteDetail').children(marker, counted, said, hint, arrow),
+      drawDetail(command),
     ];
   };
 

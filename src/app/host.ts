@@ -7,7 +7,6 @@ import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
 import { attachFile, readAttachment } from '../core/attachments/file.ts';
-import type { ChangedLines } from '../core/changedLines.ts';
 import { savedChoices } from '../core/choices/file.ts';
 import type { Folders } from '../core/choices/file.ts';
 import type { SavedComment } from '../core/comments/comments.ts';
@@ -15,32 +14,29 @@ import { showComment } from '../core/comments/comments.ts';
 import { savedComments } from '../core/comments/file.ts';
 import { codeAt, quoteLines } from '../core/comments/quotes.ts';
 import { startEditor } from '../core/editor/start.ts';
-import { countLines, noLines } from '../core/lineRanges.ts';
 import { savedLoads } from '../core/loads/file.ts';
 import { savedReviews } from '../core/openedReviews.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 import type {
-  Cleared,
   Comment,
   CommentCode,
   FileLine,
   LinesComment,
   Mark,
-  Part,
   PickedBase,
   Placed,
-  Queued,
   ShownComment,
 } from '../core/review.ts';
 import { savedViewed } from '../core/viewed/file.ts';
-import { isEditedSince, keyOf } from '../core/viewed/queue.ts';
-import type { ClearedFile, MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
-import { ChosenBase, readViewed } from '../core/viewed/viewed.ts';
-import type { NewMark, ViewedFile, ViewedFiles } from '../core/viewed/viewed.ts';
+import type { PlacedFile } from '../core/viewed/queue.ts';
+import { ChosenBase } from '../core/viewed/viewed.ts';
+import type { NewMark } from '../core/viewed/viewed.ts';
 import { branchLists } from './branchLists.ts';
+import { filesLeft } from './filesLeft.ts';
 import { loadedReviews } from './loadedReviews.ts';
 import type { Loaded, OpenReview } from './loadedReviews.ts';
 import { openings } from './openings.ts';
+import { compareMarks, markedFile, readQueue } from './reviewMarks.ts';
 import { openSinceView } from './sinceView.ts';
 import type { SinceView } from './sinceView.ts';
 
@@ -52,20 +48,6 @@ interface Session {
   readonly review: OpenReview;
   readonly since?: SinceView & { readonly scope: Scope.Closeable };
 }
-
-interface ReadMarks {
-  readonly viewed: number[];
-  readonly parts: (typeof Part.Type)[];
-  readonly changed: number[];
-  /** Files that changed after all of them was viewed. */
-  readonly returned: number[];
-  readonly cleared: (typeof Cleared.Type)[];
-}
-
-const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile => ({
-  path,
-  deleted: status === 'D',
-});
 
 /** The file that a comment is in, also after a rename, or nothing when it has left the diff. */
 const fileOf = ({ about }: SavedComment, files: OpenReview['files']) => {
@@ -108,70 +90,6 @@ const aboutWhole = (
   const file = files[comment.index];
 
   return file && { kind: 'file', ...namesOf(file) };
-};
-
-const addMark = (
-  marks: ReadMarks,
-  index: number,
-  { viewed, changed, returned, lines, left }: ReturnType<typeof readViewed>,
-) => {
-  if (viewed) {
-    marks.viewed.push(index);
-  } else if (countLines(lines) > 0) {
-    marks.parts.push({ index, lines, left });
-  }
-
-  if (changed) {
-    marks.changed.push(index);
-  }
-
-  if (returned) {
-    marks.returned.push(index);
-  }
-};
-
-/** The files that wait for review, after those that the reader has to view again. */
-const readQueue = (
-  { files }: OpenReview,
-  { queue = [] }: ViewedFiles,
-  returned: readonly number[],
-): (typeof Queued.Type)[] => {
-  const indices = new Map(files.map((file, index) => [keyOf(markedFile(file)), index]));
-
-  const waiting = queue.flatMap(({ off = false, ...file }) => {
-    const index = indices.get(keyOf(file));
-
-    return index === undefined ? [] : [{ index, off }];
-  });
-
-  const known = new Set(waiting.map(({ index }) => index));
-  const first = returned.filter((index) => !known.has(index));
-
-  return [...first.map((index) => ({ index, off: false })), ...waiting];
-};
-
-/** Compares what is saved about a file with what it changes now. */
-const compareMark = (
-  marks: ReadMarks,
-  index: number,
-  {
-    file,
-    clearing,
-    now,
-  }: {
-    file: ViewedFile | undefined;
-    clearing: typeof ClearedFile.Type | undefined;
-    now: ChangedLines;
-  },
-) => {
-  const read = file && readViewed(file, now);
-  const isUnread = read?.viewed !== true && countLines(read?.lines ?? noLines) === 0;
-
-  if (clearing && isUnread) {
-    marks.cleared.push({ index, changed: isEditedSince(clearing, now) });
-  } else if (read) {
-    addMark(marks, index, read);
-  }
 };
 
 const isSameBase = Schema.toEquivalence(Schema.UndefinedOr(ChosenBase));
@@ -252,29 +170,13 @@ export const host = Effect.fn('host')(function* (
 
   const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
     const { saved, problem } = yield* saving.withPermit(viewed.open(review.place));
-    const known = new Map(saved.files.map((file) => [keyOf(file), file]));
-    const cleared = new Map(saved.cleared?.map((file) => [keyOf(file), file]));
-    const marks: ReadMarks = { viewed: [], parts: [], changed: [], returned: [], cleared: [] };
-    let unread = problem;
-
-    for (const [index, listed] of review.files.entries()) {
-      const id = keyOf(markedFile(listed));
-      const file = known.get(id);
-      const clearing = cleared.get(id);
-
-      if (file || clearing) {
-        const now = yield* Effect.option(review.readChanges(index));
-
-        if (Option.isNone(now)) {
-          unread ??= 'Lagotto could not check every viewed file. Reload to try again.';
-        } else {
-          compareMark(marks, index, { file, clearing, now: now.value });
-        }
-      }
-    }
-
+    const { marks, isComplete } = yield* compareMarks(review, saved);
     const { returned, ...rest } = marks;
     const queue = readQueue(review, saved, returned);
+
+    const unread =
+      problem ??
+      (isComplete ? undefined : 'Lagotto could not check every viewed file. Reload to try again.');
 
     return { ...rest, queue, ...(unread === undefined ? {} : { problem: unread }) };
   });
@@ -524,6 +426,7 @@ export const host = Effect.fn('host')(function* (
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
   const opening = openings(root);
+  const countLeft = filesLeft({ opening, viewed, choices });
   const findBranches = branchLists({ opening, visits, comments });
   const reloads = new Map<number, Semaphore.Semaphore>();
 
@@ -689,6 +592,7 @@ export const host = Effect.fn('host')(function* (
     },
     findBranches: () => findBranches,
     findBases: (_, { client }) => sessions.get(client.id)?.review.findBases ?? reviewGone,
+    countLeft: ({ folder }) => countLeft(folder),
     findChanges: (_, { client }) =>
       Effect.map(
         sessions.get(client.id)?.review.findChanges ?? reviewGone,
