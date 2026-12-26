@@ -1,5 +1,5 @@
-import { Semaphore } from 'effect';
-import type { Effect, FileSystem } from 'effect';
+import { Effect, Semaphore } from 'effect';
+import type { FileSystem } from 'effect';
 
 import type { ReviewError } from '../review.ts';
 import { branchFile } from '../savedFile/branchFile.ts';
@@ -20,6 +20,8 @@ export const savedComments = (
     never,
     FileSystem.FileSystem
   >;
+  /** How many there are, or none when the file cannot be read. */
+  readonly count: (place: Place) => Effect.Effect<number, never, FileSystem.FileSystem>;
   readonly save: (
     place: Place,
     changes: readonly SavedComment[],
@@ -44,6 +46,11 @@ export const savedComments = (
 
   return {
     open: (place) => readSaved(fileOf(place)),
+    // The list of branches counts many files, so these neither wait for each other nor hold up a save.
+    count: (place) =>
+      readSaved({ ...fileOf(place), turn: Semaphore.makeUnsafe(1) }).pipe(
+        Effect.map(({ saved }) => saved.comments.length),
+      ),
     save: (place, changes) => changeSaved(fileOf(place), (saved) => changeComments(saved, changes)),
   };
 };

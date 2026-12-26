@@ -16,6 +16,8 @@ import { ReviewViewNoDeps } from './ReviewView.ts';
 
 const reviewOf = (paths: readonly string[], branch = 'topic'): typeof Review.Type => ({
   id: 'loaded',
+  folder: '/work',
+  repository: '/work/.git',
   branch,
   base: 'main',
   files: paths.map((path, index) => ({
@@ -95,7 +97,7 @@ it.effect('follows every file to its new place', () =>
     expect(story.model).toMatchObject({ selected: 1, reached: 'Loading changes…' });
 
     story
-      .expectExact(ReadAgain.make({ version: 1 }))
+      .expectExact(ReadAgain.make({ version: 1, folder: '/work' }))
       .resolve(ReadAgain, again(['0.ts', 'a.ts', 'b.ts', 'c.ts']))
       .expectExact(UseVersion.make({ version: 1 }))
       .resolve(UseVersion, used);
@@ -226,7 +228,7 @@ it.effect('keeps the review when a load fails, and can load after that', () =>
 
     scene.fireDocument('keydown', load).expectHandled();
     scene.expect(alert).toBeAbsent();
-    scene.expectExact(ReadAgain.make({ version: 2 }));
+    scene.expectExact(ReadAgain.make({ version: 2, folder: '/work' }));
     scene.resolve(ReadAgain, again(['b.ts'], noMarks, 2)).resolve(UseVersion, used);
     scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
     scene.expect(HtmlLocator.role('heading', { name: 'b.tsModified' })).toExist();
@@ -238,7 +240,7 @@ it.effect('loads once at a time', () =>
     const story = yield* start();
 
     story.send(requested).keepPending(ReadAgain).send(requested);
-    story.expectExact(ReadAgain.make({ version: 1 }));
+    story.expectExact(ReadAgain.make({ version: 1, folder: '/work' }));
     story.resolve(ReadAgain, again(all)).resolve(UseVersion, used);
   }),
 );
@@ -252,7 +254,7 @@ it.effect('waits for a mark that is being saved, so that the load has it', () =>
     story.send(ReviewMessage.ToggledViewed({ index: 0 }));
     story.keepPending(SaveMarks).send(requested).expectExact(save);
     story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks }));
-    story.expectExact(ReadAgain.make({ version: 1 }));
+    story.expectExact(ReadAgain.make({ version: 1, folder: '/work' }));
     story.resolve(ReadAgain, again(all)).resolve(UseVersion, used);
   }),
 );
@@ -271,7 +273,7 @@ it.effect('reads again when a mark is made during a load', () =>
     expect(story.model).toMatchObject({ version: 0, viewed: [0] });
 
     story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks }));
-    story.expectExact(ReadAgain.make({ version: 2 }));
+    story.expectExact(ReadAgain.make({ version: 2, folder: '/work' }));
 
     story.resolve(ReadAgain, again(all, { ...noMarks, viewed: [0] }, 2)).resolve(UseVersion, used);
 
@@ -308,7 +310,7 @@ it.effect('loads without a mark that cannot be saved when asked again', () =>
     story.keepPending(SaveMarks).send(requested);
     story.resolve(SaveMarks, ReviewMessage.FailedMarks({ marks, message: 'Disk full' }));
 
-    story.send(requested).expectExact(ReadAgain.make({ version: 1 }));
+    story.send(requested).expectExact(ReadAgain.make({ version: 1, folder: '/work' }));
     // Without newer changes, the mark is still on screen and still not saved.
     story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'No base' }));
     expect(story.model).toMatchObject({ viewed: [0], unsavedMarks: marks });
@@ -416,12 +418,12 @@ it.effect('waits for a comment that is being saved, also when the reader types d
     type('Why').keepPending(SaveComments).send(requested);
     story.expectExact(SaveComments.make({ comments: [written(1, 'Why')] }));
     story.resolve(SaveComments, ReviewMessage.SavedComments());
-    story.expectExact(ReadAgain.make({ version: 1 })).keepPending(ReadAgain);
+    story.expectExact(ReadAgain.make({ version: 1, folder: '/work' })).keepPending(ReadAgain);
 
     type('Why not').resolve(ReadAgain, again(all));
     expect(story.model).toMatchObject({ version: 0, comments: [{ text: 'Why not' }] });
     story.resolve(SaveComments, ReviewMessage.SavedComments());
-    story.expectExact(ReadAgain.make({ version: 2 }));
+    story.expectExact(ReadAgain.make({ version: 2, folder: '/work' }));
 
     story
       .resolve(
@@ -464,7 +466,7 @@ it.effect('reads again when the button in the diff starts a comment during a loa
 
     scene.resolve(ReadReview, first()).expectMount(ResizePanel({}));
     scene.fireDocument('keydown', load).expectHandled();
-    scene.expectExact(ReadAgain.make({ version: 1 })).keepPending(ReadAgain);
+    scene.expectExact(ReadAgain.make({ version: 1, folder: '/work' })).keepPending(ReadAgain);
     scene.childEmit(DiffView, { _tag: 'PressedComment' });
     scene.resolve(ReadAgain, again(all, noMarks, 2)).resolve(UseVersion, used);
   }),
@@ -751,6 +753,8 @@ it.effect('marks what came with a load until the reader has been there and moved
 
 const mixed: typeof Review.Type = {
   id: 'loaded',
+  folder: '/work',
+  repository: '/work/.git',
   branch: 'topic',
   base: 'main',
   files: [
@@ -817,6 +821,22 @@ it.effect('a successful review replaces an earlier failure', () =>
       whole: undefined,
       startsAt: undefined,
       holdsCurrent: false,
+      switcher: {
+        open: false,
+        opening: 0,
+        drawn: false,
+        query: '',
+        found: [],
+        finding: [],
+        gaveUp: false,
+        showsQuiet: false,
+        problem: undefined,
+        left: [],
+        counted: [],
+        counting: 'no',
+        isEntered: false,
+      },
+      visited: [],
       newer: undefined,
       updated: [],
       visible: true,
@@ -841,6 +861,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       outside: undefined,
       choices: { ...choices, grouping: 'kind' },
       unsaved: {},
+      saving: [],
       exposed: [],
       problem: undefined,
       viewed: [],
@@ -863,6 +884,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       commentsProblem: undefined,
       deletedComments: [],
       foundUnchanged: [],
+      used: 0,
       openedBases: false,
       askedBases: 0,
       unchanged: [],
