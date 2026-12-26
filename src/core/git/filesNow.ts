@@ -26,6 +26,8 @@ interface FileState {
   readonly id: string | undefined;
   /** Stands for the bytes on the disk. */
   readonly bytes: string | undefined;
+  /** Differs after a file was written again or put back, also with the same bytes. */
+  readonly stamp: string | undefined;
 }
 
 /** What decides the diff: the branch, and the files that differ from the base. */
@@ -275,23 +277,28 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
       const ownId = isUnknown(newId) ? undefined : newId;
       // Git gives no id for a submodule on another commit than the one staged.
       const id = isModule ? (ownId ?? (yield* readHead(path))) : ownId;
-      const bytes = isModule ? undefined : seen.get(path)?.bytes;
+      const found = seen.get(path);
+      const bytes = isModule ? undefined : found?.bytes;
 
-      add(path, { before: oldMode + ' ' + oldId, mode: newMode, id, bytes });
+      add(path, { before: oldMode + ' ' + oldId, mode: newMode, id, bytes, stamp: found?.stamp });
     }
 
     for (const path of untracked) {
       const found = seen.get(path);
 
       if (found) {
-        const { mode, bytes } = found;
-
-        add(path, { before: noMode + ' ' + '0'.repeat(base.length), mode, id: undefined, bytes });
+        add(path, { before: noMode + ' ' + '0'.repeat(base.length), id: undefined, ...found });
       }
     }
 
     for (const path of folders) {
-      add(path, { before: noMode, mode: submoduleMode, id: undefined, bytes: undefined });
+      add(path, {
+        before: noMode,
+        mode: submoduleMode,
+        id: undefined,
+        bytes: undefined,
+        stamp: undefined,
+      });
     }
 
     return files;

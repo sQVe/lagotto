@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
 
-import { Effect, Option, Predicate, Semaphore, Stream, FileSystem } from 'effect';
+import { Effect, Equal, Option, Predicate, Semaphore, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -254,13 +254,8 @@ const build = Effect.fn('build')(
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const { place, repository } = yield* readPlace(root);
 
-    const isOutdated = Effect.gen(function* () {
-      const now = yield* watch.read;
-      const known = Option.getOrElse(before, () => now);
-      const { branch: other, added } = compareFiles(known, now, []);
-
-      return other !== undefined || added > 0;
-    }).pipe(Effect.orElseSucceed(() => false));
+    // Not by content alone, because a file that was gone can be back as it was.
+    const isOutdated = Effect.map(Effect.option(watch.read), (now) => !Equal.equals(before, now));
 
     const hasQuiet = yield* Effect.scoped(
       Effect.gen(function* () {

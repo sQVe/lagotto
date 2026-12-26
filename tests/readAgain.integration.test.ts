@@ -56,6 +56,29 @@ it.effect('reads the changes again when a file goes after Git listed it', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect('reads the changes again when the file is back as it was', () =>
+  Effect.gen(function* () {
+    // Making the folder succeeds once, so the file goes in the first read only.
+    const root = yield* createBranch('mkdir .git/gone && rm b.txt');
+
+    const review = yield* readReview(root).pipe(
+      Effect.updateService(FileSystem.FileSystem, (files) => ({
+        ...files,
+        // The file is put back when the failed read closes the snapshot.
+        open: (path, options) =>
+          Effect.tap(files.open(path, options), () =>
+            Effect.addFinalizer(() =>
+              Effect.orDie(files.writeFileString(root + '/b.txt', 'edited b.txt\n')),
+            ),
+          ),
+      })),
+    );
+
+    expect(review.files.map(({ path }) => path)).toEqual(['a.txt', 'b.txt', 'c.txt']);
+    expect(yield* review.findChanges).toEqual({ files: [], added: 0 });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect('names the branch that is there when it reads again', () =>
   Effect.gen(function* () {
     const root = yield* createBranch('git switch -q --discard-changes other');
@@ -81,14 +104,14 @@ it.effect.each([
     yield* files.remove(root + '/.git/objects/' + object.slice(0, 2) + '/' + object.slice(2));
 
     const load = readReview(root).pipe(
-      Effect.provideService(FileSystem.FileSystem, {
+      Effect.updateService(FileSystem.FileSystem, () => ({
         ...files,
         open: (path, options) => {
           tries += path.endsWith('/snapshot') ? 1 : 0;
 
           return files.open(path, options);
         },
-      }),
+      })),
     );
 
     expect((yield* Effect.flip(load)).message).toBe('Cannot read Git diff.');
@@ -106,7 +129,7 @@ it.effect('stops when the load is cancelled as it reads again', () =>
 
     const load = yield* readReview(root).pipe(
       Effect.scoped,
-      Effect.provideService(FileSystem.FileSystem, {
+      Effect.updateService(FileSystem.FileSystem, () => ({
         ...files,
         makeTempDirectoryScoped: () => files.makeTempDirectoryScoped({ directory }),
         open: (path, options) => {
@@ -116,7 +139,7 @@ it.effect('stops when the load is cancelled as it reads again', () =>
             ? Effect.andThen(Deferred.succeed(again, undefined), Effect.never)
             : files.open(path, options);
         },
-      }),
+      })),
       Effect.forkChild,
     );
 
