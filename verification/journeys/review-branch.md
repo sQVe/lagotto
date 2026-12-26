@@ -256,9 +256,10 @@ Use the same fixture, with a word that is in several files, on added, removed an
 
 1. Scroll into a file and press Ctrl+F. Expect an empty field beside the diff with the focus, and
    the files still in the tree. Type a word. Expect the lines that hold it below their files, in the
-   order of the tree, with green, red and gray numbers, and a count such as “13 matches in 2 of 52
-   files”. Expect the diff to stay where it is, with every file in it. Expect a file with 10 matches
-   or more, or one that is closed in the diff, to show only its number.
+   order of the tree, in the colors of the diff, with green, red and gray numbers, and a count such
+   as “13 matches in 2 of 52 files”. Expect the diff to stay where it is, with every file in it.
+   Expect a file with 10 matches or more, or one that is closed in the diff, to show only its
+   number.
 2. Type a capital letter and expect only the matches with that capital. Type something with a dot or
    a bracket and expect just that text.
 3. Press Enter and expect the diff at the first match at or after the file you were in, and a count

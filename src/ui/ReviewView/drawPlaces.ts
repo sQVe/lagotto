@@ -3,7 +3,7 @@ import type { Html } from 'effect/ui/html';
 import type { NamedPlace } from '../../core/review.ts';
 import { plainButton } from '../../kit/controls/button.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
-import { ColorCode } from '../DiffView/codeColors.ts';
+import { ColorCode, shortLead } from '../DiffView/codeColors.ts';
 import type { Message } from './definition.ts';
 
 type H = Html.H<Message>;
@@ -35,14 +35,11 @@ const leadSize = 28;
 
 const drawRow = (
   h: H,
-  { row, path, line, excerpt: [lead, found, after] }: PlaceRow,
+  { row, path, line, excerpt }: PlaceRow,
   { at, first = 0, areAdded = false, clicked }: Places,
 ) => {
-  const cut = Math.max(0, lead.length - leadSize);
-  const before = cut > 0 ? '…' + lead.slice(cut + 1) : lead;
-  // Without its start, a line could get the colors of a text that it only ends.
-  const isWhole = !lead.startsWith('…');
-  const whole = isWhole ? lead + found + after : '';
+  const [lead, found, after] = excerpt;
+  const { before, from } = shortLead(lead, leadSize);
   const name = path.slice(path.lastIndexOf('/') + 1);
   const marked = row === at ? 'true' : undefined;
   const tabIndex = row === (at ?? first) ? '0' : '-1';
@@ -60,7 +57,7 @@ const drawRow = (
       h.span.class('matchNumber').children(String(line)),
       h.span
         .class('matchText', 'placeText')
-        .onMount(ColorCode({ path, line: whole, from: cut }))
+        .onMount(ColorCode({ path, excerpt, from }))
         .children(
           h.span.class('placeLead').children(before),
           mark,

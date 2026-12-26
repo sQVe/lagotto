@@ -111,7 +111,7 @@ it.effect('finds added, removed and unchanged lines, but no headers', () =>
         ],
         count: 1,
         starts: [12],
-        excerpt: ['…st old = ', 'retry', ';'],
+        excerpt: ['const old = ', 'retry', ';'],
       },
       {
         file: 0,
