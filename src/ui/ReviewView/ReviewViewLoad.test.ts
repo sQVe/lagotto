@@ -755,6 +755,8 @@ it.effect('a successful review replaces an earlier failure', () =>
       commentsProblem: undefined,
       deletedComments: [],
       foundUnchanged: [],
+      openedBases: false,
+      askedBases: 0,
       unchanged: [],
       justDeleted: 0,
       order: [0, 1],

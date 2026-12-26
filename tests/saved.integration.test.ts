@@ -783,8 +783,8 @@ const prepareBases = Effect.gen(function* () {
   const folders = yield* makeFolders;
 
   /** Each window is of a new host, as after a restart. */
-  const read = Effect.fnUntraced(function* (name?: string | null) {
-    const asked = name === undefined ? {} : { base: name };
+  const read = Effect.fnUntraced(function* (name?: string | null, branch?: string) {
+    const asked = name === undefined ? {} : { base: { branch: branch ?? 'feature', name } };
     const connect = yield* host(root, folders);
 
     return yield* windowsOf(connect)((client) =>
@@ -821,6 +821,15 @@ it.live('stays with the chosen branch when another pick gives nothing to compare
 
     yield* runGit(root, ['branch', 'stale', 'main']);
     expect(yield* read('stale')).toEqual(chosen);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('ignores a pick for a branch that is not checked out any more', () =>
+  Effect.gen(function* () {
+    const { read } = yield* prepareBases;
+
+    yield* read('parent');
+    expect(yield* read(null, 'other')).toEqual(chosen);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

@@ -37,6 +37,12 @@ The commit is saved with the viewed marks of [ADR 0023](./0023-viewed-files.md),
 nothing to the repository or to Git's settings. When the reader goes back to the default branch,
 keep the parent, so that they can choose it again also after it is deleted.
 
+List the branches in the dialog that also finds files. Start with the default branch and the parent,
+the one that is not chosen first, so that the same two keys go back and forth between them. Load the
+review as for newer changes, and keep the old one until then. Files that come or go with another
+branch are not marked as updated, because nobody edited them. Neither are files that were edited
+since, because the page cannot tell those apart.
+
 ## Consequences
 
 A review holds only what the branch changes, also after the base has moved. It can start before

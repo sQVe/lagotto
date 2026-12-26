@@ -9,6 +9,7 @@ import {
   FileLine,
   NameAt,
   pageBatchLimit,
+  PickedBase,
   ReviewError,
   SearchedFiles,
 } from '../../core/review.ts';
@@ -56,7 +57,7 @@ const waitForComment = Effect.sync(isStartingComment).pipe(
 
 /** Reads the review as it is now, while the one on screen stays in use. */
 export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgain', {
-  args: { version: Schema.Int },
+  args: { version: Schema.Int, base: Schema.optionalKey(PickedBase) },
   success: ReviewMessage,
   mode: 'switch',
 }) {
@@ -64,9 +65,9 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
     Effect.gen(function* () {
       const connections = yield* Connections;
 
-      return ({ version }) =>
+      return ({ version, ...asked }) =>
         connections
-          .open(version, (client) => client.readReview({}).pipe(Effect.timeout('30 seconds')))
+          .open(version, (client) => client.readReview(asked).pipe(Effect.timeout('30 seconds')))
           .pipe(
             Effect.tap(() => waitForComment),
             Effect.match({
@@ -194,6 +195,27 @@ export class ReadCommentCode extends Command.Service<ReadCommentCode>()(
           // The comments and their places are still worth copying.
           Effect.orElseSucceed(() => []),
           Effect.map((code) => ReviewMessage.ReadCode({ version, code })),
+        );
+    }),
+  );
+}
+
+export class FindBases extends Command.Service<FindBases>()('lagotto/ui/FindBases', {
+  args: {},
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return () =>
+        Effect.flatMap(current, (client) => client.findBases()).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: (bases) => ReviewMessage.FoundBases({ bases }),
+            onFailure: (error) => ReviewMessage.FailedBases({ message: explain(error) }),
+          }),
         );
     }),
   );
@@ -366,6 +388,7 @@ export const hostLayer = Layer.mergeAll(
   SaveComments.layer,
   ReadCommentCode.layer,
   OpenInEditor.layer,
+  FindBases.layer,
   FindUnchanged.layer,
   OpenUnchanged.layer,
   FindSimilar.layer,

@@ -37,6 +37,7 @@ import type {
   LinesComment,
   Mark,
   Part,
+  PickedBase,
   Placed,
   Queued,
   ShownComment,
@@ -179,6 +180,14 @@ const compareMark = (
 };
 
 const isSameBase = Schema.toEquivalence(Schema.UndefinedOr(ChosenBase));
+
+/** Another branch can be checked out after the pick. Git calls HEAD that when it is on none. */
+const isPickedFor = (picked: typeof PickedBase.Type, { branch }: OpenReview['place']) => {
+  const name = branch === '' ? 'HEAD' : branch.replace(/^refs\/heads\//u, '');
+
+  // Git names a branch like this when a tag has the same name.
+  return [name, 'heads/' + name].includes(picked.branch);
+};
 
 /** Finds the branch to compare with: the one asked for, or else the one last chosen. */
 const askBase = (
@@ -514,7 +523,7 @@ export const host = Effect.fn('host')(function* (
   };
 
   const handlers = Reviews.toLayer({
-    readReview: ({ base: name }, { client }) => {
+    readReview: ({ base: picked }, { client }) => {
       const gate = reloads.get(client.id) ?? Semaphore.makeUnsafe(1);
 
       reloads.set(client.id, gate);
@@ -531,11 +540,13 @@ export const host = Effect.fn('host')(function* (
         const opened = yield* Clock.currentTimeMillis;
 
         let before: ChosenBase | undefined;
+        let name: string | null | undefined;
 
         const ask = Effect.fnUntraced(function* (place: OpenReview['place']) {
           const { saved } = yield* saving.withPermit(viewed.open(place));
 
           before = saved.base;
+          name = picked && isPickedFor(picked, place) ? picked.name : undefined;
 
           return askBase(place, before, name);
         });
