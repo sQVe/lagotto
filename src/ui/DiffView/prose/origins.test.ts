@@ -83,6 +83,12 @@ test('headings, code and cells are found', () => {
   ]);
 });
 
+test('code at the end of a file with front matter and Windows line endings is found', () => {
+  const rows = written('---\r\ntitle: a\r\n---\r\n\r\n    npm start\r\n');
+
+  expect(rows.at(-1)).toEqual(same('npm start'));
+});
+
 test('an escaped | in a cell stands for both characters', () => {
   expect(written('| a |\n|---|\n| `b \\| c` d |')[1]).toEqual([
     ...same('b '),

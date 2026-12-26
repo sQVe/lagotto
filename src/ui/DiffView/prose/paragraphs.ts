@@ -305,7 +305,7 @@ export const paragraphs = (
   };
 
   // The parser would end a line at a carriage return on its own, which Git counts as part of it.
-  const body = bodySource().replaceAll(/\r(?!\n)/gu, ' ');
+  const body = bodySource().replaceAll(/\r(?!\n|$)/gu, ' ');
 
   for (const token of parser.parse(body, {})) {
     track(token);
