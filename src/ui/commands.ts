@@ -27,6 +27,7 @@ export const commands = {
   sidebar: { name: 'Show or hide sidebar', key: 'b', modified: true, shifted: true },
   beside: { name: 'Show or hide area beside diff', key: 'b', modified: true },
   backInDiff: { name: 'Go back in diff', key: 'Backspace', modified: false },
+  since: { name: 'Show only new edits, or whole branch', key: 'u', modified: false },
   similar: { name: 'Find similar edits', key: 's', modified: false },
   names: { name: 'Show definition and uses', key: 'd', modified: false },
   openBeside: { name: 'Open file beside diff', key: 'o', modified: false },

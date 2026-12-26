@@ -1,5 +1,6 @@
 import { Schema, Struct } from 'effect';
 
+import { addPattern, patternsIn } from '../pathPatterns/pathPatterns.ts';
 import { savedFormat } from '../savedFile/format.ts';
 
 export const Grouping = Schema.Literals(['folder', 'kind']);
@@ -72,14 +73,28 @@ export const defaultChoices: typeof Choices.Type = {
 };
 
 /** Only the choices that changed, so a window never saves over what another one chose. */
-export const ChoiceChanges = Schema.Struct(Struct.map(Choices.fields, Schema.optionalKey));
+export const ChoiceChanges = Schema.Struct({
+  ...Struct.map(Choices.fields, Schema.optionalKey),
+  /** Patterns to add to the saved `hide`, which another window may have changed. `hide` wins. */
+  hideAlso: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
+/** Adds patterns to `hide`, or to those that the host has to add when only it knows `hide`. */
+const alsoHide = (
+  { hide, hideAlso = [] }: typeof ChoiceChanges.Type,
+  patterns: readonly string[],
+): typeof ChoiceChanges.Type =>
+  hide === undefined
+    ? { hideAlso: [...hideAlso, ...patterns] }
+    : { hide: patterns.reduce((list, pattern) => addPattern(list, pattern), hide) };
 
 /** Puts changes on top of choices, or of other changes. */
 export const applyChanges = <A extends typeof ChoiceChanges.Type>(
   onto: A,
-  changes: typeof ChoiceChanges.Type,
+  { hideAlso = [], ...changes }: typeof ChoiceChanges.Type,
 ): A => ({
   ...onto,
+  ...(hideAlso.length > 0 && alsoHide(onto, hideAlso)),
   ...changes,
   ...(changes.elsewhere && { elsewhere: { ...onto.elsewhere, ...changes.elsewhere } }),
 });
@@ -90,9 +105,15 @@ export const withoutChanges = (
   saved: typeof ChoiceChanges.Type,
 ): typeof ChoiceChanges.Type => {
   const elsewhere = Struct.omit(unsaved.elsewhere ?? {}, Struct.keys(saved.elsewhere ?? {}));
-  const others = Struct.omit(unsaved, [...Struct.keys(saved), 'elsewhere']);
+  const added = new Set([...(saved.hideAlso ?? []), ...patternsIn(saved.hide ?? '')]);
+  const hideAlso = (unsaved.hideAlso ?? []).filter((pattern) => !added.has(pattern));
+  const others = Struct.omit(unsaved, [...Struct.keys(saved), 'elsewhere', 'hideAlso']);
 
-  return Struct.keys(elsewhere).length === 0 ? others : { ...others, elsewhere };
+  return {
+    ...others,
+    ...(Struct.keys(elsewhere).length > 0 && { elsewhere }),
+    ...(hideAlso.length > 0 && { hideAlso }),
+  };
 };
 
 /** What Settings shows. The reader can keep the file that holds it with their other settings. */

@@ -38,6 +38,20 @@ test('every changed file keeps its own row when paths collide', () => {
   ]);
 });
 
+test('no file shares its path with a folder or another file, whatever the names are', () => {
+  const names = ['a', 'a/b', 'a/b/c', 'a (2)', 'a (2)/b', 'a (3)/b', 'a (3)/b (2)/c'];
+  const pairs = names.flatMap((one) => names.map((other) => [one, other]));
+  const lists = pairs.flatMap((some) => pairs.map((others) => some.concat(others)));
+
+  for (const listed of lists) {
+    const paths = treePaths(listed.map(code));
+    const folders = countFiles(paths);
+    const own = new Set(paths.filter((path) => !folders.has(path + '/')));
+
+    expect({ listed, own: own.size }).toEqual({ listed, own: listed.length });
+  }
+});
+
 test('without groups, files and joined folders sit directly in the tree', () => {
   const files = ['src/queue/worker.ts', 'src/queue/retry.ts', 'docs/guide.md', 'README.md'];
 
