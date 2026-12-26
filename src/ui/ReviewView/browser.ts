@@ -18,8 +18,10 @@ export const FadeSwitcher = Command.make('FadeSwitcher', { args: {}, mode: 'swit
 );
 
 /** The time that the list waits for the project before this one, which can be on a slow disk. */
-export const WaitForProject = Command.make('WaitForProject', { args: {}, mode: 'switch' }, () =>
-  Effect.as(Effect.sleep('1 second'), ReviewMessage.WaitedForProject()),
+export const WaitForProject = Command.make(
+  'WaitForProject',
+  { args: { opening: Schema.Int }, mode: 'switch' },
+  ({ opening }) => Effect.as(Effect.sleep('1 second'), ReviewMessage.WaitedForProject({ opening })),
 );
 
 /** Gives the reader time to press Undo. The focus must not go away with the button. */

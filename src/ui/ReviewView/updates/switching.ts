@@ -90,6 +90,7 @@ export const switchingUpdates = {
       drawn: true,
       query: '',
       problem: undefined,
+      opening: model.switcher.opening + 1,
       gaveUp: false,
       counted: [],
       counting: isCounting ? ('before' as const) : ('no' as const),
@@ -115,10 +116,14 @@ export const switchingUpdates = {
       ? { ...model, switcher: { ...model.switcher, drawn: false } }
       : model,
   ),
-  WaitedForProject: ReviewDefinition.update('WaitedForProject', (context) => {
+  WaitedForProject: ReviewDefinition.update('WaitedForProject', (context, { opening }) => {
     const { model } = context;
 
     if (model.state !== 'ready') {
+      return model;
+    }
+
+    if (!model.switcher.open || model.switcher.opening !== opening) {
       return model;
     }
 
@@ -207,7 +212,7 @@ export const switchingUpdates = {
     );
 
     const isMissing = !isReady({ ...next.model.switcher, ...placeOf(next.model) });
-    const waits = isOpen && isMissing ? [WaitForProject.make({})] : [];
+    const waits = isOpen && isMissing ? [WaitForProject.make({ opening: switcher.opening })] : [];
 
     return context.set(next.model).run(...next.run, ...waits);
   }),

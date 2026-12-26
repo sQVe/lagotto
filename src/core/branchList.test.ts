@@ -30,6 +30,7 @@ it.each([
   ['has commits of its own', {}, true],
   ['has only edits', { isAhead: false, isEdited: true }, true],
   ['has no changes', { isAhead: false }, false],
+  ['has no default branch to compare with', { isAhead: null }, true],
   ['was never pushed', { remote: 'none' }, true],
   ['is gone from the remote', { remote: 'deleted' }, false],
   ['is gone from the remote but has edits', { remote: 'deleted', isEdited: true }, true],

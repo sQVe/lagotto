@@ -139,7 +139,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   OpenedSwitcher: {},
   ClosedSwitcher: {},
   FadedSwitcher: {},
-  WaitedForProject: {},
+  WaitedForProject: { opening: Schema.Int },
   TypedBranch: { query: Schema.String },
   /** Shows all branches of a project, by filling in its name. */
   PickedProject: { name: Schema.String },

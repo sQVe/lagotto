@@ -7,6 +7,8 @@ import type { SavedFile } from './savedFile/savedFile.ts';
 
 type Asked = Pick<OpenedReview, 'repository' | 'branch' | 'folder'>;
 
+const mostOpened = 1000;
+
 const OpenedReview = Schema.Struct({
   /** The shared Git folder. */
   repository: Schema.String,
@@ -71,7 +73,11 @@ export const savedReviews = (
       const others = reviews.filter((other) => other !== known);
       const isLater = known === undefined || known.opened < review.opened;
 
-      return { reviews: [...others, isLater ? review : known] };
+      const latest = [...others, isLater ? review : known].toSorted(
+        (one, other) => other.opened - one.opened,
+      );
+
+      return { reviews: latest.slice(0, mostOpened) };
     }).pipe(Effect.ignore);
 
   const read = Effect.map(readSaved(file), ({ saved }) => {

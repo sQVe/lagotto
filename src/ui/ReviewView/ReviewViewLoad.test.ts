@@ -791,6 +791,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       holdsCurrent: false,
       switcher: {
         open: false,
+        opening: 0,
         drawn: false,
         query: '',
         found: [],

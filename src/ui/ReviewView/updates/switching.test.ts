@@ -603,8 +603,12 @@ it.effect('lists the branches from the name of the current one', () =>
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.click(HtmlLocator.role('button', { name: 'topic' }));
-    scene.expect(HtmlLocator.role('combobox', { name: 'Go to branch or project' })).toExist();
-    scene.expectMount(RestPointer({})).expectMount(IgnoreHeldEnter({}));
+    const input = HtmlLocator.role('combobox', { name: 'Go to branch or project' });
+
+    scene.expect(input).toExist();
+    scene.expectMount(RestPointer({})).expectMount(IgnoreHeldEnter({})).keepPending(FindBranches);
+    scene.keydown(input, 'Enter', { composing: true }).expectIgnored().keepPending(FindBranches);
+    scene.keydown(input, 'Enter', { repeat: true }).expectIgnored();
     scene.resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '', found }));
     scene.expect(HtmlLocator.role('option', { name: /other/u })).toExist();
     scene.resolve(CountLeft, countedLeft('/work/other', 9));
@@ -763,7 +767,10 @@ it.effect('shows the open project after a while when the one before is slow', ()
       .keepPending(FindBranches)
       .keepPending(WaitForProject);
 
-    story.resolve(WaitForProject, ReviewMessage.WaitedForProject()).keepPending(FindBranches);
+    story
+      .resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }))
+      .keepPending(FindBranches);
+
     expect(story.model).toMatchObject({ load: { step: 'none' }, switcher: { counting: 'now' } });
 
     story
@@ -799,7 +806,10 @@ it.effect('waits for a slow project once, also when others answer meanwhile', ()
     );
 
     expect(story.interrupted).toEqual([]);
-    story.resolve(WaitForProject, ReviewMessage.WaitedForProject()).keepPending(FindBranches);
+
+    story
+      .resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }))
+      .keepPending(FindBranches);
 
     for (const { folder } of [...found.branches, ...others.branches]) {
       story.resolve(CountLeft, countedLeft(folder, 1)).keepPending(FindBranches);
@@ -811,6 +821,46 @@ it.effect('waits for a slow project once, also when others answer meanwhile', ()
       FindBranches,
       ReviewMessage.FailedBranches({ repository: '/repos/slow', message }),
     );
+  }),
+);
+
+it.effect('gives a slow project its time again when the list opens once more', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+    const own = { ...found, before: '/repos/there' };
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+
+    story
+      .resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '/repos/here', found: own }))
+      .keepPending(FindBranches)
+      .keepPending(WaitForProject);
+
+    story
+      .send(ReviewMessage.ClosedSwitcher())
+      .keepPending(FindBranches)
+      .keepPending(WaitForProject)
+      .resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
+
+    story
+      .send(ReviewMessage.OpenedSwitcher())
+      .keepPending(FindBranches)
+      .keepPending(WaitForProject);
+
+    story.send(ReviewMessage.EnteredBranch()).keepPending(FindBranches).keepPending(WaitForProject);
+
+    story
+      .resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }))
+      .keepPending(FindBranches);
+
+    expect(story.model).toMatchObject({ switcher: { gaveUp: false, isEntered: true } });
+
+    story.send(ReviewMessage.ClosedSwitcher()).keepPending(FindBranches);
+    story.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher()).keepPending(FindBranches);
+
+    for (const repository of ['/repos/there', '/repos/here']) {
+      story.resolve(FindBranches, ReviewMessage.FailedBranches({ repository, message: 'Gone' }));
+    }
   }),
 );
 
@@ -836,7 +886,7 @@ it.effect('goes on after an early Enter when the project before cannot be read',
       )
       .keepPending(WaitForProject);
 
-    story.resolve(WaitForProject, ReviewMessage.WaitedForProject());
+    story.resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }));
 
     story.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
     story.resolve(FocusDiff, ReviewMessage.FocusedDiff());

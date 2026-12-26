@@ -75,6 +75,7 @@ export const isReady = ({
 
 export const Switcher = Schema.Struct({
   open: Schema.Boolean,
+  opening: Schema.Int,
   /** Stays true while the closed list fades out. */
   drawn: Schema.Boolean,
   query: Schema.String,
@@ -103,6 +104,7 @@ export const closedSwitcher: typeof Switcher.Type = {
   query: '',
   found: [],
   finding: [],
+  opening: 0,
   gaveUp: false,
   showsQuiet: false,
   problem: undefined,
@@ -260,21 +262,13 @@ const listQuiet = <M>(
   return { name: '', commands: [...(isOpen ? rows : []), turn] };
 };
 
-/** The branches to go to. Nothing typed starts with the last one, so that Enter goes back. */
-export const listGroups = <M>(
-  { found, finding, gaveUp, query, left, showsQuiet, problem }: Listing,
+const prepareGroups = <M>(
+  { found, left, problem }: Listing,
   { folder: current, visited, projects }: Place,
   rows: Rows<M>,
-): readonly PaletteGroup<M>[] => {
+) => {
   const isOpenListed = isListed({ found, projects });
-
-  // An early Enter would otherwise open another branch than the one before.
-  if (!isReady({ found, finding, gaveUp, projects, problem })) {
-    return [];
-  }
-
   const leftIn = new Map(left.map((counted) => [counted.folder, counted.left]));
-  const words = wordsOf(query);
   const foundIn = new Map(found.map((listed) => [listed.repository, listed]));
   // Most readers look for a branch of the project that is open.
   const ordered = projects.toSorted((one, other) => Number(other.current) - Number(one.current));
@@ -294,8 +288,6 @@ export const listGroups = <M>(
     branches,
     relevant: relevantBranches(branches, { opened, now }),
   }));
-
-  const isCurrent = ({ folder }: ListedBranch) => folder === current;
 
   const describe = (branch: ListedBranch, named: readonly string[] = []): Command<M> => {
     const unviewed = leftIn.get(branch.folder);
@@ -330,52 +322,74 @@ export const listGroups = <M>(
       : [],
   );
 
-  if (words.length > 0) {
-    const groups = listed.map(({ project, branches, relevant }) => {
-      const name = headingOf(project);
-      const isNamed = wordsOf(project.name).every((word) => words.includes(word));
-      // Nobody types a part of the only project's name to find it, but a click fills it in whole.
-      const isAsked = projects.length > 1 || isNamed;
+  return { listed, describe, headingOf, failed, opened, everything, current, visited, projects };
+};
 
-      // Words that name the project leave the others to find its branches.
-      const others = words.filter((word) => {
-        const isInName = project.name.toLowerCase().includes(word);
+const searchGroups = <M>(
+  { listed, describe, headingOf, failed, current, projects }: ReturnType<typeof prepareGroups<M>>,
+  words: readonly string[],
+): readonly PaletteGroup<M>[] => {
+  const isCurrent = ({ folder }: ListedBranch) => folder === current;
 
-        return !isAsked || !(isInName || startsIn(name.toLowerCase(), word));
-      });
+  const groups = listed.map(({ project, branches, relevant }) => {
+    const name = headingOf(project);
+    const isNamed = wordsOf(project.name).every((word) => words.includes(word));
+    // Nobody types a part of the only project's name to find it, but a click fills it in whole.
+    const isAsked = projects.length > 1 || isNamed;
 
-      const matching = searchBranches(branches, relevant, others);
-      const rankOf = (branch: ListedBranch) => fitOf(textOf(project, branch), words);
+    // Words that name the project leave the others to find its branches.
+    const others = words.filter((word) => {
+      const isInName = project.name.toLowerCase().includes(word);
 
-      // Enter would do nothing on the current one, so that is last.
-      const sorted = matching.toSorted(
-        (one, other) =>
-          Number(isCurrent(one)) - Number(isCurrent(other)) || rankOf(other) - rankOf(one),
-      );
-
-      const drawFound = (branch: ListedBranch) => {
-        const text = textOf(project, branch);
-        const own = words.filter((word) => text.includes(word));
-
-        return describe(branch, [...new Set([...own, ...others])]);
-      };
-
-      const [first] = sorted;
-      // One that is named whole goes before the best match of another.
-      const best = isNamed ? Infinity : first && rankOf(first);
-
-      return {
-        rank: first === undefined || isCurrent(first) ? -1 : (best ?? 0),
-        group: { name, commands: sorted.map(drawFound) },
-      };
+      return !isAsked || !(isInName || startsIn(name.toLowerCase(), word));
     });
 
-    const sorted = groups.toSorted((one, other) => other.rank - one.rank || 0);
+    const matching = searchBranches(branches, relevant, others);
+    const rankOf = (branch: ListedBranch) => fitOf(textOf(project, branch), words);
 
-    // Enter picks the first row, so what is wrong comes after what was found.
-    return [...sorted.map(({ group }) => group), ...failed];
-  }
+    // Enter would do nothing on the current one, so that is last.
+    const sorted = matching.toSorted(
+      (one, other) =>
+        Number(isCurrent(one)) - Number(isCurrent(other)) || rankOf(other) - rankOf(one),
+    );
 
+    const drawFound = (branch: ListedBranch) => {
+      const text = textOf(project, branch);
+      const own = words.filter((word) => text.includes(word));
+
+      return describe(branch, [...new Set([...own, ...others])]);
+    };
+
+    const [first] = sorted;
+    // One that is named whole goes before the best match of another.
+    const best = isNamed ? Infinity : first && rankOf(first);
+
+    return {
+      rank: first === undefined || isCurrent(first) ? -1 : (best ?? 0),
+      group: { name, commands: sorted.map(drawFound) },
+    };
+  });
+
+  const sorted = groups.toSorted((one, other) => other.rank - one.rank || 0);
+
+  // Enter picks the first row, so what is wrong comes after what was found.
+  return [...sorted.map(({ group }) => group), ...failed];
+};
+
+const browseGroups = <M>(
+  {
+    listed,
+    describe,
+    headingOf,
+    failed,
+    current,
+    visited,
+    opened,
+    everything,
+  }: ReturnType<typeof prepareGroups<M>>,
+  showsQuiet: boolean,
+  rows: Rows<M>,
+): readonly PaletteGroup<M>[] => {
   const isRelevant = new Set(listed.flatMap(({ relevant }) => relevant));
 
   // The one that the reader just left is always there, so that Enter goes back to it.
@@ -436,6 +450,25 @@ export const listGroups = <M>(
     ...groups,
     ...hidden,
   ];
+};
+
+/** The branches to go to. Nothing typed starts with the last one, so that Enter goes back. */
+export const listGroups = <M>(
+  listing: Listing,
+  place: Place,
+  rows: Rows<M>,
+): readonly PaletteGroup<M>[] => {
+  // An early Enter would otherwise open another branch than the one before.
+  if (!isReady({ ...listing, projects: place.projects })) {
+    return [];
+  }
+
+  const groups = prepareGroups(listing, place, rows);
+  const words = wordsOf(listing.query);
+
+  return words.length > 0
+    ? searchGroups(groups, words)
+    : browseGroups(groups, listing.showsQuiet, rows);
 };
 
 const listFolders = (switcher: typeof Switcher.Type, place: Place) => {

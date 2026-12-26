@@ -48,6 +48,9 @@ const placeOf = (repository: string, { folder, branch }: Pick<Worktree, 'folder'
   branch === undefined || !isText(branch)
     ? readPlace(folder).pipe(
         Effect.map(({ place }) => place),
+        Effect.tapError(() =>
+          Effect.logDebug('Git could not identify a worktree for comments and visits.'),
+        ),
         Effect.orElseSucceed(() => undefined),
       )
     : Effect.succeed({ repository, branch });
@@ -73,20 +76,6 @@ const readRecord = (record: string): readonly Worktree[] => {
     : [];
 };
 
-/** The checkout that a Git folder outside it names, as that of a submodule does. */
-const readCheckout = Effect.fn('readCheckout')(function* (repository: string) {
-  const files = yield* FileSystem.FileSystem;
-  const { code, output } = yield* execute(repository, [...named, 'config', 'core.worktree']);
-  const folder = resolve(repository, output.trimEnd());
-
-  return code === 0
-    ? yield* files.access(join(folder, '.git')).pipe(
-        Effect.andThen(files.realPath(folder)),
-        Effect.orElseSucceed(() => undefined),
-      )
-    : undefined;
-});
-
 /**
  * Whether Git finds a repository from a folder. Asking for that starts no other program. A folder
  * that Git refuses is an error, and one that it names in a way that cannot be read is another one.
@@ -108,6 +97,24 @@ export const isStillIn: (folder: string, repository: string) => FromGit<boolean>
 
   // Without its link to the repository, Git finds the one around it instead.
   return isLinked && (yield* isIn(folder, repository));
+});
+
+/** Git names the Git folder itself for a submodule or a separate Git directory. */
+const readCheckout = Effect.fn('readCheckout')(function* ({ repository, opened }: Known) {
+  const files = yield* FileSystem.FileSystem;
+  const { code, output } = yield* execute(repository, [...named, 'config', 'core.worktree']);
+  const candidates = code === 0 ? [resolve(repository, output.slice(0, -1))] : opened;
+
+  for (const folder of candidates) {
+    const link = join(folder, '.git');
+    const target = yield* execute(repository, [...named, 'rev-parse', '--resolve-git-dir', link]);
+
+    if (target.code === 0 && target.output.slice(0, -1) === repository) {
+      return yield* Effect.orElseSucceed(files.realPath(folder), () => undefined);
+    }
+  }
+
+  return undefined;
 });
 
 /** The worktrees that Git lists and whose folders are there. */
@@ -134,15 +141,13 @@ const listRecords = Effect.fn('listRecords')(function* ({ repository, opened }: 
   );
 
   const there = found.flat();
-  const folders = new Set(there.map(({ folder }) => folder));
-  const listedLines = new Set(listed.split('\0'));
 
-  const outside =
-    Array.from(opened).find(
-      (folder) => !folders.has(folder) && !listedLines.has('worktree ' + folder),
-    ) ?? (yield* readCheckout(repository));
+  if (!there.some(({ folder }) => folder === repository)) {
+    return there;
+  }
 
-  // Git names the Git folder itself when that is not inside the checkout, as in a submodule.
+  const outside = yield* readCheckout({ repository, opened });
+
   return there.flatMap((worktree) => {
     if (worktree.folder !== repository) {
       return [worktree];
@@ -203,7 +208,7 @@ const readAhead = Effect.fn('readAhead')(function* (repository: string, defaultR
 
 const isCommitAhead = (repository: string, commit: string, defaultRef: string) =>
   execute(repository, [...named, 'merge-base', '--is-ancestor', commit, defaultRef]).pipe(
-    Effect.map(({ code }) => code !== 0),
+    Effect.map(({ code }) => (code === 0 || code === 1 ? code === 1 : null)),
   );
 
 /** When the commits were made that no branch says it of. */
@@ -330,7 +335,7 @@ export const listBranches: (known: Known) => FromGit<readonly FoundBranch[]> = E
     const isAhead =
       branch === undefined
         ? yield* isCommitAhead(repository, commit, ref)
-        : (ahead?.has(branch) ?? true);
+        : (ahead?.has(branch) ?? null);
 
     return {
       folder,

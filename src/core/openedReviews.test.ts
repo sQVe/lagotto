@@ -81,3 +81,50 @@ it.effect.each([
     expect(find(topic)?.opened).toBe(seen);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.effect('knows the review before the one in a folder', () =>
+  Effect.gen(function* () {
+    const { reviews } = yield* prepare;
+    const other = { ...topic, branch: 'refs/heads/other' };
+
+    yield* reviews.remember({ ...topic, opened: 3000 });
+    expect((yield* reviews.read).before('/code/one')).toBeUndefined();
+
+    yield* reviews.remember({ ...other, folder: '/code/two', opened: 2000 });
+
+    yield* reviews.remember({
+      ...topic,
+      branch: 'refs/heads/old',
+      folder: '/code/old',
+      opened: 1000,
+    });
+
+    const { before } = yield* reviews.read;
+    expect(before('/code/one')).toMatchObject({ folder: '/code/two' });
+    expect(before('/code/two')).toMatchObject({ folder: '/code/one' });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('forgets the branches that were opened longest ago once there are very many', () =>
+  Effect.gen(function* () {
+    const { files, data, reviews } = yield* prepare;
+
+    const many = Array.from({ length: 1000 }, (_, index) => ({
+      ...topic,
+      branch: 'refs/heads/' + index,
+      opened: index,
+    }));
+
+    yield* files.writeFileString(
+      data + '/opened.json',
+      JSON.stringify({ version: 1, reviews: many }),
+    );
+
+    yield* reviews.remember({ ...topic, opened: 5000 });
+
+    const { find } = yield* reviews.read;
+    expect(find(topic)).toMatchObject({ opened: 5000 });
+    expect(find({ ...topic, branch: 'refs/heads/0' })).toBeUndefined();
+    expect(find({ ...topic, branch: 'refs/heads/1' })).toMatchObject({ opened: 1 });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
