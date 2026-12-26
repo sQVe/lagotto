@@ -4,8 +4,8 @@ import { listFiles } from './filePicker.ts';
 
 test('a file name with hidden characters shows a sign for each, and opens the right file', () => {
   const files = [
-    { path: 'src/a\u200B/photo\u202Egnp.ts' },
-    { path: 'src/a\u2060/photo\u2066gnp.ts' },
+    { path: 'src/a\u200B/photo\u202Egnp.ts', status: 'M' },
+    { path: 'src/a\u2060/photo\u2066gnp.ts', status: 'M' },
   ];
 
   const from = { files, order: [0, 1], listed: [0, 1], selected: 0, recent: [] };
