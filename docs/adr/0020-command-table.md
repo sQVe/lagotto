@@ -26,8 +26,9 @@ whoever knows a name should not need to know its list.
 
 Inside a list, look there first, and in the others when nothing there has every word. Leave out what
 has only some of the words, because Enter runs the first row and could mark a file as viewed that
-nobody read. From another list, ask for the whole name of a command that marks something as viewed,
-clears files or deletes comments.
+nobody read. A command that marks something as viewed, clears files or deletes comments comes first
+from another list only by its whole name. When other words fit it best, show only the harmless rows
+of the open list, even if that leaves none.
 
 No button opens the command menu, to keep the window calm.
 

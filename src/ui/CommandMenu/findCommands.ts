@@ -2,7 +2,7 @@ interface Findable {
   readonly label: string;
   /** Other words for it, with a comma between them. */
   readonly synonyms: string;
-  /** Marks as viewed, clears or deletes. Another list finds it only by its whole name. */
+  /** Marks as viewed, clears or deletes. Another list puts it first only by its whole name. */
   readonly guarded?: boolean;
 }
 
@@ -146,7 +146,9 @@ export const findCommands = <C extends Findable>(
 /**
  * Finds a command from an open list. A whole name comes first, whichever list holds it. Otherwise
  * the other lists count only while no command here has every word. One that shares only some of the
- * words stays out, so that Enter does not run what nobody meant.
+ * words stays out, so that Enter does not run what nobody meant. When the likeliest is a guarded
+ * command of another list, only the unguarded ones here show: a harmless one from elsewhere, such as
+ * undoing what was asked for, is not what was meant either.
  */
 export const findInList = <C extends Findable>(
   query: string,
