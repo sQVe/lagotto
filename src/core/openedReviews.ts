@@ -1,0 +1,85 @@
+import { Effect, Schema, Semaphore } from 'effect';
+import type { FileSystem } from 'effect';
+
+import type { ListedBranch } from './review.ts';
+import { savedFormat } from './savedFile/format.ts';
+import { changeSaved, readSaved } from './savedFile/savedFile.ts';
+import type { SavedFile } from './savedFile/savedFile.ts';
+
+type Named = Pick<ListedBranch, 'name' | 'isDetached' | 'folder'>;
+
+const OpenedReview = Schema.Struct({
+  /** The shared Git folder. */
+  repository: Schema.String,
+  /** The full name of the branch, or nothing without one. */
+  branch: Schema.String,
+  folder: Schema.String,
+  /** When it was last read, in milliseconds. */
+  opened: Schema.Finite,
+  /** What the worktree held then, to tell whether it changed since. */
+  state: Schema.String,
+});
+
+type OpenedReview = typeof OpenedReview.Type;
+
+const OpenedReviews = Schema.Struct({ reviews: Schema.Array(OpenedReview) });
+
+/** A branch is the same review in every folder. Without one, the folder is all there is. */
+const keyOf = ({
+  repository,
+  branch,
+  folder,
+}: Pick<OpenedReview, 'repository' | 'branch' | 'folder'>) => {
+  const place = branch === '' ? folder : branch;
+
+  return repository + '\n' + place;
+};
+
+/** When the reader last opened each review, saved for every repository. Each host makes one. */
+export const savedReviews = (
+  dataFolder: string,
+): {
+  readonly remember: (review: OpenedReview) => Effect.Effect<void, never, FileSystem.FileSystem>;
+  /** Finds how a branch was last opened, or nothing when it never was. */
+  readonly read: Effect.Effect<
+    (repository: string, branch: Named) => OpenedReview | undefined,
+    never,
+    FileSystem.FileSystem
+  >;
+} => {
+  const file: SavedFile<typeof OpenedReviews.Type> = {
+    folder: dataFolder,
+    name: 'opened.json',
+    format: savedFormat(1, new Map([[1, OpenedReviews]])),
+    empty: { reviews: [] },
+    turn: Semaphore.makeUnsafe(1),
+    words: {
+      all: 'opened branches',
+      one: 'opened branch',
+      many: 'opened branches',
+      instead: 'shows none as opened',
+    },
+  };
+
+  const remember = (review: OpenedReview) =>
+    changeSaved(file, ({ reviews }) => {
+      const key = keyOf(review);
+      const known = reviews.find((other) => keyOf(other) === key);
+      const others = reviews.filter((other) => other !== known);
+      const isLater = known === undefined || known.opened < review.opened;
+
+      return { reviews: [...others, isLater ? review : known] };
+    }).pipe(Effect.ignore);
+
+  const read = Effect.map(readSaved(file), ({ saved }) => {
+    const known = new Map(saved.reviews.map((review) => [keyOf(review), review]));
+
+    return (repository: string, { name, isDetached, folder }: Named) => {
+      const branch = isDetached ? '' : 'refs/heads/' + name;
+
+      return known.get(keyOf({ repository, branch, folder }));
+    };
+  });
+
+  return { remember, read };
+};

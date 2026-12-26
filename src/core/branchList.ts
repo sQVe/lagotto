@@ -5,6 +5,15 @@ const week = 604_800_000;
 const isGone = ({ remote, isEdited }: ListedBranch) => remote === 'deleted' && !isEdited;
 const hasChanges = ({ isAhead, isEdited }: ListedBranch) => isAhead || isEdited;
 
+/** The folders of those that the reader opened in the last week, the last one first. */
+export const lastOpened = (branches: readonly ListedBranch[], now: number): readonly string[] =>
+  branches
+    .flatMap(({ folder, seen }) =>
+      seen === undefined || now - seen.at > week ? [] : [{ folder, at: seen.at }],
+    )
+    .toSorted((one, other) => other.at - one.at)
+    .map(({ folder }) => folder);
+
 /** Which of two worktrees at the same commit to list: the one that is pushed, or else the oldest. */
 const preferCopy = (one: ListedBranch, other: ListedBranch) =>
   Number(other.remote === 'there') - Number(one.remote === 'there') || one.made - other.made;

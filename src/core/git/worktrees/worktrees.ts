@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 
 import { Effect, FileSystem, Option, Predicate } from 'effect';
@@ -6,6 +7,7 @@ import type { ChildProcessSpawner } from 'effect/process';
 import type { ListedBranch, ReviewError } from '../../review.ts';
 import { readDefault } from '../base/base.ts';
 import { execute, git } from '../run.ts';
+import { readRepository } from './place.ts';
 
 interface Worktree {
   readonly folder: string;
@@ -25,6 +27,10 @@ type FromGit<A> = Effect.Effect<
   ReviewError,
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 >;
+
+interface FoundBranch extends ListedBranch {
+  readonly state: string;
+}
 
 const second = 1000;
 
@@ -165,22 +171,30 @@ const readTimes = Effect.fn('readTimes')(function* (
   return new Map(times);
 });
 
-/** When a file was last changed. Deleting one changes the folder that it was in. */
-const readChanged = (path: string): Effect.Effect<number, never, FileSystem.FileSystem> =>
+/** When a file was last changed, or nothing when it is gone. */
+const readTime = (path: string) =>
   FileSystem.FileSystem.pipe(
     Effect.flatMap((files) => files.stat(path)),
     Effect.map(({ mtime }) => Option.getOrUndefined(mtime)?.getTime() ?? 0),
     Effect.catchIf(
-      ({ reason }) => Predicate.isTagged(reason, 'NotFound') && dirname(path) !== path,
-      () => readChanged(dirname(path)),
+      ({ reason }) => Predicate.isTagged(reason, 'NotFound'),
+      () => Effect.undefined,
     ),
     Effect.orElseSucceed(() => 0),
+  );
+
+/** When the folder that a deleted file was in last changed, which is when that happened or later. */
+const readFolderTime = (path: string): Effect.Effect<number, never, FileSystem.FileSystem> =>
+  Effect.flatMap(readTime(dirname(path)), (time) =>
+    time === undefined && dirname(path) !== path
+      ? readFolderTime(dirname(path))
+      : Effect.succeed(time ?? 0),
   );
 
 /** How many letters Git puts before each path to say what happened to it. */
 const statusLength = 3;
 
-/** When each file with an edit that is not committed was last changed. */
+/** The files with an edit that is not committed, and when each was last changed. */
 const readEdits = Effect.fn('readEdits')(function* (folder: string) {
   // A renamed file would have a second path, without the letters. The time of a new folder does not
   // follow the files in it, so list those.
@@ -190,9 +204,37 @@ const readEdits = Effect.fn('readEdits')(function* (folder: string) {
 
   return yield* Effect.forEach(
     listed,
-    (line) => readChanged(folder + '/' + line.slice(statusLength)),
+    Effect.fnUntraced(function* (line) {
+      const path = line.slice(statusLength);
+
+      return { path, time: yield* readTime(folder + '/' + path) };
+    }),
     atOnce,
   );
+});
+
+/**
+ * Differs once the worktree holds something else. A time alone cannot tell, because a commit that
+ * comes in can be old, and the folder of a deleted file changes with every file in it.
+ */
+const printOf = (
+  commit: string,
+  edits: readonly { readonly path: string; readonly time: number | undefined }[],
+) => {
+  // Staging a file changes where Git lists it.
+  const lines = edits.map(({ path, time }) => JSON.stringify([path, time ?? null])).toSorted();
+
+  return hash('sha256', [commit, ...lines].join('\n'));
+};
+
+/** What to compare with the `state` of a listed branch later. */
+export const readState = Effect.fn('readState')(function* (folder: string) {
+  const [commit, edits] = yield* Effect.all(
+    [git(folder, ['rev-parse', 'HEAD']), readEdits(folder)],
+    { concurrency: 'unbounded' },
+  );
+
+  return printOf(commit.trim(), edits);
 });
 
 const nameOf = (folder: string, branch = '') => {
@@ -202,7 +244,7 @@ const nameOf = (folder: string, branch = '') => {
 };
 
 /** The worktrees with what tells whether they matter to the reader now. */
-export const listBranches: (known: Known) => FromGit<readonly ListedBranch[]> = Effect.fn(
+export const listBranches: (known: Known) => FromGit<readonly FoundBranch[]> = Effect.fn(
   'listBranches',
 )(function* (known) {
   const { repository } = known;
@@ -215,7 +257,7 @@ export const listBranches: (known: Known) => FromGit<readonly ListedBranch[]> = 
 
   const detached = worktrees.filter(({ branch }) => branch === undefined);
 
-  const times = yield* readTimes(
+  const commitTimes = yield* readTimes(
     repository,
     detached.map(({ commit }) => commit),
   );
@@ -223,7 +265,11 @@ export const listBranches: (known: Known) => FromGit<readonly ListedBranch[]> = 
   const describe = Effect.fnUntraced(function* ({ folder, commit, branch }: Worktree) {
     const edits = yield* readEdits(folder);
     const listed = branches.get(branch ?? '');
-    const committed = listed?.committed ?? times.get(commit) ?? 0;
+    const committed = listed?.committed ?? commitTimes.get(commit) ?? 0;
+
+    const times = yield* Effect.forEach(edits, ({ path, time }) =>
+      time === undefined ? readFolderTime(folder + '/' + path) : Effect.succeed(time),
+    );
 
     const isAhead =
       branch === undefined
@@ -238,10 +284,34 @@ export const listBranches: (known: Known) => FromGit<readonly ListedBranch[]> = 
       isAhead,
       isEdited: edits.length > 0,
       remote: listed?.remote ?? 'none',
-      changed: edits.reduce((last, time) => Math.max(last, time), committed),
-      made: yield* readChanged(folder + '/.git'),
+      changed: times.reduce((last, time) => Math.max(last, time), committed),
+      made: (yield* readTime(folder + '/.git')) ?? 0,
+      state: printOf(commit, edits),
     };
   });
 
   return yield* Effect.forEach(worktrees, describe, atOnce);
+});
+
+/** Whether a folder still belongs to a repository. Another one can have taken its place. */
+export const isStillIn: (
+  folder: string,
+  repository: string,
+) => Effect.Effect<
+  boolean,
+  never,
+  FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+> = Effect.fn('isStillIn')(function* (folder, repository) {
+  const files = yield* FileSystem.FileSystem;
+
+  // Without its link to the repository, Git finds the one around it instead.
+  if (!(yield* Effect.orElseSucceed(files.exists(folder + '/.git'), () => false))) {
+    return false;
+  }
+
+  // Reading the review says better why Git refuses a folder.
+  return yield* readRepository(folder).pipe(
+    Effect.map((now) => now === repository),
+    Effect.orElseSucceed(() => true),
+  );
 });

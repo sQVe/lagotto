@@ -11,6 +11,10 @@ app = "src/app"
 [exceptions]
 extra_docs = ["docs/design-system.md"]
 
+[modules."app/branchLists"]
+path = "src/app/branchLists.ts"
+imports = ["app/openings", "core/openedReviews", "core/review"]
+
 [modules."app/browserHost"]
 path = "src/app/browserHost.ts"
 imports = ["app/host"]
@@ -22,6 +26,7 @@ imports = ["core/choices"]
 [modules."app/host"]
 path = "src/app/host.ts"
 imports = [
+  "app/branchLists",
   "app/loadedReviews",
   "app/openings",
   "app/sinceView",
@@ -32,13 +37,14 @@ imports = [
   "core/editor",
   "core/lineRanges",
   "core/loads",
+  "core/openedReviews",
   "core/review",
   "core/viewed",
 ]
 
 [modules."app/loadedReviews"]
 path = "src/app/loadedReviews.ts"
-imports = ["app/sinceView", "core/git", "core/loads", "core/review"]
+imports = ["app/openings", "app/sinceView", "core/git", "core/loads", "core/review"]
 
 [modules."app/main"]
 path = "src/app/main.ts"
@@ -166,6 +172,10 @@ imports = ["core/review", "core/savedFile"]
 [modules."core/narrow"]
 path = "src/core/narrow.ts"
 imports = ["core/pathPatterns"]
+
+[modules."core/openedReviews"]
+path = "src/core/openedReviews.ts"
+imports = ["core/review", "core/savedFile"]
 
 [modules."core/pathPatterns"]
 path = "src/core/pathPatterns"
