@@ -191,9 +191,10 @@ Use a review with several files and comments in more than one of them.
    stay. Press Enter and expect the diff at the comment. Press Backspace in the diff and expect the
    place you came from.
 4. Use the arrow. Expect the file again and the diff still. Press Escape. Expect the area closed.
-5. Drag the edge of the area, then press W. Expect the code to follow and nothing to be cut off.
+5. Copy the comments and paste them. Expect the place, code and text of each one.
+6. Drag the edge of the area, then press W. Expect the code to follow and nothing to be cut off.
    Make the window 600 pixels wide. Expect a file over the diff, and the comments above it.
-6. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area.
+7. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area.
 
 ## Search the text
 

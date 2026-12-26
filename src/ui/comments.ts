@@ -28,7 +28,14 @@ const withComment = <C extends { readonly id: string }>(all: readonly C[], comme
 const without = <C extends { readonly id: string }>(all: readonly C[], { id }: { id: string }) =>
   all.filter((other) => other.id !== id);
 
-const toSave = ({ id, index, text, lines, under, characters }: Shown): typeof Comment.Type => ({
+export const toSave = ({
+  id,
+  index,
+  text,
+  lines,
+  under,
+  characters,
+}: Shown): typeof Comment.Type => ({
   id,
   index,
   text,

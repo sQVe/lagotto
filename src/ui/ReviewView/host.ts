@@ -171,6 +171,31 @@ export class SaveComments extends Command.Service<SaveComments>()('lagotto/ui/Sa
   );
 }
 
+/** Reads the code that comments are about, because the page has only the code on screen. */
+export class ReadCommentCode extends Command.Service<ReadCommentCode>()(
+  'lagotto/ui/ReadCommentCode',
+  {
+    args: { version: Schema.Int, comments: Schema.Array(Comment) },
+    success: ReviewMessage,
+    mode: 'switch',
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return ({ version, comments }) =>
+        Effect.flatMap(current, (client) => client.readCommentCode({ comments })).pipe(
+          // The browser allows a copy only shortly after the press.
+          Effect.timeout('3 seconds'),
+          // The comments and their places are still worth copying.
+          Effect.orElseSucceed(() => []),
+          Effect.map((code) => ReviewMessage.ReadCode({ version, code })),
+        );
+    }),
+  );
+}
+
 export class SearchText extends Command.Service<SearchText>()('lagotto/ui/SearchText', {
   args: { query: Schema.String, ...SearchedFiles.fields },
   success: ReviewMessage,
@@ -249,6 +274,7 @@ export const hostLayer = Layer.mergeAll(
   SaveChoices.layer,
   SaveMarks.layer,
   SaveComments.layer,
+  ReadCommentCode.layer,
   OpenInEditor.layer,
   SearchText.layer,
   pages,

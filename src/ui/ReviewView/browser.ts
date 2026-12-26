@@ -1,6 +1,7 @@
 import { Effect, Schema } from 'effect';
 import { Command } from 'effect/ui';
 
+import { latestCopy } from '../../kit/latestCopy.ts';
 import { isUsable, readFonts } from '../../kit/style/codeStyle.ts';
 import { selectedLine } from '../DiffView/selection/painted.ts';
 import { controlOf, Setting } from '../settingsDialog/settingsDialog.ts';
@@ -204,6 +205,18 @@ export const MoveToArea = Command.make(
       // It would hide what the reader is at now.
       return isCovered() ? ReviewMessage.UncoveredDiff() : ReviewMessage.MovedFocus();
     }),
+);
+
+export const CopyComments = Command.make(
+  'CopyComments',
+  { args: { text: Schema.String } },
+  ({ text }) =>
+    Effect.tryPromise(() => latestCopy(navigator.clipboard.writeText(text))).pipe(
+      Effect.match({
+        onSuccess: () => ReviewMessage.CopiedComments(),
+        onFailure: () => ReviewMessage.FailedCopy(),
+      }),
+    ),
 );
 
 export const CheckFont = Command.make(

@@ -164,6 +164,16 @@ export const ShownComment = Schema.Struct({
   path: Schema.optionalKey(Schema.String),
 });
 
+const Excerpts = Schema.Array(Schema.Array(Schema.String));
+
+/** The lines of code in each range of old and of new lines. */
+const Code = Schema.Struct({ old: Excerpts, new: Excerpts });
+
+export type Code = typeof Code.Type;
+
+/** The code that a comment is about. */
+export const CommentCode = Schema.Struct({ id: Schema.String, code: Code });
+
 /** The file of a comment whose own file has left the review, until that is back. */
 export const noFile = -1;
 
@@ -315,6 +325,12 @@ export class Reviews extends RpcGroup.make(
   Rpc.make('readAttachment', {
     payload: { path: Schema.String },
     success: Schema.String,
+    error: ReviewError,
+  }),
+  /** Reads the code that comments are about. One whose file cannot be read is left out. */
+  Rpc.make('readCommentCode', {
+    payload: { comments: Schema.Array(Comment) },
+    success: Schema.Array(CommentCode),
     error: ReviewError,
   }),
   /** What is hidden in the repository comes with the choices once its review is read. */

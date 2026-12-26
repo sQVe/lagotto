@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
 import type { LineRange, Lines } from '../lineRanges.ts';
-import type { Characters } from '../review.ts';
+import type { Characters, Code as RangedCode } from '../review.ts';
 import { charactersOf, findText, placesOf, textOf } from './characters.ts';
 
 /** The lines of both versions of a file. */
@@ -212,6 +212,14 @@ export const quoteLines = (
     .filter(({ code }) => code.length > 0);
 
   return characters ? cutQuotes(quotes, characters) : quotes;
+};
+
+/** The whole lines that a comment is about, for each of its ranges. */
+export const codeAt = (versions: Versions, lines: Lines): RangedCode => {
+  const read = (side: Version) =>
+    lines[side].map(([first, last]) => versions[side].slice(first - 1, last));
+
+  return { old: read('old'), new: read('new') };
 };
 
 const isBetter = (one: Fit, other: Fit | undefined) => {

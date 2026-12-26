@@ -344,9 +344,15 @@ it.live('keeps comments on some characters, and the exact text once it changes',
         const index = review.files.findIndex(({ path }) => path === 'long.txt');
         const lines = { old: [], new: [[15, 15] as const, [20, 21] as const] };
 
-        yield* client.saveComments({
-          comments: [{ ...comment, index, lines, characters: [5, 4] }],
-        });
+        const comments = [{ ...comment, index, lines, characters: [5, 4] as const }];
+
+        yield* client.saveComments({ comments });
+
+        const lost = { ...comment, id: 'lost', index: 1000, lines };
+
+        expect(yield* client.readCommentCode({ comments: [...comments, lost] })).toEqual([
+          { id: 'a', code: { old: [], new: [['Line 15'], ['Line 20', 'Line 21']] } },
+        ]);
       }),
     );
 

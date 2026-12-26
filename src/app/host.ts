@@ -14,7 +14,7 @@ import type { Folders } from '../core/choices/file.ts';
 import type { SavedComment } from '../core/comments/comments.ts';
 import { placeComment, withoutFile } from '../core/comments/comments.ts';
 import { savedComments } from '../core/comments/file.ts';
-import { quoteLines } from '../core/comments/quotes.ts';
+import { codeAt, quoteLines } from '../core/comments/quotes.ts';
 import { startEditor } from '../core/editor/start.ts';
 import { readReview } from '../core/git/git.ts';
 import { countLines, noLines } from '../core/lineRanges.ts';
@@ -22,6 +22,7 @@ import { Reviews, ReviewError } from '../core/review.ts';
 import type {
   Cleared,
   Comment,
+  CommentCode,
   FileLine,
   Mark,
   Part,
@@ -372,6 +373,32 @@ export const host = Effect.fn('host')(function* (
     return yield* Effect.void;
   });
 
+  const readCommentCode = Effect.fn('readCommentCode')(function* (
+    { review }: Session,
+    some: readonly (typeof Comment.Type)[],
+  ) {
+    const readFile = Effect.fnUntraced(
+      function* ([index, own]: readonly [number, readonly (typeof Comment.Type)[]]) {
+        const versions = yield* review.readVersions(index);
+
+        const found: (typeof CommentCode.Type)[] = [];
+
+        for (const { id, lines } of own) {
+          found.push({ id, code: codeAt(versions, lines) });
+        }
+
+        return found;
+      },
+      // One file that cannot be read must not hold back the others.
+      Effect.orElseSucceed((): (typeof CommentCode.Type)[] => []),
+    );
+
+    const byFile = Map.groupBy(some, ({ index }) => index);
+    const read = yield* Effect.forEach(byFile, readFile, { concurrency: 8 });
+
+    return read.flat();
+  });
+
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
   const reloads = new Map<number, Semaphore.Semaphore>();
@@ -460,6 +487,11 @@ export const host = Effect.fn('host')(function* (
     },
     attachFile: ({ name, bytes }) => attachFile(folders.data, name, bytes),
     readAttachment: ({ path }) => readAttachment(folders.data, path),
+    readCommentCode: ({ comments: some }, { client }) => {
+      const session = sessions.get(client.id);
+
+      return session ? readCommentCode(session, some) : reviewGone;
+    },
     readBase: ({ index }, { client }) =>
       sessions.get(client.id)?.review.readBase(index) ?? reviewGone,
     readOldFile: ({ index }, { client }) =>

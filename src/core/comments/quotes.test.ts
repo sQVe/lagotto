@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { findQuote, quoteLines } from './quotes.ts';
+import { findQuote, quoteLines, codeAt } from './quotes.ts';
 
 const code = (text: string) => text.split('\n');
 
@@ -505,4 +505,16 @@ it.each([
   const lines = settings.with(2, before);
 
   expect(findQuote(quoteText(lines, 3, '30'), settings.with(2, now)).isSame).toBe(true);
+});
+
+it('reads the whole lines of each range', () => {
+  const lines = {
+    old: [[1, 1] as const],
+    new: [[3, 4] as const, [8, 8] as const],
+  };
+
+  expect(codeAt({ old: ['gone();'], new: file }, lines)).toEqual({
+    old: [['gone();']],
+    new: [['const first = () => {', '  prepare();'], ['const second = () => {']],
+  });
 });

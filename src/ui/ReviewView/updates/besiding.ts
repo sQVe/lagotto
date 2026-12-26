@@ -15,10 +15,20 @@ import {
   turnShare,
 } from '../../beside/beside.ts';
 import type { Beside } from '../../beside/beside.ts';
+import { commentText } from '../../beside/commentText.ts';
+import { toSave } from '../../comments.ts';
 import type { Spot } from '../../DiffView/DiffView.ts';
-import { EnterBeside, FocusDiff, MoveToArea, ReadPointed } from '../browser.ts';
+import {
+  CopyComments,
+  EnterBeside,
+  FocusDiff,
+  MoveToArea,
+  ReadPointed,
+  WaitForNotice,
+} from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
+import { ReadCommentCode } from '../host.ts';
 import { goToLine, openFile } from '../moving.ts';
 import { searchesAfter } from '../sending.ts';
 
@@ -221,5 +231,41 @@ export const besidingUpdates = {
   ),
   MovedArea: ReviewDefinition.update('MovedArea', (context, { direction }) =>
     context.set(context.model).run(MoveToArea.make({ direction })),
+  ),
+  PressedCopyComments: ReviewDefinition.update('PressedCopyComments', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready' || model.comments.length === 0) {
+      return model;
+    }
+
+    return context
+      .set(model)
+      .run(ReadCommentCode.make({ version: model.version, comments: model.comments.map(toSave) }));
+  }),
+  ReadCode: ReviewDefinition.update('ReadCode', (context, { version, code: read }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    // The code is that of the lines before, and the comments have moved.
+    if (model.version !== version) {
+      return context.set({ ...model, copyFailed: true }).run(WaitForNotice.make({}));
+    }
+
+    const code = new Map(read.map((one) => [one.id, one.code]));
+    const comments = listComments(model.comments, model.order);
+    const text = commentText(comments, { ...model.review, code });
+
+    return context.set(model).run(CopyComments.make({ text }));
+  }),
+  CopiedComments: ReviewDefinition.update('CopiedComments', (context) =>
+    context.model.state === 'ready'
+      ? context
+          .set(withBeside(context.model, (beside) => ({ ...beside, copied: true })))
+          .run(WaitForNotice.make({}))
+      : context.model,
   ),
 };

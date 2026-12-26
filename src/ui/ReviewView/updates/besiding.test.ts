@@ -4,9 +4,9 @@ import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import { loaded } from '../../../../tests/reviewStories.ts';
-import { EnterBeside, FocusDiff, WaitForDeleted } from '../browser.ts';
+import { CopyComments, EnterBeside, FocusDiff, WaitForDeleted, WaitForNotice } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
-import { ReadReview, SaveComments, SaveMarks } from '../host.ts';
+import { ReadCommentCode, ReadReview, SaveComments, SaveMarks } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
 const comment = {
@@ -150,6 +150,17 @@ it.effect('a comment whose file is gone moves nothing, and can be deleted and br
   }),
 );
 
+it.effect('copies nothing when newer changes load meanwhile', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(ReviewMessage.PressedCopyComments());
+    story.resolve(ReadCommentCode, ReviewMessage.ReadCode({ version: 4, code: [] }));
+    expect(story.model).toMatchObject({ copyFailed: true });
+    story.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+  }),
+);
+
 it.effect('marking a file beside the diff leaves the diff at its own file', () =>
   Effect.gen(function* () {
     const story = yield* start;
@@ -170,5 +181,31 @@ it.effect('the menu of the file beside the diff turns only that one', () =>
 
     story.send(ReviewMessage.TurnedWholeBeside({ index: 1 }));
     expect(story.model).toMatchObject({ sequence: 0, beside: { act: 'turnWhole', target: 1 } });
+  }),
+);
+
+it.effect('a copy reads the code of the comments first', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(ReviewMessage.PressedCopyComments());
+    story.expectExact(ReadCommentCode.make({ version: 0, comments: [comment] }));
+
+    const code = [{ id: 'a', code: { old: [], new: [['lockfileVersion: 9']] } }];
+
+    story.resolve(ReadCommentCode, ReviewMessage.ReadCode({ version: 0, code }));
+
+    const text = [
+      '# Review comments on `topic` (against `main`)',
+      '## 1. `pnpm-lock.yaml:3`',
+      '```yaml\nlockfileVersion: 9\n```',
+      '> Why?\n',
+    ].join('\n\n');
+
+    story.expectExact(CopyComments.make({ text }));
+
+    story
+      .resolve(CopyComments, ReviewMessage.CopiedComments())
+      .resolve(WaitForNotice, ReviewMessage.CompletedNotice());
   }),
 );
