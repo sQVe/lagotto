@@ -23,7 +23,7 @@ import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
 import type { PatchIndex, Quiet } from './pages.ts';
 import { addQuiet } from './quietDiff.ts';
-import { execute, git } from './run.ts';
+import { execute, explainRefusal, git } from './run.ts';
 import { searchDiff } from './searchDiff.ts';
 import { similarEdits } from './similarEdits.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
@@ -227,11 +227,11 @@ const build = Effect.fn('build')(
     const target = folder + '/snapshot';
     const quietTarget = folder + '/quiet';
 
-    const location = yield* git(
-      directory,
-      ['rev-parse', '--show-toplevel'],
-      'This path is not a Git repository.',
-    );
+    const { code, output: location } = yield* execute(directory, ['rev-parse', '--show-toplevel']);
+
+    if (code !== 0) {
+      return yield* new ReviewError({ message: yield* explainRefusal(directory) });
+    }
 
     const root = location.slice(0, -1);
     const remote = yield* execute(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
@@ -550,8 +550,10 @@ const build = Effect.fn('build')(
           // Only the name or the mode changed.
           const copy = { object: file.old, target: oldCopy(id) };
 
-          yield* copying.withPermit(copyOldFile(root, copy, file));
-          const lines = yield* readLines(oldCopy(id));
+          // The next request empties the copy, so read it before that one can start.
+          const lines = yield* copying.withPermit(
+            Effect.andThen(copyOldFile(root, copy, file), readLines(copy.target)),
+          );
 
           return { old: lines, new: lines };
         }

@@ -197,7 +197,8 @@ const readUntracked = Effect.fn('readUntracked')(function* (
 
   yield* captureDiff(root, into, ['--no-index', '--', '/dev/null', operand], ['?', path]);
 
-  if (files.length === before) {
+  // Git writes nothing for a folder with a repository of its own, whose name ends with a slash.
+  if (files.length === before && path.endsWith('/')) {
     files.push({
       path,
       status: '?',
@@ -230,7 +231,12 @@ export const captureUntracked = Effect.fn('captureUntracked')(function* (
     // snapshot, nothing can stand in for it.
     Effect.catchIf(
       (error) => Predicate.isTagged(error, 'ReviewError') && files.length === before,
-      () => standIn,
+      () => Effect.void,
     ),
   );
+
+  // Git also writes nothing for a file that it cannot open, and answers as if it had read one.
+  if (files.length === before) {
+    yield* standIn;
+  }
 });
