@@ -22,16 +22,22 @@ imports = ["core/choices"]
 [modules."app/host"]
 path = "src/app/host.ts"
 imports = [
+  "app/loadedReviews",
+  "app/sinceView",
   "core/attachments",
   "core/changedLines",
   "core/choices",
   "core/comments",
   "core/editor",
-  "core/git",
   "core/lineRanges",
+  "core/loads",
   "core/review",
   "core/viewed",
 ]
+
+[modules."app/loadedReviews"]
+path = "src/app/loadedReviews.ts"
+imports = ["app/sinceView", "core/git", "core/loads", "core/review"]
 
 [modules."app/main"]
 path = "src/app/main.ts"
@@ -53,6 +59,21 @@ imports = []
 path = "src/app/renderer.ts"
 imports = ["app/pointing", "app/transport", "ui/ReviewView", "ui/reload/connections"]
 
+[modules."app/sinceComments"]
+path = "src/app/sinceComments.ts"
+imports = ["core/comments", "core/git", "core/lineRanges", "core/review"]
+
+[modules."app/sinceView"]
+path = "src/app/sinceView.ts"
+imports = [
+  "app/sinceComments",
+  "core/comments",
+  "core/git",
+  "core/lineRanges",
+  "core/review",
+  "core/viewed",
+]
+
 [modules."app/transport"]
 path = "src/app/transport.ts"
 imports = []
@@ -69,7 +90,7 @@ imports = []
 [modules."core/choices"]
 path = "src/core/choices"
 public = ["src/core/choices/file.ts"]
-imports = ["core/review", "core/savedFile"]
+imports = ["core/pathPatterns", "core/review", "core/savedFile"]
 
 [modules."core/codeLinks"]
 path = "src/core/codeLinks"
@@ -96,6 +117,11 @@ imports = []
 
 [modules."core/git"]
 path = "src/core/git"
+public = [
+  "src/core/git/since/carry.ts",
+  "src/core/git/since/sections.ts",
+  "src/core/git/since/since.ts",
+]
 imports = [
   "core/changedLines",
   "core/codeLinks",
@@ -121,6 +147,11 @@ imports = ["core/pathPatterns", "core/plainText", "core/review"]
 [modules."core/lineRanges"]
 path = "src/core/lineRanges.ts"
 imports = []
+
+[modules."core/loads"]
+path = "src/core/loads"
+public = ["src/core/loads/file.ts"]
+imports = ["core/review", "core/savedFile"]
 
 [modules."core/narrow"]
 path = "src/core/narrow.ts"
@@ -213,6 +244,10 @@ imports = []
 path = "src/kit/latestCopy.ts"
 imports = []
 
+[modules."kit/oneLine"]
+path = "src/kit/oneLine.ts"
+imports = []
+
 [modules."kit/overlays/Tooltip"]
 path = "src/kit/overlays/Tooltip.ts"
 imports = ["kit/keyboard/keyHints"]
@@ -224,6 +259,7 @@ imports = [
   "kit/keyboard/keyHints",
   "kit/overlays/Tooltip",
   "kit/overlays/dialog",
+  "kit/overlays/heldEnter",
   "kit/overlays/restingPointer",
 ]
 
@@ -234,6 +270,10 @@ imports = ["kit/keyboard/keyHints", "kit/overlays/menuGroup"]
 [modules."kit/overlays/dialog"]
 path = "src/kit/overlays/dialog.ts"
 imports = ["kit/keyboard/keyHints"]
+
+[modules."kit/overlays/heldEnter"]
+path = "src/kit/overlays/heldEnter.ts"
+imports = []
 
 [modules."kit/overlays/menuCheck"]
 path = "src/kit/overlays/menuCheck.ts"
@@ -299,6 +339,7 @@ imports = [
   "core/choices",
   "core/fileGroups",
   "core/findFiles",
+  "core/review",
   "kit/FileTree",
   "kit/icons",
   "kit/overlays/commandPalette",
@@ -516,6 +557,7 @@ public = ["src/ui/DiffView/fileHeader/fileStates.ts", "src/ui/DiffView/fileHeade
 imports = [
   "kit/controls/button",
   "kit/icons",
+  "kit/oneLine",
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
   "kit/plural",
@@ -544,6 +586,7 @@ imports = [
 [modules."ui/DiffView/kept"]
 path = "src/ui/DiffView/kept"
 public = [
+  "src/ui/DiffView/kept/goOn.ts",
   "src/ui/DiffView/kept/leftPlaces.ts",
   "src/ui/DiffView/kept/returnToPlace.ts",
   "src/ui/DiffView/kept/seenPlace.ts",
@@ -553,11 +596,17 @@ imports = [
   "ui/DiffView/gaps",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/stopList",
+  "ui/DiffView/layout/stops",
   "ui/DiffView/mounted",
   "ui/DiffView/pages/pageCache",
+  "ui/DiffView/partMarks",
   "ui/DiffView/prose",
   "ui/DiffView/scroll/heldLine",
+  "ui/DiffView/scroll/moving",
+  "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/sameLine",
+  "ui/DiffView/selection",
 ]
 
 [modules."ui/DiffView/layout/codeLook"]
@@ -574,7 +623,7 @@ imports = ["ui/DiffView/layout/reviewLayout"]
 
 [modules."ui/DiffView/layout/place"]
 path = "src/ui/DiffView/layout/place.ts"
-imports = ["core/review"]
+imports = ["core/lineRanges", "core/review"]
 
 [modules."ui/DiffView/layout/reviewLayout"]
 path = "src/ui/DiffView/layout/reviewLayout.ts"
@@ -977,6 +1026,7 @@ imports = [
   "kit/style/rowHeights",
   "ui/DiffView/layout/place",
   "ui/DiffView/prose",
+  "ui/DiffView/spaceKey",
 ]
 
 [modules."ui/DiffView/spaceKey"]
@@ -1085,6 +1135,7 @@ imports = [
   "kit/keyboard/keyHints",
   "kit/keyboard/rowKeys",
   "kit/latestCopy",
+  "kit/oneLine",
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
   "kit/plural",
@@ -1259,6 +1310,7 @@ imports = [
   "core/textPattern",
   "kit/controls/button",
   "kit/icons",
+  "kit/oneLine",
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
   "kit/plural",

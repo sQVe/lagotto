@@ -6,6 +6,7 @@ import {
   formatSettings,
   parseChoices,
   parseSettings,
+  withoutChanges,
 } from './choices.ts';
 
 test.for([
@@ -106,4 +107,24 @@ test('keeps what other repositories hide when one of them changes', () => {
   });
 
   expect(applyChanges(before, { wrap: false })).toEqual({ ...before, wrap: false });
+});
+
+test.for([
+  [{ hide: 'docs/' }, { hideAlso: ['*.snap'] }, { hide: 'docs/, *.snap' }],
+  [{}, { hideAlso: ['*.snap'] }, { hideAlso: ['*.snap'] }],
+  [{ hideAlso: ['docs/'] }, { hideAlso: ['*.snap'] }, { hideAlso: ['docs/', '*.snap'] }],
+  [{ hideAlso: ['docs/'] }, { wrap: false }, { hideAlso: ['docs/'], wrap: false }],
+  [{ hide: 'docs/' }, { hide: '', hideAlso: ['*.snap'] }, { hide: '' }],
+] as const)('puts on top of %j the changes %j', ([onto, changes, changed]) => {
+  expect(applyChanges(onto, changes)).toEqual(changed);
+});
+
+test.for([
+  [{ hideAlso: ['docs/', '*.snap'] }, { hideAlso: ['docs/'] }, { hideAlso: ['*.snap'] }],
+  [{ hideAlso: ['docs/'] }, { hideAlso: ['docs/'] }, {}],
+  [{ hideAlso: ['*.snap'] }, { hide: 'docs/' }, { hideAlso: ['*.snap'] }],
+  [{ hideAlso: ['docs/', '*.snap'] }, { hide: '*.yaml, docs/' }, { hideAlso: ['*.snap'] }],
+  [{ hide: 'docs/', wrap: false }, { hideAlso: ['docs/'], wrap: false }, { hide: 'docs/' }],
+] as const)('takes out of the unsaved %j the saved %j', ([unsaved, saved, left]) => {
+  expect(withoutChanges(unsaved, saved)).toEqual(left);
 });

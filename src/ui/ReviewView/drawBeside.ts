@@ -14,6 +14,7 @@ import {
   shareOf,
 } from '../beside/beside.ts';
 import { commentList } from '../beside/commentList.ts';
+import { describeAbsence } from '../beside/commentText.ts';
 import { DividePanes, PaneKeys } from '../beside/paneKeys.ts';
 import { commands, commentsName, keysOf } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
@@ -139,7 +140,7 @@ const drawUnchanged = (h: H, model: Ready) => {
 
   return DiffView(h, {
     // Another file is another diff, which starts at its top.
-    key: 'unchanged ' + model.version + ' ' + place.path,
+    key: 'beside ' + place.path,
     onEmit: {
       Scrolled: () => undefined,
       PassedEnd: () => undefined,
@@ -163,7 +164,7 @@ const drawUnchanged = (h: H, model: Ready) => {
       DroppedComment: () => undefined,
     },
     props: {
-      version: model.version,
+      version: read.version,
       files: [read.file],
       listed: [0],
       viewed: [],
@@ -204,6 +205,7 @@ const drawComments = (h: H, model: Ready) => {
   const list = commentList(h, {
     comments: listed,
     files: review.files,
+    absence: describeAbsence(review),
     chosen: chosenComment(beside, listed)?.id,
     picked: (id) => ReviewMessage.ChoseComment({ id }),
     opened: (id) => ReviewMessage.ClickedComment({ id }),
@@ -372,7 +374,12 @@ export const drawBeside = (
     .attr('tabindex', '-1')
     .onMount(keys)
     .children(
-      h.div.key('edge').class('resizer', 'besideEdge').onMount(dividing),
+      h.div
+        .key('edge')
+        .class('resizer', 'besideEdge')
+        // Keeps the focus where it is. The area around the edge would take it.
+        .on('mousedown', () => undefined, { preventDefault: 'always' })
+        .onMount(dividing),
       goBack,
       drawList(h, model),
       drawFile(h, model),

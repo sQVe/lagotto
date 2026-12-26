@@ -1,4 +1,4 @@
-const typing = [
+export const typing: string = [
   'input:not([type="checkbox"], [type="radio"], [type="button"])',
   'textarea',
   'select',
@@ -17,7 +17,7 @@ const control = [
   '[data-on-folder]',
 ].join(',');
 
-const holds = (event: Event, selector: string) =>
+export const holds = (event: Event, selector: string): boolean =>
   event.composedPath().some((item) => item instanceof Element && item.matches(selector));
 
 /** Whether a key is for a field, a menu or a dialog. */

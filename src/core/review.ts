@@ -48,6 +48,8 @@ export const layouts = {
   gaps: Schema.optionalKey(Schema.Array(Gap)),
   additions: Schema.Int,
   deletions: Schema.Int,
+  /** The unchanged new lines that comments are about, which the reader has to view too. */
+  commented: Schema.optionalKey(LineRanges),
 };
 
 const Quiet = Schema.Struct({
@@ -88,9 +90,42 @@ export const ReviewFile = Schema.Struct({
   reason: Schema.optionalKey(Schema.String),
 });
 
+/** What the reader should know about the commit that the review compares with. */
+export const BaseNote = Schema.Union([
+  /** It is the default branch, while this branch is built on another one. */
+  Schema.Struct({ kind: Schema.Literal('suggested'), name: Schema.String }),
+  /** The chosen branch does not have it any more. */
+  Schema.Struct({
+    kind: Schema.Literal('earlier'),
+    commit: Schema.String,
+    /** Whether that branch is deleted, and not just rewritten. */
+    isGone: Schema.Boolean,
+  }),
+  /** Changes from the default branch show too, because only this branch has them merged. */
+  Schema.Struct({ kind: Schema.Literal('mixed') }),
+]);
+
+/** A review shows all changes of the branch, or only those since an earlier load. */
+const View = Schema.Literals(['whole', 'since']);
+
 export const Review = Schema.Struct({
+  /** Names what was loaded, to show it in another view without loading again. */
+  id: Schema.String,
+  /** When the version was loaded that this is compared with, if it is. */
+  since: Schema.optionalKey(Schema.Finite),
   branch: Schema.String,
   base: Schema.String,
+  /** The default branch, when the reader chose another one to compare with. */
+  defaultBase: Schema.optionalKey(Schema.String),
+  /** The branch the reader chose, when it gives nothing to compare with any more. */
+  leftBase: Schema.optionalKey(
+    Schema.Struct({
+      name: Schema.String,
+      /** Whether its commits are in the default branch now. */
+      isMerged: Schema.Boolean,
+    }),
+  ),
+  baseNote: Schema.optionalKey(BaseNote),
   lagottoFile: Schema.optionalKey(LagottoFile),
   files: Schema.Array(ReviewFile),
 });
@@ -260,7 +295,10 @@ export const Found = Schema.Struct({
 
 export const matchLimit = 1000;
 
-/** Hidden code of a file that the reader opened, by its line numbers in the new version. */
+/**
+ * The lines that a file shows and that can be outside its diff, by their numbers in the new version:
+ * the hidden code that the reader opened, and every block that a rendered document draws.
+ */
 export const OpenedLines = Schema.Struct({ index: Schema.Int, lines: LineRanges });
 
 export const SearchedFiles = Schema.Struct({
@@ -398,12 +436,63 @@ export const FoundChanges = Schema.Struct({
 
 export type FoundChanges = typeof FoundChanges.Type;
 
+/** The branch to compare with, or nothing for the default one. */
+export const PickedBase = Schema.Struct({
+  /** The branch that it was picked for, because another one can be checked out meanwhile. */
+  branch: Schema.String,
+  name: Schema.NullOr(Schema.String),
+});
+
+const CountedBase = Schema.Struct({
+  name: Schema.String,
+  /** How many files the diff with it has. */
+  files: Schema.Int,
+});
+
+/** The branches to compare with. */
+export const Bases = Schema.Struct({
+  /** The branch that this one is built on. */
+  parent: Schema.optionalKey(CountedBase),
+  /** Whether it only shares commits with this one. */
+  isGuess: Schema.optionalKey(Schema.Literal(true)),
+  default: CountedBase,
+  /** The other ones, the newest first. */
+  others: Schema.Array(Schema.String),
+});
+
+const OpenedReview = Schema.Struct({ review: Review, marks: Marks, comments: Comments });
+
 export class Reviews extends RpcGroup.make(
+  /** Without a base, it is the one last chosen for the branch. */
   Rpc.make('readReview', {
-    success: Schema.Struct({ review: Review, marks: Marks, comments: Comments }),
+    payload: { base: Schema.optionalKey(PickedBase) },
+    success: OpenedReview,
     error: ReviewError,
   }),
+  /** Shows a review that another connection has loaded, without loading again. */
+  Rpc.make('showLoaded', {
+    payload: { id: Schema.String, view: View },
+    success: OpenedReview,
+    error: ReviewError,
+  }),
+  Rpc.make('findBases', { success: Bases, error: ReviewError }),
   Rpc.make('findChanges', { success: Schema.NullOr(FoundChanges), error: ReviewError }),
+  /** Finds what the review can be compared with, or nothing when there is nothing earlier. */
+  Rpc.make('findSince', {
+    success: Schema.NullOr(
+      Schema.Struct({
+        /** When that was loaded. */
+        opened: Schema.Finite,
+        edits: Schema.Int,
+      }),
+    ),
+    error: ReviewError,
+  }),
+  /** Says which comments were copied, so that a later load is compared with this one. */
+  Rpc.make('noteCopy', {
+    payload: { comments: Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })) },
+    error: ReviewError,
+  }),
   /** The files that moved go to their places after the marks are saved. */
   Rpc.make('saveMarks', {
     payload: { marks: Schema.Array(Mark), places: Schema.optionalKey(Schema.Array(Placed)) },

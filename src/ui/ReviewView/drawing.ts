@@ -7,6 +7,7 @@ import { icons } from '../../kit/icons/icons.ts';
 import { keyHints } from '../../kit/keyboard/keyHints.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
+import { commands, keysOf } from '../commands.ts';
 import { drawDeleted } from '../comments.ts';
 import { describeHidden, describeOutside } from '../hiding.ts';
 import { countMatching, describeSearch, isSearching } from '../narrowing.ts';
@@ -48,7 +49,9 @@ export const drawAlerts = (
     searchProblem,
     editorProblem,
     loadProblem,
+    sinceProblem,
     gone,
+    baseNotice,
     copyFailed,
   }: Ready,
 ): Drawn<HTMLDivElement, 'div'> => {
@@ -72,7 +75,19 @@ export const drawAlerts = (
 
   const failedLoad = drawProblem(loadProblem, ReviewMessage.ClosedLoadProblem());
 
+  const unkept = drawProblem(sinceProblem, ReviewMessage.ClosedSinceProblem());
+
   const goneFile = gone === undefined ? null : h.p.class('alert', 'calm').children(gone);
+
+  const otherBase =
+    baseNotice === undefined
+      ? null
+      : h.div
+          .class('alert', 'calm')
+          .children(
+            h.p.attr('role', 'status').children(baseNotice),
+            button(h, 'small', ReviewMessage.ClosedBaseNotice()).children('Close'),
+          );
 
   const copyFailure = copyFailed
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
@@ -84,9 +99,9 @@ export const drawAlerts = (
   });
 
   const saving = [wrong, wrongFile, wrongMarks, wrongComments];
-  const problems = [...saving, wrongSearch, wrongEditor, failedLoad];
+  const problems = [...saving, wrongSearch, wrongEditor, failedLoad, unkept];
 
-  return h.div.class('alerts').children(...problems, deleted, copyFailure, goneFile);
+  return h.div.class('alerts').children(...problems, deleted, copyFailure, otherBase, goneFile);
 };
 
 export const isNarrowed = (model: Ready): boolean =>
@@ -269,17 +284,115 @@ export const drawNoMatches = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> 
   return h.div.class('notice', 'noMatches').children('No files match.', clear);
 };
 
-export const drawBase = (h: H, { review, newer }: Ready): Drawn<HTMLParagraphElement, 'p'> => {
-  const base = h.p.class('base');
+const shortCommit = 7;
 
-  return newer?.branch === undefined
-    ? base
-        .attrs(tip(review.base, 'What the branch is compared with'))
-        .children('against ' + review.base)
-    : base
-        .attr('data-outdated', '')
-        .attrs(tip(newer.branch, 'Checked out now'))
-        .children('now on ' + newer.branch);
+/** What to know about the base, which has a small icon beside its name. */
+const describeNote = ({ base, defaultBase, baseNote }: Ready['review']) => {
+  if (!baseNote) {
+    return undefined;
+  }
+
+  if (baseNote.kind === 'suggested') {
+    const text = 'Built on ' + baseNote.name + ', so its changes show too';
+
+    return { icon: icons.layers, text };
+  }
+
+  if (baseNote.kind === 'mixed') {
+    return { icon: icons.info, text: 'Also shows changes merged in from ' + (defaultBase ?? base) };
+  }
+
+  const { commit, isGone } = baseNote;
+  const happened = isGone ? 'Deleted' : 'Rewritten';
+  const text = happened + ', so this uses its old commit ' + commit.slice(0, shortCommit);
+
+  return { icon: icons.history, text };
+};
+
+/** The base that is loading. One that waits for a new try is not. */
+const readPick = ({ load }: Ready) => (load.step === 'none' ? undefined : load.base);
+
+/** The base, or the one that was picked while the review still shows the old one. */
+const describeBase = (model: Ready) => {
+  const { review } = model;
+  const { base, defaultBase } = review;
+  const pick = readPick(model);
+
+  if (!pick) {
+    const note = describeNote(review);
+
+    return { against: 'against ' + base, about: note?.text ?? base, note };
+  }
+
+  const about = pick.name ?? defaultBase ?? base;
+
+  return { against: 'comparing with ' + about + '…', about };
+};
+
+/** What the review is compared with, and beside it what changed since an earlier load. */
+export const drawBase = (
+  h: H,
+  model: Ready,
+  since: Drawn<HTMLButtonElement, 'button'> | null,
+): Drawn<HTMLParagraphElement, 'p'> => {
+  const { newer } = model;
+  const line = h.p.class('baseLine');
+  const isPicked = readPick(model) !== undefined;
+  const between = h.span.class('between').attr('aria-hidden', 'true').children('·');
+  const beside = since && !isPicked ? [between, since] : [];
+
+  if (newer?.branch !== undefined && !isPicked) {
+    const elsewhere = h.span
+      .class('base')
+      .attr('data-outdated', '')
+      .attrs(tip(newer.branch, 'Checked out now'))
+      .children('now on ' + newer.branch);
+
+    return line.children(elsewhere, ...beside);
+  }
+
+  const { name } = commands.base;
+  const { against, about, note } = describeBase(model);
+  const label = [against, name, ...(note ? [note.text] : [])].join(', ');
+
+  const icon = note ? drawIcon(h, note.icon).class('baseNote') : null;
+
+  // Both have to fit in one line, so that the list below stays where it is.
+  const words = beside.length > 0 ? model.review.base : against;
+
+  const pick = button(h, 'link', ReviewMessage.RequestedBases())
+    .class('base')
+    .attr('aria-label', label)
+    .attr('aria-haspopup', 'dialog')
+    .attrs(tip(name, about, keysOf(commands.base)))
+    .children(h.span.class('baseName').children(words), icon);
+
+  return line.children(pick, ...beside);
+};
+
+export const describeEmpty = ({ base, defaultBase }: Ready['review']): string =>
+  'No changes since ' + (defaultBase === undefined ? 'the merge base' : base) + '.';
+
+/** Without the sidebar, says that the diff is not with the default branch. */
+export const drawOtherBase = (
+  h: H,
+  { review, choices }: Ready,
+): Drawn<HTMLButtonElement, 'button'> | null => {
+  if (review.defaultBase === undefined || choices.sidebar) {
+    return null;
+  }
+
+  const { name } = commands.base;
+  const against = 'against ' + review.base;
+  const note = describeNote(review)?.text;
+  const label = [against, name, ...(note === undefined ? [] : [note])].join(', ');
+
+  return button(h, 'icon', ReviewMessage.RequestedBases())
+    .class('otherBase')
+    .attr('aria-label', label)
+    .attr('aria-haspopup', 'dialog')
+    .attrs(tip(against, note ?? name, keysOf(commands.base)))
+    .children(drawIcon(h, icons.branch));
 };
 
 /** The button that loads newer changes, in the sidebar or without it. */
@@ -295,7 +408,7 @@ export const drawLoad = (
     return {};
   }
 
-  const isLoading = load.step !== 'none';
+  const isLoading = load.step !== 'none' && load.view === 'newest';
   const drawn = loadButton(h, { newer, isLoading, pressed: ReviewMessage.ClickedLoad() });
 
   return choices.sidebar ? { mark: '', inSidebar: drawn } : { mark: '', alone: drawn };

@@ -1,4 +1,4 @@
-import { Effect, Layer, Schedule, Schema } from 'effect';
+import { Clock, Effect, Layer, Schedule, Schema } from 'effect';
 import { Command } from 'effect/ui';
 
 import { ChoiceChanges } from '../../core/choices/choices.ts';
@@ -9,6 +9,7 @@ import {
   FileLine,
   NameAt,
   pageBatchLimit,
+  PickedBase,
   ReviewError,
   SearchedFiles,
 } from '../../core/review.ts';
@@ -16,7 +17,8 @@ import { isStartingComment } from '../DiffView/comments/comments.ts';
 import { Pages } from '../DiffView/pageReaders.ts';
 import type { PageSource } from '../DiffView/pageReaders.ts';
 import { Connections } from '../reload/connections.ts';
-import { changesToSave, ReviewMessage } from './definition.ts';
+import { changesToSave, copiedComments, ReviewMessage } from './definition.ts';
+import { nameTime } from './versions/nameTime.ts';
 
 const explain = (error: unknown) =>
   error instanceof ReviewError ? error.message : 'Cannot reach the review host. Restart Lagotto.';
@@ -34,7 +36,7 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
           .open(0, (client) =>
             // The host knows the repository, which some choices belong to, once it has read the
             // review.
-            Effect.all([client.readReview(), client.readChoices()]).pipe(
+            Effect.all([client.readReview({}), client.readChoices()]).pipe(
               Effect.timeout('30 seconds'),
             ),
           )
@@ -56,7 +58,7 @@ const waitForComment = Effect.sync(isStartingComment).pipe(
 
 /** Reads the review as it is now, while the one on screen stays in use. */
 export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgain', {
-  args: { version: Schema.Int },
+  args: { version: Schema.Int, base: Schema.optionalKey(PickedBase) },
   success: ReviewMessage,
   mode: 'switch',
 }) {
@@ -64,9 +66,9 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
     Effect.gen(function* () {
       const connections = yield* Connections;
 
-      return ({ version }) =>
+      return ({ version, ...asked }) =>
         connections
-          .open(version, (client) => client.readReview().pipe(Effect.timeout('30 seconds')))
+          .open(version, (client) => client.readReview(asked).pipe(Effect.timeout('30 seconds')))
           .pipe(
             Effect.tap(() => waitForComment),
             Effect.match({
@@ -74,6 +76,81 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
               onFailure: (error) => ReviewMessage.FailedLoad({ version, message: explain(error) }),
             }),
           );
+    }),
+  );
+}
+
+/** Shows what is loaded in another view, while the one on screen stays in use. */
+export class ShowLoaded extends Command.Service<ShowLoaded>()('lagotto/ui/ShowLoaded', {
+  args: { version: Schema.Int, id: Schema.String, view: Schema.Literals(['since', 'whole']) },
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const connections = yield* Connections;
+
+      return ({ version, id, view }) =>
+        connections
+          .open(version, (client) =>
+            client.showLoaded({ id, view }).pipe(Effect.timeout('30 seconds')),
+          )
+          .pipe(
+            Effect.tap(() => waitForComment),
+            Effect.match({
+              onSuccess: (opened) => ReviewMessage.LoadedAgain({ version, ...opened }),
+              onFailure: (error) => ReviewMessage.FailedLoad({ version, message: explain(error) }),
+            }),
+          );
+    }),
+  );
+}
+
+/** Asks what the version on screen can be compared with. */
+export const findSince = Effect.fn('findSince')(
+  function* (version: number) {
+    const connections = yield* Connections;
+    const client = yield* connections.at(version);
+    const found = yield* client.findSince();
+    const now = yield* Clock.currentTimeMillis;
+    const when = found ? nameTime(found.opened, now) : '';
+
+    return ReviewMessage.FoundSince({
+      version,
+      opened: found?.opened ?? 0,
+      when,
+      edits: found?.edits ?? 0,
+    });
+  },
+  (asked, version) =>
+    asked.pipe(
+      Effect.timeout('30 seconds'),
+      Effect.catch((error) => {
+        const message = explain(error);
+
+        return Effect.succeed(ReviewMessage.FailedSince({ version, message }));
+      }),
+    ),
+);
+
+/** Remembers which comments were on their way to somebody who can act on them. */
+export class NoteCopy extends Command.Service<NoteCopy>()('lagotto/ui/NoteCopy', {
+  args: copiedComments,
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const connections = yield* Connections;
+
+      return ({ version, comments }) =>
+        Effect.flatMap(connections.at(version), (client) => client.noteCopy({ comments })).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: () => ReviewMessage.NotedCopy(),
+            onFailure: (error) =>
+              ReviewMessage.FailedNoteCopy({ version, message: explain(error) }),
+          }),
+        );
     }),
   );
 }
@@ -194,6 +271,27 @@ export class ReadCommentCode extends Command.Service<ReadCommentCode>()(
           // The comments and their places are still worth copying.
           Effect.orElseSucceed(() => []),
           Effect.map((code) => ReviewMessage.ReadCode({ version, code })),
+        );
+    }),
+  );
+}
+
+export class FindBases extends Command.Service<FindBases>()('lagotto/ui/FindBases', {
+  args: {},
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return () =>
+        Effect.flatMap(current, (client) => client.findBases()).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: (bases) => ReviewMessage.FoundBases({ bases }),
+            onFailure: (error) => ReviewMessage.FailedBases({ message: explain(error) }),
+          }),
         );
     }),
   );
@@ -360,12 +458,15 @@ const pages = Layer.effect(
 export const hostLayer = Layer.mergeAll(
   ReadReview.layer,
   ReadAgain.layer,
+  ShowLoaded.layer,
+  NoteCopy.layer,
   UseVersion.layer,
   SaveChoices.layer,
   SaveMarks.layer,
   SaveComments.layer,
   ReadCommentCode.layer,
   OpenInEditor.layer,
+  FindBases.layer,
   FindUnchanged.layer,
   OpenUnchanged.layer,
   FindSimilar.layer,

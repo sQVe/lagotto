@@ -3,7 +3,6 @@ import { Component, Mount, Subscription } from 'effect/ui';
 import { HtmlSubscription } from 'effect/ui/html';
 
 import type { Choices } from '../../core/choices/choices.ts';
-import { addPattern } from '../../core/pathPatterns/pathPatterns.ts';
 import { commentedFile } from '../../core/review.ts';
 import { button } from '../../kit/controls/button.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
@@ -42,8 +41,10 @@ import {
   drawListState,
   drawLoad,
   drawNoMatches,
+  drawOtherBase,
   drawPause,
   drawSelection,
+  describeEmpty,
   drawUndo,
   isNarrowed,
   offered,
@@ -51,11 +52,12 @@ import {
   turnSidebar,
   outdatedFiles,
 } from './drawing.ts';
-import { hostLayer, ReadReview } from './host.ts';
+import { findSince, hostLayer, ReadReview } from './host.ts';
 import { nameIn, wentTo } from './names/answers.ts';
 import { openingUpdates } from './opening.ts';
 import { besidingUpdates } from './updates/besiding.ts';
 import { choosingUpdates } from './updates/choosing.ts';
+import { choosingBaseUpdates } from './updates/choosingBase.ts';
 import { commentingUpdates } from './updates/commenting.ts';
 import { comparingUpdates } from './updates/comparing.ts';
 import { loadingUpdates } from './updates/loading.ts';
@@ -66,8 +68,11 @@ import { searchingUpdates } from './updates/searching.ts';
 import { searchingTextUpdates } from './updates/searchingText.ts';
 import { selectingUpdates } from './updates/selecting.ts';
 import { showingUpdates } from './updates/showing.ts';
+import { sinceUpdates } from './updates/since.ts';
 import { movedTogether, sortingUpdates } from './updates/sorting.ts';
 import { steppingUpdates } from './updates/stepping.ts';
+import { drawSince, drawSinceAlone } from './versions/drawSince.ts';
+import { hasSince, startIn } from './versions/views.ts';
 
 /** What the commands do that only have a hotkey, when the command menu runs them. */
 const afterHotkey = {
@@ -81,6 +86,7 @@ const afterHotkey = {
   undoDelete: ReviewMessage.PressedUndoDelete(),
   editor: ReviewMessage.PickedEditor({}),
   load: ReviewMessage.RequestedLoad(),
+  since: ReviewMessage.PressedSince(),
   copy: ReviewMessage.CopiedSelection(),
   beside: ReviewMessage.PressedBeside(),
   backInDiff: ReviewMessage.WentBackInDiff(),
@@ -113,6 +119,9 @@ const searchIn = ({ found, at, beside }: Pick<Ready, 'found' | 'at' | 'beside'>)
 };
 
 /** How the diff shows the current file. */
+/** The base in the list, which is about what is checked out now and not always about this review. */
+const listedBase = ({ newer, review }: Ready) => (newer?.branch === undefined ? review.base : '');
+
 const showingOf = ({ shown, views, selected }: Pick<Ready, 'selected' | 'shown' | 'views'>) => ({
   shown: shown[selected] ?? null,
   view: views[selected] ?? null,
@@ -130,7 +139,9 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...sortingUpdates,
     ...commentingUpdates,
     ...choosingUpdates,
+    ...choosingBaseUpdates,
     ...loadingUpdates,
+    ...sinceUpdates,
     ...openingUpdates,
     ...besidingUpdates,
     ...comparingUpdates,
@@ -229,6 +240,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               tabWidth,
               commentKey,
               ...searchIn(model),
+              ...startIn(model),
+              holdsCurrent: model.holdsCurrent,
               ...(model.line && { line: model.line }),
               ...(named && { named }),
               hideWhitespace,
@@ -242,7 +255,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           noMatches,
           drawPause(h, model),
         )
-      : h.section.class('notice').children('No changes since the merge base.');
+      : h.section.class('notice').children(describeEmpty(review));
 
     const shown = selection.length > 0 ? listed.length : countMatching(model);
 
@@ -256,6 +269,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
 
     const load = drawLoad(h, model);
     const wayBack = sidebar ? null : showSidebar;
+    const otherBase = drawOtherBase(h, model);
+    const since = drawSinceAlone(h, model);
 
     const viewMenu = ViewMenu(h, {
       onEmit: {
@@ -295,11 +310,12 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       .class('review')
       .attr('data-collapsed', collapsed)
       .attr('data-outdated', load.mark)
+      .attr('data-since', since.mark)
       .attr('data-beside', besideMark(model))
       .attr('data-syntax', choices.syntaxTheme)
       .children(
         // One element, so that the buttons can come and go without drawing the rest again.
-        h.div.class('corner').children(wayBack, load.alone),
+        h.div.class('corner').children(wayBack, otherBase, load.alone, since.alone),
         h.aside.class('sidebar').children(
           h.header
             .class('sidebarHeader')
@@ -313,7 +329,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                     .attrs(tip(review.branch, 'Current branch'))
                     .attrs(menuFor('branch'))
                     .children(review.branch),
-                  drawBase(h, model),
+                  drawBase(h, model, drawSince(h, model)),
                 ),
               load.inSidebar,
               commentsButton(h, model),
@@ -430,6 +446,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
             TypedFile: ({ query }) => ReviewMessage.TypedFile({ query }),
             PickedUnchanged: ({ path }) => ReviewMessage.PickedUnchanged({ path }),
+            OpenedBases: () => ReviewMessage.OpenedBases(),
+            PickedBase: ({ name }) => ReviewMessage.PickedBase({ name }),
             PickedViewed: () => ReviewMessage.PickedViewed(),
             PickedReview: () => ReviewMessage.ToggledReview({}),
             PickedPutOff: () => ReviewMessage.PutOff({}),
@@ -467,6 +485,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             deletable: model.comments.length,
             restorable: model.deletedComments.length > 0,
             movedDiff: hasMovedDiff(model.beside),
+            comparable: hasSince(model),
             files: review.files,
             order: model.order,
             listed: offered(model),
@@ -474,6 +493,10 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             selected,
             recent: model.recent,
             unchanged: model.foundUnchanged,
+            base: listedBase(model),
+            bases: model.bases,
+            basesProblem: model.basesProblem,
+            askedBases: model.askedBases,
             fileFolds,
             folderFolds: model.folders,
           },
@@ -517,9 +540,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             PickedClear: () => ReviewMessage.PickedClear(),
             FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
             HidFiles: ({ pattern }) =>
-              ReviewMessage.PickedChoices({
-                changes: { hide: addPattern(choices.hide, pattern) },
-              }),
+              ReviewMessage.PickedChoices({ changes: { hideAlso: [pattern] } }),
             CopiedSelection: () => ReviewMessage.CopiedSelection(),
             CopiedBeside: () => ReviewMessage.CopiedBeside(),
             CommentedBeside: () => ReviewMessage.RequestedCommentBeside(),
@@ -590,8 +611,11 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       );
     });
 
+    const finds = Subscription.make('since', version, () => Stream.fromEffect(findSince(version)));
+
     return [
       ...(visible ? [looks] : []),
+      ...(model.since ? [] : [finds]),
       HtmlSubscription.onVisibility((next) => ReviewMessage.TurnedVisible({ visible: next })),
       HtmlSubscription.shortcuts(
         [
@@ -611,6 +635,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
           ...hotkey(commands.beside, ReviewMessage.PressedBeside()),
           ...hotkey(commands.backInDiff, ReviewMessage.WentBackInDiff()),
+          ...hotkey(commands.since, ReviewMessage.PressedSince()),
           ...hotkey(commands.similar, ReviewMessage.PressedSimilar()),
           ...hotkey(commands.names, ReviewMessage.PressedName()),
           ...hotkey(commands.openBeside, ReviewMessage.PressedOpenBeside()),

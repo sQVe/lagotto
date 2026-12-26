@@ -1,12 +1,16 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { Story } from 'effect/ui/testing';
+import { HtmlScene } from 'effect/ui/html/testing';
+import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import { loaded } from '../../../../tests/reviewStories.ts';
+import { ResizePanel } from '../../../kit/controls/resizer.ts';
+import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
+import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
 import { CopyComments, EnterBeside, FocusDiff, WaitForDeleted, WaitForNotice } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
-import { ReadCommentCode, ReadReview, SaveComments, SaveMarks } from '../host.ts';
+import { NoteCopy, ReadCommentCode, ReadReview, SaveComments, SaveMarks } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
 const comment = {
@@ -131,6 +135,20 @@ it.effect('the key for the area hides it, and shows it again with what it had', 
   }),
 );
 
+it.effect('pressing the edge of the area does not move the focus there', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.childEmit(CommandMenu, { _tag: 'PickedHotkey', id: 'beside' });
+    scene.resolve(EnterBeside, moved);
+    scene.expectMount(PaneKeys({})).expectMount(DividePanes({ share: 3 }));
+
+    scene.fire(Locator.className('besideEdge'), 'mousedown').expectIgnored();
+    scene.expectDefaultPrevented();
+  }),
+);
+
 it.effect('a comment whose file is gone moves nothing, and can be deleted and brought back', () =>
   Effect.gen(function* () {
     const story = yield* start;
@@ -203,10 +221,20 @@ it.effect('a copy reads the code of the comments first', () =>
       '> Why?\n',
     ].join('\n\n');
 
-    story.expectExact(CopyComments.make({ text }));
+    const copied = { version: 0, comments: [{ id: 'a', text: 'Why?' }] };
+
+    story.expectExact(CopyComments.make({ text, ...copied }));
+
+    // What is written while the clipboard is slow was not copied.
+    story
+      .keepPending(CopyComments)
+      .send(ReviewMessage.ChangedComment({ comment: { ...comment, text: 'Why not?' } }))
+      .resolve(SaveComments, ReviewMessage.SavedComments());
 
     story
-      .resolve(CopyComments, ReviewMessage.CopiedComments())
+      .resolve(CopyComments, ReviewMessage.CopiedComments(copied))
+      .expectExact(WaitForNotice.make({}), NoteCopy.make(copied))
+      .resolve(NoteCopy, ReviewMessage.NotedCopy())
       .resolve(WaitForNotice, ReviewMessage.CompletedNotice());
   }),
 );

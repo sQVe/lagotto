@@ -1,7 +1,10 @@
 import { Buffer } from 'node:buffer';
 
+import { it } from '@effect/vitest';
+import { Effect, Schema } from 'effect';
 import { expect, test } from 'vitest';
 
+import { linesFrom } from '../lineRanges.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { WrittenHeading } from './oldFile.ts';
 
@@ -98,3 +101,66 @@ test('opens only what the diff hides', () => {
 
   expect(openedIn(next, [[4, 5, 2]], [[6, 6]])).toEqual([{ old: 5, next: 6, start: 11, end: 13 }]);
 });
+
+test('opens nothing for a shown line that lies past the end of the old file', () => {
+  const { starts } = read('a\nb\nc\nd\ne\nf\ng\nh\n');
+
+  // The diff adds 20 lines after the fifth one.
+  const gaps = [
+    [1, 1, 2],
+    [9, 29],
+  ] as const;
+
+  expect(openedIn({ starts, isNew: false }, gaps, [[20, 20]])).toEqual([]);
+});
+
+const count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9 }));
+
+it.effect.prop(
+  'opens each hidden line that is asked for once, at its own place',
+  {
+    hunks: Schema.Array(Schema.Struct({ hidden: count, removed: count, added: count })),
+    rest: count,
+    asks: Schema.Array(Schema.Struct({ skipped: count, asked: count })),
+  },
+  ({ hunks, rest, asks }) =>
+    Effect.sync(() => {
+      const gaps: [number, number, number?][] = [];
+      const hidden: { old: number; next: number }[] = [];
+      let old = 1;
+      let next = 1;
+
+      const hide = (length: number) => {
+        hidden.push(...Array.from({ length }, () => ({ old: old++, next: next++ })));
+      };
+
+      for (const hunk of hunks) {
+        gaps.push([old, next, hunk.hidden]);
+        hide(hunk.hidden);
+        old += hunk.removed;
+        next += hunk.added;
+      }
+
+      gaps.push([old, next]);
+      hide(rest);
+
+      const flags = asks.flatMap(({ skipped, asked }) =>
+        Array.from({ length: skipped + asked }, (_, place) => place >= skipped),
+      );
+
+      const lines = flags.flatMap((isAsked, place) => (isAsked ? [place + 1] : []));
+
+      // Every line is one byte long.
+      const starts = Array.from({ length: old }, (_, place) => place);
+      const ranges = openedIn({ starts, isNew: false }, gaps, linesFrom([], lines).new);
+
+      const opened = ranges.flatMap((range) =>
+        Array.from({ length: range.end - range.start }, (_, place) => ({
+          old: range.start + place + 1,
+          next: range.next + place,
+        })),
+      );
+
+      expect(opened).toEqual(hidden.filter((line) => lines.includes(line.next)));
+    }),
+);

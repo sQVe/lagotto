@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { access, copyFile, lstat, readlink, stat, utimes } from 'node:fs/promises';
+import { access, copyFile, lstat, readlink, rm, stat, utimes } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
 import { Effect, Option, Semaphore } from 'effect';
@@ -40,15 +41,20 @@ interface FilesNow {
   readonly hasBase: boolean;
   /** A file that Git stopped tracking is there twice, as deleted and as new. */
   readonly files: ReadonlyMap<BytePath, readonly FileState[]>;
+  /** What Git reads for the diff, so also the files that were only touched. */
+  readonly seen: ReadonlyMap<BytePath, Seen>;
 }
 
 interface FileWatch<R> {
   readonly read: Effect.Effect<FilesNow, ReviewError, R>;
+  /** Copies the index as it is now and gives the path. The next copy with the same name replaces it. */
+  readonly copyIndex: (name: string) => Effect.Effect<string, ReviewError>;
 }
 
 /** What a file is on the disk, and when it was last changed. */
 interface Seen {
   readonly mode: string;
+  /** Differs after a file was written again or put back, also with the same bytes. */
   readonly stamp: string;
   readonly bytes: string;
 }
@@ -69,6 +75,12 @@ const looksAtOnce = 32;
 /** Git takes paths as arguments, whose number has a limit. */
 const pathsAtOnce = 200;
 const oneSecond = 1000;
+
+/**
+ * Makes `git diff` leave out files that were only touched. It notes them in the index, so give it a
+ * copy. Without the last option, it writes a part of a split index to the repository all the same.
+ */
+export const refreshCopy = ['-c', 'diff.autoRefreshIndex=true', '-c', 'core.splitIndex=false'];
 
 const encode = (path: BytePath) => Buffer.from(path, 'latin1');
 const decode = (path: BytePath) => encode(path).toString();
@@ -106,9 +118,18 @@ const hashFile = async (place: Buffer, signal: AbortSignal) => {
   return hash.digest('hex');
 };
 
-/** Reads again and again how the files differ from the merge base, at little cost. */
+/** Reads again and again how the files differ from the base, at little cost. */
 export const fileWatch = Effect.fn('fileWatch')(function* <R>(
-  { root, baseRef, scratch }: { root: string; baseRef: string; scratch: string },
+  {
+    root,
+    findBase,
+    scratch,
+  }: {
+    readonly root: string;
+    /** Finds the commit to compare with, if there is one. */
+    readonly findBase: Effect.Effect<string | undefined, ReviewError, R>;
+    readonly scratch: string;
+  },
   run: Run<R>,
 ): Effect.fn.Return<FileWatch<R>, ReviewError, R> {
   /** What took reading a file, until its size or times change. */
@@ -189,10 +210,19 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   const diff = ['--raw', '--no-renames', '--no-abbrev', '--ignore-submodules=dirty', '-z'];
 
   /** `git diff` locks and rewrites the index, which would stop the Git commands of others. */
-  const copyIndex = Effect.fnUntraced(function* () {
-    const copy = scratch + '/index';
+  const copyIndex = Effect.fnUntraced(function* (name: string) {
+    // Git would look for a relative path from the repository, and find no index there.
+    const copy = resolve(scratch, name);
+    const hasIndex = yield* isInGitFolder('index');
 
     yield* attempt(async () => {
+      await rm(copy, { force: true });
+
+      // Git takes a missing index for an empty one, and so it does with the copy.
+      if (!hasIndex) {
+        return;
+      }
+
       const index = encode(gitFolder + '/index');
       const { mtimeMs } = await stat(index);
       const second = Math.floor(mtimeMs / oneSecond);
@@ -220,9 +250,8 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
       const names = left.map(({ path }) => decode(path));
       const isText = !names.some((name) => name.includes('\uFFFD'));
       const only = isText && names.length <= pathsAtOnce ? names : [];
-      const refresh = ['-c', 'diff.autoRefreshIndex=true', '--literal-pathspecs'];
-      const compare = [...refresh, 'diff', ...diff, base, '--', ...only];
-      const output = yield* read(compare, yield* copyIndex());
+      const compare = [...refreshCopy, '--literal-pathspecs', 'diff', ...diff, base, '--', ...only];
+      const output = yield* read(compare, yield* copyIndex('check.index'));
       const listed = readEntries(output);
       const differing = new Set(listed.map(({ path }) => path));
 
@@ -240,13 +269,12 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   });
 
   const readDifferences = Effect.fnUntraced(function* () {
-    const ancestor = yield* run(['merge-base', 'HEAD', baseRef]);
+    const base = yield* findBase;
+    const files = new Map<BytePath, FileState[]>();
 
-    if (ancestor.code !== 0) {
-      return undefined;
+    if (base === undefined) {
+      return { hasBase: false, files, seen: new Map<BytePath, Seen>() };
     }
-
-    const base = ancestor.bytes.toString('latin1').slice(0, -1);
 
     const [listed, others] = yield* Effect.all(
       [
@@ -263,7 +291,6 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
     const entries = readEntries(listed);
     const present = entries.filter(({ newMode }) => newMode !== noMode);
     const seen = yield* lookAll([...present.map(({ path }) => path), ...untracked]);
-    const files = new Map<BytePath, FileState[]>();
 
     const add = (path: BytePath, state: FileState) => {
       files.set(path, [...(files.get(path) ?? []), state]);
@@ -294,7 +321,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
       add(path, { before: noMode, mode: submoduleMode, id: undefined, bytes: undefined });
     }
 
-    return files;
+    return { hasBase: true, files, seen };
   });
 
   const readBranch = Effect.fnUntraced(function* () {
@@ -310,18 +337,18 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   const looking = Semaphore.makeUnsafe(1);
 
   return {
+    copyIndex,
     read: Effect.gen(function* () {
       // A rebase can start or end while the files are read.
       const wasRebasing = yield* isRebasing;
 
-      const [head, files] = yield* Effect.all([readBranch(), readDifferences()], {
+      const [head, differences] = yield* Effect.all([readBranch(), readDifferences()], {
         concurrency: 'unbounded',
       });
 
       return {
         ...head,
-        files: files ?? new Map<BytePath, FileState[]>(),
-        hasBase: files !== undefined,
+        ...differences,
         isRebasing: wasRebasing || (yield* isRebasing),
       };
     }).pipe(looking.withPermits(1)),

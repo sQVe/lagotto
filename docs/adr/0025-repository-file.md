@@ -1,4 +1,4 @@
-# ADR 0025: Read what a repository hides from its base
+# ADR 0025: Read what a repository hides from its default branch
 
 **Date**: 2026-12-23\
 **Status**: Accepted
@@ -11,8 +11,9 @@ what the reviewer sees at first, and the reviewer may not trust the branch or ev
 ## Decision
 
 A repository can have a `lagotto.json` in its root, with a list of patterns in `hide`. Lagotto reads
-it from the tip of the base branch, and never from the branch or the working tree. It reads what Git
-stores, so it never follows a link.
+it from the tip of the default branch, and never from the branch or the working tree. It reads what
+Git stores, so it never follows a link. When the reader compares with another branch, the file still
+comes from the default one, because that other branch is often as new and as little reviewed.
 
 A setting belongs either to how somebody reads or to the repository, and has one place. Only what to
 hide has several: `lagotto.json`, the choice for all repositories and the one for this repository.
@@ -34,8 +35,8 @@ pattern with many stars takes no longer than its length explains. Tests compare 
 
 ## Consequences
 
-A change to `lagotto.json` does nothing until it is in the base and fetched. The file has no
-version, because people write it by hand. A name that a newer Lagotto adds gives a message in an
+A change to `lagotto.json` does nothing until it is in the default branch and fetched. The file has
+no version, because people write it by hand. A name that a newer Lagotto adds gives a message in an
 older one.
 
 ## Alternatives considered

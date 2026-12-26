@@ -54,7 +54,7 @@ enough to understand the choice and why in one reading.
 - [0014: Serve a review from a temporary patch snapshot](./0014-review-snapshot.md)
 - [0022: Let the host save the reader's choices](./0022-saved-choices.md)
 - [0023: Recognize viewed files and lines by what they change](./0023-viewed-files.md)
-- [0025: Read what a repository hides from its base](./0025-repository-file.md)
+- [0025: Read what a repository hides from its default branch](./0025-repository-file.md)
 - [0033: List each part of the diff view as a module](./0033-diff-view-modules.md)
 - [0034: Recognize commented lines by their code and the code around them](./0034-saved-comments.md)
 - [0035: Run the reader's own editor command without a shell](./0035-editor-command.md)
@@ -62,6 +62,7 @@ enough to understand the choice and why in one reading.
 - [0037: Ask Git now and then what changed](./0037-notice-changes.md)
 - [0039: Draw Markdown in the field where it is written](./0039-markdown-field.md)
 - [0040: Keep attached files outside the comment, and link to them](./0040-attached-files.md)
+- [0045: Compare a review with one that was loaded earlier](./0045-changes-since.md)
 
 ## Retired
 

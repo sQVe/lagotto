@@ -128,6 +128,23 @@ export const viewAtFirst = (
   return rendered ? 'rendered' : 'source';
 };
 
+/** Says once why the review compares with the default branch again. */
+export const describeLeft = ({
+  base,
+  defaultBase,
+  leftBase,
+}: typeof Review.Type): string | undefined => {
+  if (!leftBase) {
+    return undefined;
+  }
+
+  const { name, isMerged } = leftBase;
+
+  return isMerged
+    ? name + ' is in ' + (defaultBase ?? base) + ' now, so this compares with ' + base + '.'
+    : 'This branch has no commits of ' + name + ', so this compares with ' + base + '.';
+};
+
 export const openReview = ({
   review,
   marks,
@@ -145,8 +162,14 @@ export const openReview = ({
     state: 'ready' as const,
     review: { ...review, files },
     version: 0,
-    load: { step: 'none' as const, version: 0 },
+    load: { step: 'none' as const, version: 0, view: 'newest' as const },
     loadProblem: undefined,
+    since: undefined,
+    seenSince: undefined,
+    sinceProblem: undefined,
+    whole: undefined,
+    startsAt: undefined,
+    holdsCurrent: false,
     newer: undefined,
     visible: true,
     gone: undefined,
@@ -164,6 +187,11 @@ export const openReview = ({
     similar: undefined,
     names: [],
     foundUnchanged: [],
+    bases: undefined,
+    basesProblem: undefined,
+    openedBases: false,
+    askedBases: 0,
+    baseNotice: describeLeft(review),
     unchanged: [],
     choices,
     unsaved: {},
@@ -201,7 +229,7 @@ export const openReview = ({
     recent: [],
     act: 'visit' as const,
     target: 0,
-    wentTo: 0,
+    wentTo: undefined,
     line: undefined,
     sequence: 0,
     beside: closedBeside,
@@ -220,9 +248,10 @@ export const openReview = ({
     drawn,
   });
 
-  const first = opened.listed[0] ?? sorted[0] ?? 0;
+  const wentTo = opened.listed[0];
+  const first = wentTo ?? sorted[0] ?? 0;
 
-  return { ...withLeft(opened), selected: first, target: first, wentTo: first };
+  return { ...withLeft(opened), selected: first, target: first, wentTo };
 };
 
 /** Opens the review once the host has read it. */

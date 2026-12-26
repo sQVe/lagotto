@@ -16,6 +16,12 @@ export interface Stop {
   removed?: number | undefined;
 }
 
+interface Current {
+  readonly from: number;
+  readonly to: number;
+  readonly commented: Lines['new'];
+}
+
 /** Whether a preview still has to load before its changes are known. */
 export const isPending = ({ block }: Stop): boolean =>
   block.loading === true && !isPicture(block.file);
@@ -156,10 +162,40 @@ const rowsOf = (root: ShadowRoot, selector: string, layout: Layout) => {
   return rows.map(({ element, index }) => ({ element, row: index - first }));
 };
 
-/** Marks the changed lines of a drawn page between two rows, and only those. */
-export const markLines = (root: ShadowRoot, layout: Layout, from: number, to: number): void => {
+const newNumbers = ['[data-additions]', '[data-unified]']
+  .map((column) => column + ' [data-column-number][data-line-type="context"]')
+  .join(',');
+
+/** The places of unchanged lines that comments are about, on both sides, with their new numbers. */
+const commentedIn = (root: ShadowRoot, commented: Lines['new']): ReadonlyMap<string, number> => {
+  const places = new Map<string, number>();
+
+  if (commented.length === 0) {
+    return places;
+  }
+
+  for (const element of root.querySelectorAll<HTMLElement>(newNumbers)) {
+    const number = Number(element.dataset.columnNumber);
+
+    if (holdsLine(commented, number)) {
+      places.set(element.dataset.lineIndex ?? '', number);
+    }
+  }
+
+  return places;
+};
+
+/** Marks what there is to view on a drawn page between two rows, and only that. */
+export const markLines = (
+  root: ShadowRoot,
+  layout: Layout,
+  { from, to, commented }: Current,
+): void => {
+  const places = commentedIn(root, commented);
+
   for (const { element, row } of rowsOf(root, '[data-column-number]', layout)) {
-    const changed = element.dataset.lineType?.startsWith('change-') === true;
+    const { lineType, lineIndex = '' } = element.dataset;
+    const changed = lineType?.startsWith('change-') === true || places.has(lineIndex);
     const isCurrent = changed && row >= from && row < to;
 
     if (element.hasAttribute('data-current') !== isCurrent) {
@@ -168,15 +204,24 @@ export const markLines = (root: ShadowRoot, layout: Layout, from: number, to: nu
   }
 };
 
-export const showViewedLines = (root: ShadowRoot, viewed: Lines): void => {
+const markViewed = (element: HTMLElement, isViewed: boolean) => {
+  if (element.hasAttribute('data-viewed') !== isViewed) {
+    element.toggleAttribute('data-viewed', isViewed);
+  }
+};
+
+export const showViewedLines = (root: ShadowRoot, viewed: Lines, commented: Lines['new']): void => {
   for (const element of root.querySelectorAll<HTMLElement>('[data-line-type^="change-"]')) {
     const removed = element.dataset.lineType === 'change-deletion';
     const number = Number(element.dataset.columnNumber ?? element.dataset.line);
     const ranges = removed ? viewed.old : viewed.new;
-    const isViewed = holdsLine(ranges, number);
 
-    if (element.hasAttribute('data-viewed') !== isViewed) {
-      element.toggleAttribute('data-viewed', isViewed);
+    markViewed(element, holdsLine(ranges, number));
+  }
+
+  for (const [place, number] of commentedIn(root, commented)) {
+    for (const element of root.querySelectorAll<HTMLElement>(`[data-line-index="${place}"]`)) {
+      markViewed(element, holdsLine(viewed.new, number));
     }
   }
 };

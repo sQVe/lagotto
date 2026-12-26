@@ -10,11 +10,14 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   menu: 'command palette, commands, actions, run command',
   files:
     'open file, jump, quick open, navigate, find filename, pick file, switch file, fuzzy search, locate, file picker',
+  base: 'base branch, parent branch, stacked, target branch, diff against, merge base, change base, switch base, compare to, against main',
   sidebar:
     'toggle panel, file tree, file list, left pane, navigation, explorer, close sidebar, open sidebar, more room, wide diff',
   beside:
     'side panel, right panel, second pane, split, evidence, toggle panel, right side, two windows',
   backInDiff: 'return, previous place, jump back, undo jump, where I was, last position',
+  since:
+    'since last load, what changed, agent changes, latest edits, compare versions, previous version, after feedback, only new, delta, follow up',
   similar:
     'same change, alike, repeated edits, other places, find replace, consistent, pattern, everywhere else, duplicates',
   names:
