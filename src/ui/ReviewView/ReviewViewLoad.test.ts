@@ -171,6 +171,31 @@ it.effect('starts another branch from the top with its own marks', () =>
   }),
 );
 
+it.effect('keeps saying what is wrong with the choices after another branch is loaded', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const wrong = { problem: 'Damaged choices', settingsProblem: 'Damaged settings' };
+    const other = reviewOf(all, 'other');
+    const comments = { shown: [] };
+
+    story.resolve(ReadReview, { ...first(), ...wrong }).send(requested);
+
+    story
+      .resolve(
+        ReadAgain,
+        ReviewMessage.LoadedAgain({ version: 1, review: other, marks: noMarks, comments }),
+      )
+      .resolve(UseVersion, used)
+      .resolve(FocusDiff, ReviewMessage.FocusedDiff());
+
+    expect(story.model).toMatchObject({
+      review: { branch: 'other' },
+      choicesProblem: 'Damaged choices',
+      settingsProblem: 'Damaged settings',
+    });
+  }),
+);
+
 it.effect('keeps the review when a load fails, and can load after that', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});

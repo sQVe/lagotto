@@ -30,7 +30,7 @@ the same everywhere, also what to hide in all repositories.
 A file that cannot be used never stops a review. The page uses the defaults and says what is wrong.
 The next choice replaces a damaged or too old file. Opening a repository alone does not. A file from
 a newer Lagotto, or one that cannot be opened, is left alone, and nothing is saved until that is
-fixed.
+fixed. What the page says about a file stays until a save replaces it or the reader closes it.
 
 ## Consequences
 

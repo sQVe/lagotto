@@ -31,6 +31,7 @@ import { sidebarButton } from '../sidebarButton.ts';
 import { matchAt } from '../textSearch/textSearch.ts';
 import { doneIn, isSelectedViewed } from '../viewed.ts';
 import { ViewMenu } from '../ViewMenu.ts';
+import { describeProblem } from './choicesProblem.ts';
 import type { Ready } from './definition.ts';
 import { ReviewDefinition, ReviewMessage } from './definition.ts';
 import { besideMark, drawBeside, commentsButton } from './drawBeside.ts';
@@ -501,7 +502,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           review,
           hiddenBy: model.hiddenBy,
           passed: model.passed,
-          problem: model.problem,
+          problem: describeProblem(model),
           closed: ReviewMessage.ClosedSettings(),
           focusedFont: ReviewMessage.FocusedFont(),
           repositories: model.repositories,

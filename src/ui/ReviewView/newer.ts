@@ -159,6 +159,8 @@ export const showNewer = (
     const kept = Struct.pick(model, [
       'unsaved',
       'problem',
+      'choicesProblem',
+      'settingsProblem',
       'settings',
       'lacksFont',
       'fonts',

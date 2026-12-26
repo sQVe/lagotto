@@ -447,10 +447,14 @@ it.live('keeps old settings where they are while the new file cannot be used', (
     yield* choices.moveSettings;
     yield* choices.save({ sidebar: false });
 
-    const { choices: now, problem } = yield* choices.read();
+    const { choices: now, settingsProblem } = yield* choices.read();
 
     expect(now).toEqual({ ...defaults, wrap: false, sidebar: false });
-    expect(problem).toContain('Your settings in ' + folders.config + '/settings.json are damaged');
+
+    expect(settingsProblem).toContain(
+      'Your settings in ' + folders.config + '/settings.json are damaged',
+    );
+
     expect(yield* files.readFileString(folders.config + '/settings.json')).toBe('{');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
