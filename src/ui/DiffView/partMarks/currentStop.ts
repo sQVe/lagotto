@@ -160,11 +160,21 @@ export const currentStop = ({
     return now && { block: now, row };
   };
 
+  const bottomOf = ({ block, row }: Pick<Stop, 'block' | 'row'>) => {
+    const isLast = block.rows === undefined || row + 1 >= block.rows;
+
+    return block.top + (isLast ? block.height : depthOf({ block, row: row + 1 }));
+  };
+
   /** Where a marked line or block ends. A comment below a line does not count, as it shows no mark. */
-  const markEnd = (place: Pick<Stop, 'block' | 'row'>) =>
-    place.block.rows === undefined
-      ? place.block.top + place.block.height
-      : topOf(place) + rowHeight();
+  const markEnd = (place: Pick<Stop, 'block' | 'row'>) => {
+    const notes = mounted.get(blockKey(place.block))?.slot?.notes ?? [];
+
+    const firstRow = topOf(place) + rowHeight();
+
+    // Until the line below is measured, its place is a guess that can be too high up.
+    return notes.length > 0 ? firstRow : Math.max(firstRow, bottomOf(place));
+  };
 
   /** Where to scroll to show all of a change, with the end of the marked part above it. */
   const landingBelowEnd = (stop: Stop, room: number, above: Stop, marked: Marked) => {
@@ -197,12 +207,10 @@ export const currentStop = ({
   };
 
   /** Where the room below a change ends. Below the end of the review there is nothing to show. */
-  const roomBelow = ({ block, row }: Pick<Stop, 'block' | 'row'>) => {
-    const isLast = block.rows === undefined || row + 1 >= block.rows;
-    const bottom = block.top + (isLast ? block.height : depthOf({ block, row: row + 1 }));
-    const last = blocks().at(-1) ?? block;
+  const roomBelow = (place: Pick<Stop, 'block' | 'row'>) => {
+    const last = blocks().at(-1) ?? place.block;
 
-    return Math.min(bottom + leadLines * rowHeight(), last.top + last.height);
+    return Math.min(bottomOf(place) + leadLines * rowHeight(), last.top + last.height);
   };
 
   /** Where to scroll to keep what was marked just before this change on screen. */

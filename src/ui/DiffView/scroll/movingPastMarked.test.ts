@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest';
 
 import { rowHeights } from '../../../kit/style/rowHeights.ts';
-import { layout } from '../layout/reviewLayout.ts';
+import { blockKey, layout } from '../layout/reviewLayout.ts';
 import type { FileEntry } from '../layout/reviewLayout.ts';
 import { stopList } from '../layout/stopList.ts';
+import type { Mounted } from '../mounted.ts';
 import { currentStop } from '../partMarks/currentStop.ts';
 import type { Chosen } from '../partMarks/currentStop.ts';
 import { moving } from './moving.ts';
@@ -16,6 +17,10 @@ interface Options {
   readonly marked?: Change;
   /** The first and last of the lines that were selected and marked, which can be apart. */
   readonly selected?: Change;
+  /** How many more rows there are after the last marked line, before the line below it. */
+  readonly rowsAfter?: number;
+  /** Whether a comment takes those rows, and not the line itself, which wraps. */
+  readonly isCommented?: boolean;
 }
 
 const rowHeight = rowHeights.line;
@@ -36,7 +41,14 @@ const fileWith = (changes: readonly Change[], length: number): FileEntry => ({
 /** Marks a change, with row 20 at the top of a screen of 20 rows, and goes on to another change. */
 const goPast = (
   next: Change,
-  { isDrawn = true, length = 200, marked = short, selected }: Options = {},
+  {
+    isDrawn = true,
+    length = 200,
+    marked = short,
+    selected,
+    rowsAfter = 0,
+    isCommented = false,
+  }: Options = {},
 ) => {
   const changes = [marked, next].toSorted(([one], [other]) => one - other);
 
@@ -51,6 +63,7 @@ const goPast = (
   const { blocks, starts } = plan;
   const page = blocks.find((block) => block.page === 0);
   const code = page?.top ?? 0;
+  const commented = { slot: { notes: isCommented ? [{}] : [] } } as unknown as Mounted;
   const startOf = (index: number) => starts.get(index) ?? 0;
 
   const node = {
@@ -66,7 +79,7 @@ const goPast = (
 
   const reading = currentStop({
     stops,
-    mounted: new Map(),
+    mounted: new Map(page && [[blockKey(page), commented]]),
     blocks: () => blocks,
     startOf,
     layout: () => 'split',
@@ -74,8 +87,13 @@ const goPast = (
     current: () => spot.current,
     searching: () => undefined,
     rangeIn: () => undefined,
-    depthOf: ({ row }) =>
-      (row + (row > marked[0] ? wrapped : 0) + (row > next[0] ? nextWrapped : 0)) * rowHeight,
+    depthOf: ({ row }) => {
+      const inMarked = row > marked[0] ? wrapped : 0;
+      const afterMarked = row > marked[1] ? rowsAfter : 0;
+      const inNext = row > next[0] ? nextWrapped : 0;
+
+      return (row + inMarked + afterMarked + inNext) * rowHeight;
+    },
     rowHeight: () => rowHeight,
     scrollPosition: () => node.scrollTop,
     viewHeight: () => node.clientHeight,
@@ -212,4 +230,14 @@ test('does not scroll too far for good when the next change was guessed too high
 
   wrapNext(0);
   expect(topRow()).toBe(27);
+});
+
+test('counts every row of a wrapped last line, but not a comment below it', () => {
+  const place = { marked: [2, 38], rowsAfter: 3 } as const;
+
+  const wrapped = goPast([51, 52], place);
+  const commented = goPast([51, 52], { ...place, isCommented: true });
+
+  expect(wrapped.topRow()).toBe(39);
+  expect(commented.topRow()).toBe(51);
 });
