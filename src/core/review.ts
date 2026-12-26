@@ -471,8 +471,8 @@ export const ListedBranch = Schema.Struct({
   name: Schema.String,
   isDetached: Schema.Boolean,
   commit: Schema.String,
-  /** Whether it has commits that the default branch lacks. */
-  isAhead: Schema.Boolean,
+  /** Whether it has commits that the default branch lacks, or null if Git cannot compare them. */
+  isAhead: Schema.NullOr(Schema.Boolean),
   /** Whether it has edits that are not committed. */
   isEdited: Schema.Boolean,
   /** Whether the branch it was pushed to is still there, as far as Git was last told. */

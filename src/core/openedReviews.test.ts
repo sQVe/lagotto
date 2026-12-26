@@ -81,3 +81,27 @@ it.effect.each([
     expect(find(topic)?.opened).toBe(seen);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.effect('forgets the branches that were opened longest ago once there are very many', () =>
+  Effect.gen(function* () {
+    const { files, data, reviews } = yield* prepare;
+
+    const many = Array.from({ length: 1000 }, (_, index) => ({
+      ...topic,
+      branch: 'refs/heads/' + index,
+      opened: index,
+    }));
+
+    yield* files.writeFileString(
+      data + '/opened.json',
+      JSON.stringify({ version: 1, reviews: many }),
+    );
+
+    yield* reviews.remember({ ...topic, opened: 5000 });
+
+    const find = yield* reviews.read;
+    expect(find(topic)).toMatchObject({ opened: 5000 });
+    expect(find({ ...topic, branch: 'refs/heads/0' })).toBeUndefined();
+    expect(find({ ...topic, branch: 'refs/heads/1' })).toMatchObject({ opened: 1 });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
