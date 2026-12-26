@@ -304,9 +304,14 @@ it.effect('lists an untracked folder with a repository of its own', () =>
     yield* createFixture(root);
     yield* files.makeDirectory(root + '/nested');
     yield* createFixture(root + '/nested');
-    const { files: listed } = yield* readReview(root);
+    const review = yield* readReview(root);
+    const nested = review.files.find((file) => file.path === 'nested/');
 
-    expect(listed).toContainEqual(expect.objectContaining({ path: 'nested/', pages: [] }));
+    expect(nested).toMatchObject({ status: '?', pages: [1] });
+
+    expect(yield* review.readPage(nested?.first ?? -1)).toBe(
+      'diff --git a/nested/ b/nested/\nThis folder is a separate Git checkout.\n',
+    );
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

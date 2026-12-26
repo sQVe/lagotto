@@ -132,6 +132,9 @@ const nameDash = (part: Buffer) => {
 /** Also of a file that could not be read when it was loaded. */
 const lacksLines = /^(?:Binary files .* differ|This file cannot be read\.)$/mu;
 
+/** A folder that is a repository or a worktree. Git refuses a patch with a name that ends in a slash. */
+const isCheckout = /^This folder is a separate Git checkout\.$/mu;
+
 /** Whether the base has the file, so that it has to go before the stand-in comes. */
 const isInBase = (head: string) =>
   valueOf(head, 'index') !== undefined &&
@@ -155,6 +158,10 @@ export const applicable = (
 
   for (const part of splitPatch(patch).map(nameDash)) {
     const { head, hunks } = splitHunks(part);
+
+    if (hunks.length === 0 && isCheckout.test(head)) {
+      continue;
+    }
 
     if (hunks.length > 0 || !lacksLines.test(head)) {
       parts.push(part);
