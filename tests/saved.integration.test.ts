@@ -703,7 +703,7 @@ it.live('keeps a file attached to a comment for the next window', () =>
     const data = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
     const inWindow = windowsOf(yield* host(root, { data, config: data }));
-    const bytes = new Uint8Array([...new TextEncoder().encode('GIF89a'), 0, 255, 128, 10]);
+    const bytes = new Uint8Array([...new TextEncoder().encode('GIF89a \0 \0'), 0, 255, 128, 10]);
 
     const { path } = yield* inWindow((client) =>
       client.attachFile({ name: 'one shot.gif', bytes }),
@@ -714,7 +714,7 @@ it.live('keeps a file attached to a comment for the next window', () =>
 
     const address = yield* inWindow((client) => client.readAttachment({ path }));
 
-    expect(address).toBe('data:image/gif;base64,R0lGODlhAP+ACg==');
+    expect(address).toBe('data:image/gif;base64,R0lGODlhIAAgAAD/gAo=');
 
     const refused = yield* inWindow((client) =>
       Effect.flip(client.readAttachment({ path: root + '/long.txt' })),

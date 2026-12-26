@@ -80,6 +80,13 @@ Copy changed raster images into the same temporary folder while opening the revi
 each file and for all of them together. Read the old version from the base commit. Decide the image
 type from the bytes, because a file name can be wrong.
 
+Limit what a picture takes to draw as well, because a file of a few kilobytes can freeze the window
+and fill the memory. Leave out a raster image of more than 67,108,864 pixels, which is 8,192 by
+8,192, so photos of 50 million pixels still show. Read the size from the start of the file, and draw
+an image that does not say its size there. Leave out an SVG of more than 30,000 elements, and count
+an element each time that `use` repeats it, because the browser copies it each time. Both limits are
+numbers that we picked from measurements. Refuse such a version like one that takes too many bytes.
+
 ## Consequences
 
 Jumps have stable positions and page requests cannot mix later edits into a loaded review. Opening a
