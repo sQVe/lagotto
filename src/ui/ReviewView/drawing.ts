@@ -13,11 +13,13 @@ import { describeHidden, describeOutside } from '../hiding.ts';
 import { countMatching, describeSearch, isSearching } from '../narrowing.ts';
 import { clearNames } from '../queue.ts';
 import { loadButton } from '../reload/loadButton.ts';
+import { findListed } from '../switcher.ts';
 import { doneIn, describeViewed } from '../viewed.ts';
 import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
 import { statusNames } from './opening.ts';
 import { describePause, pauseIn } from './pausing.ts';
+import { nextFolder } from './versions/loading.ts';
 
 type H = Html.H<Message>;
 
@@ -329,6 +331,17 @@ const describeBase = (model: Ready) => {
   return { against: 'comparing with ' + about + '…', about };
 };
 
+/** Names the branch that takes the place of this one once it is loaded. */
+const describeOpening = (model: Ready) => {
+  const folder = nextFolder(model);
+
+  if (folder === undefined) {
+    return undefined;
+  }
+
+  return 'opening ' + (findListed(model.switcher, folder)?.name ?? 'another branch') + '…';
+};
+
 /** What the review is compared with, and beside it what changed since an earlier load. */
 export const drawBase = (
   h: H,
@@ -340,6 +353,12 @@ export const drawBase = (
   const isPicked = readPick(model) !== undefined;
   const between = h.span.class('between').attr('aria-hidden', 'true').children('·');
   const beside = since && !isPicked ? [between, since] : [];
+
+  const opening = describeOpening(model);
+
+  if (opening !== undefined) {
+    return line.class('base').children(opening);
+  }
 
   if (newer?.branch !== undefined && !isPicked) {
     const elsewhere = h.span

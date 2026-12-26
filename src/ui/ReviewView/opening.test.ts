@@ -18,7 +18,14 @@ const file: File = {
 const marks = { viewed: [], parts: [], changed: [], queue: [], cleared: [] };
 
 const format = (about: Partial<File>) => {
-  const review = { id: 'review', branch: 'topic', base: 'main', files: [{ ...file, ...about }] };
+  const review = {
+    id: 'review',
+    folder: '/work',
+    repository: '/work/.git',
+    branch: 'topic',
+    base: 'main',
+    files: [{ ...file, ...about }],
+  };
 
   return formatFiles(review, marks)[0];
 };

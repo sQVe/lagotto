@@ -35,6 +35,31 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
 
 Follow [cleanup](../README.md#cleanup), including the empty directory.
 
+## Go to another branch
+
+Start in one of several worktrees of a repository. Give one a folder with another name than its
+branch, delete the upstream of one, and leave one without changes.
+
+1. Press Ctrl+O, or click the branch name. Expect at most five branches with changes from the last
+   week, the current one marked. Expect no branch without changes and none whose upstream is gone.
+2. Type part of the folder name. Expect its branch with the folder beside it. Press Enter and expect
+   that review, with the focus in the diff. Add a file there, press Ctrl+R and expect it.
+3. Press Ctrl+O and Enter. Expect the first branch, and its marks and comments as they were.
+4. Type the branch whose upstream is gone. Expect “Remote deleted” beside it. Press Ctrl+O and
+   expect the list to close.
+5. Commit in the first worktree and press Ctrl+O. Expect an orange dot in place of its icon, and
+   none on a branch that you never opened. Go there and back, and expect the dot to be gone. Write a
+   comment there, and expect the number 1 beside it in the list of the other branch. View one of its
+   files, and expect one fewer “left” beside it.
+6. Reload the page. Expect the branch that was on screen. Restart the app and press Ctrl+O. Expect
+   the last branches under Recent.
+7. Start the app once in another repository with branches, and then in the first one again. Press
+   Ctrl+O. Expect at most three of its branches under its name. Pick one, and expect the name of its
+   repository in the header. Press Ctrl+O and Enter, and expect to be back. Click a repository’s
+   name in the list, and expect all its branches. Type on without a click, and expect fewer.
+8. Delete the folder of a listed worktree while the list is open, and pick it. Expect a message that
+   says so, and the review on screen as it was.
+
 ## Find files in the tree
 
 In the fixture, add a test, a workflow under `.github/`, a `pnpm-lock.yaml`, and a source file that

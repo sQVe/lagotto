@@ -1,6 +1,6 @@
 import { ReviewDefinition } from '../definition.ts';
 import { FindBases } from '../host.ts';
-import { loadBase } from '../versions/loading.ts';
+import { loadBase, nextFolder } from '../versions/loading.ts';
 
 /** Lists the branches to compare with, and loads the review against another one. */
 export const choosingBaseUpdates = {
@@ -10,12 +10,21 @@ export const choosingBaseUpdates = {
   OpenedBases: ReviewDefinition.update('OpenedBases', (context) => {
     const { model } = context;
 
-    return model.state === 'ready'
-      ? context.set({ ...model, openedBases: true }).run(FindBases.make({}))
-      : model;
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const opened = { ...model, openedBases: true };
+
+    // The list will be of the review that is loading, which has its own branches to compare with.
+    return nextFolder(model) === undefined
+      ? context.set(opened).run(FindBases.make({}))
+      : { ...opened, bases: undefined, basesProblem: undefined };
   }),
   FoundBases: ReviewDefinition.update('FoundBases', ({ model }, { bases }) =>
-    model.state === 'ready' ? { ...model, bases, basesProblem: undefined } : model,
+    model.state === 'ready' && nextFolder(model) === undefined
+      ? { ...model, bases, basesProblem: undefined }
+      : model,
   ),
   FailedBases: ReviewDefinition.update('FailedBases', ({ model }, { message }) =>
     model.state === 'ready' ? { ...model, bases: undefined, basesProblem: message } : model,
