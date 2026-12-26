@@ -410,7 +410,9 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    Scroll the tree away, close and open the sidebar and expect the same. Repeat in a window of 600
    by 700 pixels with two changed files four folders deep, and another one in each folder above
    them. Expect the whole row of the current file. Scroll the tree to the other one, click it and
-   expect the review at it.
+   expect the review at it. Make the window much lower and then much higher, each in one step, and
+   expect the whole row each time. Select the other file too, press Escape and expect the whole row
+   that has the outline.
 5. Tab to the tree and press Ctrl+Shift+B. Expect the focus on the button, and Space to press it.
    Repeat with Ctrl+K. Open the sidebar with the button and press Space. Expect the current change
    marked as viewed.
