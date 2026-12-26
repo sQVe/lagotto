@@ -34,7 +34,7 @@ import {
 import { listBases, whenRaised } from './basePicker.ts';
 import { describeMoves } from './describeMoves.ts';
 import { describeShowing } from './describeShowing.ts';
-import { listFiles } from './filePicker.ts';
+import { ChangedFile, listFiles } from './filePicker.ts';
 import { findCommands } from './findCommands.ts';
 import { CommandMenuMessage, Events } from './messages.ts';
 import type { HotkeyCommand } from './messages.ts';
@@ -110,9 +110,7 @@ export const CommandMenu = Html.component({
     movedDiff: Schema.Boolean,
     /** Whether there are edits since an earlier load to show alone. */
     comparable: Schema.Boolean,
-    files: Schema.Array(
-      Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
-    ),
+    files: Schema.Array(ChangedFile),
     order: Schema.Array(Schema.Int),
     listed: Schema.Array(Schema.Int),
     selected: Schema.Int,
