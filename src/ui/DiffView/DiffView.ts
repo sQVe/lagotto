@@ -6,7 +6,7 @@ import { CommentKey } from '../../core/choices/choices.ts';
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
 import { commentedFile, layouts, noFile, ShownComment, Start } from '../../core/review.ts';
 import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
-import { moveKept } from './kept/kept.ts';
+import { moveKept, moveKeptAndLost } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { leavePlace, leftPlace, watchPlace } from './kept/leftPlaces.ts';
 import { Pages, readersFor } from './pageReaders.ts';
@@ -454,7 +454,11 @@ const drawReview = (
       const shown = { now: stillListed(same, next.listed) };
       const near = (index: number) => nearestNow(shown, arranged, index);
 
-      return moveKept(view.keep(), files, next.files, { now: same.now, near });
+      return moveKeptAndLost(view.keep(), files, next.files, {
+        now: same.now,
+        near,
+        nearIn: (order, index) => nearestNow(same, order, index),
+      });
     },
     keep: (): KeptReview =>
       moveKept(view.keep(), files, files, { now: samePlace, near: samePlace }),

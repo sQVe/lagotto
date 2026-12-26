@@ -1,4 +1,5 @@
 import { rowHeights } from '../../../kit/style/rowHeights.ts';
+import type { KeptPlace } from '../kept/kept.ts';
 import type { LaidOut } from '../layout/laidOut.ts';
 import type { Place } from '../layout/place.ts';
 import { blockKey, isGap, locate } from '../layout/reviewLayout.ts';
@@ -25,6 +26,20 @@ export interface TopPlace {
   readonly order: readonly number[];
 }
 
+/** A place whose file left the diff. In a newer version of the review, only `kept` tells it. */
+export interface LostPlace extends TopPlace {
+  readonly kept: KeptPlace | undefined;
+}
+
+/** What files took along when they left the diff, while the reader stays where that led. */
+interface Lost {
+  /** What was at the top, unless it is still there. */
+  readonly place: LostPlace | undefined;
+  /** The file that the reader had picked. */
+  readonly picked: number | undefined;
+  scroll: number;
+}
+
 interface Context {
   readonly node: HTMLElement;
   readonly laid: Pick<LaidOut, 'plan' | 'startOf'>;
@@ -47,8 +62,7 @@ export interface ReadingSpot {
    * reader scrolls away.
    */
   chosen: Chosen | undefined;
-  /** What was at the top before it was left out, while the reader stays where that led. */
-  lost: (TopPlace & { scroll: number }) | undefined;
+  lost: Lost | undefined;
   /** Lets go of what was chosen once the reader has scrolled away from it. */
   readonly checkChosen: () => void;
   /** Once the reader works inside a file, content that loads later must not move it. */
@@ -104,7 +118,6 @@ export const readingSpot = ({
     const isFree = block.page < 0 || isBelowTop;
     const start = isFree ? 0 : laid.startOf(block.index);
     const line = checkHeld();
-    const lost = spot.lost?.scroll === node.scrollTop ? spot.lost : undefined;
     const top = Math.max(start, block.top + delta);
 
     // Avoid writing scrollTop when the anchor did not move; writing it cancels compositor smooth scroll.
@@ -118,11 +131,6 @@ export const readingSpot = ({
 
     if (line) {
       line.scroll = scrollPosition();
-    }
-
-    // Content above that got taller moved the page, and not the reader.
-    if (lost) {
-      lost.scroll = node.scrollTop;
     }
   };
 

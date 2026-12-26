@@ -8,6 +8,7 @@ import type { Row } from '../prose/markdown.ts';
 import { reveal, textOf } from '../prose/prose.ts';
 import type { DocumentView } from '../prose/prose.ts';
 import type { HeldLine } from '../scroll/heldLine.ts';
+import type { ReadingSpot } from '../scroll/readingSpot.ts';
 import { findAgain, readLines } from '../scroll/sameLine.ts';
 import type { ReadPage } from '../scroll/sameLine.ts';
 import type { KeptPlace, KeptReview } from './kept.ts';
@@ -15,6 +16,7 @@ import { readyLimit, waitWhile } from './waitWhile.ts';
 
 interface Context {
   readonly older: KeptReview;
+  readonly node: Pick<HTMLElement, 'scrollTop'>;
   readonly signal: AbortSignal;
   readonly files: readonly FileEntry[];
   readonly gaps: Pick<Gaps, 'awaitsEnd' | 'openedAt'>;
@@ -27,21 +29,21 @@ interface Context {
   readonly blocks: () => readonly Block[];
   readonly starts: () => ReadonlyMap<number, number>;
   readonly layout: () => Layout;
+  readonly spot: Pick<ReadingSpot, 'chosen' | 'isBelow' | 'lost' | 'seekLine'>;
   readonly scrollPosition: () => number;
+  readonly seek: (top: number) => void;
+  readonly draw: () => void;
+  readonly settleLine: () => void;
   readonly isOnScreen: (element: Element) => boolean;
   /** Whether the code on screen is drawn at its real height. */
   readonly isDrawn: () => boolean;
-  /** Scrolls there and draws it. */
-  readonly goTo: (top: number) => void;
-  /** Puts the top of a line at a distance below the top of the screen, and holds it there. */
-  readonly goToLine: (line: HeldLine & { readonly index: number }, start: number) => void;
   /** Shows the hidden lines whose number became known. */
   readonly showLearned: () => void;
   /** Keeps a row at a distance below the top of the screen, if it is there. */
   readonly pin: (row: Row, distance: number) => boolean;
 }
 
-/** Goes back to where the reader was in the older version of the review. */
+/** Goes back to where the reader was, also in an older version of the review. */
 export interface ReturnToPlace {
   /** Opens the hidden rows that were open in the older version of the review. */
   readonly openRows: (index: number, view: DocumentView) => void;
@@ -49,6 +51,12 @@ export interface ReturnToPlace {
   readonly holdRow: (index: number) => boolean;
   /** Calls back once it is there, unless the review was shown without waiting for it. */
   readonly start: (done: () => void) => void;
+  /**
+   * Goes back to a place that a filter had left out, unless the reader goes elsewhere on the way.
+   * Then picks the file that they had picked there.
+   */
+  readonly goBack: (place: KeptPlace | undefined, pick: (index: number) => void) => void;
+  /** Whether it is on the way to where the reader was in the older version. */
   readonly isReturning: () => boolean;
   /** Waits until the code at the kept place is drawn, unless that takes too long. */
   readonly ready: () => Promise<void>;
@@ -59,6 +67,7 @@ const pagesAtOnce = 40;
 
 export const returnToPlace = ({
   older,
+  node,
   signal,
   files,
   gaps,
@@ -70,11 +79,13 @@ export const returnToPlace = ({
   blocks,
   starts,
   layout,
+  spot,
   scrollPosition,
+  seek,
+  draw,
+  settleLine,
   isOnScreen,
   isDrawn,
-  goTo,
-  goToLine,
   showLearned,
   pin,
 }: Context): ReturnToPlace => {
@@ -82,9 +93,23 @@ export const returnToPlace = ({
   /** The rows of a document to find again once it has loaded. */
   let lostRows: KeptPlace | undefined;
   let hasFoundRow = false;
-  let isReturning = false;
+  /** Where the reader is brought back to, as long as they do not go elsewhere. */
+  let trip: { readonly place: KeptPlace; readonly isWanted: () => boolean } | undefined;
 
+  const isGoingTo = (place: KeptPlace) => trip?.place === place && trip.isWanted();
   const startOf = (index: number) => starts().get(index) ?? 0;
+
+  const goTo = (top: number) => {
+    seek(top);
+    draw();
+  };
+
+  /** Puts the top of a line at a distance below the top of the screen, and holds it there. */
+  const goToLine = (line: HeldLine & { readonly index: number }, start: number) => {
+    spot.seekLine({ ...line, scroll: 0 }, line.place, start);
+    draw();
+    settleLine();
+  };
 
   const openRows = (index: number, view: DocumentView) => {
     const texts = closedRows.get(index);
@@ -103,7 +128,7 @@ export const returnToPlace = ({
   const holdRow = (index: number): boolean => {
     const place = lostRows;
 
-    if (place?.index !== index) {
+    if (place?.index !== index || !isGoingTo(place)) {
       return false;
     }
 
@@ -133,7 +158,8 @@ export const returnToPlace = ({
       return opened ? [{ page, lines: { left, right: [] } }] : [];
     });
 
-  const findKept = async ({ index, page, lines }: KeptPlace, isSure: boolean) => {
+  const findKept = async (place: KeptPlace, isSure: boolean) => {
+    const { index, page, lines } = place;
     const file = files[index];
 
     if (!file || lines.length === 0 || collapsed.has(index)) {
@@ -147,8 +173,8 @@ export const returnToPlace = ({
       (a, b) => Math.abs(a - earlier) - Math.abs(b - earlier),
     );
 
-    const readPlace = async (place: number) => {
-      const number = first + place;
+    const readPlace = async (own: number) => {
+      const number = first + own;
 
       return { page: number, lines: readLines(await cache.load(number, signal)) };
     };
@@ -158,7 +184,7 @@ export const returnToPlace = ({
       const loaded = await Promise.all(near.map(readPlace));
       const all = [...loaded, ...openedPages(index)];
       const next = start + pagesAtOnce;
-      const isLast = next >= closest.length || !isReturning;
+      const isLast = next >= closest.length || !isGoingTo(place);
 
       return (
         findAgain(lines, all, older.sameBase.has(index), isSure) ??
@@ -180,7 +206,7 @@ export const returnToPlace = ({
     const found = await findKept(place, isSure);
 
     // The review can have been shown without waiting any longer, and nothing moves after that.
-    if (!found || !isReturning || signal.aborted) {
+    if (!found || !isGoingTo(place) || signal.aborted) {
       return false;
     }
 
@@ -197,15 +223,15 @@ export const returnToPlace = ({
   };
 
   /** Puts the start of a file back where it was. The files above can still get another height. */
-  const returnToStart = async ({ index, top }: KeptPlace['below'][number]) => {
+  const returnToStart = async (place: KeptPlace, { index, top }: KeptPlace['below'][number]) => {
     const hold = () => {
       goTo(startOf(index) - top);
     };
 
     hold();
-    await waitWhile(() => isReturning && isLoading(), signal);
+    await waitWhile(() => isGoingTo(place) && isLoading(), signal);
 
-    if (isReturning && !signal.aborted) {
+    if (isGoingTo(place) && !signal.aborted) {
       hold();
     }
   };
@@ -213,7 +239,7 @@ export const returnToPlace = ({
   const returnInside = async (place: KeptPlace) => {
     // Hidden lines at the end of the file open only once their number is known.
     if (older.opened.has(place.index)) {
-      await waitWhile(() => isReturning && gaps.awaitsEnd(place.index), signal);
+      await waitWhile(() => isGoingTo(place) && gaps.awaitsEnd(place.index), signal);
       showLearned();
     }
 
@@ -224,53 +250,113 @@ export const returnToPlace = ({
     }
 
     if (next) {
-      await returnToStart(next);
+      await returnToStart(place, next);
+    } else if (isGoingTo(place)) {
+      goTo(startOf(place.index));
     }
   };
 
-  /** Goes back to what is still there of what was on screen, or else to the start of the file. */
-  const returnTo = async (place: KeptPlace) => {
-    const { index, isInside, past, lines, rows } = place;
+  /**
+   * Goes back to what is still there of what was on screen, or else to the start of the file. Until
+   * its pages are read, the reader is at this distance from that start.
+   */
+  const returnTo = async (place: KeptPlace, distance: number) => {
+    const { index, isInside, rows } = place;
 
     if (!starts().has(index)) {
       return;
     }
 
     const isDocument = rows.length > 0 && documents.rendered.has(index) && !collapsed.has(index);
-    const distance = lines.length + rows.length > 0 ? 0 : past;
 
     lostRows = isDocument ? place : undefined;
     goTo(startOf(index) + distance);
-    await waitWhile(() => isReturning && lostRows !== undefined, signal);
+
+    // Only a document that still has to load finds its row by itself.
+    if (documents.loaded.has(index)) {
+      holdRow(index);
+      draw();
+    }
+
+    await waitWhile(() => isGoingTo(place) && lostRows !== undefined, signal);
 
     if (isInside && !hasFoundRow) {
       await returnInside(place);
     }
   };
 
-  const start = (done: () => void) => {
-    if (!older.place) {
-      return;
-    }
-
+  const travel = (next: NonNullable<typeof trip>, distance: number, done: () => void) => {
     const finish = () => {
-      // The review can have been shown without waiting for this.
-      const isInTime = isReturning;
+      // The reader can have gone elsewhere, or seen the review without waiting for this.
+      const isInTime = isGoingTo(next.place);
 
-      isReturning = false;
+      if (trip === next) {
+        trip = undefined;
+      }
 
       if (isInTime) {
         done();
       }
     };
 
-    isReturning = true;
-    // Without its pages, the reader starts at the top of the file.
-    returnTo(older.place).then(finish).catch(finish);
+    trip = next;
+    hasFoundRow = false;
+    returnTo(next.place, distance).then(finish).catch(finish);
+  };
+
+  const start = (done: () => void) => {
+    const { place, lost } = older;
+
+    if (lost) {
+      const { picked, order } = lost;
+      const own = lost.place && { anchor: undefined, delta: 0, order, kept: lost.place };
+
+      spot.lost = { place: own, picked, scroll: node.scrollTop };
+    }
+
+    if (place) {
+      const { lines, rows, past } = place;
+      // Without its pages, the reader starts at the top of the file.
+      const distance = lines.length + rows.length > 0 ? 0 : past;
+
+      travel({ place, isWanted: () => true }, distance, done);
+    }
+  };
+
+  const goBack = (place: KeptPlace | undefined, pick: (index: number) => void) => {
+    const { lost, chosen } = spot;
+
+    if (!place || !lost) {
+      return;
+    }
+
+    const end = performance.now() + readyLimit;
+
+    const isWanted = () => {
+      const isHere = spot.lost === lost && lost.scroll === node.scrollTop;
+
+      return isHere && spot.chosen === chosen && performance.now() < end;
+    };
+
+    // The place is on screen from the start, and most often it did not move.
+    const distance = place.rows.length > 0 ? 0 : place.past;
+
+    travel({ place, isWanted }, distance, () => {
+      const isAllThere = lost.place?.order.every((index) => starts().has(index));
+
+      // Files that are still left out can keep it from getting to the top.
+      if (isAllThere === true) {
+        spot.lost = undefined;
+      }
+
+      if (lost.picked !== undefined && !chosen && spot.isBelow(lost.picked)) {
+        pick(lost.picked);
+      }
+    });
   };
 
   const isReady = () => {
-    const isPlaced = !isReturning && lostRows === undefined;
+    const isPlaced = !trip && lostRows === undefined;
 
     return isPlaced && !isLoading() && isDrawn();
   };
@@ -280,9 +366,11 @@ export const returnToPlace = ({
 
     await waitWhile(() => performance.now() < end && !isReady(), signal);
 
-    isReturning = false;
+    trip = undefined;
     lostRows = undefined;
   };
 
-  return { openRows, holdRow, start, isReturning: () => isReturning, ready };
+  const isReturning = () => trip !== undefined && trip.place === older.place;
+
+  return { openRows, holdRow, start, goBack, isReturning, ready };
 };

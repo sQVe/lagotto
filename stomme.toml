@@ -387,6 +387,7 @@ imports = [
 path = "src/ui/DiffView/arranging/listing.ts"
 imports = [
   "ui/DiffView/arranging/folding",
+  "ui/DiffView/kept",
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/scroll/readingSpot",
@@ -558,6 +559,7 @@ imports = [
   "ui/DiffView/pages/pageCache",
   "ui/DiffView/prose",
   "ui/DiffView/scroll/heldLine",
+  "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/sameLine",
 ]
 
@@ -920,6 +922,7 @@ imports = []
 path = "src/ui/DiffView/scroll/readingSpot.ts"
 imports = [
   "kit/style/rowHeights",
+  "ui/DiffView/kept",
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",

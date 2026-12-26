@@ -231,10 +231,14 @@ export const viewport = (
 
   const scrolling = scroller({
     ...review,
-    moved() {
+    moved(from) {
       if (spot.chosen) {
         spot.chosen.scroll = scrolling.physicalScrollTop();
         spot.chosen.viewport = scrolling.viewHeight();
+      }
+
+      if (spot.lost?.scroll === from) {
+        spot.lost.scroll = scrolling.physicalScrollTop();
       }
     },
   });
@@ -622,15 +626,6 @@ export const viewport = (
   const returning = returnToPlace({
     ...arranged,
     older,
-    goTo(top) {
-      scrolling.seek(top);
-      draw();
-    },
-    goToLine(line, start) {
-      spot.seekLine({ ...line, scroll: 0 }, line.place, start);
-      draw();
-      settle.settle();
-    },
     showLearned: late.show,
     pin: spot.pin,
   });
@@ -728,6 +723,7 @@ export const viewport = (
         picked: spot.chosen?.index === spot.current ? undefined : spot.chosen?.index,
         opened: gaps.keep(),
         ...seen.documentsNow(),
+        lost: list.leftOut(),
       };
     },
     sayStates(next): void {
@@ -777,7 +773,9 @@ export const viewport = (
     },
     hide: whitespaces.turn,
     // Files and pages keep their numbers, so the reading position and the open diffs survive.
-    arrange: list.arrange,
+    arrange(next): void {
+      returning.goBack(list.arrange(next, seen.placeNow), move.pick);
+    },
     close(): void {
       sizes.close();
       needs.close();

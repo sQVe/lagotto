@@ -6,8 +6,8 @@ interface Context {
   /** What is as high as the review, or as high as the browser allows. */
   readonly track: HTMLElement;
   readonly laid: Pick<LaidOut, 'plan'>;
-  /** The place changed by itself, and not because the reader scrolled. */
-  readonly moved: () => void;
+  /** The place changed by itself, and not because the reader scrolled. Says where it was. */
+  readonly moved: (from: number) => void;
 }
 
 /** What is on screen while pages are drawn, read once because each read would lay them out. */
@@ -50,8 +50,11 @@ export const scroller = ({ node, track, laid, moved }: Context): Scroller => {
 
   const read = (physicalTop: number) => landing.read(physicalTop, scale, maximum);
   const viewHeight = () => activeView?.height ?? node.clientHeight;
+  const physicalScrollTop = () => activeView?.physicalTop ?? node.scrollTop;
 
   const seek = (top: number) => {
+    const from = physicalScrollTop();
+
     node.scrollTop = top / scale;
     landing.record(node.scrollTop, top);
 
@@ -60,7 +63,7 @@ export const scroller = ({ node, track, laid, moved }: Context): Scroller => {
       activeView.top = read(node.scrollTop);
     }
 
-    moved();
+    moved(from);
   };
 
   const resize = (force = false) => {
@@ -74,6 +77,7 @@ export const scroller = ({ node, track, laid, moved }: Context): Scroller => {
     lastPlanTop = top;
     lastViewportHeight = currentHeight;
     const height = canvasHeight(top, currentHeight);
+    const from = physicalScrollTop();
 
     maximum = height - currentHeight;
     track.style.height = Math.min(height, canvasLimit) + 'px';
@@ -84,14 +88,14 @@ export const scroller = ({ node, track, laid, moved }: Context): Scroller => {
       scale = canvasScale(height, currentHeight, node.scrollHeight - currentHeight);
     }
 
-    moved();
+    moved(from);
   };
 
   return {
     scale: () => scale,
     maximum: () => maximum,
     viewHeight,
-    physicalScrollTop: () => activeView?.physicalTop ?? node.scrollTop,
+    physicalScrollTop,
     scrollPosition: () => activeView?.top ?? read(node.scrollTop),
     read,
     seek,
