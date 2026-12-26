@@ -153,7 +153,11 @@ const widen = (rows: readonly number[], wrappedHeight: number, scrollTop: number
 };
 
 /** Lists fewer files, draws the first one lower than it was guessed to be, and lists all again. */
-const filterAndBack = (review: ReturnType<typeof openReview>, listed: readonly number[]) => {
+const filterAndBack = (
+  review: ReturnType<typeof openReview>,
+  listed: readonly number[],
+  meanwhile: () => void = () => undefined,
+) => {
   const { order, laid, scrolling, spot } = review;
   const all = order.listed;
 
@@ -175,6 +179,7 @@ const filterAndBack = (review: ReturnType<typeof openReview>, listed: readonly n
   });
 
   list.arrange(listed);
+  meanwhile();
   review.measure(0, 900);
   spot.checkChosen();
   list.arrange(all);
@@ -210,6 +215,19 @@ test('goes back to a file that was left out, also when the review got shorter me
   filterAndBack(review, [0, 1]);
 
   expect(scrolling.scrollPosition()).toBe(laid.startOf(2));
+});
+
+test('stays where the reader went while a file was left out', () => {
+  const review = openReview([60, 10, 60]);
+  const { node, laid, scrolling } = review;
+
+  scrolling.seek(laid.startOf(2));
+
+  filterAndBack(review, [0, 1], () => {
+    node.scrollTop = 100;
+  });
+
+  expect(scrolling.scrollPosition()).toBe(100);
 });
 
 test('brings a file back to the top that could not stay there while others were left out', () => {
