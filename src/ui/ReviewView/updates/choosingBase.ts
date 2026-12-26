@@ -1,6 +1,6 @@
 import { ReviewDefinition } from '../definition.ts';
 import { FindBases } from '../host.ts';
-import { loadBase } from '../loading.ts';
+import { loadBase } from '../versions/loading.ts';
 
 /** Lists the branches to compare with, and loads the review against another one. */
 export const choosingBaseUpdates = {

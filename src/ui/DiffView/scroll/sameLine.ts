@@ -9,6 +9,8 @@ interface PageLine {
   readonly text: string;
   /** Whether only its own version has it. */
   readonly isChanged: boolean;
+  /** The number that an unchanged line of the old version has in the new one. */
+  readonly newNumber?: number;
 }
 
 /** The lines of each version on a page, from the top down. */
@@ -58,7 +60,7 @@ export const readLines = (text: string): PageLines => {
     const line = { text: signed.slice(1), isChanged: sign !== ' ' };
 
     if (sign !== '+') {
-      left.push({ ...line, number: old++ });
+      left.push({ ...line, number: old++, ...(sign !== '-' && { newNumber: next }) });
     }
 
     if (sign !== '-') {
@@ -149,25 +151,35 @@ const findByText = (
 
 /**
  * Finds the first line from the top of the screen that a newer diff still has. To be sure of one that
- * is found by its text, a line around it has to be the same too. Otherwise the only one will do.
+ * is found by its text, a line around it has to be the same too. Otherwise the only one will do. In
+ * another view of the same code, a line can be unchanged in one and added in the other.
  */
 export const findAgain = (
   seen: readonly SeenLine[],
   pages: readonly ReadPage[],
   isSameBase: boolean,
-  isSure = false,
+  { isSure = false, isSameCode = false } = {},
 ): { readonly line: SeenLine; readonly page: number; readonly place: number } | undefined => {
   const sides = {
     left: listLines(pages, 'left'),
     right: listLines(pages, 'right'),
   };
 
+  /** The unchanged lines are around the added ones too. */
+  const textsOf = (side: Side) =>
+    new Map(
+      seen.flatMap((line) => {
+        const number = line.side === side ? line.number : line.newNumber;
+
+        return number === undefined ? [] : [[number, line.text] as const];
+      }),
+    );
+
   const search = (side: Side) => {
     const list = sides[side];
-    const own = seen.filter((line) => line.side === side);
     const places = Map.groupBy(list.keys(), (index) => list[index]?.text ?? '');
 
-    return { list, byText: places, texts: new Map(own.map(({ number, text }) => [number, text])) };
+    return { list, byText: places, texts: textsOf(side) };
   };
 
   const known = { left: search('left'), right: search('right') };
@@ -178,11 +190,25 @@ export const findAgain = (
       ? findByText(line, known[line.side].texts, known[line.side], isSure)
       : undefined;
 
+  const asAdded = (line: SeenLine) => {
+    const isUnchanged = line.side === 'left' && !line.isChanged;
+
+    return isSameCode && isUnchanged && isTelling(line.text)
+      ? findByText(line, known.left.texts, known.right, isSure)
+      : undefined;
+  };
+
   for (const line of seen) {
     const place = line.side === 'left' && isSameBase ? byNumber(line) : byText(line);
 
     if (place) {
       return { line, page: place.page, place: place.line };
+    }
+
+    const added = asAdded(line);
+
+    if (added) {
+      return { line: { ...line, side: 'right' }, page: added.page, place: added.line };
     }
   }
 

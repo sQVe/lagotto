@@ -10,7 +10,7 @@ import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
 import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
 import { CopyComments, EnterBeside, FocusDiff, WaitForDeleted, WaitForNotice } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
-import { ReadCommentCode, ReadReview, SaveComments, SaveMarks } from '../host.ts';
+import { NoteCopy, ReadCommentCode, ReadReview, SaveComments, SaveMarks } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
 const comment = {
@@ -221,10 +221,20 @@ it.effect('a copy reads the code of the comments first', () =>
       '> Why?\n',
     ].join('\n\n');
 
-    story.expectExact(CopyComments.make({ text }));
+    const copied = { version: 0, comments: [{ id: 'a', text: 'Why?' }] };
+
+    story.expectExact(CopyComments.make({ text, ...copied }));
+
+    // What is written while the clipboard is slow was not copied.
+    story
+      .keepPending(CopyComments)
+      .send(ReviewMessage.ChangedComment({ comment: { ...comment, text: 'Why not?' } }))
+      .resolve(SaveComments, ReviewMessage.SavedComments());
 
     story
-      .resolve(CopyComments, ReviewMessage.CopiedComments())
+      .resolve(CopyComments, ReviewMessage.CopiedComments(copied))
+      .expectExact(WaitForNotice.make({}), NoteCopy.make(copied))
+      .resolve(NoteCopy, ReviewMessage.NotedCopy())
       .resolve(WaitForNotice, ReviewMessage.CompletedNotice());
   }),
 );
