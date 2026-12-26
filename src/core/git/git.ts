@@ -743,6 +743,7 @@ const build = Effect.fn('build')(
       findSimilar,
       findUnchanged: unchanged.find,
       openUnchanged: unchanged.open,
+      listUnchanged: unchanged.paths,
       readUnchanged: (path: string) =>
         Effect.map(unchanged.read(path), (bytes) => linesOf(bytes.toString('utf8'))),
       findChanges,

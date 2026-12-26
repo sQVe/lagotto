@@ -1,7 +1,8 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { ConfigProvider, Effect, Fiber, FileSystem, Schedule } from 'effect';
-import { expect } from 'vitest';
+import { ConfigProvider, Effect, Fiber, FileSystem, identity, Schedule } from 'effect';
+import { TestClock } from 'effect/testing';
+import { expect, vi } from 'vitest';
 
 import { readReview } from '../src/core/git/git.ts';
 import { suggestFiles } from '../src/core/suggestions/suggestions.ts';
@@ -14,6 +15,7 @@ process.env.GIT_CONFIG_NOSYSTEM = '1';
 /** Stands in for Claude Code. Writes down how it was started and says what is in a file. */
 const agent = `#!/bin/sh
 here=$(dirname "$0")
+if [ "$1" = auth ]; then cat "$here/account"; exit; fi
 printf '%s\\n' "$@" > "$here/arguments"
 pwd > "$here/folder"
 env > "$here/environment"
@@ -21,7 +23,8 @@ cat > "$here/question"
 cat "$here/answer"
 `;
 
-const started = { type: 'system', subtype: 'init', apiKeySource: 'none' };
+const started = { type: 'system', subtype: 'init' };
+const plan = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' };
 
 const claimed = {
   path: 'queue.ts',
@@ -66,11 +69,18 @@ const prepare = Effect.gen(function* () {
   const answer = (...claims: readonly unknown[]) =>
     say(started, { type: 'result', is_error: false, structured_output: { files: claims } });
 
+  const signIn = (account: Readonly<Record<string, string | boolean>>) =>
+    files.writeFileString(tools + '/account', JSON.stringify(account));
+
   yield* install(agent);
+  yield* signIn(plan);
 
   const review = yield* readReview(root);
   const all = Array.from(review.files.keys());
-  const searched = ConfigProvider.fromUnknown({ PATH: tools + ':/usr/bin:/bin' });
+
+  const searched = ConfigProvider.fromUnknown({
+    PATH: [root, tools, '/usr/bin', '/bin'].join(':'),
+  });
 
   const suggest = (indices: readonly number[] = all) =>
     suggestFiles(review, indices).pipe(
@@ -80,7 +90,7 @@ const prepare = Effect.gen(function* () {
   const indexOf = (path: string) => review.files.findIndex((file) => file.path === path);
   const recorded = (name: string) => files.readFileString(tools + '/' + name);
 
-  return { files, root, tools, write, install, say, answer, suggest, indexOf, recorded };
+  return { files, root, tools, write, install, signIn, say, answer, suggest, indexOf, recorded };
 });
 
 it.live('suggests a file with its reason and the line elsewhere', () =>
@@ -159,26 +169,66 @@ it.live('checks the answer against the review when the working files are newer',
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.live('gives the agent the changes, only reading tools and no key', () =>
+it.live('gives the agent the changes, and lets it only read the checkout', () =>
   Effect.gen(function* () {
     const { root, answer, suggest, recorded } = yield* prepare;
 
-    process.env.ANTHROPIC_API_KEY = 'secret-key';
     yield* answer();
-
-    yield* suggest().pipe(
-      Effect.ensuring(Effect.sync(() => Reflect.deleteProperty(process.env, 'ANTHROPIC_API_KEY'))),
-    );
+    yield* suggest();
 
     const passed = (yield* recorded('arguments')).split('\n');
     const question = yield* recorded('question');
 
-    expect(yield* recorded('folder')).toBe(root + '\n');
-    expect(yield* recorded('environment')).not.toContain('secret-key');
-    expect(passed).toEqual(expect.arrayContaining(['--restricted', '--safe-mode']));
-    expect(passed[passed.indexOf('--tools') + 1]).toBe('Read,Grep,Glob');
+    // Without one of these it can write, run what the branch says or ask the reader.
+    expect(passed.slice(0, passed.indexOf('--json-schema'))).toEqual([
+      '--print',
+      '--model',
+      'sonnet',
+      '--safe-mode',
+      '--restricted',
+      '--strict-mcp-config',
+      '--tools',
+      'Read,Grep,Glob',
+      '--permission-prompts',
+      'none',
+      '--no-session-persistence',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--add-dir',
+      root,
+    ]);
+
     expect(question).toContain('+export const take = (limit: number) => limit;');
     expect(question).not.toContain('pnpm-lock.yaml');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+const keys = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'];
+
+it.live('starts the agent outside the checkout, without keys', () =>
+  Effect.gen(function* () {
+    const { files, root, tools, answer, suggest, recorded } = yield* prepare;
+
+    const addKeys = Effect.sync(() => {
+      keys.forEach((key) => vi.stubEnv(key, 'secret-key'));
+    });
+
+    yield* answer();
+
+    yield* Effect.acquireUseRelease(
+      addKeys,
+      () => suggest([0, 1, 2]),
+      () => Effect.sync(() => vi.unstubAllEnvs()),
+    );
+
+    const environment = yield* recorded('environment');
+    const folder = (yield* recorded('folder')).trim();
+
+    expect(environment).not.toContain('secret-key');
+    expect(environment.split('\n')).toContain(`PATH=${tools}:/usr/bin:/bin`);
+    expect(folder).not.toContain(root);
+    expect(yield* files.exists(folder)).toBe(false);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -232,7 +282,6 @@ it.live.each([
     'not signed in',
   ],
   ['has an old sign-in', [started, failed({ api_error_status: 401 })], 'not signed in'],
-  ['uses an API key', [{ ...started, apiKeySource: 'user' }], 'API key'],
   ['reports a problem', [started, failed({ result: 'Usage limit reached' })], 'Usage limit'],
   ['says nothing', [], 'without an answer'],
   ['answers in another shape', [started, { type: 'result', is_error: false }], 'cannot read'],
@@ -243,6 +292,23 @@ it.live.each([
     yield* say(...messages);
 
     expect((yield* Effect.flip(suggest())).message).toContain(expected);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live.each([
+  ['nobody is signed in', { ...plan, loggedIn: false, authMethod: 'none' }, 'not signed in'],
+  ['it has an API key', { ...plan, authMethod: 'api_key' }, 'billed for each use'],
+  ['it uses another provider', { ...plan, apiProvider: 'bedrock' }, 'billed for each use'],
+  ['it does not say which account it uses', {}, 'up to date'],
+] as const)('asks nothing when %s', ([, account, expected]) =>
+  Effect.gen(function* () {
+    const { files, tools, answer, signIn, suggest } = yield* prepare;
+
+    yield* answer(claimed);
+    yield* signIn(account);
+
+    expect((yield* Effect.flip(suggest())).message).toContain(expected);
+    expect(yield* files.exists(tools + '/question')).toBe(false);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -258,20 +324,52 @@ it.live('says so when Claude Code is missing or only in the checkout', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+/** Never answers, and starts a program that ignores a request to stop. */
+const endless = `#!/bin/sh
+if [ "$1" = auth ]; then cat "$(dirname "$0")/account"; exit; fi
+trap '' TERM
+sleep 60 &
+echo $! > "$0.part"
+mv "$0.part" "$0.child"
+wait
+`;
+
+const startEndless = Effect.fn('startEndless')(function* (
+  live: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E> = identity,
+) {
+  const { files, tools, install, suggest } = yield* prepare;
+
+  yield* install(endless);
+
+  const running = yield* Effect.forkChild(suggest());
+
+  const reading = files
+    .readFileString(tools + '/claude.child')
+    .pipe(Effect.retry({ times: 80, schedule: Schedule.spaced('25 millis') }));
+
+  const child = yield* live(reading);
+
+  return { running, isAlive: () => process.kill(Number(child), 0) };
+});
+
 it.live('leaves no process behind when it is stopped', () =>
   Effect.gen(function* () {
-    const { files, tools, install, suggest } = yield* prepare;
-    const script = '#!/bin/sh\nsleep 60 &\necho $! > "$0.part"\nmv "$0.part" "$0.child"\nwait\n';
-
-    yield* install(script);
-
-    const running = yield* Effect.forkChild(suggest());
-
-    const child = yield* files
-      .readFileString(tools + '/claude.child')
-      .pipe(Effect.retry({ times: 80, schedule: Schedule.spaced('25 millis') }));
+    const { running, isAlive } = yield* startEndless();
 
     yield* Fiber.interrupt(running);
-    expect(() => process.kill(Number(child), 0)).toThrow('ESRCH');
+    expect(isAlive).toThrow('ESRCH');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('stops an agent that takes too long', () =>
+  Effect.gen(function* () {
+    const { running, isAlive } = yield* startEndless(TestClock.withLive);
+
+    yield* TestClock.adjust('4 minutes');
+    expect(isAlive()).toBe(true);
+    yield* TestClock.adjust('1 minute');
+    yield* TestClock.adjust('2 seconds');
+    expect((yield* Effect.flip(Fiber.join(running))).message).toContain('5 minutes');
+    expect(isAlive).toThrow('ESRCH');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

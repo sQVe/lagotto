@@ -1,5 +1,4 @@
 import { plainText } from '../plainText.ts';
-import type { Claim } from './question.ts';
 
 const reasonLimit = 200;
 
@@ -35,28 +34,24 @@ export const lineWith = (
     : undefined;
 };
 
-const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+const isNamed = (path: string, name: string) => ('/' + path).endsWith('/' + name);
 
-const extensionOf = (path: string) => /\.[^./]+$/u.exec(path)?.[0];
+/** The words of a reason that can be a file name, without what surrounds them. */
+const namesIn = (reason: string) =>
+  reason.match(/[\p{L}\p{N}_@.][\p{L}\p{N}_@/.-]*\.\p{L}\w*/gu) ?? [];
 
-/**
- * Whether a reason names a file that it does not quote. The files of the review tell a file name from
- * code such as `review.files`.
- */
+/** Whether a reason names a file of the repository other than the quoted ones. */
 export const namesOthers = (
-  { reason, path, elsewhere }: Claim,
-  paths: readonly string[],
-): boolean => {
-  const extensions = new Set([...paths, elsewhere?.path ?? ''].map(extensionOf));
-  const quoted = new Set([path, elsewhere?.path ?? path].map(nameOf));
-  const names = reason.match(/[\w@/.-]*\w\.\w+/gu) ?? [];
+  reason: string,
+  { quoted, all }: { readonly quoted: readonly string[]; readonly all: readonly string[] },
+): boolean =>
+  namesIn(reason)
+    .filter((name) => !quoted.some((path) => isNamed(path, name)))
+    .some((name) => all.some((path) => isNamed(path, name)));
 
-  return names.some((name) => extensions.has(extensionOf(name)) && !quoted.has(nameOf(name)));
-};
-
-/** A reason as it is shown. Line numbers go, because the agent can get them wrong. */
+/** A reason as it is shown. Line numbers after a file name go, because the agent can get them wrong. */
 export const reasonText = (reason: string): string => {
-  const unnumbered = reason.replaceAll(/(\.\w+):\d+(?:[-–]\d+)?/gu, '$1');
+  const unnumbered = reason.replaceAll(/(\.\p{L}\w*):\d+(?:[-–]\d+)?/gu, '$1');
   const line = unnumbered.replaceAll(/\s+/gu, ' ').trim();
 
   return plainText(line, reasonLimit);

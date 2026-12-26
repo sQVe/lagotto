@@ -25,22 +25,26 @@ test('finds the quoted line nearest to the named one', () => {
   expect(lineWith(calls, { text: 'write(file);', line: 1 })).toBeUndefined();
 });
 
-const place = { path: 'src/host.ts', line: 1, text: 'x' };
-const paths = ['src/git.ts', 'src/queue.ts'];
+const files = {
+  quoted: ['src/git.ts', 'src/old.ts', 'src/app/host.ts'],
+  all: ['src/git.ts', 'src/app/host.ts', 'src/ui/host.ts', 'src/ui/git.ts', 'run.py', 'a.json'],
+};
 
 test.for([
-  ['Adds readDiff, which git.ts calls', undefined, false],
-  ['Adds review.files and a.b', undefined, false],
-  ['host.ts calls it', place, false],
-  ['src/host.ts:12 calls it', place, false],
-  ['queue.ts calls it', undefined, true],
-  ['app/main.ts and host.ts call it', place, true],
-] as const)('tells whether %j names a file without a quote', ([reason, elsewhere, expected]) => {
-  const claim = { path: 'src/git.ts', reason, quote: '', ...(elsewhere && { elsewhere }) };
-
-  expect(namesOthers(claim, paths)).toBe(expected);
+  ['Adds readDiff, which git.ts calls', false],
+  ['Adds review.files, needs Node.js and reads b.json', false],
+  ['src/app/host.ts:12 and app/host.ts call it.', false],
+  ['Renamed from old.ts', false],
+  ['ui/git.ts calls it', true],
+  ['Called by host.ts and (run.py)', true],
+  ['Reads `a.json`.', true],
+] as const)('tells whether %j names a file without a quote: %s', ([reason, expected]) => {
+  expect(namesOthers(reason, files)).toBe(expected);
 });
 
-test('shows a reason on one line, without line numbers', () => {
-  expect(reasonText(' Called from\nhost.ts:12-14 \u202E')).toBe('Called from host.ts \uFFFD');
+test.for([
+  [' Called from\nhost.ts:12-14 \u202E', 'Called from host.ts \uFFFD'],
+  ['Listens on 127.0.0.1:8080', 'Listens on 127.0.0.1:8080'],
+] as const)('shows the reason %j on one line, without line numbers of files', ([reason, shown]) => {
+  expect(reasonText(reason)).toBe(shown);
 });

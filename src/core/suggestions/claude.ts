@@ -1,20 +1,10 @@
-import { Effect, Option, Schema, Stream } from 'effect';
-import type { FileSystem } from 'effect';
+import { Effect, FileSystem, Option, Schema, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import { plainText } from '../plainText.ts';
 import { programsOutside } from '../programs.ts';
 import { ReviewError } from '../review.ts';
-
-/** With one of these, Claude Code can bill something else than the reader's plan. */
-const otherBills = {
-  ANTHROPIC_API_KEY: undefined,
-  ANTHROPIC_AUTH_TOKEN: undefined,
-  CLAUDE_CODE_USE_BEDROCK: undefined,
-  CLAUDE_CODE_USE_VERTEX: undefined,
-  CLAUDE_CODE_USE_FOUNDRY: undefined,
-};
 
 const flags = [
   '--print',
@@ -35,10 +25,10 @@ const flags = [
   '--verbose',
 ];
 
-const Started = Schema.Struct({
-  type: Schema.Literal('system'),
-  subtype: Schema.Literal('init'),
-  apiKeySource: Schema.String,
+const Account = Schema.Struct({
+  loggedIn: Schema.Boolean,
+  authMethod: Schema.String,
+  apiProvider: Schema.String,
 });
 
 const Ended = Schema.Struct({
@@ -50,19 +40,24 @@ const Ended = Schema.Struct({
   api_error_status: Schema.optionalKey(Schema.NullOr(Schema.Int)),
 });
 
-const Message = Schema.fromJsonString(Schema.Union([Started, Ended]));
+const accountText = Schema.fromJsonString(Account);
+const endedText = Schema.fromJsonString(Ended);
+const readAccount = Schema.decodeUnknownOption(accountText);
+const readEnded = Schema.decodeUnknownOption(endedText);
 
-const readMessage = Schema.decodeUnknownOption(Message);
+/** The ways to sign in that use a plan. Others are billed for each use. */
+const plans = new Set(['claude.ai', 'oauth_token']);
 
 const messageLimit = 200;
 const unauthorized = 401;
 
 const signedOut = 'Claude Code is not signed in. Run claude in a terminal, sign in and try again.';
 
-const usesKey =
-  'Claude Code is signed in with an API key, which costs extra. Sign in with your Claude plan and try again.';
+const otherBill =
+  'Claude Code is set up with an account that is billed for each use. Sign in with your Claude plan and try again.';
 
-const noAnswer = 'Claude Code stopped without an answer. Try again.';
+const noAnswer =
+  'Claude Code stopped without an answer. Check that it is up to date and try again.';
 
 const readEnd = (ended: typeof Ended.Type) => {
   const { result = '', api_error: fault, api_error_status: status } = ended;
@@ -81,9 +76,52 @@ const readEnd = (ended: typeof Ended.Type) => {
   return Effect.fail(new ReviewError({ message }));
 };
 
+const start = (
+  program: string,
+  args: readonly string[],
+  { path, folder, input = '' }: { path: string; folder: string; input?: string },
+) =>
+  ChildProcess.make(program, args, {
+    cwd: folder,
+    extendEnv: true,
+    env: {
+      ANTHROPIC_API_KEY: undefined,
+      ANTHROPIC_AUTH_TOKEN: undefined,
+      CLAUDECODE: undefined,
+      PATH: path,
+    },
+    stdin: Stream.encodeText(Stream.make(input)),
+    stderr: 'ignore',
+    forceKillAfter: '2 seconds',
+  });
+
+/** Fails unless Claude Code would use the reader's plan. */
+const checkAccount = Effect.fn('checkAccount')(function* (
+  program: string,
+  where: { path: string; folder: string },
+) {
+  const child = yield* start(program, ['auth', 'status', '--json'], where);
+  const output = yield* child.stdout.pipe(Stream.decodeText, Stream.mkString);
+  const account = Option.getOrUndefined(readAccount(output));
+
+  if (account === undefined) {
+    return yield* new ReviewError({ message: noAnswer });
+  }
+
+  if (!account.loggedIn) {
+    return yield* new ReviewError({ message: signedOut });
+  }
+
+  if (account.apiProvider !== 'firstParty' || !plans.has(account.authMethod)) {
+    return yield* new ReviewError({ message: otherBill });
+  }
+
+  return undefined;
+}, Effect.scoped);
+
 /**
  * Asks Claude Code one question about a checkout, which it can read and not change. It uses the
- * reader's own sign-in. Interrupting this stops it.
+ * reader's own plan. Interrupting this stops it.
  */
 export const askClaude: (
   root: string,
@@ -95,8 +133,9 @@ export const askClaude: (
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 > = Effect.fn('askClaude')(
   function* (root: string, question: string, schema: string) {
-    const programs = yield* programsOutside(root);
-    const program = yield* programs.find('claude');
+    const files = yield* FileSystem.FileSystem;
+    const { path, find } = yield* programsOutside(root);
+    const program = yield* find('claude');
 
     if (program === undefined) {
       return yield* new ReviewError({
@@ -104,39 +143,29 @@ export const askClaude: (
       });
     }
 
-    const child = yield* ChildProcess.make(program, [...flags, '--json-schema', schema], {
-      cwd: root,
-      extendEnv: true,
-      env: { ...otherBills, CLAUDECODE: undefined, PATH: programs.path },
-      stdin: Stream.encodeText(Stream.make(question)),
-      stderr: 'ignore',
-      forceKillAfter: '2 seconds',
-    }).pipe(
-      Effect.mapError(() => new ReviewError({ message: 'Claude Code did not start. Try again.' })),
-    );
+    // Started in the checkout, a program can load settings that the branch put there.
+    const folder = yield* files.makeTempDirectoryScoped();
+
+    yield* checkAccount(program, { path, folder });
+
+    const args = [...flags, '--add-dir', root, '--json-schema', schema];
+    const child = yield* start(program, args, { path, folder, input: question });
 
     const ended = yield* child.stdout.pipe(
       Stream.decodeText,
       Stream.splitLines,
-      Stream.map((line) => readMessage(line)),
+      Stream.map((line) => readEnded(line)),
       Stream.filter(Option.isSome),
-      Stream.map(({ value }) => value),
-      Stream.mapError(() => new ReviewError({ message: noAnswer })),
-      Stream.tap((message) =>
-        message.type === 'system' && message.apiKeySource !== 'none'
-          ? Effect.fail(new ReviewError({ message: usesKey }))
-          : Effect.void,
-      ),
-      Stream.filter((message) => message.type === 'result'),
       Stream.runHead,
     );
 
-    return yield* Option.match(ended, {
+    return yield* Option.match(Option.flatten(ended), {
       onNone: () => Effect.fail(new ReviewError({ message: noAnswer })),
       onSome: readEnd,
     });
   },
   Effect.scoped,
+  Effect.catchTag('PlatformError', () => Effect.fail(new ReviewError({ message: noAnswer }))),
   Effect.timeoutOrElse({
     duration: '5 minutes',
     orElse: () =>

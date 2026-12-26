@@ -24,6 +24,11 @@ interface UnchangedFiles {
   readonly open: (
     path: string,
   ) => Effect.Effect<Opened, ReviewError, ChildProcessSpawner.ChildProcessSpawner>;
+  readonly paths: Effect.Effect<
+    readonly string[],
+    ReviewError,
+    ChildProcessSpawner.ChildProcessSpawner
+  >;
   /** Reads all of such a file. */
   readonly read: (
     path: string,
@@ -226,6 +231,7 @@ export const unchangedFiles = ({
 
       return bestOf(best, query);
     }),
+    paths: Effect.map(list, (listed) => Array.from(listed.keys())),
     read,
     // One at a time, because the pages of a file follow each other.
     open: (path) => opening.withPermit(load(path)),

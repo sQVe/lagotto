@@ -201,7 +201,14 @@ it.live('stops the coding agent when the window closes', () =>
     const root = yield* files.makeTempDirectoryScoped();
     const tools = yield* files.makeTempDirectoryScoped();
     const started = tools + '/started';
-    const script = `#!/bin/sh\necho $$ > '${started}.part'\nmv '${started}.part' '${started}'\nsleep 60\n`;
+    const account = '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}';
+
+    const script = `#!/bin/sh
+if [ "$1" = auth ]; then echo '${account}'; exit; fi
+echo $$ > '${started}.part'
+mv '${started}.part' '${started}'
+sleep 60
+`;
 
     yield* createFixture(root);
     yield* files.writeFileString(tools + '/claude', script);
