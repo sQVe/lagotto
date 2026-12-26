@@ -76,6 +76,7 @@ it.effect('lists what each comment is about, and deletes those outside the diff'
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     const shown = [
+      comment,
       { kind: 'review' as const, id: 'r', text: 'Good split.' },
       { kind: 'file' as const, id: 'f', index: 0, text: 'Move this.' },
       { kind: 'file' as const, id: 'g', index: noFile, path: 'src/old.ts', text: 'Keep this.' },
@@ -83,13 +84,13 @@ it.effect('lists what each comment is about, and deletes those outside the diff'
 
     scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, comments: { shown } }));
     scene.expectMount(ResizePanel({}));
-    scene.click(button(commentsName + ', 3 comments'));
+    scene.click(button(commentsName + ', 4 comments'));
     scene.resolve(EnterBeside, ReviewMessage.MovedFocus());
     scene.expectMount(PaneKeys({})).expectMount(DividePanes({ share: 3 }));
 
     scene.expect(button('Good split., Whole review')).toExist();
     scene.expect(button('Move this., one.ts, whole file')).toExist();
     scene.expect(button('Keep this., src/old.ts, whole file, no longer in the review')).toExist();
-    scene.expect(button('Delete comment')).toHaveCount(2);
+    scene.expect(button('Delete comment')).toHaveCount(3);
   }),
 );

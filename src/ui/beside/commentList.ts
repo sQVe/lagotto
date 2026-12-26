@@ -59,7 +59,7 @@ export const commentList = <M>(
     const { id } = comment;
     const text = nameAttachments(comment.text);
     const { whole, name, detail } = subjectOf(comment, files);
-    const isInDiff = comment.kind !== 'review' && files[comment.index] !== undefined;
+    const isInDiff = comment.kind === 'lines' && files[comment.index] !== undefined;
     const isChosen = id === chosen;
     const current = isChosen ? 'true' : undefined;
     const stop = isChosen ? '0' : '-1';
