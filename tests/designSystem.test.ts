@@ -1,6 +1,6 @@
 import { globSync, readFileSync } from 'node:fs';
 
-import { AtRule, parse } from 'postcss';
+import { AtRule, parse, Rule } from 'postcss';
 import stylelint from 'stylelint';
 import { describe, expect, test } from 'vitest';
 
@@ -150,6 +150,28 @@ describe('styles', () => {
     ['@tailwind base;', 'at-rule-no-unknown'],
   ] as const)('%s breaks a rule', async ([code, rule]) => {
     expect(await brokenRules(code)).toContain(rule);
+  });
+
+  test.for([
+    ['src/kit/overlays/commandPalette.css', '.paletteItem[data-highlighted]'],
+    ['src/kit/overlays/menu.css', '.menuItem[data-highlighted]'],
+    ['src/ui/filterMenu.css', '.filterOption:focus-visible'],
+  ] as const)('%s outlines %s in high contrast mode', ([path, row]) => {
+    const outlines: string[] = [];
+
+    parse(readFileSync(path, 'utf8')).walkAtRules('media', (media) => {
+      if (media.params !== '(forced-colors: active)') {
+        return;
+      }
+
+      media.walkDecls('outline', ({ parent, value }) => {
+        if (parent instanceof Rule && parent.selector === row) {
+          outlines.push(value);
+        }
+      });
+    });
+
+    expect(outlines).toEqual(['2px solid var(--color-focus)']);
   });
 
   test('a theme sets only colors', async () => {
