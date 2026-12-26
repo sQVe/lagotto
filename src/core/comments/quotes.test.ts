@@ -507,6 +507,58 @@ it.each([
   expect(findQuote(quoteText(lines, 3, '30'), settings.with(2, now)).isSame).toBe(true);
 });
 
+const thirty = Array.from({ length: 30 }, (_, line) => `const v${line + 1} = go(${line + 1});`);
+const imports = Array.from({ length: 12 }, (_, line) => `import { a${line} } from './a.ts';`);
+
+/** Puts the lines from the first to the last one in a block, as an author does. */
+const wrap = (lines: readonly string[], from: number, to: number) => {
+  const [indent] = /^\s*/u.exec(lines[from - 1] ?? '') ?? [''];
+  const inside = lines.slice(from - 1, to).map((line) => (line === '' ? '' : '  ' + line));
+
+  return lines.toSpliced(from - 1, inside.length, indent + 'if (ready) {', ...inside, indent + '}');
+};
+
+const tabbed = wrap(thirty, 4, 24).map((line) => line.replace('  ', '\t'));
+const outer = ['one();', 'if (a) {', '  go();', '}', 'two();', 'go();', 'three();'];
+
+it.each([
+  ['a block', thirty, [14, 15], wrap(thirty, 4, 24), [15, 16]],
+  ['a block below new lines', thirty, [14, 15], [...imports, ...wrap(thirty, 4, 24)], [27, 28]],
+  ['a block of its own', thirty, [14, 15], [...imports, ...wrap(thirty, 14, 15)], [27, 28]],
+  ['a block that is still changing', thirty, [14, 15], wrap(thirty.with(9, ''), 4, 24), [15, 16]],
+  [
+    'a block beside other new lines',
+    file,
+    [9, 9],
+    wrap(file.toSpliced(8, 0, '', ''), 8, 13),
+    [12, 12],
+  ],
+  [
+    'a block elsewhere',
+    thirty,
+    [15, 15],
+    [...thirty.toSpliced(9, 11), ...wrap(thirty.slice(9, 20), 1, 11)],
+    [26, 26],
+  ],
+  ['a block around its brace', file, [6, 6], wrap(file, 3, 11), [7, 7]],
+  ['less indent', wrap(thirty, 4, 24), [15, 16], thirty.toSpliced(3, 1), [13, 14]],
+  ['tabs', wrap(thirty, 4, 24), [15, 16], ['', ...tabbed], [16, 17]],
+  ['a block, and its indent went to another line', outer, [3, 3], wrap(outer, 1, 7), [4, 4]],
+] as const)('stays with code that got %s, and says that it changed', (_, lines, at, now, range) => {
+  expect(findQuote(quoteOf(lines, at[0], at[1]), now)).toEqual({ range, isSame: false });
+});
+
+const part = thirty.slice(0, 8);
+const deeper = [...part, ...part.map((line) => '  ' + line)];
+const twice = [...wrap(thirty, 1, 30), ...wrap(thirty, 1, 30)];
+
+it.each([
+  ['it is gone and its copy has another indent', deeper, 10, deeper.toSpliced(9, 1), 9],
+  ['there are two copies with it', thirty, 14, twice, 14],
+] as const)('does not follow another indent when %s', (_, lines, at, now, line) => {
+  expect(findQuote(quoteOf(lines, at), now)).toEqual({ range: [line, line], isSame: false });
+});
+
 it('reads the whole lines of each range', () => {
   const lines = {
     old: [[1, 1] as const],
