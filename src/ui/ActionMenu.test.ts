@@ -24,7 +24,6 @@ const props = {
   shown: [],
   views: [],
   shownBeside: undefined,
-  folds: { open: true, closed: false },
   folderFolds: { open: false, closed: true },
 };
 
@@ -62,8 +61,6 @@ it.effect.each([
   ['file', 'only', { _tag: 'PickedOnly', index: 1 }],
   ['file', 'review', { _tag: 'ToggledReview', index: 1 }],
   ['file', 'putOff', { _tag: 'PutOff', index: 1 }],
-  ['file', 'collapseAll', { _tag: 'FoldedFiles', closed: true }],
-  ['file', 'expandAll', { _tag: 'FoldedFiles', closed: false }],
   ['selection', 'selection', { _tag: 'CopiedSelection' }],
   ['aside', 'selection', { _tag: 'CopiedBeside' }],
   ['aside', 'commentBeside', { _tag: 'CommentedBeside' }],
@@ -174,7 +171,7 @@ it.effect.each([
 ] as const)('a file that shows %s of its code offers the other', ([shown, names]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, { ...props, shown: [shown] });
-    const others = 12;
+    const others = 10;
 
     scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
@@ -288,16 +285,72 @@ it.effect.each([
   }),
 );
 
-it.effect('dims the command for all files that would do nothing', () =>
+it.effect('dims the command for all folders that would do nothing', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, props);
     const action = (name: string) => scene.expect(HtmlLocator.role('menuitem', { name }));
 
     scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'folder', index: 0, path: 'src/', byKey: false, anchor });
+    scene.emitted({ _tag: 'OpenedMenu' });
+    action('Collapse all folders').toHaveAttribute('aria-disabled', 'true');
+    action('Expand all folders').toHaveAttribute('aria-disabled', false);
+  }),
+);
+
+it.effect.each([
+  [
+    'in the diff',
+    {},
+    [
+      ['Open', ['Beside diffO', 'In editorE']],
+      ['Copy', ['Path', 'File name']],
+      ['Review', ['Mark as viewedV', 'Add to ReviewR']],
+      ['Display', ['Collapse file', 'Show the whole file', 'Show source']],
+      ['Filter', ['Show only this file', 'Hide this file', 'Hide *.ts files']],
+    ],
+  ],
+  [
+    'beside the diff',
+    { aside: true },
+    [
+      ['Open', ['In editor']],
+      ['Copy', ['Path', 'File name']],
+      ['Review', ['Mark as viewed', 'Add to Review']],
+      ['Display', ['Hide unchanged code', 'Show preview']],
+    ],
+  ],
+] as const)('names what the actions of a file %s are for', ([, place, groups]) =>
+  Effect.gen(function* () {
+    const shownBeside = { index: 0, shown: 'whole', view: 'source', opened: [] } as const;
+    const inDiff = { shown: ['part' as const], views: ['rendered' as const] };
+    const scene = yield* HtmlScene.make(ActionMenu, { ...props, ...inDiff, shownBeside });
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor, ...place });
+    scene.emitted({ _tag: 'OpenedMenu' });
+    scene.expect(HtmlLocator.role('group')).toHaveCount(groups.length);
+
+    for (const [name, rows] of groups) {
+      scene.expect(HtmlLocator.role('group', { name })).toHaveText(name + rows.join(''));
+    }
+  }),
+);
+
+it.effect.each([
+  'Open file beside diff O',
+  'Open in editor E',
+  'Copy path',
+  'Copy file name',
+  'Show only this file',
+])('a screen reader hears “%s” without its group', (name) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ActionMenu, props);
+
+    scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
     scene.emitted({ _tag: 'OpenedMenu' });
-    action('Collapse all files').toHaveAttribute('aria-disabled', false);
-    action('Expand all files').toHaveAttribute('aria-disabled', 'true');
+    scene.expect(HtmlLocator.role('menuitem', { name })).toExist();
   }),
 );
 

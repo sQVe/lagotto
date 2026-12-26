@@ -14,14 +14,21 @@ interface Action {
   readonly label: string;
   readonly keys?: readonly string[];
   readonly disabled?: boolean;
-  /** Sets the action apart from those above it, if there are any. */
-  readonly apart?: boolean;
+  /** Shown instead of the label, when the name of the group says the rest. */
+  readonly short?: string;
+}
+
+/** Actions with some space around them. */
+export interface ActionGroup {
+  /** Shown beside the first action. Either all groups of a menu have a name, or none. */
+  readonly name?: string;
+  readonly actions: readonly Action[];
 }
 
 interface ContextMenu<M> {
   readonly label: string;
   readonly menu: OpenedMenu | null;
-  readonly actions: readonly Action[];
+  readonly groups: readonly ActionGroup[];
   readonly opened: (menu: OpenedMenu) => M;
   readonly closed: M;
   readonly picked: (value: string) => M;
@@ -325,7 +332,8 @@ export const WatchMenus = Mount.makeStream(
 
 /** The window's one right-click menu. It opens for whatever element carries a `menuFor`. */
 export const contextMenu = <M>(h: Html.H<M>, options: ContextMenu<M>): View.Node<M> => {
-  const { menu, actions, label } = options;
+  const { menu, groups, label } = options;
+  const actions = groups.flatMap((group) => group.actions);
   const openMethod = menu?.byKey === true ? 'keyboard' : 'mouse';
 
   const watching = WatchMenus({ open: menu !== null }).pipe(
@@ -341,7 +349,12 @@ export const contextMenu = <M>(h: Html.H<M>, options: ContextMenu<M>): View.Node
       sideOffset: 2,
       collisionAvoidance: { align: 'shift' },
       finalFocus: false,
-      items: actions.map(({ value, label: name, disabled }) => ({ value, label: name, disabled })),
+      // Typing goes by the name on screen.
+      items: actions.map(({ value, label: name, short = name, disabled }) => ({
+        value,
+        label: short,
+        disabled,
+      })),
       ...(menu ? { anchor: menu.anchor } : {}),
     },
     onEmit: {
@@ -353,20 +366,39 @@ export const contextMenu = <M>(h: Html.H<M>, options: ContextMenu<M>): View.Node
       Settled: () => undefined,
     },
     view: (parts) => {
-      const items = actions.flatMap(({ value, label: name, keys, apart }, place) => {
+      const drawAction = ({ value, label: name, short, keys }: Action) => {
         const hint = keys ? keyHints(h, keys) : null;
+        const spoken = short === undefined ? undefined : [name, ...(keys ?? [])].join(' ');
 
-        const item = parts
+        return parts
           .item({ element: h.div, value })
           .class('menuItem', 'menuAction')
-          .children(h.span.class('menuName').children(name), hint);
+          .attr('aria-label', spoken)
+          .children(h.span.class('menuName').children(short ?? name), hint);
+      };
 
-        return apart === true && place > 0
-          ? [parts.separator(h.div).class('menuSeparator'), item]
-          : [item];
-      });
+      const drawGroup = ({ name, actions: inside }: ActionGroup) => {
+        const rows = h.div.children(inside.map(drawAction));
 
-      const popup = parts.popup(h.div).class('menu').attr('aria-label', label).children(items);
+        return name === undefined
+          ? rows.class('menuGroup')
+          : parts
+              .group({ element: h.div, group: name })
+              .class('menuGroup', 'menuNamedGroup')
+              .children(
+                parts
+                  .groupLabel({ element: h.div, group: name })
+                  .class('menuGroupName')
+                  .children(name),
+                rows,
+              );
+      };
+
+      const popup = parts
+        .popup(h.div)
+        .class('menu')
+        .attr('aria-label', label)
+        .children(groups.map(drawGroup));
 
       return h.div
         .onMount(watching)

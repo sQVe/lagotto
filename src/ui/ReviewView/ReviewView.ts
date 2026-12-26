@@ -514,7 +514,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             PutOff: ({ _tag, ...about }) => ReviewMessage.PutOff(about),
             PutBack: ({ files }) => ReviewMessage.MovedFiles({ files, to: 'files' }),
             PickedClear: () => ReviewMessage.PickedClear(),
-            FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
             FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
             HidFiles: ({ pattern }) =>
               ReviewMessage.PickedChoices({
@@ -548,7 +547,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             unread,
             clearable: clearing,
             selection,
-            folds: fileFolds,
             folderFolds: model.folders,
           },
           fallback: () => h.span('Menus unavailable'),
