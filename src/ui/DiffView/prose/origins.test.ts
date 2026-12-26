@@ -83,6 +83,22 @@ test('headings, code and cells are found', () => {
   ]);
 });
 
+test('text around a carriage return on its own is found', () => {
+  const rows = written('# Load\ring\n\n10%\r**50%**\n\n```\n10%\r50%\n```');
+
+  expect(rows.map((row) => row?.map(([, source]) => source))).toEqual([
+    ['Load\ring'],
+    ['10%\r', '50%'],
+    ['10%\r50%'],
+  ]);
+});
+
+test('code at the end of a file with front matter and Windows line endings is found', () => {
+  const rows = written('---\r\ntitle: a\r\n---\r\n\r\n    npm start\r\n');
+
+  expect(rows.at(-1)).toEqual(same('npm start'));
+});
+
 test('an escaped | in a cell stands for both characters', () => {
   expect(written('| a |\n|---|\n| `b \\| c` d |')[1]).toEqual([
     ...same('b '),
@@ -103,4 +119,10 @@ test('the cells of front matter are found in the lines of their fields', () => {
       ['d A', ' "d \\u0041"'],
     ],
   ]);
+});
+
+test('the cells of front matter with Windows line endings end where their text does', () => {
+  const source = '---\na: b\nc: "d \\u0041"\n---';
+
+  expect(written(source.replaceAll('\n', '\r\n'))).toEqual(written(source));
 });
