@@ -13,6 +13,22 @@
   }
 }
 
+/* Quiet like the text beside it until the pointer is on it. */
+.fileWhitespace {
+  flex-shrink: 0;
+  padding: var(--space-2);
+  color: var(--color-text-quiet);
+
+  > svg {
+    width: 14px;
+  }
+
+  /* Ends where the text of other headers does. */
+  &:has(+ .fileLeft[hidden]) {
+    margin-right: calc(-1 * var(--space-2));
+  }
+}
+
 .fileHeader {
   flex: 1;
   border-radius: inherit;
