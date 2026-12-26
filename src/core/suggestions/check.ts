@@ -34,11 +34,16 @@ export const lineWith = (
     : undefined;
 };
 
-const isNamed = (path: string, name: string) => ('/' + path).endsWith('/' + name);
+const isNamed = (path: string, name: string) => {
+  // A bracket can start a folder name or the remark that the name is in.
+  const names = [name, name.replace(/^[[(]+/u, '')];
+  const fromRoot = names.map((one) => one.replace(/^(?:[.~@]{0,2}\/)+/u, ''));
 
-/** The words of a reason that can be a file name, without what surrounds them. */
-const namesIn = (reason: string) =>
-  reason.match(/[\p{L}\p{N}_@.][\p{L}\p{N}_@/.-]*\.\p{L}\w*/gu) ?? [];
+  return fromRoot.some((one) => ('/' + path).endsWith('/' + one));
+};
+
+/** The words of a reason that can be a file name. */
+const namesIn = (reason: string) => reason.match(/[\p{L}\p{N}_@~+$()[\]/.-]*\.\p{L}\w*/gu) ?? [];
 
 /** Whether a reason names a file of the repository other than the quoted ones. */
 export const namesOthers = (

@@ -204,7 +204,7 @@ it.live('stops the coding agent when the window closes', () =>
     const account = '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}';
 
     const script = `#!/bin/sh
-if [ "$1" = auth ]; then echo '${account}'; exit; fi
+if [ "$3" = auth ]; then echo '${account}'; exit; fi
 echo $$ > '${started}.part'
 mv '${started}.part' '${started}'
 sleep 60

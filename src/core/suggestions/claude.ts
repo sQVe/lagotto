@@ -6,13 +6,17 @@ import { plainText } from '../plainText.ts';
 import { programsOutside } from '../programs.ts';
 import { ReviewError } from '../review.ts';
 
+/**
+ * No instructions, hooks or servers of the repository, which the branch decides, and no settings.
+ * Settings can choose the account, so asking about the account needs these too.
+ */
+const isolated = ['--safe-mode', '--restricted'];
+
 const flags = [
+  ...isolated,
   '--print',
   '--model',
   'sonnet',
-  // No instructions, hooks, settings or servers of the repository, which the branch decides.
-  '--safe-mode',
-  '--restricted',
   '--strict-mcp-config',
   '--tools',
   'Read,Grep,Glob',
@@ -100,7 +104,7 @@ const checkAccount = Effect.fn('checkAccount')(function* (
   program: string,
   where: { path: string; folder: string },
 ) {
-  const child = yield* start(program, ['auth', 'status', '--json'], where);
+  const child = yield* start(program, [...isolated, 'auth', 'status', '--json'], where);
   const output = yield* child.stdout.pipe(Stream.decodeText, Stream.mkString);
   const account = Option.getOrUndefined(readAccount(output));
 

@@ -26,8 +26,19 @@ test('finds the quoted line nearest to the named one', () => {
 });
 
 const files = {
-  quoted: ['src/git.ts', 'src/old.ts', 'src/app/host.ts'],
-  all: ['src/git.ts', 'src/app/host.ts', 'src/ui/host.ts', 'src/ui/git.ts', 'run.py', 'a.json'],
+  quoted: ['src/git.ts', 'src/old.ts', 'src/app/host.ts', 'web/[id]/page.tsx'],
+  all: [
+    '.gitignore',
+    'web/+page.svelte',
+    'web/[slug].tsx',
+    '(web)/[slug]/page.tsx',
+    'src/git.ts',
+    'src/app/host.ts',
+    'src/ui/host.ts',
+    'src/ui/git.ts',
+    'run.py',
+    'a.json',
+  ],
 };
 
 test.for([
@@ -38,6 +49,15 @@ test.for([
   ['ui/git.ts calls it', true],
   ['Called by host.ts and (run.py)', true],
   ['Reads `a.json`.', true],
+  ['Called by ./run.py', true],
+  ['Called by ../ui/host.ts', true],
+  ['Called by @/ui/host.ts', true],
+  ['Called by ./app/host.ts', false],
+  ['Listed in .gitignore', true],
+  ['Drawn by +page.svelte', true],
+  ['Drawn by [slug].tsx', true],
+  ['Drawn by (web)/[slug]/page.tsx', true],
+  ['Drawn by [id]/page.tsx (web/[id]/page.tsx)', false],
 ] as const)('tells whether %j names a file without a quote: %s', ([reason, expected]) => {
   expect(namesOthers(reason, files)).toBe(expected);
 });

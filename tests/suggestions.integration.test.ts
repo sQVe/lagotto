@@ -15,7 +15,7 @@ process.env.GIT_CONFIG_NOSYSTEM = '1';
 /** Stands in for Claude Code. Writes down how it was started and says what is in a file. */
 const agent = `#!/bin/sh
 here=$(dirname "$0")
-if [ "$1" = auth ]; then cat "$here/account"; exit; fi
+if [ "$1 $2 $3" = "--safe-mode --restricted auth" ]; then cat "$here/account"; exit; fi
 printf '%s\\n' "$@" > "$here/arguments"
 pwd > "$here/folder"
 env > "$here/environment"
@@ -131,6 +131,17 @@ it.live.each([
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('reads a full path in a reason as the path in the review', () =>
+  Effect.gen(function* () {
+    const { root, answer, suggest } = yield* prepare;
+    const named = { ...claimed, reason: `Used by ${root}/main.ts` };
+
+    yield* answer({ ...named, elsewhere: undefined }, named);
+
+    expect(yield* suggest()).toMatchObject([{ reason: 'Used by main.ts', elsewhere: { line: 3 } }]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('keeps the order of the agent, and the first reason for a file', () =>
   Effect.gen(function* () {
     const { answer, suggest, indexOf } = yield* prepare;
@@ -181,11 +192,11 @@ it.live('gives the agent the changes, and lets it only read the checkout', () =>
 
     // Without one of these it can write, run what the branch says or ask the reader.
     expect(passed.slice(0, passed.indexOf('--json-schema'))).toEqual([
+      '--safe-mode',
+      '--restricted',
       '--print',
       '--model',
       'sonnet',
-      '--safe-mode',
-      '--restricted',
       '--strict-mcp-config',
       '--tools',
       'Read,Grep,Glob',
@@ -326,7 +337,7 @@ it.live('says so when Claude Code is missing or only in the checkout', () =>
 
 /** Never answers, and starts a program that ignores a request to stop. */
 const endless = `#!/bin/sh
-if [ "$1" = auth ]; then cat "$(dirname "$0")/account"; exit; fi
+if [ "$3" = auth ]; then cat "$(dirname "$0")/account"; exit; fi
 trap '' TERM
 sleep 60 &
 echo $! > "$0.part"

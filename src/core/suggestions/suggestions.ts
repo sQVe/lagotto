@@ -129,7 +129,7 @@ const checkClaim = Effect.fn('checkClaim')(function* (
   claim: Claim,
 ) {
   const { path, quote, elsewhere } = claim;
-  const reason = reasonText(claim.reason);
+  const reason = reasonText(claim.reason.replaceAll(review.root + '/', ''));
   const index = yield* findChanged(review, indices, claim);
   const place = elsewhere && (yield* findPlace(review, elsewhere));
   const isMissing = elsewhere !== undefined && place === undefined;
