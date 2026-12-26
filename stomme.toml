@@ -213,6 +213,10 @@ imports = []
 path = "src/kit/latestCopy.ts"
 imports = []
 
+[modules."kit/oneLine"]
+path = "src/kit/oneLine.ts"
+imports = []
+
 [modules."kit/overlays/Tooltip"]
 path = "src/kit/overlays/Tooltip.ts"
 imports = ["kit/keyboard/keyHints"]
@@ -517,6 +521,7 @@ public = ["src/ui/DiffView/fileHeader/fileStates.ts", "src/ui/DiffView/fileHeade
 imports = [
   "kit/controls/button",
   "kit/icons",
+  "kit/oneLine",
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
   "kit/plural",
@@ -1081,6 +1086,7 @@ imports = [
   "kit/keyboard/keyHints",
   "kit/keyboard/rowKeys",
   "kit/latestCopy",
+  "kit/oneLine",
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
   "kit/plural",
@@ -1255,6 +1261,7 @@ imports = [
   "core/textPattern",
   "kit/controls/button",
   "kit/icons",
+  "kit/oneLine",
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
   "kit/plural",

@@ -1,4 +1,5 @@
 const emptyFile = /^index (?:0+\.\.e69de29|e69de29[\da-f]*\.\.0+)/mu;
+const unchangedEmptyFile = /^This file is empty\.$/mu;
 const pureRename = /^similarity index 100%$/mu;
 const unreadable = /^This file cannot be read\.$/mu;
 const modeChange = /^old mode /mu;
@@ -7,6 +8,10 @@ const modeChange = /^old mode /mu;
 export const summarize = (text: string): string => {
   if (emptyFile.test(text)) {
     return 'Empty file';
+  }
+
+  if (unchangedEmptyFile.test(text)) {
+    return 'This file is empty.';
   }
 
   if (pureRename.test(text) && !modeChange.test(text)) {
