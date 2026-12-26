@@ -14,12 +14,16 @@ const marksFor = (text: string, fewest: number) => {
   return '`'.repeat(longest + 1);
 };
 
-/** Text as code within a line. Markdown takes a space from both ends, so one is added there. */
+/**
+ * Text as code within a line. Markdown takes a space from both ends, so one is added there. A line
+ * break in the text would let the rest out of the code, so it is replaced.
+ */
 export const codeSpan = (text: string): string => {
-  const marks = marksFor(text, 1);
-  const room = /^`|`$|^ .* $/u.test(text) ? ' ' : '';
+  const line = text.replaceAll(/[\n\r]/gu, '\uFFFD');
+  const marks = marksFor(line, 1);
+  const room = /^`|`$|^ .* $/u.test(line) ? ' ' : '';
 
-  return marks + room + text + room + marks;
+  return marks + room + line + room + marks;
 };
 
 const leftOut = (count: number, what: string) => '… (' + count + ' ' + what + ' left out)';

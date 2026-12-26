@@ -1,3 +1,5 @@
+import { Struct } from 'effect';
+
 import { withUnsaved } from '../viewed.ts';
 import type { Ready } from './definition.ts';
 import type { SaveComments, SaveMarks } from './host.ts';
@@ -42,10 +44,11 @@ const continueLoad = (
   }
 
   const version = load.version + 1;
+  const { base } = load;
 
   return {
-    model: { ...model, load: { step: 'reading', version } },
-    run: [ReadAgain.make({ version })],
+    model: { ...model, load: { ...load, step: 'reading', version } },
+    run: [ReadAgain.make({ version, ...(base ? { base } : {}) })],
   };
 };
 
@@ -71,14 +74,28 @@ export const refuseLoad = (model: Ready): Ready =>
       }
     : model;
 
-export const startLoad = (model: Ready): ReturnType<typeof continueLoad> => {
-  if (model.load.step !== 'none') {
-    return { model, run: [] };
-  }
-
+const beginLoad = (model: Ready) => {
   // A mark can fail each time, such as on a full disk, and must not stop every load.
   const skipsUnsaved = model.loadProblem === refusedLoad;
   const started = { ...model, loadProblem: undefined, reached: 'Loading changes…' };
 
   return continueLoad(started, skipsUnsaved);
+};
+
+export const startLoad = (model: Ready): ReturnType<typeof continueLoad> => {
+  if (model.load.step !== 'none') {
+    return { model, run: [] };
+  }
+
+  return beginLoad(model);
+};
+
+/** Loads the review against another branch. A load that is under way starts over. */
+export const loadBase = (model: Ready, name: string | null): ReturnType<typeof continueLoad> => {
+  // The list is of what is checked out now, and the button says so.
+  const branch = model.newer?.branch ?? model.review.branch;
+
+  const load = { ...Struct.omit(model.load, ['left']), base: { branch, name } };
+
+  return beginLoad({ ...model, load });
 };

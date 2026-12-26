@@ -33,6 +33,10 @@ After a load, keep the first line on screen that the newer diff still has in pla
 number in the old version while that version is the same, and otherwise by its text and the lines
 around it.
 
+Git lists all files before it compares them, and a file can change in between. Find the file of each
+patch by the names that Git wrote above it, byte by byte, and never by its place in the list. A file
+that is back to the base by then has no patch, so leave it out.
+
 List the pages for two columns and for one in the same pass. A long rewrite in one column shows all
 removed lines before the added ones, so it needs other pages than two columns do. Number both in one
 series, so a page number says all there is to know about a page. Leave out the second list for a
@@ -66,12 +70,12 @@ Lines that a diff without whitespace changes leaves out can differ in their whit
 of the new version, like Git does for the lines around a change. Build that version from the copy of
 the old file and the first patch, because the working file can be newer.
 
-When rendering Markdown or an SVG image, address the base blob by merge-base commit and original
-path from the review manifest. Reconstruct the other revision from captured pages. Bound the base
-and patch sizes before transferring them. This preserves reference definitions and surrounding
-context without reading the working file again or copying every unchanged line at startup. Draw an
-SVG only through an image element, where a browser runs no scripts and loads nothing from the
-network.
+When rendering Markdown or an SVG image, address the base blob by the commit compared with and its
+original path from the review manifest. Reconstruct the other revision from captured pages. Bound
+the base and patch sizes before transferring them. This preserves reference definitions and
+surrounding context without reading the working file again or copying every unchanged line at
+startup. Draw an SVG only through an image element, where a browser runs no scripts and loads
+nothing from the network.
 
 Search text in the host, because the window only has the pages near the screen. Read the snapshot
 again for each search, one file at a time in the order of the tree, and stop at 1,000 matches. A

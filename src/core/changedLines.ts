@@ -6,8 +6,14 @@ export interface ChangedLines {
   readonly lines: readonly string[];
   /** The number of each of those lines, below zero for a removed line. */
   readonly places: readonly number[];
+  /** The number of the new line that each of them is, or that comes after a removed one. */
+  readonly nexts?: readonly number[];
   /** A fingerprint of what the diff says without lines: a rename, a mode or other content. */
   readonly rest: string;
+  /** Stands for all that the file holds now and its mode, unless Git does not say. */
+  readonly content?: string;
+  /** Whether nothing but lines changed, so that `rest` only holds the name. */
+  readonly isPlain?: boolean;
   /** How many of the last lines only change in the diff without whitespace changes. */
   readonly extra?: number;
 }
@@ -21,12 +27,15 @@ const hunk = 64;
 /** 60 bits, so two different lines all but never share one. */
 const length = 10;
 
-const fingerprint = (data: Buffer | string) => hash('sha256', data, 'base64url').slice(0, length);
+export const fingerprint = (data: Buffer | string): string =>
+  hash('sha256', data, 'base64url').slice(0, length);
 
 const isChanged = (marker: number | undefined) => marker === removed || marker === added;
 
 const section = 'diff --git ';
 const range = /^@@ -(\d+)(?:,\d+)? \+(\d+)/u;
+const newMode = /^(?:new mode|new file mode) (\d+)/u;
+const contentIds = /^index [\da-f]+\.\.([\da-f]+)(?: (\d+))?/u;
 const named = /^(?:(?:old|new|new file|deleted file) mode|(?:rename|copy) (?:from|to)) /u;
 
 /** One fingerprint of everything that a file changes in the whole diff. */
@@ -43,10 +52,13 @@ export const changedLines = (): {
 } => {
   const lines: string[] = [];
   const places: number[] = [];
+  const nexts: number[] = [];
   const rest: string[] = [];
   let old = 0;
   let next = 0;
   let content: string | undefined;
+  let holds: string | undefined;
+  let mode = '';
   let inHunk = false;
   let open: Buffer | undefined;
 
@@ -72,8 +84,12 @@ export const changedLines = (): {
       rest.push(text);
     } else if (named.test(text)) {
       rest.push(text);
+      mode = newMode.exec(text)?.[1] ?? mode;
     } else if (text.startsWith('index ')) {
+      const [, id, sameMode = mode] = contentIds.exec(text) ?? [];
+
       content = text;
+      holds = id === undefined ? undefined : sameMode + ' ' + id;
     }
   };
 
@@ -115,6 +131,7 @@ export const changedLines = (): {
       const place = marker === removed ? -old : next;
 
       places.push(place);
+      nexts.push(next);
       countLine(marker);
     } else if (!inHunk || marker === section.charCodeAt(0)) {
       inHunk = false;
@@ -138,7 +155,14 @@ export const changedLines = (): {
       closeLine();
       closeSection();
 
-      return { lines, places, rest: fingerprint(rest.join('')) };
+      return {
+        lines,
+        places,
+        nexts,
+        rest: fingerprint(rest.join('')),
+        ...(holds === undefined ? {} : { content: fingerprint(holds) }),
+        isPlain: rest.length === 1,
+      };
     },
   };
 };
@@ -161,9 +185,10 @@ export const withQuiet = (whole: ChangedLines, quiet: ChangedLines): ChangedLine
   }
 
   return {
+    ...whole,
     lines: [...whole.lines, ...extra.map((index) => quiet.lines[index] ?? '')],
     places: [...whole.places, ...extra.map((index) => quiet.places[index] ?? 0)],
-    rest: whole.rest,
+    nexts: [...(whole.nexts ?? []), ...extra.map((index) => quiet.nexts?.[index] ?? 0)],
     extra: extra.length,
   };
 };
