@@ -1,4 +1,15 @@
-import { Clock, Effect, Layer, Option, Queue, Scope, Exit, Semaphore } from 'effect';
+import {
+  Clock,
+  Effect,
+  Layer,
+  Option,
+  Queue,
+  Schema,
+  Scope,
+  Exit,
+  Semaphore,
+  Struct,
+} from 'effect';
 import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -33,7 +44,7 @@ import type {
 import { savedViewed } from '../core/viewed/file.ts';
 import { isEditedSince, keyOf } from '../core/viewed/queue.ts';
 import type { ClearedFile, MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
-import { readViewed } from '../core/viewed/viewed.ts';
+import { ChosenBase, readViewed } from '../core/viewed/viewed.ts';
 import type { NewMark, ViewedFile, ViewedFiles } from '../core/viewed/viewed.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
@@ -167,6 +178,32 @@ const compareMark = (
   }
 };
 
+const isSameBase = Schema.toEquivalence(Schema.UndefinedOr(ChosenBase));
+
+/** Finds the branch to compare with: the one asked for, or else the one last chosen. */
+const askBase = (
+  { branch }: OpenReview['place'],
+  last: ChosenBase | undefined,
+  name: string | null | undefined,
+) => {
+  // A branch that is checked out after it was picked would hide all its own commits.
+  const isItself = branch === 'refs/heads/' + name;
+
+  if (name === undefined || isItself) {
+    return last;
+  }
+
+  if (name === null) {
+    return last && { ...last, isOff: true as const };
+  }
+
+  if (last?.name === name) {
+    return Struct.omit(last, ['isOff']);
+  }
+
+  return { name, ...(last ? { before: last } : {}) };
+};
+
 const unknownFile = Effect.fail(new ReviewError({ message: 'Unknown file.' }));
 const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }));
 
@@ -234,6 +271,26 @@ export const host = Effect.fn('host')(function* (
     const queue = readQueue(review, saved, returned);
 
     return { ...rest, queue, ...(unread === undefined ? {} : { problem: unread }) };
+  });
+
+  /** Remembers the base of a review that was read, or forgets one that is of no use any more. */
+  const saveBase = Effect.fn('saveBase')(function* (
+    { place, remembered }: OpenReview,
+    /** The one that was saved when the review started to load. */
+    before: ChosenBase | undefined,
+    /** The branch that the reader picked, if this load is about one. */
+    picked: string | null | undefined,
+  ) {
+    const { saved } = yield* viewed.open(place);
+
+    if (!isSameBase(remembered, saved.base)) {
+      const base: ChosenBase | undefined = remembered;
+      // One that was put aside, or kept because the pick was refused, must not replace what another window chose meanwhile.
+      const isPicked = base !== undefined && base.name === picked;
+      const isChosen = isPicked && base.isOff !== true;
+
+      yield* viewed.saveBase(place, remembered, (now) => isChosen || isSameBase(now, before));
+    }
   });
 
   const saveMarks = Effect.fn('saveMarks')(function* (
@@ -457,7 +514,7 @@ export const host = Effect.fn('host')(function* (
   };
 
   const handlers = Reviews.toLayer({
-    readReview: (_, { client }) => {
+    readReview: ({ base: name }, { client }) => {
       const gate = reloads.get(client.id) ?? Semaphore.makeUnsafe(1);
 
       reloads.set(client.id, gate);
@@ -473,7 +530,19 @@ export const host = Effect.fn('host')(function* (
 
         const opened = yield* Clock.currentTimeMillis;
 
-        const review = yield* restore(Scope.provide(readReview(root), scope)).pipe(
+        let before: ChosenBase | undefined;
+
+        const ask = Effect.fnUntraced(function* (place: OpenReview['place']) {
+          const { saved } = yield* saving.withPermit(viewed.open(place));
+
+          before = saved.base;
+
+          return askBase(place, before, name);
+        });
+
+        const reading = readReview(root, ask);
+
+        const review = yield* restore(Scope.provide(reading, scope)).pipe(
           Effect.onError(() => Scope.close(scope, Exit.void)),
         );
 
@@ -490,14 +559,30 @@ export const host = Effect.fn('host')(function* (
         sessions.set(client.id, { scope, review, opened });
         yield* Effect.forkIn(choices.remember(review.repository), lifetime);
 
-        const { branch, base, files, lagottoFile } = review;
-        const file = lagottoFile === undefined ? {} : { lagottoFile };
+        const problem = yield* saving
+          .withPermit(saveBase(review, before, name))
+          .pipe(Effect.match({ onSuccess: () => undefined, onFailure: ({ message }) => message }));
 
-        return { review: { branch, base, files, ...file }, marks, comments: commented };
+        const shown = Struct.pick(review, [
+          'branch',
+          'base',
+          'files',
+          'lagottoFile',
+          'defaultBase',
+          'leftBase',
+        ]);
+
+        return {
+          review: shown,
+          // Marks and base share a file, so why it cannot be read says more than why it is not saved.
+          marks: { ...(problem === undefined ? {} : { problem }), ...marks },
+          comments: commented,
+        };
       });
 
       return gate.withPermit(Effect.uninterruptibleMask(reload));
     },
+    findBases: (_, { client }) => sessions.get(client.id)?.review.findBases ?? reviewGone,
     findChanges: (_, { client }) =>
       Effect.map(
         sessions.get(client.id)?.review.findChanges ?? reviewGone,

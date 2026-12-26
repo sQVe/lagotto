@@ -4,7 +4,13 @@ import { expect, test } from 'vitest';
 import { printOf } from '../changedLines.ts';
 import type { LineRange } from '../lineRanges.ts';
 import { isEditedSince } from './queue.ts';
-import { markViewed as markAt, placeViewed, readViewed, viewedFormat } from './viewed.ts';
+import {
+  chooseBase,
+  markViewed as markAt,
+  placeViewed,
+  readViewed,
+  viewedFormat,
+} from './viewed.ts';
 import type { NewMark, ViewedFiles } from './viewed.ts';
 
 const file = { path: 'one.ts', deleted: false };
@@ -257,7 +263,7 @@ test('reads back the files to review, which the format before does not have', ()
 
   expect(viewedFormat.parse(text)).toEqual({ state: 'saved', saved: waiting });
 
-  expect(viewedFormat.parse(text.replace('"version":6', '"version":3'))).toEqual({
+  expect(viewedFormat.parse(text.replace('"version":7', '"version":3'))).toEqual({
     state: 'damaged',
   });
 });
@@ -318,7 +324,7 @@ test('reads back the cleared files, which the format before does not have', () =
 
   expect(viewedFormat.parse(text)).toEqual({ state: 'saved', saved: some });
 
-  expect(viewedFormat.parse(text.replace('"version":6', '"version":4'))).toEqual({
+  expect(viewedFormat.parse(text.replace('"version":7', '"version":4'))).toEqual({
     state: 'damaged',
   });
 });
@@ -681,6 +687,25 @@ test('a cleared file stays cleared when only what it is compared with changed', 
   expect(cleared && isEditedSince(cleared, renamed)).toBe(true);
 });
 
+const commit = 'c'.repeat(40);
+
+test('keeps the chosen base with the marks, until another choice', () => {
+  const base = { name: 'parent', commit };
+  const chosen = chooseBase(markViewed(none, [{ ...viewedAs, changes: wide }]), base);
+
+  expect(viewedFormat.parse(viewedFormat.format(chosen))).toEqual({
+    state: 'saved',
+    saved: chosen,
+  });
+
+  const more = placeViewed(markViewed(chosen, [{ ...viewedAs, viewed: false, changes: wide }]), [
+    { ...file, place: 'review' },
+  ]);
+
+  expect(more).toEqual({ files: [], base, queue: [file] });
+  expect(chooseBase(more, undefined)).toEqual({ files: [], queue: [file] });
+});
+
 test('reads version 1', () => {
   expect(viewedFormat.parse('{"version":1,"files":[' + entry + '}]}')).toEqual({
     state: 'saved',
@@ -713,7 +738,9 @@ test.for([
   ['{"version":2,"files":[' + entry + ',"extra":1}]}', 'damaged'],
   ['{"version":3,"files":[' + entry + ',"extra":3}]}', 'damaged'],
   ['{"version":5,"files":[' + entry + ',"read":{}}]}', 'damaged'],
-  ['{"version":7,"files":[]}', 'newer'],
+  ['{"version":6,"files":[],"base":{"name":"a","commit":"' + commit + '"}}', 'damaged'],
+  ['{"version":7,"files":[],"base":{"name":"a","commit":"--all"}}', 'damaged'],
+  ['{"version":8,"files":[]}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
   expect(viewedFormat.parse(text)).toEqual({ state });
 });

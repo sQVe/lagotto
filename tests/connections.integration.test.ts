@@ -33,12 +33,12 @@ const prepare = Effect.fn('prepare')(function* () {
 it.live('says at once why a newer version cannot be read, and keeps the older one', () =>
   Effect.gen(function* () {
     const { files, root, connections } = yield* prepare();
-    yield* connections.open(0, (client) => client.readReview());
+    yield* connections.open(0, (client) => client.readReview({}));
     yield* connections.use(0);
     yield* files.rename(root + '/.git', root + '/.moved');
 
     const error = yield* connections
-      .open(1, (client) => client.readReview())
+      .open(1, (client) => client.readReview({}))
       .pipe(Effect.flip, Effect.timeout('5 seconds'));
 
     expect(error).toMatchObject({ message: 'This path is not a Git repository.' });
@@ -51,7 +51,7 @@ it.live('says at once why a newer version cannot be read, and keeps the older on
 it.live('reads a newer version while the older one stays as it was', () =>
   Effect.gen(function* () {
     const { files, root, connections } = yield* prepare();
-    const { review } = yield* connections.open(0, (client) => client.readReview());
+    const { review } = yield* connections.open(0, (client) => client.readReview({}));
     yield* connections.use(0);
 
     const index = review.files.findIndex(({ path }) => path === 'long.txt');
@@ -62,7 +62,7 @@ it.live('reads a newer version while the older one stays as it was', () =>
     yield* files.writeFileString(root + '/long.txt', 'All of it is new.\n');
     yield* files.writeFileString(root + '/0.txt', 'Added since.\n');
 
-    const newer = yield* connections.open(1, (client) => client.readReview());
+    const newer = yield* connections.open(1, (client) => client.readReview({}));
     const added = newer.review.files.findIndex(({ path }) => path === '0.txt');
     const own = newer.review.files.find(({ path }) => path === 'long.txt');
 

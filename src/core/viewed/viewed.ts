@@ -93,25 +93,42 @@ const KnownFile = Schema.Struct({
   read: Schema.optionalKey(SeenLines),
 }).check(Schema.makeFilter(holdsExtra));
 
-const ViewedFiles = Schema.Struct({
+const KnownFiles = Schema.Struct({
   files: Schema.Array(KnownFile),
   queue: QueuedFiles.fields.queue,
   /** The files that were cleared without reading them. One that is viewed as well counts as viewed. */
   cleared: Schema.optionalKey(Schema.Array(ClearedFile)),
 });
 
+/** The branch that the reader chose to compare with. */
+export const ChosenBase = Schema.Struct({
+  name: Schema.String,
+  /** The commit last compared with, which the branch itself can have lost since. */
+  commit: Schema.String.check(Schema.isPattern(/^[\da-f]{40,64}$/u)),
+  /** Whether the reader went back to the default branch, but may want this one again. */
+  isOff: Schema.optionalKey(Schema.Literal(true)),
+});
+
+export type ChosenBase = typeof ChosenBase.Type;
+
+const ViewedFiles = Schema.Struct({
+  ...KnownFiles.fields,
+  base: Schema.optionalKey(ChosenBase),
+});
+
 export type ViewedFiles = typeof ViewedFiles.Type;
 
-const version = 6;
+const version = 7;
 const beforeQueue = 3;
 
 export const viewedFormat = savedFormat<ViewedFiles>(
   version,
   new Map<number, Schema.Decoder<ViewedFiles>>([
     [version, ViewedFiles],
-    [version - 1, ClearedFiles],
+    [version - 1, KnownFiles],
     // Marks of these formats can still count, and nothing in them means something else now.
-    [version - 2, QueuedFiles],
+    [version - 2, ClearedFiles],
+    [beforeQueue + 1, QueuedFiles],
     [beforeQueue, QuietFiles],
     [2, PartFiles],
     [1, WholeFiles],
@@ -380,7 +397,8 @@ const isViewed = (file: ViewedFile | undefined, now: ChangedLines | undefined) =
   file !== undefined && now !== undefined && readViewed(file, now).viewed;
 
 /** Leaves out the lists without any files. */
-const savedOf = ({ files, queue = [], cleared = [] }: ViewedFiles): ViewedFiles => ({
+const savedOf = ({ files, queue = [], cleared = [], base }: ViewedFiles): ViewedFiles => ({
+  ...(base ? { base } : {}),
   files,
   ...(queue.length > 0 ? { queue } : {}),
   ...(cleared.length > 0 ? { cleared } : {}),
@@ -432,11 +450,11 @@ export const markViewed = (
   const marked = new Set(marks.map(keyOf));
   const cleared = (saved.cleared ?? []).filter((file) => !marked.has(keyOf(file)));
 
-  return savedOf({ files: [...known.values()], queue, cleared });
+  return savedOf({ ...saved, files: [...known.values()], queue, cleared });
 };
 
 export const placeViewed = (
-  { files, queue = [], cleared = [] }: ViewedFiles,
+  { files, queue = [], cleared = [], ...saved }: ViewedFiles,
   places: readonly PlacedFile[],
 ): ViewedFiles => {
   const known = new Map(files.map((file) => [keyOf(file), file]));
@@ -461,8 +479,13 @@ export const placeViewed = (
   );
 
   return savedOf({
+    ...saved,
     files: kept,
     queue: placeFiles(queue, sorted),
     cleared: clearFiles(cleared, moved),
   });
 };
+
+/** Remembers the branch to compare with, or forgets it. */
+export const chooseBase = (saved: ViewedFiles, base: ChosenBase | undefined): ViewedFiles =>
+  savedOf({ ...Struct.omit(saved, ['base']), ...(base ? { base } : {}) });
