@@ -368,7 +368,9 @@ it.live('overlapping reloads retain just one snapshot per client', () =>
     const connect = yield* host(root, { data: root, config: root }).pipe(
       Effect.updateService(FileSystem.FileSystem, (service) => ({
         ...service,
-        makeTempDirectoryScoped: () => service.makeTempDirectoryScoped({ directory }),
+        // A save names the folder it wants, and its folder is no snapshot.
+        makeTempDirectoryScoped: (options) =>
+          service.makeTempDirectoryScoped(options ?? { directory }),
       })),
     );
 
