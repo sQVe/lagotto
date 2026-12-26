@@ -27,8 +27,8 @@
     left: -13px;
     width: 13px;
     height: 24px;
-    border: solid var(--color-attention);
-    border-width: 0 0 2px 2px;
+    border: solid var(--color-control-edge);
+    border-width: 0 0 1px 1px;
     border-bottom-left-radius: var(--radius-control);
     pointer-events: none;
   }
@@ -39,7 +39,7 @@
   }
 
   &[data-faint]::before {
-    opacity: 0.25;
+    opacity: 0.4;
   }
 
   &[data-stacked]::before {
