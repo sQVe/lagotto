@@ -14,7 +14,7 @@ import { commentSubjects } from './comments/about.ts';
 import { diffComments } from './comments/comments.ts';
 import { comparing } from './comments/comparing.ts';
 import { commentPainting } from './comments/painting.ts';
-import { starting } from './comments/starting.ts';
+import { fileAnnotations, startComments } from './comments/starting.ts';
 import { writtenPage } from './comments/writtenPage.ts';
 import { fileStates } from './fileHeader/fileStates.ts';
 import { fileHeaders, watchHeaders } from './fileHeader/headers.ts';
@@ -118,6 +118,8 @@ export const viewport = (
   const order = { listed: initial.listed };
   const pageHeights = new Map<number, number>();
 
+  const fileBoxes = fileAnnotations();
+
   const laid = laidOut(() =>
     layout(
       files,
@@ -128,6 +130,7 @@ export const viewport = (
       look.layout(),
       gaps,
       look.rowHeight(),
+      fileBoxes.current(),
     ),
   );
 
@@ -358,6 +361,7 @@ export const viewport = (
     attachments,
     report: { changed: report.commented, dropped: report.uncommented },
     place: () => {
+      fileBoxes.place(comments, showFiles, draw);
       painting.place();
     },
     paint: () => {
@@ -543,20 +547,23 @@ export const viewport = (
     pressFile: move.pressFile,
   });
 
+  const commenting = startComments({
+    ...review,
+    comments,
+    subjects,
+    spot,
+    visit: move.visit,
+    once: presses.once,
+    isHeldBack: announce.isHeldBack,
+    putOff: report.putOff,
+    goTo(top) {
+      spot.stopSettling();
+      scrolling.seek(top);
+      draw();
+    },
+  });
+
   const actions = {
-    comment: starting({
-      ...review,
-      comments,
-      subjects,
-      once: presses.once,
-      isHeldBack: announce.isHeldBack,
-      putOff: report.putOff,
-      goTo(top) {
-        spot.stopSettling();
-        scrolling.seek(top);
-        draw();
-      },
-    }),
     followScroll: () => {
       if (swap.putOff()) {
         return;
@@ -681,7 +688,7 @@ export const viewport = (
     part: presses.pressPart,
     copy: selecting.copy,
     locate,
-    comment: actions.comment,
+    ...commenting,
     subject: subjects.aboutHere,
     holdPlace: list.holdPlace,
     compare: comparing({ ...arranged, aboutHere: subjects.aboutHere, report: report.compared }),

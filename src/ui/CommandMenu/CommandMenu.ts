@@ -469,6 +469,7 @@ export const CommandMenu = Html.component({
       previousFile: runHotkey('previousFile', icons.farUp),
       viewedChange: runHotkey('viewedChange', icons.lines),
       comment: runHotkey('comment', icons.comment),
+      fileComment: runHotkey('fileComment', icons.comment),
       undoDelete: runHotkey('undoDelete', icons.undo, !h.props.restorable),
       editor: runHotkey('editor', icons.external, !hasFile || h.props.deleted),
       load: runHotkey('load', icons.reload, false),
@@ -605,7 +606,13 @@ export const CommandMenu = Html.component({
     const lists: Record<'file' | 'queue' | 'filter' | 'view', List> = {
       file: {
         name: 'Current file',
-        commands: [markFile, hotkeyRows.openBeside, hotkeyRows.editor, ...showing],
+        commands: [
+          markFile,
+          hotkeyRows.fileComment,
+          hotkeyRows.openBeside,
+          hotkeyRows.editor,
+          ...showing,
+        ],
       },
       queue: {
         name: 'Review queue',

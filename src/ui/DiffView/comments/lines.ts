@@ -1,10 +1,11 @@
 import { holdsLine, linesFrom } from '../../../core/lineRanges.ts';
 import type { LineRange } from '../../../core/lineRanges.ts';
-import type { ShownLinesComment } from '../../../core/review.ts';
+import type { ShownComment, ShownLinesComment } from '../../../core/review.ts';
 import type { Side } from '../layout/place.ts';
 import { linesOn, selectedRows } from '../partMarks/changedRows.ts';
 import type { Edge, PatchRow } from '../partMarks/changedRows.ts';
 
+export type DiffComment = Exclude<typeof ShownComment.Type, { kind: 'review' }>;
 export type Comment = typeof ShownLinesComment.Type;
 
 type Version = Comment['under'];

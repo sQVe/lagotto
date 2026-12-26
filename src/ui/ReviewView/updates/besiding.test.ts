@@ -63,6 +63,32 @@ it.effect('a click on a comment moves the diff, and Back undoes that', () =>
   }),
 );
 
+it.effect('return from a file comment only takes one step, even after a double click', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const note = { kind: 'file' as const, index: 1, id: 'file', text: 'Split this file.' };
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({ ...loaded, comments: { shown: [note] } }),
+    );
+
+    story.send(ReviewMessage.ShowedComments()).resolve(EnterBeside, moved);
+    story.send(ReviewMessage.PressedShowInDiff());
+
+    expect(story.model).toMatchObject({
+      selected: 1,
+      act: 'leaveNote',
+      beside: { place: { at: 'file' } },
+    });
+
+    story.send(ReviewMessage.PressedShowInDiff());
+    expect(story.model).toMatchObject({ act: 'showNote', beside: { back: [{ kind: 'diff' }] } });
+    story.send(ReviewMessage.WentBack()).resolve(EnterBeside, moved);
+    expect(story.model).toMatchObject({ selected: 0, act: 'return', beside: { back: [] } });
+  }),
+);
+
 it.effect('Enter in the area moves the diff to that line, and Back undoes that', () =>
   Effect.gen(function* () {
     const story = yield* start;

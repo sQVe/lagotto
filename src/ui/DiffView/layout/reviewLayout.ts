@@ -43,6 +43,7 @@ export interface Block {
   /** How many rows of code to expect. A row of hidden lines has none. */
   rows?: number;
   row?: Row;
+  fileNotes?: readonly HTMLElement[];
   loading?: boolean;
   groupStart?: boolean;
   /** Which gap of the file this row of hidden lines, or this page of opened lines, belongs to. */
@@ -68,6 +69,8 @@ export interface Plan {
   top: number;
 }
 
+// Headers use -1 and Git pages start at zero.
+const firstNotePage = -2;
 const previewMin = 64;
 const previewMax = 800;
 const proseLine = 26;
@@ -95,6 +98,10 @@ export const placeOfPart = (blocks: readonly Block[], part: number | Row): numbe
 
 /** Tells blocks apart, also after everything is laid out anew. */
 export const blockKey = (block: Block): string | number | Row => {
+  if (block.fileNotes) {
+    return 'notes' + block.index;
+  }
+
   if (block.loading === true) {
     return 'loading' + block.index;
   }
@@ -132,6 +139,7 @@ export const layout = (
   arrangement: Layout = 'split',
   gaps?: Gaps,
   line?: number,
+  notes?: ReadonlyMap<number, readonly HTMLElement[]>,
 ): Plan => {
   const blocks: Block[] = [];
   const headers: Block[] = [];
@@ -139,6 +147,18 @@ export const layout = (
   const pages: number[] = [];
   // The first header starts in the dock, outside the scrollable content.
   let top = files.length > 0 ? -rowHeights.fileHeader : 0;
+
+  const addNotes = (file: FileEntry, index: number) => {
+    const fileNotes = notes?.get(index);
+
+    if (fileNotes) {
+      const page = firstNotePage - index;
+      const height = heights.get(page) ?? fileNotes.length * rowHeights.fileHeader;
+
+      blocks.push({ top, height, file, index, page, fileNotes });
+      top += height;
+    }
+  };
 
   const addDocument = (file: FileEntry, index: number) => {
     const view = documents.loaded.get(index);
@@ -240,6 +260,8 @@ export const layout = (
     blocks.push(heading);
     top = heading.top + heading.height;
     starts.set(index, top);
+
+    addNotes(file, index);
 
     if (!closed) {
       const add = documents.rendered.has(index) ? addDocument : addPages;

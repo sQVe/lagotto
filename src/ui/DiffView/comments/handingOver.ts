@@ -1,6 +1,6 @@
 import { noFile } from '../../../core/review.ts';
 import type { Box } from './box.ts';
-import type { Comment } from './lines.ts';
+import type { DiffComment as Comment } from './lines.ts';
 
 interface Written {
   readonly comment: Comment;

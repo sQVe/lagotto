@@ -25,7 +25,7 @@ const aboutOn = (asked: Asked) => ({ ...asked, first: { block, row: 0 }, last: b
 
 /** A version of the review where the reader is at line 3. */
 const open = (isHeldBack: boolean) => {
-  const added: Asked['covered'][] = [];
+  const added: (Asked['covered'] | undefined)[] = [];
   let putOff = 0;
   let finished: Promise<void> = Promise.resolve();
 
