@@ -2,6 +2,7 @@
 .review {
   --load-size: 0px;
   --base-size: 0px;
+  --since-size: 0px;
 
   /* Between the cards and the edge, with room for the scrollbar. */
   --card-end: var(--space-5);
@@ -169,6 +170,44 @@
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* The words of the base give way first, because its tooltip has them too. */
+.baseLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+
+  > .base {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  > .between {
+    color: var(--color-text-quiet);
+    font-size: var(--text-small);
+  }
+}
+
+.sinceButton {
+  display: block;
+  flex-shrink: 0;
+  max-width: 100%;
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  color: var(--color-text-quiet);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+
+  &[data-new] {
+    color: var(--color-attention);
+    font-weight: 600;
+  }
+
+  &[aria-pressed='true'] {
+    font-weight: 500;
+  }
 }
 
 .fileTools {
@@ -396,6 +435,11 @@
   --load-size: 60px;
 }
 
+/* As wide with each number, and with a day. */
+.review[data-since] {
+  --since-size: 156px;
+}
+
 /* The sidebar stays in the page, so the tree keeps its folders and follows the diff. */
 .review[data-collapsed] {
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
@@ -441,10 +485,22 @@
     width: var(--load-size);
   }
 
+  > .corner > .sinceButton {
+    position: absolute;
+    top: var(--button-top);
+    left: calc(
+      var(--corner) + var(--button-size) + var(--base-size) + var(--load-size) + var(--space-2)
+    );
+    z-index: 1;
+    max-width: var(--since-size);
+    height: var(--button-size);
+    margin-left: 0;
+  }
+
   > .detail .fileDock .fileBar {
     padding-left: calc(
-      var(--corner) + var(--button-size) + var(--base-size) + var(--load-size) + var(--space-2) -
-        var(--space-4)
+      var(--corner) + var(--button-size) + var(--base-size) + var(--load-size) + var(--since-size) +
+        var(--space-2) - var(--space-4)
     );
   }
 

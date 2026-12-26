@@ -36,6 +36,7 @@ const props = {
   deletable: 0,
   restorable: false,
   movedDiff: false,
+  comparable: true,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
   listed: [1, 0],

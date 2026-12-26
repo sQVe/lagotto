@@ -64,11 +64,19 @@ export const Load = Schema.Struct({
   step: Schema.Literals(['none', 'waiting', 'reading']),
   /** The version last asked for. */
   version: Schema.Int,
+  /** The newest changes, or another view of those that are loaded. */
+  view: Schema.Literals(['newest', 'since', 'whole']),
   /** The branch to compare with, when the reader picked one. */
   base: Schema.optionalKey(PickedBase),
   /** The branch left by an answer that a mark came before. The host says it only once. */
   left: Review.fields.leftBase,
 });
+
+/** The comments that were copied, and the version that was on screen then. */
+export const copiedComments = {
+  version: Schema.Int,
+  comments: Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
+};
 
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: {
@@ -94,6 +102,17 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedBase: { name: Schema.NullOr(Schema.String) },
   ClosedBaseNotice: {},
   UsedVersion: {},
+  PressedSince: {},
+  /** Without edits, there is nothing to compare with either. */
+  FoundSince: {
+    version: Schema.Int,
+    opened: Schema.Finite,
+    when: Schema.String,
+    edits: Schema.Int,
+  },
+  FailedSince: { version: Schema.Int, message: Schema.String },
+  ClosedSinceProblem: {},
+  NotedCopy: {},
   ViewedFile: { index: Schema.Int },
   PassedEnd: { files: Schema.Array(Schema.Int) },
   ClickedFile: { index: Schema.Int },
@@ -280,7 +299,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   MovedArea: { direction: Schema.Literals([1, -1]) },
   PressedCopyComments: {},
   ReadCode: { version: Schema.Int, code: Schema.Array(CommentCode) },
-  CopiedComments: {},
+  CopiedComments: copiedComments,
 });
 
 const ReviewModel = Schema.Union([
@@ -293,6 +312,44 @@ const ReviewModel = Schema.Union([
     version: Schema.Int,
     load: Load,
     loadProblem: Schema.UndefinedOr(Schema.String),
+    /** How many edits came since an earlier load, once that is known. */
+    since: Schema.UndefinedOr(
+      Schema.Struct({
+        /** When that was loaded, and how to say it. */
+        opened: Schema.Finite,
+        when: Schema.String,
+        edits: Schema.Int,
+        /** Whether the reader has yet to look at them. */
+        isNew: Schema.Boolean,
+      }),
+    ),
+    /** The start of the edits that the reader looked at last, until loading brings other code. */
+    seenSince: Schema.UndefinedOr(Schema.Finite),
+    sinceProblem: Schema.UndefinedOr(Schema.String),
+    /** The whole review as the reader left it, while only those edits are on screen. */
+    whole: Schema.UndefinedOr(
+      Schema.Struct({
+        files: Schema.Array(PresentedFile),
+        query: Schema.String,
+        only: Schema.String,
+        kinds: Schema.Array(Schema.String),
+        selection: Schema.Array(Schema.Int),
+        anchor: Schema.Array(Schema.Int),
+        pinned: Schema.UndefinedOr(Schema.Int),
+        closed: Schema.Array(Schema.Int),
+        viewed: Schema.Array(Schema.Int),
+        changed: Schema.Array(Schema.Int),
+        updated: Schema.Array(Schema.Int),
+        exposed: Schema.Array(Schema.Int),
+        order: Schema.Array(Schema.Int),
+        sorted: Schema.Array(Schema.Int),
+        listed: Schema.Array(Schema.Int),
+      }),
+    ),
+    /** The file whose first change this version starts at, instead of where the reader was. */
+    startsAt: Schema.UndefinedOr(Schema.Int),
+    /** Whether this version is another view of what was on screen, with the current change in place. */
+    holdsCurrent: Schema.Boolean,
     /** What changed since this version was read, as far as the last look says. */
     newer: Schema.UndefinedOr(FoundChanges),
     /** Whether anybody can see the window. */

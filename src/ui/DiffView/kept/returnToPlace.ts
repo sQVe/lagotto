@@ -15,6 +15,7 @@ import { readyLimit, waitWhile } from './waitWhile.ts';
 
 interface Context {
   readonly older: KeptReview;
+  readonly initial: { readonly holdsCurrent?: boolean };
   readonly signal: AbortSignal;
   readonly files: readonly FileEntry[];
   readonly gaps: Pick<Gaps, 'awaitsEnd' | 'openedAt'>;
@@ -59,6 +60,7 @@ const pagesAtOnce = 40;
 
 export const returnToPlace = ({
   older,
+  initial: { holdsCurrent: isSameCode = false },
   signal,
   files,
   gaps,
@@ -161,7 +163,7 @@ export const returnToPlace = ({
       const isLast = next >= closest.length || !isReturning;
 
       return (
-        findAgain(lines, all, older.sameBase.has(index), isSure) ??
+        findAgain(lines, all, older.sameBase.has(index), { isSure, isSameCode }) ??
         (isLast ? undefined : await findFrom(next))
       );
     };
@@ -175,7 +177,7 @@ export const returnToPlace = ({
     return items.some(({ element, loading }) => loading === true && isOnScreen(element));
   };
 
-  /** Goes to the first line of the top file that is still there, but never above that file. */
+  /** Goes to the first line of the top file that is still there, but not above that file when it was at the top. */
   const returnToLine = async (place: KeptPlace, isSure: boolean) => {
     const found = await findKept(place, isSure);
 
@@ -189,7 +191,9 @@ export const returnToPlace = ({
 
     goToLine({ place: now, offset, top, index: place.index }, start);
 
-    if (scrollPosition() < startOf(place.index)) {
+    const wasInside = place.past >= 0;
+
+    if (wasInside && scrollPosition() < startOf(place.index)) {
       goTo(startOf(place.index));
     }
 
