@@ -84,6 +84,12 @@ export const writtenPage = ({
       held = { id: comment.id, page: blockKey(item.block) };
     }
 
+    if (comment.kind === 'file') {
+      return blocks().find(
+        (block) => block.index === comment.index && block.fileNotes !== undefined,
+      );
+    }
+
     const { id, index, under } = comment;
 
     if (documents.rendered.has(index)) {
@@ -120,6 +126,10 @@ export const writtenPage = ({
 
     if (!written) {
       return undefined;
+    }
+
+    if (written.kind === 'file') {
+      return 'notes' + written.index;
     }
 
     const end = performance.now() + readyLimit;

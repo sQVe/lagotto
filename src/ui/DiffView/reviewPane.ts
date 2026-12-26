@@ -6,7 +6,7 @@ import type { Told } from './arranging/shownLines.ts';
 import type { Asked } from './comments/about.ts';
 import type { Attachments } from './comments/box.ts';
 import type { Comments, Writing } from './comments/comments.ts';
-import type { Comment } from './comments/lines.ts';
+import type { DiffComment as Comment } from './comments/lines.ts';
 import type { States, Viewed } from './fileHeader/fileStates.ts';
 import type { OldReaders } from './gaps/gaps.ts';
 import type { KeptReview } from './kept/kept.ts';
@@ -70,7 +70,7 @@ export interface Reports {
   /** The button that comments on the selected lines was pressed. */
   readonly pressedComment: () => void;
   /** The reader asks for a comment while a newer version is about to take over. */
-  readonly putOff: () => void;
+  readonly putOff: (index?: number) => void;
 }
 
 /** What the review shows at first. */
@@ -126,7 +126,11 @@ export interface ReviewPane {
   readonly copy: () => void;
   /** Asks where the reader is, in one file, or anywhere for -1. */
   readonly locate: (index: number) => void;
+  readonly fallbackFile: () => number | undefined;
+  readonly fileComment: (index: number) => void;
+  readonly showNote: (index: number, id: string) => void;
   /** Starts a comment on these lines, or on what is selected, or on the current change. */
+
   readonly comment: (asked?: Asked) => void;
   /** Says what a comment would be about now. */
   readonly subject: () => Promise<Asked | undefined>;

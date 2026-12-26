@@ -71,6 +71,7 @@ const Events = UiSchema.TaggedEnum({
   CopiedBeside: {},
   CommentedBeside: {},
   MarkedSelection: {},
+  CommentedFile: { index: Schema.Int },
   CommentedSelection: {},
   ComparedSelection: {},
   NamedSelection: {},
@@ -80,6 +81,7 @@ const Events = UiSchema.TaggedEnum({
 });
 
 const fileEvents = new Map<string, (index: number) => typeof Events.Type>([
+  ['fileComment', (index) => Events.CommentedFile({ index })],
   ['fold', (index) => Events.ToggledFile({ index })],
   ['whole', (index) => Events.TurnedWhole({ index })],
   ['view', (index) => Events.TurnedView({ index })],
@@ -234,6 +236,11 @@ const fileActions = (index: number, marked: Marked): readonly ActionGroup[] => {
       name: 'Review',
       actions: [
         { value: 'viewed', label: mark, keys: keysOf(commands.viewed) },
+        {
+          value: 'fileComment',
+          label: commands.fileComment.name,
+          keys: keysOf(commands.fileComment),
+        },
         ...moveActions(index, marked),
       ],
     },

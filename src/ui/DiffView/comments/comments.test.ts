@@ -6,7 +6,7 @@ import { compareDocuments } from '../prose/markdown.ts';
 import type { Box } from './box.ts';
 import { diffComments, isSendingComment, isStartingComment } from './comments.ts';
 import type { Comments } from './comments.ts';
-import type { Comment } from './lines.ts';
+import type { Comment, DiffComment } from './lines.ts';
 
 /** An element that only knows its comment, and whether that has no text. */
 class FakeElement {
@@ -54,7 +54,7 @@ const covered = { lines: linesFrom([], [3]), under: 'new' as const };
 
 /** The comments of a diff. What the reader types stays on its way to the review until `deliver`. */
 const prepare = () => {
-  let sent: readonly Comment[] = [];
+  let sent: readonly DiffComment[] = [];
 
   const comments = diffComments({
     layout: () => 'split',
@@ -200,5 +200,13 @@ test('another review waits only for a comment whose first letter is on its way',
 
   deliver();
   expect(isSendingComment()).toBe(false);
+  comments.close();
+});
+
+test('keeps a file comment apart from the notes on lines in the same file', () => {
+  const { comments } = prepare();
+  comments.set([...known('line'), { kind: 'file', id: 'file', index: 0, text: 'Split it.' }]);
+  expect(comments.find('file')?.text).toBe('Split it.');
+  expect(drawn(comments)).toEqual(['line']);
   comments.close();
 });

@@ -43,6 +43,7 @@ export const commands = {
   previousFile: { name: 'Previous file', key: 'p', modified: false },
   viewedChange: { name: 'Mark change or selected lines as viewed', key: ' ', modified: false },
   viewed: { name: 'Mark file as viewed', key: 'v', modified: false },
+  fileComment: { name: 'Comment on file', key: 'c', modified: false, shifted: true },
   comment: { name: 'Comment on change or selected lines', key: 'c', modified: false },
   undoDelete: { name: 'Undo deleting a comment', key: 'z', modified: true },
   editor: { name: 'Open in editor', key: 'e', modified: false },
@@ -85,7 +86,7 @@ export const hotkey = <M>(
     ctrl: modified && !onMac,
     meta: modified && onMac,
     // Without this, Shift does not count.
-    ...(shifted ? { shift: true } : {}),
+    ...(shifted || key === 'c' ? { shift: shifted } : {}),
     whileTyping,
     whileModal,
   }));

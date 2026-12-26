@@ -78,6 +78,17 @@ export const createStage = ({
       element.style.top = targetTop + 'px';
     }
 
+    if (block.fileNotes) {
+      if (
+        element.childElementCount !== block.fileNotes.length ||
+        block.fileNotes.some((box, i) => element.children[i] !== box)
+      ) {
+        element.replaceChildren(...block.fileNotes);
+      }
+
+      return;
+    }
+
     if (block.page < 0) {
       positionHeader(block, item);
 

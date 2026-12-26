@@ -216,7 +216,7 @@ const drawComments = (h: H, model: Ready) => {
 
   const empty = h.p
     .class('besideEmpty')
-    .children('Press C at a change to comment on it. All comments show here.');
+    .children('Press C at a change or Shift+C on a file. All comments show here.');
 
   const content = comments.length === 0 ? empty : list;
   const title = comments.length === 0 ? 'No comments' : plural(comments.length, 'comment');

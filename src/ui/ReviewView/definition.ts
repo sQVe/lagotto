@@ -236,6 +236,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedMarks: { ...changesToSave, message: Schema.String },
   ClosedMarksProblem: {},
   /** Asked for in a menu, which gives the focus back first. */
+  RequestedFileComment: { index: Schema.optionalKey(Schema.Int) },
+  PressedFileComment: { index: Schema.UndefinedOr(Schema.Int) },
   RequestedComment: {},
   PressedComment: {},
   ChangedComment: { comment: ShownComment },
@@ -558,6 +560,9 @@ const ReviewModel = Schema.Union([
       'expandAll',
       'copy',
       'comment',
+      'fileComment',
+      'leaveNote',
+      'showNote',
       'compare',
       'name',
       'locate',
