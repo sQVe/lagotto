@@ -92,6 +92,27 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
   );
 }
 
+/** Counts the files that are left to view in another worktree. */
+export class CountLeft extends Command.Service<CountLeft>()('lagotto/ui/CountLeft', {
+  args: { folder: Schema.String },
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return ({ folder }) =>
+        Effect.flatMap(current, (client) => client.countLeft({ folder })).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: (left) => ReviewMessage.CountedLeft({ folder, left }),
+            onFailure: () => ReviewMessage.CountedLeft({ folder }),
+          }),
+        );
+    }),
+  );
+}
+
 export class FindBranches extends Command.Service<FindBranches>()('lagotto/ui/FindBranches', {
   args: {},
   success: ReviewMessage,
@@ -495,6 +516,7 @@ export const hostLayer = Layer.mergeAll(
   NoteCopy.layer,
   UseVersion.layer,
   FindBranches.layer,
+  CountLeft.layer,
   SaveChoices.layer,
   SaveMarks.layer,
   SaveComments.layer,

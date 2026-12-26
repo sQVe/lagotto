@@ -11,6 +11,7 @@ import { RestPointer } from '../../../kit/overlays/restingPointer.ts';
 import { FadeSwitcher, FocusDiff } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import {
+  CountLeft,
   FindBases,
   FindBranches,
   ReadAgain,
@@ -73,6 +74,87 @@ const found = {
     },
   ],
 };
+
+const others = {
+  now: 0,
+  branches: ['a', 'b'].flatMap((name) =>
+    found.branches.map((branch) => ({ ...branch, name, commit: name, folder: '/work/' + name })),
+  ),
+};
+
+const countedLeft = (folder: string, left: number) => ReviewMessage.CountedLeft({ folder, left });
+
+describe('the files left', () => {
+  it.effect('are counted one branch after another', () =>
+    Effect.gen(function* () {
+      const { story } = yield* start;
+
+      story.send(ReviewMessage.OpenedSwitcher());
+      story.resolve(FindBranches, ReviewMessage.FoundBranches({ found: others }));
+      story.expectExact(CountLeft.make({ folder: '/work/a' }));
+      story.resolve(CountLeft, countedLeft('/work/a', 3));
+      story.expectExact(CountLeft.make({ folder: '/work/b' }));
+      story.resolve(CountLeft, ReviewMessage.CountedLeft({ folder: '/work/b' }));
+
+      expect(story.model).toMatchObject({
+        switcher: { left: [{ folder: '/work/a', left: 3 }], counted: ['/work/a', '/work/b'] },
+      });
+    }),
+  );
+
+  it.effect('stop when the list closes, and are counted again when it opens', () =>
+    Effect.gen(function* () {
+      const { story } = yield* start;
+
+      story.send(ReviewMessage.OpenedSwitcher());
+
+      story
+        .resolve(FindBranches, ReviewMessage.FoundBranches({ found: others }))
+        .keepPending(CountLeft);
+
+      story
+        .send(ReviewMessage.ClosedSwitcher())
+        .resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
+
+      story.resolve(CountLeft, countedLeft('/work/a', 3));
+
+      story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+      expect(story.model).toMatchObject({ switcher: { left: [{ folder: '/work/a', left: 3 }] } });
+      story.resolve(FindBranches, ReviewMessage.FoundBranches({ found: others }));
+      story.resolve(CountLeft, countedLeft('/work/a', 2));
+      story.resolve(CountLeft, countedLeft('/work/b', 1));
+
+      expect(story.model).toMatchObject({
+        switcher: {
+          left: [
+            { folder: '/work/a', left: 2 },
+            { folder: '/work/b', left: 1 },
+          ],
+        },
+      });
+    }),
+  );
+
+  it.effect('are counted again when the list opened during a count', () =>
+    Effect.gen(function* () {
+      const { story } = yield* start;
+      const answered = ReviewMessage.FoundBranches({ found: others });
+
+      story.send(ReviewMessage.OpenedSwitcher());
+      story.resolve(FindBranches, answered).keepPending(CountLeft);
+      story.send(ReviewMessage.OpenedSwitcher()).keepPending(CountLeft);
+      story.resolve(FindBranches, answered);
+      story.resolve(CountLeft, countedLeft('/work/a', 9));
+      story.expectExact(CountLeft.make({ folder: '/work/a' }));
+      story.resolve(CountLeft, countedLeft('/work/a', 8));
+      story.resolve(CountLeft, countedLeft('/work/b', 1));
+
+      expect(story.model).toMatchObject({
+        switcher: { left: [{ left: 8 }, { left: 1 }], counted: ['/work/a', '/work/b'] },
+      });
+    }),
+  );
+});
 
 describe('another branch', () => {
   it.effect('opens, and is the one that loads again', () =>
@@ -358,6 +440,7 @@ describe('another branch', () => {
       story.send(ReviewMessage.EnteredBranch()).keepPending(FindBranches);
       story.send(ReviewMessage.TypedBranch({ query: 'other' }));
       story.resolve(FindBranches, ReviewMessage.FoundBranches({ found }));
+      story.resolve(CountLeft, countedLeft('/work/other', 1));
       expect(story.model).toMatchObject({ switcher: { open: true }, load: { step: 'none' } });
     }),
   );
@@ -452,6 +535,8 @@ it.effect('lists the branches from the name of the current one', () =>
     scene.keydown(input, 'Enter', { repeat: true }).expectIgnored();
     scene.resolve(FindBranches, ReviewMessage.FoundBranches({ found }));
     scene.expect(HtmlLocator.role('option', { name: /other/u })).toExist();
+    scene.resolve(CountLeft, countedLeft('/work/other', 9));
+    scene.expect(HtmlLocator.role('option', { name: /9 files left/u })).toExist();
   }),
 );
 

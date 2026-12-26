@@ -587,6 +587,75 @@ it.live('knows the comments and the last visit of a branch whose name is not UTF
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('counts the files of a branch that are left to view', () =>
+  Effect.gen(function* () {
+    const { files, client, addWorktree } = yield* start;
+    const topic = yield* addWorktree('topic', '-b', 'topic');
+
+    for (const name of ['a.ts', 'b.ts', 'c.ts', 'd.lock']) {
+      yield* commitFile(topic, name);
+    }
+
+    yield* client.readReview({});
+
+    const { review } = yield* client.readReview({ folder: topic });
+    const indexOf = (path: string) => review.files.findIndex((file) => file.path === path);
+
+    expect(yield* client.countLeft({ folder: topic })).toBe(4);
+
+    yield* client.saveChoices({ changes: { hide: '*.lock' } });
+
+    yield* client.saveMarks({
+      marks: [{ index: indexOf('a.ts'), viewed: true }],
+      places: [{ index: indexOf('b.ts'), place: 'cleared' }],
+    });
+
+    expect(yield* client.countLeft({ folder: topic })).toBe(1);
+
+    yield* files.writeFileString(topic + '/a.ts', 'changed\n');
+    yield* files.writeFileString(topic + '/b.ts', 'changed\n');
+    expect(yield* client.countLeft({ folder: topic })).toBe(3);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('counts nothing in a folder that Git does not list', () =>
+  Effect.gen(function* () {
+    const { files, client } = yield* start;
+    const other = yield* files.realPath(yield* files.makeTempDirectoryScoped());
+
+    yield* runGit(other, ['init', '-q', '-b', 'main']);
+    yield* commitFile(other, 'a.ts');
+    yield* client.readReview({});
+
+    const error = yield* Effect.flip(client.countLeft({ folder: other }));
+    expect(error).toMatchObject({ message: 'There is no worktree in ' + other + ' any more.' });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('counts the files left of a branch against the base that the reader chose for it', () =>
+  Effect.gen(function* () {
+    const { outside, client, addWorktree } = yield* start;
+    const parent = yield* addWorktree('parent', '-b', 'parent');
+
+    yield* commitFile(parent, 'parent.txt');
+    yield* runGit(parent, ['worktree', 'add', '-qb', 'child', outside + '/child']);
+
+    const child = outside + '/child';
+
+    yield* commitFile(child, 'child.txt');
+    yield* client.readReview({});
+    expect(yield* client.countLeft({ folder: child })).toBe(2);
+
+    const base = { branch: 'child', name: 'parent' };
+    const { review } = yield* client.readReview({ folder: child, base });
+
+    expect(review).toMatchObject({ base: 'parent', files: [{ path: 'child.txt' }] });
+    expect(yield* client.countLeft({ folder: child })).toBe(1);
+    yield* client.readReview({});
+    expect(yield* client.countLeft({ folder: child })).toBe(1);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('leaves the comparison unknown without a default branch', () =>
   Effect.gen(function* () {
     const { root, client, addWorktree } = yield* start;

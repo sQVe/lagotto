@@ -3,6 +3,7 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
+import { Outside } from '../../core/hiddenFiles.ts';
 import { Lines } from '../../core/lineRanges.ts';
 import {
   Bases,
@@ -32,7 +33,7 @@ import {
 import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside } from '../beside/beside.ts';
 import { FileView, Shown, ShownFile, Spot } from '../DiffView/DiffView.ts';
-import { HiddenBy, Outside } from '../hiding.ts';
+import { HiddenBy } from '../hiding.ts';
 import { Answer } from '../narrowing.ts';
 import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import { Switcher } from '../switcher.ts';
@@ -128,6 +129,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   EnteredBranch: {},
   FoundBranches: { found: ListedBranches },
   FailedBranches: { message: Schema.String },
+  /** Without a number when they cannot be counted. */
+  CountedLeft: { folder: Schema.String, left: Schema.optionalKey(Schema.Int) },
   PickedBranch: { folder: Schema.String },
   ViewedFile: { index: Schema.Int },
   PassedEnd: { files: Schema.Array(Schema.Int) },

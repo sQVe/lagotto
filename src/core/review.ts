@@ -519,6 +519,12 @@ export class Reviews extends RpcGroup.make(
   }),
   Rpc.make('findBases', { success: Bases, error: ReviewError }),
   Rpc.make('findBranches', { success: ListedBranches, error: ReviewError }),
+  /** How many files of a listed worktree nobody viewed yet, without those that are hidden. */
+  Rpc.make('countLeft', {
+    payload: { folder: Schema.String },
+    success: Schema.Int,
+    error: ReviewError,
+  }),
   Rpc.make('findChanges', { success: Schema.NullOr(FoundChanges), error: ReviewError }),
   /** Finds what the review can be compared with, or nothing when there is nothing earlier. */
   Rpc.make('findSince', {
