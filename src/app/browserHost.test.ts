@@ -84,6 +84,10 @@ it.live(
   'leaves no cache behind without a cache name',
   () =>
     Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      yield* files.makeDirectory('node_modules/.vite', { recursive: true });
+      const before = yield* files.readDirectory('node_modules/.vite');
+
       const port = yield* Effect.scoped(
         Effect.gen(function* () {
           const server = yield* serveBrowser(() => {}, 0, {});
@@ -94,10 +98,10 @@ it.live(
         }),
       );
 
-      const files = yield* FileSystem.FileSystem;
-      const caches = yield* files.readDirectory('node_modules/.vite');
+      const after = yield* files.readDirectory('node_modules/.vite');
+      const added = after.filter((name) => name.endsWith('-' + port) && !before.includes(name));
 
-      expect(caches.filter((name) => name.endsWith('-' + port))).toEqual([]);
+      expect(added).toEqual([]);
     }).pipe(Effect.provide(NodeServices.layer)),
   15000,
 );

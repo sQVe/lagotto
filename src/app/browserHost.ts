@@ -99,7 +99,7 @@ export const serveBrowser = Effect.fn('serveBrowser')(function* (
 
   if (options.cache === undefined) {
     yield* Effect.addFinalizer(() =>
-      files.remove(cacheDir, { recursive: true, force: true }).pipe(Effect.ignore),
+      files.remove(cacheDir, { recursive: true, force: true }).pipe(Effect.ignore({ log: true })),
     );
   }
 
