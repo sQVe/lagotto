@@ -220,22 +220,41 @@ const codeWidth = ({ columns }: CodeBlock) => {
   return 'max(' + widths.join(', ') + ')';
 };
 
-const shape = (element: HTMLElement, row: Row) => {
+const drawnLines = new WeakMap<CodeBlock, Set<HTMLElement>>();
+
+/** Lets Tab stop at one line of a block on screen, because the others move along with it. */
+const shareTabStop = (element: HTMLElement, block: CodeBlock, signal: AbortSignal) => {
+  const drawn = drawnLines.get(block) ?? new Set();
+
+  if (drawn.size > 0) {
+    element.tabIndex = -1;
+  }
+
+  drawn.add(element);
+  drawnLines.set(block, drawn);
+
+  signal.addEventListener('abort', () => {
+    drawn.delete(element);
+
+    const [next] = drawn;
+
+    // Without the attribute, the browser stops there only when the line can move.
+    next?.removeAttribute('tabindex');
+  });
+};
+
+const shape = (element: HTMLElement, row: Row, signal: AbortSignal) => {
   if (row.style.includes('li')) {
     element.style.paddingInlineStart = String(row.style.split('li').length * indent) + 'px';
   }
 
   if (row.code) {
-    row.code.tabStop ??= row;
     element.style.setProperty('--code-width', codeWidth(row.code));
-
-    if (row.code.tabStop !== row) {
-      element.tabIndex = -1;
-    }
+    shareTabStop(element, row.code, signal);
   }
 };
 
-const content = (row: Row) => {
+const content = (row: Row, signal: AbortSignal) => {
   const element = document.createElement('div');
 
   element.className = 'prose';
@@ -262,7 +281,7 @@ const content = (row: Row) => {
     element.dataset.bullet = row.bullet;
   }
 
-  shape(element, row);
+  shape(element, row, signal);
 
   if (/^h[1-6]$/u.test(row.style)) {
     element.setAttribute('role', 'heading');
@@ -334,7 +353,7 @@ export const renderRow = (
     const text = document.createElement('div');
 
     text.className = 'rowText';
-    text.append(content(row));
+    text.append(content(row, signal));
     node.append(text);
   }
 };

@@ -12,8 +12,6 @@ export interface CodeBlock {
   readonly start: number;
   /** The most columns that a line needs beside its tabs, for each number of tabs in a line. */
   readonly columns: Map<number, number>;
-  /** The one line where Tab stops, because the others move along with it. */
-  tabStop?: Row;
 }
 
 export interface Row extends Paragraph {

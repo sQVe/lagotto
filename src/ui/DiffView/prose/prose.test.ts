@@ -177,6 +177,12 @@ class FakeElement {
   }
 
   setAttribute(): void {}
+
+  removeAttribute(name: string): void {
+    if (name === 'tabindex') {
+      this.tabIndex = 0;
+    }
+  }
 }
 
 afterEach(() => {
@@ -200,20 +206,27 @@ const draw = async (lines: readonly string[]) => {
 
   return visible.flatMap((row) => {
     const node = new FakeElement();
+    const shown = new AbortController();
 
     // SAFETY: a row of text only needs what FakeElement has.
-    renderRow(node as unknown as HTMLElement, row, () => undefined, signal);
+    renderRow(node as unknown as HTMLElement, row, () => undefined, shown.signal);
 
     const [text] = node.children as FakeElement[];
 
-    return (text?.children ?? []) as FakeElement[];
+    const elements = (text?.children ?? []) as FakeElement[];
+
+    const remove = () => {
+      shown.abort();
+    };
+
+    return elements.map((element) => ({ element, remove }));
   });
 };
 
 test('starts each paragraph of a list item as far in as the first one', async () => {
   const rows = await draw(['- One.', '', '  More.', '', '  1. Two.', '', '     More.']);
 
-  expect(rows.map(({ style }) => style.paddingInlineStart)).toEqual([
+  expect(rows.map(({ element }) => element.style.paddingInlineStart)).toEqual([
     '32px',
     '32px',
     '48px',
@@ -221,7 +234,7 @@ test('starts each paragraph of a list item as far in as the first one', async ()
   ]);
 });
 
-test('lets Tab stop only at the first line of each block of code', async () => {
+test('lets Tab stop at one line of each block of code, also after that line leaves', async () => {
   const rows = await draw([
     '~~~',
     'short',
@@ -234,5 +247,13 @@ test('lets Tab stop only at the first line of each block of code', async () => {
     '~~~',
   ]);
 
-  expect(rows.map(({ tabIndex }) => tabIndex)).toEqual([0, -1, -1, 0]);
+  const stops = () => rows.map(({ element }) => element.tabIndex);
+
+  expect(stops()).toEqual([0, -1, -1, 0]);
+
+  rows[0]?.remove();
+
+  const [, ...left] = stops();
+
+  expect(left).toEqual([0, -1, 0]);
 });
