@@ -1,6 +1,7 @@
 import type { FileHeaders } from '../fileHeader/headers.ts';
 import type { LaidOut } from '../layout/laidOut.ts';
 import type { Documents } from '../layout/reviewLayout.ts';
+import { isToView } from '../layout/rowLines.ts';
 import type { MountedBlocks } from '../mounted.ts';
 import type { BlockDrawing } from '../pages/blockDrawing.ts';
 import type { Row } from '../prose/markdown.ts';
@@ -101,7 +102,7 @@ export const renewing = ({
       reportShown([index]);
 
       const target = laid.plan.blocks.find((block) => {
-        const changed = block.row ? block.row.changed : block.gap === undefined;
+        const changed = block.row ? isToView(block.row) : block.gap === undefined;
 
         if (!changed || block.index !== index || page === undefined) {
           return false;

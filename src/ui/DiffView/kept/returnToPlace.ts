@@ -1,10 +1,10 @@
 import type { Gaps } from '../gaps/gaps.ts';
 import { pagesIn } from '../layout/place.ts';
 import type { Layout } from '../layout/place.ts';
+import { blockKey } from '../layout/reviewLayout.ts';
 import type { Block, Documents, FileEntry } from '../layout/reviewLayout.ts';
 import type { MountedBlocks } from '../mounted.ts';
 import type { PageCache } from '../pages/pageCache.ts';
-import type { Row } from '../prose/markdown.ts';
 import { reveal, textOf } from '../prose/prose.ts';
 import type { DocumentView } from '../prose/prose.ts';
 import type { HeldLine } from '../scroll/heldLine.ts';
@@ -12,6 +12,7 @@ import type { ReadingSpot } from '../scroll/readingSpot.ts';
 import { findAgain, readLines } from '../scroll/sameLine.ts';
 import type { ReadPage } from '../scroll/sameLine.ts';
 import type { KeptPlace, KeptReview } from './kept.ts';
+import { findRow } from './sameRow.ts';
 import { readyLimit, waitWhile } from './waitWhile.ts';
 
 interface Context {
@@ -41,7 +42,7 @@ interface Context {
   /** Shows the hidden lines whose number became known. */
   readonly showLearned: () => void;
   /** Keeps a row at a distance below the top of the screen, if it is there. */
-  readonly pin: (row: Row, distance: number) => boolean;
+  readonly pin: ReadingSpot['pin'];
 }
 
 /** Goes back to where the reader was, also in an older version of the review. */
@@ -140,13 +141,20 @@ export const returnToPlace = ({
     lostRows = undefined;
     const rows = documents.loaded.get(index)?.visible ?? [];
 
-    hasFoundRow = place.rows.some(({ text, top }) => {
-      const row = rows.find((other) => !other.gap && textOf(other) === text);
+    const found = findRow(place.rows, rows);
 
-      return row !== undefined && pin(row, top);
-    });
+    hasFoundRow = found !== undefined && pin(found.row, found.top, { startsBelow: place.past < 0 });
 
     return hasFoundRow;
+  };
+
+  /** Keeps a document in view, because it loads only there and code above it can still grow. */
+  const keepOnScreen = (index: number) => {
+    const block = blocks().find((own) => own.index === index && own.loading === true);
+
+    if (block) {
+      pin(blockKey(block), block.top - scrollPosition());
+    }
   };
 
   /** The hidden lines of a file that are open, which have pages of their own. */
@@ -285,6 +293,8 @@ export const returnToPlace = ({
     if (documents.loaded.has(index)) {
       holdRow(index);
       draw();
+    } else if (isDocument) {
+      keepOnScreen(index);
     }
 
     await waitWhile(() => isGoingTo(place) && lostRows !== undefined, signal);

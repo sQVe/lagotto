@@ -1,7 +1,8 @@
 import { diffArrays } from 'diff';
 
+import { addLines, linesFrom, noLines } from '../../../core/lineRanges.ts';
 import type { Lines } from '../../../core/lineRanges.ts';
-import { assignLines } from '../layout/rowLines.ts';
+import { assignLines, isToView, newSpan } from '../layout/rowLines.ts';
 import type { Origin } from './origins.ts';
 import { paragraphs, showsWithoutText } from './paragraphs.ts';
 import type { Paragraph, Part } from './paragraphs.ts';
@@ -19,6 +20,8 @@ export interface Row extends Paragraph {
   code?: CodeBlock;
   block?: 'ins' | 'del';
   changed: boolean;
+  /** An unchanged row that the reader has to view too, because a comment is about it. */
+  commented?: boolean;
   hidden: boolean;
   /**
    * The addresses of both versions of a picture, in place of text. A version is left out if it does
@@ -27,7 +30,7 @@ export interface Row extends Paragraph {
   pictures?: { before?: string; after?: string };
   /** Where its earlier version was, when one row shows both. */
   before?: { start: number; end: number; origins?: readonly Origin[] };
-  /** The changed lines that it shows. */
+  /** The lines that it shows and that the reader has to view. */
   lines?: Lines;
   gap?: { first: number; last: number; trailing: boolean };
 }
@@ -453,6 +456,27 @@ export const compareDocuments = ({
   return rows.filter((row) => row.changed || row.style !== 'metadata');
 };
 
+/**
+ * Gives each unchanged line that a comment is about to the row that shows it. A line that no row
+ * shows, such as a blank one, goes to the row above.
+ */
+export const assignCommented = (rows: readonly Row[], commented: Lines['new']): void => {
+  const starts = rows.map((row) => (row.style === 'metadata' ? undefined : newSpan(row)?.start));
+  const first = starts.findIndex((start) => start !== undefined);
+
+  for (const [from, to] of commented) {
+    for (let line = from; line <= to; line++) {
+      const above = starts.findLastIndex((start) => start !== undefined && start < line);
+      const row = rows[above === -1 ? first : above];
+
+      if (row) {
+        row.commented = true;
+        row.lines = addLines(row.lines ?? noLines, linesFrom([], [line]));
+      }
+    }
+  }
+};
+
 const retainTableHeaders = (rows: Row[], visible: Set<number>) => {
   let head = -1;
 
@@ -496,7 +520,7 @@ const context = (rows: Row[], expanded: Set<number>) => {
   const visible = new Set(expanded);
 
   for (const [i, row] of rows.entries()) {
-    if (!row.changed) {
+    if (!isToView(row)) {
       continue;
     }
 

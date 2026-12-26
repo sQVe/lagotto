@@ -69,7 +69,8 @@ export const resizing = ({
 
         const line = spot.checkHeld() ?? spot.lineAtTop();
         const hasPinned = spot.pinned !== undefined && spot.pinned.scroll === scrollPosition();
-        const isPinned = hasPinned && !(line && heights.isDrawn());
+        const canLetGo = line !== undefined || spot.pinned?.isBrief === true;
+        const isPinned = hasPinned && !(canLetGo && heights.isDrawn());
 
         // A line survives a new width, which a block that it is in does not.
         spot.pinned = isPinned ? spot.pinned : undefined;

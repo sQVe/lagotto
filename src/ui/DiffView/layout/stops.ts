@@ -4,6 +4,7 @@ import { pagesIn } from './place.ts';
 import type { Layout, PagedFile } from './place.ts';
 import { isPicture } from './reviewLayout.ts';
 import type { Block } from './reviewLayout.ts';
+import { isToView } from './rowLines.ts';
 
 /** Where the reader stops on the way from change to change. */
 export interface Stop {
@@ -28,13 +29,14 @@ export const isPending = ({ block }: Stop): boolean =>
 
 const lineOf = ({ row }: Block) => (row && !row.pictures ? row.start + 1 : 0);
 
-const isChanged = ({ row }: Block) => !row || row.changed;
+/** Whether there can be something to view in all of a block. Code marks its own lines. */
+export const holdsChange = ({ row }: Block): boolean => !row || isToView(row);
 
 const isRemoval = ({ row }: Block) => row?.block === 'del';
 
 /** Adds a part of a preview to the stops, unless it goes on with the change above it. */
 const notePart = (stops: Stop[], block: Block, isMore: boolean) => {
-  if (!isChanged(block)) {
+  if (!holdsChange(block)) {
     return;
   }
 
@@ -82,7 +84,7 @@ export const stopsIn = (blocks: readonly Block[], layout: Layout): Stop[] => {
       }
     } else if (listed.length > 0) {
       notePart(stops, block, changing);
-      changing = isChanged(block);
+      changing = holdsChange(block);
     }
   }
 

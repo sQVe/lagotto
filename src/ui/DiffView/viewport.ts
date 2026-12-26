@@ -624,6 +624,7 @@ export const viewport = (
     ...arranged,
     lineAtTop: () => spot.checkHeld() ?? spot.lineAtTop(),
     heldLine: spot.checkHeld,
+    returned: () => spot.returned,
   });
 
   const returning = returnToPlace({

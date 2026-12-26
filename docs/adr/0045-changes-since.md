@@ -39,6 +39,11 @@ A patch does not hold the content of a picture. Write a stand-in that differs wh
 so the comparison says that it changed and no more. A stand-in knows the id of the content, so it
 counts as the same file when the other version has that content.
 
+Render the edits of Markdown as in the whole review, because the earlier version is there as text.
+Show an unchanged block with a comment too, and stop there. Show a document as source when it is
+only there for a comment, because it has no edits to render. Show pictures, SVG files too, without a
+preview.
+
 Show the comparison over a connection of its own, like a newer load in
 [ADR 0014](./0014-review-snapshot.md). Both views belong to one loaded review, so switching reads no
 working files.

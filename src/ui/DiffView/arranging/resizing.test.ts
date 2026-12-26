@@ -1,7 +1,9 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import { expect, test } from 'vitest';
 
 import { laidOut } from '../layout/laidOut.ts';
-import { layout } from '../layout/reviewLayout.ts';
+import { blockKey, layout } from '../layout/reviewLayout.ts';
 import { readingSpot } from '../scroll/readingSpot.ts';
 import type { ReadingSpot } from '../scroll/readingSpot.ts';
 import { scroller } from '../scroll/scroller.ts';
@@ -118,6 +120,11 @@ const openReview = (rows: readonly number[], wrapped: ReadonlyMap<number, number
     laid,
     scrolling,
     spot,
+    /** Notes what is at the top once the screen is drawn. */
+    async note() {
+      sizes.noteLine();
+      await delay(0);
+    },
     /** Makes the window so wide that no line wraps. */
     widen() {
       isWidened = true;
@@ -287,4 +294,23 @@ test('brings a file back to the top that could not stay there while others were 
   filterAndBack(review, [0, 2]);
 
   expect(scrolling.scrollPosition()).toBe(laid.startOf(2));
+});
+
+test('stays at the file at the top when one further down, which a switch put back, is left out', async () => {
+  const review = openReview([60, 10, 60]);
+  const { laid, scrolling, spot } = review;
+  const block = laid.plan.blocks.findLast(({ index }) => index === 1);
+
+  spot.current = 0;
+  const key = block ? blockKey(block) : -1;
+  spot.pin(key, 300, { startsBelow: true });
+
+  const before = scrolling.scrollPosition();
+
+  await review.note();
+  spot.checkChosen();
+  filterAndBack(review, [0, 2]);
+
+  expect(before).toBeGreaterThan(0);
+  expect(scrolling.scrollPosition()).toBe(before);
 });

@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest';
 
 import type { Block } from '../layout/reviewLayout.ts';
 import type { Stop } from '../layout/stops.ts';
+import type { Row } from '../prose/markdown.ts';
 import { goOn } from './goOn.ts';
 
 const text = '@@ -1,4 +1,6 @@\n one\n+two\n three\n+four\n five\n six\n';
@@ -24,7 +25,8 @@ const goOnFrom = (line: number, holdsCurrent = true) => {
     node: { getBoundingClientRect: () => ({ top: 0 }) as DOMRect },
     mounted: new Map(),
     cache: { peek: () => text },
-    spot: { checkHeld: () => held },
+    blocks: () => [],
+    spot: { checkHeld: () => held, returned: undefined },
     stops: { all: () => stops, numberOf: (stop) => stops.indexOf(stop) },
     depths: { depthOf: ({ row }) => row * rowHeight },
     scrollPosition: () => 0,
@@ -45,4 +47,43 @@ test.for([
 
 test('goes on from the older version after a load, and not from the line on screen', () => {
   expect(goOnFrom(3, false)).toEqual({ change: undefined, isPicked: true });
+});
+
+test.for([
+  ['the second row of a change', 1, 0],
+  ['an unchanged row after it', 2, 1],
+] as const)('goes on with the closest change from %s in a document', ([, at, change]) => {
+  const rows = [true, true, false, true].map((changed, start): Row => ({
+    start,
+    end: start + 1,
+    style: 'p',
+    raw: '',
+    parts: [],
+    page: 0,
+    editPages: [],
+    changed,
+    hidden: false,
+  }));
+
+  // SAFETY: Only the file, the place and the row of a block are read.
+  const blocks = rows.map((row, place) => ({ index: 3, top: place * rowHeight, row }) as Block);
+  const starts = [blocks[0], blocks[3]].flatMap((block) => block ?? []);
+  const stops = starts.map((block): Stop => ({ block, row: 0, line: 1 }));
+  const toChange = vi.fn<(index: number, change: number, isShown: boolean) => void>();
+
+  goOn({
+    initial: { holdsCurrent: true },
+    // SAFETY: Only the top is read, and only for a drawn page.
+    node: { getBoundingClientRect: () => ({ top: 0 }) as DOMRect },
+    mounted: new Map(),
+    cache: { peek: () => undefined },
+    blocks: () => blocks,
+    spot: { checkHeld: () => undefined, returned: rows[at] },
+    stops: { all: () => stops, numberOf: (stop) => stops.indexOf(stop) },
+    depths: { depthOf: () => 0 },
+    scrollPosition: () => 0,
+    move: { pickAgain: vi.fn<() => void>(), toChange },
+  })();
+
+  expect(toChange.mock.lastCall).toEqual([3, change, false]);
 });
