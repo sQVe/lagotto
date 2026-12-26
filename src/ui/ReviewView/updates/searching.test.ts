@@ -23,7 +23,7 @@ import { RowKeys } from '../../../kit/keyboard/rowKeys.ts';
 import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
 import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
 import { ColorCode } from '../../DiffView/codeColors.ts';
-import { EnterSearch, FocusDiff, KeepFocus, ReadSelected } from '../browser.ts';
+import { EnterDrawn, EnterSearch, FocusDiff, KeepFocus, ReadSelected } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -335,6 +335,26 @@ it.effect('one letter searches nothing, and takes away what was found', () =>
     story.resolve(SearchText, answer('retry', [foundLine(0, 3)]));
     story.send(ReviewMessage.TypedText({ text: 'r' })).expectNone();
     expect(story.model).toMatchObject({ text: 'r', found: undefined });
+  }),
+);
+
+it.effect('goes on among the matches when a file with some of them is hidden', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+
+    story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(1, 8)]));
+    story.send(ReviewMessage.PickedChoices({ changes: { hideAlso: ['one.ts'] } }));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hideAlso: ['one.ts'] } }));
+
+    story.resolve(
+      SearchText,
+      ReviewMessage.FoundText({
+        query: 'retry',
+        found: { lines: [foundLine(1, 8)], more: false, hidden: 1 },
+      }),
+    );
+
+    story.expectExact(EnterDrawn.make({})).resolve(EnterDrawn, ReviewMessage.MovedFocus());
   }),
 );
 

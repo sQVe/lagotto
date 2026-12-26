@@ -325,7 +325,8 @@ Use the same fixture, with a word that is in several files, on added, removed an
    nothing to be copied, and Space to mark a change in that file.
 10. Search for something absent. Expect “No matches” and the diff as it was.
 11. Hide a folder with matches. Expect the count to say how many hidden files match. Press Show all
-    in the sidebar and expect the search to stay, with the same match current.
+    in the sidebar and expect the search to stay, with the same match current. With the keyboard,
+    hide a file from its menu among the matches. Expect the focus on a match.
 12. Drag the area as narrow as it goes, in light and dark. Expect to read what you type and to see
     where each line matches. Open the comments, then the search, and expect “Back to comments”.
 13. With a screen reader, press Ctrl+F. Expect it to say what the field searches, then the number of

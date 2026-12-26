@@ -1,6 +1,13 @@
 import { showBeside } from '../../beside/beside.ts';
 import { firstMatchFrom, matchIn, openAtFirst } from '../../textSearch/textSearch.ts';
-import { EnterMatches, EnterSearch, FocusDiff, FocusTextField, ReadSelected } from '../browser.ts';
+import {
+  EnterDrawn,
+  EnterMatches,
+  EnterSearch,
+  FocusDiff,
+  FocusTextField,
+  ReadSelected,
+} from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { goToMatch, keepMatch } from '../matches.ts';
@@ -55,22 +62,27 @@ export const searchingTextUpdates = {
 
     return context.set(next).run(...searches);
   }),
-  FoundText: ReviewDefinition.update('FoundText', ({ model }, { query, found }) => {
+  FoundText: ReviewDefinition.update('FoundText', (context, { query, found }) => {
+    const { model } = context;
+
     if (model.state !== 'ready' || query !== model.text) {
       return model;
     }
 
     const next = { ...model, found: { ...found, query }, searchProblem: undefined };
     const kept = keepMatch(model, next);
+    const before = model.found?.query === query ? model.found.hidden : found.hidden;
+    // A file that was hidden from its row here takes the focus with it.
+    const focus = found.hidden > before ? [EnterDrawn.make({})] : [];
 
     if (kept) {
-      return { ...next, ...kept };
+      return context.set({ ...next, ...kept }).run(...focus);
     }
 
     const at = firstMatchFrom(found.lines, model.order, model.selected);
     const openMatches = openAtFirst(found.lines, model.closed);
 
-    return { ...next, at, atMatch: false, openMatches };
+    return context.set({ ...next, at, atMatch: false, openMatches }).run(...focus);
   }),
   FailedSearch: ReviewDefinition.update('FailedSearch', ({ model }, { query, message }) =>
     model.state === 'ready' && query === model.text
