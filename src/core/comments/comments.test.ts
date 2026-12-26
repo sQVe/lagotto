@@ -42,6 +42,16 @@ it('shows a comment at the old lines of a file that was deleted since', () => {
   });
 });
 
+it('follows its lines in the file when only the base has other lines', () => {
+  const [, ...others] = file;
+  const base = { ...versions, old: others.filter((line) => line !== 'two();') };
+
+  expect(placeComment(about(covered), base)).toEqual({
+    lines: { ...covered, old: [] },
+    under: 'new',
+  });
+});
+
 const comment = (lines: readonly string[]) => {
   const parts = { old: [], new: [[3, 3] as const, [9, 9] as const] };
   const quotes = quoteLines({ old: [], new: lines }, parts, 'new', [4, 5]);

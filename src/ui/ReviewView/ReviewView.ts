@@ -41,8 +41,10 @@ import {
   drawListState,
   drawLoad,
   drawNoMatches,
+  drawOtherBase,
   drawPause,
   drawSelection,
+  describeEmpty,
   drawUndo,
   isNarrowed,
   offered,
@@ -55,6 +57,7 @@ import { nameIn, wentTo } from './names/answers.ts';
 import { openingUpdates } from './opening.ts';
 import { besidingUpdates } from './updates/besiding.ts';
 import { choosingUpdates } from './updates/choosing.ts';
+import { choosingBaseUpdates } from './updates/choosingBase.ts';
 import { commentingUpdates } from './updates/commenting.ts';
 import { comparingUpdates } from './updates/comparing.ts';
 import { loadingUpdates } from './updates/loading.ts';
@@ -112,6 +115,9 @@ const searchIn = ({ found, at, beside }: Pick<Ready, 'found' | 'at' | 'beside'>)
 };
 
 /** How the diff shows the current file. */
+/** The base in the list, which is about what is checked out now and not always about this review. */
+const listedBase = ({ newer, review }: Ready) => (newer?.branch === undefined ? review.base : '');
+
 const showingOf = ({ shown, views, selected }: Pick<Ready, 'selected' | 'shown' | 'views'>) => ({
   shown: shown[selected] ?? null,
   view: views[selected] ?? null,
@@ -129,6 +135,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...sortingUpdates,
     ...commentingUpdates,
     ...choosingUpdates,
+    ...choosingBaseUpdates,
     ...loadingUpdates,
     ...openingUpdates,
     ...besidingUpdates,
@@ -241,7 +248,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           noMatches,
           drawPause(h, model),
         )
-      : h.section.class('notice').children('No changes since the merge base.');
+      : h.section.class('notice').children(describeEmpty(review));
 
     const shown = selection.length > 0 ? listed.length : countMatching(model);
 
@@ -255,6 +262,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
 
     const load = drawLoad(h, model);
     const wayBack = sidebar ? null : showSidebar;
+    const otherBase = drawOtherBase(h, model);
 
     const viewMenu = ViewMenu(h, {
       onEmit: {
@@ -298,7 +306,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       .attr('data-syntax', choices.syntaxTheme)
       .children(
         // One element, so that the buttons can come and go without drawing the rest again.
-        h.div.class('corner').children(wayBack, load.alone),
+        h.div.class('corner').children(wayBack, otherBase, load.alone),
         h.aside.class('sidebar').children(
           h.header
             .class('sidebarHeader')
@@ -429,6 +437,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
             TypedFile: ({ query }) => ReviewMessage.TypedFile({ query }),
             PickedUnchanged: ({ path }) => ReviewMessage.PickedUnchanged({ path }),
+            OpenedBases: () => ReviewMessage.OpenedBases(),
+            PickedBase: ({ name }) => ReviewMessage.PickedBase({ name }),
             PickedViewed: () => ReviewMessage.PickedViewed(),
             PickedReview: () => ReviewMessage.ToggledReview({}),
             PickedPutOff: () => ReviewMessage.PutOff({}),
@@ -473,6 +483,10 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             selected,
             recent: model.recent,
             unchanged: model.foundUnchanged,
+            base: listedBase(model),
+            bases: model.bases,
+            basesProblem: model.basesProblem,
+            askedBases: model.askedBases,
             fileFolds,
             folderFolds: model.folders,
           },

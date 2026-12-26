@@ -39,6 +39,10 @@ const props = {
   alone: undefined,
   recent: [],
   unchanged: [],
+  base: 'origin/main',
+  bases: undefined,
+  basesProblem: undefined,
+  askedBases: 0,
   fileFolds: { open: true, closed: true },
   folderFolds: { open: true, closed: true },
 };
@@ -177,6 +181,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
   it.effect('goes by names alone when only small words were typed', () =>
     Effect.gen(function* () {
       expect(yield* listFor('the')).toEqual([
+        'Compare with another branch…',
         'Clear the rest',
         'Syntax theme',
         'Undo Clear the rest',

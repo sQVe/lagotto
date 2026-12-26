@@ -117,6 +117,17 @@ const leaveFiles = EditorView.domEventHandlers({
   drop: ({ dataTransfer }) => dataTransfer?.types.includes('Files') === true,
 });
 
+const pageHistory = new Set(['historyUndo', 'historyRedo']);
+
+/**
+ * The browser has one history for the whole page. It asks the field that was typed in last, also
+ * while the reader is somewhere else, and the history of the field answers unless this comes first.
+ */
+const refusePageHistory = EditorView.domEventHandlers({
+  beforeinput: ({ inputType }, { contentDOM }) =>
+    pageHistory.has(inputType) && !contentDOM.contains(document.activeElement),
+});
+
 export const markdownField = ({
   text,
   label,
@@ -130,6 +141,7 @@ export const markdownField = ({
     state: EditorState.create({
       doc: text,
       extensions: [
+        refusePageHistory,
         history({ newGroupDelay: pause }),
         commentMarkdown,
         drawMarks(readPicture),
