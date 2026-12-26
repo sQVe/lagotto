@@ -21,6 +21,7 @@ import {
 import type { CodeRange, Point } from './codeRange.ts';
 import { pickedText, selectedText } from './copiedText.ts';
 import type { Read } from './copiedText.ts';
+import { noteSelection, watchCopy } from './copyKey.ts';
 import { codePaint } from './painted.ts';
 import { proseCopy, proseHit, prosePaint, proseSelected } from './passage.ts';
 import type { Endpoint, Passage, SelectedRows } from './passage.ts';
@@ -251,6 +252,8 @@ export const selection = (
   // A right-click offers to copy only while there is something to copy.
   const offerCopy = () => {
     const available = hasText(selected);
+
+    noteSelection(node, available);
 
     if (available === offered) {
       return;
@@ -683,19 +686,7 @@ export const selection = (
     return true;
   };
 
-  node.addEventListener(
-    'keydown',
-    (event) => {
-      const modifier = event.ctrlKey || event.metaKey;
-      const isCopy = modifier && event.key.toLowerCase() === 'c';
-
-      if (isCopy && !isOwnPart(event) && copy()) {
-        event.preventDefault();
-      }
-    },
-    { signal },
-  );
-
+  watchCopy({ diff: node, signal, copy });
   signal.addEventListener('abort', clear);
 
   const forget = ({ rows, passages: texts }: DocumentView) => {

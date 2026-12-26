@@ -203,7 +203,9 @@ Use a branch in a project with files that it leaves alone.
    changed files that match. Clear the text and expect only changed files.
 2. Pick it. Expect it beside the diff from its first line to its last, with “Not changed” in its
    header and no Viewed checkbox. Expect the diff to stay where it is.
-3. Select a few lines. Expect no button to comment on them, and Copy to copy them.
+3. Select a few lines. Expect no button to comment on them, and Copy to copy them. Select code in
+   the diff and then in this file. Open the View menu, press Escape and Ctrl+C, and expect the code
+   of this file.
 4. Open another one, then use the arrow. Expect the first file again.
 5. Pick a picture that did not change. Expect a message instead of its text.
 6. Edit the open file in an editor and load the newer changes. Expect it with its changes, as any
@@ -354,7 +356,8 @@ Unicode, one indented by 70 spaces, an empty line, a long link and a word of 300
    narrowest window to the widest in one step, once at rest and once while scrolling. Scroll up from
    the middle of a long file and expect the lines to move evenly, without a flash.
 4. Turn Wrap long lines off in the View menu. Expect Shift with the wheel to scroll sideways, and a
-   selection to stay. Turn it on with Ctrl+K. Reload after each and expect the same choice.
+   selection to stay. Press Ctrl+C and expect the selected code. Turn it on with Ctrl+K. Reload
+   after each and expect the same choice.
 5. Commit a line of a million characters. Expect a button with three dots after the first 1,000.
    Press it with wrapping on and off, and expect the whole line in under a second.
 

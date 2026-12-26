@@ -1,0 +1,232 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+import { selection } from './selection.ts';
+import type { Selection } from './selection.ts';
+
+interface Diff {
+  readonly node: FakeElement;
+  readonly select: (text: string) => void;
+  readonly clear: Selection['clear'];
+}
+
+/** An element that only knows which selectors it matches. */
+class FakeElement extends EventTarget {
+  readonly dataset: Record<string, string> = {};
+  readonly #selectors: readonly string[];
+
+  constructor(...selectors: readonly string[]) {
+    super();
+    this.#selectors = selectors;
+  }
+
+  matches(selector: string): boolean {
+    return selector.split(',').some((part) => this.#selectors.includes(part.trim()));
+  }
+
+  closest(selector: string): this | null {
+    return this.matches(selector) ? this : null;
+  }
+
+  querySelectorAll(): readonly FakeElement[] {
+    return [];
+  }
+}
+
+class FakeClipboardItem {
+  readonly data: Record<string, Promise<Blob>>;
+
+  constructor(data: Record<string, Promise<Blob>>) {
+    this.data = data;
+  }
+}
+
+const page = new FakeElement();
+let copies: Promise<string>[] = [];
+let textElsewhere = '';
+let closing = new AbortController();
+
+beforeEach(() => {
+  copies = [];
+  textElsewhere = '';
+  closing = new AbortController();
+
+  const windowTarget = new EventTarget();
+
+  const textIn = async (item: FakeClipboardItem | undefined) => {
+    const blob = await item?.data['text/plain'];
+
+    return blob?.text() ?? '';
+  };
+
+  const write = async ([item]: readonly FakeClipboardItem[]) => {
+    copies.push(textIn(item));
+  };
+
+  vi.stubGlobal('addEventListener', windowTarget.addEventListener.bind(windowTarget));
+  vi.stubGlobal('dispatchEvent', windowTarget.dispatchEvent.bind(windowTarget));
+  vi.stubGlobal('document', Object.assign(page, { getSelection: () => textElsewhere }));
+  vi.stubGlobal('CSS', { highlights: new Map() });
+  vi.stubGlobal('Element', FakeElement);
+  vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+  vi.stubGlobal('navigator', { clipboard: { write } });
+});
+
+afterEach(() => {
+  closing.abort();
+  vi.unstubAllGlobals();
+});
+
+const openDiff = (): Diff => {
+  const node = new FakeElement('.diff');
+  const element = node as unknown as HTMLElement;
+
+  const { select, clear } = selection(
+    element,
+    element,
+    async () => '',
+    closing.signal,
+    new WeakMap(),
+    () => undefined,
+    () => [],
+    () => 0,
+    () => undefined,
+    () => undefined,
+    () => undefined,
+    () => undefined,
+  );
+
+  return {
+    node,
+    clear,
+    select(text) {
+      select({ kind: 'blocks', blocks: [], text });
+    },
+  };
+};
+
+/** Presses Ctrl+C in an element and tells whether the browser still handles it. */
+const press = (...around: readonly FakeElement[]) => {
+  const path = [...around, page, globalThis];
+
+  const event = Object.assign(new Event('keydown', { cancelable: true }), {
+    key: 'c',
+    ctrlKey: true,
+    metaKey: false,
+    composedPath: () => path,
+  });
+
+  Object.defineProperty(event, 'target', { value: path[0] });
+
+  for (const target of path) {
+    target.dispatchEvent(event);
+  }
+
+  return !event.defaultPrevented;
+};
+
+const button = new FakeElement('button');
+const menu = new FakeElement('[role="menu"]');
+
+test('Ctrl+C copies what is selected in the diff that has the focus', async () => {
+  const { node, select } = openDiff();
+
+  select('const total = 1;');
+
+  expect(press(node)).toBe(false);
+  expect(await Promise.all(copies)).toEqual(['const total = 1;']);
+});
+
+test.each([
+  ['a button outside the diff', [button]],
+  ['an open menu', [new FakeElement('[role="menuitem"]'), menu]],
+  ['nothing', []],
+])('Ctrl+C copies what is selected in the diff while %s has the focus', async (_, around) => {
+  openDiff().select('const total = 1;');
+
+  expect(press(...around)).toBe(false);
+  expect(await Promise.all(copies)).toEqual(['const total = 1;']);
+});
+
+test.each([
+  ['a text field', [new FakeElement('textarea')]],
+  ['a button in a dialog', [button, new FakeElement('dialog')]],
+])('leaves Ctrl+C in %s to the browser', (_, around) => {
+  openDiff().select('const total = 1;');
+
+  expect(press(...around)).toBe(true);
+  expect(copies).toEqual([]);
+});
+
+test('leaves Ctrl+C in a comment to the browser', () => {
+  const { node, select } = openDiff();
+
+  select('const total = 1;');
+
+  expect(press(new FakeElement('textarea', '.comment'), node)).toBe(true);
+  expect(copies).toEqual([]);
+});
+
+test('leaves Ctrl+C to the browser when text outside the diff is selected', () => {
+  openDiff().select('const total = 1;');
+  textElsewhere = 'feature-branch';
+
+  expect(press(button)).toBe(true);
+  expect(copies).toEqual([]);
+});
+
+test('leaves Ctrl+C to the browser when nothing is selected in the diff', () => {
+  const { select, clear } = openDiff();
+
+  expect(press(button)).toBe(true);
+
+  select('const total = 1;');
+  clear();
+
+  expect(press(button)).toBe(true);
+  expect(copies).toEqual([]);
+});
+
+test('leaves Ctrl+C to a menu that copies for itself', () => {
+  openDiff().select('const total = 1;');
+
+  page.addEventListener(
+    'keydown',
+    (event) => {
+      event.preventDefault();
+    },
+    { once: true },
+  );
+
+  press(menu);
+
+  expect(copies).toEqual([]);
+});
+
+test('Ctrl+C outside two diffs copies from the one that was selected in last', async () => {
+  const main = openDiff();
+  const beside = openDiff();
+
+  main.select('main');
+  beside.select('beside');
+  press(button);
+  main.select('main again');
+  press(button);
+  main.clear();
+  press(button);
+
+  expect(await Promise.all(copies)).toEqual(['beside', 'main again', 'beside']);
+});
+
+test('Ctrl+C in one of two diffs copies nothing from the other', async () => {
+  const main = openDiff();
+  const beside = openDiff();
+
+  main.select('main');
+
+  expect(press(beside.node)).toBe(true);
+
+  beside.select('beside');
+  press(main.node);
+
+  expect(await Promise.all(copies)).toEqual(['main']);
+});
