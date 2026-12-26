@@ -13,6 +13,7 @@ import { DividePanes, PaneKeys } from '../beside/paneKeys.ts';
 import { commands, commentsName, keysOf } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
 import type { Pages } from '../DiffView/pageReaders.ts';
+import { finishedIn } from '../narrowing.ts';
 import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
 import { outdatedFiles } from './drawing.ts';
@@ -60,7 +61,7 @@ const drawFile = (h: H, model: Ready) => {
       OfferedCopy: () => undefined,
       ToggledWhitespace: (turned) => ReviewMessage.ToggledWhitespace({ index: turned.index }),
       TurnedFile: (turned) => ReviewMessage.ToggledViewed({ index: turned.index, aside: true }),
-      SkippedFile: () => undefined,
+      SkippedFile: (skipped) => ReviewMessage.SkippedFile({ index: skipped.index, aside: true }),
       PassedChanges: () => undefined,
       PressedEscape: () => ReviewMessage.ClosedBeside(),
       LocatedLine: (located) =>
@@ -68,8 +69,8 @@ const drawFile = (h: H, model: Ready) => {
       AskedName: ({ at, wentOn }) =>
         ReviewMessage.AskedName({ at: nameIn(review.files, at), wentOn }),
       // The main diff stays where the reader is.
-      MarkedLines: ({ picked, viewed }) =>
-        ReviewMessage.MarkedLines({ picked, viewed, go: false, aside: true }),
+      MarkedLines: ({ picked, viewed, go }) =>
+        ReviewMessage.MarkedLines({ picked, viewed, go, aside: true }),
       PressedComment: () => ReviewMessage.PressedCommentBeside(),
       ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
       DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
@@ -79,6 +80,7 @@ const drawFile = (h: H, model: Ready) => {
       files: review.files,
       listed: [index],
       viewed: model.viewed,
+      finishing: finishedIn(model),
       parts: model.parts,
       changed: model.changed,
       cleared: model.cleared,
@@ -161,6 +163,7 @@ const drawUnchanged = (h: H, model: Ready) => {
       files: [read.file],
       listed: [0],
       viewed: [],
+      finishing: [],
       parts: [],
       changed: [],
       cleared: [],

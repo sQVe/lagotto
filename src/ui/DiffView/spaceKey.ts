@@ -38,7 +38,7 @@ const isTaken = (event: KeyboardEvent) => {
 
 const modifiers = ['Control', 'Meta', 'Alt'] as const;
 
-const isPlainSpace = (event: KeyboardEvent) => {
+export const isPlainSpace = (event: KeyboardEvent): boolean => {
   const modified = event.shiftKey || modifiers.some((key) => event.getModifierState(key));
 
   return event.key === ' ' && !modified && !event.isComposing;

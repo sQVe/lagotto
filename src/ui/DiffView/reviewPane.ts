@@ -31,6 +31,8 @@ export interface Readers extends OldReaders {
 
 /** What the reviewer has viewed. */
 interface Marked extends Viewed {
+  /** The viewed files that stay open until the review goes on from them. */
+  readonly finishing: readonly number[];
   readonly parts: readonly (typeof Part.Type)[];
 }
 
@@ -48,7 +50,7 @@ export interface Reports {
   /** There is something to copy, or no longer. */
   readonly offering: (available: boolean) => void;
   readonly turned: (index: number) => void;
-  /** Space was pressed at a viewed file, which only V takes back. */
+  /** The review goes on from a viewed file, which only V takes back. */
   readonly skipped: (index: number) => void;
   /** There is no change after the last one (1), or before the first one (-1). */
   readonly passed: (index: number, direction: 1 | -1) => void;

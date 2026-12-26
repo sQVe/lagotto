@@ -909,6 +909,7 @@ imports = [
   "ui/DiffView/pages/pageRenderer",
   "ui/DiffView/prose",
   "ui/DiffView/selection",
+  "ui/DiffView/spaceKey",
 ]
 
 [modules."ui/DiffView/prose"]

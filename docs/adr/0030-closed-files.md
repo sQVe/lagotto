@@ -5,9 +5,10 @@
 
 ## Context
 
-A file closes when it is viewed, and generated files start closed. Reviewers still pass through them
-with the hotkeys, the file list and Ctrl+P. When going to a file also opened it, a viewed file
-looked as if it had never closed.
+A file closes when it is viewed, after a [short pause](./0004-diff-renderer.md) when Space finished
+it, and generated files start closed. Reviewers still pass through them with the hotkeys, the file
+list and Ctrl+P. When going to a file also opened it, a viewed file looked as if it had never
+closed.
 
 ## Decision
 

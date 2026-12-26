@@ -1,4 +1,4 @@
-import { narrow, outdate, pinsDone } from './narrowing.ts';
+import { leaveFinished, narrow, outdate, pinsDone } from './narrowing.ts';
 import type { Answer, Left, Narrowed } from './narrowing.ts';
 
 interface Selecting extends Narrowed, Left {
@@ -15,17 +15,21 @@ type OnScreen = Pick<Selecting, 'selection' | 'selected' | 'listed'> & {
 };
 
 /** Shows only some files, or all of them again. The list keeps its rows, so it stays in place. */
-export const select = <M extends Selecting>(model: M, selection: readonly number[]): M => ({
-  ...narrow(model, {
-    selection,
-    // Nobody comes back to a done file when the selection ends.
-    ...(selection.length > 0 && pinsDone(model) ? { pinned: undefined } : {}),
-  }),
-  found: outdate(model.found),
-  sections: model.sections,
-  matching: model.matching,
-  rows: model.rows,
-});
+export const select = <M extends Selecting>(given: M, selection: readonly number[]): M => {
+  const model = leaveFinished(given);
+
+  return {
+    ...narrow(model, {
+      selection,
+      // Nobody comes back to a done file when the selection ends.
+      ...(selection.length > 0 && pinsDone(model) ? { pinned: undefined } : {}),
+    }),
+    found: outdate(model.found),
+    sections: model.sections,
+    matching: model.matching,
+    rows: model.rows,
+  };
+};
 
 /**
  * Adds files to the selection, or takes them away when all are in it. The first ones join the

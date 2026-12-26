@@ -10,6 +10,7 @@ import {
   loaded,
   marks,
   mixed,
+  move,
   place,
   press,
   review,
@@ -23,6 +24,16 @@ import { DiffView } from '../../DiffView/DiffView.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveMarks } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
+
+/** Goes to a file and marks its only line with Space. */
+const finish = (story: Effect.Success<ReturnType<typeof startWithFour>>, index: number) => {
+  const sent = [{ index, lines: linesFrom([], [1]), viewed: true }];
+
+  story.send(ReviewMessage.ClickedFile({ index }));
+  story.send(ReviewMessage.MarkedLines({ picked: sent, viewed: true, go: true }));
+  story.expectExact(SaveMarks.make({ marks: sent }));
+  story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
+};
 
 it.effect('Space marks the current file and goes to the next one not viewed, around the end', () =>
   Effect.gen(function* () {
@@ -154,7 +165,88 @@ it.effect('lines show what is left, and the last ones finish the file', () =>
     scene.expectExact(SaveMarks.make({ marks: sent }));
     scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
     scene.expect(Locator.text('1 of 2 viewed')).toExist();
+    scene.expect(HtmlLocator.role('heading', { name: 'one.ts, Modified' })).toExist();
+
+    scene.childEmit(DiffView, { _tag: 'SkippedFile', index: 0 });
     scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yaml, Added' })).toExist();
+  }),
+);
+
+it.effect('a file that Space finished stays in its place until the review goes on', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    finish(story, 1);
+    expect(story.model).toMatchObject({ viewed: [1], listed: [0, 1, 2, 3], selected: 1 });
+
+    story.send(ReviewMessage.SkippedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ listed: [0, 2, 3], selected: 2, act: 'visit' });
+
+    finish(story, 2);
+    finish(story, 3);
+    finish(story, 0);
+    story.send(ReviewMessage.SkippedFile({ index: 0 }));
+    expect(story.model).toMatchObject({ viewed: [1, 2, 3, 0], listed: [] });
+  }),
+);
+
+const others = [
+  ['a scroll to another file', ReviewMessage.ViewedFile({ index: 2 }), 2],
+  ['the next file', ReviewMessage.PressedNextFile(), 2],
+  ['the previous file', ReviewMessage.PressedPreviousFile(), 0],
+  ['a click in the list', ReviewMessage.ClickedFile({ index: 3 }), 3],
+] as const;
+
+it.effect.each(others)('a finished file leaves the diff with %s', ([, message, selected]) =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    finish(story, 1);
+    story.send(message);
+    expect(story.model).toMatchObject({ listed: [0, 2, 3], selected, finishing: undefined });
+
+    // The diff can still say that the pause is over.
+    story.send(ReviewMessage.SkippedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ selected });
+  }),
+);
+
+it.effect('V takes the mark of a file back that Space just finished', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    finish(story, 1);
+    story.send(press(1));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 1, viewed: false }] }));
+    story.send(ReviewMessage.SkippedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ viewed: [], listed: [0, 1, 2, 3], finishing: undefined });
+  }),
+);
+
+it.effect('a filter lets a file go that Space just finished', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    finish(story, 1);
+    story.send(ReviewMessage.TypedOnly({ patterns: '*.ts' }));
+    expect(story.model).toMatchObject({ listed: [0, 2, 3], finishing: undefined });
+  }),
+);
+
+it.effect('a file from Review goes on in Review once the reader has seen it finished', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    for (const index of [1, 3]) {
+      move(story, ReviewMessage.ToggledReview({ index }));
+    }
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    finish(story, 1);
+    expect(story.model).toMatchObject({ waiting: [1, 3], selected: 1 });
+
+    story.send(ReviewMessage.SkippedFile({ index: 1 }));
+    expect(story.model).toMatchObject({ waiting: [3], selected: 3 });
   }),
 );
 
@@ -165,8 +257,9 @@ it.effect('the last lines of a file beside the diff move the diff only from that
     const mark = (index: number) => {
       const picked = [{ index, lines: linesFrom([], [1]) }];
 
-      story.send(ReviewMessage.MarkedLines({ picked, viewed: true, go: false, aside: true }));
+      story.send(ReviewMessage.MarkedLines({ picked, viewed: true, go: true, aside: true }));
       story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index, viewed: true }] }));
+      story.send(ReviewMessage.SkippedFile({ index, aside: true }));
     };
 
     story.send(ReviewMessage.ClickedFile({ index: 0 }));

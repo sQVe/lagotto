@@ -54,7 +54,8 @@ const hasSame = (some: readonly number[], others: readonly number[]) => {
 
 /** A text search covers only the files that the filter leaves, so it starts again when those change. */
 export const searchesAfter = (before: Ready, model: Ready): Searches => {
-  const isSame = hasSame(searchedIn(before).files, searchedIn(model).files);
+  const isListedSame = before.finishing === model.finishing;
+  const isSame = isListedSame && hasSame(searchedIn(before).files, searchedIn(model).files);
 
   return isSame ? [] : searchesFor(model);
 };

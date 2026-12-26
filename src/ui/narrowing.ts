@@ -34,6 +34,8 @@ export interface Left {
   readonly outside: number | undefined;
   /** The done file that the reader went to, which is then alone in the diff until they leave it. */
   readonly visiting: number | undefined;
+  /** Files that the reader just finished, until the next time the files are listed. */
+  readonly finishing: typeof Finishing.Type | undefined;
 }
 
 export interface Narrowed extends Hiding {
@@ -52,6 +54,17 @@ export interface Narrowed extends Hiding {
   readonly cleared: readonly (typeof Cleared.Type)[];
   readonly pinned: number | undefined;
 }
+
+/**
+ * Files that were just finished with Space. They stay open and in their place, so that the reader
+ * sees the last change turn quiet, until the review goes on or the reader goes to another file.
+ */
+export const Finishing = Schema.Struct({
+  files: Schema.Array(Schema.Int),
+  /** Where the review goes on, and whether it scrolls there. */
+  act: Schema.Literals(['visit', 'pick']),
+  next: Schema.UndefinedOr(Schema.Int),
+});
 
 export const Answer = Schema.Struct({
   ...Found.fields,
@@ -175,7 +188,32 @@ export const narrow = <M extends Narrowed>(
     hiddenBy,
     outside,
     visiting,
+    finishing: undefined,
   };
+};
+
+/** The files that the reader just finished and that are still in their place. */
+export const finishedIn = ({ finishing }: Pick<Left, 'finishing'>): readonly number[] =>
+  finishing?.files ?? [];
+
+/** Lets the files go that the reader just finished, once they are somewhere else. */
+export const leaveFinished = <M extends Narrowed & Pick<Left, 'finishing'>>(
+  model: M,
+  index?: number,
+): M => {
+  const { finishing, pinned } = model;
+
+  const isStaying = index !== undefined && finishing?.files.includes(index) === true;
+
+  if (!finishing || isStaying) {
+    return model;
+  }
+
+  const isPinned = pinned !== undefined && finishing.files.includes(pinned);
+
+  const kept = isPinned ? undefined : pinned;
+
+  return narrow(model, { pinned: kept });
 };
 
 /** Whether what is saved to hide in this repository has files to hide in this review. */

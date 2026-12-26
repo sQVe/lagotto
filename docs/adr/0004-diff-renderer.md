@@ -32,8 +32,13 @@ After Space marks a change, keep it on screen when the next one fits below it, s
 sees what the key did. Leave room for some lines after the next one, because a change at the edge of
 the screen is hard to read without them. When both do not fit, scroll only until the next one does,
 so that the end of the marked part stays. Go to the next one instead when too little of that part
-would be left to notice the mark. Pages that load later may scroll on, but never back up. J and K
-only go to a change, so they always put it near the top.
+would be left to notice the mark. Pages that load later may scroll on, but never back up. After the
+last change of a file there is no next one to fit below it, and closing the file at once would hide
+what the key did. So keep the file open and in its place for a quarter of a second, with its mark
+already saved. Any other key, a click or a scroll means that the reader is not done there, so the
+review then stays until they go on. Space during the pause goes on at once and marks nothing,
+because nobody has seen the next change yet. J and K only go to a change, so they always put it near
+the top.
 
 Copy the picks in the order they have on screen, each line once.
 

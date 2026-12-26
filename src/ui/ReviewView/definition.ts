@@ -33,7 +33,7 @@ import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside } from '../beside/beside.ts';
 import { FileView, Shown, ShownFile, Spot } from '../DiffView/DiffView.ts';
 import { HiddenBy } from '../hiding.ts';
-import { Answer } from '../narrowing.ts';
+import { Answer, Finishing } from '../narrowing.ts';
 import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import { Switcher } from '../switcher.ts';
 import { DrawnLayout } from '../ViewMenu.ts';
@@ -217,7 +217,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FocusedFolder: { files: Schema.optionalKey(Schema.Array(Schema.Int)) },
   ToggledWhitespace: { index: Schema.Int },
   TurnedFile: { index: Schema.Int },
-  SkippedFile: { index: Schema.Int },
+  SkippedFile: { index: Schema.Int, aside: Schema.optionalKey(Schema.Boolean) },
   PickedViewed: {},
   MarkedLines: {
     picked: Schema.Array(
@@ -508,6 +508,7 @@ const ReviewModel = Schema.Union([
     hiddenBy: HiddenBy,
     outside: Schema.UndefinedOr(Schema.Int),
     visiting: Schema.UndefinedOr(Schema.Int),
+    finishing: Schema.UndefinedOr(Finishing),
     /** The places that Show all passes over until the next reload. */
     passed: Schema.Array(Outside),
     /** The repositories that Settings can change, by name. */

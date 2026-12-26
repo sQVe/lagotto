@@ -73,15 +73,28 @@ export const markingUpdates = {
       } = turnLines(model, picked, viewed, reachable(model));
       // Within a file, the diff goes to the next change itself.
 
-      const [act, next] = go
-        ? (['visit', others.next] as const)
-        : (['pick', others.below] as const);
+      const [act, next] =
+        go && !aside ? (['visit', others.next] as const) : (['pick', others.below] as const);
 
       const from = picked.at(-1)?.index ?? -1;
       const to = onward(model, from, aside, next);
+      const begun = begunIn(turned, picked);
+
+      // The diff says when the reader has seen the last change turn quiet.
+      if (go && next !== undefined) {
+        const done = picked
+          .map(({ index }) => index)
+          .filter((index) => turned.viewed.includes(index));
+
+        const finishing = { files: done, act, next: to };
+        const { saving, save } = saveChanges({ ...turned, finishing }, marks, begun);
+
+        return context.set(saving).run(save);
+      }
+
       const { moved, searches } = goAfter(model, turned, { act, from, to });
 
-      const { saving, save } = saveChanges(moved, marks, begunIn(turned, picked));
+      const { saving, save } = saveChanges(moved, marks, begun);
 
       return context.set(saving).run(...searches, save);
     },

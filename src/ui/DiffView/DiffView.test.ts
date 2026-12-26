@@ -24,6 +24,7 @@ const props = {
   ],
   listed: [0],
   viewed: [],
+  finishing: [],
   parts: [],
   cleared: [],
   changed: [],

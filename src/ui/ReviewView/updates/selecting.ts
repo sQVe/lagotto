@@ -1,4 +1,5 @@
 import { extendTo, select, showsCurrent, turnFiles } from '../../fileSelection.ts';
+import { leaveFinished } from '../../narrowing.ts';
 import { FocusDiff, FocusSearch } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import { goToFirst, goToNearest, leaveVisit, openFile, settle, updatedAfter } from '../moving.ts';
@@ -7,11 +8,18 @@ import { searchesAfter, searchesFor } from '../sending.ts';
 /** Goes to a file, or selects several. */
 export const selectingUpdates = {
   // The diff can still report the file before, which must not come back in place of the next one.
-  ViewedFile: ReviewDefinition.update('ViewedFile', ({ model }, { index }) =>
-    model.state === 'ready' && !showsCurrent(model) && model.visiting === undefined
-      ? { ...model, selected: index, updated: updatedAfter(model, index) }
-      : model,
-  ),
+  ViewedFile: ReviewDefinition.update('ViewedFile', (context, { index }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready' || showsCurrent(model) || model.visiting !== undefined) {
+      return model;
+    }
+
+    const updated = updatedAfter(model, index);
+    const next = { ...leaveFinished(model, index), selected: index, updated };
+
+    return context.set(next).run(...searchesAfter(model, next));
+  }),
   PassedEnd: ReviewDefinition.update('PassedEnd', ({ model }, { files }) =>
     model.state === 'ready'
       ? { ...model, updated: model.updated.filter((index) => !files.includes(index)) }

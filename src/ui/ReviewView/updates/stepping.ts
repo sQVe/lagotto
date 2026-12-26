@@ -75,11 +75,25 @@ export const steppingUpdates = {
 
     return context.set(next).run(...searchesAfter(model, next));
   }),
-  SkippedFile: ReviewDefinition.update('SkippedFile', (context, { index }) => {
+  SkippedFile: ReviewDefinition.update('SkippedFile', (context, { index, aside = false }) => {
     const { model } = context;
 
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const { finishing } = model;
+
+    if (finishing?.files.includes(index) === true) {
+      const { files, act, next: to } = finishing;
+      const viewed = model.viewed.filter((other) => !files.includes(other));
+      const { moved, searches } = goAfter({ ...model, viewed }, model, { act, from: index, to });
+
+      return context.set(moved).run(...searches);
+    }
+
     // Another file can be the current one since the key was pressed.
-    if (model.state !== 'ready' || index !== model.selected) {
+    if (aside || index !== model.selected) {
       return model;
     }
 
