@@ -132,6 +132,9 @@ const showingOf = ({ shown, views, selected }: Pick<Ready, 'selected' | 'shown' 
   view: views[selected] ?? null,
 });
 
+/** The document gets this event while the page closes, before the connection does. */
+export const pageCloses = 'lagotto:pageCloses';
+
 /** The letters of a project’s name that always show beside a long branch. */
 const shortName = 8;
 
@@ -231,6 +234,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                 ReviewMessage.AskedName({ at: nameIn(review.files, at), wentOn }),
               MarkedLines: ({ picked, viewed, go }) =>
                 ReviewMessage.MarkedLines({ picked, viewed, go }),
+              PressedComment: () => ReviewMessage.PressedComment(),
               ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
               DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
             },
@@ -657,6 +661,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     return [
       ...(visible ? [looks] : []),
       ...(model.since ? [] : [finds]),
+      HtmlSubscription.onCustomEvent(pageCloses, ReviewMessage.ClosedPage()),
       HtmlSubscription.onVisibility((next) => ReviewMessage.TurnedVisible({ visible: next })),
       HtmlSubscription.shortcuts(
         [

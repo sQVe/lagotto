@@ -68,7 +68,10 @@ const returnToWhole = (model: Ready): Ready => {
     replaced: [],
     openMatches: same.allNow(model.openMatches),
     comments: model.comments.map(move),
-    deletedComments: model.deletedComments.map((some) => some.map(move)),
+    deletedComments: model.deletedComments.map(({ comments, order }) => ({
+      comments: comments.map(move),
+      order,
+    })),
     beside: moveBeside(
       model.beside,
       same.now,

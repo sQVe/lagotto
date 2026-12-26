@@ -183,9 +183,9 @@ test('offers a picture of an SVG and not a Markdown preview', () => {
   expect(index.files[0]?.markdown).toBeUndefined();
 });
 
-const indexed = (body: string) => {
+const indexed = (body: string, status = 'M') => {
   const index: PatchIndex = { files: [], slices: [] };
-  const parser = indexPatch(['M', 'example'], index.files, index.slices, 0);
+  const parser = indexPatch([status, 'example'], index.files, index.slices, 0);
   const data = Buffer.from('diff --git a/example b/example\n' + body);
 
   parser.push(data);
@@ -234,6 +234,47 @@ test('a long rewrite in one column shows every removed line before the added one
       [101, 93],
     ],
   });
+});
+
+// Lines 21 to 170 go away, two lines stay, and 100 lines come in under them.
+const moved =
+  '@@ -18,158 +18,108 @@\n' +
+  ' above\n'.repeat(3) +
+  '-gone\n'.repeat(150) +
+  ' kept\n'.repeat(2) +
+  '+fresh\n'.repeat(100) +
+  ' below\n'.repeat(3);
+
+test('says where the pages start when no line replaces another', () => {
+  const { file } = indexed(moved);
+
+  expect(file).toMatchObject({ pages: [96, 96, 66] });
+  expect(file).not.toHaveProperty('unified');
+
+  expect(file?.pageStarts).toEqual([
+    [18, 18],
+    [114, 21],
+    [173, 60],
+  ]);
+});
+
+test('says nothing about pages whose rows already tell where they start', () => {
+  const short = indexed('@@ -1 +1 @@\n-a\n+b\n@@ -100 +100 @@\n-c\n+d\n').file;
+  const created = indexed('@@ -0,0 +1,200 @@\n' + '+new\n'.repeat(200), 'A').file;
+
+  expect(short).not.toHaveProperty('pageStarts');
+  expect(created).toMatchObject({ pages: [96, 96, 8] });
+  expect(created).not.toHaveProperty('pageStarts');
+});
+
+test('leaves out where the pages start when a link takes the place of a file', () => {
+  const removed = '@@ -1,200 +0,0 @@\n' + '-old\n'.repeat(200);
+  const link = 'diff --git a/example b/example\n@@ -0,0 +1 @@\n+target\n';
+  const { file } = indexed(removed + link, 'T');
+
+  expect(file).toMatchObject({ pages: [96, 96, 8, 1] });
+  // The link starts at old line 1 again, so a search for an old line would end there.
+  expect(file).not.toHaveProperty('pageStarts');
 });
 
 test('keeps the hunks apart in one column', () => {
@@ -473,4 +514,42 @@ test('hides nothing of a file that was added, deleted or changed its type', () =
   expect(gapsOf(':100644 000000 0 0 D', deleted)).toBeUndefined();
   expect(gapsOf(':100644 120000 0 0 T', deleted + added)).toBeUndefined();
   expect(gapsOf(':160000 160000 0 0 M', deleted)).toBeUndefined();
+});
+
+const hidesIn = (hunks: string) => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch(['M', 'example'], index.files, index.slices, 0);
+
+  // One byte at a time, so that no character arrives whole.
+  for (const byte of Buffer.from('diff --git a/example b/example\n' + hunks)) {
+    parser.push(Buffer.from([byte]));
+  }
+
+  parser.finish();
+
+  return index.files[0]?.hiddenCharacters === true;
+};
+
+test.for([
+  ['an added line', '@@ -1 +1,2 @@\n a\n+b\u202E\n', true],
+  ['the last line, without a line break', '@@ -1 +1,2 @@\n a\n+b\u200B', true],
+  ['a line of a later hunk', '@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\u2066\n', true],
+  ['a removed line', '@@ -1,2 +1 @@\n a\n-b\u202E\n', false],
+  ['an unchanged line', '@@ -1 +1,2 @@\n a\u202E\n+b\n', false],
+  ['the function beside a hunk', '@@ -9 +9 @@ a\u202E\n-b\n+c\n', false],
+  ['no line', '@@ -1 +1,2 @@\n a\n+é 日本 \u{1F469}\u200D\u{1F4BB}\n', false],
+] as const)('notes hidden characters only when they are added: %s', ([, hunks, isNoted]) => {
+  expect(hidesIn(hunks)).toBe(isNoted);
+});
+
+test.for([
+  ['a new file', '@@ -0,0 +1,2 @@\n+\uFEFFa\n+b\n', false],
+  ['an edited first line', '@@ -1,2 +1,2 @@\n-a\n+\uFEFFb\n c\n', false],
+  ['a later line', '@@ -0,0 +1,2 @@\n+a\n+\uFEFFb\n', true],
+  ['a line after an unchanged one', '@@ -1 +1,2 @@\n a\n+\uFEFFb\n', true],
+  ['the first line of a later hunk', '@@ -9,0 +10 @@\n+\uFEFFb\n', true],
+  ['the middle of the first line', '@@ -0,0 +1 @@\n+a\uFEFFb\n', true],
+  ['the start of the first line, twice', '@@ -0,0 +1 @@\n+\uFEFF\uFEFFb\n', true],
+] as const)('a byte order mark is hidden unless it starts the file: %s', ([, hunks, isNoted]) => {
+  expect(hidesIn(hunks)).toBe(isNoted);
 });

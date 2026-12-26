@@ -9,10 +9,8 @@ import type { Moving } from '../scroll/moving.ts';
 import type { ReadingSpot } from '../scroll/readingSpot.ts';
 import { readLines } from '../scroll/sameLine.ts';
 import { linesOf } from '../selection/codeRange.ts';
-import type { KeptReview } from './kept.ts';
 
 interface Context {
-  readonly older: KeptReview;
   /** Whether the reader was at a change that has to stay the current one. */
   readonly initial: { readonly holdsCurrent?: boolean };
   readonly node: Pick<HTMLElement, 'getBoundingClientRect'>;
@@ -22,13 +20,12 @@ interface Context {
   readonly stops: Pick<StopList, 'all' | 'numberOf'>;
   readonly depths: Pick<StopDepths, 'depthOf'>;
   readonly scrollPosition: () => number;
-  readonly move: Pick<Moving, 'pick' | 'toChange'>;
+  readonly move: Pick<Moving, 'pickAgain' | 'toChange'>;
 }
 
 /** Makes what the reader was at the current file or change again, once its line is back in place. */
 export const goOn =
   ({
-    older,
     initial: { holdsCurrent = false },
     node,
     mounted,
@@ -65,7 +62,7 @@ export const goOn =
       if (stop) {
         move.toChange(held.index, stops.numberOf(stop), false);
       }
-    } else if (older.picked !== undefined) {
-      move.pick(older.picked);
+    } else {
+      move.pickAgain();
     }
   };

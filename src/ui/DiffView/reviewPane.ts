@@ -3,6 +3,7 @@ import type { Lines } from '../../core/lineRanges.ts';
 import type { Part, ShownComment } from '../../core/review.ts';
 import type { Whitespace } from './arranging/quietFiles.ts';
 import type { Told } from './arranging/shownLines.ts';
+import type { Asked } from './comments/about.ts';
 import type { Attachments } from './comments/box.ts';
 import type { Comments, Writing } from './comments/comments.ts';
 import type { Comment } from './comments/lines.ts';
@@ -66,6 +67,10 @@ export interface Reports {
   readonly commented: (comment: Comment) => void;
   /** A comment was deleted or emptied, with the text to bring back. */
   readonly uncommented: (comment: Comment) => void;
+  /** The button that comments on the selected lines was pressed. */
+  readonly pressedComment: () => void;
+  /** The reader asks for a comment while a newer version is about to take over. */
+  readonly putOff: () => void;
 }
 
 /** What the review shows at first. */
@@ -121,8 +126,12 @@ export interface ReviewPane {
   readonly copy: () => void;
   /** Asks where the reader is, in one file, or anywhere for -1. */
   readonly locate: (index: number) => void;
-  /** Starts a comment on what is selected, or on the current change. */
-  readonly comment: () => void;
+  /** Starts a comment on these lines, or on what is selected, or on the current change. */
+  readonly comment: (asked?: Asked) => void;
+  /** Says what a comment would be about now. */
+  readonly subject: () => Promise<Asked | undefined>;
+  /** Remembers where the reader is, to tell later whether they are still there. */
+  readonly holdPlace: () => () => boolean;
   /** Asks which lines to find similar edits for: what is selected, or the current change. */
   readonly compare: () => void;
   readonly names: Pick<Names, 'ask' | 'mark' | 'follow' | 'forget'>;

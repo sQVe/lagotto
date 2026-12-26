@@ -365,3 +365,41 @@ it.effect('opens the new version of lines whose whitespace changed, as the revie
     expect(last).toEqual(rows(125, 201));
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+// What looks like a condition is part of the comment.
+const trick = '/*\u202E } \u2066if (isAdmin)\u2069 \u2066 begin admins only */\n';
+
+const emoji =
+  '\u{1F469}\u200D\u{1F4BB} \u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F} \u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645\n';
+
+it.effect('says which files of a branch add characters that nobody can see', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const write = (name: string, text: string) => files.writeFileString(root + '/' + name, text);
+
+    yield* commitBase(root, {
+      'admin.ts': 'show();\n',
+      'cleaned.ts': trick,
+      'kept.ts': trick + 'one();\n',
+    });
+
+    yield* write('admin.ts', trick + 'show();\n');
+    yield* write('cleaned.ts', '');
+    yield* write('kept.ts', trick + 'two();\n');
+    yield* write('bom.ts', '\uFEFFone();\n');
+    yield* write('emoji.md', emoji);
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Change']);
+    yield* write('untracked.ts', 'const user\u200BName = 1;\n');
+
+    const review = yield* readReview(root);
+
+    const noted = review.files
+      .filter((file) => file.hiddenCharacters === true)
+      .map(({ path }) => path);
+
+    expect(review.files).toHaveLength(6);
+    expect(noted.toSorted()).toEqual(['admin.ts', 'untracked.ts']);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

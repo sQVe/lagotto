@@ -113,6 +113,18 @@
   color: var(--color-match-current-text);
 }
 
+/* The button that draws the rest of a long line, when that holds a match. */
+[data-expand-line][data-match] {
+  opacity: 1;
+  color: var(--color-match-text);
+  background: var(--color-match);
+}
+
+[data-expand-line][data-match='current'] {
+  color: var(--color-match-current-text);
+  background: var(--color-match-current);
+}
+
 ::highlight(named-place) {
   background: var(--color-match-current);
   color: var(--color-match-current-text);

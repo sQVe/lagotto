@@ -9,7 +9,8 @@ import type { FoundChanges, Marks, Review } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { closedBeside } from '../beside/beside.ts';
 import { commands, hotkey } from '../commands.ts';
-import { WaitForDeleted, FocusDiff, WaitForNotice } from './browser.ts';
+import { DiffView } from '../DiffView/DiffView.ts';
+import { EnterBeside, FocusDiff, WaitForDeleted, WaitForNotice } from './browser.ts';
 import { ReviewMessage } from './definition.ts';
 import { ReadAgain, ReadReview, SaveComments, SaveMarks, SearchText, UseVersion } from './host.ts';
 import { ReviewViewNoDeps } from './ReviewView.ts';
@@ -211,31 +212,6 @@ it.effect('starts another branch from the top with its own marks', () =>
       selection: [],
       viewed: [],
       closed: [],
-    });
-  }),
-);
-
-it.effect('keeps saying what is wrong with the choices after another branch is loaded', () =>
-  Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
-    const wrong = { problem: 'Damaged choices', settingsProblem: 'Damaged settings' };
-    const other = reviewOf(all, 'other');
-    const comments = { shown: [] };
-
-    story.resolve(ReadReview, { ...first(), ...wrong }).send(requested);
-
-    story
-      .resolve(
-        ReadAgain,
-        ReviewMessage.LoadedAgain({ version: 1, review: other, marks: noMarks, comments }),
-      )
-      .resolve(UseVersion, used)
-      .resolve(FocusDiff, ReviewMessage.FocusedDiff());
-
-    expect(story.model).toMatchObject({
-      review: { branch: 'other' },
-      choicesProblem: 'Damaged choices',
-      settingsProblem: 'Damaged settings',
     });
   }),
 );
@@ -511,6 +487,37 @@ it.effect('waits for a comment that is being saved, also when the reader types d
       .resolve(UseVersion, used);
 
     expect(story.model).toMatchObject({ comments: [{ index: 2, text: 'Why not' }] });
+  }),
+);
+
+it.effect.each([
+  ['the diff', ReviewMessage.PressedComment()],
+  ['the area beside it', ReviewMessage.PressedCommentBeside()],
+] as const)('reads again when the reader starts a comment in %s during a load', ([, pressed]) =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    story.send(ReviewMessage.OpenedBeside({ index: 1 }));
+    story.resolve(EnterBeside, ReviewMessage.MovedFocus());
+    story.send(requested).keepPending(ReadAgain).send(pressed);
+    // The first answer was already on its way, and would take the new box away.
+    story.send(again(all));
+    expect(story.model).toMatchObject({ version: 0 });
+
+    story.resolve(ReadAgain, again(all, noMarks, 2)).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ version: 2, load: { step: 'none' } });
+  }),
+);
+
+it.effect('reads again when the button in the diff starts a comment during a load', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, first()).expectMount(ResizePanel({}));
+    scene.fireDocument('keydown', load).expectHandled();
+    scene.expectExact(ReadAgain.make({ version: 1, folder: '/work' })).keepPending(ReadAgain);
+    scene.childEmit(DiffView, { _tag: 'PressedComment' });
+    scene.resolve(ReadAgain, again(all, noMarks, 2)).resolve(UseVersion, used);
   }),
 );
 

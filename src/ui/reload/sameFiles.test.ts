@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { nearestNow, sameFiles } from './sameFiles.ts';
+import { nearestNow, sameDiff, sameFiles } from './sameFiles.ts';
 
 const file = (path: string, status = 'M', from?: string) => ({
   path,
@@ -40,4 +40,18 @@ it('goes on to the next file in the list when one is gone, or to the last one', 
   expect(nearestNow(same, [2, 0, 1], 1)).toBe(0);
   expect(nearestNow(same, [0, 1, 2], 2)).toBe(1);
   expect(nearestNow(none, [0], 0)).toBeUndefined();
+});
+
+it('finds a file again only while its diff is the same', () => {
+  const newer = [
+    { ...file('0'), version: '1' },
+    { ...file('a'), version: '1' },
+    { ...file('b'), version: '2' },
+    file('c'),
+  ];
+
+  expect(sameDiff({ ...file('a'), version: '1' }, newer)).toBe(1);
+  expect(sameDiff({ ...file('b'), version: '1' }, newer)).toBeUndefined();
+  expect(sameDiff(file('c'), newer)).toBeUndefined();
+  expect(sameDiff({ ...file('d'), version: '1' }, newer)).toBeUndefined();
 });

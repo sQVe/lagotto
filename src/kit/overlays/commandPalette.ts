@@ -16,6 +16,8 @@ interface PaletteCommand<M> {
   readonly id?: string;
   /** Shown instead of the label. */
   readonly name?: string;
+  /** What the tooltip of such a row says instead of the label. */
+  readonly whole?: string;
   readonly note?: string;
   /** Whether a long name must leave room for the note. */
   readonly keepsNote?: boolean;
@@ -193,7 +195,7 @@ export const commandPalette = <M>(
       view: (parts) => {
         const drawItem = (value: string) => {
           const command = commands.get(value);
-          const cutOff = command?.name === undefined ? {} : tip(command.label);
+          const cutOff = command?.name === undefined ? {} : tip(command.whole ?? command.label);
 
           return command === undefined
             ? null

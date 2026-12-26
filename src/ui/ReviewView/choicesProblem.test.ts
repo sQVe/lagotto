@@ -3,15 +3,17 @@ import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
 import { HtmlCommand } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
-import { Locator } from 'effect/ui/testing';
+import { Locator, Story } from 'effect/ui/testing';
+import { expect } from 'vitest';
 
 import { makeFolders } from '../../../tests/hosts/makeFolders.ts';
-import { marks, review, saved } from '../../../tests/reviewStories.ts';
+import { loaded, marks, review, saved } from '../../../tests/reviewStories.ts';
 import { savedChoices } from '../../core/choices/file.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
+import { FocusDiff } from './browser.ts';
 import { ReviewMessage } from './definition.ts';
-import { ReadReview, SaveChoices } from './host.ts';
+import { ReadAgain, ReadReview, SaveChoices, UseVersion } from './host.ts';
 import { ReviewViewNoDeps } from './ReviewView.ts';
 
 const damaged = '{ "version": 4, "wrap": fal';
@@ -112,4 +114,26 @@ it.live('says once what is wrong with each file when neither can be saved', () =
 
     scene.click('Close').expect(alert).toBeAbsent();
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('keeps saying what is wrong with the choices after another branch is loaded', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const wrong = { problem: 'Damaged choices', settingsProblem: 'Damaged settings' };
+    const read = { marks, comments: { shown: [] } };
+    const other = { ...review, branch: 'other' };
+
+    story
+      .resolve(ReadReview, { ...loaded, ...wrong })
+      .send(ReviewMessage.RequestedLoad())
+      .resolve(ReadAgain, ReviewMessage.LoadedAgain({ ...read, version: 1, review: other }))
+      .resolve(UseVersion, ReviewMessage.UsedVersion())
+      .resolve(FocusDiff, ReviewMessage.FocusedDiff());
+
+    expect(story.model).toMatchObject({
+      review: { branch: 'other' },
+      choicesProblem: 'Damaged choices',
+      settingsProblem: 'Damaged settings',
+    });
+  }),
 );

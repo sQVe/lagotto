@@ -25,6 +25,14 @@
   }
 }
 
+/* High contrast mode drops the background that marks the row. */
+@media (forced-colors: active) {
+  .filterOption:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+  }
+}
+
 .filterField {
   display: grid;
   grid-template-columns: 4ch minmax(0, 1fr);

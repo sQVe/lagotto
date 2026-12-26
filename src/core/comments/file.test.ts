@@ -53,13 +53,14 @@ it('takes a file with a comment about no lines as damaged', () => {
 const openFixture = Effect.fn('openFixture')(function* (name: string) {
   const files = yield* FileSystem.FileSystem;
   const folder = yield* files.makeTempDirectoryScoped();
-  const { open, save } = savedComments(folder);
 
-  yield* save(topic, [comment('b', 'Second')]);
+  yield* savedComments(folder).save(topic, [comment('b', 'Second')]);
 
   const path = yield* readPath(folder);
 
   yield* files.copyFile('src/core/comments/fixtures/' + name, path);
+
+  const { open, save } = savedComments(folder);
 
   return { path, open: open(topic), save: save(topic, [comment('b', 'Second')]) };
 });
