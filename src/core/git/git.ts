@@ -1,5 +1,4 @@
 import { Buffer } from 'node:buffer';
-import { resolve } from 'node:path';
 
 import { Effect, Equal, Option, Predicate, FileSystem } from 'effect';
 import type { Scope } from 'effect';
@@ -18,38 +17,12 @@ import { orderFiles, readGenerated } from './orderFiles.ts';
 import type { PatchIndex } from './pages.ts';
 import { execute, findRoot, git } from './run.ts';
 import { serve } from './serving.ts';
-
-/**
- * What marks of viewed files belong to, and the repository. Without a branch, marks belong to the
- * worktree.
- */
-const readPlace = Effect.fn('readPlace')(function* (root: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const head = yield* execute(root, ['symbolic-ref', '--quiet', 'HEAD']);
-
-  // Git answers 1 without a branch.
-  if (head.code > 1) {
-    return yield* new ReviewError({ message: 'Git could not read the branch.' });
-  }
-
-  // A name need not be UTF-8, and decoding could make two of them the same.
-  const branch = head.valid ? head.output.slice(0, -1) : head.bytes.toString('hex');
-
-  const readFolder = Effect.fnUntraced(function* (which: string) {
-    const folder = (yield* git(root, ['rev-parse', which])).slice(0, -1);
-
-    return yield* fs.realPath(resolve(root, folder));
-  });
-
-  const shared = yield* readFolder('--git-common-dir');
-  const repository = branch === '' ? yield* readFolder('--absolute-git-dir') : shared;
-
-  return { place: { repository, branch }, repository: shared };
-});
+import { readPlace } from './worktrees/place.ts';
 
 /** Tells which branch the reader chose, once it is known which one is checked out. */
 export type AskBase = (
   place: Effect.Success<ReturnType<typeof readPlace>>['place'],
+  repository: string,
 ) => Effect.Effect<AskedBase | undefined, never, FileSystem.FileSystem>;
 
 const build = Effect.fn('build')(
@@ -65,7 +38,7 @@ const build = Effect.fn('build')(
 
     const settle = Effect.gen(function* () {
       const { place, repository } = yield* readPlace(root);
-      const chosenBefore = yield* askBase(place);
+      const chosenBefore = yield* askBase(place, repository);
       const { find: findBase, left } = yield* settleBase(root, usual.ref, chosenBefore);
       const findCommit = Effect.map(findBase, (now) => now?.commit);
 

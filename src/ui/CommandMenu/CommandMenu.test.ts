@@ -51,6 +51,7 @@ const props = {
   bases: undefined,
   basesProblem: undefined,
   askedBases: 0,
+  used: 0,
   fileFolds: { open: true, closed: true },
   folderFolds: { open: true, closed: true },
 };
@@ -79,6 +80,17 @@ const filterList = /^Filter and group files…/u;
 const viewList = /^Diff view…/u;
 
 layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (it) => {
+  it.effect('gives way to the list of branches', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.press('o', shortcut);
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedHotkey', id: 'branches' }]);
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
   it.effect('closes after saving the Markdown default', () =>
     Effect.gen(function* () {
       const play = yield* openList(viewList);
@@ -360,6 +372,27 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
       yield* play.expect(search).toBeAbsent();
     }),
+  );
+
+  it.effect(
+    'finds those files again in another version, only while the reader looks for them',
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(CommandMenu, props);
+        const asked = { _tag: 'TypedFile', query: 'button' };
+
+        yield* play.press('p', shortcut);
+        yield* play.type(search, 'button');
+        play.root.setProps({ ...props, used: 1 });
+        yield* play.expect(search).toHaveValue('button');
+        expect(play.root.emitted).toEqual([asked, asked]);
+
+        yield* play.press('p', shortcut);
+        yield* play.expect(search).toBeAbsent();
+        play.root.setProps({ ...props, used: 2 });
+        yield* play.expect(search).toBeAbsent();
+        expect(play.root.emitted).toEqual([asked, asked]);
+      }),
   );
 
   it.effect('finds a file by some of its letters, marks them and goes to it', () =>

@@ -44,6 +44,7 @@ const props = {
   bases: undefined,
   basesProblem: undefined,
   askedBases: 0,
+  used: 0,
   fileFolds: { open: true, closed: true },
   folderFolds: { open: true, closed: true },
 };

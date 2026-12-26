@@ -19,7 +19,6 @@ import {
   onlyName,
 } from '../commands.ts';
 import { FileView, Shown } from '../DiffView/DiffView.ts';
-import { viewActions, wholeActions } from '../DiffView/gaps/gaps.ts';
 import { foldFilesNames, foldFoldersNames } from '../folding.ts';
 import { clearNames } from '../queue.ts';
 import { foundSettings } from '../settingsDialog/settingsDialog.ts';
@@ -32,8 +31,9 @@ import {
   whitespaceName,
   wrapName,
 } from '../ViewMenu.ts';
-import { listBases, whenAsked } from './basePicker.ts';
+import { listBases, whenRaised } from './basePicker.ts';
 import { describeMoves } from './describeMoves.ts';
+import { describeShowing } from './describeShowing.ts';
 import { ChangedFile, listFiles } from './filePicker.ts';
 import { findCommands, findInList } from './findCommands.ts';
 import { CommandMenuMessage, Events } from './messages.ts';
@@ -68,30 +68,7 @@ const FadeOut = Command.make('FadeOut', { args: {}, mode: 'switch' }, () =>
   Effect.sleep('200 millis').pipe(Effect.as(CommandMenuMessage.FadedOut())),
 );
 
-/** What shows the current file in another way. */
-const describeShowing = ({
-  shown,
-  view,
-}: {
-  readonly shown: typeof Shown.Type;
-  readonly view: typeof FileView.Type;
-}) => {
-  const whole = shown && {
-    label: wholeActions[shown],
-    synonyms: synonyms.whole,
-    icon: shown === 'whole' ? icons.fold : icons.unfold,
-    message: CommandMenuMessage.PickedWhole(),
-  };
-
-  const other = view && {
-    label: viewActions[view],
-    synonyms: synonyms.view,
-    icon: view === 'rendered' ? icons.code : icons.rendered,
-    message: CommandMenuMessage.PickedView(),
-  };
-
-  return [whole, other].filter((row) => row !== null);
-};
+const toBranches = CommandMenuMessage.PickedHotkey({ id: 'branches' });
 
 export const CommandMenu = Html.component({
   name: 'CommandMenu',
@@ -149,6 +126,8 @@ export const CommandMenu = Html.component({
     basesProblem: Schema.UndefinedOr(Schema.String),
     /** How often something else than the menu asked for that list. */
     askedBases: Schema.Int,
+    /** The version of the review that a search for files is about. */
+    used: Schema.Int,
     fileFolds: Folds,
     folderFolds: Folds,
   }),
@@ -192,6 +171,15 @@ export const CommandMenu = Html.component({
       return next.submenu === 'files' && query.trim() !== ''
         ? context.set(next).emit(Events.TypedFile({ query }))
         : next;
+    },
+    // What was found was in the version before.
+    ChangedReview: (context) => {
+      const { open, submenu, query } = context.model;
+      const isSeeking = open && submenu === 'files' && query.trim() !== '';
+
+      return isSeeking
+        ? context.set(context.model).emit(Events.TypedFile({ query }))
+        : context.model;
     },
     PickedUnchanged: (context, { path }) =>
       context
@@ -474,6 +462,7 @@ export const CommandMenu = Html.component({
     });
 
     const hotkeyRows = {
+      branches: runHotkey('branches', icons.branch, false),
       search: runHotkey('search', icons.search, false),
       nextChange: runHotkey('nextChange', icons.down),
       previousChange: runHotkey('previousChange', icons.up),
@@ -787,11 +776,13 @@ export const CommandMenu = Html.component({
       ...hotkey(commands.menu, CommandMenuMessage.RequestedMenu(), options),
       ...hotkey(commands.files, CommandMenuMessage.RequestedFiles(), options),
       ...hotkey(commands.base, CommandMenuMessage.RequestedBases(), options),
+      ...(model.open ? hotkey(commands.branches, toBranches, options) : []),
     ];
 
     return [
       HtmlSubscription.shortcuts(rows, { preventDefault: true }),
-      ...whenAsked(props.askedBases, CommandMenuMessage.RequestedBases()),
+      ...whenRaised('askedBases', props.askedBases, CommandMenuMessage.RequestedBases()),
+      ...whenRaised('used', props.used, CommandMenuMessage.ChangedReview()),
     ];
   },
 });
