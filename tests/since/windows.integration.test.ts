@@ -151,6 +151,41 @@ it.live('lets only the reader see the code that it keeps', () =>
 );
 
 it.live(
+  'compares another worktree with what was loaded there before',
+  () =>
+    Effect.gen(function* () {
+      const { files, root, inWindow } = yield* start();
+      const outside = yield* files.realPath(yield* files.makeTempDirectoryScoped());
+      const folder = outside + '/topic';
+
+      yield* runGit(root, ['worktree', 'add', '-qb', 'topic', folder]);
+      yield* inWindow((client) => client.readReview({}));
+
+      // The answer comes once the load is saved.
+      yield* inWindow((client) =>
+        Effect.andThen(client.readReview({ folder }), client.findSince()),
+      );
+
+      yield* files.writeFileString(folder + '/later.txt', 'Later.\n');
+
+      const { edits, shown } = yield* inWindow((client) =>
+        Effect.gen(function* () {
+          const { review } = yield* client.readReview({ folder });
+          const found = yield* client.findSince();
+          const since = { id: review.id, view: 'since' } as const;
+          const other = yield* inWindow((second) => second.showLoaded(since));
+
+          return { edits: found?.edits, shown: other.review };
+        }),
+      );
+
+      expect(edits).toBe(1);
+      expect(shown).toMatchObject({ folder, files: [{ path: 'later.txt' }] });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
   'keeps the edits apart for each branch to compare with',
   () =>
     Effect.gen(function* () {

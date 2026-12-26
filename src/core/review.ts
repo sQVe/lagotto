@@ -113,6 +113,8 @@ export const Review = Schema.Struct({
   id: Schema.String,
   /** When the version was loaded that this is compared with, if it is. */
   since: Schema.optionalKey(Schema.Finite),
+  /** The worktree that it is about. */
+  folder: Schema.String,
   branch: Schema.String,
   base: Schema.String,
   /** The default branch, when the reader chose another one to compare with. */
@@ -462,10 +464,39 @@ export const Bases = Schema.Struct({
 
 const OpenedReview = Schema.Struct({ review: Review, marks: Marks, comments: Comments });
 
+/** A worktree of the repository, by the branch that is checked out there. */
+export const ListedBranch = Schema.Struct({
+  folder: Schema.String,
+  /** The branch, or the name of the folder without one. */
+  name: Schema.String,
+  isDetached: Schema.Boolean,
+  commit: Schema.String,
+  /** Whether it has commits that the default branch lacks, or null if Git cannot compare them. */
+  isAhead: Schema.NullOr(Schema.Boolean),
+  /** Whether it has edits that are not committed. */
+  isEdited: Schema.Boolean,
+  /** Whether the branch it was pushed to is still there, as far as Git was last told. */
+  remote: Schema.Literals(['none', 'there', 'deleted']),
+  /** When a file or a commit in it last changed, and when it was made, in milliseconds. */
+  changed: Schema.Finite,
+  made: Schema.Finite,
+});
+
+export type ListedBranch = typeof ListedBranch.Type;
+
+const ListedBranches = Schema.Struct({
+  branches: Schema.Array(ListedBranch),
+  /** When they were read. */
+  now: Schema.Finite,
+});
+
 export class Reviews extends RpcGroup.make(
-  /** Without a base, it is the one last chosen for the branch. */
+  /**
+   * Without a folder, it is the one that the host was started with. Without a base, it is the one last
+   * chosen for the branch.
+   */
   Rpc.make('readReview', {
-    payload: { base: Schema.optionalKey(PickedBase) },
+    payload: { folder: Schema.optionalKey(Schema.String), base: Schema.optionalKey(PickedBase) },
     success: OpenedReview,
     error: ReviewError,
   }),
@@ -476,6 +507,7 @@ export class Reviews extends RpcGroup.make(
     error: ReviewError,
   }),
   Rpc.make('findBases', { success: Bases, error: ReviewError }),
+  Rpc.make('findBranches', { success: ListedBranches, error: ReviewError }),
   Rpc.make('findChanges', { success: Schema.NullOr(FoundChanges), error: ReviewError }),
   /** Finds what the review can be compared with, or nothing when there is nothing earlier. */
   Rpc.make('findSince', {

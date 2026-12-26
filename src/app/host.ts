@@ -1,4 +1,15 @@
-import { Effect, Layer, Option, Queue, Schema, Scope, Exit, Semaphore, Struct } from 'effect';
+import {
+  Clock,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Queue,
+  Schema,
+  Scope,
+  Semaphore,
+  Struct,
+} from 'effect';
 import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -38,6 +49,7 @@ import { ChosenBase, readViewed } from '../core/viewed/viewed.ts';
 import type { NewMark, ViewedFile, ViewedFiles } from '../core/viewed/viewed.ts';
 import { loadedReviews } from './loadedReviews.ts';
 import type { Loaded, OpenReview } from './loadedReviews.ts';
+import { openings } from './openings.ts';
 import { openSinceView } from './sinceView.ts';
 import type { SinceView } from './sinceView.ts';
 
@@ -240,7 +252,7 @@ export const host = Effect.fn('host')(function* (
   const viewed = savedViewed(folders.data);
   const comments = savedComments(folders.data);
   const loads = savedLoads(folders.data);
-  const reviews = loadedReviews(root, loads, lifetime);
+  const reviews = loadedReviews(loads, lifetime);
   /** What each comment is about, so that one that was deleted by mistake can come back as it was. */
   const quoted = new Map<string, SavedComment>();
   /** Held by a save. A reload waits for it, and so does deleting the snapshot that it reads. */
@@ -519,6 +531,7 @@ export const host = Effect.fn('host')(function* (
 
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
+  const opening = openings(root);
   const reloads = new Map<number, Semaphore.Semaphore>();
 
   const clear = Effect.fn('clear')(function* (id: number) {
@@ -535,6 +548,12 @@ export const host = Effect.fn('host')(function* (
 
       yield* reviews.release(previous.loaded);
     }
+  });
+
+  const findBranches = Effect.gen(function* () {
+    const branches = yield* opening.list;
+
+    return { branches, now: yield* Clock.currentTimeMillis };
   });
 
   const show = Effect.fn('show')(function* (loaded: Loaded, isSince: boolean) {
@@ -612,6 +631,8 @@ export const host = Effect.fn('host')(function* (
         return yield* Effect.interrupt;
       }
 
+      opening.wentTo(loaded.review);
+
       const forgetting = Effect.all([viewed.forgetOld, loads.forgetOld]);
 
       yield* Effect.forkIn(choices.remember(session.review.repository), lifetime);
@@ -619,6 +640,7 @@ export const host = Effect.fn('host')(function* (
 
       const review = {
         id: loaded.id,
+        folder: loaded.review.root,
         ...(since === undefined ? {} : { since }),
         ...Struct.pick(session.review, [
           'branch',
@@ -645,10 +667,13 @@ export const host = Effect.fn('host')(function* (
   };
 
   const handlers = Reviews.toLayer({
-    readReview: ({ base: picked }, { client }) => {
+    readReview: ({ folder, base: picked }, { client }) => {
       const { ask, save } = askFor(picked);
 
-      return open(client.id, reviews.load(ask), 'whole', save);
+      const reading =
+        folder === undefined ? opening.openFirst(ask) : opening.openFolder(folder, ask);
+
+      return open(client.id, reviews.load(reading), 'whole', save);
     },
     showLoaded: ({ id, view }, { client }) => open(client.id, reviews.share(id), view),
     findSince: (_, { client }) =>
@@ -662,6 +687,7 @@ export const host = Effect.fn('host')(function* (
         ? Effect.uninterruptible(reviews.noteCopy(session.loaded, copied))
         : reviewGone;
     },
+    findBranches: () => findBranches,
     findBases: (_, { client }) => sessions.get(client.id)?.review.findBases ?? reviewGone,
     findChanges: (_, { client }) =>
       Effect.map(
