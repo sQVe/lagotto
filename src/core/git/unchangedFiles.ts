@@ -63,6 +63,7 @@ const unchangedPatch = (path: string, content: Buffer): Buffer => {
   const header = Buffer.from('diff --git ' + names + '\n', 'latin1');
 
   if (content.length === 0) {
+    // src/ui/DiffView/pages/pageRenderer/summary.ts looks for the words.
     return Buffer.concat([header, Buffer.from('This file is empty.\n')]);
   }
 

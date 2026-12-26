@@ -389,8 +389,10 @@ Unicode, one indented by 70 spaces, an empty line, a long link and a word of 300
 3. Scroll until the second row of a wrapped line is at the top. Drag the edge of the sidebar slowly,
    resize the window, pick each layout and turn Wrap long lines off and on. Expect that line to stay
    at the top the whole time, also after a jump to the last file and back. Then go from the
-   narrowest window to the widest in one step, once at rest and once while scrolling. Scroll up from
-   the middle of a long file and expect the lines to move evenly, without a flash.
+   narrowest window to the widest in one step, once at rest and once while scrolling. Repeat it at
+   rest in the middle of a new last file of 80 lines with 500 characters each. The wider review ends
+   above the old place, but expect the same line at the top. Scroll up from the middle of a long
+   file and expect the lines to move evenly, without a flash.
 4. Turn Wrap long lines off in the View menu. Expect Shift with the wheel to scroll sideways, and a
    selection to stay. Turn it on with Ctrl+K. Reload after each and expect the same choice.
 5. Commit a line of a million characters. Expect a button with three dots after the first 1,000.
@@ -455,7 +457,9 @@ Use the repository from the previous sections.
    row highlighted, and commands only. Press Escape, then open the menu again and click outside it.
    Expect it to close both times. Expect it to fade in and out with its rows in place. No icon or
    text should move during a fade, also in a window with an odd width.
-2. Run Go to file…. Expect the changed files, and the commands again after Backspace.
+2. Run Go to file…. Expect the changed files, and the commands again after Backspace. Hold Enter on
+   Go to file… and on Current file…. Expect the list to open and stay, with nothing picked until the
+   next press. Hold the down arrow and expect the highlight to move on.
 3. Expect nine rows under Find, Review, View and App without scrolling. Pick a filter, put a file in
    Review and expect the same rows in the same places. Open Filter and group files… with the
    keyboard and expect the kinds, and Backspace among the key hints. Press Backspace and expect the
@@ -843,6 +847,8 @@ file with two changes and hidden lines between them.
     brackets. Tick a task in the middle of an edit, type on, and expect the letters in the comment.
     Click a bold word while the mouse moves a little, and expect a cursor and nothing selected.
     Press Enter many times at the bottom of the window, and expect the cursor to stay in sight.
+    Paste 80 lines near the end of a file with another one below it, then in the last file. Expect
+    the end of the text in sight both times.
 12. Paste a picture in a comment, drop two files between two words, and pick one with the paperclip
     from an empty comment. Expect the picture and the names where you put them, in order, also after
     a reload. Click the picture, expect it large, and press Escape. Press Backspace after a file,
