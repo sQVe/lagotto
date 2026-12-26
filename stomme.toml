@@ -79,7 +79,7 @@ imports = ["core/lineRanges", "core/review", "core/savedFile"]
 [modules."core/editor"]
 path = "src/core/editor"
 public = ["src/core/editor/start.ts"]
-imports = ["core/plainText", "core/review"]
+imports = ["core/plainText", "core/programs", "core/review"]
 
 [modules."core/fileGroups"]
 path = "src/core/fileGroups.ts"
@@ -134,6 +134,10 @@ imports = []
 
 [modules."core/plainText"]
 path = "src/core/plainText.ts"
+imports = []
+
+[modules."core/programs"]
+path = "src/core/programs.ts"
 imports = []
 
 [modules."core/review"]
