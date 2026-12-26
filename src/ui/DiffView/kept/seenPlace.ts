@@ -24,6 +24,8 @@ interface Context {
   readonly layout: () => Layout;
   readonly scrollPosition: () => number;
   readonly lineAtTop: () => HeldLine | undefined;
+  /** The line that stays in place until the reader scrolls. */
+  readonly heldLine: () => HeldLine | undefined;
   readonly isOnScreen: (element: Element) => boolean;
 }
 
@@ -40,9 +42,10 @@ export const seenPlace = ({
   layout,
   scrollPosition,
   lineAtTop,
+  heldLine,
   isOnScreen,
 }: Context): {
-  readonly placeNow: () => KeptPlace | undefined;
+  readonly placeNow: (holdsCurrent: boolean) => KeptPlace | undefined;
   readonly documentsNow: () => Pick<KeptReview, 'rendered' | 'openedRows'>;
 } => {
   const seenLines = (index: number) => {
@@ -88,7 +91,53 @@ export const seenPlace = ({
     });
   };
 
-  const placeNow = () => {
+  /** The page that the reader is at a change of, and how far below the top of the screen that is. */
+  const findCurrent = () => {
+    const { top: edge, bottom } = node.getBoundingClientRect();
+
+    const inOrder = Array.from(mounted.values()).toSorted((a, b) => a.block.top - b.block.top);
+
+    for (const { block } of inOrder) {
+      const drawn = block.rows === undefined ? undefined : drawnIn(mounted, block.page);
+      const lines = Array.from(drawn?.querySelectorAll('[data-current]') ?? []);
+      const top = lines[0]?.getBoundingClientRect().top;
+
+      if (top !== undefined && top >= edge && top < bottom) {
+        return { block, top: top - edge };
+      }
+    }
+
+    // A long change starts above the screen, so go on from the line that a switch held before.
+    const held = heldLine();
+
+    const block = blocks().find(
+      ({ page, rows }) => rows !== undefined && page === held?.place.page,
+    );
+
+    return held && block && { block, top: held.top };
+  };
+
+  /** The file of the current change, and its lines from that change on. */
+  const currentPlace = () => {
+    const current = findCurrent();
+
+    if (!current) {
+      return undefined;
+    }
+
+    const lines = seenLines(current.block.index);
+    // The room above the text of a line is a part of it.
+    const next = lines.findIndex((line) => line.top >= current.top - 1);
+
+    return next === -1
+      ? undefined
+      : {
+          block: current.block,
+          lines: [...lines.slice(next), ...lines.slice(0, next).toReversed()],
+        };
+  };
+
+  const placeNow = (holdsCurrent: boolean): KeptPlace | undefined => {
     const all = blocks();
     const scroll = scrollPosition();
     const block = all[locate(all, scroll)];
@@ -108,6 +157,23 @@ export const seenPlace = ({
     const page = code?.index === index ? code.page : Infinity;
     const below = Array.from(starts(), ([other, start]) => ({ index: other, top: start - scroll }));
 
+    const shown = below.filter(({ top }) => top > 0 && top < node.clientHeight);
+    const current = holdsCurrent ? currentPlace() : undefined;
+
+    if (current) {
+      const { file: own, index: place, page: number } = current.block;
+
+      return {
+        index: place,
+        isInside: true,
+        past: scroll - (starts().get(place) ?? 0),
+        page: Math.max(0, number - pagesIn(own, layout()).first),
+        lines: current.lines,
+        rows: [],
+        below: shown,
+      };
+    }
+
     return {
       index,
       isInside,
@@ -115,7 +181,7 @@ export const seenPlace = ({
       page: Math.max(0, page - pagesIn(file, layout()).first),
       lines: isInside ? seenLines(index) : [],
       rows: isInside && documents.rendered.has(index) ? seenRows(index) : [],
-      below: below.filter(({ top }) => top > 0 && top < node.clientHeight),
+      below: shown,
     };
   };
 

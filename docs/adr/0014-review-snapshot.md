@@ -10,10 +10,11 @@ files can change between those actions.
 
 ## Decision
 
-Stream Git output into a temporary file per connected client. Index byte ranges and row counts while
-writing. Send the ordered file list and page heights first. Serve patch text by page number from the
-snapshot for both rendering and copying. Release it when the client disconnects or replaces the
-review. Before the app quits, wait for running saves and for the snapshot to be deleted.
+Stream Git output into a temporary file each time a review is loaded. Index byte ranges and row
+counts while writing. Send the ordered file list and page heights first. Serve patch text by page
+number from the snapshot for both rendering and copying. Release it when no connection shows it any
+more. A second connection can show a loaded review too, for [ADR 0045](./0045-changes-since.md).
+Before the app quits, wait for running saves and for the snapshot to be deleted.
 
 Load newer changes over a second connection, so a page number never needs to say which review it
 belongs to. The older review stays on screen, and keeps its snapshot, until the newer one is drawn.

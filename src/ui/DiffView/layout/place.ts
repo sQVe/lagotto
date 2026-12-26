@@ -1,3 +1,4 @@
+import type { Lines } from '../../../core/lineRanges.ts';
 import type { Pages, Start } from '../../../core/review.ts';
 
 export type Layout = 'split' | 'unified';
@@ -18,6 +19,8 @@ export interface Place {
 }
 
 interface Diff extends Pages {
+  /** The unchanged new lines that comments are about, which the reader has to view too. */
+  readonly commented?: Lines['new'];
   /**
    * What the diff hides before each hunk and after the last one: the first old and new line, and how
    * many there are if the diff says so.

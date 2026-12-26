@@ -49,6 +49,7 @@ export const drawAlerts = (
     searchProblem,
     editorProblem,
     loadProblem,
+    sinceProblem,
     gone,
     baseNotice,
     copyFailed,
@@ -74,6 +75,8 @@ export const drawAlerts = (
 
   const failedLoad = drawProblem(loadProblem, ReviewMessage.ClosedLoadProblem());
 
+  const unkept = drawProblem(sinceProblem, ReviewMessage.ClosedSinceProblem());
+
   const goneFile = gone === undefined ? null : h.p.class('alert', 'calm').children(gone);
 
   const otherBase =
@@ -96,7 +99,7 @@ export const drawAlerts = (
   });
 
   const saving = [wrong, wrongFile, wrongMarks, wrongComments];
-  const problems = [...saving, wrongSearch, wrongEditor, failedLoad];
+  const problems = [...saving, wrongSearch, wrongEditor, failedLoad, unkept];
 
   return h.div.class('alerts').children(...problems, deleted, copyFailure, otherBase, goneFile);
 };
@@ -326,16 +329,26 @@ const describeBase = (model: Ready) => {
   return { against: 'comparing with ' + about + '…', about };
 };
 
-export const drawBase = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> => {
+/** What the review is compared with, and beside it what changed since an earlier load. */
+export const drawBase = (
+  h: H,
+  model: Ready,
+  since: Drawn<HTMLButtonElement, 'button'> | null,
+): Drawn<HTMLParagraphElement, 'p'> => {
   const { newer } = model;
   const line = h.p.class('baseLine');
+  const isPicked = readPick(model) !== undefined;
+  const between = h.span.class('between').attr('aria-hidden', 'true').children('·');
+  const beside = since && !isPicked ? [between, since] : [];
 
-  if (newer?.branch !== undefined && !readPick(model)) {
-    return line
+  if (newer?.branch !== undefined && !isPicked) {
+    const elsewhere = h.span
       .class('base')
       .attr('data-outdated', '')
       .attrs(tip(newer.branch, 'Checked out now'))
       .children('now on ' + newer.branch);
+
+    return line.children(elsewhere, ...beside);
   }
 
   const { name } = commands.base;
@@ -344,14 +357,17 @@ export const drawBase = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> =
 
   const icon = note ? drawIcon(h, note.icon).class('baseNote') : null;
 
-  return line.children(
-    button(h, 'link', ReviewMessage.RequestedBases())
-      .class('base')
-      .attr('aria-label', label)
-      .attr('aria-haspopup', 'dialog')
-      .attrs(tip(name, about, keysOf(commands.base)))
-      .children(h.span.class('baseName').children(against), icon),
-  );
+  // Both have to fit in one line, so that the list below stays where it is.
+  const words = beside.length > 0 ? model.review.base : against;
+
+  const pick = button(h, 'link', ReviewMessage.RequestedBases())
+    .class('base')
+    .attr('aria-label', label)
+    .attr('aria-haspopup', 'dialog')
+    .attrs(tip(name, about, keysOf(commands.base)))
+    .children(h.span.class('baseName').children(words), icon);
+
+  return line.children(pick, ...beside);
 };
 
 export const describeEmpty = ({ base, defaultBase }: Ready['review']): string =>
@@ -392,7 +408,7 @@ export const drawLoad = (
     return {};
   }
 
-  const isLoading = load.step !== 'none';
+  const isLoading = load.step !== 'none' && load.view === 'newest';
   const drawn = loadButton(h, { newer, isLoading, pressed: ReviewMessage.ClickedLoad() });
 
   return choices.sidebar ? { mark: '', inSidebar: drawn } : { mark: '', alone: drawn };

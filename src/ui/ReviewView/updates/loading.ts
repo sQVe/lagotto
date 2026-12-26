@@ -7,9 +7,10 @@ import { FocusDiff, KeepFocus, WaitForNotice } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { FindBases, ReadReview, UseVersion } from '../host.ts';
-import { startLoad } from '../loading.ts';
-import { keepLeft, showNewer } from '../newer.ts';
 import { searchesFor } from '../sending.ts';
+import { startLoad } from '../versions/loading.ts';
+import { keepLeft } from '../versions/newer.ts';
+import { showRead } from '../versions/views.ts';
 import { readShown } from './openingUnchanged.ts';
 
 const isSameNews = Schema.toEquivalence(Schema.UndefinedOr(FoundChanges));
@@ -54,7 +55,7 @@ export const loadingUpdates = {
       return model.state === 'ready' ? keepLeft(model, newer.review) : model;
     }
 
-    const next = showNewer(model, newer);
+    const next = showRead(model, newer);
     const notices = next.gone === undefined ? [] : [WaitForNotice.make({})];
 
     // Another review is drawn from the start, and takes the focus with it.

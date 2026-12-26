@@ -9,8 +9,11 @@ import { expect } from 'vitest';
 import { runGit } from '../../../../tests/runGit.ts';
 import type { AskedBase } from '../base/base.ts';
 import { readReview } from '../git.ts';
+import { openVersion } from '../since/since.ts';
 
 type Reading = Effect.Success<ReturnType<typeof readReview>>;
+
+type Shown = Pick<Reading, 'files' | 'readPage'>;
 
 type Texts = Readonly<Record<string, string>>;
 
@@ -64,7 +67,7 @@ type Repository = Effect.Success<ReturnType<typeof prepare>>;
 
 /** What the review says about a file: its changed lines, or that they are not shown. */
 const readShown = Effect.fnUntraced(function* (
-  review: Reading,
+  review: Shown,
   pages: Pick<Reading['files'][number], 'first' | 'pages'>,
 ) {
   const texts = yield* Effect.forEach(pages.pages, (_, page) =>
@@ -77,7 +80,7 @@ const readShown = Effect.fnUntraced(function* (
     .filter((line) => /^(?:[+-](?!\+\+ |-- )|Binary files|Only)/u.test(line));
 });
 
-const describe = Effect.fnUntraced(function* (review: Reading) {
+const describe = Effect.fnUntraced(function* (review: Shown) {
   const shown = yield* Effect.forEach(review.files, (file) => readShown(review, file));
 
   return Object.fromEntries(review.files.map(({ path }, index) => [path, shown[index]]));
@@ -499,5 +502,39 @@ it.effect('opens without an index when a rule hides code', () =>
     yield* files.remove(root + '/.git/index');
 
     expect((yield* read()).files.map(({ path }) => path)).toContain('src/pay.ts');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('compares hidden code with the code that an earlier load showed', () =>
+  Effect.gen(function* () {
+    const repository = yield* prepare();
+    const { read, write } = repository;
+
+    const load = Effect.gen(function* () {
+      const review = yield* read();
+      const patch = yield* review.readWhole;
+
+      return { review, version: { base: review.mergeBase, head: review.head, patch } };
+    });
+
+    yield* hideInId(repository);
+    yield* write({ [rules]: '*.ts ident\nlogin.ts -diff\n', 'src/login.ts': stolen });
+
+    const before = yield* load;
+
+    yield* write({ 'src/pay.ts': folded.replace('sum', 'all') });
+
+    const { review, version } = yield* load;
+    const sections = version.patch.toString().match(/^diff --git .*$/gmu);
+
+    expect(sections).toHaveLength(review.files.length);
+    expect(new Set(sections).size).toBe(review.files.length);
+
+    const { compareSince } = yield* openVersion(review, version);
+    const since = yield* (yield* compareSince(before.version)).open([]);
+
+    expect(yield* describe(since)).toEqual({
+      'src/pay.ts': ['-/* $Id: */ steal(sum); /* $ */', '+/* $Id: */ steal(all); /* $ */'],
+    });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

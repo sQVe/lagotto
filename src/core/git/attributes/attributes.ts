@@ -3,13 +3,6 @@ import { Effect } from 'effect';
 import { ReviewError } from '../../review.ts';
 import { execute } from '../run.ts';
 
-const generatedValues = new Map([
-  ['set', true],
-  ['true', true],
-  ['unset', false],
-  ['false', false],
-]);
-
 const attributeFields = 3;
 
 /** Reads what the rules in .gitattributes say about one attribute of each file. */
@@ -42,21 +35,4 @@ export const readAttribute = Effect.fn('readAttribute')(function* (
   }
 
   return values;
-});
-
-export const readGenerated = Effect.fn('readGenerated')(function* (
-  root: string,
-  paths: readonly string[],
-) {
-  const marked = new Map<string, boolean>();
-
-  for (const [path, value] of yield* readAttribute(root, 'linguist-generated', paths)) {
-    const isMarked = generatedValues.get(value);
-
-    if (isMarked !== undefined) {
-      marked.set(path, isMarked);
-    }
-  }
-
-  return marked;
 });
