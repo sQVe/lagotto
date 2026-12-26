@@ -77,6 +77,7 @@ const drawFile = (h: H, model: Ready) => {
       // The main diff stays where the reader is.
       MarkedLines: ({ picked, viewed }) =>
         ReviewMessage.MarkedLines({ picked, viewed, go: false, aside: true }),
+      PressedComment: () => ReviewMessage.PressedCommentBeside(),
       ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
       DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
     },
@@ -159,6 +160,7 @@ const drawUnchanged = (h: H, model: Ready) => {
       ComparedLines: () => undefined,
       AskedName: ({ at, wentOn }) => ReviewMessage.AskedName({ at: nameIn([place], at), wentOn }),
       MarkedLines: () => undefined,
+      PressedComment: () => undefined,
       ChangedComment: () => undefined,
       DroppedComment: () => undefined,
     },

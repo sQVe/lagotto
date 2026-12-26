@@ -2,5 +2,5 @@
 'lagotto': patch
 ---
 
-Press C just as newer changes come in, and your comment starts on the lines you were at. The box
-could fail to open or go away again, and what you typed next ran hotkeys.
+Start a comment just as newer changes come in, and the box opens on the lines you were at. It could
+fail to open or go away again, and what you typed next ran hotkeys.

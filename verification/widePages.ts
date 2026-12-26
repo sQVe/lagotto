@@ -92,6 +92,7 @@ const view = viewport(
     lines: () => undefined,
     commented: () => undefined,
     uncommented: () => undefined,
+    pressedComment: () => undefined,
     putOff: () => undefined,
   },
   {
@@ -199,6 +200,7 @@ const largeView = viewport(
     lines: () => undefined,
     commented: () => undefined,
     uncommented: () => undefined,
+    pressedComment: () => undefined,
     putOff: () => undefined,
   },
   {

@@ -6,9 +6,13 @@ import type { Subject } from './versions.ts';
 
 interface Given {
   readonly version: number;
-  /** Whether the reader just asked for a comment. */
-  readonly asks?: boolean;
+  readonly act: 'visit' | 'comment';
+  readonly sequence: number;
 }
+
+const start: Given = { version: 0, act: 'visit', sequence: 0 };
+const newer: Given = { ...start, version: 1 };
+const commenting: Given = { version: 1, act: 'comment', sequence: 1 };
 
 /** An element outside every field and dialog. */
 class FakeElement extends EventTarget {
@@ -24,6 +28,7 @@ class FakeElement extends EventTarget {
 const keyboard = new EventTarget();
 const body = new FakeElement();
 const page = { body, activeElement: body, querySelector: () => null };
+const searchField = new FakeElement();
 
 const reportError = (error: unknown) => {
   throw error;
@@ -41,6 +46,7 @@ afterEach(() => {
   vi.runAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  page.activeElement = body;
 });
 
 /** Presses a key and tells whether a hotkey would hear it. */
@@ -69,20 +75,26 @@ const subject: Subject = {
 };
 
 /** Shows a version and draws a newer one, which takes over at `finish`. */
-const load = () => {
+const load = (next = newer) => {
   const drawing = Promise.withResolvers<undefined>();
   /** What a comment was begun on, by version. */
   const begun: (readonly [number, Subject])[] = [];
+  let scrolled = 0;
 
   /** A pane out of sight has no lines that the reader can mean, so it only puts a comment off. */
-  const draw = ({ version }: Given, putOff: () => void) => ({
+  const draw = ({ version, sequence: performed }: Given, putOff: () => void) => ({
     version,
-    follow: ({ asks = false }: Given) => {
-      if (asks) {
+    follow: ({ act, sequence }: Given) => {
+      if (act === 'comment' && sequence !== performed) {
         putOff();
       }
     },
     subject: async () => (version === 0 ? subject : undefined),
+    holdPlace: () => {
+      const from = scrolled;
+
+      return () => scrolled === from;
+    },
     comment: (about: Subject) => {
       begun.push([version, about]);
     },
@@ -100,22 +112,26 @@ const load = () => {
     close: () => {},
   });
 
-  const versions = swapVersions<Given>(draw, { version: 0 });
+  const versions = swapVersions<Given>(draw, start);
 
-  versions.follow({ version: 1 });
+  versions.follow(next);
 
   const finish = async () => {
     drawing.resolve(undefined);
     await vi.advanceTimersByTimeAsync(0);
   };
 
-  return { begun, versions, finish };
+  const scroll = () => {
+    scrolled += 100;
+  };
+
+  return { begun, versions, finish, scroll };
 };
 
 test('a comment asked for while a newer version draws starts there, on the lines on screen', async () => {
   const { begun, versions, finish } = load();
 
-  versions.follow({ version: 1, asks: true });
+  versions.follow(commenting);
   expect(reaches('v')).toBe(false);
   expect(begun).toEqual([]);
 
@@ -126,13 +142,46 @@ test('a comment asked for while a newer version draws starts there, on the lines
 test('a comment that was put off starts only once', async () => {
   const { begun, versions, finish } = load();
 
-  versions.follow({ version: 1, asks: true });
+  versions.follow(commenting);
   await finish();
-  versions.follow({ version: 2 });
+  versions.follow({ ...commenting, version: 2 });
   await finish();
 
   expect(begun).toEqual([[1, subject]]);
 });
+
+test('a comment asked for just as a newer version comes starts there', async () => {
+  const { begun, finish } = load(commenting);
+
+  expect(reaches('v')).toBe(false);
+  await finish();
+  expect(begun).toEqual([[1, subject]]);
+});
+
+const ways: Record<string, (loading: ReturnType<typeof load>) => void> = {
+  'goes to another file': ({ versions }) => {
+    versions.follow({ version: 1, act: 'visit', sequence: 2 });
+  },
+  'scrolls away': ({ scroll }) => {
+    scroll();
+  },
+  'goes to the search field': () => {
+    page.activeElement = searchField;
+  },
+};
+
+test.for(Object.entries(ways))(
+  'a comment that was put off does not start when the reader %s first',
+  async ([, leave]) => {
+    const loading = load();
+
+    loading.versions.follow(commenting);
+    leave(loading);
+    await loading.finish();
+
+    expect(loading.begun).toEqual([]);
+  },
+);
 
 test('a load that nobody comments in starts no comment and leaves the hotkeys alone', async () => {
   const { begun, finish } = load();

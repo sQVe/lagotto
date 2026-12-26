@@ -205,6 +205,8 @@ const Messages = UiSchema.TaggedEnum({
   AskedName: { at: Schema.UndefinedOr(NameSpot), wentOn: Schema.Boolean },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
   MarkedLines: { picked: Schema.Array(Picked), viewed: Schema.Boolean, go: Schema.Boolean },
+  /** The reader wants to comment on the lines that are selected. */
+  PressedComment: {},
   /** The text of a comment changed. */
   ChangedComment: { comment: ShownComment },
   /** A comment was deleted or emptied. It has the text to bring back. */
@@ -304,6 +306,9 @@ const reportTo = (send: Send, putOff: () => void) => ({
   },
   lines: (picked: readonly (typeof Picked.Type)[], marked: boolean, go: boolean) => {
     send(Messages.MarkedLines({ picked, viewed: marked, go }));
+  },
+  pressedComment: () => {
+    send(Messages.PressedComment());
   },
   commented: (comment: typeof ShownComment.Type) => {
     send(Messages.ChangedComment({ comment }));
@@ -467,6 +472,7 @@ const drawReview = (
     show: view.show,
     /** What the reader typed that the review did not know of when this version was left. */
     writing: () => view.writing(comments),
+    holdPlace: view.holdPlace,
     subject: async (): Promise<Subject | undefined> => {
       const about = await view.subject();
       const file = about && files[about.index];
@@ -601,11 +607,18 @@ export const RenderDiff = Mount.makeStream(
     ),
 );
 
-/** What the reader writes in an older version counts too, although its lines have other numbers. */
+/**
+ * A comment that the reader starts or writes in an older version counts too, although its lines have
+ * other numbers.
+ */
 const commentNow = (
   { comments }: Pick<typeof Props.Type, 'comments'>,
   message: typeof Messages.Type,
 ): typeof Messages.Type | undefined => {
+  if (Messages.guards.PressedComment(message)) {
+    return message;
+  }
+
   if (!('comment' in message)) {
     return undefined;
   }

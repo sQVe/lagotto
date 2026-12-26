@@ -375,9 +375,7 @@ export const viewport = (
     mark() {
       presses.pressSelected();
     },
-    comment() {
-      actions.comment();
-    },
+    comment: report.pressedComment,
   });
 
   const width = textWidth([ruler.card, ruler.columns]);
@@ -695,6 +693,7 @@ export const viewport = (
     locate,
     comment: actions.comment,
     subject: subjects.aboutHere,
+    holdPlace: list.holdPlace,
     compare: comparing({ ...arranged, aboutHere: subjects.aboutHere, report: report.compared }),
     names,
     showComments: comments.set,

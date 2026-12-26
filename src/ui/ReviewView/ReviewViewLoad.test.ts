@@ -8,6 +8,7 @@ import type { FoundChanges, Marks, Review } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { closedBeside } from '../beside/beside.ts';
 import { commands, hotkey } from '../commands.ts';
+import { DiffView } from '../DiffView/DiffView.ts';
 import { EnterBeside, FocusDiff, WaitForDeleted, WaitForNotice } from './browser.ts';
 import { ReviewMessage } from './definition.ts';
 import { ReadAgain, ReadReview, SaveComments, SaveMarks, SearchText, UseVersion } from './host.ts';
@@ -413,6 +414,18 @@ it.effect.each([
 
     story.resolve(ReadAgain, again(all, noMarks, 2)).resolve(UseVersion, used);
     expect(story.model).toMatchObject({ version: 2, load: { step: 'none' } });
+  }),
+);
+
+it.effect('reads again when the button in the diff starts a comment during a load', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, first()).expectMount(ResizePanel({}));
+    scene.fireDocument('keydown', load).expectHandled();
+    scene.expectExact(ReadAgain.make({ version: 1 })).keepPending(ReadAgain);
+    scene.childEmit(DiffView, { _tag: 'PressedComment' });
+    scene.resolve(ReadAgain, again(all, noMarks, 2)).resolve(UseVersion, used);
   }),
 );
 

@@ -67,6 +67,8 @@ export interface Reports {
   readonly commented: (comment: Comment) => void;
   /** A comment was deleted or emptied, with the text to bring back. */
   readonly uncommented: (comment: Comment) => void;
+  /** The button that comments on the selected lines was pressed. */
+  readonly pressedComment: () => void;
   /** The reader asks for a comment while a newer version is about to take over. */
   readonly putOff: () => void;
 }
@@ -126,6 +128,8 @@ export interface ReviewPane {
   readonly comment: (asked?: Asked) => void;
   /** Says what a comment would be about now. */
   readonly subject: () => Promise<Asked | undefined>;
+  /** Remembers where the reader is, to tell later whether they are still there. */
+  readonly holdPlace: () => () => boolean;
   /** Asks which lines to find similar edits for: what is selected, or the current change. */
   readonly compare: () => void;
   readonly names: Pick<Names, 'ask' | 'mark' | 'follow' | 'forget'>;

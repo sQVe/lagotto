@@ -19,10 +19,24 @@ export interface Subject {
   readonly covered: Covered;
 }
 
+interface Request {
+  readonly version: number;
+  readonly act: string;
+  /** Goes up with each request of the reader. */
+  readonly sequence: number;
+}
+
+/** A comment that starts once the newer version shows. */
+interface Postponed {
+  readonly subject: Promise<Subject | undefined>;
+  /** Whether the reader is still where they asked for it. */
+  readonly isHere: () => boolean;
+}
+
 /** One version of the review, drawn in a pane of its own. */
 interface Version<Given> extends Pick<
   View,
-  'attaching' | 'close' | 'findPage' | 'ready' | 'show' | 'write'
+  'attaching' | 'close' | 'findPage' | 'holdPlace' | 'ready' | 'show' | 'write'
 > {
   readonly version: number;
   readonly follow: (next: Given) => void;
@@ -43,7 +57,7 @@ interface Version<Given> extends Pick<
 }
 
 /** Shows the newest version of the review. The one before stays on screen until its code is there. */
-export const swapVersions = <Given extends { readonly version: number }>(
+export const swapVersions = <Given extends Request>(
   /** A version calls `putOff` when the reader asks it for a comment that it cannot start now. */
   draw: (given: Given, putOff: () => void, kept?: KeptReview) => Version<Given>,
   first: Given,
@@ -56,15 +70,19 @@ export const swapVersions = <Given extends { readonly version: number }>(
 } => {
   /** A newer version that draws out of sight, until its code is there. */
   let waiting: Version<Given> | undefined;
-  /** What the reader wants to comment on, once the newer version shows. */
-  let asked: Promise<Subject | undefined> | undefined;
+  let asked: Postponed | undefined;
+  let { sequence } = first;
 
   const putOff = () => {
     // The comment has no field yet, so the next letter would run a hotkey.
     ignoreTyping();
 
     if (waiting) {
-      asked = shown.subject();
+      const { activeElement } = document;
+      const isInPlace = shown.holdPlace();
+      const isHere = () => isInPlace() && document.activeElement === activeElement;
+
+      asked = { subject: shown.subject(), isHere };
     }
   };
 
@@ -131,17 +149,6 @@ export const swapVersions = <Given extends { readonly version: number }>(
     }
   };
 
-  const startAsked = async () => {
-    const about = asked;
-
-    asked = undefined;
-    const subject = await about;
-
-    if (subject) {
-      shown.comment(subject);
-    }
-  };
-
   const close = () => {
     if (shown.writing().cursor) {
       ignoreTyping();
@@ -171,18 +178,33 @@ export const swapVersions = <Given extends { readonly version: number }>(
     if (shown.attaching()) {
       await swapWhenReady(newer);
     } else {
+      const about = asked?.isHere() === true ? asked.subject : undefined;
+
+      asked = undefined;
       swap(page);
-      await startAsked();
+      const subject = await about;
+
+      if (subject) {
+        shown.comment(subject);
+      }
     }
   };
 
   const follow = (next: Given) => {
     if (next.version !== (waiting ?? shown).version) {
       const kept = (waiting ?? shown).leave(next);
+      // It takes earlier requests as done, but a comment can be asked for just as it comes.
+      const given = next.act === 'comment' ? { ...next, sequence } : next;
 
       waiting?.close();
-      waiting = draw(next, putOff, kept);
+      waiting = draw(given, putOff, kept);
       swapWhenReady(waiting).catch(reportError);
+    }
+
+    // The reader wants something else by now, or the comment again.
+    if (next.sequence !== sequence) {
+      ({ sequence } = next);
+      asked = undefined;
     }
 
     (waiting ?? shown).follow(next);
