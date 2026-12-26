@@ -1027,6 +1027,7 @@ imports = [
   "kit/style/rowHeights",
   "ui/DiffView/layout/place",
   "ui/DiffView/prose",
+  "ui/DiffView/spaceKey",
 ]
 
 [modules."ui/DiffView/spaceKey"]

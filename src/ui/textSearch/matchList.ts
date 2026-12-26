@@ -47,6 +47,7 @@ export const matchList = <M>(
     const said = `Line ${line.line}, ${line.kind}: ${before}${match}${after}`;
 
     return plainButton(h, 'row')
+      .key(`${line.kind} ${String(line.line)}`)
       .class('matchLine')
       .on('click', picked(row))
       .attr('data-kind', line.kind)
@@ -92,7 +93,7 @@ export const matchList = <M>(
 
     const drawn = isOpen ? rows.map(drawLine) : null;
 
-    return h.div.children(heading, drawn);
+    return h.div.key(String(file)).children(heading, drawn);
   };
 
   return h.nav.class('matchList').attr('aria-label', 'Matches').children(found.map(drawFile));

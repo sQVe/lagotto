@@ -518,7 +518,7 @@ const ReviewModel = Schema.Union([
     ]),
     target: Schema.Int,
     /** The file that the reader last went to, rather than scrolled to. */
-    wentTo: Schema.Int,
+    wentTo: Schema.UndefinedOr(Schema.Int),
     /** The line last asked for, for a move to one. */
     line: Schema.UndefinedOr(Spot),
     sequence: Schema.Int,
@@ -530,7 +530,7 @@ const ReviewModel = Schema.Union([
     views: Schema.Array(FileView),
     /** How the area shows its file, once its diff has said so. */
     shownBeside: Schema.UndefinedOr(ShownFile),
-    /** The hidden code that the reader opened, which a text search goes through too. */
+    /** The lines on show that can be outside the diff, which a text search goes through too. */
     opened: Schema.Array(OpenedLines),
     folders: Folds,
     foldFolders: Schema.Struct({ closed: Schema.Boolean, sequence: Schema.Int }),
