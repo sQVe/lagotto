@@ -100,7 +100,7 @@ const write = (
   node.append(box.element);
   box.field.focus();
 
-  return { id, box, finish };
+  return { id, box, finish, ended: () => ended };
 };
 
 /** The review owns these boxes. Closing the list must not interrupt a file being attached. */
@@ -168,7 +168,10 @@ export const ReviewEditor = Mount.makeStream(
           entry.finish(false);
           entry.box.field.close();
           entry.box.element.remove();
-          opened.delete(entry.id);
+
+          if (opened.get(entry.id) === entry) {
+            opened.delete(entry.id);
+          }
         };
 
         const retire = (entry: ReturnType<typeof write>) => {
@@ -180,6 +183,19 @@ export const ReviewEditor = Mount.makeStream(
 
           if (!pending) {
             close(entry);
+
+            return;
+          }
+
+          // Undo can open a fresh editor with this id before the old file finishes copying.
+          if (entry.ended()) {
+            opened.delete(entry.id);
+
+            pending
+              .then(() => {
+                close(entry);
+              })
+              .catch(reportError);
 
             return;
           }
