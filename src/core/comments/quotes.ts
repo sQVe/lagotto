@@ -371,6 +371,9 @@ const isReplaced = (
   return guess.words > quote.alike && guess.words > wordsNear(quote, lines, start);
 };
 
+const isInside = ({ code }: Quote, start: number, guess: Guess) =>
+  guess.start <= start && start + code.length <= guess.end;
+
 /** Whether the code around the quote is at another place, so that this copy is a different one. */
 const isElsewhere = (
   quote: Quote,
@@ -378,9 +381,7 @@ const isElsewhere = (
   start: number,
   guess: Guess | undefined,
 ) => {
-  const isInside = guess && guess.start <= start && start + quote.code.length <= guess.end;
-
-  if (!guess || isInside === true) {
+  if (!guess || isInside(quote, start, guess)) {
     return false;
   }
 
@@ -519,7 +520,12 @@ const withoutIndent = (lines: readonly string[]) => lines.map((line) => line.tri
  * Where the quoted code got another indent, or nothing when that is not certain. Give the places
  * where it still has its own indent. When it fits best at one of those, it got no other one.
  */
-const findIndented = (quote: Quote, lines: readonly string[], same: readonly number[]) => {
+const findIndented = (
+  quote: Quote,
+  lines: readonly string[],
+  guess: Guess | undefined,
+  same: readonly number[],
+) => {
   const before = withoutIndent(quote.before).filter(hasWord);
   const code = withoutIndent(quote.code);
   const after = withoutIndent(quote.after).filter(hasWord);
@@ -543,12 +549,20 @@ const findIndented = (quote: Quote, lines: readonly string[], same: readonly num
     return undefined;
   }
 
-  // The same code with another indent can have been there all along, while the quoted one is gone.
+  // The same code with another indent can be a copy, while the quoted one is changed or gone.
+  if (guess && guess.words >= best.words && !isInside(quote, best.start, guess)) {
+    return undefined;
+  }
+
   const places = Array.from({ length: lines.length + 1 }, (_, place) => place);
   const isGone = places.some((place) => countAround(place, place) > best.words);
 
   return isGone ? undefined : best.start;
 };
+
+/** Whether a place has more of the code around the quote than any copy of it had at first. */
+const fitsBest = (quote: Quote, lines: readonly string[], start: number | undefined) =>
+  start !== undefined && wordsAround(quote, lines, start) > quote.rival;
 
 /** Finds a quote in the file as it is now, or the lines that took its place. */
 export const findQuote = (quote: Quote, lines: readonly string[]): Found => {
@@ -556,8 +570,9 @@ export const findQuote = (quote: Quote, lines: readonly string[]): Found => {
   const starts = startsOf(lines, code);
   const guess = guessPlace(quote, lines);
   const own = findOwn(quote, lines, guess, starts);
+  const isSure = fitsBest(quote, lines, own);
   // Another line can read the same now, because it got the indent that the quote had.
-  const indented = findIndented(quote, lines, starts);
+  const indented = isSure ? undefined : findIndented(quote, lines, guess, starts);
 
   if (own !== undefined && indented === undefined) {
     return sameAt(quote, own);

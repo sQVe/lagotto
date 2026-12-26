@@ -28,7 +28,8 @@ place in the file was, because a place that fits no better says nothing.
 
 An author often gives code another indent, such as by putting it in a block. So also look for the
 code and the code around it without their indent, and allow for new lines between them. When that
-finds one place that is clearly the code, put the comment there and say that the lines changed.
+finds one place that is clearly the code, put the comment there and say that the lines changed. It
+can also be a copy, so stay at the old place when that still has as much of the code around it.
 
 Otherwise put the comment at the lines that took the place of the code, or at the line above when
 nothing did. Say that the lines changed and show the code that the comment was about. Never drop a

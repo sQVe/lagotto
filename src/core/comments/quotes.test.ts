@@ -551,12 +551,22 @@ it.each([
 const part = thirty.slice(0, 8);
 const deeper = [...part, ...part.map((line) => '  ' + line)];
 const twice = [...wrap(thirty, 1, 30), ...wrap(thirty, 1, 30)];
+const changed = [...thirty.with(13, 'other();'), ...wrap(thirty, 1, 30)];
+const removed = [...thirty.toSpliced(13, 1), ...wrap(thirty, 1, 30)];
 
 it.each([
   ['it is gone and its copy has another indent', deeper, 10, deeper.toSpliced(9, 1), 9],
   ['there are two copies with it', thirty, 14, twice, 14],
+  ['it is changed and has a copy', thirty, 14, changed, 14],
+  ['it is gone and has a copy', thirty, 14, removed, 13],
 ] as const)('does not follow another indent when %s', (_, lines, at, now, line) => {
   expect(findQuote(quoteOf(lines, at), now)).toEqual({ range: [line, line], isSame: false });
+});
+
+it('stays with its own line when only its indented copy has all the code around it', () => {
+  const now = [...thirty.with(15, 'other();'), ...wrap(thirty, 1, 30)];
+
+  expect(findQuote(quoteOf(thirty, 14), now)).toEqual({ range: [14, 14], isSame: true });
 });
 
 it('reads the whole lines of each range', () => {
