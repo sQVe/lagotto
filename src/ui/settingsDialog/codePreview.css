@@ -33,7 +33,7 @@
 .previewNumber {
   flex-shrink: 0;
   width: 5ch;
-  border-left: 3px solid var(--bar, transparent);
+  border-right: 3px solid var(--bar, transparent);
   padding-right: var(--space-4);
   color: var(--number, var(--color-code-number));
   text-align: right;
@@ -41,6 +41,7 @@
 
 .previewCode {
   min-width: 0;
+  padding-left: var(--space-4);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 

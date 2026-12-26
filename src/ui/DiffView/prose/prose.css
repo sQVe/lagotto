@@ -2,6 +2,10 @@
   /* Where code starts: 8 characters and the change bar. A character is 0.6 of the text size. */
   --document-start: calc(4.8 * var(--text-source) + 2px);
 
+  /* In line with the bars of code, between its numbers and its text. */
+  --bar-end: calc(var(--document-start) - 0.6 * var(--text-source));
+  --bar-start: calc(var(--bar-end) - 3px);
+
   white-space: normal;
   background: var(--color-document);
   color: var(--color-text);
@@ -15,8 +19,9 @@
   &.edited {
     background: linear-gradient(
       to right,
-      var(--edited-bar, var(--color-edited-bar)) 3px,
-      var(--color-document) 3px
+      var(--color-document) var(--bar-start),
+      var(--edited-bar, var(--color-edited-bar)) var(--bar-start) var(--bar-end),
+      var(--color-document) var(--bar-end)
     );
   }
 
@@ -48,8 +53,9 @@
   &:is([data-lit], [data-current]).edited {
     background: linear-gradient(
       to right,
-      var(--edited-bar, var(--color-edited-bar)) 3px,
-      var(--color-surface-inset) 3px
+      var(--color-document) var(--bar-start),
+      var(--edited-bar, var(--color-edited-bar)) var(--bar-start) var(--bar-end),
+      var(--color-surface-inset) var(--bar-end)
     );
   }
 
@@ -86,7 +92,12 @@
   }
 
   &[data-change] {
-    background: linear-gradient(to right, var(--change-bar) 3px, var(--change-background) 3px);
+    background: linear-gradient(
+      to right,
+      var(--color-document) var(--bar-start),
+      var(--change-bar) var(--bar-start) var(--bar-end),
+      var(--change-background) var(--bar-end)
+    );
   }
 
   /* The text of the comment that the reader points at or writes in. */
@@ -98,8 +109,9 @@
   &:is([data-selected], [data-about]).edited {
     background: linear-gradient(
       to right,
-      var(--edited-bar, var(--color-edited-bar)) 3px,
-      var(--color-selection-line) 3px
+      var(--color-document) var(--bar-start),
+      var(--edited-bar, var(--color-edited-bar)) var(--bar-start) var(--bar-end),
+      var(--color-selection-line) var(--bar-end)
     );
   }
 
@@ -126,7 +138,7 @@
   &[data-change].groupStart::before {
     content: var(--change-sign);
     position: absolute;
-    left: 8px;
+    right: calc(100% - var(--bar-start) + 0.6 * var(--text-source));
     color: var(--change-color);
     font-family: var(--font-mono);
     font-size: var(--text-body);
@@ -162,7 +174,7 @@
 
     /* Above the strip that hides the seam between two rows. */
     z-index: 1;
-    left: calc(-1 * var(--space-5));
+    left: -5px;
     border-left: 2px solid transparent;
     pointer-events: none;
   }
@@ -205,12 +217,7 @@
   }
 
   > .comment {
-    margin: var(--space-3) 0;
-  }
-
-  > .comment::before {
-    left: calc(-1 * var(--space-5));
-    width: var(--space-5);
+    margin: var(--space-3) 0 var(--space-3) var(--space-4);
   }
 }
 

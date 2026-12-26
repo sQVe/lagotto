@@ -15,10 +15,10 @@ Make the window look like paper. The file list, file headers and code share one 
 page, or a warm, dark one. Space sets files apart, not borders. Only what lies on top of the page,
 such as a menu, dialog or comment, has a surface of its own with an edge and a shadow.
 
-Mark changed lines with a green or red bar and line number. Fill only the words that changed, so the
-eye goes to them first. In a rendered document, give new and removed blocks a faint fill too,
-because the bar is far from the text and there are no line numbers. Orange marks where the reader is
-and what needs attention.
+Mark changed lines with a green or red line number, and a bar between the number and the code, close
+to the text that it is about. Fill only the words that changed, so the eye goes to them first. In a
+rendered document, give new and removed blocks a faint fill too, because there are no line numbers.
+Orange marks where the reader is and what needs attention.
 
 ## Consequences
 

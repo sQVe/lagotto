@@ -46,7 +46,7 @@ export const showRowMark = (row: HTMLElement, mark: Mark | undefined): void => {
 };
 
 /** How far left of the text of a row its joining line is drawn. */
-const beside = 12;
+const beside = 5;
 
 /** Where the joining line beside the text of a row starts, from the left of the window. */
 export const tieStart = (text: Element): number => text.getBoundingClientRect().left - beside;

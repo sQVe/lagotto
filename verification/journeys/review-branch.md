@@ -577,8 +577,9 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    select a changed line in one version and press Space. Expect the line beside it in the other
    version to stay as it was.
 3. Right-click a selection and mark it from the menu. Copy a selection and expect one version only.
-4. Expect nothing to cover a line number, also on viewed lines. Point anywhere between the colored
-   edge and the number, or at the empty space beside lines that only one version has. Expect the
+4. Expect nothing to cover a line number, also on viewed lines. Expect a bar between the number and
+   the code of each changed line, and a bar in the same place in a rendered document. Point at the
+   bar, left of the number, or at the empty space beside lines that only one version has. Expect the
    whole change to light up in both versions, with the unchanged lines between its parts. Point at a
    number and expect only its line to light up. Click the edge and expect just that selected. Click
    it again and expect it cleared, then select it once more. Copy and expect the new version, or the

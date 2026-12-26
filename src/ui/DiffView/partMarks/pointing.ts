@@ -28,26 +28,32 @@ interface Watched {
 /** Finds the change that the pointer is at. */
 export interface PointedChange {
   readonly changeAt: (item: Mounted, event: MouseEvent) => Stop | undefined;
-  /** The change that the pointer is at the colored edge of, which reaches to the line number. */
+  /** The change whose bar the pointer is at, or the space on either side of its line number. */
   readonly edgeAt: (event: MouseEvent) => Stop | undefined;
 }
 
-/** How far from the left the colored edge of a change reacts where there is no line number. */
-const edgeWidth = 12;
-
-/** How far from the left a line number starts, or nothing in a cell without one. */
-const numberStart = (cell: HTMLElement) => {
+/** Whether the pointer is on a line number, and not on the space around it. */
+const isOnNumber = (cell: HTMLElement, { clientX }: MouseEvent) => {
   const number = cell.querySelector('[data-line-number-content]');
 
   if (!number) {
-    return undefined;
+    return false;
   }
 
   const text = document.createRange();
 
   text.selectNodeContents(number);
 
-  return text.getBoundingClientRect().left - cell.getBoundingClientRect().left;
+  const { left, right } = text.getBoundingClientRect();
+
+  return clientX >= left && clientX < right;
+};
+
+/** Whether the pointer is left of the text of a rendered document, where its bars are. */
+const isBeforeText = (row: HTMLElement, { clientX }: MouseEvent) => {
+  const text = row.querySelector('.rowText');
+
+  return text !== null && clientX < text.getBoundingClientRect().left;
 };
 
 export const pointedChange = ({ mounted, stops, depthOf }: Context): PointedChange => {
@@ -83,17 +89,18 @@ export const pointedChange = ({ mounted, stops, depthOf }: Context): PointedChan
     const { target } = event;
     const items = Array.from(mounted.values());
     const item = items.find(({ element }) => target instanceof Node && element.contains(target));
-    const colored = item?.block.row ? item.element : (numberCell(event) ?? emptyCell(event));
 
-    if (!item || !colored) {
+    if (!item) {
       return undefined;
     }
 
-    const { left, width: full } = colored.getBoundingClientRect();
-    const isEmpty = colored.dataset.gutterBuffer !== undefined;
-    const reach = isEmpty ? full : Math.max(edgeWidth, numberStart(colored) ?? 0);
+    const cell = numberCell(event) ?? emptyCell(event);
 
-    return event.clientX - left < reach ? changeAt(item, event) : undefined;
+    const isEdge = item.block.row
+      ? isBeforeText(item.element, event)
+      : cell !== undefined && !isOnNumber(cell, event);
+
+    return isEdge ? changeAt(item, event) : undefined;
   };
 
   return { changeAt, edgeAt };
