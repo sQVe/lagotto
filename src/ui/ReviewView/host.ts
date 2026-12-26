@@ -34,7 +34,7 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
           .open(0, (client) =>
             // The host knows the repository, which some choices belong to, once it has read the
             // review.
-            Effect.all([client.readReview(), client.readChoices()]).pipe(
+            Effect.all([client.readReview({}), client.readChoices()]).pipe(
               Effect.timeout('30 seconds'),
             ),
           )
@@ -66,7 +66,7 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
 
       return ({ version }) =>
         connections
-          .open(version, (client) => client.readReview().pipe(Effect.timeout('30 seconds')))
+          .open(version, (client) => client.readReview({}).pipe(Effect.timeout('30 seconds')))
           .pipe(
             Effect.tap(() => waitForComment),
             Effect.match({

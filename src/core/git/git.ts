@@ -14,6 +14,8 @@ import { pictureAddress } from '../pictures.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from '../review.ts';
 import type { ComparedLines, HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts';
 import { isSearchable, textPattern } from '../textPattern.ts';
+import { listBases, putAside, readDefault, settleBase } from './base/base.ts';
+import type { AskedBase } from './base/base.ts';
 import { captureDiff, captureUntracked } from './capture.ts';
 import type { Capture } from './capture.ts';
 import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
@@ -218,8 +220,13 @@ const copyOldFile = Effect.fn('copyOldFile')(function* (
   return { ...whole.finish(), quietHeadings: quiet?.finish().headings };
 }, Effect.scoped);
 
+/** Tells which branch the reader chose, once it is known which one is checked out. */
+type AskBase = (
+  place: Effect.Success<ReturnType<typeof readPlace>>['place'],
+) => Effect.Effect<AskedBase | undefined, never, FileSystem.FileSystem>;
+
 const build = Effect.fn('build')(
-  function* (directory: string) {
+  function* (directory: string, askBase: AskBase) {
     const fs = yield* FileSystem.FileSystem;
     const folder = yield* fs.makeTempDirectoryScoped();
     const index: PatchIndex = { files: [], slices: [] };
@@ -234,26 +241,40 @@ const build = Effect.fn('build')(
     );
 
     const root = location.slice(0, -1);
-    const remote = yield* execute(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
-    // A full ref, so a tag with the same short name cannot stand in for the branch.
-    const baseRef = remote.code === 0 ? remote.output.trim() : 'refs/heads/main';
-    const base = baseRef.replace(/^refs\/(?:remotes|heads)\//u, '');
+    const usual = yield* readDefault(root);
 
-    // Before all else, so that a change while Git reads is noticed, at worst without a need.
-    const watch = yield* fileWatch({ root, baseRef, scratch: folder }, (args, copy) =>
-      execute(root, args, undefined, copy),
-    );
+    const settle = Effect.gen(function* () {
+      const { place, repository } = yield* readPlace(root);
+      const chosenBefore = yield* askBase(place);
+      const { find: findBase, left } = yield* settleBase(root, usual.ref, chosenBefore);
+      const findCommit = Effect.map(findBase, (now) => now?.commit);
 
-    const before = yield* Effect.option(watch.read);
+      // Before the files are read, so that a change while Git reads is noticed, at worst without a need.
+      const watch = yield* fileWatch(
+        { root, findBase: findCommit, scratch: folder },
+        (args, copy) => execute(root, args, undefined, copy),
+      );
 
-    const ancestor = yield* git(
-      root,
-      ['merge-base', 'HEAD', baseRef],
-      'No common base found with ' + base + '.',
-    );
+      const before = yield* Effect.option(watch.read);
+      const { place: after } = yield* readPlace(root);
+      const isMoved = after.branch !== place.branch;
 
+      return { place, repository, chosenBefore, findBase, left, watch, before, isMoved };
+    });
+
+    // The marks and the comments of one branch must never be saved with those of another.
+    const settled = yield* Effect.repeat(settle, { until: ({ isMoved }) => !isMoved });
+    const { place, repository, chosenBefore, findBase, left, watch, before } = settled;
+    const base = yield* findBase;
+
+    if (!base) {
+      return yield* new ReviewError({ message: 'No common base found with ' + usual.name + '.' });
+    }
+
+    const { commit: ancestor, chosen } = base;
+    const leftBase = left ?? base.left;
+    const remembered = chosen ?? putAside(chosenBefore);
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
-    const { place, repository } = yield* readPlace(root);
 
     const hasQuiet = yield* Effect.scoped(
       Effect.gen(function* () {
@@ -271,7 +292,7 @@ const build = Effect.fn('build')(
           // Other files show the same lines either way.
           '--diff-filter=MR',
           '-p',
-          ancestor.trim(),
+          ancestor,
           '--',
         ]);
 
@@ -281,7 +302,7 @@ const build = Effect.fn('build')(
             captureDiff(
               root,
               whole,
-              ['--find-renames', '--no-abbrev', '--raw', '-z', '-p', ancestor.trim(), '--'],
+              ['--find-renames', '--no-abbrev', '--raw', '-z', '-p', ancestor, '--'],
               'listed',
             ),
             // Without it, the review is still whole and only hides nothing.
@@ -307,8 +328,8 @@ const build = Effect.fn('build')(
     const { files, slices } = orderFiles(index, yield* readGenerated(root, paths));
 
     const lagottoFile = yield* readLagottoFile((args) => execute(root, args), {
-      ref: baseRef,
-      base,
+      ref: usual.ref,
+      base: usual.name,
       paths,
     });
 
@@ -317,7 +338,7 @@ const build = Effect.fn('build')(
     const quietPatch = yield* fs.open(quietTarget, { flag: 'r' });
     const firstQuiet = slices.length;
 
-    const unchanged = unchangedFiles({ root, base: ancestor.trim(), files, slices });
+    const unchanged = unchangedFiles({ root, base: ancestor, files, slices });
 
     const snapshot = {
       slices,
@@ -396,7 +417,7 @@ const build = Effect.fn('build')(
         return '';
       }
 
-      const object = ancestor.trim() + ':' + (file.from ?? file.path);
+      const object = ancestor + ':' + (file.from ?? file.path);
       const size = Number(yield* git(root, ['cat-file', '-s', object]));
 
       if (size > limit) {
@@ -646,7 +667,7 @@ const build = Effect.fn('build')(
     });
 
     const readOldPicture = Effect.fn('readOldPicture')(function* (path: string) {
-      const object = ancestor.trim() + ':' + path;
+      const object = ancestor + ':' + path;
       const size = Number(yield* git(root, ['cat-file', '-s', object]));
 
       if (size > pictureLimit) {
@@ -713,7 +734,11 @@ const build = Effect.fn('build')(
 
     return {
       branch: branch.trim(),
-      base,
+      base: chosen?.name ?? usual.name,
+      ...(chosen ? { defaultBase: usual.name } : {}),
+      ...(leftBase ? { leftBase } : {}),
+      /** The branch to compare with the next time, or to offer again. */
+      remembered,
       ...(lagottoFile === undefined ? {} : { lagottoFile }),
       /** The checkout, which the paths of the files start from. */
       root,
@@ -734,6 +759,7 @@ const build = Effect.fn('build')(
       findUnchanged: unchanged.find,
       openUnchanged: unchanged.open,
       findChanges,
+      findBases: listBases(root, usual, remembered),
     };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),
@@ -741,8 +767,9 @@ const build = Effect.fn('build')(
 
 export const readReview = (
   directory: string,
+  askBase: AskBase = () => Effect.undefined,
 ): Effect.Effect<
   Effect.Success<ReturnType<typeof build>>,
   ReviewError,
   Scope.Scope | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> => build(directory);
+> => build(directory, askBase);

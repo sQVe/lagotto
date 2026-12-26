@@ -91,6 +91,16 @@ export const ReviewFile = Schema.Struct({
 export const Review = Schema.Struct({
   branch: Schema.String,
   base: Schema.String,
+  /** The default branch, when the reader chose another one to compare with. */
+  defaultBase: Schema.optionalKey(Schema.String),
+  /** The branch the reader chose, when it gives nothing to compare with any more. */
+  leftBase: Schema.optionalKey(
+    Schema.Struct({
+      name: Schema.String,
+      /** Whether its commits are in the default branch now. */
+      isMerged: Schema.Boolean,
+    }),
+  ),
   lagottoFile: Schema.optionalKey(LagottoFile),
   files: Schema.Array(ReviewFile),
 });
@@ -398,11 +408,29 @@ export const FoundChanges = Schema.Struct({
 
 export type FoundChanges = typeof FoundChanges.Type;
 
+const CountedBase = Schema.Struct({
+  name: Schema.String,
+  /** How many files the diff with it has. */
+  files: Schema.Int,
+});
+
+/** The branches to compare with. */
+const Bases = Schema.Struct({
+  /** The branch that this one is built on. */
+  parent: Schema.optionalKey(CountedBase),
+  default: CountedBase,
+  /** The other ones, the newest first. */
+  others: Schema.Array(Schema.String),
+});
+
 export class Reviews extends RpcGroup.make(
+  /** Without a base, it is the one last chosen for the branch. Nothing stands for the default branch. */
   Rpc.make('readReview', {
+    payload: { base: Schema.optionalKey(Schema.NullOr(Schema.String)) },
     success: Schema.Struct({ review: Review, marks: Marks, comments: Comments }),
     error: ReviewError,
   }),
+  Rpc.make('findBases', { success: Bases, error: ReviewError }),
   Rpc.make('findChanges', { success: Schema.NullOr(FoundChanges), error: ReviewError }),
   /** The files that moved go to their places after the marks are saved. */
   Rpc.make('saveMarks', {

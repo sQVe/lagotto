@@ -59,7 +59,8 @@ The host keeps one versioned file for each repository and branch, saved like the
 [ADR 0022](./0022-saved-choices.md). Worktrees share the repository's Git folder, so they share the
 marks. Without a branch, the marks belong to the worktree. The time of the file says when somebody
 last opened the branch, and the host empties it after 90 days. It never deletes the file, because
-another window could save a mark in between.
+another window could save a mark in between. The branch that the reader chose to compare with, from
+[ADR 0026](./0026-compared-changes.md), is in this file too, so that both are forgotten together.
 
 The same file lists the files that the reader wants to review, in order, with those that were put
 off. Each save says which files moved, and the host puts those at the end in their order. The others
