@@ -474,12 +474,12 @@ it.live('says which branches changed since they were opened', () =>
 
     expect(yield* findChanged).toEqual([]);
 
-    const old = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
     yield* files.writeFileString(folderOf('pulled') + '/theirs.txt', 'Theirs.\n');
     yield* runGit(folderOf('pulled'), ['add', '.']);
-    process.env.GIT_COMMITTER_DATE = '2001-01-01T00:00:00Z';
-    yield* runGit(folderOf('pulled'), [...old, 'commit', '-qm', 'theirs']);
-    delete process.env.GIT_COMMITTER_DATE;
+
+    yield* runGit(folderOf('pulled'), ['commit', '-qm', 'theirs'], {
+      GIT_COMMITTER_DATE: '2001-01-01T00:00:00Z',
+    });
 
     yield* runGit(folderOf('restored'), ['checkout', '-q', '--', 'first.txt']);
     yield* runGit(folderOf('same'), ['add', '.']);
@@ -524,5 +524,37 @@ it.live('never opens the repository around the first worktree when the page relo
 
     const error = yield* Effect.flip(client.readReview({}));
     expect(error).toMatchObject({ message: 'There is no worktree in ' + inner + ' any more.' });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('leaves the comparison unknown without a default branch', () =>
+  Effect.gen(function* () {
+    const { root, client, addWorktree } = yield* start;
+    yield* client.readReview({});
+    yield* addWorktree('detached', '--detach');
+    yield* runGit(root, ['branch', '-m', 'other']);
+
+    const { branches } = yield* client.findBranches();
+    expect(branches.map(({ isAhead }) => isAhead)).toEqual([null, null]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('lists the checkout of a submodule after another worktree of it was deleted', () =>
+  Effect.gen(function* () {
+    const { files, outside, root } = yield* start;
+    const inner = root + '/inner';
+    const gone = outside + '/gone';
+
+    yield* runGit(root, ['-c', 'protocol.file.allow=always', 'submodule', 'add', root, 'inner']);
+    yield* runGit(inner, ['worktree', 'add', '-qb', 'gone', gone]);
+
+    const client = yield* connectTo(gone);
+
+    yield* client.readReview({});
+    yield* files.remove(gone, { recursive: true });
+    yield* runGit(inner, ['worktree', 'prune']);
+
+    const { branches } = yield* client.findBranches();
+    expect(branches.map(({ folder }) => folder)).toEqual([inner]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

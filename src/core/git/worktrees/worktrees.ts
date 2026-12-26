@@ -1,5 +1,5 @@
 import { hash } from 'node:crypto';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import { Effect, FileSystem, Option, Predicate } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -63,6 +63,24 @@ const readRecord = (record: string): readonly Worktree[] => {
     : [];
 };
 
+/** Git names the Git folder itself for a submodule or a separate Git directory. */
+const readCheckout = Effect.fn('readCheckout')(function* ({ repository, opened }: Known) {
+  const files = yield* FileSystem.FileSystem;
+  const { code, output } = yield* execute(repository, [...named, 'config', 'core.worktree']);
+  const candidates = code === 0 ? [resolve(repository, output.slice(0, -1))] : opened;
+
+  for (const folder of candidates) {
+    const link = join(folder, '.git');
+    const target = yield* execute(repository, [...named, 'rev-parse', '--resolve-git-dir', link]);
+
+    if (target.code === 0 && target.output.slice(0, -1) === repository) {
+      return yield* Effect.orElseSucceed(files.realPath(folder), () => undefined);
+    }
+  }
+
+  return undefined;
+});
+
 const listWorktrees = Effect.fn('listWorktrees')(function* ({ repository, opened }: Known) {
   const files = yield* FileSystem.FileSystem;
 
@@ -92,20 +110,19 @@ const listWorktrees = Effect.fn('listWorktrees')(function* ({ repository, opened
   );
 
   const there = found.flatMap(Option.toArray);
-  const folders = new Set(there.map(({ folder }) => folder));
-  const listedLines = new Set(listed.split('\0'));
 
-  const main = Array.from(opened).find(
-    (folder) => !folders.has(folder) && !listedLines.has('worktree ' + folder),
-  );
+  if (!there.some(({ folder }) => folder === repository)) {
+    return there;
+  }
 
-  // Git names the Git folder itself when that is not inside the checkout, as in a submodule.
+  const outside = yield* readCheckout({ repository, opened });
+
   return there.flatMap((worktree) => {
     if (worktree.folder !== repository) {
       return [worktree];
     }
 
-    return main === undefined ? [] : [{ ...worktree, folder: main }];
+    return outside === undefined ? [] : [{ ...worktree, folder: outside }];
   });
 });
 
@@ -147,7 +164,7 @@ const readAhead = Effect.fn('readAhead')(function* (repository: string, defaultR
 
 const isCommitAhead = (repository: string, commit: string, defaultRef: string) =>
   execute(repository, [...named, 'merge-base', '--is-ancestor', commit, defaultRef]).pipe(
-    Effect.map(({ code }) => code !== 0),
+    Effect.map(({ code }) => (code === 0 || code === 1 ? code === 1 : null)),
   );
 
 /** When the commits were made that no branch says it of. */
@@ -274,7 +291,7 @@ export const listBranches: (known: Known) => FromGit<readonly FoundBranch[]> = E
     const isAhead =
       branch === undefined
         ? yield* isCommitAhead(repository, commit, ref)
-        : (ahead?.has(branch) ?? true);
+        : (ahead?.has(branch) ?? null);
 
     return {
       folder,
