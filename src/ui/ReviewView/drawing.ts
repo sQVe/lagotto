@@ -160,19 +160,19 @@ export const drawListState = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> 
   const cleared = doneIn(model).size - viewed;
   const searching = isSearching(model) ? '' : undefined;
 
-  const progress = total === 0 ? null : h.p.children(describeViewed({ viewed, cleared }, total));
+  // During a search it also empties the field, and the words before it have the number.
+  const says = isSearching(model) ? 'Show all' : `Show ${hidden} hidden`;
 
-  const details = describeHidden(hidden, total, model.hiddenBy);
-  const left = h.p.attrs(tip(details)).children(hidden + ' hidden');
+  const showHidden = button(h, 'small', ReviewMessage.ClickedShowAll())
+    .attrs(tip(describeHidden(hidden, total, model.hiddenBy)))
+    .children(says);
 
-  const showAllFiles = button(h, 'clear', ReviewMessage.ClickedShowAll())
-    .attr('aria-label', 'Show all')
-    .attrs(tip('Show all', details))
-    .children(drawIcon(h, icons.clear));
+  const progress =
+    total === 0 || isSearching(model)
+      ? null
+      : h.p.children(describeViewed({ viewed, cleared }, total));
 
-  const state = hidden > 0 ? left : progress;
-  const shown = isSearching(model) ? null : state;
-  const all = hidden > 0 ? showAllFiles : null;
+  const shown = hidden > 0 ? showHidden : progress;
 
   return h.div
     .class('listState')
@@ -180,7 +180,6 @@ export const drawListState = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> 
     .children(
       h.p.class('filesCount').attr('role', 'status').children(describeSearch(model).status),
       shown,
-      all,
     );
 };
 

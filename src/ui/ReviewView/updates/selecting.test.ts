@@ -347,7 +347,7 @@ it.effect('the selection and the filter each have their own way back', () =>
     scene.expect(count).toHaveText('1 of 2 files');
 
     scene.childEmit(FileTree, { _tag: 'ToggledFiles', files: [1] });
-    scene.click(HtmlLocator.role('button', { name: 'Show all' }));
+    scene.click(HtmlLocator.role('button', { name: 'Show 1 hidden' }));
     scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
     scene.expect(count).toHaveText('1 of 2 selected');
     scene.click(HtmlLocator.role('button', { name: 'Clear selection' }));

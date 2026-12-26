@@ -140,15 +140,15 @@ Use the fixture from the previous section, with a few more source files.
    the file that is left out. Select text in one file, search for another and copy. Expect the
    clipboard to stay as it was.
 6. With the kinds still picked, type something that matches nothing. Expect “No files match.” and “0
-   of” in the count. Press the cross below the tree with Enter and expect every file, an empty field
+   of” in the count. Press Show all below the tree with Enter and expect every file, an empty field
    and the focus in the diff. While nothing matches, Tab should skip the diff.
 7. Scroll into a file. Open Filter files and type `*.snap, docs/` in Hide, one letter at a time.
    Expect the tree and the diff to follow, and the same line at the top once its file is back, also
    after `*` hid everything. Type a folder in Only and expect what is in both to stay hidden. Press
    Escape and expect the focus on the button.
 8. Reload, and open another worktree of the repository. Expect the same files hidden, and Only
-   empty. Open another repository and expect nothing hidden. Press Show all, reload and expect every
-   file.
+   empty. Open another repository and expect nothing hidden. Press the button that shows the hidden
+   files, reload and expect every file.
 9. Hide everything. Expect “Every file is hidden.” with Show all files. Press it.
 
 ## Select files to review

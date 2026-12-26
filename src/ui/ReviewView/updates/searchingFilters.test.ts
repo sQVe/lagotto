@@ -291,7 +291,7 @@ it.effect('says that every file is hidden, and shows them again', () =>
 
     scene.resolve(ReadReview, none).expectMount(ResizePanel({}));
     scene.expect(Locator.text('Every file is hidden.')).toExist();
-    scene.expect(Locator.text('2 hidden')).toExist();
+    scene.expect(HtmlLocator.role('button', { name: 'Show 2 hidden' })).toExist();
     scene.click('Show all files');
     scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
 
@@ -345,7 +345,7 @@ it.effect('hides what is picked in a menu, after what is hidden already', () =>
       }),
     );
 
-    scene.expect(Locator.text('1 hidden')).toExist();
+    scene.expect(HtmlLocator.role('button', { name: 'Show 1 hidden' })).toExist();
   }),
 );
 
