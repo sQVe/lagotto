@@ -16,7 +16,7 @@ export interface Subject {
     readonly status: string;
     readonly version?: string;
   };
-  readonly covered: Covered;
+  readonly covered?: Covered;
 }
 
 interface Request {
@@ -59,7 +59,7 @@ interface Version<Given> extends Pick<
 /** Shows the newest version of the review. The one before stays on screen until its code is there. */
 export const swapVersions = <Given extends Request>(
   /** A version calls `putOff` when the reader asks it for a comment that it cannot start now. */
-  draw: (given: Given, putOff: () => void, kept?: KeptReview) => Version<Given>,
+  draw: (given: Given, putOff: (file?: Subject) => void, kept?: KeptReview) => Version<Given>,
   first: Given,
   /** Where the reader was when they closed this. */
   before?: KeptReview,
@@ -74,7 +74,7 @@ export const swapVersions = <Given extends Request>(
   let asked: Postponed | undefined;
   let { sequence } = first;
 
-  const putOff = () => {
+  const putOff = (file?: Subject) => {
     // The comment has no field yet, so the next letter would run a hotkey.
     ignoreTyping();
 
@@ -84,7 +84,7 @@ export const swapVersions = <Given extends Request>(
       const isHere = () => isInPlace() && document.activeElement === activeElement;
 
       // Lines that cannot be read take no comment.
-      const subject = shown.subject().catch(() => undefined);
+      const subject = file ? Promise.resolve(file) : shown.subject().catch(() => undefined);
 
       asked = { subject, isHere };
     }
@@ -200,8 +200,10 @@ export const swapVersions = <Given extends Request>(
   const follow = (next: Given) => {
     if (next.version !== (waiting ?? shown).version) {
       const kept = (waiting ?? shown).leave(next);
+
       // It takes earlier requests as done, but a comment can be asked for just as it comes.
-      const given = next.act === 'comment' ? { ...next, sequence } : next;
+      const given =
+        next.act === 'comment' || next.act === 'fileComment' ? { ...next, sequence } : next;
 
       waiting?.close();
       waiting = draw(given, putOff, kept);

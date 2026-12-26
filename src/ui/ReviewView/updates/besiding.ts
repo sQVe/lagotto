@@ -5,6 +5,8 @@ import {
   chooseComment,
   chosenComment,
   goBack,
+  hasLeft,
+  leaveDiff,
   listComments,
   returnToPlace,
   setShare,
@@ -45,6 +47,18 @@ const returnDiff = (model: Ready, index: number): Ready => ({
 
 const showComment = (model: Ready): Ready => {
   const comment = chosenComment(model.beside, listComments(model.comments, model.order));
+
+  if (comment?.kind === 'file' && model.review.files[comment.index]) {
+    const next = openFile(model, comment.index);
+    const { selected } = model;
+    const beside = chooseComment(model.beside, comment.id);
+
+    if (hasLeft(beside, comment.id)) {
+      return { ...next, beside, act: 'showNote' };
+    }
+
+    return { ...next, act: 'leaveNote', beside: leaveDiff(beside, selected, comment.id) };
+  }
 
   // A comment can outlive its file.
   return comment?.kind === 'lines' && model.review.files[comment.index]

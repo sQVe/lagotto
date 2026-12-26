@@ -42,6 +42,7 @@
     opacity: 0.4;
   }
 
+  &[data-whole]::before,
   &[data-stacked]::before {
     display: none;
   }

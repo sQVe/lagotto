@@ -15,11 +15,16 @@ renderer in [ADR 0004](./0004-diff-renderer.md). It pushes the code down instead
 diff view owns the box and the renderer only gives it a place, so a page that is drawn again keeps
 the text, the cursor and an unfinished input method.
 
-Join it to its lines with a line in the gap beside the code: solid beside those lines, dotted past
-the ones between them. Light up the lines of the comment that is pointed at or written in, and fade
-the other joining lines. Underline characters instead, because a line beside the code cannot say
-which words are meant. All the text of a line counts as the line, because the space around it says
-nothing.
+Put a comment about the whole file under its header, even when the file is closed. A picture or
+binary file has no lines to point at. The header tells the reader which file the comment belongs to,
+so it needs no joining line. Shift+C always chooses the file. C chooses it when there is no
+selection or current change.
+
+Join a line comment to its lines with a line in the gap beside the code: solid beside those lines,
+dotted past the ones between them. Light up the lines of the comment that is pointed at or written
+in, and fade the other joining lines. Underline characters instead, because a line beside the code
+cannot say which words are meant. All the text of a line counts as the line, because the space
+around it says nothing.
 
 A comment about lines beside each other does not name them, because the joining line shows them.
 

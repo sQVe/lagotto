@@ -5,7 +5,7 @@ import { linesFrom } from '../../../core/lineRanges.ts';
 import { noFile } from '../../../core/review.ts';
 import type { Box } from './box.ts';
 import { diffComments } from './comments.ts';
-import type { Comment } from './lines.ts';
+import type { Comment, DiffComment } from './lines.ts';
 
 /** What a test does in a box. */
 interface Handle {
@@ -94,7 +94,7 @@ let opened: ReturnType<typeof diffComments>[] = [];
 
 /** The comments of one diff, and what it told the review about them. */
 const open = (aside: boolean, version = files) => {
-  const told: Comment[] = [];
+  const told: DiffComment[] = [];
 
   const comments = diffComments({
     files: version,

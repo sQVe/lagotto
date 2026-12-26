@@ -243,6 +243,16 @@ export const blockDrawing = ({
       mounted.set(blockKey(block), item);
       canvas.insertBefore(element, anchorElement);
 
+      if (block.fileNotes) {
+        element.className = 'page fileNotes';
+        element.dataset.page = String(block.page);
+        element.dataset.height = String(block.height);
+        element.append(...block.fileNotes);
+        observer().observe(element);
+
+        return;
+      }
+
       if (block.page < 0) {
         attachHeader(block, element);
 

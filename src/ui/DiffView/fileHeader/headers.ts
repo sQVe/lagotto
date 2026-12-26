@@ -100,7 +100,7 @@ export const fileHeaders = ({
     },
     refreshStates(): void {
       for (const { block, element } of mounted.values()) {
-        if (block.page < 0) {
+        if (block.page === -1) {
           showViewed(element, stateOf(block.index));
         }
       }

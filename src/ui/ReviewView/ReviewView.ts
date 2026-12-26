@@ -87,6 +87,7 @@ const afterHotkey = {
   nextFile: ReviewMessage.PressedNextFile(),
   previousFile: ReviewMessage.PressedPreviousFile(),
   viewedChange: ReviewMessage.PickedLines(),
+  fileComment: ReviewMessage.RequestedFileComment({}),
   comment: ReviewMessage.RequestedComment(),
   undoDelete: ReviewMessage.PressedUndoDelete(),
   editor: ReviewMessage.PickedEditor({}),
@@ -123,10 +124,13 @@ const searchIn = ({ found, at, beside }: Pick<Ready, 'found' | 'at' | 'beside'>)
   return found && place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
 };
 
-/** How the diff shows the current file. */
+const fileNoteId = ({ beside }: Ready) =>
+  beside.place.kind === 'comments' ? beside.place.at : undefined;
+
 /** The base in the list, which is about what is checked out now and not always about this review. */
 const listedBase = ({ newer, review }: Ready) => (newer?.branch === undefined ? review.base : '');
 
+/** How the diff shows the current file. */
 const showingOf = ({ shown, views, selected }: Pick<Ready, 'selected' | 'shown' | 'views'>) => ({
   shown: shown[selected] ?? null,
   view: views[selected] ?? null,
@@ -259,6 +263,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               ...searchIn(model),
               ...startIn(model),
               holdsCurrent: model.holdsCurrent,
+              noteId: fileNoteId(model),
               ...(model.line && { line: model.line }),
               ...(named && { named }),
               hideWhitespace,
@@ -506,6 +511,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             ComparedSelection: () => ReviewMessage.PressedSimilar(),
             NamedSelection: () => ReviewMessage.PressedName(),
             NamedBeside: () => ReviewMessage.PressedNameBeside(),
+            CommentedFile: ({ index }) => ReviewMessage.RequestedFileComment({ index }),
             CommentedSelection: () => ReviewMessage.RequestedComment(),
             OpenedMenu: () => ReviewMessage.CompletedNotice(),
             StartedCopy: () => ReviewMessage.CompletedNotice(),
@@ -671,6 +677,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
           ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
           ...hotkey(commands.viewed, ReviewMessage.PickedViewed()),
+          ...hotkey(commands.fileComment, ReviewMessage.PressedFileComment({ index: undefined })),
           ...hotkey(commands.comment, ReviewMessage.PressedComment()),
           ...undo,
           ...hotkey(commands.editor, ReviewMessage.PickedEditor({})),
