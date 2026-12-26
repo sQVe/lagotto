@@ -168,6 +168,7 @@ export const viewport = (
     track,
     canvas,
     signal,
+    aside: initial.aside === true,
     files,
     laid,
     mounted,
@@ -348,6 +349,7 @@ export const viewport = (
 
   const comments = diffComments({
     ...review,
+    files: given,
     saveKey: () => commentKey,
     attachments,
     report: { changed: report.commented, dropped: report.uncommented },
@@ -598,9 +600,7 @@ export const viewport = (
     folds.toggle(index);
   });
 
-  const aside = initial.aside === true;
-
-  watchEscape({ root, aside, signal, selection: selecting, escaped: report.escaped });
+  watchEscape({ ...review, selection: selecting, escaped: report.escaped });
 
   watchSpace(
     () => {
@@ -609,7 +609,7 @@ export const viewport = (
         presses.pressPart();
       }
     },
-    { root, aside, signal },
+    { root, signal, aside: review.aside },
   );
 
   const locate = locating({
@@ -649,7 +649,7 @@ export const viewport = (
   draw();
   report.layout(look.layout());
   // The page knows how the main diff starts, but not what the area kept of its file.
-  const unknown = aside ? order.listed : [...older.opened.keys(), ...older.rendered.keys()];
+  const unknown = review.aside ? order.listed : [...older.opened.keys(), ...older.rendered.keys()];
 
   shown.report(unknown);
 

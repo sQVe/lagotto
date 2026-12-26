@@ -514,13 +514,14 @@ export const RenderDiff = Mount.makeStream(
     Stream.callback<typeof Reported.Type, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const pages = yield* Pages;
+        // Ends what is asked once nothing answers any more, such as for a file that is picked late.
+        const closed = yield* Effect.abortSignal;
         const requests = yield* Queue.unbounded<Effect.Effect<void>>();
         const batches = yield* Queue.unbounded<Effect.Effect<unknown>>();
 
         const drawVersion = (given: Given, kept?: KeptReview) => {
           const { version } = given;
           const source = pages.at?.(version) ?? pages;
-          const closing = new AbortController();
 
           const send: Send = (message) => {
             Queue.offerUnsafe(queue, Reported.Reported({ version, message }));
@@ -534,18 +535,12 @@ export const RenderDiff = Mount.makeStream(
             (batch) => {
               Queue.offerUnsafe(batches, Effect.provideService(batch, Pages, source));
             },
-            closing.signal,
+            closed,
           );
 
           const drawn = drawReview(node, readers, given, send, kept);
 
-          const close = () => {
-            // Nothing answers after this, and a load waits for files that are on their way.
-            closing.abort();
-            drawn.close();
-          };
-
-          return { ...drawn, close };
+          return drawn;
         };
 
         let latest = first;
@@ -571,8 +566,9 @@ export const RenderDiff = Mount.makeStream(
           }
         });
 
-        const leave = () => {
+        const leave = async () => {
           const shown = asideOf(latest);
+          const coming = versions.attaching();
 
           stopWatching();
 
@@ -582,11 +578,8 @@ export const RenderDiff = Mount.makeStream(
           }
 
           versions.close();
+          await coming;
         };
-
-        yield* Effect.addFinalizer(() => Effect.sync(leave));
-
-        yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
 
         yield* Stream.fromQueue(requests).pipe(
           Stream.mapEffect((request) => request, { concurrency: 8 }),
@@ -599,6 +592,11 @@ export const RenderDiff = Mount.makeStream(
           Stream.runDrain,
           Effect.forkScoped,
         );
+
+        // After what answers, so that files that are on their way still arrive when this ends.
+        yield* Effect.addFinalizer(() => Effect.promise(leave));
+
+        yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
       }),
     ),
 );
