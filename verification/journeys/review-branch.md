@@ -206,8 +206,9 @@ Use a branch in a project with files that it leaves alone.
 3. Select a few lines. Expect no button to comment on them, and Copy to copy them.
 4. Open another one, then use the arrow. Expect the first file again.
 5. Pick a picture that did not change. Expect a message instead of its text.
-6. Edit the open file in an editor and load the newer changes. Expect it with its changes, as any
-   other changed file.
+6. Scroll down in the open file. Edit another file in an editor and load the newer changes. Expect
+   the same line at the top and the focus still in the file. Edit the open file and load. Expect it
+   with its changes, as any other changed file, and the focus still in it.
 
 ## Find similar edits
 

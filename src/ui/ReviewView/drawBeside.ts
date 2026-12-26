@@ -139,7 +139,7 @@ const drawUnchanged = (h: H, model: Ready) => {
 
   return DiffView(h, {
     // Another file is another diff, which starts at its top.
-    key: 'unchanged ' + model.version + ' ' + place.path,
+    key: 'beside ' + place.path,
     onEmit: {
       Scrolled: () => undefined,
       PassedEnd: () => undefined,
@@ -163,7 +163,7 @@ const drawUnchanged = (h: H, model: Ready) => {
       DroppedComment: () => undefined,
     },
     props: {
-      version: model.version,
+      version: read.version,
       files: [read.file],
       listed: [0],
       viewed: [],

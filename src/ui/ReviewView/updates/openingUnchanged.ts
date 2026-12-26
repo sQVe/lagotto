@@ -16,7 +16,9 @@ export const readShown = ({
   }
 
   // One that failed gets another try.
-  const isRead = unchanged.some(({ path, file }) => path === place.path && file !== undefined);
+  const isRead = unchanged.some(
+    (one) => one.path === place.path && one.version === version && one.file !== undefined,
+  );
 
   return isRead ? [] : [OpenUnchanged.make({ version, path: place.path })];
 };
@@ -56,8 +58,11 @@ export const openingUnchangedUpdates = {
         return model;
       }
 
-      const opened = file ? { path, file: formatUnchanged(file) } : { path, problem };
-      const others = model.unchanged.filter((one) => one.path !== path);
+      const opened = file
+        ? { version, path, file: formatUnchanged(file) }
+        : { version, path, problem };
+
+      const others = model.unchanged.filter((one) => one.path !== path && one.version === version);
 
       return context.set({ ...model, unchanged: [...others, opened] }).run(EnterDrawn.make({}));
     },
