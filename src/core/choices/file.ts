@@ -57,6 +57,8 @@ export const savedChoices = ({
     changes: typeof ChoiceChanges.Type,
     repository?: string,
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
+  /** Whether the reader opened a repository. Having a choice for one is not enough. */
+  hasOpened: (repository: string) => Effect.Effect<boolean, never, FileSystem.FileSystem>;
   /** Adds a repository to those that Settings lists, and forgets the ones that are gone. */
   remember: (repository: string) => Effect.Effect<void, never, FileSystem.FileSystem>;
   /** Moves settings that an older Lagotto saved with the choices to their own file. */
@@ -172,6 +174,11 @@ export const savedChoices = ({
 
       return yield* Effect.fromResult(settled);
     }, Effect.uninterruptible),
+    hasOpened: (repository) =>
+      Effect.map(
+        readSaved(choicesFile),
+        ({ saved }) => saved.opened?.includes(repository) === true,
+      ),
     remember: Effect.fn('remember')(
       function* (repository) {
         const { saved, problem } = yield* readSaved(choicesFile);

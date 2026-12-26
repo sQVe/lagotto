@@ -24,7 +24,7 @@ it.effect('knows when a branch was last opened, also in another folder', () =>
     // Another window can be slower.
     yield* reviews.remember({ ...topic, opened: 2000 });
 
-    const find = yield* savedReviews(data).read;
+    const { find } = yield* savedReviews(data).read;
 
     expect(find(topic)).toMatchObject({ opened: 3000, state: 'b' });
     expect(find({ ...topic, branch: 'refs/heads/other' })).toBeUndefined();
@@ -52,7 +52,7 @@ it.effect('tells worktrees without a branch apart by their folders', () =>
       state: 'a',
     });
 
-    const find = yield* reviews.read;
+    const { find } = yield* reviews.read;
     const detached = { repository, branch: '', folder: '/code/try' };
 
     expect(find(detached)).toMatchObject({ opened: 1000 });
@@ -77,8 +77,31 @@ it.effect.each([
 
     yield* files.writeFileString(data + '/opened.json', saved);
 
-    const find = yield* reviews.read;
+    const { find } = yield* reviews.read;
     expect(find(topic)?.opened).toBe(seen);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('knows the review before the one in a folder', () =>
+  Effect.gen(function* () {
+    const { reviews } = yield* prepare;
+    const other = { ...topic, branch: 'refs/heads/other' };
+
+    yield* reviews.remember({ ...topic, opened: 3000 });
+    expect((yield* reviews.read).before('/code/one')).toBeUndefined();
+
+    yield* reviews.remember({ ...other, folder: '/code/two', opened: 2000 });
+
+    yield* reviews.remember({
+      ...topic,
+      branch: 'refs/heads/old',
+      folder: '/code/old',
+      opened: 1000,
+    });
+
+    const { before } = yield* reviews.read;
+    expect(before('/code/one')).toMatchObject({ folder: '/code/two' });
+    expect(before('/code/two')).toMatchObject({ folder: '/code/one' });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -99,7 +122,7 @@ it.effect('forgets the branches that were opened longest ago once there are very
 
     yield* reviews.remember({ ...topic, opened: 5000 });
 
-    const find = yield* reviews.read;
+    const { find } = yield* reviews.read;
     expect(find(topic)).toMatchObject({ opened: 5000 });
     expect(find({ ...topic, branch: 'refs/heads/0' })).toBeUndefined();
     expect(find({ ...topic, branch: 'refs/heads/1' })).toMatchObject({ opened: 1 });

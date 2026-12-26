@@ -95,11 +95,16 @@ const aboutWhole = (
 const isSameBase = Schema.toEquivalence(Schema.UndefinedOr(ChosenBase));
 
 /** Another branch can be checked out after the pick. Git calls HEAD that when it is on none. */
-const isPickedFor = (picked: typeof PickedBase.Type, { branch }: OpenReview['place']) => {
+const isPickedFor = (
+  picked: typeof PickedBase.Type,
+  { branch, repository }: OpenReview['place'] & Pick<OpenReview, 'repository'>,
+) => {
   const name = branch === '' ? 'HEAD' : branch.replace(/^refs\/heads\//u, '');
 
   // Git names a branch like this when a tag has the same name.
-  return [name, 'heads/' + name].includes(picked.branch);
+  const isBranch = [name, 'heads/' + name].includes(picked.branch);
+
+  return isBranch && picked.repository === repository;
 };
 
 /** Finds the branch to compare with: the one asked for, or else the one last chosen. */
@@ -163,8 +168,18 @@ export const host = Effect.fn('host')(function* (
   const loads = savedLoads(folders.data);
   const visits = savedReviews(folders.data);
   const reviews = loadedReviews(loads, lifetime);
-  /** What each comment is about, so that one that was deleted by mistake can come back as it was. */
-  const quoted = new Map<string, SavedComment>();
+  /** What each comment of a branch is about, so that one that was deleted by mistake can come back. */
+  const quotedByPlace = new Map<string, Map<string, SavedComment>>();
+
+  const quotedIn = ({ repository, branch }: OpenReview['place']) => {
+    const key = JSON.stringify([repository, branch]);
+    const quoted = quotedByPlace.get(key) ?? new Map<string, SavedComment>();
+
+    quotedByPlace.set(key, quoted);
+
+    return quoted;
+  };
+
   /** Held by a save. A reload waits for it, and so does deleting the snapshot that it reads. */
   const saving = Semaphore.makeUnsafe(1);
 
@@ -206,11 +221,11 @@ export const host = Effect.fn('host')(function* (
     let before: ChosenBase | undefined;
     let name: string | null | undefined;
 
-    const ask = Effect.fnUntraced(function* (place: OpenReview['place']) {
+    const ask = Effect.fnUntraced(function* (place: OpenReview['place'], repository: string) {
       const { saved } = yield* saving.withPermit(viewed.open(place));
 
       before = saved.base;
-      name = picked && isPickedFor(picked, place) ? picked.name : undefined;
+      name = picked && isPickedFor(picked, { ...place, repository }) ? picked.name : undefined;
 
       return askBase(place, before, name);
     });
@@ -289,6 +304,7 @@ export const host = Effect.fn('host')(function* (
     files,
     ...review
   }: OpenReview) {
+    const quoted = quotedIn(place);
     const { saved, problem } = yield* saving.withPermit(comments.open(place));
     const ids = new Set(saved.comments.map(({ id }) => id));
     const others = Array.from(quoted.values()).filter(({ id }) => !ids.has(id));
@@ -325,11 +341,12 @@ export const host = Effect.fn('host')(function* (
   });
 
   const quote = Effect.fn('quote')(function* (
-    { files, ...review }: OpenReview,
+    { files, place, ...review }: OpenReview,
     index: number,
     some: readonly (typeof LinesComment.Type)[],
   ) {
     const file = files[index];
+    const quoted = quotedIn(place);
     const versions = yield* review.readVersions(index);
     let isComplete = true;
 
@@ -350,6 +367,7 @@ export const host = Effect.fn('host')(function* (
     { review }: Session,
     changes: readonly (typeof Comment.Type)[],
   ) {
+    const quoted = quotedIn(review.place);
     const unknown = changes.filter(({ id, text }) => !quoted.has(id) && text.trim() !== '');
     const onLines = unknown.filter((comment) => comment.kind === 'lines');
     const byFile = Map.groupBy(onLines, ({ index }) => index);
@@ -427,7 +445,7 @@ export const host = Effect.fn('host')(function* (
 
   const opening = openings(root);
   const countLeft = filesLeft({ opening, viewed, choices });
-  const findBranches = branchLists({ opening, visits, comments });
+  const findBranches = branchLists({ opening, visits, comments, choices });
   const reloads = new Map<number, Semaphore.Semaphore>();
 
   const clear = Effect.fn('clear')(function* (id: number) {
@@ -463,7 +481,7 @@ export const host = Effect.fn('host')(function* (
     }
 
     const scope = yield* Scope.fork(lifetime);
-    const known = { comments: commented, saved: quoted, seen: loaded.seen };
+    const known = { comments: commented, saved: quotedIn(loaded.review.place), seen: loaded.seen };
 
     const view = yield* openSinceView(loaded.review, comparison.since, known).pipe(
       Scope.provide(scope),
@@ -544,6 +562,7 @@ export const host = Effect.fn('host')(function* (
       const review = {
         id: loaded.id,
         folder: loaded.review.root,
+        repository: loaded.review.repository,
         ...(since === undefined ? {} : { since }),
         ...Struct.pick(session.review, [
           'branch',
@@ -590,7 +609,12 @@ export const host = Effect.fn('host')(function* (
         ? Effect.uninterruptible(reviews.noteCopy(session.loaded, copied))
         : reviewGone;
     },
-    findBranches: () => findBranches,
+    findBranches: ({ repository }, { client }) => {
+      const shown = sessions.get(client.id)?.loaded.review;
+      const asked = repository ?? shown?.repository ?? opening.first();
+
+      return asked === undefined ? reviewGone : findBranches(asked, shown);
+    },
     findBases: (_, { client }) => sessions.get(client.id)?.review.findBases ?? reviewGone,
     countLeft: ({ folder }) => countLeft(folder),
     findChanges: (_, { client }) =>

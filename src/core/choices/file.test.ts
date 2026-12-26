@@ -517,6 +517,29 @@ it.live('remembers the repositories that were opened, and forgets the ones that 
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('counts a repository as opened only once the reader opened it', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folders = yield* makeFolders;
+    const { hasOpened, remember, save: keep } = savedChoices(folders);
+    const [visited, chosen] = [folders.home + '/one/.git', folders.home + '/two/.git'] as const;
+
+    expect(yield* hasOpened(visited)).toBe(false);
+
+    for (const folder of [visited, chosen]) {
+      yield* files.makeDirectory(folder, { recursive: true });
+    }
+
+    yield* remember(visited);
+    yield* keep({ hide: 'dist/' }, chosen);
+    expect(yield* hasOpened(visited)).toBe(true);
+    expect(yield* hasOpened(chosen)).toBe(false);
+
+    yield* files.writeFileString(folders.data + '/choices.json', '{');
+    expect(yield* hasOpened(visited)).toBe(false);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('does not replace a damaged file only to remember a repository', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;

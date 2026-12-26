@@ -33,9 +33,10 @@ const describeLoaded = (model: Ready, { base }: typeof Review.Type) =>
 
 /** Another branch is another review, and so is the same one in another place. */
 export const isOtherReview = (
-  one: Pick<typeof Review.Type, 'folder' | 'branch'>,
-  other: Pick<typeof Review.Type, 'folder' | 'branch'>,
-): boolean => one.folder !== other.folder || one.branch !== other.branch;
+  one: Pick<typeof Review.Type, 'repository' | 'folder' | 'branch'>,
+  other: Pick<typeof Review.Type, 'repository' | 'folder' | 'branch'>,
+): boolean =>
+  one.repository !== other.repository || one.folder !== other.folder || one.branch !== other.branch;
 
 /** Remembers which branch an answer left that a mark came before. A pick is about something else. */
 export const keepLeft = (model: Ready, review: typeof Review.Type): Ready => {

@@ -22,6 +22,7 @@ import { readPlace } from './worktrees/place.ts';
 /** Tells which branch the reader chose, once it is known which one is checked out. */
 export type AskBase = (
   place: Effect.Success<ReturnType<typeof readPlace>>['place'],
+  repository: string,
 ) => Effect.Effect<AskedBase | undefined, never, FileSystem.FileSystem>;
 
 const build = Effect.fn('build')(
@@ -37,7 +38,7 @@ const build = Effect.fn('build')(
 
     const settle = Effect.gen(function* () {
       const { place, repository } = yield* readPlace(root);
-      const chosenBefore = yield* askBase(place);
+      const chosenBefore = yield* askBase(place, repository);
       const { find: findBase, left } = yield* settleBase(root, usual.ref, chosenBefore);
       const findCommit = Effect.map(findBase, (now) => now?.commit);
 

@@ -189,11 +189,12 @@ it.live(
   'keeps the edits apart for each branch to compare with',
   () =>
     Effect.gen(function* () {
-      const { root, write, inWindow } = yield* start();
+      const { files, root, write, inWindow } = yield* start();
+      const repository = yield* files.realPath(root + '/.git');
 
       const load = (name?: string | null) =>
         inWindow((client) => {
-          const asked = name === undefined ? {} : { base: { branch: 'feature', name } };
+          const asked = name === undefined ? {} : { base: { repository, branch: 'feature', name } };
 
           return Effect.andThen(client.readReview(asked), client.findSince());
         });
@@ -793,7 +794,7 @@ it.live(
           }),
         () =>
           inWindow((client) =>
-            Effect.andThen(client.findBranches(), client.readReview({ folder })),
+            Effect.andThen(client.findBranches({}), client.readReview({ folder })),
           ),
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

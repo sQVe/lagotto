@@ -41,9 +41,13 @@ export const savedReviews = (
   dataFolder: string,
 ): {
   readonly remember: (review: OpenedReview) => Effect.Effect<void, never, FileSystem.FileSystem>;
-  /** Finds how a branch was last opened, or nothing when it never was. */
   readonly read: Effect.Effect<
-    (asked: Asked) => OpenedReview | undefined,
+    {
+      /** Finds how a branch was last opened, or nothing when it never was. */
+      readonly find: (asked: Asked) => OpenedReview | undefined;
+      /** The one that was opened last, apart from the one in a folder. */
+      readonly before: (folder: string) => OpenedReview | undefined;
+    },
     never,
     FileSystem.FileSystem
   >;
@@ -79,7 +83,12 @@ export const savedReviews = (
   const read = Effect.map(readSaved(file), ({ saved }) => {
     const known = new Map(saved.reviews.map((review) => [keyOf(review), review]));
 
-    return (asked: Asked) => known.get(keyOf(asked));
+    const latest = saved.reviews.toSorted((one, other) => other.opened - one.opened);
+
+    return {
+      find: (asked: Asked) => known.get(keyOf(asked)),
+      before: (folder: string) => latest.find((review) => review.folder !== folder),
+    };
   });
 
   return { remember, read };

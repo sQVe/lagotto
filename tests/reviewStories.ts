@@ -12,6 +12,7 @@ type FoundLine = (typeof Found.Type)['lines'][number];
 export const review: typeof Review.Type = {
   id: 'loaded',
   folder: '/work/topic',
+  repository: '/work/.git',
   branch: 'topic',
   base: 'main',
   files: [

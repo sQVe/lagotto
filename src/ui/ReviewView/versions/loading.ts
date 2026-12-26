@@ -136,8 +136,12 @@ export const startLoad = (model: Ready, view: View = 'newest'): ReturnType<typeo
 export const loadBase = (model: Ready, name: string | null): ReturnType<typeof continueLoad> => {
   // The list is of what is checked out now, and the button says so.
   const branch = model.newer?.branch ?? model.review.branch;
+  const { repository } = model.review;
 
-  const load = { ...Struct.omit(model.load, ['left', 'folder']), base: { branch, name } };
+  const load = {
+    ...Struct.omit(model.load, ['left', 'folder']),
+    base: { repository, branch, name },
+  };
 
   return beginLoad({ ...model, load }, 'newest');
 };

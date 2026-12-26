@@ -14,8 +14,11 @@ Define review operations once with Effect RPC. Electron transfers a MessagePort 
 sandboxed preload. Only the development browser server accepts WebSockets, on loopback with an exact
 origin and host check.
 
-The host opens the repository that it was started in. The page can ask for another worktree of it by
-folder, but the host opens only what Git lists as one. So a page never decides where Git runs.
+The host opens the repository that it was started in, and those that the reader opened before. The
+page can ask for another worktree of these by folder, but the host opens only what Git lists as one.
+Another repository can take the place of a folder, and Git can start programs that it names. The
+host therefore first asks Git which repository a folder belongs to, which starts none. So a page
+never decides where Git runs.
 
 ## Consequences
 
