@@ -7,10 +7,18 @@ import { paragraphs, showsWithoutText } from './paragraphs.ts';
 import type { Paragraph, Part } from './paragraphs.ts';
 import type { Snapshot } from './reconstruct.ts';
 
+export interface CodeBlock {
+  /** The first row of the block. */
+  readonly start: number;
+  /** The most columns that a line needs beside its tabs, for each number of tabs in a line. */
+  readonly columns: Map<number, number>;
+  /** The one line where Tab stops, because the others move along with it. */
+  tabStop?: Row;
+}
+
 export interface Row extends Paragraph {
   tableStart?: number;
-  /** The first row of its block of code, and the length of the longest line there. */
-  code?: { readonly start: number; readonly width: number };
+  code?: CodeBlock;
   block?: 'ins' | 'del';
   changed: boolean;
   hidden: boolean;
@@ -343,9 +351,27 @@ const assignLocations = (rows: Row[], editPages: number[]) => {
   }
 };
 
+const wideLetter =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Emoji_Presentation}\u3000-\u303F\uFF01-\uFF60]/u;
+
+const measure = ({ columns }: CodeBlock, text: string) => {
+  let tabs = 0;
+  let letters = 0;
+
+  for (const letter of text) {
+    if (letter === '\t') {
+      tabs++;
+    } else {
+      letters += wideLetter.test(letter) ? 2 : 1;
+    }
+  }
+
+  columns.set(tabs, Math.max(columns.get(tabs) ?? 0, letters));
+};
+
 /** Lets the lines of a block of code move sideways as one, though each is a row of its own. */
 const joinCode = (rows: Row[]) => {
-  let block = { start: 0, width: 0 };
+  let block: CodeBlock = { start: 0, columns: new Map() };
 
   for (const [index, row] of rows.entries()) {
     if (row.style !== 'pre') {
@@ -357,10 +383,10 @@ const joinCode = (rows: Row[]) => {
 
     // The first line of the new version can come below lines that were removed from the block.
     if (row.continuesCode !== true && !isBesideRemoved) {
-      block = { start: index, width: 0 };
+      block = { start: index, columns: new Map() };
     }
 
-    block.width = Math.max(block.width, prose(row).length);
+    measure(block, prose(row));
     row.code = block;
   }
 };

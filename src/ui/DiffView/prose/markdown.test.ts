@@ -667,15 +667,19 @@ test.for([
   expect(rows.some((row) => row.hidden)).toBe(true);
 });
 
-test('lines of code move sideways with the others of their block, as wide as the longest', () => {
-  const base = '~~~\nold\na longer line\nb\n~~~\n\n~~~\nc\n~~~\n';
+test('lines of code move sideways with the others of their block, as wide as the widest', () => {
+  const base = '~~~\nold\na longer line\n\t\tb\n~~~\n\n~~~\n古い c\n~~~\n';
   const patch = '@@ -2,2 +2,2 @@\n-old\n a longer line\n+new\n';
   const rows = compareDocuments(reconstruct(base, [patch]));
   const blocks = Map.groupBy(rows, ({ code }) => code);
-  const texts = Array.from(blocks, ([code, lines]) => [code?.width, textWithSigns(lines)]);
+
+  const texts = Array.from(blocks, ([code, lines]) => [
+    Object.fromEntries(code?.columns ?? []),
+    textWithSigns(lines),
+  ]);
 
   expect(texts).toEqual([
-    [13, ['[-old-]', 'a longer line', '{+new+}', 'b']],
-    [1, ['c']],
+    [{ 0: 13, 2: 1 }, ['[-old-]', 'a longer line', '{+new+}', '\t\tb']],
+    [{ 0: 6 }, ['古い c']],
   ]);
 });

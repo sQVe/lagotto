@@ -7,7 +7,7 @@ import type { Read } from '../selection/copiedText.ts';
 import type { Passage } from '../selection/passage.ts';
 import { pictureRow, renderPictures, svgAddress } from './imagePreview.ts';
 import { compareDocuments, contextRows } from './markdown.ts';
-import type { Row } from './markdown.ts';
+import type { CodeBlock, Row } from './markdown.ts';
 import { showsWithoutText } from './paragraphs.ts';
 import { reconstruct } from './reconstruct.ts';
 
@@ -210,18 +210,28 @@ const metadataTable = (row: Row) => {
   return table;
 };
 
+/** At least as wide as the widest line, whatever width the reader gives a tab. */
+const codeWidth = ({ columns }: CodeBlock) => {
+  const widths = Array.from(
+    columns,
+    ([tabs, letters]) => '(' + letters + ' + ' + tabs + ' * var(--size-tab)) * 1ch',
+  );
+
+  return 'max(' + widths.join(', ') + ')';
+};
+
 const shape = (element: HTMLElement, row: Row) => {
   if (row.style.includes('li')) {
     element.style.paddingInlineStart = String(row.style.split('li').length * indent) + 'px';
   }
 
   if (row.code) {
-    element.style.setProperty('--code-width', row.code.width + 'ch');
-  }
+    row.code.tabStop ??= row;
+    element.style.setProperty('--code-width', codeWidth(row.code));
 
-  // Tab stops at what can move sideways. One line is enough, because the others go along.
-  if (row.code && textOf(row).length < row.code.width) {
-    element.tabIndex = -1;
+    if (row.code.tabStop !== row) {
+      element.tabIndex = -1;
+    }
   }
 };
 

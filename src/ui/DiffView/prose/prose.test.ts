@@ -221,8 +221,18 @@ test('starts each paragraph of a list item as far in as the first one', async ()
   ]);
 });
 
-test('lets Tab stop only at the longest line of a block of code', async () => {
-  const rows = await draw(['~~~', 'short', 'the longest', 'long', '~~~']);
+test('lets Tab stop only at the first line of each block of code', async () => {
+  const rows = await draw([
+    '~~~',
+    'short',
+    '\tthe longest',
+    'long',
+    '~~~',
+    '',
+    '~~~',
+    'next',
+    '~~~',
+  ]);
 
-  expect(rows.map(({ tabIndex }) => tabIndex)).toEqual([-1, 0, -1]);
+  expect(rows.map(({ tabIndex }) => tabIndex)).toEqual([0, -1, -1, 0]);
 });

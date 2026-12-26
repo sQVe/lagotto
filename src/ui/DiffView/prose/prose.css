@@ -259,7 +259,7 @@
     padding: 0 var(--space-5);
   }
 
-  /* A short line moves sideways as far as the longest one. */
+  /* A short line moves sideways as far as the widest one. */
   &[data-style='pre']::after {
     content: '';
     display: block;
