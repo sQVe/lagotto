@@ -67,6 +67,8 @@ export interface ReadingSpot {
   lost: Lost | undefined;
   /** Lets go of what was chosen once the reader has scrolled away from it. */
   readonly checkChosen: () => void;
+  /** Makes the file at the top the chosen one, unless there is one already. */
+  readonly keepCurrent: () => void;
   /** Once the reader works inside a file, content that loads later must not move it. */
   readonly stopSettling: () => void;
   /** Folding or redrawing can move a change or match. Resume navigation from the visible lines. */
@@ -177,6 +179,16 @@ export const readingSpot = ({
       if (!resized || !atEnd) {
         spot.chosen = undefined;
       }
+    },
+    keepCurrent(): void {
+      spot.checkChosen();
+
+      spot.chosen ??= {
+        index: spot.current,
+        settling: false,
+        scroll: node.scrollTop,
+        viewport: node.clientHeight,
+      };
     },
     stopSettling(): void {
       const { chosen } = spot;
