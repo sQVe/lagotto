@@ -247,7 +247,14 @@ export const turnViewed = <M extends Viewing>(
   const replaced = before && adding ? [...others, before] : others;
   const whole = { ...setWhole(model, index, adding), replaced };
   const restored = adding ? undefined : before;
-  const kept = restored ? [{ index, viewed: true, lines: restored.lines }] : [];
+
+  // Lines alone can finish a file for the host. Taking back the others last leaves it unfinished.
+  const marks = restored
+    ? [
+        { index, viewed: true, lines: restored.lines },
+        { index, viewed: false, lines: removeLines(everyLine, restored.lines) },
+      ]
+    : [{ index, viewed: adding }];
 
   const turned = restored
     ? setPart(whole, { ...restored, left: leftOf(model, index, restored.lines) })
@@ -256,7 +263,7 @@ export const turnViewed = <M extends Viewing>(
   const reachable = { ...turned, listed: within };
 
   return {
-    ...withUnsaved(turned, [{ index, viewed: adding }, ...kept]),
+    ...withUnsaved(turned, marks),
     next: adding ? nextUnviewed(reachable, index, isWaiting(model, index)) : undefined,
     below: adding ? nextOnScreen(reachable, index) : undefined,
   };

@@ -4,6 +4,7 @@ import { HtmlScene, HtmlLocator } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
+import { linesFrom } from '../../core/lineRanges.ts';
 import type { FoundChanges, Marks, Review } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { closedBeside } from '../beside/beside.ts';
@@ -305,6 +306,54 @@ it.effect('loads without a mark that cannot be saved when asked again', () =>
       .resolve(UseVersion, used);
 
     expect(story.model).toMatchObject({ version: 2, viewed: [], unsavedMarks: [] });
+  }),
+);
+
+/** Files with three added lines each, by the version of their diff. */
+const versionsOf = (versions: Readonly<Record<string, string>>): typeof Review.Type => {
+  const read = reviewOf(Object.keys(versions));
+
+  const files = read.files.map((file) =>
+    Object.assign(file, { additions: 3, version: versions[file.path] ?? '' }),
+  );
+
+  return { ...read, files };
+};
+
+it.effect('keeps the lines that V replaced, until their file changes', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const lines = linesFrom([], [2]);
+    const parts = [0, 1].map((index) => ({ index, lines, left: 2 }));
+    const before = versionsOf({ 'a.ts': 'a1', 'b.ts': 'b1', 'c.ts': 'c1' });
+    const after = versionsOf({ '0.ts': 'new', 'a.ts': 'a1', 'b.ts': 'b2', 'c.ts': 'c1' });
+
+    story.resolve(ReadReview, { ...first({ ...noMarks, parts }), review: before });
+
+    const turn = (index: number) => {
+      story.send(ReviewMessage.ToggledViewed({ index }));
+      story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
+    };
+
+    turn(0);
+    turn(1);
+
+    story
+      .send(requested)
+      .resolve(
+        ReadAgain,
+        ReviewMessage.LoadedAgain({
+          version: 1,
+          review: after,
+          marks: { ...noMarks, viewed: [1, 2] },
+          comments: { shown: [] },
+        }),
+      )
+      .resolve(UseVersion, used);
+
+    turn(1);
+    turn(2);
+    expect(story.model).toMatchObject({ viewed: [], parts: [{ index: 1, lines, left: 2 }] });
   }),
 );
 

@@ -16,6 +16,7 @@ import {
   startFilter,
   startWithFour,
 } from '../../../../tests/reviewStories.ts';
+import type { Placed } from '../../../core/review.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { FileTree } from '../../../kit/FileTree/FileTree.ts';
 import { ReviewMessage } from '../definition.ts';
@@ -173,6 +174,42 @@ it.effect(
       story.resolve(SaveMarks, ReviewMessage.SavedMarks(both));
       expect(story.model).toMatchObject({ unsavedPlaces: [], undoable: [], cleared: [{}, {}] });
     }),
+);
+
+it.effect('a file that could not be saved out of Review is no longer there after a clear', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('guide.md');
+
+    const fail = (places: readonly (typeof Placed.Type)[]) => {
+      const lost = { marks: [], places };
+
+      story.expectExact(SaveMarks.make(lost));
+      story.resolve(SaveMarks, ReviewMessage.FailedMarks({ ...lost, message: 'Disk full' }));
+    };
+
+    move(story, ReviewMessage.ToggledReview({ index: 1 }));
+    story.send(ReviewMessage.ToggledReview({ index: 1 }));
+    fail([{ index: 1, place: 'files' }]);
+
+    story.send(ReviewMessage.PickedClear());
+
+    fail([
+      { index: 1, place: 'cleared', waited: true },
+      { index: 0, place: 'cleared' },
+    ]);
+
+    const undone = {
+      marks: [],
+      places: [
+        { index: 1, place: 'files' as const },
+        { index: 0, place: 'uncleared' as const },
+      ],
+    };
+
+    story.send(ReviewMessage.PickedUndo()).expectExact(SaveMarks.make(undone));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks(undone));
+    expect(story.model).toMatchObject({ waiting: [], cleared: [], unsavedPlaces: [] });
+  }),
 );
 
 it.effect('putting a file off goes on to the next selected one in Review', () =>

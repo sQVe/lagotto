@@ -66,8 +66,8 @@ The same file lists the files that the reader wants to review, in order, with th
 off. Each save says which files moved, and the host puts those at the end in their order. The others
 stay where they are, so two windows can sort at the same time. A file leaves the list when all of it
 is viewed. When it changes after that, the host puts it first, because the reader has begun it,
-until the reader takes it out of the list. Git shows a deleted file as another one, so that one
-starts outside the list.
+until the reader takes it out of the list. A mark on one of several such files saves their order, as
+a move does. Git shows a deleted file as another one, so that one starts outside the list.
 
 Files that were cleared without reading them are in a list of their own, so clearing never touches a
 mark. Each has one fingerprint for all that it changes and one for all that it holds, which is
