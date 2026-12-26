@@ -10,6 +10,17 @@ import { afterSave, refuseLoad } from '../versions/loading.ts';
 const onward = (model: Ready, from: number, aside: boolean, to: number | undefined) =>
   aside && from !== model.selected ? undefined : to;
 
+/**
+ * The files with new marks whose place in Review has to be saved too. A load puts each file that
+ * changed since it was viewed first, until it has a mark. Then the others would come before it.
+ */
+const begunIn = ({ queue, changed }: Ready, picked: readonly { readonly index: number }[]) => {
+  const marked = new Set(picked.map(({ index }) => index));
+  const waiting = queue.map(({ index }) => index).filter((index) => changed.includes(index));
+
+  return waiting.slice(0, -1).filter((index) => marked.has(index));
+};
+
 /** Marks files and lines as viewed. */
 export const markingUpdates = {
   ToggledViewed: ReviewDefinition.update('ToggledViewed', (context, { index, aside = false }) => {
@@ -70,7 +81,7 @@ export const markingUpdates = {
       const to = onward(model, from, aside, next);
       const { moved, searches } = goAfter(model, turned, { act, from, to });
 
-      const { saving, save } = saveChanges(moved, marks);
+      const { saving, save } = saveChanges(moved, marks, begunIn(turned, picked));
 
       return context.set(saving).run(...searches, save);
     },
@@ -113,7 +124,7 @@ export const markingUpdates = {
 
       const saves = Math.max(0, model.saves - 1);
       const unsavedPlaces = [...model.unsavedPlaces, ...places.map(({ index }) => index)];
-      const waited = places.filter((placed) => placed.waited === true);
+      const waited = places.filter((placed) => placed.waited === true || placed.place === 'files');
 
       const failed = {
         ...model,

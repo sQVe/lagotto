@@ -169,6 +169,7 @@ export const openReview = ({
   choices,
   repositories,
   problem,
+  settingsProblem,
 }: Omit<ReturnType<typeof ReviewMessage.LoadedReview>, '_tag'>): Ready => {
   // The diff says which one it draws once it has measured its width.
   const drawn: typeof DrawnLayout.Type = choices.layout === 'unified' ? 'unified' : 'split';
@@ -217,7 +218,9 @@ export const openReview = ({
     unsaved: {},
     saving: [],
     exposed: [],
-    problem,
+    problem: undefined,
+    choicesProblem: problem,
+    settingsProblem,
     fileProblem: review.lagottoFile?.problem,
     passed: [],
     repositories,

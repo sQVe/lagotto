@@ -645,7 +645,8 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    order of the tree, the bottom of the sidebar to count along, and the diff to say that nothing is
    left to view. Two files with the same name should show their folders in Done, also while only one
    of them is there. Mark a few lines of a file, then the whole file with V, and take that mark
-   back. Expect the lines still marked, also after a reload.
+   back. Expect the lines still marked, also after a reload. Mark the file again, change another
+   file, load with Ctrl+R and take the mark back. Expect the same lines.
 2. Mark a file in the middle of the screen from its right-click menu. Expect it to leave without a
    scroll and the next file to be the current one, filled in the tree. When that one is off screen,
    expect the first V to go there and the next one to mark it. Do the same with the last file, and
@@ -769,10 +770,13 @@ its right-click menu.
    in the same order and with their clocks. Add a file in each of two windows, reload both and
    expect both.
 6. Edit a file that waits in Review and reload. Expect it at the same place. Edit a viewed file and
-   reload, press R on it and reload again. Expect it to stay in Files.
+   reload, press R on it and reload again. Expect it to stay in Files. View two files, edit two
+   lines of each and reload. View one change of the first and reload. Expect both still first in
+   Review, in the same order.
 7. Search, and pick a kind. Expect Review to keep its order and show only the files that match.
 8. Make `lagotto/viewed` read-only and press R. Expect a message. Make it writable, press R on
-   another file, reload and expect both files in Review.
+   another file, reload and expect both files in Review. Make it read-only and press R on one of
+   them. Make it writable, clear the rest and reload. Expect that file in Done.
 
 ## Drag files
 

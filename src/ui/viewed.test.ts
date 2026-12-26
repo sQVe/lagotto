@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 
-import { addLines, linesFrom } from '../core/lineRanges.ts';
+import { addLines, everyLine, linesFrom, removeLines } from '../core/lineRanges.ts';
 import type { Mark, Part, Queued } from '../core/review.ts';
+import { markViewed, readViewed } from '../core/viewed/viewed.ts';
 import { turnLines, turnViewed, withFailed, withLeft, withoutSaved } from './viewed.ts';
 
 const start = {
@@ -71,8 +72,8 @@ test('taking back the mark of a whole file keeps the lines that were viewed befo
   expect(back.model).toMatchObject({ viewed: [], parts: [{ index: 0, lines: middle, left: 3 }] });
 
   expect(back.marks).toEqual([
-    { index: 0, viewed: false },
     { index: 0, viewed: true, lines: middle },
+    { index: 0, viewed: false, lines: removeLines(everyLine, middle) },
   ]);
 
   const again = turnViewed(turnViewed(back.model, 0).model, 1);
@@ -242,4 +243,43 @@ test('lines count for the diff they were picked in, also when the other one show
   expect(whole.model).toMatchObject({ viewed: [], parts: [{ index: 0, left: 0 }] });
   expect(whole.marks).toEqual([{ index: 0, viewed: true, lines }]);
   expect(hidden.model.viewed).toEqual([0]);
+});
+
+// The host finds old line 5 and new lines 5 to 7 in the whole diff, and new line 8 only without whitespace.
+const changes = { lines: ['a', 'b', 'c', 'd', 'e'], places: [-5, 5, 6, 7, 8], extra: 1, rest: '' };
+
+const readSaved = (marks: readonly (typeof Mark.Type)[]) => {
+  const named = marks.map((mark) => ({
+    ...mark,
+    path: 'one.ts',
+    deleted: false,
+    changes,
+    shown: mark.quiet === true ? quiet.shown : undefined,
+  }));
+
+  const [file] = markViewed({ files: [] }, named, { opened: 1, now: 1 }).files;
+
+  return file && readViewed(file, changes);
+};
+
+test('taking back a mark leaves the file unfinished in what is saved, as on screen', () => {
+  const whole = turnViewed(spaced, 0);
+  const brace = turnLines(whole.model, [{ index: 0, lines: linesFrom([], [8]) }], false);
+  const again = turnViewed(brace.model, 0);
+  const back = turnViewed(again.model, 0);
+  const marks = [whole, brace, again, back].flatMap((turned) => turned.marks);
+
+  expect(back.model).toMatchObject({ viewed: [], parts: [{ index: 0, left: 1 }] });
+  expect(readSaved(marks)).toMatchObject({ viewed: false, lines: linesFrom([5], [5, 6, 7]) });
+});
+
+test('taking back a mark leaves the file unfinished also when only hidden lines are left', () => {
+  const lines = linesFrom([], [6, 8]);
+  const seen = turnLines(exposed, [{ index: 0, lines }], true);
+  const whole = turnViewed({ ...seen.model, exposed: [] }, 0);
+  const back = turnViewed(whole.model, 0);
+  const marks = [seen, whole, back].flatMap((turned) => turned.marks);
+
+  expect(back.model).toMatchObject({ viewed: [], parts: [{ index: 0, lines, left: 0 }] });
+  expect(readSaved(marks)).toMatchObject({ viewed: false, lines });
 });

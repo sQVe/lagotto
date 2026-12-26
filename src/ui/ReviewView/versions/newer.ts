@@ -139,6 +139,26 @@ const currentNow = (model: Ready, newer: Pick<Ready, 'listed' | 'sorted'>, same:
   return near ?? same.now(model.selected) ?? newer.sorted[0] ?? 0;
 };
 
+/** What was viewed before all of a file was, while the file is viewed and its lines are the same. */
+const stillReplaced = (
+  model: Ready,
+  files: ReturnType<typeof formatFiles>,
+  { viewed }: typeof Marks.Type,
+  { now }: SameFiles,
+) =>
+  model.replaced.flatMap((part) => {
+    const index = now(part.index);
+
+    if (index === undefined || !viewed.includes(index)) {
+      return [];
+    }
+
+    const version = files[index]?.version;
+    const isSame = version !== undefined && version === model.review.files[part.index]?.version;
+
+    return isSame ? [{ ...part, index }] : [];
+  });
+
 /** The files that are new or have another diff, and those the reader has not been to since a load. */
 const findUpdated = (
   model: Ready,
@@ -211,6 +231,8 @@ export const showNewer = (
   if (isOtherReview(review, model.review)) {
     const kept = Struct.pick(model, [
       'problem',
+      'choicesProblem',
+      'settingsProblem',
       'settings',
       'lacksFont',
       'fonts',
@@ -278,7 +300,7 @@ export const showNewer = (
     queue: marks.queue,
     cleared: marks.cleared,
     updated: findUpdated(model, review, files, marks, same),
-    replaced: [],
+    replaced: stillReplaced(model, files, marks, same),
     undoable: [],
     queueBefore: [],
     unsavedMarks: [],

@@ -7,6 +7,7 @@ import { patternsIn } from '../../../core/pathPatterns/pathPatterns.ts';
 import { narrow, outdate } from '../../narrowing.ts';
 import { withLeft } from '../../viewed.ts';
 import { CheckFont, FocusSetting, KeepFocus, LeaveSidebar, ReadFonts } from '../browser.ts';
+import { problemsAfter } from '../choicesProblem.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { refilter, settle } from '../moving.ts';
@@ -83,7 +84,7 @@ export const choosingUpdates = {
     const saving = stillSaving(model, changes);
     const problem = Struct.keys(unsaved).length === 0 ? undefined : model.problem;
 
-    return { ...model, unsaved, saving, problem };
+    return { ...model, unsaved, saving, problem, ...problemsAfter(model, changes) };
   }),
   FailedSave: ReviewDefinition.update('FailedSave', ({ model }, { message, changes }) => {
     if (model.state !== 'ready') {
@@ -117,7 +118,9 @@ export const choosingUpdates = {
     return { ...model, unsaved, saving, problem: message };
   }),
   ClosedProblem: ReviewDefinition.update('ClosedProblem', ({ model }) =>
-    model.state === 'ready' ? { ...model, problem: undefined } : model,
+    model.state === 'ready'
+      ? { ...model, problem: undefined, choicesProblem: undefined, settingsProblem: undefined }
+      : model,
   ),
   ClosedFileProblem: ReviewDefinition.update('ClosedFileProblem', ({ model }) =>
     model.state === 'ready' ? { ...model, fileProblem: undefined } : model,

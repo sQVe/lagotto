@@ -97,6 +97,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     choices: Choices,
     repositories: Schema.Array(Repository),
     problem: Schema.optionalKey(Schema.String),
+    settingsProblem: Schema.optionalKey(Schema.String),
   },
   FailedReview: { message: Schema.String },
   RequestedLoad: {},
@@ -465,8 +466,11 @@ const ReviewModel = Schema.Union([
     saving: Schema.Array(ChoiceChanges),
     /** The files that show their whitespace changes although the others hide them. */
     exposed: Schema.Array(Schema.Int),
-    /** What is wrong with the saved choices, until it is fixed or closed. */
+    /** Why choices are unsaved, until they are saved or it is closed. */
     problem: Schema.UndefinedOr(Schema.String),
+    /** What is wrong with each file of choices, until a save replaces that file or it is closed. */
+    choicesProblem: Schema.UndefinedOr(Schema.String),
+    settingsProblem: Schema.UndefinedOr(Schema.String),
     /** What is wrong with lagotto.json, until it is closed. */
     fileProblem: Schema.UndefinedOr(Schema.String),
     viewed: Schema.Array(Schema.Int),
