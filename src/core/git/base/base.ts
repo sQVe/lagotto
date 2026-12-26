@@ -52,9 +52,11 @@ const refsOf = (name: string) =>
 
 /** The default branch. */
 export const readDefault = Effect.fn('readDefault')(function* (root: string) {
-  const remote = yield* execute(root, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
+  // Unlike `symbolic-ref`, this leaves out a branch that is gone.
+  const args = ['for-each-ref', '--format=%(symref)', 'refs/remotes/origin/HEAD'];
+  const remote = yield* execute(root, args);
   // A full ref, so a tag with the same short name cannot stand in for the branch.
-  const ref = remote.code === 0 ? firstLine(remote.output) : 'refs/heads/main';
+  const ref = firstLine(remote.output) || 'refs/heads/main';
 
   return { ref, name: shorten(ref) };
 });

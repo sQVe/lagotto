@@ -108,6 +108,22 @@ it.effect('prefers the remote default over local main and ignores files outside 
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect('takes local main when the remote default is a branch that is gone', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* run(root, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master']);
+
+    const base = yield* readReview(root).pipe(
+      Effect.map((review) => review.base),
+      Effect.catch(({ message }) => Effect.succeed(message)),
+    );
+
+    expect(base).toBe('main');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect('reports a missing base instead of an empty review', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
