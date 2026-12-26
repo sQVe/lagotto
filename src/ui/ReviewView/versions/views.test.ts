@@ -151,7 +151,8 @@ it.effect('loads the whole branch, and asks again what changed', () =>
     const story = yield* start;
 
     story.send(pressed).resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
-    story.send(ReviewMessage.RequestedLoad()).expectExact(ReadAgain.make({ version: 2 }));
+    story.send(ReviewMessage.RequestedLoad());
+    story.expectExact(ReadAgain.make({ version: 2, folder: '/work/topic' }));
     story.resolve(ReadAgain, shown(2, reviewOf([...all, 'd.ts']))).resolve(UseVersion, used);
     expect(story.model).toMatchObject({ since: undefined, whole: undefined, updated: [3] });
 

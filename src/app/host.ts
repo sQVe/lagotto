@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Queue, Schema, Scope, Exit, Semaphore, Struct } from 'effect';
+import { Effect, Exit, Layer, Option, Queue, Schema, Scope, Semaphore, Struct } from 'effect';
 import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -7,7 +7,6 @@ import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
 import { attachFile, readAttachment } from '../core/attachments/file.ts';
-import type { ChangedLines } from '../core/changedLines.ts';
 import { savedChoices } from '../core/choices/file.ts';
 import type { Folders } from '../core/choices/file.ts';
 import type { SavedComment } from '../core/comments/comments.ts';
@@ -15,29 +14,29 @@ import { showComment } from '../core/comments/comments.ts';
 import { savedComments } from '../core/comments/file.ts';
 import { codeAt, quoteLines } from '../core/comments/quotes.ts';
 import { startEditor } from '../core/editor/start.ts';
-import { countLines, noLines } from '../core/lineRanges.ts';
 import { savedLoads } from '../core/loads/file.ts';
+import { savedReviews } from '../core/openedReviews.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 import type {
-  Cleared,
   Comment,
   CommentCode,
   FileLine,
   LinesComment,
   Mark,
-  Part,
   PickedBase,
   Placed,
-  Queued,
   ShownComment,
 } from '../core/review.ts';
 import { savedViewed } from '../core/viewed/file.ts';
-import { isEditedSince, keyOf } from '../core/viewed/queue.ts';
-import type { ClearedFile, MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
-import { ChosenBase, readViewed } from '../core/viewed/viewed.ts';
-import type { NewMark, ViewedFile, ViewedFiles } from '../core/viewed/viewed.ts';
+import type { PlacedFile } from '../core/viewed/queue.ts';
+import { ChosenBase } from '../core/viewed/viewed.ts';
+import type { NewMark } from '../core/viewed/viewed.ts';
+import { branchLists } from './branchLists.ts';
+import { filesLeft } from './filesLeft.ts';
 import { loadedReviews } from './loadedReviews.ts';
 import type { Loaded, OpenReview } from './loadedReviews.ts';
+import { openings } from './openings.ts';
+import { compareMarks, markedFile, readQueue } from './reviewMarks.ts';
 import { openSinceView } from './sinceView.ts';
 import type { SinceView } from './sinceView.ts';
 
@@ -49,20 +48,6 @@ interface Session {
   readonly review: OpenReview;
   readonly since?: SinceView & { readonly scope: Scope.Closeable };
 }
-
-interface ReadMarks {
-  readonly viewed: number[];
-  readonly parts: (typeof Part.Type)[];
-  readonly changed: number[];
-  /** Files that changed after all of them was viewed. */
-  readonly returned: number[];
-  readonly cleared: (typeof Cleared.Type)[];
-}
-
-const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile => ({
-  path,
-  deleted: status === 'D',
-});
 
 /** The file that a comment is in, also after a rename, or nothing when it has left the diff. */
 const fileOf = ({ about }: SavedComment, files: OpenReview['files']) => {
@@ -107,78 +92,19 @@ const aboutWhole = (
   return file && { kind: 'file', ...namesOf(file) };
 };
 
-const addMark = (
-  marks: ReadMarks,
-  index: number,
-  { viewed, changed, returned, lines, left }: ReturnType<typeof readViewed>,
-) => {
-  if (viewed) {
-    marks.viewed.push(index);
-  } else if (countLines(lines) > 0) {
-    marks.parts.push({ index, lines, left });
-  }
-
-  if (changed) {
-    marks.changed.push(index);
-  }
-
-  if (returned) {
-    marks.returned.push(index);
-  }
-};
-
-/** The files that wait for review, after those that the reader has to view again. */
-const readQueue = (
-  { files }: OpenReview,
-  { queue = [] }: ViewedFiles,
-  returned: readonly number[],
-): (typeof Queued.Type)[] => {
-  const indices = new Map(files.map((file, index) => [keyOf(markedFile(file)), index]));
-
-  const waiting = queue.flatMap(({ off = false, ...file }) => {
-    const index = indices.get(keyOf(file));
-
-    return index === undefined ? [] : [{ index, off }];
-  });
-
-  const known = new Set(waiting.map(({ index }) => index));
-  const first = returned.filter((index) => !known.has(index));
-
-  return [...first.map((index) => ({ index, off: false })), ...waiting];
-};
-
-/** Compares what is saved about a file with what it changes now. */
-const compareMark = (
-  marks: ReadMarks,
-  index: number,
-  {
-    file,
-    clearing,
-    now,
-  }: {
-    file: ViewedFile | undefined;
-    clearing: typeof ClearedFile.Type | undefined;
-    now: ChangedLines;
-  },
-) => {
-  const read = file && readViewed(file, now);
-  const isUnread = read?.viewed !== true && countLines(read?.lines ?? noLines) === 0;
-
-  if (clearing && isUnread) {
-    marks.cleared.push({ index, changed: isEditedSince(clearing, now) });
-  } else if (read) {
-    addMark(marks, index, read);
-  }
-};
-
 const isSameBase = Schema.toEquivalence(Schema.UndefinedOr(ChosenBase));
 
 /** Another branch can be checked out after the pick. Git calls HEAD that when it is on none. */
-const isPickedFor = (picked: typeof PickedBase.Type, { branch }: OpenReview['place']) => {
+const isPickedFor = (
+  picked: typeof PickedBase.Type,
+  { branch, repository }: OpenReview['place'] & Pick<OpenReview, 'repository'>,
+) => {
   const name = branch === '' ? 'HEAD' : branch.replace(/^refs\/heads\//u, '');
 
   // Git names a branch like this when a tag has the same name.
-  return [name, 'heads/' + name].includes(picked.branch);
+  const isBranch = [name, 'heads/' + name].includes(picked.branch);
+
+  return isBranch && picked.repository === repository;
 };
 
 /** Finds the branch to compare with: the one asked for, or else the one last chosen. */
@@ -240,37 +166,32 @@ export const host = Effect.fn('host')(function* (
   const viewed = savedViewed(folders.data);
   const comments = savedComments(folders.data);
   const loads = savedLoads(folders.data);
-  const reviews = loadedReviews(root, loads, lifetime);
-  /** What each comment is about, so that one that was deleted by mistake can come back as it was. */
-  const quoted = new Map<string, SavedComment>();
+  const visits = savedReviews(folders.data);
+  const reviews = loadedReviews(loads, lifetime);
+  /** What each comment of a branch is about, so that one that was deleted by mistake can come back. */
+  const quotedByPlace = new Map<string, Map<string, SavedComment>>();
+
+  const quotedIn = ({ repository, branch }: OpenReview['place']) => {
+    const key = JSON.stringify([repository, branch]);
+    const quoted = quotedByPlace.get(key) ?? new Map<string, SavedComment>();
+
+    quotedByPlace.set(key, quoted);
+
+    return quoted;
+  };
+
   /** Held by a save. A reload waits for it, and so does deleting the snapshot that it reads. */
   const saving = Semaphore.makeUnsafe(1);
 
   const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
     const { saved, problem } = yield* saving.withPermit(viewed.open(review.place));
-    const known = new Map(saved.files.map((file) => [keyOf(file), file]));
-    const cleared = new Map(saved.cleared?.map((file) => [keyOf(file), file]));
-    const marks: ReadMarks = { viewed: [], parts: [], changed: [], returned: [], cleared: [] };
-    let unread = problem;
-
-    for (const [index, listed] of review.files.entries()) {
-      const id = keyOf(markedFile(listed));
-      const file = known.get(id);
-      const clearing = cleared.get(id);
-
-      if (file || clearing) {
-        const now = yield* Effect.option(review.readChanges(index));
-
-        if (Option.isNone(now)) {
-          unread ??= 'Lagotto could not check every viewed file. Reload to try again.';
-        } else {
-          compareMark(marks, index, { file, clearing, now: now.value });
-        }
-      }
-    }
-
+    const { marks, isComplete } = yield* compareMarks(review, saved);
     const { returned, ...rest } = marks;
     const queue = readQueue(review, saved, returned);
+
+    const unread =
+      problem ??
+      (isComplete ? undefined : 'Lagotto could not check every viewed file. Reload to try again.');
 
     return { ...rest, queue, ...(unread === undefined ? {} : { problem: unread }) };
   });
@@ -300,11 +221,11 @@ export const host = Effect.fn('host')(function* (
     let before: ChosenBase | undefined;
     let name: string | null | undefined;
 
-    const ask = Effect.fnUntraced(function* (place: OpenReview['place']) {
+    const ask = Effect.fnUntraced(function* (place: OpenReview['place'], repository: string) {
       const { saved } = yield* saving.withPermit(viewed.open(place));
 
       before = saved.base;
-      name = picked && isPickedFor(picked, place) ? picked.name : undefined;
+      name = picked && isPickedFor(picked, { ...place, repository }) ? picked.name : undefined;
 
       return askBase(place, before, name);
     });
@@ -383,6 +304,7 @@ export const host = Effect.fn('host')(function* (
     files,
     ...review
   }: OpenReview) {
+    const quoted = quotedIn(place);
     const { saved, problem } = yield* saving.withPermit(comments.open(place));
     const ids = new Set(saved.comments.map(({ id }) => id));
     const others = Array.from(quoted.values()).filter(({ id }) => !ids.has(id));
@@ -419,11 +341,12 @@ export const host = Effect.fn('host')(function* (
   });
 
   const quote = Effect.fn('quote')(function* (
-    { files, ...review }: OpenReview,
+    { files, place, ...review }: OpenReview,
     index: number,
     some: readonly (typeof LinesComment.Type)[],
   ) {
     const file = files[index];
+    const quoted = quotedIn(place);
     const versions = yield* review.readVersions(index);
     let isComplete = true;
 
@@ -444,6 +367,7 @@ export const host = Effect.fn('host')(function* (
     { review }: Session,
     changes: readonly (typeof Comment.Type)[],
   ) {
+    const quoted = quotedIn(review.place);
     const unknown = changes.filter(({ id, text }) => !quoted.has(id) && text.trim() !== '');
     const onLines = unknown.filter((comment) => comment.kind === 'lines');
     const byFile = Map.groupBy(onLines, ({ index }) => index);
@@ -519,6 +443,9 @@ export const host = Effect.fn('host')(function* (
 
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
+  const opening = openings(root);
+  const countLeft = filesLeft({ opening, viewed, choices });
+  const findBranches = branchLists({ opening, visits, comments, choices });
   const reloads = new Map<number, Semaphore.Semaphore>();
 
   const clear = Effect.fn('clear')(function* (id: number) {
@@ -554,7 +481,7 @@ export const host = Effect.fn('host')(function* (
     }
 
     const scope = yield* Scope.fork(lifetime);
-    const known = { comments: commented, saved: quoted, seen: loaded.seen };
+    const known = { comments: commented, saved: quotedIn(loaded.review.place), seen: loaded.seen };
 
     const view = yield* openSinceView(loaded.review, comparison.since, known).pipe(
       Scope.provide(scope),
@@ -580,6 +507,7 @@ export const host = Effect.fn('host')(function* (
     client: number,
     acquire: ReturnType<typeof reviews.load>,
     view: 'whole' | 'since',
+    /** Only for a review that is read. Another view of a loaded one opens nothing. */
     saveBaseOf?: ReturnType<typeof askFor>['save'],
   ) => {
     const gate = reloads.get(client) ?? Semaphore.makeUnsafe(1);
@@ -612,6 +540,20 @@ export const host = Effect.fn('host')(function* (
         return yield* Effect.interrupt;
       }
 
+      if (saveBaseOf) {
+        opening.wentTo(loaded.review);
+
+        const remembering = visits.remember({
+          repository: loaded.review.repository,
+          branch: loaded.review.place.branch,
+          folder: loaded.review.root,
+          opened: loaded.opened,
+          state: loaded.held,
+        });
+
+        yield* Effect.forkIn(remembering, lifetime);
+      }
+
       const forgetting = Effect.all([viewed.forgetOld, loads.forgetOld]);
 
       yield* Effect.forkIn(choices.remember(session.review.repository), lifetime);
@@ -619,6 +561,8 @@ export const host = Effect.fn('host')(function* (
 
       const review = {
         id: loaded.id,
+        folder: loaded.review.root,
+        repository: loaded.review.repository,
         ...(since === undefined ? {} : { since }),
         ...Struct.pick(session.review, [
           'branch',
@@ -645,10 +589,13 @@ export const host = Effect.fn('host')(function* (
   };
 
   const handlers = Reviews.toLayer({
-    readReview: ({ base: picked }, { client }) => {
+    readReview: ({ folder, base: picked }, { client }) => {
       const { ask, save } = askFor(picked);
 
-      return open(client.id, reviews.load(ask), 'whole', save);
+      const reading =
+        folder === undefined ? opening.openLast(ask) : opening.openFolder(folder, ask);
+
+      return open(client.id, reviews.load(reading), 'whole', save);
     },
     showLoaded: ({ id, view }, { client }) => open(client.id, reviews.share(id), view),
     findSince: (_, { client }) =>
@@ -662,7 +609,14 @@ export const host = Effect.fn('host')(function* (
         ? Effect.uninterruptible(reviews.noteCopy(session.loaded, copied))
         : reviewGone;
     },
+    findBranches: ({ repository }, { client }) => {
+      const shown = sessions.get(client.id)?.loaded.review;
+      const asked = repository ?? shown?.repository ?? opening.first();
+
+      return asked === undefined ? reviewGone : findBranches(asked, shown);
+    },
     findBases: (_, { client }) => sessions.get(client.id)?.review.findBases ?? reviewGone,
+    countLeft: ({ folder }) => countLeft(folder),
     findChanges: (_, { client }) =>
       Effect.map(
         sessions.get(client.id)?.review.findChanges ?? reviewGone,
