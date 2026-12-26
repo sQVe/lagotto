@@ -66,7 +66,7 @@ import { searchingUpdates } from './updates/searching.ts';
 import { searchingTextUpdates } from './updates/searchingText.ts';
 import { selectingUpdates } from './updates/selecting.ts';
 import { showingUpdates } from './updates/showing.ts';
-import { sortingUpdates } from './updates/sorting.ts';
+import { movedTogether, sortingUpdates } from './updates/sorting.ts';
 import { steppingUpdates } from './updates/stepping.ts';
 
 /** What the commands do that only have a hotkey, when the command menu runs them. */
@@ -460,6 +460,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             deleted: file?.status === 'D',
             copyable: model.copyable,
             waiting,
+            moving: movedTogether(model),
             clearable: clearing,
             undoable: model.undoable.length > 0,
             returnable: unread.length,

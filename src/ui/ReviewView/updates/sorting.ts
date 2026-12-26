@@ -13,6 +13,10 @@ import { goAfter, moveTogether, putOffTogether, rearrange, saveChanges } from '.
 const manyIn = ({ selection, pointed }: Pick<Ready, 'selection' | 'pointed'>) =>
   selection.length > 1 ? selection : pointed;
 
+/** The same files, for the names of the commands that move them. */
+export const movedTogether = (model: Pick<Ready, 'selection' | 'pointed'>): readonly number[] =>
+  manyIn(model) ?? [];
+
 /** Moves files between Review, Files and Done. */
 export const sortingUpdates = {
   ToggledReview: ReviewDefinition.update('ToggledReview', (context, { index: picked }) => {

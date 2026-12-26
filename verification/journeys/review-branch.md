@@ -149,9 +149,9 @@ Use a review with folders and enough files to scroll the tree.
 10. Select several files, some of them in Review. Press R and expect all of them there, in the order
     of the tree, and every file in the diff again. Select them, press L and expect them last, with
     clocks. Select them again and press R. Expect them all back in their folders. Right-click one of
-    several selected files and expect the menu to say how many it moves. Show only one file, press
-    R, and expect the next one in Files. Clear the rest with files selected. Expect the selected
-    files to stay in Files and in the diff, and the others in Done.
+    several selected files and expect the menu to say how many it moves. Expect the same count with
+    Ctrl+K. Show only one file, press R, and expect the next one in Files. Clear the rest with files
+    selected. Expect the selected files to stay in Files and in the diff, and the others in Done.
 11. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
     Expect the tree to stay where you scroll it, and both files selected. Reload and expect none.
 

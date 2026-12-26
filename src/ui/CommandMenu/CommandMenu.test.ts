@@ -27,6 +27,7 @@ const props = {
   deleted: false,
   copyable: false,
   waiting: [],
+  moving: [],
   clearable: 2,
   undoable: false,
   returnable: 0,
@@ -183,6 +184,22 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
       yield* last.press('k', shortcut);
       yield* last.expect(option(/^Put off/u)).toHaveAttribute('aria-disabled', 'true');
+    }),
+  );
+
+  it.effect.each([
+    ['in Files', [], 'Add 2 files to Review', 'Put offL'],
+    ['partly in Review', [0, 2], 'Add 2 files to Review', 'Put off 1 file'],
+    ['in Review', [0, 1, 2], 'Remove 2 files from Review', 'Put off 2 files'],
+  ] as const)('says how many files %s it moves', ([, waiting, review, putOff]) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, { ...props, waiting, moving: [0, 1] });
+      const off = option(/^Put off/u);
+
+      yield* play.press('k', shortcut);
+      yield* play.expect(off).toHaveText(new RegExp('^' + putOff, 'u'));
+      yield* play.click(option(new RegExp('^' + review, 'u')));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedReview' }]);
     }),
   );
 

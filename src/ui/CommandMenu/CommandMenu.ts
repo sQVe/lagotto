@@ -19,7 +19,7 @@ import {
 import { FileView, Shown } from '../DiffView/DiffView.ts';
 import { viewActions, wholeActions } from '../DiffView/gaps/gaps.ts';
 import { foldFilesNames, foldFoldersNames } from '../folding.ts';
-import { clearNames, moveNames } from '../queue.ts';
+import { clearNames } from '../queue.ts';
 import { foundSettings } from '../settingsDialog/settingsDialog.ts';
 import {
   describeDrawn,
@@ -30,6 +30,7 @@ import {
   whitespaceName,
   wrapName,
 } from '../ViewMenu.ts';
+import { describeMoves } from './describeMoves.ts';
 import { listFiles } from './filePicker.ts';
 import { findCommands } from './findCommands.ts';
 import { CommandMenuMessage, Events } from './messages.ts';
@@ -53,11 +54,6 @@ const describeSwitch = (isOn: boolean) => (isOn ? 'On' : 'Off');
 const FadeOut = Command.make('FadeOut', { args: {}, mode: 'switch' }, () =>
   Effect.sleep('200 millis').pipe(Effect.as(CommandMenuMessage.FadedOut())),
 );
-
-const describeMove = (isWaiting: boolean) =>
-  isWaiting
-    ? { label: moveNames.review(true), synonyms: synonyms.unreview, icon: icons.unreview }
-    : { label: moveNames.review(false), synonyms: hotkeySynonyms.review, icon: icons.review };
 
 /** What shows the current file in another way. */
 const describeShowing = ({
@@ -109,6 +105,8 @@ export const CommandMenu = Html.component({
     copyable: Schema.Boolean,
     /** The files in Review, in order. */
     waiting: Schema.Array(Schema.Int),
+    /** The files that moving is about, when it is not the current one. */
+    moving: Schema.Array(Schema.Int),
     /** How many files Clear the rest takes, and whether it can be undone. */
     clearable: Schema.Int,
     undoable: Schema.Boolean,
@@ -311,9 +309,9 @@ export const CommandMenu = Html.component({
   },
   view: (h, model) => {
     const { grouping, layout, drawn, wrap, hideWhitespace, rendered, kinds } = h.props;
-    const { oneFile, filtering, viewed, waiting } = h.props;
+    const { oneFile, filtering, viewed } = h.props;
     const { selected, alone, fileFolds, folderFolds } = h.props;
-    const isWaiting = waiting.includes(selected);
+    const moves = describeMoves(h.props);
 
     const picked = kinds.filter((kind) => kind.picked).map((kind) => kind.name);
 
@@ -441,18 +439,18 @@ export const CommandMenu = Html.component({
     };
 
     const moveFile = {
-      ...describeMove(isWaiting),
+      ...moves.review,
       keys: keysOf(commands.review),
       disabled: !hasFile,
       message: CommandMenuMessage.PickedReview(),
     };
 
     const putOffFile = {
-      label: moveNames.putOff,
+      label: moves.putOff.label,
       synonyms: hotkeySynonyms.putOff,
       icon: icons.off,
       keys: keysOf(commands.putOff),
-      disabled: !hasFile || !isWaiting || waiting.at(-1) === selected,
+      disabled: !hasFile || !moves.putOff.canPutOff,
       message: CommandMenuMessage.PickedPutOff(),
     };
 
