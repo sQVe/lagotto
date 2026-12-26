@@ -181,17 +181,18 @@ export const nameLinks = ({
 
   /** Lists the files in the base that hold one of these texts. */
   const searchBase = Effect.fnUntraced(function* (texts: readonly string[]) {
-    const patterns = texts.flatMap((text) => ['-e', text]);
+    if (texts.length === 0) {
+      return [];
+    }
+
     const options = ['-l', '-z', '-F', '--text', '--no-recurse-submodules'];
 
-    const { code, output } = yield* execute(root, [
-      'grep',
-      ...options,
-      ...patterns,
-      base,
-      '--',
-      ...ruledFiles,
-    ]);
+    // The names of many files can be too long for a command.
+    const { code, output } = yield* execute(
+      root,
+      ['grep', ...options, '-f', '-', base, '--', ...ruledFiles],
+      texts.join('\n') + '\n',
+    );
 
     // Git answers 1 when nothing matches.
     if (code > 1) {
