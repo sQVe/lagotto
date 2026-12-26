@@ -56,6 +56,10 @@ over.
 A file can change between the two runs. Use its second diff only when Git read the same content both
 times. Git leaves out a file where only whitespace changed, so check that in the first patch.
 
+Git stops when a file goes that it already listed. When a file or the branch changed since the load
+began, read all of it again, at most twice, and keep nothing of the read that failed. When nothing
+changed, the repository itself cannot be read, so say so at once.
+
 Lines that a diff without whitespace changes leaves out can differ in their whitespace. Show those
 of the new version, like Git does for the lines around a change. Build that version from the copy of
 the old file and the first patch, because the working file can be newer.

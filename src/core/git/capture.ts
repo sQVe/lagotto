@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { readlink } from 'node:fs/promises';
 
-import { Effect, FileSystem, Predicate, Stream } from 'effect';
+import { Effect, FileSystem, Predicate, Schema, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
 
 import { gitEnvironment } from '../gitEnvironment.ts';
@@ -99,6 +99,12 @@ const linkPatch = (path: string, target: Buffer) => {
     'latin1',
   );
 };
+
+/** A read that failed after a file or the branch changed, so another one can succeed. */
+export class OutdatedRead extends Schema.TaggedError<
+  OutdatedRead,
+  { readonly brand: unique symbol }
+>()('OutdatedRead', { message: Schema.String }) {}
 
 /** Writes the output of a Git diff, and indexes it at the same time. */
 export const captureDiff = Effect.fn('captureDiff')(

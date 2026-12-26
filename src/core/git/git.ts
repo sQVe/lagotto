@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
 
-import { Effect, Option, Semaphore, Stream, FileSystem } from 'effect';
+import { Effect, Option, Predicate, Semaphore, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -14,7 +14,7 @@ import { pictureAddress } from '../pictures.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from '../review.ts';
 import type { ComparedLines, HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts';
 import { isSearchable, textPattern } from '../textPattern.ts';
-import { captureDiff, captureUntracked } from './capture.ts';
+import { captureDiff, captureUntracked, OutdatedRead } from './capture.ts';
 import type { Capture } from './capture.ts';
 import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
 import { nameLinks } from './nameLinks.ts';
@@ -219,9 +219,8 @@ const copyOldFile = Effect.fn('copyOldFile')(function* (
 }, Effect.scoped);
 
 const build = Effect.fn('build')(
-  function* (directory: string) {
+  function* (directory: string, folder: string) {
     const fs = yield* FileSystem.FileSystem;
-    const folder = yield* fs.makeTempDirectoryScoped();
     const index: PatchIndex = { files: [], slices: [] };
     const quiet: PatchIndex = { files: [], slices: [] };
     const target = folder + '/snapshot';
@@ -254,6 +253,14 @@ const build = Effect.fn('build')(
 
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const { place, repository } = yield* readPlace(root);
+
+    const isOutdated = Effect.gen(function* () {
+      const now = yield* watch.read;
+      const known = Option.getOrElse(before, () => now);
+      const { branch: other, added } = compareFiles(known, now, []);
+
+      return other !== undefined || added > 0;
+    }).pipe(Effect.orElseSucceed(() => false));
 
     const hasQuiet = yield* Effect.scoped(
       Effect.gen(function* () {
@@ -301,6 +308,10 @@ const build = Effect.fn('build')(
 
         return isQuietRead;
       }),
+    ).pipe(
+      Effect.tapError(({ message }) =>
+        Effect.when(Effect.fail(new OutdatedRead({ message })), isOutdated),
+      ),
     );
 
     const paths = index.files.map((file) => file.path);
@@ -736,7 +747,9 @@ const build = Effect.fn('build')(
       findChanges,
     };
   },
-  Effect.mapError((error) => new ReviewError({ message: error.message })),
+  // Git stops when a file goes that it already listed. The branch can be another one by then, so
+  // nothing of the failed read counts.
+  Effect.retry({ times: 2, while: Predicate.isTagged('OutdatedRead') }),
 );
 
 export const readReview = (
@@ -745,4 +758,9 @@ export const readReview = (
   Effect.Success<ReturnType<typeof build>>,
   ReviewError,
   Scope.Scope | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> => build(directory);
+> =>
+  FileSystem.FileSystem.pipe(
+    Effect.flatMap((fs) => fs.makeTempDirectoryScoped()),
+    Effect.flatMap((folder) => build(directory, folder)),
+    Effect.mapError((error) => new ReviewError({ message: error.message })),
+  );
