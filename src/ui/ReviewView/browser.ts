@@ -14,7 +14,7 @@ export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'sw
 
 /** Gives the reader time to press Undo. The focus must not go away with the button. */
 export const WaitForDeleted = Command.make('WaitForDeleted', { args: {}, mode: 'switch' }, () =>
-  Effect.sleep('8 seconds').pipe(
+  Effect.sleep('5 seconds').pipe(
     Effect.map(() => {
       if (document.activeElement?.closest('.alerts')) {
         document.querySelector<HTMLElement>('.diff')?.focus({ preventScroll: true });
