@@ -9,17 +9,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A page with a file beside the diff, and whether the focus shows there by the rule in viewport.css. */
+/** A page with a file beside the diff. */
 const openPage = () => {
   const dataset: Record<string, string> = {};
-  let isFocusVisible = false;
+  const focus = vi.fn<(options: FocusOptions) => void>();
 
   const file = {
     matches: () => false,
     closest: (place: string) => (place === '.beside' ? file : null),
-    focus: (options: { focusVisible?: boolean }) => {
-      isFocusVisible = options.focusVisible === true;
-    },
+    focus,
   };
 
   const page = Object.assign(new EventTarget(), {
@@ -34,20 +32,24 @@ const openPage = () => {
   return {
     click: () => page.dispatchEvent(new Event('pointerdown')),
     press: (key: string) => page.dispatchEvent(Object.assign(new Event('keydown'), { key })),
-    hasOutline: () => isFocusVisible && !('pointing' in dataset),
+    dataset,
+    focus,
   };
 };
 
-it.effect('a file beside the diff has an outline after a key, and none after a click', () =>
+it.effect('a file beside the diff asks for an outline, and only a key ends the pointing', () =>
   Effect.gen(function* () {
     const page = openPage();
 
     page.click();
     yield* EnterBeside.make({}).effect;
-    expect(page.hasOutline()).toBe(false);
+    expect(page.focus).toHaveBeenLastCalledWith({ preventScroll: true, focusVisible: true });
+    expect(page.dataset['pointing']).toBe('');
 
     page.press('o');
     yield* EnterBeside.make({}).effect;
-    expect(page.hasOutline()).toBe(true);
+    expect(page.focus).toHaveBeenCalledTimes(2);
+    expect(page.focus).toHaveBeenLastCalledWith({ preventScroll: true, focusVisible: true });
+    expect(page.dataset['pointing']).toBeUndefined();
   }),
 );
