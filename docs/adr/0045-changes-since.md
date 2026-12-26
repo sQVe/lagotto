@@ -48,6 +48,15 @@ Show the comparison over a connection of its own, like a newer load in
 [ADR 0014](./0014-review-snapshot.md). Both views belong to one loaded review, so switching reads no
 working files.
 
+Change nothing but the files on a switch. The filter, the search and the selected files stay, and so
+does the mark of a file that came with the last load. A switch that also brought hidden files back
+would hide what it is for. New edits in hidden files are then left out, and the number of hidden
+files is what says so.
+
+Stay in the open file, also the first time that new edits show, and also when only a comment keeps
+it in the list. When it is not in the list, go to the next file that has edits. A switch back
+returns to the place in the first one, unless the reader went elsewhere.
+
 Marks stay those of the whole review. A line viewed in the comparison is marked where the whole
 review shows the same line. An edit that only the comparison shows, such as a line that was put
 back, is not viewed with its file, and is remembered until the next load. Comments stay at their

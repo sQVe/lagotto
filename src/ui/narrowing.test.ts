@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { defaultChoices } from '../core/choices/choices.ts';
-import { clearable, narrow, searchedIn } from './narrowing.ts';
+import { clearable, narrow, pickableKinds, searchedIn } from './narrowing.ts';
 
 const files = [
   { path: 'src/main.ts', group: 'Code' },
@@ -142,4 +142,13 @@ test('selected files are not cleared with the rest', () => {
 
   expect(clearable({ ...selected, parts: [] })).toEqual([1]);
   expect(clearable({ ...selected, selection: [0, 1], parts: [] })).toEqual([]);
+});
+
+test('a picked kind without files can still be let go', () => {
+  const groups = [{ name: 'Code', count: 2 }];
+
+  expect(pickableKinds({ groups, kinds: ['Docs'] })).toEqual([
+    { name: 'Code', count: 2, picked: false },
+    { name: 'Docs', count: 0, picked: true },
+  ]);
 });

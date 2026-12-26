@@ -241,6 +241,22 @@ export const searchedIn = ({
   return { files: files.filter((index) => isSelected.has(index)), hidden: [] };
 };
 
+/** The kinds to filter by. Without a picked one that has no files, the reader could not let it go. */
+export const pickableKinds = ({
+  groups,
+  kinds,
+}: Pick<Narrowed, 'kinds'> & {
+  readonly groups: readonly { readonly name: string; readonly count: number }[];
+}): { name: string; count: number; picked: boolean }[] => {
+  const present = new Set(groups.map(({ name }) => name));
+  const absent = kinds.filter((name) => !present.has(name));
+
+  return [
+    ...groups.map(({ name, count }) => ({ name, count, picked: kinds.includes(name) })),
+    ...absent.map((name) => ({ name, count: 0, picked: true })),
+  ];
+};
+
 /** Whether the reader asks for some files, and does not only hide others. */
 export const isPicking = (model: Pick<Narrowed, 'query' | 'kinds' | 'only'>): boolean =>
   isSearching(model) || model.kinds.length > 0 || model.only.trim() !== '';

@@ -1,4 +1,4 @@
-import { Struct } from 'effect';
+import { Equal, Struct } from 'effect';
 
 import { noFile } from '../../../core/review.ts';
 import type { ShownComment } from '../../../core/review.ts';
@@ -22,12 +22,11 @@ export const startIn = ({ startsAt }: Pick<Ready, 'startsAt'>): { startsAt?: num
   startsAt === undefined ? {} : { startsAt };
 
 /** What the reader goes back to in the whole review. */
-const leaveWhole = (model: Ready): Ready['whole'] => ({
+const leaveWhole = (model: Ready, { now }: SameFiles, next: Ready): Ready['whole'] => ({
   files: model.review.files,
+  arrived: Struct.pick(next, ['selected', 'selection', 'pinned']),
+  ...(now(model.selected) === undefined ? { left: model.selected } : {}),
   ...Struct.pick(model, [
-    'query',
-    'only',
-    'kinds',
     'selection',
     'anchor',
     'pinned',
@@ -42,8 +41,32 @@ const leaveWhole = (model: Ready): Ready['whole'] => ({
   ]),
 });
 
-/** What was picked in the whole review must not hide an edit. */
-const everyFile = { query: '', only: '', kinds: [], selection: [], anchor: [], pinned: undefined };
+/** What the reader sees alone in the whole review, with what they changed of that among the edits. */
+const pickInWhole = (
+  { selection, anchor, pinned }: Ready,
+  whole: NonNullable<Ready['whole']>,
+  { now, allNow, isKnown }: SameFiles,
+): Partial<Pick<Ready, 'selection' | 'anchor' | 'pinned'>> => {
+  const { arrived } = whole;
+
+  // They could not take away a file that was not there, but a new selection takes its place.
+  const isAdjusted = selection.some((index) => arrived.selection.includes(index));
+  const others = isAdjusted ? whole.selection.filter((index) => !isKnown(index)) : [];
+  const selected = [...others, ...allNow(selection)].toSorted((one, other) => one - other);
+
+  return {
+    ...(Equal.equals(selection, arrived.selection)
+      ? {}
+      : { selection: selected, anchor: allNow(anchor) }),
+    ...(pinned === arrived.pinned
+      ? {}
+      : { pinned: pinned === undefined ? undefined : now(pinned) }),
+  };
+};
+
+/** The file without edits that the reader came from, unless they went elsewhere among the edits. */
+const fileLeft = ({ whole, selected }: Ready) =>
+  whole?.arrived.selected === selected ? whole.left : undefined;
 
 /** Goes on from the whole review as the reader left it, with what they did since. */
 const returnToWhole = (model: Ready): Ready => {
@@ -51,8 +74,10 @@ const returnToWhole = (model: Ready): Ready => {
     return model;
   }
 
-  const { files, ...left } = model.whole;
+  const { files, updated, ...left } = Struct.omit(model.whole, ['arrived', 'left']);
   const same = sameFiles(model.review.files, files);
+  const before = sameFiles(files, model.review.files);
+  const stillUpdated = new Set(model.updated);
 
   const move = (comment: typeof ShownComment.Type) =>
     comment.kind === 'review' ? comment : { ...comment, index: same.now(comment.index) ?? noFile };
@@ -60,6 +85,13 @@ const returnToWhole = (model: Ready): Ready => {
   return {
     ...model,
     ...left,
+    ...pickInWhole(model, model.whole, same),
+    // What the reader went to among the edits is not news here either.
+    updated: updated.filter((index) => {
+      const shown = before.now(index);
+
+      return shown === undefined || stillUpdated.has(shown);
+    }),
     ...moveMatches(model, same),
     review: { ...model.review, files },
     whole: undefined,
@@ -128,7 +160,7 @@ export const showRead = (given: Ready, newer: Newer): Ready => {
   }
 
   const left = returnToWhole(model);
-  const from = view === 'since' ? { ...left, ...everyFile, replaced: [] } : left;
+  const from = view === 'since' ? { ...left, replaced: [] } : left;
   const next = showNewer(from, newer);
   const same = sameFiles(model.review.files, newer.review.files);
 
@@ -144,20 +176,23 @@ export const showRead = (given: Ready, newer: Newer): Ready => {
   };
 
   if (view === 'whole' || !since) {
-    return { ...shown, reached: 'Whole branch' };
-  }
+    const leftFile = view === 'whole' ? fileLeft(model) : undefined;
+    const isBack = leftFile !== undefined && shown.listed.includes(leftFile);
 
-  const closed = new Set(shown.closed);
-  const first = shown.listed.find((index) => !closed.has(index));
-  const start = since.isNew && first !== undefined ? { selected: first, startsAt: first } : {};
+    return {
+      ...shown,
+      ...(isBack ? { selected: leftFile, startsAt: leftFile } : {}),
+      reached: 'Whole branch',
+    };
+  }
 
   return {
     ...shown,
-    ...start,
-    whole: leaveWhole(model),
+    whole: leaveWhole(model, same, shown),
     since: { ...since, isNew: false },
     seenSince: since.opened,
-    updated: [],
+    // Every file is another one here than in the whole review, which says nothing about the load.
+    updated: same.allNow(model.updated),
     reached: 'Changes since ' + since.when,
   };
 };

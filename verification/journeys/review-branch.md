@@ -1281,9 +1281,9 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
    Expect “main” and “2 edits since” with the time of the first load there, the edits in orange, and
    the list to stay where it is. Click “main” and expect the branches to compare with. Narrow the
    sidebar and expect the name of the base to give way first.
-2. Press U. Expect only those two files, the old lines in red and the new ones in green, and the
-   first edit to be the current one. The line says “Since” and the time. Point at it and expect the
-   branch that the review is compared with.
+2. Press U. Expect only those two files, the old lines in red and the new ones in green, and you to
+   be in the file that was open, or else in the next one with edits. The line says “Since” and the
+   time. Point at it and expect the branch that the review is compared with.
 3. Scroll, press U twice, and expect the line you read to stay in place both times. The files that
    you closed or selected before are closed or selected again. The line is gray now. Do the same in
    the middle of a new file, and expect the same edit to be the current one again.
@@ -1314,6 +1314,14 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
     there, then U, and expect it to be viewed in the whole branch. Press U and Show source in the
     menu of the header, and expect the same edits. Comment on a Markdown file, edit only another
     file and load. Expect the first one as source.
+14. Edit a test and a source file, and load. Hide the tests with the filter and press U. Expect no
+    test in the list, and the bottom row to count it as hidden. Expect the orange dots to stay.
+    Change the filter, press U and expect the same filter. Pick a kind of file that has no new edits
+    and press U. Expect “Every file is hidden.”, and the filter to let that kind go.
+15. Go to a file without new edits and press U twice. Expect another file, and then the first one
+    again, at the line where you left it. Do it once more, but go to a third file in between. Expect
+    to stay in that file. Load another edit, go to the last file with edits and press U. Expect to
+    stay there.
 
 ## Review Markdown
 
