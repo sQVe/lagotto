@@ -34,10 +34,10 @@ working files.
 
 Marks stay those of the whole review. A line viewed in the comparison is marked where the whole
 review shows the same line. A line that only the comparison shows, such as one that was put back, is
-remembered until the next load. Comments stay at their lines too. The comparison shows their code
-even when nobody edited it, and the hotkeys for the next change stop there. A picture without edits
-is listed for its comment, with words in place of lines. A comment on a line that was removed before
-the start goes to the line above, with the code it was about.
+not viewed with its file, and is remembered until the next load. Comments stay at their lines too.
+The comparison shows their code even when nobody edited it, and the hotkeys for the next change stop
+there. A picture without edits is listed for its comment, with words in place of lines. A comment on
+a line that was removed before the start goes to the line above, with the code it was about.
 
 Keep the files beside the comments in the data folder, readable only by the user. Keep the last five
 loads of a branch and the start, and forget them after 90 days, like the marks in

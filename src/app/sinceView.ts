@@ -4,18 +4,16 @@ import type { ChildProcessSpawner } from 'effect/process';
 
 import type { SavedComment } from '../core/comments/comments.ts';
 import type { readReview } from '../core/git/git.ts';
-import { linesInWhole, linesLeft, viewedSince } from '../core/git/since/carry.ts';
+import { linesInWhole, linesLeft, viewedEdits, viewedSince } from '../core/git/since/carry.ts';
 import type { Carried } from '../core/git/since/carry.ts';
-import type { compareSince } from '../core/git/since/since.ts';
-import { addLines, countLines, everyLine, noLines, removeLines } from '../core/lineRanges.ts';
+import type { Since } from '../core/git/since/since.ts';
+import { addLines, countLines, noLines, removeLines } from '../core/lineRanges.ts';
 import type { Lines } from '../core/lineRanges.ts';
 import type { Comments, Mark, Marks, Part, Placed, ReviewError } from '../core/review.ts';
 import { keyOf } from '../core/viewed/queue.ts';
 import { commentedFiles, moveComments, placeIn } from './sinceComments.ts';
 
 type Whole = Effect.Success<ReturnType<typeof readReview>>;
-
-type Since = Effect.Success<ReturnType<typeof compareSince>>;
 
 type Shown = Effect.Success<ReturnType<Since['open']>>;
 
@@ -56,6 +54,14 @@ const noteSeen = (
   }
 };
 
+/** What is viewed in the comparison, by what is viewed in the whole review and only here. */
+const viewedIn = (file: Carried, known: Lines, seenOnly = noLines): Lines => {
+  // An edit that only the comparison shows was not on screen when the file was viewed.
+  const edits = viewedEdits(file, file.since, known);
+
+  return viewedSince(file, known, addLines(edits, seenOnly));
+};
+
 /** Tells which file of the whole review each one here is, and what is viewed of it. */
 const carryMarks = (whole: Whole, since: Since, { files }: Shown, seen: Seen) => {
   const wholeIndices = new Map(whole.files.map((file, index) => [idOf(file), index]));
@@ -93,13 +99,13 @@ const carryMarks = (whole: Whole, since: Since, { files }: Shown, seen: Seen) =>
       const shared = viewedSince(file, file.whole);
       const seenOnly = seenHere && removeLines(seenHere, shared);
       const isViewed = viewedWhole.has(wholeIndex);
-      const known = isViewed ? everyLine : (parts.get(wholeIndex) ?? noLines);
-      const lines = viewedSince(file, known, seenOnly);
+      const known = isViewed ? file.whole : (parts.get(wholeIndex) ?? noLines);
+      const lines = viewedIn(file, known, seenOnly);
       const left = linesLeft(file.since, lines);
       const hasLines = countLines(file.since) > 0;
-      const isSeen = hasLines ? left === 0 : seenHere !== undefined;
+      const isSeen = hasLines ? left === 0 : isViewed || seenHere !== undefined;
 
-      if (isViewed || isSeen) {
+      if (isSeen) {
         viewed.push(index);
       } else if (countLines(lines) > 0) {
         partly.push({ index, lines, left });

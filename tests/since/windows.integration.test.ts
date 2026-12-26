@@ -19,6 +19,9 @@ const lines = Array.from({ length: 60 }, (_, index) => 'line ' + (index + 1));
 const edited = (changes: Record<number, string>) =>
   lines.map((line, index) => changes[index + 1] ?? line).join('\n') + '\n';
 
+const withoutLines = (...gone: number[]) =>
+  lines.filter((_, index) => !gone.includes(index + 1)).join('\n') + '\n';
+
 const start = Effect.fn('start')(function* () {
   const files = yield* FileSystem.FileSystem;
   const root = yield* files.makeTempDirectoryScoped();
@@ -222,6 +225,120 @@ it.live(
           }),
         nothing,
       );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
+  'does not count an edit as viewed that only the comparison shows',
+  () =>
+    Effect.gen(function* () {
+      const { write, inWindow } = yield* start();
+
+      yield* inWindow(copy('Why?'));
+      // Line 5 is as it was in the base, so the whole review says nothing about it.
+      yield* write('code.ts', edited({ 30: 'other' }));
+
+      yield* compare(
+        inWindow,
+        ({ marks }) =>
+          Effect.sync(() => {
+            const seen = { old: [[30, 30]], new: [[30, 30]] };
+
+            expect(marks).toMatchObject({
+              viewed: [],
+              parts: [{ index: 0, lines: seen, left: 2 }],
+            });
+          }),
+        ({ review }, client) =>
+          Effect.gen(function* () {
+            const index = review.files.findIndex(({ path }) => path === 'code.ts');
+
+            yield* client.saveMarks({ marks: [{ index, viewed: true }] });
+          }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
+  'keeps comments on old lines at those lines, without saying that they changed',
+  () =>
+    Effect.gen(function* () {
+      const { write, inWindow } = yield* start();
+
+      yield* write('code.ts', withoutLines(5));
+      yield* write('kept.ts', withoutLines(10, 11, 12));
+
+      yield* inWindow((client) =>
+        Effect.gen(function* () {
+          const { review } = yield* client.readReview({});
+          const find = (name: string) => review.files.findIndex(({ path }) => path === name);
+
+          const on = (id: string, name: string, line: number) =>
+            ({
+              ...comment,
+              id,
+              index: find(name),
+              under: 'old',
+              lines: { old: [[line, line]], new: [] },
+            }) as const;
+
+          const asked = [
+            on('same', 'code.ts', 28),
+            on('back', 'code.ts', 5),
+            on('file', 'kept.ts', 11),
+          ];
+
+          yield* client.saveComments({ comments: asked });
+          yield* client.noteCopy({ comments: asked });
+        }),
+      );
+
+      yield* write('code.ts', edited({ 15: 'agent' }));
+      // The whole review lacks the file, because it is as it was in the base.
+      yield* write('kept.ts', edited({}));
+
+      yield* compare(
+        inWindow,
+        ({ review, comments }) =>
+          Effect.sync(() => {
+            const places = comments.shown.map((one) => {
+              const file = one.kind === 'review' ? undefined : review.files[one.index]?.path;
+
+              return one.kind === 'lines' ? [one.id, file, one.lines.new, one.was] : [];
+            });
+
+            expect(places).toEqual([
+              ['same', 'code.ts', [[28, 28]], undefined],
+              ['back', 'code.ts', [[5, 5]], undefined],
+              ['file', 'kept.ts', [[11, 11]], undefined],
+            ]);
+          }),
+        nothing,
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
+  'keeps the start when moved files and links are committed',
+  () =>
+    Effect.gen(function* () {
+      const { files, root, inWindow } = yield* start();
+      const load = inWindow((client) => Effect.andThen(client.readReview({}), client.findSince()));
+
+      yield* load;
+      yield* files.rename(root + '/kept.ts', root + '/moved.ts');
+      yield* files.symlink('code.ts', root + '/link');
+
+      const before = yield* load;
+
+      yield* runGit(root, ['add', '.']);
+      yield* runGit(root, ['commit', '-qm', 'Work']);
+
+      expect(before?.edits).toBe(2);
+      expect(yield* load).toEqual(before);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15_000,
 );

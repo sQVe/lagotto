@@ -4,15 +4,13 @@ import { showComment } from '../core/comments/comments.ts';
 import type { SavedComment } from '../core/comments/comments.ts';
 import type { readReview } from '../core/git/git.ts';
 import { commentSince } from '../core/git/since/carry.ts';
-import type { compareSince } from '../core/git/since/since.ts';
+import type { Since } from '../core/git/since/since.ts';
 import { countLines, noLines, sharedLines } from '../core/lineRanges.ts';
 import type { LineRange, Lines } from '../core/lineRanges.ts';
 import { noFile } from '../core/review.ts';
 import type { ShownComment, ShownLinesComment } from '../core/review.ts';
 
 type Whole = Effect.Success<ReturnType<typeof readReview>>;
-
-type Since = Effect.Success<ReturnType<typeof compareSince>>;
 
 type Comment = typeof ShownComment.Type;
 
@@ -57,30 +55,21 @@ const findLeft = Effect.fn('findLeft')(function* (saved: SavedComment | undefine
 
 /**
  * The same comment, about the version that was on screen only. A changed line has a comment on its
- * old version too, which is that of the base and in neither version of the comparison.
+ * old version too, which is that of the base. A comment on removed lines only is about those, which
+ * can be back.
  */
 const onShown = (saved: SavedComment, side: 'old' | 'new'): SavedComment => {
   if (saved.about.kind !== 'lines') {
     return saved;
   }
 
-  const quotes = saved.about.quotes.filter((quote) => quote.side === 'new');
-  const moved = quotes.map((quote) => ({ ...quote, side }));
+  const hasNew = saved.about.quotes.some((quote) => quote.side === 'new');
 
-  return quotes.length > 0 ? { ...saved, about: { ...saved.about, quotes: moved } } : saved;
-};
+  const quotes = saved.about.quotes.flatMap((quote) =>
+    quote.side === 'new' || !hasNew ? [{ ...quote, side }] : [],
+  );
 
-/** The same comment, also when it was on a red line of an earlier comparison. */
-const onNew = (saved: SavedComment): SavedComment => {
-  const shown = onShown(saved, 'new');
-
-  if (shown.about.kind !== 'lines') {
-    return shown;
-  }
-
-  const quotes = shown.about.quotes.map((quote) => ({ ...quote, side: 'new' as const }));
-
-  return { ...shown, about: { ...shown.about, quotes } };
+  return { ...saved, about: { ...saved.about, quotes } };
 };
 
 /**
@@ -96,7 +85,7 @@ const findAgain = Effect.fn('findAgain')(function* (
 
   // Both versions are the same, and the diff shows the lines of a comment in the new one.
   if (!since.files.has(path)) {
-    return showComment(onNew(saved), 0, versions);
+    return showComment(onShown(saved, 'new'), 0, versions);
   }
 
   const asWritten = showComment(saved, 0, versions);
@@ -134,6 +123,20 @@ const readOldCode = Effect.fn('readOldCode')(function* (
   return lines.old.map(([start, end]) => old.slice(start - 1, end).join('\n'));
 });
 
+/** Where to show a comment on old lines that no edit since is about: at those, or above where they were. */
+const findNear = ({ old }: Lines, side: 'old' | 'new', map: ReturnType<Since['mapToNow']>) => {
+  const still: Lines = { ...noLines, [side]: map?.toAfter(old) ?? [] };
+
+  if (old.length > 0 && countLines(still) === countLines({ ...noLines, old })) {
+    return { near: still, isThere: true };
+  }
+
+  const above = map?.nearest(old.at(-1)?.[1] ?? 1) ?? 1;
+  const near: Lines = { ...noLines, [side]: [[above, above]] };
+
+  return { near, isThere: false };
+};
+
 /** Moves a comment on lines with those that did not change since. */
 const moveLines = Effect.fn('moveLines')(function* (
   { whole, since }: { readonly whole: Whole; readonly since: Since },
@@ -142,15 +145,14 @@ const moveLines = Effect.fn('moveLines')(function* (
 ) {
   const { from = path, changed = noLines } = since.files.get(path) ?? {};
   const code = yield* readOldCode(whole, comment);
-  const last = comment.lines.old.at(-1)?.[1] ?? 1;
   const map = since.mapToStart(first, from);
   const side = status === 'D' ? 'old' : 'new';
   // A deleted file has no lines but those that went.
   const remaining = side === 'old' ? map : since.mapToNow(first, path);
-  const above = remaining?.nearest(last) ?? 1;
-  const near: Lines = { ...noLines, [side]: [[above, above]] };
+  const { near, isThere } = findNear(comment.lines, side, remaining);
+  const gone = isThere ? { near } : { near, code };
 
-  return commentSince(comment, { map, since: changed }, { near, code });
+  return commentSince(comment, { map, since: changed }, gone);
 });
 
 /** Says where the comments of the whole review are in the comparison, before that is opened. */

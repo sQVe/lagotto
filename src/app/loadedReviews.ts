@@ -1,13 +1,13 @@
 import { hash, randomUUID } from 'node:crypto';
 
-import { Clock, Deferred, Effect, Exit, Fiber, Scope } from 'effect';
+import { Clock, Deferred, Effect, Exit, Fiber, Option, Scope } from 'effect';
 import type { FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import { readReview } from '../core/git/git.ts';
 import type { AskBase } from '../core/git/git.ts';
-import { printPatch } from '../core/git/since/sections.ts';
-import { compareSince } from '../core/git/since/since.ts';
+import { openVersion } from '../core/git/since/since.ts';
+import type { Since } from '../core/git/since/since.ts';
 import type { savedLoads } from '../core/loads/file.ts';
 import { ReviewError } from '../core/review.ts';
 import type { Seen } from './sinceView.ts';
@@ -16,7 +16,7 @@ export type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
 
 interface Comparison {
   readonly opened: number;
-  readonly since: Effect.Success<ReturnType<typeof compareSince>>;
+  readonly since: Since;
 }
 
 /** What was loaded. Windows can show it in more than one view at once. */
@@ -67,9 +67,11 @@ export const loadedReviews = (
     remembered: Deferred.Deferred<string, ReviewError>,
   ) {
     const keep = Effect.gen(function* () {
-      const version = { base: review.mergeBase, patch: yield* review.readWhole };
-      const print = printPatch(version.base, version.patch);
-      const kept = yield* loads.remember(placeOf(review), { ...version, opened, print });
+      const now = { base: review.mergeBase, patch: yield* review.readWhole };
+      // What Git cannot open is still what was on screen.
+      const version = Option.getOrUndefined(yield* Effect.option(openVersion(review, now)));
+      const print = version?.print ?? now.base + ' ' + hash('sha256', now.patch, 'hex');
+      const kept = yield* loads.remember(placeOf(review), { ...now, opened, print });
 
       return { ...kept, version };
     });
@@ -79,12 +81,12 @@ export const loadedReviews = (
 
     yield* Deferred.succeed(remembered, id);
 
-    if (!start) {
+    if (!start || !version) {
       return undefined;
     }
 
     // Its base can be gone, and then there is nothing to compare with.
-    return yield* compareSince(review, version, start).pipe(
+    return yield* version.compareSince(start).pipe(
       Effect.map((since) => ({ opened: start.opened, since })),
       Effect.orElseSucceed(() => undefined),
     );
