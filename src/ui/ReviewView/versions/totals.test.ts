@@ -44,7 +44,9 @@ const startWith = Effect.fnUntraced(function* (branch: readonly File[]) {
   const story = yield* Story.make(ReviewViewNoDeps, {});
   const opened = { ...loaded, review: { ...review, files: branch }, choices: choices('folder') };
 
-  story.resolve(ReadReview, ReviewMessage.LoadedReview(opened)).send(foundSince({ files }));
+  story
+    .resolve(ReadReview, ReviewMessage.LoadedReview(opened))
+    .send(foundSince({ files: files.map((one) => ({ ...one, isAll: false })) }));
 
   const totals = () => totalsOf(story.model as Ready);
 

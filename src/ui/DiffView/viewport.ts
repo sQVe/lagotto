@@ -206,6 +206,7 @@ export const viewport = (
     states,
     leftIn: (index) => marks.left(index),
     whitespaceOf: quiet.stateOf,
+    hidesWhitespace: quiet.isHiding,
     position(block, item) {
       stage.positionHeader(block, item);
     },

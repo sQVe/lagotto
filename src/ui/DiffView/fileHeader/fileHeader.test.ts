@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { countLines, splitPath } from './fileHeader.ts';
+import { countLines, describeWhole, splitPath } from './fileHeader.ts';
 
 test.for([
   [{ additions: 12, deletions: 1 }, ['+12', '−1'], ['12 lines added', '1 line removed']],
@@ -11,6 +11,28 @@ test.for([
 
   expect(counts.map(({ text }) => text)).toEqual(texts);
   expect(counts.map(({ words }) => words)).toEqual(spoken);
+});
+
+test.for([
+  [undefined, false, undefined],
+  ['same', false, 'Same as in the whole branch'],
+  ['none', false, 'Not in the whole branch'],
+  [{ additions: 45, deletions: 23, isEdited: true }, true, 'Whole branch +45 −23'],
+  [
+    { additions: 5, deletions: 0, isEdited: true, quiet: { additions: 1, deletions: 0 } },
+    false,
+    'Whole branch +5',
+  ],
+  [
+    { additions: 5, deletions: 0, isEdited: true, quiet: { additions: 1, deletions: 0 } },
+    true,
+    'Whole branch +1',
+  ],
+  [{ additions: 0, deletions: 0, isEdited: true }, false, undefined],
+  [{ additions: 0, deletions: 0, isEdited: false }, false, 'No new edits'],
+  [{ additions: 2, deletions: 1, isEdited: false }, false, 'No new edits · Whole branch +2 −1'],
+] as const)('a file header compares %j with the whole branch', ([inWhole, hides, text]) => {
+  expect(describeWhole(inWhole, hides)?.text).toBe(text);
 });
 
 test.for([

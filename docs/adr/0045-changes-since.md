@@ -68,6 +68,13 @@ earlier, so that its size is always in the same place.
 Say in the row what the start is: a copy of comments, or the reader's load at a time. Only the time
 of the load is saved, so a copy goes without one.
 
+Compare each file in the comparison with the same file in the whole branch, in its header. It is the
+same there when the branch had not changed the file before the start. Compare the versions and not
+the counts, because two diffs can have as many lines and other code. Git must also show the same
+kind of change in both, because it can find a rename in only one of them. Otherwise give its lines
+in the whole branch. A file that shows only for its comment also says that it has no new edits. The
+headers of the whole branch say nothing about this, so that it stays calm.
+
 Marks stay those of the whole review. A line viewed in the comparison is marked where the whole
 review shows the same line. An edit that only the comparison shows, such as a line that was put
 back, is not viewed with its file, and is remembered until the next load. Comments stay at their

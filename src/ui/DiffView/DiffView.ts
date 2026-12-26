@@ -62,6 +62,23 @@ export const NameSpot = Schema.Struct({
   character: Schema.Int,
 });
 
+const lineCounts = { additions: Schema.Int, deletions: Schema.Int };
+
+/**
+ * What the whole review shows of a file, while only its edits since an earlier load are on screen:
+ * the same, nothing, or this many lines.
+ */
+export const InWhole = Schema.Union([
+  Schema.Literals(['same', 'none']),
+  Schema.Struct({
+    ...lineCounts,
+    /** Whether it has edits since, and does not only show for its comment. */
+    isEdited: Schema.Boolean,
+    /** The same without whitespace changes, when that hides something. */
+    quiet: Schema.optionalKey(Schema.Struct(lineCounts)),
+  }),
+]);
+
 const props = {
   /** Changes when the changes are loaded again, together with the files. */
   version: Schema.Int,
@@ -92,6 +109,7 @@ const props = {
       kind: Schema.String,
       /** Whether it has no changes, so that nobody can view, move or comment on it. */
       unchanged: Schema.optionalKey(Schema.Boolean),
+      inWhole: Schema.optionalKey(InWhole),
     }),
   ),
   /** Which files to draw, and in what order. */

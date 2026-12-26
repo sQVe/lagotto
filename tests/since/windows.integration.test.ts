@@ -160,7 +160,9 @@ it.live(
             }));
 
             expect(found).toMatchObject({ isCopied: false, edits: 4 });
-            expect(found?.files).toEqual(counts);
+            expect(found?.files).toMatchObject(counts);
+            // The branch had changed the first one before.
+            expect(found?.files.map(({ isAll }) => isAll)).toEqual([false, true, true]);
             expect(counts.map(({ path }) => path)).toEqual(['code.ts', 'kept.ts', 'new.ts']);
 
             expect(counts.map(({ quiet }) => quiet)).toEqual([

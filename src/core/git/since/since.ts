@@ -147,6 +147,8 @@ const compareWith = Effect.fn('compareSince')(
     const open = (commented: readonly CommentedFile[]) =>
       openSince({ whole, scratch, before, after, edits, quiet: quiet.sections }, commented);
 
+    const changedBefore = new Set(toStart.listed.flatMap(({ path, from }) => [path, from]));
+
     const edited = new Map(
       counted.files.map(({ path, from, changed }) => [path, { from, changed }]),
     );
@@ -162,6 +164,9 @@ const compareWith = Effect.fn('compareSince')(
       /** The files with edits, by their paths. */
       files: edited,
       open,
+      /** Whether the branch had changed a file already when it was loaded earlier. */
+      wasChanged: ({ path, from = path }: { readonly path: string; readonly from?: string }) =>
+        changedBefore.has(path) || changedBefore.has(from),
       /** Reads the earlier version of a file and the one on screen. */
       readVersions: (path: string) =>
         Effect.all({

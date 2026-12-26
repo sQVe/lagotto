@@ -1328,6 +1328,14 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
     the headers of the files and expect the sum in the row. Do it again with a filter, with
     whitespace changes shown everywhere, and with those of one file shown. Expect the row of the
     other view to change with it, and to say the same once you open that.
+17. Load a branch that changes one file. Edit that file, edit one that the branch did not change,
+    and load. Press U. Expect the header of the first to say “Whole branch” with its lines there,
+    and that of the other “Same as in the whole branch”. Undo a change of the branch, load and press
+    U. Expect “Not in the whole branch”. Press U again and expect none of these words. Narrow the
+    window and expect the words to give way before the path. Rename a file with `mv` only, load and
+    press U. Expect no “Same as in the whole branch” in its header, because the whole branch lists
+    it as a new file. Comment on a file, copy, edit another one, load and press U. Expect “No new
+    edits” in the header of the first.
 
 ## Review Markdown
 

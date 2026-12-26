@@ -10,6 +10,11 @@ interface ScrollLanding {
   read: (physical: number, scale: number, maximum: number) => number;
 }
 
+interface Lines {
+  readonly additions: number;
+  readonly deletions: number;
+}
+
 export interface FileEntry extends PagedFile {
   readonly path: string;
   /** The path as the header shows it, when that differs. */
@@ -28,6 +33,11 @@ export interface FileEntry extends PagedFile {
   readonly picture?: boolean;
   /** Whether it has no changes, so that nobody can view, move or comment on it. */
   readonly unchanged?: boolean;
+  /** What the whole review shows of it, while only its edits since an earlier load are here. */
+  readonly inWhole?:
+    | 'same'
+    | 'none'
+    | (Lines & { readonly isEdited: boolean; readonly quiet?: Lines });
 }
 
 export interface Block {

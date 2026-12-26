@@ -16,6 +16,7 @@ interface Context {
   readonly shown: Pick<ShownLines, 'report'>;
   readonly leftIn: PartMarks['left'];
   readonly whitespaceOf: (index: number) => State['whitespace'];
+  readonly hidesWhitespace: (index: number) => boolean;
   readonly position: (block: Block, item: Mounted) => void;
   readonly report: {
     readonly whitespace: (index: number) => void;
@@ -42,6 +43,7 @@ export const fileHeaders = ({
   shown,
   leftIn,
   whitespaceOf,
+  hidesWhitespace,
   position,
   report,
   actions,
@@ -58,6 +60,7 @@ export const fileHeaders = ({
     state: states.of(index),
     left: leftIn(index),
     whitespace: whitespaceOf(index),
+    hidesWhitespace: hidesWhitespace(index),
     turnWhitespace: report.whitespace,
   });
 
