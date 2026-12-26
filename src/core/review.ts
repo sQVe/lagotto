@@ -408,6 +408,13 @@ export const FoundChanges = Schema.Struct({
 
 export type FoundChanges = typeof FoundChanges.Type;
 
+/** The branch to compare with, or nothing for the default one. */
+export const PickedBase = Schema.Struct({
+  /** The branch that it was picked for, because another one can be checked out meanwhile. */
+  branch: Schema.String,
+  name: Schema.NullOr(Schema.String),
+});
+
 const CountedBase = Schema.Struct({
   name: Schema.String,
   /** How many files the diff with it has. */
@@ -415,7 +422,7 @@ const CountedBase = Schema.Struct({
 });
 
 /** The branches to compare with. */
-const Bases = Schema.Struct({
+export const Bases = Schema.Struct({
   /** The branch that this one is built on. */
   parent: Schema.optionalKey(CountedBase),
   default: CountedBase,
@@ -424,9 +431,9 @@ const Bases = Schema.Struct({
 });
 
 export class Reviews extends RpcGroup.make(
-  /** Without a base, it is the one last chosen for the branch. Nothing stands for the default branch. */
+  /** Without a base, it is the one last chosen for the branch. */
   Rpc.make('readReview', {
-    payload: { base: Schema.optionalKey(Schema.NullOr(Schema.String)) },
+    payload: { base: Schema.optionalKey(PickedBase) },
     success: Schema.Struct({ review: Review, marks: Marks, comments: Comments }),
     error: ReviewError,
   }),

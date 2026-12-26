@@ -7,6 +7,7 @@ import { icons } from '../../kit/icons/icons.ts';
 import { keyHints } from '../../kit/keyboard/keyHints.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
+import { commands, keysOf } from '../commands.ts';
 import { drawDeleted } from '../comments.ts';
 import { describeHidden, describeOutside } from '../hiding.ts';
 import { countMatching, describeSearch, isSearching } from '../narrowing.ts';
@@ -49,6 +50,7 @@ export const drawAlerts = (
     editorProblem,
     loadProblem,
     gone,
+    baseNotice,
     copyFailed,
   }: Ready,
 ): Drawn<HTMLDivElement, 'div'> => {
@@ -74,6 +76,16 @@ export const drawAlerts = (
 
   const goneFile = gone === undefined ? null : h.p.class('alert', 'calm').children(gone);
 
+  const otherBase =
+    baseNotice === undefined
+      ? null
+      : h.div
+          .class('alert', 'calm')
+          .children(
+            h.p.attr('role', 'status').children(baseNotice),
+            button(h, 'small', ReviewMessage.ClosedBaseNotice()).children('Close'),
+          );
+
   const copyFailure = copyFailed
     ? h.p.class('alert').attr('role', 'alert').children('Could not copy')
     : null;
@@ -86,7 +98,7 @@ export const drawAlerts = (
   const saving = [wrong, wrongFile, wrongMarks, wrongComments];
   const problems = [...saving, wrongSearch, wrongEditor, failedLoad];
 
-  return h.div.class('alerts').children(...problems, deleted, copyFailure, goneFile);
+  return h.div.class('alerts').children(...problems, deleted, copyFailure, otherBase, goneFile);
 };
 
 export const isNarrowed = (model: Ready): boolean =>
@@ -269,18 +281,64 @@ export const drawNoMatches = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> 
   return h.div.class('notice', 'noMatches').children('No files match.', clear);
 };
 
-export const drawBase = (h: H, { review, newer }: Ready): Drawn<HTMLParagraphElement, 'p'> => {
-  const base = h.p.class('base');
+/** The base that is loading. One that waits for a new try is not. */
+const readPick = ({ load }: Ready) => (load.step === 'none' ? undefined : load.base);
 
-  return newer?.branch === undefined
-    ? base
-        .attrs(tip(review.base, 'What the branch is compared with'))
-        .children('against ' + review.base)
-    : base
-        .attr('data-outdated', '')
-        .attrs(tip(newer.branch, 'Checked out now'))
-        .children('now on ' + newer.branch);
+/** The base, or the one that was picked while the review still shows the old one. */
+const describeBase = (model: Ready) => {
+  const { base, defaultBase } = model.review;
+  const pick = readPick(model);
+
+  if (!pick) {
+    return { against: 'against ' + base, about: base };
+  }
+
+  const about = pick.name ?? defaultBase ?? base;
+
+  return { against: 'comparing with ' + about + '…', about };
 };
+
+export const drawBase = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> => {
+  const { newer } = model;
+  const line = h.p.class('baseLine');
+
+  if (newer?.branch !== undefined && !readPick(model)) {
+    return line
+      .class('base')
+      .attr('data-outdated', '')
+      .attrs(tip(newer.branch, 'Checked out now'))
+      .children('now on ' + newer.branch);
+  }
+
+  const { name } = commands.base;
+  const { against, about } = describeBase(model);
+
+  return line.children(
+    button(h, 'link', ReviewMessage.RequestedBases())
+      .class('base')
+      .attr('aria-label', against + ', ' + name)
+      .attr('aria-haspopup', 'dialog')
+      .attrs(tip(name, about, keysOf(commands.base)))
+      .children(against),
+  );
+};
+
+export const describeEmpty = ({ base, defaultBase }: Ready['review']): string =>
+  'No changes since ' + (defaultBase === undefined ? 'the merge base' : base) + '.';
+
+/** Without the sidebar, says that the diff is not with the default branch. */
+export const drawOtherBase = (
+  h: H,
+  { review, choices }: Ready,
+): Drawn<HTMLButtonElement, 'button'> | null =>
+  review.defaultBase === undefined || choices.sidebar
+    ? null
+    : button(h, 'icon', ReviewMessage.RequestedBases())
+        .class('otherBase')
+        .attr('aria-label', 'against ' + review.base + ', ' + commands.base.name)
+        .attr('aria-haspopup', 'dialog')
+        .attrs(tip('against ' + review.base, commands.base.name, keysOf(commands.base)))
+        .children(drawIcon(h, icons.branch));
 
 /** The button that loads newer changes, in the sidebar or without it. */
 export const drawLoad = (
