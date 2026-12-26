@@ -577,6 +577,38 @@
   --dock-end: 0px;
 }
 
+/* A problem stays until the reader closes it, so what is beside the diff ends above it. Other
+   messages move nothing. */
+@media (width > 640px) {
+  .review[data-beside]:has(.alert > [role='alert']) {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+
+    > .sidebar {
+      grid-row: 1 / -1;
+    }
+
+    > .detail {
+      grid-area: 1 / -3 / span 2 / -2;
+    }
+
+    > .beside {
+      grid-area: 1 / -2 / auto / -1;
+    }
+
+    > .alerts {
+      position: static;
+      grid-area: 2 / -2 / auto / -1;
+      max-width: none;
+      padding: var(--space-3) var(--space-6) var(--space-6);
+      background: var(--color-surface-sidebar);
+    }
+
+    > .hiddenBelow {
+      grid-row: 3;
+    }
+  }
+}
+
 /* A narrow window shows only what was opened last. */
 @media (width <= 640px) {
   .review[data-beside],

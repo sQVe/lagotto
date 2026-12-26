@@ -364,6 +364,11 @@ Use the same fixture, with a word that is in several files, on added, removed an
     old and the new line in the list. Hide them again and expect both to go, and the diff to stay
     where it is. Do the same for all files with Ctrl+K. Go to a match after each switch. In Unified,
     go to one on a removed line below an added one and expect that line to be the orange one.
+16. Set the editor command to a program that does not exist and press E. Search for a word with more
+    matches than fit and scroll the list to its end. Expect the message below the last match, and
+    the diff to stay where it is. Expect the same at the end of the comments and of a file beside
+    the diff. Close the message. Scroll the comments to their end, delete one and expect the message
+    with Undo not to make the list shorter.
 
 ## Group the files
 
