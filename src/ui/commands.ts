@@ -87,3 +87,11 @@ export const hotkey = <M>(
     whileTyping,
     whileModal,
   }));
+
+/** The hotkeys that an open menu closes for, because they go on to another list or field. */
+export const hotkeysPastMenu = <M>(
+  pressed: (key: string) => M,
+): readonly HtmlKeyboard.Shortcut<M>[] =>
+  [commands.menu, commands.files, commands.search].flatMap((command) =>
+    hotkey(command, pressed(command.key), { whileModal: true }),
+  );

@@ -304,7 +304,8 @@ Use the same fixture, with a word that is in several files, on added, removed an
    light and dark, in both layouts, on lines marked as viewed and where a match crosses two code
    colors. Expect no colors once the search is closed.
 7. Turn wrapping off and go to a match far to the right in a long line. Expect the line to move
-   sideways until you see it.
+   sideways until you see it. Go to one after the first 1,000 characters of a line, with wrapping on
+   and off. Expect to see the button with three dots in orange. Press it and expect the match.
 8. Go to matches in rendered Markdown: in bold text, in a table and in the address of a link. Expect
    the text marked, or the whole block when the text does not show the match. Expect the same of an
    SVG image.
@@ -513,7 +514,7 @@ Read Ctrl as ⌘ on macOS.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then
    clear the field and press Backspace for the first list. Press Ctrl+F there and expect no change
    behind the menu. Press J with Filter files open and expect nothing to happen. Press Ctrl+P there
-   and expect the files.
+   and expect the files. Do the same with Ctrl+K and with Ctrl+F, and with the View menu open.
 4. Run each hotkey from Hotkeys… with Enter and expect what its key does. Expect Copy selection
    dimmed while nothing is selected. Select a word and run Search text in changes. Expect the word
    selected in the field beside the diff, with the focus there. Type another word, run it again and
@@ -534,8 +535,8 @@ line, and then waits for ten minutes.
    selection, run Open in editor and expect the same line.
 3. Run Open in editor with Ctrl+K, and from the right-click menu of another file in the tree. Expect
    the first change of that file, and the review to stay where it is. Search the text, go to a match
-   and expect E to open its line. Open the file with the odd name. Expect its name in one piece, and
-   no file named pwned.
+   and expect E to open its line. Go to one on a removed line and expect the line that is now in its
+   place. Open the file with the odd name. Expect its name in one piece, and no file named pwned.
 4. Go to the deleted file. Expect the command dimmed in both menus. Press E and expect to read why.
 5. Change the command to a program that does not exist. Press E and expect a message that names it.
    Close it.

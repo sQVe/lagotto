@@ -42,6 +42,10 @@ type Match = readonly StaticRange[];
 interface Marks {
   readonly all: readonly Match[];
   readonly current?: Match | undefined;
+  /** The buttons that draw the rest of a long line, when that holds matches. */
+  readonly buttons?: readonly HTMLElement[];
+  /** The one of them that the current match is behind. */
+  readonly behind?: HTMLElement | undefined;
   /** Says that the whole block is marked, and whether it holds the current match. */
   readonly whole?: 'match' | 'current';
 }
@@ -50,7 +54,7 @@ export interface MatchMarks {
   readonly set: (next: Search | undefined) => void;
   readonly show: (drawn: Drawn) => void;
   readonly drop: (element: HTMLElement) => void;
-  /** The current match, if it is drawn as text here. */
+  /** The current match, if it is drawn as text here, or the button that it is behind. */
   readonly rangeIn: (element: HTMLElement) => Range | undefined;
 }
 
@@ -210,6 +214,56 @@ export const placeOf = (
   return block && { block, row: below };
 };
 
+/** How many matches a line holds, also in the part that is not drawn. Its button has both numbers. */
+const countIn = (listed: readonly FoundLine[], { dataset }: HTMLElement, button: HTMLElement) => {
+  const { additionLineNumber, deletionLineNumber } = button.dataset;
+  const isRemoved = dataset.lineType === 'change-deletion';
+  const number = isRemoved ? deletionLineNumber : additionLineNumber;
+
+  const held = listed.find(
+    ({ kind, line }) => line === Number(number) && (kind === 'removed') === isRemoved,
+  );
+
+  return held?.count ?? 0;
+};
+
+const rangeOf = ({ current, behind }: Marks): Range | undefined => {
+  const first = current?.[0];
+  const last = current?.at(-1);
+  const range = document.createRange();
+
+  if (first && last) {
+    range.setStart(first.startContainer, first.startOffset);
+    range.setEnd(last.endContainer, last.endOffset);
+  } else if (behind) {
+    range.selectNode(behind);
+  } else {
+    return undefined;
+  }
+
+  return range;
+};
+
+/** Pans a long line until a match in it shows. */
+export const panTo = (range: Range): void => {
+  const place = range.startContainer.parentElement;
+  const pane = place?.closest<HTMLElement>('code[data-code], .prose');
+
+  if (!pane) {
+    return;
+  }
+
+  const text = range.getBoundingClientRect();
+  const { left, right } = pane.getBoundingClientRect();
+  // The line numbers stay in place over the code.
+  const start = pane.querySelector('[data-gutter]')?.getBoundingClientRect().right ?? left;
+  const isShown = text.left >= start && text.right <= right;
+
+  if (!isShown) {
+    pane.scrollLeft += text.left - start - (right - start) * room;
+  }
+};
+
 export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMarks => {
   let search: Search | undefined;
   let byFile = new Map<number, FoundLine[]>();
@@ -229,19 +283,24 @@ export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMark
         (dataset.lineType === 'change-deletion') === isRemoved,
     );
 
-    let current: Match | undefined;
+    const elements = Array.from(root.querySelectorAll('[data-line]'));
+    const drawn = new Map(elements.map((element) => [element, findIn(element, pattern)]));
+    const listed = byFile.get(index) ?? [];
 
-    const all = Array.from(root.querySelectorAll('[data-line]')).flatMap((element) => {
-      const ranges = findIn(element, pattern);
+    const buttons = Array.from(root.querySelectorAll<HTMLElement>('[data-expand-line]')).filter(
+      (button) => {
+        const element = button.closest<HTMLElement>('[data-line]');
 
-      if (element === line) {
-        current = ranges[nth];
-      }
+        return (
+          element !== null && countIn(listed, element, button) > (drawn.get(element)?.length ?? 0)
+        );
+      },
+    );
 
-      return ranges;
-    });
+    const current = line && drawn.get(line)?.[nth];
+    const behind = current ? undefined : buttons.find((button) => line?.contains(button) === true);
 
-    return { all, current };
+    return { all: Array.from(drawn.values()).flat(), current, buttons, behind };
   };
 
   const linesByRow = (rows: readonly Row[], listed: readonly FoundLine[]) => {
@@ -301,6 +360,10 @@ export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMark
     delete element.dataset.match;
     marks?.all.flat().forEach((range) => CSS.highlights.get(names.all)?.delete(range));
     marks?.current?.forEach((range) => CSS.highlights.get(names.current)?.delete(range));
+
+    marks?.buttons?.forEach((button) => {
+      delete button.dataset.match;
+    });
   };
 
   return {
@@ -332,6 +395,7 @@ export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMark
     },
     show: (drawn) => {
       const { element, block } = drawn;
+      const wasBehind = shown.get(element)?.behind !== undefined;
 
       drop(element);
 
@@ -345,26 +409,25 @@ export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMark
       marks.all.flat().forEach((range) => CSS.highlights.get(names.all)?.add(range));
       marks.current?.forEach((range) => CSS.highlights.get(names.current)?.add(range));
 
+      marks.buttons?.forEach((button) => {
+        button.dataset.match = button === marks.behind ? 'current' : 'match';
+      });
+
       if (marks.whole) {
         element.dataset.match = marks.whole;
+      }
+
+      const range = wasBehind && marks.current ? rangeOf(marks) : undefined;
+
+      if (range) {
+        panTo(range);
       }
     },
     drop,
     rangeIn: (element) => {
-      const parts = shown.get(element)?.current;
-      const first = parts?.[0];
-      const last = parts?.at(-1);
+      const marks = shown.get(element);
 
-      if (!first || !last) {
-        return undefined;
-      }
-
-      const range = document.createRange();
-
-      range.setStart(first.startContainer, first.startOffset);
-      range.setEnd(last.endContainer, last.endOffset);
-
-      return range;
+      return marks && rangeOf(marks);
     },
   };
 };
@@ -375,24 +438,4 @@ export const depthIn = (range: Range, element: Element): number => {
   const middle = (text.top + text.bottom) / 2;
 
   return middle - lineHeightOf(element) / 2 - element.getBoundingClientRect().top;
-};
-
-/** Pans a long line until a match in it shows. */
-export const panTo = (range: Range): void => {
-  const place = range.startContainer.parentElement;
-  const pane = place?.closest<HTMLElement>('code[data-code], .prose');
-
-  if (!pane) {
-    return;
-  }
-
-  const text = range.getBoundingClientRect();
-  const { left, right } = pane.getBoundingClientRect();
-  // The line numbers stay in place over the code.
-  const start = pane.querySelector('[data-gutter]')?.getBoundingClientRect().right ?? left;
-  const isShown = text.left >= start && text.right <= right;
-
-  if (!isShown) {
-    pane.scrollLeft += text.left - start - (right - start) * room;
-  }
 };
