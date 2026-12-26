@@ -132,6 +132,16 @@ export const commentingUpdates = {
 
     return context.set(refused.model).run(...refused.run);
   }),
+  ClosedPage: ReviewDefinition.update('ClosedPage', (context) => {
+    if (context.model.state !== 'ready') {
+      return context.model;
+    }
+
+    // A page that closes cannot wait for the save before. The host does them in order.
+    const { model, saving } = saveComments({ ...context.model, savingComments: false });
+
+    return context.set(model).run(...saving);
+  }),
   ClosedCommentsProblem: ReviewDefinition.update('ClosedCommentsProblem', ({ model }) =>
     model.state === 'ready' ? { ...model, commentsProblem: undefined } : model,
   ),
