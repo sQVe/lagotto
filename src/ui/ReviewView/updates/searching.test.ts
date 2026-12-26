@@ -24,7 +24,14 @@ import { RowKeys } from '../../../kit/keyboard/rowKeys.ts';
 import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
 import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
 import { ColorCode } from '../../DiffView/codeColors.ts';
-import { EnterDrawn, EnterSearch, FocusDiff, KeepFocus, ReadSelected } from '../browser.ts';
+import {
+  EnterBeside,
+  EnterDrawn,
+  EnterSearch,
+  FocusDiff,
+  KeepFocus,
+  ReadSelected,
+} from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -227,6 +234,34 @@ it.effect('Ctrl+F opens the search with what is selected, and closes it from its
     story.send(ReviewMessage.PressedSearch({ again: true, selected: '' }));
     story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
     expect(story.model).toMatchObject({ text: 'fetch', beside: { open: false } });
+  }),
+);
+
+it.effect('a search for another word in a closed area has nothing behind it', () =>
+  Effect.gen(function* () {
+    const story = yield* startTextSearch('retry');
+    const moved = ReviewMessage.MovedFocus();
+
+    const search = (selected: string) =>
+      story
+        .send(ReviewMessage.PressedSearch({ again: false, selected }))
+        .resolve(EnterSearch, moved);
+
+    const close = () =>
+      story
+        .send(ReviewMessage.PressedSearch({ again: true, selected: '' }))
+        .resolve(FocusDiff, ReviewMessage.FocusedDiff());
+
+    story.resolve(SearchText, answer('retry', []));
+    story.send(ReviewMessage.ShowedComments()).resolve(EnterBeside, moved);
+    search('');
+    close();
+    search('retry');
+    expect(story.model).toMatchObject({ beside: { back: [{ kind: 'comments' }] } });
+
+    close();
+    search('fetch').resolve(SearchText, answer('fetch', []));
+    expect(story.model).toMatchObject({ beside: { place: { kind: 'search' }, back: [] } });
   }),
 );
 

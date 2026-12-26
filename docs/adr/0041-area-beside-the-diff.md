@@ -15,8 +15,12 @@ Open it in one area to the right of the diff. It shows one thing at a time and h
 page to start from, because things open from what the reader is looking at. What it showed before
 stays behind an arrow that names it.
 
+When something else opens in a closed area, it starts without an arrow. Back to something that was
+not on screen before would surprise the reader. Ctrl+B opens the area again with the same thing and
+its arrow.
+
 The diff stays still until the reader picks something in the area. Backspace then takes the diff
-back. The arrow never moves the diff, so that it has one meaning.
+back, also after the area was closed. The arrow never moves the diff, so that it has one meaning.
 
 Keep comments about the whole review first in the list. Edit them there because they have no place
 in a file. A copy of the code beside the diff says nothing new.

@@ -1,4 +1,4 @@
-import { showBeside } from '../../beside/beside.ts';
+import { showBeside, startAfresh } from '../../beside/beside.ts';
 import { isQuiet } from '../../whitespace.ts';
 import { EnterBeside, FocusDiff } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
@@ -7,11 +7,16 @@ import { FindSimilar } from '../host.ts';
 import { moveDiff } from '../moving.ts';
 import { searchesAfter } from '../sending.ts';
 
-const showSimilar = (model: Ready, similar: Ready['similar']): Ready => ({
-  ...model,
-  similar,
-  beside: showBeside(model.beside, { kind: 'similar' }),
-});
+const askedBy = (similar: Ready['similar']) =>
+  similar && 'by' in similar ? similar.by : undefined;
+
+const showSimilar = (model: Ready, similar: Ready['similar']): Ready => {
+  const by = askedBy(similar);
+  const isSame = by !== undefined && by === askedBy(model.similar);
+  const beside = isSame ? model.beside : startAfresh(model.beside);
+
+  return { ...model, similar, beside: showBeside(beside, { kind: 'similar' }) };
+};
 
 /** Whether the reader has not opened something else since. */
 const isWanted = ({ version, beside }: Ready, asked: number, since: number) =>
@@ -31,12 +36,13 @@ export const comparingUpdates = {
       return model;
     }
 
-    const { version, order, sequence } = model;
+    const { version, order } = model;
     const hidden = new Set(model.hidden);
     const files = order.filter((file) => !hidden.has(file));
     // The lines can be in a hidden file that the reader went to.
     const quiet = [...new Set([...files, index])].filter((file) => isQuiet(model, file));
-    const by = 'similar ' + sequence;
+    // The same lines have the same list.
+    const by = 'similar ' + JSON.stringify([index, lines]);
     const since = model.beside.sequence;
 
     return context

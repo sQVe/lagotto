@@ -1,4 +1,4 @@
-import { showBeside } from '../../beside/beside.ts';
+import { showBeside, startAfresh } from '../../beside/beside.ts';
 import { searchedIn } from '../../narrowing.ts';
 import { firstMatchFrom, matchIn, openAtFirst } from '../../textSearch/textSearch.ts';
 import {
@@ -44,9 +44,11 @@ export const searchingTextUpdates = {
       return context.set({ ...model, beside: { ...beside, open: false } }).run(FocusDiff.make({}));
     }
 
-    const shown = { ...model, beside: showBeside(beside, { kind: 'search' }) };
+    const isSame = selected === '' || selected === model.text;
+    const before = isSame ? beside : startAfresh(beside);
+    const shown = { ...model, beside: showBeside(before, { kind: 'search' }) };
 
-    if (selected === '' || selected === model.text) {
+    if (isSame) {
       return context.set(shown).run(EnterSearch.make({}));
     }
 

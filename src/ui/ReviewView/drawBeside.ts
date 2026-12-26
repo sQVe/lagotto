@@ -6,13 +6,7 @@ import { drawIcon } from '../../kit/icons/iconElement.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
-import {
-  chosenComment,
-  hasMovedDiff,
-  listComments,
-  placeBehind,
-  shareOf,
-} from '../beside/beside.ts';
+import { chosenComment, listComments, placeBehind, shareOf, stepBehind } from '../beside/beside.ts';
 import { commentList } from '../beside/commentList.ts';
 import { describeAbsence } from '../beside/commentText.ts';
 import { DividePanes, PaneKeys } from '../beside/paneKeys.ts';
@@ -347,7 +341,7 @@ export const drawBeside = (
   const listing = place.kind === 'comments' ? '' : undefined;
   const hasBack = backName === undefined ? undefined : '';
   // The key undoes a step in the diff first.
-  const backKeys = hasMovedDiff(model.beside) ? undefined : ['Backspace'];
+  const backKeys = stepBehind(model.beside) ? undefined : ['Backspace'];
 
   const keys = PaneKeys({}).pipe(
     Mount.map((pressed) => {

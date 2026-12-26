@@ -201,6 +201,27 @@ it.effect('the diff goes back from anywhere, and the area stays as it is', () =>
   }),
 );
 
+it.effect('once the area is closed, the diff goes back past what opened there since', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(ReviewMessage.ShowedComments()).resolve(EnterBeside, moved);
+    story.send(ReviewMessage.ClickedComment({ id: 'a' }));
+    story.send(ReviewMessage.OpenedBeside({ index: 1 })).resolve(EnterBeside, moved);
+    story.send(ReviewMessage.WentBackInDiff());
+    expect(story.model).toMatchObject({ selected: 1 });
+
+    story.send(ReviewMessage.ClosedBeside()).resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    story.send(ReviewMessage.WentBackInDiff());
+
+    expect(story.model).toMatchObject({
+      selected: 0,
+      act: 'return',
+      beside: { open: false, place: file, back: [{ kind: 'comments' }] },
+    });
+  }),
+);
+
 it.effect('the key for the area hides it, and shows it again with what it had', () =>
   Effect.gen(function* () {
     const story = yield* start;

@@ -167,17 +167,33 @@ const settleBeside = (beside: Beside): Beside => {
   return { ...beside, act: 'open', target, named: undefined, sequence: sequence + 1 };
 };
 
-/** Shows something, and keeps what was there behind Back. */
+const isPlace = (step: Beside['back'][number]): step is Place => step.kind !== 'diff';
+
+/**
+ * Lets a closed area start afresh, because Back must not show what was not on screen before. The
+ * steps of the diff can still be undone, but the reader may have moved it since, so none of them
+ * counts as the last move of what opens next.
+ */
+export const startAfresh = (beside: Beside): Beside => {
+  if (beside.open) {
+    return beside;
+  }
+
+  const back = beside.back.flatMap((step) => (isPlace(step) ? [] : [{ ...step, by: '' }]));
+
+  return { ...beside, back };
+};
+
+/** Shows something, and keeps what was on screen there behind Back. */
 export const showBeside = (beside: Beside, place: Place): Beside => {
   if (isSamePlace(beside.place, place)) {
     return beside.open ? beside : settleBeside({ ...beside, open: true });
   }
 
-  // Nobody has seen what a closed area starts with.
-  const isNew = !beside.open && beside.sequence === 0;
-  const back = isNew ? [] : [...beside.back, beside.place].slice(-mostKept);
+  const { back } = startAfresh(beside);
+  const kept = beside.open ? [...back, beside.place].slice(-mostKept) : back;
 
-  return settleBeside({ ...beside, open: true, place, back });
+  return settleBeside({ ...beside, open: true, place, back: kept });
 };
 
 /** Shows a name in a file that the review leaves alone. */
@@ -203,23 +219,14 @@ export const hasLeft = ({ back }: Pick<Beside, 'back'>, by: string): boolean => 
   return last?.kind === 'diff' && last.by === by;
 };
 
-/** Goes one step back. A step in the diff leaves the area as it is. */
+/** Goes back to what the area showed last, unless a step in the diff came after it. */
 export const goBack = (beside: Beside): Beside => {
   const last = beside.back.at(-1);
-  const back = beside.back.slice(0, -1);
 
-  if (!last) {
-    return beside;
-  }
-
-  if (last.kind === 'diff') {
-    return { ...beside, back };
-  }
-
-  return settleBeside({ ...beside, place: last, back });
+  return last && isPlace(last)
+    ? settleBeside({ ...beside, place: last, back: beside.back.slice(0, -1) })
+    : beside;
 };
-
-const isPlace = (step: Beside['back'][number]): step is Place => step.kind !== 'diff';
 
 /** What the area showed before this, under any steps in the diff since. */
 export const placeBehind = ({ back }: Pick<Beside, 'back'>): Place | undefined =>
@@ -238,9 +245,26 @@ export const returnToPlace = (beside: Beside): Beside => {
   return settleBeside({ ...beside, place, back });
 };
 
-/** Whether something in the area moved the diff last. */
-export const hasMovedDiff = ({ back }: Pick<Beside, 'back'>): boolean =>
-  back.at(-1)?.kind === 'diff';
+/**
+ * The step in the diff that the reader can undo now. In an open area, what opened since comes first.
+ */
+export const stepBehind = ({
+  open,
+  back,
+}: Pick<Beside, 'open' | 'back'>): typeof Left.Type | undefined => {
+  const last = open ? back.at(-1) : back.findLast((step) => !isPlace(step));
+
+  return last?.kind === 'diff' ? last : undefined;
+};
+
+/** Forgets the step in the diff that was undone. The area stays as it is. */
+export const undoStep = (beside: Beside): Beside => {
+  const step = stepBehind(beside);
+
+  return step
+    ? { ...beside, back: beside.back.toSpliced(beside.back.lastIndexOf(step), 1) }
+    : beside;
+};
 
 export const shareOf = ({ place, shares }: Pick<Beside, 'place' | 'shares'>): number =>
   shares[place.kind];
@@ -312,7 +336,5 @@ export const moveBeside = (
     place: place ?? closedBeside.place,
     back: isGone ? [] : back,
     open: beside.open && !isGone,
-    // What it falls back to is as unseen as at the start.
-    sequence: isGone ? closedBeside.sequence : beside.sequence,
   };
 };
