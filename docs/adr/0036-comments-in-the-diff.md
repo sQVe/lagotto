@@ -31,6 +31,10 @@ A comment about lines beside each other does not name them, because the joining 
 A comment on a line that is hidden sits at the nearest line that shows. Name its own line there, and
 draw the bend dotted, so that it does not seem to be about the other one.
 
+A comment on the whole review has no line or file. Write it at the top of the comments list beside
+the diff, so the reader keeps their place in the code. Keep the same editor, attachments and rules
+for saving and undoing a deletion.
+
 Save while the reader types. Let the reader choose whether Enter or Shift+Enter ends the edit,
 because people are used to both. Until they do, Enter starts a new line, so that none ends a comment
 by mistake. There is no button to save or cancel, and only a failure says anything. Save one text at

@@ -5,7 +5,16 @@ import { rowAfterKey } from '../../kit/keyboard/rowKeys.ts';
 import { commands } from '../commands.ts';
 import { isForField } from '../DiffView/spaceKey.ts';
 
-type Pressed = 'closed' | 'back' | 'shown' | 'next' | 'previous' | 'whole' | 'compared' | 'named';
+type Pressed =
+  | 'reviewComment'
+  | 'closed'
+  | 'back'
+  | 'shown'
+  | 'next'
+  | 'previous'
+  | 'whole'
+  | 'compared'
+  | 'named';
 
 const keys: Readonly<Record<string, Pressed>> = {
   [commands.backInDiff.key]: 'back',
@@ -56,6 +65,10 @@ const isLetter = (key: string) => key.length === 1 && key !== ' ' && !shared.has
 
 /** What a key means outside the list. The diff says itself when Escape is not for a selection. */
 const meaningOf = (key: string, event: KeyboardEvent): Pressed | undefined => {
+  if (key === commands.comment.key && !event.shiftKey && isIn(event, '.beside[data-comments]')) {
+    return 'reviewComment';
+  }
+
   if (key === 'Escape') {
     return isIn(event, '.reviewPane') ? undefined : 'closed';
   }

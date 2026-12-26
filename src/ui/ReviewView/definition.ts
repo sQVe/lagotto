@@ -239,6 +239,10 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   /** Asked for in a menu, which gives the focus back first. */
   RequestedFileComment: { index: Schema.optionalKey(Schema.Int) },
   PressedFileComment: { index: Schema.UndefinedOr(Schema.Int) },
+  PickedReviewComment: {},
+  RequestedReviewComment: {},
+  StartedReviewComment: { id: Schema.String },
+  EndedReviewComment: { id: Schema.String, focus: Schema.Boolean },
   RequestedComment: {},
   PressedComment: {},
   ChangedComment: { comment: ShownComment },
@@ -578,6 +582,7 @@ const ReviewModel = Schema.Union([
     line: Schema.UndefinedOr(Spot),
     sequence: Schema.Int,
     beside: Beside,
+    hasReviewEditor: Schema.optionalKey(Schema.Boolean),
     /** The file and line of the change last jumped to, for a screen reader. */
     reached: Schema.String,
     closed: Schema.Array(Schema.Int),
