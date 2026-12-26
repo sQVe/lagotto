@@ -152,7 +152,10 @@ Use a review with folders and enough files to scroll the tree.
    every file still in the tree and a bar “2 files selected” at the bottom, with a cross. Add
    another, then take the first away. Clear them, do the same on the current file and expect it
    alone. Expect the current file in bold among the selected ones. Expect selected files next to
-   each other to form one block, with round corners only at its top and bottom.
+   each other to form one block, with round corners only at its top and bottom. Clear them, scroll
+   to the end of the tree, click the last file but one and add the last one, first with Ctrl and a
+   click and then with Shift and ↓. Expect its row above the bar each time. Make the window much
+   shorter in one step and expect the row still in sight.
 2. Click a file, then another one with Shift. Expect every file between them. Shift+click one on the
    other side of the first. Hold Ctrl and click a folder twice, open and closed. Expect all its
    files to come and go, and a closed folder to look selected.
@@ -189,7 +192,8 @@ Use a review with folders and enough files to scroll the tree.
     R, and expect the next one in Files. Clear the rest with files selected. Expect the selected
     files to stay in Files and in the diff, and the others in Done.
 11. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
-    Expect the tree to stay where you scroll it, and both files selected. Reload and expect none.
+    Expect the tree to stay where you scroll it, and both files selected. Make the window much
+    shorter in one step and expect the tree to stay. Reload and expect none.
 
 ## Review one file at a time
 
@@ -464,7 +468,12 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    Repeat with Ctrl+K. Open the sidebar with the button and press Space. Expect the current change
    marked as viewed.
 6. Reload with the sidebar closed. Expect it closed. Make the window 600 pixels wide and expect the
-   button to work there too. Expect a long path to shorten beside it.
+   button to work there too. Expect a long path to shorten beside it. With two changed files four
+   folders deep and another one in each folder above them, make the window 700 pixels high, go to
+   the first of the two with N and open the sidebar. Expect the whole row of the current file.
+   Scroll the tree to the other one, click it and expect the review at it. Make the window much
+   lower and then much higher, each in one step, and expect the whole row each time. Select the
+   other file too, press Escape and expect the whole row that has the outline.
 7. In Electron, close the sidebar, also with another base chosen. Drag the window by the empty part
    of the header at the top, and with no matching file by the empty page. Click the file name and
    expect the file to close. Click the button and the window buttons, and expect each to work. Edit

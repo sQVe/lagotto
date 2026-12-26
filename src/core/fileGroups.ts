@@ -52,6 +52,18 @@ const generatedReason = (path: string, name: string) => {
   return generatedNames.find(([pattern]) => pattern.test(name))?.[1];
 };
 
+const isTest = (path: string, name: string) => {
+  if (testFolder.test(path)) {
+    return true;
+  }
+
+  const isDocsOrConfig = docsName.test(name) || configName.test(name);
+  // `configName` matches every name that starts with a dot, such as `.pnpmfile.test.cjs`.
+  const canBeTest = codeName.test(name) || !isDocsOrConfig;
+
+  return canBeTest && testName.test(name);
+};
+
 /** `marked` is what the repository's own attributes say, when they say anything. */
 export const classify = (path: string, marked?: boolean): { group: Name; reason?: string } => {
   const name = path.slice(path.lastIndexOf('/') + 1);
@@ -66,7 +78,7 @@ export const classify = (path: string, marked?: boolean): { group: Name; reason?
     return { group: 'generated', reason };
   }
 
-  if (testFolder.test(path) || testName.test(name)) {
+  if (isTest(path, name)) {
     return { group: 'tests' };
   }
 

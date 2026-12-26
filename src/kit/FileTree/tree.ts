@@ -10,7 +10,7 @@ import {
   readKey,
   readSortKey,
 } from './keys.ts';
-import { listPlace } from './listPlace.ts';
+import { coveredPick, listPlace } from './listPlace.ts';
 import type { Files, Folds, Report, View } from './model.ts';
 import { countFiles, foldersIn, shortNames } from './paths.ts';
 import { rowButton } from './rowButton.ts';
@@ -629,20 +629,23 @@ export const drawTree = (
 
   shadow?.addEventListener('scroll', over.refresh, { capture: true, passive: true });
 
+  const { fileRow } = rowHeights;
+
+  const scrolled = () =>
+    shadow?.querySelector('[data-file-tree-virtualized-scroll]')?.scrollTop ?? 0;
+
   let height = node.clientHeight;
 
-  // What appears below the list can cover the file that the reader just picked at its end.
   const resized = new ResizeObserver(() => {
-    const { bottom } = node.getBoundingClientRect();
-
-    const row = shadow?.querySelector('[data-item-selected="true"]');
-    const end = row?.getBoundingClientRect().bottom ?? 0;
-    const isCovered = end > bottom && end <= bottom + height - node.clientHeight;
+    const top = scrolled();
+    const first = Math.floor(top / fileRow);
+    const drawn = tree.getVisibleRows(first, first + Math.ceil(height / fileRow));
+    const covered = coveredPick(drawn, top, height, node.clientHeight);
 
     height = node.clientHeight;
 
-    if (isCovered) {
-      showCurrent();
+    if (covered !== undefined) {
+      tree.scrollToPath(covered.path, { focus: false, offset: 'nearest' });
     }
   });
 

@@ -112,6 +112,9 @@ its files, its closed folders or the current file. After any other change, such 
 viewed, we make it redraw by setting its icons again. Each upgrade needs a new patch until the
 library offers a way to keep the rows.
 
+The patch also leaves room for one row below the folders that stick to the top. In a short list, as
+in a narrow window, folders inside folders would otherwise cover every file.
+
 We keep the selected files ourselves, although the library can select rows. It selects only rows on
 screen, so it would pass by the files in a closed folder, and it copies the whole selection for each
 row we add. We therefore handle the keys and clicks that select, and set the ARIA attributes.

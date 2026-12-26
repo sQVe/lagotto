@@ -109,7 +109,7 @@ overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.3.8001
 
 patchedDependencies:
-  '@pierre/trees@1.4.0': fba3f46cab7fd14c1887f1c66fb9b9a0f9e888001f016549653cea9a5ebe9071
+  '@pierre/trees@1.4.0': 6cf4167471f7bc92d585a216ac68bb001ae3601a47f3bfaa9bab99fdae8d7bc7
   vscode-diff@3.0.1: 609d4677bb6b865d5288ad7f63d0f6bdbe03371dbe16290077637c8d97ed1d9b
 
 importers:
@@ -145,7 +145,7 @@ importers:
         version: 1.7.3(@shikijs/themes@4.6.1)
       '@pierre/trees':
         specifier: 1.4.0
-        version: 1.4.0(patch_hash=fba3f46cab7fd14c1887f1c66fb9b9a0f9e888001f016549653cea9a5ebe9071)(@pierre/theme@2.1.0)(@shikijs/themes@4.6.1)(shiki@4.6.1)
+        version: 1.4.0(patch_hash=6cf4167471f7bc92d585a216ac68bb001ae3601a47f3bfaa9bab99fdae8d7bc7)(@pierre/theme@2.1.0)(@shikijs/themes@4.6.1)(shiki@4.6.1)
       '@vscode/tree-sitter-wasm':
         specifier: 0.3.1
         version: 0.3.1
@@ -3440,7 +3440,7 @@ snapshots:
       '@shikijs/themes': 4.6.1
       shiki: 4.6.1
 
-  '@pierre/trees@1.4.0(patch_hash=fba3f46cab7fd14c1887f1c66fb9b9a0f9e888001f016549653cea9a5ebe9071)(@pierre/theme@2.1.0)(@shikijs/themes@4.6.1)(shiki@4.6.1)':
+  '@pierre/trees@1.4.0(patch_hash=6cf4167471f7bc92d585a216ac68bb001ae3601a47f3bfaa9bab99fdae8d7bc7)(@pierre/theme@2.1.0)(@shikijs/themes@4.6.1)(shiki@4.6.1)':
     dependencies:
       '@pierre/theming': 1.0.2(@pierre/theme@2.1.0)(@shikijs/themes@4.6.1)(shiki@4.6.1)
       preact: 11.0.0-beta.0

@@ -245,11 +245,13 @@ export const drawHeading = (
 ): Drawn<HTMLHeadingElement, 'h2'> | null => {
   const file = review.files[selected];
 
-  return file && listed.length > 0
-    ? h.h2
-        .class('detailHeading')
-        .children(file.shownPath ?? file.path, h.span(statusNames[file.status] ?? file.status))
-    : null;
+  if (!file || listed.length === 0) {
+    return null;
+  }
+
+  const status = statusNames[file.status] ?? file.status;
+
+  return h.h2.class('detailHeading').children((file.shownPath ?? file.path) + ', ' + status);
 };
 
 export const drawNoMatches = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> | null => {
