@@ -75,10 +75,12 @@ const subject: Subject = {
 };
 
 /** Shows a version and draws a newer one, which takes over at `finish`. */
-const load = (next = newer) => {
+const load = (next = newer, readLines = async () => subject) => {
   const drawing = Promise.withResolvers<undefined>();
   /** What a comment was begun on, by version. */
   const begun: (readonly [number, Subject])[] = [];
+  const shown: number[] = [];
+  const closed = new Set<number>();
   let scrolled = 0;
 
   /** A pane out of sight has no lines that the reader can mean, so it only puts a comment off. */
@@ -89,7 +91,15 @@ const load = (next = newer) => {
         putOff();
       }
     },
-    subject: async () => (version === 0 ? subject : undefined),
+    subject: async () => {
+      const about = version === 0 ? await readLines() : undefined;
+
+      if (closed.has(version)) {
+        throw new Error('Page evicted');
+      }
+
+      return about;
+    },
     holdPlace: () => {
       const from = scrolled;
 
@@ -101,7 +111,9 @@ const load = (next = newer) => {
     leave: () => kept,
     keep: () => kept,
     ready: () => (version === 0 ? Promise.resolve() : drawing.promise),
-    show: () => {},
+    show: () => {
+      shown.push(version);
+    },
     writing: () => ({ texts: new Map() }),
     attaching: () => undefined,
     findPage: () => Promise.resolve(undefined),
@@ -109,7 +121,9 @@ const load = (next = newer) => {
     hasComment: () => false,
     hasFocus: () => true,
     focus: () => {},
-    close: () => {},
+    close: () => {
+      closed.add(version);
+    },
   });
 
   const versions = swapVersions<Given>(draw, start);
@@ -125,7 +139,7 @@ const load = (next = newer) => {
     scrolled += 100;
   };
 
-  return { begun, versions, finish, scroll };
+  return { begun, shown, versions, finish, scroll };
 };
 
 test('a comment asked for while a newer version draws starts there, on the lines on screen', async () => {
@@ -182,6 +196,50 @@ test.for(Object.entries(ways))(
     expect(loading.begun).toEqual([]);
   },
 );
+
+test('a comment that was put off starts after its lines are read', async () => {
+  const reading = Promise.withResolvers<Subject>();
+  const { begun, versions, finish } = load(newer, () => reading.promise);
+
+  versions.follow(commenting);
+  await finish();
+  reading.resolve(subject);
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(begun).toEqual([[1, subject]]);
+});
+
+test('a comment asked for again while its lines are read starts on the lines of the last time', async () => {
+  const reading = Promise.withResolvers<Subject>();
+
+  const last: Subject = {
+    ...subject,
+    covered: { lines: { old: [], new: [[9, 9]] }, under: 'new' },
+  };
+
+  const reads = [reading.promise, Promise.resolve(last)];
+  const { begun, versions, finish } = load(newer, async () => reads.shift() ?? subject);
+
+  versions.follow(commenting);
+  await finish();
+  versions.follow({ ...commenting, sequence: 2 });
+  reading.resolve(subject);
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(begun).toEqual([[1, last]]);
+});
+
+test('a comment on lines that cannot be read does not start, and the newer version shows', async () => {
+  const { begun, shown, versions, finish } = load(newer, () =>
+    Promise.reject(new Error('The page cannot be read')),
+  );
+
+  versions.follow(commenting);
+  await finish();
+
+  expect(begun).toEqual([]);
+  expect(shown).toEqual([1]);
+});
 
 test('a load that nobody comments in starts no comment and leaves the hotkeys alone', async () => {
   const { begun, finish } = load();

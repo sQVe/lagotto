@@ -82,7 +82,10 @@ export const swapVersions = <Given extends Request>(
       const isInPlace = shown.holdPlace();
       const isHere = () => isInPlace() && document.activeElement === activeElement;
 
-      asked = { subject: shown.subject(), isHere };
+      // Lines that cannot be read take no comment.
+      const subject = shown.subject().catch(() => undefined);
+
+      asked = { subject, isHere };
     }
   };
 
@@ -162,6 +165,10 @@ export const swapVersions = <Given extends Request>(
     await newer.ready();
     await shown.attaching();
 
+    const request = asked;
+    // The older version cannot read these lines any more once it closes.
+    const subject = await request?.subject;
+
     if (waiting !== newer) {
       return;
     }
@@ -174,17 +181,16 @@ export const swapVersions = <Given extends Request>(
       return;
     }
 
-    // A file can have come in the meantime, and only this version can put it in its place.
-    if (shown.attaching()) {
+    // A file or a request can have come in the meantime, and only this version can take it.
+    if (shown.attaching() || asked !== request) {
       await swapWhenReady(newer);
     } else {
-      const about = asked?.isHere() === true ? asked.subject : undefined;
+      const isHere = request?.isHere() === true;
 
       asked = undefined;
       swap(page);
-      const subject = await about;
 
-      if (subject) {
+      if (subject && isHere) {
         shown.comment(subject);
       }
     }
