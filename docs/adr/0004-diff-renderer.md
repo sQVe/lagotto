@@ -75,6 +75,14 @@ Reserve a fixed row outside the scroll container for the active file. Move its a
 that row when the inline header has scrolled past the top. This keeps the visible controls and their
 click targets together without switching positioning rules based on scroll speed.
 
+Let Pierre draw the lines, but find the changed words with the comparison from VS Code, from the
+vscode-diff package. Pierre compares a removed line with the added line in the same place, so it
+marks the wrong words when lines were added or moved. VS Code compares all lines of a change as one
+text and joins marks with almost no text between them. We patch one number in the package, so the
+marks are the same as in codediff.nvim, which the owner finds easiest to read. Git still decides
+which lines changed, so draw marks only on those. A large change takes longer to compare than one
+frame, so do it in a worker, ahead of the scroll. The lines show at once and the marks follow.
+
 For Markdown, compare parsed blocks from both revisions with markdown-it and use diff for inline
 word changes. Build DOM nodes from a small set of formatting tokens. Keep HTML inert, represent
 images by text and expose link destinations without navigation. Retain the source renderer for
@@ -85,8 +93,9 @@ hidden changes and when document comparison exceeds its budget.
 The number of mounted rows is independent of the total patch size. We depend on Pierre’s shadow DOM
 for hit testing. The browser cannot select a word in a selection that we draw, so we find the word
 under a double-click ourselves. Highlighting starts afresh at page boundaries, so a multiline token
-can lose its syntax color. A change that crosses a page boundary in one column can lose the marks on
-its words. Copying a large selection can require reading many pages.
+can lose its syntax color. A change that crosses a page boundary in one column can have marks on
+more words than changed, because each page is compared alone. One person maintains vscode-diff. If
+that ends, copy the few files that we use. Copying a large selection can require reading many pages.
 
 ## Alternatives considered
 
@@ -94,4 +103,5 @@ Pierre’s CodeView recycles rows, but native text selection lost its starting p
 row left the viewport. Its line selection cannot represent two partial lines.
 
 Keeping a whole FileDiff mounted preserves native selection but puts every line of a large file in
-the DOM. A custom diff renderer would duplicate Pierre’s layout and highlighting.
+the DOM. A custom diff renderer would duplicate Pierre’s layout and highlighting, and so would a
+comparison of our own duplicate years of work on which marks are easy to read.

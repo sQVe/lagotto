@@ -12,8 +12,9 @@ import { pixels } from '../../../../kit/style/rowHeights.ts';
 import type { Layout } from '../../layout/place.ts';
 import type { Block } from '../../layout/reviewLayout.ts';
 import { diffTheme, diffWorkerPool } from './diffTheme.ts';
-import { markIndents } from './indent.ts';
+import { indentOf, markIndents } from './indent.ts';
 import { summarize } from './summary.ts';
+import { wordMarks } from './wordMarks.ts';
 
 /** An element that is drawn under a line of one version. */
 export interface Note {
@@ -28,7 +29,7 @@ export interface DiffSlot {
   notes: readonly Note[];
   container?: HTMLElement | undefined;
   drawn: boolean;
-  onRender: () => void;
+  onRender: (container: HTMLElement) => void;
 }
 
 export interface Drawing extends CodeStyle {
@@ -126,6 +127,11 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
   const parsed = new Map<number, FileDiffMetadata | null>();
   const rendered = new Map<number, CachedSlot>();
   const pool: DiffSlot[] = [];
+
+  const words = wordMarks(
+    (indent) => indentOf(indent, drawing.tabWidth) * spaceWidth(drawing.font),
+  );
+
   let renderedLines = 0;
 
   const diffOf = (block: Block, text: string): FileDiffMetadata | null => {
@@ -190,7 +196,7 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
               markIndents(container.shadowRoot, tabWidth, space);
             }
 
-            slot.onRender();
+            slot.onRender(container);
           },
         },
         workerPool,
@@ -231,9 +237,12 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
   const prime = (block: Block, text: string) => {
     const fileDiff = diffOf(block, text);
 
-    if (fileDiff && workerPool) {
-      workerPool.primeDiffHighlightCache(fileDiff).catch(() => undefined);
+    if (!fileDiff) {
+      return;
     }
+
+    words.prime(fileDiff);
+    workerPool?.primeDiffHighlightCache(fileDiff).catch(() => undefined);
   };
 
   const annotate = (slot: DiffSlot, notes: readonly Note[]) => {
@@ -269,11 +278,20 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
     if (cached?.slot.container) {
       rendered.delete(block.page);
       renderedLines -= cached.lines;
-      cached.slot.onRender = paint;
+
+      cached.slot.onRender = (container) => {
+        if (cached.slot.fileDiff) {
+          words.show(container, cached.slot.fileDiff);
+        }
+
+        paint();
+      };
+
       node.classList.remove('pageLoading');
       node.replaceChildren(cached.slot.container);
 
       if (cached.slot.fileDiff) {
+        words.show(cached.slot.container, cached.slot.fileDiff);
         annotate(cached.slot, notesOn(cached.slot.fileDiff));
       }
 
@@ -307,7 +325,9 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
     slot.fileDiff = fileDiff;
     slot.notes = notes;
 
-    slot.onRender = () => {
+    slot.onRender = (container) => {
+      words.show(container, fileDiff);
+
       if (state.pendingDraw) {
         state.pendingDraw = false;
         slot.drawn = true;
@@ -349,6 +369,7 @@ export const pageRenderer = (initial: Drawing): PageRenderer => {
       return;
     }
 
+    words.drop(slot.container);
     slot.container.remove();
 
     if (!slot.drawn) {

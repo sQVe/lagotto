@@ -16,23 +16,26 @@ page, or a warm, dark one. Space sets files apart, not borders. Only what lies o
 such as a menu, dialog or comment, has a surface of its own with an edge and a shadow.
 
 Mark changed lines with a green or red line number, and a bar between the number and the code, close
-to the text that it is about. Fill only the words that changed, so the eye goes to them first. In a
-rendered document, give new and removed blocks a faint fill too, because there are no line numbers.
-Orange marks where the reader is and what needs attention.
+to the text that it is about. Give the code of a changed line a faint fill, so the reader sees at
+once which lines belong to the change, and the words that changed a slightly stronger one. The
+number stays on the page. Do this in one column and in two. A new or removed file has no fill,
+because all of it changed and a fill would say nothing. In a rendered document, give new and removed
+blocks a faint fill too. Orange marks where the reader is and what needs attention.
 
 ## Consequences
 
-More of the window belongs to the code, and a comment is easy to tell from it. A line of code that
-is new throughout has no fill, so only its bar and number tell it apart. Those two must stay easy to
-see. New parts have to be set apart by space or tone, which takes more care than drawing a border.
+More of the window belongs to the code, and a comment is easy to tell from it. The fills cover much
+of the window in a large change, so they must stay faint. Marks for viewed, selected, found and
+pointed-at code go on top of them and must stay easy to tell apart. New parts have to be set apart
+by space or tone, which takes more care than drawing a border.
 
 ## Alternatives considered
 
 A darker file list beside a white page is what most tools do. It splits the window in two and makes
 the list compete with the code.
 
-Pale green and red behind whole lines are easier to see from far away. In a large change they cover
-most of the window, and the changed words stand out less.
+A fill behind only the changed words is the calmest. But a reader then has to put the lines of a
+change together from the bar and the numbers, which is hard in one column.
 
 Square, gray panels with thin lines between them save as much space, but every line is one more
 thing to look past.

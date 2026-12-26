@@ -39,12 +39,23 @@
 }
 
 /* Pierre mixes its own line colors, so replace the result with the exact token. */
-[data-line-type='change-addition'] {
-  --diffs-computed-diff-line-bg: var(--color-code-added);
+[data-line-type^='change-'] {
+  --diffs-computed-diff-line-bg: var(--color-code);
 }
 
-[data-line-type='change-deletion'] {
+[data-line][data-line-type='change-addition'] {
+  --diffs-computed-diff-line-bg: var(--color-code-added);
+  --changed-word: var(--color-code-added-word);
+}
+
+[data-line][data-line-type='change-deletion'] {
   --diffs-computed-diff-line-bg: var(--color-code-removed);
+  --changed-word: var(--color-code-removed-word);
+}
+
+/* A file that is new or removed as a whole stays on the page. */
+:host([data-whole]) [data-line][data-line-type^='change-'] {
+  --diffs-computed-diff-line-bg: var(--color-code);
 }
 
 /* The change last jumped to. Its numbers look the same when it is viewed, so the reader can find it. */
@@ -78,6 +89,18 @@
 
 [data-column-number][data-line-type='change-deletion']::before {
   --diffs-deletion-base: var(--color-removed-bar);
+}
+
+[data-changed-tabs] {
+  background-image: linear-gradient(var(--changed-word) 0 0);
+  background-origin: content-box;
+  background-position: calc(var(--tabs-start, 0) * 1ch) 0;
+  background-repeat: no-repeat;
+  background-size: calc((var(--tabs-end, 0) - var(--tabs-start, 0)) * 1ch) 1lh;
+}
+
+::highlight(changed-word) {
+  background: var(--changed-word);
 }
 
 ::highlight(match) {
@@ -126,6 +149,16 @@
   }
 }
 
+[data-lit]:not([data-selected], [data-viewed]) {
+  &[data-line-type='change-addition'] {
+    --changed-word: var(--color-code-added-current-word);
+  }
+
+  &[data-line-type='change-deletion'] {
+    --changed-word: var(--color-code-removed-current-word);
+  }
+}
+
 /* Lines that the reader has viewed stay in place, but look like quiet, unchanged code. */
 [data-viewed] {
   --one-color: var(--color-code-viewed);
@@ -148,11 +181,8 @@
     color: inherit;
   }
 
-  & [data-diff-span] {
-    background: none;
-  }
-
   &:is([data-line-type='change-addition'], [data-line-type='change-deletion']) {
+    --changed-word: transparent;
     --diffs-computed-diff-line-bg: var(--color-code);
   }
 

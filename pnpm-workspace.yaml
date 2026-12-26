@@ -5,3 +5,4 @@ overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.3.8001
 patchedDependencies:
   '@pierre/trees@1.4.0': patches/@pierre__trees@1.4.0.patch
+  vscode-diff@3.0.1: patches/vscode-diff@3.0.1.patch

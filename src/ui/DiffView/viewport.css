@@ -83,8 +83,6 @@
   --diffs-fg-number-override: var(--color-code-number);
   --diffs-addition-color-override: var(--color-code-added-sign);
   --diffs-deletion-color-override: var(--color-code-removed-sign);
-  --diffs-bg-addition-emphasis-override: var(--color-code-added-word);
-  --diffs-bg-deletion-emphasis-override: var(--color-code-removed-word);
   --diffs-token-keyword: var(--color-syntax-keyword);
   --diffs-token-string: var(--color-syntax-string);
   --diffs-token-string-expression: var(--color-syntax-string);

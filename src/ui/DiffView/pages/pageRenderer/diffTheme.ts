@@ -17,7 +17,15 @@ registerCustomCSSVariableTheme(name, {});
 
 const preferredHighlighter = canUseWASM() ? ('highlights' as const) : ('shiki-js' as const);
 
-export const diffTheme = { theme: name, unsafeCSS: shadowStyles, preferredHighlighter };
+/** Lagotto marks the changed words itself. */
+const lineDiffType = 'none' as const;
+
+export const diffTheme = {
+  theme: name,
+  unsafeCSS: shadowStyles,
+  preferredHighlighter,
+  lineDiffType,
+};
 
 export const diffWorkerPool = (): WorkerPoolManager | undefined => {
   if (typeof Worker === 'undefined') {
@@ -37,6 +45,7 @@ export const diffWorkerPool = (): WorkerPoolManager | undefined => {
     highlighterOptions: {
       theme: name,
       preferredHighlighter,
+      lineDiffType,
     },
   });
 };

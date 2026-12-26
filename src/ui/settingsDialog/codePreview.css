@@ -17,16 +17,14 @@
     --word: var(--color-code-added-word);
     --number: var(--color-code-added-sign);
     --bar: var(--color-added-bar);
-
-    background: var(--color-code-added);
+    --fill: var(--color-code-added);
   }
 
   &[data-change='removed'] {
     --word: var(--color-code-removed-word);
     --number: var(--color-code-removed-sign);
     --bar: var(--color-removed-bar);
-
-    background: var(--color-code-removed);
+    --fill: var(--color-code-removed);
   }
 }
 
@@ -40,8 +38,10 @@
 }
 
 .previewCode {
+  flex-grow: 1;
   min-width: 0;
   padding-left: var(--space-4);
+  background: var(--fill, transparent);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 
