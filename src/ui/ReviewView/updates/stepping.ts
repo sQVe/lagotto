@@ -87,7 +87,8 @@ export const steppingUpdates = {
     if (finishing?.files.includes(index) === true) {
       const { files } = finishing;
       const within = { ...model, listed: reachable(model) };
-      const to = finishing.next ?? nextUnviewed(within, index, false) ?? index;
+      const wasWaiting = model.waiting.includes(index);
+      const to = finishing.next ?? nextUnviewed(within, index, wasWaiting) ?? index;
 
       const viewed = model.viewed.filter((other) => !files.includes(other));
 

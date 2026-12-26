@@ -48,6 +48,12 @@ export const finishPause = (page: EventTarget, signal: AbortSignal): FinishPause
       new Promise((resolve) => {
         stay();
 
+        if (signal.aborted) {
+          resolve(false);
+
+          return;
+        }
+
         const over = new AbortController();
 
         const how = {

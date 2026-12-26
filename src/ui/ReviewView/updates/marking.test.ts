@@ -21,6 +21,7 @@ import {
   startWithFour,
 } from '../../../../tests/reviewStories.ts';
 import { linesFrom } from '../../../core/lineRanges.ts';
+import type { Queued } from '../../../core/review.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { ActionMenu } from '../../ActionMenu.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
@@ -360,30 +361,51 @@ it.effect(
     }),
 );
 
+/** Marks one line of the first two files, which leaves lines in the second. */
+const finishFirst = Effect.fn('finishFirst')(function* (
+  queue: readonly (typeof Queued.Type)[] = [],
+) {
+  const story = yield* Story.make(ReviewViewNoDeps, {});
+  const files = four.files.map((file, index) => ({ ...file, additions: index + 1 }));
+
+  story.resolve(
+    ReadReview,
+    ReviewMessage.LoadedReview({
+      comments: { shown: [] },
+      repositories: [],
+      review: { ...four, files },
+      marks: { ...marks, queue },
+      choices: choices('folder'),
+    }),
+  );
+
+  const sent = [0, 1].map((index) => ({ index, lines: linesFrom([], [1]), viewed: true }));
+
+  story.send(ReviewMessage.MarkedLines({ picked: sent, viewed: true, go: true }));
+  story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
+
+  return story;
+});
+
 it.effect('a selection keeps a file that it finished while another one is left', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
-    const files = four.files.map((file, index) => ({ ...file, additions: index + 1 }));
+    const story = yield* finishFirst();
 
-    story.resolve(
-      ReadReview,
-      ReviewMessage.LoadedReview({
-        comments: { shown: [] },
-        repositories: [],
-        review: { ...four, files },
-        marks,
-        choices: choices('folder'),
-      }),
-    );
-
-    const sent = [0, 1].map((index) => ({ index, lines: linesFrom([], [1]), viewed: true }));
-
-    story.send(ReviewMessage.MarkedLines({ picked: sent, viewed: true, go: true }));
-    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
     expect(story.model).toMatchObject({ viewed: [0], finishing: { files: [0] }, selected: 0 });
-
     story.send(ReviewMessage.SkippedFile({ index: 0 }));
     expect(story.model).toMatchObject({ listed: [1, 2, 3], selected: 1 });
+  }),
+);
+
+it.effect('goes on in Review from there when the finished file was in it', () =>
+  Effect.gen(function* () {
+    const story = yield* finishFirst([
+      { index: 0, off: false },
+      { index: 3, off: false },
+    ]);
+
+    story.send(ReviewMessage.SkippedFile({ index: 0 }));
+    expect(story.model).toMatchObject({ waiting: [3], selected: 3 });
   }),
 );
 

@@ -117,8 +117,8 @@ export const pressing = ({
 }: Context): Pressing => {
   const pause = finishPause(globalThis, signal);
   let isPressing = false;
-  /** Whether a file stays open when the lines that are marked finish it. */
-  let isHolding = false;
+  /** The file that stays open when the lines that are marked finish it. */
+  let holding: number | undefined;
   let answer: (() => void) | undefined;
   /** What the reader was at when they finished a file. */
   let finishedAt: ReturnType<typeof pickedFile>;
@@ -140,11 +140,16 @@ export const pressing = ({
 
   /** Goes on from a file that is finished, and says whether that led to another one. */
   const leaveFile = async (index: number) => {
-    isHolding = false;
+    holding = undefined;
 
     if (aside) {
       closeFinished();
 
+      return false;
+    }
+
+    // Nothing answers a version that is about to go.
+    if (isHeldBack()) {
       return false;
     }
 
@@ -177,7 +182,7 @@ export const pressing = ({
       const answered = nextMarks();
 
       isGoing = isHere();
-      isHolding = adding && isGoing;
+      holding = isGoing ? index : undefined;
       report.lines(picked, adding, isGoing);
       await answered;
     }
@@ -191,7 +196,7 @@ export const pressing = ({
       return goesOn && isFinishing(index) && leaveFile(index);
     }
 
-    isHolding = false;
+    holding = undefined;
 
     const next = adding ? await marks.nextFrom(index, change) : change;
 
@@ -406,12 +411,12 @@ export const pressing = ({
   };
 
   const pressPart = () => {
-    // Nobody has seen the next change yet, so this press only goes there.
-    if (pause.press()) {
+    if (isHeldBack()) {
       return;
     }
 
-    if (isPressing || isHeldBack()) {
+    // Nobody has seen the next change yet, so this press only goes there.
+    if (pause.press() || isPressing) {
       return;
     }
 
@@ -427,10 +432,10 @@ export const pressing = ({
     pressSelected,
     pressPart,
     held(files): readonly number[] {
-      const finished = isHolding ? files.filter(isViewed) : [];
+      const finished = files.filter((index) => index === holding && isViewed(index));
 
       // Another key can take the mark back, and later mark the file as a whole.
-      isHolding = finished.length > 0;
+      holding = finished[0];
 
       return finished;
     },

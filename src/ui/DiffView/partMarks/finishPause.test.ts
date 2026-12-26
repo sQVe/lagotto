@@ -80,6 +80,13 @@ test('another press of Space ends the pause at once, and only that one', async (
   expect(pause.press()).toBe(false);
 });
 
+test('a pane that is gone already never goes on', async () => {
+  const gone = finishPause(new EventTarget(), AbortSignal.abort());
+
+  await expect(gone.wait()).resolves.toBe(false);
+  expect(gone.press()).toBe(false);
+});
+
 test('a press just after the pause is for going on too, and later ones are not', async () => {
   const { pause } = start();
 
