@@ -46,6 +46,14 @@ const looksDifferent = (next: View, view: View) => {
   return [isRecounted, isMoved, isCleared, isMarked, isUpdated, isCommented].includes(true);
 };
 
+/** Whether the list goes back to the current file, also when that is still the same one. */
+const returnsToCurrent = (next: View, view: View) => {
+  const isOpened = next.open && !view.open;
+  const isEnded = next.selection.length === 0 && view.selection.length > 0;
+
+  return isOpened || isEnded;
+};
+
 const RenderTree = Mount.makeStream(
   'RenderTree',
   { args: props },
@@ -138,7 +146,7 @@ const RenderTree = Mount.makeStream(
         }: typeof Props.Type) {
           const arranged = nextFiles !== drawn || next.sections !== view.sections;
           const redrawn = looksDifferent(next, view);
-          const opened = next.open && !view.open;
+          const returned = returnsToCurrent(next, view);
           const initialMount = active === undefined;
 
           isGoing ||= next.moves !== view.moves;
@@ -159,7 +167,7 @@ const RenderTree = Mount.makeStream(
             tree.fold(fold.closed);
           }
 
-          if (arranged || opened || initialMount) {
+          if (arranged || returned || initialMount) {
             yield* cancelPending;
             active = selected;
             show(selected);

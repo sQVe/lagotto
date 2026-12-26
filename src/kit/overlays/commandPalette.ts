@@ -5,6 +5,7 @@ import { drawIcon } from '../icons/iconElement.ts';
 import { icons } from '../icons/icons.ts';
 import { keyHints } from '../keyboard/keyHints.ts';
 import { dialog, dialogFooter } from './dialog.ts';
+import { IgnoreHeldEnter } from './heldEnter.ts';
 import { RestPointer } from './restingPointer.ts';
 import { tip } from './Tooltip.ts';
 
@@ -180,6 +181,7 @@ export const commandPalette = <M>(
           parts
             .list(h.div)
             .class(...listClasses)
+            .onMount(IgnoreHeldEnter({}))
             .children(groups),
           more,
         );
