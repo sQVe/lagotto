@@ -83,6 +83,16 @@ test('headings, code and cells are found', () => {
   ]);
 });
 
+test('text around a carriage return on its own is found', () => {
+  const rows = written('# Load\ring\n\n10%\r**50%**\n\n```\n10%\r50%\n```');
+
+  expect(rows.map((row) => row?.map(([, source]) => source))).toEqual([
+    ['Load\ring'],
+    ['10%\r', '50%'],
+    ['10%\r50%'],
+  ]);
+});
+
 test('code at the end of a file with front matter and Windows line endings is found', () => {
   const rows = written('---\r\ntitle: a\r\n---\r\n\r\n    npm start\r\n');
 

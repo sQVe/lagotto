@@ -119,7 +119,10 @@ export const paragraphs = (
   pages: number[],
   edits: Map<number, number>,
 ): Paragraph[] => {
-  const lines = splitLines(source);
+  // Markdown also ends a line at a carriage return, but Git does not. A space keeps each column.
+  const readable = source.replaceAll('\r\n', '\n').replaceAll('\r', ' ');
+  const lines = splitLines(readable);
+  const sourceLines = splitLines(source);
 
   const changes = Array.from(edits);
   const rows: Paragraph[] = [];
@@ -127,7 +130,7 @@ export const paragraphs = (
   const counters: number[] = [];
 
   const add = (start: number, end: number, style: string, parts: Part[], editStart = start) => {
-    const raw = lines.slice(start, end).join('\n');
+    const raw = sourceLines.slice(start, end).join('\n');
 
     const editPages = changes
       .filter(([, line]) => line >= editStart && line < end)
@@ -251,12 +254,10 @@ export const paragraphs = (
     const end = frontMatterEnd(lines);
 
     if (!end) {
-      return source;
+      return readable;
     }
 
-    // YAML would take a carriage return after the last field as a part of it.
-    const written = lines.slice(0, end - 1).map((line) => line.replace(/\r$/u, ''));
-    const text = written.slice(1).join('\n');
+    const text = lines.slice(1, end - 1).join('\n');
 
     if (text.trim() === '') {
       add(0, end, emptyFrontMatter, [{ text: '', marks: [] }]);
@@ -267,7 +268,7 @@ export const paragraphs = (
     const fields = frontMatter(text);
 
     if (fields === null) {
-      return source;
+      return readable;
     }
 
     const style = fields ? 'yamlTable' : 'frontmatter';
@@ -275,7 +276,7 @@ export const paragraphs = (
 
     const row = add(0, end, style, parts);
 
-    const origins = fields ? originsOfFields(fields, written, 1) : originsOfText(text, written, 1);
+    const origins = fields ? originsOfFields(fields, lines, 1) : originsOfText(text, lines, 1);
 
     place(row, origins);
 
@@ -306,10 +307,7 @@ export const paragraphs = (
     }
   };
 
-  // The parser would end a line at a carriage return on its own, which Git counts as part of it.
-  const body = bodySource().replaceAll(/\r(?!\n|$)/gu, ' ');
-
-  for (const token of parser.parse(body, {})) {
+  for (const token of parser.parse(bodySource(), {})) {
     track(token);
 
     if (cell(token)) {
