@@ -843,6 +843,8 @@ file with two changes and hidden lines between them.
     brackets. Tick a task in the middle of an edit, type on, and expect the letters in the comment.
     Click a bold word while the mouse moves a little, and expect a cursor and nothing selected.
     Press Enter many times at the bottom of the window, and expect the cursor to stay in sight.
+    Paste 80 lines near the end of a file with another one below it, then in the last file. Expect
+    the end of the text in sight both times.
 12. Paste a picture in a comment, drop two files between two words, and pick one with the paperclip
     from an empty comment. Expect the picture and the names where you put them, in order, also after
     a reload. Click the picture, expect it large, and press Escape. Press Backspace after a file,
