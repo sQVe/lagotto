@@ -14,6 +14,7 @@ import {
   Found,
   FoundChanges,
   Mark,
+  ListedBranches,
   Marks,
   OpenedLines,
   Part,
@@ -34,6 +35,7 @@ import { FileView, Shown, ShownFile, Spot } from '../DiffView/DiffView.ts';
 import { HiddenBy, Outside } from '../hiding.ts';
 import { Answer } from '../narrowing.ts';
 import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
+import { Switcher } from '../switcher.ts';
 import { DrawnLayout } from '../ViewMenu.ts';
 import { NameAnswer } from './names/answers.ts';
 
@@ -70,6 +72,8 @@ export const Load = Schema.Struct({
   base: Schema.optionalKey(PickedBase),
   /** The branch left by an answer that a mark came before. The host says it only once. */
   left: Review.fields.leftBase,
+  /** The worktree to load, when it is not the one on screen. */
+  folder: Schema.optionalKey(Schema.String),
 });
 
 /** The comments that were copied, and the version that was on screen then. */
@@ -114,6 +118,17 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ClosedSinceProblem: {},
   NotedCopy: {},
   FailedNoteCopy: { version: Schema.Int, message: Schema.String },
+  /** Asked for in a menu, which gives the focus back first. */
+  RequestedSwitcher: {},
+  OpenedSwitcher: {},
+  ClosedSwitcher: {},
+  FadedSwitcher: {},
+  TypedBranch: { query: Schema.String },
+  /** Enter before the branches are known. */
+  EnteredBranch: {},
+  FoundBranches: { found: ListedBranches },
+  FailedBranches: { message: Schema.String },
+  PickedBranch: { folder: Schema.String },
   ViewedFile: { index: Schema.Int },
   PassedEnd: { files: Schema.Array(Schema.Int) },
   ClickedFile: { index: Schema.Int },
@@ -351,6 +366,9 @@ const ReviewModel = Schema.Union([
     startsAt: Schema.UndefinedOr(Schema.Int),
     /** Whether this version is another view of what was on screen, with the current change in place. */
     holdsCurrent: Schema.Boolean,
+    switcher: Switcher,
+    /** The other worktrees that were on screen, the last one first. */
+    visited: Schema.Array(Schema.String),
     /** What changed since this version was read, as far as the last look says. */
     newer: Schema.UndefinedOr(FoundChanges),
     /** Whether anybody can see the window. */
@@ -376,6 +394,8 @@ const ReviewModel = Schema.Union([
     searchProblem: Schema.UndefinedOr(Schema.String),
     /** The paths last found among the files that the review leaves alone. */
     foundUnchanged: Schema.Array(Schema.String),
+    /** The version that the host answers about, which follows the one on screen. */
+    used: Schema.Int,
     /** The branches to compare with, or why they cannot be listed. */
     bases: Schema.UndefinedOr(Bases),
     basesProblem: Schema.UndefinedOr(Schema.String),

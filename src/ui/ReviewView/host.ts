@@ -13,7 +13,7 @@ import {
   ReviewError,
   SearchedFiles,
 } from '../../core/review.ts';
-import { isStartingComment } from '../DiffView/comments/comments.ts';
+import { isSendingComment, isStartingComment } from '../DiffView/comments/comments.ts';
 import { Pages } from '../DiffView/pageReaders.ts';
 import type { PageSource } from '../DiffView/pageReaders.ts';
 import { Connections } from '../reload/connections.ts';
@@ -51,14 +51,26 @@ export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadRe
   );
 }
 
+const waitWhile = (isBusy: () => boolean) =>
+  Effect.sync(isBusy).pipe(
+    Effect.repeat({ while: (busy) => busy, schedule: Schedule.spaced('100 millis') }),
+  );
+
 /** A new comment is only known once it has text, and a load would take it away until then. */
-const waitForComment = Effect.sync(isStartingComment).pipe(
-  Effect.repeat({ while: (isStarting) => isStarting, schedule: Schedule.spaced('100 millis') }),
-);
+const waitForComment = waitWhile(isStartingComment);
+
+/** What is on its way would have no comment to go to, or end up in the next review. */
+const waitForSending = waitWhile(isSendingComment);
 
 /** Reads the review as it is now, while the one on screen stays in use. */
 export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgain', {
-  args: { version: Schema.Int, base: Schema.optionalKey(PickedBase) },
+  args: {
+    version: Schema.Int,
+    folder: Schema.String,
+    base: Schema.optionalKey(PickedBase),
+    /** Whether the reader asked for another review, so that a new comment without text can go. */
+    leaves: Schema.optionalKey(Schema.Literal(true)),
+  },
   success: ReviewMessage,
   mode: 'switch',
 }) {
@@ -66,16 +78,37 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
     Effect.gen(function* () {
       const connections = yield* Connections;
 
-      return ({ version, ...asked }) =>
+      return ({ version, leaves, ...asked }) =>
         connections
           .open(version, (client) => client.readReview(asked).pipe(Effect.timeout('30 seconds')))
           .pipe(
-            Effect.tap(() => waitForComment),
+            Effect.tap(() => (leaves ? waitForSending : waitForComment)),
             Effect.match({
               onSuccess: (opened) => ReviewMessage.LoadedAgain({ version, ...opened }),
               onFailure: (error) => ReviewMessage.FailedLoad({ version, message: explain(error) }),
             }),
           );
+    }),
+  );
+}
+
+export class FindBranches extends Command.Service<FindBranches>()('lagotto/ui/FindBranches', {
+  args: {},
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return () =>
+        Effect.flatMap(current, (client) => client.findBranches()).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: (found) => ReviewMessage.FoundBranches({ found }),
+            onFailure: (error) => ReviewMessage.FailedBranches({ message: explain(error) }),
+          }),
+        );
     }),
   );
 }
@@ -461,6 +494,7 @@ export const hostLayer = Layer.mergeAll(
   ShowLoaded.layer,
   NoteCopy.layer,
   UseVersion.layer,
+  FindBranches.layer,
   SaveChoices.layer,
   SaveMarks.layer,
   SaveComments.layer,

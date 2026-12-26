@@ -48,6 +48,8 @@ interface Palette<M> {
   readonly inColumn: boolean;
   readonly typed: (query: string) => M;
   readonly closed: M;
+  /** Enter while there is nothing to pick yet. */
+  readonly entered?: M | undefined;
   /** Leaves an inner list. */
   readonly back: M | undefined;
 }
@@ -170,6 +172,10 @@ export const commandPalette = <M>(
             .attr('spellcheck', 'false')
             .on('keydown', ({ key, repeat, composing }) => {
               const editing = repeat || composing || palette.query !== '';
+
+              if (key === 'Enter') {
+                return palette.entered;
+              }
 
               return key === 'Backspace' && !editing ? back : undefined;
             }),
