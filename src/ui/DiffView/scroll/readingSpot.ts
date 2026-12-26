@@ -29,7 +29,7 @@ interface Context {
   readonly node: HTMLElement;
   readonly laid: Pick<LaidOut, 'plan' | 'startOf'>;
   readonly mounted: MountedBlocks;
-  readonly scroller: Pick<Scroller, 'scrollPosition' | 'seek'>;
+  readonly scroller: Pick<Scroller, 'read' | 'scrollPosition' | 'seek'>;
   readonly rowHeight: () => number;
   /** Where to scroll for a file, or for what was chosen in it. */
   readonly topFor: (index: number) => number;
@@ -83,7 +83,7 @@ export const readingSpot = ({
   node,
   laid,
   mounted,
-  scroller: { scrollPosition, seek },
+  scroller: { read, scrollPosition, seek },
   rowHeight,
   topFor,
 }: Context): ReadingSpot => {
@@ -108,7 +108,8 @@ export const readingSpot = ({
     const top = Math.max(start, block.top + delta);
 
     // Avoid writing scrollTop when the anchor did not move; writing it cancels compositor smooth scroll.
-    if (Math.abs(top - scrollPosition()) >= subpixel) {
+    // Read it anew, because a new height of the review can already have moved the place.
+    if (Math.abs(top - read(node.scrollTop)) >= subpixel) {
       seek(top);
     }
 
