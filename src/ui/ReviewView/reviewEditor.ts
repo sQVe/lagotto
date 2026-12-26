@@ -15,21 +15,14 @@ interface Context {
   readonly afterPress: (action: () => void) => void;
 }
 
-const write = (
-  node: HTMLElement,
-  id: string,
-  initial: string,
-  { send, saveKey, attachments, afterPress }: Context,
-) => {
+const draft = (id: string, initial: string, send: Context['send']) => {
   let comment = { kind: 'review' as const, id, text: initial };
   let fullest = comment.text;
   let ended = false;
   let typed = false;
 
   const finish = (focus: boolean, remove = false) => {
-    const waiting = !remove && box.attaching() !== undefined;
-
-    if (ended || waiting) {
+    if (ended) {
       return;
     }
 
@@ -47,25 +40,46 @@ const write = (
     send(ReviewMessage.EndedReviewComment({ id, focus }));
   };
 
+  return {
+    finish,
+    ended: () => ended,
+    type: (text: string) => {
+      if (ended) {
+        return;
+      }
+
+      typed = true;
+      comment = { ...comment, text };
+
+      if (text.trim() !== '' && text.length >= fullest.length) {
+        fullest = text;
+      }
+
+      send(ReviewMessage.ChangedComment({ comment }));
+    },
+  };
+};
+
+const write = (
+  node: HTMLElement,
+  id: string,
+  initial: string,
+  { send, saveKey, attachments, afterPress }: Context,
+) => {
+  const edit = draft(id, initial, send);
+
+  const finish = (focus: boolean) => {
+    if (!box.attaching()) {
+      edit.finish(focus);
+    }
+  };
+
   const box = commentBox(
-    comment,
+    { kind: 'review', id, text: initial },
     {
-      type(text) {
-        if (ended) {
-          return;
-        }
-
-        typed = true;
-        comment = { ...comment, text };
-
-        if (text.trim() !== '' && text.length >= fullest.length) {
-          fullest = text;
-        }
-
-        send(ReviewMessage.ChangedComment({ comment }));
-      },
+      type: edit.type,
       remove: () => {
-        finish(true, true);
+        edit.finish(true, true);
       },
       leave: () => {
         finish(true);
@@ -100,10 +114,126 @@ const write = (
   node.append(box.element);
   box.field.focus();
 
-  return { id, box, finish, ended: () => ended };
+  return { id, box, finish, ended: edit.ended };
 };
 
-/** The review owns these boxes. Closing the list must not interrupt a file being attached. */
+const deferUntilRelease = (node: HTMLElement, signal: AbortSignal): Context['afterPress'] => {
+  let pressing = false;
+  const later = new Set<() => void>();
+
+  const release = () => {
+    pressing = false;
+    const ready = Array.from(later);
+
+    later.clear();
+    ready.forEach((action) => setTimeout(action));
+  };
+
+  const listen = { capture: true, signal };
+
+  node.addEventListener(
+    'pointerdown',
+    () => {
+      pressing = true;
+    },
+    listen,
+  );
+
+  globalThis.addEventListener('pointerup', release, listen);
+  globalThis.addEventListener('pointercancel', release, listen);
+
+  return (action) => {
+    if (pressing) {
+      later.add(action);
+    } else {
+      action();
+    }
+  };
+};
+
+/** Closing the list must not interrupt a file being attached. */
+export const reviewEditors = (
+  context: Context,
+): {
+  readonly follow: (holder: HTMLElement | null, id: string | undefined, text: string) => void;
+  readonly stop: () => void;
+} => {
+  let current: string | undefined;
+  const opened = new Map<string, ReturnType<typeof write>>();
+
+  const close = (entry: ReturnType<typeof write>) => {
+    entry.finish(false);
+    entry.box.field.close();
+    entry.box.element.remove();
+
+    if (opened.get(entry.id) === entry) {
+      opened.delete(entry.id);
+    }
+  };
+
+  const retire = (entry: ReturnType<typeof write>) => {
+    if (entry.id === current) {
+      return;
+    }
+
+    const pending = entry.box.attaching();
+
+    if (!pending) {
+      close(entry);
+
+      return;
+    }
+
+    // Undo can open a fresh editor with this id before the old file finishes copying.
+    if (entry.ended()) {
+      opened.delete(entry.id);
+
+      pending
+        .then(() => {
+          close(entry);
+        })
+        .catch(reportError);
+
+      return;
+    }
+
+    pending
+      .then(() => {
+        if (current !== entry.id && opened.get(entry.id) === entry) {
+          close(entry);
+        }
+      })
+      .catch(reportError);
+  };
+
+  return {
+    follow(holder, id, text) {
+      current = id;
+      opened.forEach(retire);
+
+      if (!holder || id === undefined) {
+        return;
+      }
+
+      const active = opened.get(id);
+
+      if (active) {
+        if (!holder.contains(active.box.element)) {
+          holder.append(active.box.element);
+          active.box.field.focus();
+        }
+
+        return;
+      }
+
+      opened.set(id, write(holder, id, text, context));
+    },
+    stop() {
+      opened.forEach(close);
+    },
+  };
+};
+
 export const ReviewEditor = Mount.makeStream(
   'ReviewEditor',
   {
@@ -139,116 +269,16 @@ export const ReviewEditor = Mount.makeStream(
           Effect.forkScoped,
         );
 
-        const opened = new Map<string, ReturnType<typeof write>>();
-        let pressing = false;
-        const later = new Set<() => void>();
-
-        const release = () => {
-          pressing = false;
-          const ready = Array.from(later);
-
-          later.clear();
-          ready.forEach((action) => setTimeout(action));
-        };
-
-        const listen = { capture: true, signal };
-
-        node.addEventListener(
-          'pointerdown',
-          () => {
-            pressing = true;
-          },
-          listen,
-        );
-
-        globalThis.addEventListener('pointerup', release, listen);
-        globalThis.addEventListener('pointercancel', release, listen);
-
-        const close = (entry: ReturnType<typeof write>) => {
-          entry.finish(false);
-          entry.box.field.close();
-          entry.box.element.remove();
-
-          if (opened.get(entry.id) === entry) {
-            opened.delete(entry.id);
-          }
-        };
-
-        const retire = (entry: ReturnType<typeof write>) => {
-          if (entry.id === current.id) {
-            return;
-          }
-
-          const pending = entry.box.attaching();
-
-          if (!pending) {
-            close(entry);
-
-            return;
-          }
-
-          // Undo can open a fresh editor with this id before the old file finishes copying.
-          if (entry.ended()) {
-            opened.delete(entry.id);
-
-            pending
-              .then(() => {
-                close(entry);
-              })
-              .catch(reportError);
-
-            return;
-          }
-
-          pending
-            .then(() => {
-              if (current.id !== entry.id && opened.get(entry.id) === entry) {
-                close(entry);
-              }
-            })
-            .catch(reportError);
-        };
+        const editors = reviewEditors({
+          send,
+          saveKey: () => current.saveKey,
+          attachments,
+          afterPress: deferUntilRelease(node, signal),
+        });
 
         const follow = (next: typeof first) => {
           current = next;
-
-          opened.forEach(retire);
-
-          const holder = node.querySelector<HTMLElement>('.reviewEditor');
-
-          if (!holder || next.id === undefined) {
-            return;
-          }
-
-          const active = opened.get(next.id);
-
-          if (active) {
-            if (!holder.contains(active.box.element)) {
-              holder.append(active.box.element);
-              active.box.field.focus();
-            }
-
-            return;
-          }
-
-          const entry = write(holder, next.id, next.text, {
-            send,
-            saveKey: () => current.saveKey,
-            attachments,
-            afterPress(action) {
-              if (pressing) {
-                later.add(action);
-              } else {
-                action();
-              }
-            },
-          });
-
-          opened.set(next.id, entry);
-        };
-
-        const stop = () => {
-          opened.forEach(close);
+          editors.follow(node.querySelector<HTMLElement>('.reviewEditor'), next.id, next.text);
         };
 
         const update = (next: typeof first) =>
@@ -257,7 +287,7 @@ export const ReviewEditor = Mount.makeStream(
           });
 
         follow(first);
-        yield* Effect.addFinalizer(() => Effect.sync(stop));
+        yield* Effect.addFinalizer(() => Effect.sync(editors.stop));
         yield* Stream.runForEach(changes, update).pipe(Effect.forkScoped);
       }),
     ),
