@@ -1184,7 +1184,10 @@ end, the link destination and the comment. Run both hosts as above.
    view. Check that the top remains reachable when a loading page measures shorter than estimated.
 3. Press Ctrl+K, or ⌘K on macOS, search for `rendered` and run Show previews by default. Check that
    the selected file and scroll position stay the same. Reload to check the default. Switch just
-   this file to the rendered view and reload again. Expect the source.
+   this file to the rendered view and reload again. Expect the source. Then scroll to a lower change
+   of a long Markdown file with no file below it and pick Show preview. Expect the same change at
+   the top. Repeat with a last file whose preview is shorter than the window but whose source is
+   not. Expect V to mark that file, although the one above is at the top.
 4. Add an oversized Markdown document to the large branch journey. Check for an explicit source
    fallback, distant jumps and bounded mounted rows. Follow [cleanup](../README.md#cleanup).
 

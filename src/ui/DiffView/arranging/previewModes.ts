@@ -9,10 +9,13 @@ import type { Renewing } from './renewing.ts';
 
 interface Context {
   readonly laid: Pick<LaidOut, 'plan'>;
-  readonly documents: Pick<Documents, 'loaded' | 'rendered'>;
+  readonly documents: Pick<Documents, 'estimates' | 'loaded' | 'rendered'>;
   /** The files whose preview cannot be drawn. */
   readonly failed: Set<number>;
-  readonly spot: Pick<ReadingSpot, 'current' | 'forgetChange' | 'lineAtTop' | 'stopSettling'>;
+  readonly spot: Pick<
+    ReadingSpot,
+    'current' | 'forgetChange' | 'keepCurrent' | 'lineAtTop' | 'stopSettling'
+  >;
   readonly layout: () => Layout;
   readonly scrollPosition: () => number;
   readonly forgetSelection: Selection['forget'];
@@ -76,9 +79,21 @@ export const previewModes = ({
     }
 
     const side = !block.row || block.row.block === 'del' ? 'left' : 'right';
-    const place = spot.lineAtTop()?.place ?? { page: block.page, side, line: 0 };
+    const page = targets.get(index) ?? block.page;
+    const place = spot.lineAtTop()?.place ?? { page, side, line: 0 };
 
     return placeIn(block.file, place, target).page;
+  };
+
+  /** Lays a preview out as high as its source until it is there, so that the review ends no higher. */
+  const reserveHeight = (index: number) => {
+    const height = laid.plan.blocks
+      .filter((block) => block.index === index && block.page >= 0)
+      .reduce((sum, block) => sum + block.height, 0);
+
+    if (height > 0) {
+      documents.estimates.set(index, height);
+    }
   };
 
   const turn = (index: number, rich: boolean) => {
@@ -97,12 +112,20 @@ export const previewModes = ({
     const target = rich ? 'split' : layout();
     const destination = pageAtTop(index, target);
 
+    if (spot.current === index) {
+      spot.keepCurrent();
+    }
+
     if (rich) {
       failed.delete(index);
       documents.rendered.add(index);
 
-      if (destination !== undefined && !documents.loaded.has(index)) {
-        targets.set(index, destination);
+      if (!documents.loaded.has(index)) {
+        reserveHeight(index);
+
+        if (destination !== undefined) {
+          targets.set(index, destination);
+        }
       }
     } else {
       const view = documents.loaded.get(index);
