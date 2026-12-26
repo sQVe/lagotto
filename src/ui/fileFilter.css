@@ -43,5 +43,5 @@
 
 .searchClear {
   flex-shrink: 0;
-  padding: var(--space-2);
+  padding: var(--space-3);
 }
