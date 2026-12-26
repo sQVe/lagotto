@@ -111,16 +111,25 @@ it.live.each([
   ['a file elsewhere at a full path', { ...claimed, elsewhere: outside('/etc/hostname') }],
   ['a reason about a file that it does not quote', { ...claimed, elsewhere: undefined }],
   ['a claim of another shape', { path: 'queue.ts' }],
-  ['the same file again', other],
-] as const)('leaves out %s and keeps the others in order', ([, wrong]) =>
+] as const)('leaves out %s and keeps the others', ([, wrong]) =>
   Effect.gen(function* () {
     const { answer, suggest, indexOf } = yield* prepare;
 
-    yield* answer(other, wrong, claimed);
+    yield* answer(wrong, other);
 
-    expect((yield* suggest()).map(({ index }) => index)).toEqual([
-      indexOf('other.ts'),
-      indexOf('queue.ts'),
+    expect((yield* suggest()).map(({ index }) => index)).toEqual([indexOf('other.ts')]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('keeps the order of the agent, and the first reason for a file', () =>
+  Effect.gen(function* () {
+    const { answer, suggest, indexOf } = yield* prepare;
+
+    yield* answer(claimed, other, { ...claimed, reason: 'Takes a limit', elsewhere: undefined });
+
+    expect(yield* suggest()).toMatchObject([
+      { index: indexOf('queue.ts'), reason: 'Adds a limit that main.ts passes on' },
+      { index: indexOf('other.ts') },
     ]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
