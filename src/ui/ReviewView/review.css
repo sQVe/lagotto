@@ -375,13 +375,13 @@
     --card-start: var(--space-4);
   }
 
-  /* What drags the window covers the button, and the last element of the page decides. */
+  /* What drags the window covers the buttons, and the last element of the page decides. */
   &::after {
     content: '';
     position: absolute;
     top: var(--button-top);
     left: var(--corner);
-    width: var(--button-size);
+    width: calc(var(--button-size) + var(--space-1) + var(--load-size));
     height: var(--button-size);
     pointer-events: none;
     -webkit-app-region: no-drag;

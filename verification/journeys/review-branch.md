@@ -382,7 +382,8 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    button to work there too. Expect a long path to shorten beside it.
 7. In Electron, close the sidebar. Drag the window by the empty part of the header at the top, and
    with no matching file by the empty page. Click the file name and expect the file to close. Click
-   the button and the window buttons, and expect each to work.
+   the button and the window buttons, and expect each to work. Edit a file, wait for the orange
+   button and click it with a real mouse. Expect the changes. Repeat with no matching file.
 
 ## Collapse and expand all
 
