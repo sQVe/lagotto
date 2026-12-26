@@ -29,10 +29,14 @@ draw the bend dotted, so that it does not seem to be about the other one.
 Save while the reader types. Let the reader choose whether Enter or Shift+Enter ends the edit,
 because people are used to both. Until they do, Enter starts a new line, so that none ends a comment
 by mistake. There is no button to save or cancel, and only a failure says anything. Save one text at
-a time and then the latest one, so that an older text never replaces a newer. An empty comment goes
-away when the reader leaves it. Undo every delete, one by one, because deleting asks no question.
-Offer that in a message for a few seconds. It must not stay over the code, and the hotkey still
-works after it.
+a time and then the latest one, so that an older text never replaces a newer. A page that closes
+cannot wait for that, so send the latest text at once then. The host saves texts in the order they
+arrive. An empty comment goes away when the reader leaves it. Undo every delete, one by one, because
+deleting asks no question. Offer that in a message for a few seconds. It must not stay over the
+code, and the hotkey still works after it.
+
+Keep the comments of a line in the order they were written, and put one that comes back where it was
+among them, because a comment can go on from the one above it.
 
 Let the reader delete all comments at once, because those of an earlier round would otherwise be
 copied again. Undo that as one delete. Never delete comments because the reader copied them or

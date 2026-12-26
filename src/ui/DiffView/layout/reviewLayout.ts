@@ -12,6 +12,8 @@ interface ScrollLanding {
 
 export interface FileEntry extends PagedFile {
   readonly path: string;
+  /** The path as the header shows it, when that differs. */
+  readonly shownPath?: string;
   readonly label: string;
   /** What the label says besides the status, such as the old name. */
   readonly note?: string;

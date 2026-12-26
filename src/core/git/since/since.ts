@@ -199,7 +199,7 @@ export const openVersion: (
     const files = yield* FileSystem.FileSystem;
     // Goes away with the files of the review.
     const folder = yield* files.makeTempDirectory({ directory: whole.folder });
-    const scratch = yield* makeScratch(whole.root, folder);
+    const scratch = yield* makeScratch(whole.gitRoot, folder);
     // Git reads the attributes of the files from this index, because no file is checked out.
     const written = yield* writeTree(scratch, now);
 

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "reviews": [
+    {
+      "repository": "/code/one/.git",
+      "branch": "refs/heads/topic",
+      "folder": "/code/one",
+      "opened": 1000,
+      "state": "a"
+    }
+  ]
+}

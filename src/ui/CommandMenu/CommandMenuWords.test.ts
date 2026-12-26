@@ -33,7 +33,7 @@ const props = {
   restorable: true,
   movedDiff: false,
   comparable: true,
-  files: [{ path: 'src/ui/button.ts' }],
+  files: [{ path: 'src/ui/button.ts', status: 'M' }],
   order: [0],
   listed: [0],
   selected: 0,
@@ -44,6 +44,7 @@ const props = {
   bases: undefined,
   basesProblem: undefined,
   askedBases: 0,
+  used: 0,
   fileFolds: { open: true, closed: true },
   folderFolds: { open: true, closed: true },
 };

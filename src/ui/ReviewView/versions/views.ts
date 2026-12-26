@@ -6,7 +6,7 @@ import { moveBeside } from '../../beside/beside.ts';
 import { sameFiles } from '../../reload/sameFiles.ts';
 import type { SameFiles } from '../../reload/sameFiles.ts';
 import type { Ready } from '../definition.ts';
-import { moveMatches, showNewer } from './newer.ts';
+import { isOtherReview, moveMatches, showNewer } from './newer.ts';
 
 type Newer = Parameters<typeof showNewer>[1];
 
@@ -67,7 +67,10 @@ const returnToWhole = (model: Ready): Ready => {
     recent: same.allNow(model.recent),
     openMatches: same.allNow(model.openMatches),
     comments: model.comments.map(move),
-    deletedComments: model.deletedComments.map((some) => some.map(move)),
+    deletedComments: model.deletedComments.map(({ comments, order }) => ({
+      comments: comments.map(move),
+      order,
+    })),
     beside: moveBeside(
       model.beside,
       same.now,
@@ -93,7 +96,7 @@ const moveNews = ({ newer }: Pick<Ready, 'newer'>, { now }: SameFiles): Ready['n
 
 /** Whether a load brought the same code, as far as the versions of the files say. */
 const isSameCode = (before: Ready['review'], now: Ready['review']) =>
-  before.branch === now.branch &&
+  !isOtherReview(before, now) &&
   before.files.length === now.files.length &&
   before.files.every(({ path, version }, index) => {
     const file = now.files[index];

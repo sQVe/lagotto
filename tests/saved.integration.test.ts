@@ -493,6 +493,55 @@ const commentAt = (id: string, index: number, line: number) => {
   return { kind: 'lines' as const, id, index, under: 'new' as const, text: 'Why?', lines };
 };
 
+it.live('saves the last texts of a window that closes while an earlier save waits', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const started = yield* Deferred.make<undefined>();
+    const release = yield* Deferred.make<undefined>();
+
+    // Holds the first save until the window is closed.
+    const connect = yield* host(root, yield* makeFolders).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        makeTempDirectoryScoped: (options) =>
+          options?.prefix === 'saving-' && options.directory?.endsWith('/comments') === true
+            ? Deferred.succeed(started, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.andThen(service.makeTempDirectoryScoped(options)),
+              )
+            : service.makeTempDirectoryScoped(options),
+      })),
+    );
+
+    const inWindow = windowsOf(connect);
+
+    const index = yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview({});
+        const long = review.files.findIndex(({ path }) => path === 'long.txt');
+        const first = { ...commentAt('first', long, 15), text: 'W' };
+        const last = [commentAt('first', long, 15), commentAt('second', long, 16)];
+
+        yield* Effect.forkChild(client.saveComments({ comments: [first] }));
+        yield* Deferred.await(started);
+
+        yield* Effect.forkChild(client.saveComments({ comments: last }), {
+          startImmediately: true,
+        });
+
+        return long;
+      }),
+    );
+
+    yield* Deferred.succeed(release, undefined);
+    const { comments } = yield* inWindow((client) => client.readReview({}));
+
+    expect(comments.shown).toEqual([commentAt('first', index, 15), commentAt('second', index, 16)]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('saves the other comments when the lines of one are unknown', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
@@ -522,6 +571,55 @@ it.live('saves the other comments when the lines of one are unknown', () =>
 
     expect(Exit.isFailure(result)).toBe(true);
     expect(comments.shown.map(({ id }) => id)).toEqual(['kept']);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('puts a comment that was deleted by mistake back between the others', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, yield* makeFolders));
+
+    const readOrder = inWindow((client) =>
+      Effect.map(client.readReview({}), ({ comments }) => comments.shown.map(({ id }) => id)),
+    );
+
+    /** Deletes a comment and brings it back. */
+    const restore = (id: string) =>
+      inWindow((client) =>
+        Effect.gen(function* () {
+          const { comments } = yield* client.readReview({});
+          const own = comments.shown.filter((comment) => comment.id === id);
+
+          yield* client.saveComments({ comments: own.map((one) => ({ ...one, text: '' })) });
+          yield* client.saveComments({ comments: own });
+        }),
+      );
+
+    yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview({});
+        const other = review.files.findIndex(({ path }) => path !== 'long.txt');
+        const index = review.files.findIndex(({ path }) => path === 'long.txt');
+
+        // The other file has comments from before and after, so an order by file is another one.
+        for (const comment of [
+          { kind: 'file' as const, id: 'before', index: other, text: 'Why?' },
+          commentAt('a', index, 15),
+          commentAt('b', index, 15),
+          commentAt('c', index, 15),
+          { kind: 'file' as const, id: 'after', index: other, text: 'Why?' },
+        ]) {
+          yield* client.saveComments({ comments: [comment] });
+        }
+      }),
+    );
+
+    yield* restore('b');
+    expect(yield* readOrder).toEqual(['before', 'a', 'b', 'c', 'after']);
+    yield* restore('a');
+    expect(yield* readOrder).toEqual(['before', 'a', 'b', 'c', 'after']);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -817,10 +915,12 @@ const prepareBases = Effect.gen(function* () {
   yield* runGit(root, ['add', 'own.txt']);
   yield* runGit(root, ['commit', '-qm', 'Own file']);
   const folders = yield* makeFolders;
+  const repository = yield* files.realPath(root + '/.git');
 
   /** Each window is of a new host, as after a restart. */
   const read = Effect.fnUntraced(function* (name?: string | null, branch?: string) {
-    const asked = name === undefined ? {} : { base: { branch: branch ?? 'feature', name } };
+    const picked = { repository, branch: branch ?? 'feature', name: name ?? null };
+    const asked = name === undefined ? {} : { base: picked };
     const connect = yield* host(root, folders);
 
     return yield* windowsOf(connect)((client) =>

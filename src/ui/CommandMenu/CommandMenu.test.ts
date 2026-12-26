@@ -37,7 +37,10 @@ const props = {
   restorable: false,
   movedDiff: false,
   comparable: true,
-  files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
+  files: [
+    { path: 'src/ui/button.ts', from: 'src/ui/press.ts', status: 'R' },
+    { path: 'docs/guide.md', status: 'M' },
+  ],
   order: [1, 0],
   listed: [1, 0],
   selected: 1,
@@ -48,6 +51,7 @@ const props = {
   bases: undefined,
   basesProblem: undefined,
   askedBases: 0,
+  used: 0,
   fileFolds: { open: true, closed: true },
   folderFolds: { open: true, closed: true },
 };
@@ -76,6 +80,17 @@ const filterList = /^Filter and group files…/u;
 const viewList = /^Diff view…/u;
 
 layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (it) => {
+  it.effect('gives way to the list of branches', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.press('o', shortcut);
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedHotkey', id: 'branches' }]);
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
   it.effect('closes after saving the Markdown default', () =>
     Effect.gen(function* () {
       const play = yield* openList(viewList);
@@ -359,6 +374,27 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
+  it.effect(
+    'finds those files again in another version, only while the reader looks for them',
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(CommandMenu, props);
+        const asked = { _tag: 'TypedFile', query: 'button' };
+
+        yield* play.press('p', shortcut);
+        yield* play.type(search, 'button');
+        play.root.setProps({ ...props, used: 1 });
+        yield* play.expect(search).toHaveValue('button');
+        expect(play.root.emitted).toEqual([asked, asked]);
+
+        yield* play.press('p', shortcut);
+        yield* play.expect(search).toBeAbsent();
+        play.root.setProps({ ...props, used: 2 });
+        yield* play.expect(search).toBeAbsent();
+        expect(play.root.emitted).toEqual([asked, asked]);
+      }),
+  );
+
   it.effect('finds a file by some of its letters, marks them and goes to it', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, props);
@@ -374,9 +410,41 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
+  it.effect.each([
+    ['', 'Deleted · Hidden', 1],
+    ['', 'Untracked', 2],
+    ['login', 'Current', 0],
+    ['config', 'Deleted · Hidden', 1],
+    ['config', 'Untracked', 2],
+  ] as const)(
+    'typing "%s" goes to the right one of two files with the same path: %s',
+    ([query, said, index]) =>
+      Effect.gen(function* () {
+        const files = [
+          { path: 'src/login.ts', status: 'M' },
+          { path: 'src/config.ts', status: 'D' },
+          { path: 'src/config.ts', status: '?' },
+        ];
+
+        const play = yield* HtmlPlay.make(CommandMenu, {
+          ...props,
+          files,
+          order: [0, 1, 2],
+          listed: [0, 2],
+          selected: 0,
+        });
+
+        yield* play.press('p', shortcut);
+        yield* play.expect(options).toHaveCount(3);
+        yield* play.type(search, query);
+        yield* play.click(option(new RegExp('src' + said + '$', 'u')));
+        expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedFile', index });
+      }),
+  );
+
   it.effect('no file is the current one while every file is hidden', () =>
     Effect.gen(function* () {
-      const files = [{ path: 'a.ts' }];
+      const files = [{ path: 'a.ts', status: 'M' }];
       const none = { ...props, files, order: [0], listed: [], selected: 0, recent: [] };
       const play = yield* HtmlPlay.make(CommandMenu, none);
 
@@ -387,7 +455,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
   it.effect('goes back to the file last jumped from with Enter alone', () =>
     Effect.gen(function* () {
-      const files = ['a.ts', 'b.ts', 'c.ts'].map((path) => ({ path }));
+      const files = ['a.ts', 'b.ts', 'c.ts'].map((path) => ({ path, status: 'M' }));
       const order = [0, 1, 2];
 
       const play = yield* HtmlPlay.make(CommandMenu, {
@@ -550,7 +618,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
   it.effect('says how many files it leaves out of a long list', () =>
     Effect.gen(function* () {
-      const files = Array.from({ length: 150 }, (_, index) => ({ path: 'file' + index + '.ts' }));
+      const files = Array.from({ length: 150 }, (_, index) => ({
+        path: 'file' + index + '.ts',
+        status: 'M',
+      }));
 
       const play = yield* HtmlPlay.make(CommandMenu, {
         ...props,
@@ -776,7 +847,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, {
         ...props,
-        files: [{ path: 'src/ui/commands.ts' }],
+        files: [{ path: 'src/ui/commands.ts', status: 'M' }],
         order: [0],
       });
 
@@ -791,7 +862,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, {
         ...props,
-        files: [{ path: 'Show all files' }],
+        files: [{ path: 'Show all files', status: 'M' }],
         order: [0],
       });
 

@@ -22,6 +22,7 @@ export const copyBranchName = 'Copy branch name';
  */
 export const commands = {
   menu: { name: 'Search commands', key: 'k', modified: true },
+  branches: { name: 'Go to branch', key: 'o', modified: true },
   files: { name: 'Go to file', key: 'p', modified: true },
   base: { name: 'Compare with another branch', key: 'b', modified: false },
   sidebar: { name: 'Show or hide sidebar', key: 'b', modified: true, shifted: true },
@@ -88,3 +89,11 @@ export const hotkey = <M>(
     whileTyping,
     whileModal,
   }));
+
+/** The hotkeys that an open menu closes for, because they go on to another list or field. */
+export const hotkeysPastMenu = <M>(
+  pressed: (key: string) => M,
+): readonly HtmlKeyboard.Shortcut<M>[] =>
+  [commands.menu, commands.files, commands.search].flatMap((command) =>
+    hotkey(command, pressed(command.key), { whileModal: true }),
+  );

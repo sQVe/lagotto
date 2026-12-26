@@ -52,7 +52,9 @@ After End, keep the end of the review in place instead, until the reader does so
 height of the last pages is a guess too, so the end moves away when the reader gets there.
 
 Leave out the scrollbar for long lines that do not wrap, because it would take an empty strip below
-every file. They still move sideways with a trackpad or Shift and the wheel.
+every file. They still move sideways with a trackpad or Shift and the wheel. In rendered Markdown,
+each line of code and each row of a table is an element of its own. Move all of a block sideways
+together, so that nothing in it looks cut off on its own.
 
 Draw hidden lines that the reader opens as extra pages. Give them page numbers after those of the
 review, so everything that works with pages needs to know little about them. They are no change, so
@@ -94,11 +96,12 @@ hidden changes and when document comparison exceeds its budget.
 ## Consequences
 
 The number of mounted rows is independent of the total patch size. We depend on Pierre’s shadow DOM
-for hit testing. The browser cannot select a word in a selection that we draw, so we find the word
-under a double-click ourselves. Highlighting starts afresh at page boundaries, so a multiline token
-can lose its syntax color. A change that crosses a page boundary in one column can have marks on
-more words than changed, because each page is compared alone. One person maintains vscode-diff. If
-that ends, copy the few files that we use. Copying a large selection can require reading many pages.
+for hit testing. The browser cannot select a word or a line in a selection that we draw, so we find
+the word under a double-click and the line or paragraph under a triple-click ourselves. Highlighting
+starts afresh at page boundaries, so a multiline token can lose its syntax color. A change that
+crosses a page boundary in one column can have marks on more words than changed, because each page
+is compared alone. One person maintains vscode-diff. If that ends, copy the few files that we use.
+Copying a large selection can require reading many pages.
 
 ## Alternatives considered
 

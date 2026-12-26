@@ -131,6 +131,7 @@ const emptyName = 'Remove all from Review';
 
 const labels = {
   file: 'File',
+  foundFile: 'File',
   folder: 'Folder',
   heading: 'List',
   selection: 'Selection',
@@ -189,15 +190,27 @@ const copyGroup = {
 const displayGroup = (actions: ActionGroup['actions']) =>
   actions.length === 0 ? [] : [{ name: 'Display', actions }];
 
+const filterGroup = (index: number, { paths, alone }: Marked) => {
+  const ending = patternForEnding(paths[index] ?? '');
+  const only = { value: 'only', label: onlyName, disabled: alone === index };
+
+  const hideAlike =
+    ending === undefined ? [] : [{ value: 'hideAlike', label: `Hide ${ending} files` }];
+
+  return {
+    name: 'Filter',
+    actions: [only, { value: 'hide', label: 'Hide this file' }, ...hideAlike],
+  };
+};
+
 const fileActions = (index: number, marked: Marked): readonly ActionGroup[] => {
-  const { paths, closed, viewed, deleted, alone, listed, shown, views } = marked;
+  const { closed, viewed, deleted, listed, shown, views } = marked;
   const fold = { value: 'fold', label: closed.includes(index) ? 'Expand file' : 'Collapse file' };
   const mark = viewed.includes(index) ? 'Mark as not viewed' : 'Mark as viewed';
   const now = shown[index];
   const whole = now ? [{ value: 'whole', label: wholeActions[now] }] : [];
   const drawn = views[index];
   const view = drawn ? [{ value: 'view', label: viewActions[drawn] }] : [];
-  const ending = patternForEnding(paths[index] ?? '');
 
   const display = listed.includes(index) ? [fold, ...whole, ...view] : [];
 
@@ -214,15 +227,6 @@ const fileActions = (index: number, marked: Marked): readonly ActionGroup[] => {
     disabled: deleted.includes(index),
   };
 
-  const only = {
-    value: 'only',
-    label: onlyName,
-    disabled: alone === index,
-  };
-
-  const hideAlike =
-    ending === undefined ? [] : [{ value: 'hideAlike', label: `Hide ${ending} files` }];
-
   return [
     { name: openGroup, actions: [beside, editor] },
     copyGroup,
@@ -234,10 +238,7 @@ const fileActions = (index: number, marked: Marked): readonly ActionGroup[] => {
       ],
     },
     ...displayGroup(display),
-    {
-      name: 'Filter',
-      actions: [only, { value: 'hide', label: 'Hide this file' }, ...hideAlike],
-    },
+    filterGroup(index, marked),
   ];
 };
 
@@ -263,6 +264,12 @@ const fileBesideActions = (index: number, marked: Marked): readonly ActionGroup[
     ...displayGroup([...whole, ...view]),
   ];
 };
+
+/** The list of matches took the place of the file that the area showed last. */
+const foundFileActions = (index: number, marked: Marked): readonly ActionGroup[] => [
+  ...fileBesideActions(index, { ...marked, shownBeside: undefined }),
+  filterGroup(index, marked),
+];
 
 const foldActions = ({ folderFolds: { open, closed } }: Marked) => ({
   actions: [
@@ -350,27 +357,35 @@ const actionsForFile = ({ index, aside }: OpenedMenu, marked: Marked) =>
   aside ? fileBesideActions(index, marked) : fileActions(index, marked);
 
 const actionsFor = (menu: OpenedMenu | null, marked: Marked): readonly ActionGroup[] => {
-  if (menu?.kind === 'file') {
+  if (!menu) {
+    return [];
+  }
+
+  if (menu.kind === 'file') {
     return actionsForFile(menu, marked);
   }
 
-  if (menu?.kind === 'folder') {
+  if (menu.kind === 'foundFile') {
+    return foundFileActions(menu.index, marked);
+  }
+
+  if (menu.kind === 'folder') {
     return folderActions(marked);
   }
 
-  if (menu?.kind === 'heading') {
+  if (menu.kind === 'heading') {
     return headingActions(menu.path, marked);
   }
 
-  if (menu?.kind === 'selection') {
+  if (menu.kind === 'selection') {
     return selectionActions(menu.index);
   }
 
-  if (menu?.kind === 'aside') {
+  if (menu.kind === 'aside') {
     return asideActions(menu.index);
   }
 
-  return menu ? [{ actions: [{ value: 'branch', label: copyBranchName }] }] : [];
+  return [{ actions: [{ value: 'branch', label: copyBranchName }] }];
 };
 
 const copiedFrom = (menu: OpenedMenu | null) =>

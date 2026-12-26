@@ -589,3 +589,97 @@ test('groups deleted rows with their rendered table after lines shift above it',
   expect(table.some((row) => row.block === 'del')).toBe(true);
   expect(new Set(table.map((row) => row.tableStart)).size).toBe(1);
 });
+
+const signs = { del: ['[-', '-]'], ins: ['{+', '+}'] } as const;
+
+/** The text of each row, with signs around what was removed and added. */
+const textWithSigns = (rows: Row[]) =>
+  rows.map(({ parts }) => {
+    const texts = parts.map(({ tag, text }) => {
+      const [start, end] = tag === 'del' || tag === 'ins' ? signs[tag] : ['', ''];
+
+      return start + text + end;
+    });
+
+    return texts.join('');
+  });
+
+const compareLines = (before: string, after: string) =>
+  compareDocuments(reconstruct(before + '\n', ['@@ -1 +1 @@\n-' + before + '\n+' + after + '\n']));
+
+test.for([
+  ['Мы ждём быстрый ответ.', 'медленный', 'Мы ждём [-быстрый-]{+медленный+} ответ.'],
+  ['Αυτός είναι ο παλιός τρόπος.', 'νέος', 'Αυτός είναι ο [-παλιός-]{+νέος+} τρόπος.'],
+  ['זו הדרך הישנה לבדוק.', 'החדשה', 'זו הדרך [-הישנה-]{+החדשה+} לבדוק.'],
+  ['यह पुराना तरीका है।', 'नया', 'यह [-पुराना-]{+नया+} तरीका है।'],
+  ['これは古い方法です。', '新しい', 'これは[-古い-]{+新しい+}方法です。'],
+] as const)('marks the whole word that changed in %s', ([before, word, expected]) => {
+  const old = /\[-(.*)-\]/u.exec(expected)?.[1] ?? '';
+  const rows = compareLines(before, before.replace(old, word));
+
+  expect(textWithSigns(rows)).toEqual([expected]);
+});
+
+test('compares what stands between two signs on its own', () => {
+  const rows = compareLines("Don't run app.old_one:1.4.0", "Don't run app.new_one:1.5.0");
+
+  expect(textWithSigns(rows)).toEqual(["Don't run app.[-old_one-]{+new_one+}:1.[-4-]{+5+}.0"]);
+});
+
+test.for([
+  ['a title', '# Title\n\nold\n'],
+  ['front matter', '---\ntitle: Build\n---\n\nold\n'],
+  ['code', '    npm start\n\nold\n'],
+] as const)('shows %s after a byte order mark as without it', ([, base]) => {
+  const line = base.split('\n').length - 1;
+  const patch = '@@ -' + line + ' +' + line + ' @@\n-old\n+new\n';
+
+  const shown = (text: string) =>
+    compareDocuments(reconstruct(text, [patch])).map(({ style, parts }) => ({ style, parts }));
+
+  expect(shown('\uFEFF' + base)).toEqual(shown(base));
+});
+
+test('says that a change is hidden when only the byte order mark goes', () => {
+  const rows = compareLines('\uFEFF# Title', '# Title');
+
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ style: 'h1', changed: true, hidden: true });
+});
+
+test.for([
+  ['a line takes the place of a closing fence', '~~~\na\n~~~\n', '@@ -3 +3 @@\n-~~~\n+b\n'],
+  ['a closing fence takes the place of a line', '~~~\na\nb\n', '@@ -3 +3 @@\n-b\n+~~~\n'],
+  [
+    'the last line of a block goes with its closing fence',
+    '~~~\na\nb\n~~~\n',
+    '@@ -3,2 +3 @@\n-b\n-~~~\n+c\n',
+  ],
+  [
+    'a closing fence goes above another block',
+    '~~~\na\n~~~\n\nb c\n\n~~~\nd\n~~~\n',
+    '@@ -2,3 +2,2 @@\n a\n-~~~\n \n',
+  ],
+  ['two blocks become one', '~~~\na\n~~~\n\n~~~\nb\n~~~\n', '@@ -3,3 +3 @@\n-~~~\n-\n-~~~\n+x\n'],
+] as const)('says that a change is hidden when %s', ([, base, patch]) => {
+  const rows = compareDocuments(reconstruct(base, [patch]));
+
+  expect(rows.some((row) => row.hidden)).toBe(true);
+});
+
+test('lines of code move sideways with the others of their block, as wide as the widest', () => {
+  const base = '~~~\nold\na longer line\n\t\tb\n~~~\n\n~~~\n古い c\n~~~\n';
+  const patch = '@@ -2,2 +2,2 @@\n-old\n a longer line\n+new\n';
+  const rows = compareDocuments(reconstruct(base, [patch]));
+  const blocks = Map.groupBy(rows, ({ code }) => code);
+
+  const texts = Array.from(blocks, ([code, lines]) => [
+    Object.fromEntries(code?.columns ?? []),
+    textWithSigns(lines),
+  ]);
+
+  expect(texts).toEqual([
+    [{ 0: 13, 2: 1 }, ['[-old-]', 'a longer line', '{+new+}', '\t\tb']],
+    [{ 0: 6 }, ['古い c']],
+  ]);
+});
