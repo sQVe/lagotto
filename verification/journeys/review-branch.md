@@ -808,6 +808,8 @@ file with two changes and hidden lines between them.
    back. Delete one, then run Delete all comments with Ctrl+K. Press Ctrl+Z and expect all of those
    back in their places. Press it again and expect the first one. Empty a comment, press Escape and
    Undo, and expect its text back. Press Ctrl+Z in a comment and expect only its text to change.
+   Press Escape, then Ctrl+Z a few times in the diff, in Filter files and in Ctrl+K. Expect every
+   comment to stay as it is.
 7. Reload, and expect every comment in place. Change a commented line in the working tree, add lines
    above another and reload. Expect the first to say that the line changed and show the old code,
    and the second to have followed its line without a word.
