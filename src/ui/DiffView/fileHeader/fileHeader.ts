@@ -72,9 +72,11 @@ export const countLines = ({
     }));
 
 export const splitPath = (path: string): { folder: string; name: string } => {
-  const start = path.lastIndexOf('/') + 1;
+  // A path may hold line breaks, but a header has room for one line.
+  const line = path.replaceAll(/\r\n?|\n/g, ' ');
+  const start = line.lastIndexOf('/') + 1;
 
-  return { folder: path.slice(0, start), name: path.slice(start) };
+  return { folder: line.slice(0, start), name: line.slice(start) };
 };
 
 const span = (className: string, text = '') => {
