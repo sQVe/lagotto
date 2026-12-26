@@ -122,11 +122,15 @@ export const commentingUpdates = {
     const failed = failSave(context.model, comments, message);
 
     // The same text would fail again, so that waits for the next change.
-    const { model, saving } = hasNewer
-      ? saveComments(failed)
-      : { model: refuseLoad(failed), saving: [] };
+    if (hasNewer) {
+      const { model, saving } = saveComments(failed);
 
-    return context.set(model).run(...saving);
+      return context.set(model).run(...saving);
+    }
+
+    const refused = refuseLoad(failed);
+
+    return context.set(refused.model).run(...refused.run);
   }),
   ClosedCommentsProblem: ReviewDefinition.update('ClosedCommentsProblem', ({ model }) =>
     model.state === 'ready' ? { ...model, commentsProblem: undefined } : model,

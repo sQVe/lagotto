@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { linesFrom } from '../../../core/lineRanges.ts';
 import type { Box } from './box.ts';
-import { diffComments, isStartingComment } from './comments.ts';
+import { diffComments, isSendingComment, isStartingComment } from './comments.ts';
 import type { Comment } from './lines.ts';
 
 /** An element that only knows whether it is in a comment without text. */
@@ -123,5 +123,20 @@ test('an empty comment that the reader left holds up nothing', () => {
   page.activeElement = new FakeElement();
 
   expect(isStartingComment()).toBe(false);
+  comments.close();
+});
+
+test('another review waits only for a comment whose first letter is on its way', () => {
+  const { comments, deliver } = prepare();
+
+  comments.add(0, covered);
+  expect(isSendingComment()).toBe(false);
+
+  typeText('p');
+  page.activeElement = new FakeElement();
+  expect(isSendingComment()).toBe(true);
+
+  deliver();
+  expect(isSendingComment()).toBe(false);
   comments.close();
 });

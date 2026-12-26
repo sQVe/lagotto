@@ -6,6 +6,7 @@ import { expect } from 'vitest';
 
 import {
   answer,
+  savedHide,
   choices,
   foundLine,
   hiding,
@@ -155,13 +156,16 @@ it.effect('Only and Hide work together, and only Hide is saved', () =>
 
     story.send(ReviewMessage.PickedChoices({ changes: { hide: '*.test.ts' } }));
     story.expectExact(saveHide('*.test.ts'));
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '*.test.ts' } }));
+
+    story.resolve(SaveChoices, savedHide('*.test.ts'));
+
     expect(story.model).toMatchObject({ listed: [0], hidden: [1, 2] });
 
     story.send(ReviewMessage.ClickedShowAll());
     story.resolve(KeepFocus, ReviewMessage.MovedFocus());
     story.expectExact(saveHide(''));
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
+
+    story.resolve(SaveChoices, savedHide(''));
 
     expect(story.model).toMatchObject({
       only: '',
@@ -290,7 +294,9 @@ it.effect('says that every file is hidden, and shows them again', () =>
     scene.expect(Locator.text('2 hidden')).toExist();
     scene.click('Show all files');
     scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
-    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
+
+    scene.resolve(SaveChoices, savedHide(''));
+
     scene.expect(HtmlLocator.role('status')).toHaveText('2 files');
   }),
 );
@@ -327,8 +333,18 @@ it.effect('hides what is picked in a menu, after what is hidden already', () =>
 
     scene.resolve(ReadReview, some).expectMount(ResizePanel({}));
     scene.childEmit(ActionMenu, '0', { _tag: 'HidFiles', pattern: '*.yaml' });
-    scene.expectExact(SaveChoices.make({ changes: { hideAlso: ['*.yaml'] } }));
-    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hideAlso: ['*.yaml'] } }));
+
+    scene.expectExact(
+      SaveChoices.make({ changes: { alsoElsewhere: { [review.repository]: ['*.yaml'] } } }),
+    );
+
+    scene.resolve(
+      SaveChoices,
+      ReviewMessage.SavedChoices({
+        changes: { alsoElsewhere: { [review.repository]: ['*.yaml'] } },
+      }),
+    );
+
     scene.expect(Locator.text('1 hidden')).toExist();
   }),
 );
@@ -354,7 +370,9 @@ it.effect('hiding the current match elsewhere goes on from the file on screen', 
     story.resolve(SearchText, answer('retry', found));
     story.send(ReviewMessage.ViewedFile({ index: 2 }));
     story.send(ReviewMessage.PickedChoices({ changes: { hide: 'src/a.ts' } }));
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'src/a.ts' } }));
+
+    story.resolve(SaveChoices, savedHide('src/a.ts'));
+
     story.resolve(SearchText, answer('retry', found.slice(1)));
     expect(story.model).toMatchObject({ at: 1, selected: 2 });
   }),
@@ -395,7 +413,9 @@ it.effect('Show all keeps a hidden file that was picked, and shows the rest', ()
     story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
     story.send(ReviewMessage.ClickedShowAll());
     story.resolve(KeepFocus, ReviewMessage.MovedFocus());
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
+
+    story.resolve(SaveChoices, savedHide(''));
+
     expect(story.model).toMatchObject({ listed: [0, 1, 2], hidden: [] });
   }),
 );
@@ -416,13 +436,112 @@ it.effect(
       expect(story.model).toMatchObject({ listed: [0], selected: 0 });
 
       story.send(ReviewMessage.PickedChoices({ changes: { hide: 'docs/' } }));
-      story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'docs/' } }));
+
+      story.resolve(SaveChoices, savedHide('docs/'));
+
       expect(story.model).toMatchObject({ listed: [0] });
 
       // The filter leaves it out.
       story.send(ReviewMessage.TypedOnly({ patterns: '*.test.ts' }));
       expect(story.model).toMatchObject({ listed: [1] });
     }),
+);
+
+const typeQuery = (query: string) => ReviewMessage.TypedQuery({ query });
+
+it.effect.each([
+  { how: 'the cross in the field', queries: [''] },
+  { how: 'Backspace', queries: ['a.t', 'a.', 'a', ''] },
+  { how: 'a space instead', queries: [' '] },
+])('a viewed file that a search led to stays after $how', ({ queries }) =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('');
+
+    story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+    story.send(typeQuery('a.ts')).send(ReviewMessage.ClickedFile({ index: 0 }));
+    queries.forEach((query) => story.send(typeQuery(query)));
+    expect(story.model).toMatchObject({ query: queries.at(-1), listed: [0], selected: 0 });
+  }),
+);
+
+it.effect('a viewed file that a search led to stays after Show all', () =>
+  Effect.gen(function* () {
+    const story = yield* startFilter('');
+
+    story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+    story.send(ReviewMessage.TypedOnly({ patterns: 'src/' })).send(typeQuery('a.ts'));
+    story.send(ReviewMessage.ClickedFile({ index: 0 })).send(ReviewMessage.ClickedShowAll());
+    story.resolve(KeepFocus, ReviewMessage.MovedFocus());
+    expect(story.model).toMatchObject({ query: '', hidden: [], listed: [0], selected: 0 });
+  }),
+);
+
+/** Finds the first file by name, which is viewed, and searches for all files after that. */
+const searchAfterDone = Effect.gen(function* () {
+  const story = yield* startFilter('');
+
+  story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+  story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+  story.send(typeQuery('a.ts')).send(ReviewMessage.ClickedFile({ index: 0 }));
+
+  return story.send(typeQuery('')).send(typeQuery('s'));
+});
+
+it.effect.each([ReviewMessage.ClickedFile({ index: 2 }), ReviewMessage.PressedPreviousFile()])(
+  'a later search does not go back to a viewed file after %j',
+  (message) =>
+    Effect.gen(function* () {
+      const story = yield* searchAfterDone;
+
+      story.send(message).send(typeQuery(''));
+      expect(story.model).toMatchObject({ listed: [1, 2], selected: 2 });
+    }),
+);
+
+it.effect('a later search does not go back to a viewed file after a mark in another one', () =>
+  Effect.gen(function* () {
+    const story = yield* searchAfterDone;
+    const saved = ReviewMessage.SavedMarks({ marks: [{ index: 1, viewed: true }] });
+
+    story.send(ReviewMessage.ViewedFile({ index: 1 })).send(press(1));
+    story.resolve(SaveMarks, saved).send(typeQuery(''));
+    expect(story.model).toMatchObject({ listed: [2], selected: 2 });
+  }),
+);
+
+it.effect('a later search does not go back to a viewed file after a selection in it', () =>
+  Effect.gen(function* () {
+    const story = yield* searchAfterDone;
+
+    story.send(ReviewMessage.ToggledFiles({ files: [1] })).send(typeQuery(''));
+    story.send(ReviewMessage.ClearedSelection());
+    expect(story.model).toMatchObject({ listed: [1, 2], selected: 1 });
+  }),
+);
+
+it.effect('a search in a review that is all viewed leaves nothing in the diff', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, { ...loaded, marks: { ...marks, viewed: [0, 1] } });
+    story.send(typeQuery('one'));
+    expect(story.model).toMatchObject({ listed: [0], selected: 0 });
+    story.send(typeQuery(''));
+    expect(story.model).toMatchObject({ listed: [] });
+  }),
+);
+
+it.effect('a picked file that the filter leaves out stays after the search is emptied', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.PickedKind({ kind: 'Generated' }));
+    story.send(typeQuery('one')).send(ReviewMessage.PickedFile({ index: 0 }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff()).send(typeQuery(''));
+    expect(story.model).toMatchObject({ query: '', listed: [0, 1], selected: 0 });
+  }),
 );
 
 it.effect('a viewed file that only matches a search leaves the diff with it', () =>

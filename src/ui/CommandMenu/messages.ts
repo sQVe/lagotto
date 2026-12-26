@@ -7,6 +7,7 @@ import { Submenu } from './submenus.ts';
 
 /** The commands whose row comes straight from the table of hotkeys. */
 export const HotkeyCommand = Schema.Literals([
+  'branches',
   'search',
   'nextChange',
   'previousChange',
@@ -69,6 +70,7 @@ export const CommandMenuMessage = UiSchema.TaggedEnum({
   RequestedMenu: {},
   RequestedFiles: {},
   RequestedBases: {},
+  ChangedReview: {},
   ClosedMenu: {},
   OpenedSubmenu: { submenu: Submenu },
   LeftSubmenu: {},

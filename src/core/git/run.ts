@@ -112,13 +112,17 @@ const locate = Effect.fn('locate')(function* (
   return output.slice(0, -1);
 });
 
+/** Finds the top folder of the files of the repository that a folder is in. */
+export const findTop = (folder: string): ReturnType<typeof locate> =>
+  locate(folder, '--show-toplevel');
+
 /**
  * Finds the repository that a folder is in. With `core.worktree`, its files can be in a folder
  * without its `.git`. Then Git runs in a folder in `scratch` that points to the repository.
  */
 export const findPlace = Effect.fn('findPlace')(function* (folder: string, scratch: string) {
   const fs = yield* FileSystem.FileSystem;
-  const top = yield* locate(folder, '--show-toplevel');
+  const top = yield* findTop(folder);
   const gitFolder = yield* locate(folder, '--absolute-git-dir');
   const found = yield* Effect.option(locate(top, '--absolute-git-dir'));
 
