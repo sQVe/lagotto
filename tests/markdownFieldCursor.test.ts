@@ -223,6 +223,7 @@ const pasteInComment = (text: string, rowsBelow: readonly number[]) => {
     laid,
     scroller: scrolling,
     spot,
+    isCurrentWhole: () => true,
     width: { isSame: () => true, renew: () => false },
     heights: {
       forget: doNothing,

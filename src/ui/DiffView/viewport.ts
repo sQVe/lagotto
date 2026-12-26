@@ -348,6 +348,8 @@ export const viewport = (
     rangeIn: matches.rangeIn,
     depthOf: depths.depthOf,
     isStopViewed: marks.isStopViewed,
+    endOf: marks.endOf,
+    isDrawn: () => heights.isDrawn(),
   });
 
   const changes = changeMarks({ ...place, depths, isFileViewed: states.isViewed });
@@ -446,6 +448,7 @@ export const viewport = (
 
   const sizes = resizing({
     ...place,
+    isCurrentWhole: () => spot.chosen !== undefined && reading.isWhole(spot.chosen),
     width,
     heights,
     screen,
@@ -534,6 +537,7 @@ export const viewport = (
       numberOf: stops.numberOf,
     },
     moveTo: move.toChange,
+    pastMarked: move.pastMarked,
     picked: () => spot.chosen,
     currentFile: () => spot.chosen?.index ?? spot.current,
     holdPlace: list.holdPlace,

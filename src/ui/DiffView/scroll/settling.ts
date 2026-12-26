@@ -17,7 +17,7 @@ interface Context {
   readonly mounted: MountedBlocks;
   readonly scroller: Pick<Scroller, 'resize' | 'scrollPosition' | 'seek'>;
   readonly spot: Pick<ReadingSpot, 'checkChosen' | 'checkHeld' | 'chosen' | 'held'>;
-  readonly reading: Pick<CurrentStop, 'chosen' | 'matchPlace' | 'topFor'>;
+  readonly reading: Pick<CurrentStop, 'chosen' | 'isWhole' | 'matchPlace' | 'topFor'>;
   readonly rangeIn: MatchMarks['rangeIn'];
   readonly heights: Pick<BlockHeights, 'measure'>;
   readonly screen: Pick<ReviewDrawing, 'draw' | 'isCurrent'>;
@@ -81,6 +81,13 @@ export const settling = ({
     }
   };
 
+  /** Once both changes are in place, a comment box that opens there may not scroll them away. */
+  const stayWithMarked = () => {
+    if (spot.chosen?.marked !== undefined && reading.isWhole(spot.chosen)) {
+      spot.chosen.settling = false;
+    }
+  };
+
   const settleChange = (index: number) => {
     const block = reading.matchPlace()?.block ?? reading.chosen()?.block;
     const element = block && mounted.get(blockKey(block))?.element;
@@ -96,6 +103,7 @@ export const settling = ({
       draw();
     }
 
+    stayWithMarked();
     panToMatch();
   };
 

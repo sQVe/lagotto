@@ -1,3 +1,4 @@
+import { parsePatchFiles } from '@pierre/diffs';
 import { expect, test } from 'vitest';
 
 import { countLines } from '../../../core/lineRanges.ts';
@@ -109,4 +110,58 @@ test.each([
   ],
 ])('copies %s from a rendered change', async (_, base, patch, copied) => {
   expect((await selectFirst(base, patch)).text).toBe(copied);
+});
+
+/** Two pages of code. The first change goes on from one page to the other. */
+const codePages = [
+  '--- a/a.ts\n+++ b/a.ts\n@@ -1 +1,3 @@\n one\n+two\n+three\n',
+  '--- a/a.ts\n+++ b/a.ts\n@@ -2,3 +4,5 @@\n+four\n five\n six\n+seven\n eight\n',
+];
+
+test('finds the last row of a change that goes on to another page, once that page is here', async () => {
+  const file: FileEntry = {
+    path: 'a.ts',
+    label: 'Modified',
+    kind: 'change',
+    additions: 4,
+    deletions: 0,
+    first: 0,
+    pages: [3, 5],
+    stops: [
+      [1, 2],
+      [6, 7],
+    ],
+  };
+
+  const documents = {
+    rendered: new Set<number>(),
+    loaded: new Map(),
+    measured: new WeakMap<object, number>(),
+    estimates: new Map<number, number>(),
+  };
+
+  const { blocks } = layout([file], new Set(), new Map(), documents, [0]);
+  const stops = stopsIn(blocks, 'split');
+  const cache = pageCache(async (page) => codePages[page] ?? '');
+
+  const marks = partMarks({
+    documents,
+    cache,
+    diffOf: (_, text) => parsePatchFiles(text)[0]?.files[0] ?? null,
+    blocks: () => blocks,
+    stops: () => stops,
+    layout: () => 'split',
+  });
+
+  const endOfFirst = () => {
+    const end = stops[0] && marks.endOf(stops[0]);
+
+    return end && [end.block.page, end.row];
+  };
+
+  await cache.load(0);
+  expect(endOfFirst()).toBeUndefined();
+
+  await cache.load(1);
+  expect(endOfFirst()).toEqual([1, 0]);
 });

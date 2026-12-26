@@ -70,6 +70,8 @@ const goToMatch = (line: number, { isLoading = false } = {}) => {
     scrollPosition: () => node.scrollTop,
     viewHeight: () => node.clientHeight,
     isStopViewed: () => false,
+    endOf: () => undefined,
+    isDrawn: () => true,
   });
 
   const announce = announcing({

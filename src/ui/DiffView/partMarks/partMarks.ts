@@ -64,6 +64,8 @@ export interface PartMarks {
   readonly isStopViewed: (stop: Stop) => boolean;
   readonly linesOf: (stop: Stop) => Promise<Lines>;
   readonly hunkOf: (stop: Stop) => Promise<Hunk | undefined>;
+  /** The last row that Space marks of a change, unless one of its pages is not here. */
+  readonly endOf: (stop: Stop) => Pick<Stop, 'block' | 'row'> | undefined;
   readonly linesIn: (selected: readonly Selected[]) => Promise<PickedLines | undefined>;
   /**
    * The next change of the same file that is not fully viewed, counted from the first one. Fails
@@ -248,6 +250,33 @@ export const partMarks = ({
     return stop.block.row ? hunkInProse(stretches) : hunkInCode(stretches);
   };
 
+  const endOf = (stop: Stop) => {
+    for (const { block, from, to } of stretchesOf(stop).toReversed()) {
+      if (block.rows === undefined) {
+        if (block.row?.changed === true) {
+          return { block, row: 0 };
+        }
+
+        continue;
+      }
+
+      const text = cache.peek(block.page);
+
+      if (text === undefined) {
+        return undefined;
+      }
+
+      const rows = readRows(diffOf(block, text), layout());
+      const row = lastChangedRow(rows, from, to, block.file.commented);
+
+      if (row !== undefined) {
+        return { block, row };
+      }
+    }
+
+    return undefined;
+  };
+
   const linesInCode = async (selected: Extract<Selected, { kind: 'code' }>) => {
     const drawn = layout();
     const pages = new Set(selected.pages);
@@ -317,6 +346,7 @@ export const partMarks = ({
     isStopViewed,
     linesOf,
     hunkOf,
+    endOf,
     linesIn: async (selected) => {
       const read = await Promise.all(selected.map(linesInPart));
       const found = read.flat().toSorted((a, b) => a.block.top - b.block.top || a.row - b.row);
