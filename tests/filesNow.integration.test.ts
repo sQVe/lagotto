@@ -1,4 +1,5 @@
 import { chmod, readdir, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { relative } from 'node:path';
 
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
@@ -334,6 +335,24 @@ it.live('takes a missing index for an empty one, as Git does', () =>
 
     expect(statuses).toEqual(expect.arrayContaining(['kept.txt ?', 'kept.txt D']));
     expect(yield* files.exists(root + '/.git/index')).toBe(false);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('loads a review when the path of the temporary folder is relative', () =>
+  Effect.gen(function* () {
+    const { files, root } = yield* prepare();
+    const folder = yield* files.makeTempDirectoryScoped();
+    // Only this project has the folder it starts with, so from the repository it leads nowhere.
+    const path = 'src/' + relative('src', folder);
+
+    const review = yield* readReview(root).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        makeTempDirectoryScoped: () => Effect.succeed(path),
+      })),
+    );
+
+    expect(statusesIn(review)).toEqual(['edited.txt M', 'new.txt R', 'untracked.txt ?']);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

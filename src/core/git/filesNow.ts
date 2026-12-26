@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { access, copyFile, lstat, readlink, rm, stat, utimes } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
 import { Effect, Option, Semaphore } from 'effect';
@@ -198,7 +199,8 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
 
   /** `git diff` locks and rewrites the index, which would stop the Git commands of others. */
   const copyIndex = Effect.fnUntraced(function* () {
-    const copy = scratch + '/index';
+    // Git would look for a relative path from the repository, and find no index there.
+    const copy = resolve(scratch, 'index');
     const hasIndex = yield* isInGitFolder('index');
 
     yield* attempt(async () => {
