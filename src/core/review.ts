@@ -276,6 +276,18 @@ export const ComparedLines = Schema.Struct({
   quiet: Schema.Array(Schema.Int),
 });
 
+/** A file that the reader's coding agent suggests for review, with a reason that the code bears out. */
+export const Suggestion = Schema.Struct({
+  index: Schema.Int,
+  reason: Schema.String,
+  /** The changed line that the reason is about. */
+  quote: Schema.String,
+  /** A line in the new version of another file that the reason is about too. */
+  elsewhere: Schema.optionalKey(
+    Schema.Struct({ path: Schema.String, line: Schema.Int, text: Schema.String }),
+  ),
+});
+
 const Headings = Schema.Array(
   Schema.Struct({ gap: Schema.Int, line: Schema.Int, text: Schema.String }),
 );
@@ -415,6 +427,12 @@ export class Reviews extends RpcGroup.make(
   Rpc.make('findSimilar', {
     payload: ComparedLines,
     success: Similar,
+    error: ReviewError,
+  }),
+  /** Asks the reader's coding agent which of these files to review, the first one to read first. */
+  Rpc.make('suggestFiles', {
+    payload: { files: Schema.Array(Schema.Int) },
+    success: Schema.Array(Suggestion),
     error: ReviewError,
   }),
   /** Finds files that the review leaves alone by their path, the best match first. */

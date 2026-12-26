@@ -30,6 +30,7 @@ import type {
   Queued,
   ShownComment,
 } from '../core/review.ts';
+import { suggestFiles } from '../core/suggestions/suggestions.ts';
 import { savedViewed } from '../core/viewed/file.ts';
 import { keyOf } from '../core/viewed/queue.ts';
 import type { MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
@@ -511,6 +512,11 @@ export const host = Effect.fn('host')(function* (
     },
     searchText: ({ query, ...where }, { client }) =>
       sessions.get(client.id)?.review.searchText(query, where) ?? reviewGone,
+    suggestFiles: ({ files: indices }, { client }) => {
+      const session = sessions.get(client.id);
+
+      return session ? suggestFiles(session.review, indices) : reviewGone;
+    },
     findUnchanged: ({ query }, { client }) =>
       sessions.get(client.id)?.review.findUnchanged(query) ?? reviewGone,
     openUnchanged: ({ path }, { client }) =>

@@ -16,6 +16,7 @@ import type { ComparedLines, HiddenLines, PageResult, SearchedFiles, Side } from
 import { isSearchable, textPattern } from '../textPattern.ts';
 import { captureDiff, captureUntracked } from './capture.ts';
 import type { Capture } from './capture.ts';
+import { rangeOf } from './diffText.ts';
 import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
 import { writeNewFile } from './newFile.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
@@ -369,6 +370,24 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
+    /** Reads the diff of a file as Git wrote it, or nothing when it is larger than the limit. */
+    const readDiff = Effect.fn('readDiff')(
+      function* (id: number, limit: number) {
+        const file = files[id];
+
+        if (!file) {
+          return yield* new ReviewError({ message: 'Unknown file.' });
+        }
+
+        const { start, end } = rangeOf(file, slices);
+
+        return end - start > limit
+          ? undefined
+          : (yield* readPatch(snapshot, file)).toString('utf8');
+      },
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
     const readBase = Effect.fn('readBase')(function* (id: number) {
       const file = files[id];
 
@@ -718,11 +737,14 @@ const build = Effect.fn('build')(
       readOldFile,
       readHidden,
       readChanges,
+      readDiff,
       readVersions,
       searchText,
       findSimilar,
       findUnchanged: unchanged.find,
       openUnchanged: unchanged.open,
+      readUnchanged: (path: string) =>
+        Effect.map(unchanged.read(path), (bytes) => linesOf(bytes.toString('utf8'))),
       findChanges,
     };
   },

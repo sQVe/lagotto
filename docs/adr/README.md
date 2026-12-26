@@ -41,6 +41,7 @@ enough to understand the choice and why in one reading.
 - [0007: Use existing coding agent subscriptions](./0007-agent-subscriptions.md)
 - [0008: Start AI reviews inside Lagotto](./0008-in-app-review.md)
 - [0009: Give AI reviewers read-only access to the repository](./0009-read-only-review.md)
+- [0044: Ask the reader's coding agent and check its answer in code](./0044-ask-coding-agent.md)
 
 ### UI verification
 

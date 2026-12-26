@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Deferred, Effect, Exit, FileSystem, Layer, Schedule } from 'effect';
+import { ConfigProvider, Deferred, Effect, Exit, FileSystem, Layer, Schedule, Scope } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import { Socket } from 'effect/socket';
 import { describe, expect } from 'vitest';
@@ -194,6 +194,52 @@ describe.each(['desktop', 'browser'])('the editor over %s', (mode) => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });
+
+it.live('stops the coding agent when the window closes', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const tools = yield* files.makeTempDirectoryScoped();
+    const started = tools + '/started';
+    const script = `#!/bin/sh\necho $$ > '${started}.part'\nmv '${started}.part' '${started}'\nsleep 60\n`;
+
+    yield* createFixture(root);
+    yield* files.writeFileString(tools + '/claude', script);
+    yield* files.chmod(tools + '/claude', 0o755);
+
+    const searched = ConfigProvider.fromUnknown({ PATH: tools + ':/usr/bin:/bin' });
+
+    const connect = yield* host(root, yield* makeFolders).pipe(
+      Effect.provideService(ConfigProvider.ConfigProvider, searched),
+    );
+
+    const window = yield* Scope.make();
+
+    const client = yield* Effect.gen(function* () {
+      const socket = yield* connectAs('browser', connect);
+      const transport = Layer.succeed(Socket.Socket)(socket);
+      const protocol = yield* Layer.build(clientProtocol.pipe(Layer.provide(transport)));
+
+      return yield* RpcClient.make(Reviews).pipe(Effect.provide(protocol));
+    }).pipe(Scope.provide(window));
+
+    const early = yield* Effect.flip(client.suggestFiles({ files: [0] }));
+
+    expect(early.message).toContain('Reload');
+    yield* client.readReview();
+    yield* Effect.forkIn(client.suggestFiles({ files: [0] }), window);
+
+    const agent = yield* files
+      .readFileString(started)
+      .pipe(Effect.retry({ times: 80, schedule: Schedule.spaced('25 millis') }));
+
+    const isGone = Effect.try(() => process.kill(Number(agent), 0)).pipe(Effect.flip);
+
+    yield* Scope.close(window, Exit.void);
+
+    yield* isGone.pipe(Effect.retry({ times: 80, schedule: Schedule.spaced('25 millis') }));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
 
 it.live('rejects a WebSocket from another origin', () =>
   Effect.gen(function* () {

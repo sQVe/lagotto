@@ -24,6 +24,10 @@ interface UnchangedFiles {
   readonly open: (
     path: string,
   ) => Effect.Effect<Opened, ReviewError, ChildProcessSpawner.ChildProcessSpawner>;
+  /** Reads all of such a file. */
+  readonly read: (
+    path: string,
+  ) => Effect.Effect<Buffer, ReviewError, ChildProcessSpawner.ChildProcessSpawner>;
   /** What holds a page that `open` added. */
   readonly fileOf: (page: number) => Readable | undefined;
 }
@@ -103,7 +107,7 @@ export const unchangedFiles = ({
   const added: { readonly first: number; readonly file: Readable }[] = [];
   let known: ReadonlyMap<string, string> | undefined;
 
-  const read = Effect.fn('listUnchanged')(function* () {
+  const readList = Effect.fn('listUnchanged')(function* () {
     if (known) {
       return known;
     }
@@ -135,15 +139,9 @@ export const unchangedFiles = ({
     return listed;
   });
 
-  const list = listing.withPermit(Effect.suspend(read));
+  const list = listing.withPermit(Effect.suspend(readList));
 
-  const load = Effect.fn('openUnchanged')(function* (path: string) {
-    const before = opened.get(path);
-
-    if (before) {
-      return before;
-    }
-
+  const read = Effect.fn('readUnchanged')(function* (path: string) {
     const object = (yield* list).get(path);
 
     if (object === undefined) {
@@ -164,6 +162,17 @@ export const unchangedFiles = ({
       return yield* new ReviewError({ message: 'This file is not text.' });
     }
 
+    return bytes;
+  });
+
+  const load = Effect.fn('openUnchanged')(function* (path: string) {
+    const before = opened.get(path);
+
+    if (before) {
+      return before;
+    }
+
+    const bytes = yield* read(path);
     const patch = unchangedPatch(path, bytes);
     const entries: Entry[] = [];
     const parser = indexPatch([':100644 100644 0 0 ' + unchangedStatus, path], entries, slices, 0);
@@ -217,6 +226,7 @@ export const unchangedFiles = ({
 
       return bestOf(best, query);
     }),
+    read,
     // One at a time, because the pages of a file follow each other.
     open: (path) => opening.withPermit(load(path)),
     fileOf: (page) => added.findLast(({ first }) => page >= first)?.file,

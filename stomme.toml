@@ -30,6 +30,7 @@ imports = [
   "core/git",
   "core/lineRanges",
   "core/review",
+  "core/suggestions",
   "core/viewed",
 ]
 
@@ -148,6 +149,10 @@ imports = ["core/choices", "core/fileGroups", "core/lineRanges"]
 path = "src/core/savedFile"
 public = ["src/core/savedFile/branchFile.ts", "src/core/savedFile/format.ts"]
 imports = ["core/review"]
+
+[modules."core/suggestions"]
+path = "src/core/suggestions"
+imports = ["core/changedLines", "core/plainText", "core/programs", "core/review"]
 
 [modules."core/textPattern"]
 path = "src/core/textPattern.ts"
