@@ -26,8 +26,6 @@ interface FileState {
   readonly id: string | undefined;
   /** Stands for the bytes on the disk. */
   readonly bytes: string | undefined;
-  /** Differs after a file was written again or put back, also with the same bytes. */
-  readonly stamp: string | undefined;
 }
 
 /** What decides the diff: the branch, and the files that differ from the base. */
@@ -42,6 +40,8 @@ interface FilesNow {
   readonly hasBase: boolean;
   /** A file that Git stopped tracking is there twice, as deleted and as new. */
   readonly files: ReadonlyMap<BytePath, readonly FileState[]>;
+  /** What Git reads for the diff, so also the files that were only touched. */
+  readonly seen: ReadonlyMap<BytePath, Seen>;
 }
 
 interface FileWatch<R> {
@@ -51,6 +51,7 @@ interface FileWatch<R> {
 /** What a file is on the disk, and when it was last changed. */
 interface Seen {
   readonly mode: string;
+  /** Differs after a file was written again or put back, also with the same bytes. */
   readonly stamp: string;
   readonly bytes: string;
 }
@@ -244,8 +245,10 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   const readDifferences = Effect.fnUntraced(function* () {
     const ancestor = yield* run(['merge-base', 'HEAD', baseRef]);
 
+    const files = new Map<BytePath, FileState[]>();
+
     if (ancestor.code !== 0) {
-      return undefined;
+      return { hasBase: false, files, seen: new Map<BytePath, Seen>() };
     }
 
     const base = ancestor.bytes.toString('latin1').slice(0, -1);
@@ -265,7 +268,6 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
     const entries = readEntries(listed);
     const present = entries.filter(({ newMode }) => newMode !== noMode);
     const seen = yield* lookAll([...present.map(({ path }) => path), ...untracked]);
-    const files = new Map<BytePath, FileState[]>();
 
     const add = (path: BytePath, state: FileState) => {
       files.set(path, [...(files.get(path) ?? []), state]);
@@ -277,31 +279,26 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
       const ownId = isUnknown(newId) ? undefined : newId;
       // Git gives no id for a submodule on another commit than the one staged.
       const id = isModule ? (ownId ?? (yield* readHead(path))) : ownId;
-      const found = seen.get(path);
-      const bytes = isModule ? undefined : found?.bytes;
+      const bytes = isModule ? undefined : seen.get(path)?.bytes;
 
-      add(path, { before: oldMode + ' ' + oldId, mode: newMode, id, bytes, stamp: found?.stamp });
+      add(path, { before: oldMode + ' ' + oldId, mode: newMode, id, bytes });
     }
 
     for (const path of untracked) {
       const found = seen.get(path);
 
       if (found) {
-        add(path, { before: noMode + ' ' + '0'.repeat(base.length), id: undefined, ...found });
+        const { mode, bytes } = found;
+
+        add(path, { before: noMode + ' ' + '0'.repeat(base.length), mode, id: undefined, bytes });
       }
     }
 
     for (const path of folders) {
-      add(path, {
-        before: noMode,
-        mode: submoduleMode,
-        id: undefined,
-        bytes: undefined,
-        stamp: undefined,
-      });
+      add(path, { before: noMode, mode: submoduleMode, id: undefined, bytes: undefined });
     }
 
-    return files;
+    return { hasBase: true, files, seen };
   });
 
   const readBranch = Effect.fnUntraced(function* () {
@@ -321,14 +318,13 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
       // A rebase can start or end while the files are read.
       const wasRebasing = yield* isRebasing;
 
-      const [head, files] = yield* Effect.all([readBranch(), readDifferences()], {
+      const [head, differences] = yield* Effect.all([readBranch(), readDifferences()], {
         concurrency: 'unbounded',
       });
 
       return {
         ...head,
-        files: files ?? new Map<BytePath, FileState[]>(),
-        hasBase: files !== undefined,
+        ...differences,
         isRebasing: wasRebasing || (yield* isRebasing),
       };
     }).pipe(looking.withPermits(1)),

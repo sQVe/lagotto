@@ -22,6 +22,7 @@ const createBranch = Effect.fn('createBranch')(function* (command: string) {
 
   yield* runGit(root, ['init', '-q', '-b', 'main']);
   yield* write('base.txt', 'base\n');
+  yield* write('kept.txt', 'kept\n');
   yield* runGit(root, ['add', '.']);
   yield* runGit(root, ['commit', '-qm', 'Base']);
   yield* runGit(root, ['branch', 'other']);
@@ -36,6 +37,16 @@ const createBranch = Effect.fn('createBranch')(function* (command: string) {
 
   return root;
 });
+
+/** Puts the file back when a failed read closes the snapshot. */
+const putBack = (path: string, text: string) =>
+  Effect.updateService(FileSystem.FileSystem, (files) => ({
+    ...files,
+    open: (opened, options) =>
+      Effect.tap(files.open(opened, options), () =>
+        Effect.addFinalizer(() => Effect.orDie(files.writeFileString(path, text))),
+      ),
+  }));
 
 it.effect('reads the changes again when a file goes after Git listed it', () =>
   Effect.gen(function* () {
@@ -61,19 +72,29 @@ it.effect('reads the changes again when the file is back as it was', () =>
     // Making the folder succeeds once, so the file goes in the first read only.
     const root = yield* createBranch('mkdir .git/gone && rm b.txt');
 
-    const review = yield* readReview(root).pipe(
-      Effect.updateService(FileSystem.FileSystem, (files) => ({
-        ...files,
-        // The file is put back when the failed read closes the snapshot.
-        open: (path, options) =>
-          Effect.tap(files.open(path, options), () =>
-            Effect.addFinalizer(() =>
-              Effect.orDie(files.writeFileString(root + '/b.txt', 'edited b.txt\n')),
-            ),
-          ),
-      })),
-    );
+    const review = yield* readReview(root).pipe(putBack(root + '/b.txt', 'edited b.txt\n'));
 
+    expect(review.files.map(({ path }) => path)).toEqual(['a.txt', 'b.txt', 'c.txt']);
+    expect(yield* review.findChanges).toEqual({ files: [], added: 0 });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('reads the changes again when a file that was only touched is back', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+
+    // Git reads a.txt for other commands too, which must not make the file go before it is listed.
+    const isWholeDiff = "ps -ww -o args= -p $PPID | grep -q -e '--find-renames --no-abbrev'";
+    const root = yield* createBranch(isWholeDiff + ' && mkdir .git/gone && rm kept.txt');
+
+    // Git reads a.txt before kept.txt only when the base has both.
+    yield* runGit(root, ['commit', '-qm', 'Staged']);
+    yield* runGit(root, ['branch', '-f', 'main']);
+    yield* files.utimes(root + '/kept.txt', 1, 1);
+
+    const review = yield* readReview(root).pipe(putBack(root + '/kept.txt', 'kept\n'));
+
+    expect(yield* files.exists(root + '/.git/gone')).toBe(true);
     expect(review.files.map(({ path }) => path)).toEqual(['a.txt', 'b.txt', 'c.txt']);
     expect(yield* review.findChanges).toEqual({ files: [], added: 0 });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -100,6 +121,8 @@ it.effect.each([
     const object = yield* runGit(root, ['rev-parse', 'main:base.txt']);
     let tries = 0;
 
+    // A file that was only touched is no reason to read again.
+    yield* files.utimes(root + '/kept.txt', 1, 1);
     yield* files.remove(root + '/base.txt');
     yield* files.remove(root + '/.git/objects/' + object.slice(0, 2) + '/' + object.slice(2));
 
