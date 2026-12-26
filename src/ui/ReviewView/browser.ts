@@ -234,9 +234,9 @@ export const ReadPointed = Command.make('ReadPointed', { args: {} }, () =>
     const { activeElement } = document;
     const inner = activeElement?.shadowRoot?.activeElement ?? activeElement;
     const { menu, menuIndex } = inner instanceof HTMLElement ? inner.dataset : {};
-    const isFile = menu === 'file' && menuIndex !== undefined;
+    const isFile = menu === 'file' || menu === 'foundFile';
 
-    const pointed = isFile ? { index: Number(menuIndex) } : {};
+    const pointed = isFile && menuIndex !== undefined ? { index: Number(menuIndex) } : {};
 
     return ReviewMessage.OpenedBeside(pointed);
   }),
