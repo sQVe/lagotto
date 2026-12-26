@@ -246,7 +246,7 @@ export const drawHeading = (
   return file && listed.length > 0
     ? h.h2
         .class('detailHeading')
-        .children(file.path, h.span(statusNames[file.status] ?? file.status))
+        .children(file.shownPath ?? file.path, h.span(statusNames[file.status] ?? file.status))
     : null;
 };
 

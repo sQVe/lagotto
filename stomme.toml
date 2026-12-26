@@ -1186,6 +1186,7 @@ public = [
 ]
 imports = [
   "core/attachments",
+  "core/hiddenCharacters",
   "core/lineRanges",
   "core/review",
   "kit/controls/button",
@@ -1307,6 +1308,7 @@ imports = ["kit/controls/button", "kit/icons", "kit/overlays/Tooltip", "ui/comma
 path = "src/ui/textSearch"
 public = ["src/ui/textSearch/matchList.ts"]
 imports = [
+  "core/hiddenCharacters",
   "core/review",
   "core/textPattern",
   "kit/controls/button",

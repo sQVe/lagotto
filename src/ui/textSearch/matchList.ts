@@ -1,5 +1,6 @@
 import type { Html } from 'effect/ui/html';
 
+import { showHidden } from '../../core/hiddenCharacters.ts';
 import type { Found } from '../../core/review.ts';
 import { plainButton } from '../../kit/controls/button.ts';
 import { drawIcon } from '../../kit/icons/iconElement.ts';
@@ -63,7 +64,7 @@ export const matchList = <M>(
   };
 
   const drawFile = ({ file, count, rows }: FoundFile) => {
-    const path = files[file]?.path ?? '';
+    const path = showHidden(files[file]?.path ?? '');
     const shown = oneLine(path);
     const start = shown.lastIndexOf('/') + 1;
     const isOpen = open.includes(file);
