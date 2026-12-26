@@ -96,6 +96,10 @@ export const readingSpot = ({
     return line && { ...line, index: block.index, scroll: scrollPosition() };
   };
 
+  // A new height of the review can have moved the page since its place was read.
+  const isAt = (top: number) =>
+    read(node.scrollTop) === scrollPosition() && Math.abs(top - scrollPosition()) < subpixel;
+
   const keepPosition = (block: Block, delta: number) => {
     const { pinned } = spot;
     const isPinned = pinned?.key === blockKey(block);
@@ -108,8 +112,7 @@ export const readingSpot = ({
     const top = Math.max(start, block.top + delta);
 
     // Avoid writing scrollTop when the anchor did not move; writing it cancels compositor smooth scroll.
-    // Read it anew, because a new height of the review can already have moved the place.
-    if (Math.abs(top - read(node.scrollTop)) >= subpixel) {
+    if (!isAt(top)) {
       seek(top);
     }
 

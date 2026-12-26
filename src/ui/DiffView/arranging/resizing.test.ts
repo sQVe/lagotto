@@ -3,10 +3,9 @@ import { expect, test } from 'vitest';
 import { laidOut } from '../layout/laidOut.ts';
 import { layout } from '../layout/reviewLayout.ts';
 import { readingSpot } from '../scroll/readingSpot.ts';
+import type { ReadingSpot } from '../scroll/readingSpot.ts';
 import { scroller } from '../scroll/scroller.ts';
 import { resizing } from './resizing.ts';
-
-const line = { page: 0, side: 'right', line: 40 } as const;
 
 /** A pane that, like in a browser, is as high as its track and never scrolled past its end. */
 const openPane = () => {
@@ -32,12 +31,24 @@ const openPane = () => {
   return { node: node as HTMLElement, track: track as HTMLElement };
 };
 
-/** Scrolls to a line in a file with long lines, then makes the window so wide that none wraps. */
-const widen = (rows: number, wrappedHeight: number, scrollTop: number) => {
+/**
+ * Picks a line in the last of some files, of which the first has long lines. Then makes the window so
+ * wide that none wraps.
+ */
+const widen = (rows: readonly number[], wrappedHeight: number, scrollTop: number) => {
   const pane = openPane();
-  const heights = new Map([[line.page, wrappedHeight]]);
-  const file = { label: 'Modified', kind: 'change', additions: rows, deletions: 0 };
-  const files = [{ ...file, path: 'long.txt', first: line.page, pages: [rows] }];
+  const heights = new Map([[0, wrappedHeight]]);
+  const index = rows.length - 1;
+
+  const files = rows.map((additions, first) => ({
+    path: `${first}.txt`,
+    label: 'Modified',
+    kind: 'change',
+    additions,
+    deletions: 0,
+    first,
+    pages: [additions],
+  }));
 
   const documents = {
     rendered: new Set<number>(),
@@ -47,9 +58,18 @@ const widen = (rows: number, wrappedHeight: number, scrollTop: number) => {
   };
 
   const laid = laidOut(() => layout(files, new Set(), heights, documents));
-  const scrolling = scroller({ ...pane, laid, moved: () => undefined });
 
-  const spot = readingSpot({
+  const scrolling = scroller({
+    ...pane,
+    laid,
+    moved() {
+      if (spot.chosen) {
+        spot.chosen.scroll = scrolling.physicalScrollTop();
+      }
+    },
+  });
+
+  const spot: ReadingSpot = readingSpot({
     ...pane,
     laid,
     mounted: new Map(),
@@ -86,24 +106,34 @@ const widen = (rows: number, wrappedHeight: number, scrollTop: number) => {
   pane.node.scrollTop = scrollTop;
 
   const before = scrolling.scrollPosition();
+  const place = { page: index, side: 'right', line: 40 } as const;
 
-  spot.holdLine({ place: line, offset: 0, top: 0, index: 0, scroll: before });
+  spot.chosen = { index, settling: false, scroll: pane.node.scrollTop, viewport: 400 };
+  spot.holdLine({ place, offset: 0, top: 0, index, scroll: before });
   sizes.followWidth();
   sizes.close();
+  spot.checkChosen();
 
-  return { held: spot.checkHeld()?.place, before, after: scrolling.scrollPosition() };
+  return { spot, before, after: scrolling.scrollPosition() };
 };
 
 test('holds the line at the top when the review now ends above its place', () => {
-  const { held, after } = widen(50, 3000, 2500);
+  const { spot, after } = widen([50], 3000, 2500);
 
-  expect(held).toEqual(line);
+  expect(spot.checkHeld()).toBeDefined();
   expect(after).toBe(550);
 });
 
 test('holds the line at the top when the scroll bar stands for less of a very long review', () => {
-  const { held, before, after } = widen(3_000_000, 90_000_000, 10_000_000);
+  const { spot, before, after } = widen([3_000_000], 90_000_000, 10_000_000);
 
-  expect(held).toEqual(line);
+  expect(spot.checkHeld()).toBeDefined();
   expect(after).toBe(before);
+});
+
+test('keeps the picked line when only files above it get shorter at the end of the review', () => {
+  const { spot } = widen([50, 100], 5000, Number.POSITIVE_INFINITY);
+
+  expect(spot.checkHeld()).toBeDefined();
+  expect(spot.chosen).toBeDefined();
 });
