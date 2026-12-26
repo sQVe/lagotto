@@ -22,6 +22,7 @@ import {
   shownAtFirst,
   viewAtFirst,
 } from '../opening.ts';
+import { choicesFor } from '../projectChoices.ts';
 
 const describeGone = (path: string, hasComments: boolean) =>
   path +
@@ -188,9 +189,15 @@ export const placeOfReader = (
 /** Shows a newer version of the review and keeps what the reader set, opened and closed. */
 export const showNewer = (
   model: Ready,
-  { version, review, marks, comments }: Omit<ReturnType<typeof ReviewMessage.LoadedAgain>, '_tag'>,
+  {
+    version,
+    review,
+    marks,
+    comments,
+    chosen,
+  }: Omit<ReturnType<typeof ReviewMessage.LoadedAgain>, '_tag'>,
 ): Ready => {
-  const { choices, repositories } = model;
+  const { choices } = model;
 
   const current = {
     version,
@@ -201,8 +208,9 @@ export const showNewer = (
 
   // Only what belongs to the window stays.
   if (isOtherReview(review, model.review)) {
+    const chosenNow = choicesFor(model, chosen);
+
     const kept = Struct.pick(model, [
-      'unsaved',
       'problem',
       'settings',
       'lacksFont',
@@ -215,8 +223,10 @@ export const showNewer = (
     ]);
 
     return {
-      ...openReview({ review, marks, comments, choices, repositories }),
+      ...openReview({ review, marks, comments, ...chosenNow }),
       ...kept,
+      unsaved: chosenNow.unsaved,
+      saving: chosenNow.saving,
       ...current,
       visited: visitedAfter(model, review.folder),
       baseNotice: describeBase(model, review),

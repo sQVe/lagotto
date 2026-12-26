@@ -64,6 +64,10 @@ was deleted and not that it was merged, because Git cannot tell after a squash m
 every worktree. Put those that the reader opened first, and of those the ones that changed since,
 because a busy week would otherwise fill the list with branches that need nothing.
 
+List the branches of every repository that the reader opened in one list, because the reader moves
+between them and should not have to pick a repository first. Limit each of the others more than the
+open one, and put those without such branches behind one row.
+
 ## Consequences
 
 A review holds only what the branch changes, also after the base has moved. It can start before

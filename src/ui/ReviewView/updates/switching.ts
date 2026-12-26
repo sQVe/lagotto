@@ -1,7 +1,7 @@
 import { HtmlCommand } from 'effect/ui/html';
 
-import { firstBranch, nameProject, nextToCount } from '../../switcher.ts';
-import { FadeSwitcher, FocusDiff } from '../browser.ts';
+import { firstBranch, isReady, nextToCount, projectsOf } from '../../switcher.ts';
+import { FadeSwitcher, FocusDiff, GoToEnd, WaitForProject } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { CountLeft, FindBranches } from '../host.ts';
@@ -19,8 +19,23 @@ const goTo = (model: Ready, folder: string) => {
 
 const placeOf = (model: Ready) => ({
   ...placeOfReader(model),
-  project: nameProject(model.repositories),
+  projects: projectsOf(model.repositories),
 });
+
+/** Lists the branches of every project, those of the one on screen first. */
+const findBranches = (model: Ready) => {
+  const { finding } = model.switcher;
+
+  const asked = projectsOf(model.repositories)
+    .toSorted((one, other) => Number(other.current) - Number(one.current))
+    .map(({ folder }) => folder)
+    .filter((repository) => !finding.includes(repository));
+
+  return {
+    model: { ...model, switcher: { ...model.switcher, finding: [...finding, ...asked] } },
+    run: asked.map((repository) => FindBranches.make({ repository })),
+  };
+};
 
 /** Counts one branch at a time, so that the computer stays free for the reader. */
 const countNext = (model: Ready) => {
@@ -33,6 +48,26 @@ const countNext = (model: Ready) => {
         run: [CountLeft.make({ folder })],
       };
 };
+
+/** After a project was read or failed: opens what an early Enter waited for, or counts on. */
+const goOn = (model: Ready) => {
+  const { switcher } = model;
+  const place = placeOf(model);
+
+  if (!isReady({ ...switcher, ...place })) {
+    return { model, run: [] };
+  }
+
+  const settled = { ...model, switcher: { ...switcher, isEntered: false } };
+  // The reader did not see that the open project has a problem, and would end up in another one.
+  const waits = switcher.open && switcher.isEntered && switcher.problem === undefined;
+  const first = waits ? firstBranch(switcher, place) : undefined;
+
+  return first === undefined ? countNext(settled) : goTo(settled, first);
+};
+
+const searchFor = (model: Ready, query: string) =>
+  countNext({ ...model, switcher: { ...model.switcher, query, isEntered: false } });
 
 /** Opens the list of branches and goes to another one. */
 export const switchingUpdates = {
@@ -55,12 +90,16 @@ export const switchingUpdates = {
       drawn: true,
       query: '',
       problem: undefined,
+      gaveUp: false,
       counted: [],
       counting: isCounting ? ('before' as const) : ('no' as const),
+      showsQuiet: false,
       isEntered: false,
     };
 
-    return context.set({ ...model, switcher }).run(FindBranches.make({}));
+    const next = findBranches({ ...model, switcher });
+
+    return context.set(next.model).run(...next.run);
   }),
   ClosedSwitcher: ReviewDefinition.update('ClosedSwitcher', (context) => {
     const { model } = context;
@@ -76,6 +115,19 @@ export const switchingUpdates = {
       ? { ...model, switcher: { ...model.switcher, drawn: false } }
       : model,
   ),
+  WaitedForProject: ReviewDefinition.update('WaitedForProject', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    // An early Enter was for the project that is missing, so the reader has to pick again.
+    const switcher = { ...model.switcher, gaveUp: true, isEntered: false };
+    const next = countNext({ ...model, switcher });
+
+    return context.set(next.model).run(...next.run);
+  }),
   TypedBranch: ReviewDefinition.update('TypedBranch', (context, { query }) => {
     const { model } = context;
 
@@ -83,11 +135,22 @@ export const switchingUpdates = {
       return model;
     }
 
-    const switcher = { ...model.switcher, query, isEntered: false };
-    const next = countNext({ ...model, switcher });
+    const next = searchFor(model, query);
 
     return context.set(next.model).run(...next.run);
   }),
+  PickedProject: ReviewDefinition.update('PickedProject', (context, { name }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const next = searchFor(model, name + ' ');
+
+    return context.set(next.model).run(...next.run, GoToEnd.make({}));
+  }),
+  WentToEnd: ReviewDefinition.update('WentToEnd', ({ model }) => model),
   CountedLeft: ReviewDefinition.update('CountedLeft', (context, { folder, left }) => {
     const { model } = context;
 
@@ -119,30 +182,62 @@ export const switchingUpdates = {
       ? { ...model, switcher: { ...model.switcher, isEntered: true } }
       : model,
   ),
-  FoundBranches: ReviewDefinition.update('FoundBranches', (context, { found }) => {
+  FoundBranches: ReviewDefinition.update('FoundBranches', (context, { repository, found }) => {
     const { model } = context;
 
     if (model.state !== 'ready') {
       return model;
     }
 
-    const { open, isEntered } = model.switcher;
-    const next = { ...model, switcher: { ...model.switcher, found, isEntered: false } };
-    const first = firstBranch(next.switcher, placeOf(model));
+    const { switcher } = model;
+    const others = switcher.found.filter((other) => other.repository !== repository);
 
-    if (!open || !isEntered || first === undefined) {
-      const counting = countNext(next);
+    const next = goOn({
+      ...model,
+      switcher: {
+        ...switcher,
+        found: [...others, { ...found, repository }],
+        finding: switcher.finding.filter((other) => other !== repository),
+      },
+    });
 
-      return context.set(counting.model).run(...counting.run);
+    // Only the answer about the open project starts the wait, or each other one would start it again.
+    const isOpen = placeOf(model).projects.some(
+      ({ current, folder }) => current && folder === repository,
+    );
+
+    const isMissing = !isReady({ ...next.model.switcher, ...placeOf(next.model) });
+    const waits = isOpen && isMissing ? [WaitForProject.make({})] : [];
+
+    return context.set(next.model).run(...next.run, ...waits);
+  }),
+  FailedBranches: ReviewDefinition.update('FailedBranches', (context, { repository, message }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
     }
 
-    const opening = goTo(next, first);
+    const { switcher, repositories } = model;
+    const open = projectsOf(repositories).find(({ current }) => current);
+    // A project that cannot be read must not hide the others.
+    const problem = open?.folder === repository ? message : switcher.problem;
 
-    return context.set(opening.model).run(...opening.run);
+    const next = goOn({
+      ...model,
+      switcher: {
+        ...switcher,
+        found: switcher.found.filter((other) => other.repository !== repository),
+        finding: switcher.finding.filter((other) => other !== repository),
+        problem,
+      },
+    });
+
+    return context.set(next.model).run(...next.run);
   }),
-  FailedBranches: ReviewDefinition.update('FailedBranches', ({ model }, { message }) =>
+  TurnedQuiet: ReviewDefinition.update('TurnedQuiet', ({ model }) =>
     model.state === 'ready'
-      ? { ...model, switcher: { ...model.switcher, found: undefined, problem: message } }
+      ? { ...model, switcher: { ...model.switcher, showsQuiet: !model.switcher.showsQuiet } }
       : model,
   ),
   PickedBranch: ReviewDefinition.update('PickedBranch', (context, { folder }) => {

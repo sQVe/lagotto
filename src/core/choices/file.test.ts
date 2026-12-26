@@ -365,6 +365,22 @@ it.effect('gives up on a file that never opens', () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.live('adds what is hidden in another project to what another window hid there', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const there = folder + '/there';
+
+    yield* files.makeDirectory(there);
+    yield* save(folder, { elsewhere: { [there]: '*.snap' } });
+    yield* save(folder, { wrap: false, alsoElsewhere: { [there]: ['*.lock'] } });
+
+    expect(yield* savedIn(folder).read()).toMatchObject({
+      choices: { hide: '', wrap: false, elsewhere: { [there]: '*.snap, *.lock' } },
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('says so when what is hidden cannot be saved, because no repository is known', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;

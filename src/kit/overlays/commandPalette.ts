@@ -12,9 +12,13 @@ import { tip } from './Tooltip.ts';
 interface PaletteCommand<M> {
   /** Identifies the command, so keep it unique in its group. */
   readonly label: string;
+  /** Unique in the whole list. A chosen row with one stays chosen when its group changes. */
+  readonly id?: string;
   /** Shown instead of the label. */
   readonly name?: string;
   readonly note?: string;
+  /** Whether a long name must leave room for the note. */
+  readonly keepsNote?: boolean;
   /** The letters to mark, because typing found them, counted in whole characters. */
   readonly marks?: { readonly name: readonly number[]; readonly note: readonly number[] };
   readonly icon: string;
@@ -36,6 +40,8 @@ interface PaletteCommand<M> {
 
 export interface PaletteGroup<M> {
   readonly name: string;
+  /** What a click on the name does, and what the name says it does. */
+  readonly picked?: { readonly message: M; readonly says: string };
   readonly commands: readonly PaletteCommand<M>[];
 }
 
@@ -61,7 +67,7 @@ interface Palette<M> {
 }
 
 // Every row is in the page, so a review of thousands of files would open slowly.
-const mostRows = 100;
+export const mostRows = 100;
 
 // The kit reports no pick when the label equals the typed text. A field cannot hold a line break, so
 // with one in front they always differ.
@@ -110,7 +116,8 @@ export const commandPalette = <M>(
   };
 
   const drawRow = (command: PaletteCommand<M>) => {
-    const { label, name = label, note = '', marks, icon, mark } = command;
+    const { label, name = label, note = '', keepsNote, marks, icon, mark } = command;
+    const kept = keepsNote === true ? '' : undefined;
 
     const start =
       mark === undefined
@@ -120,19 +127,42 @@ export const commandPalette = <M>(
     return [
       start,
       h.span.class('paletteName').children(drawText(name, marks?.name)),
-      note === '' ? null : h.span.class('paletteNote').children(drawText(note, marks?.note)),
+      note === ''
+        ? null
+        : h.span.class('paletteNote').attr('data-kept', kept).children(drawText(note, marks?.note)),
       drawDetail(command),
     ];
   };
 
   const search = () => {
     const matches = palette.groups.flatMap(({ name, commands }) =>
-      commands.map((command) => ({ ...command, group: name, id: name + '\n' + command.label })),
+      commands.map((command) => ({
+        ...command,
+        group: name,
+        id: command.id ?? name + '\n' + command.label,
+      })),
     );
 
     const found = matches.slice(0, mostRows);
     const hidden = matches.length - found.length;
     const commands = new Map(found.map((command) => [command.id, command]));
+    const headings = new Map(palette.groups.map(({ name, picked }) => [name, picked]));
+
+    const drawHeading = (name: string) => {
+      const picked = headings.get(name);
+
+      return picked === undefined
+        ? name
+        : h.button
+            .class('paletteHeadingButton')
+            .attr('type', 'button')
+            .attr('tabindex', '-1')
+            .attrs(tip(picked.says))
+            // The field keeps the focus, so that the reader can type on.
+            .on('mousedown', () => undefined, { preventDefault: 'always' })
+            .on('click', () => picked.message)
+            .children(name);
+    };
 
     return Autocomplete(h, {
       props: {
@@ -182,7 +212,7 @@ export const commandPalette = <M>(
               parts
                 .groupLabel({ element: h.div, group: key })
                 .class('paletteHeading')
-                .children(key),
+                .children(drawHeading(key)),
               items.map(({ value }) => drawItem(value)),
             ),
         );

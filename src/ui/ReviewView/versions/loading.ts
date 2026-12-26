@@ -1,5 +1,7 @@
 import { Struct } from 'effect';
 
+import type { ListedBranch } from '../../../core/review.ts';
+import { findListed, nameReview } from '../../switcher.ts';
 import { withUnsaved } from '../../viewed.ts';
 import type { Ready } from '../definition.ts';
 import type { SaveComments, SaveMarks } from '../host.ts';
@@ -146,9 +148,18 @@ export const loadBase = (model: Ready, name: string | null): ReturnType<typeof c
   return beginLoad({ ...model, load }, 'newest');
 };
 
+/** Whether a listed branch is the one of a review. A folder can have the name of a branch. */
+const isBranchOf = (review: Ready['review'], { name, isDetached }: ListedBranch) =>
+  name === nameReview(review) && isDetached === (review.branch === 'HEAD');
+
 /** Loads another worktree. A load that is under way starts over. */
 export const loadFolder = (model: Ready, folder: string): ReturnType<typeof continueLoad> => {
-  const isShown = folder === model.review.folder && model.load.step === 'none';
+  const { review, load: before, switcher } = model;
+  const listed = findListed(switcher, folder);
+  // Another branch can be checked out in the same folder by now.
+  const isUnchanged = listed === undefined || isBranchOf(review, listed);
+  const isSame = folder === review.folder && isUnchanged;
+  const isShown = isSame && before.step === 'none';
   // Both are about the review that the reader leaves.
   const load = { ...Struct.omit(model.load, ['left', 'base']), folder };
 

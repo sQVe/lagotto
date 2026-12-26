@@ -13,6 +13,7 @@ import { describeHidden, describeOutside } from '../hiding.ts';
 import { countMatching, describeSearch, isSearching } from '../narrowing.ts';
 import { clearNames } from '../queue.ts';
 import { loadButton } from '../reload/loadButton.ts';
+import { findListed } from '../switcher.ts';
 import { doneIn, describeViewed } from '../viewed.ts';
 import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
@@ -333,9 +334,12 @@ const describeBase = (model: Ready) => {
 /** Names the branch that takes the place of this one once it is loaded. */
 const describeOpening = (model: Ready) => {
   const folder = nextFolder(model);
-  const next = model.switcher.found?.branches.find((branch) => branch.folder === folder);
 
-  return folder === undefined ? undefined : 'opening ' + (next?.name ?? 'another branch') + '…';
+  if (folder === undefined) {
+    return undefined;
+  }
+
+  return 'opening ' + (findListed(model.switcher, folder)?.name ?? 'another branch') + '…';
 };
 
 /** What the review is compared with, and beside it what changed since an earlier load. */

@@ -5,6 +5,7 @@ import type { Repository } from '../review.ts';
 import { changeSaved, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
 import {
+  addPatterns,
   applyChanges,
   defaultChoices,
   formatChoices,
@@ -134,11 +135,11 @@ export const savedChoices = ({
       };
     }),
     save: Effect.fn('save')(function* (changes, repository) {
-      const { hide, hideAlso, elsewhere = {}, ...others } = changes;
+      const { hide, hideAlso, elsewhere = {}, alsoElsewhere = {}, ...others } = changes;
       const settings = settingsIn(others);
       const choices = Struct.omit(others, Struct.keys(settings));
       const isHidingHere = hide !== undefined || hideAlso !== undefined;
-      const isHiding = isHidingHere || !isEmpty(elsewhere);
+      const isHiding = isHidingHere || !isEmpty(elsewhere) || !isEmpty(alsoElsewhere);
 
       // A review that loads again has no repository for a moment.
       if (isHidingHere && repository === undefined) {
@@ -151,6 +152,10 @@ export const savedChoices = ({
 
       const saveChoices = changeSaved(choicesFile, (saved) => {
         let hidden = saved.hidden ?? {};
+
+        for (const [folder, patterns] of Object.entries(alsoElsewhere)) {
+          hidden = withHide(hidden, folder, addPatterns(hidden[folder] ?? '', patterns));
+        }
 
         for (const [folder, patterns] of Object.entries(elsewhere)) {
           hidden = withHide(hidden, folder, patterns);

@@ -53,7 +53,11 @@ branch, delete the upstream of one, and leave one without changes.
    files, and expect one fewer “left” beside it.
 6. Reload the page. Expect the branch that was on screen. Restart the app and press Ctrl+O. Expect
    the last branches under Recent.
-7. Delete the folder of a listed worktree while the list is open, and pick it. Expect a message that
+7. Start the app once in another repository with branches, and then in the first one again. Press
+   Ctrl+O. Expect at most three of its branches under its name. Pick one, and expect the name of its
+   repository in the header. Press Ctrl+O and Enter, and expect to be back. Click a repository’s
+   name in the list, and expect all its branches. Type on without a click, and expect fewer.
+8. Delete the folder of a listed worktree while the list is open, and pick it. Expect a message that
    says so, and the review on screen as it was.
 
 ## Find files in the tree

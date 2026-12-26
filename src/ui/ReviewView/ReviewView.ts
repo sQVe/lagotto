@@ -27,7 +27,7 @@ import { lookNowAndThen } from '../reload/changeWatch.ts';
 import { Connections } from '../reload/connections.ts';
 import { settingsDialog } from '../settingsDialog/settingsDialog.ts';
 import { sidebarButton } from '../sidebarButton.ts';
-import { nameProject, nameReview, switcherDialog } from '../switcher.ts';
+import { nameReview, projectsOf, switcherDialog } from '../switcher.ts';
 import { matchAt } from '../textSearch/textSearch.ts';
 import { doneIn, isSelectedViewed } from '../viewed.ts';
 import { ViewMenu } from '../ViewMenu.ts';
@@ -130,6 +130,13 @@ const showingOf = ({ shown, views, selected }: Pick<Ready, 'selected' | 'shown' 
   shown: shown[selected] ?? null,
   view: views[selected] ?? null,
 });
+
+/** The letters of a project’s name that always show beside a long branch. */
+const shortName = 8;
+
+/** The name of the project on screen, once the host has read the choices. */
+const openProject = ({ repositories }: Pick<Ready, 'repositories'>) =>
+  repositories.filter(({ current }) => current).map(({ name }) => name);
 
 export const ReviewViewNoDeps = ReviewDefinition.make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
@@ -308,6 +315,14 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       .children(drawIcon(h, icons.settings));
 
     const collapsed = sidebar ? undefined : '';
+    const names = openProject(model);
+    const heading = [...names, nameReview(review)];
+
+    const project = names.map((name) => {
+      const isShort = name.length <= shortName ? '' : undefined;
+
+      return h.span.class('project').attr('data-short', isShort).children(name);
+    });
 
     // Another branch is another review, so nothing in it goes on from this one.
     const main = h.main
@@ -328,9 +343,9 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               h.h1.class('branch').children(
                 button(h, 'link', ReviewMessage.OpenedSwitcher())
                   .attr('aria-haspopup', 'dialog')
-                  .attrs(tip(commands.branches.name, nameReview(review), keysOf(commands.branches)))
+                  .attrs(tip(commands.branches.name, heading.join(' '), keysOf(commands.branches)))
                   .attrs(menuFor('branch'))
-                  .children(nameReview(review)),
+                  .children(project, h.span.class('branchName').children(nameReview(review))),
               ),
               drawBase(h, model, drawSince(h, model)),
             ),
@@ -432,11 +447,13 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
         switcherDialog(h, {
           ...model.switcher,
           ...placeOfReader(model),
-          project: nameProject(model.repositories),
+          projects: projectsOf(model.repositories),
           typed: (query) => ReviewMessage.TypedBranch({ query }),
           entered: ReviewMessage.EnteredBranch(),
           closed: ReviewMessage.ClosedSwitcher(),
           picked: (folder) => ReviewMessage.PickedBranch({ folder }),
+          named: (name) => ReviewMessage.PickedProject({ name }),
+          turnedQuiet: ReviewMessage.TurnedQuiet(),
         }),
         settingsDialog(h, {
           ...model.settings,

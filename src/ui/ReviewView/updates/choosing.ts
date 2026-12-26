@@ -11,6 +11,7 @@ import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { refilter, settle } from '../moving.ts';
 import { orderBy } from '../opening.ts';
+import { changesNow, stillSaving } from '../projectChoices.ts';
 import { choose, searchesAfter, searchesFor } from '../sending.ts';
 
 /** Every file follows the choice for whitespace again. */
@@ -72,23 +73,29 @@ export const choosingUpdates = {
       .set(tryAgain(next, changes))
       .run(...searches, ...checkFont(changes.font), save, ...focus);
   }),
-  SavedChoices: ReviewDefinition.update('SavedChoices', ({ model }, { changes }) => {
+  SavedChoices: ReviewDefinition.update('SavedChoices', ({ model }, saved) => {
     if (model.state !== 'ready') {
       return model;
     }
 
+    const changes = changesNow(model, saved);
     const unsaved = withoutChanges(model.unsaved, changes);
+    const saving = stillSaving(model, changes);
     const problem = Struct.keys(unsaved).length === 0 ? undefined : model.problem;
 
-    return { ...model, unsaved, problem };
+    return { ...model, unsaved, saving, problem };
   }),
-  FailedSave: ReviewDefinition.update('FailedSave', ({ model }, { changes, message }) => {
+  FailedSave: ReviewDefinition.update('FailedSave', ({ model }, { message, ...failed }) => {
     if (model.state !== 'ready') {
       return model;
     }
 
+    const changes = changesNow(model, failed);
+
+    const others = Struct.omit(changes, ['hideAlso', 'alsoElsewhere']);
+
     // The reader may have chosen again since, so keep what is chosen now.
-    const chosen = Struct.pick(model.choices, Struct.keys(Struct.omit(changes, ['hideAlso'])));
+    const chosen = Struct.pick(model.choices, Struct.keys(others));
     const folders = Struct.keys(changes.elsewhere ?? {});
 
     const elsewhere = changes.elsewhere && {
@@ -97,9 +104,23 @@ export const choosingUpdates = {
 
     const hidden = patternsIn(model.choices.hide);
     const hideAlso = (changes.hideAlso ?? []).filter((pattern) => hidden.includes(pattern));
-    const unsaved = applyChanges(model.unsaved, { ...chosen, ...elsewhere, hideAlso });
 
-    return { ...model, unsaved, problem: message };
+    const alsoElsewhere = Struct.keys(changes.alsoElsewhere ?? {}).map((folder) => {
+      const there = patternsIn(model.choices.elsewhere[folder] ?? '');
+      const patterns = changes.alsoElsewhere?.[folder] ?? [];
+
+      return [folder, patterns.filter((pattern) => there.includes(pattern))] as const;
+    });
+
+    const added = {
+      hideAlso,
+      alsoElsewhere: Object.fromEntries(alsoElsewhere.filter(([, { length }]) => length > 0)),
+    };
+
+    const saving = stillSaving(model, changes);
+    const unsaved = applyChanges(model.unsaved, { ...chosen, ...elsewhere, ...added });
+
+    return { ...model, unsaved, saving, problem: message };
   }),
   ClosedProblem: ReviewDefinition.update('ClosedProblem', ({ model }) =>
     model.state === 'ready' ? { ...model, problem: undefined } : model,

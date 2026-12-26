@@ -83,6 +83,12 @@ export const copiedComments = {
   comments: Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
 };
 
+/** What is hidden is about the project that was open then. */
+export const changedChoices = {
+  changes: ChoiceChanges,
+  project: Schema.optionalKey(Schema.String),
+};
+
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: {
     review: Review,
@@ -97,7 +103,16 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ClickedLoad: {},
   LookedAgain: { version: Schema.Int, found: FoundChanges },
   TurnedVisible: { visible: Schema.Boolean },
-  LoadedAgain: { version: Schema.Int, review: Review, marks: Marks, comments: Comments },
+  LoadedAgain: {
+    version: Schema.Int,
+    review: Review,
+    marks: Marks,
+    comments: Comments,
+    /** What was chosen for the project of another review. */
+    chosen: Schema.optionalKey(
+      Schema.Struct({ choices: Choices, repositories: Schema.Array(Repository) }),
+    ),
+  },
   FailedLoad: { version: Schema.Int, message: Schema.String },
   ClosedLoadProblem: {},
   RequestedBases: {},
@@ -124,11 +139,16 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   OpenedSwitcher: {},
   ClosedSwitcher: {},
   FadedSwitcher: {},
+  WaitedForProject: {},
   TypedBranch: { query: Schema.String },
+  /** Shows all branches of a project, by filling in its name. */
+  PickedProject: { name: Schema.String },
+  WentToEnd: {},
   /** Enter before the branches are known. */
   EnteredBranch: {},
-  FoundBranches: { found: ListedBranches },
-  FailedBranches: { message: Schema.String },
+  FoundBranches: { repository: Schema.String, found: ListedBranches },
+  FailedBranches: { repository: Schema.String, message: Schema.String },
+  TurnedQuiet: {},
   /** Without a number when they cannot be counted. */
   CountedLeft: { folder: Schema.String, left: Schema.optionalKey(Schema.Int) },
   PickedBranch: { folder: Schema.String },
@@ -168,8 +188,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   TypedOnly: { patterns: Schema.String },
   ClickedShowAll: {},
   PickedChoices: { changes: ChoiceChanges, restored: Schema.optionalKey(Setting) },
-  SavedChoices: { changes: ChoiceChanges },
-  FailedSave: { changes: ChoiceChanges, message: Schema.String },
+  SavedChoices: { ...changedChoices },
+  FailedSave: { ...changedChoices, message: Schema.String },
   ClosedProblem: {},
   ClosedFileProblem: {},
   RequestedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
@@ -440,6 +460,8 @@ const ReviewModel = Schema.Union([
     choices: Choices,
     /** Choices that could not be saved. They go with the next save. */
     unsaved: ChoiceChanges,
+    /** Choices that are being saved, the oldest first, which the host may not know yet. */
+    saving: Schema.Array(ChoiceChanges),
     /** The files that show their whitespace changes although the others hide them. */
     exposed: Schema.Array(Schema.Int),
     /** What is wrong with the saved choices, until it is fixed or closed. */
