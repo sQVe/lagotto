@@ -189,6 +189,7 @@ const openReview = (
     node,
     spot,
     pick,
+    leftOut: list.leftOut,
     scrollTo(index: number, line: number): void {
       node.scrollTop = laid.startOf(index) + line * rowHeight;
     },
@@ -388,6 +389,42 @@ test('the reader who scrolls on the way back is left alone', async () => {
   newer.scrollTo(1, 70);
 
   expect(await back).toBe('Code 70');
+});
+
+test('the reader who scrolls on the way back is left alone when the lines there are gone', async () => {
+  const lines = [
+    { side: 'right', number: 41, text: 'Gone', isChanged: true, offset: 0, top: 0, start: 0 },
+  ] as const;
+
+  const below = [{ index: 2, top: 100 }];
+  const place = { index: 1, isInside: true, past: 0, page: 0, lines, rows: [], below };
+  const lost = { place, picked: undefined, order: [0, 1, 2] };
+  const review = openReview(files, { listed: [0], older: { ...nothingKept, lost } });
+
+  review.start();
+  await review.ready();
+
+  const back = review.filter([0, 1, 2]);
+
+  review.scrollTo(1, 70);
+
+  expect(await back).toBe('Code 71');
+});
+
+test('a filter that ends before a load is back at its place wins', async () => {
+  const review = openReview(files);
+
+  review.scrollTo(1, 40);
+  await review.filter([0]);
+
+  const lost = review.leftOut();
+  const place = { index: 0, isInside: true, past: 0, page: 0, lines: [], rows: [], below: [] };
+  const newer = openReview(files, { listed: [0], older: { ...nothingKept, place, lost } });
+
+  newer.start();
+
+  expect(await newer.filter([0, 1, 2])).toBe('Code 41');
+  expect(newer.spot.lost).toBeUndefined();
 });
 
 test('a load keeps the distance into a file whose place has no text, such as a picture', async () => {

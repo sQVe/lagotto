@@ -246,13 +246,15 @@ export const returnToPlace = ({
 
     const next = place.below.find(({ index }) => starts().has(index));
 
-    if (await returnToLine(place, next !== undefined)) {
+    const isAtLine = await returnToLine(place, next !== undefined);
+
+    if (isAtLine || !isGoingTo(place) || signal.aborted) {
       return;
     }
 
     if (next) {
       await returnToStart(place, next);
-    } else if (place.lines.length > 0 && isGoingTo(place)) {
+    } else if (place.lines.length > 0) {
       goTo(startOf(place.index));
     }
   };
@@ -281,7 +283,8 @@ export const returnToPlace = ({
 
     await waitWhile(() => isGoingTo(place) && lostRows !== undefined, signal);
 
-    if (isInside && !hasFoundRow) {
+    // Another trip can have started, which finds a row of its own.
+    if (isInside && isGoingTo(place) && !hasFoundRow) {
       await returnInside(place);
     }
   };

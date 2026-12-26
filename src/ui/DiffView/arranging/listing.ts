@@ -115,10 +115,10 @@ export const listing = ({
       return listed[0] ?? -1;
     }
 
-    const isListed = new Set(listed);
+    const shown = new Set(listed);
 
     return (
-      place.order.slice(place.order.indexOf(own)).find((index) => isListed.has(index)) ??
+      place.order.slice(place.order.indexOf(own)).find((index) => shown.has(index)) ??
       listed.at(-1) ??
       -1
     );
