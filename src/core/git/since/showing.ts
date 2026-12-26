@@ -8,7 +8,7 @@ import type { FoundChanges } from '../../review.ts';
 import { capturePatch } from '../capture.ts';
 import { orderFiles, readGenerated } from '../orderFiles.ts';
 import type { PatchIndex } from '../pages.ts';
-import { execute } from '../run.ts';
+import { execute, git } from '../run.ts';
 import { serve } from '../serving.ts';
 import { addCommented, uneditedHead, versionNames } from './commented.ts';
 import type { CommentedFile } from './commented.ts';
@@ -70,7 +70,11 @@ const withNames = (part: Buffer, { from, path, object, mode }: Listed) => {
 };
 
 const readObject = Effect.fn('readObject')(function* (scratch: string, object: string) {
-  const { bytes } = yield* execute(scratch, ['cat-file', 'blob', object]);
+  const { code, bytes } = yield* execute(scratch, ['cat-file', 'blob', object]);
+
+  if (code !== 0) {
+    return yield* new ReviewError({ message: 'Git could not read a file with comments.' });
+  }
 
   return bytes;
 });
@@ -163,7 +167,7 @@ const writeUnedited = Effect.fn('writeUnedited')(function* (
 
   for (const file of commented) {
     const args = ['--literal-pathspecs', 'ls-tree', '-z', after, '--', file.path];
-    const { output } = yield* execute(scratch, args);
+    const output = yield* git(scratch, args, 'Git could not find a file with comments.');
     const [, mode, object] = regularFile.exec(output) ?? [];
 
     if (mode === undefined || object === undefined) {

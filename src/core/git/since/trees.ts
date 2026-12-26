@@ -2,10 +2,16 @@ import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
 
 import { Effect, FileSystem } from 'effect';
+import type { PlatformError } from 'effect';
+import type { ChildProcessSpawner } from 'effect/process';
 
 import { ReviewError } from '../../review.ts';
 import { execute, git } from '../run.ts';
 import { applicable } from './sections.ts';
+
+type Spawner = ChildProcessSpawner.ChildProcessSpawner;
+
+type Services = FileSystem.FileSystem | Spawner;
 
 /** Changes, and the commit they start from. */
 export interface Version {
@@ -20,7 +26,10 @@ const conflicts = 1;
  * Makes a repository of its own that can read the objects of another, so that nothing is ever written
  * to that one.
  */
-export const makeScratch = Effect.fn('makeScratch')(function* (root: string, folder: string) {
+export const makeScratch = Effect.fn('makeScratch')(function* (
+  root: string,
+  folder: string,
+): Effect.fn.Return<string, PlatformError.PlatformError | ReviewError, Services> {
   const files = yield* FileSystem.FileSystem;
   const scratch = folder + '/trees';
   const objects = yield* git(root, ['rev-parse', '--git-path', 'objects']);
@@ -56,7 +65,7 @@ export const writeTree = Effect.fn('writeTree')(function* (
   scratch: string,
   { base, patch }: Version,
   indexFile?: string,
-) {
+): Effect.fn.Return<string, ReviewError, Spawner> {
   const run = Effect.fnUntraced(function* (args: string[], input?: string | Uint8Array) {
     const { code, output } = yield* execute(scratch, args, input, indexFile);
 
@@ -93,7 +102,7 @@ export const moveTree = Effect.fn('moveTree')(function* (
   scratch: string,
   tree: string,
   { from, to }: { readonly from: string; readonly to: string },
-) {
+): Effect.fn.Return<string, ReviewError, Spawner> {
   const { code, output } = yield* execute(scratch, [
     'merge-tree',
     '--write-tree',

@@ -1,6 +1,7 @@
 import type { Buffer } from 'node:buffer';
 
 import type { LineRange } from '../../lineRanges.ts';
+import { readHunk } from './sections.ts';
 
 /** Lines that are the same in two versions of a file: the first of each, and how many. */
 type Stretch = readonly [before: number, after: number, lines: number];
@@ -11,8 +12,6 @@ export interface LineMap {
   /** Where a line is, or else the line above the place where it was. */
   readonly nearest: (before: number) => number;
 }
-
-const ranges = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
 
 const carry = (
   lines: readonly LineRange[],
@@ -36,14 +35,11 @@ export const lineMap = (hunks: readonly Buffer[]): LineMap => {
   let after = 1;
 
   for (const hunk of hunks) {
-    const text = hunk.toString('latin1', 0, hunk.indexOf('\n'));
-    const [, old, removed = '1', next, added = '1'] = ranges.exec(text) ?? [];
-    // An empty Git range names the line before the insertion point.
-    const start = Number(old) + Number(removed === '0');
+    const { old, next, removed, added } = readHunk(hunk);
 
-    stretches.push([before, after, start - before]);
-    before = start + Number(removed);
-    after = Number(next) + Number(added === '0') + Number(added);
+    stretches.push([before, after, old - before]);
+    before = old + removed;
+    after = next + added;
   }
 
   stretches.push([before, after, Infinity]);

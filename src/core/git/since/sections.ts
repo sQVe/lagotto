@@ -1,6 +1,16 @@
 import { Buffer } from 'node:buffer';
 import { hash } from 'node:crypto';
 
+/** The first line of a hunk in both versions, how many lines of each it has, and what is below its header. */
+export interface HunkPlaces {
+  readonly old: number;
+  readonly next: number;
+  readonly removed: number;
+  readonly added: number;
+  readonly heading: string;
+  readonly body: Buffer;
+}
+
 const section = 'diff --git ';
 const nextSection = Buffer.from('\n' + section);
 const nextHunk = Buffer.from('\n@@ ');
@@ -37,6 +47,28 @@ export const splitHunks = (part: Buffer): { readonly head: string; readonly hunk
   }
 
   return { head: part.toString('latin1', 0, headEnd), hunks };
+};
+
+const places = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@([^\n]*)\n/u;
+
+export const readHunk = (hunk: Buffer): HunkPlaces => {
+  const found = places.exec(hunk.toString('latin1', 0, hunk.indexOf('\n') + 1));
+
+  if (!found) {
+    throw new Error('A hunk starts without its places');
+  }
+
+  const [header, old, removed = '1', next, added = '1', heading = ''] = found;
+
+  // An empty Git range names the line before the insertion point.
+  return {
+    old: Number(old) + Number(removed === '0'),
+    next: Number(next) + Number(added === '0'),
+    removed: Number(removed),
+    added: Number(added),
+    heading,
+    body: hunk.subarray(header.length),
+  };
 };
 
 /**
