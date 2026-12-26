@@ -1,6 +1,7 @@
 import { pixels, rowHeights } from '../../../kit/style/rowHeights.ts';
 import type { Row } from './markdown.ts';
 import { markChanges } from './pictureChange.ts';
+import { hasTooManyParts } from './svgParts.ts';
 
 type Pictures = NonNullable<Row['pictures']>;
 
@@ -23,7 +24,7 @@ export const pictureRow = (before: string | undefined, after: string | undefined
 const svgType = 'data:image/svg+xml,';
 
 export const svgAddress = (source: string): string =>
-  source === '' ? '' : svgType + encodeURIComponent(source);
+  source === '' || hasTooManyParts(source) ? '' : svgType + encodeURIComponent(source);
 
 /** Uses an image element, where an SVG runs no scripts and loads no other files. */
 const drawImage = (address: string, alt: string) => {

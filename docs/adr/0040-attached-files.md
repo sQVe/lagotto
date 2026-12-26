@@ -23,7 +23,8 @@ Change each name to letters, digits, dots, dashes and underscores, so that no na
 or a command.
 
 Read only files in that folder for the page, because the text of a comment can name any path. Show a
-picture of more than 16 MB as a name, because the page gets it as text and has to draw it.
+picture of more than 16 MB as a name, because the page gets it as text and has to draw it. Do the
+same for one with more pixels than the diff draws.
 
 Never delete an attached file. An undo, another comment or an agent can still need it.
 
