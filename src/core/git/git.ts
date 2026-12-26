@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
 
 import { Effect, Equal, Option, Predicate, FileSystem } from 'effect';
@@ -13,19 +14,10 @@ import { readSuggestion } from './base/parent.ts';
 import { captureDiff, captureUntracked, OutdatedRead } from './capture.ts';
 import type { Capture } from './capture.ts';
 import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
-import { orderFiles } from './orderFiles.ts';
+import { orderFiles, readGenerated } from './orderFiles.ts';
 import type { PatchIndex } from './pages.ts';
 import { execute, findRoot, git } from './run.ts';
 import { serve } from './serving.ts';
-
-const generatedAttribute = 'linguist-generated';
-
-const generatedValues = new Map([
-  ['set', true],
-  ['true', true],
-  ['unset', false],
-  ['false', false],
-]);
 
 /**
  * What marks of viewed files belong to, and the repository. Without a branch, marks belong to the
@@ -53,39 +45,6 @@ const readPlace = Effect.fn('readPlace')(function* (root: string) {
   const repository = branch === '' ? yield* readFolder('--absolute-git-dir') : shared;
 
   return { place: { repository, branch }, repository: shared };
-});
-
-const attributeFields = 3;
-
-const readGenerated = Effect.fn('readGenerated')(function* (root: string, paths: string[]) {
-  const marked = new Map<string, boolean>();
-
-  if (paths.length === 0) {
-    return marked;
-  }
-
-  const result = yield* execute(
-    root,
-    ['check-attr', '-z', '--stdin', generatedAttribute],
-    paths.join('\0') + '\0',
-  );
-
-  if (result.code !== 0) {
-    return yield* new ReviewError({ message: 'Git could not read the file attributes.' });
-  }
-
-  // Each record is the path, the attribute and its value.
-  const fields = result.output.split('\0');
-
-  for (let index = 0; index + 2 < fields.length; index += attributeFields) {
-    const value = generatedValues.get(fields[index + 2] ?? '');
-
-    if (value !== undefined) {
-      marked.set(fields[index] ?? '', value);
-    }
-  }
-
-  return marked;
 });
 
 /** Tells which branch the reader chose, once it is known which one is checked out. */
@@ -246,9 +205,17 @@ const build = Effect.fn('build')(
       ...(lagottoFile === undefined ? {} : { lagottoFile }),
       /** The checkout, which the paths of the files start from. */
       root,
+      /** Where the review keeps its files for as long as it is open. */
+      folder,
       place,
       repository,
       files: versioned,
+      /** The commit that the changes start from. */
+      mergeBase: ancestor,
+      /** All changes, as they were when the review opened. */
+      readWhole: Effect.map(fs.readFile(target), (bytes) => Buffer.from(bytes)).pipe(
+        Effect.mapError((error) => new ReviewError({ message: error.message })),
+      ),
       ...served,
       findChanges,
       findBases: Effect.flatMap(watch.copyIndex('bases.index'), (indexFile) =>

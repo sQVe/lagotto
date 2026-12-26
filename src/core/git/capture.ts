@@ -22,10 +22,12 @@ export interface Capture {
   readonly index: PatchIndex;
   readonly output: FileSystem.File;
   offset: number;
+  /** The first and last lines of the comments in each path, which get a stop. */
+  readonly commented?: ReadonlyMap<string, ReadonlyMap<number, number>>;
 }
 
 /** What Git must do the same in each diff, whatever its settings say. */
-export const diffOptions = [
+export const diffOptions: readonly string[] = [
   '-c',
   'diff.suppressBlankEmpty=false',
   '-c',
@@ -175,12 +177,13 @@ export const captureDiff = Effect.fn('captureDiff')(
   (effect) => Effect.scoped(effect),
 );
 
-const capturePatch = Effect.fn('capturePatch')(function* (
+/** Writes a patch that is there already, and indexes it. */
+export const capturePatch = Effect.fn('capturePatch')(function* (
   { index, output, ...into }: Capture,
   names: string[],
   data: Buffer,
 ) {
-  const parser = indexPatch(names, index.files, index.slices, into.offset);
+  const parser = indexPatch(names, index.files, index.slices, into.offset, into.commented);
 
   parser.push(data);
   yield* output.writeAll(data);
