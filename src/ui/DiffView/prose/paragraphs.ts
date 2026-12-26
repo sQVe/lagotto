@@ -119,7 +119,10 @@ export const paragraphs = (
   pages: number[],
   edits: Map<number, number>,
 ): Paragraph[] => {
-  const lines = splitLines(source);
+  // Markdown also ends a line at a carriage return, but Git does not. A space keeps each column.
+  const readable = source.replaceAll('\r\n', '\n').replaceAll('\r', ' ');
+  const lines = splitLines(readable);
+  const sourceLines = splitLines(source);
 
   const changes = Array.from(edits);
   const rows: Paragraph[] = [];
@@ -127,7 +130,7 @@ export const paragraphs = (
   const counters: number[] = [];
 
   const add = (start: number, end: number, style: string, parts: Part[], editStart = start) => {
-    const raw = lines.slice(start, end).join('\n');
+    const raw = sourceLines.slice(start, end).join('\n');
 
     const editPages = changes
       .filter(([, line]) => line >= editStart && line < end)
@@ -251,7 +254,7 @@ export const paragraphs = (
     const end = frontMatterEnd(lines);
 
     if (!end) {
-      return source;
+      return readable;
     }
 
     const text = lines.slice(1, end - 1).join('\n');
@@ -265,7 +268,7 @@ export const paragraphs = (
     const fields = frontMatter(text);
 
     if (fields === null) {
-      return source;
+      return readable;
     }
 
     const style = fields ? 'yamlTable' : 'frontmatter';

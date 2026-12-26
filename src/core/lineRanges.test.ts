@@ -9,6 +9,7 @@ import {
   LineRanges,
   linesFrom,
   removeLines,
+  sharedLines,
 } from './lineRanges.ts';
 import type { LineRange } from './lineRanges.ts';
 
@@ -123,4 +124,11 @@ test.for([
   const isRanges = Schema.is(LineRanges);
 
   expect(isRanges(ranges)).toBe(valid);
+});
+
+test('finds the lines that are in both', () => {
+  const one = { old: [[1, 5]], new: [[3, 3]] } as const;
+  const other = { old: [[4, 9]], new: [[4, 4]] } as const;
+
+  expect(sharedLines(one, other)).toEqual({ old: [[4, 5]], new: [] });
 });

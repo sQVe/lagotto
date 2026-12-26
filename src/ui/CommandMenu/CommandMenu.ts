@@ -131,6 +131,8 @@ export const CommandMenu = Html.component({
     restorable: Schema.Boolean,
     /** Whether something beside the diff moved it, which can be undone. */
     movedDiff: Schema.Boolean,
+    /** Whether there are edits since an earlier load to show alone. */
+    comparable: Schema.Boolean,
     files: Schema.Array(
       Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
     ),
@@ -486,6 +488,7 @@ export const CommandMenu = Html.component({
       copy: runHotkey('copy', icons.copy, !h.props.copyable),
       beside: runHotkey('beside', icons.columns, false),
       backInDiff: runHotkey('backInDiff', icons.back, !h.props.movedDiff),
+      since: runHotkey('since', icons.diff, !h.props.comparable),
       similar: runHotkey('similar', icons.lines),
       names: runHotkey('names', icons.search),
       openBeside: runHotkey('openBeside', icons.columns),
