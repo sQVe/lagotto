@@ -1,9 +1,4 @@
-import {
-  FileDiff,
-  getFiletypeFromFileName,
-  parsePatchFiles,
-  preloadHighlighter,
-} from '@pierre/diffs';
+import { FileDiff, getFiletypeFromFileName, preloadHighlighter } from '@pierre/diffs';
 import type { DiffLineAnnotation, FileDiffMetadata, SupportedLanguages } from '@pierre/diffs';
 
 import { lineHeight, spaceWidth } from '../../../../kit/style/codeStyle.ts';
@@ -13,6 +8,7 @@ import type { Layout } from '../../layout/place.ts';
 import type { Block } from '../../layout/reviewLayout.ts';
 import { diffTheme, diffWorkerPool } from './diffTheme.ts';
 import { indentOf, markIndents } from './indent.ts';
+import { parseDiff } from './parseDiff.ts';
 import { summarize } from './summary.ts';
 import { wordMarks } from './wordMarks.ts';
 
@@ -90,35 +86,6 @@ const areSame = (some: readonly Note[], others: readonly Note[]) =>
 
     return other?.version === version && other.line === line && other.element === element;
   });
-
-const parseDiff = (block: Block, text: string, session: number): FileDiffMetadata | null => {
-  const patch = text.startsWith('@@ ')
-    ? 'diff --git a/file b/file\n--- a/file\n+++ a/file\n' + text
-    : text;
-
-  const fileDiff = parsePatchFiles(patch)[0]?.files[0];
-
-  if (!fileDiff || fileDiff.hunks.length === 0) {
-    return null;
-  }
-
-  fileDiff.name = block.file.path;
-  fileDiff.cacheKey = session + ':' + block.page;
-
-  if (text.startsWith('@@ ')) {
-    fileDiff.prevName = block.file.path;
-  }
-
-  if (block.file.kind === 'new') {
-    fileDiff.type = 'new';
-  }
-
-  if (block.file.kind === 'deleted') {
-    fileDiff.type = 'deleted';
-  }
-
-  return fileDiff;
-};
 
 export const pageRenderer = (initial: Drawing): PageRenderer => {
   let drawing = initial;

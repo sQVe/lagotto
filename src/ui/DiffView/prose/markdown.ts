@@ -1,4 +1,4 @@
-import { diffArrays, diffWordsWithSpace } from 'diff';
+import { diffArrays } from 'diff';
 
 import type { Lines } from '../../../core/lineRanges.ts';
 import { assignLines } from '../layout/rowLines.ts';
@@ -7,8 +7,16 @@ import { paragraphs, showsWithoutText } from './paragraphs.ts';
 import type { Paragraph, Part } from './paragraphs.ts';
 import type { Snapshot } from './reconstruct.ts';
 
+export interface CodeBlock {
+  /** The first row of the block. */
+  readonly start: number;
+  /** The most columns that a line needs beside its tabs, for each number of tabs in a line. */
+  readonly columns: Map<number, number>;
+}
+
 export interface Row extends Paragraph {
   tableStart?: number;
+  code?: CodeBlock;
   block?: 'ins' | 'del';
   changed: boolean;
   hidden: boolean;
@@ -156,6 +164,24 @@ const phrases = (old: Paragraph, next: Paragraph, words: WordChange[]) => {
   return parts;
 };
 
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' });
+
+/** Not every language has spaces between its words. Only plain ones are quick to tell without it. */
+const splitWords = (text: string) =>
+  /^\w+$/u.test(text) ? [text] : Array.from(segmenter.segment(text), ({ segment }) => segment);
+
+/** The words of a text, and the spaces and punctuation marks between them. */
+const wordsOf = (text: string) =>
+  text
+    .split(/(\r?\n|[^\S\r\n]+|[\p{P}--_])/v)
+    .flatMap((part, index) => (index % 2 === 1 ? part : splitWords(part)));
+
+const compareWords = (before: string, after: string): WordChange[] | undefined => {
+  const changes = diffArrays(wordsOf(before), wordsOf(after), { maxEditLength: 512 });
+
+  return changes?.map(({ value, added, removed }) => ({ value: value.join(''), added, removed }));
+};
+
 const splitsColumns = (style: string, words: WordChange[]) => {
   if (style !== 'yamlTable' && !style.startsWith('table')) {
     return false;
@@ -182,7 +208,7 @@ const detail = (old: Paragraph, next: Paragraph) => {
     return undefined;
   }
 
-  const words = diffWordsWithSpace(before, after, { maxEditLength: 512 });
+  const words = compareWords(before, after);
 
   if (!words || rewritten(words) || splitsColumns(next.style, words)) {
     return undefined;
@@ -215,6 +241,15 @@ const whole = (row: Paragraph, tag: 'ins' | 'del'): Row => ({
   hidden: concealed(row),
   parts: row.parts.map((part) => ({ ...part, tag })),
 });
+
+const isSame = (a: Paragraph, b: Paragraph) => {
+  // It would match any other fence, such as one that opens a block further down.
+  if (a.isChangedFence === true || b.isChangedFence === true) {
+    return false;
+  }
+
+  return a.raw === b.raw && a.style === b.style && resources(a) === resources(b);
+};
 
 const adjacentMatch = (before: Paragraph | undefined, after: Paragraph | undefined) => {
   if (!before || !after || before.style !== after.style) {
@@ -314,6 +349,46 @@ const assignLocations = (rows: Row[], editPages: number[]) => {
   }
 };
 
+const wideLetter =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Emoji_Presentation}\u3000-\u303F\uFF01-\uFF60]/u;
+
+const measure = ({ columns }: CodeBlock, text: string) => {
+  let tabs = 0;
+  let letters = 0;
+
+  for (const letter of text) {
+    if (letter === '\t') {
+      tabs++;
+    } else {
+      letters += wideLetter.test(letter) ? 2 : 1;
+    }
+  }
+
+  columns.set(tabs, Math.max(columns.get(tabs) ?? 0, letters));
+};
+
+/** Lets the lines of a block of code move sideways as one, though each is a row of its own. */
+const joinCode = (rows: Row[]) => {
+  let block: CodeBlock = { start: 0, columns: new Map() };
+
+  for (const [index, row] of rows.entries()) {
+    if (row.style !== 'pre') {
+      continue;
+    }
+
+    const above = rows[index - 1];
+    const isBesideRemoved = above?.style === 'pre' && above.block === 'del' && row.block !== 'del';
+
+    // The first line of the new version can come below lines that were removed from the block.
+    if (row.continuesCode !== true && !isBesideRemoved) {
+      block = { start: index, columns: new Map() };
+    }
+
+    measure(block, prose(row));
+    row.code = block;
+  }
+};
+
 export const compareDocuments = ({
   base,
   after,
@@ -325,13 +400,10 @@ export const compareDocuments = ({
   editPages,
   changed,
 }: Snapshot): Row[] => {
-  const before = paragraphs(base, oldPages, oldEdits);
-  const next = paragraphs(after, pages, edits);
+  const before = paragraphs(base, oldPages, oldEdits, changed.old);
+  const next = paragraphs(after, pages, edits, changed.new);
 
-  const changes = diffArrays(before, next, {
-    comparator: (a, b) => a.raw === b.raw && a.style === b.style && resources(a) === resources(b),
-    maxEditLength: 2048,
-  });
+  const changes = diffArrays(before, next, { comparator: isSame, maxEditLength: 2048 });
 
   if (!changes) {
     throw unsupported();
@@ -375,6 +447,7 @@ export const compareDocuments = ({
   markHidden(rows, edits, whitespace);
 
   assignLocations(rows, editPages);
+  joinCode(rows);
   assignLines(rows, changed);
 
   return rows.filter((row) => row.changed || row.style !== 'metadata');

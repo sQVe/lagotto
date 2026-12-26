@@ -182,7 +182,7 @@ export const nameLinks = ({
       return [];
     }
 
-    const options = ['-l', '-z', '-F', '--text', '--no-recurse-submodules'];
+    const options = ['--no-color', '-l', '-z', '-F', '--text', '--no-recurse-submodules'];
 
     // The names of many files can be too long for a command.
     const { code, output } = yield* execute(

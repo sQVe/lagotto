@@ -22,6 +22,7 @@ export const copyBranchName = 'Copy branch name';
  */
 export const commands = {
   menu: { name: 'Search commands', key: 'k', modified: true },
+  branches: { name: 'Go to branch', key: 'o', modified: true },
   files: { name: 'Go to file', key: 'p', modified: true },
   base: { name: 'Compare with another branch', key: 'b', modified: false },
   sidebar: { name: 'Show or hide sidebar', key: 'b', modified: true, shifted: true },

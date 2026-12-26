@@ -35,6 +35,7 @@ export const swapVersions = <Given extends { readonly version: number }>(
 ): {
   readonly follow: (next: Given) => void;
   readonly keep: () => KeptReview;
+  readonly attaching: View['attaching'];
   readonly close: () => void;
 } => {
   let shown = draw(first, before);
@@ -157,5 +158,5 @@ export const swapVersions = <Given extends { readonly version: number }>(
     showFirst(shown).catch(reportError);
   }
 
-  return { follow, keep: () => shown.keep(), close };
+  return { follow, keep: () => shown.keep(), attaching: () => shown.attaching(), close };
 };

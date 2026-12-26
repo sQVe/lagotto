@@ -1,0 +1,62 @@
+import { expect, it } from '@effect/vitest';
+import { Effect, Schema } from 'effect';
+import { test } from 'vitest';
+
+import { parseDiff } from './parseDiff.ts';
+
+const note = '\\ No newline at end of file\n';
+const file = { path: 'a.ts', label: 'a.ts', kind: 'edited', additions: 0, deletions: 0, first: 0 };
+
+const parse = (hunk: string) =>
+  parseDiff({ file: { ...file, pages: [] }, page: 0 }, `@@ -1,9 +1,9 @@\n${hunk}`, 0);
+
+test.for([
+  ['removed lines after it', ` a\n b\n${note}-c\n-d\n`, ['a\n', 'b\n', 'c\n', 'd\n']],
+  ['an old version that also lacks it', ` a\n${note}-b\n-c\n${note}`, ['a\n', 'b\n', 'c']],
+  ['nothing after it', ` a\n b\n${note}`, ['a\n', 'b']],
+] as const)(
+  'keeps the old lines apart below a note about a missing final newline, with %s',
+  ([, hunk, old]) => {
+    const diff = parse(hunk);
+
+    expect(diff?.deletionLines).toEqual(old);
+    expect(diff?.deletionCharacterCount).toBe(old.join('').length);
+  },
+);
+
+const line = Schema.Struct({
+  text: Schema.Literals(['a', ' b', '\\', '-', '+c']),
+  kind: Schema.Literals([' ', '-', '+']),
+});
+
+const withoutEnd = (lines: readonly string[] = []) => lines.join('').replace(/\n$/u, '');
+
+it.effect.prop(
+  'reads each line of both versions as Git wrote it, wherever a version ends',
+  [Schema.NonEmptyArray(line), Schema.Boolean, Schema.Boolean],
+  ([lines, oldEnds, newEnds]) =>
+    Effect.sync(() => {
+      const lastOld = lines.findLastIndex(({ kind }) => kind !== '+');
+      const lastNew = lines.findLastIndex(({ kind }) => kind !== '-');
+      const openNew = newEnds ? -1 : lastNew;
+      // Git says it about an unchanged line only when the new version ends there.
+      const openOld = oldEnds || lines[lastOld]?.kind === ' ' ? -1 : lastOld;
+
+      const hunk = lines.map(({ text, kind }, index) => {
+        const isOpen = index === openOld || index === openNew;
+
+        return kind + text + '\n' + (isOpen ? note : '');
+      });
+
+      const version = (other: string) => {
+        const its = lines.filter(({ kind }) => kind !== other).map(({ text }) => text);
+
+        return its.join('\n');
+      };
+
+      const diff = parse(hunk.join(''));
+
+      expect(withoutEnd(diff?.deletionLines)).toBe(version('+'));
+      expect(withoutEnd(diff?.additionLines)).toBe(version('-'));
+    }),
+);

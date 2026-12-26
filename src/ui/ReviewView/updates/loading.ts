@@ -6,10 +6,10 @@ import { hasNews } from '../../reload/loadButton.ts';
 import { FocusDiff, KeepFocus, WaitForNotice } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
-import { FindBases, ReadReview, UseVersion } from '../host.ts';
+import { ReadReview, UseVersion } from '../host.ts';
 import { searchesFor } from '../sending.ts';
-import { startLoad } from '../versions/loading.ts';
-import { keepLeft } from '../versions/newer.ts';
+import { listAgain, startLoad, stayHere } from '../versions/loading.ts';
+import { isOtherReview, keepLeft } from '../versions/newer.ts';
 import { showRead } from '../versions/views.ts';
 import { readShown } from './openingUnchanged.ts';
 
@@ -17,13 +17,9 @@ const isSameNews = Schema.toEquivalence(Schema.UndefinedOr(FoundChanges));
 
 /** Ends a load, or a try to load, for good. */
 const withoutPick = (load: Ready['load']): Ready['load'] => ({
-  ...Struct.omit(load, ['base']),
+  ...Struct.omit(stayHere(load), ['base']),
   step: 'none',
 });
-
-/** Lists the branches again without a list, also when one is on its way, which can be an old one. */
-const listAgain = ({ openedBases, bases }: Ready) =>
-  openedBases && bases === undefined ? [FindBases.make({})] : [];
 
 /** Loads newer changes, and says when there are any. */
 export const loadingUpdates = {
@@ -59,7 +55,7 @@ export const loadingUpdates = {
     const notices = next.gone === undefined ? [] : [WaitForNotice.make({})];
 
     // Another review is drawn from the start, and takes the focus with it.
-    const isOther = newer.review.branch !== model.review.branch;
+    const isOther = isOtherReview(newer.review, model.review);
     // The button that opened the list can be gone with the branch it was about.
     const kept = newer.review.base === model.review.base ? [] : [KeepFocus.make({})];
     const focus = isOther ? [FocusDiff.make({})] : kept;
@@ -75,7 +71,9 @@ export const loadingUpdates = {
       return model;
     }
 
-    return context.set(model).run(...searchesFor(model), ...readShown(model));
+    return context
+      .set({ ...model, used: model.version })
+      .run(...searchesFor(model), ...readShown(model));
   }),
   ClickedLoad: ReviewDefinition.update('ClickedLoad', (context) => {
     const { model } = context;
@@ -126,11 +124,20 @@ export const loadingUpdates = {
   TurnedVisible: ReviewDefinition.update('TurnedVisible', ({ model }, { visible }) =>
     model.state === 'ready' ? { ...model, visible } : model,
   ),
-  FailedLoad: ReviewDefinition.update('FailedLoad', ({ model }, { version, message }) =>
-    model.state === 'ready' && model.load.version === version && model.load.step === 'reading'
-      ? { ...model, load: withoutPick(model.load), loadProblem: message, reached: '' }
-      : model,
-  ),
+  FailedLoad: ReviewDefinition.update('FailedLoad', (context, { version, message }) => {
+    const { model } = context;
+
+    const isAwaited =
+      model.state === 'ready' && model.load.version === version && model.load.step === 'reading';
+
+    if (!isAwaited) {
+      return model;
+    }
+
+    const next = { ...model, load: withoutPick(model.load), loadProblem: message, reached: '' };
+
+    return context.set(next).run(...listAgain(next));
+  }),
   ClosedLoadProblem: ReviewDefinition.update('ClosedLoadProblem', ({ model }) =>
     model.state === 'ready'
       ? { ...model, loadProblem: undefined, load: withoutPick(model.load) }

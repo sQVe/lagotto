@@ -210,7 +210,6 @@ export const whitespaceTurning = ({
     turnFiles(turned);
     hidden.stopFollowing();
     spot.held = undefined;
-    spot.lost = undefined;
     showFiles();
 
     if (stop && turned.has(stop.block.index)) {

@@ -12,7 +12,10 @@ interface Context {
   readonly documents: Pick<Documents, 'loaded' | 'rendered'>;
   /** The files whose preview cannot be drawn. */
   readonly failed: Set<number>;
-  readonly spot: Pick<ReadingSpot, 'current' | 'forgetChange' | 'lineAtTop' | 'stopSettling'>;
+  readonly spot: Pick<
+    ReadingSpot,
+    'chosen' | 'current' | 'forgetChange' | 'lineAtTop' | 'stopSettling'
+  >;
   readonly layout: () => Layout;
   readonly scrollPosition: () => number;
   readonly forgetSelection: Selection['forget'];
@@ -117,6 +120,9 @@ export const previewModes = ({
 
     if (!failed.has(index)) {
       spot.stopSettling();
+      spot.forgetChange(index);
+    } else if (typeof spot.chosen?.change === 'number') {
+      // A load can keep the number of a change in the preview, and the source can count differently.
       spot.forgetChange(index);
     }
 
