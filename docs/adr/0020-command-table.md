@@ -19,6 +19,11 @@ everywhere except while the reader types or behind an open menu.
 The command menu lists the whole table, because some commands have no button whose tooltip could
 show their hotkey.
 
+Start the command menu with a few rows that never move, so that a hand can learn where they are. A
+row with nothing to do is dimmed, not gone. The other commands are one step inside, in the list for
+the current file, Review, the filter or the view. Typing on the first list finds every command
+directly, because whoever knows a name should not need to know its list.
+
 No button opens the command menu, to keep the window calm.
 
 Ship other words for every command and setting, because a reader who comes from another tool knows
@@ -67,6 +72,9 @@ A package for loose matching needs less code of ours, but is one more dependency
 
 An AI model finds a command from other words about as well, but it needs a key and a connection, and
 sends out what was typed.
+
+A first list with every command needs no extra step, but has to be read from the top each time, and
+its rows move as commands come and go.
 
 Letting people change the hotkeys would need storage and conflict handling that nobody has asked
 for.

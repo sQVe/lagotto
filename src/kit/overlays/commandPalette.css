@@ -77,6 +77,29 @@
   }
 }
 
+/* The names of all groups share the first column, as wide as the longest. */
+.paletteColumn {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  row-gap: var(--space-3);
+
+  .paletteGroup {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .paletteHeading {
+    padding: var(--space-3) var(--space-4);
+    font-weight: 400;
+    line-height: 16px;
+  }
+
+  .paletteItem {
+    grid-column: 2;
+  }
+}
+
 /* High contrast mode drops the background that marks the row. */
 @media (forced-colors: active) {
   .paletteItem[data-highlighted] {
@@ -93,7 +116,7 @@
 
 /* A long note shortens before the name does. */
 .paletteNote {
-  flex-shrink: 100;
+  flex-shrink: 10000;
 }
 
 .paletteNote,

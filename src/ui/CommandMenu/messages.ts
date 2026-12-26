@@ -5,7 +5,7 @@ import { Grouping, Layout } from '../../core/choices/choices.ts';
 import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import { Submenu } from './submenus.ts';
 
-/** The commands that only have a hotkey, and no row before the reader types. */
+/** The commands whose row comes straight from the table of hotkeys. */
 export const HotkeyCommand = Schema.Literals([
   'search',
   'nextChange',
