@@ -137,9 +137,14 @@ export const startComments = (
     showNote(index: number, id: string) {
       visit(index);
 
+      // A distant comment may wrap once mounted. Let the review measure its block first.
       requestAnimationFrame(() => {
-        spot.stopSettling();
-        comments.fileBox(id)?.scrollIntoView({ block: 'nearest' });
+        requestAnimationFrame(() => {
+          if (spot.chosen?.index === index) {
+            spot.stopSettling();
+            comments.fileBox(id)?.scrollIntoView({ block: 'nearest' });
+          }
+        });
       });
     },
     fileComment(index: number) {
