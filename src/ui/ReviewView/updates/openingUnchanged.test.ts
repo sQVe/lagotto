@@ -1,12 +1,19 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
+import type { View } from 'effect/ui';
+import { HtmlScene } from 'effect/ui/html/testing';
 import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { loaded } from '../../../../tests/reviewStories.ts';
+import { loaded, marks, review } from '../../../../tests/reviewStories.ts';
+import { ResizePanel } from '../../../kit/controls/resizer.ts';
+import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
+import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
+import { commands, hotkey } from '../../commands.ts';
+import { DiffView } from '../../DiffView/DiffView.ts';
 import { EnterBeside, EnterDrawn, FocusDiff } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
-import { FindUnchanged, OpenUnchanged, ReadReview } from '../host.ts';
+import { FindUnchanged, OpenUnchanged, ReadAgain, ReadReview, UseVersion } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
 const moved = ReviewMessage.MovedFocus();
@@ -23,6 +30,16 @@ const file = {
 };
 
 const opened = ReviewMessage.OpenedUnchanged({ version: 0, path, file });
+
+const reloaded = (files = review.files) =>
+  ReviewMessage.LoadedAgain({
+    version: 1,
+    review: { ...review, files },
+    marks,
+    comments: { shown: [] },
+  });
+
+const used = ReviewMessage.UsedVersion();
 
 const start = Effect.map(Story.make(ReviewViewNoDeps, {}), (story) =>
   story.resolve(ReadReview, loaded),
@@ -86,5 +103,98 @@ it.effect('says why one cannot be shown, and leaves out an answer about another 
     story.send(ReviewMessage.PressedBeside()).resolve(EnterBeside, moved);
     story.resolve(OpenUnchanged, opened).resolve(EnterDrawn, moved);
     expect(story.model).toMatchObject({ unchanged: [{ path, file: { first: 9 } }] });
+  }),
+);
+
+/** What draws the file beside the diff. One with another key starts at the top, without the focus. */
+const drawnBeside = (
+  node: View.Node<unknown, unknown>,
+): readonly View.Child<unknown, unknown>[] => {
+  if ('component' in node) {
+    return node.component === DiffView && node.key !== '' ? [node] : [];
+  }
+
+  return 'children' in node ? node.children.flatMap(drawnBeside) : [];
+};
+
+const [{ ctrl = false, meta = false } = {}] = hotkey(commands.load, undefined);
+const load = { key: 'r', ctrl, meta };
+
+const startOpened = Effect.gen(function* () {
+  const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+  scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+  scene.childEmit(CommandMenu, { _tag: 'PickedUnchanged', path });
+  scene.expectMount(PaneKeys({})).expectMount(DividePanes({ share: 1 }));
+  scene.resolve(EnterBeside, moved).resolve(OpenUnchanged, opened).resolve(EnterDrawn, moved);
+
+  return scene;
+});
+
+it.effect('one beside the diff stays on screen over a load until it is read again', () =>
+  Effect.gen(function* () {
+    const scene = yield* startOpened;
+    const [before] = drawnBeside(scene.view);
+    const older = { props: { version: 0, files: [{ path, first: 9 }] } };
+
+    expect(before).toMatchObject(older);
+    scene.fireDocument('keydown', load).resolve(ReadAgain, reloaded());
+    // Its pages have other numbers in the newer version.
+    expect(drawnBeside(scene.view)).toMatchObject([{ key: before?.key, ...older }]);
+
+    const again = ReviewMessage.OpenedUnchanged({ version: 1, path, file: { ...file, first: 12 } });
+
+    scene.resolve(UseVersion, used).expectExact(OpenUnchanged.make({ version: 1, path }));
+    scene.resolve(OpenUnchanged, again).resolve(EnterDrawn, moved);
+
+    expect(drawnBeside(scene.view)).toMatchObject([
+      { key: before?.key, props: { version: 1, files: [{ path, first: 12 }] } },
+    ]);
+  }),
+);
+
+it.effect('one beside the diff stays on screen over a load that has changes of it', () =>
+  Effect.gen(function* () {
+    const scene = yield* startOpened;
+    const [before] = drawnBeside(scene.view);
+    const files = [...review.files, { ...file, status: 'M' }];
+
+    scene.fireDocument('keydown', load).resolve(ReadAgain, reloaded(files));
+
+    expect(drawnBeside(scene.view)).toMatchObject([
+      { key: before?.key, props: { version: 1, listed: [2] } },
+    ]);
+
+    scene.resolve(UseVersion, used);
+  }),
+);
+
+it.effect('one that was not read again after a load is not shown as it was before', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const other = { ...file, path: 'lib/last.ts' };
+
+    story.send(ReviewMessage.PickedUnchanged({ path })).resolve(EnterBeside, moved);
+    story.resolve(OpenUnchanged, opened).resolve(EnterDrawn, moved);
+    story.send(ReviewMessage.RequestedLoad()).resolve(ReadAgain, reloaded());
+    story.resolve(UseVersion, used);
+
+    // The reader opens another one first, which takes the place of the read.
+    story.send(ReviewMessage.PickedUnchanged({ path: other.path })).resolve(EnterBeside, moved);
+
+    story.resolve(
+      OpenUnchanged,
+      ReviewMessage.OpenedUnchanged({ version: 1, path: other.path, file: other }),
+    );
+
+    story.resolve(EnterDrawn, moved);
+    expect(story.model).toMatchObject({ unchanged: [{ path: other.path }] });
+
+    story.send(ReviewMessage.ReturnedBeside()).resolve(EnterBeside, moved);
+    story.expectExact(OpenUnchanged.make({ version: 1, path }));
+
+    story
+      .resolve(OpenUnchanged, ReviewMessage.OpenedUnchanged({ version: 1, path, file }))
+      .resolve(EnterDrawn, moved);
   }),
 );

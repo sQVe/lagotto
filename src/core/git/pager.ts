@@ -1,4 +1,4 @@
-import type { Lines } from '../lineRanges.ts';
+import type { LineRange, Lines } from '../lineRanges.ts';
 
 export interface Slice {
   spans: { offset: number; size: number }[];
@@ -18,8 +18,11 @@ export interface Slice {
 export type Stop = [row: number, line: number, removed?: number];
 
 export interface Pager {
-  /** Starts the diff of a file. A changed file type has two. */
-  readonly open: () => void;
+  /**
+   * Starts the diff of a file. A changed file type has two. The first line of each comment gets a
+   * stop as well, unless its lines are edited. Its last line in the new version is known by its first.
+   */
+  readonly open: (commented?: ReadonlyMap<number, number>) => void;
   readonly hunk: (left: number, right: number, first: boolean) => void;
   /** Returns the page of the file that holds the line, and its row there. */
   readonly line: (marker: string) => readonly [page: number, row: number];
@@ -34,6 +37,8 @@ export interface Pager {
     breaks: number[];
     stops: Stop[];
     changed: Lines;
+    /** The unchanged new lines that a stop is there for, because of a comment. */
+    commented: readonly LineRange[];
   };
 }
 
@@ -82,6 +87,10 @@ export const pager = (columns: 1 | 2): Pager => {
   let started: Stop | undefined;
   /** The old line after the last edit. */
   let edited: number | undefined;
+  let marked: ReadonlyMap<number, number> = new Map();
+  const commented: [number, number][] = [];
+  /** What the last stop is about, when that is for a comment. */
+  let noted: [number, number] | undefined;
 
   const finishHunk = () => {
     // Additions for an earlier page may arrive after deletions opened its continuation.
@@ -114,9 +123,11 @@ export const pager = (columns: 1 | 2): Pager => {
     rows.push(1);
   };
 
-  const open = () => {
+  const open = (comments: ReadonlyMap<number, number> = new Map()) => {
     nextPage();
     edited = undefined;
+    marked = comments;
+    noted = undefined;
   };
 
   const hunk = (nextLeft: number, nextRight: number, isFirst: boolean) => {
@@ -135,6 +146,13 @@ export const pager = (columns: 1 | 2): Pager => {
 
   /** Adds a stop when an edit starts here, unless the last stop shows it too. */
   const noteEdit = (row: number, isRemoval: boolean) => {
+    if (noted && right - noted[1] <= nearby) {
+      stops.pop();
+      commented.pop();
+    }
+
+    noted = undefined;
+
     const unchanged = edited === undefined ? Infinity : left - edited;
     const distance = row - (stops.at(-1)?.[0] ?? 0);
 
@@ -145,6 +163,29 @@ export const pager = (columns: 1 | 2): Pager => {
       stops.push(started);
     } else if (!isRemoval) {
       started?.splice(2);
+    }
+  };
+
+  /** Adds a stop for a comment under a line that is not edited, unless another stop shows it too. */
+  const noteComment = (row: number) => {
+    const last = marked.get(right);
+
+    if (last === undefined) {
+      return;
+    }
+
+    const isByEdit = edited !== undefined && left - edited <= nearby;
+
+    if (isByEdit) {
+      return;
+    }
+
+    if (noted && right - noted[1] <= nearby) {
+      noted[1] = Math.max(last, noted[1]);
+    } else {
+      noted = [right, last];
+      stops.push([row, right]);
+      commented.push(noted);
     }
   };
 
@@ -174,7 +215,9 @@ export const pager = (columns: 1 | 2): Pager => {
     current = page;
     rows[index] = Math.max(rows[index] ?? 0, (row % limit) + 1);
 
-    if (marker !== ' ') {
+    if (marker === ' ') {
+      noteComment(rowsAbove + row);
+    } else {
       noteChange(rowsAbove + row, marker === '-');
     }
 
@@ -228,7 +271,7 @@ export const pager = (columns: 1 | 2): Pager => {
   const close = () => {
     finishHunk();
 
-    return { slices, rows, breaks, stops, changed };
+    return { slices, rows, breaks, stops, changed, commented };
   };
 
   return { open, hunk, line, note, binary, text, close };

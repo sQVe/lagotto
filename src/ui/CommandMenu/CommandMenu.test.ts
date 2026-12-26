@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay, TestAnimationFrames } from 'effect/ui/html/testi
 import { Locator, TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
+import { IgnoreHeldEnter } from '../../kit/overlays/heldEnter.ts';
 import { commands, hotkey } from '../commands.ts';
 import { CommandMenu } from './CommandMenu.ts';
 
@@ -35,6 +36,7 @@ const props = {
   deletable: 0,
   restorable: false,
   movedDiff: false,
+  comparable: true,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
   listed: [1, 0],
@@ -440,6 +442,17 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.keydown(search, 'Enter');
       yield* play.expect(HtmlLocator.role('dialog', { name: 'Go to file' })).toExist();
     }),
+  );
+
+  // The tests run no mounts, so this only sees that each list has the one that ignores the repeats.
+  it.effect.each([/^Go to file…/u, /^Current file…/u, queueList, filterList, viewList])(
+    'ignores a held Enter in the list behind %s',
+    (name) =>
+      Effect.gen(function* () {
+        const play = yield* openList(name);
+
+        yield* play.expectMount(IgnoreHeldEnter({}));
+      }),
   );
 
   it.effect.each([
