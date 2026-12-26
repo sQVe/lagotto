@@ -599,6 +599,8 @@
       position: static;
       grid-area: 2 / -2 / auto / -1;
       max-width: none;
+      max-height: 40dvh;
+      overflow-y: auto;
       padding: var(--space-3) var(--space-6) var(--space-6);
       background: var(--color-surface-sidebar);
     }
