@@ -183,6 +183,16 @@ test('leaves Ctrl+C to the browser when text outside the diff is selected', () =
   expect(copies).toEqual([]);
 });
 
+test('leaves Ctrl+C in the diff to the browser when text was selected after the code', () => {
+  const { node, select } = openDiff();
+
+  select('const total = 1;');
+  elsewhere = { text: 'feature-branch', isCollapsed: false };
+
+  expect(press(node)).toBe(true);
+  expect(copies).toEqual([]);
+});
+
 test('Ctrl+C copies what is selected in the diff after text outside it', async () => {
   elsewhere = { text: 'feature-branch', isCollapsed: false };
   openDiff().select('const total = 1;');

@@ -905,7 +905,9 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
 4. Right-click the branch name and copy it. Copy it with Ctrl+K too. Expect Tab to skip the name.
    With a menu open, right-click a file and expect its menu instead. Open the menu of a selection,
    press Ctrl+C and expect the menu gone and the text copied. Double-click a word of the branch name
-   and drag over code. Open the View menu, press Escape and Ctrl+C, and expect the code.
+   and drag over code. Open the View menu, press Escape and Ctrl+C, and expect the code. Comment on
+   a line, drag over other code and double-click a word of the comment. Press Escape and Ctrl+C, and
+   expect the word.
 5. With the keyboard alone, open the menu of a file in the tree and of a selection with Shift+F10.
    Expect it beside what it is for, with its first action marked. Go through every group with the
    arrow keys. In the menu of the file, type `path` and expect Path marked. Wait, type O and expect

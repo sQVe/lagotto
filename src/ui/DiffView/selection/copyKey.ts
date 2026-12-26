@@ -58,7 +58,7 @@ export const watchCopy = ({ diff, signal, copy }: Context): void => {
   const press = (event: KeyboardEvent) => {
     const isFree = isCopy(event) && !event.defaultPrevented && !isForBrowser(event);
 
-    if (isFree && copy()) {
+    if (isFree && !hasOwnText() && copy()) {
       event.preventDefault();
     }
   };
@@ -71,7 +71,7 @@ export const watchCopy = ({ diff, signal, copy }: Context): void => {
     (event) => {
       const isLatest = (latest ?? diff) === diff;
 
-      if (isLatest && !hasOwnText()) {
+      if (isLatest) {
         press(event);
       }
     },
