@@ -5,6 +5,7 @@ import type { Repository } from '../review.ts';
 import { changeSaved, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
 import {
+  addPatterns,
   applyChanges,
   defaultChoices,
   formatChoices,
@@ -58,6 +59,8 @@ export const savedChoices = ({
     changes: typeof ChoiceChanges.Type,
     repository?: string,
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
+  /** Whether the reader opened a repository. Having a choice for one is not enough. */
+  hasOpened: (repository: string) => Effect.Effect<boolean, never, FileSystem.FileSystem>;
   /** Adds a repository to those that Settings lists, and forgets the ones that are gone. */
   remember: (repository: string) => Effect.Effect<void, never, FileSystem.FileSystem>;
   /** Moves settings that an older Lagotto saved with the choices to their own file. */
@@ -132,11 +135,11 @@ export const savedChoices = ({
       };
     }),
     save: Effect.fn('save')(function* (changes, repository) {
-      const { hide, hideAlso, elsewhere = {}, ...others } = changes;
+      const { hide, hideAlso, elsewhere = {}, alsoElsewhere = {}, ...others } = changes;
       const settings = settingsIn(others);
       const choices = Struct.omit(others, Struct.keys(settings));
       const isHidingHere = hide !== undefined || hideAlso !== undefined;
-      const isHiding = isHidingHere || !isEmpty(elsewhere);
+      const isHiding = isHidingHere || !isEmpty(elsewhere) || !isEmpty(alsoElsewhere);
 
       // A review that loads again has no repository for a moment.
       if (isHidingHere && repository === undefined) {
@@ -149,6 +152,10 @@ export const savedChoices = ({
 
       const saveChoices = changeSaved(choicesFile, (saved) => {
         let hidden = saved.hidden ?? {};
+
+        for (const [folder, patterns] of Object.entries(alsoElsewhere)) {
+          hidden = withHide(hidden, folder, addPatterns(hidden[folder] ?? '', patterns));
+        }
 
         for (const [folder, patterns] of Object.entries(elsewhere)) {
           hidden = withHide(hidden, folder, patterns);
@@ -172,6 +179,11 @@ export const savedChoices = ({
 
       return yield* Effect.fromResult(settled);
     }, Effect.uninterruptible),
+    hasOpened: (repository) =>
+      Effect.map(
+        readSaved(choicesFile),
+        ({ saved }) => saved.opened?.includes(repository) === true,
+      ),
     remember: Effect.fn('remember')(
       function* (repository) {
         const { saved, problem } = yield* readSaved(choicesFile);

@@ -365,6 +365,22 @@ it.effect('gives up on a file that never opens', () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.live('adds what is hidden in another project to what another window hid there', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const there = folder + '/there';
+
+    yield* files.makeDirectory(there);
+    yield* save(folder, { elsewhere: { [there]: '*.snap' } });
+    yield* save(folder, { wrap: false, alsoElsewhere: { [there]: ['*.lock'] } });
+
+    expect(yield* savedIn(folder).read()).toMatchObject({
+      choices: { hide: '', wrap: false, elsewhere: { [there]: '*.snap, *.lock' } },
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('says so when what is hidden cannot be saved, because no repository is known', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
@@ -518,6 +534,29 @@ it.live('remembers the repositories that were opened, and forgets the ones that 
 
     yield* choices.save({ elsewhere: { [api]: '' } }, web);
     expect((yield* choices.read(api)).choices.hide).toBe('');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('counts a repository as opened only once the reader opened it', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folders = yield* makeFolders;
+    const { hasOpened, remember, save: keep } = savedChoices(folders);
+    const [visited, chosen] = [folders.home + '/one/.git', folders.home + '/two/.git'] as const;
+
+    expect(yield* hasOpened(visited)).toBe(false);
+
+    for (const folder of [visited, chosen]) {
+      yield* files.makeDirectory(folder, { recursive: true });
+    }
+
+    yield* remember(visited);
+    yield* keep({ hide: 'dist/' }, chosen);
+    expect(yield* hasOpened(visited)).toBe(true);
+    expect(yield* hasOpened(chosen)).toBe(false);
+
+    yield* files.writeFileString(folders.data + '/choices.json', '{');
+    expect(yield* hasOpened(visited)).toBe(false);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

@@ -6,6 +6,7 @@ import { closedBeside } from '../beside/beside.ts';
 import type { FileView, Shown } from '../DiffView/DiffView.ts';
 import { hidesCode } from '../DiffView/gaps/gaps.ts';
 import { narrow } from '../narrowing.ts';
+import { closedSwitcher } from '../switcher.ts';
 import { withLeft } from '../viewed.ts';
 import type { DrawnLayout } from '../ViewMenu.ts';
 import { ReviewDefinition } from './definition.ts';
@@ -171,6 +172,8 @@ export const openReview = ({
     whole: undefined,
     startsAt: undefined,
     holdsCurrent: false,
+    switcher: closedSwitcher,
+    visited: [],
     newer: undefined,
     visible: true,
     gone: undefined,
@@ -188,6 +191,7 @@ export const openReview = ({
     similar: undefined,
     names: [],
     foundUnchanged: [],
+    used: 0,
     bases: undefined,
     basesProblem: undefined,
     openedBases: false,
@@ -196,6 +200,7 @@ export const openReview = ({
     unchanged: [],
     choices,
     unsaved: {},
+    saving: [],
     exposed: [],
     problem: undefined,
     choicesProblem: problem,

@@ -12,6 +12,7 @@ import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { refilter, settle } from '../moving.ts';
 import { orderBy } from '../opening.ts';
+import { patternsByProject, stillSaving } from '../projectChoices.ts';
 import { choose, searchesAfter, searchesFor } from '../sending.ts';
 
 /** Every file follows the choice for whitespace again. */
@@ -73,34 +74,48 @@ export const choosingUpdates = {
       .set(tryAgain(next, changes))
       .run(...searches, ...checkFont(changes.font), save, ...focus);
   }),
-  SavedChoices: ReviewDefinition.update('SavedChoices', ({ model }, { changes }) => {
+  SavedChoices: ReviewDefinition.update('SavedChoices', ({ model }, saved) => {
     if (model.state !== 'ready') {
       return model;
     }
 
+    const { changes } = saved;
     const unsaved = withoutChanges(model.unsaved, changes);
+    const saving = stillSaving(model, changes);
     const problem = Struct.keys(unsaved).length === 0 ? undefined : model.problem;
 
-    return { ...model, unsaved, problem, ...problemsAfter(model, changes) };
+    return { ...model, unsaved, saving, problem, ...problemsAfter(model, changes) };
   }),
-  FailedSave: ReviewDefinition.update('FailedSave', ({ model }, { changes, message }) => {
+  FailedSave: ReviewDefinition.update('FailedSave', ({ model }, { message, changes }) => {
     if (model.state !== 'ready') {
       return model;
     }
 
-    // The reader may have chosen again since, so keep what is chosen now.
-    const chosen = Struct.pick(model.choices, Struct.keys(Struct.omit(changes, ['hideAlso'])));
-    const folders = Struct.keys(changes.elsewhere ?? {});
+    const hidden = patternsByProject(model);
+    const others = Struct.omit(changes, ['hideAlso', 'elsewhere', 'alsoElsewhere']);
+    // A newer edit may have replaced or cleared the list since the save started.
+    const chosen = Struct.pick(model.choices, Struct.keys(others));
+    const elsewhere = Struct.pick(hidden, Struct.keys(changes.elsewhere ?? {}));
 
-    const elsewhere = changes.elsewhere && {
-      elsewhere: Struct.pick(model.choices.elsewhere, folders),
+    const alsoElsewhere = Object.entries(changes.alsoElsewhere ?? {}).flatMap(
+      ([folder, patterns]) => {
+        const current = patternsIn(hidden[folder] ?? '');
+        const kept = patterns.filter((pattern) => current.includes(pattern));
+
+        return kept.length === 0 ? [] : [[folder, kept] as const];
+      },
+    );
+
+    const retry = {
+      ...chosen,
+      ...(changes.elsewhere && { elsewhere }),
+      ...(alsoElsewhere.length > 0 && { alsoElsewhere: Object.fromEntries(alsoElsewhere) }),
     };
 
-    const hidden = patternsIn(model.choices.hide);
-    const hideAlso = (changes.hideAlso ?? []).filter((pattern) => hidden.includes(pattern));
-    const unsaved = applyChanges(model.unsaved, { ...chosen, ...elsewhere, hideAlso });
+    const saving = stillSaving(model, changes);
+    const unsaved = applyChanges(model.unsaved, retry);
 
-    return { ...model, unsaved, problem: message };
+    return { ...model, unsaved, saving, problem: message };
   }),
   ClosedProblem: ReviewDefinition.update('ClosedProblem', ({ model }) =>
     model.state === 'ready'

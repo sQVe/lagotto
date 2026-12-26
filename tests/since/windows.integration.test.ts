@@ -152,14 +152,50 @@ it.live('lets only the reader see the code that it keeps', () =>
 );
 
 it.live(
+  'compares another worktree with what was loaded there before',
+  () =>
+    Effect.gen(function* () {
+      const { files, root, inWindow } = yield* start();
+      const outside = yield* files.realPath(yield* files.makeTempDirectoryScoped());
+      const folder = outside + '/topic';
+
+      yield* runGit(root, ['worktree', 'add', '-qb', 'topic', folder]);
+      yield* inWindow((client) => client.readReview({}));
+
+      // The answer comes once the load is saved.
+      yield* inWindow((client) =>
+        Effect.andThen(client.readReview({ folder }), client.findSince()),
+      );
+
+      yield* files.writeFileString(folder + '/later.txt', 'Later.\n');
+
+      const { edits, shown } = yield* inWindow((client) =>
+        Effect.gen(function* () {
+          const { review } = yield* client.readReview({ folder });
+          const found = yield* client.findSince();
+          const since = { id: review.id, view: 'since' } as const;
+          const other = yield* inWindow((second) => second.showLoaded(since));
+
+          return { edits: found?.edits, shown: other.review };
+        }),
+      );
+
+      expect(edits).toBe(1);
+      expect(shown).toMatchObject({ folder, files: [{ path: 'later.txt' }] });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
   'keeps the edits apart for each branch to compare with',
   () =>
     Effect.gen(function* () {
-      const { root, write, inWindow } = yield* start();
+      const { files, root, write, inWindow } = yield* start();
+      const repository = yield* files.realPath(root + '/.git');
 
       const load = (name?: string | null) =>
         inWindow((client) => {
-          const asked = name === undefined ? {} : { base: { branch: 'feature', name } };
+          const asked = name === undefined ? {} : { base: { repository, branch: 'feature', name } };
 
           return Effect.andThen(client.readReview(asked), client.findSince());
         });
@@ -733,6 +769,34 @@ it.live(
             expect(yield* since.readPage({ index: first })).toContain(' line 10\n');
           }),
         nothing,
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
+  'goes back to the worktree that was opened last, not to the one that was compared last',
+  () =>
+    Effect.gen(function* () {
+      const { root, write, inWindow } = yield* start();
+      const folder = root + '/.topic';
+
+      yield* runGit(root, ['worktree', 'add', '-qb', 'topic', folder]);
+      yield* inWindow(copy('Why?'));
+      yield* write('code.ts', edited({ 5: 'five', 30: 'thirty', 50: 'fifty' }));
+
+      yield* compare(
+        inWindow,
+        () =>
+          Effect.gen(function* () {
+            const { review } = yield* inWindow((client) => client.readReview({}));
+
+            expect(review.branch).toBe('topic');
+          }),
+        () =>
+          inWindow((client) =>
+            Effect.andThen(client.findBranches({}), client.readReview({ folder })),
+          ),
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15_000,

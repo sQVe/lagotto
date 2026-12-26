@@ -29,6 +29,15 @@ repository. A repository goes by its shared Git folder, as for
 [viewed files](./0023-viewed-files.md), so all its worktrees hide the same. Every other choice is
 the same everywhere, also what to hide in all repositories.
 
+When each branch was last opened is in `opened.json` in the data folder, apart from the choices. It
+changes with every load, and a new version of it must not stop an older checkout from saving
+choices. The list of branches needs it to put the last ones first and to mark those that changed
+since. So it also holds a hash of the commit and of when each edited file changed, from just before
+the review was read. The time of the last change alone cannot tell, because a commit that comes in
+can be older than the visit. When the file cannot be used, the list goes without and says nothing.
+Keep the 1000 most recent visits so that reading the list stays cheap even after years of use.
+Forgetting an older visit loses its change indicator but leaves marks and comments alone.
+
 A file that cannot be used never stops a review. The page uses the defaults and says what is wrong.
 The next choice replaces a damaged or too old file. Opening a repository alone does not. A file from
 a newer Lagotto, or one that cannot be opened, is left alone, and nothing is saved until that is
