@@ -6,7 +6,7 @@ test('fails when the newest copy fails', async () => {
   await expect(latestCopy(Promise.reject(new Error('denied')))).rejects.toThrow('denied');
 });
 
-test('says so when a copy fails after a newer one started', async () => {
+test('ignores a copy that fails after a newer one started', async () => {
   const older = latestCopy(Promise.reject(new Error('denied')));
   const newer = latestCopy(Promise.resolve());
 

@@ -1155,6 +1155,8 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
     that the next load cannot say what is new, and a review that works. Make it writable again.
 11. Load an edit, then pick another branch to compare with. Expect no edits there the first time. Go
     back to the first branch and expect the same edits and time as before.
+12. Check out another branch while the edits are shown. Expect “now on” and its name beside “Since”,
+    and that to still go back to the whole branch.
 
 ## Review Markdown
 

@@ -26,7 +26,10 @@ test.for([
   expect(summarize(text)).toBe(words);
 });
 
-test('a change of the mode as well says so', () => {
+test('a rename that also changes the mode keeps what Git says', () => {
   expect(summarize(mode)).toContain('new mode 100755');
+});
+
+test('a binary file that also changes the mode says both', () => {
   expect(summarize(binaryMode)).toBe('Binary file changed  ·  old mode 100644  ·  new mode 100755');
 });

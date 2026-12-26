@@ -202,6 +202,35 @@ it.effect('has nothing to open without edits', () =>
   }),
 );
 
+it.effect('still finds the edits after a copy could not be remembered', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded);
+    story.send(ReviewMessage.FailedNoteCopy({ version: 0, message: 'Disk full' }));
+    expect(story.model).toMatchObject({ sinceProblem: 'Disk full', since: undefined });
+    story.send(found);
+    expect(story.model).toMatchObject({ since: { edits: 2, isNew: true } });
+  }),
+);
+
+it.effect('keeps the way back while another branch is checked out', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const elsewhere = Locator.text('now on other');
+    const back = HtmlLocator.role('button', { name: 'Since 14:20' });
+    const away = { branch: 'other', files: [], added: 0 };
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.subscription('since:0', found);
+    scene.fireDocument('keydown', { key: 'u' }).expectHandled();
+    scene.resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
+    scene.subscription('changes:1', ReviewMessage.LookedAgain({ version: 1, found: away }));
+    scene.expect(elsewhere).toExist();
+    scene.expect(back).toHaveAttribute('aria-pressed', 'true');
+  }),
+);
+
 it.effect('says what is compared below the branch', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});

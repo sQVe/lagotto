@@ -147,7 +147,8 @@ export class NoteCopy extends Command.Service<NoteCopy>()('lagotto/ui/NoteCopy',
           Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: () => ReviewMessage.NotedCopy(),
-            onFailure: (error) => ReviewMessage.FailedSince({ version, message: explain(error) }),
+            onFailure: (error) =>
+              ReviewMessage.FailedNoteCopy({ version, message: explain(error) }),
           }),
         );
     }),

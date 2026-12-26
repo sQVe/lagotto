@@ -95,7 +95,9 @@ export const seenPlace = ({
   const findCurrent = () => {
     const { top: edge, bottom } = node.getBoundingClientRect();
 
-    for (const { block } of mounted.values()) {
+    const inOrder = Array.from(mounted.values()).toSorted((a, b) => a.block.top - b.block.top);
+
+    for (const { block } of inOrder) {
       const drawn = block.rows === undefined ? undefined : drawnIn(mounted, block.page);
       const lines = Array.from(drawn?.querySelectorAll('[data-current]') ?? []);
       const top = lines[0]?.getBoundingClientRect().top;

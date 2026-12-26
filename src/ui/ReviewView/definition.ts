@@ -113,6 +113,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedSince: { version: Schema.Int, message: Schema.String },
   ClosedSinceProblem: {},
   NotedCopy: {},
+  FailedNoteCopy: { version: Schema.Int, message: Schema.String },
   ViewedFile: { index: Schema.Int },
   PassedEnd: { files: Schema.Array(Schema.Int) },
   ClickedFile: { index: Schema.Int },

@@ -27,6 +27,12 @@ export const sinceUpdates = {
     model.state === 'ready' ? { ...model, sinceProblem: undefined } : model,
   ),
   NotedCopy: ReviewDefinition.update('NotedCopy', ({ model }) => model),
+  // What there is to compare with can still be on its way, so this says nothing about it.
+  FailedNoteCopy: ReviewDefinition.update('FailedNoteCopy', ({ model }, { version, message }) =>
+    model.state === 'ready' && model.version === version
+      ? { ...model, sinceProblem: message }
+      : model,
+  ),
   PressedSince: ReviewDefinition.update('PressedSince', (context) => {
     const { model } = context;
 
