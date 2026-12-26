@@ -59,7 +59,8 @@ const editsIn = (paths: readonly string[]) =>
   foundSince().files.flatMap((file) => paths.map((path) => ({ ...file, path })));
 
 const wholeName = 'Whole branch, 3 files, 6 lines added, 0 lines removed';
-const sinceName = 'Since the load at 14:20, 1 file, 2 lines added, 0 lines removed';
+const lastLoad = 'compared with the version you had before your last load';
+const sinceName = 'Since your load at 14:20, 1 file, 2 lines added, 0 lines removed';
 
 const kindOf = (path: string) => (path === 'c.ts' ? ('code' as const) : ('docs' as const));
 
@@ -87,7 +88,7 @@ it.effect('starts at the first edit, and goes back to how the reader left the wh
       startsAt: undefined,
       since: { when: '14:20', edits: 2, isNew: false },
       gone: undefined,
-      reached: 'Since the load at 14:20',
+      reached: 'Since your load at 14:20',
     });
 
     story.send(pressed);
@@ -437,7 +438,7 @@ it.effect('says what is compared below the branch', () =>
     scene.expect(whole).toHaveAttribute('aria-pressed', 'true');
     scene.expect(since).toHaveAttribute('aria-pressed', 'false');
     scene.expect(since).toHaveAttribute('data-new', '');
-    scene.expect(since).toHaveAttribute('data-tip-detail', 'since the version you loaded at 14:20');
+    scene.expect(since).toHaveAttribute('data-tip-detail', lastLoad);
     scene.click(whole).click(since).expectExact(showSince);
     scene.resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
     scene.expect(whole).toHaveAttribute('aria-pressed', 'false');
@@ -467,7 +468,7 @@ it.effect('says without the sidebar that only the edits are open', () =>
     scene.expect(alone).toHaveText('2 edits since 14:20');
     scene.fireDocument('keydown', { key: 'u' }).expectHandled();
     scene.resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
-    scene.expect(alone).toHaveText('Since the load at 14:20');
+    scene.expect(alone).toHaveText('Since your load at 14:20');
   }),
 );
 

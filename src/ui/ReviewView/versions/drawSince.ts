@@ -43,6 +43,11 @@ const describe = (name: string, { files, additions, deletions }: Totals) =>
     plural(deletions, 'line') + ' removed',
   ].join(', ');
 
+const describeStart = ({ isCopied, when }: NonNullable<Ready['since']>) =>
+  isCopied
+    ? 'since the version you loaded at ' + when
+    : 'compared with the version you had before your last load';
+
 /** The whole branch, and below it what changed since an earlier load, each with its size. */
 export const drawViews = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> => {
   const { since, review } = model;
@@ -75,12 +80,7 @@ export const drawViews = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> => {
     .attr('aria-label', 'Changes to show')
     .children(
       draw('whole', wholeName, 'Every change', 'against ' + review.base),
-      draw(
-        'since',
-        nameSince(since),
-        plural(since.edits, 'edit'),
-        'since the version you loaded at ' + since.when,
-      ),
+      draw('since', nameSince(since), plural(since.edits, 'edit'), describeStart(since)),
     );
 };
 

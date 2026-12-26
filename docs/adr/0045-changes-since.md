@@ -65,8 +65,8 @@ count. A file that shows only for its comment has no edits, and does not count. 
 that the reader opened from outside the filter. The whole branch keeps its row when there is nothing
 earlier, so that its size is always in the same place.
 
-Say in the row what the start is: a copy of comments, or the load at a time. Only the time of the
-load is saved, so a copy goes without one.
+Say in the row what the start is: a copy of comments, or the reader's load at a time. Only the time
+of the load is saved, so a copy goes without one.
 
 Marks stay those of the whole review. A line viewed in the comparison is marked where the whole
 review shows the same line. An edit that only the comparison shows, such as a line that was put

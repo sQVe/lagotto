@@ -19,7 +19,7 @@ export const hasSince = ({ since }: Pick<Ready, 'since'>): boolean => (since?.ed
 
 /** Says what the edits are compared with. Only the time of a load is saved, not that of a copy. */
 export const nameSince = ({ isCopied, when }: NonNullable<Ready['since']>): string =>
-  isCopied ? 'Since you copied comments' : 'Since the load at ' + when;
+  isCopied ? 'Since you copied comments' : 'Since your load at ' + when;
 
 /** Where a version starts that does not go on from where the reader was. */
 export const startIn = ({ startsAt }: Pick<Ready, 'startsAt'>): { startsAt?: number } =>

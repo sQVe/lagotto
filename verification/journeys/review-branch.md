@@ -1278,7 +1278,7 @@ Use a fresh fixture. Allow about three seconds for each change to show.
 Use a fresh fixture with an empty `XDG_DATA_HOME`.
 
 1. Expect “against main” under the branch, one row “Whole branch” with its files, + and −, and
-   nothing to happen on U. Edit two files and load. Expect a second row, “Since the load at” with
+   nothing to happen on U. Edit two files and load. Expect a second row, “Since your load at” with
    the time of the first load, in orange. Narrow the sidebar and expect the number of files to give
    way first, then the words.
 2. Press U, or click the row. Expect only those two files, the old lines in red and the new ones in
