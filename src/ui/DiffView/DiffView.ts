@@ -159,7 +159,6 @@ const props = {
     'fileComment',
     'leaveNote',
     'showNote',
-    'compare',
     'name',
     'locate',
   ]),
@@ -211,8 +210,6 @@ const Messages = UiSchema.TaggedEnum({
   PressedEscape: {},
   /** Where the reader was when asked: a line of the new version of a file. */
   LocatedLine: { index: Schema.Int, line: Schema.Int },
-  /** The lines to find similar edits for. There are none when nothing is changed there. */
-  ComparedLines: { index: Schema.Int, lines: Lines },
   /** The name that the reader asked about, or nothing when there is none where they are. */
   AskedName: { at: Schema.UndefinedOr(NameSpot), wentOn: Schema.Boolean },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
@@ -309,9 +306,6 @@ const reportTo = (send: Send, putOff: (index?: number) => void) => ({
   },
   located: (index: number, line: number) => {
     send(Messages.LocatedLine({ index, line }));
-  },
-  compared: (index: number, lines: Lines) => {
-    send(Messages.ComparedLines({ index, lines }));
   },
   named: (at: typeof NameSpot.Type | undefined, wentOn: boolean) => {
     send(Messages.AskedName({ at, wentOn }));
@@ -433,7 +427,6 @@ const drawReview = (
     comment: () => {
       view.comment();
     },
-    compare: view.compare,
     name: view.names.ask,
     locate: view.locate,
   };

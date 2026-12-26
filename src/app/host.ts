@@ -683,8 +683,6 @@ export const host = Effect.fn('host')(function* (
       sessions.get(client.id)?.review.findUnchanged(query) ?? reviewGone,
     openUnchanged: ({ path }, { client }) =>
       sessions.get(client.id)?.review.openUnchanged(path) ?? reviewGone,
-    findSimilar: (compared, { client }) =>
-      sessions.get(client.id)?.review.findSimilar(compared) ?? reviewGone,
   });
 
   const protocol = RpcServer.layerProtocolSocketServer.pipe(

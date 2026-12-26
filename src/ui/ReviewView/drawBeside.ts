@@ -17,7 +17,6 @@ import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
 import { outdatedFiles } from './drawing.ts';
 import { drawSearch } from './drawSearch.ts';
-import { drawSimilar } from './drawSimilar.ts';
 import { nameIn } from './names/answers.ts';
 import { drawNames } from './names/drawNames.ts';
 
@@ -66,7 +65,6 @@ const drawFile = (h: H, model: Ready) => {
       PressedEscape: () => ReviewMessage.ClosedBeside(),
       LocatedLine: (located) =>
         ReviewMessage.LocatedBeside({ index: located.index, line: located.line }),
-      ComparedLines: () => undefined,
       AskedName: ({ at, wentOn }) =>
         ReviewMessage.AskedName({ at: nameIn(review.files, at), wentOn }),
       // The main diff stays where the reader is.
@@ -152,7 +150,6 @@ const drawUnchanged = (h: H, model: Ready) => {
       PassedChanges: () => undefined,
       PressedEscape: () => ReviewMessage.ClosedBeside(),
       LocatedLine: () => undefined,
-      ComparedLines: () => undefined,
       AskedName: ({ at, wentOn }) => ReviewMessage.AskedName({ at: nameIn([place], at), wentOn }),
       MarkedLines: () => undefined,
       PressedComment: () => undefined,
@@ -290,10 +287,6 @@ const nameBack = ({ beside, review, names }: Ready) => {
     return undefined;
   }
 
-  if (behind.kind === 'similar') {
-    return 'Back to similar edits';
-  }
-
   if (behind.kind === 'names') {
     const answer = names.find(({ by }) => by === behind.by);
 
@@ -315,10 +308,6 @@ const drawList = (h: H, model: Ready) => {
 
   if (kind === 'search') {
     return drawSearch(h, model);
-  }
-
-  if (kind === 'similar') {
-    return drawSimilar(h, model);
   }
 
   return kind === 'names' ? drawNames(h, model) : drawComments(h, model);
@@ -351,7 +340,6 @@ export const drawBeside = (
         back: ReviewMessage.WentBack(),
         shown: ReviewMessage.PressedShowInDiff(),
         whole: ReviewMessage.TurnedWholeBeside({ index }),
-        compared: ReviewMessage.ClosedSimilar(),
         named: ReviewMessage.PressedNameBeside(),
         next: ReviewMessage.SteppedBeside({ direction: 1 }),
         previous: ReviewMessage.SteppedBeside({ direction: -1 }),

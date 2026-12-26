@@ -25,20 +25,18 @@ interface Places {
   readonly at: number | undefined;
   /** The row that Tab goes to before that. */
   readonly first?: number;
-  /** Whether each line was added. */
-  readonly areAdded?: boolean;
   /** What to say beside the name of a file. */
   readonly noteOf?: (path: string) => string | undefined;
   readonly clicked: (row: number) => Message;
 }
 
-/** Enough to show how a line declares a name, or to tell lines with the same edit apart. */
+/** Enough to show how a line declares a name. */
 const leadSize = 28;
 
 const drawRow = (
   h: H,
   { row, path, line, excerpt }: PlaceRow,
-  { at, first = 0, areAdded = false, clicked }: Places,
+  { at, first = 0, clicked }: Places,
 ) => {
   const [lead, found, after] = excerpt;
   const { before, from } = shortLead(lead, leadSize);
@@ -46,12 +44,10 @@ const drawRow = (
   const marked = row === at ? 'true' : undefined;
   const tabIndex = row === (at ?? first) ? '0' : '-1';
   const mark = found === '' ? null : h.mark.class('matchFound').children(found);
-  const kind = areAdded ? 'added' : undefined;
 
   return plainButton(h, 'row')
     .class('matchLine')
     .on('click', clicked(row))
-    .attr('data-kind', kind)
     .attr('aria-current', marked)
     .attr('aria-label', `${name}, line ${line}: ${before}${found}${after}`)
     .attr('tabindex', tabIndex)

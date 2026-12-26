@@ -63,7 +63,6 @@ import { besidingUpdates } from './updates/besiding.ts';
 import { choosingUpdates } from './updates/choosing.ts';
 import { choosingBaseUpdates } from './updates/choosingBase.ts';
 import { commentingUpdates } from './updates/commenting.ts';
-import { comparingUpdates } from './updates/comparing.ts';
 import { loadingUpdates } from './updates/loading.ts';
 import { markingUpdates } from './updates/marking.ts';
 import { namingUpdates, shownName } from './updates/naming.ts';
@@ -99,7 +98,6 @@ const afterHotkey = {
   copy: ReviewMessage.CopiedSelection(),
   beside: ReviewMessage.PressedBeside(),
   backInDiff: ReviewMessage.WentBackInDiff(),
-  similar: ReviewMessage.PressedSimilar(),
   names: ReviewMessage.PressedName(),
   openBeside: ReviewMessage.RequestedOpenBeside(),
   areaLeft: ReviewMessage.MovedArea({ direction: -1 }),
@@ -181,7 +179,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...switchingUpdates,
     ...openingUpdates,
     ...besidingUpdates,
-    ...comparingUpdates,
     ...namingUpdates,
     ...openingUnchangedUpdates,
   },
@@ -250,7 +247,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                 ReviewMessage.PassedChanges({ index, direction }),
               PressedEscape: () => ReviewMessage.ClearedSelection(),
               LocatedLine: ({ index, line }) => ReviewMessage.LocatedLine({ index, line }),
-              ComparedLines: ({ index, lines }) => ReviewMessage.ComparedLines({ index, lines }),
               AskedName: ({ at, wentOn }) =>
                 ReviewMessage.AskedName({ at: nameIn(review.files, at), wentOn }),
               MarkedLines: ({ picked, viewed, go }) =>
@@ -525,7 +521,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             CopiedBeside: () => ReviewMessage.CopiedBeside(),
             CommentedBeside: () => ReviewMessage.RequestedCommentBeside(),
             MarkedSelection: () => ReviewMessage.PickedLines(),
-            ComparedSelection: () => ReviewMessage.PressedSimilar(),
             NamedSelection: () => ReviewMessage.PressedName(),
             NamedBeside: () => ReviewMessage.PressedNameBeside(),
             CommentedFile: ({ index }) => ReviewMessage.RequestedFileComment({ index }),
@@ -707,7 +702,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.beside, ReviewMessage.PressedBeside()),
           ...hotkey(commands.backInDiff, ReviewMessage.WentBackInDiff()),
           ...hotkey(commands.since, ReviewMessage.PressedSince()),
-          ...hotkey(commands.similar, ReviewMessage.PressedSimilar()),
           ...hotkey(commands.names, ReviewMessage.PressedName()),
           ...hotkey(commands.openBeside, ReviewMessage.PressedOpenBeside()),
           ...hotkey(commands.besideWidth, ReviewMessage.PressedWidth()),

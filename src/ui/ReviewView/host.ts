@@ -4,7 +4,6 @@ import { Command } from 'effect/ui';
 import {
   Comment,
   LinesComment,
-  ComparedLines,
   FileLine,
   NameAt,
   pageBatchLimit,
@@ -406,28 +405,6 @@ export class OpenUnchanged extends Command.Service<OpenUnchanged>()('lagotto/ui/
   );
 }
 
-export class FindSimilar extends Command.Service<FindSimilar>()('lagotto/ui/FindSimilar', {
-  args: { version: Schema.Int, by: Schema.String, since: Schema.Int, ...ComparedLines.fields },
-  success: ReviewMessage,
-  mode: 'switch',
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const { current } = yield* Connections;
-
-      return ({ version, by, since, ...compared }) =>
-        Effect.flatMap(current, (client) => client.findSimilar(compared)).pipe(
-          Effect.timeout('30 seconds'),
-          Effect.match({
-            onSuccess: (similar) => ReviewMessage.FoundSimilar({ version, by, since, similar }),
-            onFailure: (error) =>
-              ReviewMessage.FailedSimilar({ version, since, message: explain(error) }),
-          }),
-        );
-    }),
-  );
-}
-
 export class FindName extends Command.Service<FindName>()('lagotto/ui/FindName', {
   args: { version: Schema.Int, by: Schema.String, ...NameAt.fields },
   success: ReviewMessage,
@@ -538,7 +515,6 @@ export const hostLayer = Layer.mergeAll(
   FindBases.layer,
   FindUnchanged.layer,
   OpenUnchanged.layer,
-  FindSimilar.layer,
   FindName.layer,
   SearchText.layer,
   pages,
