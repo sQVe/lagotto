@@ -123,7 +123,7 @@ export class FindBranches extends Command.Service<FindBranches>()('lagotto/ui/Fi
       const { current } = yield* Connections;
 
       return () =>
-        Effect.flatMap(current, (client) => client.findBranches()).pipe(
+        Effect.flatMap(current, (client) => client.findBranches({})).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
             onSuccess: (found) => ReviewMessage.FoundBranches({ found }),

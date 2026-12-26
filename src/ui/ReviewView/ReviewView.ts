@@ -311,7 +311,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
 
     // Another branch is another review, so nothing in it goes on from this one.
     const main = h.main
-      .key(review.folder + '\n' + review.branch)
+      .key([review.repository, review.folder, review.branch].join('\n'))
       .class('review')
       .attr('data-collapsed', collapsed)
       .attr('data-outdated', load.mark)

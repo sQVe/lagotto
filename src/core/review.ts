@@ -115,6 +115,8 @@ export const Review = Schema.Struct({
   since: Schema.optionalKey(Schema.Finite),
   /** The worktree that it is about. */
   folder: Schema.String,
+  /** The shared Git folder. Another repository can take the place of this one in the same folder. */
+  repository: Schema.String,
   branch: Schema.String,
   base: Schema.String,
   /** The default branch, when the reader chose another one to compare with. */
@@ -440,7 +442,8 @@ export type FoundChanges = typeof FoundChanges.Type;
 
 /** The branch to compare with, or nothing for the default one. */
 export const PickedBase = Schema.Struct({
-  /** The branch that it was picked for, because another one can be checked out meanwhile. */
+  /** The repository and branch that it was picked for, because others can take their place. */
+  repository: Schema.String,
   branch: Schema.String,
   name: Schema.NullOr(Schema.String),
 });
@@ -499,6 +502,8 @@ export const ListedBranches = Schema.Struct({
   branches: Schema.Array(ListedBranch),
   /** When they were read. */
   now: Schema.Finite,
+  /** The repository that the reader was in before the review on screen. */
+  before: Schema.optionalKey(Schema.String),
 });
 
 export class Reviews extends RpcGroup.make(
@@ -518,7 +523,12 @@ export class Reviews extends RpcGroup.make(
     error: ReviewError,
   }),
   Rpc.make('findBases', { success: Bases, error: ReviewError }),
-  Rpc.make('findBranches', { success: ListedBranches, error: ReviewError }),
+  /** Without a repository, it is that of the review. */
+  Rpc.make('findBranches', {
+    payload: { repository: Schema.optionalKey(Schema.String) },
+    success: ListedBranches,
+    error: ReviewError,
+  }),
   /** How many files of a listed worktree nobody viewed yet, without those that are hidden. */
   Rpc.make('countLeft', {
     payload: { folder: Schema.String },

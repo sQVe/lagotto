@@ -11,7 +11,7 @@ import { FindBases, ReadAgain, ReadReview, SaveMarks, ShowLoaded, UseVersion } f
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
 const { review, marks } = loaded;
-const { folder, branch, base } = review;
+const { folder, repository, branch, base } = review;
 const name = 'feat/parent';
 const picked = ReviewMessage.PickedBase({ name });
 const usual = ReviewMessage.PickedBase({ name: null });
@@ -37,7 +37,10 @@ it.effect('loads the review against another branch and keeps the old one until t
   Effect.gen(function* () {
     const story = yield* start;
 
-    story.send(picked).expectExact(ReadAgain.make({ version: 1, folder, base: { branch, name } }));
+    story
+      .send(picked)
+      .expectExact(ReadAgain.make({ version: 1, folder, base: { repository, branch, name } }));
+
     expect(story.model).toMatchObject({ review: { base }, reached: 'Loading changes…' });
 
     const [file] = review.files;
@@ -116,7 +119,7 @@ it.effect('asks for the picked branch again after a mark that cannot be saved', 
   Effect.gen(function* () {
     const story = yield* start;
     const saves = [{ index: 0, viewed: true }];
-    const asked = { branch, name };
+    const asked = { repository, branch, name };
 
     story.send(ReviewMessage.ToggledViewed({ index: 0 }));
     story.keepPending(SaveMarks).send(picked);
@@ -234,7 +237,7 @@ it.effect('compares the branch that is checked out now, also with the same base'
     story.send(usual);
 
     story.expectExact(
-      ReadAgain.make({ version: 1, folder, base: { branch: 'fix/now', name: null } }),
+      ReadAgain.make({ version: 1, folder, base: { repository, branch: 'fix/now', name: null } }),
     );
 
     story.resolve(ReadAgain, against(1, {})).resolve(UseVersion, used);
@@ -290,7 +293,7 @@ it.effect('loads another base from the edits, and does not say again which branc
     expect(story.model).toMatchObject({ baseNotice: undefined });
 
     story.send(picked);
-    story.expectExact(ReadAgain.make({ version: 3, folder, base: { branch, name } }));
+    story.expectExact(ReadAgain.make({ version: 3, folder, base: { repository, branch, name } }));
     story.resolve(ReadAgain, against(3, { base: name, defaultBase: base }));
     story.resolve(KeepFocus, ReviewMessage.MovedFocus()).resolve(UseVersion, used);
     expect(story.model).toMatchObject({ since: undefined, reached: 'Compared with ' + name });

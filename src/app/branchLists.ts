@@ -1,30 +1,56 @@
-import { Clock, Effect } from 'effect';
+import { Clock, Effect, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
+import type { savedChoices } from '../core/choices/file.ts';
 import type { savedComments } from '../core/comments/file.ts';
 import type { savedReviews } from '../core/openedReviews.ts';
-import type { ListedBranch, ReviewError } from '../core/review.ts';
+import { ReviewError } from '../core/review.ts';
+import type { ListedBranches } from '../core/review.ts';
+import type { OpenReview } from './loadedReviews.ts';
 import type { Openings } from './openings.ts';
+
+interface Known {
+  readonly opening: Pick<Openings, 'list' | 'hasOpened'>;
+  readonly visits: Pick<ReturnType<typeof savedReviews>, 'read'>;
+  readonly comments: Pick<ReturnType<typeof savedComments>, 'count'>;
+  readonly choices: Pick<ReturnType<typeof savedChoices>, 'hasOpened'>;
+}
 
 /** Lists the branches of a repository with what the reader did there. */
 export const branchLists = ({
   opening,
   visits,
   comments,
-}: {
-  readonly opening: Pick<Openings, 'list'>;
-  readonly visits: Pick<ReturnType<typeof savedReviews>, 'read'>;
-  readonly comments: Pick<ReturnType<typeof savedComments>, 'count'>;
-}): Effect.Effect<
-  { readonly branches: readonly ListedBranch[]; readonly now: number },
+  choices,
+}: Known): ((
+  repository: string,
+  /** The review that is on screen. */
+  open: Pick<OpenReview, 'repository' | 'root'> | undefined,
+) => Effect.Effect<
+  typeof ListedBranches.Type,
   ReviewError,
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> =>
-  Effect.gen(function* () {
-    const [{ repository, found }, findOpened] = yield* Effect.all([opening.list, visits.read], {
-      concurrency: 'unbounded',
-    });
+>) => {
+  /** Each list runs Git in every worktree, so one for each repository at once would be too much. */
+  const listing = Semaphore.makeUnsafe(2);
+
+  /** Git can start programs, so it only runs in repositories that the reader opened. */
+  const isAdded = (repository: string) =>
+    opening.hasOpened(repository) ? Effect.succeed(true) : choices.hasOpened(repository);
+
+  return Effect.fn('findBranches')(function* (repository, open) {
+    if (!(yield* isAdded(repository))) {
+      return yield* new ReviewError({ message: 'This project is not in Lagotto.' });
+    }
+
+    const { find: findOpened, before: findBefore } = yield* visits.read;
+    const before = findBefore(open?.root ?? '')?.repository;
+
+    const reading = opening.list(repository);
+    const isAwaited = [open?.repository, before].includes(repository);
+    // The reader waits for these, so others must not hold them up.
+    const found = yield* isAwaited ? reading : listing.withPermit(reading);
 
     // Side by side, so that a disk that hangs only takes the time of one.
     const branches = yield* Effect.forEach(
@@ -41,5 +67,8 @@ export const branchLists = ({
       { concurrency: 'unbounded' },
     );
 
-    return { branches, now: yield* Clock.currentTimeMillis };
+    const now = yield* Clock.currentTimeMillis;
+
+    return { branches, now, ...(before !== undefined && { before }) };
   });
+};

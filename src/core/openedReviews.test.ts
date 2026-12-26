@@ -24,7 +24,7 @@ it.effect('knows when a branch was last opened, also in another folder', () =>
     // Another window can be slower.
     yield* reviews.remember({ ...topic, opened: 2000 });
 
-    const find = yield* savedReviews(data).read;
+    const { find } = yield* savedReviews(data).read;
 
     expect(find(topic)).toMatchObject({ opened: 3000, state: 'b' });
     expect(find({ ...topic, branch: 'refs/heads/other' })).toBeUndefined();
@@ -52,7 +52,7 @@ it.effect('tells worktrees without a branch apart by their folders', () =>
       state: 'a',
     });
 
-    const find = yield* reviews.read;
+    const { find } = yield* reviews.read;
     const detached = { repository, branch: '', folder: '/code/try' };
 
     expect(find(detached)).toMatchObject({ opened: 1000 });
@@ -77,7 +77,7 @@ it.effect.each([
 
     yield* files.writeFileString(data + '/opened.json', saved);
 
-    const find = yield* reviews.read;
+    const { find } = yield* reviews.read;
     expect(find(topic)?.opened).toBe(seen);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

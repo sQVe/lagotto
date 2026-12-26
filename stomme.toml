@@ -13,7 +13,14 @@ extra_docs = ["docs/design-system.md"]
 
 [modules."app/branchLists"]
 path = "src/app/branchLists.ts"
-imports = ["app/openings", "core/comments", "core/openedReviews", "core/review"]
+imports = [
+  "app/loadedReviews",
+  "app/openings",
+  "core/choices",
+  "core/comments",
+  "core/openedReviews",
+  "core/review",
+]
 
 [modules."app/browserHost"]
 path = "src/app/browserHost.ts"

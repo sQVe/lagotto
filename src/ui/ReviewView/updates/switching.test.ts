@@ -8,7 +8,7 @@ import { loaded, marks, review } from '../../../../tests/reviewStories.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { IgnoreHeldEnter } from '../../../kit/overlays/heldEnter.ts';
 import { RestPointer } from '../../../kit/overlays/restingPointer.ts';
-import { FadeSwitcher, FocusDiff } from '../browser.ts';
+import { FadeSwitcher, FocusDiff, WaitForDeleted } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import {
   CountLeft,
@@ -16,6 +16,7 @@ import {
   FindBranches,
   ReadAgain,
   ReadReview,
+  SaveComments,
   SaveMarks,
   ShowLoaded,
   UseVersion,
@@ -204,6 +205,36 @@ describe('another branch', () => {
     }),
   );
 
+  it.effect('undoes nothing in another repository that took its folder', () =>
+    Effect.gen(function* () {
+      const { story } = yield* start;
+      const comment = { kind: 'review' as const, id: 'a', text: 'Only for the first one.' };
+
+      story.send(ReviewMessage.ChangedComment({ comment }));
+      story.resolve(SaveComments, ReviewMessage.SavedComments());
+      story.send(ReviewMessage.DroppedComment({ comment })).keepPending(WaitForDeleted);
+      story.resolve(SaveComments, ReviewMessage.SavedComments());
+      expect(story.model).toMatchObject({ deletedComments: [[comment]] });
+
+      story.send(ReviewMessage.RequestedLoad());
+
+      story.resolve(
+        ReadAgain,
+        ReviewMessage.LoadedAgain({
+          version: 1,
+          review: { ...review, repository: '/work/moved/.git' },
+          marks,
+          comments: { shown: [] },
+        }),
+      );
+
+      story.resolve(UseVersion, ReviewMessage.UsedVersion());
+      story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+      expect(story.model).toMatchObject({ comments: [], deletedComments: [] });
+      story.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
+    }),
+  );
+
   it.effect('takes the place of one that is still loading', () =>
     Effect.gen(function* () {
       const { story, answer, pick } = yield* start;
@@ -265,7 +296,7 @@ describe('another branch', () => {
         ReadAgain.make({
           version: 2,
           folder: '/work/topic',
-          base: { branch: 'topic', name: 'parent' },
+          base: { repository: review.repository, branch: 'topic', name: 'parent' },
         }),
       );
 

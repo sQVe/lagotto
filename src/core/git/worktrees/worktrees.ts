@@ -1,12 +1,12 @@
 import { hash } from 'node:crypto';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import { Effect, FileSystem, Option, Predicate } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import type { ListedBranch, ReviewError } from '../../review.ts';
 import { readDefault } from '../base/base.ts';
-import { execute, git } from '../run.ts';
+import { execute, findRoot, git } from '../run.ts';
 import { readPlace, readRepository } from './place.ts';
 
 interface Worktree {
@@ -73,7 +73,45 @@ const readRecord = (record: string): readonly Worktree[] => {
     : [];
 };
 
-const listWorktrees = Effect.fn('listWorktrees')(function* ({ repository, opened }: Known) {
+/** The checkout that a Git folder outside it names, as that of a submodule does. */
+const readCheckout = Effect.fn('readCheckout')(function* (repository: string) {
+  const files = yield* FileSystem.FileSystem;
+  const { code, output } = yield* execute(repository, [...named, 'config', 'core.worktree']);
+  const folder = resolve(repository, output.trimEnd());
+
+  return code === 0
+    ? yield* files.access(join(folder, '.git')).pipe(
+        Effect.andThen(files.realPath(folder)),
+        Effect.orElseSucceed(() => undefined),
+      )
+    : undefined;
+});
+
+/**
+ * Whether Git finds a repository from a folder. Asking for that starts no other program. A folder
+ * that Git refuses is an error, and one that it names in a way that cannot be read is another one.
+ */
+export const isIn = (folder: string, repository: string): FromGit<boolean> =>
+  readRepository(folder).pipe(
+    Effect.map((now) => now === repository),
+    // Asking for the top folder says why Git refuses this one.
+    Effect.tapErrorTag('ReviewError', () => findRoot(folder)),
+    Effect.catchTag('PlatformError', () => Effect.succeed(false)),
+  );
+
+/** Whether a folder still belongs to a repository. Another one can have taken its place. */
+export const isStillIn: (folder: string, repository: string) => FromGit<boolean> = Effect.fn(
+  'isStillIn',
+)(function* (folder, repository) {
+  const files = yield* FileSystem.FileSystem;
+  const isLinked = yield* Effect.orElseSucceed(files.exists(folder + '/.git'), () => false);
+
+  // Without its link to the repository, Git finds the one around it instead.
+  return isLinked && (yield* isIn(folder, repository));
+});
+
+/** The worktrees that Git lists and whose folders are there. */
+const listRecords = Effect.fn('listRecords')(function* ({ repository, opened }: Known) {
   const files = yield* FileSystem.FileSystem;
 
   const listed = yield* git(
@@ -84,30 +122,25 @@ const listWorktrees = Effect.fn('listWorktrees')(function* ({ repository, opened
 
   const records = listed.split('\0\0');
 
-  // A review goes by the real path, and a folder that is gone has none. Git still lists a locked one
-  // that lost its link, where it would find the repository around it.
+  // A review goes by the real path, and a folder that is gone has none.
   const found = yield* Effect.forEach(
     records.flatMap(readRecord),
     (worktree) =>
-      Effect.gen(function* () {
-        const folder = yield* files.realPath(worktree.folder);
-
-        if (folder !== repository) {
-          yield* files.access(join(folder, '.git'));
-        }
-
-        return { ...worktree, folder };
-      }).pipe(Effect.option),
+      files.realPath(worktree.folder).pipe(
+        Effect.map((folder) => [{ ...worktree, folder }]),
+        Effect.orElseSucceed(() => []),
+      ),
     atOnce,
   );
 
-  const there = found.flatMap(Option.toArray);
+  const there = found.flat();
   const folders = new Set(there.map(({ folder }) => folder));
   const listedLines = new Set(listed.split('\0'));
 
-  const main = Array.from(opened).find(
-    (folder) => !folders.has(folder) && !listedLines.has('worktree ' + folder),
-  );
+  const outside =
+    Array.from(opened).find(
+      (folder) => !folders.has(folder) && !listedLines.has('worktree ' + folder),
+    ) ?? (yield* readCheckout(repository));
 
   // Git names the Git folder itself when that is not inside the checkout, as in a submodule.
   return there.flatMap((worktree) => {
@@ -115,13 +148,26 @@ const listWorktrees = Effect.fn('listWorktrees')(function* ({ repository, opened
       return [worktree];
     }
 
-    return main === undefined ? [] : [{ ...worktree, folder: main }];
+    return outside === undefined ? [] : [{ ...worktree, folder: outside }];
   });
 });
 
-/** The folders of the worktrees that are there. */
-export const listFolders = (known: Known): FromGit<readonly string[]> =>
-  Effect.map(listWorktrees(known), (worktrees) => worktrees.map(({ folder }) => folder));
+/**
+ * The worktrees that still belong to the repository. Git also lists a locked one that lost its link,
+ * and one that another repository took the place of. It must not run there.
+ */
+const listWorktrees = Effect.fn('listWorktrees')(function* (known: Known) {
+  const isThere = ({ folder }: Worktree) =>
+    Effect.orElseSucceed(isStillIn(folder, known.repository), () => false);
+
+  return yield* Effect.filter(yield* listRecords(known), isThere, atOnce);
+});
+
+/** Whether Git lists a folder as a worktree. Another repository can still have taken its place. */
+export const isListed = (known: Known, folder: string): FromGit<boolean> =>
+  Effect.map(listRecords(known), (worktrees) =>
+    worktrees.some((worktree) => worktree.folder === folder),
+  );
 
 const readBranches = Effect.fn('readBranches')(function* (repository: string, defaultRef: string) {
   const fields = ['refname', 'committerdate:unix', 'upstream', 'upstream:track'];
@@ -302,27 +348,4 @@ export const listBranches: (known: Known) => FromGit<readonly FoundBranch[]> = E
   });
 
   return yield* Effect.forEach(worktrees, describe, atOnce);
-});
-
-/** Whether a folder still belongs to a repository. Another one can have taken its place. */
-export const isStillIn: (
-  folder: string,
-  repository: string,
-) => Effect.Effect<
-  boolean,
-  never,
-  FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> = Effect.fn('isStillIn')(function* (folder, repository) {
-  const files = yield* FileSystem.FileSystem;
-
-  // Without its link to the repository, Git finds the one around it instead.
-  if (!(yield* Effect.orElseSucceed(files.exists(folder + '/.git'), () => false))) {
-    return false;
-  }
-
-  // Reading the review says better why Git refuses a folder.
-  return yield* readRepository(folder).pipe(
-    Effect.map((now) => now === repository),
-    Effect.orElseSucceed(() => true),
-  );
 });

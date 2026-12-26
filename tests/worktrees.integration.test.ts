@@ -1,3 +1,5 @@
+import { rename } from 'node:fs/promises';
+
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Effect, FileSystem, Layer, Schedule } from 'effect';
@@ -7,8 +9,10 @@ import { expect } from 'vitest';
 
 import { host } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
+import { savedChoices } from '../src/core/choices/file.ts';
 import type { Folders } from '../src/core/choices/file.ts';
 import { Reviews } from '../src/core/review.ts';
+import type { ListedBranches } from '../src/core/review.ts';
 import { makeFolders } from './hosts/makeFolders.ts';
 import { runGit } from './runGit.ts';
 
@@ -68,6 +72,30 @@ const makeWatched = Effect.fn('makeWatched')(function* (folder: string, ran: str
   yield* runGit(folder, ['config', 'core.fsmonitor', folder + '/watch.sh']);
 });
 
+/** Puts a script before Git until the test ends. It can use `$*`, and Git runs after it. */
+const beforeGit = Effect.fn('beforeGit')(function* (outside: string, script: string) {
+  const files = yield* FileSystem.FileSystem;
+  const path = process.env.PATH ?? '';
+  const pass = "PATH='" + path + '\' exec git "$@"';
+
+  yield* files.makeDirectory(outside + '/bin');
+  yield* files.writeFileString(outside + '/bin/git', ['#!/bin/sh', script, pass, ''].join('\n'));
+  yield* files.chmod(outside + '/bin/git', 0o755);
+
+  yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      process.env.PATH = outside + '/bin:' + path;
+    }),
+    () =>
+      Effect.sync(() => {
+        process.env.PATH = path;
+      }),
+  );
+});
+
+const foldersIn = ({ branches }: typeof ListedBranches.Type) =>
+  branches.map(({ folder }) => folder).toSorted();
+
 it.live('lists each worktree with what it changes', () =>
   Effect.gen(function* () {
     const { files, root, client, addWorktree } = yield* start;
@@ -81,7 +109,7 @@ it.live('lists each worktree with what it changes', () =>
     yield* files.utimes(topic + '/topic.txt', new Date(5000), new Date(5000));
 
     yield* client.readReview({});
-    const { branches, now } = yield* client.findBranches();
+    const { branches, now } = yield* client.findBranches({});
     const found = new Map(branches.map((branch) => [branch.folder, branch]));
 
     expect(new Set(found.keys())).toEqual(new Set([root, topic, edited, detached]));
@@ -106,7 +134,7 @@ it.live('tells a new edit from an old commit', () =>
     yield* files.utimes(root + '/new.txt', later, later);
     yield* client.readReview({});
 
-    const { branches } = yield* client.findBranches();
+    const { branches } = yield* client.findBranches({});
     expect(branches).toMatchObject([{ folder: root, isEdited: true, changed: later.getTime() }]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -126,7 +154,7 @@ it.live('says which branches are gone from the remote', () =>
     yield* runGit(root, ['fetch', '-q', '--prune']);
     yield* client.readReview({});
 
-    const { branches } = yield* client.findBranches();
+    const { branches } = yield* client.findBranches({});
     const remotes = Object.fromEntries(branches.map(({ name, remote }) => [name, remote]));
     expect(remotes).toEqual({ main: 'none', kept: 'there', merged: 'deleted' });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -140,7 +168,7 @@ it.live('leaves out a worktree whose folder is gone', () =>
     yield* files.remove(gone, { recursive: true });
     yield* client.readReview({});
 
-    const { branches } = yield* client.findBranches();
+    const { branches } = yield* client.findBranches({});
     expect(branches.map(({ folder }) => folder)).toEqual([root]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -180,7 +208,7 @@ it.live('refuses a folder that is not a worktree of the repository', () =>
 
 it.live('never looks for changes in another repository that took the place of a worktree', () =>
   Effect.gen(function* () {
-    const { files, outside, client, addWorktree } = yield* start;
+    const { files, outside, root, client, addWorktree } = yield* start;
     const topic = yield* addWorktree('topic', '-b', 'topic');
 
     yield* client.readReview({});
@@ -190,6 +218,46 @@ it.live('never looks for changes in another repository that took the place of a 
 
     const error = yield* Effect.flip(client.readReview({ folder: topic }));
     expect(error).toMatchObject({ message: 'There is no worktree in ' + topic + ' any more.' });
+    // Git itself still lists the folder.
+    expect(foldersIn(yield* client.findBranches({}))).toEqual([root]);
+    expect(yield* files.exists(outside + '/ran')).toBe(false);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('never looks for changes in a repository whose name cannot be read', () =>
+  Effect.gen(function* () {
+    const { files, outside, root, client, addWorktree } = yield* start;
+    const topic = yield* addWorktree('topic', '-b', 'topic');
+    // It is not UTF-8.
+    const moved = Buffer.concat([Buffer.from(outside + '/moved'), Buffer.of(0xff)]);
+
+    yield* client.readReview({});
+    yield* client.readReview({ folder: topic });
+    yield* files.remove(topic, { recursive: true });
+    yield* makeWatched(topic, outside + '/ran');
+    yield* Effect.promise(() => rename(topic + '/.git', moved));
+    yield* files.writeFile(topic + '/.git', Buffer.concat([Buffer.from('gitdir: '), moved]));
+
+    const error = yield* Effect.flip(client.readReview({ folder: topic }));
+    expect(error).toMatchObject({ message: 'There is no worktree in ' + topic + ' any more.' });
+    expect(foldersIn(yield* client.findBranches({}))).toEqual([root]);
+    expect(yield* files.exists(outside + '/ran')).toBe(false);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('never looks for changes in another repository that took the place of the first', () =>
+  Effect.gen(function* () {
+    const { files, outside, root, client } = yield* start;
+
+    yield* client.readReview({});
+    yield* files.remove(root, { recursive: true });
+    yield* makeWatched(root, outside + '/ran');
+    // With its Git folder in the same place, it would count as the same repository.
+    yield* files.rename(root + '/.git', outside + '/moved.git');
+    yield* files.writeFileString(root + '/.git', 'gitdir: ' + outside + '/moved.git\n');
+
+    const error = yield* Effect.flip(client.readReview({}));
+    expect(error).toMatchObject({ message: 'There is no worktree in ' + root + ' any more.' });
     expect(yield* files.exists(outside + '/ran')).toBe(false);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -222,7 +290,7 @@ it.live('never opens the repository around a worktree that is half deleted', () 
     yield* client.readReview({ folder: left });
     yield* files.remove(left + '/.git');
 
-    const { branches } = yield* client.findBranches();
+    const { branches } = yield* client.findBranches({});
     expect(branches.map(({ folder }) => folder)).toEqual([root]);
 
     const error = yield* Effect.flip(client.readReview({ folder: left }));
@@ -232,27 +300,11 @@ it.live('never opens the repository around a worktree that is half deleted', () 
 
 it.live('loads the same worktree again when Git cannot list them', () =>
   Effect.gen(function* () {
-    const { files, outside, root, client } = yield* start;
-    const path = process.env.PATH ?? '';
-    const refuse = 'case "$*" in *"worktree list"*) exit 129;; esac';
-    const pass = "PATH='" + path + '\' exec git "$@"';
+    const { outside, root, client } = yield* start;
 
-    yield* files.makeDirectory(outside + '/bin');
-    yield* files.writeFileString(outside + '/bin/git', ['#!/bin/sh', refuse, pass, ''].join('\n'));
-    yield* files.chmod(outside + '/bin/git', 0o755);
-
-    yield* Effect.acquireRelease(
-      Effect.sync(() => {
-        process.env.PATH = outside + '/bin:' + path;
-      }),
-      () =>
-        Effect.sync(() => {
-          process.env.PATH = path;
-        }),
-    );
-
+    yield* beforeGit(outside, 'case "$*" in *"worktree list"*) exit 129;; esac');
     yield* client.readReview({});
-    const error = yield* Effect.flip(client.findBranches());
+    const error = yield* Effect.flip(client.findBranches({}));
     expect(error).toMatchObject({ message: 'Git could not list the worktrees.' });
 
     const { review } = yield* client.readReview({ folder: root });
@@ -269,7 +321,7 @@ it.live('leaves out a half deleted worktree that is locked', () =>
     yield* files.remove(left + '/.git');
     yield* client.readReview({});
 
-    const { branches } = yield* client.findBranches();
+    const { branches } = yield* client.findBranches({});
     expect(branches.map(({ folder }) => folder)).toEqual([root]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -281,7 +333,7 @@ it.live('lists a checkout whose Git folder is elsewhere by its own folder', () =
     yield* runGit(root, ['init', '-q', '--separate-git-dir', root + '.git']);
     yield* client.readReview({});
 
-    const { branches } = yield* client.findBranches();
+    const { branches } = yield* client.findBranches({});
     expect(branches).toMatchObject([{ folder: root, name: 'main', isEdited: false }]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -312,7 +364,7 @@ it.live('works around a bare repository that Git only opens by name', () =>
 
     yield* client.readReview({});
 
-    const { branches } = yield* client.findBranches();
+    const { branches } = yield* client.findBranches({});
     expect(new Set(branches.map(({ name }) => name))).toEqual(new Set(['one', 'two']));
 
     const { review } = yield* client.readReview({ folder: outside + '/two' });
@@ -328,7 +380,7 @@ it.live('counts the commits of a worktree without a branch', () =>
     yield* commitFile(detached, 'own.txt');
     yield* client.readReview({});
 
-    const { branches } = yield* client.findBranches();
+    const { branches } = yield* client.findBranches({});
     expect(branches.find(({ folder }) => folder === detached)).toMatchObject({ isAhead: true });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -346,7 +398,7 @@ it.live('takes the time of an edit inside a new folder, and of a deleted file', 
     yield* files.utimes(removed, later, later);
     yield* client.readReview({});
 
-    const { branches } = yield* client.findBranches();
+    const { branches } = yield* client.findBranches({});
     expect(branches.map(({ changed }) => changed)).toEqual([later.getTime(), later.getTime()]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -367,7 +419,7 @@ it.live('knows a branch that follows another one from one that is pushed', () =>
     yield* runGit(child, ['config', 'branch.child.merge', 'refs/heads/gone']);
     yield* client.readReview({});
 
-    const { branches } = yield* client.findBranches();
+    const { branches } = yield* client.findBranches({});
     expect(new Set(branches.map(({ remote }) => remote))).toEqual(new Set(['none']));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -385,7 +437,7 @@ it.live('knows after a restart when each branch was opened', () =>
 
     const { now: before } = yield* client
       .readReview({})
-      .pipe(Effect.andThen(client.findBranches()));
+      .pipe(Effect.andThen(client.findBranches({})));
 
     yield* client.readReview({ folder: topic });
     yield* client.readReview({ folder: detached });
@@ -394,7 +446,7 @@ it.live('knows after a restart when each branch was opened', () =>
       const again = yield* connectTo(root, folders);
 
       yield* again.readReview({});
-      const { branches } = yield* again.findBranches();
+      const { branches } = yield* again.findBranches({});
 
       return new Map(branches.map(({ name, seen }) => [name, seen?.at]));
     });
@@ -460,11 +512,11 @@ it.live('says which branches changed since they were opened', () =>
       yield* client.readReview({ folder: folderOf(name) });
     }
 
-    const findChanged = Effect.map(client.findBranches(), ({ branches }) =>
+    const findChanged = Effect.map(client.findBranches({}), ({ branches }) =>
       branches.flatMap(({ name, seen }) => (seen?.isOutdated === true ? [name] : [])),
     );
 
-    yield* client.findBranches().pipe(
+    yield* client.findBranches({}).pipe(
       Effect.repeat({
         until: ({ branches }) => branches.every(({ seen }) => seen !== undefined),
         schedule: Schedule.spaced('20 millis'),
@@ -545,7 +597,7 @@ it.live('counts the comments of each branch, also in a worktree without one', ()
     yield* write('c', 'Try again.');
     yield* write('d', 'And here.');
 
-    const { branches } = yield* client.findBranches();
+    const { branches } = yield* client.findBranches({});
 
     expect(Object.fromEntries(branches.map(({ folder, comments }) => [folder, comments]))).toEqual({
       [root]: 0,
@@ -574,7 +626,7 @@ it.live('knows the comments and the last visit of a branch whose name is not UTF
     yield* client.readReview({ folder: old });
     yield* client.saveComments({ comments: [{ kind: 'review', id: 'a', text: 'Why?' }] });
 
-    const found = yield* client.findBranches().pipe(
+    const found = yield* client.findBranches({}).pipe(
       Effect.map(({ branches }) => branches.find(({ folder }) => folder === old)),
       Effect.repeat({
         until: (branch) => branch?.seen !== undefined,
@@ -632,9 +684,25 @@ it.live('counts nothing in a folder that Git does not list', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('runs Git in no other worktree to count the files left in one', () =>
+  Effect.gen(function* () {
+    const { files, outside, client, addWorktree } = yield* start;
+    const topic = yield* addWorktree('topic', '-b', 'topic');
+    const other = yield* addWorktree('other', '-b', 'other');
+
+    yield* client.readReview({});
+    yield* beforeGit(outside, 'echo "$*" >> "' + outside + '/ran"');
+    expect(yield* client.countLeft({ folder: topic })).toBe(0);
+
+    const ran = yield* files.readFileString(outside + '/ran');
+    expect(ran).toContain('-C ' + topic + ' ');
+    expect(ran).not.toContain('-C ' + other + ' ');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('counts the files left of a branch against the base that the reader chose for it', () =>
   Effect.gen(function* () {
-    const { outside, client, addWorktree } = yield* start;
+    const { outside, root, client, addWorktree } = yield* start;
     const parent = yield* addWorktree('parent', '-b', 'parent');
 
     yield* commitFile(parent, 'parent.txt');
@@ -646,12 +714,167 @@ it.live('counts the files left of a branch against the base that the reader chos
     yield* client.readReview({});
     expect(yield* client.countLeft({ folder: child })).toBe(2);
 
-    const base = { branch: 'child', name: 'parent' };
+    const base = { repository: root + '/.git', branch: 'child', name: 'parent' };
     const { review } = yield* client.readReview({ folder: child, base });
 
     expect(review).toMatchObject({ base: 'parent', files: [{ path: 'child.txt' }] });
     expect(yield* client.countLeft({ folder: child })).toBe(1);
     yield* client.readReview({});
     expect(yield* client.countLeft({ folder: child })).toBe(1);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+/** Two repositories that were opened before, and a connection to a host that starts in the first. */
+const startTwo = Effect.gen(function* () {
+  const files = yield* FileSystem.FileSystem;
+  const folders = yield* makeFolders;
+  const around = yield* files.realPath(yield* files.makeTempDirectoryScoped());
+
+  for (const name of ['here', 'there', 'unknown']) {
+    const root = around + '/' + name;
+
+    yield* files.makeDirectory(root);
+    yield* runGit(root, ['init', '-q', '-b', 'main']);
+    yield* commitFile(root, 'base.ts');
+    yield* runGit(root, ['worktree', 'add', '-q', '-b', name + '-topic', root + '-topic']);
+    yield* commitFile(root + '-topic', 'new.ts');
+  }
+
+  const [here, there, unknown] = [around + '/here', around + '/there', around + '/unknown'];
+
+  yield* savedChoices(folders).remember(there + '/.git');
+
+  const client = yield* connectTo(here, folders);
+
+  return { files, here, there, unknown, client };
+});
+
+it.live('opens a branch of another repository that was opened before', () =>
+  Effect.gen(function* () {
+    const { files, here, there, client } = yield* startTwo;
+    const topic = there + '-topic';
+
+    yield* client.readReview({});
+
+    const own = yield* client.findBranches({});
+    const others = yield* client.findBranches({ repository: there + '/.git' });
+
+    expect(foldersIn(own)).toEqual([here, here + '-topic']);
+    expect(foldersIn(others)).toEqual([there, topic]);
+    expect(yield* client.countLeft({ folder: topic })).toBe(1);
+
+    const { review } = yield* client.readReview({ folder: topic });
+    expect(review).toMatchObject({ folder: topic, branch: 'there-topic' });
+
+    const { repositories } = yield* client.readChoices();
+    expect(repositories.find(({ current }) => current)).toMatchObject({ name: 'there' });
+    expect(foldersIn(yield* client.findBranches({}))).toEqual([there, topic]);
+
+    // A page that reloads names no worktree.
+    expect((yield* client.readReview({})).review.folder).toBe(topic);
+    yield* files.remove(topic, { recursive: true });
+    expect((yield* client.readReview({})).review.folder).toBe(here);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('reads no repository that was never opened', () =>
+  Effect.gen(function* () {
+    const { unknown, client } = yield* startTwo;
+
+    yield* client.readReview({});
+
+    const refused = yield* Effect.flip(client.findBranches({ repository: unknown + '/.git' }));
+    expect(refused).toMatchObject({ message: 'This project is not in Lagotto.' });
+
+    // The page can name any repository in a choice.
+    yield* client.saveChoices({ changes: { elsewhere: { [unknown + '/.git']: '*.lock' } } });
+    const still = yield* Effect.flip(client.findBranches({ repository: unknown + '/.git' }));
+    expect(still).toMatchObject({ message: 'This project is not in Lagotto.' });
+
+    const gone = yield* Effect.flip(client.readReview({ folder: unknown + '-topic' }));
+
+    expect(gone).toMatchObject({
+      message: 'There is no worktree in ' + unknown + '-topic any more.',
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('lists a submodule of another repository that was opened before', () =>
+  Effect.gen(function* () {
+    const { files, here, there } = yield* startTwo;
+    const folders = yield* makeFolders;
+    const allowed = ['-c', 'protocol.file.allow=always'];
+
+    yield* runGit(there, [...allowed, 'submodule', '--quiet', 'add', here, 'inner']);
+    yield* files.writeFileString(there + '/inner/new.ts', 'Edited.\n');
+    yield* savedChoices(folders).remember(there + '/.git/modules/inner');
+
+    const client = yield* connectTo(here, folders);
+
+    yield* client.readReview({});
+
+    const found = yield* client.findBranches({ repository: there + '/.git/modules/inner' });
+    expect(found.branches).toMatchObject([{ folder: there + '/inner', isEdited: true }]);
+    expect((yield* client.readReview({ folder: there + '/inner' })).review.files).toHaveLength(1);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('opens a worktree in a folder that another repository had before', () =>
+  Effect.gen(function* () {
+    const { here, there, client } = yield* startTwo;
+    const topic = here + '-topic';
+
+    yield* client.readReview({});
+    yield* client.readReview({ folder: topic });
+    yield* client.readReview({ folder: here });
+    yield* runGit(here, ['worktree', 'remove', topic]);
+    yield* runGit(there, ['worktree', 'add', '-q', '-b', 'moved', topic, 'there-topic']);
+    yield* client.findBranches({ repository: there + '/.git' });
+
+    const base = { repository: here + '/.git', branch: 'moved', name: 'there-topic' };
+    const { review } = yield* client.readReview({ folder: topic, base });
+
+    // The base was picked for the repository that was there before.
+    expect(review).toMatchObject({ branch: 'moved', repository: there + '/.git', base: 'main' });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('gives no comments of one review to another', () =>
+  Effect.gen(function* () {
+    const { here, client } = yield* startTwo;
+
+    yield* client.readReview({});
+    yield* client.saveComments({ comments: [{ kind: 'review', id: 'a', text: 'Why?' }] });
+
+    const other = yield* client.readReview({ folder: here + '-topic' });
+    expect(other.comments).toEqual({ shown: [] });
+
+    const back = yield* client.readReview({ folder: here });
+    expect(back.comments.shown).toMatchObject([{ id: 'a', text: 'Why?' }]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('says in which repository the reader was before', () =>
+  Effect.gen(function* () {
+    const { there, client } = yield* startTwo;
+
+    yield* client.readReview({ folder: there + '-topic' }).pipe(Effect.ignore);
+    yield* client.readReview({});
+    expect(yield* client.findBranches({})).not.toHaveProperty('before');
+
+    yield* client.findBranches({ repository: there + '/.git' });
+    yield* client.readReview({ folder: there + '-topic' });
+    yield* client.readReview({ folder: there });
+
+    // The visit is saved after the review is read.
+    const found = yield* client.findBranches({}).pipe(
+      Effect.repeat({
+        until: ({ branches }) => branches.every(({ seen }) => seen !== undefined),
+        schedule: Schedule.spaced('20 millis'),
+      }),
+      Effect.timeout('4 seconds'),
+    );
+
+    expect(found).toMatchObject({ before: there + '/.git' });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
