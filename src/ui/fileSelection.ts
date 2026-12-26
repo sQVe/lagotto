@@ -1,4 +1,4 @@
-import { narrow, outdate } from './narrowing.ts';
+import { narrow, outdate, pinsDone } from './narrowing.ts';
 import type { Answer, Left, Narrowed } from './narrowing.ts';
 
 interface Selecting extends Narrowed, Left {
@@ -19,7 +19,7 @@ export const select = <M extends Selecting>(model: M, selection: readonly number
   ...narrow(model, {
     selection,
     // Nobody comes back to a done file when the selection ends.
-    ...(selection.length > 0 && model.visiting !== undefined ? { pinned: undefined } : {}),
+    ...(selection.length > 0 && pinsDone(model) ? { pinned: undefined } : {}),
   }),
   found: outdate(model.found),
   sections: model.sections,

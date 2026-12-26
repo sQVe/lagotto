@@ -1,16 +1,16 @@
 import { Struct } from 'effect';
 
-import { commentedFile } from '../../core/review.ts';
-import type { Marks, Review } from '../../core/review.ts';
-import { moveBeside } from '../beside/beside.ts';
-import { loadComments } from '../comments.ts';
-import { narrow, outdate } from '../narrowing.ts';
-import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
-import type { SameFiles } from '../reload/sameFiles.ts';
-import { countMatches, matchAt } from '../textSearch/textSearch.ts';
-import { withLeft } from '../viewed.ts';
-import type { Ready, ReviewMessage } from './definition.ts';
-import { settle } from './moving.ts';
+import { commentedFile } from '../../../core/review.ts';
+import type { Marks, Review } from '../../../core/review.ts';
+import { moveBeside } from '../../beside/beside.ts';
+import { loadComments } from '../../comments.ts';
+import { narrow, outdate } from '../../narrowing.ts';
+import { nearestNow, sameFiles, stillListed } from '../../reload/sameFiles.ts';
+import type { SameFiles } from '../../reload/sameFiles.ts';
+import { countMatches, matchAt } from '../../textSearch/textSearch.ts';
+import { doneIn, withLeft } from '../../viewed.ts';
+import type { Ready, ReviewMessage } from '../definition.ts';
+import { settle } from '../moving.ts';
 import {
   closedAtFirst,
   countKinds,
@@ -20,7 +20,7 @@ import {
   orderBy,
   shownAtFirst,
   viewAtFirst,
-} from './opening.ts';
+} from '../opening.ts';
 
 const describeGone = (path: string, hasComments: boolean) =>
   path +
@@ -31,11 +31,13 @@ const describeLoaded = (model: Ready, { base }: typeof Review.Type) =>
   base === model.review.base ? 'Loaded changes' : 'Compared with ' + base;
 
 /** Remembers which branch an answer left that a mark came before. A pick is about something else. */
-export const keepLeft = (model: Ready, { branch, leftBase }: typeof Review.Type): Ready => {
+export const keepLeft = (model: Ready, { id, branch, leftBase }: typeof Review.Type): Ready => {
   const isPicked = model.load.base !== undefined;
-  const isOther = branch !== model.review.branch;
+  // Another view of what is loaded says it again.
+  const isKnown = id === model.review.id;
+  const isAboutThis = branch === model.review.branch && !isKnown;
 
-  return leftBase === undefined || isPicked || isOther
+  return leftBase === undefined || isPicked || !isAboutThis
     ? model
     : { ...model, load: { ...model.load, left: leftBase } };
 };
@@ -78,7 +80,10 @@ const closeAgain = (
 };
 
 /** Moves the matches to where their files are now, until the search has run again. */
-const moveMatches = ({ found, at }: Pick<Ready, 'found' | 'at'>, { now }: SameFiles) => {
+export const moveMatches = (
+  { found, at }: Pick<Ready, 'found' | 'at'>,
+  { now }: SameFiles,
+): Pick<Ready, 'found' | 'at'> => {
   if (!found) {
     return { found, at };
   }
@@ -101,11 +106,22 @@ const moveMatches = ({ found, at }: Pick<Ready, 'found' | 'at'>, { now }: SameFi
   };
 };
 
+/** The unchanged file beside the diff, which stays there until the newer version has read it too. */
+const unchangedOnScreen = ({ beside: { open, place }, unchanged }: Ready) =>
+  unchanged.filter(({ path }) => open && place.kind === 'unchanged' && place.path === path);
+
 /** The file to be in after a load: the same one, or else the closest one that is listed. */
 const currentNow = (model: Ready, newer: Pick<Ready, 'listed' | 'sorted'>, same: SameFiles) => {
   const now = stillListed(same, newer.listed);
   const around = model.listed.includes(model.selected) ? model.listed : model.order;
-  const near = nearestNow({ now }, around, model.selected) ?? newer.listed[0];
+  // The files that the reader saw alone can all be gone. A done one is last in the tree, so go on
+  // from where it was.
+  const everything = doneIn(model).has(model.selected) ? model.sorted : model.order;
+
+  const near =
+    nearestNow({ now }, around, model.selected) ??
+    nearestNow({ now }, everything, model.selected) ??
+    newer.listed[0];
 
   return near ?? same.now(model.selected) ?? newer.sorted[0] ?? 0;
 };
@@ -149,7 +165,7 @@ export const showNewer = (
 
   const current = {
     version,
-    load: { step: 'none' as const, version },
+    load: { step: 'none' as const, version, view: 'newest' as const },
     loadProblem: undefined,
     newer: undefined,
   };
@@ -230,7 +246,7 @@ export const showNewer = (
     similar: undefined,
     names: [],
     foundUnchanged: [],
-    unchanged: [],
+    unchanged: unchangedOnScreen(model),
     gone,
     baseNotice,
     bases: keepBases(model, review),
@@ -242,8 +258,9 @@ export const showNewer = (
     ),
   });
 
-  const selected = currentNow(model, newer, same);
+  const settled = settle(withLeft({ ...newer, selected: currentNow(model, newer, same) }));
 
-  // The diff finds the place of the reader itself, so it has nothing to go to.
-  return { ...settle(withLeft({ ...newer, selected })), sequence: model.sequence };
+  // The diff finds the place of the reader itself, so it has nothing to do. It needs the target only
+  // when no file that was on screen is left.
+  return { ...settled, act: 'visit', target: settled.selected, sequence: model.sequence };
 };

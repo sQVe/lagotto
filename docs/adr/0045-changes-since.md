@@ -1,0 +1,85 @@
+# ADR 0045: Compare a review with one that was loaded earlier
+
+**Date**: 2026-12-26\
+**Status**: Accepted
+
+## Context
+
+A reviewer copies comments to a coding agent, and loads its changes when it is done. The review then
+shows the whole branch again. The agent may have committed, amended, rebased or done none of these,
+so no commit says what is new.
+
+## Decision
+
+Keep the patch of each load, compressed, with the commit that it starts from and the one that was
+checked out. Rebuild the earlier version and the one on screen from their patches, and let Git show
+the difference as a second diff. It has everything that changed since, whoever changed it.
+
+Compare with the load that was on screen when the reader last copied comments, or with the one
+before when they never did. Copying the same comments again says nothing new. The start moves only
+when newer changes load, so copying changes nothing on screen.
+
+Write both versions as Git trees in a temporary repository that borrows the objects of the reader's
+one. Nothing is written to the reader's repository. When the base has moved, merge the earlier tree
+onto the new base first. What a rebase brought in then stays out.
+
+Where the two conflict, let the changes of the branch win, so that the comparison shows how the
+conflict was solved. When the version on screen has only the side of the branch there, show the side
+of the base as removed instead. A solution that leaves out what the base had is then seen, unless
+the line beside it was edited too.
+
+What a lower pull request brought to the base is not left out by the ones above it. For each file
+that conflicts, find the newest version in the branch whose changes the base has already, and merge
+from there. The commits of the branch can be gone after a rebase. Then nothing counts as landed,
+because an edit too many is better than one that nobody sees.
+
+When the old base is gone, there is nothing to compare with.
+
+A patch does not hold the content of a picture. Write a stand-in that differs when its content does,
+so the comparison says that it changed and no more. A stand-in knows the id of the content, so it
+counts as the same file when the other version has that content.
+
+Show the comparison over a connection of its own, like a newer load in
+[ADR 0014](./0014-review-snapshot.md). Both views belong to one loaded review, so switching reads no
+working files.
+
+Marks stay those of the whole review. A line viewed in the comparison is marked where the whole
+review shows the same line. An edit that only the comparison shows, such as a line that was put
+back, is not viewed with its file, and is remembered until the next load. Comments stay at their
+lines too. The comparison shows their code even when nobody edited it, and the hotkeys for the next
+change stop there. A picture without edits is listed for its comment, with words in place of lines.
+Those lines count as not viewed until the reader has been there, because an earlier mark says
+nothing about the comment. A comment on a line that was removed since stays at the red line. When
+the line was removed before the start, the comment goes to the line above, with the code it was
+about.
+
+Keep the files beside the comments in the data folder, readable only by the user. Keep the last five
+loads of a branch and the start, and forget them after 90 days, like the marks in
+[ADR 0023](./0023-viewed-files.md).
+
+The reader can compare the branch with another one, as [ADR 0026](./0026-compared-changes.md)
+allows. Keep loads and copies apart for each of those, and compare only with a load against the same
+one. Choosing another branch is no edit, and must not move the start.
+
+## Consequences
+
+Commits, amended commits and squashes change nothing in the comparison. The code of a branch stays
+on disk for up to 90 days. Every load runs Git some more times in the background. A review of more
+than 64 MB of changes is not kept.
+
+The first load against another branch has nothing to compare with, also when Lagotto chose that
+branch because the one before was merged.
+
+When a lower pull request lands in another form than the branch has, the comparison shows the
+difference. A base that holds more than the branch at the same lines can show up as an edit that
+nobody made since.
+
+## Alternatives considered
+
+Comparing with a commit needs no saved files, but misses edits that are not committed, and a rebase
+can remove the commit.
+
+Writing each load as a tree when it opens would need no rebuilding. It would read the working files
+a second time, when they can be newer, and copy every large file that Git does not track.
+
+Comparing the two patches as text needs no trees, but shows a rebase as a change.
