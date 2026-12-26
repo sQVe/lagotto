@@ -132,8 +132,9 @@ test('holds the line at the top when the scroll bar stands for less of a very lo
 });
 
 test('keeps the picked line when only files above it get shorter at the end of the review', () => {
-  const { spot } = widen([50, 100], 5000, Number.POSITIVE_INFINITY);
+  const endOfReview = Number.POSITIVE_INFINITY;
+  const { spot } = widen([50, 100], 5000, endOfReview);
 
-  expect(spot.checkHeld()).toBeDefined();
-  expect(spot.chosen).toBeDefined();
+  expect(spot.checkHeld()?.index).toBe(1);
+  expect(spot.chosen?.index).toBe(1);
 });

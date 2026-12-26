@@ -29,7 +29,7 @@ interface Context {
   readonly node: HTMLElement;
   readonly laid: Pick<LaidOut, 'plan' | 'startOf'>;
   readonly mounted: MountedBlocks;
-  readonly scroller: Pick<Scroller, 'read' | 'scrollPosition' | 'seek'>;
+  readonly scroller: Pick<Scroller, 'physicalScrollTop' | 'read' | 'scrollPosition' | 'seek'>;
   readonly rowHeight: () => number;
   /** Where to scroll for a file, or for what was chosen in it. */
   readonly topFor: (index: number) => number;
@@ -83,7 +83,7 @@ export const readingSpot = ({
   node,
   laid,
   mounted,
-  scroller: { read, scrollPosition, seek },
+  scroller: { physicalScrollTop, read, scrollPosition, seek },
   rowHeight,
   topFor,
 }: Context): ReadingSpot => {
@@ -98,7 +98,7 @@ export const readingSpot = ({
 
   // A new height of the review can have moved the page since its place was read.
   const isAt = (top: number) =>
-    read(node.scrollTop) === scrollPosition() && Math.abs(top - scrollPosition()) < subpixel;
+    read(physicalScrollTop()) === scrollPosition() && Math.abs(top - scrollPosition()) < subpixel;
 
   const keepPosition = (block: Block, delta: number) => {
     const { pinned } = spot;
