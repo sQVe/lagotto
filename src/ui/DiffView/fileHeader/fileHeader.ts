@@ -107,31 +107,36 @@ const noteElement = (note: string) => {
   return element;
 };
 
-/** Says that the file hides something, and shows it when clicked. */
-const hidingButton = (value: string, text: string, tip: string, pick: () => void) => {
-  const button = buttonElement('small', text, pick);
+const whitespaceButton = (index: number, { whitespace, turnWhitespace }: Actions) => {
+  const hidden = whitespace === 'hidden';
+  const icon = hidden ? icons.spaceOff : icons.space;
+  const name = (hidden ? 'Show' : 'Hide') + ' whitespace changes in this file';
 
-  button.classList.add('fileHiding');
+  const button = buttonElement('icon', '', () => {
+    turnWhitespace(index);
+  });
+
+  button.classList.add('fileWhitespace');
   // Finds the button again after a click, when the header is drawn anew.
-  button.value = value;
-  setTip(button, tip);
+  button.value = 'whitespace';
+  button.setAttribute('aria-label', name);
+  setTip(button, name);
+  button.append(iconElement(icon));
 
   return button;
 };
 
-const whitespaceButton = (index: number, { whitespace, turnWhitespace }: Actions) => {
-  const action = whitespace === 'shown' ? 'Hide' : 'Show';
-  const tip = action + ' whitespace changes in this file';
-
-  return hidingButton('whitespace', 'Whitespace ' + whitespace, tip, () => {
-    turnWhitespace(index);
-  });
-};
-
-const sourceButton = (index: number, { showSource }: Actions) =>
-  hidingButton('source', 'Some changes hidden', 'Show the source, which has every change', () => {
+const sourceButton = (index: number, { showSource }: Actions) => {
+  const button = buttonElement('small', 'Some changes hidden', () => {
     showSource(index);
   });
+
+  button.classList.add('fileHiding');
+  button.value = 'source';
+  setTip(button, 'Show the source, which has every change');
+
+  return button;
+};
 
 /** Shows how far the reviewer is with the file, without a new header that would lose the focus. */
 export const showViewed = (
@@ -222,15 +227,17 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
   const { index } = block;
 
-  if (actions.whitespace) {
-    bar.append(whitespaceButton(index, actions));
-  }
-
   if (actions.hidden) {
     bar.append(sourceButton(index, actions));
   }
 
   bar.append(span('fileLeft'));
+
+  // Last, so that it stays under the pointer when a click changes the text before it.
+  if (actions.whitespace) {
+    bar.append(whitespaceButton(index, actions));
+  }
+
   showViewed(element, actions);
 };
 

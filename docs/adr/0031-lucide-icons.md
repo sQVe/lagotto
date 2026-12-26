@@ -11,6 +11,7 @@ Icons drawn one at a time do not look like one family, and a vague one leaves th
 
 Take the icons that Lagotto draws from Lucide. The arrows of folders come with Pierre Trees. Copy
 the paths of the ones we use into one source file, with the license, instead of adding a package.
+Change a path only when the icon is unclear at the size we draw it, or to cross it out.
 
 ## Consequences
 

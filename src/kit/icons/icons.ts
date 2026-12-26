@@ -110,7 +110,9 @@ export const icons = {
     'M9 19a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-6a1 1 0 0 1 1-1h3.293a.707.707 0 0 0 .5-1.207l-7.086-7.086a1 1 0 0 0-1.414 0l-7.086 7.086a.707.707 0 0 0 .5 1.207H8a1 1 0 0 1 1 1z',
   showSidebar:
     'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM9 3v18M14 9l3 3-3 3',
-  space: 'M22 17v1c0 .5-.5 1-1 1H3c-.5 0-1-.5-1-1v-1',
+  // Higher than Lucide's, which looks like an underscore beside text.
+  space: 'M22 9v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9',
+  spaceOff: 'M22 9v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9M2 2l20 20',
   trash:
     'M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
   unfold: 'M10 12H8M12 16v6M12 2v6M16 12h-2M22 12h-2M4 12H2M9 19l3 3 3-3M9 5l3-3 3 3',

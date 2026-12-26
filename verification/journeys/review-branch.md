@@ -72,11 +72,11 @@ name.
 1. Open View, at the bottom of the sidebar, and pick Group files by kind. Expect the groups Code,
    Tests, Docs, Config and Generated, in that order, with the diff in the same order. Added and
    deleted files have an A or a D at the right edge of their row, and modified files have no letter.
-   Point at a row and expect how many changed lines are on screen. Press Whitespace hidden in a file
-   header and expect that number to follow. Each file header shows the lines added and removed,
-   right after the name. Closed files next to each other join into one list, apart from the open
-   files around it. The replaced file and its folder both have a row. Drag from the end of one file
-   into the next and copy. Expect exactly the dragged text.
+   Point at a row and expect how many changed lines are on screen. Click the crossed-out space bar
+   in a file header and expect that number to follow. Each file header shows the lines added and
+   removed, right after the name. Closed files next to each other join into one list, apart from the
+   open files around it. The replaced file and its folder both have a row. Drag from the end of one
+   file into the next and copy. Expect exactly the dragged text.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
    and expect it to stay closed and selected, also after making the window taller. Click its header
@@ -1153,20 +1153,22 @@ change a few lines in and outside it. Change only the indentation of the other t
 empty `XDG_DATA_HOME`.
 
 1. Expect the `if` and the edited lines as the only changes in the long file, and counts that match.
-   The short file should say Only whitespace changed. Both headers should say Whitespace hidden. The
-   Python and YAML files should show their changes and have no such button.
-2. Scroll halfway into the moved block and click Whitespace hidden, then Whitespace shown. The line
-   at the top should stay both times. Scroll to a moved line far from an edit and hide whitespace
-   again. The nearest line below it should come to the top. Repeat in both layouts, and with a gap
-   at the top.
+   The short file should say Only whitespace changed. Both headers should have a crossed-out space
+   bar, whose tooltip says Show whitespace changes in this file. The Python and YAML files should
+   show their changes and have no such icon.
+2. Scroll halfway into the moved block and click the crossed-out space bar, then the plain one that
+   takes its place. Its tooltip should say Hide whitespace changes in this file. The line at the top
+   should stay both times, and so should the icon, also with some changes viewed. Scroll to a moved
+   line far from an edit and hide whitespace again. The nearest line below it should come to the
+   top. Repeat in both layouts, and with a gap at the top.
 3. Turn off Hide whitespace changes in the View menu, turn it on in Ctrl+K and expect the same.
    Repeat in Settings, and put it back with the arrow. The choice should clear a selection and the
    choices for single files. Reload and expect it kept.
 4. Open a gap in the moved block, edit the working file without reloading and copy across the gap.
    Expect the text of the new version as it was when the review opened.
 5. Press J and K. They should pass the file where only whitespace changed. N should stop there.
-6. Mark every change of the long file with Space. The file should count as viewed, also after
-   Whitespace hidden is clicked and after a reload.
+6. Mark every change of the long file with Space. The file should count as viewed, also after the
+   crossed-out space bar is clicked and after a reload.
 
 ## Load newer changes
 
