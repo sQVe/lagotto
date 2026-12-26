@@ -208,6 +208,7 @@ it.effect.each([
     const found = yield* search('retry', { files: [1], limit });
 
     expect(found.lines.map(({ count }) => count)).toEqual(counts);
+    expect(found.lines.map(({ starts }) => starts.length)).toEqual(counts);
     expect(found.more).toBe(more);
   }),
 );

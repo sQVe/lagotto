@@ -613,7 +613,6 @@ imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/pages/pageRenderer"]
 
 [modules."ui/DiffView/names"]
 path = "src/ui/DiffView/names"
-public = ["src/ui/DiffView/names/placeMark.ts"]
 imports = [
   "core/codeLinks",
   "kit/keyboard/platform",

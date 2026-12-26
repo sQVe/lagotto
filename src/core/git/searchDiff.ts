@@ -150,7 +150,7 @@ const cutTo = (lines: readonly Found[], limit: number) => {
 
     const count = Math.min(line.count, room);
 
-    kept.push({ ...line, count });
+    kept.push({ ...line, count, starts: line.starts.slice(0, count) });
     room -= count;
   }
 
