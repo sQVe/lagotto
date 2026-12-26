@@ -237,3 +237,30 @@ it.effect('keeps comments however long nobody opened the branch', () =>
     expect((yield* open(topic)).saved.comments).toHaveLength(1);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live('counts the comments of one branch while the file of another hangs', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const { count, save } = savedComments(folder);
+
+    yield* save(topic, [comment('a', 'First')]);
+
+    const slow = yield* readPath(folder);
+
+    yield* save(other, [comment('b', 'Second')]);
+
+    const hanging = {
+      ...files,
+      readFileString: (path: string) => (path === slow ? Effect.never : files.readFileString(path)),
+    };
+
+    const counting = Effect.provideService(FileSystem.FileSystem, hanging);
+
+    yield* Effect.forkScoped(counting(count(topic)));
+    yield* Effect.yieldNow;
+    expect(yield* counting(count(other))).toBe(1);
+    yield* save(other, [comment('c', 'Third')]);
+    expect(yield* count(other)).toBe(2);
+  }).pipe(Effect.timeout('3 seconds'), Effect.scoped, Effect.provide(NodeServices.layer)),
+);

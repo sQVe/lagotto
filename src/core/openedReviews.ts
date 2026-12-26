@@ -1,12 +1,11 @@
 import { Effect, Schema, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 
-import type { ListedBranch } from './review.ts';
 import { savedFormat } from './savedFile/format.ts';
 import { changeSaved, readSaved } from './savedFile/savedFile.ts';
 import type { SavedFile } from './savedFile/savedFile.ts';
 
-type Named = Pick<ListedBranch, 'name' | 'isDetached' | 'folder'>;
+type Asked = Pick<OpenedReview, 'repository' | 'branch' | 'folder'>;
 
 const OpenedReview = Schema.Struct({
   /** The shared Git folder. */
@@ -42,7 +41,7 @@ export const savedReviews = (
   readonly remember: (review: OpenedReview) => Effect.Effect<void, never, FileSystem.FileSystem>;
   /** Finds how a branch was last opened, or nothing when it never was. */
   readonly read: Effect.Effect<
-    (repository: string, branch: Named) => OpenedReview | undefined,
+    (asked: Asked) => OpenedReview | undefined,
     never,
     FileSystem.FileSystem
   >;
@@ -74,11 +73,7 @@ export const savedReviews = (
   const read = Effect.map(readSaved(file), ({ saved }) => {
     const known = new Map(saved.reviews.map((review) => [keyOf(review), review]));
 
-    return (repository: string, { name, isDetached, folder }: Named) => {
-      const branch = isDetached ? '' : 'refs/heads/' + name;
-
-      return known.get(keyOf({ repository, branch, folder }));
-    };
+    return (asked: Asked) => known.get(keyOf(asked));
   });
 
   return { remember, read };

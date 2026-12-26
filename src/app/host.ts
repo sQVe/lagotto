@@ -524,7 +524,7 @@ export const host = Effect.fn('host')(function* (
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
   const opening = openings(root);
-  const findBranches = branchLists({ opening, visits });
+  const findBranches = branchLists({ opening, visits, comments });
   const reloads = new Map<number, Semaphore.Semaphore>();
 
   const clear = Effect.fn('clear')(function* (id: number) {

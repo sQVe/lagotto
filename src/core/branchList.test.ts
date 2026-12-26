@@ -16,6 +16,7 @@ const branch = (name: string, own: Partial<ListedBranch> = {}): ListedBranch => 
   remote: 'there',
   changed: now - day,
   made: now - day,
+  comments: 0,
   ...own,
 });
 

@@ -7,7 +7,7 @@ import type { ChildProcessSpawner } from 'effect/process';
 import type { ListedBranch, ReviewError } from '../../review.ts';
 import { readDefault } from '../base/base.ts';
 import { execute, git } from '../run.ts';
-import { readRepository } from './place.ts';
+import { readPlace, readRepository } from './place.ts';
 
 interface Worktree {
   readonly folder: string;
@@ -28,8 +28,10 @@ type FromGit<A> = Effect.Effect<
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 >;
 
-interface FoundBranch extends ListedBranch {
+interface FoundBranch extends Omit<ListedBranch, 'comments' | 'seen'> {
   readonly state: string;
+  /** What its marks, comments and visits belong to, or nothing when Git cannot say. */
+  readonly place: { readonly repository: string; readonly branch: string } | undefined;
 }
 
 const second = 1000;
@@ -41,6 +43,14 @@ const linesOf = (output: string) => output.split('\n').filter(Boolean);
 
 /** Only text that decodes can name a folder or a branch again later. */
 const isText = (text: string) => !text.includes('\uFFFD');
+
+const placeOf = (repository: string, { folder, branch }: Pick<Worktree, 'folder' | 'branch'>) =>
+  branch === undefined || !isText(branch)
+    ? readPlace(folder).pipe(
+        Effect.map(({ place }) => place),
+        Effect.orElseSucceed(() => undefined),
+      )
+    : Effect.succeed({ repository, branch });
 
 /** Git can refuse a bare repository that it finds by itself, but not one that is named. */
 const named = ['--git-dir=.'];
@@ -287,6 +297,7 @@ export const listBranches: (known: Known) => FromGit<readonly FoundBranch[]> = E
       changed: times.reduce((last, time) => Math.max(last, time), committed),
       made: (yield* readTime(folder + '/.git')) ?? 0,
       state: printOf(commit, edits),
+      place: yield* placeOf(repository, { folder, branch }),
     };
   });
 

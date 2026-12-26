@@ -16,6 +16,7 @@ const branch = (name: string, minutes: number, own: Partial<ListedBranch> = {}):
   remote: 'there',
   changed: now - minutes * minute,
   made: 0,
+  comments: 0,
   ...own,
 });
 
@@ -163,4 +164,19 @@ it('lists the changed ones that were opened before the quiet ones, after the one
     Recent: ['b', 'c', 'd'],
     Lagotto: ['a', 'changed', 'e', 'f', 'g'],
   });
+});
+
+it.each([
+  [0, undefined],
+  [1, '1 comment'],
+  [12, '12 comments'],
+] as const)('says that a branch has %i comments: %s', (comments, says) => {
+  const [row] = listGroups(
+    { branches: [branch('feat/one', 5, { comments })], now },
+    { folder: '/work/other', visited: [], project: 'Lagotto' },
+    '',
+    (picked) => picked,
+  ).flatMap(({ commands }) => commands);
+
+  expect(row?.count?.says).toBe(says);
 });

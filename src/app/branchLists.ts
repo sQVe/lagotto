@@ -2,6 +2,7 @@ import { Clock, Effect } from 'effect';
 import type { FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
+import type { savedComments } from '../core/comments/file.ts';
 import type { savedReviews } from '../core/openedReviews.ts';
 import type { ListedBranch, ReviewError } from '../core/review.ts';
 import type { Openings } from './openings.ts';
@@ -10,9 +11,11 @@ import type { Openings } from './openings.ts';
 export const branchLists = ({
   opening,
   visits,
+  comments,
 }: {
   readonly opening: Pick<Openings, 'list'>;
   readonly visits: Pick<ReturnType<typeof savedReviews>, 'read'>;
+  readonly comments: Pick<ReturnType<typeof savedComments>, 'count'>;
 }): Effect.Effect<
   { readonly branches: readonly ListedBranch[]; readonly now: number },
   ReviewError,
@@ -23,14 +26,20 @@ export const branchLists = ({
       concurrency: 'unbounded',
     });
 
-    const branches: ListedBranch[] = [];
+    // Side by side, so that a disk that hangs only takes the time of one.
+    const branches = yield* Effect.forEach(
+      found,
+      Effect.fnUntraced(function* ({ state, place, ...branch }) {
+        const visit =
+          place && findOpened({ repository, branch: place.branch, folder: branch.folder });
 
-    for (const { state, ...branch } of found) {
-      const visit = findOpened(repository, branch);
-      const seen = visit && { at: visit.opened, isOutdated: visit.state !== state };
+        const seen = visit && { at: visit.opened, isOutdated: visit.state !== state };
+        const written = place ? yield* comments.count(place) : 0;
 
-      branches.push({ ...branch, ...(seen && { seen }) });
-    }
+        return { ...branch, comments: written, ...(seen && { seen }) };
+      }),
+      { concurrency: 'unbounded' },
+    );
 
     return { branches, now: yield* Clock.currentTimeMillis };
   });

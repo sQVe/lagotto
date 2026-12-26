@@ -21,6 +21,8 @@ interface PaletteCommand<M> {
   /** What a dot in place of the icon says. */
   readonly mark?: string;
   readonly detail?: string | undefined;
+  /** A number with an icon, and what it says in words. */
+  readonly count?: { readonly icon: string; readonly number: number; readonly says: string };
   /** Marks an option that is in effect now. */
   readonly current?: boolean;
   /** Marks a command that opens another list. */
@@ -82,10 +84,23 @@ export const commandPalette = <M>(
 
   const drawRow = (command: PaletteCommand<M>) => {
     const { label, name = label, note = '', marks, icon, mark, detail } = command;
-    const { keys, current, opens } = command;
+    const { keys, current, opens, count } = command;
     const marker = current === true ? h.span.class('paletteCurrent').children('Current') : null;
     const hint = keys ? keyHints(h, keys) : null;
     const arrow = opens === true ? drawPaletteIcon(icons.next) : null;
+
+    const counted =
+      count === undefined
+        ? null
+        : h.span
+            .class('paletteCount')
+            .attr('role', 'img')
+            .attr('aria-label', count.says)
+            .attrs(tip(count.says))
+            .children(drawIcon(h, count.icon).class('paletteCountIcon'), String(count.number));
+
+    // Next to a count, the text keeps its width, so that the counts are in line.
+    const said = counted === null ? detail : h.span.class('paletteSaid').children(detail);
 
     const start =
       mark === undefined
@@ -96,7 +111,7 @@ export const commandPalette = <M>(
       start,
       h.span.class('paletteName').children(drawText(name, marks?.name)),
       note === '' ? null : h.span.class('paletteNote').children(drawText(note, marks?.note)),
-      h.span.class('paletteDetail').children(marker, detail, hint, arrow),
+      h.span.class('paletteDetail').children(marker, counted, said, hint, arrow),
     ];
   };
 
