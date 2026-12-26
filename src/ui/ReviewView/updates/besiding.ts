@@ -22,6 +22,7 @@ import {
   EnterBeside,
   FocusDiff,
   MoveToArea,
+  NewReviewComment,
   ReadPointed,
   WaitForNotice,
 } from '../browser.ts';
@@ -45,8 +46,21 @@ const returnDiff = (model: Ready, index: number): Ready => ({
   atMatch: false,
 });
 
+const editReview = (model: Ready, id: string): Ready => {
+  const place = { kind: 'comments', at: id, editing: id } as const;
+
+  return withBeside({ ...model, hasReviewEditor: true }, (beside) => ({
+    ...showBeside(beside, place),
+    place,
+  }));
+};
+
 const showComment = (model: Ready): Ready => {
   const comment = chosenComment(model.beside, listComments(model.comments, model.order));
+
+  if (comment?.kind === 'review') {
+    return editReview(model, comment.id);
+  }
 
   if (comment?.kind === 'file' && model.review.files[comment.index]) {
     const next = openFile(model, comment.index);
@@ -129,6 +143,45 @@ export const besidingUpdates = {
     const next = withBeside(context.model, returnToPlace);
 
     return context.set(next).run(...readShown(next), EnterBeside.make({}));
+  }),
+  PickedReviewComment: ReviewDefinition.update('PickedReviewComment', (context) =>
+    context
+      .set(context.model)
+      .run(HtmlCommand.waitForPaint(() => ReviewMessage.RequestedReviewComment())),
+  ),
+  RequestedReviewComment: ReviewDefinition.update('RequestedReviewComment', (context) =>
+    context.model.state === 'ready'
+      ? context.set(context.model).run(NewReviewComment.make({}))
+      : context.model,
+  ),
+  StartedReviewComment: ReviewDefinition.update('StartedReviewComment', (context, { id }) => {
+    if (context.model.state !== 'ready') {
+      return context.model;
+    }
+
+    const next = startOver(editReview(context.model, id));
+
+    return context.set(next.model).run(...next.run);
+  }),
+  EndedReviewComment: ReviewDefinition.update('EndedReviewComment', (context, { id, focus }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const { place } = model.beside;
+
+    if (place.kind !== 'comments' || place.editing !== id) {
+      return model;
+    }
+
+    const next = withBeside(model, (beside) => ({
+      ...beside,
+      place: { kind: 'comments', at: place.at },
+    }));
+
+    return focus ? context.set(next).run(EnterBeside.make({})) : next;
   }),
   ShowedComments: ReviewDefinition.update('ShowedComments', (context) =>
     context.model.state === 'ready'

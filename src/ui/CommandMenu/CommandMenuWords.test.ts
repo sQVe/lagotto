@@ -153,6 +153,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
   it.effect.each([
     ['comment', 'Comment on change or selected lines'],
     ['comment on file', 'Comment on file'],
+    ['comment on whole review', 'Comment on whole review'],
     ['undo delete', 'Undo deleting a comment'],
     ['undo delete comment', 'Undo deleting a comment'],
     ['prefrences', 'Settings'],

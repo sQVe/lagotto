@@ -469,6 +469,7 @@ export const CommandMenu = Html.component({
       previousFile: runHotkey('previousFile', icons.farUp),
       viewedChange: runHotkey('viewedChange', icons.lines),
       comment: runHotkey('comment', icons.comment),
+      reviewComment: runHotkey('reviewComment', icons.comment, false),
       fileComment: runHotkey('fileComment', icons.comment),
       undoDelete: runHotkey('undoDelete', icons.undo, !h.props.restorable),
       editor: runHotkey('editor', icons.external, !hasFile || h.props.deleted),

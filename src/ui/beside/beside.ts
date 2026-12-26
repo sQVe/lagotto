@@ -11,6 +11,7 @@ type Comment = typeof ShownComment.Type;
 const Place = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal('comments'),
+    editing: Schema.optionalKey(Schema.String),
     /** The comment that the reader chose. */
     at: Schema.UndefinedOr(Schema.String),
   }),
@@ -260,7 +261,7 @@ export const turnShare = (beside: Beside): Beside => {
 
 export const chooseComment = (beside: Beside, id: string): Beside =>
   beside.place.kind === 'comments' && beside.place.at !== id
-    ? { ...beside, place: { kind: 'comments', at: id } }
+    ? { ...beside, place: { ...beside.place, at: id } }
     : beside;
 
 export const actBeside = (beside: Beside, act: Beside['act'], target: number): Beside => ({

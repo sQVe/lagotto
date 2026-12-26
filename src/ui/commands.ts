@@ -43,6 +43,7 @@ export const commands = {
   previousFile: { name: 'Previous file', key: 'p', modified: false },
   viewedChange: { name: 'Mark change or selected lines as viewed', key: ' ', modified: false },
   viewed: { name: 'Mark file as viewed', key: 'v', modified: false },
+  reviewComment: { name: 'Comment on whole review', key: 'c', modified: true, shifted: true },
   fileComment: { name: 'Comment on file', key: 'c', modified: false, shifted: true },
   comment: { name: 'Comment on change or selected lines', key: 'c', modified: false },
   undoDelete: { name: 'Undo deleting a comment', key: 'z', modified: true },

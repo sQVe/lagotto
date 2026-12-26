@@ -1,0 +1,264 @@
+import { Effect, Queue, Schema, Stream } from 'effect';
+import { Mount } from 'effect/ui';
+
+import { CommentKey } from '../../core/choices/choices.ts';
+import type { Attachments } from '../DiffView/comments/box.ts';
+import { commentBox } from '../DiffView/comments/box.ts';
+import { Pages, readersFor } from '../DiffView/pageReaders.ts';
+import { ReviewMessage } from './definition.ts';
+import type { Message } from './definition.ts';
+
+interface Context {
+  readonly send: (message: Message) => void;
+  readonly saveKey: () => typeof CommentKey.Type;
+  readonly attachments: () => Attachments;
+  readonly afterPress: (action: () => void) => void;
+}
+
+const write = (
+  node: HTMLElement,
+  id: string,
+  initial: string,
+  { send, saveKey, attachments, afterPress }: Context,
+) => {
+  let comment = { kind: 'review' as const, id, text: initial };
+  let fullest = comment.text;
+  let ended = false;
+  let typed = false;
+
+  const finish = (focus: boolean, remove = false) => {
+    const waiting = !remove && box.attaching() !== undefined;
+
+    if (ended || waiting) {
+      return;
+    }
+
+    ended = true;
+    const empty = comment.text.trim() === '';
+
+    if (remove || empty) {
+      const text = empty ? fullest : comment.text;
+
+      if (typed || remove) {
+        send(ReviewMessage.DroppedComment({ comment: { ...comment, text } }));
+      }
+    }
+
+    send(ReviewMessage.EndedReviewComment({ id, focus }));
+  };
+
+  const box = commentBox(
+    comment,
+    {
+      type(text) {
+        if (ended) {
+          return;
+        }
+
+        typed = true;
+        comment = { ...comment, text };
+
+        if (text.trim() !== '' && text.length >= fullest.length) {
+          fullest = text;
+        }
+
+        send(ReviewMessage.ChangedComment({ comment }));
+      },
+      remove: () => {
+        finish(true, true);
+      },
+      leave: () => {
+        finish(true);
+      },
+      saveKey,
+      focus: () => box.element.toggleAttribute('data-open', true),
+      blur: () => {
+        box.element.removeAttribute('data-open');
+
+        if (document.hasFocus() && !document.querySelector('dialog:modal')) {
+          // A pointer press must end before removing the box shifts the rows below it.
+          afterPress(() => {
+            if (!box.field.hasFocus()) {
+              finish(false);
+            }
+          });
+        }
+      },
+      attached: () => {
+        if (!box.field.hasFocus()) {
+          finish(false);
+        }
+      },
+      point: (over) => box.element.toggleAttribute('data-lit', over),
+    },
+    {
+      attach: (name, bytes) => attachments().attach(name, bytes),
+      readPicture: (path) => attachments().readPicture(path),
+    },
+  );
+
+  node.append(box.element);
+  box.field.focus();
+
+  return { id, box, finish, ended: () => ended };
+};
+
+/** The review owns these boxes. Closing the list must not interrupt a file being attached. */
+export const ReviewEditor = Mount.makeStream(
+  'ReviewEditor',
+  {
+    args: {
+      id: Schema.UndefinedOr(Schema.String),
+      text: Schema.String,
+      version: Schema.Int,
+      saveKey: CommentKey,
+    },
+  },
+  (node: HTMLElement, first, changes) =>
+    Stream.callback<Message, never, Pages>(
+      Effect.fnUntraced(function* (queue) {
+        const pages = yield* Pages;
+        const signal = yield* Effect.abortSignal;
+        const requests = yield* Queue.unbounded<Effect.Effect<unknown>>();
+        let current = first;
+        const source = () => pages.at?.(current.version) ?? pages;
+
+        const run = (request: Effect.Effect<unknown, never, Pages>) => {
+          Queue.offerUnsafe(requests, Effect.provideService(request, Pages, source()));
+        };
+
+        const attachments = () => readersFor(source(), run, run, signal).attachments;
+
+        const send = (message: Message) => {
+          Queue.offerUnsafe(queue, message);
+        };
+
+        yield* Stream.fromQueue(requests).pipe(
+          Stream.mapEffect((request) => request, { concurrency: 4 }),
+          Stream.runDrain,
+          Effect.forkScoped,
+        );
+
+        const opened = new Map<string, ReturnType<typeof write>>();
+        let pressing = false;
+        const later = new Set<() => void>();
+
+        const release = () => {
+          pressing = false;
+          const ready = Array.from(later);
+
+          later.clear();
+          ready.forEach((action) => setTimeout(action));
+        };
+
+        const listen = { capture: true, signal };
+
+        node.addEventListener(
+          'pointerdown',
+          () => {
+            pressing = true;
+          },
+          listen,
+        );
+
+        globalThis.addEventListener('pointerup', release, listen);
+        globalThis.addEventListener('pointercancel', release, listen);
+
+        const close = (entry: ReturnType<typeof write>) => {
+          entry.finish(false);
+          entry.box.field.close();
+          entry.box.element.remove();
+
+          if (opened.get(entry.id) === entry) {
+            opened.delete(entry.id);
+          }
+        };
+
+        const retire = (entry: ReturnType<typeof write>) => {
+          if (entry.id === current.id) {
+            return;
+          }
+
+          const pending = entry.box.attaching();
+
+          if (!pending) {
+            close(entry);
+
+            return;
+          }
+
+          // Undo can open a fresh editor with this id before the old file finishes copying.
+          if (entry.ended()) {
+            opened.delete(entry.id);
+
+            pending
+              .then(() => {
+                close(entry);
+              })
+              .catch(reportError);
+
+            return;
+          }
+
+          pending
+            .then(() => {
+              if (current.id !== entry.id && opened.get(entry.id) === entry) {
+                close(entry);
+              }
+            })
+            .catch(reportError);
+        };
+
+        const follow = (next: typeof first) => {
+          current = next;
+
+          opened.forEach(retire);
+
+          const holder = node.querySelector<HTMLElement>('.reviewEditor');
+
+          if (!holder || next.id === undefined) {
+            return;
+          }
+
+          const active = opened.get(next.id);
+
+          if (active) {
+            if (!holder.contains(active.box.element)) {
+              holder.append(active.box.element);
+              active.box.field.focus();
+            }
+
+            return;
+          }
+
+          const entry = write(holder, next.id, next.text, {
+            send,
+            saveKey: () => current.saveKey,
+            attachments,
+            afterPress(action) {
+              if (pressing) {
+                later.add(action);
+              } else {
+                action();
+              }
+            },
+          });
+
+          opened.set(next.id, entry);
+        };
+
+        const stop = () => {
+          opened.forEach(close);
+        };
+
+        const update = (next: typeof first) =>
+          Effect.sync(() => {
+            follow(next);
+          });
+
+        follow(first);
+        yield* Effect.addFinalizer(() => Effect.sync(stop));
+        yield* Stream.runForEach(changes, update).pipe(Effect.forkScoped);
+      }),
+    ),
+);

@@ -150,6 +150,20 @@
   }
 }
 
+.reviewEditor {
+  min-height: 0;
+  overflow: auto;
+  flex: 0 1 auto;
+
+  > .comment {
+    margin: var(--space-4);
+  }
+}
+
+.beside[data-comments] .besideHeading {
+  padding-right: calc(var(--dock-end) + 3 * var(--button-size) + var(--space-4));
+}
+
 .besideList {
   display: grid;
   min-height: 0;

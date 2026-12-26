@@ -68,6 +68,16 @@ export const commentingUpdates = {
       return context.model;
     }
 
+    // A file can finish attaching after the reader deleted its comment from the list.
+    const deleted = context.model.deletedComments;
+
+    if (
+      comment.kind === 'review' &&
+      deleted.some(({ comments }) => comments.some(({ id }) => id === comment.id))
+    ) {
+      return context.model;
+    }
+
     const { model, saving } = saveComments(changeComment(context.model, comment));
 
     return context.set(model).run(...saving);

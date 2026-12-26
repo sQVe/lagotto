@@ -15,6 +15,7 @@ export const HotkeyCommand = Schema.Literals([
   'previousFile',
   'viewedChange',
   'fileComment',
+  'reviewComment',
   'comment',
   'undoDelete',
   'editor',
