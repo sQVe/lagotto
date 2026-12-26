@@ -4,6 +4,11 @@ interface ReviewedFile {
   readonly status: string;
 }
 
+interface VersionedFile extends ReviewedFile {
+  /** Differs from the one before when the diff does. */
+  readonly version?: string;
+}
+
 /** Says which file of a newer review each file of an older one is. */
 export interface SameFiles {
   readonly now: (before: number) => number | undefined;
@@ -38,6 +43,17 @@ export const sameFiles = (
     allNow: (indices) => Array.from(new Set(indices.flatMap((index) => places[index] ?? []))),
     isKnown: (index) => known.has(index),
   };
+};
+
+/** Finds a file of an older review in a newer one, while its diff there is still the same. */
+export const sameDiff = (
+  before: VersionedFile,
+  after: readonly VersionedFile[],
+): number | undefined => {
+  const index = sameFiles([before], after).now(0);
+  const version = index === undefined ? undefined : after[index]?.version;
+
+  return version !== undefined && version === before.version ? index : undefined;
 };
 
 /** Finds files of an older review among those that the newer one lists. */

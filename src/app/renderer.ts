@@ -3,7 +3,7 @@ import { Socket } from 'effect/socket';
 import { BrowserHost } from 'effect/ui/html';
 
 import { Connections } from '../ui/reload/connections.ts';
-import { ReviewView } from '../ui/ReviewView/ReviewView.ts';
+import { pageCloses, ReviewView } from '../ui/ReviewView/ReviewView.ts';
 import { watchPointing } from './pointing.ts';
 import { clientProtocol, messageSocket } from './transport.ts';
 
@@ -47,7 +47,11 @@ const main = BrowserHost.mount(ReviewView, {}, app).pipe(
 
 const fiber = Effect.runFork(main);
 
-window.addEventListener('pagehide', () => Effect.runFork(Fiber.interrupt(fiber)));
+window.addEventListener('pagehide', () => {
+  // The last text has to be sent before the connection closes.
+  document.dispatchEvent(new CustomEvent(pageCloses));
+  Effect.runFork(Fiber.interrupt(fiber));
+});
 
 // A page restored from the back-forward cache keeps the interrupted fiber, so start over.
 window.addEventListener('pageshow', (event) => {

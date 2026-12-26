@@ -12,6 +12,7 @@ import {
 } from '../../core/choices/choices.ts';
 import type { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
 import { editorFault } from '../../core/editor/editor.ts';
+import type { Hiding } from '../../core/hiddenFiles.ts';
 import { listPatterns, patternsIn } from '../../core/pathPatterns/pathPatterns.ts';
 import { plainText } from '../../core/plainText.ts';
 import type { Repository, Review } from '../../core/review.ts';
@@ -26,7 +27,7 @@ import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
 import { ownFont } from '../../kit/style/codeStyle.ts';
 import { syntax } from '../filterMenu.ts';
-import type { HiddenBy, Hiding } from '../hiding.ts';
+import type { HiddenBy } from '../hiding.ts';
 import { layouts, oneFileName, renderedName, whitespaceName, wrapName } from '../ViewMenu.ts';
 import { codePreview } from './codePreview.ts';
 

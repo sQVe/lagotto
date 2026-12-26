@@ -111,6 +111,33 @@ test('finds a line in a file that does not say where its pages start', () => {
   expect(blockWith(grown, 'right', 43)).toMatchObject({ block: { page: 1 }, line: 1 });
 });
 
+test('finds the lines under many removed ones', () => {
+  const { path, label, kind, first } = file;
+
+  const moved = drawn({
+    path,
+    label,
+    kind,
+    first,
+    pages: [96, 96, 66],
+    additions: 100,
+    deletions: 150,
+    gaps: [
+      [1, 1, 17],
+      [176, 126],
+    ],
+    pageStarts: [
+      [18, 18],
+      [114, 21],
+      [173, 60],
+    ],
+  });
+
+  expect(closestCode(moved, 'right', 100)).toEqual({ page: 2, side: 'right', line: 40 });
+  expect(closestCode(moved, 'left', 120)).toEqual({ page: 1, side: 'left', line: 6 });
+  expect(numberOf(moved, { page: 2, side: 'right', line: 40 })).toBe(100);
+});
+
 test('goes to the code closest to a hidden line, also below the last code', () => {
   const stretches = drawn(file);
 

@@ -36,6 +36,8 @@ const start = Effect.fn('start')(function* (
 
   const review = {
     id: 'loaded',
+    folder: '/code/lagotto',
+    repository: '/work/.git',
     branch: 'topic',
     base: 'origin/main',
     files: [file('view.ts'), file('view.ts.snap'), file('pnpm-lock.yaml')],
@@ -310,7 +312,7 @@ it.effect('Show all only ends a search when no file is hidden', () =>
     scene.childEmit(CommandMenu, { _tag: 'PickedAll' }).expectExact(KeepFocus.make({}));
     scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
     scene.childEmit(FileFilter, { _tag: 'TypedHide', patterns: '' });
-    scene.resolve(SaveChoices, saved({ hide: '' }));
+    scene.resolve(SaveChoices, saved({ elsewhere: { '/code/lagotto/.git': '' } }));
 
     scene
       .expect(Locator.text('1 hidden'))
@@ -426,7 +428,14 @@ it.effect('keeps what one repository hides unsaved while another one is saved', 
       ReadReview,
       ReviewMessage.LoadedReview({
         comments: { shown: [] },
-        review: { id: 'loaded', branch: 'topic', base: 'origin/main', files: [file('view.ts')] },
+        review: {
+          id: 'loaded',
+          folder: '/code',
+          repository: '/work/.git',
+          branch: 'topic',
+          base: 'origin/main',
+          files: [file('view.ts')],
+        },
         marks: { viewed: [], parts: [], changed: [], queue: [], cleared: [] },
         choices: defaultChoices,
         repositories: [],

@@ -350,19 +350,22 @@ it.live(
 
       yield* write('-', 'left behind\n');
       yield* write('edited.ts', edited({ 5: 'first' }));
+      yield* write('some.lock', 'first\n');
 
       const before = yield* load();
 
-      yield* write('.gitattributes', 'edited.ts -diff\n');
+      yield* write('.gitattributes', 'edited.ts -diff\nsome.lock -diff\n');
       expect((yield* compare(before)).names).toEqual(['A .gitattributes']);
 
       yield* write('-', 'left again\n');
       yield* write('edited.ts', edited({ 5: 'second' }));
+      yield* write('some.lock', 'second\n');
 
       const { names, pages } = yield* compare(before);
 
-      expect(names).toEqual(['A .gitattributes', 'M -', 'M edited.ts']);
-      expect(yield* pages('edited.ts')).toContain('Binary files');
+      expect(names).toEqual(['A .gitattributes', 'M -', 'M edited.ts', 'M some.lock']);
+      expect(yield* pages('some.lock')).toContain('Binary files');
+      expect(changedIn(yield* pages('edited.ts'))).toEqual(['-first', '+second']);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15_000,
 );

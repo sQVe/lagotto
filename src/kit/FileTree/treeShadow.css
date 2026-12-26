@@ -236,12 +236,17 @@
   }
 }
 
-/* The button of a heading. */
+/* The button of a heading. Its padding ends past the icons below it, and this part cuts off whatever
+   is outside it. */
+[data-button] [data-item-section='decoration'] {
+  margin-right: calc(-1 * var(--space-2));
+}
+
 [data-button] [data-item-section='decoration'] > span > svg {
   box-sizing: content-box;
   flex: none;
   order: 1;
-  margin: 0 calc(-1 * var(--space-2)) 0 var(--space-1);
+  margin: 0 0 0 var(--space-1);
   padding: var(--space-2);
   border-radius: var(--radius-small);
 

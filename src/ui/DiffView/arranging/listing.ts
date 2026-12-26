@@ -1,6 +1,7 @@
+import type { KeptReview } from '../kept/kept.ts';
 import type { LaidOut } from '../layout/laidOut.ts';
 import { blockKey } from '../layout/reviewLayout.ts';
-import type { ReadingSpot, TopPlace } from '../scroll/readingSpot.ts';
+import type { LostPlace, ReadingSpot, TopPlace } from '../scroll/readingSpot.ts';
 import type { Scroller } from '../scroll/scroller.ts';
 import type { Folding } from './folding.ts';
 
@@ -28,9 +29,13 @@ export interface Listing {
   readonly arrange: (next: readonly number[]) => void;
   /** What is at the top of the screen, or was there before it was left out. */
   readonly placeAtTop: () => TopPlace;
+  /** What to go back to, for a newer version of the review. */
+  readonly leftOut: () => KeptReview['lost'];
   /** Remembers where the reader is. Tells later whether they are still there. */
   readonly holdPlace: () => () => boolean;
 }
+
+const ownFile = ({ anchor, kept }: LostPlace) => anchor?.index ?? kept?.index;
 
 export const listing = ({
   root,
@@ -79,9 +84,13 @@ export const listing = ({
     }
   };
 
+  const stillLost = () => (spot.lost?.scroll === node.scrollTop ? spot.lost : undefined);
+
   const placeAtTop = (): TopPlace => {
-    if (spot.lost?.scroll === node.scrollTop) {
-      return spot.lost;
+    const place = stillLost()?.place;
+
+    if (place?.anchor) {
+      return place;
     }
 
     const anchor = spot.anchorAtTop();
@@ -98,20 +107,68 @@ export const listing = ({
   };
 
   /** The file to show in a place whose own file is left out: the next one, or else the last. */
-  const nextListed = ({ anchor, order: earlier }: TopPlace) => {
+  const nextListed = (place: LostPlace) => {
     const { listed } = order;
+    const own = ownFile(place);
 
-    if (!anchor) {
+    if (own === undefined) {
       return listed[0] ?? -1;
     }
 
-    const isListed = new Set(listed);
+    const shown = new Set(listed);
 
     return (
-      earlier.slice(earlier.indexOf(anchor.index)).find((index) => isListed.has(index)) ??
+      place.order.slice(place.order.indexOf(own)).find((index) => shown.has(index)) ??
       listed.at(-1) ??
       -1
     );
+  };
+
+  const isListed = (index: number | undefined): index is number =>
+    index !== undefined && laid.plan.starts.has(index);
+
+  /** Whether the reader picked another file than the one they had picked before a filter. */
+  const hasPickedOther = (before: number | undefined) =>
+    spot.chosen !== undefined && spot.chosen.index !== before;
+
+  /** Goes back to a place, or else to a file near it, and remembers what is still left out. */
+  const goBackTo = (place: LostPlace, picked: number | undefined, otherwise: number) => {
+    spot.lost = undefined;
+
+    const isHeld = spot.holdPosition(place.anchor, place.delta);
+
+    if (!isHeld) {
+      seek(otherwise);
+    }
+
+    const own = ownFile(place);
+    const isNear = !isHeld && isListed(own);
+
+    if (isNear && hasPickedOther(picked)) {
+      return;
+    }
+
+    const isHere = isHeld && !isCutShort(place);
+    const isAway = own !== undefined && !isHere;
+    const isPickAway = picked !== undefined && !isListed(picked);
+
+    if (isAway || isPickAway) {
+      const { scrollTop: scroll } = node;
+
+      spot.lost = { place: isAway ? { ...place } : undefined, picked, isNear, scroll };
+    }
+  };
+
+  /** Makes a file the current one again that the reader had picked. */
+  const pickAgain = (index: number | undefined) => {
+    // Before its text is found, the place is not on screen.
+    const canPick = !spot.chosen && spot.lost?.isNear !== true;
+
+    if (canPick && isListed(index) && isStartSeen(index)) {
+      const { scrollTop: scroll, clientHeight: viewport } = node;
+
+      spot.chosen = { index, settling: false, scroll, viewport };
+    }
   };
 
   return {
@@ -121,7 +178,9 @@ export const listing = ({
     arrange(next): void {
       spot.checkChosen();
 
-      const place = placeAtTop();
+      const lost = stillLost();
+      const place = lost?.place ?? placeAtTop();
+      const wasPicked = lost ? lost.picked : spot.chosen?.index;
       const scroll = node.scrollTop;
 
       // A picked file that never reached the top must not pull the reader away from the one there.
@@ -141,28 +200,29 @@ export const listing = ({
 
       const picked = topFor(spot.chosen?.index ?? nextListed(place));
 
-      spot.lost = undefined;
-
-      const isHeld = spot.holdPosition(place.anchor, place.delta);
-
-      if (!isHeld) {
-        seek(picked);
-      }
-
-      if (!isHeld || isCutShort(place)) {
-        spot.lost = place.anchor && { ...place, scroll: node.scrollTop };
-      }
-
+      goBackTo(place, wasPicked, picked);
       keepSeen(seen);
 
       if (picked > scrollPosition() + node.clientHeight) {
         spot.chosen = undefined;
       }
 
+      pickAgain(wasPicked);
       rearranged += node.scrollTop - scroll;
       draw();
     },
     placeAtTop,
+    leftOut(): KeptReview['lost'] {
+      const lost = stillLost();
+
+      if (!lost || hasPickedOther(lost.picked)) {
+        return undefined;
+      }
+
+      const { place, picked } = lost;
+
+      return { place: place?.kept, picked, order: place?.order ?? [] };
+    },
     holdPlace(): () => boolean {
       spot.checkChosen();
       const from = spot.chosen;

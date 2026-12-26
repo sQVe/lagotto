@@ -27,12 +27,19 @@ export const locating = ({
   selected,
   report,
 }: Context): ((wanted: number) => void) => {
-  /** The line of the match last jumped to. A removed one has no line, only its change. */
-  const matchedLine = () => {
+  /** The line of the match last jumped to. A removed one has only the line that is now there. */
+  const atMatch = async (index: number) => {
     const search = searching();
-    const match = reading.matchPlace() && search?.lines[search.row];
+    const place = reading.matchPlace();
+    const match = search?.lines[search.row];
 
-    return match && match.kind !== 'removed' ? { index: match.file, line: match.line } : undefined;
+    if (!place || match?.file !== index) {
+      return undefined;
+    }
+
+    const { kind, line } = match;
+
+    return kind === 'removed' ? places.atRemoved(place.block, line) : { index, line };
   };
 
   return (wanted) => {
@@ -45,20 +52,18 @@ export const locating = ({
     const only = wanted < 0 ? undefined : wanted;
     const index = only ?? near;
     const atChange = stop?.block.index === index ? places.atStop(stop) : places.inFile(index);
-    const match = matchedLine();
-    const change = match?.index === index ? match : atChange;
+    // Without its page, neither has a line, and the change is the closest known place.
+    const inSelection = places.inSelection(selected(), only).catch(() => undefined);
+    const matched = atMatch(index).catch(() => undefined);
 
-    const tell = (found = change) => {
+    const tell = async () => {
+      const found = (await inSelection) ?? (await matched) ?? atChange;
+
       if (!signal.aborted) {
         report(found.index, found.line);
       }
     };
 
-    places
-      .inSelection(selected(), only)
-      // Without its page, a selection has no line, and the change is the closest known place.
-      .catch(() => undefined)
-      .then(tell)
-      .catch(reportError);
+    tell().catch(reportError);
   };
 };

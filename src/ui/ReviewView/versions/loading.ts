@@ -1,9 +1,11 @@
 import { Struct } from 'effect';
 
+import type { ListedBranch } from '../../../core/review.ts';
+import { findListed, nameReview } from '../../switcher.ts';
 import { withUnsaved } from '../../viewed.ts';
 import type { Ready } from '../definition.ts';
 import type { SaveComments, SaveMarks } from '../host.ts';
-import { ReadAgain, ShowLoaded } from '../host.ts';
+import { FindBases, ReadAgain, ShowLoaded } from '../host.ts';
 import { saveChanges, saveComments } from '../sending.ts';
 
 type Saves = ReturnType<typeof SaveMarks.make | typeof SaveComments.make>;
@@ -32,6 +34,10 @@ const saveAgain = (model: Ready): { model: Ready; run: Saves[] } => {
   return { model: saving, run: [...run, save] };
 };
 
+/** The worktree that takes the place of the one on screen once it is loaded. */
+export const nextFolder = ({ load }: Pick<Ready, 'load'>): string | undefined =>
+  load.step === 'none' ? undefined : load.folder;
+
 /** What to do next for a load: wait for what is being saved, save what failed before, or read. */
 const continueLoad = (
   model: Ready,
@@ -55,10 +61,12 @@ const continueLoad = (
 
   const version = load.version + 1;
   const { view, base } = load;
+  const leaves = load.folder === undefined ? {} : { leaves: true as const };
+  const folder = load.folder ?? model.review.folder;
 
   const read =
     view === 'newest'
-      ? ReadAgain.make({ version, ...(base ? { base } : {}) })
+      ? ReadAgain.make({ version, folder, ...(base ? { base } : {}), ...leaves })
       : ShowLoaded.make({ version, id: model.review.id, view });
 
   return {
@@ -71,23 +79,46 @@ const continueLoad = (
 export const afterSave = (model: Ready): ReturnType<typeof continueLoad> =>
   model.load.step === 'waiting' ? continueLoad(model) : { model, run: [] };
 
+/**
+ * Reads again what is being read, for a comment that the reader starts now. The first answer could
+ * come before the box is there, and would take it away.
+ */
+export const startOver = (model: Ready): ReturnType<typeof continueLoad> =>
+  model.load.step === 'reading' ? continueLoad(model, true) : { model, run: [] };
+
+/** Lists the branches again without a list, also when one is on its way, which can be an old one. */
+export const listAgain = ({
+  openedBases,
+  bases,
+}: Pick<Ready, 'openedBases' | 'bases'>): ReturnType<typeof FindBases.make>[] =>
+  openedBases && bases === undefined ? [FindBases.make({})] : [];
+
 /** Ends a load that waited for something that could not be saved. */
-export const refuseLoad = (model: Ready): Ready =>
-  model.load.step === 'waiting'
-    ? {
-        ...model,
-        load: { ...model.load, step: 'none' },
-        reached: '',
-        loadProblem: refusals[model.load.view],
-      }
-    : model;
+export const refuseLoad = (
+  model: Ready,
+): { model: Ready; run: ReturnType<typeof FindBases.make>[] } => {
+  if (model.load.step !== 'waiting') {
+    return { model, run: [] };
+  }
+
+  const load = { ...model.load, step: 'none' as const };
+  const refused = { ...model, load, reached: '', loadProblem: refusals[load.view] };
+
+  return { model: refused, run: listAgain(refused) };
+};
+
+/** Forgets a worktree that does not open after all, with what was said about its base. */
+export const stayHere = (load: Ready['load']): Ready['load'] =>
+  load.folder === undefined ? load : Struct.omit(load, ['folder', 'left']);
 
 const beginLoad = (model: Ready, view: View) => {
   // A mark can fail each time, such as on a full disk, and must not stop every load.
   const skipsUnsaved = model.loadProblem === refusals[view];
   const reached = view === 'newest' ? 'Loading changes…' : model.reached;
   const load = { ...model.load, view };
-  const started = { ...model, load, loadProblem: undefined, reached };
+  // Another worktree has its own branches to compare with.
+  const listed = load.folder === undefined ? {} : { bases: undefined, basesProblem: undefined };
+  const started = { ...model, ...listed, load, loadProblem: undefined, reached };
 
   return continueLoad(started, skipsUnsaved);
 };
@@ -98,8 +129,14 @@ export const startLoad = (model: Ready, view: View = 'newest'): ReturnType<typeo
     return { model, run: [] };
   }
 
+  // Going on after a load that was refused still leads to the worktree that was asked for.
+  if (view === 'newest' && model.loadProblem === refusals.newest) {
+    return beginLoad(model, view);
+  }
+
   // Another view is of what is loaded, so it says nothing about a branch that was picked.
-  const load = view === 'newest' ? model.load : Struct.omit(model.load, ['base']);
+  const here = stayHere(model.load);
+  const load = view === 'newest' ? here : Struct.omit(here, ['base']);
 
   return beginLoad({ ...model, load }, view);
 };
@@ -108,8 +145,30 @@ export const startLoad = (model: Ready, view: View = 'newest'): ReturnType<typeo
 export const loadBase = (model: Ready, name: string | null): ReturnType<typeof continueLoad> => {
   // The list is of what is checked out now, and the button says so.
   const branch = model.newer?.branch ?? model.review.branch;
+  const { repository } = model.review;
 
-  const load = { ...Struct.omit(model.load, ['left']), base: { branch, name } };
+  const load = {
+    ...Struct.omit(model.load, ['left', 'folder']),
+    base: { repository, branch, name },
+  };
 
   return beginLoad({ ...model, load }, 'newest');
+};
+
+/** Whether a listed branch is the one of a review. A folder can have the name of a branch. */
+const isBranchOf = (review: Ready['review'], { name, isDetached }: ListedBranch) =>
+  name === nameReview(review) && isDetached === (review.branch === 'HEAD');
+
+/** Loads another worktree. A load that is under way starts over. */
+export const loadFolder = (model: Ready, folder: string): ReturnType<typeof continueLoad> => {
+  const { review, load: before, switcher } = model;
+  const listed = findListed(switcher, folder);
+  // Another branch can be checked out in the same folder by now.
+  const isUnchanged = listed === undefined || isBranchOf(review, listed);
+  const isSame = folder === review.folder && isUnchanged;
+  const isShown = isSame && before.step === 'none';
+  // Both are about the review that the reader leaves.
+  const load = { ...Struct.omit(model.load, ['left', 'base']), folder };
+
+  return isShown ? { model, run: [] } : beginLoad({ ...model, load }, 'newest');
 };

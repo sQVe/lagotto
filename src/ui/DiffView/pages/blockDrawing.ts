@@ -173,8 +173,10 @@ export const blockDrawing = ({
     const text = element.querySelector('.prose');
     const passage = documents.loaded.get(index)?.passages.get(row);
 
-    if (text instanceof HTMLElement && row.tableStart !== undefined) {
-      pan(text, index + ':table:' + row.tableStart, item.controller.signal);
+    const start = row.tableStart ?? row.code?.start;
+
+    if (text instanceof HTMLElement && start !== undefined) {
+      pan(text, index + ':block:' + start, item.controller.signal);
     }
 
     if (text && passage) {

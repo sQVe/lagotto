@@ -77,7 +77,13 @@ export const ChoiceChanges = Schema.Struct({
   ...Struct.map(Choices.fields, Schema.optionalKey),
   /** Patterns to add to the saved `hide`, which another window may have changed. `hide` wins. */
   hideAlso: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** Patterns to add to those of other repositories. `elsewhere` wins. */
+  alsoElsewhere: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 });
+
+/** Adds patterns to a list that hides some already. */
+export const addPatterns = (list: string, patterns: readonly string[]): string =>
+  patterns.reduce((all, pattern) => addPattern(all, pattern), list);
 
 /** Adds patterns to `hide`, or to those that the host has to add when only it knows `hide`. */
 const alsoHide = (
@@ -86,33 +92,95 @@ const alsoHide = (
 ): typeof ChoiceChanges.Type =>
   hide === undefined
     ? { hideAlso: [...hideAlso, ...patterns] }
-    : { hide: patterns.reduce((list, pattern) => addPattern(list, pattern), hide) };
+    : { hide: addPatterns(hide, patterns) };
+
+/** The same as `alsoHide`, in other repositories. */
+const alsoHideElsewhere = (
+  onto: typeof ChoiceChanges.Type,
+  added: NonNullable<(typeof ChoiceChanges.Type)['alsoElsewhere']>,
+): typeof ChoiceChanges.Type => {
+  const elsewhere = { ...onto.elsewhere };
+  const alsoElsewhere = { ...onto.alsoElsewhere };
+
+  for (const [folder, patterns] of Object.entries(added)) {
+    const hidden = elsewhere[folder];
+
+    if (hidden === undefined) {
+      alsoElsewhere[folder] = [...(alsoElsewhere[folder] ?? []), ...patterns];
+    } else {
+      elsewhere[folder] = addPatterns(hidden, patterns);
+    }
+  }
+
+  return {
+    ...(Struct.keys(elsewhere).length > 0 && { elsewhere }),
+    ...(Struct.keys(alsoElsewhere).length > 0 && { alsoElsewhere }),
+  };
+};
 
 /** Puts changes on top of choices, or of other changes. */
 export const applyChanges = <A extends typeof ChoiceChanges.Type>(
   onto: A,
-  { hideAlso = [], ...changes }: typeof ChoiceChanges.Type,
-): A => ({
-  ...onto,
-  ...(hideAlso.length > 0 && alsoHide(onto, hideAlso)),
-  ...changes,
-  ...(changes.elsewhere && { elsewhere: { ...onto.elsewhere, ...changes.elsewhere } }),
-});
+  { hideAlso = [], alsoElsewhere, ...changes }: typeof ChoiceChanges.Type,
+): A => {
+  const added = {
+    ...onto,
+    ...(hideAlso.length > 0 && alsoHide(onto, hideAlso)),
+    ...(alsoElsewhere && alsoHideElsewhere(onto, alsoElsewhere)),
+  };
 
-/** Takes changes that were saved out of those that were not. */
+  return {
+    ...added,
+    ...changes,
+    ...(changes.elsewhere && { elsewhere: { ...added.elsewhere, ...changes.elsewhere } }),
+  };
+};
+
+/** The patterns that were not saved, neither by adding them nor in a whole list. */
+const notSaved = (
+  patterns: readonly string[],
+  { added = [], hide = '' }: { added?: readonly string[] | undefined; hide?: string | undefined },
+) => {
+  const saved = new Set([...added, ...patternsIn(hide)]);
+
+  return patterns.filter((pattern) => !saved.has(pattern));
+};
+
+/** The names that have the same value in both. */
+const sameIn = <A extends object>(one: A, other: Partial<A>) =>
+  Struct.keys(one).filter((name) => one[name] === other[name]);
+
+/**
+ * Takes changes that were saved out of those that were not. One that changed again after it was sent
+ * to be saved has another value now, and stays.
+ */
 export const withoutChanges = (
   unsaved: typeof ChoiceChanges.Type,
   saved: typeof ChoiceChanges.Type,
 ): typeof ChoiceChanges.Type => {
-  const elsewhere = Struct.omit(unsaved.elsewhere ?? {}, Struct.keys(saved.elsewhere ?? {}));
-  const added = new Set([...(saved.hideAlso ?? []), ...patternsIn(saved.hide ?? '')]);
-  const hideAlso = (unsaved.hideAlso ?? []).filter((pattern) => !added.has(pattern));
-  const others = Struct.omit(unsaved, [...Struct.keys(saved), 'elsewhere', 'hideAlso']);
+  const elsewhere = Struct.omit(
+    unsaved.elsewhere ?? {},
+    sameIn(unsaved.elsewhere ?? {}, saved.elsewhere ?? {}),
+  );
+
+  const { hide } = saved;
+  const hideAlso = notSaved(unsaved.hideAlso ?? [], { added: saved.hideAlso, hide });
+  const names = [...sameIn(unsaved, saved), 'elsewhere', 'hideAlso', 'alsoElsewhere'] as const;
+  const others = Struct.omit(unsaved, names);
+
+  const alsoElsewhere = Object.entries(unsaved.alsoElsewhere ?? {})
+    .map(([folder, patterns]) => {
+      const known = { added: saved.alsoElsewhere?.[folder], hide: saved.elsewhere?.[folder] };
+
+      return [folder, notSaved(patterns, known)] as const;
+    })
+    .filter(([, patterns]) => patterns.length > 0);
 
   return {
     ...others,
     ...(Struct.keys(elsewhere).length > 0 && { elsewhere }),
     ...(hideAlso.length > 0 && { hideAlso }),
+    ...(alsoElsewhere.length > 0 && { alsoElsewhere: Object.fromEntries(alsoElsewhere) }),
   };
 };
 

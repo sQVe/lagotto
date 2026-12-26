@@ -1,3 +1,8 @@
+/* Only holds the review and what stays when another one takes its place. */
+.window {
+  display: contents;
+}
+
 /* The window has no title bar of its own. Its buttons sit on top of the sidebar or the diff. */
 .review {
   --load-size: 0px;
@@ -118,19 +123,50 @@
   min-width: 0;
 }
 
-.branch,
 .base {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.project,
+.branchName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The branch tells reviews apart, so a long project name gives up its room first. */
+.project {
+  flex-shrink: 1000;
+  min-width: 8ch;
+  color: var(--color-text-quiet);
+  font-weight: 400;
+
+  &[data-short] {
+    flex-shrink: 0;
+    min-width: auto;
+  }
+}
+
 .branch {
+  white-space: nowrap;
   width: fit-content;
   max-width: 100%;
   font-size: var(--text-code);
   font-weight: 600;
   -webkit-app-region: no-drag;
+
+  /* Its padding hangs out, so that the name stays in line with the words below it. */
+  > button {
+    display: flex;
+    gap: var(--space-2);
+    overflow: hidden;
+    max-width: calc(100% + 2 * var(--space-2));
+    margin: 0 calc(-1 * var(--space-2));
+    padding: 0 var(--space-2);
+    color: inherit;
+    font: inherit;
+  }
 }
 
 .base,

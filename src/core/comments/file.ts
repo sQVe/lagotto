@@ -1,5 +1,5 @@
-import { Semaphore } from 'effect';
-import type { Effect, FileSystem } from 'effect';
+import { Effect, Semaphore } from 'effect';
+import type { FileSystem } from 'effect';
 
 import type { ReviewError } from '../review.ts';
 import { branchFile } from '../savedFile/branchFile.ts';
@@ -20,12 +20,19 @@ export const savedComments = (
     never,
     FileSystem.FileSystem
   >;
+  /** How many there are, or none when the file cannot be read. */
+  readonly count: (place: Place) => Effect.Effect<number, never, FileSystem.FileSystem>;
   readonly save: (
     place: Place,
     changes: readonly SavedComment[],
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
 } => {
   const turn = Semaphore.makeUnsafe(1);
+  /**
+   * The ids of all comments that a save found or changed, in the order they were written. A deleted
+   * comment that comes back after a restart goes last.
+   */
+  const order = new Set<string>();
 
   const fileOf = (place: Place): SavedFile<SavedComments> => ({
     folder: dataFolder + '/comments',
@@ -44,6 +51,16 @@ export const savedComments = (
 
   return {
     open: (place) => readSaved(fileOf(place)),
-    save: (place, changes) => changeSaved(fileOf(place), (saved) => changeComments(saved, changes)),
+    // The list of branches counts many files, so these neither wait for each other nor hold up a save.
+    count: (place) =>
+      readSaved({ ...fileOf(place), turn: Semaphore.makeUnsafe(1) }).pipe(
+        Effect.map(({ saved }) => saved.comments.length),
+      ),
+    save: (place, changes) =>
+      changeSaved(fileOf(place), (saved) => {
+        [...saved.comments, ...changes].forEach(({ id }) => order.add(id));
+
+        return changeComments(saved, changes, Array.from(order));
+      }),
   };
 };

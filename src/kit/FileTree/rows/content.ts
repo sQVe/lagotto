@@ -29,7 +29,7 @@ export interface Marks {
 
 interface Context {
   readonly files: () => Files;
-  readonly rows: () => Pick<Rows, 'indices' | 'pathOf' | 'counts'>;
+  readonly rows: () => Pick<Rows, 'indices' | 'pathOf' | 'inexact' | 'counts'>;
   readonly shown: () => View;
   /** The row of the current file. */
   readonly current: () => string | undefined;
@@ -220,6 +220,16 @@ export const rowContent = ({
     return file ? decorateFile(describeFile(row, file).text, file.status, iconFor(row)) : null;
   };
 
+  /** The exact path of a folder. When its row shows another one, a file in it knows. */
+  const folderOf = ({ path }: FileTreeVisibleRow) => {
+    const drawn = folderPath(path, headingsAbove(shown().grouped));
+    const inside = rows().inexact.find((row) => row.startsWith(path));
+    const file = inside === undefined ? undefined : fileAt(inside);
+    const depth = drawn.split('/').length - 1;
+
+    return file ? file.path.split('/').slice(0, depth).join('/') + '/' : drawn;
+  };
+
   const about = (row: FileTreeVisibleRow) => {
     if (isHeading(row)) {
       const { words } = folderFor(row);
@@ -234,7 +244,7 @@ export const rowContent = ({
       const news = newsFor(row);
       const said = row.isExpanded ? {} : tip(row.name, folderFor(row).words + news);
 
-      return { ...said, ...menuForFolder(folderPath(row.path, headingsAbove(shown().grouped))) };
+      return { ...said, ...menuForFolder(folderOf(row)) };
     }
 
     const file = fileAt(row.path);
@@ -246,7 +256,7 @@ export const rowContent = ({
     const index = rows().indices.get(row.path);
     const menu = menuFor('file', index);
 
-    return { ...tip(file.path, describeFile(row, file).words), ...menu };
+    return { ...tip(file.shownPath ?? file.path, describeFile(row, file).words), ...menu };
   };
 
   const attributes = (row: FileTreeVisibleRow) => ({

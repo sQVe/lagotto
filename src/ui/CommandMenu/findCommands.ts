@@ -2,6 +2,8 @@ interface Findable {
   readonly label: string;
   /** Other words for it, with a comma between them. */
   readonly synonyms: string;
+  /** Marks as viewed, clears or deletes. Another list puts it first only by its whole name. */
+  readonly guarded?: boolean;
 }
 
 const small = new Set(
@@ -82,17 +84,14 @@ const weigh = (word: string, known: readonly Known[]) => {
 
 /**
  * The commands that the typed words can mean, the likeliest first. Those with every word in their
- * name come first, starting with those whose name begins with them, then those with every word in their name or synonyms. Those with only some of the
- * words show when no name has them all.
+ * name come first, starting with those whose name begins with them, then those with every word in
+ * their name or synonyms. Those with only some of the words are loose.
  */
-export const findCommands = <C extends Findable>(
-  query: string,
-  commands: readonly C[],
-): readonly C[] => {
+const rank = <C extends Findable>(query: string, commands: readonly C[]) => {
   const typed = query.toLowerCase().split(/\s+/u).filter(Boolean);
 
   if (typed.length === 0) {
-    return commands;
+    return { fitting: commands, loose: [] };
   }
 
   const isNamed = ({ label }: C) => typed.every((word) => label.toLowerCase().includes(word));
@@ -112,7 +111,7 @@ export const findCommands = <C extends Findable>(
     const worths = weighed.map((worth) => worth[index] ?? 0);
 
     const isWhole = words.length > 0 && worths.every((worth) => worth > 0);
-    const isLoose = named.length === 0 && worths.some((worth) => worth > 0);
+    const isLoose = worths.some((worth) => worth > 0);
 
     if (isNamed(command) || !(isWhole || isLoose)) {
       return [];
@@ -127,9 +126,55 @@ export const findCommands = <C extends Findable>(
     return [{ command, isWhole, score: total + (isSaid ? wholePhrase : 0) }];
   });
 
-  const ranked = others.toSorted(
-    (one, other) => Number(other.isWhole) - Number(one.isWhole) || other.score - one.score,
-  );
+  const ranked = others.toSorted((one, other) => other.score - one.score);
+  const whole = ranked.filter(({ isWhole }) => isWhole).map(({ command }) => command);
+  const loose = ranked.filter(({ isWhole }) => !isWhole).map(({ command }) => command);
 
-  return [...named, ...ranked.map(({ command }) => command)];
+  return { fitting: [...named, ...whole], loose: named.length === 0 ? loose : [] };
+};
+
+/** Shows commands with only some of the words too, when no name has them all. */
+export const findCommands = <C extends Findable>(
+  query: string,
+  commands: readonly C[],
+): readonly C[] => {
+  const { fitting, loose } = rank(query, commands);
+
+  return [...fitting, ...loose];
+};
+
+/**
+ * Finds a command from an open list. A whole name comes first, whichever list holds it. Otherwise
+ * the other lists count only while no command here has every word. One that shares only some of the
+ * words stays out, so that Enter does not run what nobody meant. When the likeliest is a guarded
+ * command of another list, only the unguarded ones here show: a harmless one from elsewhere, such as
+ * undoing what was asked for, is not what was meant either.
+ */
+export const findInList = <C extends Findable>(
+  query: string,
+  inside: readonly C[],
+  everywhere: readonly C[],
+): readonly C[] => {
+  const words = wordsOf(query);
+  const isWholeName = ({ label }: C) => wordsOf(label).join(' ') === words.join(' ');
+
+  const hasWords = (command: C) => {
+    const { vocabulary } = describe(command);
+    const name = wordsOf(command.label);
+
+    return words.every(
+      (word) => vocabulary.has(word) || name.some((other) => other.startsWith(word)),
+    );
+  };
+
+  const others = inside.some(hasWords) ? [] : everywhere;
+  const searched = new Set([...everywhere.filter(isWholeName), ...inside, ...others]);
+  const { fitting } = rank(query, [...searched]);
+  const [first] = fitting;
+
+  if (first?.guarded !== true || inside.includes(first) || isWholeName(first)) {
+    return fitting;
+  }
+
+  return fitting.filter((command) => inside.includes(command) && command.guarded !== true);
 };

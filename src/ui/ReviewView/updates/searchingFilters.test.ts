@@ -6,6 +6,7 @@ import { expect } from 'vitest';
 
 import {
   answer,
+  savedHide,
   choices,
   foundLine,
   hiding,
@@ -21,7 +22,7 @@ import {
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { ActionMenu } from '../../ActionMenu.ts';
 import { FileFilter } from '../../FileFilter.ts';
-import { FocusDiff, KeepFocus } from '../browser.ts';
+import { EnterDrawn, FocusDiff, KeepFocus } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -155,13 +156,16 @@ it.effect('Only and Hide work together, and only Hide is saved', () =>
 
     story.send(ReviewMessage.PickedChoices({ changes: { hide: '*.test.ts' } }));
     story.expectExact(saveHide('*.test.ts'));
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '*.test.ts' } }));
+
+    story.resolve(SaveChoices, savedHide('*.test.ts'));
+
     expect(story.model).toMatchObject({ listed: [0], hidden: [1, 2] });
 
     story.send(ReviewMessage.ClickedShowAll());
     story.resolve(KeepFocus, ReviewMessage.MovedFocus());
     story.expectExact(saveHide(''));
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
+
+    story.resolve(SaveChoices, savedHide(''));
 
     expect(story.model).toMatchObject({
       only: '',
@@ -290,7 +294,9 @@ it.effect('says that every file is hidden, and shows them again', () =>
     scene.expect(Locator.text('2 hidden')).toExist();
     scene.click('Show all files');
     scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
-    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
+
+    scene.resolve(SaveChoices, savedHide(''));
+
     scene.expect(HtmlLocator.role('status')).toHaveText('2 files');
   }),
 );
@@ -327,8 +333,18 @@ it.effect('hides what is picked in a menu, after what is hidden already', () =>
 
     scene.resolve(ReadReview, some).expectMount(ResizePanel({}));
     scene.childEmit(ActionMenu, '0', { _tag: 'HidFiles', pattern: '*.yaml' });
-    scene.expectExact(SaveChoices.make({ changes: { hideAlso: ['*.yaml'] } }));
-    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hideAlso: ['*.yaml'] } }));
+
+    scene.expectExact(
+      SaveChoices.make({ changes: { alsoElsewhere: { [review.repository]: ['*.yaml'] } } }),
+    );
+
+    scene.resolve(
+      SaveChoices,
+      ReviewMessage.SavedChoices({
+        changes: { alsoElsewhere: { [review.repository]: ['*.yaml'] } },
+      }),
+    );
+
     scene.expect(Locator.text('1 hidden')).toExist();
   }),
 );
@@ -354,8 +370,11 @@ it.effect('hiding the current match elsewhere goes on from the file on screen', 
     story.resolve(SearchText, answer('retry', found));
     story.send(ReviewMessage.ViewedFile({ index: 2 }));
     story.send(ReviewMessage.PickedChoices({ changes: { hide: 'src/a.ts' } }));
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'src/a.ts' } }));
+
+    story.resolve(SaveChoices, savedHide('src/a.ts'));
+
     story.resolve(SearchText, answer('retry', found.slice(1)));
+    story.resolve(EnterDrawn, ReviewMessage.MovedFocus());
     expect(story.model).toMatchObject({ at: 1, selected: 2 });
   }),
 );
@@ -395,7 +414,9 @@ it.effect('Show all keeps a hidden file that was picked, and shows the rest', ()
     story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
     story.send(ReviewMessage.ClickedShowAll());
     story.resolve(KeepFocus, ReviewMessage.MovedFocus());
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
+
+    story.resolve(SaveChoices, savedHide(''));
+
     expect(story.model).toMatchObject({ listed: [0, 1, 2], hidden: [] });
   }),
 );
@@ -416,7 +437,9 @@ it.effect(
       expect(story.model).toMatchObject({ listed: [0], selected: 0 });
 
       story.send(ReviewMessage.PickedChoices({ changes: { hide: 'docs/' } }));
-      story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'docs/' } }));
+
+      story.resolve(SaveChoices, savedHide('docs/'));
+
       expect(story.model).toMatchObject({ listed: [0] });
 
       // The filter leaves it out.

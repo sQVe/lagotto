@@ -11,8 +11,10 @@ on while the work is under way.
 ## Decision
 
 Compare the files in the checkout with the merge base of HEAD and the default branch. Take the
-default branch from `origin/HEAD`, or local `main` without it. Show commits, staged and unstaged
-changes and untracked files as one diff, because the reviewer judges the result and not the steps.
+default branch from `origin/HEAD`, or local `main` without it. Take local `main` too when
+`origin/HEAD` names a branch that is gone, as it still can after that branch was renamed on the
+remote. Show commits, staged and unstaged changes and untracked files as one diff, because the
+reviewer judges the result and not the steps.
 
 A branch can be built on another one that is not merged yet, its parent. The diff with the default
 branch then also shows what belongs to the review of the parent. So the reader can choose another
@@ -55,6 +57,18 @@ the one that is not chosen first, so that the same two keys go back and forth be
 review as for newer changes, and keep the old one until then. Files that come or go with another
 branch are not marked as updated, because nobody edited them. Neither are files that were edited
 since, because the page cannot tell those apart.
+
+List what can be reviewed by branch, because a folder often keeps the name of an earlier branch.
+Before the reader types, list only branches with changes that are not finished and that changed in
+the last week, and only a few of them. Agents leave many worktrees behind, and no rule about Git
+alone made the list short. A branch that was deleted on the remote counts as finished. Say that it
+was deleted and not that it was merged, because Git cannot tell after a squash merge. Typing finds
+every worktree. Put those that the reader opened first, and of those the ones that changed since,
+because a busy week would otherwise fill the list with branches that need nothing.
+
+List the branches of every repository that the reader opened in one list, because the reader moves
+between them and should not have to pick a repository first. Limit each of the others more than the
+open one, and put those without such branches behind one row.
 
 ## Consequences
 

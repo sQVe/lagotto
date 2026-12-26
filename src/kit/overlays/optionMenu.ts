@@ -42,6 +42,8 @@ interface OptionMenu<M> {
   readonly groups: readonly OptionGroup[];
   readonly opened: M;
   readonly closed: M;
+  /** It is gone, and the page takes keys again. */
+  readonly left: M;
   readonly picked: (name: string) => M;
 }
 
@@ -70,7 +72,7 @@ export const optionMenu = <M>(h: Html.H<M>, menu: OptionMenu<M>): View.Node<M> =
       Picked: ({ value }) => menu.picked(value),
       Highlighted: () => undefined,
       RequestedQuery: () => undefined,
-      Settled: () => undefined,
+      Settled: ({ open }) => (open ? undefined : menu.left),
     },
     view: (parts) => {
       const icon = drawIcon(h, menu.icon);

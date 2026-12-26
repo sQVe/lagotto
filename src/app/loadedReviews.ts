@@ -4,12 +4,12 @@ import { Clock, Deferred, Effect, Exit, Fiber, Option, Scope } from 'effect';
 import type { FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
-import { readReview } from '../core/git/git.ts';
-import type { AskBase } from '../core/git/git.ts';
+import type { readReview } from '../core/git/git.ts';
 import { openVersion } from '../core/git/since/since.ts';
 import type { Since } from '../core/git/since/since.ts';
 import type { savedLoads } from '../core/loads/file.ts';
 import { ReviewError } from '../core/review.ts';
+import type { Reading } from './openings.ts';
 import type { Seen } from './sinceView.ts';
 
 export type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
@@ -25,6 +25,8 @@ export interface Loaded {
   readonly scope: Scope.Closeable;
   readonly review: OpenReview;
   readonly opened: number;
+  /** Differs once the worktree holds something else than just before the load. */
+  readonly held: string;
   readonly seen: Seen;
   /** What the load is known by, once the changes are kept for a later one. */
   readonly remembered: Effect.Effect<string, ReviewError>;
@@ -37,8 +39,8 @@ export interface Loaded {
 type Services = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 
 interface LoadedReviews {
-  /** Reads the review as it is now, against the base that is asked for. */
-  readonly load: (askBase: AskBase) => Effect.Effect<Loaded, ReviewError, Services>;
+  /** Keeps the review that is read, until no window shows it. */
+  readonly load: (reading: Reading) => Effect.Effect<Loaded, ReviewError, Services>;
   /** Goes on with a review that another window shows, which is there until that one closes. */
   readonly share: (id: string) => Effect.Effect<Loaded, ReviewError>;
   /** Deletes what was loaded once no window shows it. */
@@ -54,7 +56,6 @@ const placeOf = ({ place, base }: OpenReview) => ({ ...place, against: base });
 
 /** The reviews that the windows of a host have loaded. */
 export const loadedReviews = (
-  root: string,
   loads: ReturnType<typeof savedLoads>,
   lifetime: Scope.Scope,
 ): LoadedReviews => {
@@ -93,12 +94,12 @@ export const loadedReviews = (
     );
   });
 
-  const load = Effect.fn('load')(function* (askBase: AskBase) {
+  const load = Effect.fn('load')(function* (reading: Reading) {
     const scope = yield* Scope.fork(lifetime);
 
     return yield* Effect.gen(function* () {
       const opened = yield* Clock.currentTimeMillis;
-      const review = yield* Scope.provide(readReview(root, askBase), scope);
+      const { review, held } = yield* Scope.provide(reading, scope);
       // Closes after what is forked below, which can still be writing to its folder.
       const files = yield* Scope.fork(scope);
       const remembered = yield* Deferred.make<string, ReviewError>();
@@ -114,6 +115,7 @@ export const loadedReviews = (
         scope,
         review,
         opened,
+        held,
         seen: new Map(),
         remembered: Deferred.await(remembered),
         comparison: Fiber.join(comparing),

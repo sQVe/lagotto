@@ -55,6 +55,19 @@
   font-weight: 500;
 }
 
+.paletteHeading:empty {
+  display: none;
+}
+
+.paletteHeadingButton {
+  color: inherit;
+  font: inherit;
+
+  &:hover {
+    color: var(--color-text);
+  }
+}
+
 .paletteItem {
   display: flex;
   align-items: center;
@@ -108,6 +121,22 @@
   }
 }
 
+/* As wide as an icon, so that the names stay in line. */
+.paletteMark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 16px;
+
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-control-selected-mark);
+  }
+}
+
 .paletteName,
 .paletteNote {
   overflow: hidden;
@@ -117,6 +146,11 @@
 /* A long note shortens before the name does. */
 .paletteNote {
   flex-shrink: 10000;
+
+  &[data-kept] {
+    flex-shrink: 0;
+    max-width: 40%;
+  }
 }
 
 .paletteNote,
@@ -138,6 +172,31 @@
   align-items: center;
   margin-left: auto;
   font-variant-numeric: tabular-nums;
+}
+
+.paletteCount {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.paletteCountIcon {
+  width: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.paletteSaid {
+  min-width: 6ch;
+  text-align: right;
+}
+
+.paletteAside {
+  min-width: 11ch;
+  text-align: right;
 }
 
 .paletteCurrent {

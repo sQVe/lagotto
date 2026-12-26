@@ -1,9 +1,23 @@
+import { Schema } from 'effect';
+
 import { findFiles } from '../../core/findFiles.ts';
+import { showHidden } from '../../core/hiddenCharacters.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import type { PaletteGroup } from '../../kit/overlays/commandPalette.ts';
 
+interface Picks<M> {
+  readonly changed: (index: number) => M;
+  readonly unchanged: (path: string) => M;
+}
+
+export const ChangedFile = Schema.Struct({
+  path: Schema.String,
+  from: Schema.optionalKey(Schema.String),
+  status: Schema.String,
+});
+
 interface PickedFrom {
-  readonly files: readonly { readonly path: string; readonly from?: string }[];
+  readonly files: readonly (typeof ChangedFile.Type)[];
   readonly order: readonly number[];
   readonly listed: readonly number[];
   readonly selected: number;
@@ -13,17 +27,14 @@ interface PickedFrom {
   readonly unchanged: readonly string[];
 }
 
-interface Picks<M> {
-  readonly changed: (index: number) => M;
-  readonly unchanged: (path: string) => M;
-}
-
 const describePath = (path: string, marks: readonly number[]) => {
-  const letters = Array.from(path);
+  const whole = showHidden(path);
+  const letters = Array.from(whole);
   const start = letters.lastIndexOf('/') + 1;
 
   return {
     label: path,
+    whole,
     name: letters.slice(start).join(''),
     note: letters.slice(0, Math.max(0, start - 1)).join(''),
     marks: {
@@ -44,13 +55,22 @@ export const listFiles = <M>(
   pick: Picks<M>,
 ): readonly PaletteGroup<M>[] => {
   const shown = new Set(listed);
+  const alike = Map.groupBy(files, ({ path }) => path);
 
-  const describe = ({ index, marks }: { index: number; marks: readonly number[] }) => ({
-    ...describePath(files[index]?.path ?? '', marks),
-    detail: shown.has(index) ? undefined : 'Hidden',
-    current: index === selected && shown.has(index),
-    message: pick.changed(index),
-  });
+  const describe = ({ index, marks }: { index: number; marks: readonly number[] }) => {
+    const { path = '', status } = files[index] ?? {};
+    const version = status === 'D' ? 'Deleted' : 'Untracked';
+    // Git lists a file twice that it stopped tracking and that is still on disk.
+    const versions = (alike.get(path)?.length ?? 0) > 1 ? [version] : [];
+
+    return {
+      ...describePath(path, marks),
+      label: [path, ...versions].join(' · '),
+      detail: [...versions, ...(shown.has(index) ? [] : ['Hidden'])].join(' · '),
+      current: index === selected && shown.has(index),
+      message: pick.changed(index),
+    };
+  };
 
   const describeUnchanged = (path: string, marks: readonly number[]) => ({
     ...describePath(path, marks),

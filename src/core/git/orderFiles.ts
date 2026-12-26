@@ -1,13 +1,12 @@
+import { Buffer } from 'node:buffer';
+
 import { Effect } from 'effect';
 
 import { byReadingOrder, classify } from '../fileGroups.ts';
-import { ReviewError } from '../review.ts';
+import { readAttribute } from './attributes/attributes.ts';
 import type { Entry, PatchIndex } from './pages.ts';
-import { execute } from './run.ts';
 
 export type Files = (Entry & ReturnType<typeof classify>)[];
-
-const generatedAttribute = 'linguist-generated';
 
 const generatedValues = new Map([
   ['set', true],
@@ -16,34 +15,18 @@ const generatedValues = new Map([
   ['false', false],
 ]);
 
-const attributeFields = 3;
-
 /** Which files the repository says are generated, or not. */
-export const readGenerated = Effect.fn('readGenerated')(function* (root: string, paths: string[]) {
+export const readGenerated = Effect.fn('readGenerated')(function* (
+  root: string,
+  paths: readonly string[],
+) {
   const marked = new Map<string, boolean>();
 
-  if (paths.length === 0) {
-    return marked;
-  }
+  for (const [path, value] of yield* readAttribute(root, 'linguist-generated', paths)) {
+    const isMarked = generatedValues.get(value);
 
-  const result = yield* execute(
-    root,
-    ['check-attr', '-z', '--stdin', generatedAttribute],
-    paths.join('\0') + '\0',
-  );
-
-  if (result.code !== 0) {
-    return yield* new ReviewError({ message: 'Git could not read the file attributes.' });
-  }
-
-  // Each record is the path, the attribute and its value.
-  const fields = result.output.split('\0');
-
-  for (let index = 0; index + 2 < fields.length; index += attributeFields) {
-    const value = generatedValues.get(fields[index + 2] ?? '');
-
-    if (value !== undefined) {
-      marked.set(fields[index] ?? '', value);
+    if (isMarked !== undefined) {
+      marked.set(path, isMarked);
     }
   }
 
@@ -82,4 +65,29 @@ export const orderFiles = (
   }
 
   return { files, slices };
+};
+
+/** Leaves out of a patch what Git wrote for files that were read again after it. */
+export const patchOf = (written: Buffer, files: Files, slices: PatchIndex['slices']): Buffer => {
+  const parts: { start: number; end: number }[] = [];
+
+  const ranges = files
+    .flatMap(({ first, pages }) => {
+      const spans = slices.slice(first, first + pages.length).flatMap((slice) => slice.spans);
+
+      return spans.map(({ offset, size }) => ({ start: offset, end: offset + size }));
+    })
+    .toSorted((one, other) => one.start - other.start);
+
+  for (const range of ranges) {
+    const last = parts.at(-1);
+
+    if (last && range.start <= last.end) {
+      last.end = Math.max(last.end, range.end);
+    } else {
+      parts.push({ ...range });
+    }
+  }
+
+  return Buffer.concat(parts.map(({ start, end }) => written.subarray(start, end)));
 };

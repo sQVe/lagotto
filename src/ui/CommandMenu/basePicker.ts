@@ -66,8 +66,9 @@ export const listBases = <M>(
   ];
 };
 
-/** Opens the list when something else than the menu asks for it once more. */
-export const whenAsked = <M>(
+/** Sends a message each time that a number outside the menu goes up. */
+export const whenRaised = <M>(
+  name: string,
   times: number,
   message: M,
 ): readonly Subscription.Subscription<M>[] => {
@@ -75,5 +76,5 @@ export const whenAsked = <M>(
     return [];
   }
 
-  return [Subscription.make('askedBases', times, () => Stream.succeed(message))];
+  return [Subscription.make(name, times, () => Stream.succeed(message))];
 };
