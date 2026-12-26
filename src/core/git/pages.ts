@@ -1,6 +1,6 @@
 import { Buffer, isUtf8 } from 'node:buffer';
 
-import type { Lines } from '../lineRanges.ts';
+import type { LineRange, Lines } from '../lineRanges.ts';
 import { isPicturePath } from '../picturePath.ts';
 import { pager } from './pager.ts';
 import type { Slice, Stop } from './pager.ts';
@@ -32,6 +32,8 @@ interface Paged {
   headings?: string[];
   additions: number;
   deletions: number;
+  /** The unchanged new lines that are there because comments are about them. */
+  commented?: readonly LineRange[];
 }
 
 /** The diff of a file that leaves out whitespace changes, and how it compares with the whole one. */
@@ -295,6 +297,10 @@ export const indexPatch = (
     }
 
     file.changed = two.changed;
+
+    if (two.commented.length > 0) {
+      file.commented = two.commented;
+    }
 
     // Both layouts have the same pages unless a line replaces another, which takes a row more.
     if (sum(one.rows) !== sum(two.rows)) {

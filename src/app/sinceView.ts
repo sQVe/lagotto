@@ -55,9 +55,9 @@ const noteSeen = (
 };
 
 /** What is viewed in the comparison, by what is viewed in the whole review and only here. */
-const viewedIn = (file: Carried, known: Lines, seenOnly = noLines): Lines => {
+const viewedIn = (file: Carried & { edited: Lines }, known: Lines, seenOnly = noLines): Lines => {
   // An edit that only the comparison shows was not on screen when the file was viewed.
-  const edits = viewedEdits(file, file.since, known);
+  const edits = viewedEdits(file, file.edited, known);
 
   return viewedSince(file, known, addLines(edits, seenOnly));
 };
@@ -68,16 +68,23 @@ const carryMarks = (whole: Whole, since: Since, { files }: Shown, seen: Seen) =>
   const own = files.map((file) => wholeIndices.get(idOf(file)));
   const indices = new Map(own.map((index, here) => [index, here]));
 
-  const carried = files.map((file, here): Carried => {
-    const wholeFile = whole.files[own[here] ?? -1];
-    const { path, from = path, changed = noLines } = file;
+  const carried = files.map(
+    (file, here): Carried & { id: string; edited: Lines; commented: Lines } => {
+      const wholeFile = whole.files[own[here] ?? -1];
+      const { path, from = path, changed = noLines } = file;
 
-    return {
-      whole: wholeFile?.changed ?? noLines,
-      since: changed,
-      map: wholeFile && since.mapToStart(wholeFile.from ?? wholeFile.path, from),
-    };
-  });
+      const commented = { old: [], new: file.commented ?? [] };
+
+      return {
+        id: idOf(file),
+        whole: wholeFile?.changed ?? noLines,
+        since: addLines(changed, commented),
+        edited: changed,
+        commented,
+        map: wholeFile && since.mapToStart(wholeFile.from ?? wholeFile.path, from),
+      };
+    },
+  );
 
   const moveAll = <A extends { readonly index: number }>(all: readonly A[]) =>
     all.flatMap((one) => {
@@ -91,19 +98,27 @@ const carryMarks = (whole: Whole, since: Since, { files }: Shown, seen: Seen) =>
     const parts = new Map(marks.parts.map((part) => [part.index, part.lines]));
     const viewed: number[] = [];
     const partly: (typeof Part.Type)[] = [];
+    /** Files with a comment that the reader has not come back to. */
+    const asked = new Set<number>();
 
     for (const [index, file] of carried.entries()) {
       const wholeIndex = own[index] ?? -1;
-      const seenHere = seen.get(idOf(files[index] ?? { path: '', status: '' }));
+      const seenHere = seen.get(file.id);
       // The whole review knows better whether these are viewed.
       const shared = viewedSince(file, file.whole);
       const seenOnly = seenHere && removeLines(seenHere, shared);
       const isViewed = viewedWhole.has(wholeIndex);
       const known = isViewed ? file.whole : (parts.get(wholeIndex) ?? noLines);
-      const lines = viewedIn(file, known, seenOnly);
+      const unseen = removeLines(file.commented, seenHere ?? noLines);
+      // The reader viewed these before they asked for something there, so that says nothing.
+      const lines = removeLines(viewedIn(file, known, seenOnly), unseen);
       const left = linesLeft(file.since, lines);
       const hasLines = countLines(file.since) > 0;
       const isSeen = hasLines ? left === 0 : isViewed || seenHere !== undefined;
+
+      if (countLines(unseen) > 0) {
+        asked.add(index);
+      }
 
       if (isSeen) {
         viewed.push(index);
@@ -118,7 +133,7 @@ const carryMarks = (whole: Whole, since: Since, { files }: Shown, seen: Seen) =>
       parts: partly,
       changed: marks.changed.flatMap((index) => indices.get(index) ?? []),
       queue: moveAll(marks.queue),
-      cleared: moveAll(marks.cleared),
+      cleared: moveAll(marks.cleared).filter(({ index }) => !asked.has(index)),
     };
   };
 

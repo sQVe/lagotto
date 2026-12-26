@@ -616,7 +616,7 @@ imports = ["ui/DiffView/layout/reviewLayout"]
 
 [modules."ui/DiffView/layout/place"]
 path = "src/ui/DiffView/layout/place.ts"
-imports = ["core/review"]
+imports = ["core/lineRanges", "core/review"]
 
 [modules."ui/DiffView/layout/reviewLayout"]
 path = "src/ui/DiffView/layout/reviewLayout.ts"

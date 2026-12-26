@@ -457,6 +457,64 @@ it.live(
 );
 
 it.live(
+  'shows a request that was passed over, also when its file is viewed',
+  () =>
+    Effect.gen(function* () {
+      const { write, inWindow } = yield* start();
+
+      yield* inWindow((client) =>
+        Effect.gen(function* () {
+          const { review } = yield* client.readReview({});
+          const index = review.files.findIndex(({ path }) => path === 'other.ts');
+
+          const asked = [
+            { ...comment, id: 'ten', index, lines: { old: [], new: [[10, 10]] } },
+            { ...comment, id: 'far', index, lines: { old: [], new: [[50, 51]] } },
+          ] as const;
+
+          yield* client.saveComments({ comments: asked });
+          yield* client.saveMarks({ marks: [{ index, viewed: true }] });
+          yield* client.noteCopy({ comments: asked });
+        }),
+      );
+
+      yield* write('code.ts', edited({ 5: 'five', 30: 'thirty', 50: 'fifty' }));
+
+      yield* compare(
+        inWindow,
+        ({ review, marks }, { since, whole }) =>
+          Effect.gen(function* () {
+            const index = review.files.findIndex(({ path }) => path === 'other.ts');
+            const show = whole.showLoaded({ id: review.id, view: 'since' });
+            const first = { old: [], new: [[10, 10]] } as const;
+
+            expect(review.files[index]?.commented).toEqual([
+              [10, 10],
+              [50, 51],
+            ]);
+
+            expect(marks.viewed).toEqual([]);
+
+            yield* since.saveMarks({ marks: [{ index, viewed: true, lines: first }] });
+            expect((yield* show).marks.parts).toEqual([{ index, lines: first, left: 2 }]);
+
+            yield* since.saveMarks({
+              marks: [{ index, viewed: true, lines: { old: [], new: [[50, 51]] } }],
+            });
+
+            expect((yield* show).marks).toMatchObject({ viewed: [index], parts: [] });
+
+            const { marks: all } = yield* whole.showLoaded({ id: review.id, view: 'whole' });
+
+            expect(all.viewed).toHaveLength(1);
+          }),
+        nothing,
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
   'keeps what was loaded for as long as a window shows it',
   () =>
     Effect.gen(function* () {

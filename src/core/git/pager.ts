@@ -1,4 +1,4 @@
-import type { Lines } from '../lineRanges.ts';
+import type { LineRange, Lines } from '../lineRanges.ts';
 
 export interface Slice {
   spans: { offset: number; size: number }[];
@@ -37,6 +37,8 @@ export interface Pager {
     breaks: number[];
     stops: Stop[];
     changed: Lines;
+    /** The unchanged new lines that a stop is there for, because of a comment. */
+    commented: readonly LineRange[];
   };
 }
 
@@ -86,8 +88,9 @@ export const pager = (columns: 1 | 2): Pager => {
   /** The old line after the last edit. */
   let edited: number | undefined;
   let marked: ReadonlyMap<number, number> = new Map();
-  /** The last new line that the last stop is about, when that is for a comment. */
-  let noted: number | undefined;
+  const commented: [number, number][] = [];
+  /** What the last stop is about, when that is for a comment. */
+  let noted: [number, number] | undefined;
 
   const finishHunk = () => {
     // Additions for an earlier page may arrive after deletions opened its continuation.
@@ -120,10 +123,10 @@ export const pager = (columns: 1 | 2): Pager => {
     rows.push(1);
   };
 
-  const open = (commented: ReadonlyMap<number, number> = new Map()) => {
+  const open = (comments: ReadonlyMap<number, number> = new Map()) => {
     nextPage();
     edited = undefined;
-    marked = commented;
+    marked = comments;
     noted = undefined;
   };
 
@@ -143,8 +146,9 @@ export const pager = (columns: 1 | 2): Pager => {
 
   /** Adds a stop when an edit starts here, unless the last stop shows it too. */
   const noteEdit = (row: number, isRemoval: boolean) => {
-    if (noted !== undefined && right - noted <= nearby) {
+    if (noted && right - noted[1] <= nearby) {
       stops.pop();
+      commented.pop();
     }
 
     noted = undefined;
@@ -171,14 +175,17 @@ export const pager = (columns: 1 | 2): Pager => {
     }
 
     const isByEdit = edited !== undefined && left - edited <= nearby;
-    const isByComment = noted !== undefined && right - noted <= nearby;
 
-    if (!isByEdit && !isByComment) {
-      stops.push([row, right]);
+    if (isByEdit) {
+      return;
     }
 
-    if (!isByEdit) {
-      noted = Math.max(last, noted ?? last);
+    if (noted && right - noted[1] <= nearby) {
+      noted[1] = Math.max(last, noted[1]);
+    } else {
+      noted = [right, last];
+      stops.push([row, right]);
+      commented.push(noted);
     }
   };
 
@@ -264,7 +271,7 @@ export const pager = (columns: 1 | 2): Pager => {
   const close = () => {
     finishHunk();
 
-    return { slices, rows, breaks, stops, changed };
+    return { slices, rows, breaks, stops, changed, commented };
   };
 
   return { open, hunk, line, note, binary, text, close };
