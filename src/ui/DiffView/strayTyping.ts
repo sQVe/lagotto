@@ -9,7 +9,10 @@ const isTyping = ({ key, ctrlKey, metaKey }: KeyboardEvent) => {
   return isText && !isCommand;
 };
 
-/** Keeps what is typed for a comment that lost the cursor from running hotkeys, until a pause. */
+/**
+ * Keeps what is typed for a field that lost the cursor, or does not have it yet, from running
+ * hotkeys. That ends with a pause, or when a field gets the cursor.
+ */
 export const ignoreTyping = (): void => {
   const ending = new AbortController();
   const listen = { signal: ending.signal, capture: true };
@@ -31,6 +34,13 @@ export const ignoreTyping = (): void => {
     }
   };
 
+  const stop = ({ target }: Event) => {
+    if (target instanceof Element && target.matches('input, textarea')) {
+      ending.abort();
+    }
+  };
+
   globalThis.addEventListener('keydown', ignore, listen);
+  globalThis.addEventListener('focusin', stop, listen);
   wait();
 };

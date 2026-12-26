@@ -79,3 +79,14 @@ test('ends after one pause when it starts twice', () => {
   vi.advanceTimersByTime(1000);
   expect(reaches('b')).toBe(true);
 });
+
+test('hotkeys work again as soon as a field has the cursor', () => {
+  ignoreTyping();
+
+  const focused = Object.defineProperty(new Event('focusin'), 'target', {
+    value: new FakeElement('input'),
+  });
+
+  target.dispatchEvent(focused);
+  expect(reaches('v')).toBe(true);
+});

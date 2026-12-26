@@ -310,8 +310,7 @@ it.effect('a text search covers the selected files, and all of them again afterw
     const search = { query: 'retry', hidden: [], opened: [], quiet: [] };
 
     story.send(ReviewMessage.PickedOnly({ index: 1 }));
-    story.send(ReviewMessage.PressedSearch({ again: false }));
-    story.send(ReviewMessage.TypedQuery({ query: 'retry' }));
+    story.send(ReviewMessage.TypedText({ text: 'retry' }));
     story.expectExact(SearchText.make({ ...search, files: [1] }));
     story.resolve(SearchText, answer('retry', [foundLine(1, 3)]));
     expect(story.model).toMatchObject({ listed: [1] });
@@ -320,12 +319,12 @@ it.effect('a text search covers the selected files, and all of them again afterw
     expect(story.model).toMatchObject({ listed: [2], selected: 2 });
     story.expectExact(SearchText.make({ ...search, files: [2] }));
     story.resolve(SearchText, answer('retry', []));
-    expect(story.model).toMatchObject({ listed: [], selection: [2] });
+    expect(story.model).toMatchObject({ listed: [2], selection: [2] });
 
     story.send(ReviewMessage.ClearedSelection());
     story.expectExact(SearchText.make({ ...search, files: [0, 1, 2, 3] }));
     story.resolve(SearchText, answer('retry', [foundLine(1, 3), foundLine(3, 1)]));
-    expect(story.model).toMatchObject({ listed: [1, 3], selection: [] });
+    expect(story.model).toMatchObject({ listed: [0, 1, 2, 3], selection: [] });
   }),
 );
 
@@ -377,26 +376,11 @@ it.effect('a click that ends the selection during a text search searches every f
     const search = { query: 'retry', hidden: [], opened: [], quiet: [] };
 
     story.send(ReviewMessage.PickedOnly({ index: 0 }));
-    story.send(ReviewMessage.PressedSearch({ again: false }));
-    story.send(ReviewMessage.TypedQuery({ query: 'retry' }));
+    story.send(ReviewMessage.TypedText({ text: 'retry' }));
     story.send(ReviewMessage.ClickedFile({ index: 2 }));
     story.expectExact(SearchText.make({ ...search, files: [0, 1, 2, 3] }));
     story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(2, 1)]));
-    expect(story.model).toMatchObject({ listed: [0, 2], selected: 2, selection: [] });
-  }),
-);
-
-it.effect('going to a selected file without a match ends the search, not the selection', () =>
-  Effect.gen(function* () {
-    const story = yield* startWithFour();
-
-    story.send(ReviewMessage.ToggledFiles({ files: [0, 1] }));
-    story.send(ReviewMessage.PressedSearch({ again: false }));
-    story.send(ReviewMessage.TypedQuery({ query: 'retry' }));
-    story.resolve(SearchText, answer('retry', [foundLine(0, 3)]));
-    story.send(ReviewMessage.PickedFile({ index: 1 }));
-    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
-    expect(story.model).toMatchObject({ query: '', listed: [0, 1], selected: 1 });
+    expect(story.model).toMatchObject({ selected: 2, selection: [] });
   }),
 );
 

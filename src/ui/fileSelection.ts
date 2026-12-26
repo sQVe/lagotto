@@ -1,12 +1,12 @@
-import { narrow, outdate, searchedIn } from './narrowing.ts';
-import type { Left, Narrowed } from './narrowing.ts';
-import { isTextSearch } from './textSearch/textSearch.ts';
+import { narrow, outdate } from './narrowing.ts';
+import type { Answer, Left, Narrowed } from './narrowing.ts';
 
 interface Selecting extends Narrowed, Left {
   /** The files that Shift selects from: the last ones clicked, or added with the keyboard. */
   readonly anchor: readonly number[];
   /** The current file. */
   readonly selected: number;
+  readonly found: typeof Answer.Type | undefined;
   readonly choices: Narrowed['choices'] & { readonly oneFile: boolean };
 }
 
@@ -18,10 +18,10 @@ type OnScreen = Pick<Selecting, 'selection' | 'selected' | 'listed'> & {
 export const select = <M extends Selecting>(model: M, selection: readonly number[]): M => ({
   ...narrow(model, {
     selection,
-    found: outdate(model.found),
     // Nobody comes back to a done file when the selection ends.
     ...(selection.length > 0 && model.visiting !== undefined ? { pinned: undefined } : {}),
   }),
+  found: outdate(model.found),
   sections: model.sections,
   matching: model.matching,
   rows: model.rows,
@@ -108,8 +108,7 @@ export const reachable = (model: Selecting): readonly number[] => {
   }
 
   const everything = { ...model, selection: [] };
-  const others = isTextSearch(model) ? searchedIn(everything).files : narrow(everything).listed;
-  const isReachable = new Set([...others, alone]);
+  const isReachable = new Set([...narrow(everything).listed, alone]);
 
   return model.order.filter((index) => isReachable.has(index));
 };

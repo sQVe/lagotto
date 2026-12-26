@@ -13,6 +13,7 @@ const Place = Schema.Union([
     /** The comment that the reader chose. */
     at: Schema.UndefinedOr(Schema.String),
   }),
+  Schema.Struct({ kind: Schema.Literal('search') }),
   Schema.Struct({ kind: Schema.Literal('file'), index: Schema.Int }),
 ]);
 
@@ -33,7 +34,11 @@ export const Beside = Schema.Struct({
   /** What it showed before, the last one at the end. */
   back: Schema.Array(Schema.Union([Place, Left])),
   /** How much wider than the area the diff is, for each kind of thing. */
-  shares: Schema.Struct({ comments: Schema.Finite, file: Schema.Finite }),
+  shares: Schema.Struct({
+    comments: Schema.Finite,
+    search: Schema.Finite,
+    file: Schema.Finite,
+  }),
   /** What its diff does, once each time `sequence` changes. */
   act: Schema.Literals(['open', 'step', 'turnWhole', 'turnView', 'locate', 'copy', 'comment']),
   target: Schema.Int,
@@ -53,7 +58,7 @@ export const closedBeside: Beside = {
   open: false,
   place: { kind: 'comments', at: undefined },
   back: [],
-  shares: { comments: listShare, file: equalShare },
+  shares: { comments: listShare, search: wideShare, file: equalShare },
   act: 'open',
   target: 0,
   sequence: 0,
@@ -187,7 +192,7 @@ export const setShare = (beside: Beside, share: number): Beside => ({
 
 /** Goes between the two widths that suit what shows. */
 export const turnShare = (beside: Beside): Beside => {
-  const wide = beside.place.kind === 'file' ? wideShare : listShare;
+  const wide = beside.place.kind === 'comments' ? listShare : wideShare;
 
   const next = shareOf(beside) === wide ? equalShare : wide;
 
@@ -209,7 +214,7 @@ export const actBeside = (beside: Beside, act: Beside['act'], target: number): B
 /** Moves the files to their numbers in a newer version, without those that are gone. */
 export const moveBeside = (beside: Beside, now: (index: number) => number | undefined): Beside => {
   const move = (place: Place): readonly Place[] => {
-    if (place.kind === 'comments') {
+    if (place.kind !== 'file') {
       return [place];
     }
 

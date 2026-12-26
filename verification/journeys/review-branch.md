@@ -83,10 +83,8 @@ Use the repository from the previous section, grouped by folder.
 Use the fixture from the previous section, with a few more source files.
 
 1. Expect the empty field to say “Filter files”, with only the filter button in it, and no window
-   scrollbar. Click in it and expect Files, which is on, and Text. In a narrow sidebar they show
-   below it, and a click on a file still opens that file. Type part of a path in it. Expect the
-   tree, the diff and the count, such as “3 of 12 files”, to follow each letter, and the field to
-   keep focus. Two words match in any order.
+   scrollbar. Type part of a path in it. Expect the tree, the diff and the count, such as “3 of 12
+   files”, to follow each letter, and the field to keep focus. Two words match in any order.
 2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
    put, also after Escape clears the field. Do it again with something that does not match it.
    Expect another file, and the same line as before once the field is empty. Type again, press the
@@ -142,8 +140,7 @@ Use a review with folders and enough files to scroll the tree.
    after selecting again. Expect the line at the top to stay each time.
 7. With files selected, search for a name. Expect the diff to stay, and add a match. Press Escape
    twice: first the search goes, then the selection. Search the text and expect matches only in the
-   selected files, and the count to name only those. Press the cross, then Escape, and expect the
-   search to go.
+   selected files, and the count to name only those.
 8. Press V until every selected file is viewed. Expect them in Done, and still in the diff. Press
    the cross and expect to go on at the next file. Hold Ctrl and click a file in Done, and expect it
    in the diff. Hide every selected file with the filter. Expect “Every selected file is hidden.”
@@ -200,40 +197,39 @@ Use a review with several files and comments in more than one of them.
 
 Use the same fixture, with a word that is in several files, on added, removed and unchanged lines.
 
-1. Press Ctrl+F. Expect Text on, and an empty field with the focus. Type one letter and expect every
-   file. Type the rest of the word. Expect the lines that hold it below their files, in the order of
-   the tree, with green, red and gray numbers, and a count such as “1 of 13 matches in 2 of 52
-   files”. Expect a file with 10 matches or more, or one that is closed in the diff, to show only
-   its number.
+1. Scroll into a file and press Ctrl+F. Expect an empty field beside the diff with the focus, and
+   the files still in the tree. Type a word. Expect the lines that hold it below their files, in the
+   order of the tree, with green, red and gray numbers, and a count such as “13 matches in 2 of 52
+   files”. Expect the diff to stay where it is, with every file in it. Expect a file with 10 matches
+   or more, or one that is closed in the diff, to show only its number.
 2. Type a capital letter and expect only the matches with that capital. Type something with a dot or
    a bracket and expect just that text.
-3. Press Enter and Shift+Enter. Expect the current line and the count to follow, round and round.
-   Click a line and expect it to become the current one.
+3. Press Enter and expect the diff at the first match at or after the file you were in, and a count
+   such as “7 of 13”. Press Enter and Shift+Enter and expect the matches in turn, round and round.
+   Click a line and expect it to become the current one. Go to one in a closed file and in a viewed
+   one, and expect the file to open.
 4. Press Down. Expect the focus on the current line, and Up from the first row to return to the
-   field. Press Ctrl+F in the field twice. Expect Files, then Text, with what you typed selected. Do
-   the same with Files on and the tree.
-5. Reach Files, Text and Filter files with Tab, and switch with Space. Pick a kind and expect only
-   matches of that kind.
+   field. Press Backspace in the list. Expect the line that you were at before the first match.
+5. Press Ctrl+F in the list and expect the field, then again and expect the search closed and the
+   focus in the diff. Press Ctrl+F and expect the same search. Press Escape in the field and in the
+   list, and expect the same as closing it. Run it from Ctrl+K too.
 6. Look at the diff while you do this. Expect every match yellow and the current one orange, in
    light and dark, in both layouts, on lines marked as viewed and where a match crosses two code
-   colors. Expect typing to go to the first match at or after the current file, but never to open a
-   closed file. Expect Enter and a click to open it.
+   colors. Expect no colors once the search is closed.
 7. Turn wrapping off and go to a match far to the right in a long line. Expect the line to move
    sideways until you see it.
 8. Go to matches in rendered Markdown: in bold text, in a table and in the address of a link. Expect
    the text marked, or the whole block when the text does not show the match. Expect the same of an
    SVG image.
-9. Go to a match and press Escape. Expect its line in the same place, with every file around it.
-   Select a word in the diff and press Ctrl+F. Expect a text search for that word. A selection of
-   several lines changes nothing.
-10. Search for something absent. Expect “No matches.” with Clear search. Press Escape in the field,
-    in the list and in the tree. Expect every file and the focus in the diff each time.
+9. Select a word in the diff and press Ctrl+F. Expect a search for that word. A selection of several
+   lines changes nothing.
+10. Search for something absent. Expect “No matches” and the diff as it was.
 11. Hide a folder with matches. Expect the count to say how many hidden files match. Press Show all
-    and expect the search to stay, with the same match current.
-12. Make the sidebar 180 pixels wide, in light and dark. Expect to read what you type and to see
-    where each line matches.
-13. With a screen reader, press Ctrl+F twice. Expect it to say what the field searches, then the
-    number of matches.
+    in the sidebar and expect the search to stay, with the same match current.
+12. Drag the area as narrow as it goes, in light and dark. Expect to read what you type and to see
+    where each line matches. Open the comments, then the search, and expect “Back to comments”.
+13. With a screen reader, press Ctrl+F. Expect it to say what the field searches, then the number of
+    matches.
 14. Search for a word that is in changed lines and in hidden lines of the same file. Expect only the
     changed ones. Open the hidden lines that hold it. Expect them in the list too, in the order of
     the file, and the diff to stay where it is. Go to one with Enter. Hide the lines again and
@@ -422,16 +418,16 @@ Read Ctrl as ⌘ on macOS.
    Expect to stay, with “End of Review” and N again for Files at the bottom of the diff for some
    seconds. Press N again and expect the first of Files. Press P twice and expect the same on the
    way back, with “Start of Files”. Expect J, K, V and Space to go on without a stop.
-2. Press Ctrl+F. Expect the focus in the search field with its text selected. Type j, k, n and p and
-   expect them in the field. Rest the pointer on Files or Text and expect a tooltip with Ctrl and F.
+2. Press Ctrl+F. Expect the search beside the diff, with the focus in its field and its text
+   selected. Type j, k, n and p and expect them in the field.
 3. Press Ctrl+K and open Hotkeys…. Expect every hotkey listed. Type `next` and expect two, then
    clear the field and press Backspace for the first list. Press Ctrl+F there and expect no change
    behind the menu. Press J with Filter files open and expect nothing to happen. Press Ctrl+P there
    and expect the files.
 4. Run each hotkey from Hotkeys… with Enter and expect what its key does. Expect Copy selection
-   dimmed while nothing is selected. Close the sidebar, select a word and run Search text or files.
-   Expect the sidebar open and the word selected in the search field, with the focus there. Type
-   another word, run it again and expect that word to stay.
+   dimmed while nothing is selected. Select a word and run Search text in changes. Expect the word
+   selected in the field beside the diff, with the focus there. Type another word, run it again and
+   expect that word to stay.
 
 ## Open a file in an editor
 
@@ -507,13 +503,13 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
 4. Click a file header, a row in the tree and the View button, closing its menu, and press V after
    each. Expect the file marked. Do the same with Space on a closed file. Reach a header with Tab
    and expect Space to press it instead. Type a space and a v in the search field and in the command
-   menu. Click Text in the search field, type “viewed” and expect the word there and no file marked.
+   menu. Press Ctrl+F, type “viewed” and expect the word there and no file marked.
 5. Pick a kind, then press V at its last file. Expect to go on at its first file that is not viewed.
    The count still covers every file, and Done only those of the kind. Mark a file from its
    right-click menu and with Ctrl+K. Close a folder while the filter is on, press V and expect it to
-   stay closed. Search for the name of a viewed file, then for text in it. Expect to find it open
-   under Done, and in the diff. Clear the search there and expect that file alone. Hide another file
-   and expect it to stay.
+   stay closed. Search for the name of a viewed file. Expect to find it open under Done, and in the
+   diff. Clear the search there and expect that file alone. Hide another file and expect it to stay.
+   Search for text in it, go to the match and expect that file alone.
 6. Reload both windows and expect the same marks, with the viewed files in a closed Done. Mark one
    file in each window, reload both and expect both marks. Open another worktree on the same branch
    and expect them there too. Switch to another branch and expect none.

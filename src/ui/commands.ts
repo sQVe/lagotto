@@ -29,7 +29,7 @@ export const commands = {
   areaRight: { name: 'Focus right', key: 'l', modified: true },
   besideWidth: { name: 'Resize diff', key: 'w', modified: false },
   settings: { name: 'Settings', key: ',', modified: true },
-  search: { name: 'Search text or files', key: 'f', modified: true },
+  search: { name: 'Search text in changes', key: 'f', modified: true },
   nextChange: { name: 'Next change', key: 'j', modified: false },
   previousChange: { name: 'Previous change', key: 'k', modified: false },
   nextFile: { name: 'Next file', key: 'n', modified: false },

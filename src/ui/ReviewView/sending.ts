@@ -1,12 +1,12 @@
 import type { ChoiceChanges } from '../../core/choices/choices.ts';
 import { applyChanges } from '../../core/choices/choices.ts';
 import type { Mark } from '../../core/review.ts';
+import { isSearchable } from '../../core/textPattern.ts';
 import { startSave } from '../comments.ts';
 import { giveWay, select, shownFiles } from '../fileSelection.ts';
 import { narrow, searchedIn } from '../narrowing.ts';
 import { moveFiles, placesOf } from '../queue.ts';
 import { sayAgain } from '../reload/announce.ts';
-import { isTextSearch } from '../textSearch/textSearch.ts';
 import { doneIn, isWaiting, withUnsaved } from '../viewed.ts';
 import { isQuiet } from '../whitespace.ts';
 import type { Load, Ready } from './definition.ts';
@@ -24,16 +24,16 @@ export const choose = (
 });
 
 export const searchesFor = (model: Ready): Searches => {
-  const { query, opened } = model;
+  const { text, opened } = model;
 
-  if (!isTextSearch(model)) {
+  if (!isSearchable(text)) {
     return [];
   }
 
   const { files, hidden } = searchedIn(model);
   const quiet = [...files, ...hidden].filter((index) => isQuiet(model, index));
 
-  return [SearchText.make({ query, files, hidden, opened, quiet })];
+  return [SearchText.make({ query: text, files, hidden, opened, quiet })];
 };
 
 const hasSame = (some: readonly number[], others: readonly number[]) => {

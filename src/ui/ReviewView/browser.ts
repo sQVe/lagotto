@@ -4,6 +4,7 @@ import { Command } from 'effect/ui';
 import { latestCopy } from '../../kit/latestCopy.ts';
 import { isUsable, readFonts } from '../../kit/style/codeStyle.ts';
 import { selectedLine } from '../DiffView/selection/painted.ts';
+import { ignoreTyping } from '../DiffView/strayTyping.ts';
 import { controlOf, Setting } from '../settingsDialog/settingsDialog.ts';
 import { ReviewMessage } from './definition.ts';
 
@@ -84,31 +85,62 @@ const focusFirst = (selector: string) => {
 };
 
 export const FocusList = Command.make('FocusList', { args: {} }, () =>
-  Effect.sync(() => focusFirst('.matchList [tabindex="0"], .fileTree > :first-child')),
+  Effect.sync(() => focusFirst('.fileTree > :first-child')),
 );
 
 export const FocusSearch = Command.make('FocusSearch', { args: {} }, () =>
   Effect.sync(() => focusFirst('.searchQuery')),
 );
 
-/** What the reader typed in the search field stays when they come from there. */
-export const ReadSelected = Command.make('ReadSelected', { args: {} }, () =>
-  Effect.map(nextFrame, () => {
-    const fromField = document.activeElement?.matches('.searchQuery') === true;
-    const selected = fromField ? '' : selectedLine();
+/** The text that is selected in the diff, and whether the reader is in the field to search it. */
+export const ReadSelected = Command.make(
+  'ReadSelected',
+  { args: { closes: Schema.Boolean } },
+  ({ closes }) =>
+    Effect.gen(function* () {
+      if (document.activeElement?.matches('.textQuery') !== true) {
+        ignoreTyping();
+      }
 
-    return ReviewMessage.PressedSearch({ again: false, selected, outside: true });
-  }),
+      yield* nextFrame;
+
+      const isInField = document.activeElement?.matches('.textQuery') === true;
+      // What the reader typed stays when they come from there.
+      const selected = isInField ? '' : selectedLine();
+
+      return ReviewMessage.PressedSearch({ again: closes && isInField, selected });
+    }),
 );
 
-/** Goes to the search field, once the sidebar shows and the closed menu has let go of the focus. */
-export const EnterSearch = Command.make('EnterSearch', { args: {} }, () =>
-  Effect.map(nextFrame, () => {
-    const moved = focusFirst('.searchQuery');
+export const FocusTextField = Command.make('FocusTextField', { args: {} }, () =>
+  Effect.sync(() => focusFirst('.textQuery')),
+);
 
-    document.querySelector<HTMLInputElement>('.searchQuery')?.select();
+/** Goes from the field to the chosen match below it. */
+export const EnterMatches = Command.make('EnterMatches', { args: {} }, () =>
+  Effect.sync(() => focusFirst('.matchList [tabindex="0"]')),
+);
 
-    return moved;
+const enterField = () => {
+  const field = document.querySelector<HTMLInputElement>('.textQuery');
+
+  if (field && document.activeElement !== field) {
+    field.focus();
+    field.select();
+  }
+};
+
+/** Goes to the field for the text once it is drawn and the closed menu has let go of the focus. */
+export const EnterSearch = Command.make('EnterSearch', { args: {}, mode: 'switch' }, () =>
+  Effect.gen(function* () {
+    // At once when it can, because what the reader types next must not reach the diff.
+    yield* nextFrame;
+    enterField();
+    // The menu that asked for it can have taken the focus back.
+    yield* nextFrame;
+    enterField();
+
+    return ReviewMessage.MovedFocus();
   }),
 );
 
@@ -122,7 +154,13 @@ export const FocusSetting = Command.make(
   ({ setting }) => Effect.map(nextFrame, () => focusFirst('#' + controlOf(setting))),
 );
 
-const besidePlaces = ['.beside .besideList [aria-current]', '.beside .diff', '.beside'];
+const besidePlaces = [
+  '.beside .besideList [aria-current]',
+  '.beside .matchList [tabindex="0"]',
+  '.beside .textQuery',
+  '.beside .diff',
+  '.beside',
+];
 
 const enter = (places: readonly string[]) => {
   const found = places.flatMap((place) => document.querySelector<HTMLElement>(place) ?? []);
@@ -195,7 +233,7 @@ export const MoveToArea = Command.make(
       const isBeside = activeElement?.closest('.beside') != null;
 
       if (direction === -1 && !isInList && !isBeside) {
-        focusFirst('.matchList [tabindex="0"], .fileTree > :first-child');
+        focusFirst('.fileTree > :first-child');
       } else if (direction === 1 && !isInList) {
         enter(besidePlaces);
       } else if (isBeside || direction === 1) {

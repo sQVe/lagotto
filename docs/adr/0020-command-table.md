@@ -27,9 +27,11 @@ name does.
 
 Enter runs every command in the menu, also one that only has a hotkey, because readers expect it to.
 
-Use Ctrl+P to go to one file and Ctrl+F for the search field, as in editors and browsers. Ctrl+F in
-the field switches between text and file names. Tab would be shorter, but people expect it to move
-on, above all with a screen reader.
+Use Ctrl+P to go to one file and Ctrl+F to search the text, as in editors and browsers. Search the
+text beside the diff and file names above the tree, so that the files stay in view next to the
+matches. Ctrl+F in its field closes the search again, because a key that opens something should also
+close it. Typing leaves the diff where it is, with every file in it. The reader came from there, and
+wants to read the code around a match. Going to a match moves the diff, and Backspace undoes that.
 
 Use Ctrl+R to load newer changes, because readers already press it for that in a browser. Handle it
 before the browser does, and also behind an open menu, because reloading the page would lose their

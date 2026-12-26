@@ -40,7 +40,6 @@ import {
   drawHiddenBelow,
   drawListState,
   drawLoad,
-  drawMatches,
   drawNoMatches,
   drawPause,
   drawSelection,
@@ -59,6 +58,7 @@ import { commentingUpdates } from './updates/commenting.ts';
 import { loadingUpdates } from './updates/loading.ts';
 import { markingUpdates } from './updates/marking.ts';
 import { searchingUpdates } from './updates/searching.ts';
+import { searchingTextUpdates } from './updates/searchingText.ts';
 import { selectingUpdates } from './updates/selecting.ts';
 import { showingUpdates } from './updates/showing.ts';
 import { sortingUpdates } from './updates/sorting.ts';
@@ -66,7 +66,7 @@ import { steppingUpdates } from './updates/stepping.ts';
 
 /** What the commands do that only have a hotkey, when the command menu runs them. */
 const afterHotkey = {
-  search: ReviewMessage.RequestedSearch(),
+  search: ReviewMessage.RequestedSearch({ closes: false }),
   nextChange: ReviewMessage.PressedNextChange(),
   previousChange: ReviewMessage.PressedPreviousChange(),
   nextFile: ReviewMessage.PressedNextFile(),
@@ -97,10 +97,12 @@ const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
   );
 };
 
-const searchIn = ({ found, at }: Pick<Ready, 'found' | 'at'>) => {
-  const place = found && matchAt(found.lines, at);
+/** Marks the matches in the diff while the reader sees the search. */
+const searchIn = ({ found, at, beside }: Pick<Ready, 'found' | 'at' | 'beside'>) => {
+  const isShown = beside.open && beside.place.kind === 'search';
+  const place = found && isShown ? matchAt(found.lines, at) : undefined;
 
-  return place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
+  return found && place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
 };
 
 /** How the diff shows the current file. */
@@ -115,6 +117,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...selectingUpdates,
     ...steppingUpdates,
     ...searchingUpdates,
+    ...searchingTextUpdates,
     ...showingUpdates,
     ...markingUpdates,
     ...sortingUpdates,
@@ -305,20 +308,17 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             FileFilter(h, {
               onEmit: {
                 TypedQuery: ({ query }) => ReviewMessage.TypedQuery({ query }),
-                PickedMode: ({ mode }) => ReviewMessage.PickedMode({ mode }),
                 PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
                 TypedOnly: ({ patterns }) => ReviewMessage.TypedOnly({ patterns }),
                 TypedHide: ({ patterns }) =>
                   ReviewMessage.PickedChoices({ changes: { hide: patterns } }),
-                PressedSearch: ({ _tag, ...pressed }) => ReviewMessage.PressedSearch(pressed),
-                PressedEnter: ({ back }) => ReviewMessage.PressedEnter({ back }),
+                PressedEnter: () => ReviewMessage.PressedEnter(),
                 PressedDown: () => ReviewMessage.PressedDown(),
                 PressedEscape: () => ReviewMessage.ClearedSearch(),
                 PickedSettings: () => ReviewMessage.RequestedSettings({ page: 'files' }),
               },
               props: {
                 query: model.query,
-                mode: model.mode,
                 kinds,
                 total,
                 only: model.only,
@@ -329,7 +329,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               fallback: () => h.p.class('notice').children('Cannot filter the files.'),
             }),
           ),
-          drawMatches(h, model),
           FileTree(h, {
             onEmit: {
               Selected: ({ index }) => ReviewMessage.ClickedFile({ index }),
@@ -354,7 +353,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             props: {
               files: review.files,
               moves: model.sequence,
-              open: sidebar && !model.found,
+              open: sidebar,
               grouped: grouping === 'kind',
               filtering: isPicking(model),
               sections: model.sections,
@@ -574,6 +573,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       HtmlSubscription.onVisibility((next) => ReviewMessage.TurnedVisible({ visible: next })),
       HtmlSubscription.shortcuts(
         [
+          ...hotkey(commands.search, ReviewMessage.RequestedSearch({ closes: true })),
           ...hotkey(commands.nextChange, ReviewMessage.PressedNextChange()),
           ...hotkey(commands.previousChange, ReviewMessage.PressedPreviousChange()),
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),

@@ -170,8 +170,7 @@ export const answer = (
 
 export const startTextSearch = (query: string): typeof opened =>
   Effect.map(startWith(mixed, choices('kind')), (story) => {
-    story.send(ReviewMessage.PressedSearch({ again: false }));
-    story.send(ReviewMessage.TypedQuery({ query }));
+    story.send(ReviewMessage.TypedText({ text: query }));
 
     return story;
   });

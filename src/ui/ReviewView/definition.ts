@@ -25,7 +25,6 @@ import {
 import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside } from '../beside/beside.ts';
 import { FileView, Shown, ShownFile, Spot } from '../DiffView/DiffView.ts';
-import { Mode } from '../FileFilter.ts';
 import { HiddenBy, Outside } from '../hiding.ts';
 import { Answer } from '../narrowing.ts';
 import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
@@ -90,15 +89,15 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ClickedClearSelection: {},
   PickedFile: { index: Schema.Int },
   TypedQuery: { query: Schema.String },
-  PickedMode: { mode: Mode },
-  /** `outside` says that the field does not take the focus itself. */
-  PressedSearch: {
-    again: Schema.Boolean,
-    selected: Schema.optionalKey(Schema.String),
-    outside: Schema.optionalKey(Schema.Boolean),
-  },
-  RequestedSearch: {},
-  PressedEnter: { back: Schema.Boolean },
+  /** `closes` says that it closes the search when the reader is in its field. */
+  RequestedSearch: { closes: Schema.Boolean },
+  /** `selected` is what is selected in the diff. */
+  PressedSearch: { again: Schema.Boolean, selected: Schema.String },
+  TypedText: { text: Schema.String },
+  SteppedMatch: { back: Schema.Boolean },
+  EnteredMatches: {},
+  LeftMatches: {},
+  PressedEnter: {},
   FoundText: { query: Schema.String, found: Found },
   FailedSearch: { query: Schema.String, message: Schema.String },
   ClosedSearchProblem: {},
@@ -249,15 +248,18 @@ const ReviewModel = Schema.Union([
     gone: Schema.UndefinedOr(Schema.String),
     groups: Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int })),
     query: Schema.String,
-    mode: Mode,
     kinds: Schema.Array(Schema.String),
     only: Schema.String,
     pinned: Schema.UndefinedOr(Schema.Int),
     selection: Schema.Array(Schema.Int),
     anchor: Schema.Array(Schema.Int),
+    /** What to search the text for, beside the diff. */
+    text: Schema.String,
     found: Schema.UndefinedOr(Answer),
-    /** The match the reader is at, among all of them. */
+    /** The chosen match, among all of them. */
     at: Schema.Int,
+    /** Whether the reader went to it in the diff. */
+    atMatch: Schema.Boolean,
     /** The files that show their matches in the list. */
     openMatches: Schema.Array(Schema.Int),
     searchProblem: Schema.UndefinedOr(Schema.String),
@@ -348,6 +350,7 @@ const ReviewModel = Schema.Union([
       'match',
       'line',
       'leave',
+      'leaveForMatch',
       'return',
       'toggle',
       'turnWhole',

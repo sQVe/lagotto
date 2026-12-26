@@ -76,7 +76,7 @@ const phrases: readonly (readonly [string, readonly string[]])[] = [
   ['typeface', ['Font']],
   ['fold all', ['Collapse all files', 'Collapse all folders']],
   ['unfold all', ['Expand all files', 'Expand all folders']],
-  ['grep', ['Search text or files']],
+  ['grep', ['Search text in changes']],
   ['ignore spaces', ['Hide whitespace changes']],
   ['sidbar', ['Show or hide sidebar']],
   ['stop horizontal scrolling on code', ['Wrap long lines']],

@@ -1,5 +1,4 @@
 import type { Found } from '../../core/review.ts';
-import { isSearchable } from '../../core/textPattern.ts';
 import { plural } from '../../kit/plural.ts';
 
 type Lines = (typeof Found.Type)['lines'];
@@ -11,16 +10,8 @@ export interface FoundFile {
   readonly rows: readonly { readonly row: number; readonly line: Lines[number] }[];
 }
 
-interface Search {
-  readonly mode: 'name' | 'text';
-  readonly query: string;
-}
-
 /** A file opens in the list of matches when it has fewer, so that a lock file cannot bury the rest. */
 const many = 10;
-
-export const isTextSearch = ({ mode, query }: Search): boolean =>
-  mode === 'text' && isSearchable(query);
 
 export const countMatches = (lines: Lines): number =>
   lines.reduce((total, { count }) => total + count, 0);
@@ -79,7 +70,8 @@ export const openAtFirst = (lines: Lines, closed: readonly number[]): readonly n
 
 export const describeMatches = (
   { lines, more }: Pick<typeof Found.Type, 'lines' | 'more'>,
-  at: number,
+  /** The match that the reader went to, if any. */
+  at: number | undefined,
   total: number,
 ): string => {
   const count = countMatches(lines);
@@ -92,7 +84,7 @@ export const describeMatches = (
 
   const among = more ? 'the first ' + matches : matches;
 
-  const place = `${at + 1} of ${among}`;
+  const place = at === undefined ? among : `${at + 1} of ${among}`;
 
   return total === 1 ? place : `${place} in ${files} of ${plural(total, 'file')}`;
 };

@@ -1,24 +1,13 @@
 import { Outside } from '../../hiding.ts';
-import { hidesSome, narrow } from '../../narrowing.ts';
-import { firstMatchFrom, isTextSearch, matchIn, openAtFirst } from '../../textSearch/textSearch.ts';
-import {
-  EnterSearch,
-  FocusDiff,
-  FocusList,
-  FocusSearch,
-  KeepFocus,
-  ReadSelected,
-} from '../browser.ts';
+import { hidesSome, isSearching, narrow } from '../../narrowing.ts';
+import { FocusDiff, FocusList, FocusSearch, KeepFocus } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
-import { goToMatch, keepMatch, lineAt, showMatch } from '../matches.ts';
 import { endSearch, openFile, refilter, settle } from '../moving.ts';
 import { noFilter } from '../opening.ts';
-import { choose, searchesFor } from '../sending.ts';
+import { choose, searchesAfter, searchesFor } from '../sending.ts';
+import { toggle } from '../toggle.ts';
 
-const toggle = <T>(all: readonly T[], one: T) =>
-  all.includes(one) ? all.filter((other) => other !== one) : [...all, one];
-
-/** Searches and filters the files. */
+/** Searches the files by name, and filters them. */
 export const searchingUpdates = {
   TypedQuery: ReviewDefinition.update('TypedQuery', (context, { query }) => {
     const { model } = context;
@@ -29,111 +18,20 @@ export const searchingUpdates = {
 
     const next = settle(refilter(model, { query }));
 
-    return context.set(next).run(...searchesFor(next));
+    return context.set(next).run(...searchesAfter(model, next));
   }),
-  PickedMode: ReviewDefinition.update('PickedMode', (context, { mode }) => {
+  PressedEnter: ReviewDefinition.update('PressedEnter', (context) => {
     const { model } = context;
+    const first = model.state === 'ready' ? model.rows[0] : undefined;
 
-    if (model.state !== 'ready') {
+    if (model.state !== 'ready' || !isSearching(model) || first === undefined) {
       return model;
     }
 
-    const next = settle(refilter(model, { mode }));
+    const next = openFile(model, first);
 
-    return context.set(next).run(...searchesFor(next));
+    return context.set(next).run(...searchesAfter(model, next));
   }),
-  RequestedSearch: ReviewDefinition.update('RequestedSearch', (context) =>
-    context.set(context.model).run(ReadSelected.make({})),
-  ),
-  PressedSearch: ReviewDefinition.update(
-    'PressedSearch',
-    (context, { again, selected = '', outside = false }) => {
-      const { model } = context;
-
-      if (model.state !== 'ready') {
-        return model;
-      }
-
-      if (again) {
-        const mode = model.mode === 'text' ? 'name' : 'text';
-        const switched = settle(refilter(model, { mode }));
-
-        return context.set(switched).run(...searchesFor(switched));
-      }
-
-      const isNew = selected !== '';
-      const query = isNew ? selected : model.query;
-      const starts = isNew || query === '';
-      const started = starts ? refilter(model, { query, mode: 'text' }) : model;
-      const next = settle(started);
-      const entering = outside ? [EnterSearch.make({})] : [];
-      const running = [...(isNew ? searchesFor(next) : []), ...entering];
-
-      if (model.choices.sidebar) {
-        return context.set(next).run(...running);
-      }
-
-      const { chosen, save } = choose(next, { sidebar: true });
-
-      return context.set(chosen).run(...running, save);
-    },
-  ),
-  FoundText: ReviewDefinition.update('FoundText', ({ model }, { query, found }) => {
-    if (model.state !== 'ready' || query !== model.query || !isTextSearch(model)) {
-      return model;
-    }
-
-    const next = narrow(model, { found: { ...found, query } });
-    const kept = keepMatch(model, next);
-
-    if (kept) {
-      return settle({ ...next, ...kept, searchProblem: undefined });
-    }
-
-    const at = firstMatchFrom(found.lines, model.order, model.selected);
-    const openMatches = openAtFirst(found.lines, model.closed);
-
-    // Only going to a match opens its file.
-    return showMatch({ ...next, openMatches, searchProblem: undefined }, at, model.closed);
-  }),
-  FailedSearch: ReviewDefinition.update('FailedSearch', ({ model }, { query, message }) =>
-    model.state === 'ready' && query === model.query && isTextSearch(model)
-      ? { ...settle(narrow(model, { found: undefined })), searchProblem: message }
-      : model,
-  ),
-  ClosedSearchProblem: ReviewDefinition.update('ClosedSearchProblem', ({ model }) =>
-    model.state === 'ready' ? { ...model, searchProblem: undefined } : model,
-  ),
-  PressedEnter: ReviewDefinition.update('PressedEnter', ({ model }, { back }) => {
-    if (model.state !== 'ready') {
-      return model;
-    }
-
-    if (isTextSearch(model)) {
-      // A match in a closed file is only seen once the reader goes to it.
-      const file = lineAt(model)?.file;
-      const isUnseen = file !== undefined && model.closed.includes(file);
-      const forward = isUnseen ? 0 : 1;
-      const step = back ? -1 : forward;
-
-      // The answer to what is typed now goes to its first match itself.
-      return model.found?.query === model.query ? goToMatch(model, model.at + step) : model;
-    }
-
-    const first = model.rows[0];
-
-    return model.mode === 'name' && model.query.trim() !== '' && first !== undefined
-      ? openFile(model, first)
-      : model;
-  }),
-  ClickedMatch: ReviewDefinition.update('ClickedMatch', ({ model }, { row }) =>
-    model.state === 'ready' && model.found
-      ? goToMatch(model, matchIn(model.found.lines, row))
-      : model,
-  ),
-  ToggledMatches: ReviewDefinition.update('ToggledMatches', ({ model }, { file }) =>
-    model.state === 'ready' ? { ...model, openMatches: toggle(model.openMatches, file) } : model,
-  ),
   ClearedSearch: ReviewDefinition.update('ClearedSearch', (context) =>
     context.model.state === 'ready'
       ? context.set(settle(endSearch(context.model))).run(FocusDiff.make({}))
@@ -180,12 +78,10 @@ export const searchingUpdates = {
     const isHiding = hidesSome(model);
     const shown = isHiding ? chosen : model;
     const saves = isHiding ? [save] : [];
-    // The reader wants to see the matches in the files that are hidden.
-    const query = isTextSearch(model) && model.hidden.length > 0 ? model.query : '';
     // A hidden file that was picked shows only until the filter goes.
     const { hidden } = narrow(model, { pinned: undefined });
     const passed = hidden.length > 0 ? Outside.literals : model.passed;
-    const next = settle(refilter(shown, { ...noFilter, query, passed }));
+    const next = settle(refilter(shown, { ...noFilter, query: '', passed }));
 
     return context.set(next).run(KeepFocus.make({}), ...searchesFor(next), ...saves);
   }),

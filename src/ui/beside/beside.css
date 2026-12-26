@@ -101,6 +101,55 @@
   padding-left: calc(var(--button-size) + var(--space-4));
 }
 
+/* The field takes the place of a name. */
+.textField {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-control-icon);
+
+  > svg {
+    flex: none;
+    width: 14px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+}
+
+.textQuery {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--color-text);
+  font: 400 var(--text-code) / 30px var(--font-sans);
+  text-overflow: ellipsis;
+
+  /* The browser's own button is too small to hit. */
+  &::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  &::placeholder {
+    color: var(--color-text-quiet);
+  }
+}
+
+.textStatus {
+  flex: none;
+  padding: 0 var(--space-5) var(--space-3);
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+
+  &:empty {
+    display: none;
+  }
+}
+
 .besideList {
   display: grid;
   min-height: 0;
@@ -124,11 +173,13 @@
 }
 
 /* Like bar.ts, which only the diff needs. */
-.besideList::-webkit-scrollbar {
+.besideList::-webkit-scrollbar,
+.matchList::-webkit-scrollbar {
   width: var(--space-5);
 }
 
-.besideList::-webkit-scrollbar-thumb {
+.besideList::-webkit-scrollbar-thumb,
+.matchList::-webkit-scrollbar-thumb {
   border: 4px solid transparent;
   border-radius: var(--radius-control);
   background-color: var(--color-control-edge);

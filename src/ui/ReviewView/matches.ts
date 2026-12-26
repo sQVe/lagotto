@@ -1,4 +1,5 @@
 import type { Found } from '../../core/review.ts';
+import { hasLeft, leaveDiff } from '../beside/beside.ts';
 import {
   countMatches,
   firstMatchFrom,
@@ -7,10 +8,10 @@ import {
   openAtFirst,
 } from '../textSearch/textSearch.ts';
 import type { Ready } from './definition.ts';
-import { moveTo, recentAfter } from './moving.ts';
+import { openFile } from './moving.ts';
 
 /** The line that holds the current match, which need not be in the file on screen. */
-export const lineAt = ({
+const lineAt = ({
   found,
   at,
 }: Pick<Ready, 'found' | 'at'>): (typeof Found.Type)['lines'][number] | undefined => {
@@ -35,6 +36,24 @@ const sameMatch = (
   return closest ?? own.find((other) => other.line === line.line);
 };
 
+/** The same match among newer ones. The limit can cut its line short, and then it is gone. */
+const findAgain = (
+  lines: (typeof Found.Type)['lines'],
+  line: (typeof Found.Type)['lines'][number],
+  nth: number,
+) => {
+  const row = lines.indexOf(sameMatch(lines, line) ?? line);
+
+  return nth < (lines[row]?.count ?? 0) ? matchIn(lines, row) + nth : undefined;
+};
+
+/** Opens the files in the list that the same search did not find before. */
+const openAlso = ({ found, openMatches, closed }: Ready, lines: (typeof Found.Type)['lines']) => {
+  const known = new Set(found?.lines.map(({ file }) => file));
+
+  return [...openMatches, ...openAtFirst(lines, closed).filter((file) => !known.has(file))];
+};
+
 /**
  * Keeps the reader where they are when the same search has a new answer, because the diff now shows
  * other lines. When the current match is gone, the first one of its file takes over, or else of the
@@ -43,7 +62,7 @@ const sameMatch = (
 export const keepMatch = (
   model: Ready,
   { found }: Pick<Ready, 'found'>,
-): Pick<Ready, 'at' | 'openMatches'> | undefined => {
+): Pick<Ready, 'at' | 'atMatch' | 'openMatches'> | undefined => {
   const line = lineAt(model);
 
   if (!found || !line || model.found?.query !== found.query) {
@@ -62,49 +81,41 @@ export const keepMatch = (
 
   const nth = matchAt(model.found.lines, model.at)?.nth ?? 0;
 
-  const row = lines.indexOf(sameMatch(lines, line) ?? line);
+  const again = findAgain(lines, line, nth);
 
-  // The limit can cut the last line short.
-  const isGone = nth >= (lines[row]?.count ?? 0);
-  const at = isGone ? firstMatchFrom(lines, model.order, near) : matchIn(lines, row) + nth;
-  const known = new Set(model.found.lines.map(({ file }) => file));
-  const added = openAtFirst(lines, model.closed).filter((file) => !known.has(file));
-
-  return { at, openMatches: [...model.openMatches, ...added] };
+  return {
+    at: again ?? firstMatchFrom(lines, model.order, near),
+    atMatch: model.atMatch && again !== undefined,
+    openMatches: openAlso(model, lines),
+  };
 };
 
-/** Makes a match the current one and goes to it, or only to its file while that stays closed. */
-export const showMatch = (model: Ready, at: number, closed: readonly number[] = []): Ready => {
-  const line = lineAt({ ...model, at });
+/**
+ * Goes to a match, round and round. The first one of a search remembers where the reader was, so that
+ * one step back undoes them all.
+ */
+export const goToMatch = (model: Ready, wanted: number): Ready => {
+  const { found, beside, selected } = model;
+  const total = countMatches(found?.lines ?? []);
+
+  if (!found || total === 0 || found.outdated === true) {
+    return model;
+  }
+
+  const at = (wanted + total) % total;
+  const line = lineAt({ found, at });
 
   if (!line) {
-    return { ...model, at };
-  }
-
-  const act = closed.includes(line.file) ? 'visit' : 'match';
-
-  return moveTo({ ...model, at }, act, line.file);
-};
-
-/** Wrap in either direction and open the file. Stop on stale results or a hidden match. */
-export const goToMatch = (model: Ready, at: number): Ready => {
-  const lines = model.found?.lines ?? [];
-  const total = countMatches(lines);
-
-  if (total === 0 || model.found?.outdated === true) {
     return model;
   }
 
-  const shown = showMatch(model, (at + total) % total);
-  const { selected } = shown;
+  const { file } = line;
+  const by = 'search ' + found.query;
+  const isOpen = model.openMatches.includes(file);
+  const openMatches = isOpen ? model.openMatches : [...model.openMatches, file];
+  const next = { ...openFile(model, file), at, atMatch: true, openMatches, act: 'match' as const };
 
-  if (!model.listed.includes(selected)) {
-    return model;
-  }
-
-  const openMatches = model.openMatches.includes(selected)
-    ? model.openMatches
-    : [...model.openMatches, selected];
-
-  return { ...shown, openMatches, recent: recentAfter(model, selected) };
+  return hasLeft(beside, by)
+    ? next
+    : { ...next, act: 'leaveForMatch', beside: leaveDiff(beside, selected, by) };
 };
