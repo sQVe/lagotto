@@ -141,7 +141,7 @@ const drawUnchanged = (h: H, model: Ready) => {
 
   return DiffView(h, {
     // Another file is another diff, which starts at its top.
-    key: 'unchanged ' + model.version + ' ' + place.path,
+    key: 'beside ' + place.path,
     onEmit: {
       Scrolled: () => undefined,
       PassedEnd: () => undefined,
@@ -166,7 +166,7 @@ const drawUnchanged = (h: H, model: Ready) => {
       DroppedComment: () => undefined,
     },
     props: {
-      version: model.version,
+      version: read.version,
       files: [read.file],
       listed: [0],
       viewed: [],
@@ -376,7 +376,12 @@ export const drawBeside = (
     .attr('tabindex', '-1')
     .onMount(keys)
     .children(
-      h.div.key('edge').class('resizer', 'besideEdge').onMount(dividing),
+      h.div
+        .key('edge')
+        .class('resizer', 'besideEdge')
+        // Keeps the focus where it is. The area around the edge would take it.
+        .on('mousedown', () => undefined, { preventDefault: 'always' })
+        .onMount(dividing),
       goBack,
       drawList(h, model),
       drawFile(h, model),

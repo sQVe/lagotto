@@ -327,8 +327,8 @@ it.effect('hides what is picked in a menu, after what is hidden already', () =>
 
     scene.resolve(ReadReview, some).expectMount(ResizePanel({}));
     scene.childEmit(ActionMenu, '0', { _tag: 'HidFiles', pattern: '*.yaml' });
-    scene.expectExact(saveHide('docs/, *.yaml'));
-    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'docs/, *.yaml' } }));
+    scene.expectExact(SaveChoices.make({ changes: { hideAlso: ['*.yaml'] } }));
+    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hideAlso: ['*.yaml'] } }));
     scene.expect(Locator.text('1 hidden')).toExist();
   }),
 );
