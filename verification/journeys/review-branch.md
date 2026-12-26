@@ -1071,6 +1071,9 @@ Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
 10. Check out another branch and load. Expect its name, its first file and its own marks.
 11. Load from the command menu, and with Settings open. The page should never reload. Press F5 in
     the browser and expect the page to reload.
+12. Write a comment, open the same review in a second window and add a word to the comment there.
+    Load in the first window and expect the word there. Type on in the first window, reload both and
+    expect everything that was typed in either.
 
 ## See that the review is out of date
 

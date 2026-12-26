@@ -130,7 +130,8 @@ export interface Comments {
 
 /** The comments as one diff shows them. */
 interface Copy {
-  readonly textOf: (id: string) => string | undefined;
+  /** Leaves out a text that the review gave, because it can have a newer one by now. */
+  readonly unknownText: (id: string) => string | undefined;
   /** Takes what the reader typed in another copy, which leaves the text there as given. */
   readonly follow: (id: string, typed: Typed, text: string) => void;
   /** Whether a comment has text while the review still knows it as empty, or not at all. */
@@ -400,7 +401,11 @@ export const diffComments = ({
   globalThis.addEventListener('pointercancel', press, listen);
 
   const copy: Copy = {
-    textOf: (id) => entries.get(id)?.comment.text,
+    unknownText: (id) => {
+      const text = entries.get(id)?.comment.text;
+
+      return text === given.get(id) ? undefined : text;
+    },
     follow: (id, typed, text) => {
       const entry = entries.get(id);
 
@@ -423,7 +428,7 @@ export const diffComments = ({
 
   const make = (known: Comment): Entry => {
     const { id } = known;
-    const texts = others().flatMap((other) => other.textOf(id) ?? []);
+    const texts = others().flatMap((other) => other.unknownText(id) ?? []);
     const comment = { ...known, text: texts[0] ?? known.text };
 
     const use = {
