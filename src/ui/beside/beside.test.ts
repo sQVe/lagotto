@@ -6,6 +6,7 @@ import {
   closedBeside,
   goBack,
   hasLeft,
+  hasMovedDiff,
   leaveDiff,
   listComments,
   moveBeside,
@@ -58,6 +59,26 @@ test('a hidden area opens again with what it had', () => {
     place: file(2),
     back: [file(1)],
   });
+});
+
+test('something else in a hidden area starts without what it had', () => {
+  const opened = [file(1), comments].reduce(showBeside, closedBeside);
+  const fresh = showBeside({ ...opened, open: false }, file(2));
+
+  expect(fresh).toMatchObject({ open: true, place: file(2), back: [] });
+  expect(showBeside(fresh, comments)).toMatchObject({ place: comments, back: [file(2)] });
+});
+
+test('the steps of the diff stay when something else opens in a hidden area', () => {
+  const moved = leaveDiff([file(1), comments].reduce(showBeside, closedBeside), 4, 'a');
+  const fresh = showBeside({ ...moved, open: false }, file(2));
+
+  expect(placeBehind(fresh)).toBeUndefined();
+  expect(hasMovedDiff(fresh)).toBe(true);
+  expect(goBack(fresh)).toMatchObject({ place: file(2), back: [] });
+
+  // The reader may have moved the diff since, so the same comment is a step of its own.
+  expect(hasLeft(fresh, 'a')).toBe(false);
 });
 
 test('comments follow the order of the files and their lines', () => {

@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
 import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
@@ -22,6 +22,8 @@ const similar = {
 const start = Effect.map(Story.make(ReviewViewNoDeps, {}), (story) =>
   story.resolve(ReadReview, loaded).send(ReviewMessage.PressedSimilar()).send(compared),
 );
+
+const Asked = Schema.Struct({ by: Schema.String, since: Schema.Int });
 
 const answer = (by: string, version = 0) =>
   ReviewMessage.FoundSimilar({ version, by, since: 0, similar });
@@ -101,5 +103,37 @@ it.effect('says why there is no answer', () =>
       similar: { problem: 'No space left.' },
       beside: { open: true, place: { kind: 'similar' } },
     });
+  }),
+);
+
+it.effect('another list in a closed area has nothing behind it, but the same one keeps that', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const closed = ReviewMessage.FocusedDiff();
+
+    const compare = (line: number) => {
+      const lines = { old: [[line, line] as const], new: [] };
+
+      story.send(ReviewMessage.ComparedLines({ index: 0, lines }));
+
+      const { by, since } = story.pending
+        .map(({ command }): unknown => command.args)
+        .find(Schema.is(Asked)) ?? { by: '', since: 0 };
+
+      story
+        .resolve(FindSimilar, ReviewMessage.FoundSimilar({ version: 0, by, since, similar }))
+        .resolve(EnterBeside, moved);
+    };
+
+    story.resolve(FindSimilar, answer('one', 7));
+    story.send(ReviewMessage.ShowedComments()).resolve(EnterBeside, moved);
+    compare(1);
+    story.send(ReviewMessage.ClosedSimilar()).resolve(FocusDiff, closed);
+    compare(1);
+    expect(story.model).toMatchObject({ beside: { back: [{ kind: 'comments' }] } });
+
+    story.send(ReviewMessage.ClosedSimilar()).resolve(FocusDiff, closed);
+    compare(9);
+    expect(story.model).toMatchObject({ beside: { place: { kind: 'similar' }, back: [] } });
   }),
 );

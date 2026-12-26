@@ -167,17 +167,33 @@ const settleBeside = (beside: Beside): Beside => {
   return { ...beside, act: 'open', target, named: undefined, sequence: sequence + 1 };
 };
 
-/** Shows something, and keeps what was there behind Back. */
+const isPlace = (step: Beside['back'][number]): step is Place => step.kind !== 'diff';
+
+/**
+ * Lets a closed area start afresh, because Back must not show what was not on screen before. The
+ * steps of the diff can still be undone, but the reader may have moved it since, so none of them
+ * counts as the last move of what opens next.
+ */
+export const startAfresh = (beside: Beside): Beside => {
+  if (beside.open) {
+    return beside;
+  }
+
+  const back = beside.back.flatMap((step) => (isPlace(step) ? [] : [{ ...step, by: '' }]));
+
+  return { ...beside, back };
+};
+
+/** Shows something, and keeps what was on screen there behind Back. */
 export const showBeside = (beside: Beside, place: Place): Beside => {
   if (isSamePlace(beside.place, place)) {
     return beside.open ? beside : settleBeside({ ...beside, open: true });
   }
 
-  // Nobody has seen what a closed area starts with.
-  const isNew = !beside.open && beside.sequence === 0;
-  const back = isNew ? [] : [...beside.back, beside.place].slice(-mostKept);
+  const { back } = startAfresh(beside);
+  const kept = beside.open ? [...back, beside.place].slice(-mostKept) : back;
 
-  return settleBeside({ ...beside, open: true, place, back });
+  return settleBeside({ ...beside, open: true, place, back: kept });
 };
 
 /** Shows a name in a file that the review leaves alone. */
@@ -218,8 +234,6 @@ export const goBack = (beside: Beside): Beside => {
 
   return settleBeside({ ...beside, place: last, back });
 };
-
-const isPlace = (step: Beside['back'][number]): step is Place => step.kind !== 'diff';
 
 /** What the area showed before this, under any steps in the diff since. */
 export const placeBehind = ({ back }: Pick<Beside, 'back'>): Place | undefined =>
@@ -312,7 +326,5 @@ export const moveBeside = (
     place: place ?? closedBeside.place,
     back: isGone ? [] : back,
     open: beside.open && !isGone,
-    // What it falls back to is as unseen as at the start.
-    sequence: isGone ? closedBeside.sequence : beside.sequence,
   };
 };
