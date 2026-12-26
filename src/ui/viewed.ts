@@ -18,6 +18,7 @@ interface Viewing extends Hiding {
     readonly files: readonly (Hiding['review']['files'][number] & {
       readonly additions: number;
       readonly deletions: number;
+      readonly commented?: Lines['new'];
     })[];
   };
   readonly listed: readonly number[];
@@ -127,9 +128,10 @@ const leftOf = (model: Viewing, index: number, viewed: Lines) => {
     return countLines(removeLines(changes.drawn, viewed));
   }
 
-  const { additions = 0, deletions = 0 } = model.review.files[index] ?? {};
+  const { additions = 0, deletions = 0, commented = [] } = model.review.files[index] ?? {};
+  const asked = countLines({ old: [], new: commented });
 
-  return additions + deletions - countLines(viewed);
+  return additions + deletions + asked - countLines(viewed);
 };
 
 /** Counts what is left of each file again, after its whitespace changes hide or show. */
@@ -256,9 +258,8 @@ export const turnViewed = <M extends Viewing>(
       ]
     : [{ index, viewed: adding }];
 
-  const turned = restored
-    ? setPart(whole, { ...restored, left: leftOf(model, index, restored.lines) })
-    : whole;
+  // Whitespace changes can hide or show while the whole file is viewed.
+  const turned = restored ? withLeft(setPart(whole, restored)) : whole;
 
   const reachable = { ...turned, listed: within };
 

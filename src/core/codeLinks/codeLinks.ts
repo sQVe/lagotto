@@ -223,9 +223,12 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
       tooLong.add(path);
     }
 
-    known.set(path, found ?? noNames);
+    // Two lookups can read a file at the same time. They compare names by identity, so share one set.
+    const kept = known.get(path) ?? found ?? noNames;
 
-    return found ?? noNames;
+    known.set(path, kept);
+
+    return kept;
   });
 
   const follow = follower(has, readNames);

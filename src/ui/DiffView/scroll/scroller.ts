@@ -51,13 +51,17 @@ export const scroller = ({ node, track, laid, moved }: Context): Scroller => {
   const read = (physicalTop: number) => landing.read(physicalTop, scale, maximum);
   const viewHeight = () => activeView?.height ?? node.clientHeight;
 
+  const renewView = (view: View) => {
+    view.physicalTop = node.scrollTop;
+    view.top = read(node.scrollTop);
+  };
+
   const seek = (top: number) => {
     node.scrollTop = top / scale;
     landing.record(node.scrollTop, top);
 
     if (activeView) {
-      activeView.physicalTop = node.scrollTop;
-      activeView.top = read(node.scrollTop);
+      renewView(activeView);
     }
 
     moved();
@@ -82,6 +86,11 @@ export const scroller = ({ node, track, laid, moved }: Context): Scroller => {
       scale = 1;
     } else {
       scale = canvasScale(height, currentHeight, node.scrollHeight - currentHeight);
+    }
+
+    // The browser scrolls back when the review now ends above the bottom of the screen.
+    if (activeView && activeView.top > maximum - 1) {
+      renewView(activeView);
     }
 
     moved();

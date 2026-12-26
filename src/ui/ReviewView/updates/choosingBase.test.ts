@@ -7,7 +7,7 @@ import { loaded } from '../../../../tests/reviewStories.ts';
 import type { Marks, Review } from '../../../core/review.ts';
 import { KeepFocus } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
-import { FindBases, ReadAgain, ReadReview, SaveMarks, UseVersion } from '../host.ts';
+import { FindBases, ReadAgain, ReadReview, SaveMarks, ShowLoaded, UseVersion } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
 const { review, marks } = loaded;
@@ -28,7 +28,7 @@ const against = (
 ) =>
   ReviewMessage.LoadedAgain({
     version,
-    review: { ...review, ...more },
+    review: { ...review, id: 'load ' + version, ...more },
     marks: now,
     comments: { shown: [] },
   });
@@ -267,5 +267,50 @@ it.effect('lists the branches each time the list opens, or says why it cannot', 
     story.send(ReviewMessage.OpenedBases());
     story.resolve(FindBases, ReviewMessage.FoundBases({ bases }));
     expect(story.model).toMatchObject({ bases, basesProblem: undefined });
+  }),
+);
+
+it.effect('loads another base from the edits, and does not say again which branch was left', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const leftBase = { name: 'old', isMerged: true };
+    const isOpen = { id: 'load 1', leftBase };
+
+    story.send(ReviewMessage.RequestedLoad());
+    story.resolve(ReadAgain, against(1, isOpen)).resolve(UseVersion, used);
+    story.send(ReviewMessage.ClosedBaseNotice());
+    story.send(ReviewMessage.FoundSince({ version: 1, opened: 1, when: '14:20', edits: 2 }));
+    story.send(ReviewMessage.PressedSince());
+    story.expectExact(ShowLoaded.make({ version: 2, id: 'load 1', view: 'since' }));
+    story.resolve(ShowLoaded, against(2, { ...isOpen, since: 1 })).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ baseNotice: undefined });
+
+    story.send(picked);
+    story.expectExact(ReadAgain.make({ version: 3, base: { branch, name } }));
+    story.resolve(ReadAgain, against(3, { base: name, defaultBase: base }));
+    story.resolve(KeepFocus, ReviewMessage.MovedFocus()).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ since: undefined, reached: 'Compared with ' + name });
+  }),
+);
+
+it.effect('still says which branch was left after another view was shown', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const left = against(1, { id: 'left', leftBase: { name, isMerged: true } });
+    const saved = [{ index: 0, viewed: true }];
+
+    story.send(ReviewMessage.FoundSince({ version: 0, opened: 1, when: '14:20', edits: 2 }));
+    story.send(ReviewMessage.RequestedLoad()).send(ReviewMessage.ToggledViewed({ index: 0 }));
+    story.keepPending(SaveMarks).send(left);
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: saved }));
+    story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 2, message: 'No.' }));
+    story.send(ReviewMessage.PressedSince());
+    story.resolve(ShowLoaded, against(3, { since: 1 })).resolve(UseVersion, used);
+    story.send(ReviewMessage.RequestedLoad());
+    story.resolve(ReadAgain, against(4, {})).resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({
+      baseNotice: name + ' is in ' + base + ' now, so this compares with ' + base + '.',
+    });
   }),
 );

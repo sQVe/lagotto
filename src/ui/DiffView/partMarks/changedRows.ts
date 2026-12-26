@@ -1,6 +1,6 @@
 import type { FileDiffMetadata } from '@pierre/diffs';
 
-import { addLines, linesFrom, noLines } from '../../../core/lineRanges.ts';
+import { addLines, holdsLine, linesFrom, noLines } from '../../../core/lineRanges.ts';
 import type { Lines } from '../../../core/lineRanges.ts';
 import type { Layout, Side } from '../layout/place.ts';
 import { wholeLines } from '../selection/codeRange.ts';
@@ -112,15 +112,32 @@ export const lastChangedRow = (
   return changed.length === 0 ? undefined : Math.max(...changed.map(({ row }) => row));
 };
 
-export const linesBetween = (rows: readonly PatchRow[], from: number, to: number): Lines => {
-  const changed = rows.filter((line) => isChanged(line) && line.row >= from && line.row < to);
+/** The changed lines on some rows, and the unchanged ones among `commented`, by their new numbers. */
+export const linesBetween = (
+  rows: readonly PatchRow[],
+  from: number,
+  to: number,
+  commented: Lines['new'] = [],
+): Lines => {
+  const inside = rows.filter((line) => line.row >= from && line.row < to);
+  const changed = inside.filter(isChanged);
 
-  return changed.length === 0
-    ? noLines
-    : linesFrom(
-        changed.flatMap(({ old }) => old ?? []),
-        changed.flatMap(({ new: next }) => next ?? []),
-      );
+  const others = inside.filter(
+    (line) => !isChanged(line) && line.new !== undefined && holdsLine(commented, line.new),
+  );
+
+  if (changed.length + others.length === 0) {
+    return noLines;
+  }
+
+  const own = linesFrom(
+    changed.flatMap(({ old }) => old ?? []),
+    changed.flatMap(({ new: next }) => next ?? []),
+  );
+
+  const asked = others.flatMap(({ new: next }) => next ?? []);
+
+  return asked.length === 0 ? own : addLines(own, linesFrom([], asked));
 };
 
 /** The lines of a page that one version has. */

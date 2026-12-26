@@ -2,9 +2,9 @@ import { reachable } from '../../fileSelection.ts';
 import { turnLines, turnViewed, withFailed, withoutSaved } from '../../viewed.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
-import { afterSave, refuseLoad } from '../loading.ts';
 import { moveTo } from '../moving.ts';
 import { goAfter, saveChanges } from '../sending.ts';
+import { afterSave, refuseLoad } from '../versions/loading.ts';
 
 /** Where the diff goes on, which stays with its own file while the reader marks another beside it. */
 const onward = (model: Ready, from: number, aside: boolean, to: number | undefined) =>

@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Deferred, Effect, Exit, FileSystem, Layer, Schedule } from 'effect';
+import { Deferred, Effect, Exit, FileSystem, Layer, Schedule, Scope } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import { Socket } from 'effect/socket';
 import { describe, expect } from 'vitest';
@@ -14,13 +14,13 @@ import { host } from '../src/app/host.ts';
 import type { Connect } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
 import { matchLimit, pageBatchLimit, Reviews } from '../src/core/review.ts';
-import { makeFolders } from './makeFolders.ts';
+import { makeFolders } from './hosts/makeFolders.ts';
 import { runGit } from './runGit.ts';
 
 process.env.GIT_CONFIG_GLOBAL = '/dev/null';
 process.env.GIT_CONFIG_NOSYSTEM = '1';
 
-const startBrowser = (connect: Connect) => serveBrowser(connect, 0, { prebundle: false });
+const startBrowser = (connect: Connect) => serveBrowser(connect, 0, {});
 
 /** Connects the way the desktop window or the browser page does. */
 const connectAs = Effect.fn('connectAs')(function* (mode: string, connect: Connect) {
@@ -98,6 +98,14 @@ for (const mode of ['desktop', 'browser']) {
   );
 }
 
+const makeClient = Effect.fn('makeClient')(function* (mode: string, connect: Connect) {
+  const socket = yield* connectAs(mode, connect);
+  const transport = Layer.succeed(Socket.Socket)(socket);
+  const protocol = yield* Layer.build(clientProtocol.pipe(Layer.provide(transport)));
+
+  return yield* RpcClient.make(Reviews).pipe(Effect.provide(protocol));
+});
+
 const prepareEditor = Effect.fn('prepareEditor')(function* (mode: string) {
   const files = yield* FileSystem.FileSystem;
   const root = yield* files.makeTempDirectoryScoped();
@@ -110,12 +118,7 @@ const prepareEditor = Effect.fn('prepareEditor')(function* (mode: string) {
   yield* files.chmod(editor, 0o755);
 
   const connect = Effect.gen(function* () {
-    const connections = yield* host(root, yield* makeFolders);
-    const socket = yield* connectAs(mode, connections);
-    const transport = Layer.succeed(Socket.Socket)(socket);
-    const protocol = yield* Layer.build(clientProtocol.pipe(Layer.provide(transport)));
-
-    return yield* RpcClient.make(Reviews).pipe(Effect.provide(protocol));
+    return yield* makeClient(mode, yield* host(root, yield* makeFolders));
   });
 
   return { files, root, tools, seen, editor, connect };
@@ -439,3 +442,75 @@ it.live('releases the snapshot when a client disconnects during a reload', () =>
     }).pipe(Effect.provide(protocol));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+describe.each(['desktop', 'browser'])('the end of the app over %s', (mode) => {
+  it.live(
+    'waits for marks and comments that are still to be saved',
+    () =>
+      Effect.gen(function* () {
+        const files = yield* FileSystem.FileSystem;
+        const root = yield* files.makeTempDirectoryScoped();
+        const folders = yield* makeFolders;
+        yield* createFixture(root);
+        const started = yield* Deferred.make<undefined>();
+        const release = yield* Deferred.make<undefined>();
+        const app = yield* Scope.make();
+
+        // Holds the first mark until the app ends.
+        const connect = yield* host(root, folders).pipe(
+          Effect.updateService(FileSystem.FileSystem, (service) => ({
+            ...service,
+            makeTempDirectoryScoped: (options) =>
+              options?.directory === folders.data + '/viewed'
+                ? Deferred.succeed(started, undefined).pipe(
+                    Effect.andThen(Deferred.await(release)),
+                    Effect.andThen(service.makeTempDirectoryScoped(options)),
+                  )
+                : service.makeTempDirectoryScoped(options),
+          })),
+          Scope.provide(app),
+        );
+
+        // Added after the host, so it runs before the host ends, as the browser server does.
+        yield* Scope.addFinalizer(app, Deferred.succeed(release, undefined));
+
+        const client = yield* makeClient(mode, connect).pipe(Scope.provide(app));
+        const { review } = yield* client.readReview({});
+        const long = review.files.findIndex(({ path }) => path === 'long.txt');
+        const readme = review.files.findIndex(({ path }) => path === 'README.md');
+
+        const comment = {
+          kind: 'lines' as const,
+          id: 'a',
+          index: readme,
+          lines: { old: [], new: [[1, 1] as const] },
+          under: 'new' as const,
+          text: 'Why?',
+        };
+
+        const saves = [
+          client.saveMarks({ marks: [{ index: long, viewed: true }] }),
+          client.saveMarks({ marks: [{ index: readme, viewed: true }] }),
+          client.saveComments({ comments: [comment] }),
+        ];
+
+        yield* Effect.forkChild(Effect.all(saves, { concurrency: 'unbounded' }), {
+          startImmediately: true,
+        });
+
+        yield* Deferred.await(started);
+        // The host takes requests in order, so it has every save once it answers this one.
+        yield* client.readPage({ index: 0 });
+        yield* Scope.close(app, Exit.void);
+
+        const next = yield* makeClient('desktop', yield* host(root, folders));
+        const { marks, comments } = yield* next.readReview({});
+
+        expect({ viewed: marks.viewed, comments: comments.shown }).toEqual({
+          viewed: [long, readme],
+          comments: [comment],
+        });
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    15000,
+  );
+});

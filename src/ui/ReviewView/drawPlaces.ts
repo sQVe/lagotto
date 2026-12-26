@@ -2,6 +2,7 @@ import type { Html } from 'effect/ui/html';
 
 import type { NamedPlace } from '../../core/review.ts';
 import { plainButton } from '../../kit/controls/button.ts';
+import { oneLine } from '../../kit/oneLine.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { ColorCode, shortLead } from '../DiffView/codeColors.ts';
 import type { Message } from './definition.ts';
@@ -89,7 +90,8 @@ export const drawPlaces = (
 ): readonly Html.Element<Message, never, Html.Events, HTMLDivElement, 'div'>[] =>
   byFile(places.rows).map((own) => {
     const path = own[0]?.path ?? '';
-    const start = path.lastIndexOf('/') + 1;
+    const shown = oneLine(path);
+    const start = shown.lastIndexOf('/') + 1;
     const note = places.noteOf?.(path);
     const beside = note === undefined ? null : h.span.class('placeNote').children(note);
 
@@ -97,8 +99,8 @@ export const drawPlaces = (
       .class('placeFile')
       .attrs(tip(path))
       .children(
-        h.span.class('matchName').children(path.slice(start)),
-        h.span.class('matchFolder').children(path.slice(0, Math.max(0, start - 1))),
+        h.span.class('matchName').children(shown.slice(start)),
+        h.span.class('matchFolder').children(shown.slice(0, Math.max(0, start - 1))),
         beside,
       );
 

@@ -81,6 +81,17 @@ test('taking back the mark of a whole file keeps the lines that were viewed befo
   expect(turnViewed(again.model, 1).marks).toEqual([{ index: 1, viewed: false }]);
 });
 
+test('taking back a mark twice leaves as many lines as were taken back in between', () => {
+  const taken = turnLines(turnViewed(start, 0).model, [{ index: 0, lines: added }], false);
+  const back = turnViewed(turnViewed(taken.model, 0).model, 0);
+
+  expect(back.model).toMatchObject({ viewed: [], parts: [{ index: 0, left: 3 }] });
+
+  const one = turnLines(back.model, [{ index: 0, lines: middle }], true);
+
+  expect(one.model).toMatchObject({ viewed: [], parts: [{ index: 0, left: 2 }] });
+});
+
 test('a line taken back from a viewed file replaces the lines that were viewed before it', () => {
   const some = turnLines(start, [{ index: 0, lines: middle }], true);
   const whole = turnViewed(some.model, 0);
@@ -200,6 +211,14 @@ test('a line taken back while whitespace changes hide leaves the hidden ones vie
 
   expect(some.parts).toMatchObject([{ index: 0, left: 1 }]);
   expect(withLeft({ ...some, exposed: [0] }).parts).toMatchObject([{ index: 0, left: 1 }]);
+});
+
+test('taking back the mark of a whole file counts what is left of the diff on screen', () => {
+  const some = turnLines(spaced, [{ index: 0, lines: linesFrom([], [6]), quiet: true }], true);
+  const whole = turnViewed(some.model, 0).model;
+
+  expect(turnViewed(whole, 0).model.parts).toMatchObject([{ index: 0, left: 1 }]);
+  expect(turnViewed({ ...whole, exposed: [0] }, 0).model.parts).toMatchObject([{ left: 3 }]);
 });
 
 test('a mark that could finish a file is not covered by one that could not', () => {

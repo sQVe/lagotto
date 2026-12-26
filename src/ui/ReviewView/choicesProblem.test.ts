@@ -5,14 +5,14 @@ import { HtmlCommand } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 
-import { savedChoices } from '../src/core/choices/file.ts';
-import { ResizePanel } from '../src/kit/controls/resizer.ts';
-import { CommandMenu } from '../src/ui/CommandMenu/CommandMenu.ts';
-import { ReviewMessage } from '../src/ui/ReviewView/definition.ts';
-import { ReadReview, SaveChoices } from '../src/ui/ReviewView/host.ts';
-import { ReviewViewNoDeps } from '../src/ui/ReviewView/ReviewView.ts';
-import { makeFolders } from './makeFolders.ts';
-import { marks, review, saved } from './reviewStories.ts';
+import { makeFolders } from '../../../tests/hosts/makeFolders.ts';
+import { marks, review, saved } from '../../../tests/reviewStories.ts';
+import { savedChoices } from '../../core/choices/file.ts';
+import { ResizePanel } from '../../kit/controls/resizer.ts';
+import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
+import { ReviewMessage } from './definition.ts';
+import { ReadReview, SaveChoices } from './host.ts';
+import { ReviewViewNoDeps } from './ReviewView.ts';
 
 const damaged = '{ "version": 4, "wrap": fal';
 const newer = '{ "version": 1000 }';
