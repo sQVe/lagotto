@@ -4,7 +4,7 @@ import { commentedFile } from '../../../core/review.ts';
 import type { Marks, Review } from '../../../core/review.ts';
 import { moveBeside } from '../../beside/beside.ts';
 import { loadComments } from '../../comments.ts';
-import { leaveFinished, narrow, outdate } from '../../narrowing.ts';
+import { narrow, outdate } from '../../narrowing.ts';
 import { nearestNow, sameFiles, stillListed } from '../../reload/sameFiles.ts';
 import type { SameFiles } from '../../reload/sameFiles.ts';
 import { nameReview } from '../../switcher.ts';
@@ -208,7 +208,7 @@ export const placeOfReader = (
 
 /** Shows a newer version of the review and keeps what the reader set, opened and closed. */
 export const showNewer = (
-  given: Ready,
+  model: Ready,
   {
     version,
     review,
@@ -217,8 +217,6 @@ export const showNewer = (
     chosen,
   }: Omit<ReturnType<typeof ReviewMessage.LoadedAgain>, '_tag'>,
 ): Ready => {
-  // The files can get other numbers.
-  const model = leaveFinished(given);
   const { choices } = model;
 
   const current = {
