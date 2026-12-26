@@ -3,7 +3,6 @@ import { Component, Mount, Subscription } from 'effect/ui';
 import { HtmlSubscription } from 'effect/ui/html';
 
 import type { Choices } from '../../core/choices/choices.ts';
-import { addPattern } from '../../core/pathPatterns/pathPatterns.ts';
 import { commentedFile } from '../../core/review.ts';
 import { button } from '../../kit/controls/button.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
@@ -517,9 +516,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             PickedClear: () => ReviewMessage.PickedClear(),
             FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
             HidFiles: ({ pattern }) =>
-              ReviewMessage.PickedChoices({
-                changes: { hide: addPattern(choices.hide, pattern) },
-              }),
+              ReviewMessage.PickedChoices({ changes: { hideAlso: [pattern] } }),
             CopiedSelection: () => ReviewMessage.CopiedSelection(),
             CopiedBeside: () => ReviewMessage.CopiedBeside(),
             CommentedBeside: () => ReviewMessage.RequestedCommentBeside(),

@@ -1,18 +1,25 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Deferred, Effect, Exit, Fiber, FileSystem, Layer } from 'effect';
+import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Schema } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import type { RpcClientError } from 'effect/rpc';
 import { Socket } from 'effect/socket';
+import { HtmlScene } from 'effect/ui/html/testing';
 import { expect } from 'vitest';
 
 import { createFixture } from '../scripts/fixture.ts';
 import { host } from '../src/app/host.ts';
 import type { Connect } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
+import { ChoiceChanges } from '../src/core/choices/choices.ts';
 import type { Lines } from '../src/core/lineRanges.ts';
 import { Reviews } from '../src/core/review.ts';
 import type { Comments } from '../src/core/review.ts';
+import { ResizePanel } from '../src/kit/controls/resizer.ts';
+import { ActionMenu } from '../src/ui/ActionMenu.ts';
+import { ReviewMessage } from '../src/ui/ReviewView/definition.ts';
+import { ReadReview, SaveChoices } from '../src/ui/ReviewView/host.ts';
+import { ReviewViewNoDeps } from '../src/ui/ReviewView/ReviewView.ts';
 import { makeFolders } from './makeFolders.ts';
 import { runGit } from './runGit.ts';
 
@@ -192,6 +199,50 @@ it.live('keeps the viewed lines of a file at their lines while others are added'
       queue: [],
       cleared: [],
     });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+/** Shows the review as the window of a client does, and saves what its menu hides. */
+const openMenu = Effect.fn('openMenu')(function* (client: ReviewsClient) {
+  const opened = yield* client.readReview();
+  const chosen = yield* client.readChoices();
+  const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+  scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...opened, ...chosen }));
+  scene.expectMount(ResizePanel({}));
+
+  return Effect.fn('hide')(function* (pattern: string) {
+    scene.childEmit(ActionMenu, '0', { _tag: 'HidFiles', pattern });
+    const sent = Schema.Struct({ changes: ChoiceChanges });
+    const { changes } = yield* Schema.decodeUnknownEffect(sent)(scene.pending[0]?.command.args);
+
+    yield* client.saveChoices({ changes });
+    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes }));
+  });
+});
+
+it.live('keeps the files hidden that each of two open windows hides', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, yield* makeFolders));
+
+    const { choices } = yield* inWindow((one) =>
+      inWindow((other) =>
+        Effect.gen(function* () {
+          const hideInOne = yield* openMenu(one);
+          const hideInOther = yield* openMenu(other);
+
+          yield* hideInOne('/guide.md');
+          yield* hideInOther('/long.txt');
+
+          return yield* one.readChoices();
+        }).pipe(Effect.scoped),
+      ),
+    );
+
+    expect(choices.hide).toBe('/guide.md, /long.txt');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
