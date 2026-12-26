@@ -35,7 +35,15 @@ interface ContextMenu<M> {
   readonly picked: (value: string) => M;
 }
 
-const MenuKind = Schema.Literals(['file', 'folder', 'heading', 'selection', 'aside', 'branch']);
+const MenuKind = Schema.Literals([
+  'file',
+  'foundFile',
+  'folder',
+  'heading',
+  'selection',
+  'aside',
+  'branch',
+]);
 
 type MenuKind = typeof MenuKind.Type;
 

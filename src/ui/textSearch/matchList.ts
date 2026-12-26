@@ -79,7 +79,7 @@ export const matchList = <M>(
       .attr('aria-label', path + ', ' + matches)
       .attr('tabindex', tabIndex(stops))
       .attrs(tip(path, matches))
-      .attrs(menuFor('file', file))
+      .attrs(menuFor('foundFile', file))
       .children(
         drawIcon(h, icons.open),
         h.span.class('matchName').children(path.slice(start)),

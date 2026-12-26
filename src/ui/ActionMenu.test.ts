@@ -1,12 +1,16 @@
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
+import { UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Menu } from 'effect/ui/kit';
 import { Story } from 'effect/ui/testing';
 
-import { WatchMenus } from '../kit/overlays/contextMenu.ts';
+import { foundLine } from '../../tests/reviewStories.ts';
+import { OpenedMenu, WatchMenus } from '../kit/overlays/contextMenu.ts';
 import { ActionMenu, ActionMenuMessage, CopyText } from './ActionMenu.ts';
 import { selectionIndex } from './DiffView/partMarks/selectionMenu.ts';
+import { matchList } from './textSearch/matchList.ts';
 
 const props = {
   paths: ['src/one.ts', 'two.ts'],
@@ -334,6 +338,62 @@ it.effect.each([
     for (const [name, rows] of groups) {
       scene.expect(HtmlLocator.role('group', { name })).toHaveText(rows.join(''));
     }
+  }),
+);
+
+const MatchesMessage = UiSchema.TaggedEnum({ ClickedMatch: {} });
+
+const Matches = Html.component({
+  name: 'Matches',
+  model: Schema.Struct({}),
+  message: MatchesMessage,
+}).make({
+  init: () => ({}),
+  update: ({ model }) => model,
+  view: (h) =>
+    matchList(h, {
+      files: [{ path: 'src/one.ts' }],
+      lines: [foundLine(0, 3)],
+      at: 0,
+      open: [],
+      turned: () => MatchesMessage.ClickedMatch(),
+      picked: () => MatchesMessage.ClickedMatch(),
+    }),
+});
+
+it.effect('a file among the matches of a search can be hidden from its menu', () =>
+  Effect.gen(function* () {
+    // The area showed the file before the search took its place.
+    const shownBeside = { index: 0, shown: 'whole', view: 'source', opened: [] } as const;
+    const matches = yield* HtmlScene.make(Matches, {});
+    const scene = yield* HtmlScene.make(ActionMenu, { ...props, shownBeside });
+    const row = matches.get(HtmlLocator.role('button', { name: 'src/one.ts, 1 match' }));
+
+    const menu = yield* Schema.decodeUnknownEffect(OpenedMenu)({
+      kind: row.attrs?.['data-menu'],
+      index: Number(row.attrs?.['data-menu-index']),
+      aside: true,
+      byKey: false,
+      anchor,
+    });
+
+    scene.expectMount(WatchMenus({ open: false }));
+    scene.mounted(WatchMenus, menu).emitted({ _tag: 'OpenedMenu' });
+
+    const groups = [
+      ['Open', ['In editor']],
+      ['Copy', ['Path', 'File name']],
+      ['Review', ['Mark as viewed', 'Add to Review']],
+      ['Filter', ['Show only this file', 'Hide this file', 'Hide *.ts files']],
+    ] as const;
+
+    for (const [name, rows] of groups) {
+      scene.expect(HtmlLocator.role('group', { name })).toHaveText(rows.join(''));
+    }
+
+    scene.expect(HtmlLocator.role('group')).toHaveCount(groups.length);
+    scene.childEmit(Menu, { _tag: 'Picked', value: 'hide' });
+    scene.emitted({ _tag: 'HidFiles', pattern: 'src/one.ts' });
   }),
 );
 
