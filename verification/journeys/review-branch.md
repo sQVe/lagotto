@@ -1093,7 +1093,8 @@ Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
 
 1. Scroll to the middle of long.txt. Add three lines at its top, then load. Expect the same line in
    the same place, without a flash, and the added lines above it. Load again ten times without an
-   edit and expect nothing to move.
+   edit and expect nothing to move. Press J and load. Expect the same change marked, and the next J
+   to go on to the next change.
 2. Open hidden lines, close a file, select two files and search for a word. Go to its second match.
    Edit another file and load. Expect the same lines open, the same files closed and selected, and
    the search at the same match, with its matches still highlighted.

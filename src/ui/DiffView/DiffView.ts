@@ -68,6 +68,7 @@ const props = {
       from: Schema.optionalKey(Schema.String),
       status: Schema.String,
       old: Schema.optionalKey(Schema.String),
+      version: Schema.optionalKey(Schema.String),
       closed: Schema.optionalKey(Schema.Boolean),
       ...layouts,
       /** The diff without whitespace changes, when that hides something. */

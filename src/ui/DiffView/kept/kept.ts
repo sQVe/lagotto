@@ -1,4 +1,5 @@
 import type { KeptLines } from '../gaps/gaps.ts';
+import type { Change } from '../partMarks/currentStop.ts';
 import type { SeenLine } from '../scroll/sameLine.ts';
 
 /** What was on screen. */
@@ -24,6 +25,8 @@ export interface KeptReview {
   readonly place: KeptPlace | undefined;
   /** The file that is the current one, also when another is at the top. */
   readonly picked: number | undefined;
+  /** The change of that file that the reader went to. */
+  readonly change: Change | undefined;
   /** Whether each file is rendered, for those that can be. */
   readonly rendered: ReadonlyMap<number, boolean>;
   readonly opened: ReadonlyMap<number, KeptLines>;
@@ -36,12 +39,15 @@ export interface KeptReview {
 interface VersionedFile {
   /** The id of the old version. */
   readonly old?: string;
+  /** Differs from the one before when the diff does. */
+  readonly version?: string;
 }
 
 /** For a review that replaces no other. */
 export const nothingKept: KeptReview = {
   place: undefined,
   picked: undefined,
+  change: undefined,
   rendered: new Map(),
   opened: new Map(),
   openedRows: new Map(),
@@ -63,7 +69,7 @@ const moveKeys = <V>(
 
 /** Moves what was kept to where the files are now. Lines stay open only over the same old version. */
 export const moveKept = (
-  { place, picked, rendered, opened, openedRows }: Omit<KeptReview, 'sameBase'>,
+  { place, picked, change, rendered, opened, openedRows }: Omit<KeptReview, 'sameBase'>,
   before: readonly VersionedFile[],
   after: readonly VersionedFile[],
   { now, near }: Record<'now' | 'near', (index: number) => number | undefined>,
@@ -82,6 +88,15 @@ export const moveKept = (
     return own !== undefined && sameBase.has(own) ? own : undefined;
   };
 
+  /** Whether a file is still listed with the same diff. */
+  const hasSameDiff = (index: number) => {
+    const version = before[index]?.version;
+    const own = now(index);
+    const isListed = own !== undefined && near(index) === own;
+
+    return isListed && version !== undefined && after[own]?.version === version;
+  };
+
   const below = (place?.below ?? []).flatMap((file) => {
     const index = now(file.index);
 
@@ -98,6 +113,8 @@ export const moveKept = (
     // Near the end of the review, a short file cannot reach the top, even if it was there before.
     picked: picked === undefined ? next : near(picked),
     rendered: moveKeys(rendered, now),
+    // In another diff, the same number can be another change.
+    change: picked !== undefined && hasSameDiff(picked) ? change : undefined,
     opened: moveKeys(opened, nowIfSame),
     openedRows: moveKeys(openedRows, nowIfSame),
     sameBase,

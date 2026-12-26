@@ -485,7 +485,7 @@ export const viewport = (
     holdRow: (index) => returning.holdRow(index),
   });
 
-  const move = moving({ ...arranged, announcing: announce, report });
+  const move = moving({ ...arranged, older, announcing: announce, report });
 
   const folds = folding({
     ...arranged,
@@ -665,7 +665,9 @@ export const viewport = (
 
   shown.report(unknown);
 
-  returning.start(goOn({ ...arranged, depths, move, older, initial }));
+  // The reader can press J before the review is back at its place.
+  move.pickAgain();
+  returning.start(goOn({ ...arranged, depths, move, initial }));
 
   return {
     toggle: folds.toggle,
@@ -722,7 +724,8 @@ export const viewport = (
       return {
         // On the way back, the place is still the one to go back to.
         place: returning.isReturning() ? older.place : seen.placeNow(holdsCurrent),
-        picked: spot.chosen?.index === spot.current ? undefined : spot.chosen?.index,
+        picked: spot.chosen?.index,
+        change: spot.chosen?.change,
         opened: gaps.keep(),
         ...seen.documentsNow(),
       };
