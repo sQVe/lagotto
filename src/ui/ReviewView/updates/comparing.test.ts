@@ -137,3 +137,24 @@ it.effect('another list in a closed area has nothing behind it, but the same one
     expect(story.model).toMatchObject({ beside: { place: { kind: 'similar' }, back: [] } });
   }),
 );
+
+it.effect('a second failure in a closed area has nothing behind it', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    const fail = (since: number) => {
+      const failed = ReviewMessage.FailedSimilar({ version: 0, since, message: 'No space left.' });
+
+      story.send(compared).resolve(FindSimilar, failed).resolve(EnterBeside, moved);
+    };
+
+    story.resolve(ReadReview, loaded);
+    story.send(ReviewMessage.ShowedComments()).resolve(EnterBeside, moved);
+    fail(1);
+    expect(story.model).toMatchObject({ beside: { back: [{ kind: 'comments' }] } });
+
+    story.send(ReviewMessage.ClosedSimilar()).resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    fail(2);
+    expect(story.model).toMatchObject({ beside: { open: true, back: [] } });
+  }),
+);

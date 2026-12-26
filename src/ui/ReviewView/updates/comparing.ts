@@ -11,7 +11,8 @@ const askedBy = (similar: Ready['similar']) =>
   similar && 'by' in similar ? similar.by : undefined;
 
 const showSimilar = (model: Ready, similar: Ready['similar']): Ready => {
-  const isSame = askedBy(similar) === askedBy(model.similar);
+  const by = askedBy(similar);
+  const isSame = by !== undefined && by === askedBy(model.similar);
   const beside = isSame ? model.beside : startAfresh(model.beside);
 
   return { ...model, similar, beside: showBeside(beside, { kind: 'similar' }) };
