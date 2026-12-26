@@ -7,7 +7,7 @@ import { changedLines, withQuiet } from '../changedLines.ts';
 import { gitEnvironment } from '../gitEnvironment.ts';
 import { pictureAddress } from '../pictures.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from '../review.ts';
-import type { ComparedLines, HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts';
+import type { HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts';
 import { isSearchable, textPattern } from '../textPattern.ts';
 import { nameLinks } from './nameLinks.ts';
 import { writeNewFile } from './newFile.ts';
@@ -20,7 +20,6 @@ import { addQuiet } from './pages/quietDiff.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './pages/snapshot.ts';
 import { execute, git } from './run.ts';
 import { searchDiff } from './searching/searchDiff.ts';
-import { similarEdits } from './searching/similarEdits.ts';
 import { unchangedFiles } from './unchangedFiles.ts';
 import { linesOf, versionsIn } from './versions.ts';
 
@@ -443,28 +442,6 @@ export const serve = Effect.fn('serve')(function* ({
     Effect.mapError((error) => new ReviewError({ message: error.message })),
   );
 
-  const oneSided = new Set(['A', '?', 'D']);
-  let comparisons = 0;
-
-  const findSimilar = Effect.fn('findSimilar')(
-    function* ({ index: id, lines, files: others, quiet: hides }: typeof ComparedLines.Type) {
-      const comparison = ++comparisons;
-      const hiding = new Set(hides);
-      const drawnOf = (file: number) => (hiding.has(file) ? files[file]?.quiet : undefined);
-
-      return yield* similarEdits(snapshot, {
-        file: id,
-        lines,
-        // Only a file with two versions has lines that replaced others.
-        files: others.filter((file) => !oneSided.has(files[file]?.status ?? '')),
-        limit: matchLimit,
-        isCurrent: () => comparison === comparisons,
-        drawn: (file) => drawnOf(file) ?? files[file],
-      });
-    },
-    Effect.mapError((error) => new ReviewError({ message: error.message })),
-  );
-
   const findName = nameLinks({
     root,
     base,
@@ -528,7 +505,6 @@ export const serve = Effect.fn('serve')(function* ({
     readChanges,
     readVersions,
     searchText,
-    findSimilar,
     findName,
     findUnchanged: unchanged.find,
     openUnchanged: unchanged.open,

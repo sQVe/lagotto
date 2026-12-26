@@ -1,5 +1,4 @@
 import type { CommentKey } from '../../core/choices/choices.ts';
-import type { Lines } from '../../core/lineRanges.ts';
 import type { Part, ShownComment } from '../../core/review.ts';
 import type { Whitespace } from './arranging/quietFiles.ts';
 import type { Told } from './arranging/shownLines.ts';
@@ -56,7 +55,6 @@ export interface Reports {
   readonly escaped: () => void;
   /** Answers where the reader is, at a line of the new version of a file. */
   readonly located: (index: number, line: number) => void;
-  readonly compared: (index: number, lines: Lines) => void;
   /** The name that the reader asks about, or nothing when there is none where they are. */
   readonly named: (spot: NameSpot | undefined, wentOn: boolean) => void;
   /** The button for whitespace changes of a file was clicked. */
@@ -136,8 +134,6 @@ export interface ReviewPane {
   readonly subject: () => Promise<Asked | undefined>;
   /** Remembers where the reader is, to tell later whether they are still there. */
   readonly holdPlace: () => () => boolean;
-  /** Asks which lines to find similar edits for: what is selected, or the current change. */
-  readonly compare: () => void;
   readonly names: Pick<Names, 'ask' | 'mark' | 'follow' | 'forget'>;
   readonly showComments: Comments['set'];
   /** Says what is in the boxes of the comments, for a newer version to go on with. */

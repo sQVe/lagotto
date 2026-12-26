@@ -314,7 +314,6 @@ export const showNewer = (
     shownBeside: undefined,
     opened: [],
     copyable: false,
-    similar: undefined,
     names: [],
     foundUnchanged: [],
     unchanged: unchangedOnScreen(model),

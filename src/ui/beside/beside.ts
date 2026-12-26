@@ -16,7 +16,6 @@ const Place = Schema.Union([
     at: Schema.UndefinedOr(Schema.String),
   }),
   Schema.Struct({ kind: Schema.Literal('search') }),
-  Schema.Struct({ kind: Schema.Literal('similar') }),
   /** Where a name is defined and used. `by` tells which question that answers. */
   Schema.Struct({ kind: Schema.Literal('names'), by: Schema.String }),
   Schema.Struct({ kind: Schema.Literal('file'), index: Schema.Int }),
@@ -44,7 +43,6 @@ export const Beside = Schema.Struct({
   shares: Schema.Struct({
     comments: Schema.Finite,
     search: Schema.Finite,
-    similar: Schema.Finite,
     names: Schema.Finite,
     file: Schema.Finite,
     unchanged: Schema.Finite,
@@ -83,7 +81,6 @@ export const closedBeside: Beside = {
   shares: {
     comments: listShare,
     search: wideShare,
-    similar: wideShare,
     names: wideShare,
     file: equalShare,
     unchanged: equalShare,
@@ -305,8 +302,8 @@ export const moveBeside = (
   paths: readonly string[],
 ): Beside => {
   const move = (place: Place): readonly Place[] => {
-    // Their lines are those of the version that they were asked in.
-    if (place.kind === 'similar' || place.kind === 'names') {
+    // Its lines are those of the version that it was asked in.
+    if (place.kind === 'names') {
       return [];
     }
 

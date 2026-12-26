@@ -25,10 +25,10 @@ enough to understand the choice and why in one reading.
 - [0032: Show controls as icons without their names](./0032-icon-controls.md)
 - [0038: Separate parts of the window by tone and space](./0038-paper-look.md)
 - [0041: Open things in one area beside the diff](./0041-area-beside-the-diff.md)
-- [0042: Find similar edits by the words that were swapped](./0042-similar-edits.md)
 - [0043: Read files that did not change from the base](./0043-unchanged-files.md)
 - [0046: Say in the header of a file that its code has hidden characters](./0046-hidden-characters.md)
 - [0047: Go from change to change from the highlighted one](./0047-step-from-highlighted-change.md)
+- [0048: Leave repeated edits to text search](./0048-repeated-edits.md)
 
 ### Repository access
 
@@ -68,5 +68,6 @@ enough to understand the choice and why in one reading.
 
 ## Retired
 
-| ADR | Title | Replaced by | Last commit |
-| --- | ----- | ----------- | ----------- |
+| ADR  | Title                                             | Replaced by                      | Last commit |
+| ---- | ------------------------------------------------- | -------------------------------- | ----------- |
+| 0042 | Find similar edits by the words that were swapped | [0048](./0048-repeated-edits.md) | `77551917`  |

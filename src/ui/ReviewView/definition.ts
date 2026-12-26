@@ -26,7 +26,6 @@ import {
   Review,
   ReviewFile,
   ShownComment,
-  Similar,
   NameAt,
   NamePlaces,
 } from '../../core/review.ts';
@@ -303,12 +302,6 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     file: Schema.optionalKey(ReviewFile),
     problem: Schema.optionalKey(Schema.String),
   },
-  PressedSimilar: {},
-  ComparedLines: { index: Schema.Int, lines: Lines },
-  FoundSimilar: { version: Schema.Int, by: Schema.String, since: Schema.Int, similar: Similar },
-  FailedSimilar: { version: Schema.Int, since: Schema.Int, message: Schema.String },
-  ClickedSimilar: { row: Schema.Int },
-  ClosedSimilar: {},
   PressedName: {},
   /** The same in the area, where the key also closes the list. */
   PressedNameBeside: {},
@@ -448,21 +441,6 @@ const ReviewModel = Schema.Union([
         problem: Schema.optionalKey(Schema.String),
       }),
     ),
-    /** The edits that are like the one last asked about, or why there is no answer. */
-    similar: Schema.UndefinedOr(
-      Schema.Union([
-        Schema.Struct({
-          ...Similar.fields,
-          /** Tells this answer from others. */
-          by: Schema.String,
-          /** How many files were hidden then, which it leaves out. */
-          hidden: Schema.Int,
-          /** The row that the reader went to. */
-          at: Schema.UndefinedOr(Schema.Int),
-        }),
-        Schema.Struct({ problem: Schema.String }),
-      ]),
-    ),
     /** The names that the reader asked about, as far as the area can go back to them. */
     names: Schema.Array(NameAnswer),
     choices: Choices,
@@ -571,7 +549,6 @@ const ReviewModel = Schema.Union([
       'fileComment',
       'leaveNote',
       'showNote',
-      'compare',
       'name',
       'locate',
     ]),

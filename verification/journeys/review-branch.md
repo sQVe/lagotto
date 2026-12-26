@@ -290,22 +290,6 @@ Use a branch in a project with files that it leaves alone.
    the same line at the top and the focus still in the file. Edit the open file and load. Expect it
    with its changes, as any other changed file, and the focus still in it.
 
-## Find similar edits
-
-Use a branch that replaces the same words in several files, and with other words in one of them.
-
-1. Go to one of those changes and press S. Expect a list beside the diff with the words before and
-   after, the same edits first and the other ones under “Same code, changed differently”. Expect the
-   change you came from to be missing, and the diff to stay where it is.
-2. Go through the list with the arrows and press Enter on a line. Expect the diff at that line, also
-   in a closed or viewed file. Go to another one and press Backspace. Expect the change you started
-   at.
-3. Press S in the list. Expect it closed and the focus in the diff.
-4. Select a few lines, right-click and choose Find similar edits. Expect the list for those lines.
-   Run it from Ctrl+K too.
-5. Press S at code that was only added. Expect “No words are replaced here”.
-6. Hide a file and press S. Expect the list to say that a hidden file is not compared.
-
 ## Find where a name is defined and used
 
 Use a TypeScript branch where a changed file calls a function from a file that did not change.

@@ -585,7 +585,6 @@ public = [
   "src/ui/DiffView/comments/around.ts",
   "src/ui/DiffView/comments/attaching.ts",
   "src/ui/DiffView/comments/box.ts",
-  "src/ui/DiffView/comments/comparing.ts",
   "src/ui/DiffView/comments/lines.ts",
   "src/ui/DiffView/comments/painting.ts",
   "src/ui/DiffView/comments/rendered.ts",
@@ -932,7 +931,6 @@ imports = [
 path = "src/ui/DiffView/reviewPane.ts"
 imports = [
   "core/choices",
-  "core/lineRanges",
   "core/review",
   "ui/DiffView/arranging/quietFiles",
   "ui/DiffView/arranging/shownLines",

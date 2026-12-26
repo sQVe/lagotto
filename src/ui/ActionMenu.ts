@@ -73,7 +73,6 @@ const Events = UiSchema.TaggedEnum({
   MarkedSelection: {},
   CommentedFile: { index: Schema.Int },
   CommentedSelection: {},
-  ComparedSelection: {},
   NamedSelection: {},
   NamedBeside: {},
   StartedCopy: {},
@@ -97,7 +96,6 @@ const fileEvents = new Map<string, (index: number) => typeof Events.Type>([
   ['editorAtLines', () => Events.PickedEditor({})],
   ['comment', () => Events.CommentedSelection()],
   ['commentBeside', () => Events.CommentedBeside()],
-  ['similar', () => Events.ComparedSelection()],
   ['names', () => Events.NamedSelection()],
   ['namesBeside', () => Events.NamedBeside()],
   ['lines', () => Events.MarkedSelection()],
@@ -327,13 +325,7 @@ const selectionActions = (index: number) => {
 
   const comment = { value: 'comment', label: 'Comment', keys: keysOf(commands.comment) };
 
-  const similar = {
-    value: 'similar',
-    label: commands.similar.name,
-    keys: keysOf(commands.similar),
-  };
-
-  const onChanged = lines === 'none' ? [] : [mark, similar];
+  const onChanged = lines === 'none' ? [] : [mark];
 
   const onName = named ? [{ value: 'names', ...names }] : [];
 

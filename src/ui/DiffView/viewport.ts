@@ -12,7 +12,6 @@ import { shownLines } from './arranging/shownLines.ts';
 import { whitespaceTurning } from './arranging/whitespace.ts';
 import { commentSubjects } from './comments/about.ts';
 import { diffComments } from './comments/comments.ts';
-import { comparing } from './comments/comparing.ts';
 import { commentPainting } from './comments/painting.ts';
 import { fileAnnotations, startComments } from './comments/starting.ts';
 import { writtenPage } from './comments/writtenPage.ts';
@@ -691,7 +690,6 @@ export const viewport = (
     ...commenting,
     subject: subjects.aboutHere,
     holdPlace: list.holdPlace,
-    compare: comparing({ ...arranged, aboutHere: subjects.aboutHere, report: report.compared }),
     names,
     showComments: comments.set,
     writing: written.writing,

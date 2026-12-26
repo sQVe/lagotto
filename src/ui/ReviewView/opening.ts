@@ -204,7 +204,6 @@ export const openReview = ({
     atMatch: false,
     openMatches: [],
     searchProblem: undefined,
-    similar: undefined,
     names: [],
     foundUnchanged: [],
     used: 0,

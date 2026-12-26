@@ -479,7 +479,6 @@ export const CommandMenu = Html.component({
       beside: runHotkey('beside', icons.columns, false),
       backInDiff: runHotkey('backInDiff', icons.back, !h.props.movedDiff),
       since: runHotkey('since', icons.diff, !h.props.comparable),
-      similar: runHotkey('similar', icons.lines),
       names: runHotkey('names', icons.search),
       openBeside: runHotkey('openBeside', icons.columns),
       areaLeft: runHotkey('areaLeft', icons.back, false),

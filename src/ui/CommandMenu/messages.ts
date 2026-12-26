@@ -24,7 +24,6 @@ export const HotkeyCommand = Schema.Literals([
   'beside',
   'backInDiff',
   'since',
-  'similar',
   'names',
   'openBeside',
   'areaLeft',

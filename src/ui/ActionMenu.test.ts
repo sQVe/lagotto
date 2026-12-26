@@ -100,22 +100,16 @@ it.effect.each([
   ],
   [
     { marked: 'some', commentable: false, named: false },
-    ['Copy', 'Open in editor', 'Mark selected lines as viewed', 'Find similar edits'],
+    ['Copy', 'Open in editor', 'Mark selected lines as viewed'],
   ],
   [
     { marked: 'viewed', commentable: false, named: false },
-    ['Copy', 'Open in editor', 'Mark selected lines as not viewed', 'Find similar edits'],
+    ['Copy', 'Open in editor', 'Mark selected lines as not viewed'],
   ],
   [{ marked: 'none', commentable: true, named: false }, ['Copy', 'Open in editor', 'Comment']],
   [
     { marked: 'viewed', commentable: true, named: false },
-    [
-      'Copy',
-      'Open in editor',
-      'Comment',
-      'Mark selected lines as not viewed',
-      'Find similar edits',
-    ],
+    ['Copy', 'Open in editor', 'Comment', 'Mark selected lines as not viewed'],
   ],
 ] as const)('offers what a selection of %o can do', ([selection, labels]) =>
   Effect.gen(function* () {
