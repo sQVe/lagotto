@@ -627,18 +627,30 @@ export const drawTree = (
 
   let height = node.clientHeight;
 
-  // What appears below the list can cover the file that the reader just picked at its end.
+  // The current file and the row with the outline. The tree parks an outlined row that is far away
+  // just past the rows it draws, so its place says nothing.
+  const pickedRows =
+    ':is([data-item-selected="true"], [role="treeitem"][tabindex="0"]):not([data-item-parked])';
+
+  // What appears below the list can cover the files that the reader just picked at its end.
   const resized = new ResizeObserver(() => {
     const { bottom } = node.getBoundingClientRect();
+    const lowest = bottom + height - node.clientHeight;
 
-    const row = shadow?.querySelector('[data-item-selected="true"]');
-    const end = row?.getBoundingClientRect().bottom ?? 0;
-    const isCovered = end > bottom && end <= bottom + height - node.clientHeight;
+    const picked = Array.from(shadow?.querySelectorAll<HTMLElement>(pickedRows) ?? []);
+
+    const covered = picked.findLast((row) => {
+      const end = row.getBoundingClientRect().bottom;
+
+      return end > bottom && end <= lowest;
+    });
+
+    const path = covered?.dataset['itemPath'];
 
     height = node.clientHeight;
 
-    if (isCovered) {
-      showCurrent();
+    if (path !== undefined) {
+      tree.scrollToPath(path, { focus: false, offset: 'nearest' });
     }
   });
 
