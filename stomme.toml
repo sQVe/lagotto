@@ -852,6 +852,7 @@ imports = [
   "ui/DiffView/pages/stageSwap",
   "ui/DiffView/partMarks",
   "ui/DiffView/scroll/announcing",
+  "ui/DiffView/scroll/endKey",
   "ui/DiffView/scroll/passedEnd",
   "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/scroller",
@@ -973,6 +974,10 @@ imports = [
   "ui/DiffView/partMarks",
   "ui/DiffView/selection",
 ]
+
+[modules."ui/DiffView/scroll/endKey"]
+path = "src/ui/DiffView/scroll/endKey.ts"
+imports = ["ui/DiffView/scroll/scroller", "ui/DiffView/spaceKey"]
 
 [modules."ui/DiffView/scroll/heldLine"]
 path = "src/ui/DiffView/scroll/heldLine.ts"

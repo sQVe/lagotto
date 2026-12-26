@@ -8,6 +8,7 @@ import type { CurrentStop } from '../partMarks/currentStop.ts';
 import type { SelectedButtons } from '../partMarks/selectedButtons.ts';
 import type { StopDepths } from '../partMarks/stopDepths.ts';
 import type { Announcing } from '../scroll/announcing.ts';
+import { endKey } from '../scroll/endKey.ts';
 import { passedEnd } from '../scroll/passedEnd.ts';
 import type { ReadingSpot } from '../scroll/readingSpot.ts';
 import type { Scroller } from '../scroll/scroller.ts';
@@ -18,6 +19,7 @@ import type { Previews } from './previews.ts';
 import type { StageSwap } from './stageSwap.ts';
 
 interface Context {
+  readonly root: HTMLElement;
   readonly node: HTMLElement;
   readonly signal: AbortSignal;
   readonly laid: Pick<LaidOut, 'plan'>;
@@ -61,6 +63,7 @@ export interface ReviewDrawing {
 }
 
 export const reviewDrawing = ({
+  root,
   node,
   signal,
   laid,
@@ -84,6 +87,7 @@ export const reviewDrawing = ({
 }: Context): ReviewDrawing => {
   const { scrollPosition, seek, resize } = scroller;
   const followEnd = passedEnd(leftEnd);
+  const goOnToEnd = endKey({ root, signal, scroller });
   const pending = new Set<Mounted>();
   let isScheduled = false;
   let direction: 1 | -1 = 1;
@@ -223,6 +227,12 @@ export const reviewDrawing = ({
       if (previews.takeBelow(top, height)) {
         physicalTop = node.scrollTop;
         top = scroller.read(physicalTop);
+      }
+
+      if (goOnToEnd()) {
+        physicalTop = node.scrollTop;
+        top = scroller.read(physicalTop);
+        updateScroll(top);
       }
 
       const visible = dockedHeader(laid.plan.headers, top);
