@@ -34,25 +34,53 @@ export const lineWith = (
     : undefined;
 };
 
-const isNamed = (path: string, name: string) => {
-  // A bracket can start a folder name or the remark that the name is in.
-  const names = [name, name.replace(/^[[(]+/u, '')];
-  const fromRoot = names.map((one) => one.replace(/^(?:[.~@]{0,2}\/)+/u, ''));
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
-  return fromRoot.some((one) => ('/' + path).endsWith('/' + one));
+/** The places in a reason where a file name ends, when it is not a part of a longer name. */
+const endsOf = (reason: string, name: string) => {
+  const ends: number[] = [];
+
+  if (!name.includes('.')) {
+    return ends;
+  }
+
+  for (let start = reason.indexOf(name); start !== -1; start = reason.indexOf(name, start + 1)) {
+    const end = start + name.length;
+    const goesOn = /^\.?[\p{L}\p{N}_]/u.test(reason.slice(end));
+
+    if (!goesOn && !/[\p{L}\p{N}_.-]$/u.test(reason.slice(0, start))) {
+      ends.push(end);
+    }
+  }
+
+  return ends;
 };
 
-/** The words of a reason that can be a file name. */
-const namesIn = (reason: string) => reason.match(/[\p{L}\p{N}_@~+$()[\]/.-]*\.\p{L}\w*/gu) ?? [];
+/** How much of a path a text ends with, or 0 when that is less than the file name. */
+const sharedEnd = (text: string, path: string) => {
+  const rooted = '/' + path;
+  let length = 0;
+
+  while (length < rooted.length && text.at(-1 - length) === rooted.at(-1 - length)) {
+    length += 1;
+  }
+
+  return length < nameOf(path).length ? 0 : length;
+};
 
 /** Whether a reason names a file of the repository other than the quoted ones. */
 export const namesOthers = (
   reason: string,
   { quoted, all }: { readonly quoted: readonly string[]; readonly all: readonly string[] },
 ): boolean =>
-  namesIn(reason)
-    .filter((name) => !quoted.some((path) => isNamed(path, name)))
-    .some((name) => all.some((path) => isNamed(path, name)));
+  all.some((path) =>
+    endsOf(reason, nameOf(path)).some((end) => {
+      const text = reason.slice(0, end);
+
+      // Files can share a name, so the words before it decide which one is meant.
+      return quoted.every((one) => sharedEnd(text, one) < sharedEnd(text, path));
+    }),
+  );
 
 /** A reason as it is shown. Line numbers after a file name go, because the agent can get them wrong. */
 export const reasonText = (reason: string): string => {
