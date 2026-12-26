@@ -130,7 +130,8 @@ export interface Comments {
 
 /** The comments as one diff shows them. */
 interface Copy {
-  readonly textOf: (id: string) => string | undefined;
+  /** Leaves out a text that the review gave, because it can have a newer one by now. */
+  readonly unknownText: (id: string) => string | undefined;
   /** Takes what the reader typed in another copy, which leaves the text there as given. */
   readonly follow: (id: string, typed: Typed, text: string) => void;
 }
@@ -279,8 +280,8 @@ export const diffComments = ({
   signal,
 }: Context): Comments => {
   let entries = new Map<string, Entry>();
-  /** The comments as the review last gave them. */
-  let given = new Set<string>();
+  /** The texts of the comments as the review last gave them. */
+  let given = new Map<string, string>();
   let pointed: string | undefined;
   let focused: string | undefined;
   /** The comment to put the cursor in once it is drawn. */
@@ -394,7 +395,11 @@ export const diffComments = ({
   globalThis.addEventListener('pointercancel', press, listen);
 
   const copy: Copy = {
-    textOf: (id) => entries.get(id)?.comment.text,
+    unknownText: (id) => {
+      const text = entries.get(id)?.comment.text;
+
+      return text === given.get(id) ? undefined : text;
+    },
     follow: (id, typed, text) => {
       const entry = entries.get(id);
 
@@ -411,7 +416,7 @@ export const diffComments = ({
 
   const make = (known: Comment): Entry => {
     const { id } = known;
-    const texts = others().flatMap((other) => other.textOf(id) ?? []);
+    const texts = others().flatMap((other) => other.unknownText(id) ?? []);
     const comment = { ...known, text: texts[0] ?? known.text };
 
     const use = {
@@ -479,10 +484,10 @@ export const diffComments = ({
   const set: Comments['set'] = (all) => {
     const next = all.filter((comment) => comment.kind === 'lines');
     const now = new Map(next.map((comment) => [comment.id, comment]));
-    const gone = Array.from(given).filter((id) => !now.has(id) && entries.has(id));
+    const gone = Array.from(given.keys()).filter((id) => !now.has(id) && entries.has(id));
     const added = next.filter(({ id }) => !entries.has(id) && !given.has(id));
 
-    given = new Set(now.keys());
+    given = new Map(next.map(({ id, text }) => [id, text]));
 
     if (gone.length === 0 && added.length === 0) {
       return;
