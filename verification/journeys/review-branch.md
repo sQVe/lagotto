@@ -122,7 +122,8 @@ Use a review with folders and enough files to scroll the tree.
    alone. Expect the current file in bold among the selected ones. Expect selected files next to
    each other to form one block, with round corners only at its top and bottom. Clear them, scroll
    to the end of the tree, click the last file but one and add the last one, first with Ctrl and a
-   click and then with Shift and ↓. Expect its row above the bar each time.
+   click and then with Shift and ↓. Expect its row above the bar each time. Make the window much
+   shorter in one step and expect the row still in sight.
 2. Click a file, then another one with Shift. Expect every file between them. Shift+click one on the
    other side of the first. Hold Ctrl and click a folder twice, open and closed. Expect all its
    files to come and go, and a closed folder to look selected.

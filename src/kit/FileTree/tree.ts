@@ -625,32 +625,28 @@ export const drawTree = (
 
   shadow?.addEventListener('scroll', over.refresh, { capture: true, passive: true });
 
+  /** How many rows end within a list of this height. */
+  const rowsWithin = (listHeight: number) => {
+    const scroller = shadow?.querySelector('[data-file-tree-virtualized-scroll]');
+
+    // At a fractional display scale, both sizes are rounded and can be short by a part of a pixel.
+    const end = (scroller?.scrollTop ?? 0) + listHeight + 1;
+
+    return Math.floor(end / rowHeights.fileRow);
+  };
+
   let height = node.clientHeight;
 
-  // The current file and the row with the outline. The tree parks an outlined row that is far away
-  // just past the rows it draws, so its place says nothing.
-  const pickedRows =
-    ':is([data-item-selected="true"], [role="treeitem"][tabindex="0"]):not([data-item-parked])';
-
-  // What appears below the list can cover the files that the reader just picked at its end.
+  // What appears below the list can cover the files that the reader just picked at its end. Look at
+  // places in the list, because the tree moves a picked row that it stops drawing.
   const resized = new ResizeObserver(() => {
-    const { bottom } = node.getBoundingClientRect();
-    const lowest = bottom + height - node.clientHeight;
-
-    const picked = Array.from(shadow?.querySelectorAll<HTMLElement>(pickedRows) ?? []);
-
-    const covered = picked.findLast((row) => {
-      const end = row.getBoundingClientRect().bottom;
-
-      return end > bottom && end <= lowest;
-    });
-
-    const path = covered?.dataset['itemPath'];
+    const covered = tree.getVisibleRows(rowsWithin(node.clientHeight), rowsWithin(height) - 1);
+    const picked = covered.findLast(({ isFocused, isSelected }) => isFocused || isSelected);
 
     height = node.clientHeight;
 
-    if (path !== undefined) {
-      tree.scrollToPath(path, { focus: false, offset: 'nearest' });
+    if (picked !== undefined) {
+      tree.scrollToPath(picked.path, { focus: false, offset: 'nearest' });
     }
   });
 
