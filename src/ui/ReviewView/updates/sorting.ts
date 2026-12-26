@@ -1,5 +1,5 @@
 import { reachable } from '../../fileSelection.ts';
-import { clearable } from '../../narrowing.ts';
+import { clearable, finishedIn, leaveFinished } from '../../narrowing.ts';
 import { clearFiles, putOff, returnable, turnReview, undoClear } from '../../queue.ts';
 import { sayAgain } from '../../reload/announce.ts';
 import { isWaiting } from '../../viewed.ts';
@@ -17,6 +17,10 @@ const manyIn = ({ selection, pointed }: Pick<Ready, 'selection' | 'pointed'>) =>
 export const movedTogether = (model: Pick<Ready, 'selection' | 'pointed'>): readonly number[] =>
   manyIn(model) ?? [];
 
+/** Whether a file is done, although the list still shows it in Review. */
+const isLeavingReview = (model: Ready, index: number) =>
+  model.waiting.includes(index) && finishedIn(model).includes(index);
+
 /** Moves files between Review, Files and Done. */
 export const sortingUpdates = {
   ToggledReview: ReviewDefinition.update('ToggledReview', (context, { index: picked }) => {
@@ -33,12 +37,17 @@ export const sortingUpdates = {
       const to = isEvery ? 'files' : 'review';
       // Those in Review keep their place while others join them.
       const files = isEvery ? many : many.filter((index) => !isWaiting(model, index));
-      const { next, sends } = moveTogether(model, { files, to });
+      const { next, sends } = moveTogether(leaveFinished(model), { files, to });
 
       return context.set(next).run(...sends);
     }
 
     const index = picked ?? model.selected;
+
+    // It leaves Review by itself, and taking it out here would take its mark back.
+    if (isLeavingReview(model, index)) {
+      return model;
+    }
 
     if (!model.listed.includes(index) && picked === undefined) {
       return model;
@@ -61,12 +70,17 @@ export const sortingUpdates = {
     const many = picked === undefined ? manyIn(model) : undefined;
 
     if (many) {
-      const { next, sends } = putOffTogether(model, many);
+      const { next, sends } = putOffTogether(leaveFinished(model), many);
 
       return context.set(next).run(...sends);
     }
 
     const index = picked ?? model.selected;
+
+    if (isLeavingReview(model, index)) {
+      return model;
+    }
+
     const turned = putOff(model, model.waiting, index, reachable(model));
 
     if (!turned) {

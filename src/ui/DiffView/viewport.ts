@@ -547,6 +547,10 @@ export const viewport = (
     },
     isViewed: states.isViewed,
     isFinishing: (index) => finishing.includes(index),
+    closeFinished() {
+      finishing = [];
+      folds.follow(states.viewed, finishing);
+    },
     isTurning: whitespaces.isTurning,
     isHeldBack: announce.isHeldBack,
     pressFile: move.pressFile,
@@ -672,7 +676,7 @@ export const viewport = (
       states.mark(next);
       marks.set(states.viewed, next.parts);
       headers.refreshStates();
-      finishing = next.finishing;
+      finishing = review.aside ? presses.held(order.listed) : next.finishing;
       folds.follow(earlier, finishing);
       changes.show(mounted.values(), reading.now());
       buttons.show();

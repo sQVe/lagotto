@@ -781,11 +781,13 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
     After J or N, expect the next file. After V, expect the mark gone. After C, expect the comment
     at the change you marked. After a letter that does nothing, Escape or a short scroll, expect the
     file to stay open, and another Space to go on. Click a file in the list and expect to stay
-    there. After each of them, wait and expect no jump. Reload right after Space and expect the file
-    viewed. Go quickly through several small files with Space alone. Expect each press to mark a
-    change or go on at once, and no change marked before it was the current one. Do the first of
-    these in the area beside the diff too, and expect its file to close after the same pause, and
-    the diff to stay where it is when it shows another file.
+    there. Click in the next file, on its code and on its header, and expect nothing to move under
+    the pointer. After each of them, wait and expect no jump. Reload right after Space and expect
+    the file viewed. Go quickly through several small files with Space alone. Expect each press to
+    mark a change or go on at once, and no change marked that was not on screen before the press.
+    Expect the same when a press comes just after the file closed. Do the first of these in the area
+    beside the diff too, and expect its file to close after the same pause, and the diff to stay
+    where it is when it shows another file.
 
 ## Choose what to review first
 

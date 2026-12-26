@@ -7,6 +7,7 @@ interface Selecting extends Narrowed, Left {
   /** The current file. */
   readonly selected: number;
   readonly found: typeof Answer.Type | undefined;
+  readonly finishing: Left['finishing'];
   readonly choices: Narrowed['choices'] & { readonly oneFile: boolean };
 }
 

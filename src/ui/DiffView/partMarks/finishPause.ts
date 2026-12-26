@@ -4,12 +4,18 @@ import { isPlainSpace } from '../spaceKey.ts';
 export interface FinishPause {
   /** Says whether the review goes on, or the reader did something else meanwhile. */
   readonly wait: () => Promise<boolean>;
-  /** Ends the pause early. Says whether there was one. */
-  readonly end: (goesOn: boolean) => boolean;
+  /**
+   * Takes a press of Space, which ends the pause early. Says whether the press was for going on. It
+   * is too when the review went on by itself just before it.
+   */
+  readonly press: () => boolean;
 }
 
 /** Long enough to see the last change of a file turn quiet, before the file closes. */
 export const pauseLength = 250;
+
+/** Nobody can see the next file and press a key for it in less time. */
+export const reactionTime = 200;
 
 const modifiers = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 
@@ -17,18 +23,11 @@ const modifiers = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
 const isOther = (event: KeyboardEvent) => !isPlainSpace(event) && !modifiers.has(event.key);
 
 export const finishPause = (page: EventTarget, signal: AbortSignal): FinishPause => {
-  let finish: ((goesOn: boolean) => void) | undefined;
-
-  const end = (goesOn: boolean) => {
-    const isWaiting = finish !== undefined;
-
-    finish?.(goesOn);
-
-    return isWaiting;
-  };
+  /** Ends the pause, or the time after it in which a press is still for going on. */
+  let end: ((goesOn: boolean) => void) | undefined;
 
   const stay = () => {
-    end(false);
+    end?.(false);
   };
 
   const stayOnKey = (event: Event) => {
@@ -38,9 +37,17 @@ export const finishPause = (page: EventTarget, signal: AbortSignal): FinishPause
   };
 
   return {
-    end,
+    press(): boolean {
+      const isWaiting = end !== undefined;
+
+      end?.(true);
+
+      return isWaiting;
+    },
     wait: () =>
       new Promise((resolve) => {
+        stay();
+
         const over = new AbortController();
 
         const how = {
@@ -49,17 +56,22 @@ export const finishPause = (page: EventTarget, signal: AbortSignal): FinishPause
           signal: AbortSignal.any([signal, over.signal]),
         };
 
-        const timer = setTimeout(() => {
-          end(true);
-        }, pauseLength);
-
-        finish = (goesOn) => {
-          finish = undefined;
+        const finish = (goesOn: boolean) => {
+          end = undefined;
           clearTimeout(timer);
           over.abort();
           resolve(goesOn);
         };
 
+        let timer = setTimeout(() => {
+          resolve(true);
+
+          timer = setTimeout(() => {
+            finish(true);
+          }, reactionTime);
+        }, pauseLength);
+
+        end = finish;
         signal.addEventListener('abort', stay, { signal: over.signal });
         page.addEventListener('wheel', stay, how);
         page.addEventListener('pointerdown', stay, how);

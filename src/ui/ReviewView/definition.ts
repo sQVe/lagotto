@@ -217,7 +217,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FocusedFolder: { files: Schema.optionalKey(Schema.Array(Schema.Int)) },
   ToggledWhitespace: { index: Schema.Int },
   TurnedFile: { index: Schema.Int },
-  SkippedFile: { index: Schema.Int, aside: Schema.optionalKey(Schema.Boolean) },
+  SkippedFile: { index: Schema.Int },
   PickedViewed: {},
   MarkedLines: {
     picked: Schema.Array(

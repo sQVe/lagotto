@@ -36,9 +36,10 @@ would be left to notice the mark. Pages that load later may scroll on, but never
 last change of a file there is no next one to fit below it, and closing the file at once would hide
 what the key did. So keep the file open and in its place for a quarter of a second, with its mark
 already saved. Any other key, a click or a scroll means that the reader is not done there, so the
-review then stays until they go on. Space during the pause goes on at once and marks nothing,
-because nobody has seen the next change yet. J and K only go to a change, so they always put it near
-the top.
+review then stays until they go on. The file stays in its place until then, also after a click in
+another file, because the page would otherwise move under the pointer. Space during the pause goes
+on at once and marks nothing. It marks nothing just after the pause either, because nobody has had
+time to see the next change yet. J and K only go to a change, so they always put it near the top.
 
 Copy the picks in the order they have on screen, each line once.
 

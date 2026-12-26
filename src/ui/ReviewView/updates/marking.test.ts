@@ -21,6 +21,7 @@ import { linesFrom } from '../../../core/lineRanges.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { ActionMenu } from '../../ActionMenu.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
+import { FocusDiff } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveMarks } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -191,7 +192,6 @@ it.effect('a file that Space finished stays in its place until the review goes o
 );
 
 const others = [
-  ['a scroll to another file', ReviewMessage.ViewedFile({ index: 2 }), 2],
   ['the next file', ReviewMessage.PressedNextFile(), 2],
   ['the previous file', ReviewMessage.PressedPreviousFile(), 0],
   ['a click in the list', ReviewMessage.ClickedFile({ index: 3 }), 3],
@@ -208,6 +208,86 @@ it.effect.each(others)('a finished file leaves the diff with %s', ([, message, s
     // The diff can still say that the pause is over.
     story.send(ReviewMessage.SkippedFile({ index: 1 }));
     expect(story.model).toMatchObject({ selected });
+  }),
+);
+
+it.effect('a scroll to another file leaves a finished one in place, and both go together', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    finish(story, 1);
+    story.send(ReviewMessage.ViewedFile({ index: 2 }));
+    expect(story.model).toMatchObject({ listed: [0, 1, 2, 3], selected: 2 });
+
+    const sent = [{ index: 2, lines: linesFrom([], [1]), viewed: true }];
+
+    story.send(ReviewMessage.MarkedLines({ picked: sent, viewed: true, go: true }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
+    story.send(ReviewMessage.SkippedFile({ index: 2 }));
+    expect(story.model).toMatchObject({ viewed: [1, 2], listed: [0, 3], selected: 3 });
+  }),
+);
+
+it.effect('clearing a search by name does not leave a finished file alone in the diff', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    story.send(ReviewMessage.TypedQuery({ query: 'one' }));
+    finish(story, 2);
+    story.send(ReviewMessage.ClearedSearch());
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+
+    expect(story.model).toMatchObject({
+      listed: [0, 1, 3],
+      visiting: undefined,
+      pinned: undefined,
+    });
+  }),
+);
+
+it.effect('nothing takes a finished file out of Review by hand, or clears it', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    for (const index of [1, 3]) {
+      move(story, ReviewMessage.ToggledReview({ index }));
+    }
+
+    finish(story, 1);
+    story.send(ReviewMessage.ToggledReview({ index: 1 }));
+    story.send(ReviewMessage.PutOff({ index: 1 }));
+    expect(story.model).toMatchObject({ viewed: [1], waiting: [1, 3], selected: 1 });
+
+    finish(story, 0);
+    move(story, ReviewMessage.PickedClear());
+    expect(story.model).toMatchObject({ viewed: [1, 0], cleared: [{ index: 2 }] });
+  }),
+);
+
+it.effect('a selection keeps a file that it finished while another one is left', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const files = four.files.map((file, index) => ({ ...file, additions: index + 1 }));
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({
+        comments: { shown: [] },
+        repositories: [],
+        review: { ...four, files },
+        marks,
+        choices: choices('folder'),
+      }),
+    );
+
+    const sent = [0, 1].map((index) => ({ index, lines: linesFrom([], [1]), viewed: true }));
+
+    story.send(ReviewMessage.MarkedLines({ picked: sent, viewed: true, go: true }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
+    expect(story.model).toMatchObject({ viewed: [0], finishing: { files: [0] }, selected: 0 });
+
+    story.send(ReviewMessage.SkippedFile({ index: 0 }));
+    expect(story.model).toMatchObject({ listed: [1, 2, 3], selected: 1 });
   }),
 );
 
@@ -257,9 +337,8 @@ it.effect('the last lines of a file beside the diff move the diff only from that
     const mark = (index: number) => {
       const picked = [{ index, lines: linesFrom([], [1]) }];
 
-      story.send(ReviewMessage.MarkedLines({ picked, viewed: true, go: true, aside: true }));
+      story.send(ReviewMessage.MarkedLines({ picked, viewed: true, go: false, aside: true }));
       story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index, viewed: true }] }));
-      story.send(ReviewMessage.SkippedFile({ index, aside: true }));
     };
 
     story.send(ReviewMessage.ClickedFile({ index: 0 }));

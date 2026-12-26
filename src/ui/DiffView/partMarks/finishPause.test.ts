@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { finishPause, pauseLength } from './finishPause.ts';
+import { finishPause, pauseLength, reactionTime } from './finishPause.ts';
 
 class FakeKey extends Event {
   readonly key: string;
@@ -74,10 +74,33 @@ test.for([' ', 'Shift', 'Control'])('goes on while the reader holds “%s”', a
 test('another press of Space ends the pause at once, and only that one', async () => {
   const { pause, ended, waited } = start();
 
-  expect(pause.end(true)).toBe(true);
+  expect(pause.press()).toBe(true);
   await waited;
   expect(ended).toHaveBeenCalledExactlyOnceWith(true);
-  expect(pause.end(true)).toBe(false);
+  expect(pause.press()).toBe(false);
+});
+
+test('a press just after the pause is for going on too, and later ones are not', async () => {
+  const { pause } = start();
+
+  await vi.advanceTimersByTimeAsync(pauseLength + reactionTime - 1);
+  expect(pause.press()).toBe(true);
+  expect(pause.press()).toBe(false);
+});
+
+test('a press that comes late is for the next file', async () => {
+  const { pause } = start();
+
+  await vi.advanceTimersByTimeAsync(pauseLength + reactionTime);
+  expect(pause.press()).toBe(false);
+});
+
+test('a press after another key is for where that key went', async () => {
+  const { page, pause } = start();
+
+  await vi.advanceTimersByTimeAsync(pauseLength);
+  page.dispatchEvent(new FakeKey('j'));
+  expect(pause.press()).toBe(false);
 });
 
 test('goes nowhere once the review is closed', async () => {

@@ -13,7 +13,6 @@ import { DividePanes, PaneKeys } from '../beside/paneKeys.ts';
 import { commands, commentsName, keysOf } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
 import type { Pages } from '../DiffView/pageReaders.ts';
-import { finishedIn } from '../narrowing.ts';
 import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
 import { outdatedFiles } from './drawing.ts';
@@ -61,7 +60,7 @@ const drawFile = (h: H, model: Ready) => {
       OfferedCopy: () => undefined,
       ToggledWhitespace: (turned) => ReviewMessage.ToggledWhitespace({ index: turned.index }),
       TurnedFile: (turned) => ReviewMessage.ToggledViewed({ index: turned.index, aside: true }),
-      SkippedFile: (skipped) => ReviewMessage.SkippedFile({ index: skipped.index, aside: true }),
+      SkippedFile: () => undefined,
       PassedChanges: () => undefined,
       PressedEscape: () => ReviewMessage.ClosedBeside(),
       LocatedLine: (located) =>
@@ -69,8 +68,8 @@ const drawFile = (h: H, model: Ready) => {
       AskedName: ({ at, wentOn }) =>
         ReviewMessage.AskedName({ at: nameIn(review.files, at), wentOn }),
       // The main diff stays where the reader is.
-      MarkedLines: ({ picked, viewed, go }) =>
-        ReviewMessage.MarkedLines({ picked, viewed, go, aside: true }),
+      MarkedLines: ({ picked, viewed }) =>
+        ReviewMessage.MarkedLines({ picked, viewed, go: false, aside: true }),
       PressedComment: () => ReviewMessage.PressedCommentBeside(),
       ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
       DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
@@ -80,7 +79,8 @@ const drawFile = (h: H, model: Ready) => {
       files: review.files,
       listed: [index],
       viewed: model.viewed,
-      finishing: finishedIn(model),
+      // The area keeps its own file open for a moment by itself.
+      finishing: [],
       parts: model.parts,
       changed: model.changed,
       cleared: model.cleared,

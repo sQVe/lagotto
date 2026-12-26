@@ -63,6 +63,10 @@ interface Context {
   readonly isClosed: (index: number) => boolean;
   /** Whether a file was just finished and is still open. */
   readonly isFinishing: (index: number) => boolean;
+  /** Closes the files that were just finished. */
+  readonly closeFinished: () => void;
+  /** Whether this is beside the diff, where the review never goes on. */
+  readonly aside: boolean;
   readonly signal: AbortSignal;
   /** Whether a file shows its other diff before long. */
   readonly isTurning: (index: number) => boolean;
@@ -81,6 +85,8 @@ export interface Pressing {
   readonly pressSelected: () => void;
   /** Marks what is selected, or the current change. */
   readonly pressPart: () => void;
+  /** Which of these files Space just finished, and stay open for now. */
+  readonly held: (files: readonly number[]) => readonly number[];
   /** Continues what waits for new marks. */
   readonly answer: () => void;
 }
@@ -101,6 +107,8 @@ export const pressing = ({
   isViewed,
   isClosed,
   isFinishing,
+  closeFinished,
+  aside,
   signal,
   isTurning,
   isOnScreen,
@@ -109,6 +117,8 @@ export const pressing = ({
 }: Context): Pressing => {
   const pause = finishPause(globalThis, signal);
   let isPressing = false;
+  /** Whether a file stays open when the lines that are marked finish it. */
+  let isHolding = false;
   let answer: (() => void) | undefined;
   /** What the reader was at when they finished a file. */
   let finishedAt: ReturnType<typeof pickedFile>;
@@ -130,6 +140,14 @@ export const pressing = ({
 
   /** Goes on from a file that is finished, and says whether that led to another one. */
   const leaveFile = async (index: number) => {
+    isHolding = false;
+
+    if (aside) {
+      closeFinished();
+
+      return false;
+    }
+
     const answered = nextMarks();
 
     report.skipped(index);
@@ -159,6 +177,7 @@ export const pressing = ({
       const answered = nextMarks();
 
       isGoing = isHere();
+      isHolding = adding && isGoing;
       report.lines(picked, adding, isGoing);
       await answered;
     }
@@ -171,6 +190,8 @@ export const pressing = ({
 
       return goesOn && isFinishing(index) && leaveFile(index);
     }
+
+    isHolding = false;
 
     const next = adding ? await marks.nextFrom(index, change) : change;
 
@@ -386,7 +407,7 @@ export const pressing = ({
 
   const pressPart = () => {
     // Nobody has seen the next change yet, so this press only goes there.
-    if (pause.end(true)) {
+    if (pause.press()) {
       return;
     }
 
@@ -405,6 +426,14 @@ export const pressing = ({
     once,
     pressSelected,
     pressPart,
+    held(files): readonly number[] {
+      const finished = isHolding ? files.filter(isViewed) : [];
+
+      // Another key can take the mark back, and later mark the file as a whole.
+      isHolding = finished.length > 0;
+
+      return finished;
+    },
     answer: () => {
       answer?.();
     },
