@@ -13,6 +13,7 @@ interface Command {
 
 export const onlyName = 'Show only this file';
 export const commentsName = 'Show comments';
+export const deleteCommentsName = 'Delete all comments';
 export const copyBranchName = 'Copy branch name';
 
 /**

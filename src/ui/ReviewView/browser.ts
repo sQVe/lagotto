@@ -14,7 +14,7 @@ export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'sw
 
 /** Gives the reader time to press Undo. The focus must not go away with the button. */
 export const WaitForDeleted = Command.make('WaitForDeleted', { args: {}, mode: 'switch' }, () =>
-  Effect.sleep('8 seconds').pipe(
+  Effect.sleep('5 seconds').pipe(
     Effect.map(() => {
       if (document.activeElement?.closest('.alerts')) {
         document.querySelector<HTMLElement>('.diff')?.focus({ preventScroll: true });
@@ -60,6 +60,25 @@ export const FocusDiff = Command.make('FocusDiff', { args: {} }, () =>
 
     return ReviewMessage.FocusedDiff();
   }),
+);
+
+/**
+ * Goes to the diff once the menu has given the focus back. That ends an edit first, so that a text
+ * the reader just emptied can come back too.
+ */
+export const LeaveComments = Command.make(
+  'LeaveComments',
+  { args: { version: Schema.Int } },
+  ({ version }) =>
+    Effect.gen(function* () {
+      yield* nextFrame;
+      yield* nextFrame;
+      document.querySelector<HTMLElement>('.diff')?.focus({ preventScroll: true });
+      // The diff says a moment later that the emptied comment went away.
+      yield* nextFrame;
+
+      return ReviewMessage.RemovedComments({ version });
+    }),
 );
 
 /** Goes on in the diff when the button that was pressed is gone, because the focus went with it. */

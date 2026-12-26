@@ -28,7 +28,8 @@ const props = {
   clearable: 1,
   undoable: false,
   returnable: 1,
-  restorable: false,
+  deletable: 3,
+  restorable: true,
   movedDiff: false,
   files: [{ path: 'src/ui/button.ts' }],
   order: [0],
@@ -103,6 +104,9 @@ const phrases: readonly (readonly [string, readonly string[]])[] = [
   ['leave out snapshot files using globs', ['Hide files']],
   ['let window width pick diff layout', ['Diff layout: Automatic']],
   ['move to the next changed file', ['Next file']],
+  ['remove all my feedback', ['Delete all comments']],
+  ['clear the comments', ['Delete all comments']],
+  ['bring back the deleted comment', ['Undo deleting a comment']],
   ['copy the current branch', ['Copy branch name']],
   ['refresh the review', ['Load changes']],
   ['switch sytax highlighting colors', ['Syntax theme']],
@@ -141,6 +145,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
 
   it.effect.each([
     ['comment', 'Comment on change or selected lines'],
+    ['undo delete', 'Undo deleting a comment'],
+    ['undo delete comment', 'Undo deleting a comment'],
     ['prefrences', 'Settings'],
     ['preferrences', 'Settings'],
     ['prefarences', 'Settings'],

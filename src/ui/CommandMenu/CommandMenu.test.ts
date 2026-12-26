@@ -30,6 +30,7 @@ const props = {
   clearable: 2,
   undoable: false,
   returnable: 0,
+  deletable: 0,
   restorable: false,
   movedDiff: false,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
@@ -215,6 +216,23 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.type(search, 'all comments');
       yield* play.click(option(/^Show comments/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedComments' }]);
+    }),
+  );
+
+  it.effect.each([
+    [2, 'Delete all comments2 comments', [{ _tag: 'PickedDeleteComments' }]],
+    [0, 'Delete all comments0 comments', []],
+  ] as const)('deletes all comments only while there are any: %s', ([deletable, text, emitted]) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, { ...props, deletable });
+      const row = option(/^Delete all comments/u);
+
+      yield* play.press('k', shortcut);
+      yield* play.expect(row).toBeAbsent();
+      yield* play.type(search, 'delete all comments');
+      yield* play.expect(row).toHaveText(text);
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted).toEqual(emitted);
     }),
   );
 

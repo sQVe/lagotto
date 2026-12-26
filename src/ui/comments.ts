@@ -16,17 +16,14 @@ export interface Commented {
   /** Whether comments are being saved. One save at a time, so that an older text never wins. */
   readonly savingComments: boolean;
   readonly commentsProblem: string | undefined;
-  /** What Undo brings back, the last one deleted at the end. */
-  readonly deletedComments: readonly Shown[];
+  /** What each Undo brings back, the last ones deleted at the end. */
+  readonly deletedComments: readonly (readonly Shown[])[];
 }
 
 const withComment = <C extends { readonly id: string }>(all: readonly C[], comment: C) =>
   all.some(({ id }) => id === comment.id)
     ? all.map((other) => (other.id === comment.id ? comment : other))
     : [...all, comment];
-
-const without = <C extends { readonly id: string }>(all: readonly C[], { id }: { id: string }) =>
-  all.filter((other) => other.id !== id);
 
 export const toSave = (comment: Shown): typeof Comment.Type => {
   if (comment.kind === 'review') {
@@ -61,21 +58,26 @@ export const changeComment = <M extends Commented>(model: M, comment: Shown): M 
   unsavedComments: withComment(model.unsavedComments, toSave(comment)),
 });
 
-/** Takes a comment away. One that never had any text cannot come back. */
-export const dropComment = <M extends Commented>(model: M, comment: Shown): M => ({
-  ...model,
-  comments: without(model.comments, comment),
-  unsavedComments: withComment(model.unsavedComments, { ...toSave(comment), text: '' }),
-  deletedComments:
-    comment.text.trim() === '' ? model.deletedComments : [...model.deletedComments, comment],
-});
+/** Takes comments away, for one Undo to bring back. One that never had any text cannot come back. */
+export const dropComments = <M extends Commented>(model: M, dropped: readonly Shown[]): M => {
+  const ids = new Set(dropped.map(({ id }) => id));
+  const written = dropped.filter(({ text }) => text.trim() !== '');
+  const emptied = dropped.map((comment) => ({ ...toSave(comment), text: '' }));
+
+  return {
+    ...model,
+    comments: model.comments.filter(({ id }) => !ids.has(id)),
+    unsavedComments: emptied.reduce(withComment, model.unsavedComments),
+    deletedComments:
+      written.length === 0 ? model.deletedComments : [...model.deletedComments, written],
+  };
+};
 
 export const undoDelete = <M extends Commented>(model: M): M => {
-  const comment = model.deletedComments.at(-1);
+  const last = model.deletedComments.at(-1) ?? [];
+  const restored = last.reduce<M>((changed, comment) => changeComment(changed, comment), model);
 
-  return comment
-    ? { ...changeComment(model, comment), deletedComments: model.deletedComments.slice(0, -1) }
-    : model;
+  return { ...restored, deletedComments: model.deletedComments.slice(0, -1) };
 };
 
 export const finishSave = <M extends Commented>(model: M): M => ({
@@ -140,7 +142,7 @@ export const loadComments = <M extends Commented>(
     comments: all.filter((comment) => comment.text !== ''),
     unsavedComments: left.map(toSave),
     commentsProblem: left.length > 0 ? model.commentsProblem : problem,
-    deletedComments: model.deletedComments.map(move),
+    deletedComments: model.deletedComments.map((some) => some.map(move)),
   };
 };
 

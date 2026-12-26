@@ -34,6 +34,10 @@ away when the reader leaves it. Undo every delete, one by one, because deleting 
 Offer that in a message for a few seconds. It must not stay over the code, and the hotkey still
 works after it.
 
+Let the reader delete all comments at once, because those of an earlier round would otherwise be
+copied again. Undo that as one delete. Never delete comments because the reader copied them or
+loaded changes. Offer it only in the command menu, without a button elsewhere.
+
 Draw Markdown as [ADR 0039](./0039-markdown-field.md) says.
 
 Give each comment its own history to undo. The browser has one for the whole page, so there an undo

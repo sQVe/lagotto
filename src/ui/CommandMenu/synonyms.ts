@@ -43,7 +43,7 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   comment:
     'note, annotate, remark, write feedback, add comment, review comment, leave note, message, ask question, reply',
   undoDelete:
-    'restore comment, bring back, recover, revert deletion, get back, undelete, removed comment, return note',
+    'undo delete, restore comment, bring back, recover, revert deletion, get back, undelete, removed comment, return note',
   editor:
     'ide, external editor, vim, neovim, vscode, zed, emacs, jetbrains, edit file, launch, open externally',
   load: 'reload, refresh, update, sync, fetch latest, new edits, newer files, read again, out of date, stale',
@@ -101,6 +101,8 @@ export const synonyms = {
   clear: 'skip remaining, dismiss, archive, not interested, ignore others, finish without reading',
   undoClear: 'restore cleared, revert, bring back',
   comments: 'all comments, feedback, list comments, notes, copy comments, review comments, remarks',
+  deleteComments:
+    'clear comments, remove comments, discard feedback, erase notes, wipe, empty, start over',
   copyBranch: 'current branch, git branch, checkout, clipboard, branch to clipboard',
   putBack: 'restore unread, reopen, return to files, unarchive',
   showAll:

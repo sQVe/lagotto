@@ -254,6 +254,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ChoseComment: { id: Schema.String },
   ClickedComment: { id: Schema.String },
   RemovedComment: { id: Schema.String },
+  RequestedRemoval: {},
+  RemovedComments: { version: Schema.Int },
   PressedShowInDiff: {},
   LocatedBeside: FileLine.fields,
   SteppedBeside: { direction: Schema.Literals([1, -1]) },
@@ -369,7 +371,7 @@ const ReviewModel = Schema.Union([
     savingComments: Schema.Boolean,
     /** What is wrong with the saved comments, until it is fixed or closed. */
     commentsProblem: Schema.UndefinedOr(Schema.String),
-    deletedComments: Schema.Array(ShownComment),
+    deletedComments: Schema.Array(Schema.Array(ShownComment)),
     /** How many of them the message offers to bring back. The hotkey still reaches the others. */
     justDeleted: Schema.Int,
     /** Every file as it is sorted by folder or kind. */
