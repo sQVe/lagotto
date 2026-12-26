@@ -242,7 +242,9 @@ Use a branch in a project with files that it leaves alone.
    changed files that match. Clear the text and expect only changed files.
 2. Pick it. Expect it beside the diff from its first line to its last, with “Not changed” in its
    header and no Viewed checkbox. Expect the diff to stay where it is.
-3. Select a few lines. Expect no button to comment on them, and Copy to copy them.
+3. Select a few lines. Expect no button to comment on them, and Copy to copy them. Select code in
+   the diff and then in this file. Open the View menu, press Escape and Ctrl+C, and expect the code
+   of this file.
 4. Open another one, then use the arrow. Expect the first file again.
 5. Pick a picture that did not change. Expect a message instead of its text.
 6. Scroll down in the open file. Edit another file in an editor and load the newer changes. Expect
@@ -318,9 +320,11 @@ Use the same fixture, with a word that is in several files, on added, removed an
    sideways until you see it.
 8. Go to matches in rendered Markdown: in bold text, in a table and in the address of a link. Expect
    the text marked, or the whole block when the text does not show the match. Expect the same of an
-   SVG image.
+   SVG image. Search for words that you can read in the first and the last line of a long paragraph
+   with one changed line, and in a paragraph beside it. Expect each of them once, at its own line.
 9. Select a word in the diff and press Ctrl+F. Expect a search for that word. A selection of several
-   lines changes nothing.
+   lines changes nothing. Go to a match in another file, then press Escape and Ctrl+C. Expect
+   nothing to be copied, and Space to mark a change in that file.
 10. Search for something absent. Expect “No matches” and the diff as it was.
 11. Hide a folder with matches. Expect the count to say how many hidden files match. Press Show all
     in the sidebar and expect the search to stay, with the same match current.
@@ -396,7 +400,8 @@ Unicode, one indented by 70 spaces, an empty line, a long link and a word of 300
    above the old place, but expect the same line at the top. Scroll up from the middle of a long
    file and expect the lines to move evenly, without a flash.
 4. Turn Wrap long lines off in the View menu. Expect Shift with the wheel to scroll sideways, and a
-   selection to stay. Turn it on with Ctrl+K. Reload after each and expect the same choice.
+   selection to stay. Press Ctrl+C and expect the selected code. Turn it on with Ctrl+K. Reload
+   after each and expect the same choice.
 5. Commit a line of a million characters. Expect a button with three dots after the first 1,000.
    Press it with wrapping on and off, and expect the whole line in under a second.
 
@@ -615,8 +620,11 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    The count still covers every file, and Done only those of the kind. Mark a file from its
    right-click menu and with Ctrl+K. Close a folder while the filter is on, press V and expect it to
    stay closed. Search for the name of a viewed file. Expect to find it open under Done, and in the
-   diff. Clear the search there and expect that file alone. Hide another file and expect it to stay.
-   Search for text in it, go to the match and expect that file alone.
+   diff. Click it, clear the search with Escape and expect that file alone. Do it again with the
+   cross in the field, with Backspace and, while a filter hides other files, with Show all. Then
+   search for a file that is not viewed, click it, clear the search and expect to stay there. Go
+   back to the viewed file, hide another one and expect it to stay. Search for text in it, go to the
+   match and expect that file alone.
 6. Reload both windows and expect the same marks, with the viewed files in a closed Done. Mark one
    file in each window, reload both and expect both marks. Open another worktree on the same branch
    and expect them there too. Switch to another branch and expect none.
@@ -954,7 +962,10 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    to stay. Right-click a line outside it and expect no menu of ours.
 4. Right-click the branch name and copy it. Copy it with Ctrl+K too. Expect Tab to skip the name.
    With a menu open, right-click a file and expect its menu instead. Open the menu of a selection,
-   press Ctrl+C and expect the menu gone and the text copied.
+   press Ctrl+C and expect the menu gone and the text copied. Double-click a word of the branch name
+   and drag over code. Open the View menu, press Escape and Ctrl+C, and expect the code. Comment on
+   a line, drag over other code and double-click a word of the comment. Press Escape and Ctrl+C, and
+   expect the word.
 5. With the keyboard alone, open the menu of a file in the tree and of a selection with Shift+F10.
    Expect it beside what it is for, with its first action marked. Go through every group with the
    arrow keys. In the menu of the file, type `path` and expect Path marked. Wait, type O and expect
@@ -1131,6 +1142,40 @@ Use a fresh fixture. Allow about three seconds for each change to show.
    away.
 5. Close a folder with such files. Expect a dot on it.
 
+## See only what changed since an earlier load
+
+Use a fresh fixture with an empty `XDG_DATA_HOME`.
+
+1. Expect “against main” under the branch, and nothing to happen on U. Edit two files and load.
+   Expect “main” and “2 edits since” with the time of the first load there, the edits in orange, and
+   the list to stay where it is. Click “main” and expect the branches to compare with. Narrow the
+   sidebar and expect the name of the base to give way first.
+2. Press U. Expect only those two files, the old lines in red and the new ones in green, and the
+   first edit to be the current one. The line says “Since” and the time. Point at it and expect the
+   branch that the review is compared with.
+3. Scroll, press U twice, and expect the line you read to stay in place both times. The files that
+   you closed or selected before are closed or selected again. The line is gray now. Do the same in
+   the middle of a new file, and expect the same edit to be the current one again.
+4. Press Space on an edit, then U. Expect the same lines marked as viewed in the whole branch.
+5. Comment on two lines and copy the comments. Edit one of the lines and a third place, load, make
+   another edit and load again. Expect the time of the load that you copied from. Press U and J.
+   Expect a stop at each edit, and at the comment on the line that nobody edited. Comment on a line
+   and copy, then delete the line and load. Expect the comment at the red line.
+6. Copy the same comments again, edit and load. Expect the same time as before.
+7. Commit the edits, then rebase onto a newer main and load. Expect no edits from main. Rebase onto
+   a main that edits one of your lines, and keep only yours. Expect the line of main in red and
+   yours in green.
+8. Hide the sidebar. Expect the line beside the button that opens it while its edits are new and
+   while they are shown, and not over the name of the file.
+9. Press Ctrl+R while the edits are shown. Expect the whole branch, and a gray line when nothing was
+   edited. Change a picture and load. Expect the comparison to say that a binary file changed.
+10. Make the folder `lagotto/loads` in `XDG_DATA_HOME` read-only, edit and load. Expect a message
+    that the next load cannot say what is new, and a review that works. Make it writable again.
+11. Load an edit, then pick another branch to compare with. Expect no edits there the first time. Go
+    back to the first branch and expect the same edits and time as before.
+12. Check out another branch while the edits are shown. Expect “now on” and its name beside “Since”,
+    and that to still go back to the whole branch.
+
 ## Review Markdown
 
 In a fresh disposable repository, commit a README.md on main with a heading, a paragraph, a list
@@ -1163,8 +1208,8 @@ end, the link destination and the comment. Run both hosts as above.
 
 In a disposable repository, commit a PNG and an SVG on main. On a feature branch, change part of the
 PNG, save another PNG again with the same pixels, add one, delete one and rename a text file to end
-in .png. Also make one PNG half as wide, shrink one from over 8 MB and empty an SVG. Run both hosts
-as above.
+in .png. Also make one PNG half as wide, shrink one from over 8 MB and one from 9,000 × 9,000
+pixels, and empty an SVG. Run both hosts as above.
 
 1. Check that both versions sit side by side with their sizes, and that orange marks only the pixels
    that changed. Expect a sentence instead of a third picture for the one with the same pixels.
@@ -1173,6 +1218,6 @@ as above.
 3. Expect one version for the added and the deleted picture, and Preview unavailable with Git's own
    message for the text file.
 4. Expect the orange marks to line up with the faint picture for the PNG that changed size. For the
-   one that shrank and the emptied SVG, expect the version that can be drawn, and “Cannot draw this
+   two that shrank and the emptied SVG, expect the version that can be drawn, and “Cannot draw this
    picture.” for the other. In a narrow window, no caption should cover the next picture.
 5. Overwrite the PNG without reloading, scroll far away and return. Expect the original versions.

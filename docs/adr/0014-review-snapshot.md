@@ -10,10 +10,11 @@ files can change between those actions.
 
 ## Decision
 
-Stream Git output into a temporary file per connected client. Index byte ranges and row counts while
-writing. Send the ordered file list and page heights first. Serve patch text by page number from the
-snapshot for both rendering and copying. Release it when the client disconnects or replaces the
-review. Before the app quits, wait for running saves and for the snapshot to be deleted.
+Stream Git output into a temporary file each time a review is loaded. Index byte ranges and row
+counts while writing. Send the ordered file list and page heights first. Serve patch text by page
+number from the snapshot for both rendering and copying. Release it when no connection shows it any
+more. A second connection can show a loaded review too, for [ADR 0045](./0045-changes-since.md).
+Before the app quits, wait for running saves and for the snapshot to be deleted.
 
 Load newer changes over a second connection, so a page number never needs to say which review it
 belongs to. The older review stays on screen, and keeps its snapshot, until the newer one is drawn.
@@ -57,8 +58,17 @@ pages of the second diff follow all others in the same series. Let the second ru
 algorithm. Git's default takes many seconds on a long file that was indented anew and edited all
 over.
 
+Copy the index first, and let these runs and the list of untracked files read that copy. A file that
+an agent stages in the meantime is then in the review, and only once.
+
 A file can change between the two runs. Use its second diff only when Git read the same content both
 times. Git leaves out a file where only whitespace changed, so check that in the first patch.
+
+Git stops when a file goes that it already listed. When a file or the branch changed since the load
+began, read all of it again, at most twice, and keep nothing of the read that failed. A file that
+went and is back as it was counts too, because its times on the disk differ. Git itself misses that
+only within the second in which it wrote its index. When nothing changed, take it that the
+repository itself cannot be read, and say so at once.
 
 Lines that a diff without whitespace changes leaves out can differ in their whitespace. Show those
 of the new version, like Git does for the lines around a change. Build that version from the copy of
@@ -75,22 +85,31 @@ Search text in the host, because the window only has the pages near the screen. 
 again for each search, one file at a time in the order of the tree, and stop at 1,000 matches. A
 newer search stops an older one. An index would make every review slower to open, and reading a
 million changed lines takes less than half a second. The window tells which hidden lines are open,
-and the host searches those too, in the version it copied. The window also tells which files hide
-whitespace changes, and the host searches the other diff of those. So one answer has every match in
-order and only what is drawn. Opening or closing lines, or hiding whitespace changes, searches
-again.
+and the host searches those too, in the version it copied. For rendered Markdown, the window tells
+the lines of every block that it draws, because a block can start or end beyond the lines that Git
+shows around a change. The host leaves out those that its diff has. The window also tells which
+files hide whitespace changes, and the host searches the other diff of those. So one answer has
+every match in order and only what is drawn. Opening or closing lines, drawing a document for the
+first time, or hiding whitespace changes, searches again.
 
 Copy changed raster images into the same temporary folder while opening the review, with a limit for
 each file and for all of them together. Read the old version from the base commit. Decide the image
 type from the bytes, because a file name can be wrong.
+
+Limit what a picture takes to draw as well, because a file of a few kilobytes can freeze the window
+and fill the memory. Leave out a raster image of more than 67,108,864 pixels, which is 8,192 by
+8,192, so photos of 50 million pixels still show. Read the size from the start of the file, and draw
+an image that does not say its size there. Leave out an SVG of more than 30,000 elements, and count
+an element each time that `use` repeats it, because the browser copies it each time. Both limits are
+numbers that we picked from measurements. Refuse such a version like one that takes too many bytes.
 
 ## Consequences
 
 Jumps have stable positions and page requests cannot mix later edits into a loaded review. Opening a
 review scans both diffs and needs temporary disk space proportional to them. Loading again picks up
 edits, and needs space for two snapshots for about half a minute. A cleanup that never ends would
-keep the app running without a window. Rows bound the work per page, but a very long line can still
-be costly.
+keep the app running without a window. Stopping its runner ends such an app after a few seconds.
+Rows bound the work per page, but a very long line can still be costly.
 
 ## Alternatives considered
 

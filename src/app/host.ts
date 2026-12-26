@@ -1,15 +1,4 @@
-import {
-  Clock,
-  Effect,
-  Layer,
-  Option,
-  Queue,
-  Schema,
-  Scope,
-  Exit,
-  Semaphore,
-  Struct,
-} from 'effect';
+import { Effect, Layer, Option, Queue, Schema, Scope, Exit, Semaphore, Struct } from 'effect';
 import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -26,8 +15,8 @@ import { showComment } from '../core/comments/comments.ts';
 import { savedComments } from '../core/comments/file.ts';
 import { codeAt, quoteLines } from '../core/comments/quotes.ts';
 import { startEditor } from '../core/editor/start.ts';
-import { readReview } from '../core/git/git.ts';
 import { countLines, noLines } from '../core/lineRanges.ts';
+import { savedLoads } from '../core/loads/file.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 import type {
   Cleared,
@@ -47,15 +36,18 @@ import { isEditedSince, keyOf } from '../core/viewed/queue.ts';
 import type { ClearedFile, MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
 import { ChosenBase, readViewed } from '../core/viewed/viewed.ts';
 import type { NewMark, ViewedFile, ViewedFiles } from '../core/viewed/viewed.ts';
+import { loadedReviews } from './loadedReviews.ts';
+import type { Loaded, OpenReview } from './loadedReviews.ts';
+import { openSinceView } from './sinceView.ts';
+import type { SinceView } from './sinceView.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
 
-type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
-
 interface Session {
-  readonly scope: Scope.Closeable;
+  readonly loaded: Loaded;
+  /** What the window shows, which is the comparison when there is one. */
   readonly review: OpenReview;
-  readonly opened: number;
+  readonly since?: SinceView & { readonly scope: Scope.Closeable };
 }
 
 interface ReadMarks {
@@ -239,13 +231,16 @@ export const host = Effect.fn('host')(function* (
       ).pipe(Effect.scoped),
   });
 
-  const lifetime = yield* Effect.scope;
+  /** Ends after the server, because the saves that the server waits for still read a snapshot. */
+  const lifetime = yield* Scope.fork(yield* Effect.scope);
 
   const sessions = new Map<number, Session>();
 
   const choices = savedChoices(folders);
   const viewed = savedViewed(folders.data);
   const comments = savedComments(folders.data);
+  const loads = savedLoads(folders.data);
+  const reviews = loadedReviews(root, loads, lifetime);
   /** What each comment is about, so that one that was deleted by mistake can come back as it was. */
   const quoted = new Map<string, SavedComment>();
   /** Held by a save. A reload waits for it, and so does deleting the snapshot that it reads. */
@@ -274,8 +269,6 @@ export const host = Effect.fn('host')(function* (
       }
     }
 
-    yield* Effect.forkIn(viewed.forgetOld, lifetime);
-
     const { returned, ...rest } = marks;
     const queue = readQueue(review, saved, returned);
 
@@ -302,8 +295,31 @@ export const host = Effect.fn('host')(function* (
     }
   });
 
+  /** Finds the base for one load, and remembers it once that is on screen. */
+  const askFor = (picked: typeof PickedBase.Type | undefined) => {
+    let before: ChosenBase | undefined;
+    let name: string | null | undefined;
+
+    const ask = Effect.fnUntraced(function* (place: OpenReview['place']) {
+      const { saved } = yield* saving.withPermit(viewed.open(place));
+
+      before = saved.base;
+      name = picked && isPickedFor(picked, place) ? picked.name : undefined;
+
+      return askBase(place, before, name);
+    });
+
+    /** Answers with what went wrong. */
+    const save = (review: OpenReview) =>
+      Effect.suspend(() => saving.withPermit(saveBase(review, before, name))).pipe(
+        Effect.match({ onSuccess: () => undefined, onFailure: ({ message }) => message }),
+      );
+
+    return { ask, save };
+  };
+
   const saveMarks = Effect.fn('saveMarks')(function* (
-    { review, opened }: Session,
+    { review, opened }: Loaded,
     marks: readonly (typeof Mark.Type)[],
     moved: readonly (typeof Placed.Type)[],
   ) {
@@ -517,8 +533,45 @@ export const host = Effect.fn('host')(function* (
 
     if (previous) {
       yield* saving.withPermit(Effect.void);
-      yield* Scope.close(previous.scope, Exit.void);
+
+      if (previous.since) {
+        yield* Scope.close(previous.since.scope, Exit.void);
+      }
+
+      yield* reviews.release(previous.loaded);
     }
+  });
+
+  const show = Effect.fn('show')(function* (loaded: Loaded, isSince: boolean) {
+    const [marks, commented] = yield* Effect.all([
+      readMarks(loaded.review),
+      readComments(loaded.review),
+    ]);
+
+    if (!isSince) {
+      return { session: { loaded, review: loaded.review }, marks, comments: commented };
+    }
+
+    const comparison = yield* loaded.comparison;
+
+    if (!comparison) {
+      return yield* new ReviewError({ message: 'There are no earlier changes to compare with.' });
+    }
+
+    const scope = yield* Scope.fork(lifetime);
+    const known = { comments: commented, saved: quoted, seen: loaded.seen };
+
+    const view = yield* openSinceView(loaded.review, comparison.since, known).pipe(
+      Scope.provide(scope),
+      Effect.onError(() => Scope.close(scope, Exit.void)),
+    );
+
+    return {
+      session: { loaded, review: view.review, since: { ...view, scope } },
+      marks: view.showMarks(marks),
+      comments: view.comments,
+      since: comparison.opened,
+    };
   });
 
   const disconnect = (id: number) => {
@@ -527,59 +580,52 @@ export const host = Effect.fn('host')(function* (
     return Effect.uninterruptible(clear(id));
   };
 
-  const handlers = Reviews.toLayer({
-    readReview: ({ base: picked }, { client }) => {
-      const gate = reloads.get(client.id) ?? Semaphore.makeUnsafe(1);
+  /** Shows a review in a window, in place of the one before. */
+  const open = (
+    client: number,
+    acquire: ReturnType<typeof reviews.load>,
+    view: 'whole' | 'since',
+    saveBaseOf?: ReturnType<typeof askFor>['save'],
+  ) => {
+    const gate = reloads.get(client) ?? Semaphore.makeUnsafe(1);
 
-      reloads.set(client.id, gate);
+    reloads.set(client, gate);
 
-      const reload = Effect.fnUntraced(function* (restore: typeof Effect.interruptible) {
-        yield* clear(client.id);
+    const reload = Effect.fnUntraced(function* (restore: typeof Effect.interruptible) {
+      yield* clear(client);
 
-        if (reloads.get(client.id) !== gate) {
-          return yield* Effect.interrupt;
-        }
+      if (reloads.get(client) !== gate) {
+        return yield* Effect.interrupt;
+      }
 
-        const scope = yield* Scope.fork(lifetime);
+      const loaded = yield* restore(acquire);
 
-        const opened = yield* Clock.currentTimeMillis;
+      const {
+        session,
+        since,
+        marks,
+        comments: commented,
+      } = yield* restore(show(loaded, view === 'since')).pipe(
+        Effect.onError(() => reviews.release(loaded)),
+      );
 
-        let before: ChosenBase | undefined;
-        let name: string | null | undefined;
+      sessions.set(client, session);
 
-        const ask = Effect.fnUntraced(function* (place: OpenReview['place']) {
-          const { saved } = yield* saving.withPermit(viewed.open(place));
+      if (reloads.get(client) !== gate) {
+        yield* clear(client);
 
-          before = saved.base;
-          name = picked && isPickedFor(picked, place) ? picked.name : undefined;
+        return yield* Effect.interrupt;
+      }
 
-          return askBase(place, before, name);
-        });
+      const forgetting = Effect.all([viewed.forgetOld, loads.forgetOld]);
 
-        const reading = readReview(root, ask);
+      yield* Effect.forkIn(choices.remember(session.review.repository), lifetime);
+      yield* Effect.forkIn(forgetting, lifetime);
 
-        const review = yield* restore(Scope.provide(reading, scope)).pipe(
-          Effect.onError(() => Scope.close(scope, Exit.void)),
-        );
-
-        const [marks, commented] = yield* restore(
-          Effect.all([readMarks(review), readComments(review)]),
-        ).pipe(Effect.onError(() => Scope.close(scope, Exit.void)));
-
-        if (reloads.get(client.id) !== gate) {
-          yield* Scope.close(scope, Exit.void);
-
-          return yield* Effect.interrupt;
-        }
-
-        sessions.set(client.id, { scope, review, opened });
-        yield* Effect.forkIn(choices.remember(review.repository), lifetime);
-
-        const problem = yield* saving
-          .withPermit(saveBase(review, before, name))
-          .pipe(Effect.match({ onSuccess: () => undefined, onFailure: ({ message }) => message }));
-
-        const shown = Struct.pick(review, [
+      const review = {
+        id: loaded.id,
+        ...(since === undefined ? {} : { since }),
+        ...Struct.pick(session.review, [
           'branch',
           'base',
           'files',
@@ -587,17 +633,39 @@ export const host = Effect.fn('host')(function* (
           'defaultBase',
           'leftBase',
           'baseNote',
-        ]);
+        ]),
+      };
 
-        return {
-          review: shown,
-          // Marks and base share a file, so why it cannot be read says more than why it is not saved.
-          marks: { ...(problem === undefined ? {} : { problem }), ...marks },
-          comments: commented,
-        };
-      });
+      const problem = saveBaseOf && (yield* saveBaseOf(loaded.review));
 
-      return gate.withPermit(Effect.uninterruptibleMask(reload));
+      return {
+        review,
+        // Marks and base share a file, so why it cannot be read says more than why it is not saved.
+        marks: { ...(problem === undefined ? {} : { problem }), ...marks },
+        comments: commented,
+      };
+    });
+
+    return gate.withPermit(Effect.uninterruptibleMask(reload));
+  };
+
+  const handlers = Reviews.toLayer({
+    readReview: ({ base: picked }, { client }) => {
+      const { ask, save } = askFor(picked);
+
+      return open(client.id, reviews.load(ask), 'whole', save);
+    },
+    showLoaded: ({ id, view }, { client }) => open(client.id, reviews.share(id), view),
+    findSince: (_, { client }) =>
+      Effect.map(sessions.get(client.id)?.loaded.comparison ?? reviewGone, (found) =>
+        found ? { opened: found.opened, edits: found.since.edits } : null,
+      ),
+    noteCopy: ({ comments: copied }, { client }) => {
+      const session = sessions.get(client.id);
+
+      return session
+        ? Effect.uninterruptible(reviews.noteCopy(session.loaded, copied))
+        : reviewGone;
     },
     findBases: (_, { client }) => sessions.get(client.id)?.review.findBases ?? reviewGone,
     findChanges: (_, { client }) =>
@@ -612,9 +680,16 @@ export const host = Effect.fn('host')(function* (
       const session = sessions.get(client.id);
 
       // Reloading the page right after a mark must not stop the save.
-      return session
-        ? Effect.uninterruptible(saving.withPermit(saveMarks(session, marks, places)))
-        : reviewGone;
+      if (!session) {
+        return reviewGone;
+      }
+
+      const { loaded, since } = session;
+      const taken = since ? since.takeMarks(marks, places) : { marks, places };
+
+      return Effect.uninterruptible(
+        saving.withPermit(saveMarks(loaded, taken.marks, taken.places)),
+      );
     },
     saveComments: ({ comments: changes }, { client }) => {
       const session = sessions.get(client.id);

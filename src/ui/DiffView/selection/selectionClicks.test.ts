@@ -59,6 +59,9 @@ let caret: { readonly offsetNode: unknown; readonly offset: number } | undefined
 
 const page = new EventTarget();
 
+/** Lets go of the text that the browser itself selected, such as in a comment. */
+const dropText = vi.fn<() => void>();
+
 beforeEach(() => {
   vi.stubGlobal('Element', FakeElement);
   vi.stubGlobal('HTMLElement', FakeElement);
@@ -69,6 +72,7 @@ beforeEach(() => {
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
 
   vi.stubGlobal('document', {
+    getSelection: () => ({ removeAllRanges: dropText }),
     caretPositionFromPoint: () => caret && { ...caret, getClientRect: () => null },
     createRange: () => {
       let length = 0;
@@ -86,6 +90,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  dropText.mockClear();
 });
 
 const prepare = (passages: readonly (readonly [FakeElement, Passage])[] = []) => {
@@ -158,6 +163,16 @@ test.each([
   click(second, 4, times);
 
   expect(selected()).toEqual(selects);
+});
+
+test('a line that is selected with a third click goes before text selected elsewhere', () => {
+  const { click } = prepare();
+
+  click(second, 4, 2);
+  dropText.mockClear();
+  click(second, 4, 3);
+
+  expect(dropText).toHaveBeenCalled();
 });
 
 test('a third click that turns into a drag selects no line', () => {

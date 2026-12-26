@@ -1,0 +1,159 @@
+import { Struct } from 'effect';
+
+import { noFile } from '../../../core/review.ts';
+import type { ShownComment } from '../../../core/review.ts';
+import { moveBeside } from '../../beside/beside.ts';
+import { sameFiles } from '../../reload/sameFiles.ts';
+import type { SameFiles } from '../../reload/sameFiles.ts';
+import type { Ready } from '../definition.ts';
+import { moveMatches, showNewer } from './newer.ts';
+
+type Newer = Parameters<typeof showNewer>[1];
+
+/** Whether only the changes since an earlier load are on screen. */
+export const isSince = ({ review }: Pick<Ready, 'review'>): boolean => review.since !== undefined;
+
+/** Whether there is anything to show since an earlier load. */
+export const hasSince = ({ since }: Pick<Ready, 'since'>): boolean => (since?.edits ?? 0) > 0;
+
+/** Where a version starts that does not go on from where the reader was. */
+export const startIn = ({ startsAt }: Pick<Ready, 'startsAt'>): { startsAt?: number } =>
+  startsAt === undefined ? {} : { startsAt };
+
+/** What the reader goes back to in the whole review. */
+const leaveWhole = (model: Ready): Ready['whole'] => ({
+  files: model.review.files,
+  ...Struct.pick(model, [
+    'query',
+    'only',
+    'kinds',
+    'selection',
+    'anchor',
+    'pinned',
+    'closed',
+    'viewed',
+    'changed',
+    'updated',
+    'exposed',
+    'order',
+    'sorted',
+    'listed',
+  ]),
+});
+
+/** What was picked in the whole review must not hide an edit. */
+const everyFile = { query: '', only: '', kinds: [], selection: [], anchor: [], pinned: undefined };
+
+/** Goes on from the whole review as the reader left it, with what they did since. */
+const returnToWhole = (model: Ready): Ready => {
+  if (!model.whole) {
+    return model;
+  }
+
+  const { files, ...left } = model.whole;
+  const same = sameFiles(model.review.files, files);
+
+  const move = (comment: typeof ShownComment.Type) =>
+    comment.kind === 'review' ? comment : { ...comment, index: same.now(comment.index) ?? noFile };
+
+  return {
+    ...model,
+    ...left,
+    ...moveMatches(model, same),
+    review: { ...model.review, files },
+    whole: undefined,
+    selected: same.now(model.selected) ?? left.listed[0] ?? 0,
+    pointed: undefined,
+    recent: same.allNow(model.recent),
+    openMatches: same.allNow(model.openMatches),
+    comments: model.comments.map(move),
+    deletedComments: model.deletedComments.map(({ comments, order }) => ({
+      comments: comments.map(move),
+      order,
+    })),
+    beside: moveBeside(
+      model.beside,
+      same.now,
+      files.map(({ path }) => path),
+    ),
+  };
+};
+
+/** Another view of the same load is as much out of date. */
+const moveNews = ({ newer }: Pick<Ready, 'newer'>, { now }: SameFiles): Ready['newer'] => {
+  if (!newer) {
+    return undefined;
+  }
+
+  const files = newer.files.flatMap((file) => {
+    const index = now(file.index);
+
+    return index === undefined ? [] : [{ ...file, index }];
+  });
+
+  return { ...newer, files, added: newer.added + newer.files.length - files.length };
+};
+
+/** Whether a load brought the same code, as far as the versions of the files say. */
+const isSameCode = (before: Ready['review'], now: Ready['review']) =>
+  before.branch === now.branch &&
+  before.files.length === now.files.length &&
+  before.files.every(({ path, version }, index) => {
+    const file = now.files[index];
+
+    return version !== undefined && file?.path === path && file.version === version;
+  });
+
+/** Shows the review that was read for a load, or for another view of what is loaded. */
+export const showRead = (model: Ready, newer: Newer): Ready => {
+  const { view } = model.load;
+  const { since } = model;
+
+  if (view === 'newest') {
+    const before = returnToWhole(model);
+    const next = showNewer(before, newer);
+
+    return {
+      ...next,
+      since: undefined,
+      seenSince: isSameCode(before.review, next.review) ? model.seenSince : undefined,
+      sinceProblem: undefined,
+      startsAt: undefined,
+      holdsCurrent: false,
+    };
+  }
+
+  const left = returnToWhole(model);
+  const from = view === 'since' ? { ...left, ...everyFile } : left;
+  const next = showNewer(from, newer);
+  const same = sameFiles(model.review.files, newer.review.files);
+
+  const shown = {
+    ...next,
+    load: { ...next.load, ...Struct.pick(model.load, ['left']) },
+    gone: undefined,
+    newer: moveNews(model, same),
+    baseNotice: model.baseNotice,
+    bases: model.bases,
+    startsAt: undefined,
+    holdsCurrent: true,
+  };
+
+  if (view === 'whole' || !since) {
+    return { ...shown, reached: 'Whole branch' };
+  }
+
+  const closed = new Set(shown.closed);
+  const first = shown.listed.find((index) => !closed.has(index));
+  const start = since.isNew && first !== undefined ? { selected: first, startsAt: first } : {};
+
+  return {
+    ...shown,
+    ...start,
+    whole: leaveWhole(model),
+    since: { ...since, isNew: false },
+    seenSince: since.opened,
+    updated: [],
+    reached: 'Changes since ' + since.when,
+  };
+};

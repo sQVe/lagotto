@@ -26,7 +26,10 @@ export const savedComments = (
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
 } => {
   const turn = Semaphore.makeUnsafe(1);
-  /** The ids of all comments that a save found or changed, in the order they were written. */
+  /**
+   * The ids of all comments that a save found or changed, in the order they were written. A deleted
+   * comment that comes back after a restart goes last.
+   */
   const order = new Set<string>();
 
   const fileOf = (place: Place): SavedFile<SavedComments> => ({
