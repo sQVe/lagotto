@@ -21,11 +21,15 @@ its `.gitattributes`, and two rules there hide code: with `-diff`, Git shows a f
 lines, and with `ident`, it leaves out what a line holds between `$Id:` and `$`. A reader may not
 trust the branch, so it must not decide what they get to see, as in
 [ADR 0025](./0025-repository-file.md). When a rule of the branch hides code in a file whose name is
-one of code, read the diff of that file by the rules of the commit that the review compares with.
+one of code, read the diff of that file by the rules of the commit that the review compares with. Do
+the same for `.gitattributes` itself, so that a rule cannot hide the rules.
+
+When that code has no space in it, Git replaces it on the disk with an id as it checks the file out,
+but the commit still holds it. Compare the staged content of such a file instead.
 
 A rule that this commit has too counts as always, and so does one that the reader made in Git's own
-folder. So do all rules for other files, such as documents and lock files, and those about anything
-else, such as line endings and Git LFS.
+folder. So do all rules for other files, such as documents, lock files and `package.json`, which
+then say "Binary files differ". So do rules about anything else, such as line endings and Git LFS.
 
 ## Consequences
 
@@ -39,7 +43,9 @@ and filters that the branch gives it, and shows the ids that Git wrote into it. 
 more changed lines. A Git that is too old to read rules from a commit hides the code as before.
 
 Code that is only on the disk, between the signs of an id, stays out of the review when nothing else
-in the file changed. Git takes that file for an unchanged one, and never commits the code.
+in the file changed. Git takes that file for an unchanged one, and never commits the code. Code that
+Git replaced on the disk stays out while the rest of the file has edits that are not staged, because
+the review then has to show those.
 
 ## Alternatives considered
 

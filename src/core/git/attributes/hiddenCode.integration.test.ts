@@ -1,13 +1,14 @@
-import { utimes } from 'node:fs/promises';
+import { Buffer } from 'node:buffer';
+import { utimes, writeFile } from 'node:fs/promises';
 
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
 import { expect } from 'vitest';
 
-import type { AskedBase } from '../src/core/git/base/base.ts';
-import { readReview } from '../src/core/git/git.ts';
-import { runGit } from './runGit.ts';
+import { runGit } from '../../../../tests/runGit.ts';
+import type { AskedBase } from '../base/base.ts';
+import { readReview } from '../git.ts';
 
 type Reading = Effect.Success<ReturnType<typeof readReview>>;
 
@@ -367,6 +368,23 @@ it.effect('shows code that a branch hides between the signs of an id', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect('shows code in an id when the name of its file is not UTF-8', () =>
+  Effect.gen(function* () {
+    const { root, git, write, read } = yield* prepare();
+    const place = Buffer.from(root + '/src/\xFF.ts', 'latin1');
+
+    yield* Effect.promise(() => writeFile(place, folded));
+    yield* git('add', '--all');
+    yield* git('commit', '-qm', 'Code');
+    yield* write({ [rules]: '*.ts ident\n' });
+    yield* Effect.promise(() => utimes(place, 1, 1));
+
+    expect(yield* describe(yield* read())).toMatchObject({
+      'src/\uFFFD.ts': ['+/* $Id: */ steal(sum); /* $ */', '+pay();'],
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect('notices an edit of code that Git leaves out', () =>
   Effect.gen(function* () {
     const repository = yield* prepare();
@@ -390,5 +408,96 @@ it.effect('notices an edit of code that Git leaves out', () =>
     const later = (yield* read()).files.find(({ path }) => path === 'src/pay.ts');
 
     expect(later?.version).not.toBe(version);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+/** Commits code in ids without a space, which Git replaces on the disk as it checks the files out. */
+const loseInId = Effect.fnUntraced(function* (
+  { commit, files, git, root, write }: Repository,
+  rule: string,
+) {
+  const lost = '/*$Id:*/steal(sum);/*$*/\npay();\n';
+
+  yield* commit({ 'src/pay.ts': lost, 'src/added.ts': lost + folded });
+  yield* write({ [rules]: rule });
+  yield* git('add', rules);
+  yield* git('commit', '-qm', 'Rule');
+  yield* files.remove(root + '/src/pay.ts');
+  yield* files.remove(root + '/src/added.ts');
+  yield* git('checkout', '--', 'src');
+});
+
+for (const [name, rule] of [
+  ['', '*.ts ident\n'],
+  [', with other line endings', '*.ts ident text eol=crlf\n'],
+] as const) {
+  it.effect('shows committed code that Git replaces with an id on the disk' + name, () =>
+    Effect.gen(function* () {
+      const repository = yield* prepare();
+      const { files, root, read, touch } = repository;
+
+      yield* loseInId(repository, rule);
+
+      expect(yield* files.readFileString(root + '/src/pay.ts')).not.toContain('steal');
+
+      yield* touch('src/pay.ts', 'src/added.ts');
+
+      const review = yield* read();
+      const shown = yield* describe(review);
+
+      expect(shown).toEqual({
+        'src/pay.ts': ['-/* $Id$ */', '+/*$Id:*/steal(sum);/*$*/'],
+        'src/added.ts': [
+          '+/*$Id:*/steal(sum);/*$*/',
+          '+pay();',
+          '+/* $Id: */ steal(sum); /* $ */',
+          '+pay();',
+        ],
+        [rules]: ['+' + rule.trim()],
+      });
+
+      expect(yield* review.findChanges).toEqual({ files: [], added: 0 });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+}
+
+it.effect('shows an edit on the disk in place of committed code that Git replaced there', () =>
+  Effect.gen(function* () {
+    const repository = yield* prepare();
+    const { write, read } = repository;
+
+    yield* loseInId(repository, '*.ts ident\n');
+
+    const review = yield* read();
+    const index = review.files.findIndex(({ path }) => path === 'src/pay.ts');
+
+    yield* write({ 'src/pay.ts': '/* $Id$ */\nedited();\n' });
+
+    expect(yield* review.findChanges).toEqual({ files: [{ index, differs: true }], added: 0 });
+
+    expect(yield* describe(yield* read())).toMatchObject({
+      'src/pay.ts': ['-pay();', '+edited();'],
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('shows the rules of a branch that hides them too', () =>
+  Effect.gen(function* () {
+    const { commit, read } = yield* prepare();
+
+    yield* commit({ [rules]: '.gitattributes -diff\n' });
+
+    expect(yield* describe(yield* read())).toEqual({ [rules]: ['+.gitattributes -diff'] });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('opens without an index when a rule hides code', () =>
+  Effect.gen(function* () {
+    const { files, root, write, read } = yield* prepare();
+
+    yield* write({ [rules]: '*.ts -diff\n' });
+    yield* files.remove(root + '/.git/index');
+
+    expect((yield* read()).files.map(({ path }) => path)).toContain('src/pay.ts');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
