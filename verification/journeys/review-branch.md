@@ -273,7 +273,7 @@ Use a TypeScript branch where a changed file calls a function from a file that d
 5. Right-click a name and choose Show definition and uses. Expect the name selected and its list.
    Right-click inside a longer selection and expect that selection kept. Run it from Ctrl+K too.
 6. Search for a name with Ctrl+F, go through the lines with the arrows and press D on one. Expect
-   the name in that line, and Backspace to return to the search.
+   the name in that line, and Backspace to return to that line of the search.
 7. Look up a property of an object. Expect the words “Lagotto cannot tell where this is defined” and
    the places with the same name apart, closed with their number when there are more than 20.
 8. Look up a name on a removed line. Expect places from before the change.
@@ -315,7 +315,9 @@ Use the same fixture, with a word that is in several files, on added, removed an
 11. Hide a folder with matches. Expect the count to say how many hidden files match. Press Show all
     in the sidebar and expect the search to stay, with the same match current.
 12. Drag the area as narrow as it goes, in light and dark. Expect to read what you type and to see
-    where each line matches. Open the comments, then the search, and expect “Back to comments”.
+    where each line matches. In Electron, expect the lines to reach the edge of the window, with
+    room for the window buttons only in the header. Open the comments, then the search, and expect
+    “Back to comments”.
 13. With a screen reader, press Ctrl+F. Expect it to say what the field searches, then the number of
     matches.
 14. Search for a word that is in changed lines and in hidden lines of the same file. Expect only the
