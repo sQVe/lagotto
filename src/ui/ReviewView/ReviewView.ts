@@ -233,6 +233,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                 ReviewMessage.AskedName({ at: nameIn(review.files, at), wentOn }),
               MarkedLines: ({ picked, viewed, go }) =>
                 ReviewMessage.MarkedLines({ picked, viewed, go }),
+              PressedComment: () => ReviewMessage.PressedComment(),
               ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
               DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
             },

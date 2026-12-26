@@ -5,13 +5,14 @@ import { Html } from 'effect/ui/html';
 import { CommentKey } from '../../core/choices/choices.ts';
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
 import { commentedFile, layouts, noFile, ShownComment, Start } from '../../core/review.ts';
-import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
+import { nearestNow, sameDiff, sameFiles, stillListed } from '../reload/sameFiles.ts';
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { leavePlace, leftPlace, watchPlace } from './kept/leftPlaces.ts';
 import { moveKeptAndLost } from './kept/moveKeptAndLost.ts';
 import { Pages, readersFor } from './pageReaders.ts';
 import { swapVersions } from './versions.ts';
+import type { Subject } from './versions.ts';
 import { viewport } from './viewport.ts';
 
 const Picked = Schema.Struct({
@@ -212,6 +213,8 @@ const Messages = UiSchema.TaggedEnum({
   AskedName: { at: Schema.UndefinedOr(NameSpot), wentOn: Schema.Boolean },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
   MarkedLines: { picked: Schema.Array(Picked), viewed: Schema.Boolean, go: Schema.Boolean },
+  /** The reader wants to comment on the lines that are selected. */
+  PressedComment: {},
   /** The text of a comment changed. */
   ChangedComment: { comment: ShownComment },
   /** A comment was deleted or emptied. It has the text to bring back. */
@@ -241,7 +244,8 @@ const isSameList = (a: readonly number[], b: readonly number[]) => {
 
 type Send = (message: typeof Messages.Type) => void;
 
-const reportTo = (send: Send) => ({
+const reportTo = (send: Send, putOff: () => void) => ({
+  putOff,
   active: (index: number) => {
     send(Messages.Scrolled({ index }));
   },
@@ -311,6 +315,9 @@ const reportTo = (send: Send) => ({
   lines: (picked: readonly (typeof Picked.Type)[], marked: boolean, go: boolean) => {
     send(Messages.MarkedLines({ picked, viewed: marked, go }));
   },
+  pressedComment: () => {
+    send(Messages.PressedComment());
+  },
   commented: (comment: typeof ShownComment.Type) => {
     send(Messages.ChangedComment({ comment }));
   },
@@ -339,7 +346,7 @@ const drawReview = (
   node: HTMLElement,
   readers: ReturnType<typeof readersFor>,
   given: Given,
-  send: Send,
+  report: ReturnType<typeof reportTo>,
   kept?: KeptReview,
 ) => {
   const { files, sequence, version } = given;
@@ -358,7 +365,7 @@ const drawReview = (
   const isMoving = kept !== undefined && startsAt !== undefined;
   const older = isMoving ? { ...kept, place: undefined, picked: undefined, lost: undefined } : kept;
 
-  const view = viewport(pane, files, readers, reportTo(send), {
+  const view = viewport(pane, files, readers, report, {
     ...given,
     ...(older && { kept: older }),
   });
@@ -409,7 +416,9 @@ const drawReview = (
       view.foldAll(false);
     },
     copy: view.copy,
-    comment: view.comment,
+    comment: () => {
+      view.comment();
+    },
     compare: view.compare,
     name: view.names.ask,
     locate: view.locate,
@@ -486,6 +495,21 @@ const drawReview = (
     show: view.show,
     /** What the reader typed that the review did not know of when this version was left. */
     writing: () => view.writing(comments),
+    holdPlace: view.holdPlace,
+    subject: async (): Promise<Subject | undefined> => {
+      const about = await view.subject();
+      const file = about && files[about.index];
+
+      return file && { file, covered: about.covered };
+    },
+    comment: ({ file, covered }: Subject) => {
+      const index = sameDiff(file, files);
+
+      // In another diff, the same lines can be other code.
+      if (index !== undefined) {
+        view.comment({ index, covered });
+      }
+    },
     attaching: view.attaching,
     findPage: view.findPage,
     write: view.write,
@@ -522,7 +546,7 @@ export const RenderDiff = Mount.makeStream(
         const requests = yield* Queue.unbounded<Effect.Effect<void>>();
         const batches = yield* Queue.unbounded<Effect.Effect<unknown>>();
 
-        const drawVersion = (given: Given, kept?: KeptReview) => {
+        const drawVersion = (given: Given, putOff: () => void, kept?: KeptReview) => {
           const { version } = given;
           const source = pages.at?.(version) ?? pages;
 
@@ -541,7 +565,7 @@ export const RenderDiff = Mount.makeStream(
             closed,
           );
 
-          const drawn = drawReview(node, readers, given, send, kept);
+          const drawn = drawReview(node, readers, given, reportTo(send, putOff), kept);
 
           return drawn;
         };
@@ -604,11 +628,18 @@ export const RenderDiff = Mount.makeStream(
     ),
 );
 
-/** What the reader writes in an older version counts too, although its lines have other numbers. */
+/**
+ * A comment that the reader starts or writes in an older version counts too, although its lines have
+ * other numbers.
+ */
 const commentNow = (
   { comments }: Pick<typeof Props.Type, 'comments'>,
   message: typeof Messages.Type,
 ): typeof Messages.Type | undefined => {
+  if (Messages.guards.PressedComment(message)) {
+    return message;
+  }
+
   if (!('comment' in message)) {
     return undefined;
   }

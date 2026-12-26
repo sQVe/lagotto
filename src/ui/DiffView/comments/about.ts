@@ -1,5 +1,6 @@
 import { countLines } from '../../../core/lineRanges.ts';
 import type { Gaps } from '../gaps/gaps.ts';
+import { countStarts, pagesIn } from '../layout/place.ts';
 import type { Layout } from '../layout/place.ts';
 import { blockKey } from '../layout/reviewLayout.ts';
 import type { Block, Documents } from '../layout/reviewLayout.ts';
@@ -13,9 +14,9 @@ import type { Row } from '../prose/markdown.ts';
 import type { Selected } from '../selection/selection.ts';
 import { aroundOf } from './around.ts';
 import type { Comments } from './comments.ts';
-import { coverSelection } from './lines.ts';
+import { coverSelection, lastLine } from './lines.ts';
 import type { Covered, SelectedPage } from './lines.ts';
-import { coverRows } from './rendered.ts';
+import { coverRows, placeInRows } from './rendered.ts';
 import type { Cut } from './words.ts';
 
 /** Lines to comment on, and where the first of them is. */
@@ -27,10 +28,13 @@ export interface About {
   readonly last: Block;
 }
 
+/** Lines to comment on, also when they are from another version of the review. */
+export type Asked = Pick<About, 'index' | 'covered'>;
+
 interface Context {
   readonly comments: Pick<Comments, 'fits'>;
   readonly blocks: () => readonly Block[];
-  readonly documents: Pick<Documents, 'loaded'>;
+  readonly documents: Pick<Documents, 'loaded' | 'rendered'>;
   readonly gaps: Pick<Gaps, 'partsOf'>;
   readonly cache: Pick<PageCache, 'load'>;
   readonly diffOf: PageRenderer['diffOf'];
@@ -61,6 +65,8 @@ export const commentSubjects = ({
   readonly aboutSelected: () => Promise<About | undefined>;
   /** What is selected, or else the current change. */
   readonly aboutHere: () => Promise<About | undefined>;
+  /** What is at these lines, which an older version of the review had too. */
+  readonly aboutAgain: (asked: Asked) => About | undefined;
   readonly pageOf: (about: About) => Promise<Block | undefined>;
 } => {
   const rowsOf = async (block: Block) =>
@@ -189,6 +195,27 @@ export const commentSubjects = ({
 
   const aboutHere = () => (selected().length > 0 ? aboutSelected() : aboutCurrent());
 
+  const aboutAgain = ({ index, covered }: Asked): About | undefined => {
+    const inFile = blocks().filter((block) => block.index === index);
+    const [top] = inFile;
+
+    if (!top) {
+      return undefined;
+    }
+
+    const rows = documents.rendered.has(index) ? documents.loaded.get(index)?.visible : undefined;
+    const place = rows && placeInRows(rows, covered);
+    const row = place && rows[place.at];
+    const version = covered.under === 'old' ? 0 : 1;
+    const starts = countStarts(top.file, layout());
+    const part = starts.findLastIndex((start) => start[version] <= lastLine(covered));
+    const page = pagesIn(top.file, layout()).first + part;
+    // Lines that the reader opened can come before the first page.
+    const block = inFile.find((one) => (row ? one.row === row : one.page === page)) ?? top;
+
+    return { index, covered, first: { block, row: 0 }, last: block };
+  };
+
   /** Finds the page that a new comment is drawn on, from the page of its first line. */
   const pageOf = async ({ covered, first, last }: About): Promise<Block | undefined> => {
     const { block: start } = first;
@@ -220,5 +247,5 @@ export const commentSubjects = ({
     return search(place);
   };
 
-  return { aboutSelected, aboutHere, pageOf };
+  return { aboutSelected, aboutHere, aboutAgain, pageOf };
 };

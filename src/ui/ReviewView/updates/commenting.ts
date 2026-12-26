@@ -7,7 +7,7 @@ import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { moveTo } from '../moving.ts';
 import { saveComments } from '../sending.ts';
-import { afterSave, refuseLoad } from '../versions/loading.ts';
+import { afterSave, refuseLoad, startOver } from '../versions/loading.ts';
 
 type Shown = typeof ShownComment.Type;
 
@@ -30,9 +30,17 @@ export const commentingUpdates = {
   RequestedComment: ReviewDefinition.update('RequestedComment', (context) =>
     context.set(context.model).run(HtmlCommand.waitForPaint(() => ReviewMessage.PressedComment())),
   ),
-  PressedComment: ReviewDefinition.update('PressedComment', ({ model }) =>
-    model.state === 'ready' ? moveTo(model, 'comment', model.selected) : model,
-  ),
+  PressedComment: ReviewDefinition.update('PressedComment', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const next = startOver(moveTo(model, 'comment', model.selected));
+
+    return context.set(next.model).run(...next.run);
+  }),
   ChangedComment: ReviewDefinition.update('ChangedComment', (context, { comment }) => {
     if (context.model.state !== 'ready') {
       return context.model;

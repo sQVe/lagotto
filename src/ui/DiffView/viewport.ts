@@ -14,6 +14,7 @@ import { commentSubjects } from './comments/about.ts';
 import { diffComments } from './comments/comments.ts';
 import { comparing } from './comments/comparing.ts';
 import { commentPainting } from './comments/painting.ts';
+import { starting } from './comments/starting.ts';
 import { writtenPage } from './comments/writtenPage.ts';
 import { fileStates } from './fileHeader/fileStates.ts';
 import { fileHeaders, watchHeaders } from './fileHeader/headers.ts';
@@ -381,9 +382,7 @@ export const viewport = (
     mark() {
       presses.pressSelected();
     },
-    comment() {
-      actions.comment();
-    },
+    comment: report.pressedComment,
   });
 
   const width = textWidth([ruler.card, ruler.columns]);
@@ -542,30 +541,19 @@ export const viewport = (
   });
 
   const actions = {
-    comment: () => {
-      if (announce.isHeldBack()) {
-        return;
-      }
-
-      presses.once(async (isHere) => {
-        const about = await subjects.aboutHere();
-        const page = about && (await subjects.pageOf(about));
-
-        if (!page || !isHere()) {
-          return;
-        }
-
-        clear();
-
-        if (!mounted.has(blockKey(page))) {
-          spot.stopSettling();
-          scrolling.seek(page.top);
-          draw();
-        }
-
-        comments.add(about.index, about.covered);
-      });
-    },
+    comment: starting({
+      ...review,
+      comments,
+      subjects,
+      once: presses.once,
+      isHeldBack: announce.isHeldBack,
+      putOff: report.putOff,
+      goTo(top) {
+        spot.stopSettling();
+        scrolling.seek(top);
+        draw();
+      },
+    }),
     followScroll: () => {
       if (swap.putOff()) {
         return;
@@ -691,6 +679,8 @@ export const viewport = (
     copy: selecting.copy,
     locate,
     comment: actions.comment,
+    subject: subjects.aboutHere,
+    holdPlace: list.holdPlace,
     compare: comparing({ ...arranged, aboutHere: subjects.aboutHere, report: report.compared }),
     names,
     showComments: comments.set,
