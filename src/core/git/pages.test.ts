@@ -1,7 +1,10 @@
 import { Buffer } from 'node:buffer';
 
+import { it } from '@effect/vitest';
+import { Effect, Schema } from 'effect';
 import { test, expect } from 'vitest';
 
+import { quoteName } from './capture.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 
@@ -107,9 +110,53 @@ test('keeps the raw Git separator across empty chunks and split UTF-8 filenames'
 
   expect(readNames(names, Buffer.from('\0diff --git'))).toEqual({
     entries: ['M', '🦊.md'],
+    bytes: ['M', '\xf0\x9f\xa6\x8a.md'],
     patch: Buffer.from('diff --git'),
   });
 });
+
+const pieces = ['a', '1', ' ', ' b/', '"', '\\', '\n', '\u007f', 'é', '🦊'] as const;
+const name = Schema.Array(Schema.Literals(pieces));
+
+const listedFile = Schema.Struct({
+  from: name,
+  path: name,
+  isMoved: Schema.Boolean,
+  hasPatch: Schema.Boolean,
+});
+
+it.effect.prop(
+  'finds the file of each patch by its name, whichever listed files have no patch',
+  [Schema.NonEmptyArray(listedFile)],
+  ([made]) =>
+    Effect.sync(() => {
+      const all = made.map(({ isMoved, hasPatch, ...names }, index) => {
+        const path = index + names.path.join('');
+        const from = isMoved ? index + names.from.join('') : path;
+        const status = ':100644 100644 ' + index + ' 0 ' + (isMoved ? 'R090' : 'M');
+
+        return {
+          file: { path, old: String(index) },
+          fields: isMoved ? [status, from, path] : [status, path],
+          patch: hasPatch ? `diff --git ${quoteName('a/' + from)} ${quoteName('b/' + path)}\n` : '',
+        };
+      });
+
+      const list = all.flatMap(({ fields }) => fields).join('\0') + '\0\0';
+      const patches = all.map(({ patch }) => patch).join('');
+      const listed = readNames([], Buffer.from(list + patches));
+      const index: PatchIndex = { files: [], slices: [] };
+      const parser = indexPatch(listed, index.files, index.slices, 0);
+
+      parser.push(listed?.patch ?? Buffer.of());
+      parser.finish();
+
+      const found = index.files.map(({ path, old }) => ({ path, old }));
+      const expected = all.filter(({ patch }) => patch !== '').map(({ file }) => file);
+
+      expect(found).toEqual(expected);
+    }),
+);
 
 test('anchors a deletion-only continuation after late additions on the previous page', () => {
   const index: PatchIndex = { files: [], slices: [] };
@@ -291,6 +338,36 @@ test('stops count on across hunks, also when Git shows no lines around an edit',
   expect(bare?.stops).toEqual([
     [0, 5],
     [2, 21],
+  ]);
+});
+
+test('a comment under unchanged lines is a stop, unless an edit is within three lines', () => {
+  const index: PatchIndex = { files: [], slices: [] };
+
+  const comments = new Map([
+    [2, 3],
+    [6, 7],
+    [14, 14],
+    [30, 30],
+  ]);
+
+  const parser = indexPatch(['M', 'a'], index.files, index.slices, 0, new Map([['a', comments]]));
+
+  parser.push(
+    Buffer.from('diff --git a/a b/a\n@@ -1,40 +1,41 @@\n' + same(15) + '+edit\n' + same(25)),
+  );
+
+  parser.finish();
+
+  expect(index.files[0]?.stops).toEqual([
+    [1, 2],
+    [15, 16],
+    [29, 30],
+  ]);
+
+  expect(index.files[0]?.commented).toEqual([
+    [2, 7],
+    [30, 30],
   ]);
 });
 

@@ -19,3 +19,9 @@ test.for([
 ] as const)('a file header sets the folder of %s apart from its name', ([path, folder, name]) => {
   expect(splitPath(path)).toEqual({ folder, name });
 });
+
+test('a file whose name has line breaks takes one line in its header', () => {
+  const shown = { folder: 'odd folder/', name: 'two lines.ts' };
+
+  expect(splitPath('odd\nfolder/two\nlines.ts')).toEqual(shown);
+});

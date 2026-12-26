@@ -5,7 +5,7 @@ import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Effect, FileSystem, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 
 import { createFixture } from '../scripts/fixture.ts';
 import { readReview } from '../src/core/git/git.ts';
@@ -61,6 +61,37 @@ it.effect('explains a non-repository', () =>
     const files = yield* FileSystem.FileSystem;
     const root = yield* files.makeTempDirectoryScoped();
     expect((yield* Effect.flip(readReview(root))).message).toContain('not a Git repository');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('says why Git does not open a repository', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.writeFileString(root + '/.git/config', '[broken\n');
+
+    expect((yield* Effect.flip(readReview(root))).message).toBe(
+      'Git cannot open this repository: bad config line 1 in file .git/config',
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('says what to do about a repository of an owner that Git does not trust', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+
+    yield* Effect.acquireRelease(
+      Effect.sync(() => vi.stubEnv('GIT_TEST_ASSUME_DIFFERENT_OWNER', '1')),
+      () => Effect.sync(() => vi.unstubAllEnvs()),
+    );
+
+    const { message } = yield* Effect.flip(readReview(root));
+
+    expect(message).toMatch(/^Git cannot open this repository: [^\n]*ownership[^\n]*'\. To add/u);
+    expect(message).toMatch(/: git config --global --add safe\.directory \S+$/u);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -223,6 +254,44 @@ it.effect('lists empty untracked files', () =>
     yield* files.writeFileString(root + '/empty', '');
     const review = yield* readReview(root);
     expect(review.files).toContainEqual(expect.objectContaining({ path: 'empty', status: '?' }));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('leaves out an untracked file that goes just before Git reads it', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const draft = root + '/draft.tmp';
+    yield* files.writeFileString(draft, 'Draft\n');
+
+    const review = yield* readReview(root).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        lstat: (path) =>
+          Effect.tap(service.lstat(path), () =>
+            path === draft ? service.remove(draft) : Effect.void,
+          ),
+      })),
+    );
+
+    const untracked = review.files.filter((file) => file.status === '?');
+
+    expect(yield* files.exists(draft)).toBe(false);
+    expect(untracked.map((file) => file.path)).toEqual(['notes draft.txt']);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('lists an untracked folder with a repository of its own', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    yield* files.makeDirectory(root + '/nested');
+    yield* createFixture(root + '/nested');
+    const { files: listed } = yield* readReview(root);
+
+    expect(listed).toContainEqual(expect.objectContaining({ path: 'nested/', pages: [] }));
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -537,6 +606,9 @@ it.effect('numbers pages in the order files are shown, so a selection can span f
 const gifAddress = (text: string) =>
   'data:image/gif;base64,' + Buffer.from(text).toString('base64');
 
+/** The start of a GIF of 257 by 257 pixels, with no byte that makes Git call it binary. */
+const textGif = 'GIF89a\u0001\u0001\u0001\u0001';
+
 it.effect('keeps both versions of a changed picture after the working file moves on', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
@@ -546,8 +618,8 @@ it.effect('keeps both versions of a changed picture after the working file moves
 
     const large = Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(8_388_608)]);
 
-    yield* files.writeFileString(root + '/changed.gif', 'GIF89a old');
-    yield* files.writeFileString(root + '/gone.gif', 'GIF89a gone');
+    yield* files.writeFileString(root + '/changed.gif', textGif + 'old');
+    yield* files.writeFileString(root + '/gone.gif', textGif + 'gone');
     yield* run(root, ['add', 'changed.gif', 'gone.gif']);
     yield* run(root, [...identity, 'commit', '-m', 'pictures']);
     yield* run(root, ['branch', '-f', 'main', 'HEAD']);
@@ -564,7 +636,7 @@ it.effect('keeps both versions of a changed picture after the working file moves
     yield* files.writeFileString(root + '/changed.gif', 'GIF89a later');
 
     const changed = find('changed.gif');
-    expect(yield* review.readPicture(changed, 'before')).toBe(gifAddress('GIF89a old'));
+    expect(yield* review.readPicture(changed, 'before')).toBe(gifAddress(textGif + 'old'));
     expect(yield* review.readPicture(changed, 'after')).toBe(gifAddress('GIF89a \0new'));
     expect(yield* review.readPicture(find('added.gif'), 'before')).toBe('');
 
@@ -572,7 +644,10 @@ it.effect('keeps both versions of a changed picture after the working file moves
       gifAddress('GIF89a \0added'),
     );
 
-    expect(yield* review.readPicture(find('gone.gif'), 'before')).toBe(gifAddress('GIF89a gone'));
+    expect(yield* review.readPicture(find('gone.gif'), 'before')).toBe(
+      gifAddress(textGif + 'gone'),
+    );
+
     expect(yield* review.readPicture(find('gone.gif'), 'after')).toBe('');
 
     for (const path of ['fake.png', 'large.gif', 'link.gif', 'README.md']) {
@@ -836,6 +911,25 @@ it.effect('reads the hidden lines of a renamed file as they were when the review
     const past = yield* Effect.flip(review.readHidden({ index, old: 300, next: 301, lines: 2 }));
 
     expect(past.message).toContain('no such lines');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('gives all lines of a file that only moved to everyone who asks at once', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const review = yield* readReview(root);
+    const index = review.files.findIndex((file) => file.path === 'guide.md');
+
+    expect(review.files[index]).not.toHaveProperty('gaps');
+
+    const asked = Array.from({ length: 8 }, () => review.readVersions(index));
+    const answers = yield* Effect.all(asked, { concurrency: 'unbounded' });
+    const alone = yield* review.readVersions(index);
+
+    expect(alone.new).toEqual(['Getting started']);
+    expect(answers).toEqual(answers.map(() => alone));
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

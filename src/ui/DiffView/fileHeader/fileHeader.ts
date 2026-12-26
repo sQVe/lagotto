@@ -1,6 +1,7 @@
 import { buttonElement } from '../../../kit/controls/button.ts';
 import { iconElement } from '../../../kit/icons/iconElement.ts';
 import { icons } from '../../../kit/icons/icons.ts';
+import { oneLine } from '../../../kit/oneLine.ts';
 import { setMenu } from '../../../kit/overlays/contextMenu.ts';
 import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { plural } from '../../../kit/plural.ts';
@@ -74,9 +75,10 @@ export const countLines = ({
     }));
 
 export const splitPath = (path: string): { folder: string; name: string } => {
-  const start = path.lastIndexOf('/') + 1;
+  const line = oneLine(path);
+  const start = line.lastIndexOf('/') + 1;
 
-  return { folder: path.slice(0, start), name: path.slice(start) };
+  return { folder: line.slice(0, start), name: line.slice(start) };
 };
 
 const span = (className: string, text = '') => {

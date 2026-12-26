@@ -107,7 +107,14 @@ const followCursor = EditorView.updateListener.of(({ transactions, view }) => {
       return element?.closest('.cm-line');
     },
     write: (line) => {
-      line?.scrollIntoView({ block: 'nearest' });
+      // The observer of the review is older, so it takes in the new height before this one scrolls.
+      // After the scroll, it would read the new place with the old height and hold another file.
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        line?.scrollIntoView({ block: 'nearest' });
+      });
+
+      observer.observe(view.dom);
     },
   });
 });
@@ -115,6 +122,17 @@ const followCursor = EditorView.updateListener.of(({ transactions, view }) => {
 /** Leaves files to the box around the field. CodeMirror would put what is in them in the text. */
 const leaveFiles = EditorView.domEventHandlers({
   drop: ({ dataTransfer }) => dataTransfer?.types.includes('Files') === true,
+});
+
+const pageHistory = new Set(['historyUndo', 'historyRedo']);
+
+/**
+ * The browser has one history for the whole page. It asks the field that was typed in last, also
+ * while the reader is somewhere else, and the history of the field answers unless this comes first.
+ */
+const refusePageHistory = EditorView.domEventHandlers({
+  beforeinput: ({ inputType }, { contentDOM }) =>
+    pageHistory.has(inputType) && !contentDOM.contains(document.activeElement),
 });
 
 export const markdownField = ({
@@ -130,6 +148,7 @@ export const markdownField = ({
     state: EditorState.create({
       doc: text,
       extensions: [
+        refusePageHistory,
         history({ newGroupDelay: pause }),
         commentMarkdown,
         drawMarks(readPicture),

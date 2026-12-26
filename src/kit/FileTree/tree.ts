@@ -79,7 +79,7 @@ export const drawTree = (
   let rows = list(named, view);
   let current: string | undefined;
   let marking = false;
-  /** Whether the keyboard was on the current file before the rows changed. */
+  /** Whether the keyboard goes along to the file that is shown next. */
   let isHeld = false;
   let clearing = false;
   let marks = marksOf(view);
@@ -672,6 +672,11 @@ export const drawTree = (
 
   return {
     view(next: View): void {
+      const isEnding = selection.size > 0 && next.selection.length === 0;
+
+      // Among selected files only the focus moved, so it goes back to the current one.
+      isHeld ||= isEnding && ownFolder === undefined && node.matches(':focus-within');
+
       shown = next;
       marks = marksOf(next);
       selection = new Set(next.selection);

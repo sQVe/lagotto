@@ -1,7 +1,8 @@
 import { Effect } from 'effect';
 import type { PlatformError } from 'effect';
 
-import { countLines, noLines } from '../lineRanges.ts';
+import { addLines, countLines, noLines } from '../lineRanges.ts';
+import type { Lines } from '../lineRanges.ts';
 import type { ReviewError } from '../review.ts';
 import type { Slice } from './pager.ts';
 import { startsOf } from './pages.ts';
@@ -30,14 +31,18 @@ const canHide = ({ path, from = path, status, old, additions, deletions }: Entry
 const isAlike = (one: Quiet['shown'], other: Quiet['shown']) =>
   JSON.stringify(one) === JSON.stringify(other);
 
+/** The lines of a diff that the reader has to view. */
+const readable = ({ changed = noLines, commented = [] }: Entry): Lines =>
+  addLines(changed, { old: [], new: commented });
+
 /** Copies the pages of a quiet diff behind all others, and describes them. */
 const describeQuiet = (
   file: Entry,
   other: Entry | undefined,
   { slices, from }: { slices: Slice[]; from: readonly Slice[] },
 ): Quiet => {
-  const all = file.changed ?? noLines;
-  const shown = other?.changed ?? noLines;
+  const all = readable(file);
+  const shown = other ? readable(other) : noLines;
 
   const take = (pages: Pick<Quiet, 'first' | 'pages'>) => {
     const own = from.slice(pages.first, pages.first + pages.pages.length);
@@ -64,7 +69,7 @@ const describeQuiet = (
     };
   }
 
-  const { pages, breaks, stops, gaps, headings, additions, deletions, unified } = other;
+  const { pages, breaks, stops, gaps, headings, additions, deletions, unified, commented } = other;
   const { first, own } = take(other);
 
   return {
@@ -72,6 +77,7 @@ const describeQuiet = (
     pages,
     ...(breaks ? { breaks } : {}),
     ...(stops ? { stops } : {}),
+    ...(commented ? { commented } : {}),
     ...(gaps ? { gaps } : {}),
     ...(headings ? { headings } : {}),
     ...(unified ? { unified: { ...unified, first: take(unified).first } } : {}),

@@ -1,4 +1,4 @@
-import { Effect, Layer } from 'effect';
+import { Duration, Effect, Layer } from 'effect';
 import { RpcClient, RpcSerialization } from 'effect/rpc';
 import { Socket } from 'effect/socket';
 
@@ -8,9 +8,12 @@ interface ReviewPort {
   start: () => void;
 }
 
-export const clientProtocol = RpcClient.layerProtocolSocket({ retryTransientErrors: false }).pipe(
-  Layer.provide(RpcSerialization.layerJson),
-);
+export const clientProtocol = RpcClient.layerProtocolSocket({
+  retryTransientErrors: false,
+  // A busy computer can keep the host silent for long, and a new connection would not know the
+  // review. A host that ends closes the connection, so nothing needs to ask whether it is there.
+  pingInterval: Duration.infinity,
+}).pipe(Layer.provide(RpcSerialization.layerJson));
 
 export const portSocket = (
   port: ReviewPort,
