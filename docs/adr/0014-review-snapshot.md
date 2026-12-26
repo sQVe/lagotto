@@ -20,12 +20,16 @@ belongs to. The older review stays on screen, and keeps its snapshot, until the 
 Then both change places at once, and the older connection closes when no request can still wait for
 an answer. A load that fails therefore changes nothing. Wait for marks and comments to be saved
 before reading, so that the newer review has them. Move the cursor of a comment that is being
-written along, and wait for the first letter of a new one, because the next letter would run a
-hotkey.
+written along. Wait until the review has the first letter of a new one, because the newer review
+would not know that comment, and the next letter would run a hotkey.
 
 After a load, keep the first line on screen that the newer diff still has in place. Find it by its
 number in the old version while that version is the same, and otherwise by its text and the lines
 around it.
+
+Git lists all files before it compares them, and a file can change in between. Find the file of each
+patch by the names that Git wrote above it, byte by byte, and never by its place in the list. A file
+that is back to the base by then has no patch, so leave it out.
 
 List the pages for two columns and for one in the same pass. A long rewrite in one column shows all
 removed lines before the added ones, so it needs other pages than two columns do. Number both in one
