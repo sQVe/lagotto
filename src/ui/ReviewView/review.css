@@ -355,6 +355,9 @@
 }
 
 .noticeText {
+  max-width: min(60ch, 90vw);
+  text-align: center;
+  overflow-wrap: anywhere;
   -webkit-app-region: no-drag;
 }
 

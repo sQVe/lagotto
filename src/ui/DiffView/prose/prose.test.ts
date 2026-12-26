@@ -71,6 +71,51 @@ test('keeps an emptied image apart from a deleted one', async () => {
   ]);
 });
 
+/** Ten times as many squares for each level, in a file that hardly grows. */
+const squares = (levels: number) => {
+  const groups = Array.from(
+    { length: levels },
+    (_, level) => `<g id="l${level + 1}">` + `<use href="#l${level}"/>`.repeat(10) + '</g>',
+  );
+
+  return `<svg><rect id="l0"/>${groups.join('')}</svg>\n`;
+};
+
+test('draws no image that repeats its parts too often', async () => {
+  const small = squares(3);
+  const large = squares(5);
+  const { signal } = new AbortController();
+  const added = { first: 0, pages: [1], kind: 'new', image: true };
+  const changed = { ...added, kind: 'change' };
+
+  const load = (after: string) =>
+    loadDocument(
+      0,
+      added,
+      async () => '',
+      async () => '@@ -0,0 +1 @@\n+' + after,
+      signal,
+    );
+
+  const grown = await loadDocument(
+    0,
+    changed,
+    async () => small,
+    async () => '@@ -1 +1 @@\n-' + small + '+' + large,
+    signal,
+  );
+
+  const { visible } = await load(small);
+
+  expect(large.length).toBeLessThan(1500);
+  expect(visible.map((row) => row.pictures)).toEqual([{ after: svgAddress(small) }]);
+  await expect(load(large)).rejects.toThrow('No picture to draw');
+
+  expect(grown.visible.map((row) => row.pictures)).toEqual([
+    { before: svgAddress(small), after: '' },
+  ]);
+});
+
 test('shows the version it can read when the other one fails', async () => {
   const { signal } = new AbortController();
   const view = await loadPictures(0, fail, async () => 'data:new', signal);
