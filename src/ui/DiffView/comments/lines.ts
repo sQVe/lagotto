@@ -25,9 +25,11 @@ export type After = LineRangeByVersion | 'end' | 'page';
 
 type LineRangeByVersion = Readonly<Record<Version, LineRange>>;
 
-interface Around {
+export interface Around {
   /** Whether it is the first page of its file. */
   readonly isFirst: boolean;
+  /** What is hidden right before it. */
+  readonly before?: LineRangeByVersion | undefined;
   readonly after: After;
 }
 
@@ -156,18 +158,15 @@ export const coverSelection = (
 /** The line that a comment sits under. */
 export const lastLine = ({ lines, under }: Covered): number => lines[under].at(-1)?.[1] ?? 0;
 
-const isHidden = (after: After, version: Version, line: number) =>
-  typeof after === 'object' && line >= after[version][0] && line <= after[version][1];
-
-const isBefore = (after: After, version: Version, line: number) =>
-  typeof after !== 'object' || line < after[version][0];
+const isHidden = (lines: After | undefined, version: Version, line: number) =>
+  typeof lines === 'object' && line >= lines[version][0] && line <= lines[version][1];
 
 /** Whether a page is the one to show a line at, when it is drawn there or hidden beside it. */
 const holds = (
   numbers: readonly number[],
   version: Version,
   line: number,
-  { isFirst, after }: Around,
+  { isFirst, before, after }: Around,
 ) => {
   const first = numbers[0];
   const last = numbers.at(-1);
@@ -176,9 +175,12 @@ const holds = (
     return true;
   }
 
-  // A page can have only lines of the other version.
+  // A page can have only lines of the other version, and then another page can have the line.
   if (first === undefined || last === undefined) {
-    return isFirst && isBefore(after, version, line);
+    const isOnlyPage = isFirst && after === 'end';
+    const isAbove = isFirst && isHidden(before, version, line);
+
+    return isOnlyPage || isAbove;
   }
 
   if (line > last) {

@@ -2,8 +2,8 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { afterEach, expect, vi } from 'vitest';
 
-import { watchPointing } from '../src/app/pointing.ts';
-import { EnterBeside } from '../src/ui/ReviewView/browser.ts';
+import { EnterBeside } from '../ui/ReviewView/browser.ts';
+import { watchPointing } from './pointing.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
