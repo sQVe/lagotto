@@ -1,7 +1,8 @@
+/* A border is always whole screen pixels, so the gap around the thumb stays even at any scale. */
 .switch {
   flex-shrink: 0;
   width: 30px;
-  padding: var(--space-1);
+  border: 2px solid transparent;
   border-radius: var(--radius-group);
   background: var(--color-control-edge);
 
@@ -22,13 +23,14 @@
   background: var(--color-surface);
 
   &[data-checked] {
-    translate: 12px;
+    margin-left: auto;
   }
 }
 
 /* High contrast mode drops the backgrounds. */
 @media (forced-colors: active) {
   .switch {
+    border-color: Canvas;
     outline: 1px solid;
   }
 
