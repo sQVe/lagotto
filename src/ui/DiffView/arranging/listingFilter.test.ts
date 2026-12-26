@@ -217,7 +217,7 @@ const openReview = (
       const keeping = {
         ...nothingKept,
         place: placeNow(),
-        picked: chosen?.index,
+        picked: chosen?.index === atTop().index ? undefined : chosen?.index,
         lost: list.leftOut(),
       };
 
@@ -345,6 +345,31 @@ test('a file picked during a filter stays on screen after a load', async () => {
 
   expect(await newer.filter([0, 1, 2])).toBe('Note 1');
   expect(newer.spot).toMatchObject({ chosen: { index: 0 }, lost: undefined });
+});
+
+test('a file picked during a filter stays on screen when a load comes right after', async () => {
+  const review = openReview(files);
+
+  review.scrollTo(1, 40);
+  await review.filter([0]);
+  review.pick(0);
+  const newer = await review.load(files, { shown: [0], now: [0, 1, 2] });
+
+  expect(await newer.filter([0, 1, 2])).toBe('Note 1');
+});
+
+test('the reader starts at the top of the file when a load replaced all its lines', async () => {
+  const review = openReview(files);
+
+  review.scrollTo(1, 40);
+  await review.filter([0]);
+
+  const newer = await review.load([notes, linesOf('Other', 100), readme], {
+    shown: [0],
+    now: [0, 1, 2],
+  });
+
+  expect(await newer.filter([0, 1, 2])).toBe('Other 1');
 });
 
 test('the reader who scrolls on the way back is left alone', async () => {
