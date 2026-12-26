@@ -21,7 +21,7 @@ import {
 import type { CodeRange, Point } from './codeRange.ts';
 import { pickedText, selectedText } from './copiedText.ts';
 import type { Read } from './copiedText.ts';
-import { noteSelection, watchCopy } from './copyKey.ts';
+import { dropOwnText, noteSelection, watchCopy } from './copyKey.ts';
 import { codePaint } from './painted.ts';
 import { proseCopy, proseHit, prosePaint, proseSelected } from './passage.ts';
 import type { Endpoint, Passage, SelectedRows } from './passage.ts';
@@ -326,6 +326,14 @@ export const selection = (
     deselect();
   };
 
+  const finishSelecting = () => {
+    if (hasText(selected)) {
+      dropOwnText();
+    }
+
+    selecting();
+  };
+
   const paint = () => {
     offerCopy();
     paintWhole();
@@ -356,7 +364,7 @@ export const selection = (
     CSS.highlights.delete('review');
     selected = { kind: 'whole', picks, dragging: false, ...(anchor ? { anchor } : {}) };
     paint();
-    selecting();
+    finishSelecting();
   };
 
   const pickHunk = (reading: Promise<Hunk | undefined>, replaced: readonly Pick[]) => {
@@ -573,7 +581,7 @@ export const selection = (
       state.dragging = false;
       selected = state;
       paint();
-      selecting();
+      finishSelecting();
     },
     { signal },
   );
@@ -589,7 +597,7 @@ export const selection = (
       pressedAgain = undefined;
       clear();
     } else {
-      selecting();
+      finishSelecting();
     }
   };
 
@@ -761,7 +769,7 @@ export const selection = (
 
     selected = { kind: 'code', anchor, focus: { ...line, offset: end }, side, dragging: false };
     paint();
-    selecting();
+    finishSelecting();
   };
 
   const isPicking = () => picking.size > 0;

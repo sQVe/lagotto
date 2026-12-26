@@ -30,14 +30,24 @@ const isForBrowser = (event: KeyboardEvent) =>
   holds(event, typing) || holds(event, 'dialog, [role="dialog"]');
 
 /**
- * Whether the browser has text to copy. Text that stays selected in a field without the focus counts
- * as collapsed, and the browser does not copy it.
+ * Whether the browser has text to copy. Text that stays selected in an input without the focus
+ * counts as collapsed, and the browser does not copy it. In a comment it does count.
  */
 const hasOwnText = () => {
   const text = document.getSelection();
   const isInPage = text !== null && !text.isCollapsed;
 
   return isInPage && String(text).trim() !== '';
+};
+
+/**
+ * Has to run each time the reader selected in a diff, or Ctrl+C copies text that the browser
+ * selected before. In a comment with the focus, the cursor would jump to the start.
+ */
+export const dropOwnText = (): void => {
+  if (document.activeElement?.matches(typing) !== true) {
+    document.getSelection()?.removeAllRanges();
+  }
 };
 
 /**

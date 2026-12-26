@@ -68,9 +68,12 @@ beforeEach(() => {
   const getSelection = () => ({
     isCollapsed: elsewhere.isCollapsed,
     toString: () => elsewhere.text,
+    removeAllRanges: () => {
+      elsewhere = { text: '', isCollapsed: true };
+    },
   });
 
-  vi.stubGlobal('document', Object.assign(page, { getSelection }));
+  vi.stubGlobal('document', Object.assign(page, { getSelection, activeElement: page }));
   vi.stubGlobal('CSS', { highlights: new Map() });
   vi.stubGlobal('Element', FakeElement);
   vi.stubGlobal('ClipboardItem', FakeClipboardItem);
@@ -178,6 +181,22 @@ test('leaves Ctrl+C to the browser when text outside the diff is selected', () =
 
   expect(press(button)).toBe(true);
   expect(copies).toEqual([]);
+});
+
+test('Ctrl+C copies what is selected in the diff after text outside it', async () => {
+  elsewhere = { text: 'feature-branch', isCollapsed: false };
+  openDiff().select('const total = 1;');
+
+  expect(press(button)).toBe(false);
+  expect(await Promise.all(copies)).toEqual(['const total = 1;']);
+});
+
+test('keeps the text that is selected in a field with the focus', () => {
+  elsewhere = { text: 'feature-branch', isCollapsed: false };
+  Object.assign(page, { activeElement: new FakeElement('textarea') });
+  openDiff().select('const total = 1;');
+
+  expect(elsewhere.text).toBe('feature-branch');
 });
 
 test.each([
