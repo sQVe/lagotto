@@ -42,13 +42,27 @@ const joiner = '\u2009\u2215\u2009';
 
 const holdsOnlyOneFolder = ({ folders, files }: Folder) => files === 0 && folders.size === 1;
 
+/** How many files each folder holds, at any depth. Folder paths end in a slash. */
+export const countFiles = (paths: readonly string[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+
+  for (const path of paths) {
+    for (const { index } of path.matchAll(/\//gu)) {
+      const folder = path.slice(0, index + 1);
+
+      counts.set(folder, (counts.get(folder) ?? 0) + 1);
+    }
+  }
+
+  return counts;
+};
+
 /**
  * Join folders here because Pierre would merge group headings into them too.
  * Keep one path per file in input order so the tree can pair them by position.
  */
 export const treePaths = (files: readonly Listed[]): string[] => {
   const root = buildFolders(files);
-  const taken = new Set<string>();
 
   const place = ({ path, group }: Listed) => {
     const segments = segmentsOf(path);
@@ -64,19 +78,19 @@ export const treePaths = (files: readonly Listed[]): string[] => {
       folder = folder?.folders.get(segment);
     }
 
-    if (folder?.folders.has(name) === true) {
-      taken.add(join(parent, name));
-    }
-
     return join(parent, name);
   };
 
-  return files.map((file) => {
-    const start = place(file);
+  const places = files.map(place);
+  const folders = countFiles(places);
+  const taken = new Set<string>();
+  const isTaken = (path: string) => taken.has(path) || folders.has(path + '/');
+
+  return places.map((start) => {
     let path = start;
 
     // Git can list one path twice, such as a file removed from the index but kept on disk.
-    for (let copy = 2; taken.has(path); copy++) {
+    for (let copy = 2; isTaken(path); copy++) {
       path = start + ' (' + copy + ')';
     }
 
@@ -122,19 +136,4 @@ export const foldersIn = (row: string): string[] => {
   const names = row.slice(start, -1).split(joiner);
 
   return names.map((_, index) => around + names.slice(0, index + 1).join('/') + '/');
-};
-
-/** How many files each folder holds, at any depth. Folder paths end in a slash. */
-export const countFiles = (paths: readonly string[]): Map<string, number> => {
-  const counts = new Map<string, number>();
-
-  for (const path of paths) {
-    for (const { index } of path.matchAll(/\//gu)) {
-      const folder = path.slice(0, index + 1);
-
-      counts.set(folder, (counts.get(folder) ?? 0) + 1);
-    }
-  }
-
-  return counts;
 };

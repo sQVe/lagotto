@@ -169,6 +169,46 @@ test('Markdown in the code or in the comment stays inside it', () => {
   );
 });
 
+test.each<[string, Comment, Parameters<typeof copy>[2], string]>([
+  [
+    'the file',
+    about({}),
+    { path: 'a.ts\n\n# Title\n\nx.ts', status: 'M' },
+    '`a.ts\uFFFD\uFFFD# Title\uFFFD\uFFFDx.ts:3`',
+  ],
+  [
+    'the file before a rename',
+    about({}),
+    { path: 'b.ts', status: 'R', from: 'a.ts\r\r# Title\r\nx.ts' },
+    '`b.ts:3` (renamed from `a.ts\uFFFD\uFFFD# Title\uFFFD\uFFFDx.ts`)',
+  ],
+  [
+    'a file that has left the review',
+    { kind: 'file', id: 'a', index: -1, path: 'a.ts\n# Title', text: 'Why?' },
+    file,
+    '`a.ts\uFFFD# Title` (whole file, no longer in the review)',
+  ],
+])('line breaks in the name of %s stay in the heading', (_, comment, own, heading) => {
+  expect(headingOf(comment, own)).toBe(heading);
+});
+
+test.each([
+  ['long', 'src/' + 'a/'.repeat(2000) + 'b.ts'],
+  ['accented', 'résumé/日本語.ts'],
+  ['spaced', 'my file  2.ts'],
+  ['emoji', '👩‍💻/🦊.ts'],
+])('a heading keeps the whole of a name that is %s', (_, path) => {
+  expect(headingOf(about({}), { path, status: 'M' })).toBe('`' + path + ':3`');
+});
+
+test('selected characters with an old line break in them are a block of their own', () => {
+  const comment = about({ characters: [0, 13] });
+
+  expect(copy(comment, { new: [['one;\r\r# Title;']] })).toContain(
+    '\n\nSelected:\n\n```ts\none;\r\r# Title\n```\n\n> Why?\n',
+  );
+});
+
 test('long code is shortened, and says by how much', () => {
   const lines = Array.from({ length: 25 }, (_, place) => 'line' + place);
   const many = copy(about({ lines: { old: [], new: [[1, 25]] } }), { new: [lines] });

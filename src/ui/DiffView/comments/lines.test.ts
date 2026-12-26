@@ -156,6 +156,28 @@ test('puts a comment on a line that the page has no version of under the other v
   });
 });
 
+const onlyRemoved = rowsOf('@@ -51,2 +50,0 @@\n-one\n-two\n');
+const onlyAdded = rowsOf('@@ -50,0 +51,2 @@\n+one\n+two\n');
+
+test.for([
+  ['an added line', 'new', onlyRemoved],
+  ['a removed line', 'old', onlyAdded],
+] as const)(
+  'leaves a comment on %s to a later page when the first has only lines of the other version',
+  ([, version, page]) => {
+    const around = { isFirst: true, after: 'page' } as const;
+
+    expect(placeOn(page, on(version, 250), around)).toBeUndefined();
+  },
+);
+
+test('puts a comment on a line hidden above the first page there, whatever version it has', () => {
+  const around = { isFirst: true, before: { old: [1, 50], new: [1, 50] }, after: 'page' } as const;
+
+  expect(placeOn(onlyRemoved, on('new', 10), around)).toEqual({ version: 'old', line: 52 });
+  expect(placeOn(onlyRemoved, on('new', 60), around)).toBeUndefined();
+});
+
 test.for([
   ['Line 13', [], [13]],
   ['Lines 13–15 and 32–33', [], [13, 14, 15, 32, 33]],

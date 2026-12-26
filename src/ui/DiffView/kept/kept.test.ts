@@ -25,6 +25,8 @@ const kept = {
 const before = [{ old: 'a' }, { old: 'b' }];
 const oneFurther = (index: number) => (index === 3 ? undefined : index + 1);
 const firstOnly = (index: number) => (index === 1 ? undefined : index);
+/** The next file has the number of the one that is gone. */
+const oneGone = { now: firstOnly, near: (index: number) => index };
 
 it('moves the place and what was open to the new numbers of the files', () => {
   const after = [{}, { old: 'a' }, { old: 'changed' }];
@@ -53,4 +55,25 @@ it('starts at the next file when the one at the top is gone', () => {
   });
 
   expect(moved.rendered.size).toBe(0);
+});
+
+it('picks the next file when the picked one is gone', () => {
+  const lower = { ...kept, place: { ...place, index: 0 }, picked: 1 };
+  const moved = moveKept(lower, before, before, oneGone);
+
+  expect(moved.place?.index).toBe(0);
+  expect(moved.picked).toBe(1);
+});
+
+it('picks the next file when the one at the top is gone, as it can be too short to get there', () => {
+  const moved = moveKept({ ...kept, picked: undefined }, before, before, oneGone);
+
+  expect(moved.picked).toBe(1);
+});
+
+it('picks the file at the top, as it can no longer get there when the end of the review is gone', () => {
+  const places = { now: oneFurther, near: oneFurther };
+  const moved = moveKept({ ...kept, picked: undefined }, before, before, places);
+
+  expect(moved.picked).toBe(2);
 });
