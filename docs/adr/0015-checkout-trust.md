@@ -35,8 +35,8 @@ Lagotto as on the command line.
 
 A bundle or other generated code that a branch marks with `-diff` shows all its lines, until the
 rule is in the base. A file that is read by the rules of the base also does without the line endings
-and filters that the branch gives it, and can then show more changed lines. A Git that is too old to
-read rules from a commit hides the code as before.
+and filters that the branch gives it, and shows the ids that Git wrote into it. It can then show
+more changed lines. A Git that is too old to read rules from a commit hides the code as before.
 
 Code that is only on the disk, between the signs of an id, stays out of the review when nothing else
 in the file changed. Git takes that file for an unchanged one, and never commits the code.

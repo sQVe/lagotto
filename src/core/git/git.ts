@@ -232,7 +232,10 @@ const build = Effect.fn('build')(
         {
           root,
           findBase: findCommit,
-          findFolded: (from, paths) => findFolded({ root, base: from }, paths),
+          findFolded: (from, paths) =>
+            findFolded({ root, base: from }, paths).pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+            ),
           scratch: folder,
         },
         (args, copy) => execute(root, args, undefined, copy),
