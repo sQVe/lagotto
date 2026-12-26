@@ -4,7 +4,7 @@ import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { choices, marks, review } from '../../../../tests/reviewStories.ts';
+import { choices, foundSince, marks, review } from '../../../../tests/reviewStories.ts';
 import { linesFrom } from '../../../core/lineRanges.ts';
 import type { Marks, Review } from '../../../core/review.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
@@ -41,7 +41,7 @@ const loaded = ReviewMessage.LoadedReview({
 const shown = (version: number, next: typeof Review.Type, viewed: typeof Marks.Type = marks) =>
   ReviewMessage.LoadedAgain({ version, review: next, marks: viewed, comments: { shown: [] } });
 
-const found = ReviewMessage.FoundSince({ version: 0, opened: 1, when: '14:20', edits: 2 });
+const found = foundSince();
 const pressed = ReviewMessage.PressedSince();
 const used = ReviewMessage.UsedVersion();
 const showSince = ShowLoaded.make({ version: 1, id: 'loaded', view: 'since' });
@@ -54,6 +54,12 @@ const start = Effect.gen(function* () {
 
   return story;
 });
+
+const editsIn = (paths: readonly string[]) =>
+  foundSince().files.flatMap((file) => paths.map((path) => ({ ...file, path })));
+
+const wholeName = 'Whole branch, 3 files, 6 lines added, 0 lines removed';
+const sinceName = 'Since the load at 14:20, 1 file, 2 lines added, 0 lines removed';
 
 const kindOf = (path: string) => (path === 'c.ts' ? ('code' as const) : ('docs' as const));
 
@@ -81,7 +87,7 @@ it.effect('starts at the first edit, and goes back to how the reader left the wh
       startsAt: undefined,
       since: { when: '14:20', edits: 2, isNew: false },
       gone: undefined,
-      reached: 'Changes since 14:20',
+      reached: 'Since the load at 14:20',
     });
 
     story.send(pressed);
@@ -168,6 +174,23 @@ it.effect('stays in the open file when it has edits, also the first time', () =>
   }),
 );
 
+it.effect('goes past a file that shows only for its comment, to one with edits', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(pressed);
+    story.resolve(ShowLoaded, shown(1, reviewOf(['b.ts', 'c.ts'], 1))).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ selected: 1, startsAt: 1 });
+
+    story
+      .send(pressed)
+      .resolve(ShowLoaded, shown(2, reviewOf(all)))
+      .resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({ selected: 0, startsAt: 0 });
+  }),
+);
+
 it.effect('keeps selected files that the reader could not see among the edits', () =>
   Effect.gen(function* () {
     const story = yield* start;
@@ -250,7 +273,7 @@ it.effect('marks the same files as updated in both views, until the reader has b
 
     story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, review: before }));
     story.send(load).resolve(ReadAgain, shown(1, now)).resolve(UseVersion, used);
-    story.send(ReviewMessage.FoundSince({ version: 1, opened: 1, when: '14:20', edits: 2 }));
+    story.send(foundSince({ version: 1, files: editsIn(['b.ts', 'c.ts']) }));
     expect(story.model).toMatchObject({ updated: [0, 1, 2] });
     story.send(pressed);
     story.resolve(ShowLoaded, shown(2, reviewOf(['b.ts', 'c.ts'], 1))).resolve(UseVersion, used);
@@ -297,7 +320,7 @@ it.effect('stays quiet about edits that were seen when a load brings nothing', (
     const load = (version: number, paths: readonly string[], opened = 1) => {
       story.send(ReviewMessage.RequestedLoad());
       story.resolve(ReadAgain, shown(version, reviewOf(paths))).resolve(UseVersion, used);
-      story.send(ReviewMessage.FoundSince({ version, opened, when: '14:20', edits: 2 }));
+      story.send(foundSince({ version, opened }));
     };
 
     story.send(pressed).resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
@@ -325,7 +348,7 @@ it.effect('loads the whole branch, and asks again what changed', () =>
 
     story.send(found);
     expect(story.model).toMatchObject({ since: undefined });
-    story.send(ReviewMessage.FoundSince({ version: 2, opened: 2, when: '14:31', edits: 1 }));
+    story.send(foundSince({ version: 2, opened: 2, when: '14:31', edits: 1 }));
     expect(story.model).toMatchObject({ since: { when: '14:31', edits: 1, isNew: true } });
   }),
 );
@@ -362,9 +385,7 @@ it.effect('has nothing to open without edits', () =>
 
     story.resolve(ReadReview, loaded).send(pressed);
 
-    story
-      .send(ReviewMessage.FoundSince({ version: 0, opened: 0, when: '', edits: 0 }))
-      .send(pressed);
+    story.send(foundSince({ opened: 0, when: '', edits: 0, files: [] })).send(pressed);
 
     expect(story.model).toMatchObject({ version: 0, load: { step: 'none' } });
   }),
@@ -386,7 +407,7 @@ it.effect('keeps the way back while another branch is checked out', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
     const elsewhere = Locator.text('now on other');
-    const back = HtmlLocator.role('button', { name: 'Since 14:20' });
+    const back = HtmlLocator.role('button', { name: sinceName });
     const away = { branch: 'other', files: [], added: 0 };
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
@@ -402,20 +423,50 @@ it.effect('keeps the way back while another branch is checked out', () =>
 it.effect('says what is compared below the branch', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
-    const edits = HtmlLocator.role('button', { name: '2 edits since 14:20' });
-    const since = HtmlLocator.role('button', { name: 'Since 14:20' });
+    const whole = HtmlLocator.role('button', { name: wholeName });
+    const since = HtmlLocator.role('button', { name: sinceName });
     const base = Locator.attr('aria-label', 'against main, Compare with another branch');
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.expect(base).toHaveText('against main');
+    scene.expect(Locator.text('Whole branch')).toExist();
+    scene.expect(whole).toBeAbsent();
     scene.subscription('since:0', found);
-    scene.expect(base).toHaveText('main');
-    scene.expect(edits).toHaveAttribute('aria-pressed', 'false');
-    scene.expect(edits).toHaveAttribute('data-new', '');
+    scene.expect(base).toHaveText('against main');
+    scene.expect(whole).toHaveAttribute('aria-pressed', 'true');
+    scene.expect(since).toHaveAttribute('aria-pressed', 'false');
+    scene.expect(since).toHaveAttribute('data-new', '');
+    scene.expect(since).toHaveAttribute('data-tip-detail', 'since the version you loaded at 14:20');
+    scene.click(whole).click(since).expectExact(showSince);
+    scene.resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
+    scene.expect(whole).toHaveAttribute('aria-pressed', 'false');
+    scene.expect(since).toHaveAttribute('aria-pressed', 'true');
+    scene.expect(Locator.attr('data-new')).toBeAbsent();
+  }),
+);
+
+it.effect('names the start by the copy of comments when that decided it', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.subscription('since:0', foundSince({ isCopied: true }));
+    scene.expect(Locator.text('Since you copied comments')).toExist();
+  }),
+);
+
+it.effect('says without the sidebar that only the edits are open', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const chosen = { ...choices('folder'), sidebar: false };
+    const alone = Locator.className('sinceButton');
+
+    scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, choices: chosen }));
+    scene.expectMount(ResizePanel({})).subscription('since:0', found);
+    scene.expect(alone).toHaveText('2 edits since 14:20');
     scene.fireDocument('keydown', { key: 'u' }).expectHandled();
     scene.resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
-    scene.expect(since).toHaveAttribute('aria-pressed', 'true');
-    scene.expect(since).toHaveAttribute('data-tip-detail', 'against main');
+    scene.expect(alone).toHaveText('Since the load at 14:20');
   }),
 );
 

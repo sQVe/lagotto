@@ -94,6 +94,20 @@ export const ReviewFile = Schema.Struct({
   hiddenCharacters: Schema.optionalKey(Schema.Boolean),
 });
 
+const { path, status, from, group, additions, deletions } = ReviewFile.fields;
+const lineCounts = { additions, deletions };
+
+/** How large the diff of a file is, for a view that is not open. */
+export const SizedFile = Schema.Struct({
+  path,
+  status,
+  from,
+  group,
+  ...lineCounts,
+  /** The same without whitespace changes, when that hides something. */
+  quiet: Schema.optionalKey(Schema.Struct(lineCounts)),
+});
+
 /** What the reader should know about the commit that the review compares with. */
 export const BaseNote = Schema.Union([
   /** It is the default branch, while this branch is built on another one. */
@@ -110,7 +124,7 @@ export const BaseNote = Schema.Union([
 ]);
 
 /** A review shows all changes of the branch, or only those since an earlier load. */
-const View = Schema.Literals(['whole', 'since']);
+export const View = Schema.Literals(['whole', 'since']);
 
 export const Review = Schema.Struct({
   /** Names what was loaded, to show it in another view without loading again. */
@@ -517,7 +531,11 @@ export class Reviews extends RpcGroup.make(
       Schema.Struct({
         /** When that was loaded. */
         opened: Schema.Finite,
+        /** Whether the reader copied comments then. */
+        isCopied: Schema.Boolean,
         edits: Schema.Int,
+        /** The files with edits. */
+        files: Schema.Array(SizedFile),
       }),
     ),
     error: ReviewError,

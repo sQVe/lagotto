@@ -57,6 +57,17 @@ Stay in the open file, also the first time that new edits show, and also when on
 it in the list. When it is not in the list, go to the next file that has edits. A switch back
 returns to the place in the first one, unless the reader went elsewhere.
 
+Give each view a row below the branch with its files and its added and removed lines, so that the
+reader can compare their sizes without a switch. The numbers are the sum of what the headers of the
+files say, so they follow the filter, the selected files and the hidden whitespace of
+[ADR 0024](./0024-hidden-whitespace.md), also for the view that is not open. Viewed files still
+count. A file that shows only for its comment has no edits, and does not count. Neither does one
+that the reader opened from outside the filter. The whole branch keeps its row when there is nothing
+earlier, so that its size is always in the same place.
+
+Say in the row what the start is: a copy of comments, or the load at a time. Only the time of the
+load is saved, so a copy goes without one.
+
 Marks stay those of the whole review. A line viewed in the comparison is marked where the whole
 review shows the same line. An edit that only the comparison shows, such as a line that was put
 back, is not viewed with its file, and is remembered until the next load. Comments stay at their

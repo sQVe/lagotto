@@ -4,7 +4,7 @@ import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { describe, expect } from 'vitest';
 
-import { loaded, marks, review } from '../../../../tests/reviewStories.ts';
+import { foundSince, loaded, marks, review } from '../../../../tests/reviewStories.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { IgnoreHeldEnter } from '../../../kit/overlays/heldEnter.ts';
 import { RestPointer } from '../../../kit/overlays/restingPointer.ts';
@@ -554,9 +554,8 @@ describe('another branch', () => {
   it.effect('opens whole while only the edits since an earlier load are on screen', () =>
     Effect.gen(function* () {
       const { story, answerOther, pick } = yield* start;
-      const edits = { version: 0, opened: 1, when: '14:20', edits: 2 };
 
-      story.send(ReviewMessage.FoundSince(edits)).send(ReviewMessage.PressedSince());
+      story.send(foundSince()).send(ReviewMessage.PressedSince());
 
       story.resolve(
         ShowLoaded,

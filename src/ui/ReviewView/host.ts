@@ -185,7 +185,9 @@ export const findSince = Effect.fn('findSince')(
       version,
       opened: found?.opened ?? 0,
       when,
+      isCopied: found?.isCopied ?? false,
       edits: found?.edits ?? 0,
+      files: found?.files ?? [],
     });
   },
   (asked, version) =>

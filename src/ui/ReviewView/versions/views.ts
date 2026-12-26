@@ -17,6 +17,10 @@ export const isSince = ({ review }: Pick<Ready, 'review'>): boolean => review.si
 /** Whether there is anything to show since an earlier load. */
 export const hasSince = ({ since }: Pick<Ready, 'since'>): boolean => (since?.edits ?? 0) > 0;
 
+/** Says what the edits are compared with. Only the time of a load is saved, not that of a copy. */
+export const nameSince = ({ isCopied, when }: NonNullable<Ready['since']>): string =>
+  isCopied ? 'Since you copied comments' : 'Since the load at ' + when;
+
 /** Where a version starts that does not go on from where the reader was. */
 export const startIn = ({ startsAt }: Pick<Ready, 'startsAt'>): { startsAt?: number } =>
   startsAt === undefined ? {} : { startsAt };
@@ -46,12 +50,12 @@ export const replaceSelected = ({ whole }: Pick<Ready, 'whole'>): Ready['whole']
   whole && { ...whole, selection: [], arrived: { ...whole.arrived, selection: [] } };
 
 /** What the reader sees alone in the whole review, with what they changed of that among the edits. */
-const pickInWhole = (
-  { selection, anchor, pinned }: Ready,
+export const pickInWhole = (
+  { review, selection, anchor, pinned, exposed }: Ready,
   whole: NonNullable<Ready['whole']>,
-  { now, allNow, isKnown }: SameFiles,
-): Partial<Pick<Ready, 'selection' | 'anchor' | 'pinned'>> => {
+): Pick<Ready, 'exposed'> & Partial<Pick<Ready, 'selection' | 'anchor' | 'pinned'>> => {
   const { arrived } = whole;
+  const { now, allNow, isKnown } = sameFiles(review.files, whole.files);
 
   // They could not take away a file that was not there, but a new selection takes its place.
   const isAdjusted = selection.some((index) => arrived.selection.includes(index));
@@ -59,6 +63,7 @@ const pickInWhole = (
   const selected = [...others, ...allNow(selection)].toSorted((one, other) => one - other);
 
   return {
+    exposed: [...whole.exposed.filter((index) => !isKnown(index)), ...allNow(exposed)],
     ...(Equal.equals(selection, arrived.selection)
       ? {}
       : { selection: selected, anchor: allNow(anchor) }),
@@ -89,7 +94,7 @@ const returnToWhole = (model: Ready): Ready => {
   return {
     ...model,
     ...left,
-    ...pickInWhole(model, model.whole, same),
+    ...pickInWhole(model, model.whole),
     // What the reader went to among the edits is not news here either.
     updated: updated.filter((index) => {
       const shown = before.now(index);
@@ -142,6 +147,20 @@ const isSameCode = (before: Ready['review'], now: Ready['review']) =>
     return version !== undefined && file?.path === path && file.version === version;
   });
 
+/** The next file with edits, when the one that the reader comes to only shows for a comment. */
+const nextEdited = (
+  { review, listed, selected }: Ready,
+  { files }: NonNullable<Ready['since']>,
+): number | undefined => {
+  const { now } = sameFiles(review.files, files);
+  const place = listed.indexOf(selected);
+  const isEdited = (index: number) => now(index) !== undefined;
+
+  return isEdited(selected)
+    ? undefined
+    : (listed.slice(place + 1).find(isEdited) ?? listed.slice(0, place).findLast(isEdited));
+};
+
 /** Shows the review that was read for a load, or for another view of what is loaded. */
 export const showRead = (given: Ready, newer: Newer): Ready => {
   // The files can get other numbers, and the way back must not bring a finished one along.
@@ -165,12 +184,12 @@ export const showRead = (given: Ready, newer: Newer): Ready => {
 
   const left = returnToWhole(model);
   const from = view === 'since' ? { ...left, replaced: [] } : left;
-  const next = showNewer(from, newer);
+  const newest = showNewer(from, newer);
   const same = sameFiles(model.review.files, newer.review.files);
 
   const shown = {
-    ...next,
-    load: { ...next.load, ...Struct.pick(model.load, ['left']) },
+    ...newest,
+    load: { ...newest.load, ...Struct.pick(model.load, ['left']) },
     gone: undefined,
     newer: moveNews(model, same),
     baseNotice: model.baseNotice,
@@ -190,13 +209,17 @@ export const showRead = (given: Ready, newer: Newer): Ready => {
     };
   }
 
+  const isAway = same.now(model.selected) === undefined;
+  const next = isAway ? nextEdited(shown, since) : undefined;
+  const arrived = next === undefined ? shown : { ...shown, selected: next, startsAt: next };
+
   return {
-    ...shown,
-    whole: leaveWhole(model, same, shown),
+    ...arrived,
+    whole: leaveWhole(model, same, arrived),
     since: { ...since, isNew: false },
     seenSince: since.opened,
     // Every file is another one here than in the whole review, which says nothing about the load.
     updated: same.allNow(model.updated),
-    reached: 'Changes since ' + since.when,
+    reached: nameSince(since),
   };
 };
