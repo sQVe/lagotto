@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { compareDocuments, contextRows } from './markdown.ts';
+import type { Row } from './markdown.ts';
 import { reconstruct } from './reconstruct.ts';
 
 test('rebuilds both sides across split replacement pages and distant hunks', () => {
@@ -220,6 +221,29 @@ test('links a multiline edit to its actual page', () => {
 
   expect(rows).toHaveLength(2);
   expect(rows[1]?.page).toBe(1);
+});
+
+const textOfChanged = (rows: Row[]) => {
+  const changed = rows.filter((row) => row.changed);
+
+  return changed.map(({ parts }) => parts.map(({ text }) => text).join(''));
+};
+
+test('marks the block that changed below a carriage return on its own', () => {
+  const base = 'Loading 10%\r50%\r100%.\n\nOne.\n\nTwo words.\n';
+  const rows = compareDocuments(reconstruct(base, ['@@ -5 +5 @@\n-Two words.\n+Two terms.\n']));
+
+  expect(textOfChanged(rows)).toEqual(['Two wordsterms.']);
+});
+
+test('marks the changed word when only carriage returns end the lines', () => {
+  const base = '# Title\r\rOne.\r\rTwo words.\r';
+  const after = '# Title\r\rOne.\r\rTwo terms.\r';
+  const noNewline = '\n\\ No newline at end of file\n';
+  const patch = '@@ -1 +1 @@\n-' + base + noNewline + '+' + after + noNewline;
+  const rows = compareDocuments(reconstruct(base, [patch]));
+
+  expect(textOfChanged(rows)).toEqual(['Title  One.  Two wordsterms.']);
 });
 
 test('distinguishes added and deleted rules and bounds word comparisons to each block', () => {
