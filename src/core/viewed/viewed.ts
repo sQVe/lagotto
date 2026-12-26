@@ -7,6 +7,7 @@ import { savedFormat } from '../savedFile/format.ts';
 import { carryOver } from './carryOver.ts';
 import { ClearedFile, clearFiles, keyOf, placeFiles, QueuedFile, requeue } from './queue.ts';
 import type { MarkedFile, PlacedFile } from './queue.ts';
+import { SeenLines, updateSeen, viewedIn } from './seenLines.ts';
 
 export type ViewedFile = ViewedFiles['files'][number];
 
@@ -26,6 +27,8 @@ interface Times {
 }
 
 type DiffLines = Pick<ChangedLines, 'lines' | 'extra'>;
+
+const byNumber = (one: number, other: number) => one - other;
 
 const WholeFile = Schema.Struct({
   path: Schema.String,
@@ -64,11 +67,13 @@ const QuietFile = Schema.Struct(quietFields).check(Schema.makeFilter(holdsExtra)
 
 const QuietFiles = Schema.Struct({ files: Schema.Array(QuietFile) });
 
-const QueueableFile = Schema.Struct({
+const queueableFields = {
   ...quietFields,
   /** Whether the reader took it out of Review after it changed, so that it does not come back. */
   putBack: Schema.optionalKey(Schema.Literal(true)),
-}).check(Schema.makeFilter(holdsExtra));
+};
+
+const QueueableFile = Schema.Struct(queueableFields).check(Schema.makeFilter(holdsExtra));
 
 const QueuedFiles = Schema.Struct({
   files: Schema.Array(QueueableFile),
@@ -76,23 +81,38 @@ const QueuedFiles = Schema.Struct({
   queue: Schema.optionalKey(Schema.Array(QueuedFile)),
 });
 
-const ViewedFiles = Schema.Struct({
+const clearedBefore = Struct.omit(ClearedFile.fields, ['content']);
+
+const ClearedFiles = Schema.Struct({
   ...QueuedFiles.fields,
+  cleared: Schema.optionalKey(Schema.Array(Schema.Struct(clearedBefore))),
+});
+
+const KnownFile = Schema.Struct({
+  ...queueableFields,
+  read: Schema.optionalKey(SeenLines),
+}).check(Schema.makeFilter(holdsExtra));
+
+const ViewedFiles = Schema.Struct({
+  files: Schema.Array(KnownFile),
+  queue: QueuedFiles.fields.queue,
   /** The files that were cleared without reading them. One that is viewed as well counts as viewed. */
   cleared: Schema.optionalKey(Schema.Array(ClearedFile)),
 });
 
 export type ViewedFiles = typeof ViewedFiles.Type;
 
-const version = 5;
+const version = 6;
+const beforeQueue = 3;
 
 export const viewedFormat = savedFormat<ViewedFiles>(
   version,
   new Map<number, Schema.Decoder<ViewedFiles>>([
     [version, ViewedFiles],
-    [version - 1, QueuedFiles],
+    [version - 1, ClearedFiles],
     // Marks of these formats can still count, and nothing in them means something else now.
-    [version - 2, QuietFiles],
+    [version - 2, QueuedFiles],
+    [beforeQueue, QuietFiles],
     [2, PartFiles],
     [1, WholeFiles],
   ]),
@@ -128,9 +148,23 @@ const hasSameLines = (one: DiffLines, other: DiffLines) => {
   return own.length === others.length && own.every((line, index) => line === others[index]);
 };
 
-const viewedLines = (file: ViewedFile | undefined, diff: DiffLines): readonly boolean[] => {
+/** What the reader viewed in the version that the file has now, when that is known. */
+const readIn = (file: ViewedFile | undefined, { content }: { readonly content?: string }) =>
+  content !== undefined && file?.read?.content === content ? file.read : undefined;
+
+const viewedLines = (
+  file: ViewedFile | undefined,
+  diff: DiffLines,
+  now: ChangedLines,
+): readonly boolean[] => {
   if (!file) {
     return diff.lines.map(() => false);
+  }
+
+  const read = readIn(file, now);
+
+  if (read) {
+    return viewedIn(read, now);
   }
 
   const { only, extra } = file;
@@ -151,6 +185,10 @@ const viewedLines = (file: ViewedFile | undefined, diff: DiffLines): readonly bo
 const isSame = (file: ViewedFile, now: ChangedLines) =>
   file.rest === now.rest && hasSameLines(file, now);
 
+/** Whether the diff has a rename, a mode or a picture that the reader did not see. */
+const hasUnseenRest = (file: ViewedFile, now: ChangedLines) =>
+  file.rest !== now.rest && now.isPlain !== true;
+
 /** The clock of the computer can go back. Nobody opened a review in the future. */
 const latestOf = (file: ViewedFile | undefined, { opened, now }: Times) => {
   const time = file?.opened ?? 0;
@@ -169,11 +207,17 @@ const pickedIn = (all: DiffLines, changes: ChangedLines, picked: Lines = everyLi
     return place !== undefined && holdsPlace(picked, place);
   });
 
-/** A file with the lines of it that are viewed. Nothing is known about one without any. */
+/**
+ * A file with the lines of it that are viewed. Nothing is known about one without any, unless another
+ * base shows some.
+ */
 const partOf = (file: ViewedFile, viewed: readonly boolean[]): ViewedFile | undefined => {
   const indices = Array.from(viewed.keys()).filter((index) => viewed[index] === true);
 
-  return indices.length > 0 ? { ...file, only: linesFrom([], indices).new } : undefined;
+  const { added = [], removed = [], unchanged = [] } = file.read ?? {};
+  const isKnown = [indices, added, removed, unchanged].some(({ length }) => length > 0);
+
+  return isKnown ? { ...file, only: linesFrom([], indices).new } : undefined;
 };
 
 /** Only somebody who saw all of the file knows what it changes besides lines. */
@@ -206,43 +250,134 @@ const isFinished = (
   return viewed.every((is, index) => is || isHidden(index));
 };
 
+/** Another window can have marked lines of a later version. Those have to stay. */
+const laterVersion = (file: ViewedFile | undefined, changes: ChangedLines | undefined) =>
+  changes && readIn(file, changes) ? undefined : file;
+
+/** The lines that are viewed in the version of the file, against any base. */
+const seenBy = (
+  file: ViewedFile | undefined,
+  changes: ChangedLines,
+  lines: Parameters<typeof updateSeen>[2],
+): Pick<ViewedFile, 'read'> => {
+  const read = updateSeen(readIn(file, changes), changes, lines);
+
+  return read ? { read } : {};
+};
+
+/** What an older window adds is not known by its place in the later version, so that costs the rest. */
+const keepSeen = (
+  { read }: ViewedFile,
+  before: readonly boolean[],
+  after: readonly boolean[],
+): Pick<ViewedFile, 'read'> => {
+  const isUnchanged = after.every((is, index) => is === before[index]);
+
+  return read && isUnchanged ? { read } : {};
+};
+
+/** What finishes a file covers the lines that the window hides too. */
+const readAll = (after: readonly boolean[], isDone: boolean) => after.map((is) => is || isDone);
+
 const applyMark = (
   file: ViewedFile | undefined,
   { changes, viewed, lines: picked, shown, path, deleted }: NewMark,
   times: Times,
 ): ViewedFile | undefined => {
   const opened = latestOf(file, times);
-  // Another window can have marked lines of a later diff. Those have to stay.
-  const newer = opened > times.opened ? file : undefined;
+  const newer = opened > times.opened ? laterVersion(file, changes) : undefined;
 
   if (!changes || isCleared(newer, viewed, picked)) {
     return undefined;
   }
 
-  const { rest, ...diff } = Struct.pick(newer ?? changes, ['rest', 'lines', 'extra']);
+  const latest = newer ?? changes;
+  const diff = Struct.pick(latest, ['lines', 'extra']);
+  const { rest } = latest;
   const isPicked = pickedIn(diff, changes, picked);
 
   if (picked && !isPicked.includes(true)) {
     return file;
   }
 
-  const before = viewedLines(file, diff);
+  const before = viewedLines(file, diff, changes);
   const after = before.map((was, index) => (isPicked[index] === true ? viewed : was));
 
-  const isDone = viewed && isFinished(after, { changes, shown }, newer);
-  const marked = { path, deleted, ...diff, rest, opened };
+  const isFinishing = viewed && isFinished(after, { changes, shown }, newer);
+  const isDone = isFinishing && knowsRest(newer, changes);
 
-  // Keep the first mark's rest until completion so later renames and mode changes stay visible.
-  return isDone && knowsRest(newer, changes)
-    ? marked
-    : partOf({ ...marked, rest: file?.rest ?? rest }, after);
+  const marking = {
+    viewed: readAll(after, isDone),
+    // With whitespace changes hidden, every line that the mark is about is on screen as changed.
+    shown: readAll(isPicked, isDone).map((is) => is && shown !== undefined),
+  };
+
+  const read = newer ? keepSeen(newer, before, after) : seenBy(file, changes, marking);
+
+  const marked = { path, deleted, ...diff, opened, ...read };
+  const { rest: first } = file ?? latest;
+
+  // Keep what the first mark saw until completion, so later renames and mode changes stay visible.
+  return isDone ? { ...marked, rest } : partOf({ ...marked, rest: first }, after);
 };
 
 const isComplete = (file: ViewedFile | undefined): file is ViewedFile =>
   file !== undefined && file.only === undefined;
 
+/** What a mark says about the version that it was made on, against any base. */
+const readCompared = (file: ViewedFile, now: ChangedLines, still: readonly boolean[]) => {
+  const isAllRead = isRead(still, now);
+  const isUnseen = hasUnseenRest(file, now);
+
+  // A reader who finished the file took in all of it. Otherwise a line or a mode was left out.
+  const isTakenIn = isComplete(file)
+    ? isAllRead && !isUnseen
+    : now.isPlain === true && !still.includes(false);
+
+  return { viewed: isTakenIn, changed: isAllRead && isUnseen };
+};
+
+export const readViewed = (
+  file: ViewedFile,
+  now: ChangedLines,
+): {
+  viewed: boolean;
+  changed: boolean;
+  /** Whether it changed after all of it was viewed. */
+  returned: boolean;
+  lines: Lines;
+  /** How many changed lines of the whole diff are not viewed. */
+  left: number;
+} => {
+  const same = isSame(file, now);
+  const still = viewedLines(file, now, now);
+  const { own } = splitLines(now);
+  const left = own.filter((_, index) => still[index] !== true).length;
+
+  // When the file is as it was, only what it is compared with can have changed.
+  const isKnown = readIn(file, now) !== undefined;
+
+  const { viewed, changed } = isKnown
+    ? readCompared(file, now, still)
+    : { viewed: same && isComplete(file), changed: !same };
+
+  const returned = changed && isComplete(file) && file.putBack !== true;
+
+  if (viewed) {
+    return { viewed, changed: false, returned: false, lines: noLines, left: 0 };
+  }
+
+  // Lines that only one diff shows come after all others.
+  const places = now.places.filter((_, index) => still[index] === true).toSorted(byNumber);
+  const old = places.flatMap((place) => (place < 0 ? [-place] : [])).toReversed();
+  const added = places.filter((place) => place > 0);
+  const lines = linesFrom(old, added);
+
+  return { viewed: false, changed, returned, lines, left };
+};
+
 const isViewed = (file: ViewedFile | undefined, now: ChangedLines | undefined) =>
-  isComplete(file) && now !== undefined && isSame(file, now);
+  file !== undefined && now !== undefined && readViewed(file, now).viewed;
 
 /** Leaves out the lists without any files. */
 const savedOf = ({ files, queue = [], cleared = [] }: ViewedFiles): ViewedFiles => ({
@@ -252,8 +387,13 @@ const savedOf = ({ files, queue = [], cleared = [] }: ViewedFiles): ViewedFiles 
 });
 
 /** Whether the file changed since all of it was viewed, which only the mark that goes now can tell. */
-const isReturnedBy = (mark: NewMark, before: ViewedFile | undefined) =>
-  isComplete(before) && before.putBack !== true && !isViewed(before, mark.changes);
+const isReturnedBy = ({ changes }: NewMark, before: ViewedFile | undefined) => {
+  if (before && changes) {
+    return readViewed(before, changes).returned;
+  }
+
+  return isComplete(before) && before.putBack !== true;
+};
 
 /** Taking away the mark of a whole file starts it over, so that file does not wait. */
 const isStartedBy = (mark: NewMark, after: ViewedFile | undefined) =>
@@ -325,38 +465,4 @@ export const placeViewed = (
     queue: placeFiles(queue, sorted),
     cleared: clearFiles(cleared, moved),
   });
-};
-
-const byNumber = (one: number, other: number) => one - other;
-
-export const readViewed = (
-  file: ViewedFile,
-  now: ChangedLines,
-): {
-  viewed: boolean;
-  changed: boolean;
-  /** Whether it changed after all of it was viewed. */
-  returned: boolean;
-  lines: Lines;
-  /** How many changed lines of the whole diff are not viewed. */
-  left: number;
-} => {
-  const same = isSame(file, now);
-  const returned = !same && isComplete(file) && file.putBack !== true;
-
-  if (same && file.only === undefined) {
-    return { viewed: true, changed: false, returned: false, lines: noLines, left: 0 };
-  }
-
-  const still = viewedLines(file, now);
-  // Lines that only one diff shows come after all others.
-  const places = now.places.filter((_, index) => still[index] === true).toSorted(byNumber);
-  const old = places.flatMap((place) => (place < 0 ? [-place] : [])).toReversed();
-  const added = places.filter((place) => place > 0);
-  const lines = linesFrom(old, added);
-
-  const { own } = splitLines(now);
-  const left = own.filter((_, index) => still[index] !== true).length;
-
-  return { viewed: false, changed: !same, returned, lines, left };
 };

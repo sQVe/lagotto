@@ -16,6 +16,20 @@ still viewed when the review loads if it changes exactly those lines. Line numbe
 lines do not count, so commits elsewhere in the file keep the mark. Renames and modes count too, and
 so does the content of a file whose lines Git does not show, such as a picture.
 
+The base can move while the file stays as it is, and then it changes other lines. So save a
+fingerprint of all that the file holds too, and which of its lines were viewed. While that is the
+same, the file was not edited, and its line numbers say exactly what was read, against any base. A
+removed line has no number in the file, so save the number of the line after it, with its
+fingerprint. When equal lines were removed in one place and only some are viewed, save which ones.
+Those only count where the same block was removed. A line that was on screen as unchanged counts
+apart, and not where another base shows it as a change. A mark changes only what is saved about its
+own lines. The file is viewed when nothing it changes is left to read, and otherwise it is viewed in
+part. Neither counts as a change to view again. A rename, a mode or a picture that the reader has
+not seen keeps the file from being viewed. When no lines are left, the file says that it changed, so
+that the reader finds out. A file viewed in part is only completed by another base when every line
+there was viewed and nothing but lines changes. Otherwise it stays in part, also with no lines left,
+because the reader never said that they were done with it.
+
 A file viewed in part keeps the fingerprints of all its changed lines too, and says which of them
 are viewed. When the diff changes, a mark goes to a new line only when it is certain which line it
 was. A line that occurs once in both diffs is certain, as long as the order stays. Between two such
@@ -55,16 +69,24 @@ until the reader takes it out of the list. Git shows a deleted file as another o
 starts outside the list.
 
 Files that were cleared without reading them are in a list of their own, so clearing never touches a
-mark. Each has one fingerprint for all that it changes, which is enough to tell that it changed. A
-file with viewed lines is not cleared, whatever that list says, because another window can have
-marked them. Clearing also leaves files that another window viewed or put in Review since. Any later
-mark or move takes a file off the list.
+mark. Each has one fingerprint for all that it changes and one for all that it holds, which is
+enough to tell that it changed. A file with viewed lines is not cleared, whatever that list says,
+because another window can have marked them. Clearing also leaves files that another window viewed
+or put in Review since. Any later mark or move takes a file off the list.
 
 ## Consequences
 
 Marks survive a rebase, a merge and an amended commit. Moving or renaming the repository, or
 renaming the branch, loses them. An older Lagotto on the same machine stops saving marks on a branch
 that a newer one has saved.
+
+A file that another base completed has no mark on the whole of it. After an edit it says that it
+changed, but does not go first in Review.
+
+A viewed file can say that it changed without an edit, when the base takes over all its lines and
+only a rename or a mode is left. So can a file that was finished against another base than the one
+that shows its mode. The reader then looks once more, which costs less than a rename that nobody
+saw.
 
 Moving code within a file can drop the marks on it. So does an edit between lines that look alike,
 such as closing braces.
