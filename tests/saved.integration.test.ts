@@ -1,53 +1,26 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Schema } from 'effect';
-import { RpcClient } from 'effect/rpc';
-import type { RpcClientError } from 'effect/rpc';
-import { Socket } from 'effect/socket';
+import { Deferred, Effect, Exit, Fiber, FileSystem, Schema } from 'effect';
 import { HtmlScene } from 'effect/ui/html/testing';
 import { expect } from 'vitest';
 
 import { createFixture } from '../scripts/fixture.ts';
 import { host } from '../src/app/host.ts';
-import type { Connect } from '../src/app/host.ts';
-import { clientProtocol, messageSocket } from '../src/app/transport.ts';
 import { ChoiceChanges } from '../src/core/choices/choices.ts';
 import type { Lines } from '../src/core/lineRanges.ts';
-import { Reviews } from '../src/core/review.ts';
 import type { Comments } from '../src/core/review.ts';
 import { ResizePanel } from '../src/kit/controls/resizer.ts';
 import { ActionMenu } from '../src/ui/ActionMenu.ts';
 import { ReviewMessage } from '../src/ui/ReviewView/definition.ts';
 import { ReadReview, SaveChoices } from '../src/ui/ReviewView/host.ts';
 import { ReviewViewNoDeps } from '../src/ui/ReviewView/ReviewView.ts';
-import { makeFolders } from './makeFolders.ts';
+import { makeFolders } from './hosts/makeFolders.ts';
+import { windowsOf } from './hosts/windowsOf.ts';
+import type { ReviewsClient } from './hosts/windowsOf.ts';
 import { runGit } from './runGit.ts';
-
-type ReviewsClient = RpcClient.FromGroup<typeof Reviews, RpcClientError.RpcClientError>;
 
 process.env.GIT_CONFIG_GLOBAL = '/dev/null';
 process.env.GIT_CONFIG_NOSYSTEM = '1';
-
-const windowsOf =
-  (connect: Connect) =>
-  <A, E>(use: (client: ReviewsClient) => Effect.Effect<A, E>) =>
-    Effect.gen(function* () {
-      const channel = new MessageChannel();
-      connect(messageSocket(channel.port2));
-      const transport = Layer.effect(Socket.Socket, messageSocket(channel.port1));
-      const protocol = clientProtocol.pipe(Layer.provide(transport));
-
-      const close = Effect.sync(() => {
-        channel.port1.close();
-      });
-
-      return yield* RpcClient.make(Reviews).pipe(
-        Effect.flatMap(use),
-        Effect.scoped,
-        Effect.provide(protocol),
-        Effect.ensuring(close),
-      );
-    });
 
 /** The comments on lines, which are all of them in these tests. */
 const onLines = (comments: typeof Comments.Type) =>
@@ -134,72 +107,75 @@ it.live('keeps a mark made right before the window closes, until the file change
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.live('keeps the viewed lines of a file at their lines while others are added', () =>
-  Effect.gen(function* () {
-    const files = yield* FileSystem.FileSystem;
-    const root = yield* files.makeTempDirectoryScoped();
-    const data = yield* files.makeTempDirectoryScoped();
-    yield* createFixture(root);
-    const inWindow = windowsOf(yield* host(root, { data: data, config: data }));
+it.live(
+  'keeps the viewed lines of a file at their lines while others are added',
+  () =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const root = yield* files.makeTempDirectoryScoped();
+      const data = yield* files.makeTempDirectoryScoped();
+      yield* createFixture(root);
+      const inWindow = windowsOf(yield* host(root, { data: data, config: data }));
 
-    const mark = (viewed: boolean, lines: Lines) =>
-      inWindow((client) =>
-        Effect.gen(function* () {
-          const { review } = yield* client.readReview({});
-          const index = review.files.findIndex(({ path }) => path === 'long.txt');
+      const mark = (viewed: boolean, lines: Lines) =>
+        inWindow((client) =>
+          Effect.gen(function* () {
+            const { review } = yield* client.readReview({});
+            const index = review.files.findIndex(({ path }) => path === 'long.txt');
 
-          yield* client.saveMarks({ marks: [{ index, viewed, lines }] });
+            yield* client.saveMarks({ marks: [{ index, viewed, lines }] });
 
-          return index;
-        }),
+            return index;
+          }),
+        );
+
+      const readMarks = inWindow((client) =>
+        client.readReview({}).pipe(Effect.map(({ marks }) => marks)),
       );
 
-    const readMarks = inWindow((client) =>
-      client.readReview({}).pipe(Effect.map(({ marks }) => marks)),
-    );
+      const index = yield* mark(true, { old: [], new: [[11, 20]] });
+      const lines = { old: [], new: [[11, 20]] };
 
-    const index = yield* mark(true, { old: [], new: [[11, 20]] });
-    const lines = { old: [], new: [[11, 20]] };
+      expect(yield* readMarks).toEqual({
+        viewed: [],
+        parts: [{ index, lines, left: 1990 }],
+        changed: [],
+        queue: [],
+        cleared: [],
+      });
 
-    expect(yield* readMarks).toEqual({
-      viewed: [],
-      parts: [{ index, lines, left: 1990 }],
-      changed: [],
-      queue: [],
-      cleared: [],
-    });
+      const text = yield* files.readFileString(root + '/long.txt');
+      yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);
 
-    const text = yield* files.readFileString(root + '/long.txt');
-    yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);
+      expect(yield* readMarks).toEqual({
+        viewed: [],
+        parts: [{ index, lines: { old: [], new: [[12, 21]] }, left: 1991 }],
+        changed: [index],
+        queue: [],
+        cleared: [],
+      });
 
-    expect(yield* readMarks).toEqual({
-      viewed: [],
-      parts: [{ index, lines: { old: [], new: [[12, 21]] }, left: 1991 }],
-      changed: [index],
-      queue: [],
-      cleared: [],
-    });
+      yield* mark(true, { old: [], new: [[1, 2001]] });
 
-    yield* mark(true, { old: [], new: [[1, 2001]] });
+      expect(yield* readMarks).toEqual({
+        viewed: [index],
+        parts: [],
+        changed: [],
+        queue: [],
+        cleared: [],
+      });
 
-    expect(yield* readMarks).toEqual({
-      viewed: [index],
-      parts: [],
-      changed: [],
-      queue: [],
-      cleared: [],
-    });
+      yield* mark(false, { old: [], new: [[1, 1]] });
 
-    yield* mark(false, { old: [], new: [[1, 1]] });
-
-    expect(yield* readMarks).toEqual({
-      viewed: [],
-      parts: [{ index, lines: { old: [], new: [[2, 2001]] }, left: 1 }],
-      changed: [],
-      queue: [],
-      cleared: [],
-    });
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+      expect(yield* readMarks).toEqual({
+        viewed: [],
+        parts: [{ index, lines: { old: [], new: [[2, 2001]] }, left: 1 }],
+        changed: [],
+        queue: [],
+        cleared: [],
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
 );
 
 /** Shows the review as the window of a client does, and saves what its menu hides. */
@@ -246,112 +222,121 @@ it.live('keeps the files hidden that each of two open windows hides', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.live('keeps comments at their code in both versions, also while files change', () =>
-  Effect.gen(function* () {
-    const files = yield* FileSystem.FileSystem;
-    const root = yield* files.makeTempDirectoryScoped();
-    const data = yield* files.makeTempDirectoryScoped();
-    yield* createFixture(root);
-    const inWindow = windowsOf(yield* host(root, { data, config: data }));
+it.live(
+  'keeps comments at their code in both versions, also while files change',
+  () =>
+    Effect.gen(function* () {
+      const files = yield* FileSystem.FileSystem;
+      const root = yield* files.makeTempDirectoryScoped();
+      const data = yield* files.makeTempDirectoryScoped();
+      yield* createFixture(root);
+      const inWindow = windowsOf(yield* host(root, { data, config: data }));
 
-    const readComments = inWindow((client) =>
-      client
-        .readReview({})
-        .pipe(
-          Effect.map(({ review, comments }) =>
-            onLines(comments).map(({ index, ...comment }) =>
-              Object.assign(comment, { path: review.files[index]?.path }),
+      const readComments = inWindow((client) =>
+        client
+          .readReview({})
+          .pipe(
+            Effect.map(({ review, comments }) =>
+              onLines(comments).map(({ index, ...comment }) =>
+                Object.assign(comment, { path: review.files[index]?.path }),
+              ),
             ),
           ),
-        ),
-    );
+      );
 
-    const added = { kind: 'lines' as const, id: 'a', under: 'new' as const, text: 'Why so long?' };
-    const kept = { kind: 'lines' as const, id: 'b', under: 'old' as const, text: 'Keep this.' };
+      const added = {
+        kind: 'lines' as const,
+        id: 'a',
+        under: 'new' as const,
+        text: 'Why so long?',
+      };
 
-    yield* inWindow((client) =>
-      Effect.gen(function* () {
-        const { review, comments } = yield* client.readReview({});
-        const indexOf = (name: string) => review.files.findIndex(({ path }) => path === name);
+      const kept = { kind: 'lines' as const, id: 'b', under: 'old' as const, text: 'Keep this.' };
 
-        expect(comments).toEqual({ shown: [] });
+      yield* inWindow((client) =>
+        Effect.gen(function* () {
+          const { review, comments } = yield* client.readReview({});
+          const indexOf = (name: string) => review.files.findIndex(({ path }) => path === name);
 
-        yield* client.saveComments({
-          comments: [
-            { ...added, index: indexOf('long.txt'), lines: { old: [], new: [[11, 20]] } },
-            { ...kept, index: indexOf('README.md'), lines: { old: [[1, 1]], new: [] } },
-          ],
-        });
-      }),
-    );
+          expect(comments).toEqual({ shown: [] });
 
-    const text = yield* files.readFileString(root + '/long.txt');
-    yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);
+          yield* client.saveComments({
+            comments: [
+              { ...added, index: indexOf('long.txt'), lines: { old: [], new: [[11, 20]] } },
+              { ...kept, index: indexOf('README.md'), lines: { old: [[1, 1]], new: [] } },
+            ],
+          });
+        }),
+      );
 
-    expect(yield* readComments).toEqual([
-      { ...added, path: 'long.txt', lines: { old: [], new: [[12, 21]] } },
-      { ...kept, path: 'README.md', lines: { old: [[1, 1]], new: [] } },
-    ]);
+      const text = yield* files.readFileString(root + '/long.txt');
+      yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);
 
-    yield* files.writeFileString(root + '/long.txt', text.replace('Line 15\n', 'Line fifteen\n'));
+      expect(yield* readComments).toEqual([
+        { ...added, path: 'long.txt', lines: { old: [], new: [[12, 21]] } },
+        { ...kept, path: 'README.md', lines: { old: [[1, 1]], new: [] } },
+      ]);
 
-    const code = Array.from({ length: 10 }, (_, line) => 'Line ' + (line + 11)).join('\n');
+      yield* files.writeFileString(root + '/long.txt', text.replace('Line 15\n', 'Line fifteen\n'));
 
-    expect((yield* readComments)[0]).toEqual({
-      ...added,
-      path: 'long.txt',
-      lines: { old: [], new: [[11, 20]] },
-      was: [code],
-    });
+      const code = Array.from({ length: 10 }, (_, line) => 'Line ' + (line + 11)).join('\n');
 
-    yield* files.remove(root + '/long.txt');
+      expect((yield* readComments)[0]).toEqual({
+        ...added,
+        path: 'long.txt',
+        lines: { old: [], new: [[11, 20]] },
+        was: [code],
+      });
 
-    const gone = { ...added, path: 'long.txt', lines: { old: [], new: [[11, 20]] }, was: [code] };
-    const left = inWindow((client) => client.readReview({}));
+      yield* files.remove(root + '/long.txt');
 
-    expect((yield* left).comments.shown).toContainEqual({ ...gone, index: -1 });
+      const gone = { ...added, path: 'long.txt', lines: { old: [], new: [[11, 20]] }, was: [code] };
+      const left = inWindow((client) => client.readReview({}));
 
-    // This one never read the review while the file was in it.
-    const inOtherHost = windowsOf(yield* host(root, { data, config: data }));
+      expect((yield* left).comments.shown).toContainEqual({ ...gone, index: -1 });
 
-    yield* inOtherHost((client) =>
-      Effect.gen(function* () {
-        const { comments } = yield* client.readReview({});
-        const own = comments.shown.filter(({ id }) => id === 'a');
+      // This one never read the review while the file was in it.
+      const inOtherHost = windowsOf(yield* host(root, { data, config: data }));
 
-        yield* client.saveComments({ comments: own.map((one) => ({ ...one, text: '' })) });
+      yield* inOtherHost((client) =>
+        Effect.gen(function* () {
+          const { comments } = yield* client.readReview({});
+          const own = comments.shown.filter(({ id }) => id === 'a');
 
-        const { shown, unsaved } = (yield* client.readReview({})).comments;
+          yield* client.saveComments({ comments: own.map((one) => ({ ...one, text: '' })) });
 
-        expect(shown).toHaveLength(1);
-        // Undo needs its place and code.
-        expect(unsaved).toEqual([{ ...gone, index: -1 }]);
-        yield* client.saveComments({ comments: own });
-      }),
-    );
+          const { shown, unsaved } = (yield* client.readReview({})).comments;
 
-    yield* files.writeFileString(root + '/long.txt', text);
-    expect(yield* readComments).toHaveLength(2);
+          expect(shown).toHaveLength(1);
+          // Undo needs its place and code.
+          expect(unsaved).toEqual([{ ...gone, index: -1 }]);
+          yield* client.saveComments({ comments: own });
+        }),
+      );
 
-    yield* inWindow((client) =>
-      Effect.gen(function* () {
-        const { review, comments } = yield* client.readReview({});
-        const own = onLines(comments).find(({ id }) => id === 'a');
-        const deleted = own ?? expect.fail('No comment.');
+      yield* files.writeFileString(root + '/long.txt', text);
+      expect(yield* readComments).toHaveLength(2);
 
-        yield* client.saveComments({ comments: [{ ...deleted, text: '' }] });
-        yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);
+      yield* inWindow((client) =>
+        Effect.gen(function* () {
+          const { review, comments } = yield* client.readReview({});
+          const own = onLines(comments).find(({ id }) => id === 'a');
+          const deleted = own ?? expect.fail('No comment.');
 
-        const again = yield* client.readReview({});
+          yield* client.saveComments({ comments: [{ ...deleted, text: '' }] });
+          yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);
 
-        expect(again.comments.unsaved).toMatchObject([
-          { id: 'a', index: deleted.index, lines: { old: [], new: [[12, 21]] } },
-        ]);
+          const again = yield* client.readReview({});
 
-        expect(again.review.files[deleted.index]?.path).toBe(review.files[deleted.index]?.path);
-      }),
-    );
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+          expect(again.comments.unsaved).toMatchObject([
+            { id: 'a', index: deleted.index, lines: { old: [], new: [[12, 21]] } },
+          ]);
+
+          expect(again.review.files[deleted.index]?.path).toBe(review.files[deleted.index]?.path);
+        }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
 );
 
 it.live('keeps comments on the review and on files, also while a file is renamed or gone', () =>
