@@ -7,7 +7,7 @@ import type { readReview } from '../core/git/git.ts';
 import { linesInWhole, linesLeft, viewedEdits, viewedSince } from '../core/git/since/carry.ts';
 import type { Carried } from '../core/git/since/carry.ts';
 import type { Since } from '../core/git/since/since.ts';
-import { addLines, countLines, noLines, removeLines } from '../core/lineRanges.ts';
+import { addLines, countLines, noLines, removeLines, sharedLines } from '../core/lineRanges.ts';
 import type { Lines } from '../core/lineRanges.ts';
 import type { Comments, Mark, Marks, Part, Placed, ReviewError } from '../core/review.ts';
 import { keyOf } from '../core/viewed/queue.ts';
@@ -145,7 +145,8 @@ const carryMarks = (whole: Whole, since: Since, { files }: Shown, seen: Seen) =>
       return [];
     }
 
-    const picked = lines ?? both.since;
+    // The reader sees only these lines here, so a mark says nothing about the others.
+    const picked = lines ? sharedLines(both.since, lines) : both.since;
 
     noteSeen(seen, idOf(file), { viewed, picked });
 

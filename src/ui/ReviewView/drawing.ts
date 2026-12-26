@@ -15,6 +15,7 @@ import { clearNames } from '../queue.ts';
 import { loadButton } from '../reload/loadButton.ts';
 import { findListed } from '../switcher.ts';
 import { doneIn, describeViewed } from '../viewed.ts';
+import { describeProblem } from './choicesProblem.ts';
 import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
 import { statusNames } from './opening.ts';
@@ -44,6 +45,8 @@ export const drawAlerts = (
   h: H,
   {
     problem,
+    choicesProblem,
+    settingsProblem,
     fileProblem,
     marksProblem,
     commentsProblem,
@@ -67,7 +70,8 @@ export const drawAlerts = (
             button(h, 'small', close).children('Close'),
           );
 
-  const wrong = drawProblem(problem, ReviewMessage.ClosedProblem());
+  const wrongChoices = describeProblem({ problem, choicesProblem, settingsProblem });
+  const wrong = drawProblem(wrongChoices, ReviewMessage.ClosedProblem());
   const wrongFile = drawProblem(fileProblem, ReviewMessage.ClosedFileProblem());
   const wrongMarks = drawProblem(marksProblem, ReviewMessage.ClosedMarksProblem());
   const wrongComments = drawProblem(commentsProblem, ReviewMessage.ClosedCommentsProblem());

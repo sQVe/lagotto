@@ -588,6 +588,7 @@ export class Reviews extends RpcGroup.make(
       choices: Choices,
       repositories: Schema.Array(Repository),
       problem: Schema.optionalKey(Schema.String),
+      settingsProblem: Schema.optionalKey(Schema.String),
     }),
   }),
   Rpc.make('saveChoices', { payload: { changes: ChoiceChanges }, error: ReviewError }),

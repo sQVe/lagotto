@@ -6,9 +6,11 @@ import { expect } from 'vitest';
 
 import {
   choices,
+  four,
   loaded,
   marks,
   mixed,
+  place,
   press,
   review,
   saveMark,
@@ -173,6 +175,39 @@ it.effect('the last lines of a file beside the diff move the diff only from that
 
     mark(0);
     expect(story.model).toMatchObject({ viewed: [2, 0], selected: 1 });
+  }),
+);
+
+it.effect('saves the order of the files that changed when the reader begins one of them', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const files = four.files.map((file) => ({ ...file, additions: 2 }));
+    const queue = [1, 2, 3].map((index) => ({ index, off: index === 3 }));
+
+    story.resolve(
+      ReadReview,
+      ReviewMessage.LoadedReview({
+        comments: { shown: [] },
+        repositories: [],
+        review: { ...four, files },
+        marks: { ...marks, changed: [0, 1, 2], queue },
+        choices: choices('folder'),
+      }),
+    );
+
+    const mark = (index: number, places?: readonly ReturnType<typeof place>[]) => {
+      const sent = [{ index, lines: linesFrom([], [1]), viewed: true }];
+
+      story.send(ReviewMessage.MarkedLines({ picked: sent, viewed: true, go: true }));
+      story.expectExact(SaveMarks.make({ marks: sent, ...(places ? { places } : {}) }));
+      story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
+    };
+
+    // A load puts the others that changed before this one anyway.
+    mark(2);
+    mark(1, [place(1), place(2), place(3, true)]);
+    mark(0);
+    expect(story.model).toMatchObject({ waiting: [1, 2, 3] });
   }),
 );
 

@@ -84,7 +84,10 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
               const opened = yield* client.readReview(asked);
 
               // The review can be in another project now, which hides other files.
-              return { ...opened, chosen: Struct.omit(yield* client.readChoices(), ['problem']) };
+              return {
+                ...opened,
+                chosen: Struct.omit(yield* client.readChoices(), ['problem', 'settingsProblem']),
+              };
             }).pipe(Effect.timeout('30 seconds')),
           )
           .pipe(

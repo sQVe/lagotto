@@ -257,7 +257,7 @@ export const placesOf = (
 
   const placeOther = (index: number): typeof Placed.Type => {
     if (!unread.has(index)) {
-      return { index, place: otherwise };
+      return { index, place: waited.includes(index) ? 'files' : otherwise };
     }
 
     return { index, place: 'cleared', ...(waited.includes(index) ? { waited: true } : {}) };

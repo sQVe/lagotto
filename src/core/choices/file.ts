@@ -33,6 +33,7 @@ interface ReadChoices {
   /** By name. */
   readonly repositories: readonly (typeof Repository.Type)[];
   readonly problem?: string;
+  readonly settingsProblem?: string;
 }
 
 const withHide = (hidden: Readonly<Record<string, string>>, repository: string, hide: string) => {
@@ -119,8 +120,6 @@ export const savedChoices = ({
         })
         .toSorted((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
 
-      const problems = [kept.problem, settings.problem].filter((found) => found !== undefined);
-
       return {
         choices: {
           ...defaultChoices,
@@ -131,7 +130,8 @@ export const savedChoices = ({
           elsewhere,
         },
         repositories,
-        ...(problems.length > 0 && { problem: problems.join(' ') }),
+        ...(kept.problem !== undefined && { problem: kept.problem }),
+        ...(settings.problem !== undefined && { settingsProblem: settings.problem }),
       };
     }),
     save: Effect.fn('save')(function* (changes, repository) {
