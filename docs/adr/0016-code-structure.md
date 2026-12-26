@@ -16,6 +16,17 @@ imports. Add these rules one language at a time, starting with TypeScript and Ja
 name that the rules cannot link as unknown and never guess. Use text search where a language has no
 rules.
 
+Take the parser and the grammars from `@vscode/tree-sitter-wasm`. They are WebAssembly, so one build
+runs on every platform.
+
+Where a grammar cannot read some code, count the names in that statement as unknown, because a lost
+bracket can put a name in the wrong scope.
+
+List the definition and the uses together beside the diff, because a reader compares them. A place
+in a changed file moves the diff and keeps the list. Any other place opens beside the diff, so that
+the reader keeps their place in the review. Show unknown places apart from the uses, under words
+that say what is not known. Keep a long group of them closed, because it buries what is certain.
+
 ## Consequences
 
 Name links need no project setup and run no project code. They work on a branch that does not build.
@@ -27,10 +38,16 @@ grammar for each language.
 
 ## Alternatives considered
 
+The `tree-sitter` package for Node is native code, so it and each grammar need a build for every
+platform.
+
 A language server resolves types and gives more complete answers. It needs a server for each
 language, often needs installed dependencies, and some servers load plugins from the project.
 
 Text search alone works in every language but leaves the reviewer to sort out unrelated matches.
 
-The `sem` command-line tool extracts changed functions with Tree-sitter in many languages. We would
-have to ship a separate program, and its documentation does not say how it links names.
+The `sem` command-line tool links functions, classes and types in many languages, also with
+Tree-sitter. We would have to ship a separate program for every platform. We compared version 0.30.1
+with TypeScript's compiler on Lagotto. It missed 13% of the links between top-level names, and 1.6%
+of the links it gave were wrong, such as `join` from `node:path` linked to a `join` of ours. It also
+cannot look up the name at a place in a file.

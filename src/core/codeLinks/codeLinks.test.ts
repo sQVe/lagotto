@@ -1,0 +1,449 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
+import { expect } from 'vitest';
+
+import { codeLinks } from './codeLinks.ts';
+
+type Files = Readonly<Record<string, string>>;
+
+/** Finds what the name at the caret `‸` leads to. Each answer has the path, the line and the start. */
+const follow = Effect.fn('follow')(function* (marked: Files) {
+  const written = Object.entries(marked);
+  const unmarked = written.map(([name, file]) => [name, file.replace('‸', '')] as const);
+  const files = new Map(unmarked);
+  const [path = '', text = ''] = written.find(([, file]) => file.includes('‸')) ?? [];
+
+  const before = text.slice(0, text.indexOf('‸')).split('\n');
+
+  const { find } = yield* codeLinks({
+    has: (name) => files.has(name),
+    read: (name) => Effect.succeed(files.get(name) ?? ''),
+    containing: (texts) =>
+      Effect.sync(() =>
+        Array.from(files.keys()).filter((name) =>
+          texts.some((part) => (files.get(name) ?? '').includes(part)),
+        ),
+      ),
+  });
+
+  const found = yield* find(path, before.length, before.at(-1)?.length ?? 0);
+
+  if (!found) {
+    return undefined;
+  }
+
+  const { definitions, uses, unknown, from, tooLong } = found;
+
+  const [defined, used, unsure] = [definitions, uses, unknown].map((places) =>
+    places.map((place) => [place.path, place.line, place.start].join(':')),
+  );
+
+  return { defined, used, unsure, from, ...(tooLong > 0 && { tooLong }) };
+});
+
+const definedAt = (files: Files) => Effect.map(follow(files), (found) => found?.defined);
+
+it.effect('leads from a use to the definition in another file, and to the other uses', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'src/price.ts': 'export const total = 1;\n',
+      'src/cart.ts': "import { total } from './price.ts';\nshow(‸total);\n",
+      'src/other.ts': '// total\nconst total = "total";\nlog(total, order.total);\n',
+    });
+
+    expect(found).toEqual({
+      defined: ['src/price.ts:1:13'],
+      used: ['src/cart.ts:1:9', 'src/cart.ts:2:5'],
+      unsure: ['src/other.ts:3:17'],
+      from: undefined,
+    });
+  }),
+);
+
+it.effect('follows new names, star exports and defaults through the files between', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'a.ts': 'export function ‸load() {}\nexport default load;\n',
+      'b.ts': "export { load as read } from './a.js';\n",
+      'c.ts': "export * from './b';\n",
+      'd.ts': "import { read as get } from './c';\nget();\n",
+      'e.ts': "import anything from './a';\nanything();\n",
+      'f.ts': "import * as all from './b';\nall.read();\n",
+    });
+
+    expect(found?.defined).toEqual(['a.ts:1:16']);
+    expect(found?.unsure).toEqual([]);
+
+    expect(found?.used?.toSorted()).toEqual([
+      'a.ts:2:15',
+      'b.ts:1:17',
+      'b.ts:1:9',
+      'd.ts:1:17',
+      'd.ts:1:9',
+      'd.ts:2:0',
+      'e.ts:1:7',
+      'e.ts:2:0',
+      'f.ts:2:4',
+    ]);
+  }),
+);
+
+it.effect('finds a default that is imported from a folder', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'kit/index.ts': 'export ‸default { on: true };\n',
+      'kit/button.ts': "import kit from '.';\n",
+      'app.ts': "import settings from './kit';\n",
+    });
+
+    // The word itself is no name, so the search starts from an import of it.
+    expect(found).toBeUndefined();
+
+    const imported = yield* follow({
+      'kit/index.ts': 'export default { on: true };\n',
+      'kit/button.ts': "import kit from '.';\n",
+      'app.ts': "import ‸settings from './kit';\n",
+    });
+
+    expect(imported?.defined).toEqual(['kit/index.ts:1:7']);
+    expect(imported?.used?.toSorted()).toEqual(['app.ts:1:7', 'kit/button.ts:1:7']);
+  }),
+);
+
+it.effect('stops at the import of a module that is not in the repository', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'a.ts': "import { map } from 'effect';\n‸map();\n",
+      'b.ts': "import { map } from 'effect';\n",
+    });
+
+    expect(found).toEqual({
+      defined: ['a.ts:1:9'],
+      used: ['a.ts:2:0'],
+      unsure: ['b.ts:1:9'],
+      from: 'effect',
+    });
+  }),
+);
+
+it.effect('keeps a name inside its scope', () =>
+  Effect.gen(function* () {
+    const inner = 'const a = 1;\nfunction f(a: number) {\n  return ‸a;\n}\nf(a);\n';
+    const outer = 'const a = 1;\nfunction f(b: number) {\n  { const a = 2; }\n  return ‸a;\n}\n';
+    const hoisted = 'function f() {\n  ‸a;\n  if (x) { var a = 1; }\n}\n';
+    const fallback = 'const b = 1;\nfunction f(a = ‸b) { var b = 2; }\n';
+    const loop = 'const k = [];\nfor (const k of ‸k) {}\n';
+    const named = 'const f = 1;\nconst g = function f() {};\n‸f;\n';
+
+    expect(yield* definedAt({ 'a.ts': inner })).toEqual(['a.ts:2:11']);
+    expect(yield* definedAt({ 'a.ts': outer })).toEqual(['a.ts:1:6']);
+    expect(yield* definedAt({ 'a.ts': hoisted })).toEqual(['a.ts:3:15']);
+    expect(yield* definedAt({ 'a.ts': fallback })).toEqual(['a.ts:1:6']);
+    expect(yield* definedAt({ 'a.ts': loop })).toEqual(['a.ts:2:11']);
+    expect(yield* definedAt({ 'a.ts': named })).toEqual(['a.ts:1:6']);
+  }),
+);
+
+it.effect('tells types from values of the same name', () =>
+  Effect.gen(function* () {
+    const both = 'const Id = 1;\ntype Id = string;\nlet a: ‸Id;\n';
+    const hidden = 'type T = 1;\nfunction f(T: number): ‸T {}\n';
+    const inferred = 'type U = 1;\ntype X<T> = T extends (infer U)[] ? U : ‸U;\n';
+    const whole = "import * as Iterable from './b';\nlet a: ‸Iterable<string>;\n";
+
+    expect(yield* definedAt({ 'a.ts': both })).toEqual(['a.ts:1:6', 'a.ts:2:5']);
+    expect(yield* definedAt({ 'a.ts': hidden })).toEqual(['a.ts:1:5']);
+    expect(yield* definedAt({ 'a.ts': inferred })).toEqual(['a.ts:1:5']);
+    expect(yield* definedAt({ 'a.ts': whole, 'b.ts': '' })).toEqual([]);
+  }),
+);
+
+it.effect('never guesses', () =>
+  Effect.gen(function* () {
+    const twice = {
+      'a.ts': "import { x } from './both';\n",
+      'both.ts': "export * from './b';\nexport * from './c';\nimport { ‸x } from './both';\n",
+      'b.ts': 'export const x = 1;\n',
+      'c.ts': 'export const x = 2;\n',
+    };
+
+    const member = 'const user = {};\nconst name = 1;\nuser.‸name;\n';
+    const broken = 'const a = 1;\nfunction f() {\n  const a = = 2;\n  ‸a;\n}\n';
+    const torn = "import { get } from './b';\nconst a = = Map\n  ‸get(1);\n";
+    const circle = "export * from './b';\n";
+
+    expect(yield* follow(twice)).toMatchObject({ defined: ['both.ts:3:9'], from: './both' });
+    expect(yield* definedAt({ 'a.ts': member })).toEqual([]);
+    expect(yield* definedAt({ 'a.ts': broken })).toEqual([]);
+    expect(yield* definedAt({ 'a.ts': torn })).toEqual([]);
+
+    expect(
+      yield* follow({
+        'a.ts': circle,
+        'b.ts': "export * from './a';\nimport { ‸y } from './a';\n",
+      }),
+    ).toMatchObject({ defined: ['b.ts:2:9'], from: './a' });
+  }),
+);
+
+it.effect('reads JavaScript, JSX and type parameters with a direction', () =>
+  Effect.gen(function* () {
+    const element = {
+      'a.jsx': 'export function Box() {}\nfunction div() {}\n',
+      'b.jsx': "import { Box } from './a.jsx';\nconst view = <‸Box><div /></Box>;\n",
+    };
+
+    const direction = 'interface Box<in out A> {}\nlet box: ‸Box<string>;\n';
+
+    expect(yield* follow(element)).toMatchObject({
+      defined: ['a.jsx:1:16'],
+      used: ['b.jsx:1:9', 'b.jsx:2:14', 'b.jsx:2:27'],
+    });
+
+    expect(yield* definedAt({ 'a.ts': direction })).toEqual(['a.ts:1:10']);
+  }),
+);
+
+it.effect('counts characters as the page does, and answers nothing outside a name', () =>
+  Effect.gen(function* () {
+    expect(yield* follow({ 'a.ts': "const s = '😀', after = 1;\n‸after;\n" })).toMatchObject({
+      defined: ['a.ts:1:16'],
+    });
+
+    expect(yield* follow({ 'a.ts': 'const a ‸= 1;\n' })).toBeUndefined();
+    expect(yield* follow({ 'a.py': '‸a = 1\n' })).toBeUndefined();
+  }),
+);
+
+it.effect('reads `using`, and a `var` that is also a parameter', () =>
+  Effect.gen(function* () {
+    const using = 'const c = 1;\nasync function f() {\n  await using c = g();\n  ‸c;\n}\n';
+    const parameter = 'function f(‸o) {\n  var o = o || {};\n  return o;\n}\n';
+
+    const inCase = 'const c = 1;\nswitch (c) { case 1: using c /* x */ = g(); ‸c; }\n';
+
+    expect(yield* definedAt({ 'a.ts': using })).toEqual(['a.ts:3:14']);
+    expect(yield* definedAt({ 'a.ts': inCase })).toEqual(['a.ts:2:27']);
+
+    expect(yield* follow({ 'a.js': parameter })).toMatchObject({
+      defined: ['a.js:1:11', 'a.js:2:6'],
+      used: ['a.js:2:10', 'a.js:3:9'],
+    });
+  }),
+);
+
+it.effect('looks for a namespace before the dot of a type', () =>
+  Effect.gen(function* () {
+    const node = { 'node.ts': 'export interface Node {}\n' };
+    const code = "import * as ts from './node';\nfunction f(ts: ts.Node) {}\n";
+
+    expect(yield* definedAt({ ...node, 'a.ts': code.replace('ts.Node', '‸ts.Node') })).toEqual([
+      'a.ts:1:12',
+    ]);
+
+    expect(yield* definedAt({ ...node, 'a.ts': code.replace('Node)', '‸Node)') })).toEqual([
+      'node.ts:1:17',
+    ]);
+  }),
+);
+
+it.effect('keeps the names of enums, namespaces and static blocks apart from those around', () =>
+  Effect.gen(function* () {
+    const list = 'const Read = 0;\nenum F { Read = 1, All = ‸Read }\n';
+    const parts = 'const x = 1;\nnamespace N { export const x = 2; }\nnamespace N { ‸x; }\n';
+    const hidden = 'const x = 1;\nnamespace N { const x = 2; }\nnamespace N { ‸x; }\nexport {};\n';
+    const block = 'var x = 1;\nclass A { static { var x = 2; } }\n‸x;\n';
+
+    expect(yield* definedAt({ 'a.ts': list })).toEqual(['a.ts:2:9']);
+    expect(yield* definedAt({ 'a.ts': parts })).toEqual(['a.ts:2:27']);
+    expect(yield* definedAt({ 'a.ts': hidden })).toEqual([]);
+    expect(yield* definedAt({ 'a.ts': block })).toEqual(['a.ts:1:4']);
+  }),
+);
+
+it.effect('does not choose between an import and a value of the same name', () =>
+  Effect.gen(function* () {
+    const types = 'export interface User {}\n';
+    const both = "import { User } from './types';\nconst User = {};\n‸User;\n";
+    const broken = "export * from './types';\nexport const User = = 1;\n";
+    const user = "import { ‸User } from './b';\n";
+
+    expect(yield* definedAt({ 'a.ts': both, 'types.ts': types })).toEqual([]);
+
+    // An export with an error in its value still hides that of the other module.
+    expect(yield* definedAt({ 'a.ts': user, 'b.ts': broken, 'types.ts': types })).toEqual([
+      'b.ts:2:13',
+    ]);
+  }),
+);
+
+it.effect('lists the places that may use a name in a way that it does not follow', () =>
+  Effect.gen(function* () {
+    const unsure = Effect.fnUntraced(function* (files: Files) {
+      const found = yield* follow(files);
+
+      return found?.unsure;
+    });
+
+    const load = 'export function ‸load() {}\n';
+    const whole = "const { load } = await import('./a');\n";
+    const alias = "import { load } from '@/a';\n";
+    const common = 'function ‸load() {}\nmodule.exports = { load };\n';
+    const required = "const a = require('./a');\na.load();\n";
+    const inside = 'export namespace R { export function ‸is() {} }\n';
+    const property = 'export class A { constructor(readonly ‸path: string) {} }\n';
+    const member = 'enum Kind { ‸Big }\nKind.Big;\n';
+
+    expect(yield* unsure({ 'a.ts': load, 'b.ts': whole })).toEqual(['b.ts:1:8']);
+    expect(yield* unsure({ 'a.ts': load, 'b.ts': alias })).toEqual(['b.ts:1:9']);
+    expect(yield* unsure({ 'a.js': common, 'b.js': required })).toEqual(['b.js:2:2']);
+    expect(yield* unsure({ 'a.ts': inside, 'b.ts': 'R.is();\n' })).toEqual(['b.ts:1:2']);
+    expect(yield* unsure({ 'a.ts': property, 'b.ts': 'item.path;\n' })).toEqual(['b.ts:1:5']);
+    expect(yield* unsure({ 'a.ts': member })).toEqual(['a.ts:2:5']);
+
+    const held = 'function ‸Content() {}\nexport const Banner = { Content };\nBanner.Content;\n';
+
+    expect(yield* unsure({ 'a.ts': held, 'b.tsx': '<Banner.Content />;\n' })).toEqual([
+      'a.ts:3:7',
+      'b.tsx:1:8',
+    ]);
+  }),
+);
+
+it.effect('leaves out a member of a module that leads elsewhere', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'a.ts': 'export function ‸load() {}\n',
+      'b.ts': 'export function load() {}\n',
+      'c.ts': "import * as b from './b';\nb.load();\n",
+    });
+
+    expect(found).toMatchObject({ used: [], unsure: [] });
+  }),
+);
+
+it.effect('follows an assigned export, and a new name for a member of a module', () =>
+  Effect.gen(function* () {
+    const found = yield* follow({
+      'a.ts': 'function ‸load() {}\nexport = load;\n',
+      'b.ts': "import other = require('./a');\nother();\n",
+    });
+
+    const alias = "import * as X from './x';\nimport W = X.‸w;\n";
+
+    expect(found?.used).toEqual(['a.ts:2:9', 'b.ts:1:7', 'b.ts:2:0']);
+
+    expect(yield* definedAt({ 'x.ts': 'export const w = 2;\n', 'a.ts': alias })).toEqual([
+      'x.ts:1:13',
+    ]);
+  }),
+);
+
+it.effect('follows what a file assigns to its exports, by any name', () =>
+  Effect.gen(function* () {
+    const given = { 'a.js': 'function ‸load() {}\nmodule.exports = load;\n' };
+    const typed = { 'a.ts': 'function ‸load() {}\nexport = load;\n' };
+    const twice = 'function ‸load() {}\nmodule.exports = load;\nmodule.exports = other;\n';
+    const required = "const run = require('./a');\nrun();\n";
+    const imported = "import run from './a';\nrun();\n";
+    const whole = "import * as run from './a';\nrun();\n";
+
+    for (const [first, code] of [
+      [given, required],
+      [given, imported],
+      [typed, imported],
+      [typed, whole],
+    ] as const) {
+      const found = yield* follow({ ...first, 'b.ts': code });
+
+      expect(found?.used).toContain('b.ts:2:0');
+      expect(found?.unsure).toEqual([]);
+    }
+
+    expect((yield* follow({ 'a.js': twice, 'b.js': required }))?.used).not.toContain('b.js:2:0');
+  }),
+);
+
+it.effect('does not follow an import that the code replaces', () =>
+  Effect.gen(function* () {
+    const load = { 'a.js': 'function load() {}\nmodule.exports = load;\n' };
+
+    for (const change of [
+      'load = mock;',
+      '[load] = mocks;',
+      'for (load of mocks) {}',
+      'load ||= mock;',
+      '(load as any) = mock;',
+    ]) {
+      const code = `let load = require('./a');\n${change}\n‸load();\n`;
+
+      expect(yield* definedAt({ ...load, 'b.js': code })).toEqual([]);
+    }
+
+    const member = "const load = require('./a');\nload.x = 1;\n‸load();\n";
+
+    expect(yield* definedAt({ ...load, 'b.js': member })).toEqual(['a.js:1:9']);
+  }),
+);
+
+it.effect('lists the places that can reach a name through an object that holds it', () =>
+  Effect.gen(function* () {
+    const use = 'All.Panel;\n';
+
+    for (const code of [
+      'function ‸Panel() {}\nexport function All() {}\nAll.Panel = Panel;\n',
+      'const ‸Panel = 1;\nexport const All = { Panel: Panel };\n',
+      "const ‸Panel = 1;\nexport const All = { 'Panel': Panel };\n",
+      'const ‸Panel = 1;\nexport class All { static Panel = Panel; }\n',
+      'export const make = () => {\n  const ‸Panel = 1;\n  return { Panel };\n};\n',
+    ]) {
+      expect((yield* follow({ 'a.ts': code, 'b.ts': use }))?.unsure).toContain('b.ts:1:4');
+    }
+  }),
+);
+
+it.effect('lists only properties for a local name that an object holds', () =>
+  Effect.gen(function* () {
+    const make = 'export const make = () => {\n  const ‸total = 1;\n  return { total };\n};\n';
+    const other = "import { total } from 'pkg';\nshow(total, item.total);\n";
+
+    expect((yield* follow({ 'a.ts': make, 'b.ts': other }))?.unsure).toEqual(['b.ts:2:17']);
+  }),
+);
+
+it.effect('does not look past a namespace that can have more parts', () =>
+  Effect.gen(function* () {
+    const dotted =
+      'const x = 1;\nnamespace A { export const x = 2; }\nnamespace A.B { ‸x; }\nexport {};\n';
+
+    const script = 'const x = 1;\nnamespace A { ‸x; }\n';
+    const inner = 'const B = 1;\nnamespace A.B { }\nnamespace A { ‸B; }\nexport {};\n';
+    const list = 'const A = 5;\nenum E { B = ‸A }\n';
+
+    expect(yield* definedAt({ 'a.ts': dotted })).toEqual([]);
+    expect(yield* definedAt({ 'a.ts': script })).toEqual([]);
+    expect(yield* definedAt({ 'a.ts': inner })).toEqual([]);
+    expect(yield* definedAt({ 'a.ts': list })).toEqual([]);
+    expect(yield* definedAt({ 'a.ts': list + 'export {};\n' })).toEqual(['a.ts:1:6']);
+  }),
+);
+
+it.effect('counts the files that are too long to read', () =>
+  Effect.gen(function* () {
+    const long = "import { total } from './a';\n" + '//'.repeat(600_000);
+    const found = yield* follow({ 'a.ts': 'export const ‸total = 1;\n', 'b.ts': long });
+
+    expect(found).toMatchObject({ used: [], unsure: [], tooLong: 1 });
+  }),
+);
+
+it.effect('keeps an error to the statement that has it', () =>
+  Effect.gen(function* () {
+    const text = 'function f(a) {\n  return a = = 1;\n}\nfunction g(a) {\n  return ‸a;\n}\n';
+
+    const lost = 'const visit = node, scope) => {\n  scope;\n};\nconst other = () => ‸scope;\n';
+
+    expect(yield* definedAt({ 'a.ts': text })).toEqual(['a.ts:4:11']);
+    expect(yield* definedAt({ 'a.ts': lost })).toEqual([]);
+  }),
+);
