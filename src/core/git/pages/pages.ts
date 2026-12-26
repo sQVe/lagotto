@@ -1,8 +1,8 @@
 import { Buffer, isAscii, isUtf8 } from 'node:buffer';
 
-import { holdsHidden } from '../hiddenCharacters.ts';
-import type { LineRange, Lines } from '../lineRanges.ts';
-import { isPicturePath } from '../picturePath.ts';
+import { holdsHidden } from '../../hiddenCharacters.ts';
+import type { LineRange, Lines } from '../../lineRanges.ts';
+import { isPicturePath } from '../../picturePath.ts';
 import { pager } from './pager.ts';
 import type { Slice, Stop } from './pager.ts';
 

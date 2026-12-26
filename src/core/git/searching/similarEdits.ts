@@ -3,9 +3,9 @@ import { Effect } from 'effect';
 import { holdsLine } from '../../lineRanges.ts';
 import type { Lines } from '../../lineRanges.ts';
 import type { Similar, SimilarEdit } from '../../review.ts';
-import { excerptOf, rangeOf, readWholeLines, startOfHunk } from '../diffText.ts';
-import type { Pages } from '../diffText.ts';
-import type { Snapshot } from '../snapshot.ts';
+import { excerptOf, rangeOf, readWholeLines, startOfHunk } from '../pages/diffText.ts';
+import type { Pages } from '../pages/diffText.ts';
+import type { Snapshot } from '../pages/snapshot.ts';
 import { changesWords, swapOf, wordsOf } from '../swap.ts';
 import type { Swap } from '../swap.ts';
 

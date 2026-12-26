@@ -3,7 +3,7 @@ import { Buffer } from 'node:buffer';
 import { addLines, noLines, removeLines } from '../../lineRanges.ts';
 import type { LineRange } from '../../lineRanges.ts';
 import { quoteName } from '../capture.ts';
-import { unchangedFile } from '../pages.ts';
+import { unchangedFile } from '../pages/pages.ts';
 import { readHunk, splitHunks } from './sections.ts';
 import type { HunkPlaces } from './sections.ts';
 
