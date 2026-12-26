@@ -386,6 +386,7 @@ it.effect('has nothing to open without edits', () =>
     story.resolve(ReadReview, loaded).send(pressed);
 
     story.send(foundSince({ opened: 0, when: '', edits: 0, files: [] })).send(pressed);
+    story.send(ReviewMessage.PickedView({ view: 'since' }));
 
     expect(story.model).toMatchObject({ version: 0, load: { step: 'none' } });
   }),

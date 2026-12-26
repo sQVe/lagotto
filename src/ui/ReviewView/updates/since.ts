@@ -1,5 +1,6 @@
 import { sayAgain } from '../../reload/announce.ts';
 import { ReviewDefinition } from '../definition.ts';
+import type { Ready } from '../definition.ts';
 import { nameKind } from '../opening.ts';
 import { startLoad } from '../versions/loading.ts';
 import { hasSince, isSince } from '../versions/views.ts';
@@ -12,6 +13,11 @@ const nothingEarlier = {
   files: [],
   isNew: false,
 };
+
+const sayNothingNew = (model: Ready): Ready => ({
+  ...model,
+  reached: sayAgain('No edits since an earlier load', model.reached),
+});
 
 /** Shows only what changed since an earlier load, or all of it again. */
 export const sinceUpdates = {
@@ -51,7 +57,7 @@ export const sinceUpdates = {
     }
 
     if (!hasSince(model)) {
-      return { ...model, reached: sayAgain('No edits since an earlier load', model.reached) };
+      return sayNothingNew(model);
     }
 
     const view = isSince(model) ? 'whole' : 'since';
@@ -64,6 +70,11 @@ export const sinceUpdates = {
 
     if (model.state !== 'ready' || isSince(model) === (view === 'since')) {
       return model;
+    }
+
+    // The edits can be gone by the time that a click arrives.
+    if (view === 'since' && !hasSince(model)) {
+      return sayNothingNew(model);
     }
 
     const next = startLoad(model, view);
