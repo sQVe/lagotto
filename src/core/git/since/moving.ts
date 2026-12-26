@@ -168,8 +168,9 @@ const findLanded = Effect.fn('findLanded')(function* (
     const sides = { base: from, ours: to, theirs: commit };
     const merged = Option.getOrUndefined(yield* Effect.option(mergeTrees(scratch, sides)));
 
-    // A partial clone can lack what an older commit had, so nobody knows whether it landed.
-    if (!merged) {
+    // A partial clone can lack what an older commit had, so nobody knows whether it landed. To say
+    // that it did not can show an edit too many, but never hides one.
+    if (!merged || Array.from(left).every((path) => merged.stages.has(path))) {
       continue;
     }
 
