@@ -1,7 +1,7 @@
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { svgAddress } from './imagePreview.ts';
-import { loadDocument, loadPictures, rowsToOpen } from './prose.ts';
+import { loadDocument, loadPictures, renderRow, rowsToOpen } from './prose.ts';
 
 const fail = () => Promise.reject(new Error('Too large'));
 
@@ -162,4 +162,98 @@ test.for([
   );
 
   expect(rowsToOpen(view, { first: 0, last: 19, trailing: false }, from)).toEqual(rows);
+});
+
+/** An element that keeps what it is given. */
+class FakeElement {
+  readonly children: unknown[] = [];
+  readonly classList = { add: () => undefined };
+  readonly dataset: Record<string, string> = {};
+  readonly style = { paddingInlineStart: '', setProperty: () => undefined };
+  tabIndex = 0;
+
+  append(...children: readonly unknown[]): void {
+    this.children.push(...children);
+  }
+
+  setAttribute(): void {}
+
+  removeAttribute(name: string): void {
+    if (name === 'tabindex') {
+      this.tabIndex = 0;
+    }
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** Draws a new document, and gives the element with the text of each row. */
+const draw = async (lines: readonly string[]) => {
+  vi.stubGlobal('document', { createElement: () => new FakeElement() });
+
+  const { signal } = new AbortController();
+  const patch = '@@ -0,0 +1,' + lines.length + ' @@\n+' + lines.join('\n+') + '\n';
+
+  const { visible } = await loadDocument(
+    0,
+    { first: 0, pages: [1] },
+    async () => '',
+    async () => patch,
+    signal,
+  );
+
+  return visible.flatMap((row) => {
+    const node = new FakeElement();
+    const shown = new AbortController();
+
+    // SAFETY: a row of text only needs what FakeElement has.
+    renderRow(node as unknown as HTMLElement, row, () => undefined, shown.signal);
+
+    const [text] = node.children as FakeElement[];
+
+    const elements = (text?.children ?? []) as FakeElement[];
+
+    const remove = () => {
+      shown.abort();
+    };
+
+    return elements.map((element) => ({ element, remove }));
+  });
+};
+
+test('starts each paragraph of a list item as far in as the first one', async () => {
+  const rows = await draw(['- One.', '', '  More.', '', '  1. Two.', '', '     More.']);
+
+  expect(rows.map(({ element }) => element.style.paddingInlineStart)).toEqual([
+    '32px',
+    '32px',
+    '48px',
+    '48px',
+  ]);
+});
+
+test('lets Tab stop at one line of each block of code, also after that line leaves', async () => {
+  const rows = await draw([
+    '~~~',
+    'short',
+    '\tthe longest',
+    'long',
+    '~~~',
+    '',
+    '~~~',
+    'next',
+    '~~~',
+  ]);
+
+  const stops = () => rows.map(({ element }) => element.tabIndex);
+
+  expect(stops()).toEqual([0, -1, -1, 0]);
+
+  rows[0]?.remove();
+
+  const [, ...left] = stops();
+
+  expect(left).toEqual([0, -1, 0]);
 });

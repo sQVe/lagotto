@@ -132,6 +132,11 @@
 
 /* High contrast mode drops the backgrounds. */
 @media (forced-colors: active) {
+  .menuItem[data-highlighted] {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+  }
+
   .menuSwitch {
     outline: 1px solid;
 

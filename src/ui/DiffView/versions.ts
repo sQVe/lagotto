@@ -1,4 +1,5 @@
 import type { Writing } from './comments/comments.ts';
+import type { Covered } from './comments/lines.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { ignoreTyping } from './strayTyping.ts';
 import type { viewport } from './viewport.ts';
@@ -7,10 +8,35 @@ type View = ReturnType<typeof viewport>;
 
 type Page = Awaited<ReturnType<View['findPage']>>;
 
+/** Lines to comment on, for another version of the review to find them again. */
+export interface Subject {
+  readonly file: {
+    readonly path: string;
+    readonly from?: string;
+    readonly status: string;
+    readonly version?: string;
+  };
+  readonly covered: Covered;
+}
+
+interface Request {
+  readonly version: number;
+  readonly act: string;
+  /** Goes up with each request of the reader. */
+  readonly sequence: number;
+}
+
+/** A comment that starts once the newer version shows. */
+interface Postponed {
+  readonly subject: Promise<Subject | undefined>;
+  /** Whether the reader is still where they asked for it. */
+  readonly isHere: () => boolean;
+}
+
 /** One version of the review, drawn in a pane of its own. */
 interface Version<Given> extends Pick<
   View,
-  'attaching' | 'close' | 'findPage' | 'ready' | 'show' | 'write'
+  'attaching' | 'close' | 'findPage' | 'holdPlace' | 'ready' | 'show' | 'write'
 > {
   readonly version: number;
   readonly follow: (next: Given) => void;
@@ -20,6 +46,10 @@ interface Version<Given> extends Pick<
   readonly keep: () => KeptReview;
   /** What the reader typed that the review did not know of when this version was left. */
   readonly writing: () => Writing;
+  /** What a comment would be about now. */
+  readonly subject: () => Promise<Subject | undefined>;
+  /** Starts a comment on lines of an older version, if they are the same here. */
+  readonly comment: (subject: Subject) => void;
   /** Whether a comment is there, and its file too. */
   readonly hasComment: (id: string) => boolean;
   readonly hasFocus: () => boolean;
@@ -27,19 +57,40 @@ interface Version<Given> extends Pick<
 }
 
 /** Shows the newest version of the review. The one before stays on screen until its code is there. */
-export const swapVersions = <Given extends { readonly version: number }>(
-  draw: (given: Given, kept?: KeptReview) => Version<Given>,
+export const swapVersions = <Given extends Request>(
+  /** A version calls `putOff` when the reader asks it for a comment that it cannot start now. */
+  draw: (given: Given, putOff: () => void, kept?: KeptReview) => Version<Given>,
   first: Given,
   /** Where the reader was when they closed this. */
   before?: KeptReview,
 ): {
   readonly follow: (next: Given) => void;
   readonly keep: () => KeptReview;
+  readonly attaching: View['attaching'];
   readonly close: () => void;
 } => {
-  let shown = draw(first, before);
   /** A newer version that draws out of sight, until its code is there. */
   let waiting: Version<Given> | undefined;
+  let asked: Postponed | undefined;
+  let { sequence } = first;
+
+  const putOff = () => {
+    // The comment has no field yet, so the next letter would run a hotkey.
+    ignoreTyping();
+
+    if (waiting) {
+      const { activeElement } = document;
+      const isInPlace = shown.holdPlace();
+      const isHere = () => isInPlace() && document.activeElement === activeElement;
+
+      // Lines that cannot be read take no comment.
+      const subject = shown.subject().catch(() => undefined);
+
+      asked = { subject, isHere };
+    }
+  };
+
+  let shown = draw(first, putOff, before);
 
   /** The comment that the reader goes back to when a dialog closes. */
   let returning: Writing['cursor'];
@@ -115,6 +166,10 @@ export const swapVersions = <Given extends { readonly version: number }>(
     await newer.ready();
     await shown.attaching();
 
+    const request = asked;
+    // The older version cannot read these lines any more once it closes.
+    const subject = await request?.subject;
+
     if (waiting !== newer) {
       return;
     }
@@ -127,21 +182,36 @@ export const swapVersions = <Given extends { readonly version: number }>(
       return;
     }
 
-    // A file can have come in the meantime, and only this version can put it in its place.
-    if (shown.attaching()) {
+    // A file or a request can have come in the meantime, and only this version can take it.
+    if (shown.attaching() || asked !== request) {
       await swapWhenReady(newer);
     } else {
+      const isHere = request?.isHere() === true;
+
+      asked = undefined;
       swap(page);
+
+      if (subject && isHere) {
+        shown.comment(subject);
+      }
     }
   };
 
   const follow = (next: Given) => {
     if (next.version !== (waiting ?? shown).version) {
       const kept = (waiting ?? shown).leave(next);
+      // It takes earlier requests as done, but a comment can be asked for just as it comes.
+      const given = next.act === 'comment' ? { ...next, sequence } : next;
 
       waiting?.close();
-      waiting = draw(next, kept);
+      waiting = draw(given, putOff, kept);
       swapWhenReady(waiting).catch(reportError);
+    }
+
+    // The reader wants something else by now, or the comment again.
+    if (next.sequence !== sequence) {
+      ({ sequence } = next);
+      asked = undefined;
     }
 
     (waiting ?? shown).follow(next);
@@ -153,9 +223,14 @@ export const swapVersions = <Given extends { readonly version: number }>(
     version.show();
   };
 
+  // Page Down and the arrow keys only scroll what has the focus.
+  if (document.activeElement === document.body) {
+    shown.focus();
+  }
+
   if (before) {
     showFirst(shown).catch(reportError);
   }
 
-  return { follow, keep: () => shown.keep(), close };
+  return { follow, keep: () => shown.keep(), attaching: () => shown.attaching(), close };
 };

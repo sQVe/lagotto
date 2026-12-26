@@ -44,6 +44,9 @@ matches. Ctrl+F in its field closes the search again, because a key that opens s
 close it. Typing leaves the diff where it is, with every file in it. The reader came from there, and
 wants to read the code around a match. Going to a match moves the diff, and Backspace undoes that.
 
+Filter files and the View menu close for Ctrl+K, Ctrl+P and Ctrl+F, because a reader goes from one
+list to the next without closing the first. A dialog such as Settings keeps those keys off.
+
 Use Ctrl+R to load newer changes, because readers already press it for that in a browser. Handle it
 before the browser does, and also behind an open menu, because reloading the page would lose their
 place. F5 still reloads the page.

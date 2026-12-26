@@ -24,6 +24,8 @@ export interface Scroller {
   readonly maximum: () => number;
   readonly viewHeight: () => number;
   readonly physicalScrollTop: () => number;
+  /** Where that was before the place last changed by itself. */
+  readonly movedFrom: () => number;
   readonly scrollPosition: () => number;
   /** The place in the review for a place of the scroll bar. */
   readonly read: (physicalTop: number) => number;
@@ -47,9 +49,11 @@ export const scroller = ({ node, track, laid, moved }: Context): Scroller => {
   let lastPlanTop = -1;
   let lastViewportHeight = -1;
   let activeView: View | undefined;
+  let from = 0;
 
   const read = (physicalTop: number) => landing.read(physicalTop, scale, maximum);
   const viewHeight = () => activeView?.height ?? node.clientHeight;
+  const physicalScrollTop = () => activeView?.physicalTop ?? node.scrollTop;
 
   const renewView = (view: View) => {
     view.physicalTop = node.scrollTop;
@@ -57,6 +61,7 @@ export const scroller = ({ node, track, laid, moved }: Context): Scroller => {
   };
 
   const seek = (top: number) => {
+    from = physicalScrollTop();
     node.scrollTop = top / scale;
     landing.record(node.scrollTop, top);
 
@@ -79,6 +84,8 @@ export const scroller = ({ node, track, laid, moved }: Context): Scroller => {
     lastViewportHeight = currentHeight;
     const height = canvasHeight(top, currentHeight);
 
+    from = physicalScrollTop();
+
     maximum = height - currentHeight;
     track.style.height = Math.min(height, canvasLimit) + 'px';
 
@@ -100,7 +107,8 @@ export const scroller = ({ node, track, laid, moved }: Context): Scroller => {
     scale: () => scale,
     maximum: () => maximum,
     viewHeight,
-    physicalScrollTop: () => activeView?.physicalTop ?? node.scrollTop,
+    physicalScrollTop,
+    movedFrom: () => from,
     scrollPosition: () => activeView?.top ?? read(node.scrollTop),
     read,
     seek,
