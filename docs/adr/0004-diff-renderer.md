@@ -30,8 +30,10 @@ keyboard language on macOS and with selecting in the file tree.
 
 After Space marks a change, keep it on screen when the next one fits below it, so that the reader
 sees what the key did. Leave room for some lines after the next one, because a change at the edge of
-the screen is hard to read without them. J and K only go to a change, so they always put it near the
-top.
+the screen is hard to read without them. When both do not fit, scroll only until the next one does,
+so that the end of the marked part stays. Go to the next one instead when too little of that part
+would be left to notice the mark. Pages that load later may scroll on, but never back up. J and K
+only go to a change, so they always put it near the top.
 
 Copy the picks in the order they have on screen, each line once.
 

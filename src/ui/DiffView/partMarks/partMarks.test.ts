@@ -118,7 +118,8 @@ const codePages = [
   '--- a/a.ts\n+++ b/a.ts\n@@ -2,3 +4,5 @@\n+four\n five\n six\n+seven\n eight\n',
 ];
 
-test('finds the last row of a change that goes on to another page, once that page is here', async () => {
+/** A file with the two pages. */
+const openCode = () => {
   const file: FileEntry = {
     path: 'a.ts',
     label: 'Modified',
@@ -153,6 +154,12 @@ test('finds the last row of a change that goes on to another page, once that pag
     layout: () => 'split',
   });
 
+  return { cache, marks, stops };
+};
+
+test('finds the last row of a change that goes on to another page, once that page is here', async () => {
+  const { cache, marks, stops } = openCode();
+
   const endOfFirst = () => {
     const end = stops[0] && marks.endOf(stops[0]);
 
@@ -165,3 +172,29 @@ test('finds the last row of a change that goes on to another page, once that pag
   await cache.load(1);
   expect(endOfFirst()).toEqual([1, 0]);
 });
+
+test.for([
+  ['on one page', 0, 2, [0, 2]],
+  ['on two pages', 1, 2, [1, 0]],
+  ['with unchanged lines at the end', 1, 4, [1, 3]],
+] as const)(
+  'finds the first and last changed row that is selected %s',
+  async ([, page, line, last]) => {
+    const { marks } = openCode();
+
+    const pages = page === 0 ? [0] : [0, 1];
+
+    const found = await marks.linesIn([
+      {
+        kind: 'code',
+        side: 'right',
+        first: { page: 0, line: 0, offset: 0 },
+        last: { page, line, offset: 1 },
+        pages,
+      },
+    ]);
+
+    expect(found && [found.first.block.page, found.first.row]).toEqual([0, 1]);
+    expect(found && [found.last.block.page, found.last.row]).toEqual(last);
+  },
+);

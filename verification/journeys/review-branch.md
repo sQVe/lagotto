@@ -702,20 +702,23 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    Expect a closed file and a pure rename marked as a whole, and never an open file with changes.
    Expect the marked change to stay on screen for as long as all of the next one fits below it, with
    three lines after it or the end of the review. Expect no scroll while all of the next change is
-   on screen with three lines below it, and otherwise the marked one near the top. Before a change
-   that does not fit, expect that one near the top instead. Do the same with a short window, with
-   wrapped lines, in a rendered Markdown file and with a change selected by its edge. Press C right
-   after a scroll like that and expect both changes to stay. After Space, make the window lower or
-   change the layout, and expect the current change on screen. The file header and the tree say how
-   many lines are left. Hold Space and expect one change marked. Press N to a file of which the
-   first change is viewed, then Space. Expect that mark to stay. Press K to a viewed change. Expect
-   its numbers bold on a gray shade and its bar faded, also while you point at its edge, in light
-   and dark. Press Space. Expect its colors back and its mark gone, and both undone after another
-   press. Click a viewed Markdown file, a picture and a binary file under Done. Expect the current
-   block, picture or text gray, but easy to find. Expect Shift+Space to mark nothing. Press Space at
-   the end, with every file viewed, and expect nothing to change. Take one mark back with V, reload
-   at a viewed file and press Space. Expect the review to go to the file that is left, and no mark
-   gone. Do the same after P and after a scroll.
+   on screen with three lines below it, and otherwise the marked one near the top. Scroll to the end
+   of a change longer than the screen and press Space. Expect a scroll that ends three lines below
+   the next change, with the end of the marked one still on screen. Expect the next change near the
+   top instead when it does not fit, or when fewer than three marked lines would be left. Do the
+   same with a short window, with wrapped lines, in a rendered Markdown file, with a change selected
+   by its edge and with only the last lines of a long change left to mark. Press C right after a
+   scroll like that and expect both changes to stay. After Space, make the window lower or change
+   the layout, and expect the current change on screen. The file header and the tree say how many
+   lines are left. Hold Space and expect one change marked. Press N to a file of which the first
+   change is viewed, then Space. Expect that mark to stay. Press K to a viewed change. Expect its
+   numbers bold on a gray shade and its bar faded, also while you point at its edge, in light and
+   dark. Press Space. Expect its colors back and its mark gone, and both undone after another press.
+   Click a viewed Markdown file, a picture and a binary file under Done. Expect the current block,
+   picture or text gray, but easy to find. Expect Shift+Space to mark nothing. Press Space at the
+   end, with every file viewed, and expect nothing to change. Take one mark back with V, reload at a
+   viewed file and press Space. Expect the review to go to the file that is left, and no mark gone.
+   Do the same after P and after a scroll.
 2. Select code from the middle of one change to the middle of the next. Expect a gray check in a
    solid box at the right edge, over the code of a long line that reaches it, in light and dark.
    Point at it and expect “Mark selected lines as viewed”. Press Space and expect those lines quiet,

@@ -39,10 +39,11 @@ interface Stretch {
   readonly to: number;
 }
 
-/** The lines that a selection touches, and where the first of them is. */
+/** The lines that a selection touches, and where the first and the last of them are. */
 export interface PickedLines {
   readonly picked: readonly Picked[];
   readonly first: { readonly block: Block; readonly row: number };
+  readonly last: { readonly block: Block; readonly row: number };
 }
 
 interface Context {
@@ -280,7 +281,7 @@ export const partMarks = ({
   const linesInCode = async (selected: Extract<Selected, { kind: 'code' }>) => {
     const drawn = layout();
     const pages = new Set(selected.pages);
-    const found: { block: Block; row: number; lines: Lines }[] = [];
+    const found: { block: Block; row: number; end: number; lines: Lines }[] = [];
 
     // Lines that the reader opened are unchanged, so nothing in them can be marked.
     const changed = blocks().filter(
@@ -304,7 +305,9 @@ export const partMarks = ({
       if (!isEmpty(lines)) {
         const row = own.find((other) => isChanged(other) && other.row >= from);
 
-        found.push({ block, row: row?.row ?? from, lines });
+        const end = lastChangedRow(own, from, to) ?? from;
+
+        found.push({ block, row: row?.row ?? from, end, lines });
       }
     }
 
@@ -317,14 +320,14 @@ export const partMarks = ({
       const inside = passage?.rows === rows && passage.line >= first && passage.line <= last;
       const lines = block.row?.lines;
 
-      return inside && lines && !isEmpty(lines) ? [{ block, row: 0, lines }] : [];
+      return inside && lines && !isEmpty(lines) ? [{ block, row: 0, end: 0, lines }] : [];
     });
 
   const linesInBlocks = (picked: ReadonlySet<Row>) =>
     blocks().flatMap((block) => {
       const lines = block.row && picked.has(block.row) ? block.row.lines : undefined;
 
-      return lines && !isEmpty(lines) ? [{ block, row: 0, lines }] : [];
+      return lines && !isEmpty(lines) ? [{ block, row: 0, end: 0, lines }] : [];
     });
 
   const linesInPart = async (part: Selected) => {
@@ -352,8 +355,9 @@ export const partMarks = ({
       const found = read.flat().toSorted((a, b) => a.block.top - b.block.top || a.row - b.row);
 
       const [first] = found;
+      const last = found.toSorted((a, b) => a.block.top - b.block.top || a.end - b.end).at(-1);
 
-      if (!first) {
+      if (!first || !last) {
         return undefined;
       }
 
@@ -365,7 +369,11 @@ export const partMarks = ({
         return some.slice(0, 1).map(({ block }) => pickIn(block, lines));
       });
 
-      return { picked, first: { block: first.block, row: first.row } };
+      return {
+        picked,
+        first: { block: first.block, row: first.row },
+        last: { block: last.block, row: last.end },
+      };
     },
     nextFrom: async (index, change) => {
       const drawn = layout();
