@@ -493,38 +493,6 @@ const commentAt = (id: string, index: number, line: number) => {
   return { kind: 'lines' as const, id, index, under: 'new' as const, text: 'Why?', lines };
 };
 
-it.live('saves the other comments when the lines of one are unknown', () =>
-  Effect.gen(function* () {
-    const files = yield* FileSystem.FileSystem;
-    const root = yield* files.makeTempDirectoryScoped();
-    yield* createFixture(root);
-    const inWindow = windowsOf(yield* host(root, yield* makeFolders));
-
-    const result = yield* inWindow((client) =>
-      Effect.gen(function* () {
-        const { review } = yield* client.readReview({});
-        const index = review.files.findIndex(({ path }) => path === 'long.txt');
-
-        return yield* Effect.exit(
-          client.saveComments({
-            comments: [
-              commentAt('lost', index, 1_000_000),
-              commentAt('gone', 1000, 1),
-              commentAt('kept', index, 15),
-              { ...commentAt('empty', 1000, 1), text: '' },
-            ],
-          }),
-        );
-      }),
-    );
-
-    const { comments } = yield* inWindow((client) => client.readReview({}));
-
-    expect(Exit.isFailure(result)).toBe(true);
-    expect(comments.shown.map(({ id }) => id)).toEqual(['kept']);
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
-
 it.live('saves the last texts of a window that closes while an earlier save waits', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
@@ -571,6 +539,38 @@ it.live('saves the last texts of a window that closes while an earlier save wait
     const { comments } = yield* inWindow((client) => client.readReview({}));
 
     expect(comments.shown).toEqual([commentAt('first', index, 15), commentAt('second', index, 16)]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('saves the other comments when the lines of one are unknown', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, yield* makeFolders));
+
+    const result = yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview({});
+        const index = review.files.findIndex(({ path }) => path === 'long.txt');
+
+        return yield* Effect.exit(
+          client.saveComments({
+            comments: [
+              commentAt('lost', index, 1_000_000),
+              commentAt('gone', 1000, 1),
+              commentAt('kept', index, 15),
+              { ...commentAt('empty', 1000, 1), text: '' },
+            ],
+          }),
+        );
+      }),
+    );
+
+    const { comments } = yield* inWindow((client) => client.readReview({}));
+
+    expect(Exit.isFailure(result)).toBe(true);
+    expect(comments.shown.map(({ id }) => id)).toEqual(['kept']);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
