@@ -11,6 +11,17 @@ app = "src/app"
 [exceptions]
 extra_docs = ["docs/design-system.md"]
 
+[modules."app/branchLists"]
+path = "src/app/branchLists.ts"
+imports = [
+  "app/loadedReviews",
+  "app/openings",
+  "core/choices",
+  "core/comments",
+  "core/openedReviews",
+  "core/review",
+]
+
 [modules."app/browserHost"]
 path = "src/app/browserHost.ts"
 imports = ["app/host"]
@@ -19,29 +30,48 @@ imports = ["app/host"]
 path = "src/app/dataFolder.ts"
 imports = ["core/choices"]
 
+[modules."app/filesLeft"]
+path = "src/app/filesLeft.ts"
+imports = [
+  "app/loadedReviews",
+  "app/openings",
+  "app/reviewMarks",
+  "core/choices",
+  "core/hiddenFiles",
+  "core/review",
+  "core/viewed",
+]
+
 [modules."app/host"]
 path = "src/app/host.ts"
 imports = [
+  "app/branchLists",
+  "app/filesLeft",
   "app/loadedReviews",
+  "app/openings",
+  "app/reviewMarks",
   "app/sinceView",
   "core/attachments",
-  "core/changedLines",
   "core/choices",
   "core/comments",
   "core/editor",
-  "core/lineRanges",
   "core/loads",
+  "core/openedReviews",
   "core/review",
   "core/viewed",
 ]
 
 [modules."app/loadedReviews"]
 path = "src/app/loadedReviews.ts"
-imports = ["app/sinceView", "core/git", "core/loads", "core/review"]
+imports = ["app/openings", "app/sinceView", "core/git", "core/loads", "core/review"]
 
 [modules."app/main"]
 path = "src/app/main.ts"
 imports = ["app/dataFolder", "app/host", "app/transport", "kit/style/rowHeights"]
+
+[modules."app/openings"]
+path = "src/app/openings.ts"
+imports = ["core/git", "core/review"]
 
 [modules."app/pointing"]
 path = "src/app/pointing.ts"
@@ -58,6 +88,16 @@ imports = []
 [modules."app/renderer"]
 path = "src/app/renderer.ts"
 imports = ["app/pointing", "app/transport", "ui/ReviewView", "ui/reload/connections"]
+
+[modules."app/reviewMarks"]
+path = "src/app/reviewMarks.ts"
+imports = [
+  "app/loadedReviews",
+  "core/changedLines",
+  "core/lineRanges",
+  "core/review",
+  "core/viewed",
+]
 
 [modules."app/sinceComments"]
 path = "src/app/sinceComments.ts"
@@ -82,6 +122,10 @@ imports = []
 path = "src/core/attachments"
 public = ["src/core/attachments/file.ts"]
 imports = ["core/picturePath", "core/pictures", "core/review"]
+
+[modules."core/branchList"]
+path = "src/core/branchList.ts"
+imports = ["core/review"]
 
 [modules."core/changedLines"]
 path = "src/core/changedLines.ts"
@@ -121,6 +165,7 @@ public = [
   "src/core/git/since/carry.ts",
   "src/core/git/since/sections.ts",
   "src/core/git/since/since.ts",
+  "src/core/git/worktrees/worktrees.ts",
 ]
 imports = [
   "core/changedLines",
@@ -140,6 +185,10 @@ imports = [
 path = "src/core/gitEnvironment.ts"
 imports = []
 
+[modules."core/hiddenFiles"]
+path = "src/core/hiddenFiles.ts"
+imports = ["core/choices", "core/pathPatterns", "core/review"]
+
 [modules."core/lagottoFile"]
 path = "src/core/lagottoFile.ts"
 imports = ["core/pathPatterns", "core/plainText", "core/review"]
@@ -156,6 +205,10 @@ imports = ["core/review", "core/savedFile"]
 [modules."core/narrow"]
 path = "src/core/narrow.ts"
 imports = ["core/pathPatterns"]
+
+[modules."core/openedReviews"]
+path = "src/core/openedReviews.ts"
+imports = ["core/savedFile"]
 
 [modules."core/pathPatterns"]
 path = "src/core/pathPatterns"
@@ -519,6 +572,7 @@ path = "src/ui/DiffView/comments"
 public = [
   "src/ui/DiffView/comments/about.ts",
   "src/ui/DiffView/comments/around.ts",
+  "src/ui/DiffView/comments/attaching.ts",
   "src/ui/DiffView/comments/box.ts",
   "src/ui/DiffView/comments/comparing.ts",
   "src/ui/DiffView/comments/lines.ts",
@@ -1021,6 +1075,7 @@ imports = [
   "kit/style/rowHeights",
   "ui/DiffView/layout/place",
   "ui/DiffView/prose",
+  "ui/DiffView/spaceKey",
 ]
 
 [modules."ui/DiffView/spaceKey"]
@@ -1118,6 +1173,7 @@ imports = [
   "core/choices",
   "core/editor",
   "core/fileGroups",
+  "core/hiddenFiles",
   "core/lineRanges",
   "core/pathPatterns",
   "core/review",
@@ -1161,6 +1217,7 @@ imports = [
   "ui/reload/sameFiles",
   "ui/settingsDialog",
   "ui/sidebarButton",
+  "ui/switcher",
   "ui/textSearch",
   "ui/viewed",
   "ui/whitespace",
@@ -1219,11 +1276,12 @@ imports = ["kit/FileTree"]
 
 [modules."ui/hiding"]
 path = "src/ui/hiding.ts"
-imports = ["core/choices", "core/pathPatterns", "core/review", "kit/plural"]
+imports = ["core/hiddenFiles", "kit/plural"]
 
 [modules."ui/narrowing"]
 path = "src/ui/narrowing.ts"
 imports = [
+  "core/hiddenFiles",
   "core/narrow",
   "core/review",
   "kit/FileTree",
@@ -1269,6 +1327,7 @@ path = "src/ui/settingsDialog"
 imports = [
   "core/choices",
   "core/editor",
+  "core/hiddenFiles",
   "core/pathPatterns",
   "core/plainText",
   "core/review",
@@ -1295,6 +1354,17 @@ imports = ["ui/ReviewView"]
 [modules."ui/sidebarButton"]
 path = "src/ui/sidebarButton.ts"
 imports = ["kit/controls/button", "kit/icons", "kit/overlays/Tooltip", "ui/commands"]
+
+[modules."ui/switcher"]
+path = "src/ui/switcher.ts"
+imports = [
+  "core/branchList",
+  "core/review",
+  "kit/icons",
+  "kit/overlays/commandPalette",
+  "kit/plural",
+  "ui/commands",
+]
 
 [modules."ui/textSearch"]
 path = "src/ui/textSearch"

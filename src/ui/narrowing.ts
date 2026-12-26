@@ -1,12 +1,14 @@
 import { Schema } from 'effect';
 
+import { hiddenFiles } from '../core/hiddenFiles.ts';
+import type { Hiding } from '../core/hiddenFiles.ts';
 import { matchFiles } from '../core/narrow.ts';
 import { Found } from '../core/review.ts';
 import type { Cleared, Queued } from '../core/review.ts';
 import type { Section } from '../kit/FileTree/model.ts';
 import { plural } from '../kit/plural.ts';
-import { countHidden, hiddenFiles } from './hiding.ts';
-import type { HiddenBy, Hiding } from './hiding.ts';
+import { countHidden } from './hiding.ts';
+import type { HiddenBy } from './hiding.ts';
 import { doneIn } from './viewed.ts';
 
 /** What a filter and a search leave, and what the filter alone leaves out. */
@@ -74,6 +76,10 @@ const visited = (
 
   return isAlone && pinned !== undefined && isDone(pinned) ? pinned : undefined;
 };
+
+/** Whether the pinned file is a done one, also while a search or a selection shows others. */
+export const pinsDone = (model: Narrowed): boolean =>
+  model.pinned !== undefined && doneIn(model).has(model.pinned);
 
 const describeDone = (read: number, unread: number) =>
   (read > 0 ? read + ' viewed, ' : '') + unread + ' not read';
