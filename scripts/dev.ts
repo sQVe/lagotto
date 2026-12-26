@@ -113,6 +113,14 @@ const claim = Effect.fn('claim')(function* (lock: string) {
   );
 });
 
+// Electron ends at once on a second signal. Its launcher passes one on, so signal only the launcher.
+const quit = (app: ChildProcessSpawner.ChildProcessHandle) =>
+  Effect.sync(() => process.kill(app.pid, 'SIGTERM')).pipe(
+    Effect.andThen(app.exitCode),
+    Effect.timeout('10 seconds'),
+    Effect.ignoreCause,
+  );
+
 const desktop = Effect.fn('desktop')(function* (url: string) {
   yield* Effect.promise(() => compile('main', 'es', 'main.mjs'));
   yield* Effect.promise(() => compile('preload', 'cjs', 'preload.cjs'));
@@ -122,9 +130,10 @@ const desktop = Effect.fn('desktop')(function* (url: string) {
     env: { ELECTRON_RUN_AS_NODE: undefined, LAGOTTO_URL: url, LAGOTTO_REPO: resolve(values.repo) },
     stdout: 'inherit',
     stderr: 'inherit',
+    forceKillAfter: '1 second',
   });
 
-  const code = yield* child.exitCode;
+  const code = yield* child.exitCode.pipe(Effect.onInterrupt(() => quit(child)));
 
   return yield* code === 0
     ? Effect.void

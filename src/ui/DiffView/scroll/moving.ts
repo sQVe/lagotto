@@ -159,6 +159,7 @@ export const moving = ({
       }
     },
     toMatch(index, goal): void {
+      clearSelection();
       choose({ index, match: 'found', ...(goal && { goal }) });
       settle();
     },
