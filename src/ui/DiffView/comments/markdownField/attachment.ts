@@ -1,4 +1,5 @@
 import { WidgetType } from '@codemirror/view';
+import { HtmlSubscription } from 'effect/ui/html';
 
 import { iconElement } from '../../../../kit/icons/iconElement.ts';
 import { icons } from '../../../../kit/icons/icons.ts';
@@ -36,12 +37,17 @@ const enlarge = (address: string, name: string) => {
     }
   });
 
+  document.body.append(dialog);
+  dialog.showModal();
+
+  // The hotkeys only know of dialogs that the view opened itself.
+  const release = HtmlSubscription.holdModal(dialog);
+
   dialog.addEventListener('close', () => {
+    release();
     dialog.remove();
   });
 
-  document.body.append(dialog);
-  dialog.showModal();
   // So that the arrow keys scroll a long picture.
   dialog.focus();
 };
