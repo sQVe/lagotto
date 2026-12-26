@@ -57,7 +57,7 @@ for (const mode of ['desktop', 'browser']) {
           yield* client.saveChoices({ changes: { grouping: 'kind' } });
           yield* client.saveChoices({ changes: { filesWidth: 320 } });
 
-          const opened = yield* client.readReview();
+          const opened = yield* client.readReview({});
 
           yield* client.saveChoices({ changes: { hide: '*.snap' } });
 
@@ -126,7 +126,7 @@ describe.each(['desktop', 'browser'])('the editor over %s', (mode) => {
     Effect.gen(function* () {
       const { files, root, seen, editor, connect } = yield* prepareEditor(mode);
       const client = yield* connect;
-      const { review } = yield* client.readReview();
+      const { review } = yield* client.readReview({});
       const index = review.files.findIndex(({ path }) => path === 'long.txt');
 
       yield* client.saveChoices({ changes: { editor: editor + ' +{line} {file}' } });
@@ -152,7 +152,7 @@ describe.each(['desktop', 'browser'])('the editor over %s', (mode) => {
       const { editor, connect } = yield* prepareEditor(mode);
       const client = yield* connect;
 
-      yield* client.readReview();
+      yield* client.readReview({});
       yield* client.saveChoices({ changes: { editor: editor + ' {file}' } });
       const error = yield* Effect.flip(client.openInEditor({ index: -1, line: 1 }));
 
@@ -165,7 +165,7 @@ describe.each(['desktop', 'browser'])('the editor over %s', (mode) => {
       const { connect } = yield* prepareEditor(mode);
       const client = yield* connect;
 
-      yield* client.readReview();
+      yield* client.readReview({});
       const error = yield* Effect.flip(client.openInEditor({ index: 0, line: 1 }));
 
       expect(error.message).toContain('Settings');
@@ -185,7 +185,7 @@ describe.each(['desktop', 'browser'])('the editor over %s', (mode) => {
       yield* runGit(base, ['commit', '--quiet', '-m', 'Choose an editor']);
 
       const client = yield* connect;
-      const { review } = yield* client.readReview();
+      const { review } = yield* client.readReview({});
 
       yield* Effect.exit(client.openInEditor({ index: 0, line: 1 }));
       expect(review.lagottoFile?.problem).toContain('editor');
@@ -238,7 +238,7 @@ it.live('retains the first browser request until the host starts reading', () =>
     const protocol = clientProtocol.pipe(Layer.provide(transport));
 
     const error = yield* RpcClient.make(Reviews).pipe(
-      Effect.flatMap((client) => Effect.flip(client.readReview())),
+      Effect.flatMap((client) => Effect.flip(client.readReview({}))),
       Effect.provide(protocol),
       Effect.timeout('2 seconds'),
     );
@@ -260,7 +260,7 @@ it.live('transfers the manifest before bounded patch pages', () =>
 
     yield* Effect.gen(function* () {
       const client = yield* RpcClient.make(Reviews);
-      const { review } = yield* client.readReview();
+      const { review } = yield* client.readReview({});
       const index = review.files.findIndex((entry) => entry.path === 'README.md');
       expect(yield* client.readBase({ index })).toBe('# Example\n');
       expect(JSON.stringify(review)).not.toContain('Line 2000');
@@ -317,7 +317,7 @@ it.live('searches the snapshot, and only a newer search stops an older one', () 
 
       expect(early.message).toContain('Reload');
 
-      const { review } = yield* client.readReview();
+      const { review } = yield* client.readReview({});
       const long = review.files.findIndex(({ path }) => path === 'long.txt');
 
       yield* files.writeFileString(root + '/long.txt', 'changed');
@@ -377,7 +377,7 @@ it.live('overlapping reloads retain just one snapshot per client', () =>
     yield* Effect.gen(function* () {
       const client = yield* RpcClient.make(Reviews);
 
-      yield* Effect.all([client.readReview(), client.readReview(), client.readReview()], {
+      yield* Effect.all([client.readReview({}), client.readReview({}), client.readReview({})], {
         concurrency: 'unbounded',
       });
 
@@ -422,7 +422,7 @@ it.live('releases the snapshot when a client disconnects during a reload', () =>
 
     yield* Effect.gen(function* () {
       const client = yield* RpcClient.make(Reviews);
-      yield* Effect.forkScoped(client.readReview());
+      yield* Effect.forkScoped(client.readReview({}));
       yield* Deferred.await(started);
       expect(yield* files.readDirectory(directory)).toHaveLength(1);
       channel.port1.close();

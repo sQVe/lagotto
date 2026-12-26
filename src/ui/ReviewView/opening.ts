@@ -128,6 +128,23 @@ export const viewAtFirst = (
   return rendered ? 'rendered' : 'source';
 };
 
+/** Says once why the review compares with the default branch again. */
+export const describeLeft = ({
+  base,
+  defaultBase,
+  leftBase,
+}: typeof Review.Type): string | undefined => {
+  if (!leftBase) {
+    return undefined;
+  }
+
+  const { name, isMerged } = leftBase;
+
+  return isMerged
+    ? name + ' is in ' + (defaultBase ?? base) + ' now, so this compares with ' + base + '.'
+    : 'This branch has no commits of ' + name + ', so this compares with ' + base + '.';
+};
+
 export const openReview = ({
   review,
   marks,
@@ -164,6 +181,11 @@ export const openReview = ({
     similar: undefined,
     names: [],
     foundUnchanged: [],
+    bases: undefined,
+    basesProblem: undefined,
+    openedBases: false,
+    askedBases: 0,
+    baseNotice: describeLeft(review),
     unchanged: [],
     choices,
     unsaved: {},

@@ -6,8 +6,8 @@ import type { Place } from '../savedFile/branchFile.ts';
 import { changeSaved, forgetSaved, isOlder, pathOf, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
 import type { PlacedFile } from './queue.ts';
-import { markViewed, placeViewed, viewedFormat } from './viewed.ts';
-import type { NewMark, ViewedFiles } from './viewed.ts';
+import { chooseBase, markViewed, placeViewed, viewedFormat } from './viewed.ts';
+import type { ChosenBase, NewMark, ViewedFiles } from './viewed.ts';
 
 interface Changes {
   readonly marks: readonly NewMark[];
@@ -34,6 +34,12 @@ export const savedViewed = (
     place: Place,
     changes: Changes,
     opened: number,
+  ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
+  saveBase: (
+    place: Place,
+    base: ChosenBase | undefined,
+    /** Whether it may replace the one that is saved now, which another window can have chosen. */
+    replaces: (now: ChosenBase | undefined) => boolean,
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
   forgetOld: Effect.Effect<void, never, FileSystem.FileSystem>;
 } => {
@@ -91,6 +97,10 @@ export const savedViewed = (
         placeViewed(markViewed(saved, marks, { opened, now }), places),
       );
     }),
+    saveBase: (place, base, replaces) =>
+      changeSaved(fileOf(place), (saved) =>
+        replaces(saved.base) ? chooseBase(saved, base) : saved,
+      ),
     forgetOld,
   };
 };
