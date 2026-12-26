@@ -4,7 +4,6 @@ import { HtmlSubscription } from 'effect/ui/html';
 
 import type { Choices } from '../../core/choices/choices.ts';
 import { addPattern } from '../../core/pathPatterns/pathPatterns.ts';
-import type { FoundChanges } from '../../core/review.ts';
 import { button } from '../../kit/controls/button.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { FileTree } from '../../kit/FileTree/FileTree.ts';
@@ -13,6 +12,7 @@ import { icons } from '../../kit/icons/icons.ts';
 import { menuFor } from '../../kit/overlays/contextMenu.ts';
 import { tip, Tooltip } from '../../kit/overlays/Tooltip.ts';
 import { ActionMenu } from '../ActionMenu.ts';
+import { hasMovedDiff } from '../beside/beside.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
 import { commands, commandTip, hotkey, keysOf } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
@@ -32,6 +32,7 @@ import { doneIn, isSelectedViewed } from '../viewed.ts';
 import { ViewMenu } from '../ViewMenu.ts';
 import type { Ready } from './definition.ts';
 import { ReviewDefinition, ReviewMessage } from './definition.ts';
+import { besideMark, drawBeside } from './drawBeside.ts';
 import {
   drawAlerts,
   drawBase,
@@ -48,9 +49,11 @@ import {
   offered,
   showAll,
   turnSidebar,
+  outdatedFiles,
 } from './drawing.ts';
 import { hostLayer, ReadReview } from './host.ts';
 import { openingUpdates } from './opening.ts';
+import { besidingUpdates } from './updates/besiding.ts';
 import { choosingUpdates } from './updates/choosing.ts';
 import { commentingUpdates } from './updates/commenting.ts';
 import { loadingUpdates } from './updates/loading.ts';
@@ -74,13 +77,13 @@ const afterHotkey = {
   editor: ReviewMessage.PickedEditor({}),
   load: ReviewMessage.RequestedLoad(),
   copy: ReviewMessage.CopiedSelection(),
+  beside: ReviewMessage.PressedBeside(),
+  backInDiff: ReviewMessage.WentBackInDiff(),
+  openBeside: ReviewMessage.RequestedOpenBeside(),
+  areaLeft: ReviewMessage.MovedArea({ direction: -1 }),
+  areaRight: ReviewMessage.MovedArea({ direction: 1 }),
+  besideWidth: ReviewMessage.PressedWidth(),
 };
-
-const upToDate: FoundChanges['files'] = [];
-
-/** Another branch is another review, so its files are not newer ones of these. */
-const outdatedFiles = (newer: FoundChanges | undefined) =>
-  newer === undefined || newer.branch !== undefined ? upToDate : newer.files;
 
 const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
   const width = filesWidth === undefined ? {} : { width: filesWidth };
@@ -119,6 +122,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...choosingUpdates,
     ...loadingUpdates,
     ...openingUpdates,
+    ...besidingUpdates,
   },
   view: (h, model) => {
     if (model.state === 'failed') {
@@ -198,7 +202,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               changed: model.changed,
               cleared: model.cleared,
               comments: model.comments,
-              newer: outdatedFiles(model.newer),
+              newer: outdatedFiles(model),
               updated,
               rendered: choices.rendered,
               layout,
@@ -208,6 +212,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               tabWidth,
               commentKey,
               ...searchIn(model),
+              ...(model.line && { line: model.line }),
               hideWhitespace,
               exposed: model.exposed,
               act: model.act,
@@ -272,6 +277,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       .class('review')
       .attr('data-collapsed', collapsed)
       .attr('data-outdated', load.mark)
+      .attr('data-beside', besideMark(model))
       .attr('data-syntax', choices.syntaxTheme)
       .children(
         // One element, so that the buttons can come and go without drawing the rest again.
@@ -363,7 +369,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               hideWhitespace,
               exposed: model.exposed,
               updated,
-              outdated: outdatedFiles(model.newer),
+              outdated: outdatedFiles(model),
               selected,
               fold: model.foldFolders,
             },
@@ -387,6 +393,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             .onMount(resizing),
         ),
         detail,
+        drawBeside(h, model),
         drawHiddenBelow(h, model),
         Tooltip(h, {}),
         CommandMenu(h, {
@@ -438,6 +445,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             undoable: model.undoable.length > 0,
             returnable: unread.length,
             restorable: model.deletedComments.length > 0,
+            movedDiff: hasMovedDiff(model.beside),
             files: review.files,
             order: model.order,
             listed: offered(model),
@@ -473,9 +481,13 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           onEmit: {
             ToggledFile: ({ index }) => ReviewMessage.ToggledFile({ index }),
             TurnedWhole: ({ index }) => ReviewMessage.TurnedWhole({ index }),
+            TurnedWholeBeside: ({ index }) => ReviewMessage.TurnedWholeBeside({ index }),
             TurnedView: ({ index }) => ReviewMessage.TurnedView({ index }),
+            TurnedViewBeside: ({ index }) => ReviewMessage.TurnedViewBeside({ index }),
             ToggledViewed: ({ index }) => ReviewMessage.ToggledViewed({ index }),
+            ToggledViewedBeside: ({ index }) => ReviewMessage.ToggledViewed({ index, aside: true }),
             PickedOnly: ({ index }) => ReviewMessage.PickedOnly({ index }),
+            OpenedBeside: ({ index }) => ReviewMessage.OpenedBeside({ index }),
             PickedEditor: (picked) => ReviewMessage.PickedEditor(picked),
             ToggledReview: ({ _tag, ...about }) => ReviewMessage.ToggledReview(about),
             PutOff: ({ _tag, ...about }) => ReviewMessage.PutOff(about),
@@ -488,6 +500,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                 changes: { hide: addPattern(choices.hide, pattern) },
               }),
             CopiedSelection: () => ReviewMessage.CopiedSelection(),
+            CopiedBeside: () => ReviewMessage.CopiedBeside(),
+            CommentedBeside: () => ReviewMessage.RequestedCommentBeside(),
             MarkedSelection: () => ReviewMessage.PickedLines(),
             CommentedSelection: () => ReviewMessage.RequestedComment(),
             OpenedMenu: () => ReviewMessage.CompletedNotice(),
@@ -500,11 +514,13 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             closed: model.closed,
             shown: model.shown,
             views: model.views,
+            shownBeside: model.shownBeside,
             viewed: model.viewed,
             deleted: review.files.flatMap((one, index) => (one.status === 'D' ? [index] : [])),
             alone,
             listed,
             waiting,
+            queued: model.queue.map(({ index }) => index),
             unread,
             clearable: clearing,
             selection,
@@ -567,7 +583,25 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.review, ReviewMessage.ToggledReview({})),
           ...hotkey(commands.putOff, ReviewMessage.PutOff({})),
           ...load,
+          // Before the key without Shift, which would match too.
           ...hotkey(commands.sidebar, turnSidebar(!model.choices.sidebar)),
+          ...hotkey(commands.beside, ReviewMessage.PressedBeside()),
+          ...hotkey(commands.backInDiff, ReviewMessage.WentBackInDiff()),
+          ...hotkey(commands.openBeside, ReviewMessage.PressedOpenBeside()),
+          ...hotkey(commands.besideWidth, ReviewMessage.PressedWidth()),
+          ...hotkey(commands.areaLeft, ReviewMessage.MovedArea({ direction: -1 })),
+          ...hotkey(commands.areaRight, ReviewMessage.MovedArea({ direction: 1 })),
+          // The arrows move the cursor in a text field.
+          ...hotkey(
+            { ...commands.areaLeft, key: 'ArrowLeft' },
+            ReviewMessage.MovedArea({ direction: -1 }),
+            { whileTyping: false },
+          ),
+          ...hotkey(
+            { ...commands.areaRight, key: 'ArrowRight' },
+            ReviewMessage.MovedArea({ direction: 1 }),
+            { whileTyping: false },
+          ),
           ...hotkey(commands.settings, turnSettings, { whileModal: open }),
         ],
         { preventDefault: true },

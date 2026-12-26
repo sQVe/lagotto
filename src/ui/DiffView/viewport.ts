@@ -54,6 +54,7 @@ import type { Row } from './prose/markdown.ts';
 import type { Opening, Readers, Reports, ReviewPane } from './reviewPane.ts';
 import { announcing } from './scroll/announcing.ts';
 import { currentLine } from './scroll/currentLine.ts';
+import { lineJump } from './scroll/lineJump.ts';
 import { locating } from './scroll/locating.ts';
 import { moving } from './scroll/moving.ts';
 import { readingSpot } from './scroll/readingSpot.ts';
@@ -306,6 +307,7 @@ export const viewport = (
 
   const stops = stopList(review);
   const marks = partMarks({ ...review, stops: stops.all });
+  const sought = () => spot.chosen?.goal ?? searching;
 
   marks.set(states.viewed, initial.parts);
 
@@ -326,7 +328,7 @@ export const viewport = (
     ...place,
     chosen: () => spot.chosen,
     current: () => spot.current,
-    searching: () => searching,
+    searching: sought,
     rangeIn: matches.rangeIn,
     depthOf: depths.depthOf,
     isStopViewed: marks.isStopViewed,
@@ -588,19 +590,24 @@ export const viewport = (
     folds.toggle(index);
   });
 
-  watchEscape({ root, signal, selection: selecting, escaped: report.escaped });
+  const aside = initial.aside === true;
 
-  watchSpace(() => {
-    // Otherwise a press right after the click would mark something else.
-    if (!selecting.isPicking()) {
-      presses.pressPart();
-    }
-  }, signal);
+  watchEscape({ root, aside, signal, selection: selecting, escaped: report.escaped });
+
+  watchSpace(
+    () => {
+      // Otherwise a press right after the click would mark something else.
+      if (!selecting.isPicking()) {
+        presses.pressPart();
+      }
+    },
+    { root, aside, signal },
+  );
 
   const locate = locating({
     ...arranged,
     places: currentLine({ ...review, stopAt: stops.at }),
-    searching: () => searching,
+    searching: sought,
     report: report.located,
   });
 
@@ -639,6 +646,8 @@ export const viewport = (
     }
   };
 
+  const jump = lineJump({ ...arranged, placeAtTop: list.placeAtTop, move, open });
+
   comments.set(initial.comments);
   observer.observe(node);
   observer.observe(ruler.columns);
@@ -647,7 +656,10 @@ export const viewport = (
   list.start(listedBefore);
   draw();
   report.layout(look.layout());
-  shown.report([...older.opened.keys(), ...older.rendered.keys()]);
+  // The page knows how the main diff starts, but not what the area kept of its file.
+  const unknown = aside ? order.listed : [...older.opened.keys(), ...older.rendered.keys()];
+
+  shown.report(unknown);
 
   returning.start(() => {
     if (older.picked !== undefined) {
@@ -740,6 +752,9 @@ export const viewport = (
         move.toMatch(index);
       }
     },
+    line: jump.toLine,
+    remember: jump.remember,
+    goBack: jump.goBack,
     step: move.step,
     first(index): void {
       move.enter(index, 'first');

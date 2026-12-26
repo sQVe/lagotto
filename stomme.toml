@@ -303,6 +303,7 @@ imports = [
   "core/review",
   "ui/DiffView/comments",
   "ui/DiffView/kept",
+  "ui/DiffView/pageRequest",
   "ui/DiffView/versions",
   "ui/DiffView/viewport",
   "ui/reload/sameFiles",
@@ -521,6 +522,7 @@ imports = [
 [modules."ui/DiffView/kept"]
 path = "src/ui/DiffView/kept"
 public = [
+  "src/ui/DiffView/kept/leftPlaces.ts",
   "src/ui/DiffView/kept/returnToPlace.ts",
   "src/ui/DiffView/kept/seenPlace.ts",
   "src/ui/DiffView/kept/waitWhile.ts",
@@ -596,6 +598,10 @@ imports = [
 [modules."ui/DiffView/mounted"]
 path = "src/ui/DiffView/mounted.ts"
 imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/pages/pageRenderer"]
+
+[modules."ui/DiffView/pageRequest"]
+path = "src/ui/DiffView/pageRequest.ts"
+imports = []
 
 [modules."ui/DiffView/pages/blockDrawing"]
 path = "src/ui/DiffView/pages/blockDrawing.ts"
@@ -819,6 +825,20 @@ imports = []
 path = "src/ui/DiffView/scroll/keptView.ts"
 imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/prose"]
 
+[modules."ui/DiffView/scroll/lineJump"]
+path = "src/ui/DiffView/scroll/lineJump.ts"
+imports = [
+  "ui/DiffView/arranging/quietDiff",
+  "ui/DiffView/gaps",
+  "ui/DiffView/layout/laidOut",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/pages/reviewDrawing",
+  "ui/DiffView/partMarks",
+  "ui/DiffView/scroll/moving",
+  "ui/DiffView/scroll/readingSpot",
+]
+
 [modules."ui/DiffView/scroll/locating"]
 path = "src/ui/DiffView/scroll/locating.ts"
 imports = [
@@ -835,6 +855,7 @@ imports = [
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/stopList",
   "ui/DiffView/layout/stops",
+  "ui/DiffView/matchMarks",
   "ui/DiffView/pages/reviewDrawing",
   "ui/DiffView/partMarks",
   "ui/DiffView/scroll/announcing",
@@ -967,6 +988,7 @@ imports = [
   "ui/DiffView/reviewPane",
   "ui/DiffView/scroll/announcing",
   "ui/DiffView/scroll/currentLine",
+  "ui/DiffView/scroll/lineJump",
   "ui/DiffView/scroll/locating",
   "ui/DiffView/scroll/moving",
   "ui/DiffView/scroll/readingSpot",
@@ -1021,6 +1043,7 @@ imports = [
   "ui/FileFilter",
   "ui/Logo",
   "ui/ViewMenu",
+  "ui/beside",
   "ui/commands",
   "ui/comments",
   "ui/fileSelection",
@@ -1043,6 +1066,11 @@ imports = [
 [modules."ui/ViewMenu"]
 path = "src/ui/ViewMenu.ts"
 imports = ["core/choices", "kit/FileTree", "kit/icons", "kit/overlays/optionMenu", "ui/folding"]
+
+[modules."ui/beside"]
+path = "src/ui/beside"
+public = ["src/ui/beside/paneKeys.ts"]
+imports = ["core/review", "ui/DiffView/spaceKey", "ui/commands"]
 
 [modules."ui/commands"]
 path = "src/ui/commands.ts"

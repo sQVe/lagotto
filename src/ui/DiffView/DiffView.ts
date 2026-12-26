@@ -9,6 +9,8 @@ import type { HiddenLines, OldFile, PageResult } from '../../core/review.ts';
 import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
+import { leavePlace, leftPlace, watchPlace } from './kept/leftPlaces.ts';
+import { pageRequest } from './pageRequest.ts';
 import { swapVersions } from './versions.ts';
 import { viewport } from './viewport.ts';
 
@@ -67,6 +69,12 @@ const Search = Schema.Struct({
   nth: Schema.Int,
 });
 
+/** A line of one version of a file. */
+export const Spot = Schema.Struct({
+  side: Schema.Literals(['left', 'right']),
+  line: Schema.Int,
+});
+
 const props = {
   /** Changes when the changes are loaded again, together with the files. */
   version: Schema.Int,
@@ -123,6 +131,10 @@ const props = {
   /** Which files came with the last load, until the reader has been there. */
   updated: Schema.Array(Schema.Int),
   search: Schema.optionalKey(Search),
+  /** The line to go to, which stays the same until the next one. */
+  line: Schema.optionalKey(Spot),
+  /** Whether it is beside another diff, so that only keys pressed inside it are for it. */
+  aside: Schema.optionalKey(Schema.Boolean),
   /** What to do with which file, once each time `sequence` changes. */
   act: Schema.Literals([
     'visit',
@@ -134,6 +146,9 @@ const props = {
     'first',
     'last',
     'match',
+    'line',
+    'leave',
+    'return',
     'toggle',
     'turnWhole',
     'turnView',
@@ -336,26 +351,6 @@ export const serveBatch = Effect.fn('serveBatch')(function* (batch: readonly Req
 
 const batchSize = 16;
 
-export const pageRequest = <A = string>(
-  signal: AbortSignal | undefined,
-  enqueue: (resolve: (answered: A) => void, reject: Request['reject']) => void,
-): Promise<A> => {
-  const { promise, resolve, reject } = Promise.withResolvers<A>();
-
-  const cancel = () => {
-    reject(new Error('Page evicted'));
-  };
-
-  if (signal?.aborted === true) {
-    cancel();
-  } else {
-    signal?.addEventListener('abort', cancel);
-    enqueue(resolve, reject);
-  }
-
-  return promise.finally(() => signal?.removeEventListener('abort', cancel));
-};
-
 type Given = typeof Props.Type;
 
 const isSameSearch = (a?: typeof Search.Type, b?: typeof Search.Type) => {
@@ -451,6 +446,7 @@ const readersFor = (
   source: PageSource,
   run: (request: Effect.Effect<void, never, Pages>) => void,
   runBatch: (batch: Effect.Effect<unknown, never, Pages>) => void,
+  closing: AbortSignal,
 ) => {
   const limit = source.batchLimit ?? batchSize;
   let pendingPages: Request[] = [];
@@ -504,7 +500,7 @@ const readersFor = (
       ask(signal, source.readHidden?.(lines) ?? unknown),
     attachments: {
       attach: (name: string, bytes: Uint8Array<ArrayBuffer>) =>
-        ask(undefined, source.attachFile?.(name, bytes) ?? noFiles),
+        ask(closing, source.attachFile?.(name, bytes) ?? noFiles),
       readPicture: (path: string) => ask(undefined, source.readAttachment?.(path) ?? noFiles),
     },
   };
@@ -514,6 +510,8 @@ const stopEvent = (event: Event) => {
   event.preventDefault();
   event.stopPropagation();
 };
+
+const samePlace = (index: number) => index;
 
 /** Draws one version of the review in a pane of its own. */
 const drawReview = (
@@ -533,7 +531,7 @@ const drawReview = (
   let performed = sequence;
   let searched: typeof Search.Type | undefined;
   let { listed: arranged, viewed, parts, changed, cleared, comments } = given;
-  let { newer, updated } = given;
+  let { newer, updated, line } = given;
   const view = viewport(pane, files, readers, reportTo(send), { ...given, ...(kept && { kept }) });
 
   const perform = {
@@ -553,6 +551,16 @@ const drawReview = (
     first: view.first,
     last: view.last,
     match: view.match,
+    line: (index: number) => {
+      if (line) {
+        view.line(index, line);
+      }
+    },
+    leave: (index: number) => {
+      view.remember();
+      perform.line(index);
+    },
+    return: view.goBack,
     toggle: view.toggle,
     turnWhole: view.turnWhole,
     turnView: view.turnView,
@@ -570,6 +578,8 @@ const drawReview = (
   return {
     version,
     follow: (next: Given) => {
+      ({ line } = next);
+
       if (!isSameSearch(next.search, searched)) {
         searched = next.search;
         view.search(searched);
@@ -620,6 +630,8 @@ const drawReview = (
 
       return moveKept(view.keep(), files, next.files, { now: same.now, near });
     },
+    keep: (): KeptReview =>
+      moveKept(view.keep(), files, files, { now: samePlace, near: samePlace }),
     ready: view.ready,
     show: view.show,
     /** What the reader typed that the review did not know of when this version was left. */
@@ -641,6 +653,13 @@ const drawReview = (
   };
 };
 
+/** The one file that shows beside the main diff. */
+const asideOf = ({ version, files, listed, aside }: Given) => {
+  const file = files[listed[0] ?? 0];
+
+  return aside === true && file ? { version, path: file.path } : undefined;
+};
+
 export const RenderDiff = Mount.makeStream(
   'RenderDiff',
   { args: props },
@@ -654,6 +673,7 @@ export const RenderDiff = Mount.makeStream(
         const drawVersion = (given: Given, kept?: KeptReview) => {
           const { version } = given;
           const source = pages.at?.(version) ?? pages;
+          const closing = new AbortController();
 
           const send: Send = (message) => {
             Queue.offerUnsafe(queue, Reported.Reported({ version, message }));
@@ -667,19 +687,52 @@ export const RenderDiff = Mount.makeStream(
             (batch) => {
               Queue.offerUnsafe(batches, Effect.provideService(batch, Pages, source));
             },
+            closing.signal,
           );
 
-          return drawReview(node, readers, given, send, kept);
+          const drawn = drawReview(node, readers, given, send, kept);
+
+          const close = () => {
+            // Nothing answers after this, and a load waits for files that are on their way.
+            closing.abort();
+            drawn.close();
+          };
+
+          return { ...drawn, close };
         };
 
-        const versions = swapVersions(drawVersion, first);
+        let latest = first;
+        const place = asideOf(first);
+        const versions = swapVersions(drawVersion, first, place && leftPlace(place));
 
         const follow = (next: Given) =>
           Effect.sync(() => {
+            latest = next;
             versions.follow(next);
           });
 
-        yield* Effect.addFinalizer(() => Effect.sync(versions.close));
+        const stopWatching = watchPlace(node, () => {
+          const shown = asideOf(latest);
+
+          if (shown) {
+            leavePlace(shown, versions.keep());
+          }
+        });
+
+        const leave = () => {
+          const shown = asideOf(latest);
+
+          stopWatching();
+
+          if (shown) {
+            // The pane is out of the page, so only what the reader last saw says the place.
+            leavePlace(shown, { ...versions.keep(), place: leftPlace(shown)?.place });
+          }
+
+          versions.close();
+        };
+
+        yield* Effect.addFinalizer(() => Effect.sync(leave));
 
         yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
 

@@ -20,6 +20,8 @@ export interface Chosen {
   line?: number;
   /** It is the current match, and whether a long line was panned to show it. */
   match?: 'found' | 'panned';
+  /** The place to go to when that is not the current match. */
+  goal?: Search;
   /** How far below the top the header stays, when it does not go to the top. */
   below?: number;
   settling: boolean;
@@ -36,6 +38,7 @@ interface Context {
   readonly chosen: () => Chosen | undefined;
   /** The file at the top of the screen. */
   readonly current: () => number;
+  /** The search, or the one place in `goal`, that the current match is from. */
   readonly searching: () => Search | undefined;
   readonly rangeIn: MatchMarks['rangeIn'];
   readonly depthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
@@ -64,7 +67,7 @@ export interface CurrentStop {
 const mostShown = 40;
 
 /** The room above a change, for the lines that come before it. */
-const leadLines = 3;
+export const leadLines = 3;
 
 export const currentStop = ({
   stops,

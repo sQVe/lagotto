@@ -1,6 +1,7 @@
 import { Struct } from 'effect';
 
 import type { Marks } from '../../core/review.ts';
+import { moveBeside } from '../beside/beside.ts';
 import { loadComments } from '../comments.ts';
 import { narrow, outdate } from '../narrowing.ts';
 import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
@@ -190,10 +191,12 @@ export const showNewer = (
     closed: closedAtFirst(files),
     shown: files.map((file) => shownAtFirst(file, choices)),
     views: files.map((file) => viewAtFirst(file, choices)),
+    shownBeside: undefined,
     opened: [],
     copyable: false,
     gone,
     reached,
+    beside: moveBeside(model.beside, same.now),
   });
 
   const selected = currentNow(model, newer, same);

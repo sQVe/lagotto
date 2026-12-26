@@ -6,6 +6,7 @@ import { expect } from 'vitest';
 
 import type { FoundChanges, Marks, Review } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
+import { closedBeside } from '../beside/beside.ts';
 import { commands, hotkey } from '../commands.ts';
 import { FocusDiff, WaitForNotice } from './browser.ts';
 import { ReviewMessage } from './definition.ts';
@@ -773,7 +774,9 @@ it.effect('a successful review replaces an earlier failure', () =>
       act: 'visit',
       target: 0,
       wentTo: 0,
+      line: undefined,
       sequence: 0,
+      beside: closedBeside,
       closed: [1],
       folders: { open: false, closed: false },
       foldFolders: { closed: false, sequence: 0 },

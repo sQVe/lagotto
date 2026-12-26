@@ -31,6 +31,7 @@ const props = {
   undoable: false,
   returnable: 0,
   restorable: false,
+  movedDiff: false,
   files: [{ path: 'src/ui/button.ts', from: 'src/ui/press.ts' }, { path: 'docs/guide.md' }],
   order: [1, 0],
   listed: [1, 0],
@@ -453,10 +454,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       const symbols = Locator.className('keySymbol');
 
       yield* play.press('k', shortcut);
-      yield* play.expect(symbols).toHaveCount(1);
-      yield* play.expect(Locator.className('keyName')).toHaveText('Enter');
-      yield* play.click(option(/^Hotkeys…/u));
       yield* play.expect(symbols).toHaveCount(2);
+      yield* play.expect(Locator.className('keyName')).toHaveCount(2);
+      yield* play.click(option(/^Hotkeys…/u));
+      yield* play.expect(symbols).toHaveCount(4);
     }),
   );
 

@@ -44,12 +44,24 @@ const isPlainSpace = (event: KeyboardEvent) => {
   return event.key === ' ' && !modified && !event.isComposing;
 };
 
-/** Calls back once each time Space is pressed for the review. */
-export const watchSpace = (press: () => void, signal: AbortSignal): void => {
+/** Marks a diff that is beside the main one. */
+const asideMark = 'data-aside';
+
+/**
+ * Calls back once each time Space is pressed for a diff. One beside the main diff takes only what is
+ * pressed inside it, and the main one takes the rest.
+ */
+export const watchSpace = (
+  press: () => void,
+  { root, aside, signal }: { root: HTMLElement; aside: boolean; signal: AbortSignal },
+): void => {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (!isPlainSpace(event) || isTaken(event)) {
+      const isAside = holds(event, '[' + asideMark + ']');
+      const isOwn = aside ? event.composedPath().includes(root) : !isAside;
+
+      if (!isPlainSpace(event) || !isOwn || isTaken(event)) {
         return;
       }
 

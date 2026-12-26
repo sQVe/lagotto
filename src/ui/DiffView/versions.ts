@@ -16,6 +16,8 @@ interface Version<Given> extends Pick<
   readonly follow: (next: Given) => void;
   /** Says what a newer version goes on from. */
   readonly leave: (next: Given) => KeptReview;
+  /** Says where the reader is, to go back to the same version. */
+  readonly keep: () => KeptReview;
   /** What the reader typed that the review did not know of when this version was left. */
   readonly writing: () => Writing;
   /** Whether a comment is there, and its file too. */
@@ -28,8 +30,14 @@ interface Version<Given> extends Pick<
 export const swapVersions = <Given extends { readonly version: number }>(
   draw: (given: Given, kept?: KeptReview) => Version<Given>,
   first: Given,
-): { readonly follow: (next: Given) => void; readonly close: () => void } => {
-  let shown = draw(first);
+  /** Where the reader was when they closed this. */
+  before?: KeptReview,
+): {
+  readonly follow: (next: Given) => void;
+  readonly keep: () => KeptReview;
+  readonly close: () => void;
+} => {
+  let shown = draw(first, before);
   /** A newer version that draws out of sight, until its code is there. */
   let waiting: Version<Given> | undefined;
 
@@ -139,5 +147,15 @@ export const swapVersions = <Given extends { readonly version: number }>(
     (waiting ?? shown).follow(next);
   };
 
-  return { follow, close };
+  /** What is drawn from a kept place stays out of sight until it is there. */
+  const showFirst = async (version: Version<Given>) => {
+    await version.ready();
+    version.show();
+  };
+
+  if (before) {
+    showFirst(shown).catch(reportError);
+  }
+
+  return { follow, keep: () => shown.keep(), close };
 };

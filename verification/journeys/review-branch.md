@@ -179,6 +179,21 @@ Use the same review.
    the diff to stay. Mark the first file too, reload and expect the first file that is not viewed,
    alone. Turn the choice off, reload and expect the same file first.
 
+## Open things beside the diff
+
+Use a review with several files.
+
+1. Press O at a file. Expect it beside the diff, with the focus on it and the diff still in place.
+   Press J and K there and expect only that file to move. Press V and C and expect nothing.
+2. Press Ctrl+B twice. Expect the area gone and the focus in the diff, then the same file again.
+3. Press Enter at a change in the file beside the diff. Expect the diff there. Press Backspace in
+   the diff and expect the place you came from.
+4. Open another file, then use the arrow. Expect the first file again and the diff still. Press
+   Escape. Expect the area closed.
+5. Drag the edge of the area, then press W. Expect the code to follow and nothing to be cut off.
+   Make the window 600 pixels wide. Expect a file over the diff.
+6. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area.
+
 ## Search the text
 
 Use the same fixture, with a word that is in several files, on added, removed and unchanged lines.
@@ -292,21 +307,21 @@ Unicode, one indented by 70 spaces, an empty line, a long link and a word of 300
 Use the repository from Wrap long lines, with a few more files. Repeat in light and dark.
 
 1. Scroll until the second row of a wrapped line is at the top. Close and open the sidebar with
-   Ctrl+B, Ctrl+K and by dragging its edge to the left. Expect that line to stay at the top each
-   time. While it is closed, expect a button that opens it at the start of the header at the top,
-   which alone leaves room for it. Expect no such button while it is open.
+   Ctrl+Shift+B, Ctrl+K and by dragging its edge to the left. Expect that line to stay at the top
+   each time. While it is closed, expect a button that opens it at the start of the header at the
+   top, which alone leaves room for it. Expect no such button while it is open.
 2. Drag the edge far to the left and back before you let go. Expect the sidebar to go and come back.
    Let go while it is gone, open it and expect the width from before the drag.
-3. Close the sidebar with Ctrl+B and rest on the button. Expect the branch, its base and Ctrl and B.
-   Filter by kind with Ctrl+K. Expect a dot, and a count such as “2 of 12 files shown”. Filter until
-   no file matches and expect the button to stay. Run Show all files with Ctrl+K and expect every
-   file.
+3. Close the sidebar with Ctrl+Shift+B and rest on the button. Expect the branch, its base and Ctrl,
+   Shift and B. Filter by kind with Ctrl+K. Expect a dot, and a count such as “2 of 12 files shown”.
+   Filter until no file matches and expect the button to stay. Run Show all files with Ctrl+K and
+   expect every file.
 4. Press Ctrl+F. Expect the sidebar open with the focus in the field. Close it, go to a file far
    down with N, open it and expect the tree at that file, with its closed folders still closed.
    Scroll the tree away, close and open the sidebar and expect the same.
-5. Tab to the tree and press Ctrl+B. Expect the focus on the button, and Space to press it. Repeat
-   with Ctrl+K. Open the sidebar with the button and press Space. Expect the current change marked
-   as viewed.
+5. Tab to the tree and press Ctrl+Shift+B. Expect the focus on the button, and Space to press it.
+   Repeat with Ctrl+K. Open the sidebar with the button and press Space. Expect the current change
+   marked as viewed.
 6. Reload with the sidebar closed. Expect it closed. Make the window 600 pixels wide and expect the
    button to work there too. Expect a long path to shorten beside it.
 7. In Electron, close the sidebar. Drag the window by the empty part of the header at the top, and

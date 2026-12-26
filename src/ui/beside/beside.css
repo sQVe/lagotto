@@ -1,0 +1,66 @@
+.beside {
+  --dock-end: var(--buttons-right);
+
+  /* The diff already leaves room at its edge. */
+  --card-start: 0px;
+
+  container-type: inline-size;
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-surface-sidebar);
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+/* The buttons lie on the header of the file, which leaves room for them. */
+.beside > .reviewPanes .fileDock .fileBar {
+  padding-right: calc(var(--button-size) + var(--space-2));
+}
+
+.beside[data-back] > .reviewPanes .fileDock .fileBar {
+  padding-left: var(--button-size);
+}
+
+/* The name needs the room. The settings and Ctrl+K say and turn the same. */
+@container (width <= 480px) {
+  .beside .fileWhitespace {
+    display: none;
+  }
+
+  .beside .fileHeader {
+    min-width: 40%;
+  }
+}
+
+/* A right-click and the keys still do the same. */
+@container (width <= 380px) {
+  .beside .fileBar > .buttonToggle {
+    display: none;
+  }
+}
+
+.besideEdge {
+  right: auto;
+  left: calc(-1 * var(--space-2));
+}
+
+.besideButtons {
+  position: absolute;
+  top: 5px;
+  right: calc(var(--dock-end) + var(--card-end) + var(--space-1));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+}
+
+.besideBack {
+  position: absolute;
+  top: 5px;
+  left: calc(var(--card-start) + var(--space-1));
+  z-index: 5;
+}

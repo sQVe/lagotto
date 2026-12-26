@@ -26,6 +26,8 @@ export interface Listing {
   /** Takes in the files that are listed now, given which were before. */
   readonly start: (wasListed: readonly number[]) => void;
   readonly arrange: (next: readonly number[]) => void;
+  /** What is at the top of the screen, or was there before it was left out. */
+  readonly placeAtTop: () => TopPlace;
   /** Remembers where the reader is. Tells later whether they are still there. */
   readonly holdPlace: () => () => boolean;
 }
@@ -159,6 +161,7 @@ export const listing = ({
       rearranged += node.scrollTop - scroll;
       draw();
     },
+    placeAtTop,
     holdPlace(): () => boolean {
       spot.checkChosen();
       const from = spot.chosen;

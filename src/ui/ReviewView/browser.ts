@@ -108,6 +108,86 @@ export const FocusSetting = Command.make(
   ({ setting }) => Effect.map(nextFrame, () => focusFirst('#' + controlOf(setting))),
 );
 
+const besidePlaces = ['.beside .diff', '.beside'];
+
+const enter = (places: readonly string[]) => {
+  const found = places.flatMap((place) => document.querySelector<HTMLElement>(place) ?? []);
+
+  found[0]?.focus({ preventScroll: true });
+};
+
+const isWaitingBeside = () => document.querySelector('.beside [data-waiting]') !== null;
+
+/** About a second. */
+const mostFrames = 60;
+
+/** Goes into the area beside the diff once it is drawn. */
+export const EnterBeside = Command.make('EnterBeside', { args: {}, mode: 'switch' }, () =>
+  Effect.gen(function* () {
+    yield* nextFrame;
+    yield* nextFrame;
+
+    // A file that goes back to its place is out of sight until it is there, and cannot be focused.
+    for (let frames = 0; frames < mostFrames && isWaitingBeside(); frames++) {
+      yield* nextFrame;
+    }
+
+    enter(besidePlaces);
+
+    return ReviewMessage.MovedFocus();
+  }),
+);
+
+/** The file that the keyboard is on in the list, or else the current one. */
+export const ReadPointed = Command.make('ReadPointed', { args: {} }, () =>
+  Effect.sync(() => {
+    const { activeElement } = document;
+    const inner = activeElement?.shadowRoot?.activeElement ?? activeElement;
+    const { menu, menuIndex } = inner instanceof HTMLElement ? inner.dataset : {};
+    const isFile = menu === 'file' && menuIndex !== undefined;
+
+    const pointed = isFile ? { index: Number(menuIndex) } : {};
+
+    return ReviewMessage.OpenedBeside(pointed);
+  }),
+);
+
+/** In a narrow window, the area lies over the rest of the review, or over the list of files. */
+const isCovered = () => {
+  const { activeElement } = document;
+
+  if (!activeElement || activeElement.closest('.beside')) {
+    return false;
+  }
+
+  const { left, top } = activeElement.getBoundingClientRect();
+
+  return document.elementFromPoint(left + 1, top + 1)?.closest('.beside') != null;
+};
+
+/** Goes from the file list to the diff and on to the area beside it (1), or back (-1). */
+export const MoveToArea = Command.make(
+  'MoveToArea',
+  { args: { direction: Schema.Literals([1, -1]) } },
+  ({ direction }) =>
+    Effect.sync(() => {
+      const { activeElement } = document;
+      const isInList = activeElement?.closest('.sidebar') != null;
+      const isBeside = activeElement?.closest('.beside') != null;
+
+      if (direction === -1 && !isInList && !isBeside) {
+        focusFirst('.matchList [tabindex="0"], .fileTree > :first-child');
+      } else if (direction === 1 && !isInList) {
+        enter(besidePlaces);
+      } else if (isBeside || direction === 1) {
+        enter(['.detail .diff']);
+      }
+
+      // It would hide what the reader is at now.
+      return isCovered() ? ReviewMessage.UncoveredDiff() : ReviewMessage.MovedFocus();
+    }),
+);
+
 export const CheckFont = Command.make(
   'CheckFont',
   { args: { font: Schema.String }, mode: 'switch' },

@@ -1,13 +1,18 @@
 import { reachable } from '../../fileSelection.ts';
 import { turnLines, turnViewed, withFailed, withoutSaved } from '../../viewed.ts';
 import { ReviewDefinition } from '../definition.ts';
+import type { Ready } from '../definition.ts';
 import { afterSave, refuseLoad } from '../loading.ts';
 import { moveTo } from '../moving.ts';
 import { goAfter, saveChanges } from '../sending.ts';
 
+/** Where the diff goes on, which stays with its own file while the reader marks another beside it. */
+const onward = (model: Ready, from: number, aside: boolean, to: number | undefined) =>
+  aside && from !== model.selected ? undefined : to;
+
 /** Marks files and lines as viewed. */
 export const markingUpdates = {
-  ToggledViewed: ReviewDefinition.update('ToggledViewed', (context, { index }) => {
+  ToggledViewed: ReviewDefinition.update('ToggledViewed', (context, { index, aside = false }) => {
     const { model } = context;
 
     if (model.state !== 'ready') {
@@ -16,7 +21,7 @@ export const markingUpdates = {
 
     const { model: turned, marks, below } = turnViewed(model, index, reachable(model));
 
-    const to = below ?? index;
+    const to = onward(model, index, aside, below ?? index);
     const { moved, searches } = goAfter(model, turned, { act: 'pick', from: index, to });
 
     const { saving, save } = saveChanges(moved, marks);
@@ -41,25 +46,35 @@ export const markingUpdates = {
 
     return context.set(saving).run(...searches, save);
   }),
-  MarkedLines: ReviewDefinition.update('MarkedLines', (context, { picked, viewed, go }) => {
-    const { model } = context;
+  MarkedLines: ReviewDefinition.update(
+    'MarkedLines',
+    (context, { picked, viewed, go, aside = false }) => {
+      const { model } = context;
 
-    if (model.state !== 'ready') {
-      return model;
-    }
+      if (model.state !== 'ready') {
+        return model;
+      }
 
-    const { model: turned, marks, ...others } = turnLines(model, picked, viewed, reachable(model));
-    // Within a file, the diff goes to the next change itself.
+      const {
+        model: turned,
+        marks,
+        ...others
+      } = turnLines(model, picked, viewed, reachable(model));
+      // Within a file, the diff goes to the next change itself.
 
-    const [act, to] = go ? (['visit', others.next] as const) : (['pick', others.below] as const);
+      const [act, next] = go
+        ? (['visit', others.next] as const)
+        : (['pick', others.below] as const);
 
-    const from = picked.at(-1)?.index ?? -1;
-    const { moved, searches } = goAfter(model, turned, { act, from, to });
+      const from = picked.at(-1)?.index ?? -1;
+      const to = onward(model, from, aside, next);
+      const { moved, searches } = goAfter(model, turned, { act, from, to });
 
-    const { saving, save } = saveChanges(moved, marks);
+      const { saving, save } = saveChanges(moved, marks);
 
-    return context.set(saving).run(...searches, save);
-  }),
+      return context.set(saving).run(...searches, save);
+    },
+  ),
   PickedLines: ReviewDefinition.update('PickedLines', ({ model }) =>
     model.state === 'ready' ? moveTo(model, 'part', model.selected) : model,
   ),

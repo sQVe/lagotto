@@ -8,7 +8,7 @@ import { latestCopy } from '../kit/latestCopy.ts';
 import { contextMenu, OpenedMenu } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
 import { commands, hotkey, keysOf, onlyName } from './commands.ts';
-import { FileView, Shown } from './DiffView/DiffView.ts';
+import { FileView, Shown, ShownFile } from './DiffView/DiffView.ts';
 import { viewActions, wholeActions } from './DiffView/gaps/gaps.ts';
 import { selectionOf } from './DiffView/partMarks/selectionMenu.ts';
 import { foldFilesNames, foldFoldersNames } from './folding.ts';
@@ -27,6 +27,8 @@ interface Marked {
   readonly listed: readonly number[];
   /** The files in Review, in order. */
   readonly waiting: readonly number[];
+  /** The same, also those that a filter leaves out. */
+  readonly queued: readonly number[];
   /** The files in Done that nobody read. */
   readonly unread: readonly number[];
   /** How many files Clear the rest would move. */
@@ -35,6 +37,8 @@ interface Marked {
   readonly selection: readonly number[];
   readonly shown: readonly (typeof Shown.Type)[];
   readonly views: readonly (typeof FileView.Type)[];
+  /** How the area beside the diff shows its file. */
+  readonly shownBeside: typeof ShownFile.Type | undefined;
   readonly folds: Folds;
   readonly folderFolds: Folds;
 }
@@ -47,7 +51,12 @@ const Events = UiSchema.TaggedEnum({
   TurnedWhole: { index: Schema.Int },
   TurnedView: { index: Schema.Int },
   ToggledViewed: { index: Schema.Int },
+  /** The same for the file beside the diff, which leave the diff as it is. */
+  TurnedWholeBeside: { index: Schema.Int },
+  TurnedViewBeside: { index: Schema.Int },
+  ToggledViewedBeside: { index: Schema.Int },
   PickedOnly: { index: Schema.Int },
+  OpenedBeside: { index: Schema.Int },
   /** Without a file, it is for the selected lines. */
   PickedEditor: { index: Schema.optionalKey(Schema.Int) },
   /** Without a file, it is about all that are selected. */
@@ -59,6 +68,9 @@ const Events = UiSchema.TaggedEnum({
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
   CopiedSelection: {},
+  /** Copies what is selected beside the diff. */
+  CopiedBeside: {},
+  CommentedBeside: {},
   MarkedSelection: {},
   CommentedSelection: {},
   StartedCopy: {},
@@ -70,12 +82,17 @@ const fileEvents = new Map<string, (index: number) => typeof Events.Type>([
   ['whole', (index) => Events.TurnedWhole({ index })],
   ['view', (index) => Events.TurnedView({ index })],
   ['viewed', (index) => Events.ToggledViewed({ index })],
+  ['wholeBeside', (index) => Events.TurnedWholeBeside({ index })],
+  ['viewBeside', (index) => Events.TurnedViewBeside({ index })],
+  ['viewedBeside', (index) => Events.ToggledViewedBeside({ index })],
   ['review', (index) => Events.ToggledReview({ index })],
   ['putOff', (index) => Events.PutOff({ index })],
   ['only', (index) => Events.PickedOnly({ index })],
+  ['beside', (index) => Events.OpenedBeside({ index })],
   ['editor', (index) => Events.PickedEditor({ index })],
   ['editorAtLines', () => Events.PickedEditor({})],
   ['comment', () => Events.CommentedSelection()],
+  ['commentBeside', () => Events.CommentedBeside()],
   ['lines', () => Events.MarkedSelection()],
   ['reviewAll', () => Events.ToggledReview({})],
   ['putOffAll', () => Events.PutOff({})],
@@ -112,6 +129,7 @@ const labels = {
   folder: 'Folder',
   heading: 'List',
   selection: 'Selection',
+  aside: 'Selection',
   branch: 'Branch',
 };
 
@@ -166,6 +184,7 @@ const fileActions = (index: number, marked: Marked) => {
   const ending = patternForEnding(paths[index] ?? '');
 
   return [
+    { value: 'beside', label: commands.openBeside.name },
     {
       // Without its key, because a letter goes to a row of an open menu.
       value: 'editor',
@@ -182,6 +201,29 @@ const fileActions = (index: number, marked: Marked) => {
     { value: 'only', label: onlyName, disabled: alone === index, apart: true },
     { value: 'hide', label: 'Hide this file' },
     ...(ending === undefined ? [] : [{ value: 'hideAlike', label: `Hide ${ending} files` }]),
+  ];
+};
+
+/** What the area can do with its file. The other actions are about the diff or its list of files. */
+const fileBesideActions = (index: number, marked: Marked) => {
+  const { deleted, viewed, queued, shownBeside: shows } = marked;
+  const mark = viewed.includes(index) ? 'Mark as not viewed' : 'Mark as viewed';
+  const now = shows?.index === index ? shows : undefined;
+
+  // A filter can leave out the file that is open here. The hotkeys do nothing in the area.
+  const moves = moveActions(index, { ...marked, waiting: queued }).map(({ value, label }) => ({
+    value,
+    label,
+  }));
+
+  return [
+    { value: 'editor', label: commands.editor.name, disabled: deleted.includes(index) },
+    { value: 'path', label: 'Copy path', apart: true },
+    { value: 'name', label: 'Copy file name' },
+    { value: 'viewedBeside', label: mark, apart: true },
+    ...moves,
+    ...(now?.shown ? [{ value: 'wholeBeside', label: wholeActions[now.shown] }] : []),
+    ...(now?.view ? [{ value: 'viewBeside', label: viewActions[now.view] }] : []),
   ];
 };
 
@@ -212,9 +254,9 @@ const folderActions = (marked: Marked) => [
   { value: 'hide', label: 'Hide this folder', apart: true },
 ];
 
-const selectionActions = (index: number) => {
-  const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
+const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
 
+const selectionActions = (index: number) => {
   const editor = { value: 'editorAtLines', label: commands.editor.name, apart: true };
   const { marked: lines, commentable } = selectionOf(index);
 
@@ -228,9 +270,19 @@ const selectionActions = (index: number) => {
   return [copy, editor, ...(commentable ? [comment] : []), ...(lines === 'none' ? [] : [mark])];
 };
 
+/** The other actions are about the place of the reader in the diff. */
+const asideActions = (index: number) => {
+  const comment = { value: 'commentBeside', label: 'Comment' };
+
+  return selectionOf(index).commentable ? [copy, comment] : [copy];
+};
+
+const actionsForFile = ({ index, aside }: OpenedMenu, marked: Marked) =>
+  aside ? fileBesideActions(index, marked) : fileActions(index, marked);
+
 const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
   if (menu?.kind === 'file') {
-    return fileActions(menu.index, marked);
+    return actionsForFile(menu, marked);
   }
 
   if (menu?.kind === 'folder') {
@@ -245,8 +297,15 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
     return selectionActions(menu.index);
   }
 
+  if (menu?.kind === 'aside') {
+    return asideActions(menu.index);
+  }
+
   return menu ? [{ value: 'branch', label: 'Copy branch name' }] : [];
 };
+
+const copiedFrom = (menu: OpenedMenu | null) =>
+  menu?.kind === 'aside' ? Events.CopiedBeside() : Events.CopiedSelection();
 
 const subjectOf = (menu: OpenedMenu | null, paths: readonly string[]) => {
   const index = menu?.index ?? -1;
@@ -276,11 +335,13 @@ export const ActionMenu = Html.component({
     listed: Schema.Array(Schema.Int),
     /** The files in Review, in order. */
     waiting: Schema.Array(Schema.Int),
+    queued: Schema.Array(Schema.Int),
     unread: Schema.Array(Schema.Int),
     clearable: Schema.Int,
     selection: Schema.Array(Schema.Int),
     shown: Schema.Array(Shown),
     views: Schema.Array(FileView),
+    shownBeside: Schema.UndefinedOr(ShownFile),
     folds: Folds,
     folderFolds: Folds,
   }),
@@ -324,12 +385,12 @@ export const ActionMenu = Html.component({
         case 'putBack':
           return context.emit(Events.PutBack({ files: subjects(index, context.props) }));
         default:
-          return context.emit(Events.CopiedSelection());
+          return context.emit(copiedFrom(context.model.menu));
       }
     },
     CopiedText: ({ model }) => model,
     FailedCopy: (context) => context.emit(Events.FailedCopy()),
-    PressedCopy: (context) => context.set({ menu: null }).emit(Events.CopiedSelection()),
+    PressedCopy: (context) => context.set({ menu: null }).emit(copiedFrom(context.model.menu)),
   },
   view: (h, { menu }) => {
     const label = menu ? labels[menu.kind] : '';

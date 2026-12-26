@@ -277,7 +277,11 @@ it.effect('closes and opens the sidebar, and saves it', () =>
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.expect(hidden).toBeAbsent();
-    scene.fireDocument('keydown', { key: 'b', ctrl, meta, editable: true }).expectHandled();
+
+    scene
+      .fireDocument('keydown', { key: 'B', ctrl, meta, shift: true, editable: true })
+      .expectHandled();
+
     left();
     scene.click(hidden);
     opened();

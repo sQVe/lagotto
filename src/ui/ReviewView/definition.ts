@@ -22,7 +22,8 @@ import {
   ShownComment,
 } from '../../core/review.ts';
 import { Folds, Section } from '../../kit/FileTree/model.ts';
-import { FileView, Shown, ShownFile } from '../DiffView/DiffView.ts';
+import { Beside } from '../beside/beside.ts';
+import { FileView, Shown, ShownFile, Spot } from '../DiffView/DiffView.ts';
 import { Mode } from '../FileFilter.ts';
 import { HiddenBy, Outside } from '../hiding.ts';
 import { Answer } from '../narrowing.ts';
@@ -121,7 +122,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FocusedFont: {},
   CheckedFont: { lacksFont: Schema.Boolean },
   FoundFonts: { fonts: Schema.Array(Schema.String) },
-  ToggledViewed: { index: Schema.Int },
+  /** With `aside`, in the area, which leaves the diff at the file that the reader has there. */
+  ToggledViewed: { index: Schema.Int, aside: Schema.optionalKey(Schema.Boolean) },
   /** Without a file, these are about the current one. */
   ToggledReview: { index: Schema.optionalKey(Schema.Int) },
   PutOff: { index: Schema.optionalKey(Schema.Int) },
@@ -150,6 +152,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     ),
     viewed: Schema.Boolean,
     go: Schema.Boolean,
+    aside: Schema.optionalKey(Schema.Boolean),
   },
   PickedLines: {},
   SavedMarks: { ...changesToSave },
@@ -184,6 +187,9 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   FailedEditor: { message: Schema.String },
   ClosedEditorProblem: {},
   CopiedSelection: {},
+  CopiedBeside: {},
+  RequestedCommentBeside: {},
+  PressedCommentBeside: {},
   OfferedCopy: { available: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
   ChangedShown: { files: Schema.Array(ShownFile) },
@@ -192,6 +198,28 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   CompletedNotice: {},
   LeftSidebar: {},
   FocusedDiff: {},
+  PressedBeside: {},
+  ClosedBeside: {},
+  /** The focus left an area that lies over the diff. */
+  UncoveredDiff: {},
+  WentBack: {},
+  WentBackInDiff: {},
+  ReturnedBeside: {},
+  /** Asked for in a menu, which gives the focus back first. */
+  RequestedOpenBeside: {},
+  PressedOpenBeside: {},
+  /** Without a file, it is the one that the reader is at. */
+  OpenedBeside: { index: Schema.optionalKey(Schema.Int) },
+  PressedShowInDiff: {},
+  LocatedBeside: FileLine.fields,
+  SteppedBeside: { direction: Schema.Literals([1, -1]) },
+  TurnedWholeBeside: { index: Schema.Int },
+  TurnedViewBeside: { index: Schema.Int },
+  /** How the area shows its file. */
+  ChangedShownBeside: { file: ShownFile },
+  SetShare: { share: Schema.Finite },
+  PressedWidth: {},
+  MovedArea: { direction: Schema.Literals([1, -1]) },
 });
 
 const ReviewModel = Schema.Union([
@@ -307,6 +335,9 @@ const ReviewModel = Schema.Union([
       'first',
       'last',
       'match',
+      'line',
+      'leave',
+      'return',
       'toggle',
       'turnWhole',
       'turnView',
@@ -319,12 +350,17 @@ const ReviewModel = Schema.Union([
     target: Schema.Int,
     /** The file that the reader last went to, rather than scrolled to. */
     wentTo: Schema.Int,
+    /** The line last asked for, for a move to one. */
+    line: Schema.UndefinedOr(Spot),
     sequence: Schema.Int,
+    beside: Beside,
     /** The file and line of the change last jumped to, for a screen reader. */
     reached: Schema.String,
     closed: Schema.Array(Schema.Int),
     shown: Schema.Array(Shown),
     views: Schema.Array(FileView),
+    /** How the area shows its file, once its diff has said so. */
+    shownBeside: Schema.UndefinedOr(ShownFile),
     /** The hidden code that the reader opened, which a text search goes through too. */
     opened: Schema.Array(OpenedLines),
     folders: Folds,

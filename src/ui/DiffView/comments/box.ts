@@ -9,7 +9,7 @@ import { describeLines } from './lines.ts';
 import type { Comment } from './lines.ts';
 import type { ReadPicture } from './markdownField/attachment.ts';
 import { markdownField } from './markdownField/markdownField.ts';
-import type { MarkdownField } from './markdownField/markdownField.ts';
+import type { MarkdownField, Typed } from './markdownField/markdownField.ts';
 import { isSaveKey } from './saveKey.ts';
 
 /** Keeps files for the comments, and reads the pictures among them. */
@@ -20,7 +20,7 @@ export interface Attachments {
 
 /** What the reader does in a box. */
 interface Use {
-  readonly type: (text: string) => void;
+  readonly type: (text: string, typed: Typed) => void;
   readonly remove: () => void;
   /** Esc, Ctrl+Enter or the key that the reader chose. */
   readonly leave: () => void;
@@ -36,9 +36,11 @@ interface Use {
 /** A comment as it is drawn. */
 export interface Box {
   readonly element: HTMLElement;
-  readonly field: Omit<MarkdownField, 'replace'>;
+  readonly field: Omit<MarkdownField, 'replace' | 'follow'>;
   /** Takes another text without reporting it. */
   readonly replace: (text: string) => void;
+  /** Takes what the reader typed in another box of the same comment. */
+  readonly follow: (typed: Typed, text: string) => void;
   /** Ends once no file is on its way, and is nothing when none is. */
   readonly attaching: () => Promise<void> | undefined;
   /** What went wrong with its files, or nothing. */
@@ -125,7 +127,7 @@ export const commentBox = (
     label: 'Comment on ' + place.replace(/^[LO]/u, (letter) => letter.toLowerCase()),
     describedBy: notice?.id,
     readPicture,
-    type: (text) => {
+    type: (text, typed) => {
       noteEmpty(text);
 
       // A file that comes in is no answer to what went wrong with another.
@@ -133,7 +135,7 @@ export const commentBox = (
         say('');
       }
 
-      use.type(text);
+      use.type(text, typed);
     },
   });
 
@@ -214,10 +216,16 @@ export const commentBox = (
     noteEmpty(text);
   };
 
+  const follow = (typed: Typed, text: string) => {
+    field.follow(typed, text);
+    noteEmpty(text);
+  };
+
   return {
     element,
     field,
     replace,
+    follow,
     attaching,
     problem: () => problem.textContent,
     say,

@@ -13,6 +13,7 @@ import { commentBox } from './box.ts';
 import type { Attachments, Box } from './box.ts';
 import { lastLine, placeOn, stretchOn } from './lines.ts';
 import type { After, Comment, Covered, Numbered } from './lines.ts';
+import type { Typed } from './markdownField/markdownField.ts';
 import { markRows, placeInRows } from './rendered.ts';
 import type { RowMark } from './rendered.ts';
 import { tiesOn } from './ties.ts';
@@ -120,6 +121,13 @@ export interface Comments {
   /** Goes on with what was typed in an older version of the review. */
   readonly write: (older: Writing) => void;
   readonly close: () => void;
+}
+
+/** The comments as one diff shows them. */
+interface Copy {
+  readonly textOf: (id: string) => string | undefined;
+  /** Takes what the reader typed in another copy, which leaves the text there as given. */
+  readonly follow: (id: string, typed: Typed, text: string) => void;
 }
 
 interface Pass {
@@ -248,6 +256,12 @@ const ownHighlight = (name: string) => {
   };
 };
 
+/**
+ * The diffs on screen, two of which can show the same comment. They do not wait for the review to
+ * pass on what is typed, because the reader can have typed more by then.
+ */
+const copies = new Set<Copy>();
+
 export const diffComments = ({
   layout,
   saveKey,
@@ -374,11 +388,29 @@ export const diffComments = ({
   // Dragging something out of the page ends the press without letting go.
   globalThis.addEventListener('pointercancel', press, listen);
 
-  const make = (comment: Comment): Entry => {
-    const { id } = comment;
+  const copy: Copy = {
+    textOf: (id) => entries.get(id)?.comment.text,
+    follow: (id, typed, text) => {
+      const entry = entries.get(id);
+
+      if (entry) {
+        entry.comment = { ...entry.comment, text };
+        entry.box.follow(typed, text);
+      }
+    },
+  };
+
+  const others = () => Array.from(copies).filter((one) => one !== copy);
+
+  copies.add(copy);
+
+  const make = (known: Comment): Entry => {
+    const { id } = known;
+    const texts = others().flatMap((other) => other.textOf(id) ?? []);
+    const comment = { ...known, text: texts[0] ?? known.text };
 
     const use = {
-      type: (text: string) => {
+      type: (text: string, typed: Typed) => {
         const entry = entries.get(id);
 
         if (entry) {
@@ -389,6 +421,10 @@ export const diffComments = ({
           }
 
           report.changed(entry.comment);
+
+          for (const other of others()) {
+            other.follow(id, typed, text);
+          }
         }
       },
       remove: () => {
@@ -686,6 +722,7 @@ export const diffComments = ({
     const boxes = Array.from(entries.values(), ({ box }) => box);
 
     entries = new Map();
+    copies.delete(copy);
 
     boxes.forEach(({ field }) => {
       field.close();

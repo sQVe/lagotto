@@ -104,7 +104,12 @@ export const showingUpdates = {
   ),
   CompletedNotice: ReviewDefinition.update('CompletedNotice', ({ model }) =>
     model.state === 'ready'
-      ? { ...model, copyFailed: false, paused: undefined, gone: undefined }
+      ? {
+          ...model,
+          copyFailed: false,
+          paused: undefined,
+          gone: undefined,
+        }
       : model,
   ),
   PickedEditor: ReviewDefinition.update('PickedEditor', ({ model }, { index }) => {
