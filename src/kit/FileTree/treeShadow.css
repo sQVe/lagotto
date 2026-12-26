@@ -209,7 +209,7 @@
 /* The folder of a file that is alone in it. The name gets its room first. The folder loses its start,
    because its end says most, and the marks keep a dot or slash there from moving to the other side. */
 [data-beside]::after {
-  content: '\200e' attr(data-beside) '\200e';
+  content: '\200e' attr(data-beside) '\200e' / '';
   flex: 1 1 0;
   order: 1;
   min-width: 0;

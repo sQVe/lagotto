@@ -105,6 +105,10 @@ test('a lone file keeps its row while others with its name leave the list', () =
   expect(rowOf([1])).toBe(rowOf([0, 1, 2]));
 });
 
+test('a new folder that is a separate checkout shows its name', () => {
+  expect(draw(['sub/', 'tools/kit/'])).toEqual(['Files/sub', 'Files/kit < tools']);
+});
+
 test('a list of names shows no folders beside them', () => {
   const sections = [{ name: 'Done', files: [0], flat: true, folded: false }];
   const rows = list({ files: [fileAt('src/a.ts')], names: ['a.ts'] }, viewOf([], { sections }));

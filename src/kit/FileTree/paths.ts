@@ -74,7 +74,9 @@ export const countFiles = (paths: readonly string[]): Map<string, number> => {
  * Take files out of folders that hold no other file. Give every file of the review, also those that
  * the list leaves out, so that no file gets another path while others go.
  */
-export const takeOutLone = (paths: readonly string[]): Placed[] => {
+export const takeOutLone = (listed: readonly string[]): Placed[] => {
+  // Git lists a new folder that is a separate checkout with a slash at the end.
+  const paths = listed.map((path) => path.replace(/\/$/u, ''));
   const counts = countFiles(paths);
   const taken = new Map<string, number>();
 
