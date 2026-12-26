@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
 
-import { Effect, Option, Semaphore, Stream, FileSystem } from 'effect';
+import { Effect, Equal, Option, Predicate, Semaphore, Stream, FileSystem } from 'effect';
 import type { Scope } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -17,8 +17,8 @@ import { isSearchable, textPattern } from '../textPattern.ts';
 import { nameOf, putAside, readDefault, settleBase } from './base/base.ts';
 import type { AskedBase } from './base/base.ts';
 import { listBases } from './base/listBases.ts';
-import { findParent } from './base/parent.ts';
-import { captureDiff, captureUntracked } from './capture.ts';
+import { readSuggestion } from './base/parent.ts';
+import { captureDiff, captureUntracked, OutdatedRead } from './capture.ts';
 import type { Capture } from './capture.ts';
 import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
 import { nameLinks } from './nameLinks.ts';
@@ -27,7 +27,7 @@ import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
 import type { PatchIndex, Quiet } from './pages.ts';
 import { addQuiet } from './quietDiff.ts';
-import { execute, git } from './run.ts';
+import { execute, findRoot, git } from './run.ts';
 import { searchDiff } from './searchDiff.ts';
 import { similarEdits } from './similarEdits.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
@@ -227,38 +227,15 @@ type AskBase = (
   place: Effect.Success<ReturnType<typeof readPlace>>['place'],
 ) => Effect.Effect<AskedBase | undefined, never, FileSystem.FileSystem>;
 
-/** Says which branch this one is built on. The review opens without it too. */
-const readSuggestion = (
-  root: string,
-  defaultRef: string,
-  { own, remembered }: { readonly own: string; readonly remembered: AskedBase | undefined },
-) =>
-  // The reader who went back to the default branch knows about the other one.
-  remembered
-    ? Effect.undefined
-    : findParent(root, defaultRef, own).pipe(
-        Effect.map((parent) =>
-          parent?.isGuess === false ? { kind: 'suggested' as const, name: parent.name } : undefined,
-        ),
-        Effect.orElseSucceed(() => undefined),
-      );
-
 const build = Effect.fn('build')(
-  function* (directory: string, askBase: AskBase) {
+  function* (directory: string, askBase: AskBase, folder: string) {
     const fs = yield* FileSystem.FileSystem;
-    const folder = yield* fs.makeTempDirectoryScoped();
     const index: PatchIndex = { files: [], slices: [] };
     const quiet: PatchIndex = { files: [], slices: [] };
     const target = folder + '/snapshot';
     const quietTarget = folder + '/quiet';
 
-    const location = yield* git(
-      directory,
-      ['rev-parse', '--show-toplevel'],
-      'This path is not a Git repository.',
-    );
-
-    const root = location.slice(0, -1);
+    const root = yield* findRoot(directory);
     const usual = yield* readDefault(root);
 
     const settle = Effect.gen(function* () {
@@ -297,6 +274,9 @@ const build = Effect.fn('build')(
     const baseNote = base.note ?? suggested;
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
 
+    // Not by content alone, because a file that was gone can be back as it was.
+    const isOutdated = Effect.map(Effect.option(watch.read), (now) => !Equal.equals(before, now));
+
     const hasQuiet = yield* Effect.scoped(
       Effect.gen(function* () {
         // A checkout-local temp directory can hold snapshots from several live reviews.
@@ -304,8 +284,10 @@ const build = Effect.fn('build')(
         const output = yield* fs.open(target, { flag: 'w' });
         const whole: Capture = { index, output, offset: 0 };
         const hiding = yield* fs.open(quietTarget, { flag: 'w' });
+        // One copy for all, so that a file is listed once, also when it is staged while Git reads.
+        const checkout = { root, indexFile: yield* watch.copyIndex('load.index') };
 
-        const hide = captureDiff(root, { index: quiet, output: hiding, offset: 0 }, [
+        const hide = captureDiff(checkout, { index: quiet, output: hiding, offset: 0 }, [
           '--find-renames',
           '--ignore-all-space',
           // Git's own choice takes many seconds on a long file with edits all over.
@@ -321,7 +303,7 @@ const build = Effect.fn('build')(
         const [, isQuietRead] = yield* Effect.all(
           [
             captureDiff(
-              root,
+              checkout,
               whole,
               ['--find-renames', '--no-abbrev', '--raw', '-z', '-p', ancestor, '--'],
               'listed',
@@ -335,14 +317,14 @@ const build = Effect.fn('build')(
           { concurrency: 'unbounded' },
         );
 
-        const others = yield* git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
-
-        for (const path of others.split('\0').filter(Boolean)) {
-          yield* captureUntracked(root, whole, path);
-        }
+        yield* captureUntracked(checkout, whole);
 
         return isQuietRead;
       }),
+    ).pipe(
+      Effect.tapError(({ message }) =>
+        Effect.when(Effect.fail(new OutdatedRead({ message })), isOutdated),
+      ),
     );
 
     const paths = index.files.map((file) => file.path);
@@ -592,8 +574,10 @@ const build = Effect.fn('build')(
           // Only the name or the mode changed.
           const copy = { object: file.old, target: oldCopy(id) };
 
-          yield* copying.withPermit(copyOldFile(root, copy, file));
-          const lines = yield* readLines(oldCopy(id));
+          // The next request empties the copy, so read it before that one can start.
+          const lines = yield* copying.withPermit(
+            Effect.andThen(copyOldFile(root, copy, file), readLines(copy.target)),
+          );
 
           return { old: lines, new: lines };
         }
@@ -781,10 +765,14 @@ const build = Effect.fn('build')(
       findUnchanged: unchanged.find,
       openUnchanged: unchanged.open,
       findChanges,
-      findBases: listBases(root, usual, { asked: remembered, own }),
+      findBases: Effect.flatMap(watch.copyIndex('bases.index'), (indexFile) =>
+        listBases({ root, indexFile }, usual, { asked: remembered, own }),
+      ),
     };
   },
-  Effect.mapError((error) => new ReviewError({ message: error.message })),
+  // Git stops when a file goes that it already listed. The branch can be another one by then, so
+  // nothing of the failed read counts.
+  Effect.retry({ times: 2, while: Predicate.isTagged('OutdatedRead') }),
 );
 
 export const readReview = (
@@ -794,4 +782,9 @@ export const readReview = (
   Effect.Success<ReturnType<typeof build>>,
   ReviewError,
   Scope.Scope | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> => build(directory, askBase);
+> =>
+  FileSystem.FileSystem.pipe(
+    Effect.flatMap((fs) => fs.makeTempDirectoryScoped()),
+    Effect.flatMap((folder) => build(directory, askBase, folder)),
+    Effect.mapError((error) => new ReviewError({ message: error.message })),
+  );
