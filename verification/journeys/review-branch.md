@@ -278,7 +278,8 @@ Use the same fixture, with a word that is in several files, on added, removed an
    sideways until you see it.
 8. Go to matches in rendered Markdown: in bold text, in a table and in the address of a link. Expect
    the text marked, or the whole block when the text does not show the match. Expect the same of an
-   SVG image.
+   SVG image. Search for words that you can read in the first and the last line of a long paragraph
+   with one changed line, and in a paragraph beside it. Expect each of them once, at its own line.
 9. Select a word in the diff and press Ctrl+F. Expect a search for that word. A selection of several
    lines changes nothing.
 10. Search for something absent. Expect “No matches” and the diff as it was.

@@ -260,7 +260,10 @@ export const Found = Schema.Struct({
 
 export const matchLimit = 1000;
 
-/** Hidden code of a file that the reader opened, by its line numbers in the new version. */
+/**
+ * The lines that a file shows and that can be outside its diff, by their numbers in the new version:
+ * the hidden code that the reader opened, and every block that a rendered document draws.
+ */
 export const OpenedLines = Schema.Struct({ index: Schema.Int, lines: LineRanges });
 
 export const SearchedFiles = Schema.Struct({
