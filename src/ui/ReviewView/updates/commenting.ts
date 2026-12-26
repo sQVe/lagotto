@@ -7,11 +7,12 @@ import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { moveTo } from '../moving.ts';
 import { saveComments } from '../sending.ts';
-import { afterSave, refuseLoad } from '../versions/loading.ts';
+import { afterSave, refuseLoad, startOver } from '../versions/loading.ts';
 
 type Shown = typeof ShownComment.Type;
 
-const countDeleted = ({ deletedComments }: Ready) => deletedComments.flat().length;
+const countDeleted = ({ deletedComments }: Ready) =>
+  deletedComments.flatMap(({ comments }) => comments).length;
 
 const drop = (before: Ready, comments: readonly Shown[]) => {
   const { model, saving } = saveComments(dropComments(before, comments));
@@ -29,9 +30,17 @@ export const commentingUpdates = {
   RequestedComment: ReviewDefinition.update('RequestedComment', (context) =>
     context.set(context.model).run(HtmlCommand.waitForPaint(() => ReviewMessage.PressedComment())),
   ),
-  PressedComment: ReviewDefinition.update('PressedComment', ({ model }) =>
-    model.state === 'ready' ? moveTo(model, 'comment', model.selected) : model,
-  ),
+  PressedComment: ReviewDefinition.update('PressedComment', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const next = startOver(moveTo(model, 'comment', model.selected));
+
+    return context.set(next.model).run(...next.run);
+  }),
   ChangedComment: ReviewDefinition.update('ChangedComment', (context, { comment }) => {
     if (context.model.state !== 'ready') {
       return context.model;
@@ -131,6 +140,16 @@ export const commentingUpdates = {
     const refused = refuseLoad(failed);
 
     return context.set(refused.model).run(...refused.run);
+  }),
+  ClosedPage: ReviewDefinition.update('ClosedPage', (context) => {
+    if (context.model.state !== 'ready') {
+      return context.model;
+    }
+
+    // A page that closes cannot wait for the save before. The host does them in order.
+    const { model, saving } = saveComments({ ...context.model, savingComments: false });
+
+    return context.set(model).run(...saving);
   }),
   ClosedCommentsProblem: ReviewDefinition.update('ClosedCommentsProblem', ({ model }) =>
     model.state === 'ready' ? { ...model, commentsProblem: undefined } : model,

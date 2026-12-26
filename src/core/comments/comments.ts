@@ -6,6 +6,7 @@ import { noFile } from '../review.ts';
 import type { Characters, ShownComment } from '../review.ts';
 import { savedFormat } from '../savedFile/format.ts';
 import { charactersOf, textOf } from './characters.ts';
+import { addInOrder } from './order.ts';
 import { findQuote, Quote } from './quotes.ts';
 import type { Versions } from './quotes.ts';
 
@@ -82,18 +83,22 @@ const isEmpty = ({ text }: SavedComment) => text.trim() === '';
 export const changeComments = (
   { comments }: SavedComments,
   changes: readonly SavedComment[],
+  /** The ids of all comments, also deleted ones, in the order they were written. */
+  order: readonly string[],
 ): SavedComments => {
-  const known = new Map(comments.map((comment) => [comment.id, comment]));
+  const change = (all: readonly SavedComment[], changed: SavedComment) => {
+    const { id, text } = changed;
 
-  for (const change of changes) {
-    if (isEmpty(change)) {
-      known.delete(change.id);
-    } else {
-      known.set(change.id, { ...(known.get(change.id) ?? change), text: change.text });
+    if (isEmpty(changed)) {
+      return all.filter((comment) => comment.id !== id);
     }
-  }
 
-  return { comments: [...known.values()] };
+    return all.some((comment) => comment.id === id)
+      ? all.map((comment) => (comment.id === id ? { ...comment, text } : comment))
+      : addInOrder(all, changed, order);
+  };
+
+  return { comments: changes.reduce(change, comments) };
 };
 
 const linesOf = (side: Quote['side'], range: LineRange): Lines => ({ ...noLines, [side]: [range] });

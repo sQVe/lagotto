@@ -34,8 +34,8 @@ import {
 import { listBases, whenRaised } from './basePicker.ts';
 import { describeMoves } from './describeMoves.ts';
 import { describeShowing } from './describeShowing.ts';
-import { listFiles } from './filePicker.ts';
-import { findCommands } from './findCommands.ts';
+import { ChangedFile, listFiles } from './filePicker.ts';
+import { findCommands, findInList } from './findCommands.ts';
 import { CommandMenuMessage, Events } from './messages.ts';
 import type { HotkeyCommand } from './messages.ts';
 import { describeList, Submenu } from './submenus.ts';
@@ -110,9 +110,7 @@ export const CommandMenu = Html.component({
     movedDiff: Schema.Boolean,
     /** Whether there are edits since an earlier load to show alone. */
     comparable: Schema.Boolean,
-    files: Schema.Array(
-      Schema.Struct({ path: Schema.String, from: Schema.optionalKey(Schema.String) }),
-    ),
+    files: Schema.Array(ChangedFile),
     order: Schema.Array(Schema.Int),
     listed: Schema.Array(Schema.Int),
     selected: Schema.Int,
@@ -434,6 +432,7 @@ export const CommandMenu = Html.component({
       icon: icons.check,
       keys: keysOf(commands.viewed),
       disabled: !hasFile,
+      guarded: true,
       message: CommandMenuMessage.PickedViewed(),
     };
 
@@ -469,7 +468,7 @@ export const CommandMenu = Html.component({
       previousChange: runHotkey('previousChange', icons.up),
       nextFile: runHotkey('nextFile', icons.farDown),
       previousFile: runHotkey('previousFile', icons.farUp),
-      viewedChange: runHotkey('viewedChange', icons.lines),
+      viewedChange: { ...runHotkey('viewedChange', icons.lines), guarded: true },
       comment: runHotkey('comment', icons.comment),
       undoDelete: runHotkey('undoDelete', icons.undo, !h.props.restorable),
       editor: runHotkey('editor', icons.external, !hasFile || h.props.deleted),
@@ -492,6 +491,7 @@ export const CommandMenu = Html.component({
       note: plural(h.props.clearable, 'file'),
       icon: icons.toDone,
       disabled: h.props.clearable === 0,
+      guarded: true,
       message: CommandMenuMessage.PickedClear(),
     };
 
@@ -525,6 +525,7 @@ export const CommandMenu = Html.component({
       note: plural(h.props.deletable, 'comment'),
       icon: icons.trash,
       disabled: h.props.deletable === 0,
+      guarded: true,
       message: CommandMenuMessage.PickedDeleteComments(),
     };
 
@@ -679,7 +680,7 @@ export const CommandMenu = Html.component({
         putOff: putOffFile,
       };
 
-      return Struct.keys(commands).map((id) => rows[id]);
+      return { name: 'Hotkeys', commands: Struct.keys(commands).map((id) => rows[id]) };
     };
 
     const isStart = model.submenu === undefined && model.query.trim() === '';
@@ -696,16 +697,6 @@ export const CommandMenu = Html.component({
         return listBases<typeof CommandMenuMessage.Type>(h.props, model.query, (name) =>
           CommandMenuMessage.PickedBase({ name }),
         );
-      }
-
-      if (model.submenu === 'hotkeys') {
-        return [{ name: 'Hotkeys', commands: findCommands(model.query, listHotkeys()) }];
-      }
-
-      if (model.submenu !== undefined) {
-        const { name, commands: inside } = lists[model.submenu];
-
-        return [{ name, commands: findCommands(model.query, inside) }];
       }
 
       if (isStart) {
@@ -750,7 +741,15 @@ export const CommandMenu = Html.component({
         ...idle,
       ];
 
-      return [{ name: 'Actions', commands: findCommands(model.query, listed) }];
+      if (model.submenu === undefined) {
+        return [{ name: 'Actions', commands: findCommands(model.query, listed) }];
+      }
+
+      const list: List = model.submenu === 'hotkeys' ? listHotkeys() : lists[model.submenu];
+      const found = findInList(model.query, list.commands, listed);
+      const isHere = found.every((row) => list.commands.includes(row));
+
+      return [{ name: isHere ? list.name : 'Actions', commands: found }];
     };
 
     const back = model.submenu === undefined ? undefined : CommandMenuMessage.LeftSubmenu();

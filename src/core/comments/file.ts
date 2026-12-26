@@ -28,6 +28,11 @@ export const savedComments = (
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
 } => {
   const turn = Semaphore.makeUnsafe(1);
+  /**
+   * The ids of all comments that a save found or changed, in the order they were written. A deleted
+   * comment that comes back after a restart goes last.
+   */
+  const order = new Set<string>();
 
   const fileOf = (place: Place): SavedFile<SavedComments> => ({
     folder: dataFolder + '/comments',
@@ -51,6 +56,11 @@ export const savedComments = (
       readSaved({ ...fileOf(place), turn: Semaphore.makeUnsafe(1) }).pipe(
         Effect.map(({ saved }) => saved.comments.length),
       ),
-    save: (place, changes) => changeSaved(fileOf(place), (saved) => changeComments(saved, changes)),
+    save: (place, changes) =>
+      changeSaved(fileOf(place), (saved) => {
+        [...saved.comments, ...changes].forEach(({ id }) => order.add(id));
+
+        return changeComments(saved, changes, Array.from(order));
+      }),
   };
 };

@@ -12,6 +12,8 @@ import { boundary } from '../selection/codeRange.ts';
 import { isAttaching } from './attaching.ts';
 import { commentBox } from './box.ts';
 import type { Attachments, Box } from './box.ts';
+import { handingOver } from './handingOver.ts';
+import type { Drawn } from './handingOver.ts';
 import { lastLine, placeOn, stretchOn } from './lines.ts';
 import type { Around, Comment, Covered, Numbered } from './lines.ts';
 import type { Typed } from './markdownField/markdownField.ts';
@@ -40,7 +42,7 @@ interface Entry {
   fullest: string;
 }
 
-interface Context {
+interface Context extends Drawn {
   readonly layout: () => Layout;
   /** The key that the reader chose to save a comment with. */
   readonly saveKey: () => typeof CommentKey.Type;
@@ -271,6 +273,8 @@ export const isStartingComment = (): boolean => {
 };
 
 export const diffComments = ({
+  files,
+  aside,
   layout,
   saveKey,
   attachments,
@@ -507,6 +511,20 @@ export const diffComments = ({
       entries.set(comment.id, make(comment));
     }
 
+    const inOrder = next.flatMap(({ id }) => {
+      const entry = entries.get(id);
+
+      return entry ? [[id, entry] as const] : [];
+    });
+
+    // Keeps the comments that the review does not know yet, after the others.
+    entries = new Map([...inOrder, ...entries]);
+    place();
+    showLit();
+  };
+
+  const start = (comment: Comment) => {
+    entries.set(comment.id, make(comment));
     place();
     showLit();
   };
@@ -515,10 +533,8 @@ export const diffComments = ({
     const id = crypto.randomUUID();
 
     letGo();
-    entries.set(id, make({ kind: 'lines', id, index, text: '', ...covered }));
     wanted = id;
-    place();
-    showLit();
+    start({ kind: 'lines', id, index, text: '', ...covered });
   };
 
   const notesOn: Comments['notesOn'] = ({ index }, diff, around) => {
@@ -737,14 +753,17 @@ export const diffComments = ({
     }
   };
 
+  const handover = handingOver({
+    files,
+    aside,
+    find: (id) => entries.get(id),
+    start,
+    changed: report.changed,
+  });
+
   const close = () => {
-    const boxes = Array.from(entries.values(), ({ box }) => box);
-
-    entries = new Map();
-    copies.delete(copy);
-
-    boxes.forEach(({ field }) => {
-      field.close();
+    entries = handover.close(entries, given, () => {
+      copies.delete(copy);
     });
 
     showAll([]);

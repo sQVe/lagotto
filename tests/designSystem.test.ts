@@ -1,6 +1,6 @@
 import { globSync, readFileSync } from 'node:fs';
 
-import { AtRule, parse } from 'postcss';
+import { AtRule, parse, Rule } from 'postcss';
 import stylelint from 'stylelint';
 import { describe, expect, test } from 'vitest';
 
@@ -152,6 +152,28 @@ describe('styles', () => {
     expect(await brokenRules(code)).toContain(rule);
   });
 
+  test.for([
+    ['src/kit/overlays/commandPalette.css', '.paletteItem[data-highlighted]'],
+    ['src/kit/overlays/menu.css', '.menuItem[data-highlighted]'],
+    ['src/ui/filterMenu.css', '.filterOption:focus-visible'],
+  ] as const)('%s outlines %s in high contrast mode', ([path, row]) => {
+    const outlines: string[] = [];
+
+    parse(readFileSync(path, 'utf8')).walkAtRules('media', (media) => {
+      if (media.params !== '(forced-colors: active)') {
+        return;
+      }
+
+      media.walkDecls('outline', ({ parent, value }) => {
+        if (parent instanceof Rule && parent.selector === row) {
+          outlines.push(value);
+        }
+      });
+    });
+
+    expect(outlines).toEqual(['2px solid var(--color-focus)']);
+  });
+
   test('a theme sets only colors', async () => {
     const broken = await brokenRules(':root { --space-1: 9px; }', 'src/kit/style/theme.css');
 
@@ -167,5 +189,26 @@ describe('styles', () => {
     '.a { border: 1px solid var(--color-border); width: 32px; }',
   ])('%s is allowed', async (code) => {
     expect(await brokenRules(code)).toEqual([]);
+  });
+
+  test.for(['pre', 'table'])('no line of a %s in a preview has a scroll bar', (block) => {
+    const bars: string[] = [];
+
+    parse(readFileSync('src/ui/DiffView/prose/prose.css', 'utf8')).walkDecls(
+      'overflow',
+      ({ parent, value }) => {
+        if (!(parent instanceof Rule) || !parent.selector.includes(`='${block}'`)) {
+          return;
+        }
+
+        const width = parent.nodes.find(
+          (node) => node.type === 'decl' && node.prop === 'scrollbar-width',
+        );
+
+        bars.push(value + ' ' + String(width));
+      },
+    );
+
+    expect(bars).toEqual(['auto scrollbar-width: none']);
   });
 });

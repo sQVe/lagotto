@@ -1,12 +1,14 @@
 import { Schema } from 'effect';
-import { UiSchema } from 'effect/ui';
-import { Html, HtmlCommand } from 'effect/ui/html';
+import { Command, UiSchema } from 'effect/ui';
+import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 import { Input } from 'effect/ui/kit';
 
 import { button } from '../kit/controls/button.ts';
 import { drawIcon } from '../kit/icons/iconElement.ts';
 import { icons } from '../kit/icons/icons.ts';
+import { PressAgain } from '../kit/keyboard/pressAgain.ts';
 import { tip } from '../kit/overlays/Tooltip.ts';
+import { hotkeysPastMenu } from './commands.ts';
 import { filterMenu } from './filterMenu.ts';
 import { HiddenBy } from './hiding.ts';
 
@@ -29,6 +31,9 @@ const Messages = UiSchema.TaggedEnum({
   TypedHide: { patterns: Schema.String },
   OpenedFilter: {},
   ClosedFilter: {},
+  PressedHotkey: { key: Schema.String },
+  LeftFilter: {},
+  PressedAgain: {},
   PressedEnter: {},
   PressedDown: {},
   PressedEscape: {},
@@ -73,7 +78,11 @@ export const FileFilter = Html.component({
     /** How many of them the places in Settings hide. */
     hiddenBy: HiddenBy,
   }),
-  model: Schema.Struct({ open: Schema.Boolean }),
+  model: Schema.Struct({
+    open: Schema.Boolean,
+    /** The hotkey to press again once the menu is gone. */
+    next: Schema.optionalKey(Schema.String),
+  }),
   message: Messages,
   events: Events,
 }).make({
@@ -89,6 +98,17 @@ export const FileFilter = Html.component({
     TypedHide: (context, message) => context.emit(message),
     OpenedFilter: () => ({ open: true }),
     ClosedFilter: () => ({ open: false }),
+    PressedHotkey: (_, { key }) => ({ open: false, next: key }),
+    LeftFilter: (context) => {
+      const { next } = context.model;
+
+      return next === undefined
+        ? context.model
+        : context
+            .set({ open: false })
+            .run(Command.map(PressAgain.make({ key: next }), () => Messages.PressedAgain()));
+    },
+    PressedAgain: (context) => context.model,
     PressedEnter: (context, message) => context.emit(message),
     PressedDown: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
@@ -112,6 +132,7 @@ export const FileFilter = Html.component({
       open: model.open,
       opened: Messages.OpenedFilter(),
       closed: Messages.ClosedFilter(),
+      left: Messages.LeftFilter(),
       pickedKind: (kind) => Messages.PickedKind({ kind }),
       typedOnly: (patterns) => Messages.TypedOnly({ patterns }),
       typedHide: (patterns) => Messages.TypedHide({ patterns }),
@@ -135,4 +156,13 @@ export const FileFilter = Html.component({
       menu,
     );
   },
+  subscriptions: ({ model }) =>
+    model.open
+      ? [
+          HtmlSubscription.shortcuts(
+            hotkeysPastMenu((key) => Messages.PressedHotkey({ key })),
+            { preventDefault: true },
+          ),
+        ]
+      : [],
 });

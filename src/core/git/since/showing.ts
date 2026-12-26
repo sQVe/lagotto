@@ -16,7 +16,8 @@ import { splitHunks } from './sections.ts';
 
 /** The review that is compared with an earlier version of itself. */
 export interface Whole {
-  readonly root: string;
+  /** The folder to run Git in. */
+  readonly gitRoot: string;
   /** Where it keeps its files for as long as it is open. */
   readonly folder: string;
   readonly files: readonly { readonly path: string }[];
@@ -241,6 +242,7 @@ export const openSince = Effect.fn('openSince')(
 
     const served = yield* serve({
       root: scratch,
+      top: scratch,
       base: before,
       folder,
       files: shown,

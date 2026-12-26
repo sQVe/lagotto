@@ -1,4 +1,4 @@
-import type { Layout, Place } from '../layout/place.ts';
+import type { Layout, Place, Side } from '../layout/place.ts';
 import { pagesIn, placeIn, startsIn } from '../layout/place.ts';
 import type { Block, Documents, FileEntry } from '../layout/reviewLayout.ts';
 import { isPending } from '../layout/stops.ts';
@@ -6,6 +6,7 @@ import type { Stop } from '../layout/stops.ts';
 import type { PageCache } from '../pages/pageCache.ts';
 import type { PageRenderer } from '../pages/pageRenderer/pageRenderer.ts';
 import { linesOn, newLineAt, readRows, selectedRows } from '../partMarks/changedRows.ts';
+import type { PatchRow } from '../partMarks/changedRows.ts';
 import type { PickedLines } from '../partMarks/partMarks.ts';
 import type { Selected } from '../selection/selection.ts';
 
@@ -33,6 +34,8 @@ export interface CurrentLine {
     selected: readonly Selected[],
     index?: number,
   ) => Promise<FileLine | undefined>;
+  /** The line that is now in the place of a removed one, which a block shows. */
+  readonly atRemoved: (block: Block, line: number) => Promise<FileLine | undefined>;
   readonly atStop: (stop: Stop) => FileLine;
   /** The first change of a file, or its first line when no change is known. */
   readonly inFile: (index: number) => FileLine;
@@ -97,6 +100,26 @@ export const currentLine = ({
     return (own && newLineAt(rows, own)) ?? start?.[1];
   };
 
+  const readBlock = async (block: Block) => {
+    const drawn = layout();
+
+    return readRows(diffOf(block, await cache.load(block.page)), drawn);
+  };
+
+  /** The line of a row of code, in one of the lines that a version has on the page. */
+  const lineOfCode = async (
+    block: Block,
+    side: Side,
+    own: readonly PatchRow[],
+    start: PatchRow,
+  ) => {
+    const place = { page: block.page, side, line: own.indexOf(start) };
+    const { row } = start;
+    const line = start.new ?? (await lineAfter(block, place)) ?? stopAt({ block, row })?.line ?? 1;
+
+    return Math.max(1, line);
+  };
+
   const inCode = async ({ side, first, last }: Extract<Selected, { kind: 'code' }>) => {
     const block = blocks().find(({ page, rows }) => page === first.page && rows !== undefined);
 
@@ -104,8 +127,7 @@ export const currentLine = ({
       return undefined;
     }
 
-    const drawn = layout();
-    const rows = readRows(diffOf(block, await cache.load(block.page)), drawn);
+    const rows = await readBlock(block);
     const end = last.page === first.page ? last : undefined;
     const [from, to] = selectedRows(rows, side, first, end);
     const own = linesOn(rows, side);
@@ -115,11 +137,20 @@ export const currentLine = ({
       return undefined;
     }
 
-    const { row } = start;
-    const place = { page: block.page, side, line: own.indexOf(start) };
-    const line = start.new ?? (await lineAfter(block, place)) ?? stopAt({ block, row })?.line ?? 1;
+    return { block, row: start.row, line: await lineOfCode(block, side, own, start) };
+  };
 
-    return { block, row, line: Math.max(1, line) };
+  const atRemoved = async (block: Block, line: number) => {
+    const { index } = block;
+
+    if (block.rows === undefined) {
+      return block.row && { index, line: lineOfRow(block) };
+    }
+
+    const own = linesOn(await readBlock(block), 'left');
+    const start = own.find(({ old }) => old === line);
+
+    return start && { index, line: await lineOfCode(block, 'left', own, start) };
   };
 
   const inDocument = (part: Exclude<Selected, { kind: 'code' }>) => {
@@ -151,6 +182,7 @@ export const currentLine = ({
 
       return first && { index: first.block.index, line: first.line };
     },
+    atRemoved,
     atStop,
     inFile,
   };

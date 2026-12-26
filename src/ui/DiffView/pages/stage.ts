@@ -63,7 +63,7 @@ export const createStage = ({
     if (button) {
       item.expanded = expanded;
       button.setAttribute('aria-expanded', String(expanded));
-      setTip(button, action, block.file.path);
+      setTip(button, action, block.file.shownPath ?? block.file.path);
     }
   };
 

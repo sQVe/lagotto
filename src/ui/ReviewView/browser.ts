@@ -205,10 +205,18 @@ const besidePlaces = [
   '.beside',
 ];
 
+/** Goes to the first of the places. Beside the diff, a key brings an outline, and the mouse none. */
 const enter = (places: readonly string[]) => {
   const found = places.flatMap((place) => document.querySelector<HTMLElement>(place) ?? []);
+  const { dataset } = document.documentElement;
+  const isByKey = dataset['pointing'] === 'typed';
 
-  found[0]?.focus({ preventScroll: true });
+  if (isByKey && found[0]?.closest('.beside')) {
+    delete dataset['pointing'];
+  }
+
+  // The browser alone would show no outline when the last key was a hotkey with Ctrl.
+  found[0]?.focus({ preventScroll: true, focusVisible: true });
 
   // A list is drawn anew from its top.
   if (found[0]?.matches('button') === true) {
@@ -258,9 +266,9 @@ export const ReadPointed = Command.make('ReadPointed', { args: {} }, () =>
     const { activeElement } = document;
     const inner = activeElement?.shadowRoot?.activeElement ?? activeElement;
     const { menu, menuIndex } = inner instanceof HTMLElement ? inner.dataset : {};
-    const isFile = menu === 'file' && menuIndex !== undefined;
+    const isFile = menu === 'file' || menu === 'foundFile';
 
-    const pointed = isFile ? { index: Number(menuIndex) } : {};
+    const pointed = isFile && menuIndex !== undefined ? { index: Number(menuIndex) } : {};
 
     return ReviewMessage.OpenedBeside(pointed);
   }),

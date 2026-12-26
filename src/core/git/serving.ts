@@ -28,6 +28,8 @@ import { linesOf, versionsIn } from './versions.ts';
 interface Captured {
   /** The repository that holds the old versions. */
   readonly root: string;
+  /** The folder that holds the new pictures. */
+  readonly top: string;
   /** The commit or tree that the diff starts from. */
   readonly base: string;
   /** Where copies of files go. */
@@ -50,7 +52,7 @@ const picturesLimit = 134_217_728;
  * only loses its preview.
  */
 const capturePictures = Effect.fn('capturePictures')(function* (
-  root: string,
+  top: string,
   folder: string,
   files: PatchIndex['files'],
 ) {
@@ -63,7 +65,7 @@ const capturePictures = Effect.fn('capturePictures')(function* (
       continue;
     }
 
-    const source = root + '/' + file.path;
+    const source = top + '/' + file.path;
     const copy = folder + '/picture-' + index;
     const room = Math.min(pictureLimit, picturesLimit - total);
 
@@ -127,6 +129,7 @@ const copyOldFile = Effect.fn('copyOldFile')(function* (
 /** Answers what the window asks about a diff, without reading the working files again. */
 export const serve = Effect.fn('serve')(function* ({
   root,
+  top,
   base,
   folder,
   files,
@@ -135,7 +138,7 @@ export const serve = Effect.fn('serve')(function* ({
   quiet,
 }: Captured) {
   const fs = yield* FileSystem.FileSystem;
-  const pictures = yield* capturePictures(root, folder, files);
+  const pictures = yield* capturePictures(top, folder, files);
   const wholePatch = yield* fs.open(target, { flag: 'r' });
   const quietPatch = yield* fs.open(quiet.target, { flag: 'r' });
   const firstQuiet = slices.length;

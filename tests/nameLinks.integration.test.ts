@@ -149,6 +149,26 @@ it.effect('says how many files are too long, and reads one that Git no longer tr
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect('finds uses in unchanged files when the reader lets Git always color what it finds', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+
+    yield* write({ 'use.ts': "import { total } from './price';\nshow(total);" });
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+    yield* runGit(root, ['config', 'color.grep', 'always']);
+    yield* write({ 'price.ts': 'export const total = 2;' });
+
+    const { findName } = yield* readReview(root);
+    const found = yield* findName({ path: 'price.ts', side: 'after', line: 1, character: 13 });
+
+    expect(found?.uses.places).toMatchObject([
+      { path: 'use.ts', line: 1 },
+      { path: 'use.ts', line: 2 },
+    ]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect('gives the whole start of a line, which its colors depend on', () =>
   Effect.gen(function* () {
     const { root, write } = yield* start;

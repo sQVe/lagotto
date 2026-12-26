@@ -3,6 +3,7 @@ import { blockKey } from '../layout/reviewLayout.ts';
 import type { Stop } from '../layout/stops.ts';
 import type { MountedBlocks } from '../mounted.ts';
 import { firstLineIn } from '../selection/painted.ts';
+import { stillWithin } from '../selection/selection.ts';
 import type { Selected } from '../selection/selection.ts';
 import { commentButton, markButton, showMark } from './partMarks.ts';
 import type { PartMarks, PickedLines } from './partMarks.ts';
@@ -43,6 +44,9 @@ export interface SelectedButtons {
   readonly show: () => void;
 }
 
+/** How long another click can follow a double-click, in milliseconds. */
+const clicksWithin = 500;
+
 export const selectedButtons = ({
   node,
   canvas,
@@ -70,6 +74,39 @@ export const selectedButtons = ({
 
   buttons.className = 'partButtons';
   buttons.append(commenting, marking);
+
+  let clicked = { x: 0, y: 0 };
+  let ending: ReturnType<typeof setTimeout> | undefined;
+
+  const takeClicks = () => {
+    buttons.inert = false;
+  };
+
+  // A double-click can bring them up under the pointer, but a third click is meant for the code there.
+  node.addEventListener(
+    'click',
+    (event) => {
+      if (event.detail < 2 || event.composedPath().includes(buttons)) {
+        return;
+      }
+
+      clicked = { x: event.clientX, y: event.clientY };
+      buttons.inert = true;
+      clearTimeout(ending);
+      ending = setTimeout(takeClicks, clicksWithin);
+    },
+    { signal },
+  );
+
+  node.addEventListener(
+    'pointermove',
+    ({ clientX, clientY }) => {
+      if (Math.hypot(clientX - clicked.x, clientY - clicked.y) > stillWithin) {
+        takeClicks();
+      }
+    },
+    { signal },
+  );
 
   /** Only the latest read of the selected lines may update the button. */
   let asked = 0;

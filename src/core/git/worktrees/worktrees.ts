@@ -6,7 +6,7 @@ import type { ChildProcessSpawner } from 'effect/process';
 
 import type { ListedBranch, ReviewError } from '../../review.ts';
 import { readDefault } from '../base/base.ts';
-import { execute, findRoot, git } from '../run.ts';
+import { execute, findTop, git } from '../run.ts';
 import { readPlace, readRepository } from './place.ts';
 
 interface Worktree {
@@ -84,7 +84,7 @@ export const isIn = (folder: string, repository: string): FromGit<boolean> =>
   readRepository(folder).pipe(
     Effect.map((now) => now === repository),
     // Asking for the top folder says why Git refuses this one.
-    Effect.tapErrorTag('ReviewError', () => findRoot(folder)),
+    Effect.tapErrorTag('ReviewError', () => findTop(folder)),
     Effect.catchTag('PlatformError', () => Effect.succeed(false)),
   );
 

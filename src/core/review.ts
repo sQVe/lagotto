@@ -76,6 +76,8 @@ export const ReviewFile = Schema.Struct({
   ...layouts,
   /** The diff without whitespace changes, when that hides something. */
   quiet: Schema.optionalKey(Quiet),
+  /** Where each page starts, when the rows of the pages above it do not tell. */
+  pageStarts: Schema.optionalKey(Schema.Array(Start)),
   markdown: Schema.optionalKey(Schema.Boolean),
   image: Schema.optionalKey(Schema.Boolean),
   picture: Schema.optionalKey(Schema.Boolean),
@@ -88,6 +90,8 @@ export const ReviewFile = Schema.Struct({
   version: Schema.optionalKey(Schema.String),
   group: Group,
   reason: Schema.optionalKey(Schema.String),
+  /** Whether an added line has a character that nobody can see, or that turns its direction. */
+  hiddenCharacters: Schema.optionalKey(Schema.Boolean),
 });
 
 /** What the reader should know about the commit that the review compares with. */

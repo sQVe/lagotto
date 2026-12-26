@@ -109,6 +109,18 @@ it.effect('keeps what the reader writes in an older version when its file is gon
   }),
 );
 
+it.effect('passes on a comment that is asked for on an older version still on screen', () =>
+  Effect.gen(function* () {
+    const newer = { ...props, version: 1 };
+    const scene = yield* HtmlScene.make(DiffView, newer);
+    const message = { _tag: 'PressedComment' as const };
+
+    scene.expectMount(RenderDiff(newer));
+    scene.mounted(RenderDiff, Reported.Reported({ version: 0, message }));
+    scene.emitted(message);
+  }),
+);
+
 it.effect('mounts the diff viewer', () =>
   Effect.gen(function* () {
     const play = yield* HtmlPlay.make(DiffView, props);

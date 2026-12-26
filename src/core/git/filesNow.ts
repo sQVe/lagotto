@@ -121,13 +121,20 @@ const hashFile = async (place: Buffer, signal: AbortSignal) => {
 /** Reads again and again how the files differ from the base, at little cost. */
 export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   {
-    root,
+    top,
     findBase,
+    findFolded,
     scratch,
   }: {
-    readonly root: string;
+    /** The folder that the paths of the files start from. */
+    readonly top: string;
     /** Finds the commit to compare with, if there is one. */
     readonly findBase: Effect.Effect<string | undefined, ReviewError, R>;
+    /** Finds the files whose changes the branch hides from Git. */
+    readonly findFolded: (
+      base: string,
+      paths: readonly string[],
+    ) => Effect.Effect<readonly string[], ReviewError, R>;
     readonly scratch: string;
   },
   run: Run<R>,
@@ -159,7 +166,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   );
 
   const look = Effect.fnUntraced(function* (path: BytePath) {
-    const place = Buffer.concat([Buffer.from(root + '/'), encode(path)]);
+    const place = Buffer.concat([Buffer.from(top + '/'), encode(path)]);
     const info = yield* attempt(() => lstat(place, { bigint: true }));
     const stamp = [info.size, info.mtimeNs, info.ctimeNs, info.ino, info.mode].join(' ');
     const last = known.get(path);
@@ -202,7 +209,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   });
 
   const readHead = (path: BytePath) => {
-    const folder = decode(path);
+    const folder = top + '/' + decode(path);
 
     return Effect.orElseSucceed(readLine(['-C', folder, 'rev-parse', 'HEAD']), () => '');
   };
@@ -235,6 +242,22 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
     return copy;
   });
 
+  /** Finds files that Git calls the same, although it has other code for them than the base. */
+  const readFolded = Effect.fnUntraced(function* (base: string, names: readonly string[]) {
+    const found = yield* findFolded(base, names);
+    const folded = new Set(found);
+
+    if (folded.size === 0) {
+      return folded;
+    }
+
+    // Code that is only on the disk never gets into a commit, and Git soon forgets that it is there.
+    const staged = yield* read(['diff-index', '--cached', '--name-only', '-z', base, '--']);
+    const differing = splitNames(staged).filter((path) => folded.has(decode(path)));
+
+    return new Set(differing);
+  });
+
   /** Leaves out the files that were only touched. Git compares them, since it can change line endings. */
   const withoutTouched = Effect.fnUntraced(function* (
     base: string,
@@ -254,11 +277,14 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
       const output = yield* read(compare, yield* copyIndex('check.index'));
       const listed = readEntries(output);
       const differing = new Set(listed.map(({ path }) => path));
+      const folded = yield* readFolded(base, names);
 
       for (const entry of left) {
-        compared.set(entry.path, {
+        const { path } = entry;
+
+        compared.set(path, {
           versions: versionsOf(entry),
-          differs: differing.has(entry.path),
+          differs: differing.has(path) || folded.has(path),
         });
       }
     }
@@ -354,6 +380,9 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
     }).pipe(looking.withPermits(1)),
   };
 });
+
+/** The paths of the files that differ. */
+export const pathsOf = ({ files }: FilesNow): readonly string[] => Array.from(files.keys(), decode);
 
 /** Git has no id for a file before it is staged, and then only its bytes tell. */
 const isSameState = (one: FileState, other: FileState) => {

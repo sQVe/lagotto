@@ -143,7 +143,7 @@ imports = []
 
 [modules."core/comments"]
 path = "src/core/comments"
-public = ["src/core/comments/file.ts", "src/core/comments/quotes.ts"]
+public = ["src/core/comments/file.ts", "src/core/comments/order.ts", "src/core/comments/quotes.ts"]
 imports = ["core/lineRanges", "core/review", "core/savedFile"]
 
 [modules."core/editor"]
@@ -173,6 +173,7 @@ imports = [
   "core/fileGroups",
   "core/findFiles",
   "core/gitEnvironment",
+  "core/hiddenCharacters",
   "core/lagottoFile",
   "core/lineRanges",
   "core/picturePath",
@@ -183,6 +184,10 @@ imports = [
 
 [modules."core/gitEnvironment"]
 path = "src/core/gitEnvironment.ts"
+imports = []
+
+[modules."core/hiddenCharacters"]
+path = "src/core/hiddenCharacters.ts"
 imports = []
 
 [modules."core/hiddenFiles"]
@@ -289,6 +294,10 @@ imports = ["kit/icons"]
 path = "src/kit/keyboard/platform.ts"
 imports = []
 
+[modules."kit/keyboard/pressAgain"]
+path = "src/kit/keyboard/pressAgain.ts"
+imports = ["kit/keyboard/platform"]
+
 [modules."kit/keyboard/rowKeys"]
 path = "src/kit/keyboard/rowKeys.ts"
 imports = []
@@ -392,6 +401,7 @@ imports = [
   "core/choices",
   "core/fileGroups",
   "core/findFiles",
+  "core/hiddenCharacters",
   "core/review",
   "kit/FileTree",
   "kit/icons",
@@ -480,6 +490,7 @@ imports = [
 path = "src/ui/DiffView/arranging/listing.ts"
 imports = [
   "ui/DiffView/arranging/folding",
+  "ui/DiffView/kept",
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/scroll/readingSpot",
@@ -578,6 +589,7 @@ public = [
   "src/ui/DiffView/comments/lines.ts",
   "src/ui/DiffView/comments/painting.ts",
   "src/ui/DiffView/comments/rendered.ts",
+  "src/ui/DiffView/comments/starting.ts",
   "src/ui/DiffView/comments/words.ts",
   "src/ui/DiffView/comments/writtenPage.ts",
 ]
@@ -642,6 +654,7 @@ path = "src/ui/DiffView/kept"
 public = [
   "src/ui/DiffView/kept/goOn.ts",
   "src/ui/DiffView/kept/leftPlaces.ts",
+  "src/ui/DiffView/kept/moveKeptAndLost.ts",
   "src/ui/DiffView/kept/returnToPlace.ts",
   "src/ui/DiffView/kept/seenPlace.ts",
   "src/ui/DiffView/kept/waitWhile.ts",
@@ -1022,6 +1035,7 @@ imports = []
 path = "src/ui/DiffView/scroll/readingSpot.ts"
 imports = [
   "kit/style/rowHeights",
+  "ui/DiffView/kept",
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
@@ -1155,6 +1169,7 @@ path = "src/ui/FileFilter.ts"
 imports = [
   "kit/controls/button",
   "kit/icons",
+  "kit/keyboard/pressAgain",
   "kit/overlays/Tooltip",
   "kit/plural",
   "ui/DiffView/selection",
@@ -1173,6 +1188,7 @@ imports = [
   "core/choices",
   "core/editor",
   "core/fileGroups",
+  "core/hiddenCharacters",
   "core/hiddenFiles",
   "core/lineRanges",
   "core/pathPatterns",
@@ -1225,7 +1241,15 @@ imports = [
 
 [modules."ui/ViewMenu"]
 path = "src/ui/ViewMenu.ts"
-imports = ["core/choices", "kit/FileTree", "kit/icons", "kit/overlays/optionMenu", "ui/folding"]
+imports = [
+  "core/choices",
+  "kit/FileTree",
+  "kit/icons",
+  "kit/keyboard/pressAgain",
+  "kit/overlays/optionMenu",
+  "ui/commands",
+  "ui/folding",
+]
 
 [modules."ui/beside"]
 path = "src/ui/beside"
@@ -1236,6 +1260,7 @@ public = [
 ]
 imports = [
   "core/attachments",
+  "core/hiddenCharacters",
   "core/lineRanges",
   "core/review",
   "kit/controls/button",
@@ -1254,7 +1279,7 @@ imports = ["kit/keyboard/platform", "kit/overlays/Tooltip"]
 
 [modules."ui/comments"]
 path = "src/ui/comments.ts"
-imports = ["core/review", "kit/controls/button", "kit/plural"]
+imports = ["core/comments", "core/review", "kit/controls/button", "kit/plural"]
 
 [modules."ui/fileSelection"]
 path = "src/ui/fileSelection.ts"
@@ -1370,6 +1395,7 @@ imports = [
 path = "src/ui/textSearch"
 public = ["src/ui/textSearch/matchList.ts"]
 imports = [
+  "core/hiddenCharacters",
   "core/review",
   "core/textPattern",
   "kit/controls/button",

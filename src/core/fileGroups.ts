@@ -31,6 +31,9 @@ const testName =
 const codeName =
   /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|rb|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php|scala|sh|sql|css|scss)$/u;
 
+/** Whether a file has a name of code, whatever it is there for. */
+export const isCodePath = (path: string): boolean => codeName.test(path.toLowerCase());
+
 const docsFolder = /(?:^|\/)docs?\//u;
 
 const docsName =

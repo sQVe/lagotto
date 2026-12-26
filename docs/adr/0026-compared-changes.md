@@ -11,8 +11,10 @@ on while the work is under way.
 ## Decision
 
 Compare the files in the checkout with the merge base of HEAD and the default branch. Take the
-default branch from `origin/HEAD`, or local `main` without it. Show commits, staged and unstaged
-changes and untracked files as one diff, because the reviewer judges the result and not the steps.
+default branch from `origin/HEAD`, or local `main` without it. Take local `main` too when
+`origin/HEAD` names a branch that is gone, as it still can after that branch was renamed on the
+remote. Show commits, staged and unstaged changes and untracked files as one diff, because the
+reviewer judges the result and not the steps.
 
 A branch can be built on another one that is not merged yet, its parent. The diff with the default
 branch then also shows what belongs to the review of the parent. So the reader can choose another

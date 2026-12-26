@@ -88,6 +88,8 @@ export const TreeFile = Schema.Struct({
   /** The counts without whitespace changes, when that hides something. */
   quiet: Schema.optionalKey(Schema.Struct(lineCounts)),
   path: Schema.String,
+  /** The path as the list shows it, when that differs. */
+  shownPath: Schema.optionalKey(Schema.String),
   group: Schema.String,
   status: Schema.String,
   kind: Schema.String,

@@ -1,5 +1,6 @@
 import type { Html } from 'effect/ui/html';
 
+import { addInOrder } from '../core/comments/order.ts';
 import { noFile } from '../core/review.ts';
 import type { Comment, Comments, ShownComment } from '../core/review.ts';
 import { button } from '../kit/controls/button.ts';
@@ -9,6 +10,12 @@ type Shown = typeof ShownComment.Type;
 
 type Unsaved = readonly (typeof Comment.Type)[];
 
+interface Deleted {
+  readonly comments: readonly Shown[];
+  /** The ids of all comments before the delete, in the order they were written. */
+  readonly order: readonly string[];
+}
+
 export interface Commented {
   readonly comments: readonly Shown[];
   /** Comments whose last text is not saved yet. */
@@ -17,7 +24,7 @@ export interface Commented {
   readonly savingComments: boolean;
   readonly commentsProblem: string | undefined;
   /** What each Undo brings back, the last ones deleted at the end. */
-  readonly deletedComments: readonly (readonly Shown[])[];
+  readonly deletedComments: readonly Deleted[];
 }
 
 const withComment = <C extends { readonly id: string }>(all: readonly C[], comment: C) =>
@@ -61,7 +68,8 @@ export const changeComment = <M extends Commented>(model: M, comment: Shown): M 
 /** Takes comments away, for one Undo to bring back. One that never had any text cannot come back. */
 export const dropComments = <M extends Commented>(model: M, dropped: readonly Shown[]): M => {
   const ids = new Set(dropped.map(({ id }) => id));
-  const written = dropped.filter(({ text }) => text.trim() !== '');
+  const comments = dropped.filter(({ text }) => text.trim() !== '');
+  const order = dropped.reduce(withComment, model.comments).map(({ id }) => id);
   const emptied = dropped.map((comment) => ({ ...toSave(comment), text: '' }));
 
   return {
@@ -69,13 +77,27 @@ export const dropComments = <M extends Commented>(model: M, dropped: readonly Sh
     comments: model.comments.filter(({ id }) => !ids.has(id)),
     unsavedComments: emptied.reduce(withComment, model.unsavedComments),
     deletedComments:
-      written.length === 0 ? model.deletedComments : [...model.deletedComments, written],
+      comments.length === 0
+        ? model.deletedComments
+        : [...model.deletedComments, { comments, order }],
   };
 };
 
 export const undoDelete = <M extends Commented>(model: M): M => {
-  const last = model.deletedComments.at(-1) ?? [];
-  const restored = last.reduce<M>((changed, comment) => changeComment(changed, comment), model);
+  const last = model.deletedComments.at(-1);
+
+  if (!last) {
+    return model;
+  }
+
+  const known = model.comments.map(({ id }) => id);
+  const order = Array.from(new Set([...last.order, ...known]));
+
+  const putBack = (all: readonly Shown[], comment: Shown) =>
+    known.includes(comment.id) ? all : addInOrder(all, comment, order);
+
+  const comments = last.comments.reduce(putBack, model.comments);
+  const restored = last.comments.reduce<M>(changeComment, { ...model, comments });
 
   return { ...restored, deletedComments: model.deletedComments.slice(0, -1) };
 };
@@ -142,7 +164,10 @@ export const loadComments = <M extends Commented>(
     comments: all.filter((comment) => comment.text !== ''),
     unsavedComments: left.map(toSave),
     commentsProblem: left.length > 0 ? model.commentsProblem : problem,
-    deletedComments: model.deletedComments.map((some) => some.map(move)),
+    deletedComments: model.deletedComments.map(({ comments, order }) => ({
+      comments: comments.map(move),
+      order,
+    })),
   };
 };
 

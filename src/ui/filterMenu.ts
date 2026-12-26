@@ -26,6 +26,8 @@ interface FilterMenu<M> {
   readonly hiddenBy: typeof HiddenBy.Type;
   readonly opened: M;
   readonly closed: M;
+  /** It is gone, and the page takes keys again. */
+  readonly left: M;
   readonly pickedKind: (kind: string) => M;
   readonly typedOnly: (patterns: string) => M;
   readonly typedHide: (patterns: string) => M;
@@ -103,7 +105,7 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
     onEmit: {
       RequestedOpen: () => menu.opened,
       RequestedClose: () => menu.closed,
-      Settled: () => undefined,
+      Settled: ({ open }) => (open ? undefined : menu.left),
     },
     view: (parts) => {
       const state = hidden === 0 ? 'Showing all files' : describeHidden(hidden, total, hiddenBy);

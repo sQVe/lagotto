@@ -21,8 +21,14 @@ show their hotkey.
 
 Start the command menu with a few rows that never move, so that a hand can learn where they are. A
 row with nothing to do is dimmed, not gone. The other commands are one step inside, in the list for
-the current file, Review, the filter or the view. Typing on the first list finds every command
-directly, because whoever knows a name should not need to know its list.
+the current file, Review, the filter or the view. Typing finds every command from any list, because
+whoever knows a name should not need to know its list.
+
+Inside a list, look there first, and in the others when nothing there has every word. Leave out what
+has only some of the words, because Enter runs the first row and could mark a file as viewed that
+nobody read. A command that marks something as viewed, clears files or deletes comments comes first
+from another list only by its whole name. When other words fit it best, show only the harmless rows
+of the open list, even if that leaves none.
 
 No button opens the command menu, to keep the window calm.
 
@@ -37,6 +43,9 @@ text beside the diff and file names above the tree, so that the files stay in vi
 matches. Ctrl+F in its field closes the search again, because a key that opens something should also
 close it. Typing leaves the diff where it is, with every file in it. The reader came from there, and
 wants to read the code around a match. Going to a match moves the diff, and Backspace undoes that.
+
+Filter files and the View menu close for Ctrl+K, Ctrl+P and Ctrl+F, because a reader goes from one
+list to the next without closing the first. A dialog such as Settings keeps those keys off.
 
 Use Ctrl+R to load newer changes, because readers already press it for that in a browser. Handle it
 before the browser does, and also behind an open menu, because reloading the page would lose their
@@ -65,7 +74,7 @@ Speech input can press single letters by accident, and they cannot be turned off
 not met. A new reader learns of the command menu only from tooltips and documentation.
 
 Somebody has to write the other words for each new command. The type checker asks for them. When
-nothing fits, a command that shares one word with what was typed can still show.
+nothing fits, a command that shares one word with what was typed can still show on the first list.
 
 ## Alternatives considered
 

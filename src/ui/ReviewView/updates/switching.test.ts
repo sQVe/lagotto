@@ -259,7 +259,7 @@ describe('another branch', () => {
       story.resolve(SaveComments, ReviewMessage.SavedComments());
       story.send(ReviewMessage.DroppedComment({ comment })).keepPending(WaitForDeleted);
       story.resolve(SaveComments, ReviewMessage.SavedComments());
-      expect(story.model).toMatchObject({ deletedComments: [[comment]] });
+      expect(story.model).toMatchObject({ deletedComments: [{ comments: [comment] }] });
 
       story.send(ReviewMessage.RequestedLoad());
 

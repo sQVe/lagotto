@@ -6,16 +6,23 @@ import type { ChildProcessSpawner } from 'effect/process';
 
 import { readLagottoFile } from '../lagottoFile.ts';
 import { ReviewError } from '../review.ts';
+import { findFolded, showHiddenCode } from './attributes/hiddenCode.ts';
 import { nameOf, putAside, readDefault, settleBase } from './base/base.ts';
 import type { AskedBase } from './base/base.ts';
 import { listBases } from './base/listBases.ts';
 import { readSuggestion } from './base/parent.ts';
-import { captureDiff, captureUntracked, OutdatedRead } from './capture.ts';
+import {
+  captureDiff,
+  captureUntracked,
+  OutdatedRead,
+  quietOptions,
+  wholeOptions,
+} from './capture.ts';
 import type { Capture } from './capture.ts';
-import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
-import { orderFiles, readGenerated } from './orderFiles.ts';
+import { compareFiles, fileWatch, pathsOf, versionIds } from './filesNow.ts';
+import { orderFiles, patchOf, readGenerated } from './orderFiles.ts';
 import type { PatchIndex } from './pages.ts';
-import { execute, findRoot, git } from './run.ts';
+import { execute, findPlace, git } from './run.ts';
 import { serve } from './serving.ts';
 import { readPlace } from './worktrees/place.ts';
 
@@ -33,7 +40,7 @@ const build = Effect.fn('build')(
     const target = folder + '/snapshot';
     const quietTarget = folder + '/quiet';
 
-    const root = yield* findRoot(directory);
+    const { root, top } = yield* findPlace(directory, folder);
     const usual = yield* readDefault(root);
 
     const settle = Effect.gen(function* () {
@@ -44,7 +51,15 @@ const build = Effect.fn('build')(
 
       // Before the files are read, so that a change while Git reads is noticed, at worst without a need.
       const watch = yield* fileWatch(
-        { root, findBase: findCommit, scratch: folder },
+        {
+          top,
+          findBase: findCommit,
+          findFolded: (from, paths) =>
+            findFolded({ root, top, base: from }, paths).pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+            ),
+          scratch: folder,
+        },
         (args, copy) => execute(root, args, undefined, copy),
       );
 
@@ -84,29 +99,15 @@ const build = Effect.fn('build')(
         const whole: Capture = { index, output, offset: 0 };
         const hiding = yield* fs.open(quietTarget, { flag: 'w' });
         // One copy for all, so that a file is listed once, also when it is staged while Git reads.
-        const checkout = { root, indexFile: yield* watch.copyIndex('load.index') };
+        const checkout = { root, top, indexFile: yield* watch.copyIndex('load.index') };
 
-        const hide = captureDiff(checkout, { index: quiet, output: hiding, offset: 0 }, [
-          '--find-renames',
-          '--ignore-all-space',
-          // Git's own choice takes many seconds on a long file with edits all over.
-          '--patience',
-          // Other files show the same lines either way.
-          '--diff-filter=MR',
-          '-p',
-          ancestor,
-          '--',
-        ]);
+        const hidden: Capture = { index: quiet, output: hiding, offset: 0 };
+        const hide = captureDiff(checkout, hidden, [...quietOptions, ancestor, '--']);
 
         // At the same time, so that a file is seldom edited between the two.
         const [, isQuietRead] = yield* Effect.all(
           [
-            captureDiff(
-              checkout,
-              whole,
-              ['--find-renames', '--no-abbrev', '--raw', '-z', '-p', ancestor, '--'],
-              'listed',
-            ),
+            captureDiff(checkout, whole, [...wholeOptions, ancestor, '--'], 'listed'),
             // Without it, the review is still whole and only hides nothing.
             hide.pipe(
               Effect.as(true),
@@ -117,6 +118,16 @@ const build = Effect.fn('build')(
         );
 
         yield* captureUntracked(checkout, whole);
+
+        yield* showHiddenCode(
+          { root, top, base: ancestor },
+          {
+            whole,
+            quiet: hidden,
+            others: Option.match(before, { onNone: () => [], onSome: pathsOf }),
+            copyIndex: watch.copyIndex('hidden.index'),
+          },
+        );
 
         return isQuietRead;
       }),
@@ -139,6 +150,7 @@ const build = Effect.fn('build')(
 
     const served = yield* serve({
       root,
+      top,
       base: ancestor,
       folder,
       files,
@@ -178,7 +190,9 @@ const build = Effect.fn('build')(
       remembered,
       ...(lagottoFile === undefined ? {} : { lagottoFile }),
       /** The checkout, which the paths of the files start from. */
-      root,
+      root: top,
+      /** The folder to run Git in. */
+      gitRoot: root,
       /** Where the review keeps its files for as long as it is open. */
       folder,
       place,
@@ -189,13 +203,13 @@ const build = Effect.fn('build')(
       /** The commit that was checked out. */
       head: head.trim(),
       /** All changes, as they were when the review opened. */
-      readWhole: Effect.map(fs.readFile(target), (bytes) => Buffer.from(bytes)).pipe(
-        Effect.mapError((error) => new ReviewError({ message: error.message })),
-      ),
+      readWhole: Effect.map(fs.readFile(target), (bytes) =>
+        patchOf(Buffer.from(bytes), files, slices),
+      ).pipe(Effect.mapError((error) => new ReviewError({ message: error.message }))),
       ...served,
       findChanges,
       findBases: Effect.flatMap(watch.copyIndex('bases.index'), (indexFile) =>
-        listBases({ root, indexFile }, usual, { asked: remembered, own }),
+        listBases({ root, top, indexFile }, usual, { asked: remembered, own }),
       ),
     };
   },

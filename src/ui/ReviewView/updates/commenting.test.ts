@@ -13,7 +13,7 @@ import { DiffView } from '../../DiffView/DiffView.ts';
 import { EnterBeside, FocusDiff, LeaveComments, WaitForDeleted } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveComments } from '../host.ts';
-import { ReviewViewNoDeps } from '../ReviewView.ts';
+import { pageCloses, ReviewViewNoDeps } from '../ReviewView.ts';
 
 const comment = {
   kind: 'lines' as const,
@@ -45,6 +45,23 @@ it.effect('saves a comment, and says when that fails', () =>
     scene.expectExact(saveComment('Why so?'));
     scene.resolve(SaveComments, ReviewMessage.SavedComments());
     scene.expect(HtmlLocator.role('alert')).toBeAbsent();
+  }),
+);
+
+it.effect('sends the last text when the page closes during a save', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.childEmit(DiffView, { _tag: 'ChangedComment', comment: { ...comment, text: 'W' } });
+    scene.keepPending(SaveComments);
+    scene.childEmit(DiffView, { _tag: 'ChangedComment', comment });
+    scene.expectExact(saveComment('W'));
+
+    scene.fireCustomEvent(pageCloses);
+    scene.expectExact(saveComment('W'), saveComment('Why?'));
+    scene.resolve(SaveComments, ReviewMessage.SavedComments());
+    scene.resolve(SaveComments, ReviewMessage.SavedComments());
   }),
 );
 

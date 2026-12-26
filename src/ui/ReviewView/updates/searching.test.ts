@@ -24,7 +24,7 @@ import { RowKeys } from '../../../kit/keyboard/rowKeys.ts';
 import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
 import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
 import { ColorCode } from '../../DiffView/codeColors.ts';
-import { EnterSearch, FocusDiff, KeepFocus, ReadSelected } from '../browser.ts';
+import { EnterDrawn, EnterSearch, FocusDiff, KeepFocus, ReadSelected } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -341,6 +341,33 @@ it.effect('one letter searches nothing, and takes away what was found', () =>
   }),
 );
 
+it.effect.each([
+  { selected: [], hidden: 1 },
+  { selected: [0, 1], hidden: 0 },
+])(
+  'goes on among the matches when one of their files is hidden, with $selected selected',
+  ({ selected, hidden }) =>
+    Effect.gen(function* () {
+      const story = yield* startFilter('');
+      const changes = { hideAlso: ['src/a.ts'] };
+
+      story.send(ReviewMessage.ToggledFiles({ files: selected }));
+      story.send(ReviewMessage.TypedText({ text: 'retry' }));
+      story.resolve(SearchText, answer('retry', [foundLine(0, 3), foundLine(1, 8)]));
+      story.send(pick(changes)).resolve(SaveChoices, saved(changes));
+
+      story.resolve(
+        SearchText,
+        ReviewMessage.FoundText({
+          query: 'retry',
+          found: { lines: [foundLine(1, 8)], more: false, hidden },
+        }),
+      );
+
+      story.expectExact(EnterDrawn.make({})).resolve(EnterDrawn, ReviewMessage.MovedFocus());
+    }),
+);
+
 it.effect('shows the matches beside the diff, and says how many there are', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
@@ -409,5 +436,6 @@ it.effect('filtering while whitespace switches searches hidden files as they are
     story.send(ReviewMessage.ToggledWhitespace({ index: 0 }));
     searches({ files: [], hidden: [0], quiet: [0] });
     story.resolve(SearchText, answer('retry', []));
+    story.resolve(EnterDrawn, ReviewMessage.MovedFocus());
   }),
 );

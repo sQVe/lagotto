@@ -46,6 +46,8 @@ const PresentedFile = Schema.Struct({
   kind: Schema.String,
   label: Schema.String,
   note: Schema.optionalKey(Schema.String),
+  /** The path as the page shows it, when nobody could see all of its characters. */
+  shownPath: Schema.optionalKey(Schema.String),
   closed: Schema.optionalKey(Schema.Boolean),
   /** Whether the review leaves it alone. */
   unchanged: Schema.optionalKey(Schema.Boolean),
@@ -244,6 +246,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   SavedComments: {},
   FailedComments: { comments: Schema.Array(Comment), message: Schema.String },
   ClosedCommentsProblem: {},
+  ClosedPage: {},
   PressedNextChange: {},
   PressedPreviousChange: {},
   PassedChanges: { index: Schema.Int, direction: Schema.Literals([1, -1]) },
@@ -497,7 +500,9 @@ const ReviewModel = Schema.Union([
     savingComments: Schema.Boolean,
     /** What is wrong with the saved comments, until it is fixed or closed. */
     commentsProblem: Schema.UndefinedOr(Schema.String),
-    deletedComments: Schema.Array(Schema.Array(ShownComment)),
+    deletedComments: Schema.Array(
+      Schema.Struct({ comments: Schema.Array(ShownComment), order: Schema.Array(Schema.String) }),
+    ),
     /** How many of them the message offers to bring back. The hotkey still reaches the others. */
     justDeleted: Schema.Int,
     /** Every file as it is sorted by folder or kind. */

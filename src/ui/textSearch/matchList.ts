@@ -1,5 +1,6 @@
 import type { Html } from 'effect/ui/html';
 
+import { showHidden } from '../../core/hiddenCharacters.ts';
 import type { Found } from '../../core/review.ts';
 import { plainButton } from '../../kit/controls/button.ts';
 import { drawIcon } from '../../kit/icons/iconElement.ts';
@@ -64,7 +65,7 @@ export const matchList = <M>(
   };
 
   const drawFile = ({ file, count, rows }: FoundFile) => {
-    const path = files[file]?.path ?? '';
+    const path = showHidden(files[file]?.path ?? '');
     const shown = oneLine(path);
     const start = shown.lastIndexOf('/') + 1;
     const isOpen = open.includes(file);
@@ -82,7 +83,7 @@ export const matchList = <M>(
       .attr('aria-label', path + ', ' + matches)
       .attr('tabindex', tabIndex(stops))
       .attrs(tip(path, matches))
-      .attrs(menuFor('file', file))
+      .attrs(menuFor('foundFile', file))
       .children(
         drawIcon(h, icons.open),
         h.span.class('matchName').children(shown.slice(start)),

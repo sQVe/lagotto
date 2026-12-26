@@ -1,12 +1,18 @@
 import { layer } from '@effect/vitest';
 import { Effect } from 'effect';
-import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
+import { HtmlLocator, HtmlPlay, HtmlScene } from 'effect/ui/html/testing';
+import { Popover } from 'effect/ui/kit';
 import { TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
+import { PressAgain } from '../kit/keyboard/pressAgain.ts';
+import { commands, hotkey } from './commands.ts';
 import { FileFilter } from './FileFilter.ts';
 
 const field = (name: string) => HtmlLocator.role('textbox', { name });
+
+const [{ ctrl = false, meta = false } = {}] = hotkey(commands.menu, undefined);
+const passedOn = [commands.menu.key, commands.files.key, commands.search.key];
 
 layer(TestHost.layer(), { buildPerTest: true })('the filter menu', (it) => {
   const props = {
@@ -49,6 +55,30 @@ layer(TestHost.layer(), { buildPerTest: true })('the filter menu', (it) => {
       yield* play.click(HtmlLocator.role('button', { name }));
       yield* play.click(HtmlLocator.role('button', { name: 'Open Settings' }));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedSettings' }]);
+    }),
+  );
+
+  it.effect.each(passedOn)('closes for Ctrl+%s', (key) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(FileFilter, props);
+
+      yield* play.click(HtmlLocator.role('button', { name: 'Filter files, 6 of 9 files hidden' }));
+      yield* play.focus(field('Only'));
+      yield* play.press(key, { ctrl, meta });
+      yield* play.expect(field('Only')).toBeAbsent();
+    }),
+  );
+
+  it.effect.each(passedOn)('passes Ctrl+%s on once it is gone', (key) =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(FileFilter, props);
+
+      scene
+        .childEmit(Popover, { _tag: 'RequestedOpen', triggerId: null, reason: 'trigger-press' })
+        .fireDocument('keydown', { key, ctrl, meta, modal: true })
+        .childEmit(Popover, { _tag: 'Settled', open: false })
+        .resolve(PressAgain.make({ key }), undefined)
+        .childEmit(Popover, { _tag: 'Settled', open: false });
     }),
   );
 });
