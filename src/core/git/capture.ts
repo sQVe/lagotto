@@ -91,14 +91,20 @@ export const quoteName = (name: string): string => {
 };
 
 /**
- * Stands in for an untracked file that cannot be read.
- * src/ui/DiffView/pages/pageRenderer/summary.ts looks for the words.
+ * Stands in for an untracked file or folder that Git writes nothing for.
+ * src/ui/DiffView/pages/pageRenderer/summary.ts and since/sections.ts look for the words.
  */
-const unreadablePatch = (path: string) =>
-  Buffer.from(
-    `diff --git ${quoteName('a/' + path)} ${quoteName('b/' + path)}\nThis file cannot be read.\n`,
-    'latin1',
-  );
+const standInPatch = (path: string) => {
+  const names = quoteName('a/' + path) + ' ' + quoteName('b/' + path);
+  // Git lists the files of a folder one by one, unless the folder is a repository or a worktree.
+  const isCheckout = path.endsWith('/');
+
+  const words = isCheckout
+    ? 'This folder is a separate Git checkout.'
+    : 'This file cannot be read.';
+
+  return Buffer.from(`diff --git ${names}\n${words}\n`, 'latin1');
+};
 
 // Git's names are decoded with this in place of bytes that are not UTF-8.
 const replacement = '\uFFFD';
@@ -214,7 +220,6 @@ const readUntracked = Effect.fn('readUntracked')(function* (
   path: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const { files, slices } = into.index;
   const absolute = checkout.top + '/' + path;
   const info = yield* fs.lstat(absolute).pipe(Effect.mapError(unreadable));
 
@@ -232,23 +237,10 @@ const readUntracked = Effect.fn('readUntracked')(function* (
     return;
   }
 
-  const before = files.length;
   // Git reads a bare - as standard input, even after --.
   const operand = path === '-' ? './-' : path;
 
   yield* captureDiff(checkout, into, ['--no-index', '--', '/dev/null', operand], ['?', path]);
-
-  // Git writes nothing for a folder with a repository of its own, whose name ends with a slash.
-  if (files.length === before && path.endsWith('/')) {
-    files.push({
-      path,
-      status: '?',
-      first: slices.length,
-      pages: [],
-      additions: 0,
-      deletions: 0,
-    });
-  }
 });
 
 /** Adds an untracked file. One that cannot be read says so, and one that is gone is left out. */
@@ -263,7 +255,7 @@ export const captureFile = Effect.fn('captureFile')(function* (
 
   const standIn = Effect.gen(function* () {
     if (path.includes(replacement) || (yield* fs.exists(checkout.top + '/' + path))) {
-      into.offset = yield* capturePatch(into, ['?', path], unreadablePatch(path));
+      into.offset = yield* capturePatch(into, ['?', path], standInPatch(path));
     }
   });
 
@@ -276,7 +268,7 @@ export const captureFile = Effect.fn('captureFile')(function* (
     ),
   );
 
-  // Git also writes nothing for a file that it cannot open, and answers as if it had read one.
+  // Git writes nothing for a folder, nor for a file that it cannot open, and answers as if it had.
   if (files.length === before) {
     yield* standIn;
   }

@@ -1,6 +1,9 @@
 const emptyFile = /^index (?:0+\.\.e69de29|e69de29[\da-f]*\.\.0+)/mu;
 const pureRename = /^similarity index 100%$/mu;
-const said = /^This file (?:cannot be read|did not change|is empty)\.$/mu;
+
+const said =
+  /^This (?:file (?:cannot be read|did not change|is empty)|folder is a separate Git checkout)\.$/mu;
+
 const modeChange = /^old mode /mu;
 const modes = /^(?:old|new) mode \d+$/gmu;
 const binary = /^Binary files (.*) differ$/mu;

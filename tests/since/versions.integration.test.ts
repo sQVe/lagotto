@@ -343,6 +343,25 @@ it.live(
 );
 
 it.live(
+  'compares beside a folder with a repository of its own',
+  () =>
+    Effect.gen(function* () {
+      const { root, write, load, compare } = yield* start();
+
+      yield* runGit(root, ['init', '-q', 'nested é']);
+      yield* write('nested é/own.ts', 'own\n');
+      yield* write('edited.ts', edited({ 5: 'first' }));
+
+      const before = yield* load();
+
+      expect(before.review.files.map(({ path }) => path)).toContain('nested é/');
+      yield* write('edited.ts', edited({ 5: 'second' }));
+      expect((yield* compare(before)).names).toEqual(['M edited.ts']);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
   'compares with odd files and settings there',
   () =>
     Effect.gen(function* () {

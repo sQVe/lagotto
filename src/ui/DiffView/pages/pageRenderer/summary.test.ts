@@ -6,6 +6,7 @@ const added = 'diff --git a/a b/a\nnew file mode 100644\nindex 0000000..e69de29\
 const deleted = 'diff --git a/a b/a\ndeleted file mode 100644\nindex e69de29..0000000\n';
 const renamed = 'diff --git a/a b/b\nsimilarity index 100%\nrename from a\nrename to b\n';
 const mode = 'diff --git a/a b/b\nold mode 100644\nnew mode 100755\nsimilarity index 100%\n';
+const nested = 'diff --git a/a/ b/a/\nThis folder is a separate Git checkout.\n';
 const binary = 'index 0000000..1234567\nBinary files /dev/null and b/a differ\n';
 const binaryMode = 'old mode 100644\nnew mode 100755\nBinary files a/a and b/a differ\n';
 const unreadable = 'diff --git a/a b/a\nThis file cannot be read.\n';
@@ -22,6 +23,7 @@ test.for([
   ['an added binary file', binary, 'Binary file added'],
   ['a deleted binary file', 'Binary files a/a and /dev/null differ\n', 'Binary file deleted'],
   ['a changed binary file', 'Binary files a/a and b/a differ\n', 'Binary file changed'],
+  ['a folder that is a separate checkout', nested, 'This folder is a separate Git checkout.'],
 ] as const)('%s without lines says so', ([, text, words]) => {
   expect(summarize(text)).toBe(words);
 });
