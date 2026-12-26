@@ -7,17 +7,29 @@ import type { Stop } from '../layout/stops.ts';
 import { depthIn, placeOf } from '../matchMarks.ts';
 import type { MatchMarks, Search } from '../matchMarks.ts';
 import type { MountedBlocks } from '../mounted.ts';
-import type { PartMarks } from './partMarks.ts';
+import type { PartMarks, PickedLines } from './partMarks.ts';
 
 /** One of the changes of a file, or its first or last one once its preview has loaded. */
 export type Change = number | 'first' | 'last';
+
+/** What Space marked just before it went on to another change of the file. */
+export interface Marked {
+  readonly change: number;
+  /** The lines that were selected, when those were marked instead of the whole change. */
+  readonly lines?: Pick<PickedLines, 'first' | 'last'> | undefined;
+  /**
+   * How far the last marked line is from the top of the screen, once the marked part does not fit.
+   * It only gets less, so that new heights never scroll back up.
+   */
+  left?: number;
+}
 
 /** What the reader went to, until they scroll away from it. */
 export interface Chosen {
   index: number;
   change?: Change;
-  /** The change marked just before, which stays on screen when this one fits below it. */
-  marked?: number;
+  /** Stays on screen, or at least its end, when this change fits below it. */
+  marked?: Marked;
   /** The line jumped to, which another layout can join with the change above it. */
   line?: number;
   /** It is the current match, and whether a long line was panned to show it. */
@@ -135,11 +147,54 @@ export const currentStop = ({
     return stop;
   };
 
-  const topOf = (stop: Stop) => stop.block.top + depthOf(stop);
+  const topOf = (stop: Pick<Stop, 'block' | 'row'>) => stop.block.top + depthOf(stop);
 
   /** Where to scroll for a change. The start of a file has no lines of its own above it. */
   const landingOf = (stop: Stop) =>
     Math.max(startOf(stop.block.index), topOf(stop) - leadLines * rowHeight());
+
+  /** The same place in the plan drawn now. */
+  const placeNow = ({ block, row }: Pick<Stop, 'block' | 'row'>) => {
+    const now = blocks().find((other) => blockKey(other) === blockKey(block));
+
+    return now && { block: now, row };
+  };
+
+  /** Where a marked line or block ends. A comment below a line does not count, as it shows no mark. */
+  const markEnd = (place: Pick<Stop, 'block' | 'row'>) =>
+    place.block.rows === undefined
+      ? place.block.top + place.block.height
+      : topOf(place) + rowHeight();
+
+  /** Where to scroll to show all of a change, with the end of the marked part above it. */
+  const landingBelowEnd = (stop: Stop, room: number, above: Stop, marked: Marked) => {
+    const { first = above, last } = marked.lines ?? {};
+    const start = placeNow(first);
+    const line = last ? placeNow(last) : endOf(above);
+
+    if (!line) {
+      return undefined;
+    }
+
+    const end = markEnd(line);
+    const left = Math.min(end - room + viewHeight(), marked.left ?? Infinity);
+    const height = start ? end - topOf(start) : Infinity;
+    const landing = end - left;
+
+    // With less of it on screen, nobody would notice the mark.
+    const isNoticed = left >= Math.min(height, leadLines * rowHeight()) && left <= viewHeight();
+
+    if (!isNoticed || topOf(stop) < landing) {
+      return undefined;
+    }
+
+    // Until it is drawn there, a height is a guess. One too high would scroll too far for good.
+    if (Math.abs(landing - scrollPosition()) < 1 && isDrawn()) {
+      marked.left = left;
+    }
+
+    return landing;
+  };
 
   /** Where the room below a change ends. Below the end of the review there is nothing to show. */
   const roomBelow = ({ block, row }: Pick<Stop, 'block' | 'row'>) => {
@@ -150,7 +205,7 @@ export const currentStop = ({
     return Math.min(bottom + leadLines * rowHeight(), last.top + last.height);
   };
 
-  /** Where to scroll to keep the change on screen that was marked just before this one. */
+  /** Where to scroll to keep what was marked just before this change on screen. */
   const landingBelowMarked = (stop: Stop) => {
     const target = chosen();
     const { index, change, marked } = target ?? {};
@@ -159,12 +214,18 @@ export const currentStop = ({
       return undefined;
     }
 
-    const above = marked < change ? stopAt(index, marked) : undefined;
+    const above = marked.change < change ? stopAt(index, marked.change) : undefined;
     const end = above && endOf(stop);
-    const top = above && landingOf(above);
 
-    if (end && top !== undefined && roomBelow(end) <= top + viewHeight()) {
-      return top;
+    if (end) {
+      const room = roomBelow(end);
+      const top = landingOf(above);
+      const fits = marked.left === undefined && room <= top + viewHeight();
+      const landing = fits ? top : landingBelowEnd(stop, room, above, marked);
+
+      if (landing !== undefined) {
+        return landing;
+      }
     }
 
     // A page that loads later must not scroll back up.

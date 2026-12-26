@@ -2,7 +2,7 @@ import type { LaidOut } from '../layout/laidOut.ts';
 import { blockKey, locate } from '../layout/reviewLayout.ts';
 import { panTo } from '../matchMarks.ts';
 import type { MatchMarks } from '../matchMarks.ts';
-import { drawnIn } from '../mounted.ts';
+import { drawnIn, isReserved } from '../mounted.ts';
 import type { MountedBlocks } from '../mounted.ts';
 import type { BlockHeights } from '../pages/blockHeights.ts';
 import type { ReviewDrawing } from '../pages/reviewDrawing.ts';
@@ -39,6 +39,9 @@ export interface Settling {
   /** Runs what waits. */
   readonly resume: () => void;
 }
+
+/** How often to measure again, because each round lays out the page. */
+const mostRounds = 3;
 
 export const settling = ({
   signal,
@@ -81,6 +84,30 @@ export const settling = ({
     }
   };
 
+  /**
+   * Measures the blocks of a document around the place to go to, before they are seen. Their heights
+   * were a guess, and the place counts from the end of the change, so a wrong one would show as a
+   * jump back. New heights can bring other blocks on screen.
+   */
+  const settleHeights = (index: number) => {
+    for (let round = 0; round < mostRounds; round++) {
+      const shown = Array.from(mounted.values()).filter(
+        ({ block, element }) => block.row !== undefined && !isReserved(element),
+      );
+
+      const isChanged = shown.map(({ element }) => heights.measure(element)).includes(true);
+
+      if (!isChanged) {
+        return;
+      }
+
+      laid.renew();
+      resize(true);
+      seek(reading.topFor(index));
+      draw();
+    }
+  };
+
   /** Once both changes are in place, a comment box that opens there may not scroll them away. */
   const stayWithMarked = () => {
     if (spot.chosen?.marked !== undefined && reading.isWhole(spot.chosen)) {
@@ -94,6 +121,10 @@ export const settling = ({
 
     if (element && drawnIn(mounted, block.page)) {
       measurePage(element);
+    }
+
+    if (spot.chosen?.marked !== undefined) {
+      settleHeights(index);
     }
 
     const top = reading.topFor(index);

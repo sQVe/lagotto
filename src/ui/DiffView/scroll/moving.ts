@@ -3,7 +3,7 @@ import type { StopList } from '../layout/stopList.ts';
 import { isPending } from '../layout/stops.ts';
 import type { Search } from '../matchMarks.ts';
 import type { ReviewDrawing } from '../pages/reviewDrawing.ts';
-import type { Change, Chosen, CurrentStop } from '../partMarks/currentStop.ts';
+import type { Change, Chosen, CurrentStop, Marked } from '../partMarks/currentStop.ts';
 import type { Announcing } from './announcing.ts';
 import type { ReadingSpot } from './readingSpot.ts';
 import type { Scroller } from './scroller.ts';
@@ -42,10 +42,10 @@ export interface Moving {
   /** Goes to a change of the file, or only makes it the current one. */
   readonly toChange: (index: number, change: number, go: boolean) => void;
   /**
-   * Goes on from a change that was just marked to another one of the file. It scrolls only as far as
-   * it has to, so that the reader sees the mark.
+   * Goes on from what was just marked to another change of the file. It scrolls only as far as it has
+   * to, so that the reader sees the mark.
    */
-  readonly pastMarked: (index: number, marked: number, change: number) => void;
+  readonly pastMarked: (index: number, marked: Marked, change: number) => void;
   /** Goes to the first or last change of a file, or to its start when it has none. */
   readonly enter: (index: number, change: 'first' | 'last') => void;
   /** Goes to the current match, or to the goal, which is in this file. */

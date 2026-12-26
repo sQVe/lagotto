@@ -6,6 +6,7 @@ import { drawnIn, lacksChanges } from '../mounted.ts';
 import type { MountedBlocks } from '../mounted.ts';
 import type { Hunk } from '../selection/picks.ts';
 import type { Selected } from '../selection/selection.ts';
+import type { Marked } from './currentStop.ts';
 import { pickIn } from './partMarks.ts';
 import type { PartMarks, Picked, PickedLines } from './partMarks.ts';
 
@@ -49,8 +50,8 @@ interface Context {
   };
   /** Goes to a change of a file, or only makes it the current one. */
   readonly moveTo: (index: number, change: number, go: boolean) => void;
-  /** Goes on from the change that was marked to another one of its file. */
-  readonly pastMarked: (index: number, marked: number, change: number) => void;
+  /** Goes on from what was marked to another change of its file. */
+  readonly pastMarked: (index: number, marked: Marked, change: number) => void;
   readonly picked: () => { readonly index: number; readonly change?: unknown } | undefined;
   readonly currentFile: () => number;
   /** Remembers where the reader is. */
@@ -122,6 +123,7 @@ export const pressing = ({
     adding: boolean,
     stop: Stop,
     isHere: IsHere,
+    lines?: PickedLines,
   ): Promise<boolean> => {
     const { index } = stop.block;
     const change = stops.numberOf(stop);
@@ -152,7 +154,7 @@ export const pressing = ({
     }
 
     if (next !== change) {
-      pastMarked(index, change, next);
+      pastMarked(index, { change, lines }, next);
 
       return adding;
     }
@@ -236,7 +238,7 @@ export const pressing = ({
         selection.clear();
       }
 
-      const wentOn = stop && (await markPicked(found.picked, adding, stop, isHere));
+      const wentOn = stop && (await markPicked(found.picked, adding, stop, isHere, found));
 
       if (wentOn === true) {
         await selectNext();

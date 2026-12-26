@@ -219,7 +219,15 @@ test('keeps the picked line when only files above it get shorter at the end of t
 test('goes to the current change when a new width moves it off the screen after a mark', () => {
   const { spot, scrolling, narrow } = openReview([60, 60]);
 
-  spot.chosen = { index: 0, change: 1, marked: 0, settling: false, scroll: 0, viewport: 400 };
+  spot.chosen = {
+    index: 0,
+    change: 1,
+    marked: { change: 0 },
+    settling: false,
+    scroll: 0,
+    viewport: 400,
+  };
+
   scrolling.seek(0);
   narrow();
 
@@ -230,7 +238,15 @@ test('goes to the current change when a new width moves it off the screen after 
 test('stays where the reader works in the file when a new width follows a mark', () => {
   const { spot, scrolling, narrow } = openReview([60, 60]);
 
-  spot.chosen = { index: 0, change: 1, marked: 0, settling: false, scroll: 0, viewport: 400 };
+  spot.chosen = {
+    index: 0,
+    change: 1,
+    marked: { change: 0 },
+    settling: false,
+    scroll: 0,
+    viewport: 400,
+  };
+
   scrolling.seek(100);
   spot.stopSettling();
   narrow();
