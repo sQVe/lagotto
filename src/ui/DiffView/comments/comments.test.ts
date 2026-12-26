@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { linesFrom, noLines } from '../../../core/lineRanges.ts';
 import { compareDocuments } from '../prose/markdown.ts';
 import type { Box } from './box.ts';
-import { diffComments, isStartingComment } from './comments.ts';
+import { diffComments, isSendingComment, isStartingComment } from './comments.ts';
 import type { Comments } from './comments.ts';
 import type { Comment } from './lines.ts';
 
@@ -185,5 +185,20 @@ test('a comment that is being started stays, after the others, when another one 
   comments.set(known('a', 'b'));
 
   expect(drawn(comments)).toEqual(['a', 'b', started]);
+  comments.close();
+});
+
+test('another review waits only for a comment whose first letter is on its way', () => {
+  const { comments, deliver } = prepare();
+
+  comments.add(0, covered);
+  expect(isSendingComment()).toBe(false);
+
+  typeText('p');
+  page.activeElement = new FakeElement();
+  expect(isSendingComment()).toBe(true);
+
+  deliver();
+  expect(isSendingComment()).toBe(false);
   comments.close();
 });

@@ -259,15 +259,15 @@ const ownHighlight = (name: string) => {
  */
 const copies = new Set<Copy>();
 
-/**
- * Whether the reader is in a comment without text, or one waits for a file, or the first text of one
- * is still on its way to the review.
- */
+/** Whether a comment waits for a file, or its first text is still on its way to the review. */
+export const isSendingComment = (): boolean =>
+  isAttaching() || Array.from(copies).some((copy) => copy.isAhead());
+
+/** Whether the reader is in a comment without text, or one is still on its way to the review. */
 export const isStartingComment = (): boolean => {
   const empty = document.activeElement?.closest('.comment[data-empty]');
-  const isAhead = Array.from(copies).some((copy) => copy.isAhead());
 
-  return isAttaching() || empty instanceof Element || isAhead;
+  return empty instanceof Element || isSendingComment();
 };
 
 export const diffComments = ({

@@ -6,6 +6,7 @@ import { expect } from 'vitest';
 
 import {
   answer,
+  savedHide,
   foundLine,
   hiding,
   marks,
@@ -323,7 +324,9 @@ it.effect('Show all keeps the text search, and searches the hidden files too', (
     );
 
     story.resolve(SearchText, answer('retry', [foundLine(0, 3)]));
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: '' } }));
+
+    story.resolve(SaveChoices, savedHide(''));
+
     expect(story.model).toMatchObject({ text: 'retry', found: { lines: [{ file: 0 }] } });
   }),
 );

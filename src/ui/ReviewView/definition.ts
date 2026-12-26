@@ -3,6 +3,7 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { ChoiceChanges, Choices } from '../../core/choices/choices.ts';
+import { Outside } from '../../core/hiddenFiles.ts';
 import { Lines } from '../../core/lineRanges.ts';
 import {
   Bases,
@@ -14,6 +15,7 @@ import {
   Found,
   FoundChanges,
   Mark,
+  ListedBranches,
   Marks,
   OpenedLines,
   Part,
@@ -31,9 +33,10 @@ import {
 import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside } from '../beside/beside.ts';
 import { FileView, Shown, ShownFile, Spot } from '../DiffView/DiffView.ts';
-import { HiddenBy, Outside } from '../hiding.ts';
+import { HiddenBy } from '../hiding.ts';
 import { Answer } from '../narrowing.ts';
 import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
+import { Switcher } from '../switcher.ts';
 import { DrawnLayout } from '../ViewMenu.ts';
 import { NameAnswer } from './names/answers.ts';
 
@@ -70,12 +73,18 @@ export const Load = Schema.Struct({
   base: Schema.optionalKey(PickedBase),
   /** The branch left by an answer that a mark came before. The host says it only once. */
   left: Review.fields.leftBase,
+  /** The worktree to load, when it is not the one on screen. */
+  folder: Schema.optionalKey(Schema.String),
 });
 
 /** The comments that were copied, and the version that was on screen then. */
 export const copiedComments = {
   version: Schema.Int,
   comments: Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
+};
+
+export const changedChoices = {
+  changes: ChoiceChanges,
 };
 
 export const ReviewMessage = UiSchema.TaggedEnum({
@@ -92,7 +101,16 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ClickedLoad: {},
   LookedAgain: { version: Schema.Int, found: FoundChanges },
   TurnedVisible: { visible: Schema.Boolean },
-  LoadedAgain: { version: Schema.Int, review: Review, marks: Marks, comments: Comments },
+  LoadedAgain: {
+    version: Schema.Int,
+    review: Review,
+    marks: Marks,
+    comments: Comments,
+    /** What was chosen for the project of another review. */
+    chosen: Schema.optionalKey(
+      Schema.Struct({ choices: Choices, repositories: Schema.Array(Repository) }),
+    ),
+  },
   FailedLoad: { version: Schema.Int, message: Schema.String },
   ClosedLoadProblem: {},
   RequestedBases: {},
@@ -114,6 +132,24 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ClosedSinceProblem: {},
   NotedCopy: {},
   FailedNoteCopy: { version: Schema.Int, message: Schema.String },
+  /** Asked for in a menu, which gives the focus back first. */
+  RequestedSwitcher: {},
+  OpenedSwitcher: {},
+  ClosedSwitcher: {},
+  FadedSwitcher: {},
+  WaitedForProject: { opening: Schema.Int },
+  TypedBranch: { query: Schema.String },
+  /** Shows all branches of a project, by filling in its name. */
+  PickedProject: { name: Schema.String },
+  WentToEnd: {},
+  /** Enter before the branches are known. */
+  EnteredBranch: {},
+  FoundBranches: { repository: Schema.String, found: ListedBranches },
+  FailedBranches: { repository: Schema.String, message: Schema.String },
+  TurnedQuiet: {},
+  /** Without a number when they cannot be counted. */
+  CountedLeft: { folder: Schema.String, left: Schema.optionalKey(Schema.Int) },
+  PickedBranch: { folder: Schema.String },
   ViewedFile: { index: Schema.Int },
   PassedEnd: { files: Schema.Array(Schema.Int) },
   ClickedFile: { index: Schema.Int },
@@ -150,8 +186,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   TypedOnly: { patterns: Schema.String },
   ClickedShowAll: {},
   PickedChoices: { changes: ChoiceChanges, restored: Schema.optionalKey(Setting) },
-  SavedChoices: { changes: ChoiceChanges },
-  FailedSave: { changes: ChoiceChanges, message: Schema.String },
+  SavedChoices: { ...changedChoices },
+  FailedSave: { ...changedChoices, message: Schema.String },
   ClosedProblem: {},
   ClosedFileProblem: {},
   RequestedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
@@ -351,6 +387,9 @@ const ReviewModel = Schema.Union([
     startsAt: Schema.UndefinedOr(Schema.Int),
     /** Whether this version is another view of what was on screen, with the current change in place. */
     holdsCurrent: Schema.Boolean,
+    switcher: Switcher,
+    /** The other worktrees that were on screen, the last one first. */
+    visited: Schema.Array(Schema.String),
     /** What changed since this version was read, as far as the last look says. */
     newer: Schema.UndefinedOr(FoundChanges),
     /** Whether anybody can see the window. */
@@ -376,6 +415,8 @@ const ReviewModel = Schema.Union([
     searchProblem: Schema.UndefinedOr(Schema.String),
     /** The paths last found among the files that the review leaves alone. */
     foundUnchanged: Schema.Array(Schema.String),
+    /** The version that the host answers about, which follows the one on screen. */
+    used: Schema.Int,
     /** The branches to compare with, or why they cannot be listed. */
     bases: Schema.UndefinedOr(Bases),
     basesProblem: Schema.UndefinedOr(Schema.String),
@@ -417,6 +458,8 @@ const ReviewModel = Schema.Union([
     choices: Choices,
     /** Choices that could not be saved. They go with the next save. */
     unsaved: ChoiceChanges,
+    /** Choices that are being saved, the oldest first, which the host may not know yet. */
+    saving: Schema.Array(ChoiceChanges),
     /** The files that show their whitespace changes although the others hide them. */
     exposed: Schema.Array(Schema.Int),
     /** What is wrong with the saved choices, until it is fixed or closed. */
