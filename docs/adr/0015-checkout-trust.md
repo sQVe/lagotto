@@ -29,7 +29,7 @@ but the commit still holds it. Compare the staged content of such a file instead
 
 A rule that this commit has too counts as always, and so does one that the reader made in Git's own
 folder. So do all rules for other files, such as documents, lock files and `package.json`, which
-then say "Binary files differ". So do rules about anything else, such as line endings and Git LFS.
+then count as binary files. So do rules about anything else, such as line endings and Git LFS.
 
 ## Consequences
 
