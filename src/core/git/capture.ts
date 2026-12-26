@@ -7,8 +7,8 @@ import { ChildProcess } from 'effect/process';
 import { gitEnvironment } from '../gitEnvironment.ts';
 import { ReviewError } from '../review.ts';
 import { refreshCopy } from './filesNow.ts';
-import { indexPatch, readNames } from './pages.ts';
-import type { PatchIndex } from './pages.ts';
+import { indexPatch, readNames } from './pages/pages.ts';
+import type { PatchIndex } from './pages/pages.ts';
 import { git } from './run.ts';
 import type { Place } from './run.ts';
 

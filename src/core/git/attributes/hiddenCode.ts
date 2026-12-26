@@ -7,7 +7,7 @@ import { isCodePath } from '../../fileGroups.ts';
 import { ReviewError } from '../../review.ts';
 import { captureDiff, captureFile, quietOptions, wholeOptions } from '../capture.ts';
 import type { Capture } from '../capture.ts';
-import type { Entry } from '../pages.ts';
+import type { Entry } from '../pages/pages.ts';
 import { execute } from '../run.ts';
 import type { Place } from '../run.ts';
 import { readAttribute } from './attributes.ts';

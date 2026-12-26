@@ -8,11 +8,11 @@ import { findFiles } from '../findFiles.ts';
 import { ReviewError, unchangedStatus } from '../review.ts';
 import type { ReviewFile } from '../review.ts';
 import { quoteName } from './capture.ts';
-import type { Slice } from './pager.ts';
-import { indexPatch } from './pages.ts';
-import type { Entry } from './pages.ts';
+import type { Slice } from './pages/pager.ts';
+import { indexPatch } from './pages/pages.ts';
+import type { Entry } from './pages/pages.ts';
+import type { Readable } from './pages/snapshot.ts';
 import { execute, git } from './run.ts';
-import type { Readable } from './snapshot.ts';
 
 type Opened = typeof ReviewFile.Type;
 

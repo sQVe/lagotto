@@ -1,15 +1,15 @@
 import { Effect } from 'effect';
 import type { PlatformError } from 'effect';
 
-import { addLines, countLines, noLines } from '../lineRanges.ts';
-import type { Lines } from '../lineRanges.ts';
-import type { ReviewError } from '../review.ts';
+import { addLines, countLines, noLines } from '../../lineRanges.ts';
+import type { Lines } from '../../lineRanges.ts';
+import type { ReviewError } from '../../review.ts';
+import { changesWhitespace, hidesWhitespace, isOnlyWhitespace } from '../whitespace.ts';
 import type { Slice } from './pager.ts';
 import { startsOf } from './pages.ts';
 import type { Entry, PatchIndex, Quiet } from './pages.ts';
 import { readPatch } from './snapshot.ts';
 import type { Snapshot } from './snapshot.ts';
-import { changesWhitespace, hidesWhitespace, isOnlyWhitespace } from './whitespace.ts';
 
 const blank: Slice = {
   spans: [],

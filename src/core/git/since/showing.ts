@@ -7,7 +7,7 @@ import { ReviewError } from '../../review.ts';
 import type { FoundChanges } from '../../review.ts';
 import { capturePatch } from '../capture.ts';
 import { orderFiles, readGenerated } from '../orderFiles.ts';
-import type { PatchIndex } from '../pages.ts';
+import type { PatchIndex } from '../pages/pages.ts';
 import { execute, git } from '../run.ts';
 import { serve } from '../serving.ts';
 import { addCommented, versionNames, writeUnchanged } from './commented.ts';
