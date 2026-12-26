@@ -34,7 +34,7 @@ const loadAgain = (
     readonly loading?: readonly number[];
   } = {},
 ) => {
-  const files = [entry('a.ts', 0, [5, 10, 15]), entry('b.ts', 1, [5])];
+  const files = [entry('a.ts', 0, [5, 10, 15]), entry('b.ts', 1, [5, 10])];
 
   const documents = {
     rendered: new Set(loading),
@@ -145,6 +145,18 @@ test('J waits for the other changes of a preview that still loads after a load',
   move.step(1);
 
   expect(spot.chosen).toMatchObject({ index: 0, change: 0 });
+});
+
+test.for([
+  ['J', 1],
+  ['K', -1],
+] as const)('%s waits at a later change of a preview that still loads after a load', ([, way]) => {
+  const { move, spot } = loadAgain({ picked: 1, change: 1 }, { loading: [1] });
+
+  move.pickAgain();
+  move.step(way);
+
+  expect(spot.chosen).toMatchObject({ index: 1, change: 1 });
 });
 
 test('K goes back from the first change of a preview that still loads after a load', () => {

@@ -74,6 +74,21 @@ export const moving = ({
     return end === 'first' ? isFirst : change === 'last';
   };
 
+  /** Whether the next change that way is in a preview that still loads. */
+  const isUnknown = (direction: 1 | -1) => {
+    const { chosen } = spot;
+    const farEnd = direction > 0 ? 'last' : 'first';
+
+    if (chosen?.change === undefined || isAt(farEnd)) {
+      return false;
+    }
+
+    // Until it has loaded, a preview has one stop, and none for its later changes.
+    const first = stops.all()[stops.firstIn(chosen.index)];
+
+    return first?.block.index === chosen.index && isPending(first);
+  };
+
   const choose = (picked: { index: number; change?: Change; match?: 'found'; goal?: Search }) => {
     cancelSwap();
     forget();
@@ -155,8 +170,8 @@ export const moving = ({
       const last = reading.chosen();
       const end = direction > 0 ? 'first' : 'last';
 
-      // Its other changes are not known yet, and going on would pass them by.
-      if (last && isPending(last) && isAt(end)) {
+      // Going on would pass by changes that are not known yet.
+      if (isUnknown(direction)) {
         return;
       }
 
