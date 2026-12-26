@@ -121,7 +121,8 @@ Use a review with folders and enough files to scroll the tree.
 1. Hold Ctrl, or ⌘ on macOS, and click a file. Expect that file and the current one in the diff,
    every file still in the tree and a bar “2 files selected” at the bottom, with a cross. Add
    another, then take the first away. Clear them, do the same on the current file and expect it
-   alone. Expect the current file in bold among the selected ones.
+   alone. Expect the current file in bold among the selected ones. Expect selected files next to
+   each other to form one block, with round corners only at its top and bottom.
 2. Click a file, then another one with Shift. Expect every file between them. Shift+click one on the
    other side of the first. Hold Ctrl and click a folder twice, open and closed. Expect all its
    files to come and go, and a closed folder to look selected.

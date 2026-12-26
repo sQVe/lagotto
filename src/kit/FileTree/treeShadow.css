@@ -3,13 +3,16 @@
 [data-type='item'] {
   --inset-start: var(--space-5);
   --inset-end: var(--space-1);
+  --round-top: var(--radius-control);
+  --round-bottom: var(--radius-control);
 
   padding-inline: 0 calc(var(--space-5) - var(--inset-end));
   border: 0 solid transparent;
   border-inline-width: var(--inset-start) var(--inset-end);
   border-radius: calc(var(--radius-control) + var(--inset-start))
     calc(var(--radius-control) + var(--inset-end)) calc(var(--radius-control) + var(--inset-end))
-    calc(var(--radius-control) + var(--inset-start)) / var(--radius-control);
+    calc(var(--radius-control) + var(--inset-start)) / var(--round-top) var(--round-top)
+    var(--round-bottom) var(--round-bottom);
   background-clip: padding-box;
 
   /* High contrast mode shows transparent borders. */
@@ -23,6 +26,15 @@
 [data-hides-current] {
   background-color: var(--color-control-selected);
   color: var(--color-control-selected-text);
+}
+
+/* Selected files in a row join into one block. */
+[data-selected]:has(+ [data-selected]) {
+  --round-bottom: 0;
+}
+
+[data-selected] + [data-selected] {
+  --round-top: 0;
 }
 
 /* The tree also rings the row a pointer picked, which its fill already shows. */
