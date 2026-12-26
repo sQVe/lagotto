@@ -42,7 +42,7 @@ it.effect('opens another file from the list', () =>
       .resolve(ReadReview, loaded)
       .expectMount(ResizePanel({}))
       .childEmit(FileTree, { _tag: 'Selected', index: 1 })
-      .expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' }))
+      .expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yaml, Added' }))
       .toExist();
   }),
 );

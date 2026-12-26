@@ -1,7 +1,36 @@
 diff --git a/dist/render/FileTreeView.js b/dist/render/FileTreeView.js
-index acb0fd618cf8651478032b6b9581ce9f278d3dd7..36da3ed2a257e75ed6108d203ab6fcfc780f8178 100644
+index acb0fd618cf8651478032b6b9581ce9f278d3dd7..ada5728a5924e72270dabcc03591f777e3ea39d3 100644
 --- a/dist/render/FileTreeView.js
 +++ b/dist/render/FileTreeView.js
+@@ -89,8 +89,8 @@ function shouldRecycleWindow(previous, next) {
+ function getEventRowButton(target) {
+ 	return target instanceof window.Element ? target.closest("button[data-type=\"item\"]") : null;
+ }
+-function computeStickyRowsFromCandidates(candidates, scrollTop, itemHeight, totalRowCount) {
+-	return candidates.map((candidate, slotDepth) => {
++function computeStickyRowsFromCandidates(candidates, scrollTop, itemHeight, totalRowCount, viewportHeight) {
++	return candidates.slice(0, Math.max(0, Math.floor(viewportHeight / itemHeight) - 1)).map((candidate, slotDepth) => {
+ 		const defaultTop = slotDepth * itemHeight;
+ 		const nextBoundaryIndex = candidate.subtreeEndIndex + 1;
+ 		if (nextBoundaryIndex >= totalRowCount) return {
+@@ -108,7 +108,7 @@ function computeFileTreeViewLayoutState({ controller, scrollRows, itemHeight, ov
+ 	const visibleCount = controller.getVisibleCount();
+ 	const stickyCandidates = stickyFolders && visibleCount > 0 && scrollTop < visibleCount * itemHeight ? controller.getStickyRowCandidates(scrollTop, itemHeight) : [];
+ 	const visibleRows = stickyCandidates == null && stickyFolders && visibleCount > 0 ? controller.getVisibleRows(0, visibleCount - 1) : [];
+-	const stickyRows = stickyCandidates == null ? void 0 : computeStickyRowsFromCandidates(stickyCandidates, scrollTop, itemHeight, visibleCount);
++	const stickyRows = stickyCandidates == null ? void 0 : computeStickyRowsFromCandidates(stickyCandidates, scrollTop, itemHeight, visibleCount, viewportHeight);
+ 	const snapshot = computeFileTreeLayout(visibleRows, {
+ 		itemHeight,
+ 		overscan,
+@@ -118,7 +118,7 @@ function computeFileTreeViewLayoutState({ controller, scrollRows, itemHeight, ov
+ 		viewportHeight
+ 	});
+ 	const previewStickyCandidates = stickyFolders && scrollTop <= 0 && visibleCount > 0 ? controller.getStickyRowCandidates(1, itemHeight) : [];
+-	const overlayRows = previewStickyCandidates != null && scrollTop <= 0 ? computeStickyRowsFromCandidates(previewStickyCandidates, 1, itemHeight, visibleCount) : stickyFolders && scrollTop <= 0 && visibleRows.length > 0 ? computeStickyRows(visibleRows, 1, itemHeight) : snapshot.sticky.rows;
++	const overlayRows = previewStickyCandidates != null && scrollTop <= 0 ? computeStickyRowsFromCandidates(previewStickyCandidates, 1, itemHeight, visibleCount, viewportHeight) : stickyFolders && scrollTop <= 0 && visibleRows.length > 0 ? computeStickyRows(visibleRows, 1, itemHeight) : snapshot.sticky.rows;
+ 	return {
+ 		overlayHeight: overlayRows.reduce((maxBottom, entry) => Math.max(maxBottom, entry.top + itemHeight), 0),
+ 		overlayRows,
 @@ -833,7 +833,7 @@ function FileTreeView(viewProps) {
  	});
  	const previous = windowRef.current;

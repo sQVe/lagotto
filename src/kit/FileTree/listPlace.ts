@@ -1,3 +1,12 @@
+import type { FileTreeVisibleRow } from '@pierre/trees';
+
+import { rowHeights } from '../style/rowHeights.ts';
+
+type Row = Pick<
+  FileTreeVisibleRow,
+  'index' | 'ancestorPaths' | 'isFocused' | 'isSelected' | 'path'
+>;
+
 interface Kept {
   /** The current file, unless it can have another number afterwards. */
   readonly index: number | undefined;
@@ -68,4 +77,32 @@ export const listPlace = (
       cancelAnimationFrame(restoring);
     },
   };
+};
+
+/** Whether a row shows in a list of this height, below the folders that stick to the top. */
+const isInSight = ({ index, ancestorPaths }: Row, scrolled: number, height: number) => {
+  const { fileRow } = rowHeights;
+  const top = index * fileRow - scrolled;
+  // The patch of the tree leaves room for one row below those folders.
+  const folders = Math.min(ancestorPaths.length, Math.floor(height / fileRow) - 1);
+
+  // At a fractional display scale, both sizes are rounded and can be short by a part of a pixel.
+  return top + 1 >= folders * fileRow && top + fileRow <= height + 1;
+};
+
+/**
+ * The row that the reader picked and that goes out of sight when the height of the list changes.
+ * What appears below the list can cover its end, and more folders stick to the top of a higher one.
+ * This looks at places in the list, because the tree moves a picked row that it stops drawing.
+ */
+export const coveredPick = (
+  rows: readonly Row[],
+  scrolled: number,
+  before: number,
+  after: number,
+): Row | undefined => {
+  const seen = rows.filter((row) => isInSight(row, scrolled, before));
+  const picked = seen.findLast(({ isFocused, isSelected }) => isFocused || isSelected);
+
+  return picked && !isInSight(picked, scrolled, after) ? picked : undefined;
 };

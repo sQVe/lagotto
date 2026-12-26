@@ -33,17 +33,17 @@ it.effect('N and P follow the files listed, in their order, and stop at the ends
     });
 
     scene.resolve(ReadReview, folders).expectMount(ResizePanel({}));
-    heading.toHaveText('docs/guide.mdModified');
+    heading.toHaveText('docs/guide.md, Modified');
     scene.fireDocument('keydown', { key: 'p' });
-    heading.toHaveText('docs/guide.mdModified');
+    heading.toHaveText('docs/guide.md, Modified');
     scene.fireDocument('keydown', { key: 'n' });
-    heading.toHaveText('src/a.test.tsModified');
+    heading.toHaveText('src/a.test.ts, Modified');
     scene.fireDocument('keydown', { key: 'n' }).fireDocument('keydown', { key: 'n' });
-    heading.toHaveText('src/a.tsModified');
+    heading.toHaveText('src/a.ts, Modified');
 
     scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: '.ts' });
     scene.fireDocument('keydown', { key: 'p' }).fireDocument('keydown', { key: 'p' });
-    heading.toHaveText('src/a.test.tsModified');
+    heading.toHaveText('src/a.test.ts, Modified');
   }),
 );
 
