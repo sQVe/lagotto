@@ -84,11 +84,31 @@ const avifSize = (width: number, height: number) => {
   return bytes;
 };
 
-/** Made of tiles, which have a size of their own. */
-const avif = (width: number, height: number) =>
-  Buffer.concat([box('avif\0\0\0\0'), avifSize(512, 512), avifSize(width, height)]);
+const namedBox = (name: string, content: Buffer) => {
+  const start = Buffer.alloc(8);
 
-const cut = (picture: Buffer) => picture.subarray(0, 12);
+  start.writeUInt32BE(start.length + content.length);
+  start.write(name, 4, 'latin1');
+
+  return Buffer.concat([start, content]);
+};
+
+const longBox = (name: string, content: Buffer) => {
+  const start = Buffer.alloc(16);
+
+  start.writeUInt32BE(1);
+  start.write(name, 4, 'latin1');
+  start.writeBigUInt64BE(BigInt(start.length + content.length), 8);
+
+  return Buffer.concat([start, content]);
+};
+
+/** Made of tiles, which have a size of their own. */
+const description = (width: number, height: number) =>
+  namedBox('meta', Buffer.concat([avifSize(512, 512), avifSize(width, height)]));
+
+const avif = (width: number, height: number) =>
+  Buffer.concat([box('avif\0\0\0\0'), description(width, height)]);
 
 test('reads the image type from the bytes', () => {
   const gif = Buffer.from('GIF89a');
@@ -132,8 +152,29 @@ test.for([
   expect(pictureAddress(picture(8000, 6000))).toContain('data:image/');
 });
 
-test('keeps a picture that does not say how large it is', () => {
-  for (const picture of [png(1, 1), jpeg(1, 1), emptyWebp('VP8 '), emptyWebp('VP8L')]) {
-    expect(pictureAddress(cut(picture))).toContain('data:image/');
-  }
+test.for([
+  ['data', namedBox],
+  ['data with a long length', longBox],
+] as const)('reads the size of an AVIF with its %s first', ([, dataBox]) => {
+  const start = box('avif\0\0\0\0');
+  const data = dataBox('mdat', Buffer.concat([Buffer.from('meta'), avifSize(16_000, 16_000)]));
+  const large = Buffer.concat([start, data, description(16_000, 16_000)]);
+  const small = Buffer.concat([start, data, description(800, 600)]);
+
+  expect(pictureAddress(large)).toBeUndefined();
+  expect(pictureAddress(small)).toContain('data:image/avif;');
+});
+
+test.for([
+  ['PNG', png, 20],
+  ['GIF', sizedGif, 8],
+  ['JPEG', jpeg, 33],
+  ['lossy WebP', lossyWebp, 20],
+  ['lossless WebP', losslessWebp, 20],
+  ['extended WebP', extendedWebp, 20],
+  ['AVIF', avif, 60],
+] as const)('keeps a %s that ends before its size', ([, picture, length]) => {
+  const whole = picture(16_000, 16_000);
+
+  expect(pictureAddress(whole.subarray(0, length))).toContain('data:image/');
 });

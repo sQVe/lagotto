@@ -102,19 +102,46 @@ const jpegPixels = (bytes: Buffer) => {
   return 0;
 };
 
-/** The largest size named before the image data. The others are of tiles and thumbnails. */
+const box = { name: 4, content: 8, longLength: 8, longContent: 16 };
+
+/** Where the box that starts here ends. A length of 0 means the end of the file, and 1 a longer number. */
+const boxEnd = (bytes: Buffer, start: number) => {
+  const length = bytes.readUInt32BE(start);
+  const long = length === 1 && start + box.longContent <= bytes.length;
+  const all = long ? Number(bytes.readBigUInt64BE(start + box.longLength)) : length;
+
+  return all < box.content ? bytes.length : Math.min(start + all, bytes.length);
+};
+
+/** Goes from box to box, because the image data can come first and hold any bytes. */
+const avifDescription = (bytes: Buffer) => {
+  let start = 0;
+
+  while (start + box.content <= bytes.length) {
+    const end = boxEnd(bytes, start);
+
+    if (bytes.toString('latin1', start + box.name, start + box.content) === 'meta') {
+      return bytes.subarray(start, end);
+    }
+
+    start = end;
+  }
+
+  return bytes.subarray(start);
+};
+
+/** The largest size the description names. The others are of tiles and thumbnails. */
 const avifPixels = (bytes: Buffer) => {
   const { width, height, end } = places.avif;
-  const data = bytes.indexOf('mdat');
-  const boxes = data === -1 ? bytes : bytes.subarray(0, data);
+  const description = avifDescription(bytes);
   let largest = 0;
-  let size = boxes.indexOf('ispe');
+  let size = description.indexOf('ispe');
 
-  while (size !== -1 && size + end <= boxes.length) {
-    const pixels = boxes.readUInt32BE(size + width) * boxes.readUInt32BE(size + height);
+  while (size !== -1 && size + end <= description.length) {
+    const pixels = description.readUInt32BE(size + width) * description.readUInt32BE(size + height);
 
     largest = Math.max(largest, pixels);
-    size = boxes.indexOf('ispe', size + end);
+    size = description.indexOf('ispe', size + end);
   }
 
   return largest;
