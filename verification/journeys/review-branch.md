@@ -231,8 +231,8 @@ Use a TypeScript branch where a changed file calls a function from a file that d
 
 1. Hold Ctrl, or ⌘ on macOS, and point at names in the diff. Expect a line under each name, and none
    under keywords, comments and code in other languages. Click the function. Expect its definition
-   and its uses beside the diff, with “Not changed” beside files outside the review, and the diff to
-   stay where it is.
+   and its uses beside the diff, with “Not changed” beside files outside the review, code in the
+   colors of the diff, and the diff to stay where it is.
 2. Go to a use in a changed file, also one in code that is hidden or in a closed file. Expect the
    diff at that name, with the name marked, and the list still open.
 3. Go to the definition. Expect its file in place of the list, at that name. Press Backspace and

@@ -148,3 +148,25 @@ it.effect('says how many files are too long, and reads one that Git no longer tr
     expect(found).toMatchObject({ definitions: { places: [{ path: 'price.ts' }] }, tooLong: 1 });
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect('gives the whole start of a line, which its colors depend on', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+    const lead = "const text = 'words that are longer than what a list shows' + ";
+
+    yield* write({ 'use.ts': "import { total } from './price';\n" + lead + 'total;' });
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+
+    const { findName } = yield* readReview(root);
+
+    const found = yield* findName({
+      path: 'use.ts',
+      side: 'after',
+      line: 2,
+      character: lead.length,
+    });
+
+    expect(found?.uses.places.at(-1)?.excerpt).toEqual([lead, 'total', ';']);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

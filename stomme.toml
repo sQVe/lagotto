@@ -459,6 +459,10 @@ imports = [
   "ui/DiffView/scroll/scroller",
 ]
 
+[modules."ui/DiffView/codeColors"]
+path = "src/ui/DiffView/codeColors.ts"
+imports = ["ui/DiffView/pages/pageRenderer"]
+
 [modules."ui/DiffView/comments"]
 path = "src/ui/DiffView/comments"
 public = [
@@ -687,6 +691,7 @@ imports = [
 
 [modules."ui/DiffView/pages/pageRenderer"]
 path = "src/ui/DiffView/pages/pageRenderer"
+public = ["src/ui/DiffView/pages/pageRenderer/diffTheme.ts"]
 imports = [
   "kit/style/codeStyle",
   "kit/style/rowHeights",
@@ -1072,6 +1077,7 @@ imports = [
   "ui/ActionMenu",
   "ui/CommandMenu",
   "ui/DiffView/DiffView",
+  "ui/DiffView/codeColors",
   "ui/DiffView/comments",
   "ui/DiffView/gaps",
   "ui/DiffView/pageReaders",

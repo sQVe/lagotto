@@ -325,6 +325,31 @@
   }
 }
 
+/* The colors that the lines have in the diff. The name keeps its own. */
+::highlight(code-keyword) {
+  color: var(--color-syntax-keyword);
+}
+
+::highlight(code-string) {
+  color: var(--color-syntax-string);
+}
+
+::highlight(code-comment) {
+  color: var(--color-syntax-comment);
+}
+
+::highlight(code-constant) {
+  color: var(--color-syntax-constant);
+}
+
+::highlight(code-function) {
+  color: var(--color-syntax-function);
+}
+
+::highlight(code-parameter) {
+  color: var(--color-syntax-parameter);
+}
+
 .placeNote {
   flex: none;
   color: var(--color-text-quiet);
