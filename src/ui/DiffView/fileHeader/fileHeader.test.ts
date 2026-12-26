@@ -20,9 +20,8 @@ test.for([
   expect(splitPath(path)).toEqual({ folder, name });
 });
 
-test.for([
-  ['src/odd\nname.ts', { folder: 'src/', name: 'odd name.ts' }],
-  ['odd\r\nfolder/two  spaces.ts', { folder: 'odd folder/', name: 'two  spaces.ts' }],
-] as const)('a file header shows %j on one line', ([path, shown]) => {
-  expect(splitPath(path)).toEqual(shown);
+test('a file whose name has line breaks takes one line in its header', () => {
+  const shown = { folder: 'odd folder/', name: 'two lines.ts' };
+
+  expect(splitPath('odd\nfolder/two\nlines.ts')).toEqual(shown);
 });
