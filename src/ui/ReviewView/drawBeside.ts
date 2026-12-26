@@ -14,6 +14,7 @@ import {
   shareOf,
 } from '../beside/beside.ts';
 import { commentList } from '../beside/commentList.ts';
+import { describeAbsence } from '../beside/commentText.ts';
 import { DividePanes, PaneKeys } from '../beside/paneKeys.ts';
 import { commands, commentsName, keysOf } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
@@ -204,6 +205,7 @@ const drawComments = (h: H, model: Ready) => {
   const list = commentList(h, {
     comments: listed,
     files: review.files,
+    absence: describeAbsence(review),
     chosen: chosenComment(beside, listed)?.id,
     picked: (id) => ReviewMessage.ChoseComment({ id }),
     opened: (id) => ReviewMessage.ClickedComment({ id }),
