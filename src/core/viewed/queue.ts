@@ -33,12 +33,23 @@ export const ClearedFile = Schema.Struct({
   deleted: Schema.Boolean,
   /** A fingerprint of everything it changed by then. */
   print: Schema.String,
+  /** Stands for all that it held by then, unless Git did not say. */
+  content: Schema.optionalKey(Schema.String),
 });
 
 type Queue = readonly (typeof QueuedFile.Type)[];
 type Cleared = readonly (typeof ClearedFile.Type)[];
 
 export const keyOf = ({ path, deleted }: MarkedFile): string => JSON.stringify([path, deleted]);
+
+/** Whether a cleared file was edited since, and not only compared with something else. */
+export const isEditedSince = (file: typeof ClearedFile.Type, now: ChangedLines): boolean => {
+  const isSame = file.content !== undefined && file.content === now.content;
+  // Another base can also add a rename or a mode that nobody saw.
+  const isOnlyCompared = isSame && now.isPlain === true;
+
+  return !isOnlyCompared && file.print !== printOf(now);
+};
 
 /** Takes files out of the queue, and puts others first in it unless they wait there already. */
 export const requeue = (
@@ -76,7 +87,16 @@ export const clearFiles = (cleared: Cleared, places: readonly PlacedFile[]): Cle
   const left = cleared.filter((file) => !moved.has(keyOf(file)));
 
   const added = places.flatMap(({ path, deleted, place, changes }) =>
-    place === 'cleared' && changes ? [{ path, deleted, print: printOf(changes) }] : [],
+    place === 'cleared' && changes
+      ? [
+          {
+            path,
+            deleted,
+            print: printOf(changes),
+            ...(changes.content === undefined ? {} : { content: changes.content }),
+          },
+        ]
+      : [],
   );
 
   return [...left, ...added];

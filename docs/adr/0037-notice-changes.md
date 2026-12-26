@@ -11,9 +11,12 @@ answer must not disturb the reading or slow the computer down.
 
 ## Decision
 
-While the window is visible, ask Git what differs from the merge base, and compare the answer with
-the same one from when the review was loaded. Only content, file modes and names count. A file that
-is saved again without a change does not, and a file that is put back stops counting.
+While the window is visible, ask Git what differs from the base, and compare the answer with the
+same one from when the review was loaded. Find the base again in the way of
+[ADR 0026](./0026-compared-changes.md), with the commit of the review as the last one. So a parent
+branch that moves, is rewritten or is deleted says nothing on its own, until it takes in the commits
+of this branch. Only content, file modes and names count. A file that is saved again without a
+change does not, and a file that is put back stops counting.
 
 Let Git list the files, and compare the bytes on the disk ourselves. Asking Git for the id of an
 edited file would run its filters, which can be slow, and can give another answer than the diff for
