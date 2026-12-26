@@ -56,7 +56,7 @@ const endsOf = (reason: string, name: string) => {
   return ends;
 };
 
-/** How much of a path a text ends with, or 0 when that is less than the file name. */
+/** How much of a path a text ends with. A whole folder name counts for more than a part of one. */
 const sharedEnd = (text: string, path: string) => {
   const rooted = '/' + path;
   let length = 0;
@@ -65,7 +65,11 @@ const sharedEnd = (text: string, path: string) => {
     length += 1;
   }
 
-  return length < nameOf(path).length ? 0 : length;
+  if (length < nameOf(path).length) {
+    return 0;
+  }
+
+  return rooted.at(-1 - length) === '/' ? length + 1 : length;
 };
 
 /** Whether a reason names a file of the repository other than the quoted ones. */

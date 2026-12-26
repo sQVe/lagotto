@@ -48,11 +48,13 @@ const prepare = Effect.gen(function* () {
   yield* write('main.ts', "import { take } from './queue.ts';\n\ntake(5);\n");
   yield* write('queue.ts', 'export const take = () => 1;\n');
   yield* write('other.ts', 'export const other = 1;\n');
+  yield* write('before.ts', 'export const first = 1;\nexport const second = 2;\n');
   yield* runGit(root, ['add', '.']);
   yield* runGit(root, ['commit', '-qm', 'Base']);
   yield* runGit(root, ['switch', '-qc', 'feature']);
   yield* write('queue.ts', 'export const take = (limit: number) => limit;\n');
   yield* write('other.ts', 'export const other = 2;\n');
+  yield* runGit(root, ['mv', 'before.ts', 'after.ts']);
   yield* write('pnpm-lock.yaml', 'lockfileVersion: 9\n');
 
   const install = Effect.fn('install')(function* (script: string) {
@@ -120,6 +122,10 @@ it.live.each([
   ['a file elsewhere outside the checkout', { ...claimed, elsewhere: outside('../secret.ts') }],
   ['a file elsewhere at a full path', { ...claimed, elsewhere: outside('/etc/hostname') }],
   ['a reason about a file that it does not quote', { ...claimed, elsewhere: undefined }],
+  [
+    'a reason about the old name of another file',
+    { ...claimed, reason: 'Taken from before.ts', elsewhere: undefined },
+  ],
   ['a claim of another shape', { path: 'queue.ts' }],
 ] as const)('leaves out %s and keeps the others', ([, wrong]) =>
   Effect.gen(function* () {

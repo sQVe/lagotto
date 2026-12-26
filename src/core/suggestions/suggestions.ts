@@ -185,7 +185,8 @@ export const suggestFiles: (
     }
 
     const unchanged = yield* review.listUnchanged;
-    const all = [...review.files.map(({ path }) => path), ...unchanged];
+    const changed = review.files.flatMap(({ path, from }) => [path, from ?? path]);
+    const all = [...changed, ...unchanged];
     const suggestions = new Map<number, Suggested>();
 
     for (const item of answer.value.files) {

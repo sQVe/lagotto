@@ -26,8 +26,9 @@ test('finds the quoted line nearest to the named one', () => {
 });
 
 const files = {
-  quoted: ['src/git.ts', 'src/old.ts', 'src/app/host.ts', 'web/[id]/page.tsx'],
+  quoted: ['src/git.ts', 'src/old.ts', 'src/app/host.ts', 'web/[id]/page.tsx', 'webapp/page.tsx'],
   all: [
+    'app/page.tsx',
     '.gitignore',
     'web/+page.svelte',
     'web/[slug].tsx',
@@ -61,6 +62,8 @@ test.for([
   ['Called by ([slug].tsx)', true],
   ['Called by rerun.py, run.pyc and run.py.bak', false],
   ['Called by my-run.py', false],
+  ['Called by app/page.tsx', true],
+  ['Called by webapp/page.tsx', false],
   ['Drawn by +page.svelte', true],
   ['Drawn by [slug].tsx', true],
   ['Drawn by (web)/[slug]/page.tsx', true],
