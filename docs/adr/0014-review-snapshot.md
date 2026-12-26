@@ -106,8 +106,8 @@ numbers that we picked from measurements. Refuse such a version like one that ta
 Jumps have stable positions and page requests cannot mix later edits into a loaded review. Opening a
 review scans both diffs and needs temporary disk space proportional to them. Loading again picks up
 edits, and needs space for two snapshots for about half a minute. A cleanup that never ends would
-keep the app running without a window. Rows bound the work per page, but a very long line can still
-be costly.
+keep the app running without a window. Stopping its runner ends such an app after a few seconds.
+Rows bound the work per page, but a very long line can still be costly.
 
 ## Alternatives considered
 

@@ -25,4 +25,5 @@ ports and branch titles. Stop one and reload the other. It should still show its
 ## Cleanup
 
 Close only the tabs and windows you opened. Stop the runners with Ctrl+C. Check that the run records
-are gone. Remove only the temporary repositories this run created, after saving evidence elsewhere.
+are gone, and that the runners left no folder with a file named `snapshot` in the temporary folder.
+Remove only the temporary repositories this run created, after saving evidence elsewhere.
