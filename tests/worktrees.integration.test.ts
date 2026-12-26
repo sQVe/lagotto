@@ -343,3 +343,35 @@ it.live('knows a branch that follows another one from one that is pushed', () =>
     expect(new Set(branches.map(({ remote }) => remote))).toEqual(new Set(['none']));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.live('leaves the comparison unknown without a default branch', () =>
+  Effect.gen(function* () {
+    const { root, client, addWorktree } = yield* start;
+    yield* client.readReview({});
+    yield* addWorktree('detached', '--detach');
+    yield* runGit(root, ['branch', '-m', 'other']);
+
+    const { branches } = yield* client.findBranches();
+    expect(branches.map(({ isAhead }) => isAhead)).toEqual([null, null]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('lists the checkout of a submodule after another worktree of it was deleted', () =>
+  Effect.gen(function* () {
+    const { files, outside, root } = yield* start;
+    const inner = root + '/inner';
+    const gone = outside + '/gone';
+
+    yield* runGit(root, ['-c', 'protocol.file.allow=always', 'submodule', 'add', root, 'inner']);
+    yield* runGit(inner, ['worktree', 'add', '-qb', 'gone', gone]);
+
+    const client = yield* connectTo(gone);
+
+    yield* client.readReview({});
+    yield* files.remove(gone, { recursive: true });
+    yield* runGit(inner, ['worktree', 'prune']);
+
+    const { branches } = yield* client.findBranches();
+    expect(branches.map(({ folder }) => folder)).toEqual([inner]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
