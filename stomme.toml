@@ -143,7 +143,7 @@ imports = []
 
 [modules."core/comments"]
 path = "src/core/comments"
-public = ["src/core/comments/file.ts", "src/core/comments/quotes.ts"]
+public = ["src/core/comments/file.ts", "src/core/comments/order.ts", "src/core/comments/quotes.ts"]
 imports = ["core/lineRanges", "core/review", "core/savedFile"]
 
 [modules."core/editor"]
@@ -1265,7 +1265,7 @@ imports = ["kit/keyboard/platform", "kit/overlays/Tooltip"]
 
 [modules."ui/comments"]
 path = "src/ui/comments.ts"
-imports = ["core/review", "kit/controls/button", "kit/plural"]
+imports = ["core/comments", "core/review", "kit/controls/button", "kit/plural"]
 
 [modules."ui/fileSelection"]
 path = "src/ui/fileSelection.ts"

@@ -11,7 +11,8 @@ import { afterSave, refuseLoad } from '../versions/loading.ts';
 
 type Shown = typeof ShownComment.Type;
 
-const countDeleted = ({ deletedComments }: Ready) => deletedComments.flat().length;
+const countDeleted = ({ deletedComments }: Ready) =>
+  deletedComments.flatMap(({ comments }) => comments).length;
 
 const drop = (before: Ready, comments: readonly Shown[]) => {
   const { model, saving } = saveComments(dropComments(before, comments));

@@ -25,7 +25,9 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
 3. Select long.txt. Drag from Line 3 down the added side. Keep the button pressed, scroll past the
    first screen, then extend through Line 58. Check that the selection still starts at Line 3, ends
    at Line 58 and includes no gutter numbers. Save a screenshot. Double-click a word in code and in
-   rendered Markdown, then copy. Expect just that word each time. Scroll to Line 2000.
+   rendered Markdown, then copy. Expect just that word each time. Triple-click in both, also where
+   the buttons of a selection come up. Expect the whole line and the whole paragraph, and nothing
+   marked as viewed. Scroll to Line 2000.
 4. Scroll with the pointer over the docked header. Focus its title and use Page Down. Select a few
    words, collapse long.txt from the docked header and reopen it. The selection should be clear.
    Collapse it again. Select it in the tree and expect it to stay closed. Click its header to expand
@@ -857,13 +859,16 @@ file with two changes and hidden lines between them.
    tooltip. Delete the comments of a file and expect its speech bubble to go.
 3. Select a few words and press C. Expect them underlined, also after a reload. Select from one line
    into the next and expect exactly that text underlined. Select all the text of two lines, without
-   the space before it, and expect both lines lit up and nothing underlined.
+   the space before it, and expect both lines lit up and nothing underlined. Triple-click a line far
+   from the current change, press C and expect a box under that line.
 4. Write a comment in a long file, scroll several screens away without leaving it and type. Expect
    the letters in the comment and no command to run. Make the window wide enough for the other
    layout, and expect the same.
 5. Start a comment, write nothing and click a button below it. Expect the box gone and the button to
    have worked. Comment on a line between hidden ones after showing the whole file, then hide them
    again. Expect the comment at the nearest line, with the number of its own and a dotted bend.
+   Write three comments on one line, click the bin of the second and press Ctrl+Z. Expect them in
+   the same order as before, also after a reload.
 6. Click the bin of two comments. Expect “2 comments deleted.” Press Ctrl+Z twice and expect both
    back. Delete one, then run Delete all comments with Ctrl+K. Press Ctrl+Z and expect all of those
    back in their places. Press it again and expect the first one. Empty a comment, press Escape and
