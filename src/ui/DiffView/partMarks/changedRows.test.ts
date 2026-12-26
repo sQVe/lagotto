@@ -196,3 +196,12 @@ test('a change ends at its lowest row, also when more lines are removed than add
   expect(lastChangedRow(rows, 0, Infinity)).toBe(2);
   expect(lastChangedRow(rows, 3, Infinity)).toBeUndefined();
 });
+
+test('takes the unchanged lines that a comment is about, by their new numbers', () => {
+  for (const layout of ['split', 'unified'] as const) {
+    const rows = rowsOf(page, layout);
+
+    expect(linesBetween(rows, 0, 9, [[22, 22]])).toEqual(linesFrom([11, 12], [21, 22, 23]));
+    expect(linesBetween(rows, 0, 1, [[20, 22]])).toEqual(linesFrom([], [20]));
+  }
+});

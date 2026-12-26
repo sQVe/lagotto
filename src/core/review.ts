@@ -48,6 +48,8 @@ export const layouts = {
   gaps: Schema.optionalKey(Schema.Array(Gap)),
   additions: Schema.Int,
   deletions: Schema.Int,
+  /** The unchanged new lines that comments are about, which the reader has to view too. */
+  commented: Schema.optionalKey(LineRanges),
 };
 
 const Quiet = Schema.Struct({
@@ -103,7 +105,14 @@ export const BaseNote = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('mixed') }),
 ]);
 
+/** A review shows all changes of the branch, or only those since an earlier load. */
+const View = Schema.Literals(['whole', 'since']);
+
 export const Review = Schema.Struct({
+  /** Names what was loaded, to show it in another view without loading again. */
+  id: Schema.String,
+  /** When the version was loaded that this is compared with, if it is. */
+  since: Schema.optionalKey(Schema.Finite),
   branch: Schema.String,
   base: Schema.String,
   /** The default branch, when the reader chose another one to compare with. */
@@ -448,15 +457,39 @@ export const Bases = Schema.Struct({
   others: Schema.Array(Schema.String),
 });
 
+const OpenedReview = Schema.Struct({ review: Review, marks: Marks, comments: Comments });
+
 export class Reviews extends RpcGroup.make(
   /** Without a base, it is the one last chosen for the branch. */
   Rpc.make('readReview', {
     payload: { base: Schema.optionalKey(PickedBase) },
-    success: Schema.Struct({ review: Review, marks: Marks, comments: Comments }),
+    success: OpenedReview,
+    error: ReviewError,
+  }),
+  /** Shows a review that another connection has loaded, without loading again. */
+  Rpc.make('showLoaded', {
+    payload: { id: Schema.String, view: View },
+    success: OpenedReview,
     error: ReviewError,
   }),
   Rpc.make('findBases', { success: Bases, error: ReviewError }),
   Rpc.make('findChanges', { success: Schema.NullOr(FoundChanges), error: ReviewError }),
+  /** Finds what the review can be compared with, or nothing when there is nothing earlier. */
+  Rpc.make('findSince', {
+    success: Schema.NullOr(
+      Schema.Struct({
+        /** When that was loaded. */
+        opened: Schema.Finite,
+        edits: Schema.Int,
+      }),
+    ),
+    error: ReviewError,
+  }),
+  /** Says which comments were copied, so that a later load is compared with this one. */
+  Rpc.make('noteCopy', {
+    payload: { comments: Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })) },
+    error: ReviewError,
+  }),
   /** The files that moved go to their places after the marks are saved. */
   Rpc.make('saveMarks', {
     payload: { marks: Schema.Array(Mark), places: Schema.optionalKey(Schema.Array(Placed)) },

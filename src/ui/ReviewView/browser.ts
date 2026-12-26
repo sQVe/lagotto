@@ -6,7 +6,7 @@ import { isUsable, readFonts } from '../../kit/style/codeStyle.ts';
 import { selectedLine } from '../DiffView/selection/painted.ts';
 import { ignoreTyping } from '../DiffView/strayTyping.ts';
 import { controlOf, Setting } from '../settingsDialog/settingsDialog.ts';
-import { ReviewMessage } from './definition.ts';
+import { copiedComments, ReviewMessage } from './definition.ts';
 
 export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'switch' }, () =>
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
@@ -300,11 +300,12 @@ export const MoveToArea = Command.make(
 
 export const CopyComments = Command.make(
   'CopyComments',
-  { args: { text: Schema.String } },
-  ({ text }) =>
+  { args: { text: Schema.String, ...copiedComments } },
+  ({ text, ...copied }) =>
     Effect.tryPromise(() => latestCopy(navigator.clipboard.writeText(text))).pipe(
       Effect.match({
-        onSuccess: () => ReviewMessage.CopiedComments(),
+        onSuccess: (isCopied) =>
+          isCopied ? ReviewMessage.CopiedComments(copied) : ReviewMessage.NotedCopy(),
         onFailure: () => ReviewMessage.FailedCopy(),
       }),
     ),

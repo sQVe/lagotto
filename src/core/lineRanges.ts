@@ -79,6 +79,10 @@ export const removeLines = (lines: Lines, removed: Lines): Lines => ({
   new: cut(lines.new, removed.new),
 });
 
+/** The lines that are in both. */
+export const sharedLines = (one: Lines, other: Lines): Lines =>
+  removeLines(one, removeLines(one, other));
+
 export const countLines = (lines: Lines): number =>
   [...lines.old, ...lines.new].reduce((total, [from, to]) => total + to - from + 1, 0);
 

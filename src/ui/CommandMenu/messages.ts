@@ -20,6 +20,7 @@ export const HotkeyCommand = Schema.Literals([
   'copy',
   'beside',
   'backInDiff',
+  'since',
   'similar',
   'names',
   'openBeside',
