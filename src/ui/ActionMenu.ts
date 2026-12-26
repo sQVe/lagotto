@@ -13,7 +13,7 @@ import { FileView, Shown, ShownFile } from './DiffView/DiffView.ts';
 import { viewActions, wholeActions } from './DiffView/gaps/gaps.ts';
 import { selectionOf } from './DiffView/partMarks/selectionMenu.ts';
 import { foldFoldersNames } from './folding.ts';
-import { clearNames, moveNames, returnName } from './queue.ts';
+import { clearNames, describeMany, moveNames, returnName } from './queue.ts';
 
 type OpenedMenu = typeof OpenedMenu.Type;
 
@@ -143,18 +143,14 @@ const subjects = (index: number, { selection }: Pick<Moving, 'selection'>) =>
   selection.length > 1 && selection.includes(index) ? selection : [index];
 
 const moveManyActions = (files: readonly number[], { waiting, unread, viewed }: Moving) => {
-  const isWaiting = files.filter((index) => waiting.includes(index)).length;
-  const count = plural(files.length, 'file');
-  const isEvery = isWaiting === files.length;
+  const { review, putOff, canPutOff } = describeMany(files, waiting);
   const isDone = files.some((index) => unread.includes(index) || viewed.includes(index));
-  const add = isEvery ? 'Remove ' + count + ' from Review' : 'Add ' + count + ' to Review';
-  const canPutOff = isWaiting > 0 && isWaiting < waiting.length;
-  const off = 'Put off ' + plural(isWaiting, 'file');
+  const back = 'Put ' + plural(files.length, 'file') + ' back in Files';
 
   return [
-    { value: 'reviewAll', label: add, keys: keysOf(commands.review) },
-    ...(canPutOff ? [{ value: 'putOffAll', label: off, keys: keysOf(commands.putOff) }] : []),
-    ...(isDone ? [{ value: 'putBack', label: 'Put ' + count + ' back in Files' }] : []),
+    { value: 'reviewAll', label: review, keys: keysOf(commands.review) },
+    ...(canPutOff ? [{ value: 'putOffAll', label: putOff, keys: keysOf(commands.putOff) }] : []),
+    ...(isDone ? [{ value: 'putBack', label: back }] : []),
   ];
 };
 

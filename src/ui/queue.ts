@@ -11,6 +11,13 @@ import {
   withUnsaved,
 } from './viewed.ts';
 
+interface Many {
+  readonly isEvery: boolean;
+  readonly review: string;
+  readonly putOff: string;
+  readonly canPutOff: boolean;
+}
+
 type Viewing = Parameters<typeof turnViewed>[0];
 
 type Place = 'review' | 'files' | 'done';
@@ -87,6 +94,21 @@ export const moveNames = {
 };
 
 export const returnName = 'Put back in Files';
+
+/** What moves several files at once, and whether all of them are in Review already. */
+export const describeMany = (files: readonly number[], waiting: readonly number[]): Many => {
+  const queued = new Set(waiting);
+  const inReview = files.filter((index) => queued.has(index)).length;
+  const count = plural(files.length, 'file');
+  const isEvery = inReview === files.length;
+
+  return {
+    isEvery,
+    review: isEvery ? 'Remove ' + count + ' from Review' : 'Add ' + count + ' to Review',
+    putOff: 'Put off ' + plural(inReview, 'file'),
+    canPutOff: inReview > 0 && inReview < waiting.length,
+  };
+};
 
 /** What the buttons in the sidebar do: those on the headings with many files, and the others with one. */
 export const listActions = (

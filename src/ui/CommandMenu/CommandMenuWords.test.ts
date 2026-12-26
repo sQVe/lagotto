@@ -25,6 +25,7 @@ const props = {
   deleted: false,
   copyable: false,
   waiting: [],
+  moving: [],
   clearable: 1,
   undoable: false,
   returnable: 1,
