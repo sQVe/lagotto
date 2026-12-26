@@ -17,6 +17,7 @@ const place = {
 const kept = {
   place,
   picked: 0,
+  change: 2,
   rendered: new Map([[1, false]]),
   opened: new Map([0, 1].map((index) => [index, { ranges: [[1, 20] as const], isWhole: false }])),
   openedRows: new Map([0, 1].map((index) => [index, new Set(['Hidden'])])),
@@ -37,6 +38,21 @@ it('moves the place and what was open to the new numbers of the files', () => {
   expect(Array.from(moved.opened.keys())).toEqual([1]);
   expect(Array.from(moved.openedRows.keys())).toEqual([1]);
   expect(moved.sameBase).toEqual(new Set([1]));
+});
+
+it('keeps the change that the reader went to only while the diff of its file is the same', () => {
+  const versioned = [{ version: 'a' }, { version: 'b' }];
+  const places = { now: oneFurther, near: oneFurther };
+  const same = moveKept(kept, versioned, [{}, { version: 'a' }], places);
+  const other = moveKept(kept, versioned, [{}, { version: 'c' }], places);
+  const unknown = moveKept(kept, before, [{}, {}], places);
+  // The file stays in the review, but the diff goes on with the next one.
+  const left = moveKept(kept, versioned, versioned, { now: firstOnly, near: oneFurther });
+
+  expect(same).toMatchObject({ picked: 1, change: 2 });
+  expect(other).toMatchObject({ picked: 1, change: undefined });
+  expect(unknown).toMatchObject({ picked: 1, change: undefined });
+  expect(left.change).toBeUndefined();
 });
 
 it('starts at the next file when the one at the top is gone', () => {

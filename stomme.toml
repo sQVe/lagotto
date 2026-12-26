@@ -555,6 +555,7 @@ imports = [
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/mounted",
   "ui/DiffView/pages/pageCache",
+  "ui/DiffView/partMarks",
   "ui/DiffView/prose",
   "ui/DiffView/scroll/heldLine",
   "ui/DiffView/scroll/sameLine",

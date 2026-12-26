@@ -25,7 +25,8 @@ hotkey.
 
 After a load, keep the first line on screen that the newer diff still has in place. Find it by its
 number in the old version while that version is the same, and otherwise by its text and the lines
-around it.
+around it. The change that the reader went to stays the current one while the diff of its file is
+the same. In another diff its number can be another change, and the next jump would pass one by.
 
 List the pages for two columns and for one in the same pass. A long rewrite in one column shows all
 removed lines before the added ones, so it needs other pages than two columns do. Number both in one

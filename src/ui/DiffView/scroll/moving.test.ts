@@ -1,0 +1,170 @@
+import { expect, test } from 'vitest';
+
+import { rowHeights } from '../../../kit/style/rowHeights.ts';
+import { layout } from '../layout/reviewLayout.ts';
+import type { FileEntry } from '../layout/reviewLayout.ts';
+import { stopList } from '../layout/stopList.ts';
+import { currentStop } from '../partMarks/currentStop.ts';
+import { announcing } from './announcing.ts';
+import { moving } from './moving.ts';
+import type { ReadingSpot } from './readingSpot.ts';
+
+const rowHeight = rowHeights.line;
+
+const entry = (path: string, first: number, rows: readonly number[]): FileEntry => ({
+  path,
+  first,
+  pages: [40],
+  stops: rows.map((row) => [row, row + 1]),
+  label: 'Modified',
+  kind: 'change',
+  additions: rows.length,
+  deletions: 0,
+});
+
+/** A new version of a review, where J put the second change of the first file near the top. */
+const loadAgain = (
+  older: Parameters<typeof moving>[0]['older'],
+  {
+    listed = [0, 1],
+    loading = [],
+  }: {
+    readonly listed?: readonly number[];
+    /** The files whose preview still has to load. */
+    readonly loading?: readonly number[];
+  } = {},
+) => {
+  const files = [entry('a.ts', 0, [5, 10, 15]), entry('b.ts', 1, [5])];
+
+  const documents = {
+    rendered: new Set(loading),
+    loaded: new Map(),
+    measured: new WeakMap(),
+    estimates: new Map(),
+  };
+
+  const plan = layout(files, new Set(), new Map(), documents, listed);
+  const { blocks, starts } = plan;
+  const startOf = (index: number) => starts.get(index) ?? 0;
+  const node = { scrollTop: startOf(0) + 7 * rowHeight, clientHeight: 400 };
+
+  /** The file that the page was told of last, and the lines that a screen reader said. */
+  const told: { file?: number; lines: number[] } = { lines: [] };
+
+  // SAFETY: Moving only sets what is chosen, and nobody scrolls here.
+  const spot = { chosen: undefined, current: 0, checkChosen: () => undefined } as ReadingSpot;
+
+  const stops = stopList({ blocks: () => blocks, startOf, layout: () => 'split' });
+
+  const reading = currentStop({
+    stops,
+    mounted: new Map(),
+    blocks: () => blocks,
+    startOf,
+    layout: () => 'split',
+    chosen: () => spot.chosen,
+    current: () => spot.current,
+    searching: () => undefined,
+    rangeIn: () => undefined,
+    depthOf: ({ row }) => row * rowHeight,
+    rowHeight: () => rowHeight,
+    scrollPosition: () => node.scrollTop,
+    viewHeight: () => node.clientHeight,
+    isStopViewed: () => false,
+  });
+
+  const announce = announcing({
+    // SAFETY: Only the data attributes are read.
+    root: { dataset: {} } as HTMLElement,
+    mounted: new Map(),
+    spot,
+    reading,
+    changes: { show: () => undefined },
+    report: {
+      active(index) {
+        told.file = index;
+      },
+      reached(_, line) {
+        told.lines.push(line);
+      },
+    },
+  });
+
+  const move = moving({
+    older,
+    // SAFETY: Only its place and height are read.
+    node: node as HTMLElement,
+    laid: { plan },
+    spot,
+    scroller: {
+      seek(top) {
+        node.scrollTop = top;
+      },
+    },
+    stops,
+    reading,
+    announcing: announce,
+    screen: { draw: announce.tellChange, forget: () => undefined },
+    cancelSwap: () => undefined,
+    settling: { settle: () => undefined },
+    clearSelection: () => undefined,
+    report: { turned: () => undefined, passed: () => undefined },
+  });
+
+  return { move, spot, told };
+};
+
+test('J goes on from the change that the reader was at before a load', () => {
+  const { move, spot, told } = loadAgain({ picked: 0, change: 1 });
+
+  move.pickAgain();
+  expect(told).toEqual({ file: 0, lines: [] });
+
+  move.step(1);
+  expect(spot.chosen).toMatchObject({ index: 0, change: 2 });
+  expect(told.lines).toEqual([16]);
+});
+
+test.for([
+  ['the file changed', undefined],
+  ['its preview was still loading', 'first'],
+] as const)('J starts at the top of the screen when %s', ([, change]) => {
+  const { move, spot, told } = loadAgain({ picked: 0, change });
+
+  move.pickAgain();
+  expect(told.file).toBe(0);
+
+  move.step(1);
+  expect(spot.chosen).toMatchObject({ index: 0, change: 1 });
+});
+
+test('J waits for the other changes of a preview that still loads after a load', () => {
+  const { move, spot } = loadAgain({ picked: 0, change: 0 }, { loading: [0] });
+
+  move.pickAgain();
+  move.step(1);
+
+  expect(spot.chosen).toMatchObject({ index: 0, change: 0 });
+});
+
+test('K goes back from the first change of a preview that still loads after a load', () => {
+  const { move, spot } = loadAgain({ picked: 1, change: 0 }, { loading: [1] });
+
+  move.pickAgain();
+  move.step(-1);
+
+  expect(spot.chosen).toMatchObject({ index: 0, change: 2 });
+});
+
+test('a load takes back neither where the reader went since nor a file that is left out', () => {
+  const { move, spot } = loadAgain({ picked: 0, change: 1 });
+
+  move.visit(1);
+  move.pickAgain();
+  expect(spot.chosen).toMatchObject({ index: 1 });
+
+  const shorter = loadAgain({ picked: 1, change: 0 }, { listed: [0] });
+
+  shorter.move.pickAgain();
+  expect(shorter.spot.chosen).toBeUndefined();
+});
