@@ -7,9 +7,10 @@ import { loaded } from '../../../../tests/reviewStories.ts';
 import { noFile } from '../../../core/review.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
+import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
 import { commentsName } from '../../commands.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
-import { EnterBeside, FocusDiff, WaitForDeleted } from '../browser.ts';
+import { EnterBeside, FocusDiff, LeaveComments, WaitForDeleted } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveComments } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -24,6 +25,8 @@ const comment = {
 };
 
 const saveComment = (text: string) => SaveComments.make({ comments: [{ ...comment, text }] });
+
+const button = (name: string) => HtmlLocator.role('button', { name });
 
 it.effect('saves a comment, and says when that fails', () =>
   Effect.gen(function* () {
@@ -69,7 +72,65 @@ it.effect('brings a deleted comment back and saves it again', () =>
   }),
 );
 
-const button = (name: string) => HtmlLocator.role('button', { name });
+it.effect('deletes all comments, and brings them back before the one deleted earlier', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const earlier = { ...comment, id: 'b', text: 'Earlier' };
+    const gone = { kind: 'file' as const, id: 'g', index: noFile, text: 'Gone' };
+    const shown = [comment, earlier, { ...gone, path: 'old.ts' }];
+    const saved = ReviewMessage.SavedComments();
+    const undo = HtmlLocator.role('button', { name: 'Undo' });
+
+    scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, comments: { shown } }));
+    scene.expectMount(ResizePanel({}));
+    scene.childEmit(DiffView, { _tag: 'DroppedComment', comment: earlier });
+    scene.resolve(SaveComments, saved);
+
+    scene.childEmit(CommandMenu, { _tag: 'PickedDeleteComments' });
+    scene.resolve(LeaveComments, ReviewMessage.RemovedComments({ version: 0 }));
+
+    const emptied = [
+      { ...comment, text: '' },
+      { ...gone, text: '' },
+    ];
+
+    scene.expectExact(SaveComments.make({ comments: emptied }), WaitForDeleted.make({}));
+    scene.resolve(SaveComments, saved);
+    scene.expect(Locator.text('3 comments deleted.')).toExist();
+
+    scene.click(undo);
+
+    scene.expectExact(WaitForDeleted.make({}), SaveComments.make({ comments: [comment, gone] }));
+
+    scene.resolve(SaveComments, saved);
+    scene.expect(Locator.text('Comment deleted.')).toExist();
+
+    scene.click(undo);
+
+    scene.expectExact(
+      WaitForDeleted.make({}),
+      SaveComments.make({ comments: [earlier] }),
+      FocusDiff,
+    );
+
+    scene.resolve(SaveComments, saved).resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    scene.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
+    scene.expect(undo).toBeAbsent();
+  }),
+);
+
+it.effect('deletes no comments when newer changes load meanwhile', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const comments = { shown: [comment] };
+
+    scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, comments }));
+    scene.expectMount(ResizePanel({}));
+    scene.childEmit(CommandMenu, { _tag: 'PickedDeleteComments' });
+    scene.resolve(LeaveComments, ReviewMessage.RemovedComments({ version: 4 }));
+    scene.expect(button(commentsName + ', 1 comment')).toExist();
+  }),
+);
 
 it.effect('lists what each comment is about, and deletes those outside the diff', () =>
   Effect.gen(function* () {

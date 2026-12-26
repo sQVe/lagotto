@@ -1,5 +1,5 @@
 import { Effect, Schema, Struct } from 'effect';
-import { Command, UiSchema } from 'effect/ui';
+import { Command } from 'effect/ui';
 import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 
 import { Grouping, Layout } from '../../core/choices/choices.ts';
@@ -7,12 +7,20 @@ import { Folds } from '../../kit/FileTree/model.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';
 import { plural } from '../../kit/plural.ts';
-import { commands, commentsName, copyBranchName, hotkey, keysOf, onlyName } from '../commands.ts';
+import {
+  commands,
+  commentsName,
+  copyBranchName,
+  deleteCommentsName,
+  hotkey,
+  keysOf,
+  onlyName,
+} from '../commands.ts';
 import { FileView, Shown } from '../DiffView/DiffView.ts';
 import { viewActions, wholeActions } from '../DiffView/gaps/gaps.ts';
 import { foldFilesNames, foldFoldersNames } from '../folding.ts';
 import { clearNames, moveNames } from '../queue.ts';
-import { foundSettings, Page, Setting } from '../settingsDialog/settingsDialog.ts';
+import { foundSettings } from '../settingsDialog/settingsDialog.ts';
 import {
   describeDrawn,
   DrawnLayout,
@@ -24,6 +32,8 @@ import {
 } from '../ViewMenu.ts';
 import { listFiles } from './filePicker.ts';
 import { findCommands } from './findCommands.ts';
+import { CommandMenuMessage, Events } from './messages.ts';
+import type { HotkeyCommand } from './messages.ts';
 import { describeList, Submenu } from './submenus.ts';
 import {
   groupingSynonyms,
@@ -34,101 +44,10 @@ import {
   synonymsOfKind,
 } from './synonyms.ts';
 
-/** The commands that only have a hotkey, and no row before the reader types. */
-const HotkeyCommand = Schema.Literals([
-  'search',
-  'nextChange',
-  'previousChange',
-  'nextFile',
-  'previousFile',
-  'viewedChange',
-  'comment',
-  'undoDelete',
-  'editor',
-  'load',
-  'copy',
-  'beside',
-  'backInDiff',
-  'similar',
-  'names',
-  'openBeside',
-  'areaLeft',
-  'areaRight',
-  'besideWidth',
-]);
-
 const whenUsable = <Row extends { readonly disabled: boolean }>(row: Row): readonly Row[] =>
   row.disabled ? [] : [row];
 
 const describeSwitch = (isOn: boolean) => (isOn ? 'On' : 'Off');
-
-const Events = UiSchema.TaggedEnum({
-  PickedGrouping: { grouping: Grouping },
-  PickedLayout: { layout: Layout },
-  PickedOneFile: { on: Schema.Boolean },
-  PickedWrap: { wrap: Schema.Boolean },
-  PickedWhitespace: { hide: Schema.Boolean },
-  PickedRendered: { rendered: Schema.Boolean },
-  PickedKind: { kind: Schema.String },
-  PickedAll: {},
-  PickedOnly: {},
-  PickedWhole: {},
-  PickedView: {},
-  PickedFile: { index: Schema.Int },
-  /** Typed to find a file, also among those that the review leaves alone. */
-  TypedFile: { query: Schema.String },
-  PickedUnchanged: { path: Schema.String },
-  PickedViewed: {},
-  PickedReview: {},
-  PickedPutOff: {},
-  PickedClear: {},
-  PickedUndo: {},
-  PickedPutBack: {},
-  PickedComments: {},
-  PickedBranch: {},
-  PickedSidebar: {},
-  PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
-  FoldedFiles: { closed: Schema.Boolean },
-  FoldedFolders: { closed: Schema.Boolean },
-  PickedHotkey: { id: HotkeyCommand },
-});
-
-const CommandMenuMessage = UiSchema.TaggedEnum({
-  RequestedMenu: {},
-  RequestedFiles: {},
-  ClosedMenu: {},
-  OpenedSubmenu: { submenu: Submenu },
-  LeftSubmenu: {},
-  TypedQuery: { query: Schema.String },
-  PickedGrouping: { grouping: Grouping },
-  PickedLayout: { layout: Layout },
-  PickedOneFile: { on: Schema.Boolean },
-  PickedWrap: { wrap: Schema.Boolean },
-  PickedWhitespace: { hide: Schema.Boolean },
-  PickedRendered: { rendered: Schema.Boolean },
-  PickedKind: { kind: Schema.String },
-  PickedAll: {},
-  PickedOnly: {},
-  PickedWhole: {},
-  PickedView: {},
-  PickedFile: { index: Schema.Int },
-  PickedUnchanged: { path: Schema.String },
-  PickedViewed: {},
-  PickedReview: {},
-  PickedPutOff: {},
-  PickedClear: {},
-  PickedUndo: {},
-  PickedPutBack: {},
-  PickedComments: {},
-  PickedBranch: {},
-  PickedSidebar: {},
-  PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
-  ReturnedFocus: {},
-  FoldedFiles: { closed: Schema.Boolean },
-  FoldedFolders: { closed: Schema.Boolean },
-  PickedHotkey: { id: HotkeyCommand },
-  FadedOut: {},
-});
 
 /** Waits until the closing menu can no longer be seen. Its style sheet sets a shorter fade. */
 const FadeOut = Command.make('FadeOut', { args: {}, mode: 'switch' }, () =>
@@ -195,6 +114,8 @@ export const CommandMenu = Html.component({
     undoable: Schema.Boolean,
     /** How many files in Done nobody read. */
     returnable: Schema.Int,
+    /** How many comments there are to delete. */
+    deletable: Schema.Int,
     /** Whether a deleted comment can come back. */
     restorable: Schema.Boolean,
     /** Whether something beside the diff moved it, which can be undone. */
@@ -349,6 +270,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedComments()),
+    PickedDeleteComments: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedDeleteComments()),
     PickedBranch: (context) =>
       context
         .set({ ...context.model, open: false })
@@ -594,6 +520,15 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedComments(),
     };
 
+    const deleteComments = {
+      label: deleteCommentsName,
+      synonyms: synonyms.deleteComments,
+      note: plural(h.props.deletable, 'comment'),
+      icon: icons.trash,
+      disabled: h.props.deletable === 0,
+      message: CommandMenuMessage.PickedDeleteComments(),
+    };
+
     const copyBranch = {
       label: copyBranchName,
       synonyms: synonyms.copyBranch,
@@ -752,7 +687,9 @@ export const CommandMenu = Html.component({
         openSettings,
         showHotkeys,
         ...(isTyping ? openSetting : []),
-        ...(isTyping ? [showComments, ...Object.values(hotkeyRows), copyBranch] : []),
+        ...(isTyping
+          ? [showComments, ...Object.values(hotkeyRows), deleteComments, copyBranch]
+          : []),
         // Dimmed. Without them, their words would find a command that does the opposite.
         ...(isTyping ? idle : []),
       ];

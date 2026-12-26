@@ -773,8 +773,9 @@ file with two changes and hidden lines between them.
    have worked. Comment on a line between hidden ones after showing the whole file, then hide them
    again. Expect the comment at the nearest line, with the number of its own and a dotted bend.
 6. Click the bin of two comments. Expect “2 comments deleted.” Press Ctrl+Z twice and expect both
-   back. Empty a comment, press Escape and Undo, and expect its text back. Press Ctrl+Z in a comment
-   and expect only its text to change.
+   back. Delete one, then run Delete all comments with Ctrl+K. Press Ctrl+Z and expect all of those
+   back in their places. Press it again and expect the first one. Empty a comment, press Escape and
+   Undo, and expect its text back. Press Ctrl+Z in a comment and expect only its text to change.
 7. Reload, and expect every comment in place. Change a commented line in the working tree, add lines
    above another and reload. Expect the first to say that the line changed and show the old code,
    and the second to have followed its line without a word.
