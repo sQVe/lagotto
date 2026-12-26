@@ -1,5 +1,4 @@
 import { Buffer } from 'node:buffer';
-import { resolve } from 'node:path';
 
 import { Effect, Equal, Option, Predicate, FileSystem } from 'effect';
 import type { Scope } from 'effect';
@@ -7,49 +6,30 @@ import type { ChildProcessSpawner } from 'effect/process';
 
 import { readLagottoFile } from '../lagottoFile.ts';
 import { ReviewError } from '../review.ts';
+import { findFolded, showHiddenCode } from './attributes/hiddenCode.ts';
 import { nameOf, putAside, readDefault, settleBase } from './base/base.ts';
 import type { AskedBase } from './base/base.ts';
 import { listBases } from './base/listBases.ts';
 import { readSuggestion } from './base/parent.ts';
-import { captureDiff, captureUntracked, OutdatedRead } from './capture.ts';
+import {
+  captureDiff,
+  captureUntracked,
+  OutdatedRead,
+  quietOptions,
+  wholeOptions,
+} from './capture.ts';
 import type { Capture } from './capture.ts';
-import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
-import { orderFiles, readGenerated } from './orderFiles.ts';
+import { compareFiles, fileWatch, pathsOf, versionIds } from './filesNow.ts';
+import { orderFiles, patchOf, readGenerated } from './orderFiles.ts';
 import type { PatchIndex } from './pages.ts';
 import { execute, findRoot, git } from './run.ts';
 import { serve } from './serving.ts';
-
-/**
- * What marks of viewed files belong to, and the repository. Without a branch, marks belong to the
- * worktree.
- */
-const readPlace = Effect.fn('readPlace')(function* (root: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const head = yield* execute(root, ['symbolic-ref', '--quiet', 'HEAD']);
-
-  // Git answers 1 without a branch.
-  if (head.code > 1) {
-    return yield* new ReviewError({ message: 'Git could not read the branch.' });
-  }
-
-  // A name need not be UTF-8, and decoding could make two of them the same.
-  const branch = head.valid ? head.output.slice(0, -1) : head.bytes.toString('hex');
-
-  const readFolder = Effect.fnUntraced(function* (which: string) {
-    const folder = (yield* git(root, ['rev-parse', which])).slice(0, -1);
-
-    return yield* fs.realPath(resolve(root, folder));
-  });
-
-  const shared = yield* readFolder('--git-common-dir');
-  const repository = branch === '' ? yield* readFolder('--absolute-git-dir') : shared;
-
-  return { place: { repository, branch }, repository: shared };
-});
+import { readPlace } from './worktrees/place.ts';
 
 /** Tells which branch the reader chose, once it is known which one is checked out. */
 export type AskBase = (
   place: Effect.Success<ReturnType<typeof readPlace>>['place'],
+  repository: string,
 ) => Effect.Effect<AskedBase | undefined, never, FileSystem.FileSystem>;
 
 const build = Effect.fn('build')(
@@ -65,13 +45,21 @@ const build = Effect.fn('build')(
 
     const settle = Effect.gen(function* () {
       const { place, repository } = yield* readPlace(root);
-      const chosenBefore = yield* askBase(place);
+      const chosenBefore = yield* askBase(place, repository);
       const { find: findBase, left } = yield* settleBase(root, usual.ref, chosenBefore);
       const findCommit = Effect.map(findBase, (now) => now?.commit);
 
       // Before the files are read, so that a change while Git reads is noticed, at worst without a need.
       const watch = yield* fileWatch(
-        { root, findBase: findCommit, scratch: folder },
+        {
+          root,
+          findBase: findCommit,
+          findFolded: (from, paths) =>
+            findFolded({ root, base: from }, paths).pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+            ),
+          scratch: folder,
+        },
         (args, copy) => execute(root, args, undefined, copy),
       );
 
@@ -113,27 +101,13 @@ const build = Effect.fn('build')(
         // One copy for all, so that a file is listed once, also when it is staged while Git reads.
         const checkout = { root, indexFile: yield* watch.copyIndex('load.index') };
 
-        const hide = captureDiff(checkout, { index: quiet, output: hiding, offset: 0 }, [
-          '--find-renames',
-          '--ignore-all-space',
-          // Git's own choice takes many seconds on a long file with edits all over.
-          '--patience',
-          // Other files show the same lines either way.
-          '--diff-filter=MR',
-          '-p',
-          ancestor,
-          '--',
-        ]);
+        const hidden: Capture = { index: quiet, output: hiding, offset: 0 };
+        const hide = captureDiff(checkout, hidden, [...quietOptions, ancestor, '--']);
 
         // At the same time, so that a file is seldom edited between the two.
         const [, isQuietRead] = yield* Effect.all(
           [
-            captureDiff(
-              checkout,
-              whole,
-              ['--find-renames', '--no-abbrev', '--raw', '-z', '-p', ancestor, '--'],
-              'listed',
-            ),
+            captureDiff(checkout, whole, [...wholeOptions, ancestor, '--'], 'listed'),
             // Without it, the review is still whole and only hides nothing.
             hide.pipe(
               Effect.as(true),
@@ -144,6 +118,16 @@ const build = Effect.fn('build')(
         );
 
         yield* captureUntracked(checkout, whole);
+
+        yield* showHiddenCode(
+          { root, base: ancestor },
+          {
+            whole,
+            quiet: hidden,
+            others: Option.match(before, { onNone: () => [], onSome: pathsOf }),
+            copyIndex: watch.copyIndex('hidden.index'),
+          },
+        );
 
         return isQuietRead;
       }),
@@ -216,9 +200,9 @@ const build = Effect.fn('build')(
       /** The commit that was checked out. */
       head: head.trim(),
       /** All changes, as they were when the review opened. */
-      readWhole: Effect.map(fs.readFile(target), (bytes) => Buffer.from(bytes)).pipe(
-        Effect.mapError((error) => new ReviewError({ message: error.message })),
-      ),
+      readWhole: Effect.map(fs.readFile(target), (bytes) =>
+        patchOf(Buffer.from(bytes), files, slices),
+      ).pipe(Effect.mapError((error) => new ReviewError({ message: error.message }))),
       ...served,
       findChanges,
       findBases: Effect.flatMap(watch.copyIndex('bases.index'), (indexFile) =>

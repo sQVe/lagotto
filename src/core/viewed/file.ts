@@ -30,6 +30,8 @@ export const savedViewed = (
   dataFolder: string,
 ): {
   open: (place: Place) => Effect.Effect<Opened, never, FileSystem.FileSystem>;
+  /** Reads them without counting as a visit. */
+  read: (place: Place) => Effect.Effect<ViewedFiles, never, FileSystem.FileSystem>;
   save: (
     place: Place,
     changes: Changes,
@@ -90,6 +92,7 @@ export const savedViewed = (
 
   return {
     open,
+    read: (place) => Effect.map(readSaved(fileOf(place)), ({ saved }) => saved),
     save: Effect.fn('save')(function* (place, { marks, places }, opened) {
       const now = yield* Clock.currentTimeMillis;
 

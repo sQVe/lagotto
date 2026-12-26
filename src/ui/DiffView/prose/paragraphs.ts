@@ -1,6 +1,8 @@
 import MarkdownIt from 'markdown-it';
 import type { Token } from 'markdown-it';
 
+import { holdsLine } from '../../../core/lineRanges.ts';
+import type { LineRange } from '../../../core/lineRanges.ts';
 import { frontMatter } from './frontMatter.ts';
 import {
   findLines,
@@ -26,6 +28,8 @@ export interface Part {
 export interface Paragraph {
   bullet?: string;
   continuesCode?: boolean;
+  /** A closing fence that changed, though the block it closes stays. */
+  isChangedFence?: boolean;
   editPages: number[];
   start: number;
   end: number;
@@ -90,8 +94,11 @@ const emptyFrontMatter = 'emptyFrontmatter';
 export const showsWithoutText = (style: string): boolean =>
   style === 'rule' || style === emptyFrontMatter;
 
+/** Some Windows editors write it first. It is no part of the text, but it takes a column there. */
+const byteOrderMark = /^\uFEFF/u;
+
 const frontMatterEnd = (lines: string[]) => {
-  if (lines[0]?.trimEnd() !== '---') {
+  if (lines[0]?.replace(byteOrderMark, '').trimEnd() !== '---') {
     return 0;
   }
 
@@ -118,6 +125,7 @@ export const paragraphs = (
   source: string,
   pages: number[],
   edits: Map<number, number>,
+  changed: readonly LineRange[],
 ): Paragraph[] => {
   // Markdown also ends a line at a carriage return, but Git does not. A space keeps each column.
   const readable = source.replaceAll('\r\n', '\n').replaceAll('\r', ' ');
@@ -184,6 +192,14 @@ export const paragraphs = (
 
       row.continuesCode = index > 0;
       place(row, originsOfText(text, lines, line));
+    }
+
+    const isClosed = offset > 0 && end - start > offset + body.length;
+    const isAsBefore = !holdsLine(changed, start + 1);
+
+    // A whole new or removed block shows that its fences are too.
+    if (isClosed && isAsBefore && holdsLine(changed, end)) {
+      add(end - 1, end, 'metadata', []).isChangedFence = true;
     }
 
     cursor = end;
@@ -307,7 +323,9 @@ export const paragraphs = (
     }
   };
 
-  for (const token of parser.parse(bodySource(), {})) {
+  const body = bodySource().replace(byteOrderMark, '');
+
+  for (const token of parser.parse(body, {})) {
     track(token);
 
     if (cell(token)) {

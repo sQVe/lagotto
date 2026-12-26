@@ -91,22 +91,41 @@ const isAt = (lines: readonly string[], code: readonly string[], start: number) 
 const startsOf = (lines: readonly string[], code: readonly string[]) =>
   Array.from(lines.keys()).filter((start) => isAt(lines, code, start));
 
-/** How many lines with words are the same, from the nearest one up to the first that differs. */
+/**
+ * How many lines with words are the same, from the nearest one up to the first that differs. A gap
+ * lets that many other lines be before each of them.
+ */
 const countSame = (
   context: readonly string[],
   lineAt: (distance: number) => string | undefined,
+  gap: number,
 ) => {
-  const differs = context.findIndex((line, distance) => lineAt(distance) !== line);
-  const same = differs === -1 ? context : context.slice(0, differs);
+  let distance = 0;
+  let words = 0;
 
-  return same.filter(hasWord).length;
+  for (const line of context) {
+    const last = distance + gap;
+
+    while (distance < last && lineAt(distance) !== line) {
+      distance++;
+    }
+
+    if (lineAt(distance) !== line) {
+      break;
+    }
+
+    distance++;
+    words += Number(hasWord(line));
+  }
+
+  return words;
 };
 
-const wordsBefore = ({ before }: Quote, lines: readonly string[], start: number) =>
-  countSame(before.toReversed(), (distance) => lines[start - 1 - distance]);
+const wordsBefore = ({ before }: Quote, lines: readonly string[], start: number, gap = 0) =>
+  countSame(before.toReversed(), (distance) => lines[start - 1 - distance], gap);
 
-const wordsAfter = ({ after }: Quote, lines: readonly string[], end: number) =>
-  countSame(after, (distance) => lines[end + distance]);
+const wordsAfter = ({ after }: Quote, lines: readonly string[], end: number, gap = 0) =>
+  countSame(after, (distance) => lines[end + distance], gap);
 
 const wordsAround = (quote: Quote, lines: readonly string[], start: number) =>
   wordsBefore(quote, lines, start) + wordsAfter(quote, lines, start + quote.code.length);
@@ -115,6 +134,8 @@ const wordsAround = (quote: Quote, lines: readonly string[], start: number) =>
 const longestGrowth = 50;
 /** How many ends to try for each start, so that a file that repeats itself stays fast. */
 const triedEnds = 100;
+/** How many lines can have been added between two that were beside each other. */
+const longestGap = 10;
 
 /** Finds the other place with the most of the code around the quote, and says how much that is. */
 const countAlike = (quote: Quote, lines: readonly string[]) => {
@@ -350,6 +371,9 @@ const isReplaced = (
   return guess.words > quote.alike && guess.words > wordsNear(quote, lines, start);
 };
 
+const isInside = ({ code }: Quote, start: number, guess: Guess) =>
+  guess.start <= start && start + code.length <= guess.end;
+
 /** Whether the code around the quote is at another place, so that this copy is a different one. */
 const isElsewhere = (
   quote: Quote,
@@ -357,9 +381,7 @@ const isElsewhere = (
   start: number,
   guess: Guess | undefined,
 ) => {
-  const isInside = guess && guess.start <= start && start + quote.code.length <= guess.end;
-
-  if (!guess || isInside === true) {
+  if (!guess || isInside(quote, start, guess)) {
     return false;
   }
 
@@ -492,14 +514,67 @@ const findOwn = (
   return isReordered(quote, lines, ordered, starts) ? undefined : ordered;
 };
 
+const withoutIndent = (lines: readonly string[]) => lines.map((line) => line.trimStart());
+
+/**
+ * Where the quoted code got another indent, or nothing when that is not certain. Give the places
+ * where it still has its own indent. When it fits best at one of those, it got no other one.
+ */
+const findIndented = (
+  quote: Quote,
+  lines: readonly string[],
+  guess: Guess | undefined,
+  same: readonly number[],
+) => {
+  const before = withoutIndent(quote.before).filter(hasWord);
+  const code = withoutIndent(quote.code);
+  const after = withoutIndent(quote.after).filter(hasWord);
+  const bare = { ...quote, before, code, after };
+  const bareLines = withoutIndent(lines);
+  const starts = startsOf(bareLines, code);
+
+  const countAround = (start: number, end: number) =>
+    wordsBefore(bare, bareLines, start, longestGap) + wordsAfter(bare, bareLines, end, longestGap);
+
+  const known = before.length + after.length;
+  const isRepeated = quote.copies > 1 || starts.length > 1;
+  const share = isRepeated ? known : known / 2;
+  const enough = Math.max(1, share);
+
+  const [best, ...others] = starts
+    .map((start) => ({ start, words: countAround(start, start + code.length) }))
+    .filter(({ words }) => words >= enough);
+
+  if (!best || others.length > 0 || same.includes(best.start)) {
+    return undefined;
+  }
+
+  // The same code with another indent can be a copy, while the quoted one is changed or gone.
+  if (guess && guess.words >= best.words && !isInside(quote, best.start, guess)) {
+    return undefined;
+  }
+
+  const places = Array.from({ length: lines.length + 1 }, (_, place) => place);
+  const isGone = places.some((place) => countAround(place, place) > best.words);
+
+  return isGone ? undefined : best.start;
+};
+
+/** Whether a place has more of the code around the quote than any copy of it had at first. */
+const fitsBest = (quote: Quote, lines: readonly string[], start: number | undefined) =>
+  start !== undefined && wordsAround(quote, lines, start) > quote.rival;
+
 /** Finds a quote in the file as it is now, or the lines that took its place. */
 export const findQuote = (quote: Quote, lines: readonly string[]): Found => {
   const { line, code } = quote;
   const starts = startsOf(lines, code);
   const guess = guessPlace(quote, lines);
   const own = findOwn(quote, lines, guess, starts);
+  const isSure = fitsBest(quote, lines, own);
+  // Another line can read the same now, because it got the indent that the quote had.
+  const indented = isSure ? undefined : findIndented(quote, lines, guess, starts);
 
-  if (own !== undefined) {
+  if (own !== undefined && indented === undefined) {
     return sameAt(quote, own);
   }
 
@@ -507,6 +582,10 @@ export const findQuote = (quote: Quote, lines: readonly string[]): Found => {
 
   if (within) {
     return within;
+  }
+
+  if (indented !== undefined) {
+    return { range: [indented + 1, indented + code.length], isSame: false };
   }
 
   const start = guess?.start ?? Math.max(0, Math.min(line, lines.length) - 1);

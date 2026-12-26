@@ -19,6 +19,7 @@ const movesInList = (event: KeyboardEvent) => {
 /**
  * Marks the page while the reviewer works with the pointer. The browser rings an element focused by a
  * script, or any focused element once a key is pressed, and a hotkey would then frame the whole diff.
+ * The mark says `typed` once a key came after the last press.
  */
 export const watchPointing = (): void => {
   const { dataset } = document.documentElement;
@@ -36,6 +37,8 @@ export const watchPointing = (): void => {
     (event) => {
       if (event.key === 'Tab' || movesInList(event)) {
         delete dataset['pointing'];
+      } else if ('pointing' in dataset) {
+        dataset['pointing'] = 'typed';
       }
     },
     { capture: true },
