@@ -69,13 +69,11 @@
 
   &[data-viewed] {
     --change-background: var(--color-document);
+    --change-bar: var(--color-border);
+    --change-color: var(--color-code-viewed);
+    --edited-bar: var(--color-border);
 
     color: var(--color-code-viewed);
-  }
-
-  &[data-viewed]:not([data-current]) {
-    --change-bar: var(--color-border);
-    --edited-bar: var(--color-border);
   }
 
   &[data-viewed] :is(code, [data-style='pre'], [data-style='frontmatter']) {
@@ -87,7 +85,9 @@
     background: none;
   }
 
-  &[data-viewed]:is([data-lit], [data-selected]) {
+  &[data-viewed]:is([data-lit], [data-selected], [data-current]) {
+    --change-background: var(--color-surface-inset);
+
     color: var(--color-code-viewed-picked);
   }
 

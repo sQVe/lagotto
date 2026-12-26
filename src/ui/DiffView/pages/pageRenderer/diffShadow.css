@@ -58,20 +58,23 @@
   --diffs-computed-diff-line-bg: var(--color-code);
 }
 
-/* The change last jumped to. Its numbers look the same when it is viewed, so the reader can find it. */
+/* The change last jumped to. When it is viewed, its numbers stay bold on a shade, so the reader can
+   find it, but turn gray, because color means that it is not viewed yet. */
 [data-column-number][data-current]:not([data-selected]) {
   font-weight: 600;
 
   &[data-line-type='change-addition'] {
-    --one-color: var(--color-code-added-sign);
-
     background-color: var(--color-code-added-current);
   }
 
   &[data-line-type='change-deletion'] {
-    --one-color: var(--color-code-removed-sign);
-
     background-color: var(--color-code-removed-current);
+  }
+
+  &[data-viewed][data-line-type^='change-'] {
+    --one-color: var(--color-code-viewed-picked);
+
+    background-color: var(--color-surface-inset);
   }
 }
 
@@ -151,23 +154,17 @@
 /* What a click on the line number or the colored edge selects. */
 [data-lit]:not([data-selected]) {
   --diffs-line-bg: var(--color-surface-inset);
-
-  &[data-line-type='change-addition'] {
-    --diffs-line-bg: var(--color-code-added-current);
-  }
-
-  &[data-line-type='change-deletion'] {
-    --diffs-line-bg: var(--color-code-removed-current);
-  }
 }
 
 [data-lit]:not([data-selected], [data-viewed]) {
   &[data-line-type='change-addition'] {
     --changed-word: var(--color-code-added-current-word);
+    --diffs-line-bg: var(--color-code-added-current);
   }
 
   &[data-line-type='change-deletion'] {
     --changed-word: var(--color-code-removed-current-word);
+    --diffs-line-bg: var(--color-code-removed-current);
   }
 }
 
@@ -198,7 +195,7 @@
     --diffs-computed-diff-line-bg: var(--color-code);
   }
 
-  &[data-column-number]:not([data-current])::before {
+  &[data-column-number]::before {
     opacity: 0.4;
   }
 
