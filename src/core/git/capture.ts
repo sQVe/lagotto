@@ -9,6 +9,7 @@ import { ReviewError } from '../review.ts';
 import { refreshCopy } from './filesNow.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
+import { git } from './run.ts';
 
 /** What Git reads: the files on the disk, and a copy of the index. */
 interface Checkout {
@@ -23,7 +24,8 @@ export interface Capture {
   offset: number;
 }
 
-const options = [
+/** What Git must do the same in each diff, whatever its settings say. */
+export const diffOptions = [
   '-c',
   'diff.suppressBlankEmpty=false',
   '-c',
@@ -118,7 +120,7 @@ export const captureDiff = Effect.fn('captureDiff')(
 
     const child = yield* ChildProcess.make(
       'git',
-      ['-C', root, '-c', 'color.ui=false', ...options, ...args],
+      ['-C', root, '-c', 'color.ui=false', ...diffOptions, ...args],
       {
         ...gitEnvironment,
         env: { ...gitEnvironment.env, GIT_INDEX_FILE: indexFile },
@@ -225,7 +227,7 @@ const readUntracked = Effect.fn('readUntracked')(function* (
 });
 
 /** Adds an untracked file. One that cannot be read says so, and one that is gone is left out. */
-export const captureUntracked = Effect.fn('captureUntracked')(function* (
+const captureFile = Effect.fn('captureFile')(function* (
   checkout: Checkout,
   into: Capture,
   path: string,
@@ -248,4 +250,20 @@ export const captureUntracked = Effect.fn('captureUntracked')(function* (
       () => standIn,
     ),
   );
+});
+
+export const captureUntracked = Effect.fn('captureUntracked')(function* (
+  checkout: Checkout,
+  into: Capture,
+) {
+  const listed = yield* git(
+    checkout.root,
+    ['ls-files', '--others', '--exclude-standard', '-z'],
+    undefined,
+    checkout.indexFile,
+  );
+
+  for (const path of listed.split('\0').filter(Boolean)) {
+    yield* captureFile(checkout, into, path);
+  }
 });

@@ -45,6 +45,9 @@ export const Events = UiSchema.TaggedEnum({
   /** Typed to find a file, also among those that the review leaves alone. */
   TypedFile: { query: Schema.String },
   PickedUnchanged: { path: Schema.String },
+  /** Opened the list of branches, which can have changed. */
+  OpenedBases: {},
+  PickedBase: { name: Schema.NullOr(Schema.String) },
   PickedViewed: {},
   PickedReview: {},
   PickedPutOff: {},
@@ -64,6 +67,7 @@ export const Events = UiSchema.TaggedEnum({
 export const CommandMenuMessage = UiSchema.TaggedEnum({
   RequestedMenu: {},
   RequestedFiles: {},
+  RequestedBases: {},
   ClosedMenu: {},
   OpenedSubmenu: { submenu: Submenu },
   LeftSubmenu: {},
@@ -81,6 +85,7 @@ export const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedView: {},
   PickedFile: { index: Schema.Int },
   PickedUnchanged: { path: Schema.String },
+  PickedBase: { name: Schema.NullOr(Schema.String) },
   PickedViewed: {},
   PickedReview: {},
   PickedPutOff: {},

@@ -10,6 +10,7 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   menu: 'command palette, commands, actions, run command',
   files:
     'open file, jump, quick open, navigate, find filename, pick file, switch file, fuzzy search, locate, file picker',
+  base: 'base branch, parent branch, stacked, target branch, diff against, merge base, change base, switch base, compare to, against main',
   sidebar:
     'toggle panel, file tree, file list, left pane, navigation, explorer, close sidebar, open sidebar, more room, wide diff',
   beside:
