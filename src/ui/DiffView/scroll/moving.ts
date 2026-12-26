@@ -88,7 +88,9 @@ export const moving = ({
     const all = stops.all();
     const fromScreen = reading.fromScreen(direction);
     // K inside a long change goes to its start first.
-    const isInside = direction < 0 && last === all[fromScreen];
+    // A preview that still loads has one stop for all its changes, so it has no start to go to.
+    const hasStart = last !== undefined && !isPending(last);
+    const isInside = hasStart && direction < 0 && last === all[fromScreen];
 
     return last && !isInside ? all.indexOf(last) + direction : fromScreen;
   };

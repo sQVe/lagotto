@@ -153,7 +153,19 @@ test('K goes to the start of the change with the match first after the search', 
 test('no change becomes the current one while the preview with the match still loads', () => {
   const { move, spot } = goToMatch(13, { isLoading: true });
 
+  expect(spot.chosen?.match).toBe('found');
   move.leaveMatch();
 
+  expect(spot.chosen?.match).toBeUndefined();
   expect(spot.chosen?.change).toBeUndefined();
+});
+
+test('K does not go to the last change of a preview that still loads', () => {
+  const { move, node, spot } = goToMatch(13, { isLoading: true });
+
+  move.toChange(0, 0, false);
+  node.scrollTop += rowHeight;
+  move.step(-1);
+
+  expect(spot.chosen?.change).toBe(0);
 });
