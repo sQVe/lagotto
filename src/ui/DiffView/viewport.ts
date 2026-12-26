@@ -638,13 +638,6 @@ export const viewport = (
     pin: spot.pin,
   });
 
-  const forgetMatch = () => {
-    if (spot.chosen?.match) {
-      spot.stopSettling();
-      delete spot.chosen.match;
-    }
-  };
-
   const open = (index: number) => {
     if (laid.plan.starts.has(index) && collapsed.has(index)) {
       folds.open(index);
@@ -740,9 +733,9 @@ export const viewport = (
     visit: move.visit,
     open,
     search(next): void {
-      // The line on screen stays where it is once the search ends.
-      if (!next) {
-        forgetMatch();
+      // The reader went to a match of this search, and to none of the next one.
+      if (searching && next?.query !== searching.query) {
+        move.leaveMatch();
       }
 
       searching = next;
