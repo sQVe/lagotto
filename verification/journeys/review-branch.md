@@ -360,9 +360,10 @@ Use the same fixture, with a word that is in several files, on added, removed an
    lines changes nothing. Go to a match in another file, then press Escape and Ctrl+C. Expect
    nothing to be copied, and Space to mark a change in that file.
 10. Search for something absent. Expect “No matches” and the diff as it was.
-11. Hide a folder with matches. Expect the count to say how many hidden files match. Press Show all
-    in the sidebar and expect the search to stay, with the same match current. With the keyboard,
-    hide a file from its menu among the matches. Expect the focus on a match.
+11. Hide a folder with matches. Expect the count to say how many hidden files match. Press the
+    button that shows them in the sidebar and expect the search to stay, with the same match
+    current. With the keyboard, hide a file from its menu among the matches. Expect the focus on a
+    match.
 12. Drag the area as narrow as it goes, in light and dark. Expect to read what you type and to see
     where each line matches. In Electron, expect the lines to reach the edge of the window, with
     room for the window buttons only in the header. Open the comments, then the search, and expect
@@ -1010,8 +1011,9 @@ change files that match on the branch.
 4. Go back to the open repository and expect a row for what all repositories hide. Type a pattern
    that brings a file back, such as `!one.snap` or one file from the hidden `docs/`. Expect that
    file.
-5. Press Show all. Expect every file, and Settings to say that they show until you reload. Reload
-   and expect the files that lagotto.json and all repositories hide to be gone again.
+5. Press the button that shows the hidden files. Expect every file, and Settings to say that they
+   show until you reload. Reload and expect the files that lagotto.json and all repositories hide to
+   be gone again.
 6. Change `lagotto.json` on the branch, also without a commit. Reload and expect no difference.
 7. Commit a `lagotto.json` on `main` with an unknown name, then one that is no JSON, and then a link
    to another file. Expect each review to open and to name what is wrong, also in Settings. Expect

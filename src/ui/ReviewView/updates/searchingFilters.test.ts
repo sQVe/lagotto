@@ -43,7 +43,9 @@ it.effect('narrows by name and kind, counts the files and shows all again', () =
     scene.expect(Locator.text('No files match.')).toExist();
     scene.expect(HtmlLocator.role('heading', { level: 2 })).toHaveCount(0);
 
-    scene.click(HtmlLocator.role('button', { name: 'Show all' }));
+    const showAll = HtmlLocator.role('button', { name: 'Show all' });
+    scene.expect(showAll).toHaveAttribute('data-tip', 'Show all and clear the search');
+    scene.click(showAll);
     scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
     scene.expect(count).toHaveText('2 files');
   }),

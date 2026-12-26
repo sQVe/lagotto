@@ -160,12 +160,14 @@ export const drawListState = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> 
   const cleared = doneIn(model).size - viewed;
   const searching = isSearching(model) ? '' : undefined;
 
-  // During a search it also empties the field, and the words before it have the number.
-  const says = isSearching(model) ? 'Show all' : `Show ${hidden} hidden`;
+  const details = describeHidden(hidden, total, model.hiddenBy);
+  const showsHidden = { says: `Show ${hidden} hidden`, tip: tip(details) };
+  const endsSearch = { says: 'Show all', tip: tip('Show all and clear the search', details) };
+  const show = isSearching(model) ? endsSearch : showsHidden;
 
   const showHidden = button(h, 'small', ReviewMessage.ClickedShowAll())
-    .attrs(tip(describeHidden(hidden, total, model.hiddenBy)))
-    .children(says);
+    .attrs(show.tip)
+    .children(show.says);
 
   const progress =
     total === 0 || isSearching(model)
