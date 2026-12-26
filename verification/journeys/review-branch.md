@@ -356,7 +356,8 @@ Use the same fixture, with a word that is in several files, on added, removed an
    nothing to be copied, and Space to mark a change in that file.
 10. Search for something absent. Expect “No matches” and the diff as it was.
 11. Hide a folder with matches. Expect the count to say how many hidden files match. Press Show all
-    in the sidebar and expect the search to stay, with the same match current.
+    in the sidebar and expect the search to stay, with the same match current. With the keyboard,
+    hide a file from its menu among the matches. Expect the focus on a match.
 12. Drag the area as narrow as it goes, in light and dark. Expect to read what you type and to see
     where each line matches. In Electron, expect the lines to reach the edge of the window, with
     room for the window buttons only in the header. Open the comments, then the search, and expect
@@ -1126,7 +1127,8 @@ Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
    change of long.txt and load. Expect the lines of the next file in the same place. Go to the first
    file. Delete it, add a file that sorts before it, and load. Expect the header of the deleted file
    above its red lines.
-7. Open the menu of a file, add a file above it and load. Expect the menu to close.
+7. Open the menu of a file in the tree, add a file above it and load. Expect the menu to close, no
+   row left marked for it, and the focus back where it was.
 8. Put three files in Review, put one off, and clear the rest. Add a file that sorts before them and
    load. Expect the same files in Review, in the same order, and the new one in Files. Edit a
    cleared file and load. Expect it back in Files.
