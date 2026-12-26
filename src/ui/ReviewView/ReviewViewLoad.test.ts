@@ -140,6 +140,46 @@ it.effect('goes on to the next file when the one on screen is gone, and says so 
   }),
 );
 
+it.effect('goes on to the next file when the only selected one is gone', () =>
+  Effect.gen(function* () {
+    const story = yield* start();
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 }));
+    story.send(ReviewMessage.ToggledFiles({ files: [1] }));
+    expect(story.model).toMatchObject({ selected: 1, selection: [1], listed: [1] });
+    story.send(requested);
+
+    story
+      .resolve(ReadAgain, again(['0.ts', 'a.ts', 'c.ts']))
+      .resolve(UseVersion, used)
+      .resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+
+    expect(story.model).toMatchObject({ selected: 2, target: 2, selection: [], listed: [0, 1, 2] });
+  }),
+);
+
+it.effect.each([
+  { how: 'went to', message: ReviewMessage.ClickedFile({ index: 1 }), visiting: 1 },
+  { how: 'selected', message: ReviewMessage.PickedOnly({ index: 1 }), visiting: undefined },
+])('goes on to the next file when the done one that the reader $how is gone', (alone) =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const review = reviewOf(['a.ts', 'b.ts', 'c.ts', 'd.ts']);
+
+    story.resolve(ReadReview, { ...first({ ...noMarks, viewed: [1] }), review });
+    story.send(alone.message);
+    expect(story.model).toMatchObject({ selected: 1, visiting: alone.visiting, listed: [1] });
+    story.send(requested);
+
+    story
+      .resolve(ReadAgain, again(['0.ts', 'a.ts', 'c.ts', 'd.ts']))
+      .resolve(UseVersion, used)
+      .resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+
+    expect(story.model).toMatchObject({ selected: 2, target: 2, listed: [0, 1, 2, 3] });
+  }),
+);
+
 it.effect('starts another branch from the top with its own marks', () =>
   Effect.gen(function* () {
     const story = yield* start({ ...noMarks, viewed: [0] });
@@ -577,6 +617,34 @@ it.effect('names another branch that is checked out, without a number', () =>
   }),
 );
 
+const baseNotes = [
+  [undefined, 'against main, Compare with another branch'],
+  [
+    { kind: 'suggested', name: 'feat/one' },
+    'against main, Compare with another branch, Built on feat/one, so its changes show too',
+  ],
+  [
+    { kind: 'earlier', commit: 'abcdef0123', isGone: false },
+    'against main, Compare with another branch, Rewritten, so this uses its old commit abcdef0',
+  ],
+  [
+    { kind: 'mixed' },
+    'against main, Compare with another branch, Also shows changes merged in from main',
+  ],
+] as const;
+
+it.effect.each(baseNotes)('says what to know about the base: %j', ([baseNote, label]) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const opened = first();
+    const review = { ...opened.review, base: 'main', ...(baseNote ? { baseNote } : {}) };
+    const against = Locator.attr('aria-label', label);
+
+    scene.resolve(ReadReview, { ...opened, review }).expectMount(ResizePanel({}));
+    scene.expect(against).toHaveText('against main');
+  }),
+);
+
 it.effect('loads with the button, which shows that it is busy and then goes away', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
@@ -755,6 +823,8 @@ it.effect('a successful review replaces an earlier failure', () =>
       commentsProblem: undefined,
       deletedComments: [],
       foundUnchanged: [],
+      openedBases: false,
+      askedBases: 0,
       unchanged: [],
       justDeleted: 0,
       order: [0, 1],

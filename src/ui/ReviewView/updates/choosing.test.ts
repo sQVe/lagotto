@@ -196,6 +196,41 @@ it.effect('remembers the newest choice when an earlier or a later save of it fai
   }),
 );
 
+it.effect('keeps adding a pattern that failed, unless it is no longer in the list', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const docs = { hideAlso: ['docs/'] };
+    const lock = { hideAlso: ['*.yaml'] };
+
+    story.resolve(ReadReview, loaded).send(pick(docs));
+    story.keepPending(SaveChoices).send(pick(lock));
+    story.resolve(SaveChoices.make({ changes: docs }), failed(docs));
+    story.resolve(SaveChoices.make({ changes: lock }), saved(lock));
+
+    expect(story.model).toMatchObject({
+      choices: { hide: 'docs/, *.yaml' },
+      unsaved: docs,
+      problem: 'Disk full',
+    });
+
+    story.send(pick({ wrap: false }));
+    story.resolve(SaveChoices, failed({ ...docs, wrap: false }));
+    story.send(pick(lock));
+
+    const all = { hideAlso: ['docs/', '*.yaml'], wrap: false };
+
+    story.expectExact(SaveChoices.make({ changes: all }));
+    story.keepPending(SaveChoices).send(pick({ hide: '*.yaml' }));
+    story.resolve(SaveChoices.make({ changes: { hide: '*.yaml' } }), saved({ hide: '*.yaml' }));
+    story.resolve(SaveChoices.make({ changes: all }), failed(all));
+
+    expect(story.model).toMatchObject({
+      choices: { hide: '*.yaml' },
+      unsaved: { hideAlso: ['*.yaml'], wrap: false },
+    });
+  }),
+);
+
 it.effect('saves the layout picked in either menu', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});

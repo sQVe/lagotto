@@ -249,9 +249,8 @@ export const turnViewed = <M extends Viewing>(
   const restored = adding ? undefined : before;
   const kept = restored ? [{ index, viewed: true, lines: restored.lines }] : [];
 
-  const turned = restored
-    ? setPart(whole, { ...restored, left: leftOf(model, index, restored.lines) })
-    : whole;
+  // Whitespace changes can hide or show while the whole file is viewed.
+  const turned = restored ? withLeft(setPart(whole, restored)) : whole;
 
   const reachable = { ...turned, listed: within };
 

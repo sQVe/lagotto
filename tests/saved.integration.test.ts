@@ -1,18 +1,25 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
-import { Deferred, Effect, Exit, Fiber, FileSystem, Layer } from 'effect';
+import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Schema } from 'effect';
 import { RpcClient } from 'effect/rpc';
 import type { RpcClientError } from 'effect/rpc';
 import { Socket } from 'effect/socket';
+import { HtmlScene } from 'effect/ui/html/testing';
 import { expect } from 'vitest';
 
 import { createFixture } from '../scripts/fixture.ts';
 import { host } from '../src/app/host.ts';
 import type { Connect } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
+import { ChoiceChanges } from '../src/core/choices/choices.ts';
 import type { Lines } from '../src/core/lineRanges.ts';
 import { Reviews } from '../src/core/review.ts';
 import type { Comments } from '../src/core/review.ts';
+import { ResizePanel } from '../src/kit/controls/resizer.ts';
+import { ActionMenu } from '../src/ui/ActionMenu.ts';
+import { ReviewMessage } from '../src/ui/ReviewView/definition.ts';
+import { ReadReview, SaveChoices } from '../src/ui/ReviewView/host.ts';
+import { ReviewViewNoDeps } from '../src/ui/ReviewView/ReviewView.ts';
 import { makeFolders } from './makeFolders.ts';
 import { runGit } from './runGit.ts';
 
@@ -76,7 +83,7 @@ it.live('keeps a mark made right before the window closes, until the file change
 
     const indexOf = yield* inWindow((client) =>
       Effect.gen(function* () {
-        const { review } = yield* client.readReview();
+        const { review } = yield* client.readReview({});
         const index = review.files.findIndex(({ path }) => path === 'long.txt');
 
         yield* Effect.forkDetach(client.saveMarks({ marks: [{ index, viewed: true }] }));
@@ -87,7 +94,7 @@ it.live('keeps a mark made right before the window closes, until the file change
     );
 
     const readMarks = inWindow((client) =>
-      client.readReview().pipe(Effect.map(({ marks }) => marks)),
+      client.readReview({}).pipe(Effect.map(({ marks }) => marks)),
     );
 
     const reloaded = yield* Effect.forkChild(readMarks);
@@ -113,7 +120,7 @@ it.live('keeps a mark made right before the window closes, until the file change
 
     yield* inWindow((client) =>
       client
-        .readReview()
+        .readReview({})
         .pipe(Effect.andThen(client.saveMarks({ marks: [{ index: indexOf, viewed: false }] }))),
     );
 
@@ -138,7 +145,7 @@ it.live('keeps the viewed lines of a file at their lines while others are added'
     const mark = (viewed: boolean, lines: Lines) =>
       inWindow((client) =>
         Effect.gen(function* () {
-          const { review } = yield* client.readReview();
+          const { review } = yield* client.readReview({});
           const index = review.files.findIndex(({ path }) => path === 'long.txt');
 
           yield* client.saveMarks({ marks: [{ index, viewed, lines }] });
@@ -148,7 +155,7 @@ it.live('keeps the viewed lines of a file at their lines while others are added'
       );
 
     const readMarks = inWindow((client) =>
-      client.readReview().pipe(Effect.map(({ marks }) => marks)),
+      client.readReview({}).pipe(Effect.map(({ marks }) => marks)),
     );
 
     const index = yield* mark(true, { old: [], new: [[11, 20]] });
@@ -195,6 +202,50 @@ it.live('keeps the viewed lines of a file at their lines while others are added'
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+/** Shows the review as the window of a client does, and saves what its menu hides. */
+const openMenu = Effect.fn('openMenu')(function* (client: ReviewsClient) {
+  const opened = yield* client.readReview({});
+  const chosen = yield* client.readChoices();
+  const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+  scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...opened, ...chosen }));
+  scene.expectMount(ResizePanel({}));
+
+  return Effect.fn('hide')(function* (pattern: string) {
+    scene.childEmit(ActionMenu, '0', { _tag: 'HidFiles', pattern });
+    const sent = Schema.Struct({ changes: ChoiceChanges });
+    const { changes } = yield* Schema.decodeUnknownEffect(sent)(scene.pending[0]?.command.args);
+
+    yield* client.saveChoices({ changes });
+    scene.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes }));
+  });
+});
+
+it.live('keeps the files hidden that each of two open windows hides', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, yield* makeFolders));
+
+    const { choices } = yield* inWindow((one) =>
+      inWindow((other) =>
+        Effect.gen(function* () {
+          const hideInOne = yield* openMenu(one);
+          const hideInOther = yield* openMenu(other);
+
+          yield* hideInOne('/guide.md');
+          yield* hideInOther('/long.txt');
+
+          return yield* one.readChoices();
+        }).pipe(Effect.scoped),
+      ),
+    );
+
+    expect(choices.hide).toBe('/guide.md, /long.txt');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('keeps comments at their code in both versions, also while files change', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
@@ -205,7 +256,7 @@ it.live('keeps comments at their code in both versions, also while files change'
 
     const readComments = inWindow((client) =>
       client
-        .readReview()
+        .readReview({})
         .pipe(
           Effect.map(({ review, comments }) =>
             onLines(comments).map(({ index, ...comment }) =>
@@ -220,7 +271,7 @@ it.live('keeps comments at their code in both versions, also while files change'
 
     yield* inWindow((client) =>
       Effect.gen(function* () {
-        const { review, comments } = yield* client.readReview();
+        const { review, comments } = yield* client.readReview({});
         const indexOf = (name: string) => review.files.findIndex(({ path }) => path === name);
 
         expect(comments).toEqual({ shown: [] });
@@ -256,7 +307,7 @@ it.live('keeps comments at their code in both versions, also while files change'
     yield* files.remove(root + '/long.txt');
 
     const gone = { ...added, path: 'long.txt', lines: { old: [], new: [[11, 20]] }, was: [code] };
-    const left = inWindow((client) => client.readReview());
+    const left = inWindow((client) => client.readReview({}));
 
     expect((yield* left).comments.shown).toContainEqual({ ...gone, index: -1 });
 
@@ -265,12 +316,12 @@ it.live('keeps comments at their code in both versions, also while files change'
 
     yield* inOtherHost((client) =>
       Effect.gen(function* () {
-        const { comments } = yield* client.readReview();
+        const { comments } = yield* client.readReview({});
         const own = comments.shown.filter(({ id }) => id === 'a');
 
         yield* client.saveComments({ comments: own.map((one) => ({ ...one, text: '' })) });
 
-        const { shown, unsaved } = (yield* client.readReview()).comments;
+        const { shown, unsaved } = (yield* client.readReview({})).comments;
 
         expect(shown).toHaveLength(1);
         // Undo needs its place and code.
@@ -284,14 +335,14 @@ it.live('keeps comments at their code in both versions, also while files change'
 
     yield* inWindow((client) =>
       Effect.gen(function* () {
-        const { review, comments } = yield* client.readReview();
+        const { review, comments } = yield* client.readReview({});
         const own = onLines(comments).find(({ id }) => id === 'a');
         const deleted = own ?? expect.fail('No comment.');
 
         yield* client.saveComments({ comments: [{ ...deleted, text: '' }] });
         yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);
 
-        const again = yield* client.readReview();
+        const again = yield* client.readReview({});
 
         expect(again.comments.unsaved).toMatchObject([
           { id: 'a', index: deleted.index, lines: { old: [], new: [[12, 21]] } },
@@ -317,7 +368,7 @@ it.live('keeps comments on the review and on files, also while a file is renamed
     const onRenamed = { kind: 'file' as const, id: 'g', text: 'Why this name?' };
 
     const readComments = inWindow((client) =>
-      Effect.map(client.readReview(), ({ review, comments }) => ({
+      Effect.map(client.readReview({}), ({ review, comments }) => ({
         ...comments,
         shown: comments.shown.map((comment) => {
           if (comment.kind === 'review') {
@@ -333,7 +384,7 @@ it.live('keeps comments on the review and on files, also while a file is renamed
 
     const result = yield* inWindow((client) =>
       Effect.gen(function* () {
-        const { review } = yield* client.readReview();
+        const { review } = yield* client.readReview({});
         const indexOf = (name: string) => review.files.findIndex(({ path }) => path === name);
 
         return yield* Effect.exit(
@@ -382,7 +433,7 @@ it.live('gives a comment that was deleted by mistake the code it was about', () 
     const save = (text: string) =>
       inWindow((client) =>
         Effect.gen(function* () {
-          const { review } = yield* client.readReview();
+          const { review } = yield* client.readReview({});
           const index = review.files.findIndex(({ path }) => path === 'long.txt');
           const comment = { kind: 'lines' as const, id: 'a', index, under: 'new' as const, text };
 
@@ -398,7 +449,7 @@ it.live('gives a comment that was deleted by mistake the code it was about', () 
     yield* save('');
     yield* save('Why?');
 
-    const { comments } = yield* inWindow((client) => client.readReview());
+    const { comments } = yield* inWindow((client) => client.readReview({}));
 
     expect(comments.shown).toMatchObject([{ id: 'a', text: 'Why?', was: ['Line 15'] }]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -414,7 +465,7 @@ it.live('keeps comments on some characters, and the exact text once it changes',
 
     yield* inWindow((client) =>
       Effect.gen(function* () {
-        const { review } = yield* client.readReview();
+        const { review } = yield* client.readReview({});
         const index = review.files.findIndex(({ path }) => path === 'long.txt');
         const lines = { old: [], new: [[15, 15] as const, [20, 21] as const] };
 
@@ -431,7 +482,7 @@ it.live('keeps comments on some characters, and the exact text once it changes',
     );
 
     const readComments = inWindow((client) =>
-      Effect.map(client.readReview(), ({ comments }) => onLines(comments)),
+      Effect.map(client.readReview({}), ({ comments }) => onLines(comments)),
     );
 
     const path = root + '/long.txt';
@@ -466,7 +517,7 @@ it.live('saves the other comments when the lines of one are unknown', () =>
 
     const result = yield* inWindow((client) =>
       Effect.gen(function* () {
-        const { review } = yield* client.readReview();
+        const { review } = yield* client.readReview({});
         const index = review.files.findIndex(({ path }) => path === 'long.txt');
 
         return yield* Effect.exit(
@@ -482,7 +533,7 @@ it.live('saves the other comments when the lines of one are unknown', () =>
       }),
     );
 
-    const { comments } = yield* inWindow((client) => client.readReview());
+    const { comments } = yield* inWindow((client) => client.readReview({}));
 
     expect(Exit.isFailure(result)).toBe(true);
     expect(comments.shown.map(({ id }) => id)).toEqual(['kept']);
@@ -504,7 +555,7 @@ it.live('keeps a comment on the first line after an invisible byte order mark', 
 
     yield* inWindow((client) =>
       Effect.gen(function* () {
-        const { review } = yield* client.readReview();
+        const { review } = yield* client.readReview({});
         const index = review.files.findIndex(({ path }) => path === 'marked.txt');
 
         yield* client.saveComments({ comments: [commentAt('a', index, 1)] });
@@ -516,7 +567,7 @@ it.live('keeps a comment on the first line after an invisible byte order mark', 
     yield* git(['branch', '-f', 'main', 'marked']);
     yield* files.writeFileString(root + '/marked.txt', text + 'third\n');
 
-    const { review, comments } = yield* inWindow((client) => client.readReview());
+    const { review, comments } = yield* inWindow((client) => client.readReview({}));
 
     expect(review.files.map(({ status }) => status)).toContain('M');
     expect(comments.shown).toHaveLength(1);
@@ -535,7 +586,7 @@ it.live('keeps comments in view when Git lists their file in another way', () =>
 
     const readComments = inWindow((client) =>
       Effect.gen(function* () {
-        const { review, comments } = yield* client.readReview();
+        const { review, comments } = yield* client.readReview({});
 
         expect(comments.problem).toBeUndefined();
 
@@ -565,7 +616,7 @@ it.live('keeps comments in view when Git lists their file in another way', () =>
 
     yield* inWindow((client) =>
       Effect.gen(function* () {
-        const { review } = yield* client.readReview();
+        const { review } = yield* client.readReview({});
         const index = review.files.findIndex(({ path }) => path === 'moved.txt');
 
         yield* client.saveComments({
@@ -608,14 +659,16 @@ it.live('keeps the order of the files to review, and puts a viewed one that chan
     const inWindow = windowsOf(yield* host(root, { data: data, config: data }));
 
     const save = (changes: Parameters<typeof saveMarksOf>[1]) =>
-      inWindow((client) => client.readReview().pipe(Effect.andThen(saveMarksOf(client, changes))));
+      inWindow((client) =>
+        client.readReview({}).pipe(Effect.andThen(saveMarksOf(client, changes))),
+      );
 
-    const { review } = yield* inWindow((client) => client.readReview());
+    const { review } = yield* inWindow((client) => client.readReview({}));
     const long = review.files.findIndex(({ path }) => path === 'long.txt');
     const [one = -1, two = -1] = [...review.files.keys()].filter((index) => index !== long);
 
     const readQueue = inWindow((client) =>
-      client.readReview().pipe(Effect.map(({ marks }) => marks.queue)),
+      client.readReview({}).pipe(Effect.map(({ marks }) => marks.queue)),
     );
 
     yield* save({
@@ -665,9 +718,11 @@ it.live('keeps a cleared file cleared until it changes, and never one that is vi
     const inWindow = windowsOf(yield* host(root, { data: data, config: data }));
 
     const save = (changes: Parameters<typeof saveMarksOf>[1]) =>
-      inWindow((client) => client.readReview().pipe(Effect.andThen(saveMarksOf(client, changes))));
+      inWindow((client) =>
+        client.readReview({}).pipe(Effect.andThen(saveMarksOf(client, changes))),
+      );
 
-    const read = inWindow((client) => client.readReview());
+    const read = inWindow((client) => client.readReview({}));
     const { review } = yield* read;
     const long = review.files.findIndex(({ path }) => path === 'long.txt');
     const other = long === 0 ? 1 : 0;
@@ -721,5 +776,137 @@ it.live('keeps a file attached to a comment for the next window', () =>
     );
 
     expect(refused).toMatchObject({ message: 'Picture unavailable.' });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('keeps a file viewed when the default branch takes over a part of it', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const data = yield* files.makeTempDirectoryScoped();
+    const write = (text: string) => files.writeFileString(root + '/one.txt', text);
+    const git = (...args: string[]) => runGit(root, args);
+
+    yield* git('init', '-q', '-b', 'main');
+    yield* write('start\n');
+    yield* git('add', '.');
+    yield* git('commit', '-qm', 'start');
+    yield* git('switch', '-qc', 'child');
+    yield* write('start\nparent\n');
+    yield* git('commit', '-qam', 'parent');
+    yield* write('start\nparent\nchild\n');
+    yield* git('commit', '-qam', 'child');
+
+    const inWindow = windowsOf(yield* host(root, { data, config: data }));
+
+    yield* inWindow((client) =>
+      client
+        .readReview({})
+        .pipe(Effect.andThen(client.saveMarks({ marks: [{ index: 0, viewed: true }] }))),
+    );
+
+    yield* git('branch', '-f', 'main', 'child~1');
+
+    const read = inWindow((client) => client.readReview({}));
+
+    expect((yield* read).marks).toMatchObject({ viewed: [0], changed: [], queue: [] });
+
+    yield* write('start\nparent\n\nchild\n');
+
+    expect((yield* read).marks).toMatchObject({ viewed: [], changed: [0] });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+const chosen = { base: 'parent', parent: 'parent', problem: undefined };
+const aside = { base: 'main', parent: 'parent', problem: undefined };
+
+/** A branch with a parent, and a way to pick a base in a new window. */
+const prepareBases = Effect.gen(function* () {
+  const files = yield* FileSystem.FileSystem;
+  const root = yield* files.makeTempDirectoryScoped();
+
+  yield* createFixture(root);
+  yield* runGit(root, ['branch', 'parent']);
+  yield* runGit(root, ['commit', '-q', '--allow-empty', '-m', 'Own']);
+  yield* files.writeFileString(root + '/own.txt', 'Own');
+  yield* runGit(root, ['add', 'own.txt']);
+  yield* runGit(root, ['commit', '-qm', 'Own file']);
+  const folders = yield* makeFolders;
+
+  /** Each window is of a new host, as after a restart. */
+  const read = Effect.fnUntraced(function* (name?: string | null, branch?: string) {
+    const asked = name === undefined ? {} : { base: { branch: branch ?? 'feature', name } };
+    const connect = yield* host(root, folders);
+
+    return yield* windowsOf(connect)((client) =>
+      Effect.gen(function* () {
+        const { review, marks } = yield* client.readReview(asked);
+        const { parent } = yield* client.findBases();
+
+        return { base: review.base, parent: parent?.name, problem: marks.problem };
+      }),
+    );
+  });
+
+  return { root, read };
+});
+
+it.live('remembers the branch that was chosen to compare with, also after it is deleted', () =>
+  Effect.gen(function* () {
+    const { root, read } = yield* prepareBases;
+
+    expect(yield* read()).toMatchObject({ base: 'main' });
+    expect(yield* read('parent')).toEqual(chosen);
+    yield* runGit(root, ['branch', '-qD', 'parent']);
+    expect(yield* read()).toEqual(chosen);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('stays with the chosen branch when another pick gives nothing to compare with', () =>
+  Effect.gen(function* () {
+    const { root, read } = yield* prepareBases;
+
+    yield* read('parent');
+    // Compared with itself, the branch would hide all its own commits.
+    expect(yield* read('feature')).toEqual(chosen);
+
+    yield* runGit(root, ['branch', 'stale', 'main']);
+    expect(yield* read('stale')).toEqual(chosen);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('ignores a pick for a branch that is not checked out any more', () =>
+  Effect.gen(function* () {
+    const { read } = yield* prepareBases;
+
+    yield* read('parent');
+    expect(yield* read(null, 'other')).toEqual(chosen);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('puts the chosen branch aside, and can take it again after it is deleted', () =>
+  Effect.gen(function* () {
+    const { root, read } = yield* prepareBases;
+
+    yield* read('parent');
+    yield* runGit(root, ['branch', '-qD', 'parent']);
+    expect(yield* read(null)).toEqual(aside);
+    expect(yield* read()).toEqual(aside);
+    expect(yield* read('parent')).toEqual(chosen);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('forgets the chosen branch once the default branch has all its commits', () =>
+  Effect.gen(function* () {
+    const { root, read } = yield* prepareBases;
+    const forgotten = { base: 'main', parent: undefined, problem: undefined };
+
+    yield* read('parent');
+    yield* runGit(root, ['branch', '-qD', 'parent']);
+    yield* runGit(root, ['branch', '-qf', 'main', 'HEAD']);
+    expect(yield* read()).toEqual(forgotten);
+
+    yield* runGit(root, ['branch', '-qf', 'main', 'HEAD~3']);
+    expect(yield* read()).toEqual(forgotten);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
