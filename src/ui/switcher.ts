@@ -7,6 +7,7 @@ import type { ListedBranch, Repository, Review } from '../core/review.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { commandPalette } from '../kit/overlays/commandPalette.ts';
 import type { PaletteGroup } from '../kit/overlays/commandPalette.ts';
+import { plural } from '../kit/plural.ts';
 import { commands } from './commands.ts';
 
 interface Place {
@@ -110,7 +111,7 @@ export const listGroups = <M>(
 ): readonly PaletteGroup<M>[] => {
   const words = wordsOf(query);
 
-  const describe = ({ folder, name, remote, changed, seen }: ListedBranch) => {
+  const describe = ({ folder, name, remote, changed, seen, comments }: ListedBranch) => {
     const place = lastName(folder);
     const isByFolder = words.some((word) => !name.toLowerCase().includes(word));
     const age = ageOf(changed, now);
@@ -124,6 +125,9 @@ export const listGroups = <M>(
       marks: { name: marksIn(name, words), note: isByFolder ? marksIn(place, words) : [] },
       icon: icons.branch,
       ...(isNew && { mark: 'Changed since you were here' }),
+      ...(comments > 0 && {
+        count: { icon: icons.comments, number: comments, says: plural(comments, 'comment') },
+      }),
       detail: remote === 'deleted' ? 'Remote deleted · ' + age : age,
       current: folder === current,
       message: picked(folder),

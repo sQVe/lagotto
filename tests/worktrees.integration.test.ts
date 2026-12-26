@@ -527,6 +527,66 @@ it.live('never opens the repository around the first worktree when the page relo
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('counts the comments of each branch, also in a worktree without one', () =>
+  Effect.gen(function* () {
+    const { root, client, addWorktree } = yield* start;
+    const topic = yield* addWorktree('topic', '-b', 'topic');
+    const detached = yield* addWorktree('detached', '--detach');
+
+    const write = (id: string, text: string) =>
+      client.saveComments({ comments: [{ kind: 'review', id, text }] });
+
+    yield* client.readReview({});
+    yield* client.readReview({ folder: topic });
+    yield* write('a', 'Good split.');
+    yield* write('b', 'Rename it.');
+    yield* write('b', '');
+    yield* client.readReview({ folder: detached });
+    yield* write('c', 'Try again.');
+    yield* write('d', 'And here.');
+
+    const { branches } = yield* client.findBranches();
+
+    expect(Object.fromEntries(branches.map(({ folder, comments }) => [folder, comments]))).toEqual({
+      [root]: 0,
+      [topic]: 1,
+      [detached]: 2,
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('knows the comments and the last visit of a branch whose name is not UTF-8', () =>
+  Effect.gen(function* () {
+    const { files, client, addWorktree } = yield* start;
+    const old = yield* addWorktree('old', '-b', 'cafe');
+
+    const head =
+      (yield* files.readFileString(old + '/.git')).replace('gitdir: ', '').trim() + '/HEAD';
+
+    const name = Buffer.from('refs/heads/caf\u00e9', 'latin1');
+    const commit = yield* runGit(old, ['rev-parse', 'HEAD']);
+    const refs = Buffer.concat([Buffer.from(commit + ' '), name, Buffer.from('\n')]);
+
+    yield* files.writeFile(old + '/../main/.git/packed-refs', refs);
+    yield* files.writeFile(head, Buffer.concat([Buffer.from('ref: '), name, Buffer.from('\n')]));
+
+    yield* client.readReview({});
+    yield* client.readReview({ folder: old });
+    yield* client.saveComments({ comments: [{ kind: 'review', id: 'a', text: 'Why?' }] });
+
+    const found = yield* client.findBranches().pipe(
+      Effect.map(({ branches }) => branches.find(({ folder }) => folder === old)),
+      Effect.repeat({
+        until: (branch) => branch?.seen !== undefined,
+        schedule: Schedule.spaced('20 millis'),
+      }),
+      Effect.timeout('4 seconds'),
+    );
+
+    expect(found).toMatchObject({ comments: 1, seen: { isOutdated: false } });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('leaves the comparison unknown without a default branch', () =>
   Effect.gen(function* () {
     const { root, client, addWorktree } = yield* start;

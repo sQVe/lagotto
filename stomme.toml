@@ -13,7 +13,7 @@ extra_docs = ["docs/design-system.md"]
 
 [modules."app/branchLists"]
 path = "src/app/branchLists.ts"
-imports = ["app/openings", "core/openedReviews", "core/review"]
+imports = ["app/openings", "core/comments", "core/openedReviews", "core/review"]
 
 [modules."app/browserHost"]
 path = "src/app/browserHost.ts"
@@ -175,7 +175,7 @@ imports = ["core/pathPatterns"]
 
 [modules."core/openedReviews"]
 path = "src/core/openedReviews.ts"
-imports = ["core/review", "core/savedFile"]
+imports = ["core/savedFile"]
 
 [modules."core/pathPatterns"]
 path = "src/core/pathPatterns"
@@ -1326,6 +1326,7 @@ imports = [
   "core/review",
   "kit/icons",
   "kit/overlays/commandPalette",
+  "kit/plural",
   "ui/commands",
 ]
 

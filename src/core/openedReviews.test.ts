@@ -8,8 +8,6 @@ import { savedReviews } from './openedReviews.ts';
 const repository = '/code/one/.git';
 const topic = { repository, branch: 'refs/heads/topic', folder: '/code/one', state: 'a' };
 
-const onBranch = { name: 'topic', isDetached: false, folder: '/code/one' };
-
 const prepare = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
   const data = yield* files.makeTempDirectoryScoped();
@@ -28,9 +26,9 @@ it.effect('knows when a branch was last opened, also in another folder', () =>
 
     const find = yield* savedReviews(data).read;
 
-    expect(find(repository, onBranch)).toMatchObject({ opened: 3000, state: 'b' });
-    expect(find(repository, { ...onBranch, name: 'other' })).toBeUndefined();
-    expect(find('/code/two/.git', onBranch)).toBeUndefined();
+    expect(find(topic)).toMatchObject({ opened: 3000, state: 'b' });
+    expect(find({ ...topic, branch: 'refs/heads/other' })).toBeUndefined();
+    expect(find({ ...topic, repository: '/code/two/.git' })).toBeUndefined();
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -55,15 +53,15 @@ it.effect('tells worktrees without a branch apart by their folders', () =>
     });
 
     const find = yield* reviews.read;
-    const detached = { name: 'try', isDetached: true, folder: '/code/try' };
+    const detached = { repository, branch: '', folder: '/code/try' };
 
-    expect(find(repository, detached)).toMatchObject({ opened: 1000 });
+    expect(find(detached)).toMatchObject({ opened: 1000 });
 
-    expect(find(repository, { ...detached, folder: '/code/trial' })).toMatchObject({
+    expect(find({ ...detached, folder: '/code/trial' })).toMatchObject({
       opened: 2000,
     });
 
-    expect(find(repository, { ...detached, isDetached: false })).toBeUndefined();
+    expect(find({ ...detached, branch: 'refs/heads/try' })).toBeUndefined();
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -80,7 +78,7 @@ it.effect.each([
     yield* files.writeFileString(data + '/opened.json', saved);
 
     const find = yield* reviews.read;
-    expect(find(repository, onBranch)?.opened).toBe(seen);
+    expect(find(topic)?.opened).toBe(seen);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -102,8 +100,8 @@ it.effect('forgets the branches that were opened longest ago once there are very
     yield* reviews.remember({ ...topic, opened: 5000 });
 
     const find = yield* reviews.read;
-    expect(find(repository, onBranch)).toMatchObject({ opened: 5000 });
-    expect(find(repository, { ...onBranch, name: '0' })).toBeUndefined();
-    expect(find(repository, { ...onBranch, name: '1' })).toMatchObject({ opened: 1 });
+    expect(find(topic)).toMatchObject({ opened: 5000 });
+    expect(find({ ...topic, branch: 'refs/heads/0' })).toBeUndefined();
+    expect(find({ ...topic, branch: 'refs/heads/1' })).toMatchObject({ opened: 1 });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

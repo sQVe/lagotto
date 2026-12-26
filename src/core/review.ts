@@ -480,6 +480,8 @@ export const ListedBranch = Schema.Struct({
   /** When a file or a commit in it last changed, and when it was made, in milliseconds. */
   changed: Schema.Finite,
   made: Schema.Finite,
+  /** How many comments the reader has on it. */
+  comments: Schema.Int,
   /** Nothing when the reader never opened it. */
   seen: Schema.optionalKey(
     Schema.Struct({

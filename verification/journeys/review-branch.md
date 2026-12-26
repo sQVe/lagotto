@@ -48,7 +48,8 @@ branch, delete the upstream of one, and leave one without changes.
 4. Type the branch whose upstream is gone. Expect “Remote deleted” beside it. Press Ctrl+O and
    expect the list to close.
 5. Commit in the first worktree and press Ctrl+O. Expect an orange dot in place of its icon, and
-   none on a branch that you never opened. Go there and back, and expect the dot to be gone.
+   none on a branch that you never opened. Go there and back, and expect the dot to be gone. Write a
+   comment there, and expect the number 1 beside it in the list of the other branch.
 6. Reload the page. Expect the branch that was on screen. Restart the app and press Ctrl+O. Expect
    the last branches under Recent.
 7. Delete the folder of a listed worktree while the list is open, and pick it. Expect a message that

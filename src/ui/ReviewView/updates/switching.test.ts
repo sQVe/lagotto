@@ -69,6 +69,7 @@ const found = {
       remote: 'none' as const,
       changed: 0,
       made: 0,
+      comments: 0,
     },
   ],
 };
