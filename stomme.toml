@@ -228,6 +228,7 @@ imports = [
   "kit/keyboard/keyHints",
   "kit/overlays/Tooltip",
   "kit/overlays/dialog",
+  "kit/overlays/heldEnter",
   "kit/overlays/restingPointer",
 ]
 
@@ -238,6 +239,10 @@ imports = ["kit/keyboard/keyHints", "kit/overlays/menuGroup"]
 [modules."kit/overlays/dialog"]
 path = "src/kit/overlays/dialog.ts"
 imports = ["kit/keyboard/keyHints"]
+
+[modules."kit/overlays/heldEnter"]
+path = "src/kit/overlays/heldEnter.ts"
+imports = []
 
 [modules."kit/overlays/menuCheck"]
 path = "src/kit/overlays/menuCheck.ts"

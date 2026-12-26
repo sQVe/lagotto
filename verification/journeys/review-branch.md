@@ -457,7 +457,9 @@ Use the repository from the previous sections.
    row highlighted, and commands only. Press Escape, then open the menu again and click outside it.
    Expect it to close both times. Expect it to fade in and out with its rows in place. No icon or
    text should move during a fade, also in a window with an odd width.
-2. Run Go to file…. Expect the changed files, and the commands again after Backspace.
+2. Run Go to file…. Expect the changed files, and the commands again after Backspace. Hold Enter on
+   Go to file… and on Current file…. Expect the list to open and stay, with nothing picked until the
+   next press. Hold the down arrow and expect the highlight to move on.
 3. Expect nine rows under Find, Review, View and App without scrolling. Pick a filter, put a file in
    Review and expect the same rows in the same places. Open Filter and group files… with the
    keyboard and expect the kinds, and Backspace among the key hints. Press Backspace and expect the
