@@ -46,6 +46,15 @@
   }
 }
 
+/* A cross that takes away what the words before it say, so it is no taller than they are. */
+.buttonClear {
+  padding: var(--space-4);
+
+  > svg {
+    width: 12px;
+  }
+}
+
 .buttonLink {
   color: var(--color-link);
   padding: var(--space-3) var(--space-5);

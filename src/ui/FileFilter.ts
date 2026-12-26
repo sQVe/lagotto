@@ -121,7 +121,7 @@ export const FileFilter = Html.component({
     const clear =
       query === ''
         ? null
-        : button(h, 'icon', Messages.PressedClear())
+        : button(h, 'clear', Messages.PressedClear())
             .class('searchClear')
             .attr('aria-label', 'Clear search')
             .attrs(tip('Clear search'))

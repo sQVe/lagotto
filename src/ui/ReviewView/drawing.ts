@@ -145,7 +145,7 @@ export const drawSelection = (
 
   return h.div.class('selectionBar').children(
     words,
-    button(h, 'icon', ReviewMessage.ClickedClearSelection())
+    button(h, 'clear', ReviewMessage.ClickedClearSelection())
       .attr('aria-label', name)
       .attrs(tip(name, undefined, keys))
       .children(drawIcon(h, icons.clear)),
@@ -165,7 +165,7 @@ export const drawListState = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> 
   const details = describeHidden(hidden, total, model.hiddenBy);
   const left = h.p.attrs(tip(details)).children(hidden + ' hidden');
 
-  const showAllFiles = button(h, 'icon', ReviewMessage.ClickedShowAll())
+  const showAllFiles = button(h, 'clear', ReviewMessage.ClickedShowAll())
     .attr('aria-label', 'Show all')
     .attrs(tip('Show all', details))
     .children(drawIcon(h, icons.clear));
