@@ -41,6 +41,7 @@ export const matchList = <M>(
       .class('matchLine')
       .on('click', picked(row))
       .attr('data-kind', line.kind)
+      .attr('data-row', String(row))
       .attr('aria-current', marked)
       .attr('aria-label', said)
       .attr('tabindex', tabIndex(isCurrent))

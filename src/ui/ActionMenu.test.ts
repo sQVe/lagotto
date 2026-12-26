@@ -92,18 +92,22 @@ it.effect('reports a new menu and a failed copy', () =>
 );
 
 it.effect.each([
-  [{ marked: 'none', commentable: false }, ['Copy', 'Open in editor']],
+  [{ marked: 'none', commentable: false, named: false }, ['Copy', 'Open in editor']],
   [
-    { marked: 'some', commentable: false },
+    { marked: 'none', commentable: false, named: true },
+    ['Copy', 'Open in editor', 'Show definition and uses'],
+  ],
+  [
+    { marked: 'some', commentable: false, named: false },
     ['Copy', 'Open in editor', 'Mark selected lines as viewed', 'Find similar edits'],
   ],
   [
-    { marked: 'viewed', commentable: false },
+    { marked: 'viewed', commentable: false, named: false },
     ['Copy', 'Open in editor', 'Mark selected lines as not viewed', 'Find similar edits'],
   ],
-  [{ marked: 'none', commentable: true }, ['Copy', 'Open in editor', 'Comment']],
+  [{ marked: 'none', commentable: true, named: false }, ['Copy', 'Open in editor', 'Comment']],
   [
-    { marked: 'viewed', commentable: true },
+    { marked: 'viewed', commentable: true, named: false },
     [
       'Copy',
       'Open in editor',
@@ -130,14 +134,15 @@ it.effect.each([
 );
 
 it.effect.each([
-  [false, ['Copy']],
-  [true, ['Copy', 'Comment']],
+  [false, false, ['Copy']],
+  [true, false, ['Copy', 'Comment']],
+  [true, true, ['Copy', 'Show definition and uses', 'Comment']],
 ] as const)(
-  'beside the diff, a selection with room for a comment (%s) offers %o',
-  ([commentable, labels]) =>
+  'beside the diff, a selection with room for a comment (%s) and on a name (%s) offers %o',
+  ([commentable, named, labels]) =>
     Effect.gen(function* () {
       const scene = yield* HtmlScene.make(ActionMenu, props);
-      const index = selectionIndex({ marked: 'viewed', commentable });
+      const index = selectionIndex({ marked: 'viewed', commentable, named });
 
       scene.expectMount(WatchMenus({ open: false }));
       scene.mounted(WatchMenus, { kind: 'aside', index, byKey: false, anchor });

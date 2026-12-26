@@ -52,6 +52,7 @@ import {
   outdatedFiles,
 } from './drawing.ts';
 import { hostLayer, ReadReview } from './host.ts';
+import { nameIn, wentTo } from './names/answers.ts';
 import { openingUpdates } from './opening.ts';
 import { besidingUpdates } from './updates/besiding.ts';
 import { choosingUpdates } from './updates/choosing.ts';
@@ -59,6 +60,7 @@ import { commentingUpdates } from './updates/commenting.ts';
 import { comparingUpdates } from './updates/comparing.ts';
 import { loadingUpdates } from './updates/loading.ts';
 import { markingUpdates } from './updates/marking.ts';
+import { namingUpdates, shownName } from './updates/naming.ts';
 import { openingUnchangedUpdates } from './updates/openingUnchanged.ts';
 import { searchingUpdates } from './updates/searching.ts';
 import { searchingTextUpdates } from './updates/searchingText.ts';
@@ -83,6 +85,7 @@ const afterHotkey = {
   beside: ReviewMessage.PressedBeside(),
   backInDiff: ReviewMessage.WentBackInDiff(),
   similar: ReviewMessage.PressedSimilar(),
+  names: ReviewMessage.PressedName(),
   openBeside: ReviewMessage.RequestedOpenBeside(),
   areaLeft: ReviewMessage.MovedArea({ direction: -1 }),
   areaRight: ReviewMessage.MovedArea({ direction: 1 }),
@@ -131,6 +134,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...openingUpdates,
     ...besidingUpdates,
     ...comparingUpdates,
+    ...namingUpdates,
     ...openingUnchangedUpdates,
   },
   view: (h, model) => {
@@ -157,6 +161,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     const isPart = selection.length > 0 || model.visiting !== undefined;
     const fileFolds = describeFiles({ listed: onScreen, closed: model.closed });
     const { counted } = describeSearch(model);
+    const named = wentTo(shownName(model));
     const file = review.files[selected];
     const total = review.files.length;
     const done = doneIn(model);
@@ -198,6 +203,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               PressedEscape: () => ReviewMessage.ClearedSelection(),
               LocatedLine: ({ index, line }) => ReviewMessage.LocatedLine({ index, line }),
               ComparedLines: ({ index, lines }) => ReviewMessage.ComparedLines({ index, lines }),
+              AskedName: ({ at, wentOn }) =>
+                ReviewMessage.AskedName({ at: nameIn(review.files, at), wentOn }),
               MarkedLines: ({ picked, viewed, go }) =>
                 ReviewMessage.MarkedLines({ picked, viewed, go }),
               ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
@@ -223,6 +230,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               commentKey,
               ...searchIn(model),
               ...(model.line && { line: model.line }),
+              ...(named && { named }),
               hideWhitespace,
               exposed: model.exposed,
               act: model.act,
@@ -515,6 +523,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             CommentedBeside: () => ReviewMessage.RequestedCommentBeside(),
             MarkedSelection: () => ReviewMessage.PickedLines(),
             ComparedSelection: () => ReviewMessage.PressedSimilar(),
+            NamedSelection: () => ReviewMessage.PressedName(),
+            NamedBeside: () => ReviewMessage.PressedNameBeside(),
             CommentedSelection: () => ReviewMessage.RequestedComment(),
             OpenedMenu: () => ReviewMessage.CompletedNotice(),
             StartedCopy: () => ReviewMessage.CompletedNotice(),
@@ -601,6 +611,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.beside, ReviewMessage.PressedBeside()),
           ...hotkey(commands.backInDiff, ReviewMessage.WentBackInDiff()),
           ...hotkey(commands.similar, ReviewMessage.PressedSimilar()),
+          ...hotkey(commands.names, ReviewMessage.PressedName()),
           ...hotkey(commands.openBeside, ReviewMessage.PressedOpenBeside()),
           ...hotkey(commands.besideWidth, ReviewMessage.PressedWidth()),
           ...hotkey(commands.areaLeft, ReviewMessage.MovedArea({ direction: -1 })),

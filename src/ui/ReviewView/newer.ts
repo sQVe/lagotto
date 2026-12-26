@@ -198,6 +198,7 @@ export const showNewer = (
     opened: [],
     copyable: false,
     similar: undefined,
+    names: [],
     foundUnchanged: [],
     unchanged: [],
     gone,

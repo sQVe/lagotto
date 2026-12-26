@@ -162,6 +162,7 @@ export const openReview = ({
     openMatches: [],
     searchProblem: undefined,
     similar: undefined,
+    names: [],
     foundUnchanged: [],
     unchanged: [],
     choices,

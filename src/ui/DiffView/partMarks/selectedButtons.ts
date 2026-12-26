@@ -19,6 +19,8 @@ interface Context {
   readonly selected: () => readonly Selected[];
   /** Where a comment on what is selected would start. */
   readonly aboutSelected: () => Promise<Place | undefined>;
+  /** Remembers the name that was clicked or selected, and says whether there is one. */
+  readonly noteName: () => boolean;
   readonly depthOf: (place: Pick<Stop, 'block' | 'row'>) => number;
   readonly rowHeight: () => number;
   readonly scrollPosition: () => number;
@@ -49,6 +51,7 @@ export const selectedButtons = ({
   marks,
   selected,
   aboutSelected,
+  noteName,
   depthOf,
   rowHeight,
   scrollPosition,
@@ -103,11 +106,16 @@ export const selectedButtons = ({
     return { found, about, isLatest: turn === asked && !signal.aborted };
   };
 
-  const showPicked = (found?: PickedLines, about?: Place) => {
+  const showPicked = (named: boolean, found?: PickedLines, about?: Place) => {
     const isViewed = found !== undefined && marks.isViewed(found.picked);
     const changed = isViewed ? 'viewed' : 'some';
     const viewing = found ? changed : 'none';
-    const menu = selectionIndex({ marked: viewing, commentable: about !== undefined });
+
+    const menu = selectionIndex({
+      marked: viewing,
+      commentable: about !== undefined,
+      named,
+    });
 
     // The selection can start above the first line that changed.
     firstLine = about?.first ?? found?.first;
@@ -129,16 +137,21 @@ export const selectedButtons = ({
 
   const show = () => {
     const turn = asked + 1;
+    const named = noteName();
+    const menu = { marked: 'none', commentable: false, named } as const;
+
+    // A menu can open before the lines are read.
+    node.dataset.menuIndex = String(selectionIndex(menu));
 
     read()
       .then(({ found, about, isLatest }) => {
         if (isLatest) {
-          showPicked(found, about);
+          showPicked(named, found, about);
         }
       })
       .catch(() => {
         if (turn === asked) {
-          showPicked();
+          showPicked(named);
         }
       });
   };

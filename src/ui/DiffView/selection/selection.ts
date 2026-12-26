@@ -44,6 +44,13 @@ interface Pressed {
   readonly text: string;
 }
 
+/** What is selected within one line, or where the reader clicked. */
+export interface Within {
+  readonly side: Side;
+  readonly from: Point;
+  readonly to: number;
+}
+
 /** What the reader selects in the diff. */
 export interface Selection {
   readonly paint: () => void;
@@ -61,6 +68,10 @@ export interface Selection {
   /** What is selected, once the reader has let go. */
   readonly selected: () => readonly Selected[];
   readonly clear: () => void;
+  /** What is selected within one line of code, or where the reader clicked there. */
+  readonly within: () => Within | undefined;
+  /** Selects some characters of a line, unless that would drop lines picked one by one. */
+  readonly selectIn: (row: HTMLElement, start: number, end: number) => void;
 }
 
 const isEmpty = (a: Point, b: Point) =>
@@ -732,6 +743,36 @@ export const selection = (
     return [...code, ...pickedBlocks()];
   };
 
+  const within = () => {
+    if (selected?.kind !== 'code') {
+      return undefined;
+    }
+
+    const { side, anchor, focus } = selected;
+    const [from, to] = inOrder(anchor, focus, pages());
+    const isOneLine = from.page === to.page && from.line === to.line;
+
+    return isOneLine ? { side, from: { ...from }, to: to.offset } : undefined;
+  };
+
+  const selectIn = (row: HTMLElement, start: number, end: number) => {
+    const root = row.getRootNode();
+
+    if (selected?.kind === 'whole' || !(root instanceof ShadowRoot)) {
+      return;
+    }
+
+    clear();
+
+    const side = sideOf(row);
+    const line = { page: pageOf(root.host), line: linesOf(root, side).indexOf(row) };
+    const anchor = { ...line, offset: start };
+
+    selected = { kind: 'code', anchor, focus: { ...line, offset: end }, side, dragging: false };
+    paint();
+    selecting();
+  };
+
   const isPicking = () => picking.size > 0;
 
   const select = (hunk: Hunk) => {
@@ -740,5 +781,17 @@ export const selection = (
     }
   };
 
-  return { paint, light, select, isPicking, retain, forget, copy, selected: current, clear };
+  return {
+    paint,
+    light,
+    select,
+    selectIn,
+    isPicking,
+    retain,
+    forget,
+    copy,
+    selected: current,
+    within,
+    clear,
+  };
 };

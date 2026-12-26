@@ -17,6 +17,8 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   backInDiff: 'return, previous place, jump back, undo jump, where I was, last position',
   similar:
     'same change, alike, repeated edits, other places, find replace, consistent, pattern, everywhere else, duplicates',
+  names:
+    'go to definition, find references, usages, where is this used, callers, jump to, peek, symbol, declaration, who calls',
   openBeside: 'side by side, split, second file, open right, two files, compare files, panel',
   areaLeft: 'focus left, move left, previous pane, file list, switch pane, go back to diff',
   areaRight: 'focus right, move right, next pane, side panel, switch pane',

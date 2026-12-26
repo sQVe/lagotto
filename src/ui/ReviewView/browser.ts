@@ -223,6 +223,18 @@ export const ReadPointed = Command.make('ReadPointed', { args: {} }, () =>
   }),
 );
 
+/** The line that the keyboard is on in the list of a search, if it is on one. */
+export const ReadMatchRow = Command.make('ReadMatchRow', { args: {} }, () =>
+  Effect.sync(() => {
+    const { activeElement } = document;
+    const line = activeElement?.closest<HTMLElement>('.matchLine[data-row]');
+
+    const pointed = line ? { row: Number(line.dataset['row']) } : {};
+
+    return ReviewMessage.AskedMatch(pointed);
+  }),
+);
+
 /** In a narrow window, the area lies over the rest of the review, or over the list of files. */
 const isCovered = () => {
   const { activeElement } = document;

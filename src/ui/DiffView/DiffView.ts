@@ -1,52 +1,17 @@
-import { Context, Effect, Queue, Schema, Stream } from 'effect';
+import { Effect, Equal, Queue, Schema, Stream } from 'effect';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
 import { CommentKey } from '../../core/choices/choices.ts';
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
 import { commentedFile, layouts, noFile, ShownComment, Start } from '../../core/review.ts';
-import type { HiddenLines, OldFile, PageResult } from '../../core/review.ts';
 import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { leavePlace, leftPlace, watchPlace } from './kept/leftPlaces.ts';
-import { pageRequest } from './pageRequest.ts';
+import { Pages, readersFor } from './pageReaders.ts';
 import { swapVersions } from './versions.ts';
 import { viewport } from './viewport.ts';
-
-type Content = 'page' | 'base' | 'before' | 'after';
-
-interface Request {
-  signal?: AbortSignal | undefined;
-  content: Content;
-  index: number;
-  resolve: (text: string) => void;
-  reject: (error: unknown) => void;
-}
-
-export type PageBatchItem = typeof PageResult.Type;
-
-export interface PageSource {
-  read: (index: number, content: Content) => Effect.Effect<string, unknown>;
-  readPages?: (indices: readonly number[]) => Effect.Effect<readonly PageBatchItem[], unknown>;
-  batchLimit?: number;
-  readOldFile?: (index: number) => Effect.Effect<OldFile, unknown>;
-  readHidden?: (lines: HiddenLines) => Effect.Effect<string, unknown>;
-  attachFile?: (
-    name: string,
-    bytes: Uint8Array<ArrayBuffer>,
-  ) => Effect.Effect<{ readonly path: string; readonly isPicture: boolean }, unknown>;
-  /** The address of an attached picture. */
-  readAttachment?: (path: string) => Effect.Effect<string, unknown>;
-}
-
-export class Pages extends Context.Service<
-  Pages,
-  PageSource & {
-    /** The pages of one version of the review, which stay the same after a newer one is loaded. */
-    at?: (version: number) => PageSource;
-  }
->()('lagotto/ui/DiffView/Pages') {}
 
 const Picked = Schema.Struct({
   index: Schema.Int,
@@ -73,6 +38,25 @@ const Search = Schema.Struct({
 export const Spot = Schema.Struct({
   side: Schema.Literals(['left', 'right']),
   line: Schema.Int,
+  /** Whether to open the hidden code that it is in. */
+  opens: Schema.optionalKey(Schema.Boolean),
+});
+
+/** A name in a line of one version of a file, by the characters that it takes. */
+export const NamePlace = Schema.Struct({
+  index: Schema.Int,
+  side: Spot.fields.side,
+  line: Schema.Int,
+  start: Schema.Int,
+  end: Schema.Int,
+});
+
+/** A character of a name that the reader asks about. */
+export const NameSpot = Schema.Struct({
+  index: Schema.Int,
+  side: Spot.fields.side,
+  line: Schema.Int,
+  character: Schema.Int,
 });
 
 const props = {
@@ -135,6 +119,8 @@ const props = {
   search: Schema.optionalKey(Search),
   /** The line to go to, which stays the same until the next one. */
   line: Schema.optionalKey(Spot),
+  /** The name to mark, which the reader went to. */
+  named: Schema.optionalKey(NamePlace),
   /** Whether it is beside another diff, so that only keys pressed inside it are for it. */
   aside: Schema.optionalKey(Schema.Boolean),
   /** What to do with which file, once each time `sequence` changes. */
@@ -160,6 +146,7 @@ const props = {
     'copy',
     'comment',
     'compare',
+    'name',
     'locate',
   ]),
   /**
@@ -212,6 +199,8 @@ const Messages = UiSchema.TaggedEnum({
   LocatedLine: { index: Schema.Int, line: Schema.Int },
   /** The lines to find similar edits for. There are none when nothing is changed there. */
   ComparedLines: { index: Schema.Int, lines: Lines },
+  /** The name that the reader asked about, or nothing when there is none where they are. */
+  AskedName: { at: Schema.UndefinedOr(NameSpot), wentOn: Schema.Boolean },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
   MarkedLines: { picked: Schema.Array(Picked), viewed: Schema.Boolean, go: Schema.Boolean },
   /** The text of a comment changed. */
@@ -224,138 +213,6 @@ const Messages = UiSchema.TaggedEnum({
 export const Reported = UiSchema.TaggedEnum({
   Reported: { version: Schema.Int, message: Messages },
 });
-
-const answer = Effect.fn('answer')(function* (
-  signal: AbortSignal | undefined,
-  load: Effect.Effect<void>,
-) {
-  if (signal?.aborted === true) {
-    return yield* Effect.void;
-  }
-
-  if (!signal) {
-    return yield* load;
-  }
-
-  const cancelled = Effect.callback<undefined>((resume) => {
-    const stop = () => {
-      resume(Effect.undefined);
-    };
-
-    if (signal.aborted) {
-      stop();
-
-      return Effect.void;
-    }
-
-    signal.addEventListener('abort', stop);
-
-    return Effect.sync(() => {
-      signal.removeEventListener('abort', stop);
-    });
-  });
-
-  return yield* Effect.raceFirst(cancelled, load);
-});
-
-const serve = Effect.fn('serve')(function* ({ signal, index, content, resolve, reject }: Request) {
-  const source = yield* Pages;
-
-  const load = source
-    .read(index, content)
-    .pipe(Effect.match({ onFailure: reject, onSuccess: resolve }));
-
-  return yield* answer(signal, load);
-});
-
-const allAborted = (requests: readonly Request[]) => {
-  const signals = requests.map((request) => request.signal);
-
-  if (signals.some((signal) => signal === undefined)) {
-    return undefined;
-  }
-
-  return Effect.callback<undefined>((resume) => {
-    const check = () => {
-      if (signals.every((signal) => signal?.aborted === true)) {
-        resume(Effect.undefined);
-      }
-    };
-
-    if (signals.every((signal) => signal?.aborted === true)) {
-      resume(Effect.undefined);
-
-      return Effect.void;
-    }
-
-    for (const signal of signals) {
-      signal?.addEventListener('abort', check);
-    }
-
-    return Effect.sync(() => {
-      for (const signal of signals) {
-        signal?.removeEventListener('abort', check);
-      }
-    });
-  });
-};
-
-const settleBatch = (active: readonly Request[], items: readonly PageBatchItem[]) => {
-  for (const [position, request] of active.entries()) {
-    if (request.signal?.aborted === true) {
-      continue;
-    }
-
-    const item = items[position];
-
-    if (item?.ok === true) {
-      request.resolve(item.text);
-    } else {
-      request.reject(new Error(item?.message ?? 'Unknown review page.'));
-    }
-  }
-};
-
-export const serveBatch = Effect.fn('serveBatch')(function* (batch: readonly Request[]) {
-  const active = batch.filter((request) => request.signal?.aborted !== true);
-
-  if (active.length === 0) {
-    return yield* Effect.void;
-  }
-
-  const source = yield* Pages;
-
-  if (active.length === 1 || !source.readPages) {
-    return yield* Effect.forEach(active, serve, { concurrency: 12 });
-  }
-
-  const indices = active.map((request) => request.index);
-
-  const load = source.readPages(indices).pipe(
-    Effect.match({
-      onFailure: (error) => {
-        for (const request of active) {
-          if (request.signal?.aborted !== true) {
-            request.reject(error);
-          }
-        }
-      },
-      onSuccess: (items) => {
-        settleBatch(active, items);
-      },
-    }),
-  );
-
-  const cancelled = allAborted(active);
-
-  if (!cancelled) {
-    return yield* load;
-  }
-
-  return yield* Effect.raceFirst(cancelled, load);
-});
-
-const batchSize = 16;
 
 type Given = typeof Props.Type;
 
@@ -439,6 +296,9 @@ const reportTo = (send: Send) => ({
   compared: (index: number, lines: Lines) => {
     send(Messages.ComparedLines({ index, lines }));
   },
+  named: (at: typeof NameSpot.Type | undefined, wentOn: boolean) => {
+    send(Messages.AskedName({ at, wentOn }));
+  },
   lines: (picked: readonly (typeof Picked.Type)[], marked: boolean, go: boolean) => {
     send(Messages.MarkedLines({ picked, viewed: marked, go }));
   },
@@ -450,75 +310,18 @@ const reportTo = (send: Send) => ({
   },
 });
 
-/** What reads the pages of one version of the review. */
-const readersFor = (
-  source: PageSource,
-  run: (request: Effect.Effect<void, never, Pages>) => void,
-  runBatch: (batch: Effect.Effect<unknown, never, Pages>) => void,
-  closing: AbortSignal,
-) => {
-  const limit = source.batchLimit ?? batchSize;
-  let pendingPages: Request[] = [];
-  let flushScheduled = false;
-
-  const flushPages = () => {
-    flushScheduled = false;
-    const queued = pendingPages;
-
-    pendingPages = [];
-
-    for (let start = 0; start < queued.length; start += limit) {
-      runBatch(serveBatch(queued.slice(start, start + limit)));
-    }
-  };
-
-  const reader = (content: Content) => (index: number, signal?: AbortSignal) =>
-    pageRequest(signal, (resolve, reject) => {
-      const request: Request = { index, resolve, reject, signal, content };
-
-      if (content === 'page') {
-        pendingPages.push(request);
-
-        if (!flushScheduled) {
-          flushScheduled = true;
-          queueMicrotask(flushPages);
-        }
-      } else {
-        run(serve(request));
-      }
-    });
-
-  const ask = <A>(signal: AbortSignal | undefined, read: Effect.Effect<A, unknown>) =>
-    pageRequest<A>(signal, (resolve, reject) => {
-      const load = read.pipe(Effect.match({ onFailure: reject, onSuccess: resolve }));
-
-      run(answer(signal, load));
-    });
-
-  const unknown = Effect.fail('The host has no hidden lines.');
-  const noFiles = Effect.fail('The host keeps no files.');
-
-  return {
-    page: reader('page'),
-    base: reader('base'),
-    before: reader('before'),
-    after: reader('after'),
-    old: (index: number, signal: AbortSignal) =>
-      ask(signal, source.readOldFile?.(index) ?? unknown),
-    hidden: (lines: HiddenLines, signal?: AbortSignal) =>
-      ask(signal, source.readHidden?.(lines) ?? unknown),
-    attachments: {
-      attach: (name: string, bytes: Uint8Array<ArrayBuffer>) =>
-        ask(closing, source.attachFile?.(name, bytes) ?? noFiles),
-      readPicture: (path: string) => ask(undefined, source.readAttachment?.(path) ?? noFiles),
-    },
-  };
-};
-
 const stopEvent = (event: Event) => {
   event.preventDefault();
   event.stopPropagation();
 };
+
+type Named = typeof NamePlace.Type | undefined;
+
+const isSameName = (a: Named, b: Named) => Equal.equals(a, b);
+
+/** Whether what shows beside the diff starts at a line, and not where the reader left it. */
+const startsAtLine = ({ aside, act, line }: Given) =>
+  aside === true && act === 'line' && line !== undefined;
 
 const samePlace = (index: number) => index;
 
@@ -537,7 +340,8 @@ const drawReview = (
   pane.toggleAttribute('data-waiting', kept !== undefined);
   node.append(pane);
 
-  let performed = sequence;
+  let performed = startsAtLine(given) && !kept ? undefined : sequence;
+  let marked: Named;
   let searched: typeof Search.Type | undefined;
   let { listed: arranged, viewed, parts, changed, cleared, comments } = given;
   let { newer, updated, line } = given;
@@ -556,6 +360,7 @@ const drawReview = (
       const next = direction > 0 ? 1 : -1;
 
       view.step(next);
+      view.names.forget();
     },
     first: view.first,
     last: view.last,
@@ -586,6 +391,7 @@ const drawReview = (
     copy: view.copy,
     comment: view.comment,
     compare: view.compare,
+    name: view.names.ask,
     locate: view.locate,
   };
 
@@ -597,6 +403,12 @@ const drawReview = (
       if (!isSameSearch(next.search, searched)) {
         searched = next.search;
         view.search(searched);
+        view.names.follow(searched);
+      }
+
+      if (!isSameName(next.named, marked)) {
+        marked = next.named;
+        view.names.mark(marked);
       }
 
       if (!isSameList(next.listed, arranged)) {
@@ -717,7 +529,12 @@ export const RenderDiff = Mount.makeStream(
 
         let latest = first;
         const place = asideOf(first);
-        const versions = swapVersions(drawVersion, first, place && leftPlace(place));
+        const before = place && !startsAtLine(first) ? leftPlace(place) : undefined;
+        const versions = swapVersions(drawVersion, first, before);
+
+        if (startsAtLine(first) || first.named) {
+          versions.follow(first);
+        }
 
         const follow = (next: Given) =>
           Effect.sync(() => {

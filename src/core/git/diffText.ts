@@ -31,6 +31,9 @@ export const startOfHunk = (
 const shortLead = 10;
 const after = 160;
 
+/** All that is before the text, unless the line is generated. The page needs it for the colors. */
+export const wholeLead = 1000;
+
 /** Some text of a line, between a little of what is before and after it. */
 export const excerptOf = (
   text: string,

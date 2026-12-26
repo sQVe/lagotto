@@ -106,7 +106,7 @@ const rowOf = ({ commonAncestorContainer: node }: Range) =>
 // A selected line is painted in its full height, but its boxes only reach around the letters.
 const contains = (
   { left, right, top, bottom, height }: DOMRect,
-  { x, y }: OpenedMenu['anchor'],
+  { x, y }: Pick<OpenedMenu['anchor'], 'x' | 'y'>,
   lineHeight: number,
 ) => {
   const gap = Math.max(0, lineHeight - height) / 2;
@@ -116,9 +116,11 @@ const contains = (
   return across && down;
 };
 
-// The text of a long line reaches under what covers it, so its row has to be under the pointer too.
-const isOnSelection = (event: Event, point: OpenedMenu['anchor']) => {
+/** Whether the pointer is on what is selected. */
+export const isOnSelection = (event: MouseEvent): boolean => {
+  // The text of a long line reaches under what covers it, so its row has to be under the pointer.
   const path = event.composedPath();
+  const point = { x: event.clientX, y: event.clientY };
 
   // Whole lines are selected with their numbers.
   if (path.some((item) => item instanceof Element && item.hasAttribute('data-selected'))) {
@@ -199,7 +201,7 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
   let focused: HTMLElement | undefined;
   let around: HTMLElement | undefined;
 
-  const open = (event: Event, point?: OpenedMenu['anchor']) => {
+  const open = (event: KeyboardEvent | MouseEvent) => {
     const element = holder(event);
     const kind = element?.dataset.menu;
 
@@ -207,7 +209,9 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
       return;
     }
 
-    if (isAboutSelection(kind) && point && !isOnSelection(event, point)) {
+    const isMouse = event instanceof MouseEvent;
+
+    if (isAboutSelection(kind) && isMouse && !isOnSelection(event)) {
       return;
     }
 
@@ -224,12 +228,14 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
 
     owner.dataset.menuOpen = '';
 
-    const { x, y, width, height } = point ?? keyAnchor(element);
+    const { x, y, width, height } = isMouse
+      ? { x: event.clientX, y: event.clientY, width: 0, height: 0 }
+      : keyAnchor(element);
 
     send({
       kind,
       ...readSubject(element),
-      byKey: point === undefined,
+      byKey: !isMouse,
       anchor: { x, y, width, height },
     });
   };
@@ -248,7 +254,7 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
         return;
       }
 
-      open(event, { x: event.clientX, y: event.clientY, width: 0, height: 0 });
+      open(event);
     },
     { signal },
   );

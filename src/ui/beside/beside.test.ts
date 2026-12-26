@@ -14,6 +14,7 @@ import {
   setShare,
   shareOf,
   showBeside,
+  showLine,
   spotOf,
   turnShare,
 } from './beside.ts';
@@ -181,4 +182,13 @@ test('the file goes between half and a third of the room', () => {
   expect(shareOf(opened)).toBe(1);
   expect(shareOf(turnShare(opened))).toBe(2);
   expect(shareOf(turnShare(turnShare(opened)))).toBe(1);
+});
+
+test('a file opens at a line of it, which going anywhere else forgets', () => {
+  const place = { path: 'a.ts', line: 8, start: 4, end: 7, excerpt: ['', 'run', ''] } as const;
+  const opened = showLine(showBeside(closedBeside, { kind: 'names', by: 'name 0' }), place);
+
+  expect(opened).toMatchObject({ act: 'line', place: alone('a.ts'), named: { line: 8 } });
+  expect(goBack(opened)).toMatchObject({ place: { kind: 'names' }, named: undefined });
+  expect(showBeside(opened, comments).named).toBeUndefined();
 });

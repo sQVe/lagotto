@@ -310,7 +310,7 @@ imports = [
   "core/review",
   "ui/DiffView/comments",
   "ui/DiffView/kept",
-  "ui/DiffView/pageRequest",
+  "ui/DiffView/pageReaders",
   "ui/DiffView/versions",
   "ui/DiffView/viewport",
   "ui/reload/sameFiles",
@@ -458,6 +458,10 @@ imports = [
   "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/scroller",
 ]
+
+[modules."ui/DiffView/codeColors"]
+path = "src/ui/DiffView/codeColors.ts"
+imports = ["ui/DiffView/pages/pageRenderer"]
 
 [modules."ui/DiffView/comments"]
 path = "src/ui/DiffView/comments"
@@ -607,6 +611,24 @@ imports = [
 path = "src/ui/DiffView/mounted.ts"
 imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/pages/pageRenderer"]
 
+[modules."ui/DiffView/names"]
+path = "src/ui/DiffView/names"
+imports = [
+  "core/codeLinks",
+  "kit/keyboard/platform",
+  "kit/overlays/contextMenu",
+  "ui/DiffView/layout/place",
+  "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/matchMarks",
+  "ui/DiffView/mounted",
+  "ui/DiffView/partMarks",
+  "ui/DiffView/selection",
+]
+
+[modules."ui/DiffView/pageReaders"]
+path = "src/ui/DiffView/pageReaders.ts"
+imports = ["core/review", "ui/DiffView/pageRequest", "ui/DiffView/reviewPane"]
+
 [modules."ui/DiffView/pageRequest"]
 path = "src/ui/DiffView/pageRequest.ts"
 imports = []
@@ -668,6 +690,7 @@ imports = [
 
 [modules."ui/DiffView/pages/pageRenderer"]
 path = "src/ui/DiffView/pages/pageRenderer"
+public = ["src/ui/DiffView/pages/pageRenderer/diffTheme.ts"]
 imports = [
   "kit/style/codeStyle",
   "kit/style/rowHeights",
@@ -793,7 +816,9 @@ imports = [
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
   "ui/DiffView/matchMarks",
+  "ui/DiffView/names",
   "ui/DiffView/partMarks",
+  "ui/DiffView/scroll/lineJump",
   "ui/DiffView/selection",
 ]
 
@@ -837,8 +862,10 @@ imports = ["ui/DiffView/layout/reviewLayout", "ui/DiffView/prose"]
 [modules."ui/DiffView/scroll/lineJump"]
 path = "src/ui/DiffView/scroll/lineJump.ts"
 imports = [
+  "ui/DiffView/arranging/hiddenCode",
   "ui/DiffView/arranging/quietDiff",
   "ui/DiffView/gaps",
+  "ui/DiffView/kept",
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
@@ -980,6 +1007,7 @@ imports = [
   "ui/DiffView/layout/textWidth",
   "ui/DiffView/matchMarks",
   "ui/DiffView/mounted",
+  "ui/DiffView/names",
   "ui/DiffView/pages/blockDrawing",
   "ui/DiffView/pages/blockHeights",
   "ui/DiffView/pages/foreground",
@@ -1048,8 +1076,10 @@ imports = [
   "ui/ActionMenu",
   "ui/CommandMenu",
   "ui/DiffView/DiffView",
+  "ui/DiffView/codeColors",
   "ui/DiffView/comments",
   "ui/DiffView/gaps",
+  "ui/DiffView/pageReaders",
   "ui/DiffView/selection",
   "ui/DiffView/strayTyping",
   "ui/FileFilter",

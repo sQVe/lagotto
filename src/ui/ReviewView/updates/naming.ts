@@ -1,0 +1,169 @@
+import type { NameAt } from '../../../core/review.ts';
+import { actBeside, showBeside, showLine } from '../../beside/beside.ts';
+import type { Beside } from '../../beside/beside.ts';
+import { matchAt } from '../../textSearch/textSearch.ts';
+import { EnterBeside, EnterDrawn, FocusDiff, ReadMatchRow } from '../browser.ts';
+import { ReviewDefinition } from '../definition.ts';
+import type { Ready } from '../definition.ts';
+import { FindName } from '../host.ts';
+import { moveDiff } from '../moving.ts';
+import { answerWith, isAbout, nameInMatch, placesOf, wentTo } from '../names/answers.ts';
+import type { NameAnswer } from '../names/answers.ts';
+import { searchesAfter } from '../sending.ts';
+import { readShown } from './openingUnchanged.ts';
+
+/** The answers that the area shows, or can go back to. */
+const reachable = ({ place, back }: Beside, names: readonly NameAnswer[]) => {
+  const kept = new Set([place, ...back].map((step) => (step.kind === 'names' ? step.by : '')));
+
+  return names.filter(({ by }) => kept.has(by));
+};
+
+const replace = (model: Ready, next: NameAnswer): Ready => ({
+  ...model,
+  names: model.names.map((answer) => (answer.by === next.by ? next : answer)),
+});
+
+/** The answer that the area shows. */
+export const shownName = ({
+  beside: { open, place },
+  names,
+}: Pick<Ready, 'beside' | 'names'>): NameAnswer | undefined =>
+  open && place.kind === 'names' ? names.find(({ by }) => by === place.by) : undefined;
+
+/** Shows an answer that the area already has, or asks again when that failed. */
+const showAgain = (model: Ready, at: typeof NameAt.Type, { by, state }: NameAnswer) => {
+  const { version, beside } = model;
+  const shown = { ...model, beside: showBeside(beside, { kind: 'names', by }) };
+
+  return state === 'failed'
+    ? ([
+        replace(shown, { by, at, state: 'asked' }),
+        [FindName.make({ version, by, ...at }), EnterBeside.make({})],
+      ] as const)
+    : ([shown, [EnterBeside.make({})]] as const);
+};
+
+const ask = (model: Ready, at: typeof NameAt.Type | undefined, wentOn = false) => {
+  const { version, names, beside: before } = model;
+  const { place, open } = before;
+  const last = place.kind === 'names' ? names.find(({ by }) => by === place.by) : undefined;
+  // Without a name, the key brings back the list that it closed.
+  const reopens = !open && !wentOn && last?.at !== undefined;
+  const isSame = at ? isAbout(last, at) : reopens;
+
+  // Asking twice must not take two steps to go back from.
+  if (last?.at && isSame) {
+    return showAgain(model, last.at, last);
+  }
+
+  const by = 'name ' + before.sequence;
+  const beside = showBeside(before, { kind: 'names', by });
+  const answer = { by, at, state: at ? 'asked' : 'nothing' } as const;
+  const next = { ...model, beside, names: [...reachable(beside, names), answer] };
+  const finding = at ? [FindName.make({ version, by, ...at })] : [];
+
+  return [next, [...finding, EnterBeside.make({})]] as const;
+};
+
+/** Finds where a name is defined and used, and lists that beside the diff. */
+export const namingUpdates = {
+  PressedName: ReviewDefinition.update('PressedName', ({ model }) =>
+    model.state === 'ready'
+      ? { ...model, act: 'name', target: model.selected, sequence: model.sequence + 1 }
+      : model,
+  ),
+  PressedNameBeside: ReviewDefinition.update('PressedNameBeside', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const { beside } = model;
+
+    if (beside.place.kind === 'search') {
+      return context.set(model).run(ReadMatchRow.make({}));
+    }
+
+    if (beside.place.kind === 'names') {
+      return context.set({ ...model, beside: { ...beside, open: false } }).run(FocusDiff.make({}));
+    }
+
+    const hasCode = beside.place.kind === 'file' || beside.place.kind === 'unchanged';
+
+    return hasCode ? { ...model, beside: actBeside(beside, 'name', 0) } : model;
+  }),
+  AskedMatch: ReviewDefinition.update('AskedMatch', (context, { row }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready' || !model.found) {
+      return model;
+    }
+
+    const { lines } = model.found;
+    const current = matchAt(lines, model.at);
+    const isElsewhere = row !== undefined && row !== current?.row;
+    const { row: at, nth } = isElsewhere ? { row, nth: 0 } : (current ?? { row: 0, nth: 0 });
+    const [next, commands] = ask(model, nameInMatch(model.review.files, lines[at], nth));
+
+    return context.set(next).run(...commands);
+  }),
+  AskedName: ReviewDefinition.update('AskedName', (context, { at, wentOn }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const [next, commands] = ask(model, at, wentOn);
+
+    return context.set(next).run(...commands);
+  }),
+  FoundName: ReviewDefinition.update('FoundName', (context, { version, by, found }) => {
+    const { model } = context;
+    const answer = model.state === 'ready' ? model.names.find((one) => one.by === by) : undefined;
+
+    return model.state === 'ready' && model.version === version && answer
+      ? context.set(replace(model, answerWith(answer, found))).run(EnterDrawn.make({}))
+      : model;
+  }),
+  FailedName: ReviewDefinition.update('FailedName', ({ model }, { version, by, message }) => {
+    const answer = model.state === 'ready' ? model.names.find((one) => one.by === by) : undefined;
+
+    return model.state === 'ready' && model.version === version && answer
+      ? replace(model, { by, at: answer.at, state: 'failed', problem: message })
+      : model;
+  }),
+  ToggledUnknown: ReviewDefinition.update('ToggledUnknown', ({ model }) => {
+    const answer = model.state === 'ready' ? shownName(model) : undefined;
+
+    return model.state === 'ready' && answer?.state === 'found'
+      ? replace(model, { ...answer, listsUnknown: !answer.listsUnknown })
+      : model;
+  }),
+  ClickedNamedPlace: ReviewDefinition.update('ClickedNamedPlace', (context, { row }) => {
+    const { model } = context;
+    const answer = model.state === 'ready' ? shownName(model) : undefined;
+    const place = answer?.state === 'found' ? placesOf(answer)[row] : undefined;
+
+    if (model.state !== 'ready' || answer?.state !== 'found' || !place) {
+      return model;
+    }
+
+    const chosen = { ...answer, row };
+    const marked = replace(model, chosen);
+    const inReview = wentTo(chosen);
+
+    if (inReview) {
+      const { index, side, line } = inReview;
+      const next = moveDiff(marked, index, { side, line, opens: true }, answer.by);
+
+      return context.set(next).run(...searchesAfter(model, next));
+    }
+
+    const next = { ...marked, beside: showLine(marked.beside, place) };
+
+    return context.set(next).run(...readShown(next), EnterBeside.make({}));
+  }),
+};

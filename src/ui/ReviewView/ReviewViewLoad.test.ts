@@ -458,6 +458,7 @@ const foundLine = (file: number, line: number, text: string) => ({
   line,
   kind: 'unchanged' as const,
   count: 1,
+  starts: [0],
   excerpt: ['', text, ''] as const,
 });
 
@@ -782,6 +783,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       line: undefined,
       sequence: 0,
       beside: closedBeside,
+      names: [],
       closed: [1],
       folders: { open: false, closed: false },
       foldFolders: { closed: false, sequence: 0 },

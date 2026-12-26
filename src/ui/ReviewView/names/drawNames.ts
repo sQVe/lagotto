@@ -1,0 +1,159 @@
+import type { Html } from 'effect/ui/html';
+
+import type { NamePlaces } from '../../../core/review.ts';
+import { plainButton } from '../../../kit/controls/button.ts';
+import { drawIcon } from '../../../kit/icons/iconElement.ts';
+import { icons } from '../../../kit/icons/icons.ts';
+import { plural } from '../../../kit/plural.ts';
+import { ReviewMessage } from '../definition.ts';
+import type { Message, Ready } from '../definition.ts';
+import { drawPlaces } from '../drawPlaces.ts';
+import { shownName } from '../updates/naming.ts';
+import type { FoundName, NameAnswer } from './answers.ts';
+
+type H = Html.H<Message>;
+
+type Group = (typeof NamePlaces.Type)['uses'];
+
+const describe = ({ definitions, uses, unknown, from, tooLong }: FoundName['found']) => {
+  const skipped =
+    tooLong === 0 ? '' : `Does not cover ${plural(tooLong, 'file')} over 1 MB with this name.`;
+
+  if (definitions.total === 0) {
+    const others = unknown.total > 1 ? '. These places have the same name.' : '.';
+
+    return ['Lagotto cannot tell where this is defined' + others, skipped].join(' ').trim();
+  }
+
+  const origin = from === undefined ? '' : `Defined in ${from}, which Lagotto does not read.`;
+  const isAlone = uses.total + unknown.total + tooLong === 0;
+
+  return [origin, isAlone ? 'Not used anywhere else.' : skipped].filter(Boolean).join(' ');
+};
+
+const describeLimit = ({ total, places }: Group) =>
+  total > places.length ? `Only the first ${places.length} are listed.` : undefined;
+
+const nameDefinitions = ({ definitions, from }: FoundName['found']) => {
+  if (from !== undefined) {
+    return 'Import';
+  }
+
+  return definitions.total === 1 ? 'Definition' : plural(definitions.total, 'definition');
+};
+
+const drawFound = (h: H, answer: FoundName) => {
+  const { found, row: at, listsUnknown } = answer;
+  const { definitions, uses, unknown } = found;
+  const inReview = new Set<string>();
+
+  for (const { file, path } of [definitions, uses, unknown].flatMap(({ places }) => places)) {
+    if (file !== undefined) {
+      inReview.add(path);
+    }
+  }
+
+  const drawRows = ({ places }: Group, from: number) =>
+    drawPlaces(h, {
+      rows: places.map((place, index) => ({ ...place, row: from + index })),
+      at,
+      noteOf: (path) => (inReview.has(path) ? undefined : 'Not changed'),
+      clicked: (row) => ReviewMessage.ClickedNamedPlace({ row }),
+    });
+
+  const drawLimit = (group: Group) => {
+    const limit = describeLimit(group);
+
+    return limit === undefined ? null : h.p.class('textStatus').children(limit);
+  };
+
+  const drawGroup = (title: string, group: Group, from: number) =>
+    group.total === 0
+      ? null
+      : h.section
+          .attr('aria-label', title)
+          .children(
+            h.h3.class('placeGroup').children(title),
+            drawRows(group, from),
+            drawLimit(group),
+          );
+
+  const drawUnknown = () => {
+    if (unknown.total === 0) {
+      return null;
+    }
+
+    const title =
+      definitions.total > 0
+        ? plural(unknown.total, 'possible use')
+        : plural(unknown.total, 'place') + ' with this name';
+
+    const expanded = listsUnknown ? 'true' : 'false';
+    const from = definitions.places.length + uses.places.length;
+
+    // The keyboard goes into the list at the button when no row takes it.
+    const isAtUnknown = at !== undefined && at >= from;
+    const hasNoRow = from === 0 || isAtUnknown;
+    const stop = !listsUnknown && hasNoRow ? '0' : undefined;
+
+    const heading = plainButton(h, 'row')
+      .class('matchFile', 'placeToggle')
+      .on('click', ReviewMessage.ToggledUnknown())
+      .attr('aria-expanded', expanded)
+      .attr('tabindex', stop)
+      .children(drawIcon(h, icons.open), title);
+
+    const rows = listsUnknown ? drawRows(unknown, from) : null;
+    const limit = listsUnknown ? drawLimit(unknown) : null;
+
+    return h.section.attr('aria-label', title).children(heading, rows, limit);
+  };
+
+  return h.nav
+    .class('matchList')
+    .attr('aria-label', 'Definition and uses')
+    .children(
+      drawGroup(nameDefinitions(found), definitions, 0),
+      drawGroup(plural(uses.total, 'use'), uses, definitions.places.length),
+      drawUnknown(),
+    );
+};
+
+/** A name on a removed line leads to places that may be gone by now. */
+const describeSide = ({ at }: FoundName) =>
+  at?.side === 'before' ? 'This is the code before the change.' : '';
+
+const say = (answer: NameAnswer | undefined) => {
+  if (answer?.state === 'found') {
+    return [describeSide(answer), describe(answer.found)].filter(Boolean).join(' ');
+  }
+
+  if (answer?.state === 'failed') {
+    return answer.problem;
+  }
+
+  return answer?.state === 'nothing'
+    ? 'No name to look up here. Click or search for a name in TypeScript or JavaScript, then press D.'
+    : 'Looking…';
+};
+
+/** Where a name is defined and used. */
+export const drawNames = (
+  h: H,
+  model: Ready,
+): Html.Element<Message, never, Html.Events, HTMLDivElement, 'div'> => {
+  const answer = shownName(model);
+  const isFound = answer?.state === 'found';
+  const heading = isFound ? answer.found.name : 'Definition and uses';
+  const role = answer?.state === 'failed' ? 'alert' : 'status';
+  const list = isFound ? drawFound(h, answer) : null;
+
+  return h.div
+    .key('names')
+    .class('besideTop')
+    .children(
+      h.h2.class('besideHeading').children(heading),
+      h.p.class('textStatus').attr('role', role).children(say(answer)),
+      list,
+    );
+};
