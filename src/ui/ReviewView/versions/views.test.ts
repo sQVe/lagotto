@@ -5,8 +5,10 @@ import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import { choices, marks, review } from '../../../../tests/reviewStories.ts';
+import { linesFrom } from '../../../core/lineRanges.ts';
 import type { Marks, Review } from '../../../core/review.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
+import { FocusDiff } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadAgain, ReadReview, SaveMarks, ShowLoaded, UseVersion } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -91,6 +93,25 @@ it.effect('starts at the first edit, and goes back to how the reader left the wh
       since: { when: '14:20', edits: 2, isNew: false },
       reached: 'Whole branch',
     });
+  }),
+);
+
+it.effect('does not come back to a finished file that a filter leaves out', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const picked = [{ index: 0, lines: linesFrom([], [1, 2]), viewed: true }];
+    const viewed = { ...marks, viewed: [0] };
+
+    story.send(ReviewMessage.TypedOnly({ patterns: 'b.ts, c.ts' }));
+    story.send(ReviewMessage.PickedFile({ index: 0 }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    story.send(ReviewMessage.MarkedLines({ picked, viewed: true, go: true }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: picked }));
+
+    story.send(pressed).resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
+    story.send(pressed);
+    story.resolve(ShowLoaded, shown(2, reviewOf(all), viewed)).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ viewed: [0], listed: [1, 2], visiting: undefined });
   }),
 );
 

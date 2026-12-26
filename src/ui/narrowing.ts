@@ -34,6 +34,8 @@ export interface Left {
   readonly outside: number | undefined;
   /** The done file that the reader went to, which is then alone in the diff until they leave it. */
   readonly visiting: number | undefined;
+  /** Files that the reader just finished, until all files are listed again. */
+  readonly finishing: typeof Finishing.Type | undefined;
 }
 
 export interface Narrowed extends Hiding {
@@ -51,7 +53,20 @@ export interface Narrowed extends Hiding {
   /** The files that were cleared without reading them. */
   readonly cleared: readonly (typeof Cleared.Type)[];
   readonly pinned: number | undefined;
+  /** Files that are done, but still listed as they were before that. */
+  readonly finishing?: typeof Finishing.Type | undefined;
 }
+
+/**
+ * Files that were just finished with Space. They stay open and in their place, so that the reader
+ * sees the last change turn quiet, until the review goes on. Scrolling and clicking elsewhere leave
+ * them there, because the page would move under the pointer.
+ */
+export const Finishing = Schema.Struct({
+  files: Schema.Array(Schema.Int),
+  /** Where the review goes on, unless the last file of a selection was not finished. */
+  next: Schema.UndefinedOr(Schema.Int),
+});
 
 export const Answer = Schema.Struct({
   ...Found.fields,
@@ -84,16 +99,23 @@ export const pinsDone = (model: Narrowed): boolean =>
 const describeDone = (read: number, unread: number) =>
   (read > 0 ? read + ' viewed, ' : '') + unread + ' not read';
 
+/** The files that the reader just finished and that are still in their place. */
+export const finishedIn = ({ finishing }: Pick<Left, 'finishing'>): readonly number[] =>
+  finishing?.files ?? [];
+
 /** Lists the files that match. */
 export const narrow = <M extends Narrowed>(
   model: M,
   change: Partial<Omit<Narrowed, 'review' | 'choices'>> = {},
 ): Omit<M, keyof Left> & M & Left => {
   const next = { ...model, ...change };
-  const { review, sorted, kinds, only, viewed, queue, pinned, selection } = next;
-
+  const { review, sorted, kinds, only, viewed, queue, selection, finishing } = next;
   const seen = new Set(viewed);
   const done = doneIn(next);
+  const finished = finishedIn({ finishing }).filter((index) => done.has(index));
+  // Nobody went to it as a done file, so it must not stay alone in the diff.
+  const pinned = finished.some((index) => index === next.pinned) ? undefined : next.pinned;
+
   const isDone = (index: number) => done.has(index);
   const queued = queue.map(({ index }) => index).filter((index) => !isDone(index));
   const taken = new Set([...done, ...queued]);
@@ -120,7 +142,7 @@ export const narrow = <M extends Narrowed>(
 
   // Whoever searches wants every match, and not only those that are left to view.
   const searching = isSearching(next);
-  const visiting = visited(next, isDone);
+  const visiting = visited({ ...next, pinned }, isDone);
 
   const isShown = (index: number) =>
     visiting === undefined ? searching || !isDone(index) : index === visiting;
@@ -137,9 +159,9 @@ export const narrow = <M extends Narrowed>(
   const present = new Set([...matching, ...listed]);
   const waiting = queued.filter((index) => present.has(index));
 
-  const finished = matching.filter(isDone);
-  const unread = finished.filter((index) => !seen.has(index)).length;
-  const note = describeDone(finished.length - unread, unread);
+  const listedDone = matching.filter(isDone);
+  const unread = listedDone.filter((index) => !seen.has(index)).length;
+  const note = describeDone(listedDone.length - unread, unread);
 
   const sections = [
     {
@@ -156,7 +178,7 @@ export const narrow = <M extends Narrowed>(
     },
     {
       name: 'Done',
-      files: finished,
+      files: listedDone,
       flat: true,
       folded: !searching,
       ...(unread > 0 ? { note } : {}),
@@ -165,6 +187,7 @@ export const narrow = <M extends Narrowed>(
 
   return {
     ...next,
+    pinned,
     order,
     sections,
     matching,
@@ -175,7 +198,19 @@ export const narrow = <M extends Narrowed>(
     hiddenBy,
     outside,
     visiting,
+    finishing: undefined,
   };
+};
+
+/** Lets the files go that the reader just finished, once they are somewhere else. */
+export const leaveFinished = <M extends Narrowed & Pick<Left, 'finishing'>>(
+  model: M,
+  index?: number,
+): M => {
+  const { finishing } = model;
+  const isStaying = index !== undefined && finishing?.files.includes(index) === true;
+
+  return !finishing || isStaying ? model : narrow(model);
 };
 
 /** Whether what is saved to hide in this repository has files to hide in this review. */
@@ -216,11 +251,13 @@ export const clearable = ({
   parts,
   outside,
   selection,
-}: Pick<Left, 'sections' | 'outside'> &
+  finishing,
+}: Pick<Left, 'sections' | 'outside' | 'finishing'> &
   Pick<Narrowed, 'selection'> & {
     readonly parts: readonly { readonly index: number }[];
   }): readonly number[] => {
-  const kept = new Set([...parts.map(({ index }) => index), ...selection, outside]);
+  const begun = parts.map(({ index }) => index);
+  const kept = new Set([...begun, ...finishedIn({ finishing }), ...selection, outside]);
 
   return (sections[1]?.files ?? []).filter((index) => !kept.has(index));
 };

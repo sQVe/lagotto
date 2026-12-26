@@ -1,7 +1,7 @@
 import { hasLeft, leaveDiff } from '../beside/beside.ts';
 import type { Spot } from '../DiffView/DiffView.ts';
 import { fileAlone, giveWay, reachable, select, showsCurrent } from '../fileSelection.ts';
-import { narrow, pinsDone } from '../narrowing.ts';
+import { leaveFinished, narrow, pinsDone } from '../narrowing.ts';
 import type { Narrowed } from '../narrowing.ts';
 import { doneIn } from '../viewed.ts';
 import type { Ready } from './definition.ts';
@@ -20,7 +20,8 @@ export const moveTo = (
   act: 'visit' | 'open' | 'match' | 'pick' | 'file' | 'part' | 'first' | 'last' | 'comment',
   index: number,
 ): Ready => ({
-  ...model,
+  // What the reader does at the current file must not move it.
+  ...(index === model.selected ? model : leaveFinished(model, index)),
   selected: index,
   updated: updatedAfter(model, index),
   act,

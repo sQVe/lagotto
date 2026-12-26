@@ -68,7 +68,9 @@ export const selectingUpdates = {
     const { model } = context;
 
     if (model.state === 'ready' && model.visiting !== undefined) {
-      return leaveVisit(model);
+      const left = leaveVisit(model);
+
+      return context.set(left).run(...searchesAfter(model, left));
     }
 
     if (model.state !== 'ready' || model.selection.length === 0) {

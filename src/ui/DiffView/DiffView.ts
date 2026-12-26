@@ -110,6 +110,8 @@ const props = {
   exposed: Schema.Array(Schema.Int),
   /** Which files the reviewer has viewed. A change closes or opens the file. */
   viewed: Schema.Array(Schema.Int),
+  /** Which of them the reader just finished. They stay open until the review goes on. */
+  finishing: Schema.Array(Schema.Int),
   /** Which files are viewed in part. */
   parts: Schema.Array(Schema.Struct({ ...Picked.fields, left: Schema.Int })),
   /** Which files changed after they were viewed. */
@@ -203,7 +205,7 @@ const Messages = UiSchema.TaggedEnum({
   ToggledWhitespace: { index: Schema.Int },
   /** A press can turn the mark of the whole current file. */
   TurnedFile: { index: Schema.Int },
-  /** Space goes on from a file that is viewed already. */
+  /** The review goes on from a file that is viewed already, or that Space just finished. */
   SkippedFile: { index: Schema.Int },
   /** The reader asked for the change after the last one listed (1), or before the first (-1). */
   PassedChanges: { index: Schema.Int, direction: Schema.Literals([1, -1]) },
@@ -241,6 +243,14 @@ const isSameList = (a: readonly number[], b: readonly number[]) => {
   }
 
   return a.length === b.length && a.every((index, place) => index === b[place]);
+};
+
+/** Whether the reader has viewed the same as before. */
+const isSameMarks = (a: Given, b: Given) => {
+  const isSame = a.viewed === b.viewed && a.parts === b.parts;
+  const isAsRead = a.changed === b.changed && a.cleared === b.cleared;
+
+  return isSame && isAsRead && isSameList(a.finishing, b.finishing);
 };
 
 type Send = (message: typeof Messages.Type) => void;
@@ -357,7 +367,8 @@ const drawReview = (
   let performed = startsAtLine(given) && !kept ? undefined : sequence;
   let marked: Named;
   let searched: typeof Search.Type | undefined;
-  let { listed: arranged, viewed, parts, changed, cleared, comments } = given;
+  let { listed: arranged, comments } = given;
+  let marks = given;
   let { newer, updated, line, noteId } = given;
   const { startsAt } = given;
   const isMoving = kept !== undefined && startsAt !== undefined;
@@ -456,11 +467,8 @@ const drawReview = (
       view.saveWith(next.commentKey);
       view.hide(next);
 
-      const isSame = next.viewed === viewed && next.parts === parts;
-      const isAsRead = next.changed === changed && next.cleared === cleared;
-
-      if (!isSame || !isAsRead) {
-        ({ viewed, parts, changed, cleared } = next);
+      if (!isSameMarks(next, marks)) {
+        marks = next;
         view.mark(next);
       }
 

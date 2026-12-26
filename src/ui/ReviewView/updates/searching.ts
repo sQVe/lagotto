@@ -33,11 +33,17 @@ export const searchingUpdates = {
 
     return context.set(next).run(...searchesAfter(model, next));
   }),
-  ClearedSearch: ReviewDefinition.update('ClearedSearch', (context) =>
-    context.model.state === 'ready'
-      ? context.set(settle(endSearch(context.model))).run(FocusDiff.make({}))
-      : context.model,
-  ),
+  ClearedSearch: ReviewDefinition.update('ClearedSearch', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const next = settle(endSearch(model));
+
+    return context.set(next).run(FocusDiff.make({}), ...searchesAfter(model, next));
+  }),
   PressedDown: ReviewDefinition.update('PressedDown', (context) =>
     context.set(context.model).run(FocusList.make({})),
   ),

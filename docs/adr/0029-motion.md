@@ -13,6 +13,10 @@ every one of them down, and is easy to add one effect at a time.
 Show every change at once. Only dialogs and the blur behind them fade, in 100 ms both ways, because
 they cover the whole page. Never delay input, and never animate navigation, scrolling or layout.
 
+Going on from a file that Space finished waits a moment, so that the reader sees the mark. The mark
+is on screen and saved at once, and every key works meanwhile, so no input waits. This also holds
+with reduced motion, because nothing moves.
+
 While the reader drags files, the rows make room in 150 ms. The hand is slower than that and the gap
 shows where the file lands, so nobody waits. The same moves by key or button happen at once. With
 reduced motion the rows jump.

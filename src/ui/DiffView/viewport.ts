@@ -353,7 +353,7 @@ export const viewport = (
 
   const changes = changeMarks({ ...place, depths, isFileViewed: states.isViewed });
   const announce = announcing({ ...place, reading, changes, report });
-  let { commentKey } = initial;
+  let { commentKey, finishing } = initial;
 
   const comments = diffComments({
     ...review,
@@ -504,6 +504,7 @@ export const viewport = (
   const folds = folding({
     ...arranged,
     listed: () => order.listed,
+    states,
     pick: move.pick,
     report: report.closed,
   });
@@ -545,6 +546,11 @@ export const viewport = (
       draw();
     },
     isViewed: states.isViewed,
+    isFinishing: (index) => finishing.includes(index),
+    closeFinished() {
+      finishing = [];
+      folds.follow(states.viewed, finishing);
+    },
     isTurning: whitespaces.isTurning,
     isHeldBack: announce.isHeldBack,
     pressFile: move.pressFile,
@@ -670,18 +676,8 @@ export const viewport = (
       states.mark(next);
       marks.set(states.viewed, next.parts);
       headers.refreshStates();
-
-      // A file that the reader opened or closed already stays as it is, also where it is scrolled.
-      const turned = [...next.viewed, ...earlier].filter((index) => {
-        const isViewed = states.isViewed(index);
-
-        return isViewed !== earlier.has(index) && isViewed !== collapsed.has(index);
-      });
-
-      if (turned.length > 0) {
-        folds.turn(turned, states.isViewed);
-      }
-
+      finishing = review.aside ? presses.held(order.listed) : next.finishing;
+      folds.follow(earlier, finishing);
       changes.show(mounted.values(), reading.now());
       buttons.show();
       presses.answer();

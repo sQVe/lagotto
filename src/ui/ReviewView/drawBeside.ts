@@ -79,6 +79,8 @@ const drawFile = (h: H, model: Ready) => {
       files: review.files,
       listed: [index],
       viewed: model.viewed,
+      // The area keeps its own file open for a moment by itself.
+      finishing: [],
       parts: model.parts,
       changed: model.changed,
       cleared: model.cleared,
@@ -161,6 +163,7 @@ const drawUnchanged = (h: H, model: Ready) => {
       files: [read.file],
       listed: [0],
       viewed: [],
+      finishing: [],
       parts: [],
       changed: [],
       cleared: [],

@@ -22,7 +22,7 @@ import { onlyShown, shownFiles } from '../fileSelection.ts';
 import { describeFiles } from '../folding.ts';
 import { describeOutside } from '../hiding.ts';
 import { Logo } from '../Logo.ts';
-import { clearable, countMatching, describeSearch, isPicking } from '../narrowing.ts';
+import { clearable, countMatching, describeSearch, finishedIn, isPicking } from '../narrowing.ts';
 import { listActions, placeOf, returnable } from '../queue.ts';
 import { lookNowAndThen } from '../reload/changeWatch.ts';
 import { Connections } from '../reload/connections.ts';
@@ -260,6 +260,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               files: review.files,
               listed: onScreen,
               viewed: model.viewed,
+              finishing: finishedIn(model),
               parts: model.parts,
               changed: model.changed,
               cleared: model.cleared,

@@ -97,6 +97,7 @@ const view = viewport(
   {
     listed: [0],
     viewed: [],
+    finishing: [],
     parts: [],
     cleared: [],
     changed: [],
@@ -204,6 +205,7 @@ const largeView = viewport(
   {
     listed: [0],
     viewed: [],
+    finishing: [],
     parts: [],
     cleared: [],
     changed: [],

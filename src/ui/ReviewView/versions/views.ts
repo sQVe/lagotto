@@ -3,6 +3,7 @@ import { Struct } from 'effect';
 import { noFile } from '../../../core/review.ts';
 import type { ShownComment } from '../../../core/review.ts';
 import { moveBeside } from '../../beside/beside.ts';
+import { leaveFinished } from '../../narrowing.ts';
 import { sameFiles } from '../../reload/sameFiles.ts';
 import type { SameFiles } from '../../reload/sameFiles.ts';
 import type { Ready } from '../definition.ts';
@@ -106,7 +107,9 @@ const isSameCode = (before: Ready['review'], now: Ready['review']) =>
   });
 
 /** Shows the review that was read for a load, or for another view of what is loaded. */
-export const showRead = (model: Ready, newer: Newer): Ready => {
+export const showRead = (given: Ready, newer: Newer): Ready => {
+  // The files can get other numbers, and the way back must not bring a finished one along.
+  const model = leaveFinished(given);
   const { view } = model.load;
   const { since } = model;
 

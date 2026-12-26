@@ -7,6 +7,7 @@ import type { MountedBlocks } from '../mounted.ts';
 import type { Hunk } from '../selection/picks.ts';
 import type { Selected } from '../selection/selection.ts';
 import type { Marked } from './currentStop.ts';
+import { finishPause } from './finishPause.ts';
 import { pickIn } from './partMarks.ts';
 import type { PartMarks, Picked, PickedLines } from './partMarks.ts';
 
@@ -24,7 +25,7 @@ interface Context {
     /** Lines were marked, or their marks were taken away. */
     readonly lines: (picked: readonly Picked[], viewed: boolean, go: boolean) => void;
     readonly turned: (index: number) => void;
-    /** Space was pressed at a viewed file, which only V takes back. */
+    /** The review goes on from a viewed file, which only V takes back. */
     readonly skipped: (index: number) => void;
   };
   readonly selection: {
@@ -60,6 +61,13 @@ interface Context {
   readonly catchUp: () => void;
   readonly isViewed: (index: number) => boolean;
   readonly isClosed: (index: number) => boolean;
+  /** Whether a file was just finished and is still open. */
+  readonly isFinishing: (index: number) => boolean;
+  /** Closes the files that were just finished. */
+  readonly closeFinished: () => void;
+  /** Whether this is beside the diff, where the review never goes on. */
+  readonly aside: boolean;
+  readonly signal: AbortSignal;
   /** Whether a file shows its other diff before long. */
   readonly isTurning: (index: number) => boolean;
   readonly isOnScreen: (element: Element) => boolean;
@@ -77,6 +85,8 @@ export interface Pressing {
   readonly pressSelected: () => void;
   /** Marks what is selected, or the current change. */
   readonly pressPart: () => void;
+  /** Which of these files Space just finished, and stay open for now. */
+  readonly held: (files: readonly number[]) => readonly number[];
   /** Continues what waits for new marks. */
   readonly answer: () => void;
 }
@@ -96,13 +106,22 @@ export const pressing = ({
   catchUp,
   isViewed,
   isClosed,
+  isFinishing,
+  closeFinished,
+  aside,
+  signal,
   isTurning,
   isOnScreen,
   isHeldBack,
   pressFile,
 }: Context): Pressing => {
+  const pause = finishPause(globalThis, signal);
   let isPressing = false;
+  /** The file that stays open when the lines that are marked finish it. */
+  let holding: number | undefined;
   let answer: (() => void) | undefined;
+  /** What the reader was at when they finished a file. */
+  let finishedAt: ReturnType<typeof pickedFile>;
 
   const isCurrentShown = () =>
     Array.from(mounted.values()).some(({ element, block }) => {
@@ -113,6 +132,36 @@ export const pressing = ({
         (shown) => shown.hasAttribute('data-current') && isOnScreen(shown),
       );
     });
+
+  const nextMarks = () =>
+    new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+
+  /** Goes on from a file that is finished, and says whether that led to another one. */
+  const leaveFile = async (index: number) => {
+    holding = undefined;
+
+    if (aside) {
+      closeFinished();
+
+      return false;
+    }
+
+    // Nothing answers a version that is about to go.
+    if (isHeldBack()) {
+      return false;
+    }
+
+    const answered = nextMarks();
+
+    report.skipped(index);
+    await answered;
+
+    const now = pickedFile();
+
+    return now !== undefined && now.index !== index;
+  };
 
   /**
    * Marks lines, or takes their marks away. After marking, the next change of the file that is not
@@ -130,21 +179,24 @@ export const pressing = ({
     let isGoing = false;
 
     if (marks.isViewed(picked) !== adding) {
-      const answered = new Promise<void>((resolve) => {
-        answer = resolve;
-      });
+      const answered = nextMarks();
 
       isGoing = isHere();
+      holding = isGoing ? index : undefined;
       report.lines(picked, adding, isGoing);
       await answered;
     }
 
-    // The review goes on from a file that is finished.
+    // The review goes on from a file that is finished, once the reader has seen that.
     if (isViewed(index)) {
-      const now = pickedFile();
+      finishedAt = pickedFile();
 
-      return isGoing && now !== undefined && now.index !== index;
+      const goesOn = isGoing && (await pause.wait());
+
+      return goesOn && isFinishing(index) && leaveFile(index);
     }
+
+    holding = undefined;
 
     const next = adding ? await marks.nextFrom(index, change) : change;
 
@@ -330,6 +382,15 @@ export const pressing = ({
     const stop = stops.current();
     const index = stop?.block.index ?? currentFile();
 
+    // The reader did something else during the pause, but is still at the change they marked.
+    if (isFinishing(index) && pickedFile() === finishedAt) {
+      once(async () => {
+        await leaveFile(index);
+      });
+
+      return;
+    }
+
     if (isViewed(index) && !(stop && isPointed())) {
       report.skipped(index);
 
@@ -350,7 +411,12 @@ export const pressing = ({
   };
 
   const pressPart = () => {
-    if (isPressing || isHeldBack()) {
+    if (isHeldBack()) {
+      return;
+    }
+
+    // Nobody has seen the next change yet, so this press only goes there.
+    if (pause.press() || isPressing) {
       return;
     }
 
@@ -365,6 +431,14 @@ export const pressing = ({
     once,
     pressSelected,
     pressPart,
+    held(files): readonly number[] {
+      const finished = files.filter((index) => index === holding && isViewed(index));
+
+      // Another key can take the mark back, and later mark the file as a whole.
+      holding = finished[0];
+
+      return finished;
+    },
     answer: () => {
       answer?.();
     },

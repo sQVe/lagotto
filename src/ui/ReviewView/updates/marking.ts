@@ -1,4 +1,5 @@
 import { reachable } from '../../fileSelection.ts';
+import { finishedIn } from '../../narrowing.ts';
 import { turnLines, turnViewed, withFailed, withoutSaved } from '../../viewed.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
@@ -78,10 +79,23 @@ export const markingUpdates = {
         : (['pick', others.below] as const);
 
       const from = picked.at(-1)?.index ?? -1;
+      const begun = begunIn(turned, picked);
+      const before = new Set(model.viewed);
+      const done = turned.viewed.filter((index) => !before.has(index));
+
+      // The diff says when the reader has seen the last change turn quiet.
+      if (go && done.length > 0) {
+        const held = finishedIn(model).filter((index) => turned.viewed.includes(index));
+        const finishing = { files: Array.from(new Set([...held, ...done])), next };
+        const { saving, save } = saveChanges({ ...turned, finishing }, marks, begun);
+
+        return context.set(saving).run(save);
+      }
+
       const to = onward(model, from, aside, next);
       const { moved, searches } = goAfter(model, turned, { act, from, to });
 
-      const { saving, save } = saveChanges(moved, marks, begunIn(turned, picked));
+      const { saving, save } = saveChanges(moved, marks, begun);
 
       return context.set(saving).run(...searches, save);
     },
