@@ -1,6 +1,7 @@
 import type { LaidOut } from '../layout/laidOut.ts';
 import type { StopList } from '../layout/stopList.ts';
 import { isPending } from '../layout/stops.ts';
+import type { Stop } from '../layout/stops.ts';
 import type { Search } from '../matchMarks.ts';
 import type { ReviewDrawing } from '../pages/reviewDrawing.ts';
 import type { Change, CurrentStop } from '../partMarks/currentStop.ts';
@@ -10,12 +11,14 @@ import type { Scroller } from './scroller.ts';
 import type { Settling } from './settling.ts';
 
 interface Context {
+  /** The file and change that the reader went to in an older version of the review. */
+  readonly older: { readonly picked: number | undefined; readonly change: Change | undefined };
   readonly node: HTMLElement;
   readonly laid: Pick<LaidOut, 'plan'>;
   readonly spot: ReadingSpot;
   readonly scroller: Pick<Scroller, 'seek'>;
-  readonly stops: Pick<StopList, 'all' | 'firstIn'>;
-  readonly reading: Pick<CurrentStop, 'chosen' | 'fromScreen' | 'topFor'>;
+  readonly stops: Pick<StopList, 'all' | 'firstIn' | 'numberOf'>;
+  readonly reading: Pick<CurrentStop, 'chosen' | 'fromScreen' | 'match' | 'topFor'>;
   readonly announcing: Announcing;
   readonly screen: Pick<ReviewDrawing, 'draw' | 'forget'>;
   readonly cancelSwap: () => void;
@@ -32,12 +35,16 @@ export interface Moving {
   readonly visit: (index: number) => void;
   /** Makes a file the current one without going there. */
   readonly pick: (index: number) => void;
+  /** Goes on from the file and change of the older version, unless the reader went elsewhere. */
+  readonly pickAgain: () => void;
   /** Goes to a change of the file, or only makes it the current one. */
   readonly toChange: (index: number, change: number, go: boolean) => void;
   /** Goes to the first or last change of a file, or to its start when it has none. */
   readonly enter: (index: number, change: 'first' | 'last') => void;
   /** Goes to the current match, or to the goal, which is in this file. */
   readonly toMatch: (index: number, goal?: Search) => void;
+  /** Ends a search without a scroll. The change with its match stays the current one. */
+  readonly leaveMatch: () => void;
   /** Goes to the next change (1) or the previous one (-1), from the last one or from the screen. */
   readonly step: (direction: 1 | -1) => void;
   /** Marks the current file. When it is off screen, the reader has to see it first. */
@@ -45,6 +52,7 @@ export interface Moving {
 }
 
 export const moving = ({
+  older,
   node,
   laid,
   spot,
@@ -60,6 +68,29 @@ export const moving = ({
 }: Context): Moving => {
   const isListed = (index: number) => laid.plan.starts.has(index);
   const here = () => ({ scroll: node.scrollTop, viewport: node.clientHeight });
+
+  /** Whether the reader went to the first or last change of a file. */
+  const isAt = (end: 'first' | 'last') => {
+    const change = spot.chosen?.change;
+    const isFirst = change === 0 || change === 'first';
+
+    return end === 'first' ? isFirst : change === 'last';
+  };
+
+  /** Whether the next change that way is in a preview that still loads. */
+  const isUnknown = (direction: 1 | -1) => {
+    const { chosen } = spot;
+    const farEnd = direction > 0 ? 'last' : 'first';
+
+    if (chosen?.change === undefined || isAt(farEnd)) {
+      return false;
+    }
+
+    // Until it has loaded, a preview has one stop, and none for its later changes.
+    const first = stops.all()[stops.firstIn(chosen.index)];
+
+    return first?.block.index === chosen.index && isPending(first);
+  };
 
   const choose = (picked: { index: number; change?: Change; match?: 'found'; goal?: Search }) => {
     cancelSwap();
@@ -80,6 +111,18 @@ export const moving = ({
     }
   };
 
+  /** The place of the next change or the previous one, from the last one or from the screen. */
+  const placeFrom = (last: Stop | undefined, direction: 1 | -1) => {
+    const all = stops.all();
+    const fromScreen = reading.fromScreen(direction);
+    // K inside a long change goes to its start first.
+    // A preview that still loads has one stop for all its changes, so it has no start to go to.
+    const hasStart = last !== undefined && !isPending(last);
+    const isInside = hasStart && direction < 0 && last === all[fromScreen];
+
+    return last && !isInside ? all.indexOf(last) + direction : fromScreen;
+  };
+
   return {
     visit,
     pick(index): void {
@@ -95,6 +138,21 @@ export const moving = ({
 
       announcing.tellChange();
       announcing.tellFile(index);
+    },
+    pickAgain(): void {
+      const { picked, change } = older;
+
+      if (picked === undefined || !isListed(picked) || spot.chosen) {
+        return;
+      }
+
+      // A change that is not known yet would be marked without going there.
+      const known = typeof change === 'number' ? { change } : {};
+
+      spot.chosen = { index: picked, ...known, settling: false, ...here() };
+      announcing.passOver();
+      announcing.tellChange();
+      announcing.tellFile(picked);
     },
     toChange(index, change, go): void {
       if (go) {
@@ -116,8 +174,27 @@ export const moving = ({
       }
     },
     toMatch(index, goal): void {
+      clearSelection();
       choose({ index, match: 'found', ...(goal && { goal }) });
       settle();
+    },
+    leaveMatch(): void {
+      const { chosen } = spot;
+
+      if (!chosen?.match) {
+        return;
+      }
+
+      const stop = reading.match();
+
+      spot.stopSettling();
+      delete chosen.match;
+
+      // The changes of a preview that still loads are not known yet.
+      if (stop && !isPending(stop)) {
+        chosen.change = stops.numberOf(stop);
+        announcing.passOver();
+      }
     },
     step(direction): void {
       clearSelection();
@@ -127,12 +204,12 @@ export const moving = ({
       const last = reading.chosen();
       const end = direction > 0 ? 'first' : 'last';
 
-      // Its other changes are not known yet, and going on would pass them by.
-      if (last && isPending(last) && spot.chosen?.change === end) {
+      // Going on would pass by changes that are not known yet.
+      if (isUnknown(direction)) {
         return;
       }
 
-      const place = last ? all.indexOf(last) + direction : reading.fromScreen(direction);
+      const place = placeFrom(last, direction);
       const stop = all[place];
 
       if (stop) {

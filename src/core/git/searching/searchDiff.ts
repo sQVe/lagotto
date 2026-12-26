@@ -1,11 +1,11 @@
 import { Effect } from 'effect';
 
-import type { FoundLine } from '../review.ts';
-import { excerptOf, rangeOf, readWholeLines, startOfHunk } from './diffText.ts';
-import type { Pages } from './diffText.ts';
-import type { OpenedRange } from './oldFile.ts';
-import { pager } from './pager.ts';
-import type { Readable, Snapshot } from './snapshot.ts';
+import type { FoundLine } from '../../review.ts';
+import { excerptOf, rangeOf, readWholeLines, startOfHunk } from '../diffText.ts';
+import type { Pages } from '../diffText.ts';
+import type { OpenedRange } from '../oldFile.ts';
+import { pager } from '../pager.ts';
+import type { Readable, Snapshot } from '../snapshot.ts';
 
 type Found = typeof FoundLine.Type;
 

@@ -168,6 +168,7 @@ export const viewport = (
     track,
     canvas,
     signal,
+    aside: initial.aside === true,
     files,
     laid,
     mounted,
@@ -236,6 +237,10 @@ export const viewport = (
       if (spot.chosen) {
         spot.chosen.scroll = scrolling.physicalScrollTop();
         spot.chosen.viewport = scrolling.viewHeight();
+      }
+
+      if (spot.lost?.scroll === scrolling.movedFrom()) {
+        spot.lost.scroll = scrolling.physicalScrollTop();
       }
     },
   });
@@ -344,6 +349,7 @@ export const viewport = (
 
   const comments = diffComments({
     ...review,
+    files: given,
     saveKey: () => commentKey,
     attachments,
     report: { changed: report.commented, dropped: report.uncommented },
@@ -485,7 +491,7 @@ export const viewport = (
     holdRow: (index) => returning.holdRow(index),
   });
 
-  const move = moving({ ...arranged, announcing: announce, report });
+  const move = moving({ ...arranged, older, announcing: announce, report });
 
   const folds = folding({
     ...arranged,
@@ -594,9 +600,7 @@ export const viewport = (
     folds.toggle(index);
   });
 
-  const aside = initial.aside === true;
-
-  watchEscape({ root, aside, signal, selection: selecting, escaped: report.escaped });
+  watchEscape({ ...review, selection: selecting, escaped: report.escaped });
 
   watchSpace(
     () => {
@@ -605,7 +609,7 @@ export const viewport = (
         presses.pressPart();
       }
     },
-    { root, aside, signal },
+    { root, signal, aside: review.aside },
   );
 
   const locate = locating({
@@ -625,25 +629,9 @@ export const viewport = (
     ...arranged,
     older,
     initial,
-    goTo(top) {
-      scrolling.seek(top);
-      draw();
-    },
-    goToLine(line, start) {
-      spot.seekLine({ ...line, scroll: 0 }, line.place, start);
-      draw();
-      settle.settle();
-    },
     showLearned: late.show,
     pin: spot.pin,
   });
-
-  const forgetMatch = () => {
-    if (spot.chosen?.match) {
-      spot.stopSettling();
-      delete spot.chosen.match;
-    }
-  };
 
   const open = (index: number) => {
     if (laid.plan.starts.has(index) && collapsed.has(index)) {
@@ -661,11 +649,13 @@ export const viewport = (
   draw();
   report.layout(look.layout());
   // The page knows how the main diff starts, but not what the area kept of its file.
-  const unknown = aside ? order.listed : [...older.opened.keys(), ...older.rendered.keys()];
+  const unknown = review.aside ? order.listed : [...older.opened.keys(), ...older.rendered.keys()];
 
   shown.report(unknown);
 
-  returning.start(goOn({ ...arranged, depths, move, older, initial }));
+  // The reader can press J before the review is back at its place.
+  move.pickAgain();
+  returning.start(goOn({ ...arranged, depths, move, initial }));
 
   return {
     toggle: folds.toggle,
@@ -722,9 +712,11 @@ export const viewport = (
       return {
         // On the way back, the place is still the one to go back to.
         place: returning.isReturning() ? older.place : seen.placeNow(holdsCurrent),
-        picked: spot.chosen?.index === spot.current ? undefined : spot.chosen?.index,
+        picked: spot.chosen?.index,
+        change: spot.chosen?.change,
         opened: gaps.keep(),
         ...seen.documentsNow(),
+        lost: list.leftOut(),
       };
     },
     sayStates(next): void {
@@ -737,9 +729,9 @@ export const viewport = (
     visit: move.visit,
     open,
     search(next): void {
-      // The line on screen stays where it is once the search ends.
-      if (!next) {
-        forgetMatch();
+      // The reader went to a match of this search, and to none of the next one.
+      if (searching && next?.query !== searching.query) {
+        move.leaveMatch();
       }
 
       searching = next;
@@ -774,7 +766,12 @@ export const viewport = (
     },
     hide: whitespaces.turn,
     // Files and pages keep their numbers, so the reading position and the open diffs survive.
-    arrange: list.arrange,
+    arrange(next): void {
+      const placeBefore = seen.placeNow(false);
+
+      list.arrange(next);
+      returning.goBack(placeBefore, move.pick);
+    },
     close(): void {
       sizes.close();
       needs.close();

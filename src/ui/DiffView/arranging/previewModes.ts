@@ -14,7 +14,7 @@ interface Context {
   readonly failed: Set<number>;
   readonly spot: Pick<
     ReadingSpot,
-    'current' | 'forgetChange' | 'keepCurrent' | 'lineAtTop' | 'stopSettling'
+    'chosen' | 'current' | 'forgetChange' | 'keepCurrent' | 'lineAtTop' | 'stopSettling'
   >;
   readonly layout: () => Layout;
   readonly scrollPosition: () => number;
@@ -143,6 +143,9 @@ export const previewModes = ({
 
     if (!failed.has(index)) {
       spot.stopSettling();
+      spot.forgetChange(index);
+    } else if (typeof spot.chosen?.change === 'number') {
+      // A load can keep the number of a change in the preview, and the source can count differently.
       spot.forgetChange(index);
     }
 

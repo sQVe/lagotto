@@ -9,9 +9,18 @@ const options = {
 };
 
 /** Runs Git as an author of its own, without the settings of this computer. */
-export const runGit = Effect.fn('runGit')(function* (root: string, args: string[]) {
+export const runGit = Effect.fn('runGit')(function* (
+  root: string,
+  args: string[],
+  env: Record<string, string> = {},
+) {
   const author = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
-  const child = yield* ChildProcess.make('git', ['-C', root, ...author, ...args], options);
+
+  const child = yield* ChildProcess.make('git', ['-C', root, ...author, ...args], {
+    ...options,
+    env: { ...options.env, ...env },
+  });
+
   const output = yield* child.stdout.pipe(Stream.decodeText, Stream.mkString);
   const code = yield* child.exitCode;
 

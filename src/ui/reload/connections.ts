@@ -35,6 +35,7 @@ export class Connections extends Context.Service<
         const lifetime = yield* Effect.scope;
         const opened = new Map<number, { client: Client; scope: Scope.Closeable }>();
         let used = -1;
+        let latest = -1;
 
         const close = Effect.fn('close')(function* (version: number) {
           const connection = opened.get(version);
@@ -60,6 +61,7 @@ export class Connections extends Context.Service<
             // A version that was read but never shown.
             const unused = Array.from(opened.keys()).filter((other) => other > used);
 
+            latest = version;
             yield* Effect.forEach(unused, close);
 
             const scope = yield* Scope.fork(lifetime);
@@ -74,7 +76,12 @@ export class Connections extends Context.Service<
 
               const result = yield* read(client);
 
-              opened.set(version, { client, scope });
+              // The reader asked for a later one meanwhile, so nothing will use this one.
+              if (version < latest) {
+                yield* Scope.close(scope, Exit.void);
+              } else {
+                opened.set(version, { client, scope });
+              }
 
               return result;
             }).pipe(Effect.onError(() => Scope.close(scope, Exit.void)));
