@@ -88,6 +88,10 @@ path = "src/core/attachments"
 public = ["src/core/attachments/file.ts"]
 imports = ["core/picturePath", "core/pictures", "core/review"]
 
+[modules."core/branchList"]
+path = "src/core/branchList.ts"
+imports = ["core/review"]
+
 [modules."core/changedLines"]
 path = "src/core/changedLines.ts"
 imports = []
@@ -525,6 +529,7 @@ path = "src/ui/DiffView/comments"
 public = [
   "src/ui/DiffView/comments/about.ts",
   "src/ui/DiffView/comments/around.ts",
+  "src/ui/DiffView/comments/attaching.ts",
   "src/ui/DiffView/comments/box.ts",
   "src/ui/DiffView/comments/comparing.ts",
   "src/ui/DiffView/comments/lines.ts",
@@ -1168,6 +1173,7 @@ imports = [
   "ui/reload/sameFiles",
   "ui/settingsDialog",
   "ui/sidebarButton",
+  "ui/switcher",
   "ui/textSearch",
   "ui/viewed",
   "ui/whitespace",
@@ -1302,6 +1308,16 @@ imports = ["ui/ReviewView"]
 [modules."ui/sidebarButton"]
 path = "src/ui/sidebarButton.ts"
 imports = ["kit/controls/button", "kit/icons", "kit/overlays/Tooltip", "ui/commands"]
+
+[modules."ui/switcher"]
+path = "src/ui/switcher.ts"
+imports = [
+  "core/branchList",
+  "core/review",
+  "kit/icons",
+  "kit/overlays/commandPalette",
+  "ui/commands",
+]
 
 [modules."ui/textSearch"]
 path = "src/ui/textSearch"

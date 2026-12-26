@@ -56,6 +56,13 @@ review as for newer changes, and keep the old one until then. Files that come or
 branch are not marked as updated, because nobody edited them. Neither are files that were edited
 since, because the page cannot tell those apart.
 
+List what can be reviewed by branch, because a folder often keeps the name of an earlier branch.
+Before the reader types, list only branches with changes that are not finished and that changed in
+the last week, and only a few of them. Agents leave many worktrees behind, and no rule about Git
+alone made the list short. A branch that was deleted on the remote counts as finished. Say that it
+was deleted and not that it was merged, because Git cannot tell after a squash merge. Typing finds
+every worktree.
+
 ## Consequences
 
 A review holds only what the branch changes, also after the base has moved. It can start before

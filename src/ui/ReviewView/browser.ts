@@ -12,6 +12,11 @@ export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'sw
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
 );
 
+/** Waits until the closing list can no longer be seen. Its style sheet sets a shorter fade. */
+export const FadeSwitcher = Command.make('FadeSwitcher', { args: {}, mode: 'switch' }, () =>
+  Effect.as(Effect.sleep('200 millis'), ReviewMessage.FadedSwitcher()),
+);
+
 /** Gives the reader time to press Undo. The focus must not go away with the button. */
 export const WaitForDeleted = Command.make('WaitForDeleted', { args: {}, mode: 'switch' }, () =>
   Effect.sleep('5 seconds').pipe(

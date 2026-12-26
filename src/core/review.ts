@@ -484,7 +484,7 @@ export const ListedBranch = Schema.Struct({
 
 export type ListedBranch = typeof ListedBranch.Type;
 
-const ListedBranches = Schema.Struct({
+export const ListedBranches = Schema.Struct({
   branches: Schema.Array(ListedBranch),
   /** When they were read. */
   now: Schema.Finite,

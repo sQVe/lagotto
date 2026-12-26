@@ -7,6 +7,7 @@ import { loadComments } from '../../comments.ts';
 import { narrow, outdate } from '../../narrowing.ts';
 import { nearestNow, sameFiles, stillListed } from '../../reload/sameFiles.ts';
 import type { SameFiles } from '../../reload/sameFiles.ts';
+import { nameReview } from '../../switcher.ts';
 import { countMatches, matchAt } from '../../textSearch/textSearch.ts';
 import { doneIn, withLeft } from '../../viewed.ts';
 import type { Ready, ReviewMessage } from '../definition.ts';
@@ -30,14 +31,24 @@ const describeGone = (path: string, hasComments: boolean) =>
 const describeLoaded = (model: Ready, { base }: typeof Review.Type) =>
   base === model.review.base ? 'Loaded changes' : 'Compared with ' + base;
 
+/** Another branch is another review, and so is the same one in another place. */
+export const isOtherReview = (
+  one: Pick<typeof Review.Type, 'folder' | 'branch'>,
+  other: Pick<typeof Review.Type, 'folder' | 'branch'>,
+): boolean => one.folder !== other.folder || one.branch !== other.branch;
+
 /** Remembers which branch an answer left that a mark came before. A pick is about something else. */
-export const keepLeft = (model: Ready, { id, branch, leftBase }: typeof Review.Type): Ready => {
+export const keepLeft = (model: Ready, review: typeof Review.Type): Ready => {
+  const { leftBase } = review;
   const isPicked = model.load.base !== undefined;
   // Another view of what is loaded says it again.
-  const isKnown = id === model.review.id;
-  const isAboutThis = branch === model.review.branch && !isKnown;
+  const isKnown = review.id === model.review.id;
+  // The answer is about the worktree that the reader asked for, if they are leaving this one.
+  const isOther = isOtherReview(review, model.review);
+  const isAsked = model.load.folder === undefined ? !isOther : model.load.folder === review.folder;
+  const isNews = isAsked && !isKnown;
 
-  return leftBase === undefined || isPicked || !isAboutThis
+  return leftBase === undefined || isPicked || !isNews
     ? model
     : { ...model, load: { ...model.load, left: leftBase } };
 };
@@ -156,6 +167,23 @@ const findUpdated = (
   });
 };
 
+const visitedAfter = ({ review, visited }: Ready, folder: string) =>
+  [review.folder, ...visited].filter(
+    (other, index, all) => other !== folder && all.indexOf(other) === index,
+  );
+
+/** Where the reader is, or will be once a worktree that they asked for is loaded. */
+export const placeOfReader = (
+  model: Ready,
+): Pick<Ready, 'visited'> & { readonly folder: string } => {
+  const { review, load, visited } = model;
+  const isLeaving = load.step !== 'none' && load.folder !== undefined;
+
+  return isLeaving
+    ? { folder: load.folder, visited: visitedAfter(model, load.folder) }
+    : { folder: review.folder, visited };
+};
+
 /** Shows a newer version of the review and keeps what the reader set, opened and closed. */
 export const showNewer = (
   model: Ready,
@@ -170,8 +198,8 @@ export const showNewer = (
     newer: undefined,
   };
 
-  // Another branch is another review. Only what belongs to the window stays.
-  if (review.branch !== model.review.branch) {
+  // Only what belongs to the window stays.
+  if (isOtherReview(review, model.review)) {
     const kept = Struct.pick(model, [
       'unsaved',
       'problem',
@@ -180,13 +208,18 @@ export const showNewer = (
       'fonts',
       'drawn',
       'visible',
+      'switcher',
+      // The list of branches to compare with can be open meanwhile.
+      'openedBases',
     ]);
 
     return {
       ...openReview({ review, marks, comments, choices, repositories }),
       ...kept,
       ...current,
-      reached: 'Loaded ' + review.branch,
+      visited: visitedAfter(model, review.folder),
+      baseNotice: describeBase(model, review),
+      reached: 'Loaded ' + nameReview(review),
     };
   }
 
