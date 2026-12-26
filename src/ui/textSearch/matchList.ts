@@ -7,6 +7,7 @@ import { icons } from '../../kit/icons/icons.ts';
 import { menuFor } from '../../kit/overlays/contextMenu.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
+import { ColorCode, shortLead } from '../DiffView/codeColors.ts';
 import { groupByFile, matchAt } from './textSearch.ts';
 import type { FoundFile } from './textSearch.ts';
 
@@ -21,6 +22,9 @@ interface MatchList<M> {
   readonly picked: (row: number) => M;
 }
 
+/** Little enough that a narrow list still shows what is after the match. */
+const leadSize = 10;
+
 const tabIndex = (stops: boolean) => (stops ? '0' : '-1');
 
 export const matchList = <M>(
@@ -32,7 +36,10 @@ export const matchList = <M>(
   const currentFile = current === undefined ? undefined : lines[current]?.file;
 
   const drawLine = ({ row, line }: FoundFile['rows'][number]) => {
-    const [before, match, after] = line.excerpt;
+    const { excerpt } = line;
+    const [lead, match, after] = excerpt;
+    const path = files[line.file]?.path ?? '';
+    const { before, from } = shortLead(lead, leadSize);
     const isCurrent = row === current;
     const marked = isCurrent ? 'true' : undefined;
     const said = `Line ${line.line}, ${line.kind}: ${before}${match}${after}`;
@@ -49,6 +56,7 @@ export const matchList = <M>(
         h.span.class('matchNumber').children(String(line.line)),
         h.span
           .class('matchText')
+          .onMount(ColorCode({ path, excerpt, from }))
           .children(before, h.mark.class('matchFound').children(match), after),
       );
   };

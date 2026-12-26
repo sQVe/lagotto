@@ -8,7 +8,7 @@ import { codeLinks } from '../codeLinks/codeLinks.ts';
 import { hasRules, longestText, ruledFiles } from '../codeLinks/languages.ts';
 import { matchLimit, ReviewError } from '../review.ts';
 import type { NameAt, NamedPlace, NamePlaces, Side } from '../review.ts';
-import { excerptOf, wholeLead } from './diffText.ts';
+import { excerptOf } from './diffText.ts';
 import type { Entry } from './pages.ts';
 import { execute } from './run.ts';
 
@@ -288,7 +288,7 @@ export const nameLinks = ({
       const file = changed.get(path);
 
       for (const { line, start, end } of own) {
-        const excerpt = excerptOf(lines[line - 1] ?? '', start, end - start, wholeLead);
+        const excerpt = excerptOf(lines[line - 1] ?? '', start, end - start);
 
         listed.push({ ...(file === undefined ? {} : { file }), path, line, start, end, excerpt });
       }

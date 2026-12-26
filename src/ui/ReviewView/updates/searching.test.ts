@@ -22,6 +22,7 @@ import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { RowKeys } from '../../../kit/keyboard/rowKeys.ts';
 import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
 import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
+import { ColorCode } from '../../DiffView/codeColors.ts';
 import { EnterSearch, FocusDiff, KeepFocus, ReadSelected } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
@@ -367,7 +368,13 @@ it.effect('shows the matches beside the diff, and says how many there are', () =
     scene.expectMount(RowKeys({ current: 0 }));
     scene.expect(status).toHaveText('13 matches in 2 of 2 files · Also in 1 hidden');
     scene.expect(second).toHaveCount(0);
+    scene.expectMount(ColorCode({ path: 'one.ts', excerpt: ['call ', 'retry', '();'], from: 0 }));
     scene.click(HtmlLocator.role('button', { name: 'pnpm-lock.yaml, 12 matches' }));
+
+    scene.expectMount(
+      ColorCode({ path: 'pnpm-lock.yaml', excerpt: ['call ', 'retry', '();'], from: 0 }),
+    );
+
     scene.click(second);
     scene.expect(status).toHaveText('2 of 13 matches in 2 of 2 files · Also in 1 hidden');
     scene.expect(second).toHaveAttribute('aria-current', 'true');

@@ -246,7 +246,7 @@ export const FoundLine = Schema.Struct({
   count: Schema.Int,
   /** The character of the line that each match starts at. */
   starts: Schema.Array(Schema.Int),
-  /** The first match, between a little of the text before and after it. */
+  /** The first match, between the text before it and a little of what is after it. */
   excerpt: Schema.Tuple([Schema.String, Schema.String, Schema.String]),
 });
 
@@ -277,7 +277,7 @@ export const SimilarEdit = Schema.Struct({
   file: Schema.Int,
   /** Its number in the new version. */
   line: Schema.Int,
-  /** The words that are new in it, between a little of the text before and after them. */
+  /** The words that are new in it, between the text before them and a little of what is after them. */
   excerpt: Schema.Tuple([Schema.String, Schema.String, Schema.String]),
 });
 
@@ -318,7 +318,7 @@ export const NamedPlace = Schema.Struct({
   /** The characters of the line that are the name. */
   start: Schema.Int,
   end: Schema.Int,
-  /** The name, between a little of the text before and after it. */
+  /** The name, between the text before it and a little of what is after it. */
   excerpt: Schema.Tuple([Schema.String, Schema.String, Schema.String]),
 });
 

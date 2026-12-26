@@ -1246,6 +1246,7 @@ imports = [
   "kit/overlays/Tooltip",
   "kit/overlays/contextMenu",
   "kit/plural",
+  "ui/DiffView/codeColors",
 ]
 
 [modules."ui/viewed"]

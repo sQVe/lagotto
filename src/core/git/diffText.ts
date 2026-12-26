@@ -27,22 +27,18 @@ export const startOfHunk = (
     : undefined;
 };
 
-/** Little enough that a narrow list still shows what is after it. */
-const shortLead = 10;
+/** All that is before the text, unless the line is generated. The page needs it for the colors. */
+const longestLead = 1000;
 const after = 160;
 
-/** All that is before the text, unless the line is generated. The page needs it for the colors. */
-export const wholeLead = 1000;
-
-/** Some text of a line, between a little of what is before and after it. */
+/** Some text of a line, between what is before it and a little of what is after it. */
 export const excerptOf = (
   text: string,
   start: number,
   size: number,
-  before = shortLead,
 ): readonly [string, string, string] => {
   const lead = text.slice(0, start).trimStart();
-  const shown = lead.length > before ? '…' + lead.slice(1 - before) : lead;
+  const shown = lead.length > longestLead ? '…' + lead.slice(1 - longestLead) : lead;
   const end = start + size;
 
   return [

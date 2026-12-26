@@ -10,6 +10,12 @@ interface Part {
   readonly start: number;
 }
 
+interface ShortLead {
+  readonly before: string;
+  /** The character of the line that it starts at. */
+  readonly from: number;
+}
+
 const colored = /--diffs-token-(keyword|string|comment|constant|function|parameter)/u;
 
 const highlightOf = (color: string) => {
@@ -42,12 +48,13 @@ const rangeIn = ({ node, start }: Part, from: number, to: number) => {
     return undefined;
   }
 
-  const range = document.createRange();
-
-  range.setStart(node, first);
-  range.setEnd(node, last);
-
-  return range;
+  // Each edit of the page also updates every `Range`, which is slow with a long list.
+  return new StaticRange({
+    startContainer: node,
+    startOffset: first,
+    endContainer: node,
+    endOffset: last,
+  });
 };
 
 /** The texts in an element. Marked text is left out, because it has a color of its own. */
@@ -80,13 +87,14 @@ export const ColorCode = Mount.make(
   {
     args: {
       path: Schema.String,
-      line: Schema.String,
+      /** The whole line in three parts. The colors are drawn again when it is parted elsewhere. */
+      excerpt: Schema.Tuple([Schema.String, Schema.String, Schema.String]),
       /** The character of the line that the element starts at. */
       from: Schema.Int,
     },
   },
   (element: HTMLElement, first, changes) => {
-    const drawn: { readonly highlight: Highlight; readonly range: Range }[] = [];
+    const drawn: { readonly highlight: Highlight; readonly range: StaticRange }[] = [];
 
     const clear = () => {
       for (const { highlight, range } of drawn.splice(0)) {
@@ -94,11 +102,16 @@ export const ColorCode = Mount.make(
       }
     };
 
-    const color = Effect.fnUntraced(function* ({ path, line, from }: typeof first) {
+    const color = Effect.fnUntraced(function* ({ path, excerpt, from }: typeof first) {
       clear();
 
+      // Without its start, a line could get the colors of a text that it only ends.
+      if (excerpt[0].startsWith('…')) {
+        return;
+      }
+
       // Without colors, the text still reads.
-      const tokens = yield* Effect.tryPromise(() => tokensIn(path, line)).pipe(
+      const tokens = yield* Effect.tryPromise(() => tokensIn(path, excerpt.join(''))).pipe(
         Effect.orElseSucceed(() => []),
       );
 
@@ -128,3 +141,10 @@ export const ColorCode = Mount.make(
     );
   },
 );
+
+/** The end of what is before some text of a line, for a list without room for all of it. */
+export const shortLead = (lead: string, size: number): ShortLead => {
+  const from = Math.max(0, lead.length - size);
+
+  return { before: from > 0 ? '…' + lead.slice(from + 1).toWellFormed() : lead, from };
+};

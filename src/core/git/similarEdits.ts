@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { holdsLine } from '../lineRanges.ts';
 import type { Lines } from '../lineRanges.ts';
 import type { Similar, SimilarEdit } from '../review.ts';
-import { excerptOf, rangeOf, readWholeLines, startOfHunk, wholeLead } from './diffText.ts';
+import { excerptOf, rangeOf, readWholeLines, startOfHunk } from './diffText.ts';
 import type { Pages } from './diffText.ts';
 import type { Snapshot } from './snapshot.ts';
 import { changesWords, swapOf, wordsOf } from './swap.ts';
@@ -42,7 +42,7 @@ const editReader = (report: (edit: Edit) => void) => {
     const swap = old === undefined ? undefined : swapOf(old, now);
 
     if (swap) {
-      const excerpt = excerptOf(now, swap.start, swap.to.length, wholeLead);
+      const excerpt = excerptOf(now, swap.start, swap.to.length);
 
       report({ ...swap, oldLine: firstRemoved + added, line: right, excerpt });
     }
