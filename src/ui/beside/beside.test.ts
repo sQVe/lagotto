@@ -23,6 +23,7 @@ const alone = (path: string) => ({ kind: 'unchanged', path }) as const;
 const file = (index: number) => ({ kind: 'file', index }) as const;
 
 const comment = (id: string, index: number, line: number) => ({
+  kind: 'lines' as const,
   id,
   index,
   text: id,
@@ -64,6 +65,17 @@ test('comments follow the order of the files and their lines', () => {
   const ids = listComments(all, [1, 0]).map(({ id }) => id);
 
   expect(ids).toEqual(['c', 'a', 'b', 'gone']);
+});
+
+const onFile = (id: string, index: number) => ({ kind: 'file' as const, id, index, text: id });
+
+test('the review comes before its files, and a file before its lines', () => {
+  const onReview = { kind: 'review' as const, id: 'review', text: 'Good split.' };
+  const all = [onFile('gone', -1), comment('line', 0, 1), onFile('whole', 0), onReview];
+
+  const ids = listComments(all, [0]).map(({ id }) => id);
+
+  expect(ids).toEqual(['review', 'whole', 'line', 'gone']);
 });
 
 test('the first comment is chosen until the reader chooses one', () => {

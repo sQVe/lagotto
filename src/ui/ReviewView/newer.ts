@@ -1,5 +1,6 @@
 import { Struct } from 'effect';
 
+import { commentedFile } from '../../core/review.ts';
 import type { Marks } from '../../core/review.ts';
 import { moveBeside } from '../beside/beside.ts';
 import { loadComments } from '../comments.ts';
@@ -155,7 +156,7 @@ export const showNewer = (
   const isKnownProblem = fileProblem === model.review.lagottoFile?.problem;
 
   const shownProblem = isKnownProblem ? model.fileProblem : fileProblem;
-  const hasComments = model.comments.some(({ index }) => index === model.selected);
+  const hasComments = model.comments.some((comment) => commentedFile(comment) === model.selected);
   const gone = isGone ? describeGone(path, hasComments) : undefined;
   const pinned = model.pinned === undefined ? undefined : same.now(model.pinned);
   const reached = gone ?? 'Loaded changes';

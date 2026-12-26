@@ -38,6 +38,11 @@ they are gone, when they are there more than once now or were at first, or when 
 a longer word or number. Say so too when the same characters stood in a line beside them that has
 also changed, or in a place that was as much alike, because those can have taken their place.
 
+A comment can also be about a whole file or the whole review. Save which of the three it is about,
+instead of leaving out the lines, so that a comment that lost its lines is an error and not one on a
+file. A whole file is found by its name, also after a rename, and nothing says that it changed,
+because almost every file does.
+
 What a comment is about is set when it is written. Editing its text later does not change that, and
 neither does undoing a delete.
 
@@ -47,8 +52,9 @@ hidden lines can have comments too.
 
 Keep one versioned file of comments for each repository and branch, next to the viewed marks but
 apart from them. Never empty it after some time, and never replace one that cannot be read. Say
-where it is instead, and save no comments until it is repaired or moved away. A comment whose file
-has left the diff stays saved.
+where it is instead, and save no comments until it is repaired or moved away. Keep reading every
+older format, because nobody can write the comments again. A comment whose file has left the diff
+stays saved.
 
 ## Consequences
 

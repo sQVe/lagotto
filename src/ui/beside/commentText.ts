@@ -1,8 +1,10 @@
 import type { LineRange } from '../../core/lineRanges.ts';
-import type { Code, ShownComment } from '../../core/review.ts';
+import type { Code, ShownComment, ShownLinesComment } from '../../core/review.ts';
 import { codeSpan, fence, languageOf, longestLine } from './fences.ts';
 
 type Comment = typeof ShownComment.Type;
+
+type LinesComment = typeof ShownLinesComment.Type;
 
 interface File {
   readonly path: string;
@@ -40,7 +42,14 @@ const nameCharacters = (ranges: readonly LineRange[], [from, to]: readonly [numb
 };
 
 /** A line that an editor can open after the name of the file, or else a note about the lines. */
-const placeOf = ({ lines, under, characters }: Comment): { line?: string; note?: string } => {
+const placeOf = (
+  comment: Exclude<Comment, { kind: 'review' }>,
+): { line?: string; note?: string } => {
+  if (comment.kind === 'file') {
+    return { note: 'whole file' };
+  }
+
+  const { lines, under, characters } = comment;
   const own = lines[under];
 
   if (lines.old.length > 0 && lines.new.length > 0) {
@@ -74,6 +83,10 @@ const describeChange = (file: File | undefined, isChanged: boolean) =>
 
 /** The part of a heading after the number, such as “`src/a.ts:10:3-6`” or “`src/a.ts` (old 12)”. */
 const describePlace = (comment: Comment, file: File | undefined) => {
+  if (comment.kind === 'review') {
+    return 'The whole review';
+  }
+
   const path = file?.path ?? comment.path;
 
   if (path === undefined) {
@@ -81,7 +94,8 @@ const describePlace = (comment: Comment, file: File | undefined) => {
   }
 
   const { line, note } = placeOf(comment);
-  const changes = describeChange(file, comment.was !== undefined);
+  const isChanged = comment.kind === 'lines' && comment.was !== undefined;
+  const changes = describeChange(file, isChanged);
   const notes = [note, ...changes].filter((one) => one !== undefined);
   const target = line === undefined ? path : path + ':' + line;
   const name = codeSpan(target);
@@ -119,7 +133,7 @@ const quoteSelected = (selected: Code['new'], language: string) => {
 };
 
 const quoteCode = (
-  { lines, under, characters }: Comment,
+  { lines, under, characters }: LinesComment,
   code: Code,
   language: string,
 ): readonly string[] => {
@@ -140,6 +154,26 @@ const quoteCode = (
   ];
 };
 
+/** The code that a comment is about, or what it was when it changed since. */
+const quoteSubject = (
+  comment: LinesComment,
+  file: File | undefined,
+  read: Code | undefined,
+): readonly string[] => {
+  const language = languageOf(file?.path ?? comment.path ?? '');
+
+  // The place of code that changed is a guess, so what is there now can be about something else.
+  if (comment.was) {
+    return ['It was:', ...comment.was.map((text) => fence(text.split('\n'), language))];
+  }
+
+  if (read) {
+    return quoteCode(comment, read, language);
+  }
+
+  return file ? ['Lagotto could not read this code.'] : [];
+};
+
 /** What the reader wrote, marked so that Markdown in it cannot change what comes after. */
 const quoteText = (text: string) =>
   text
@@ -156,16 +190,10 @@ export const commentText = (
   { files, branch, base, code }: Review,
 ): string => {
   const written = comments.map((comment, place) => {
-    const file = files[comment.index];
-    const language = languageOf(file?.path ?? comment.path ?? '');
-    const read = code.get(comment.id);
-    const missing = file ? ['Lagotto could not read this code.'] : [];
-    const now = read ? quoteCode(comment, read, language) : missing;
+    const file = comment.kind === 'review' ? undefined : files[comment.index];
 
-    // The place of code that changed is a guess, so what is there now can be about something else.
-    const quoted = comment.was
-      ? ['It was:', ...comment.was.map((text) => fence(text.split('\n'), language))]
-      : now;
+    const quoted =
+      comment.kind === 'lines' ? quoteSubject(comment, file, code.get(comment.id)) : [];
 
     return [
       '## ' + (place + 1) + '. ' + describePlace(comment, file),

@@ -66,7 +66,15 @@ it.effect('leaves out what is reported about another version, whose files have o
 
 it.effect('takes what the reader writes in an older version, with the lines of the newer one', () =>
   Effect.gen(function* () {
-    const now = { id: 'one', index: 1, text: 'Why', lines: lineOf(5), under: 'new' as const };
+    const now = {
+      kind: 'lines' as const,
+      id: 'one',
+      index: 1,
+      text: 'Why',
+      lines: lineOf(5),
+      under: 'new' as const,
+    };
+
     const newer = { ...props, version: 1, comments: [now] };
     const scene = yield* HtmlScene.make(DiffView, newer);
     const typed = { ...now, index: 0, lines: lineOf(3), text: 'Why not' };
@@ -82,7 +90,16 @@ it.effect('keeps what the reader writes in an older version when its file is gon
   Effect.gen(function* () {
     const newer = { ...props, version: 1 };
     const scene = yield* HtmlScene.make(DiffView, newer);
-    const comment = { id: 'one', index: 0, text: 'Why', lines: lineOf(3), under: 'new' as const };
+
+    const comment = {
+      kind: 'lines' as const,
+      id: 'one',
+      index: 0,
+      text: 'Why',
+      lines: lineOf(3),
+      under: 'new' as const,
+    };
+
     const message = { _tag: 'ChangedComment' as const, comment };
 
     scene.expectMount(RenderDiff(newer));

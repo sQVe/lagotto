@@ -46,7 +46,7 @@ const showComment = (model: Ready): Ready => {
   const comment = chosenComment(model.beside, listComments(model.comments, model.order));
 
   // A comment can outlive its file.
-  return comment && model.review.files[comment.index]
+  return comment?.kind === 'lines' && model.review.files[comment.index]
     ? moveDiff(model, comment.index, spotOf(comment), comment.id)
     : model;
 };
@@ -236,9 +236,9 @@ export const besidingUpdates = {
       return model;
     }
 
-    return context
-      .set(model)
-      .run(ReadCommentCode.make({ version: model.version, comments: model.comments.map(toSave) }));
+    const comments = model.comments.map(toSave).filter((comment) => comment.kind === 'lines');
+
+    return context.set(model).run(ReadCommentCode.make({ version: model.version, comments }));
   }),
   ReadCode: ReviewDefinition.update('ReadCode', (context, { version, code: read }) => {
     const { model } = context;

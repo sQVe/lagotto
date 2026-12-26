@@ -11,7 +11,12 @@ import {
 } from './comments.ts';
 import type { Commented } from './comments.ts';
 
-const about = { index: 0, lines: { old: [], new: [[3, 3] as const] }, under: 'new' as const };
+const about = {
+  kind: 'lines' as const,
+  index: 0,
+  lines: { old: [], new: [[3, 3] as const] },
+  under: 'new' as const,
+};
 
 const comment = (id: string, text: string) => ({ ...about, id, text });
 
@@ -108,4 +113,18 @@ it('leaves out the comments of a file that is gone', () => {
   const next = loadComments(typed, { shown: [], problem: 'Unread' }, () => undefined);
 
   expect(next).toMatchObject({ comments: [], unsavedComments: [], commentsProblem: 'Unread' });
+});
+
+it('keeps a new comment on the review, and one on a file that moved, when a newer version loads', () => {
+  const onReview = { kind: 'review' as const, id: 'r', text: 'Good split.' };
+  const onFile = { kind: 'file' as const, id: 'f', index: 0, text: 'Move this.' };
+  const typed = changeComment(changeComment(nothing, onReview), onFile);
+  const moved = { ...onFile, index: 1 };
+
+  expect(loadComments(typed, { shown: [] }, oneFurther)).toMatchObject({
+    comments: [onReview, moved],
+    unsavedComments: [onReview, moved],
+  });
+
+  expect(loadComments(typed, { shown: [] }, () => undefined).comments).toEqual([onReview]);
 });

@@ -2,6 +2,7 @@ import type { FileDiffMetadata } from '@pierre/diffs';
 
 import type { CommentKey } from '../../../core/choices/choices.ts';
 import type { LineRange } from '../../../core/lineRanges.ts';
+import type { ShownComment } from '../../../core/review.ts';
 import type { Layout } from '../layout/place.ts';
 import type { Note } from '../pages/pageRenderer/pageRenderer.ts';
 import { readRows } from '../partMarks/changedRows.ts';
@@ -75,8 +76,12 @@ export interface Writing {
   };
 }
 
+/** A comment as the review knows it. */
+export type KnownText = Pick<Comment, 'id' | 'text'>;
+
 export interface Comments {
-  readonly set: (next: readonly Comment[]) => void;
+  /** Those that are not about lines have no place here. */
+  readonly set: (next: readonly (typeof ShownComment.Type)[]) => void;
   /** Starts a new comment, and puts the cursor in it once it is drawn. */
   readonly add: (index: number, covered: Covered) => void;
   /** The boxes of a page, each with the line it goes under. */
@@ -115,7 +120,7 @@ export interface Comments {
   readonly editing: () => Comment | undefined;
   readonly find: (id: string) => Comment | undefined;
   /** Leaves out the texts that the review already knows. */
-  readonly writing: (known: readonly Comment[]) => Writing;
+  readonly writing: (known: readonly KnownText[]) => Writing;
   /** Ends once no file is on its way to a comment, and is nothing when none is. */
   readonly attaching: () => Promise<unknown> | undefined;
   /** Goes on with what was typed in an older version of the review. */
@@ -471,7 +476,8 @@ export const diffComments = ({
     return { comment, box, fullest: comment.text };
   };
 
-  const set = (next: readonly Comment[]) => {
+  const set: Comments['set'] = (all) => {
+    const next = all.filter((comment) => comment.kind === 'lines');
     const now = new Map(next.map((comment) => [comment.id, comment]));
     const gone = Array.from(given).filter((id) => !now.has(id) && entries.has(id));
     const added = next.filter(({ id }) => !entries.has(id) && !given.has(id));
@@ -496,7 +502,7 @@ export const diffComments = ({
     const id = crypto.randomUUID();
 
     letGo();
-    entries.set(id, make({ id, index, text: '', ...covered }));
+    entries.set(id, make({ kind: 'lines', id, index, text: '', ...covered }));
     wanted = id;
     place();
     showLit();

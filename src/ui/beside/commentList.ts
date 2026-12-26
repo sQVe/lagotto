@@ -10,6 +10,31 @@ import { describeLines } from '../DiffView/comments/lines.ts';
 
 type Comment = typeof ShownComment.Type;
 
+interface Subject {
+  /** The path of its file, or what else it is about. */
+  readonly whole: string;
+  /** Gives way first when there is little room. */
+  readonly name: string;
+  readonly detail: string;
+}
+
+const subjectOf = (comment: Comment, files: readonly { readonly path: string }[]): Subject => {
+  if (comment.kind === 'review') {
+    return { whole: 'Whole review', name: 'Whole review', detail: '' };
+  }
+
+  const file = files[comment.index];
+  const path = file?.path ?? comment.path ?? 'Unknown file';
+  const part = comment.kind === 'file' ? 'whole file' : describeLines(comment).toLowerCase();
+  const gone = file ? '' : ', no longer in the review';
+
+  return {
+    whole: path,
+    name: path.slice(path.lastIndexOf('/') + 1),
+    detail: ', ' + part + gone,
+  };
+};
+
 /** Every comment, one of which is chosen. */
 export const commentList = <M>(
   h: Html.H<M>,
@@ -31,13 +56,10 @@ export const commentList = <M>(
   },
 ): Html.Element<M, never, Html.Events, HTMLElement, 'nav'> => {
   const drawComment = (comment: Comment) => {
-    const { id, index } = comment;
+    const { id } = comment;
     const text = nameAttachments(comment.text);
-    const file = files[index];
-    const path = file?.path ?? comment.path ?? 'Unknown file';
-    const name = path.slice(path.lastIndexOf('/') + 1);
-    const gone = file ? '' : ', no longer in the review';
-    const lines = describeLines(comment).toLowerCase() + gone;
+    const { whole, name, detail } = subjectOf(comment, files);
+    const isInDiff = comment.kind !== 'review' && files[comment.index] !== undefined;
     const isChosen = id === chosen;
     const current = isChosen ? 'true' : undefined;
     const stop = isChosen ? '0' : '-1';
@@ -47,20 +69,20 @@ export const commentList = <M>(
       .on('click', opened(id))
       .on('focus', picked(id))
       .attr('aria-current', current)
-      .attr('aria-label', text + ', ' + path + ', ' + lines)
+      .attr('aria-label', text + ', ' + whole + detail)
       .attr('tabindex', stop)
       .children(
         h.span
           .class('besidePlace')
           .children(
             h.span.class('besideName').children(name),
-            h.span.class('besideLines').children(', ' + lines),
+            h.span.class('besideLines').children(detail),
           ),
         h.span.class('besideText').children(text),
       );
 
     // The diff has the button for the others.
-    const remove = file
+    const remove = isInDiff
       ? null
       : button(h, 'icon', removed(id))
           .class('besideRemove')

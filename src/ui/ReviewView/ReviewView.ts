@@ -4,6 +4,7 @@ import { HtmlSubscription } from 'effect/ui/html';
 
 import type { Choices } from '../../core/choices/choices.ts';
 import { addPattern } from '../../core/pathPatterns/pathPatterns.ts';
+import { commentedFile } from '../../core/review.ts';
 import { button } from '../../kit/controls/button.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { FileTree } from '../../kit/FileTree/FileTree.ts';
@@ -368,7 +369,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               changed: model.changed,
               queue: model.queue,
               cleared: model.cleared,
-              commented: Array.from(new Set(model.comments.map(({ index }) => index))),
+              commented: Array.from(new Set(model.comments.map(commentedFile))),
               actions: listActions(clearing, unread.length, keysOf(commands.review)),
               parts: model.parts.map(({ index, left }) => ({ index, left })),
               hideWhitespace,

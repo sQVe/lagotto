@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "a",
+      "path": "two.ts",
+      "from": "one.ts",
+      "quotes": [
+        {
+          "side": "new",
+          "line": 3,
+          "code": ["let first = 1;"],
+          "from": 4,
+          "to": 9,
+          "before": ["one();", "two();"],
+          "after": ["three();"],
+          "copies": 1,
+          "earlier": 0,
+          "rival": 0,
+          "alike": 0
+        }
+      ],
+      "text": "Why?"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { Schema } from 'effect';
+import { Schema, SchemaGetter } from 'effect';
 
 import { addLines, noLines } from '../lineRanges.ts';
 import type { LineRange, Lines } from '../lineRanges.ts';
@@ -16,14 +16,31 @@ interface Placed {
 
 const Quotes = Schema.Array(Quote).check(Schema.isMinLength(1));
 
-const SavedComment = Schema.Struct({
-  id: Schema.String,
+const inFile = {
   path: Schema.String,
   /** What the file was called before a rename, so that another one does not hide the comment. */
   from: Schema.optionalKey(Schema.String),
+};
+
+const inLines = {
+  ...inFile,
   /** The lines it is about. The last quote is the one that the comment is under. */
   quotes: Quotes,
-  text: Schema.String,
+};
+
+const AboutLines = Schema.Struct({ kind: Schema.tag('lines'), ...inLines });
+
+type AboutLines = typeof AboutLines.Type;
+
+const written = { id: Schema.String, text: Schema.String };
+
+const SavedComment = Schema.Struct({
+  ...written,
+  about: Schema.Union([
+    Schema.Struct({ kind: Schema.tag('review') }),
+    Schema.Struct({ kind: Schema.tag('file'), ...inFile }),
+    AboutLines,
+  ]),
 });
 
 export type SavedComment = typeof SavedComment.Type;
@@ -32,11 +49,31 @@ const SavedComments = Schema.Struct({ comments: Schema.Array(SavedComment) });
 
 export type SavedComments = typeof SavedComments.Type;
 
-const version = 1;
+/** The format from when every comment was about lines. */
+const LinesComments = Schema.Struct({
+  comments: Schema.Array(Schema.Struct({ ...written, ...inLines })),
+}).pipe(
+  Schema.decodeTo(SavedComments, {
+    decode: SchemaGetter.transform(({ comments }) => ({
+      comments: comments.map(({ id, text, ...lines }) => ({
+        id,
+        text,
+        about: { kind: 'lines' as const, ...lines },
+      })),
+    })),
+    encode: SchemaGetter.forbidden(() => 'Comments are only saved in the newest format.'),
+  }),
+);
 
+const version = 2;
+
+// Nobody can write the comments again, so an old format stays readable.
 export const commentsFormat = savedFormat<SavedComments>(
   version,
-  new Map([[version, SavedComments]]),
+  new Map<number, Schema.Decoder<SavedComments>>([
+    [version, SavedComments],
+    [1, LinesComments],
+  ]),
 );
 
 const isEmpty = ({ text }: SavedComment) => text.trim() === '';
@@ -62,7 +99,7 @@ export const changeComments = (
 const linesOf = (side: Quote['side'], range: LineRange): Lines => ({ ...noLines, [side]: [range] });
 
 /** The characters of all quotes together, unless their order changed. */
-const joinCharacters = (quotes: SavedComment['quotes'], placed: readonly Placed[]) => {
+const joinCharacters = (quotes: AboutLines['quotes'], placed: readonly Placed[]) => {
   const isCut = placed.some(({ characters }) => characters !== undefined);
 
   const isInOrder = placed.every(
@@ -85,7 +122,7 @@ const joinCharacters = (quotes: SavedComment['quotes'], placed: readonly Placed[
  * are those it was about at first.
  */
 export const placeComment = (
-  { quotes }: SavedComment,
+  { quotes }: Pick<AboutLines, 'quotes'>,
   versions: Versions | undefined,
 ): {
   readonly lines: Lines;
@@ -122,16 +159,27 @@ export const placeComment = (
   };
 };
 
-/** What is left to say about a comment whose file has left the review. */
-export const withoutFile = (comment: SavedComment): typeof ShownComment.Type => {
-  const { id, path, quotes, text } = comment;
+/**
+ * A comment as the page shows it. Without the versions of its file, its lines are those it was about
+ * at first.
+ */
+export const showComment = (
+  { id, text, about }: SavedComment,
+  index: number | undefined,
+  versions: Versions | undefined,
+): typeof ShownComment.Type => {
+  if (about.kind === 'review') {
+    return { kind: 'review', id, text };
+  }
 
-  return {
-    id,
-    index: noFile,
-    path,
-    text,
-    ...placeComment(comment, undefined),
-    was: quotes.map(textOf),
-  };
+  const file = index === undefined ? { index: noFile, path: about.path } : { index };
+
+  if (about.kind === 'file') {
+    return { kind: 'file', id, text, ...file };
+  }
+
+  // The code is out of reach with its file, so say what it was.
+  const was = index === undefined ? { was: about.quotes.map(textOf) } : {};
+
+  return { kind: 'lines', id, text, ...file, ...placeComment(about, versions), ...was };
 };

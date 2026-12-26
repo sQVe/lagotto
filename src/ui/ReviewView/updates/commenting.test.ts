@@ -4,14 +4,18 @@ import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 
 import { loaded } from '../../../../tests/reviewStories.ts';
+import { noFile } from '../../../core/review.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
+import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
+import { commentsName } from '../../commands.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
-import { FocusDiff, WaitForDeleted } from '../browser.ts';
+import { EnterBeside, FocusDiff, WaitForDeleted } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveComments } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
 const comment = {
+  kind: 'lines' as const,
   id: 'a',
   index: 0,
   text: 'Why?',
@@ -62,5 +66,30 @@ it.effect('brings a deleted comment back and saves it again', () =>
     scene.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
     scene.resolve(SaveComments, ReviewMessage.SavedComments());
     scene.expect(HtmlLocator.role('button', { name: 'Undo' })).toBeAbsent();
+  }),
+);
+
+const button = (name: string) => HtmlLocator.role('button', { name });
+
+it.effect('lists what each comment is about, and deletes those outside the diff', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    const shown = [
+      { kind: 'review' as const, id: 'r', text: 'Good split.' },
+      { kind: 'file' as const, id: 'f', index: 0, text: 'Move this.' },
+      { kind: 'file' as const, id: 'g', index: noFile, path: 'src/old.ts', text: 'Keep this.' },
+    ];
+
+    scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, comments: { shown } }));
+    scene.expectMount(ResizePanel({}));
+    scene.click(button(commentsName + ', 3 comments'));
+    scene.resolve(EnterBeside, ReviewMessage.MovedFocus());
+    scene.expectMount(PaneKeys({})).expectMount(DividePanes({ share: 3 }));
+
+    scene.expect(button('Good split., Whole review')).toExist();
+    scene.expect(button('Move this., one.ts, whole file')).toExist();
+    scene.expect(button('Keep this., src/old.ts, whole file, no longer in the review')).toExist();
+    scene.expect(button('Delete comment')).toHaveCount(2);
   }),
 );

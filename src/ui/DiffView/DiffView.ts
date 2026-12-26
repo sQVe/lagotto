@@ -4,7 +4,7 @@ import { Html } from 'effect/ui/html';
 
 import { CommentKey } from '../../core/choices/choices.ts';
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
-import { layouts, noFile, ShownComment, Start } from '../../core/review.ts';
+import { commentedFile, layouts, noFile, ShownComment, Start } from '../../core/review.ts';
 import type { HiddenLines, OldFile, PageResult } from '../../core/review.ts';
 import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
 import { moveKept } from './kept/kept.ts';
@@ -655,7 +655,7 @@ const drawReview = (
     write: view.write,
     /** Whether a comment is there, and its file too. */
     hasComment: (id: string) =>
-      comments.some((comment) => comment.id === id && comment.index !== noFile),
+      comments.some((comment) => comment.id === id && commentedFile(comment) !== noFile),
     hasFocus: () => pane.contains(document.activeElement),
     focus: () => {
       pane.querySelector<HTMLElement>('.diff')?.focus({ preventScroll: true });

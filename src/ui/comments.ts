@@ -28,21 +28,21 @@ const withComment = <C extends { readonly id: string }>(all: readonly C[], comme
 const without = <C extends { readonly id: string }>(all: readonly C[], { id }: { id: string }) =>
   all.filter((other) => other.id !== id);
 
-export const toSave = ({
-  id,
-  index,
-  text,
-  lines,
-  under,
-  characters,
-}: Shown): typeof Comment.Type => ({
-  id,
-  index,
-  text,
-  lines,
-  under,
-  ...(characters ? { characters } : {}),
-});
+export const toSave = (comment: Shown): typeof Comment.Type => {
+  if (comment.kind === 'review') {
+    return comment;
+  }
+
+  if (comment.kind === 'file') {
+    const { kind, id, index, text } = comment;
+
+    return { kind, id, index, text };
+  }
+
+  const { kind, id, index, text, lines, under, characters } = comment;
+
+  return { kind, id, index, text, lines, under, ...(characters ? { characters } : {}) };
+};
 
 /** Takes the comments to save now, unless a save is still under way. */
 export const startSave = <M extends Commented>(
@@ -110,8 +110,12 @@ export const loadComments = <M extends Commented>(
   const move = (comment: Shown): Shown => {
     const place = places.get(comment.id);
 
-    return place
-      ? { ...place, text: comment.text }
+    if (place) {
+      return { ...place, text: comment.text };
+    }
+
+    return comment.kind === 'review'
+      ? comment
       : { ...comment, index: now(comment.index) ?? noFile };
   };
 
@@ -121,7 +125,7 @@ export const loadComments = <M extends Commented>(
   const added = model.comments
     .filter(({ id }) => texts.has(id) && !known.has(id))
     .map(move)
-    .filter(({ index }) => index !== noFile);
+    .filter((comment) => comment.kind === 'review' || comment.index !== noFile);
 
   const all = [...shown, ...added].map((comment): Shown => {
     const text = texts.get(comment.id);

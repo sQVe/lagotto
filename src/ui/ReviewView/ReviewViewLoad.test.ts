@@ -356,6 +356,7 @@ it.effect('no longer offers to undo a clear from before the load', () =>
 );
 
 const written = (index: number, text: string) => ({
+  kind: 'lines' as const,
   id: 'one',
   index,
   text,

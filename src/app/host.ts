@@ -12,7 +12,7 @@ import type { ChangedLines } from '../core/changedLines.ts';
 import { savedChoices } from '../core/choices/file.ts';
 import type { Folders } from '../core/choices/file.ts';
 import type { SavedComment } from '../core/comments/comments.ts';
-import { placeComment, withoutFile } from '../core/comments/comments.ts';
+import { showComment } from '../core/comments/comments.ts';
 import { savedComments } from '../core/comments/file.ts';
 import { codeAt, quoteLines } from '../core/comments/quotes.ts';
 import { startEditor } from '../core/editor/start.ts';
@@ -24,6 +24,7 @@ import type {
   Comment,
   CommentCode,
   FileLine,
+  LinesComment,
   Mark,
   Part,
   Placed,
@@ -61,8 +62,13 @@ const markedFile = ({ path, status }: OpenReview['files'][number]): MarkedFile =
 });
 
 /** The file that a comment is in, also after a rename, or nothing when it has left the diff. */
-const fileOf = ({ path, from: first, quotes }: SavedComment, files: OpenReview['files']) => {
-  const isOld = quotes.at(-1)?.side === 'old';
+const fileOf = ({ about }: SavedComment, files: OpenReview['files']) => {
+  if (about.kind === 'review') {
+    return undefined;
+  }
+
+  const { path, from: first } = about;
+  const isOld = about.kind === 'lines' && about.quotes.at(-1)?.side === 'old';
   const named = files.flatMap((file, index) => (file.path === path ? { file, index } : []));
   // A file that Git stopped tracking is listed twice, as deleted and as new.
   const version = named.find(({ file }) => (file.status === 'D') === isOld);
@@ -77,6 +83,25 @@ const fileOf = ({ path, from: first, quotes }: SavedComment, files: OpenReview['
   const index = renamed === -1 ? files.findIndex((file) => file.path === first) : renamed;
 
   return index === -1 ? undefined : index;
+};
+
+const namesOf = ({ path, from }: OpenReview['files'][number]) => ({
+  path,
+  ...(from === undefined ? {} : { from }),
+});
+
+/** What a comment without lines is about, or nothing when its file is unknown. */
+const aboutWhole = (
+  comment: Exclude<typeof Comment.Type, typeof LinesComment.Type>,
+  files: OpenReview['files'],
+): SavedComment['about'] | undefined => {
+  if (comment.kind === 'review') {
+    return { kind: 'review' };
+  }
+
+  const file = files[comment.index];
+
+  return file && { kind: 'file', ...namesOf(file) };
 };
 
 const addMark = (
@@ -281,24 +306,20 @@ export const host = Effect.fn('host')(function* (
     let unread = problem;
 
     for (const [index, some] of byFile) {
-      if (index === undefined) {
-        some.forEach((comment) => quoted.set(comment.id, comment));
-        placed.push(...some.map(withoutFile));
+      const hasLines = some.some(({ about }) => about.kind === 'lines');
 
-        continue;
-      }
+      const versions =
+        index !== undefined && hasLines
+          ? yield* Effect.option(review.readVersions(index))
+          : undefined;
 
-      const versions = yield* Effect.option(review.readVersions(index));
-
-      if (Option.isNone(versions)) {
+      if (versions && Option.isNone(versions)) {
         unread ??= 'Lagotto could not check the lines of every comment. Reload to try again.';
       }
 
       for (const comment of some) {
-        const { id, text } = comment;
-
-        quoted.set(id, comment);
-        placed.push({ id, index, text, ...placeComment(comment, Option.getOrUndefined(versions)) });
+        quoted.set(comment.id, comment);
+        placed.push(showComment(comment, index, versions && Option.getOrUndefined(versions)));
       }
     }
 
@@ -315,7 +336,7 @@ export const host = Effect.fn('host')(function* (
   const quote = Effect.fn('quote')(function* (
     { files, ...review }: OpenReview,
     index: number,
-    some: readonly (typeof Comment.Type)[],
+    some: readonly (typeof LinesComment.Type)[],
   ) {
     const file = files[index];
     const versions = yield* review.readVersions(index);
@@ -325,9 +346,7 @@ export const host = Effect.fn('host')(function* (
       const quotes = quoteLines(versions, lines, under, characters);
 
       if (file && quotes.length > 0) {
-        const { path, from } = file;
-
-        quoted.set(id, { id, path, ...(from === undefined ? {} : { from }), quotes, text });
+        quoted.set(id, { id, text, about: { kind: 'lines', ...namesOf(file), quotes } });
       } else {
         isComplete = false;
       }
@@ -341,9 +360,23 @@ export const host = Effect.fn('host')(function* (
     changes: readonly (typeof Comment.Type)[],
   ) {
     const unknown = changes.filter(({ id, text }) => !quoted.has(id) && text.trim() !== '');
-    const byFile = Map.groupBy(unknown, ({ index }) => index);
+    const onLines = unknown.filter((comment) => comment.kind === 'lines');
+    const byFile = Map.groupBy(onLines, ({ index }) => index);
 
     let isComplete = true;
+
+    for (const comment of unknown) {
+      if (comment.kind !== 'lines') {
+        const { id, text } = comment;
+        const about = aboutWhole(comment, review.files);
+
+        if (about) {
+          quoted.set(id, { id, text, about });
+        } else {
+          isComplete = false;
+        }
+      }
+    }
 
     for (const [index, some] of byFile) {
       const isQuoted = yield* Effect.orElseSucceed(quote(review, index, some), () => false);
@@ -366,7 +399,7 @@ export const host = Effect.fn('host')(function* (
 
     if (!isComplete) {
       return yield* new ReviewError({
-        message: 'Lagotto could not find the lines of a comment, so it is not saved.',
+        message: 'Lagotto could not find what a comment is about, so it is not saved.',
       });
     }
 
@@ -375,10 +408,10 @@ export const host = Effect.fn('host')(function* (
 
   const readCommentCode = Effect.fn('readCommentCode')(function* (
     { review }: Session,
-    some: readonly (typeof Comment.Type)[],
+    some: readonly (typeof LinesComment.Type)[],
   ) {
     const readFile = Effect.fnUntraced(
-      function* ([index, own]: readonly [number, readonly (typeof Comment.Type)[]]) {
+      function* ([index, own]: readonly [number, readonly (typeof LinesComment.Type)[]]) {
         const versions = yield* review.readVersions(index);
 
         const found: (typeof CommentCode.Type)[] = [];
