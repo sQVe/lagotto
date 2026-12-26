@@ -33,9 +33,20 @@ const languages = new Map<string, Promise<Language>>();
 
 const languageOf = (grammar: string) => {
   const file = resolve('@vscode/tree-sitter-wasm/wasm/tree-sitter-' + grammar + '.wasm');
-  const language = languages.get(grammar) ?? library.Language.load(file);
+  const known = languages.get(grammar);
+
+  if (known) {
+    return known;
+  }
+
+  const language = library.Language.load(file);
 
   languages.set(grammar, language);
+
+  // The next reader tries again.
+  language.catch(() => {
+    languages.delete(grammar);
+  });
 
   return language;
 };
@@ -43,9 +54,16 @@ const languageOf = (grammar: string) => {
 let started: Promise<Parser> | undefined;
 
 const startParser = async () => {
-  await library.Parser.init();
+  try {
+    await library.Parser.init();
 
-  return new library.Parser();
+    return new library.Parser();
+  } catch (error) {
+    // The next reader tries again.
+    started = undefined;
+
+    throw error;
+  }
 };
 
 export const treeReader = Effect.fn('treeReader')(function* (): Effect.fn.Return<ReadTree> {

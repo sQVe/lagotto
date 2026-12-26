@@ -392,8 +392,8 @@ export const namesIn = ({ rootNode }: Tree): FileNames => {
 
   const check = (link: Link | undefined) => {
     const binding = link && 'binding' in link ? link.binding : undefined;
-    const isTop = binding !== undefined && top.bindings.get(binding.name) === binding;
-    const isDoubtful = isTop && doubtful.has(binding.name);
+    const isAtTop = binding !== undefined && top.bindings.get(binding.name) === binding;
+    const isDoubtful = isAtTop && doubtful.has(binding.name);
 
     return binding?.isUnclear === true || isDoubtful ? undefined : link;
   };
