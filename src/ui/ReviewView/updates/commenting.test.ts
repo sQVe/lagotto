@@ -166,6 +166,7 @@ it.effect('lists what each comment is about, and deletes those outside the diff'
     scene.resolve(EnterBeside, ReviewMessage.MovedFocus());
     scene.expectMount(PaneKeys({})).expectMount(DividePanes({ share: 3 }));
 
+    scene.expect(button('Comment on whole review')).toExist();
     scene.expect(button('Good split., Whole review')).toExist();
     scene.expect(button('Move this., one.ts, whole file')).toExist();
     scene.expect(button('Keep this., src/old.ts, whole file, no longer in the review')).toExist();

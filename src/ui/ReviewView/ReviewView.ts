@@ -1,5 +1,6 @@
 import { Effect, Stream } from 'effect';
 import { Component, Mount, Subscription } from 'effect/ui';
+import type { Html } from 'effect/ui/html';
 import { HtmlSubscription } from 'effect/ui/html';
 
 import type { Choices } from '../../core/choices/choices.ts';
@@ -31,7 +32,7 @@ import { nameReview, projectsOf, switcherDialog } from '../switcher.ts';
 import { matchAt } from '../textSearch/textSearch.ts';
 import { doneIn, isSelectedViewed } from '../viewed.ts';
 import { ViewMenu } from '../ViewMenu.ts';
-import type { Ready } from './definition.ts';
+import type { Message, Ready } from './definition.ts';
 import { ReviewDefinition, ReviewMessage } from './definition.ts';
 import { besideMark, drawBeside, commentsButton } from './drawBeside.ts';
 import {
@@ -56,6 +57,7 @@ import {
 import { findSince, hostLayer, ReadReview } from './host.ts';
 import { nameIn, wentTo } from './names/answers.ts';
 import { openingUpdates } from './opening.ts';
+import { ReviewEditor } from './reviewEditor.ts';
 import { besidingUpdates } from './updates/besiding.ts';
 import { choosingUpdates } from './updates/choosing.ts';
 import { choosingBaseUpdates } from './updates/choosingBase.ts';
@@ -86,6 +88,7 @@ const afterHotkey = {
   nextFile: ReviewMessage.PressedNextFile(),
   previousFile: ReviewMessage.PressedPreviousFile(),
   viewedChange: ReviewMessage.PickedLines(),
+  reviewComment: ReviewMessage.PickedReviewComment(),
   fileComment: ReviewMessage.RequestedFileComment({}),
   comment: ReviewMessage.RequestedComment(),
   undoDelete: ReviewMessage.PressedUndoDelete(),
@@ -121,6 +124,20 @@ const searchIn = ({ found, at, beside }: Pick<Ready, 'found' | 'at' | 'beside'>)
   const place = found && isShown ? matchAt(found.lines, at) : undefined;
 
   return found && place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
+};
+
+const reviewRoot = (
+  h: Html.H<Message>,
+  { beside, comments, version, choices, hasReviewEditor }: Ready,
+) => {
+  if (hasReviewEditor !== true) {
+    return h.main;
+  }
+
+  const id = beside.open && beside.place.kind === 'comments' ? beside.place.editing : undefined;
+  const text = comments.find((comment) => comment.id === id)?.text ?? '';
+
+  return h.main.onMount(ReviewEditor({ id, text, version, saveKey: choices.commentKey }));
 };
 
 const fileNoteId = ({ beside }: Ready) =>
@@ -334,7 +351,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     });
 
     // Another branch is another review, so nothing in it goes on from this one.
-    const main = h.main
+    const main = reviewRoot(h, model)
       .key([review.repository, review.folder, review.branch].join('\n'))
       .class('review')
       .attr('data-collapsed', collapsed)
@@ -676,6 +693,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.nextFile, ReviewMessage.PressedNextFile()),
           ...hotkey(commands.previousFile, ReviewMessage.PressedPreviousFile()),
           ...hotkey(commands.viewed, ReviewMessage.PickedViewed()),
+          ...hotkey(commands.reviewComment, ReviewMessage.RequestedReviewComment()),
           ...hotkey(commands.fileComment, ReviewMessage.PressedFileComment({ index: undefined })),
           ...hotkey(commands.comment, ReviewMessage.PressedComment()),
           ...undo,
