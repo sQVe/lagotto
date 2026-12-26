@@ -308,6 +308,22 @@ for (const [name, choose] of indexes) {
       expect(statuses.join('\n')).not.toContain('kept.txt');
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
+
+  it.live('lists the branches from ' + name + ' without writing or locking it', () =>
+    Effect.gen(function* () {
+      const root = yield* choose(yield* prepare());
+      const gitFolder = yield* runGit(root, ['rev-parse', '--absolute-git-dir']);
+      const { files, findBases } = yield* readReview(root);
+
+      yield* Effect.promise(() => utimes(root + '/kept.txt', 1, 1));
+
+      const before = yield* inspectIndex(gitFolder);
+      const bases = yield* findBases;
+
+      expect(yield* inspectIndex(gitFolder)).toEqual(before);
+      expect(bases.default.files).toBe(files.length);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
 }
 
 it.live('loads a review while another Git command holds the lock of the index', () =>

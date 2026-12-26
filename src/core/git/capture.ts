@@ -12,7 +12,7 @@ import type { PatchIndex } from './pages.ts';
 import { git } from './run.ts';
 
 /** What Git reads: the files on the disk, and a copy of the index. */
-interface Checkout {
+export interface Checkout {
   readonly root: string;
   readonly indexFile: string;
 }

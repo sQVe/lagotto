@@ -779,7 +779,9 @@ const build = Effect.fn('build')(
       findUnchanged: unchanged.find,
       openUnchanged: unchanged.open,
       findChanges,
-      findBases: listBases(root, usual, { asked: remembered, own }),
+      findBases: watch.withIndex((indexFile) =>
+        listBases({ root, indexFile }, usual, { asked: remembered, own }),
+      ),
     };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),

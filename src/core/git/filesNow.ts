@@ -47,6 +47,10 @@ interface FileWatch<R> {
   readonly read: Effect.Effect<FilesNow, ReviewError, R>;
   /** Copies the index as it is now and gives the path, until the next read copies it again. */
   readonly copyIndex: () => Effect.Effect<string, ReviewError>;
+  /** Lends a copy that no read replaces meanwhile, because the two wait for each other. */
+  readonly withIndex: <A, E, S>(
+    use: (copy: string) => Effect.Effect<A, E, S>,
+  ) => Effect.Effect<A, E | ReviewError, S>;
 }
 
 /** What a file is on the disk, and when it was last changed. */
@@ -335,6 +339,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
 
   return {
     copyIndex,
+    withIndex: (use) => copyIndex().pipe(Effect.flatMap(use), looking.withPermits(1)),
     read: Effect.gen(function* () {
       // A rebase can start or end while the files are read.
       const wasRebasing = yield* isRebasing;
