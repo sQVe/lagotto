@@ -654,7 +654,7 @@ export const viewport = (
   comments.set(initial.comments);
   observer.observe(node);
   observer.observe(ruler.columns);
-  list.start([]);
+  list.start();
   draw();
   report.layout(look.layout());
   // The page knows how the main diff starts, but not what the area kept of its file.

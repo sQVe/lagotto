@@ -23,8 +23,8 @@ interface Context {
 
 /** Shows other files, or the same ones in another order. */
 export interface Listing {
-  /** Takes in the files that are listed now, given which were before. */
-  readonly start: (wasListed: readonly number[]) => void;
+  /** Shows the files that are listed when the diff starts. */
+  readonly start: () => void;
   readonly arrange: (next: readonly number[]) => void;
   /** What is at the top of the screen, or was there before it was left out. */
   readonly placeAtTop: () => TopPlace;
@@ -48,7 +48,7 @@ export const listing = ({
   /** How far the diff scrolled because other files came and went, and not the reader. */
   let rearranged = 0;
 
-  const start = (wasListed: readonly number[]) => {
+  const showListed = (wasListed: readonly number[]) => {
     const { listed } = order;
     const only = listed.length === 1 ? listed[0] : undefined;
     const wasAlone = wasListed.length === 1 && wasListed[0] === only;
@@ -115,7 +115,9 @@ export const listing = ({
   };
 
   return {
-    start,
+    start(): void {
+      showListed([]);
+    },
     arrange(next): void {
       spot.checkChosen();
 
@@ -131,7 +133,7 @@ export const listing = ({
       const wasListed = order.listed;
 
       order.listed = next;
-      start(wasListed);
+      showListed(wasListed);
 
       if (spot.chosen && !laid.plan.starts.has(spot.chosen.index)) {
         spot.chosen = undefined;

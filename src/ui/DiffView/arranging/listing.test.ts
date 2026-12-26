@@ -46,7 +46,7 @@ const startWith = (listed: readonly number[]) => {
     draw: () => undefined,
   });
 
-  list.start([]);
+  list.start();
 
   return laid.plan.pages;
 };
