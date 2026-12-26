@@ -13,7 +13,7 @@ import { isAttaching } from './attaching.ts';
 import { commentBox } from './box.ts';
 import type { Attachments, Box } from './box.ts';
 import { lastLine, placeOn, stretchOn } from './lines.ts';
-import type { After, Comment, Covered, Numbered } from './lines.ts';
+import type { Around, Comment, Covered, Numbered } from './lines.ts';
 import type { Typed } from './markdownField/markdownField.ts';
 import { markRows, placeInRows } from './rendered.ts';
 import type { RowMark } from './rendered.ts';
@@ -88,7 +88,7 @@ export interface Comments {
   readonly notesOn: (
     block: { readonly index: number },
     diff: FileDiffMetadata,
-    around: { readonly isFirst: boolean; readonly after: After },
+    around: Around,
   ) => readonly Note[];
   /** The boxes under each row of a rendered document that has some. */
   readonly notesInRows: (
@@ -98,11 +98,7 @@ export interface Comments {
   /** What to draw beside each row of a rendered document. */
   readonly markRows: (index: number, rows: readonly Row[]) => readonly RowMark[];
   /** Whether something about these lines would be drawn on a page. */
-  readonly fits: (
-    covered: Covered,
-    diff: FileDiffMetadata,
-    around: { readonly isFirst: boolean; readonly after: After },
-  ) => boolean;
+  readonly fits: (covered: Covered, diff: FileDiffMetadata, around: Around) => boolean;
   /** Draws the joining lines of a page, and lights up the lines of the comment in use. */
   readonly paintPage: (page: Page) => void;
   /** Whether a joining line runs past lines that are hidden, and in which version. */
