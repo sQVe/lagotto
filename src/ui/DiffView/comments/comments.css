@@ -24,8 +24,8 @@
     content: '';
     position: absolute;
     top: -6px;
-    left: -16px;
-    width: 16px;
+    left: -13px;
+    width: 13px;
     height: 24px;
     border: solid var(--color-attention);
     border-width: 0 0 2px 2px;

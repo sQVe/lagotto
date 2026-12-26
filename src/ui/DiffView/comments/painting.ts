@@ -35,6 +35,9 @@ export interface CommentPainting {
   readonly focus: () => void;
 }
 
+/** How far right of the start of a line its joining line is, clear of the bar of a change. */
+const besideBar = 3;
+
 /** Whether a block is a row of a rendered document that shows text. */
 const isText = ({ row }: Block) => row !== undefined && !row.gap && row.parts.length > 0;
 
@@ -62,8 +65,8 @@ export const commentPainting = ({
     return block ? comments.notesOn(block, diff, aroundOf(blocks(), gaps, block)) : [];
   };
 
-  /** How far right the code of a version starts in the pages of a file. */
-  const codeStart = (index: number, version: 'old' | 'new') => {
+  /** How far right the joining line beside a version starts in the pages of a file. */
+  const lineStart = (index: number, version: 'old' | 'new') => {
     const side = (version === 'old' ? '[data-deletions]' : '[data-additions]') + ' [data-line]';
 
     for (const { block, element } of mounted.values()) {
@@ -79,7 +82,7 @@ export const commentPainting = ({
       if (line) {
         const edge = element.getBoundingClientRect().left + element.clientLeft;
 
-        return line.getBoundingClientRect().left - edge;
+        return line.getBoundingClientRect().left + besideBar - edge;
       }
     }
 
@@ -95,7 +98,7 @@ export const commentPainting = ({
     element.toggleAttribute('data-faint', pass?.isFaint === true);
 
     if (pass) {
-      element.style.setProperty('--code-start', pixels(codeStart(index, pass.version) ?? 0));
+      element.style.setProperty('--code-start', pixels(lineStart(index, pass.version) ?? 0));
     }
   };
 

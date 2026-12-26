@@ -64,6 +64,13 @@
   }
 }
 
+/* Between the numbers and the code, over the gap that Pierre leaves there. */
+[data-column-number][data-line-type^='change-']::before {
+  left: auto;
+  right: -2px;
+  width: 3px;
+}
+
 /* Pierre paints the bar in the color of the line number, which has to be dark enough to read. */
 [data-column-number][data-line-type='change-addition']::before {
   --diffs-addition-base: var(--color-added-bar);
@@ -166,7 +173,9 @@
     content: '';
     position: absolute;
     inset-block: 0;
-    left: 0;
+
+    /* Clear of the bar of a changed line. */
+    left: 3px;
 
     /* A border like the bend into the comment, because scaled screens round other widths otherwise. */
     border-left: 2px solid transparent;
