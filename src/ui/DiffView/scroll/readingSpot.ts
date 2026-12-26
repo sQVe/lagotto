@@ -71,6 +71,8 @@ export interface ReadingSpot {
   readonly keepCurrent: () => void;
   /** Once the reader works inside a file, content that loads later must not move it. */
   readonly stopSettling: () => void;
+  /** The marked change need not stay on screen any longer, so the current one goes near the top. */
+  readonly leaveMarked: () => void;
   /** Folding or redrawing can move a change or match. Resume navigation from the visible lines. */
   readonly forgetChange: (index: number) => void;
   /** Whether some of the header of a file is on screen, apart from the one at the top. */
@@ -198,10 +200,19 @@ export const readingSpot = ({
       }
 
       chosen.settling = false;
+      delete chosen.marked;
 
       // A change that is not known yet would be marked without going there.
       if (typeof chosen.change === 'string') {
         delete chosen.change;
+      }
+    },
+    leaveMarked(): void {
+      const { chosen } = spot;
+
+      if (chosen?.marked !== undefined) {
+        delete chosen.marked;
+        chosen.settling = true;
       }
     },
     forgetChange(index): void {

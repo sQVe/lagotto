@@ -15,6 +15,8 @@ interface Context {
   readonly laid: Pick<LaidOut, 'renew'>;
   readonly scroller: Pick<Scroller, 'during' | 'read' | 'resize' | 'scrollPosition'>;
   readonly spot: ReadingSpot;
+  /** Whether all of the current change is on screen. */
+  readonly isCurrentWhole: () => boolean;
   readonly width: TextWidth;
   readonly heights: Pick<BlockHeights, 'forget' | 'isDrawn' | 'read'>;
   readonly screen: Pick<ReviewDrawing, 'draw' | 'drawnTop' | 'expectSize' | 'expectsSize'>;
@@ -45,6 +47,7 @@ export const resizing = ({
   laid,
   scroller,
   spot,
+  isCurrentWhole,
   width,
   heights,
   screen,
@@ -138,7 +141,13 @@ export const resizing = ({
     const physicalTop = node.scrollTop;
     const top = scroller.read(physicalTop);
     const view = { top, physicalTop, height: node.clientHeight };
+    const isResized = isChosenResized() || !width.isSame();
     const changed = scroller.during(view, () => remeasure(entries, top));
+
+    // A smaller window can leave the current change below the screen, or at its edge.
+    if (isResized && !isCurrentWhole()) {
+      spot.leaveMarked();
+    }
 
     // At once after a new height, so no frame shows the new place with the pages not yet moved.
     if (changed) {

@@ -16,6 +16,8 @@ export type Change = number | 'first' | 'last';
 export interface Chosen {
   index: number;
   change?: Change;
+  /** The change marked just before, which stays on screen when this one fits below it. */
+  marked?: number;
   /** The line jumped to, which another layout can join with the change above it. */
   line?: number;
   /** It is the current match, and whether a long line was panned to show it. */
@@ -46,6 +48,9 @@ interface Context {
   readonly scrollPosition: () => number;
   readonly viewHeight: () => number;
   readonly isStopViewed: PartMarks['isStopViewed'];
+  readonly endOf: PartMarks['endOf'];
+  /** Whether the code on screen is drawn, because until then its height is a guess. */
+  readonly isDrawn: () => boolean;
 }
 
 /** Knows which change the reader is at, and where to scroll for it. */
@@ -63,6 +68,8 @@ export interface CurrentStop {
   readonly fromScreen: (direction: number) => number;
   readonly isBelowScreen: (stop: Stop) => boolean;
   readonly matchPlace: () => ReturnType<typeof placeOf>;
+  /** Whether all of a change is drawn and on screen, with some lines below it. */
+  readonly isWhole: (picked: Pick<Chosen, 'index' | 'change'>) => boolean;
   /** Where to scroll for a file, or for what was chosen in it. */
   readonly topFor: (index: number) => number;
 }
@@ -70,7 +77,7 @@ export interface CurrentStop {
 /** How many changes from the top of the screen to look at for one that is not viewed. */
 const mostShown = 40;
 
-/** The room above a change, for the lines that come before it. */
+/** The room around a change, for the lines that come before and after it. */
 export const leadLines = 3;
 
 export const currentStop = ({
@@ -88,7 +95,15 @@ export const currentStop = ({
   scrollPosition,
   viewHeight,
   isStopViewed,
+  endOf,
+  isDrawn,
 }: Context): CurrentStop => {
+  const stopAt = (index: number, change: number) => {
+    const stop = stops.all()[stops.firstIn(index) + change];
+
+    return stop?.block.index === index ? stop : undefined;
+  };
+
   const chosenStop = (): Stop | undefined => {
     const target = chosen();
 
@@ -101,9 +116,7 @@ export const currentStop = ({
     const first = stops.firstIn(index);
 
     if (typeof change === 'number') {
-      const stop = all[first + change];
-
-      return stop?.block.index === index ? stop : undefined;
+      return stopAt(index, change);
     }
 
     const start = startOf(index);
@@ -127,6 +140,38 @@ export const currentStop = ({
   /** Where to scroll for a change. The start of a file has no lines of its own above it. */
   const landingOf = (stop: Stop) =>
     Math.max(startOf(stop.block.index), topOf(stop) - leadLines * rowHeight());
+
+  /** Where the room below a change ends. Below the end of the review there is nothing to show. */
+  const roomBelow = ({ block, row }: Pick<Stop, 'block' | 'row'>) => {
+    const isLast = block.rows === undefined || row + 1 >= block.rows;
+    const bottom = block.top + (isLast ? block.height : depthOf({ block, row: row + 1 }));
+    const last = blocks().at(-1) ?? block;
+
+    return Math.min(bottom + leadLines * rowHeight(), last.top + last.height);
+  };
+
+  /** Where to scroll to keep the change on screen that was marked just before this one. */
+  const landingBelowMarked = (stop: Stop) => {
+    const target = chosen();
+    const { index, change, marked } = target ?? {};
+
+    if (index === undefined || typeof change !== 'number' || marked === undefined) {
+      return undefined;
+    }
+
+    const above = marked < change ? stopAt(index, marked) : undefined;
+    const end = above && endOf(stop);
+    const top = above && landingOf(above);
+
+    if (end && top !== undefined && roomBelow(end) <= top + viewHeight()) {
+      return top;
+    }
+
+    // A page that loads later must not scroll back up.
+    delete target?.marked;
+
+    return undefined;
+  };
 
   const matchPlace = () => {
     const search = chosen()?.match && searching();
@@ -165,7 +210,7 @@ export const currentStop = ({
 
     const stop = chosenStop();
 
-    return stop ? landingOf(stop) : startOf(index);
+    return stop ? (landingBelowMarked(stop) ?? landingOf(stop)) : startOf(index);
   };
 
   const fromScreen = (direction: number) => {
@@ -181,6 +226,17 @@ export const currentStop = ({
   const isBelowScreen = (stop: Stop) => topOf(stop) - scrollPosition() >= viewHeight();
 
   const isShown = (stop: Stop) => topOf(stop) - scrollPosition() >= -1 && !isBelowScreen(stop);
+
+  const isWhole = ({ index, change }: Pick<Chosen, 'index' | 'change'>) => {
+    const stop = typeof change === 'number' ? stopAt(index, change) : undefined;
+    const end = stop && endOf(stop);
+
+    if (!end || topOf(stop) < scrollPosition() - 1) {
+      return false;
+    }
+
+    return roomBelow(end) <= scrollPosition() + viewHeight() + 1 && isDrawn();
+  };
 
   const matchStop = (): Stop | undefined => {
     const search = searching();
@@ -224,6 +280,7 @@ export const currentStop = ({
     fromScreen,
     isBelowScreen,
     matchPlace,
+    isWhole,
     topFor,
   };
 };

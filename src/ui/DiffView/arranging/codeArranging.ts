@@ -77,6 +77,8 @@ export const codeArranging = ({
 
   /** Finds the change jumped to among the stops of the layout now drawn. */
   const keepChange = (stop: Stop | undefined) => {
+    spot.leaveMarked();
+
     // The lines are drawn anew, so a long one has to be panned again.
     if (spot.chosen?.match) {
       spot.chosen.match = 'found';

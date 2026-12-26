@@ -122,6 +122,7 @@ export const whitespaceTurning = ({
       );
 
     delete spot.chosen?.line;
+    spot.leaveMarked();
 
     if (place === -1) {
       spot.stopSettling();

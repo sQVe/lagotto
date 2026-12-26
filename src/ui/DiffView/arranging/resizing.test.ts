@@ -38,6 +38,7 @@ const openReview = (rows: readonly number[], wrapped: ReadonlyMap<number, number
   const heights = new Map(wrapped);
   const order = { listed: Array.from(rows.keys()) as readonly number[] };
   let isWidened = false;
+  let isCurrentWhole = true;
   let measured: readonly [page: number, height: number] | undefined;
 
   const files = rows.map((additions, first) => ({
@@ -84,6 +85,7 @@ const openReview = (rows: readonly number[], wrapped: ReadonlyMap<number, number
     laid,
     scroller: scrolling,
     spot,
+    isCurrentWhole: () => isCurrentWhole,
     width: { isSame: () => !isWidened, renew: () => isWidened },
     heights: {
       forget() {
@@ -118,6 +120,13 @@ const openReview = (rows: readonly number[], wrapped: ReadonlyMap<number, number
     spot,
     /** Makes the window so wide that no line wraps. */
     widen() {
+      isWidened = true;
+      sizes.followWidth();
+      sizes.close();
+    },
+    /** Makes the window narrower, so that the current change is not all on screen any longer. */
+    narrow() {
+      isCurrentWhole = false;
       isWidened = true;
       sizes.followWidth();
       sizes.close();
@@ -205,6 +214,29 @@ test('keeps the picked line when only files above it get shorter at the end of t
 
   expect(spot.checkHeld()?.index).toBe(1);
   expect(spot.chosen?.index).toBe(1);
+});
+
+test('goes to the current change when a new width moves it off the screen after a mark', () => {
+  const { spot, scrolling, narrow } = openReview([60, 60]);
+
+  spot.chosen = { index: 0, change: 1, marked: 0, settling: false, scroll: 0, viewport: 400 };
+  scrolling.seek(0);
+  narrow();
+
+  expect(spot.chosen).toMatchObject({ change: 1, settling: true });
+  expect(spot.chosen.marked).toBeUndefined();
+});
+
+test('stays where the reader works in the file when a new width follows a mark', () => {
+  const { spot, scrolling, narrow } = openReview([60, 60]);
+
+  spot.chosen = { index: 0, change: 1, marked: 0, settling: false, scroll: 0, viewport: 400 };
+  scrolling.seek(100);
+  spot.stopSettling();
+  narrow();
+
+  expect(spot.chosen.settling).toBe(false);
+  expect(scrolling.scrollPosition()).toBe(100);
 });
 
 test('goes back to a file that was left out, also when the review got shorter meanwhile', () => {

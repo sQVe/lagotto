@@ -74,6 +74,8 @@ const loadAgain = (
     scrollPosition: () => node.scrollTop,
     viewHeight: () => node.clientHeight,
     isStopViewed: ({ line }) => viewed.includes(line),
+    endOf: () => undefined,
+    isDrawn: () => true,
   });
 
   const announce = announcing({

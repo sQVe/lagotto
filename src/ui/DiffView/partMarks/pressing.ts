@@ -49,6 +49,8 @@ interface Context {
   };
   /** Goes to a change of a file, or only makes it the current one. */
   readonly moveTo: (index: number, change: number, go: boolean) => void;
+  /** Goes on from the change that was marked to another one of its file. */
+  readonly pastMarked: (index: number, marked: number, change: number) => void;
   readonly picked: () => { readonly index: number; readonly change?: unknown } | undefined;
   readonly currentFile: () => number;
   /** Remembers where the reader is. */
@@ -86,6 +88,7 @@ export const pressing = ({
   selection,
   stops,
   moveTo,
+  pastMarked,
   picked: pickedFile,
   currentFile,
   holdPlace,
@@ -148,10 +151,16 @@ export const pressing = ({
       return false;
     }
 
-    moveTo(index, next, next !== change);
+    if (next !== change) {
+      pastMarked(index, change, next);
+
+      return adding;
+    }
+
+    moveTo(index, next, false);
 
     // The marked lines can be off screen, and the next press may not mark lines that nobody has seen.
-    if (next === change && !isCurrentShown()) {
+    if (!isCurrentShown()) {
       moveTo(index, next, true);
     }
 

@@ -74,6 +74,13 @@ test.for([
   }
 });
 
+test('finds the lowest changed row, and an unchanged one that a comment is about', () => {
+  expect(lastChangedRow(rowsOf(page, 'unified'), 0, 5)).toBe(3);
+  expect(lastChangedRow(rowsOf(page, 'split'), 0, 4)).toBe(2);
+  expect(lastChangedRow(rowsOf(page, 'split'), 0, 4, [[22, 22]])).toBe(3);
+  expect(lastChangedRow(rowsOf(page, 'split'), 0, 1)).toBeUndefined();
+});
+
 const edge = (line: number, offset: number) => ({ line, offset });
 
 test.for([

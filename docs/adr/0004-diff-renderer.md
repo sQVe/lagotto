@@ -28,6 +28,11 @@ whole file, because one press too many would undo work that is off screen. Going
 key clears the selection, so there is only one target. Ctrl+Space would clash with switching the
 keyboard language on macOS and with selecting in the file tree.
 
+After Space marks a change, keep it on screen when the next one fits below it, so that the reader
+sees what the key did. Leave room for some lines after the next one, because a change at the edge of
+the screen is hard to read without them. J and K only go to a change, so they always put it near the
+top.
+
 Copy the picks in the order they have on screen, each line once.
 
 Draw two columns when each fits 80 characters at the current text size, and one column otherwise,

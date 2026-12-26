@@ -3,7 +3,7 @@ import type { StopList } from '../layout/stopList.ts';
 import { isPending } from '../layout/stops.ts';
 import type { Search } from '../matchMarks.ts';
 import type { ReviewDrawing } from '../pages/reviewDrawing.ts';
-import type { Change, CurrentStop } from '../partMarks/currentStop.ts';
+import type { Change, Chosen, CurrentStop } from '../partMarks/currentStop.ts';
 import type { Announcing } from './announcing.ts';
 import type { ReadingSpot } from './readingSpot.ts';
 import type { Scroller } from './scroller.ts';
@@ -19,7 +19,7 @@ interface Context {
   readonly stops: Pick<StopList, 'all' | 'firstIn' | 'numberOf'>;
   readonly reading: Pick<
     CurrentStop,
-    'chosen' | 'fromScreen' | 'isBelowScreen' | 'match' | 'now' | 'topFor'
+    'chosen' | 'fromScreen' | 'isBelowScreen' | 'isWhole' | 'match' | 'now' | 'topFor'
   >;
   readonly announcing: Announcing;
   readonly screen: Pick<ReviewDrawing, 'draw' | 'forget'>;
@@ -41,6 +41,11 @@ export interface Moving {
   readonly pickAgain: () => void;
   /** Goes to a change of the file, or only makes it the current one. */
   readonly toChange: (index: number, change: number, go: boolean) => void;
+  /**
+   * Goes on from a change that was just marked to another one of the file. It scrolls only as far as
+   * it has to, so that the reader sees the mark.
+   */
+  readonly pastMarked: (index: number, marked: number, change: number) => void;
   /** Goes to the first or last change of a file, or to its start when it has none. */
   readonly enter: (index: number, change: 'first' | 'last') => void;
   /** Goes to the current match, or to the goal, which is in this file. */
@@ -94,7 +99,7 @@ export const moving = ({
     return first?.block.index === chosen.index && isPending(first);
   };
 
-  const choose = (picked: { index: number; change?: Change; match?: 'found'; goal?: Search }) => {
+  const choose = (picked: Pick<Chosen, 'index' | 'change' | 'marked' | 'match' | 'goal'>) => {
     cancelSwap();
     forget();
     spot.lost = undefined;
@@ -188,6 +193,16 @@ export const moving = ({
       spot.chosen = { index, change, settling: false, ...here() };
       announcing.passOver();
       announcing.tellChange();
+    },
+    pastMarked(index, marked, change): void {
+      if (reading.isWhole({ index, change })) {
+        spot.chosen = { index, change, marked, settling: false, ...here() };
+        announcing.tellChange();
+        announcing.tellFile(index);
+      } else {
+        choose({ index, change, marked });
+        settle();
+      }
     },
     enter(index, change): void {
       if (isListed(index)) {

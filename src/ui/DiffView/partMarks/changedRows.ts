@@ -100,16 +100,20 @@ export const newLineAt = (rows: readonly PatchRow[], line: PatchRow): number | u
 
 /**
  * The lowest changed row from one row to another. Side by side, removed lines are listed before the
- * added ones beside them, so the last line in the list can be higher up.
+ * added ones beside them, so the last line in the list can be higher up. The unchanged lines among
+ * `commented` count too, by their new numbers.
  */
 export const lastChangedRow = (
   rows: readonly PatchRow[],
   from: number,
   to: number,
+  commented: Lines['new'] = [],
 ): number | undefined => {
-  const changed = rows.filter((line) => isChanged(line) && line.row >= from && line.row < to);
+  const isAsked = (line: PatchRow) => line.new !== undefined && holdsLine(commented, line.new);
+  const inside = rows.filter((line) => line.row >= from && line.row < to);
+  const found = inside.filter((line) => isChanged(line) || isAsked(line));
 
-  return changed.length === 0 ? undefined : Math.max(...changed.map(({ row }) => row));
+  return found.length === 0 ? undefined : Math.max(...found.map(({ row }) => row));
 };
 
 /** The changed lines on some rows, and the unchanged ones among `commented`, by their new numbers. */
