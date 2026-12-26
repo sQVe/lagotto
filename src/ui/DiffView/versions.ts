@@ -157,5 +157,10 @@ export const swapVersions = <Given extends { readonly version: number }>(
     showFirst(shown).catch(reportError);
   }
 
+  // Page Down and the arrow keys only scroll what has the focus.
+  if (document.activeElement === document.body) {
+    shown.focus();
+  }
+
   return { follow, keep: () => shown.keep(), close };
 };

@@ -17,7 +17,8 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
 1. Expect `feature` against `main` and five files. The tree shows src/main.ts in its folder and the
    rest below it, and the diff starts with src/main.ts. README.md shows `Committed` and
    `Working tree` added. Save a screenshot.
-2. Scroll past src/main.ts and check that the tree follows. Expect the docked header to line up with
+2. Press Page Down before you click anything. Expect the diff to scroll, with no outline around it.
+   Scroll past src/main.ts and check that the tree follows. Expect the docked header to line up with
    the headers below it, or to stop left of any window buttons. Select guide.md and check that its
    header says “from manual.md” and that “Renamed without changes” is below it. Select src/main.ts
    and look for `export const count = 1;`. Select notes draft.txt and check the untracked line
@@ -296,7 +297,8 @@ Use the same fixture, with a word that is in several files, on added, removed an
    Click a line and expect it to become the current one. Go to one in a closed file and in a viewed
    one, and expect the file to open.
 4. Press Down. Expect the focus on the current line, and Up from the first row to return to the
-   field. Press Backspace in the list. Expect the line that you were at before the first match.
+   field. Press J and K and expect the next and previous line, also with Caps Lock on. Press
+   Backspace in the list. Expect the line that you were at before the first match.
 5. Press Ctrl+F in the list and expect the field, then again and expect the search closed and the
    focus in the diff. Press Ctrl+F and expect the same search. Press Escape in the field and in the
    list, and expect the same as closing it. Run it from Ctrl+K too.
@@ -772,9 +774,10 @@ again from Ctrl+K.
    header and arrows on its row.
 7. Clear every file. Expect the diff to say that nothing is left to view, and Undo to bring back the
    file that was on screen.
-8. Tab from the tree to the icon on the Files heading. Expect a focus ring and the same tooltip.
-   Press Enter, undo, and do it again with Space. Expect no file marked as viewed. Press Down in the
-   search field, with the tree at the top. Expect the current file to get the focus, not the icon.
+8. Tab from the tree to the icon on the Files heading. Expect a whole focus ring and the same
+   tooltip. Press Enter, undo, and do it again with Space. Expect no file marked as viewed. Press
+   Down in the search field, with the tree at the top. Expect the current file to get the focus, not
+   the icon.
 9. Close the sidebar and clear with Ctrl+K. Expect the number of files and Undo below the diff.
    Press Undo and expect that line gone. Open the sidebar, make it as narrow as it goes and expect
    Done to keep its name, with the counts cut off and in full in the tooltip.
@@ -963,7 +966,8 @@ light and dark.
    the window.
 4. With the keyboard alone, tab through the sidebar and move along the tree. Expect a tooltip for
    each control and file, gone after Escape. Go back with Shift+Tab, letting go of Shift first, and
-   expect the same tooltips.
+   expect the same tooltips. Click a file, move the pointer to the diff and press Page Down. Expect
+   the list to scroll and no tooltip.
 5. Press Filter files. Expect the tooltip to go and stay away while the menu is open.
 
 ## Follow the system theme
