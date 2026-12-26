@@ -5,6 +5,7 @@ import { layout } from '../layout/reviewLayout.ts';
 import { readingSpot } from '../scroll/readingSpot.ts';
 import type { ReadingSpot } from '../scroll/readingSpot.ts';
 import { scroller } from '../scroll/scroller.ts';
+import { listing } from './listing.ts';
 import { resizing } from './resizing.ts';
 
 /** A pane that, like in a browser, is as high as its track and never scrolled past its end. */
@@ -31,14 +32,13 @@ const openPane = () => {
   return { node: node as HTMLElement, track: track as HTMLElement };
 };
 
-/**
- * Picks a line in the last of some files, of which the first has long lines. Then makes the window so
- * wide that none wraps.
- */
-const widen = (rows: readonly number[], wrappedHeight: number, scrollTop: number) => {
+/** Opens a review of files with so many new lines each, and with a page for each file. */
+const openReview = (rows: readonly number[], wrapped: ReadonlyMap<number, number> = new Map()) => {
   const pane = openPane();
-  const heights = new Map([[0, wrappedHeight]]);
-  const index = rows.length - 1;
+  const heights = new Map(wrapped);
+  const order = { listed: Array.from(rows.keys()) as readonly number[] };
+  let isWidened = false;
+  let measured: readonly [page: number, height: number] | undefined;
 
   const files = rows.map((additions, first) => ({
     path: `${first}.txt`,
@@ -57,7 +57,7 @@ const widen = (rows: readonly number[], wrappedHeight: number, scrollTop: number
     estimates: new Map(),
   };
 
-  const laid = laidOut(() => layout(files, new Set(), heights, documents));
+  const laid = laidOut(() => layout(files, new Set(), heights, documents, order.listed));
 
   const scrolling = scroller({
     ...pane,
@@ -84,13 +84,19 @@ const widen = (rows: readonly number[], wrappedHeight: number, scrollTop: number
     laid,
     scroller: scrolling,
     spot,
-    width: { isSame: () => false, renew: () => true },
+    width: { isSame: () => !isWidened, renew: () => isWidened },
     heights: {
       forget() {
         heights.clear();
       },
       isDrawn: () => true,
-      read: () => false,
+      read() {
+        if (measured) {
+          heights.set(...measured);
+        }
+
+        return measured !== undefined;
+      },
     },
     screen: {
       draw: () => undefined,
@@ -103,18 +109,75 @@ const widen = (rows: readonly number[], wrappedHeight: number, scrollTop: number
   });
 
   scrolling.resize();
-  pane.node.scrollTop = scrollTop;
+
+  return {
+    ...pane,
+    order,
+    laid,
+    scrolling,
+    spot,
+    /** Makes the window so wide that no line wraps. */
+    widen() {
+      isWidened = true;
+      sizes.followWidth();
+      sizes.close();
+    },
+    /** Draws a page, which is then higher or lower than it was guessed to be. */
+    measure(page: number, height: number) {
+      measured = [page, height];
+      sizes.follow([]);
+      sizes.close();
+    },
+  };
+};
+
+/**
+ * Picks a line in the last of some files, of which the first has long lines. Then makes the window so
+ * wide that none wraps.
+ */
+const widen = (rows: readonly number[], wrappedHeight: number, scrollTop: number) => {
+  const { node, scrolling, spot, ...review } = openReview(rows, new Map([[0, wrappedHeight]]));
+  const index = rows.length - 1;
+
+  node.scrollTop = scrollTop;
 
   const before = scrolling.scrollPosition();
   const place = { page: index, side: 'right', line: 40 } as const;
 
-  spot.chosen = { index, settling: false, scroll: pane.node.scrollTop, viewport: 400 };
+  spot.chosen = { index, settling: false, scroll: node.scrollTop, viewport: 400 };
   spot.holdLine({ place, offset: 0, top: 0, index, scroll: before });
-  sizes.followWidth();
-  sizes.close();
+  review.widen();
   spot.checkChosen();
 
   return { spot, before, after: scrolling.scrollPosition() };
+};
+
+/** Lists fewer files, draws the first one lower than it was guessed to be, and lists all again. */
+const filterAndBack = (review: ReturnType<typeof openReview>, listed: readonly number[]) => {
+  const { order, laid, scrolling, spot } = review;
+  const all = order.listed;
+
+  // SAFETY: Only this property of the root is used.
+  const root = { inert: false } as HTMLElement;
+
+  const list = listing({
+    ...review,
+    root,
+    hasFiles: true,
+    scroller: scrolling,
+    topFor: laid.startOf,
+    open: () => undefined,
+    showFiles() {
+      laid.renew();
+      scrolling.resize(true);
+    },
+    draw: () => undefined,
+  });
+
+  list.arrange(listed);
+  review.measure(0, 900);
+  spot.checkChosen();
+  list.arrange(all);
 };
 
 test('holds the line at the top when the review now ends above its place', () => {
@@ -137,4 +200,25 @@ test('keeps the picked line when only files above it get shorter at the end of t
 
   expect(spot.checkHeld()?.index).toBe(1);
   expect(spot.chosen?.index).toBe(1);
+});
+
+test('goes back to a file that was left out, also when the review got shorter meanwhile', () => {
+  const review = openReview([60, 10, 60]);
+  const { laid, scrolling } = review;
+
+  scrolling.seek(laid.startOf(2));
+  filterAndBack(review, [0, 1]);
+
+  expect(scrolling.scrollPosition()).toBe(laid.startOf(2));
+});
+
+test('brings a file back to the top that could not stay there while others were left out', () => {
+  const review = openReview([60, 3, 10, 60]);
+  const { node, laid, scrolling, spot } = review;
+
+  scrolling.seek(laid.startOf(2));
+  spot.chosen = { index: 2, settling: true, scroll: node.scrollTop, viewport: 400 };
+  filterAndBack(review, [0, 2]);
+
+  expect(scrolling.scrollPosition()).toBe(laid.startOf(2));
 });

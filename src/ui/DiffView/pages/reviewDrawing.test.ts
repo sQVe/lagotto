@@ -1,0 +1,163 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+import { laidOut } from '../layout/laidOut.ts';
+import { layout } from '../layout/reviewLayout.ts';
+import { scroller } from '../scroll/scroller.ts';
+import { reviewDrawing } from './reviewDrawing.ts';
+
+/** An element that only knows whether it is a field. */
+class FakeElement {
+  matches(selector: string): boolean {
+    return selector.includes('textarea');
+  }
+}
+
+const page = new EventTarget();
+const nothing = () => undefined;
+
+beforeEach(() => {
+  vi.stubGlobal('Element', FakeElement);
+  vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** Opens a review of two files, and draws it at its start. */
+const openReview = () => {
+  // SAFETY: Only its events are used.
+  const root = new EventTarget() as HTMLElement;
+
+  // SAFETY: Only its height and the place of its scroll bar are used.
+  const node = { clientHeight: 400, scrollHeight: 0, scrollTop: 0 } as HTMLElement;
+
+  // SAFETY: Only its height is written.
+  const track = { style: { height: '' } } as HTMLElement;
+
+  const heights = new Map<number, number>();
+
+  const files = [60, 60].map((additions, first) => ({
+    path: `${first}.txt`,
+    label: 'Modified',
+    kind: 'change',
+    additions,
+    deletions: 0,
+    first,
+    pages: [additions],
+  }));
+
+  const documents = {
+    rendered: new Set<number>(),
+    loaded: new Map(),
+    measured: new WeakMap(),
+    estimates: new Map(),
+  };
+
+  const laid = laidOut(() => layout(files, new Set(), heights, documents));
+  const scrolling = scroller({ node, track, laid, moved: nothing });
+
+  const screen = reviewDrawing({
+    root,
+    node,
+    signal: new AbortController().signal,
+    laid,
+    mounted: new Map(),
+    scroller: scrolling,
+    spot: { checkChosen: nothing, chosen: undefined, current: 0, held: undefined },
+    prefetcher: { hasPrefetchedDocs: () => false, schedule: nothing, update: nothing },
+    needs: { collect: () => new Set(), followGaps: nothing },
+    previews: { evict: nothing, takeBelow: () => false },
+    swap: { cancel: nothing, draw: nothing },
+    prune: nothing,
+    announcing: {
+      isHeldBack: () => false,
+      tellFile: nothing,
+      tellChange: nothing,
+      add: nothing,
+      forget: nothing,
+    },
+    reading: { now: nothing },
+    changes: { show: nothing, takeUnmeasured: () => [] },
+    depths: { measure: nothing },
+    buttons: { place: nothing },
+    comments: { focus: nothing, mark: nothing, place: nothing },
+    paint: nothing,
+    noteLine: nothing,
+    leftEnd: nothing,
+  });
+
+  screen.draw();
+
+  return {
+    node,
+    scrolling,
+    press(about: Partial<KeyboardEvent>) {
+      for (const listening of [page, root]) {
+        listening.dispatchEvent(Object.assign(new Event('keydown'), about));
+      }
+    },
+    /** Scrolls to the end that is known now, as the browser does after End. */
+    scrollToEnd() {
+      node.scrollTop = scrolling.maximum();
+      screen.draw();
+    },
+    /** Draws the last page, which is then higher than it was guessed to be. */
+    drawLastPage() {
+      heights.set(1, 3000);
+      laid.renew();
+      screen.draw();
+    },
+  };
+};
+
+test('goes on to the end after End when the last page is higher than it was guessed to be', () => {
+  const { node, scrolling, press, scrollToEnd, drawLastPage } = openReview();
+
+  press({ key: 'End' });
+  scrollToEnd();
+  drawLastPage();
+
+  expect(node.scrollTop).toBe(scrolling.maximum());
+});
+
+test('goes on to the end after End when the last page is drawn on the way there', () => {
+  const { node, scrolling, press, drawLastPage } = openReview();
+
+  press({ key: 'End' });
+  drawLastPage();
+
+  expect(node.scrollTop).toBe(scrolling.maximum());
+});
+
+test.for(['keydown', 'pointerdown', 'wheel', 'resize'])(
+  'stays at the same place when there was a %s after End',
+  (type) => {
+    const { node, press, scrollToEnd, drawLastPage } = openReview();
+
+    press({ key: 'End' });
+    scrollToEnd();
+
+    const before = node.scrollTop;
+
+    page.dispatchEvent(new Event(type));
+    drawLastPage();
+
+    expect(node.scrollTop).toBe(before);
+  },
+);
+
+// SAFETY: It stands for an element, which the code only asks what it matches.
+const field = new FakeElement() as unknown as EventTarget;
+
+test.for([
+  ['in a field', { key: 'End', composedPath: () => [field] }],
+  ['with Shift', { key: 'End', shiftKey: true }],
+] as const)('stays at the same place after End %s', ([, about]) => {
+  const { node, press, drawLastPage } = openReview();
+
+  press(about);
+  drawLastPage();
+
+  expect(node.scrollTop).toBe(0);
+});

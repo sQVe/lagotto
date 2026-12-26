@@ -48,6 +48,9 @@ in the new pages by line number, and move it back once it is drawn. Row counts a
 it, because wrapping makes pages taller than expected. A new width also drops the heights of pages
 off screen. Until they are drawn again their height is a guess, so the scrollbar can move a little.
 
+After End, keep the end of the review in place instead, until the reader does something else. The
+height of the last pages is a guess too, so the end moves away when the reader gets there.
+
 Leave out the scrollbar for long lines that do not wrap, because it would take an empty strip below
 every file. They still move sideways with a trackpad or Shift and the wheel.
 
