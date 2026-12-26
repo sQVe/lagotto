@@ -223,7 +223,7 @@ export const openReview = ({
     recent: [],
     act: 'visit' as const,
     target: 0,
-    wentTo: 0,
+    wentTo: undefined,
     line: undefined,
     sequence: 0,
     beside: closedBeside,
@@ -242,9 +242,10 @@ export const openReview = ({
     drawn,
   });
 
-  const first = opened.listed[0] ?? sorted[0] ?? 0;
+  const wentTo = opened.listed[0];
+  const first = wentTo ?? sorted[0] ?? 0;
 
-  return { ...withLeft(opened), selected: first, target: first, wentTo: first };
+  return { ...withLeft(opened), selected: first, target: first, wentTo };
 };
 
 /** Opens the review once the host has read it. */

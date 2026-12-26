@@ -456,6 +456,61 @@ it.effect('a viewed file that a search led to stays after Show all', () =>
   }),
 );
 
+/** Finds the first file by name, which is viewed, and searches for all files after that. */
+const searchAfterDone = Effect.gen(function* () {
+  const story = yield* startFilter('');
+
+  story.send(ReviewMessage.ToggledViewed({ index: 0 }));
+  story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
+  story.send(typeQuery('a.ts')).send(ReviewMessage.ClickedFile({ index: 0 }));
+
+  return story.send(typeQuery('')).send(typeQuery('s'));
+});
+
+it.effect.each([ReviewMessage.ClickedFile({ index: 2 }), ReviewMessage.PressedPreviousFile()])(
+  'a later search does not go back to a viewed file after %j',
+  (message) =>
+    Effect.gen(function* () {
+      const story = yield* searchAfterDone;
+
+      story.send(message).send(typeQuery(''));
+      expect(story.model).toMatchObject({ listed: [1, 2], selected: 2 });
+    }),
+);
+
+it.effect('a later search does not go back to a viewed file after a mark in another one', () =>
+  Effect.gen(function* () {
+    const story = yield* searchAfterDone;
+    const saved = ReviewMessage.SavedMarks({ marks: [{ index: 1, viewed: true }] });
+
+    story.send(ReviewMessage.ViewedFile({ index: 1 })).send(press(1));
+    story.resolve(SaveMarks, saved).send(typeQuery(''));
+    expect(story.model).toMatchObject({ listed: [2], selected: 2 });
+  }),
+);
+
+it.effect('a later search does not go back to a viewed file after a selection in it', () =>
+  Effect.gen(function* () {
+    const story = yield* searchAfterDone;
+
+    story.send(ReviewMessage.ToggledFiles({ files: [1] })).send(typeQuery(''));
+    story.send(ReviewMessage.ClearedSelection());
+    expect(story.model).toMatchObject({ listed: [1, 2], selected: 1 });
+  }),
+);
+
+it.effect('a search in a review that is all viewed leaves nothing in the diff', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, { ...loaded, marks: { ...marks, viewed: [0, 1] } });
+    story.send(typeQuery('one'));
+    expect(story.model).toMatchObject({ listed: [0], selected: 0 });
+    story.send(typeQuery(''));
+    expect(story.model).toMatchObject({ listed: [] });
+  }),
+);
+
 it.effect('a picked file that the filter leaves out stays after the search is emptied', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
