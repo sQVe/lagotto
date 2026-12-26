@@ -181,10 +181,18 @@ const besidePlaces = [
   '.beside',
 ];
 
+/** Goes to the first of the places. Beside the diff, a key brings an outline, and the mouse none. */
 const enter = (places: readonly string[]) => {
   const found = places.flatMap((place) => document.querySelector<HTMLElement>(place) ?? []);
+  const { dataset } = document.documentElement;
+  const isByKey = dataset['pointing'] === 'typed';
 
-  found[0]?.focus({ preventScroll: true });
+  if (isByKey && found[0]?.closest('.beside')) {
+    delete dataset['pointing'];
+  }
+
+  // The browser alone would show no outline when the last key was a hotkey with Ctrl.
+  found[0]?.focus({ preventScroll: true, focusVisible: true });
 
   // A list is drawn anew from its top.
   if (found[0]?.matches('button') === true) {

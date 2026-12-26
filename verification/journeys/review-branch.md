@@ -193,7 +193,8 @@ Use a review with several files and comments in more than one of them.
    Make the window 600 pixels wide. Expect a file over the diff, and the comments above it.
 7. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area. With a
    file in the area, expect a thin outline around it while the focus is there, and none around the
-   diff.
+   diff. Click a file in the list, press Ctrl+L twice and expect the outline again. Click in the
+   code of the area and expect none.
 
 ## Compare with another branch
 
