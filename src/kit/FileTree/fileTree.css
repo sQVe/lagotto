@@ -27,10 +27,9 @@
   --trees-file-icon-color: var(--color-text-quiet);
   --trees-font-family-override: var(--font-sans);
   --trees-font-size-override: var(--text-code);
-  --trees-border-radius-override: 0;
+  --trees-border-radius-override: var(--radius-control);
   --trees-padding-inline-override: 0;
   --trees-item-margin-x-override: 0;
-  --trees-item-padding-x-override: var(--space-5);
 }
 
 /* Lies over the end of the row that the pointer is on. */

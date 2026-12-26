@@ -1,17 +1,40 @@
-[data-selected] {
-  background: var(--color-control-selected);
+/* Its fill lines up with the search field above and has round corners, but the row still takes clicks
+   up to the edge of the window. The border is what the fill leaves out, so its corners add to it. */
+[data-type='item'] {
+  --inset-start: var(--space-5);
+  --inset-end: var(--space-1);
+  --round-top: var(--radius-control);
+  --round-bottom: var(--radius-control);
+
+  padding-inline: 0 calc(var(--space-5) - var(--inset-end));
+  border: 0 solid transparent;
+  border-inline-width: var(--inset-start) var(--inset-end);
+  border-radius: calc(var(--radius-control) + var(--inset-start))
+    calc(var(--radius-control) + var(--inset-end)) calc(var(--radius-control) + var(--inset-end))
+    calc(var(--radius-control) + var(--inset-start)) / var(--round-top) var(--round-top)
+    var(--round-bottom) var(--round-bottom);
+  background-clip: padding-box;
+
+  /* High contrast mode shows transparent borders. */
+  @media (forced-colors: active) {
+    border-color: Canvas;
+  }
+}
+
+/* The closed folder that the current file is in stands in for it. */
+[data-selected],
+[data-hides-current] {
+  background-color: var(--color-control-selected);
   color: var(--color-control-selected-text);
 }
 
-/* The current file, or the closed folder it is in, also among other selected rows. */
-[data-item-selected='true']::after,
-[data-hides-current]::after {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: 3px;
-  background: var(--color-control-selected-mark);
+/* Selected files in a row join into one block. */
+[data-selected]:has(+ [data-selected]) {
+  --round-bottom: 0;
+}
+
+[data-selected] + [data-selected] {
+  --round-top: 0;
 }
 
 /* The tree also rings the row a pointer picked, which its fill already shows. */
@@ -20,7 +43,7 @@
 }
 
 [data-menu-open] {
-  background: var(--color-control-hover);
+  background-color: var(--color-control-hover);
 }
 
 [data-selected]:is([data-item-selected='true'], [data-hides-current])
@@ -244,8 +267,8 @@
 
 /* The button of the row lies here, and the row stays lit while the pointer is on it. */
 [data-pointed] {
-  &:not([data-item-selected='true'], [data-selected]) {
-    background: var(--color-control-hover);
+  &:not([data-item-selected='true'], [data-selected], [data-hides-current]) {
+    background-color: var(--color-control-hover);
   }
 
   [data-item-section='decoration'] {
@@ -287,6 +310,7 @@
   display: flex;
   align-items: center;
   overflow: hidden;
+  border-radius: var(--radius-control);
   background: linear-gradient(var(--color-control-hover) 0 100%) var(--color-surface-sidebar);
   box-shadow: 0 2px 10px var(--color-shadow);
   pointer-events: none;
@@ -295,6 +319,7 @@
     position: static;
     flex: 1;
     min-width: 0;
+    border: none;
     background: none;
   }
 

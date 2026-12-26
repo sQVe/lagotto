@@ -54,8 +54,8 @@ name.
    and expect it to stay closed and selected, also after making the window taller. Click its header
    and expect it to open. Scroll up and expect the tree to follow again.
 3. With the keyboard alone, tab to the tree. Use the arrow keys, Home and End to move, Left and
-   Right to close and open folders, and Enter to open a file. Expect one selected row, with a bar at
-   its left edge, also after Shift with an arrow key and Ctrl+A.
+   Right to close and open folders, and Enter to open a file. Expect one filled row with round
+   corners, in line with the search field, also after Shift with an arrow key and Ctrl+A.
 4. Drag the edge of the panel, then focus it and use the arrow keys. Restart the app and expect the
    same width. Make the window small and expect the diff to keep at least 40% of it.
 5. In a repository with more files than fit in the panel, rest the pointer on the tree and turn the
@@ -66,10 +66,10 @@ name.
 
 Use the repository from the previous section, grouped by folder.
 
-1. Open a file and close its folder. Expect the folder to show how many files it hides, with a bar
-   at its left edge. Scroll the diff through the folder's files and on. Expect the folder to stay
-   closed, and the bar to move to the next file once the diff leaves the folder. Scroll back and
-   expect the bar on the folder again. Its accessible name says it includes the current file.
+1. Open a file and close its folder. Expect the folder to show how many files it hides, filled like
+   a selected file. Scroll the diff through the folder's files and on. Expect the folder to stay
+   closed, and the fill to move to the next file once the diff leaves the folder. Scroll back and
+   expect the folder filled again. Its accessible name says it includes the current file.
 2. Search for a file in the closed folder. Expect the folder to open and show the match. Clear the
    search and expect it to close again.
 3. Group files by kind from View, close another folder, then turn it off. Expect each grouping to
@@ -121,7 +121,8 @@ Use a review with folders and enough files to scroll the tree.
 1. Hold Ctrl, or ⌘ on macOS, and click a file. Expect that file and the current one in the diff,
    every file still in the tree and a bar “2 files selected” at the bottom, with a cross. Add
    another, then take the first away. Clear them, do the same on the current file and expect it
-   alone. Expect the current file in bold and with a orange edge among the selected ones.
+   alone. Expect the current file in bold among the selected ones. Expect selected files next to
+   each other to form one block, with round corners only at its top and bottom.
 2. Click a file, then another one with Shift. Expect every file between them. Shift+click one on the
    other side of the first. Hold Ctrl and click a folder twice, open and closed. Expect all its
    files to come and go, and a closed folder to look selected.
@@ -481,10 +482,9 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    of them is there. Mark a few lines of a file, then the whole file with V, and take that mark
    back. Expect the lines still marked, also after a reload.
 2. Mark a file in the middle of the screen from its right-click menu. Expect it to leave without a
-   scroll and the next file to be the current one, with a orange edge in the tree. When that one is
-   off screen, expect the first V to go there and the next one to mark it. Do the same with the last
-   file, and expect the one above it to be the current one. Scroll and expect the current file to
-   follow.
+   scroll and the next file to be the current one, filled in the tree. When that one is off screen,
+   expect the first V to go there and the next one to mark it. Do the same with the last file, and
+   expect the one above it to be the current one. Scroll and expect the current file to follow.
 3. Scroll to the end and click in a file that does not reach the top. Press V and expect that file
    marked.
 4. Click a file header, a row in the tree and the View button, closing its menu, and press V after

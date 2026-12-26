@@ -25,8 +25,8 @@ export const makeGhost = (row: HTMLElement, count: number): Ghost => {
   ghost.dataset['ghost'] = '';
   ghost.setAttribute('aria-hidden', 'true');
   ghost.inert = true;
-  ghost.style.left = place.left + 'px';
-  ghost.style.width = place.width + 'px';
+  ghost.style.left = place.left + row.clientLeft + 'px';
+  ghost.style.width = row.clientWidth + 'px';
   goal.dataset['goal'] = '';
   ghost.append(copy);
 
