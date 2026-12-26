@@ -418,9 +418,9 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    Filter until no file matches and expect the button to stay. Run Show all files with Ctrl+K and
    expect every file.
 4. Close the sidebar and press Ctrl+F. Expect the text search beside the diff with the focus in its
-   field, and the sidebar still closed. Go to a file far down with N, open the sidebar and expect
-   the tree at that file, with its closed folders still closed. Scroll the tree away, close and open
-   the sidebar and expect the same.
+   field, and the sidebar still closed. Press Ctrl+F again to close the search, go to a file far
+   down with N, open the sidebar and expect the tree at that file, with its closed folders still
+   closed. Scroll the tree away, close and open the sidebar and expect the same.
 5. Tab to the tree and press Ctrl+Shift+B. Expect the focus on the button, and Space to press it.
    Repeat with Ctrl+K. Open the sidebar with the button and press Space. Expect the current change
    marked as viewed.
@@ -696,11 +696,11 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
 8. Do the second step in a rendered Markdown file. Click the colored edge of a change there and
    expect all its blocks selected. Copy and expect the new text without the removed words. Select a
    viewed block and expect its text quieter than that of one that is not viewed.
-9. View one of three equal changes, then add a line above them and reload. Expect no mark, because
-   it is not certain which of them you viewed, and the header to say that the file changed. View a
-   change that has no equal, add a line above it and reload. Expect its mark to stay. Edit that
-   change, reload and expect it without its mark. Mark lines in one window and other lines of that
-   file in another, reload both and expect both marks.
+9. In a file with only three equal changes, view one, add a line above them and reload. Expect no
+   mark, because it is not certain which of them you viewed, and the header to say that the file
+   changed. Repeat with a different change above and below the three and expect the mark to stay.
+   Edit the viewed change, reload and expect it without its mark. Mark lines in one window and other
+   lines of that file in another, reload both and expect both marks.
 10. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not
     viewed. Press Space and expect it viewed.
 
@@ -978,8 +978,9 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    a file from its header and from the matches of a text search. Expect each in the Hide field.
 8. Right-click the Review, Files and Done headings, also on their button and with Shift+F10. Expect
    Remove all from Review, Clear the rest and Put back files not read, and expect each to do what it
-   says. Expect no heading without files, and Clear the rest grey while the file you read is the
-   only one in Files. Group files by kind, right-click Code and expect only the actions for folders.
+   says. Expect no heading without files. Expect Clear the rest grey while every file in Files is
+   viewed in part, and Put back files not read grey while Done has only viewed files. Group files by
+   kind, right-click Code and expect only the actions for folders.
 
 ## Read the tooltips
 
@@ -1012,9 +1013,9 @@ Markdown file. In Electron, change the system theme. In a browser, emulate `pref
    `--color-syntax-*` and `--color-code-*-word` values from `theme.css` for that theme, and at least
    4.5:1 between them.
 3. Expect a faint fill behind the code of each changed line, but behind its number only at the
-   current change, and a slightly stronger one on the words that changed. Expect no fill in a new or
-   a removed file. Do it in one column and side by side. Mark the lines as viewed and expect both
-   fills gone. Scroll far away and back, and expect the marks on the same words.
+   current change, and a slightly stronger one on the words that changed. Expect no fill behind the
+   code of a new or a removed file. Do it in one column and side by side. Mark the lines as viewed
+   and expect both fills gone. Scroll far away and back, and expect the marks on the same words.
 4. Repeat the switch on rendered Markdown and on the command menu. Save a screenshot of each theme.
 5. Check that text renders in IBM Plex Sans and code in IBM Plex Mono with the network offline.
 6. In Electron, resize the window after the switch. The edge should not flash the old background.
