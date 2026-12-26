@@ -148,16 +148,8 @@ const found = (line: number, count: number, kind: 'added' | 'removed' = 'added')
 });
 
 describe('a line that is cut', () => {
-  /** The part of the page that a long line moves in. */
-  const pane = {
-    scrollLeft: 0,
-    getBoundingClientRect: () => ({ left: 0, right: 800 }),
-    querySelector: () => null,
-  };
-
   class FakeText {
     readonly data: string;
-    readonly parentElement = { closest: () => pane };
 
     constructor(data: string) {
       this.data = data;
@@ -188,10 +180,6 @@ describe('a line that is cut', () => {
 
     selectNode(node: unknown) {
       Object.assign(this, { startContainer: node, endContainer: node });
-    }
-
-    getBoundingClientRect() {
-      return { left: 2000, right: 2040 };
     }
   }
 
@@ -308,7 +296,7 @@ describe('a line that is cut', () => {
   };
 
   test('marks its button when a match is behind it', () => {
-    const marks = matchMarks(() => []);
+    const marks = matchMarks(documents(), () => undefined);
     const { item, draw } = drawnPage();
     const buttons = draw(cutLines);
 
@@ -340,18 +328,21 @@ describe('a line that is cut', () => {
     expect(buttons.filter(({ dataset }) => dataset.match !== undefined)).toEqual([]);
   });
 
-  test('moves to the match once the rest of the line is drawn', () => {
-    const marks = matchMarks(() => []);
+  test('goes to the match once the rest of the line is drawn', async () => {
+    const uncovered = vi.fn<(index: number) => void>();
+    const marks = matchMarks(documents(), uncovered);
     const { item, draw } = drawnPage();
 
     draw(cutLines);
     marks.set(search);
     marks.show(item);
-    expect(pane.scrollLeft).toBe(0);
+    marks.show(item);
+    expect(uncovered).not.toHaveBeenCalled();
 
     draw([{ line: 1, text: 'retry(retry, retry)' }]);
     marks.show(item);
     expect(marked('current-match')).toEqual(['retry']);
-    expect(pane.scrollLeft).toBe(1760);
+    await Promise.resolve();
+    expect(uncovered.mock.calls).toEqual([[item.block.index]]);
   });
 });

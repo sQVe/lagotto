@@ -3,7 +3,7 @@ import { lineHeightOf } from '../../kit/style/rowHeights.ts';
 import { pagesIn } from './layout/place.ts';
 import type { Layout } from './layout/place.ts';
 import { isDrawn, isGap } from './layout/reviewLayout.ts';
-import type { Block } from './layout/reviewLayout.ts';
+import type { Block, Documents } from './layout/reviewLayout.ts';
 import { oldSpan, newSpan } from './layout/rowLines.ts';
 import type { Row } from './prose/markdown.ts';
 import { linesOf } from './selection/codeRange.ts';
@@ -244,27 +244,12 @@ const rangeOf = ({ current, behind }: Marks): Range | undefined => {
   return range;
 };
 
-/** Pans a long line until a match in it shows. */
-export const panTo = (range: Range): void => {
-  const place = range.startContainer.parentElement;
-  const pane = place?.closest<HTMLElement>('code[data-code], .prose');
-
-  if (!pane) {
-    return;
-  }
-
-  const text = range.getBoundingClientRect();
-  const { left, right } = pane.getBoundingClientRect();
-  // The line numbers stay in place over the code.
-  const start = pane.querySelector('[data-gutter]')?.getBoundingClientRect().right ?? left;
-  const isShown = text.left >= start && text.right <= right;
-
-  if (!isShown) {
-    pane.scrollLeft += text.left - start - (right - start) * room;
-  }
-};
-
-export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMarks => {
+export const matchMarks = (
+  { loaded }: Pick<Documents, 'loaded'>,
+  /** The button in front of the current match was pressed, and the match is drawn now. */
+  uncovered: (index: number) => void,
+): MatchMarks => {
+  const rowsIn = (index: number) => loaded.get(index)?.visible ?? [];
   let search: Search | undefined;
   let byFile = new Map<number, FoundLine[]>();
   let byRow = new WeakMap<readonly Row[], Map<Row | undefined, FoundLine[]>>();
@@ -417,10 +402,11 @@ export const matchMarks = (rowsIn: (index: number) => readonly Row[]): MatchMark
         element.dataset.match = marks.whole;
       }
 
-      const range = wasBehind && marks.current ? rangeOf(marks) : undefined;
-
-      if (range) {
-        panTo(range);
+      if (wasBehind && marks.current) {
+        // The page is still being drawn.
+        queueMicrotask(() => {
+          uncovered(block.index);
+        });
       }
     },
     drop,
@@ -438,4 +424,24 @@ export const depthIn = (range: Range, element: Element): number => {
   const middle = (text.top + text.bottom) / 2;
 
   return middle - lineHeightOf(element) / 2 - element.getBoundingClientRect().top;
+};
+
+/** Pans a long line until a match in it shows. */
+export const panTo = (range: Range): void => {
+  const place = range.startContainer.parentElement;
+  const pane = place?.closest<HTMLElement>('code[data-code], .prose');
+
+  if (!pane) {
+    return;
+  }
+
+  const text = range.getBoundingClientRect();
+  const { left, right } = pane.getBoundingClientRect();
+  // The line numbers stay in place over the code.
+  const start = pane.querySelector('[data-gutter]')?.getBoundingClientRect().right ?? left;
+  const isShown = text.left >= start && text.right <= right;
+
+  if (!isShown) {
+    pane.scrollLeft += text.left - start - (right - start) * room;
+  }
 };
