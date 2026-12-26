@@ -9,12 +9,12 @@ import { captureDiff, captureFile, quietOptions, wholeOptions } from '../capture
 import type { Capture } from '../capture.ts';
 import type { Entry } from '../pages.ts';
 import { execute } from '../run.ts';
+import type { Place } from '../run.ts';
 import { readAttribute } from './attributes.ts';
 import { holdsText, lostText } from './idText.ts';
 
 /** The checkout, and the commit that the review compares it with. */
-interface Compared {
-  readonly root: string;
+interface Compared extends Place {
   readonly base: string;
 }
 
@@ -74,14 +74,14 @@ const findStagedIds = Effect.fnUntraced(function* (root: string) {
  */
 const findText = Effect.fnUntraced(function* (compared: Compared, paths: readonly string[]) {
   const fs = yield* FileSystem.FileSystem;
-  const { root } = compared;
+  const { root, top } = compared;
   const rules = yield* findNewRules(compared, 'ident', paths);
   const names = rules.flatMap(({ name, value }) => (value === 'set' ? [name] : []));
   const stagedIds = names.length > 0 ? yield* findStagedIds(root) : new Set<string>();
 
   const readDisk = Effect.fnUntraced(
     function* (name: string) {
-      const place = root + '/' + name;
+      const place = top + '/' + name;
       const { type } = yield* fs.lstat(place);
 
       return type === 'File' ? Buffer.from(yield* fs.readFile(place)).toString('latin1') : '';
@@ -152,7 +152,7 @@ export const showHiddenCode = Effect.fn('showHiddenCode')(function* (
     readonly copyIndex: Effect.Effect<string, ReviewError>;
   },
 ) {
-  const { root, base } = compared;
+  const { root, top, base } = compared;
   const { index } = whole;
   const undrawn = index.files.filter(isBinary).flatMap(namesOf);
   const listed = index.files.map(({ path }) => path);
@@ -164,7 +164,7 @@ export const showHiddenCode = Effect.fn('showHiddenCode')(function* (
   }
 
   // Git notes in the index which files are the same, and that depends on the rules.
-  const checkout = { root, indexFile: yield* copyIndex };
+  const checkout = { root, top, indexFile: yield* copyIndex };
 
   /** Git only finds a rename when it reads both names. */
   const withPairs = (names: readonly string[]) => {

@@ -121,12 +121,13 @@ const hashFile = async (place: Buffer, signal: AbortSignal) => {
 /** Reads again and again how the files differ from the base, at little cost. */
 export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   {
-    root,
+    top,
     findBase,
     findFolded,
     scratch,
   }: {
-    readonly root: string;
+    /** The folder that the paths of the files start from. */
+    readonly top: string;
     /** Finds the commit to compare with, if there is one. */
     readonly findBase: Effect.Effect<string | undefined, ReviewError, R>;
     /** Finds the files whose changes the branch hides from Git. */
@@ -165,7 +166,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   );
 
   const look = Effect.fnUntraced(function* (path: BytePath) {
-    const place = Buffer.concat([Buffer.from(root + '/'), encode(path)]);
+    const place = Buffer.concat([Buffer.from(top + '/'), encode(path)]);
     const info = yield* attempt(() => lstat(place, { bigint: true }));
     const stamp = [info.size, info.mtimeNs, info.ctimeNs, info.ino, info.mode].join(' ');
     const last = known.get(path);
@@ -208,7 +209,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   });
 
   const readHead = (path: BytePath) => {
-    const folder = decode(path);
+    const folder = top + '/' + decode(path);
 
     return Effect.orElseSucceed(readLine(['-C', folder, 'rev-parse', 'HEAD']), () => '');
   };
