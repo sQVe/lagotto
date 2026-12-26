@@ -157,6 +157,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     ['do not wrap', 'Wrap long lines'],
     ['splt', 'Diff layout: Side by side'],
     ['source', 'Filter by kind: Code'],
+    ['current file', 'Current file…'],
+    ['review queue', 'Review queue…'],
+    ['filter and group', 'Filter and group files…'],
+    ['diff view', 'Diff view…'],
   ] as const)('puts first what %s means', ([query, expected]) =>
     Effect.gen(function* () {
       expect((yield* listFor(query))[0]).toBe(expected);
@@ -270,9 +274,9 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     Effect.gen(function* () {
       const play = yield* openMenu;
 
-      yield* play.click(HtmlLocator.role('option', { name: /^Diff layout…/u }));
+      yield* play.click(HtmlLocator.role('option', { name: /^Diff view…/u }));
       yield* play.type(search, 'inline');
-      yield* play.expect(options).toHaveText('Unified');
+      yield* play.expect(options).toHaveText('Diff layout: Unified');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
       yield* play.click(HtmlLocator.role('option', { name: /^Hotkeys…/u }));

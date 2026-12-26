@@ -416,8 +416,11 @@ Use the repository from the previous sections.
    Expect it to close both times. Expect it to fade in and out with its rows in place. No icon or
    text should move during a fade, also in a window with an odd width.
 2. Run Go to file…. Expect the changed files, and the commands again after Backspace.
-3. Open Filter by kind… with the keyboard and expect the kinds, and Backspace among the key hints.
-   Press Backspace and expect the first list.
+3. Expect nine rows under Find, Review, View and App without scrolling. Pick a filter, put a file in
+   Review and expect the same rows in the same places. Open Filter and group files… with the
+   keyboard and expect the kinds, and Backspace among the key hints. Press Backspace and expect the
+   first list. Open each of the other lists. Expect Current file… to name the file in the diff, and
+   to be dimmed when no file matches the filter.
 4. Type `kind docs`. Expect the choice itself, without opening its list first.
 5. Type `word wrap`, `split view` and `prefrences`. Expect Wrap long lines, Side by side and
    Settings first. Type `next hunk` and expect Next change with its key. Press Enter and expect the

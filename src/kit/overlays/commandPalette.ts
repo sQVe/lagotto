@@ -43,6 +43,8 @@ interface Palette<M> {
   readonly query: string;
   /** What typing found, with the best match first. */
   readonly groups: readonly PaletteGroup<M>[];
+  /** Shows the names of the groups beside their rows, not above them. */
+  readonly inColumn: boolean;
   readonly typed: (query: string) => M;
   readonly closed: M;
   /** Leaves an inner list. */
@@ -137,16 +139,24 @@ export const commandPalette = <M>(
         };
 
         const groups = parts.groups.map(({ key = '', items }) =>
-          parts.group({ element: h.div, group: key }).children(
-            parts.groupLabel({ element: h.div, group: key }).class('paletteHeading').children(key),
-            items.map(({ value }) => drawItem(value)),
-          ),
+          parts
+            .group({ element: h.div, group: key })
+            .class('paletteGroup')
+            .children(
+              parts
+                .groupLabel({ element: h.div, group: key })
+                .class('paletteHeading')
+                .children(key),
+              items.map(({ value }) => drawItem(value)),
+            ),
         );
 
         const more =
           hidden === 0
             ? null
             : h.p.class('paletteMore').children(hidden + ' more. Type to find them.');
+
+        const listClasses = palette.inColumn ? ['paletteList', 'paletteColumn'] : ['paletteList'];
 
         const field = h.div.class('paletteField').children(
           drawPaletteIcon(icons.search),
@@ -164,14 +174,15 @@ export const commandPalette = <M>(
             }),
         );
 
-        return h.div
-          .onMount(RestPointer({}))
-          .children(
-            field,
-            parts.empty(h.div).class('paletteEmpty').children(palette.nothing),
-            parts.list(h.div).class('paletteList').children(groups),
-            more,
-          );
+        return h.div.onMount(RestPointer({})).children(
+          field,
+          parts.empty(h.div).class('paletteEmpty').children(palette.nothing),
+          parts
+            .list(h.div)
+            .class(...listClasses)
+            .children(groups),
+          more,
+        );
       },
     });
   };

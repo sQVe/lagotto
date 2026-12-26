@@ -1,6 +1,7 @@
 import { layer } from '@effect/vitest';
 import { Effect, Layer } from 'effect';
 import { TestClock } from 'effect/testing';
+import type { Component } from 'effect/ui';
 import { HtmlLocator, HtmlPlay, TestAnimationFrames } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
@@ -51,12 +52,28 @@ const option = (name: RegExp) => HtmlLocator.role('option', { name });
 const [{ ctrl = false, meta = false } = {}] = hotkey(commands.menu, undefined);
 const shortcut = { ctrl, meta };
 
+/** Opens the menu, and the list behind one of its rows. */
+const openList = Effect.fn('openList')(function* (
+  name: RegExp,
+  given: Partial<Component.Props<typeof CommandMenu>> = {},
+) {
+  const play = yield* HtmlPlay.make(CommandMenu, { ...props, ...given });
+
+  yield* play.press('k', shortcut);
+  yield* play.click(option(name));
+
+  return play;
+});
+
+const queueList = /^Review queue…/u;
+const filterList = /^Filter and group files…/u;
+const viewList = /^Diff view…/u;
+
 layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (it) => {
   it.effect('closes after saving the Markdown default', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const play = yield* openList(viewList);
 
-      yield* play.press('k', shortcut);
       yield* play.click(option(/^Show previews by defaultOn, after reload/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedRendered', rendered: false }]);
       yield* play.expect(search).toBeAbsent();
@@ -84,8 +101,12 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
-      yield* play.click(option(/^Diff layout…Automatic/u));
-      yield* play.expect(option(/^Automatic/u)).toHaveText('AutomaticCurrentnow unified');
+      yield* play.click(option(viewList));
+
+      yield* play
+        .expect(option(/^Diff layout: Automatic/u))
+        .toHaveText('Diff layout: AutomaticCurrentnow unified');
+
       yield* play.keydown(search, 'Backspace');
       yield* play.type(search, 'side by side');
       yield* play.keydown(search, 'Enter');
@@ -96,9 +117,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
   it.effect('says whether long lines wrap, and changes it at once', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const play = yield* openList(viewList);
 
-      yield* play.press('k', shortcut);
       yield* play.click(option(/^Wrap long linesOn/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedWrap', wrap: false }]);
       yield* play.expect(search).toBeAbsent();
@@ -110,9 +130,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
   it.effect('says whether each file shows alone, and changes it at once', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const play = yield* openList(viewList);
 
-      yield* play.press('k', shortcut);
       yield* play.click(option(/^One file at a timeOff/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedOneFile', on: true }]);
       yield* play.expect(search).toBeAbsent();
@@ -121,9 +140,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
   it.effect('says whether whitespace changes hide, and changes it at once', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const play = yield* openList(viewList);
 
-      yield* play.press('k', shortcut);
       yield* play.click(option(/^Hide whitespace changesOn/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedWhitespace', hide: false }]);
       yield* play.expect(search).toBeAbsent();
@@ -142,7 +160,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(search).toBeAbsent();
 
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(21);
+      yield* play.expect(options).toHaveCount(9);
+      yield* play.click(option(filterList));
       yield* play.click(option(/^Show all files/u));
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedAll' });
     }),
@@ -150,39 +169,35 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
   it.effect('offers to show only the current file, unless it is alone already', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const play = yield* openList(filterList);
 
-      yield* play.press('k', shortcut);
       yield* play.click(option(/^Show only this file/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedOnly' }]);
 
-      const alone = yield* HtmlPlay.make(CommandMenu, { ...props, alone: props.selected });
+      const alone = yield* openList(filterList, { alone: props.selected });
+      const only = alone.expect(option(/^Show only this file/u));
 
-      yield* alone.press('k', shortcut);
-      yield* alone.expect(option(/^Show only this file/u)).toBeAbsent();
+      yield* only.toHaveAttribute('aria-disabled', 'true');
       yield* alone.expect(option(/^Show all files/u)).toHaveCount(1);
     }),
   );
 
   it.effect('moves the current file in and out of Review, and puts it off', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const play = yield* openList(queueList);
 
-      yield* play.press('k', shortcut);
       yield* play.expect(option(/^Put off/u)).toHaveAttribute('aria-disabled', 'true');
       yield* play.click(option(/^Add to Review/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedReview' }]);
 
-      const waiting = yield* HtmlPlay.make(CommandMenu, { ...props, waiting: [1, 0] });
+      const waiting = yield* openList(queueList, { waiting: [1, 0] });
 
-      yield* waiting.press('k', shortcut);
       yield* waiting.expect(option(/^Remove from Review/u)).toHaveCount(1);
       yield* waiting.click(option(/^Put off/u));
       expect(waiting.root.emitted).toEqual([{ _tag: 'PickedPutOff' }]);
 
-      const last = yield* HtmlPlay.make(CommandMenu, { ...props, waiting: [0, 1] });
+      const last = yield* openList(queueList, { waiting: [0, 1] });
 
-      yield* last.press('k', shortcut);
       yield* last.expect(option(/^Put off/u)).toHaveAttribute('aria-disabled', 'true');
     }),
   );
@@ -193,10 +208,9 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     ['in Review', [0, 1, 2], 'Remove 2 files from Review', 'Put off 2 files'],
   ] as const)('says how many files %s it moves', ([, waiting, review, putOff]) =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, { ...props, waiting, moving: [0, 1] });
+      const play = yield* openList(queueList, { waiting: [...waiting], moving: [0, 1] });
       const off = option(/^Put off/u);
 
-      yield* play.press('k', shortcut);
       yield* play.expect(off).toHaveText(new RegExp('^' + putOff, 'u'));
       yield* play.click(option(new RegExp('^' + review, 'u')));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedReview' }]);
@@ -205,20 +219,15 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
   it.effect('clears the rest while there is any, and offers undo only after that', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const play = yield* openList(queueList);
 
-      yield* play.press('k', shortcut);
-      yield* play.expect(option(/^Undo Clear the rest/u)).toBeAbsent();
+      yield* play.expect(option(/^Undo Clear the rest/u)).toHaveAttribute('aria-disabled', 'true');
+
       yield* play.click(option(/^Clear the rest/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedClear' }]);
 
-      const cleared = yield* HtmlPlay.make(CommandMenu, {
-        ...props,
-        clearable: 0,
-        undoable: true,
-      });
+      const cleared = yield* openList(queueList, { clearable: 0, undoable: true });
 
-      yield* cleared.press('k', shortcut);
       yield* cleared.expect(option(/^Clear the rest/u)).toHaveAttribute('aria-disabled', 'true');
       yield* cleared.click(option(/^Undo Clear the rest/u));
       expect(cleared.root.emitted).toEqual([{ _tag: 'PickedUndo' }]);
@@ -267,9 +276,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
   it.effect('puts the files back that nobody read, while there are any', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, { ...props, returnable: 2 });
+      const play = yield* openList(queueList, { returnable: 2 });
 
-      yield* play.press('k', shortcut);
       yield* play.click(option(/^Put back files not read/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedPutBack' }]);
     }),
@@ -414,7 +422,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.press('p', shortcut);
       yield* play.expect(search).toBeAbsent();
       yield* play.press('k', shortcut);
-      yield* play.click(option(/^Filter by kind…Code/u));
+      yield* play.click(option(filterList));
       yield* play.press('p', shortcut);
       yield* dialog('Go to file').toExist();
     }),
@@ -426,7 +434,63 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
       yield* play.press('k', shortcut);
       yield* play.keydown(search, 'Enter');
-      expect(play.root.emitted).toEqual([{ _tag: 'PickedAll' }]);
+      yield* play.expect(HtmlLocator.role('dialog', { name: 'Go to file' })).toExist();
+    }),
+  );
+
+  it.effect.each([
+    ['while filtering', { filtering: true }],
+    ['without a file', { viewed: undefined, filtering: false }],
+    ['with files in Review', { waiting: [1, 0], undoable: true, returnable: 1 }],
+  ] as const)('starts with the same rows %s', ([, now]) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, { ...props, ...now });
+
+      yield* play.press('k', shortcut);
+
+      const labels = Locator.all(play.root.container, Locator.className('paletteName'));
+
+      expect(labels.map(Locator.textOf)).toEqual([
+        'Go to file…',
+        'Search text in changes',
+        'Show comments',
+        'Current file…',
+        'Review queue…',
+        'Filter and group files…',
+        'Diff view…',
+        'Settings',
+        'Hotkeys…',
+      ]);
+    }),
+  );
+
+  it.effect('says which file is the current one, and opens nothing without one', () =>
+    Effect.gen(function* () {
+      const play = yield* openList(/^Current file…guide\.md/u, { shown: 'part', view: 'source' });
+
+      yield* play
+        .expect(HtmlLocator.role('group', { name: 'Current file' }))
+        .toHaveText(
+          'Current fileMark file as viewedVOpen file beside diffOOpen in editorE' +
+            'Show the whole fileShow preview',
+        );
+
+      const none = yield* HtmlPlay.make(CommandMenu, { ...props, viewed: undefined });
+
+      yield* none.press('k', shortcut);
+      yield* none.expect(option(/^Current file…$/u)).toHaveAttribute('aria-disabled', 'true');
+    }),
+  );
+
+  it.effect.each([
+    [{ viewed: undefined, clearable: 0 }, 'true'],
+    [{ viewed: undefined, clearable: 0, undoable: true }, false],
+  ] as const)('dims the review queue only when nothing in it can run', ([now, dimmed]) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, { ...props, ...now });
+
+      yield* play.press('k', shortcut);
+      yield* play.expect(option(queueList)).toHaveAttribute('aria-disabled', dimmed);
     }),
   );
 
@@ -435,9 +499,9 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       const play = yield* HtmlPlay.make(CommandMenu, props);
 
       yield* play.press('k', shortcut);
-      yield* play.click(option(/^Filter by kind…Code/u));
-      yield* play.expect(options).toHaveCount(2);
-      yield* play.type(search, 'do');
+      yield* play.click(option(filterList));
+      yield* play.expect(options).toHaveCount(8);
+      yield* play.type(search, 'docs');
       yield* play.expect(options).toHaveCount(1);
       yield* play.keydown(search, 'Backspace');
       yield* play.expectIgnored();
@@ -445,12 +509,12 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace', { composing: true });
       yield* play.expectIgnored();
-      yield* play.expect(options).toHaveCount(2);
+      yield* play.expect(options).toHaveCount(8);
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(21);
+      yield* play.expect(options).toHaveCount(9);
       yield* play.press('k', shortcut);
       yield* play.press('k', shortcut);
-      yield* play.expect(options).toHaveCount(21);
+      yield* play.expect(options).toHaveCount(9);
     }),
   );
 
@@ -497,8 +561,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       });
 
       yield* play.press('k', shortcut);
-      yield* play.click(option(/^Filter by kind…/u));
-      yield* play.type(search, 't');
+      yield* play.click(option(filterList));
+      yield* play.type(search, 'tests');
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'PickedKind', kind: 'Tests' }]);
     }),
@@ -528,7 +592,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(options).toHaveText('Next fileN');
       yield* play.type(search, '');
       yield* play.keydown(search, 'Backspace');
-      yield* play.expect(options).toHaveCount(21);
+      yield* play.expect(options).toHaveCount(9);
     }),
   );
 
@@ -538,10 +602,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       const symbols = Locator.className('keySymbol');
 
       yield* play.press('k', shortcut);
-      yield* play.expect(symbols).toHaveCount(2);
-      yield* play.expect(Locator.className('keyName')).toHaveCount(2);
+      yield* play.expect(symbols).toHaveCount(1);
       yield* play.click(option(/^Hotkeys…/u));
       yield* play.expect(symbols).toHaveCount(4);
+      yield* play.expect(Locator.className('keyName')).toHaveCount(4);
     }),
   );
 
@@ -648,9 +712,9 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     ['Expand all folders', { _tag: 'FoldedFolders', closed: false }],
   ] as const)('runs %s, and dims it when it would do nothing', ([name, event]) =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const list = name.endsWith('files') ? viewList : filterList;
+      const play = yield* openList(list);
 
-      yield* play.press('k', shortcut);
       yield* play.click(HtmlLocator.role('option', { name }));
       expect(play.root.emitted).toEqual([event]);
       yield* play.expect(search).toBeAbsent();
@@ -678,9 +742,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
 
   it.effect('gives the focus back before the sidebar can close', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const play = yield* openList(viewList);
 
-      yield* play.press('k', shortcut);
       yield* play.click(option(/^Show or hide sidebar/u));
       yield* play.expect(search).toBeAbsent();
       expect(play.root.emitted).toEqual([]);
