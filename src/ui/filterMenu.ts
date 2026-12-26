@@ -85,8 +85,7 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
   ].filter(({ count }) => count > 0);
 
   const drawElsewhere = () =>
-    h.div.children(
-      h.div.class('menuSeparator'),
+    h.div.class('menuGroup').children(
       h.p.class('menuHeading').children('Also hidden'),
       elsewhere.map(({ name, count }) =>
         h.p
@@ -131,25 +130,26 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
         .attr('aria-label', 'Filter files')
         .children(
           h.div
-            .class('filterKinds')
+            .class('menuGroup', 'filterKinds')
             .attr('role', 'group')
             .attr('aria-label', 'Show only these kinds')
             .children(kinds),
-          h.div.class('menuSeparator'),
-          drawField({
-            name: 'Only',
-            about: 'Show only the files that match',
-            example: 'src/ui/',
-            value: menu.only,
-            typed: menu.typedOnly,
-          }),
-          drawField({
-            name: 'Hide',
-            about: 'Hide the files that match',
-            example: '*.snap, docs/',
-            value: menu.hide,
-            typed: menu.typedHide,
-          }),
+          h.div.class('menuGroup').children(
+            drawField({
+              name: 'Only',
+              about: 'Show only the files that match',
+              example: 'src/ui/',
+              value: menu.only,
+              typed: menu.typedOnly,
+            }),
+            drawField({
+              name: 'Hide',
+              about: 'Hide the files that match',
+              example: '*.snap, docs/',
+              value: menu.hide,
+              typed: menu.typedHide,
+            }),
+          ),
           alsoHidden,
         );
 

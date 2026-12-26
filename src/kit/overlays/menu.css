@@ -140,9 +140,3 @@
     }
   }
 }
-
-.menuSeparator {
-  height: 1px;
-  margin: var(--space-2) var(--space-4);
-  background: var(--color-border);
-}

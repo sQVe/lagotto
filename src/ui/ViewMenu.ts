@@ -101,29 +101,48 @@ export const ViewMenu = Html.component({
       const picked = value === layout;
       const note = picked ? now : undefined;
 
-      return { name: option, picked, note };
+      return { kind: 'choice' as const, name: option, picked, note };
     });
 
     return optionMenu(h, {
       label: 'View',
-      heading: 'Layout',
       description: 'View, ' + state,
       state,
       icon: icons.columns,
       open: model.open,
-      options,
-      switches: {
-        heading: 'Display',
-        options: [
-          { name: oneFileName, picked: oneFile },
-          { name: wrapName, picked: wrap },
-          { name: whitespaceName, picked: hideWhitespace },
-          { name: groupingName, picked: grouping === 'kind' },
-        ],
-      },
-      actions: [
-        { name: foldFilesNames.collapse, disabled: !folds.open },
-        { name: foldFilesNames.expand, disabled: !folds.closed },
+      groups: [
+        { name: 'Layout', options },
+        {
+          name: 'Display',
+          options: [
+            { kind: 'switch', name: oneFileName, picked: oneFile },
+            { kind: 'switch', name: wrapName, picked: wrap },
+            { kind: 'switch', name: whitespaceName, picked: hideWhitespace },
+          ],
+        },
+        {
+          name: 'Files',
+          options: [
+            {
+              kind: 'switch',
+              name: groupingName,
+              short: 'Group by kind',
+              picked: grouping === 'kind',
+            },
+            {
+              kind: 'action',
+              name: foldFilesNames.collapse,
+              short: 'Collapse all',
+              disabled: !folds.open,
+            },
+            {
+              kind: 'action',
+              name: foldFilesNames.expand,
+              short: 'Expand all',
+              disabled: !folds.closed,
+            },
+          ],
+        },
       ],
       opened: Messages.OpenedOptions(),
       closed: Messages.ClosedOptions(),
