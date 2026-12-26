@@ -1052,7 +1052,8 @@ Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
    change of long.txt and load. Expect the lines of the next file in the same place. Go to the first
    file. Delete it, add a file that sorts before it, and load. Expect the header of the deleted file
    above its red lines.
-7. Open the menu of a file, add a file above it and load. Expect the menu to close.
+7. Open the menu of a file in the tree, add a file above it and load. Expect the menu to close, no
+   row left marked for it, and the focus back where it was.
 8. Put three files in Review, put one off, and clear the rest. Add a file that sorts before them and
    load. Expect the same files in Review, in the same order, and the new one in Files. Edit a
    cleared file and load. Expect it back in Files.

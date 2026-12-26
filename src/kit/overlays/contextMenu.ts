@@ -209,7 +209,10 @@ const readSubject = (element: HTMLElement) => ({
   ...(element.closest('[data-aside]') && { aside: true as const }),
 });
 
-const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => {
+export const watch = (
+  send: (menu: OpenedMenu | null) => void,
+  signal: AbortSignal,
+): ((next: boolean) => void) => {
   // Follows the menu on screen, which a quick second right-click can come before.
   let shown = false;
   let elsewhere: MouseEvent | undefined;
@@ -287,7 +290,7 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
     { signal },
   );
 
-  return (next: boolean) => {
+  const show = (next: boolean) => {
     shown = next;
 
     if (shown) {
@@ -315,6 +318,13 @@ const watch = (send: (menu: OpenedMenu | null) => void, signal: AbortSignal) => 
       });
     }
   };
+
+  // This can end with its menu open, such as when a load replaces both.
+  signal.addEventListener('abort', () => {
+    show(false);
+  });
+
+  return show;
 };
 
 export const WatchMenus = Mount.makeStream(
