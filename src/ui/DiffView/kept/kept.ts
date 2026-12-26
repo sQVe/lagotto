@@ -110,7 +110,8 @@ export const moveKept = (
 
   return {
     place: stays ? { ...place, index: next, below } : elsewhere,
-    picked: picked === undefined ? undefined : now(picked),
+    // Near the end of the review, a short file cannot reach the top, even if it was there before.
+    picked: picked === undefined ? next : near(picked),
     rendered: moveKeys(rendered, now),
     // In another diff, the same number can be another change.
     change: picked !== undefined && hasSameDiff(picked) ? change : undefined,

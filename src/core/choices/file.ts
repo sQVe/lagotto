@@ -5,6 +5,7 @@ import type { Repository } from '../review.ts';
 import { changeSaved, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
 import {
+  applyChanges,
   defaultChoices,
   formatChoices,
   formatSettings,
@@ -131,19 +132,16 @@ export const savedChoices = ({
       };
     }),
     save: Effect.fn('save')(function* (changes, repository) {
-      const { hide, elsewhere = {}, ...others } = changes;
+      const { hide, hideAlso, elsewhere = {}, ...others } = changes;
       const settings = settingsIn(others);
       const choices = Struct.omit(others, Struct.keys(settings));
+      const isHidingHere = hide !== undefined || hideAlso !== undefined;
+      const isHiding = isHidingHere || !isEmpty(elsewhere);
 
       // A review that loads again has no repository for a moment.
-      if (hide !== undefined && repository === undefined) {
+      if (isHidingHere && repository === undefined) {
         return yield* new ReviewError({ message: 'Reload the review.' });
       }
-
-      const hides = {
-        ...elsewhere,
-        ...(hide !== undefined && repository !== undefined && { [repository]: hide }),
-      };
 
       const saveSettings = isEmpty(settings)
         ? Effect.void
@@ -152,17 +150,23 @@ export const savedChoices = ({
       const saveChoices = changeSaved(choicesFile, (saved) => {
         let hidden = saved.hidden ?? {};
 
-        for (const [folder, patterns] of Object.entries(hides)) {
+        for (const [folder, patterns] of Object.entries(elsewhere)) {
           hidden = withHide(hidden, folder, patterns);
         }
 
-        return { ...saved, ...choices, ...(!isEmpty(hides) && { hidden }) };
+        if (isHidingHere && repository !== undefined) {
+          const before = { hide: hidden[repository] ?? defaultChoices.hide };
+
+          hidden = withHide(hidden, repository, applyChanges(before, changes).hide);
+        }
+
+        return { ...saved, ...choices, ...(isHiding && { hidden }) };
       });
 
       // One file that cannot be saved must not stop the other.
       const settled = yield* Effect.result(saveSettings);
 
-      if (!isEmpty(choices) || !isEmpty(hides)) {
+      if (!isEmpty(choices) || isHiding) {
         yield* saveChoices;
       }
 
