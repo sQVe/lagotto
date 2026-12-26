@@ -12,7 +12,10 @@ give other processes a route to private changes.
 
 Define review operations once with Effect RPC. Electron transfers a MessagePort through its
 sandboxed preload. Only the development browser server accepts WebSockets, on loopback with an exact
-origin and host check. The host chooses the repository at startup.
+origin and host check.
+
+The host opens the repository that it was started in. The page can ask for another worktree of it by
+folder, but the host opens only what Git lists as one. So a page never decides where Git runs.
 
 ## Consequences
 

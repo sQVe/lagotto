@@ -23,6 +23,7 @@ imports = ["core/choices"]
 path = "src/app/host.ts"
 imports = [
   "app/loadedReviews",
+  "app/openings",
   "app/sinceView",
   "core/attachments",
   "core/changedLines",
@@ -42,6 +43,10 @@ imports = ["app/sinceView", "core/git", "core/loads", "core/review"]
 [modules."app/main"]
 path = "src/app/main.ts"
 imports = ["app/dataFolder", "app/host", "app/transport", "kit/style/rowHeights"]
+
+[modules."app/openings"]
+path = "src/app/openings.ts"
+imports = ["core/git", "core/review"]
 
 [modules."app/pointing"]
 path = "src/app/pointing.ts"
@@ -121,6 +126,7 @@ public = [
   "src/core/git/since/carry.ts",
   "src/core/git/since/sections.ts",
   "src/core/git/since/since.ts",
+  "src/core/git/worktrees/worktrees.ts",
 ]
 imports = [
   "core/changedLines",
