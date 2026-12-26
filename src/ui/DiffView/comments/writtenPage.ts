@@ -8,9 +8,9 @@ import type { MountedBlocks } from '../mounted.ts';
 import type { PageCache } from '../pages/pageCache.ts';
 import type { PageRenderer } from '../pages/pageRenderer/pageRenderer.ts';
 import { aroundOf } from './around.ts';
-import type { Comments, Writing } from './comments.ts';
+import type { Comments, KnownText, Writing } from './comments.ts';
 import { lastLine } from './lines.ts';
-import type { Comment, Covered } from './lines.ts';
+import type { Covered } from './lines.ts';
 import { placeInRows } from './rendered.ts';
 
 type Key = ReturnType<typeof blockKey>;
@@ -37,7 +37,7 @@ export interface WrittenPage {
   /** Says where a comment is that an older version of the review had open. */
   readonly hold: (id: string, page: Key) => void;
   /** Says what is in the boxes of the comments, for a newer version to go on with. */
-  readonly writing: (known: readonly Comment[]) => Writing;
+  readonly writing: (known: readonly KnownText[]) => Writing;
   /** Reads the page of a comment, so that it can take the cursor at once. The closest come first. */
   readonly find: (id: string, part: number) => Promise<Key | undefined>;
 }
@@ -105,7 +105,7 @@ export const writtenPage = ({
   const codeOf = (index: number) =>
     blocks().filter((block) => block.index === index && block.rows !== undefined);
 
-  const writing = (known: readonly Comment[]): Writing => {
+  const writing = (known: readonly KnownText[]): Writing => {
     const { cursor, ...rest } = comments.writing(known);
     const written = comments.editing();
     const block = now();

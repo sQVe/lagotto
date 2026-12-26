@@ -10,6 +10,7 @@ import { ReadCommentCode, ReadReview, SaveComments, SaveMarks } from '../host.ts
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
 const comment = {
+  kind: 'lines' as const,
   id: 'a',
   index: 1,
   text: 'Why?',

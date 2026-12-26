@@ -1,10 +1,10 @@
 import type { CommentKey } from '../../core/choices/choices.ts';
 import type { Lines } from '../../core/lineRanges.ts';
-import type { Part } from '../../core/review.ts';
+import type { Part, ShownComment } from '../../core/review.ts';
 import type { Whitespace } from './arranging/quietFiles.ts';
 import type { Told } from './arranging/shownLines.ts';
 import type { Attachments } from './comments/box.ts';
-import type { Writing } from './comments/comments.ts';
+import type { Comments, Writing } from './comments/comments.ts';
 import type { Comment } from './comments/lines.ts';
 import type { States, Viewed } from './fileHeader/fileStates.ts';
 import type { OldReaders } from './gaps/gaps.ts';
@@ -68,7 +68,7 @@ export interface Reports {
 export interface Opening extends Choice, Marked, Whitespace, States {
   readonly listed: readonly number[];
   readonly rendered: boolean;
-  readonly comments: readonly Comment[];
+  readonly comments: readonly (typeof ShownComment.Type)[];
   /** Whether it is beside another diff, so that only keys pressed inside it are for it. */
   readonly aside?: boolean;
   readonly commentKey: typeof CommentKey.Type;
@@ -119,9 +119,9 @@ export interface ReviewPane {
   readonly comment: () => void;
   /** Asks which lines to find similar edits for: what is selected, or the current change. */
   readonly compare: () => void;
-  readonly showComments: (next: readonly Comment[]) => void;
+  readonly showComments: Comments['set'];
   /** Says what is in the boxes of the comments, for a newer version to go on with. */
-  readonly writing: (known: readonly Comment[]) => Writing;
+  readonly writing: Comments['writing'];
   /** Ends once no file is on its way to a comment, and is nothing when none is. */
   readonly attaching: () => Promise<unknown> | undefined;
   /** Reads the page of a comment, so that it can take the cursor at once. The closest come first. */

@@ -10,10 +10,8 @@ import { savedComments } from './file.ts';
 const topic = { repository: '/code/one/.git', branch: 'refs/heads/topic' };
 const other = { repository: '/code/one/.git', branch: 'refs/heads/other' };
 
-const comment = (id: string, text: string, code = ['one();']) => ({
-  id,
+const quoted = (code: readonly string[]) => ({
   path: 'one.ts',
-  text,
   quotes: [
     {
       side: 'new' as const,
@@ -29,6 +27,12 @@ const comment = (id: string, text: string, code = ['one();']) => ({
   ],
 });
 
+const comment = (id: string, text: string, code = ['one();']) => ({
+  id,
+  text,
+  about: { kind: 'lines' as const, ...quoted(code) },
+});
+
 const readPath = Effect.fn('readPath')(function* (folder: string) {
   const files = yield* FileSystem.FileSystem;
   const names = yield* files.readDirectory(folder + '/comments');
@@ -39,12 +43,93 @@ const readPath = Effect.fn('readPath')(function* (folder: string) {
 const stateOf = (text: string) => commentsFormat.parse(text).state;
 
 it('takes a file with a comment about no lines as damaged', () => {
-  const text = JSON.stringify({ version: 1, comments: [comment('a', 'Why?')] });
+  const text = JSON.stringify({ version: 2, comments: [comment('a', 'Why?')] });
 
   expect(stateOf(text)).toBe('saved');
   expect(stateOf(text.replace('"line":1', '"line":0'))).toBe('damaged');
   expect(stateOf(text.replace('["one();"]', '[]'))).toBe('damaged');
 });
+
+const openFixture = Effect.fn('openFixture')(function* (name: string) {
+  const files = yield* FileSystem.FileSystem;
+  const folder = yield* files.makeTempDirectoryScoped();
+  const { open, save } = savedComments(folder);
+
+  yield* save(topic, [comment('b', 'Second')]);
+
+  const path = yield* readPath(folder);
+
+  yield* files.copyFile('src/core/comments/fixtures/' + name, path);
+
+  return { path, open: open(topic), save: save(topic, [comment('b', 'Second')]) };
+});
+
+const onFile = { path: 'two.ts', from: 'one.ts' };
+
+const onCharacters = {
+  id: 'a',
+  text: 'Why?',
+  about: {
+    kind: 'lines',
+    ...onFile,
+    quotes: [
+      {
+        side: 'new',
+        line: 3,
+        code: ['let first = 1;'],
+        from: 4,
+        to: 9,
+        before: ['one();', 'two();'],
+        after: ['three();'],
+        copies: 1,
+        earlier: 0,
+        rival: 0,
+        alike: 0,
+      },
+    ],
+  },
+};
+
+it.live('reads comments from when all were about lines, and keeps them at the next save', () =>
+  Effect.gen(function* () {
+    const { open, save } = yield* openFixture('commentsVersion1.json');
+
+    expect((yield* open).saved.comments).toEqual([onCharacters]);
+    yield* save;
+    expect((yield* open).saved.comments).toEqual([onCharacters, comment('b', 'Second')]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('keeps comments on the review, on a file and on lines', () =>
+  Effect.gen(function* () {
+    const { open, save } = yield* openFixture('commentsVersion2.json');
+
+    yield* save;
+
+    expect((yield* open).saved.comments).toEqual([
+      { id: 'r', text: 'Good split.', about: { kind: 'review' } },
+      { id: 'f', text: 'Move this.', about: { kind: 'file', ...onFile } },
+      onCharacters,
+      comment('b', 'Second'),
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('leaves comments from a newer Lagotto alone', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const { path, open, save } = yield* openFixture('commentsVersion2.json');
+    const newer = (yield* files.readFileString(path)).replace('"version": 2', '"version": 3');
+
+    yield* files.writeFileString(path, newer);
+
+    const { problem } = yield* open;
+
+    expect(problem).toContain('are from a newer Lagotto');
+    expect((yield* Effect.flip(save)).message).toBe(problem);
+    expect(yield* files.readFileString(path)).toBe(newer);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
 
 it.live('keeps the comments of each branch, and what they were first about', () =>
   Effect.gen(function* () {

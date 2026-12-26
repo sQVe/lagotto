@@ -145,27 +145,46 @@ const Characters = Schema.Tuple([Schema.Int, Schema.Int]);
 
 export type Characters = typeof Characters.Type;
 
-const commented = {
-  id: Schema.String,
+const aboutReview = { kind: Schema.tag('review'), id: Schema.String, text: Schema.String };
+
+const aboutFile = {
+  ...aboutReview,
+  kind: Schema.tag('file'),
   /** The file it is in. */
   index: Schema.Int,
+};
+
+const aboutLines = {
+  ...aboutFile,
+  kind: Schema.tag('lines'),
   lines: Lines,
   characters: Schema.optionalKey(Characters),
   /** The version whose last line the comment is under. */
   under: Schema.Literals(['old', 'new']),
-  text: Schema.String,
 };
 
-/** A comment to save. Without text it is removed. */
-export const Comment = Schema.Struct(commented);
+const ReviewComment = Schema.Struct(aboutReview);
 
-export const ShownComment = Schema.Struct({
-  ...commented,
+export const LinesComment = Schema.Struct(aboutLines);
+
+/** A comment to save. Without text it is removed. */
+export const Comment = Schema.Union([ReviewComment, Schema.Struct(aboutFile), LinesComment]);
+
+/** The file it was in, when that has left the review. */
+const lastPath = { path: Schema.optionalKey(Schema.String) };
+
+export const ShownLinesComment = Schema.Struct({
+  ...aboutLines,
+  ...lastPath,
   /** The code it was about, for each range of lines, when that has changed since. */
   was: Schema.optionalKey(Schema.Array(Schema.String)),
-  /** The file it was in, when that has left the review. */
-  path: Schema.optionalKey(Schema.String),
 });
+
+export const ShownComment = Schema.Union([
+  ReviewComment,
+  Schema.Struct({ ...aboutFile, ...lastPath }),
+  ShownLinesComment,
+]);
 
 const Excerpts = Schema.Array(Schema.Array(Schema.String));
 
@@ -179,6 +198,10 @@ export const CommentCode = Schema.Struct({ id: Schema.String, code: Code });
 
 /** The file of a comment whose own file has left the review, until that is back. */
 export const noFile = -1;
+
+/** The file that a comment is in, if it is in one. */
+export const commentedFile = (comment: typeof ShownComment.Type): number =>
+  comment.kind === 'review' ? noFile : comment.index;
 
 export const Comments = Schema.Struct({
   shown: Schema.Array(ShownComment),
@@ -361,7 +384,7 @@ export class Reviews extends RpcGroup.make(
   }),
   /** Reads the code that comments are about. One whose file cannot be read is left out. */
   Rpc.make('readCommentCode', {
-    payload: { comments: Schema.Array(Comment) },
+    payload: { comments: Schema.Array(LinesComment) },
     success: Schema.Array(CommentCode),
     error: ReviewError,
   }),

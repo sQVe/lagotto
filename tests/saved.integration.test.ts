@@ -12,6 +12,7 @@ import type { Connect } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
 import type { Lines } from '../src/core/lineRanges.ts';
 import { Reviews } from '../src/core/review.ts';
+import type { Comments } from '../src/core/review.ts';
 import { makeFolders } from './makeFolders.ts';
 import { runGit } from './runGit.ts';
 
@@ -40,6 +41,10 @@ const windowsOf =
         Effect.ensuring(close),
       );
     });
+
+/** The comments on lines, which are all of them in these tests. */
+const onLines = (comments: typeof Comments.Type) =>
+  comments.shown.filter((comment) => comment.kind === 'lines');
 
 const saveMarksOf = (client: ReviewsClient, changes: Parameters<ReviewsClient['saveMarks']>[0]) =>
   client.saveMarks(changes);
@@ -199,18 +204,19 @@ it.live('keeps comments at their code in both versions, also while files change'
     const inWindow = windowsOf(yield* host(root, { data, config: data }));
 
     const readComments = inWindow((client) =>
-      client.readReview().pipe(
-        Effect.map(({ review, comments }) =>
-          comments.shown.map(({ index, ...comment }) => ({
-            ...comment,
-            path: review.files[index]?.path,
-          })),
+      client
+        .readReview()
+        .pipe(
+          Effect.map(({ review, comments }) =>
+            onLines(comments).map(({ index, ...comment }) =>
+              Object.assign(comment, { path: review.files[index]?.path }),
+            ),
+          ),
         ),
-      ),
     );
 
-    const added = { id: 'a', under: 'new' as const, text: 'Why so long?' };
-    const kept = { id: 'b', under: 'old' as const, text: 'Keep this.' };
+    const added = { kind: 'lines' as const, id: 'a', under: 'new' as const, text: 'Why so long?' };
+    const kept = { kind: 'lines' as const, id: 'b', under: 'old' as const, text: 'Keep this.' };
 
     yield* inWindow((client) =>
       Effect.gen(function* () {
@@ -279,7 +285,7 @@ it.live('keeps comments at their code in both versions, also while files change'
     yield* inWindow((client) =>
       Effect.gen(function* () {
         const { review, comments } = yield* client.readReview();
-        const own = comments.shown.find(({ id }) => id === 'a');
+        const own = onLines(comments).find(({ id }) => id === 'a');
         const deleted = own ?? expect.fail('No comment.');
 
         yield* client.saveComments({ comments: [{ ...deleted, text: '' }] });
@@ -297,6 +303,74 @@ it.live('keeps comments at their code in both versions, also while files change'
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('keeps comments on the review and on files, also while a file is renamed or gone', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    // The reader can only comment on the whole of such a file.
+    yield* files.writeFile(root + '/data.bin', new Uint8Array([0, 1, 2]));
+    const inWindow = windowsOf(yield* host(root, yield* makeFolders));
+
+    const onReview = { kind: 'review' as const, id: 'r', text: 'Good split.' };
+    const onBinary = { kind: 'file' as const, id: 'b', text: 'Leave this out.' };
+    const onRenamed = { kind: 'file' as const, id: 'g', text: 'Why this name?' };
+
+    const readComments = inWindow((client) =>
+      Effect.map(client.readReview(), ({ review, comments }) => ({
+        ...comments,
+        shown: comments.shown.map((comment) => {
+          if (comment.kind === 'review') {
+            return comment;
+          }
+
+          const { index, ...others } = comment;
+
+          return { ...others, at: review.files[index]?.path };
+        }),
+      })),
+    );
+
+    const result = yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview();
+        const indexOf = (name: string) => review.files.findIndex(({ path }) => path === name);
+
+        return yield* Effect.exit(
+          client.saveComments({
+            comments: [
+              onReview,
+              { ...onBinary, index: indexOf('data.bin') },
+              { ...onRenamed, index: indexOf('guide.md') },
+              { ...onRenamed, id: 'lost', index: 1000 },
+            ],
+          }),
+        );
+      }),
+    );
+
+    expect(Exit.isFailure(result)).toBe(true);
+
+    expect(yield* readComments).toEqual({
+      shown: [onReview, { ...onBinary, at: 'data.bin' }, { ...onRenamed, at: 'guide.md' }],
+    });
+
+    yield* files.remove(root + '/data.bin');
+    yield* runGit(root, ['mv', 'guide.md', 'help.md']);
+
+    expect(yield* readComments).toEqual({
+      shown: [
+        onReview,
+        { ...onBinary, at: undefined, path: 'data.bin' },
+        { ...onRenamed, at: 'help.md' },
+      ],
+    });
+
+    yield* files.writeFile(root + '/data.bin', new Uint8Array([0, 1, 2]));
+    expect((yield* readComments).shown).toContainEqual({ ...onBinary, at: 'data.bin' });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('gives a comment that was deleted by mistake the code it was about', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
@@ -310,7 +384,7 @@ it.live('gives a comment that was deleted by mistake the code it was about', () 
         Effect.gen(function* () {
           const { review } = yield* client.readReview();
           const index = review.files.findIndex(({ path }) => path === 'long.txt');
-          const comment = { id: 'a', index, under: 'new' as const, text };
+          const comment = { kind: 'lines' as const, id: 'a', index, under: 'new' as const, text };
 
           yield* client.saveComments({
             comments: [{ ...comment, lines: { old: [], new: [[15, 15]] } }],
@@ -336,7 +410,7 @@ it.live('keeps comments on some characters, and the exact text once it changes',
     const root = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
     const inWindow = windowsOf(yield* host(root, yield* makeFolders));
-    const comment = { id: 'a', under: 'new' as const, text: 'Why?' };
+    const comment = { kind: 'lines' as const, id: 'a', under: 'new' as const, text: 'Why?' };
 
     yield* inWindow((client) =>
       Effect.gen(function* () {
@@ -357,7 +431,7 @@ it.live('keeps comments on some characters, and the exact text once it changes',
     );
 
     const readComments = inWindow((client) =>
-      Effect.map(client.readReview(), ({ comments }) => comments.shown),
+      Effect.map(client.readReview(), ({ comments }) => onLines(comments)),
     );
 
     const path = root + '/long.txt';
@@ -380,7 +454,7 @@ it.live('keeps comments on some characters, and the exact text once it changes',
 const commentAt = (id: string, index: number, line: number) => {
   const lines = { old: [], new: [[line, line] as const] };
 
-  return { id, index, under: 'new' as const, text: 'Why?', lines };
+  return { kind: 'lines' as const, id, index, under: 'new' as const, text: 'Why?', lines };
 };
 
 it.live('saves the other comments when the lines of one are unknown', () =>
@@ -465,11 +539,17 @@ it.live('keeps comments in view when Git lists their file in another way', () =>
 
         expect(comments.problem).toBeUndefined();
 
-        return comments.shown.map(({ index, under, lines }) => {
+        const placed = onLines(comments).map(({ index, under, lines }) => {
           const { path, status } = review.files[index] ?? {};
 
-          return { path, status, lines: lines[under] };
+          return { index, path, status, lines: lines[under] };
         });
+
+        const onFile = { kind: 'file', id: 'f', text: 'Why?', index: placed[0]?.index };
+
+        expect(comments.shown).toContainEqual(onFile);
+
+        return placed.map(({ path, status, lines }) => ({ path, status, lines }));
       }),
     );
 
@@ -488,7 +568,9 @@ it.live('keeps comments in view when Git lists their file in another way', () =>
         const { review } = yield* client.readReview();
         const index = review.files.findIndex(({ path }) => path === 'moved.txt');
 
-        yield* client.saveComments({ comments: [commentAt('a', index, 30)] });
+        yield* client.saveComments({
+          comments: [commentAt('a', index, 30), { kind: 'file', id: 'f', index, text: 'Why?' }],
+        });
       }),
     );
 

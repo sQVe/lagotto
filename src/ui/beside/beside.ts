@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
 import { noFile } from '../../core/review.ts';
-import type { ShownComment } from '../../core/review.ts';
+import type { ShownComment, ShownLinesComment } from '../../core/review.ts';
 import type { Spot } from '../DiffView/DiffView.ts';
 
 type Comment = typeof ShownComment.Type;
@@ -78,7 +78,10 @@ export const closedBeside: Beside = {
 
 const mostKept = 50;
 
-/** The comments in the order of the files. Those whose file has left the review come last. */
+/**
+ * The comments on the whole review, and then the others in the order of the files. Those on a whole
+ * file are before those on its lines. Those whose file has left the review come last.
+ */
 export const listComments = (
   comments: readonly Comment[],
   order: readonly number[],
@@ -86,10 +89,18 @@ export const listComments = (
   const places = new Map(order.map((index, place) => [index, place]));
   const last = order.length;
 
-  const placeOf = ({ index }: Comment) => places.get(index) ?? (index === noFile ? last + 1 : last);
+  const placeOf = (comment: Comment) => {
+    if (comment.kind === 'review') {
+      return -1;
+    }
 
-  const pathOf = ({ path = '' }: Comment) => path;
-  const lineOf = ({ lines, under }: Comment) => lines[under][0]?.[0] ?? 0;
+    return places.get(comment.index) ?? (comment.index === noFile ? last + 1 : last);
+  };
+
+  const pathOf = (comment: Comment) => (comment.kind === 'review' ? '' : (comment.path ?? ''));
+
+  const lineOf = (comment: Comment) =>
+    comment.kind === 'lines' ? (comment.lines[comment.under][0]?.[0] ?? 0) : 0;
 
   return comments.toSorted(
     (a, b) =>
@@ -107,7 +118,7 @@ export const chosenComment = (
 const linesAbove = 20;
 
 /** Where a comment is about, close enough to its end that the comment itself is in view too. */
-export const spotOf = ({ lines, under }: Comment): typeof Spot.Type => {
+export const spotOf = ({ lines, under }: typeof ShownLinesComment.Type): typeof Spot.Type => {
   const first = lines[under][0]?.[0] ?? 1;
   const last = lines[under].at(-1)?.[1] ?? first;
 

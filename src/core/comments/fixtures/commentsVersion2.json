@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "comments": [
+    {
+      "id": "r",
+      "text": "Good split.",
+      "about": {
+        "kind": "review"
+      }
+    },
+    {
+      "id": "f",
+      "text": "Move this.",
+      "about": {
+        "kind": "file",
+        "path": "two.ts",
+        "from": "one.ts"
+      }
+    },
+    {
+      "id": "a",
+      "text": "Why?",
+      "about": {
+        "kind": "lines",
+        "path": "two.ts",
+        "from": "one.ts",
+        "quotes": [
+          {
+            "side": "new",
+            "line": 3,
+            "code": ["let first = 1;"],
+            "from": 4,
+            "to": 9,
+            "before": ["one();", "two();"],
+            "after": ["three();"],
+            "copies": 1,
+            "earlier": 0,
+            "rival": 0,
+            "alike": 0
+          }
+        ]
+      }
+    }
+  ]
+}

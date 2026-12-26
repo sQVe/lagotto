@@ -4,6 +4,7 @@ import { Command } from 'effect/ui';
 import { ChoiceChanges } from '../../core/choices/choices.ts';
 import {
   Comment,
+  LinesComment,
   ComparedLines,
   FileLine,
   pageBatchLimit,
@@ -176,7 +177,7 @@ export class SaveComments extends Command.Service<SaveComments>()('lagotto/ui/Sa
 export class ReadCommentCode extends Command.Service<ReadCommentCode>()(
   'lagotto/ui/ReadCommentCode',
   {
-    args: { version: Schema.Int, comments: Schema.Array(Comment) },
+    args: { version: Schema.Int, comments: Schema.Array(LinesComment) },
     success: ReviewMessage,
     mode: 'switch',
   },

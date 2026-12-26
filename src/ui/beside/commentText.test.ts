@@ -1,13 +1,15 @@
 import { expect, test } from 'vitest';
 
-import type { ShownComment } from '../../core/review.ts';
+import type { ShownComment, ShownLinesComment } from '../../core/review.ts';
 import { commentText } from './commentText.ts';
 
 type Comment = typeof ShownComment.Type;
+type LinesComment = typeof ShownLinesComment.Type;
 
 const file = { path: 'src/a.ts', status: 'M' };
 
-const about = (some: Partial<Comment>): Comment => ({
+const about = (some: Partial<LinesComment>): LinesComment => ({
+  kind: 'lines',
   id: 'a',
   index: 0,
   text: 'Why?',
@@ -86,7 +88,7 @@ test('old and new lines each have a name', () => {
   );
 });
 
-test.each<[string, Partial<Comment>]>([
+test.each<[string, Partial<LinesComment>]>([
   ['`src/a.ts:3:5`', { characters: [4, 5] }],
   ['`src/a.ts` (old 3)', { lines: { old: [[3, 3]], new: [] }, under: 'old' }],
   [
@@ -188,4 +190,22 @@ test('keeps the space before the first words, which can mean code', () => {
   const text = copy(about({ text: ' \n\n    # literal\n\nWhy?\n\n' }));
 
   expect(text).toMatch(/\n\n> {5}# literal\n>\n> Why\?\n$/u);
+});
+
+test('a comment on the whole review names no file and quotes no code', () => {
+  expect(copy({ kind: 'review', id: 'a', text: 'Good split.' })).toBe(
+    'The whole review\n\n> Good split.\n',
+  );
+});
+
+test('a comment on a whole file names the file and quotes no code', () => {
+  const comment = { kind: 'file' as const, id: 'a', index: 0, text: 'Move this.' };
+  const renamed = { path: 'b.ts', status: 'R', from: 'a.ts' };
+
+  expect(copy(comment)).toBe('`src/a.ts` (whole file)\n\n> Move this.\n');
+  expect(headingOf(comment, renamed)).toBe('`b.ts` (whole file, renamed from `a.ts`)');
+
+  expect(copy({ ...comment, index: -1, path: 'src/b.ts' })).toBe(
+    '`src/b.ts` (whole file, no longer in the review)\n\n> Move this.\n',
+  );
 });

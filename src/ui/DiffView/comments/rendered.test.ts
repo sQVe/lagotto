@@ -104,6 +104,7 @@ test('a comment on hidden rows sits under the row above them', () => {
 
 test('joins rows apart, dotted past those between', () => {
   const comment = {
+    kind: 'lines' as const,
     id: 'a',
     index: 0,
     text: '',
@@ -193,7 +194,12 @@ test('words of a removed and an added paragraph are about both of them', () => {
 
 test('only words light up, and not the block that has them', () => {
   const covered = onWords('words') ?? about([], []);
-  const marks = markRows(wordRows, [{ ...covered, id: 'a', index: 0, text: 'Why?' }], 'a');
+
+  const marks = markRows(
+    wordRows,
+    [{ ...covered, kind: 'lines', id: 'a', index: 0, text: 'Why?' }],
+    'a',
+  );
 
   expect(marks.map(({ beside, isAbout }) => [beside, isAbout])).toEqual([
     ['solid', false],
