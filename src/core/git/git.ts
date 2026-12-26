@@ -16,7 +16,7 @@ import type { Capture } from './capture.ts';
 import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
 import { orderFiles, readGenerated } from './orderFiles.ts';
 import type { PatchIndex } from './pages.ts';
-import { execute, findRoot, git } from './run.ts';
+import { execute, findPlace, git } from './run.ts';
 import { serve } from './serving.ts';
 
 /**
@@ -60,7 +60,7 @@ const build = Effect.fn('build')(
     const target = folder + '/snapshot';
     const quietTarget = folder + '/quiet';
 
-    const root = yield* findRoot(directory);
+    const { root, top } = yield* findPlace(directory, folder);
     const usual = yield* readDefault(root);
 
     const settle = Effect.gen(function* () {
@@ -70,9 +70,8 @@ const build = Effect.fn('build')(
       const findCommit = Effect.map(findBase, (now) => now?.commit);
 
       // Before the files are read, so that a change while Git reads is noticed, at worst without a need.
-      const watch = yield* fileWatch(
-        { root, findBase: findCommit, scratch: folder },
-        (args, copy) => execute(root, args, undefined, copy),
+      const watch = yield* fileWatch({ top, findBase: findCommit, scratch: folder }, (args, copy) =>
+        execute(root, args, undefined, copy),
       );
 
       const before = yield* Effect.option(watch.read);
@@ -111,7 +110,7 @@ const build = Effect.fn('build')(
         const whole: Capture = { index, output, offset: 0 };
         const hiding = yield* fs.open(quietTarget, { flag: 'w' });
         // One copy for all, so that a file is listed once, also when it is staged while Git reads.
-        const checkout = { root, indexFile: yield* watch.copyIndex('load.index') };
+        const checkout = { root, top, indexFile: yield* watch.copyIndex('load.index') };
 
         const hide = captureDiff(checkout, { index: quiet, output: hiding, offset: 0 }, [
           '--find-renames',
@@ -166,6 +165,7 @@ const build = Effect.fn('build')(
 
     const served = yield* serve({
       root,
+      top,
       base: ancestor,
       folder,
       files,
@@ -205,7 +205,9 @@ const build = Effect.fn('build')(
       remembered,
       ...(lagottoFile === undefined ? {} : { lagottoFile }),
       /** The checkout, which the paths of the files start from. */
-      root,
+      root: top,
+      /** The folder to run Git in. */
+      gitRoot: root,
       /** Where the review keeps its files for as long as it is open. */
       folder,
       place,
@@ -222,7 +224,7 @@ const build = Effect.fn('build')(
       ...served,
       findChanges,
       findBases: Effect.flatMap(watch.copyIndex('bases.index'), (indexFile) =>
-        listBases({ root, indexFile }, usual, { asked: remembered, own }),
+        listBases({ root, top, indexFile }, usual, { asked: remembered, own }),
       ),
     };
   },

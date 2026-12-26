@@ -1,12 +1,21 @@
 import { Buffer, isUtf8 } from 'node:buffer';
+import { resolve } from 'node:path';
 
-import { Effect, Predicate, Stream } from 'effect';
+import { Effect, FileSystem, Option, Predicate, Stream } from 'effect';
 import type { PlatformError } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import { gitEnvironment } from '../gitEnvironment.ts';
 import { ReviewError } from '../review.ts';
+
+/** Where a repository is on the disk. */
+export interface Place {
+  /** The folder to run Git in, with a `.git` of its own. */
+  readonly root: string;
+  /** The folder that the paths of the files start from. */
+  readonly top: string;
+}
 
 const cannotRun = (error: PlatformError.PlatformError) => {
   const message = Predicate.isTagged(error.reason, 'NotFound')
@@ -71,11 +80,12 @@ const explainRefusal = (said: string) => {
   return 'Git cannot open this repository: ' + line;
 };
 
-/** Finds the top folder of the repository that a folder is in. */
-export const findRoot = Effect.fn('findRoot')(function* (
+/** Asks where something of a repository is, and says why when Git does not open it. */
+const locate = Effect.fn('locate')(function* (
   folder: string,
+  which: string,
 ): Effect.fn.Return<string, ReviewError, ChildProcessSpawner.ChildProcessSpawner> {
-  const command = ChildProcess.make('git', ['-C', folder, 'rev-parse', '--show-toplevel'], {
+  const command = ChildProcess.make('git', ['-C', folder, 'rev-parse', which], {
     ...gitEnvironment,
     // In another language, the words that explainRefusal looks for would not match.
     env: { ...gitEnvironment.env, LC_ALL: 'C' },
@@ -100,4 +110,36 @@ export const findRoot = Effect.fn('findRoot')(function* (
   }
 
   return output.slice(0, -1);
+});
+
+/**
+ * Finds the repository that a folder is in. With `core.worktree`, its files can be where Git finds
+ * no repository, or another one. Then Git runs in a folder in `scratch` that points to the right one.
+ */
+export const findPlace = Effect.fn('findPlace')(function* (folder: string, scratch: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const top = yield* locate(folder, '--show-toplevel');
+  const gitFolder = yield* locate(folder, '--absolute-git-dir');
+  const found = yield* Effect.option(locate(top, '--absolute-git-dir'));
+
+  if (Option.contains(found, gitFolder)) {
+    return { root: top, top } satisfies Place;
+  }
+
+  const root = resolve(scratch, 'repository');
+
+  yield* fs.makeDirectory(root, { recursive: true });
+  yield* fs.writeFileString(root + '/.git', 'gitdir: ' + gitFolder + '\n');
+
+  // Among the files, Git would only look at those in this folder.
+  if ((yield* locate(root, '--show-prefix')) !== '') {
+    return yield* new ReviewError({
+      message:
+        'The files of this repository are in ' +
+        top +
+        ', and so is the temporary folder. Set TMPDIR to a folder outside it and restart Lagotto.',
+    });
+  }
+
+  return { root, top } satisfies Place;
 });

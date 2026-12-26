@@ -10,10 +10,10 @@ import { refreshCopy } from './filesNow.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
 import { git } from './run.ts';
+import type { Place } from './run.ts';
 
 /** What Git reads: the files on the disk, and a copy of the index. */
-export interface Checkout {
-  readonly root: string;
+export interface Checkout extends Place {
   readonly indexFile: string;
 }
 
@@ -119,7 +119,7 @@ export class OutdatedRead extends Schema.TaggedError<
 /** Writes the output of a Git diff, and indexes it at the same time. */
 export const captureDiff = Effect.fn('captureDiff')(
   function* (
-    { root, indexFile }: Checkout,
+    { root, top, indexFile }: Checkout,
     into: Capture,
     args: string[],
     names?: string[] | 'listed',
@@ -128,7 +128,8 @@ export const captureDiff = Effect.fn('captureDiff')(
 
     const child = yield* ChildProcess.make(
       'git',
-      ['-C', root, '-c', 'color.ui=false', ...diffOptions, ...args],
+      // Without an index, Git takes the paths from the folder it runs in.
+      ['-C', top, '--git-dir=' + root + '/.git', '-c', 'color.ui=false', ...diffOptions, ...args],
       {
         ...gitEnvironment,
         env: { ...gitEnvironment.env, GIT_INDEX_FILE: indexFile },
@@ -200,7 +201,7 @@ const readUntracked = Effect.fn('readUntracked')(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const { files, slices } = into.index;
-  const absolute = checkout.root + '/' + path;
+  const absolute = checkout.top + '/' + path;
   const info = yield* fs.lstat(absolute).pipe(Effect.mapError(unreadable));
 
   if (info.type === 'SymbolicLink') {
@@ -247,7 +248,7 @@ const captureFile = Effect.fn('captureFile')(function* (
   const before = files.length;
 
   const standIn = Effect.gen(function* () {
-    if (path.includes(replacement) || (yield* fs.exists(checkout.root + '/' + path))) {
+    if (path.includes(replacement) || (yield* fs.exists(checkout.top + '/' + path))) {
       into.offset = yield* capturePatch(into, ['?', path], unreadablePatch(path));
     }
   });
