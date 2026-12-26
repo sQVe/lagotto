@@ -145,7 +145,7 @@ export const resizing = ({
     const changed = scroller.during(view, () => remeasure(entries, top));
 
     // A smaller window can leave the current change below the screen, or at its edge.
-    if (isResized && !isCurrentWhole()) {
+    if (isResized && spot.chosen?.marked !== undefined && !isCurrentWhole()) {
       spot.leaveMarked();
     }
 
