@@ -1,0 +1,150 @@
+import { NodeServices } from '@effect/platform-node';
+import { it } from '@effect/vitest';
+import { Effect, FileSystem } from 'effect';
+import { expect } from 'vitest';
+
+import { readReview } from '../src/core/git/git.ts';
+import { runGit } from './runGit.ts';
+
+// The review reads Git with the user's configuration, so keep a developer's settings out.
+process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+
+const start = Effect.gen(function* () {
+  const files = yield* FileSystem.FileSystem;
+  const root = yield* files.makeTempDirectoryScoped();
+
+  const write = (texts: Readonly<Record<string, string>>) =>
+    Effect.forEach(Object.entries(texts), ([name, text]) =>
+      files.writeFileString(root + '/' + name, text + '\n'),
+    );
+
+  yield* runGit(root, ['init', '-q', '-b', 'main']);
+  yield* runGit(root, ['config', 'user.name', 'Lagotto']);
+  yield* runGit(root, ['config', 'user.email', 'fixture@example.invalid']);
+  yield* runGit(root, ['config', 'commit.gpgSign', 'false']);
+
+  yield* write({ 'price.ts': 'export const total = 1;' });
+
+  return { root, write };
+});
+
+const open = Effect.gen(function* () {
+  const { root, write } = yield* start;
+
+  yield* write({
+    'old.ts': "import { total } from './price';\nshow(total);\nexport const a = 1;\nconst b = 2;",
+    'far é.ts': "import { total } from './price';\n\nprint(total);",
+    'gone.ts': "import { total } from './price';\ndrop(total);",
+    'notes.md': 'total',
+  });
+
+  yield* runGit(root, ['add', '.']);
+  yield* runGit(root, ['commit', '-qm', 'Base']);
+  yield* runGit(root, ['switch', '-qc', 'feature']);
+  yield* runGit(root, ['mv', 'old.ts', 'new.ts']);
+  yield* runGit(root, ['rm', '-q', 'gone.ts']);
+
+  yield* write({
+    'price.ts': '// The price.\nexport const total = 2;',
+    'more.ts': "import { total } from './price';\nitem.total;",
+  });
+
+  return { review: yield* readReview(root), write };
+}).pipe(
+  Effect.map(({ review, write }) => {
+    const indexOf = (name: string) => review.files.findIndex(({ path }) => path === name);
+
+    return { review, write, indexOf };
+  }),
+);
+
+it.effect('finds a name in the files of the review and in those it leaves alone', () =>
+  Effect.gen(function* () {
+    const { review, write, indexOf } = yield* open;
+
+    // A later edit must not reach the open review.
+    yield* write({ 'far é.ts': '', 'price.ts': '' });
+
+    const found = yield* review.findName({
+      path: 'far é.ts',
+      side: 'after',
+      line: 3,
+      character: 7,
+    });
+
+    expect(found).toMatchObject({
+      name: 'total',
+      definitions: {
+        total: 1,
+        places: [
+          {
+            file: indexOf('price.ts'),
+            path: 'price.ts',
+            line: 2,
+            excerpt: ['export const ', 'total', ' = 2;'],
+          },
+        ],
+      },
+      unknown: { total: 1, places: [{ path: 'more.ts', line: 2 }] },
+    });
+
+    const uses = found?.uses.places.map(({ file, path, line }) => [file, path, line]) ?? [];
+
+    expect(uses.slice(-2)).toEqual([
+      [undefined, 'far é.ts', 1],
+      [undefined, 'far é.ts', 3],
+    ]);
+
+    const inReview = [
+      [indexOf('more.ts'), 'more.ts', 1],
+      [indexOf('new.ts'), 'new.ts', 1],
+      [indexOf('new.ts'), 'new.ts', 2],
+    ] as const;
+
+    // The changed files come in the order of the review.
+    const inOrder = inReview.toSorted(([a], [b]) => a - b);
+
+    expect(uses.slice(0, -2)).toEqual(inOrder);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('finds a name in the version that the review compares with', () =>
+  Effect.gen(function* () {
+    const { review } = yield* open;
+    const at = { path: 'new.ts', side: 'before', line: 2, character: 5 } as const;
+    const found = yield* review.findName(at);
+
+    expect(found?.definitions.places).toMatchObject([{ path: 'price.ts', line: 1 }]);
+
+    const paths = new Set(found?.uses.places.map(({ path }) => path));
+
+    expect(found?.uses.total).toBe(6);
+    expect(paths).toEqual(new Set(['old.ts', 'gone.ts', 'far é.ts']));
+
+    expect(yield* review.findName({ ...at, character: 4 })).toBeUndefined();
+    expect(yield* review.findName({ ...at, path: 'more.ts' })).toBeUndefined();
+    expect(yield* review.findName({ ...at, path: 'notes.md', line: 1 })).toBeUndefined();
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('says how many files are too long, and reads one that Git no longer tracks', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const { root, write } = yield* start;
+    const use = "import { total } from './price';\nshow(total);";
+
+    yield* write({ 'long.ts': use + '//'.repeat(600_000), 'cached.ts': use });
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+    yield* runGit(root, ['switch', '-qc', 'feature']);
+    yield* runGit(root, ['rm', '-q', '--cached', 'cached.ts']);
+
+    expect(yield* files.exists(root + '/cached.ts')).toBe(true);
+
+    const { findName } = yield* readReview(root);
+    const found = yield* findName({ path: 'cached.ts', side: 'after', line: 2, character: 5 });
+
+    expect(found).toMatchObject({ definitions: { places: [{ path: 'price.ts' }] }, tooLong: 1 });
+  }).pipe(Effect.provide(NodeServices.layer)),
+);

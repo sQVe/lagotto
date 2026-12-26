@@ -299,6 +299,46 @@ export const ComparedLines = Schema.Struct({
   quiet: Schema.Array(Schema.Int),
 });
 
+/** A character of a line in a version of a file, where a name can be. */
+export const NameAt = Schema.Struct({
+  /** Also of a file that the review leaves alone. */
+  path: Schema.String,
+  side: Side,
+  line: Schema.Int,
+  character: Schema.Int,
+});
+
+export const NamedPlace = Schema.Struct({
+  /** Its file in the review, unless the review leaves that alone. */
+  file: Schema.optionalKey(Schema.Int),
+  path: Schema.String,
+  line: Schema.Int,
+  /** The characters of the line that are the name. */
+  start: Schema.Int,
+  end: Schema.Int,
+  /** The name, between a little of the text before and after it. */
+  excerpt: Schema.Tuple([Schema.String, Schema.String, Schema.String]),
+});
+
+const NamedPlaces = Schema.Struct({
+  /** How many there are, which can be more than the limit. */
+  total: Schema.Int,
+  places: Schema.Array(NamedPlace),
+});
+
+/** Where a name is defined and used. */
+export const NamePlaces = Schema.Struct({
+  name: Schema.String,
+  /** The module it comes from, when its definition is out of reach. */
+  from: Schema.optionalKey(Schema.String),
+  definitions: NamedPlaces,
+  uses: NamedPlaces,
+  /** Places with the same name that can lead somewhere else. */
+  unknown: NamedPlaces,
+  /** How many files that hold the name are too long to look in. */
+  tooLong: Schema.Int,
+});
+
 const Headings = Schema.Array(
   Schema.Struct({ gap: Schema.Int, line: Schema.Int, text: Schema.String }),
 );
@@ -438,6 +478,12 @@ export class Reviews extends RpcGroup.make(
   Rpc.make('findSimilar', {
     payload: ComparedLines,
     success: Similar,
+    error: ReviewError,
+  }),
+  /** Finds where the name at a place is defined and used, or nothing when there is no name. */
+  Rpc.make('findName', {
+    payload: NameAt,
+    success: Schema.UndefinedOr(NamePlaces),
     error: ReviewError,
   }),
   /** Finds files that the review leaves alone by their path, the best match first. */

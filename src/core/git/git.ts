@@ -17,6 +17,7 @@ import { isSearchable, textPattern } from '../textPattern.ts';
 import { captureDiff, captureUntracked } from './capture.ts';
 import type { Capture } from './capture.ts';
 import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
+import { nameLinks } from './nameLinks.ts';
 import { writeNewFile } from './newFile.ts';
 import { contextPage, indexOldFile, openedIn } from './oldFile.ts';
 import type { OldFile } from './oldFile.ts';
@@ -636,6 +637,14 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
+    const findName = nameLinks({
+      root,
+      base: ancestor.trim(),
+      files,
+      listUnchanged: unchanged.list,
+      readVersions,
+    });
+
     const readOldPicture = Effect.fn('readOldPicture')(function* (path: string) {
       const object = ancestor.trim() + ':' + path;
       const size = Number(yield* git(root, ['cat-file', '-s', object]));
@@ -721,6 +730,7 @@ const build = Effect.fn('build')(
       readVersions,
       searchText,
       findSimilar,
+      findName,
       findUnchanged: unchanged.find,
       openUnchanged: unchanged.open,
       findChanges,
