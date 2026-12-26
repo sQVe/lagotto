@@ -8,6 +8,10 @@ import { ignoreTyping } from '../DiffView/strayTyping.ts';
 import { controlOf, Setting } from '../settingsDialog/settingsDialog.ts';
 import { copiedComments, ReviewMessage } from './definition.ts';
 
+export const NewReviewComment = Command.make('NewReviewComment', { args: {} }, () =>
+  Effect.sync(() => ReviewMessage.StartedReviewComment({ id: crypto.randomUUID() })),
+);
+
 export const WaitForNotice = Command.make('WaitForNotice', { args: {}, mode: 'switch' }, () =>
   Effect.as(Effect.sleep('4 seconds'), ReviewMessage.CompletedNotice()),
 );

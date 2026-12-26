@@ -202,7 +202,9 @@ const drawComments = (h: H, model: Ready) => {
     return null;
   }
 
-  const listed = listComments(comments, order);
+  const { editing } = beside.place;
+  const listed = listComments(comments, order).filter(({ id }) => id !== editing);
+  const editor = editing === undefined ? null : h.div.key(editing).class('reviewEditor');
 
   const list = commentList(h, {
     comments: listed,
@@ -216,15 +218,17 @@ const drawComments = (h: H, model: Ready) => {
 
   const empty = h.p
     .class('besideEmpty')
-    .children('Press C at a change or Shift+C on a file. All comments show here.');
+    .children(
+      'Press C here to comment on the whole review, Shift+C in the diff for a file, or C at a change.',
+    );
 
-  const content = comments.length === 0 ? empty : list;
+  const content = comments.length === 0 && !editor ? empty : list;
   const title = comments.length === 0 ? 'No comments' : plural(comments.length, 'comment');
 
   return h.div
     .key('comments')
     .class('besideTop')
-    .children(h.h2.class('besideHeading').children(title), content);
+    .children(h.h2.class('besideHeading').children(title), editor, content);
 };
 
 /** What the reader can do with everything that the area shows. */
@@ -233,6 +237,14 @@ const drawBesideButtons = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> => 
   const { place, copied } = beside;
   const isListing = place.kind === 'comments';
   const count = comments.length;
+
+  const add = isListing
+    ? button(h, 'icon', ReviewMessage.RequestedReviewComment())
+        .key('reviewComment')
+        .attr('aria-label', commands.reviewComment.name)
+        .attrs(tip(commands.reviewComment.name, undefined, keysOf(commands.reviewComment)))
+        .children(drawIcon(h, icons.comment))
+    : null;
 
   const copyTip = copied ? 'Copied ' + plural(count, 'comment') : 'Copy all comments';
   const copyIcon = copied ? icons.check : icons.copy;
@@ -252,7 +264,7 @@ const drawBesideButtons = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> => 
     .attrs(tip('Close', undefined, keysOf(commands.beside)))
     .children(drawIcon(h, icons.clear));
 
-  return h.div.class('besideButtons').children(copy, close);
+  return h.div.class('besideButtons').children(add, copy, close);
 };
 
 /** Shows or hides every comment. They belong to the review, so this is beside its name. */
@@ -332,6 +344,7 @@ export const drawBeside = (
 
   const index = place.kind === 'file' ? place.index : 0;
   const backName = nameBack(model);
+  const listing = place.kind === 'comments' ? '' : undefined;
   const hasBack = backName === undefined ? undefined : '';
   // The key undoes a step in the diff first.
   const backKeys = hasMovedDiff(model.beside) ? undefined : ['Backspace'];
@@ -339,6 +352,7 @@ export const drawBeside = (
   const keys = PaneKeys({}).pipe(
     Mount.map((pressed) => {
       const messages = {
+        reviewComment: ReviewMessage.RequestedReviewComment(),
         closed: ReviewMessage.ClosedBeside(),
         back: ReviewMessage.WentBack(),
         shown: ReviewMessage.PressedShowInDiff(),
@@ -372,6 +386,7 @@ export const drawBeside = (
     .class('beside')
     .attr('aria-label', 'Beside the diff')
     .attr('data-aside', '')
+    .attr('data-comments', listing)
     .attr('data-back', hasBack)
     .attr('tabindex', '-1')
     .onMount(keys)

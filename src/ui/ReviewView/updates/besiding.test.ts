@@ -32,6 +32,63 @@ const start = Effect.map(Story.make(ReviewViewNoDeps, {}), (story) =>
     .resolve(SaveComments, ReviewMessage.SavedComments()),
 );
 
+it.effect('writing a review comment leaves the diff alone and editing reuses its id', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const review = { kind: 'review' as const, id: 'r', text: 'Good change.' };
+
+    story.send(ReviewMessage.StartedReviewComment({ id: 'r' }));
+
+    expect(story.model).toMatchObject({
+      selected: 0,
+      sequence: 0,
+      beside: { open: true, place: { kind: 'comments', editing: 'r' } },
+    });
+
+    story
+      .send(ReviewMessage.ChangedComment({ comment: review }))
+      .resolve(SaveComments, ReviewMessage.SavedComments());
+
+    story.send(ReviewMessage.EndedReviewComment({ id: 'r', focus: false }));
+    story.send(ReviewMessage.ClickedComment({ id: 'r' }));
+
+    expect(story.model).toMatchObject({
+      selected: 0,
+      sequence: 0,
+      beside: { place: { editing: 'r' } },
+    });
+
+    story.send(ReviewMessage.ChoseComment({ id: 'a' }));
+    expect(story.model).toMatchObject({ beside: { place: { at: 'a', editing: 'r' } } });
+    story.send(ReviewMessage.StartedReviewComment({ id: 'another' }));
+    story.send(ReviewMessage.EndedReviewComment({ id: 'r', focus: false }));
+
+    expect(story.model).toMatchObject({
+      beside: { place: { editing: 'another' } },
+      comments: [comment, review],
+    });
+  }),
+);
+
+it.effect('a late attachment cannot restore a deleted review comment', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const review = { kind: 'review' as const, id: 'r', text: 'Proof' };
+    const saved = ReviewMessage.SavedComments();
+
+    story.send(ReviewMessage.ChangedComment({ comment: review })).resolve(SaveComments, saved);
+
+    story
+      .send(ReviewMessage.RemovedComment({ id: 'r' }))
+      .resolve(SaveComments, saved)
+      .resolve(EnterBeside, moved);
+
+    story.send(ReviewMessage.ChangedComment({ comment: { ...review, text: 'Proof with a file' } }));
+    expect(story.model).toMatchObject({ comments: [comment] });
+    story.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
+  }),
+);
+
 it.effect('a click on a comment moves the diff, and Back undoes that', () =>
   Effect.gen(function* () {
     const story = yield* start;

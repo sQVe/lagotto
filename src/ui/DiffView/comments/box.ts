@@ -1,4 +1,5 @@
 import type { CommentKey } from '../../../core/choices/choices.ts';
+import type { ShownComment } from '../../../core/review.ts';
 import { buttonElement } from '../../../kit/controls/button.ts';
 import { iconElement } from '../../../kit/icons/iconElement.ts';
 import { icons } from '../../../kit/icons/icons.ts';
@@ -6,7 +7,6 @@ import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { takeFiles } from './attaching.ts';
 import type { AttachFile } from './attaching.ts';
 import { describeLines } from './lines.ts';
-import type { DiffComment as Comment } from './lines.ts';
 import type { ReadPicture } from './markdownField/attachment.ts';
 import { markdownField } from './markdownField/markdownField.ts';
 import type { MarkdownField, Typed } from './markdownField/markdownField.ts';
@@ -84,20 +84,22 @@ const changeNotice = (was: readonly string[]) => {
 };
 
 export const commentBox = (
-  comment: Comment,
+  comment: typeof ShownComment.Type,
   use: Use,
   { attach, readPicture }: Attachments,
 ): Box => {
   const element = part('div', 'comment');
   const line = part('div', 'commentLine');
   const remove = buttonElement('icon', '', use.remove);
-  const place = comment.kind === 'lines' ? describeLines(comment) : 'whole file';
+  const place = comment.kind === 'lines' ? describeLines(comment) : 'whole ' + comment.kind;
 
-  element.toggleAttribute('data-whole', comment.kind === 'file');
+  element.toggleAttribute('data-whole', comment.kind !== 'lines');
 
   // The line beside the code already shows where a single stretch is.
   const isOneStretch =
-    comment.kind === 'file' ? true : comment.lines.old.length <= 1 && comment.lines.new.length <= 1;
+    comment.kind !== 'lines'
+      ? true
+      : comment.lines.old.length <= 1 && comment.lines.new.length <= 1;
 
   remove.append(iconElement(icons.trash));
   remove.ariaLabel = 'Delete comment';

@@ -692,8 +692,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.press('k', shortcut);
       yield* play.expect(symbols).toHaveCount(1);
       yield* play.click(option(/^Hotkeys…/u));
-      yield* play.expect(symbols).toHaveCount(5);
-      yield* play.expect(Locator.className('keyName')).toHaveCount(5);
+      yield* play.expect(symbols).toHaveCount(6);
+      yield* play.expect(Locator.className('keyName')).toHaveCount(6);
     }),
   );
 
