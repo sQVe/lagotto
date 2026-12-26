@@ -107,7 +107,14 @@ const followCursor = EditorView.updateListener.of(({ transactions, view }) => {
       return element?.closest('.cm-line');
     },
     write: (line) => {
-      line?.scrollIntoView({ block: 'nearest' });
+      // The observer of the review is older, so it takes in the new height before this one scrolls.
+      // After the scroll, it would read the new place with the old height and hold another file.
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        line?.scrollIntoView({ block: 'nearest' });
+      });
+
+      observer.observe(view.dom);
     },
   });
 });
