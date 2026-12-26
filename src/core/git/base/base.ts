@@ -1,11 +1,10 @@
 import { Effect } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
-import type { ReviewError } from '../../review.ts';
-import { diffOptions } from '../capture.ts';
+import type { BaseNote, ReviewError } from '../../review.ts';
 import { execute, git } from '../run.ts';
 
-type FromGit<A> = Effect.Effect<A, ReviewError, ChildProcessSpawner.ChildProcessSpawner>;
+export type FromGit<A> = Effect.Effect<A, ReviewError, ChildProcessSpawner.ChildProcessSpawner>;
 
 /** A branch that the reader chose to compare with. */
 export interface AskedBase {
@@ -27,6 +26,8 @@ interface FoundBase {
   readonly chosen?: { readonly name: string; readonly commit: string };
   /** The branch that was asked for, when it gives nothing to compare with. */
   readonly left?: { readonly name: string; readonly isMerged: boolean };
+  /** What the diff shows more or less than the reader may expect. */
+  readonly note?: typeof BaseNote.Type;
 }
 
 /** A branch that the reader does not compare with now, but may want again. */
@@ -38,10 +39,13 @@ export const putAside = (asked: AskedBase | undefined): PutAside | undefined => 
     : undefined;
 };
 
-const firstLine = (output: string) => output.trim();
+export const firstLine = (output: string): string => output.trim();
+
 const shorten = (ref: string) => ref.replace(/^refs\/(?:remotes|heads)\//u, '');
+
 /** The name of a branch, without the remote that everyone shares. */
-const nameOf = (ref: string) => shorten(ref.replace(/^refs\/remotes\/origin\//u, ''));
+export const nameOf = (ref: string): string =>
+  shorten(ref.replace(/^refs\/remotes\/origin\//u, ''));
 
 const refsOf = (name: string) =>
   ['heads/', 'remotes/origin/', 'remotes/'].map((folder) => 'refs/' + folder + name);
@@ -61,7 +65,7 @@ const mergeBases = (root: string, ref: string) =>
     Effect.map(({ output }) => output.split('\n').filter(Boolean)),
   );
 
-const mergeBase = (root: string, ref: string) =>
+export const mergeBase = (root: string, ref: string): FromGit<string | undefined> =>
   Effect.map(mergeBases(root, ref), ([commit]) => commit);
 
 const isIn = (root: string, commit: string, ref: string) =>
@@ -72,7 +76,7 @@ const isIn = (root: string, commit: string, ref: string) =>
 const countSince = (root: string, commit: string) =>
   git(root, ['rev-list', '--count', commit + '..HEAD']).pipe(Effect.map(Number));
 
-const readPresent = Effect.fn('readPresent')(function* (root: string, name: string) {
+export const readPresent = Effect.fn('readPresent')(function* (root: string, name: string) {
   const refs = refsOf(name);
   const listed = yield* git(root, ['for-each-ref', '--format=%(refname)', ...refs]);
   const present = listed.split('\n').filter((ref) => refs.includes(ref));
@@ -87,7 +91,7 @@ const readPresent = Effect.fn('readPresent')(function* (root: string, name: stri
  * Where this branch left another one, here or on a remote, whichever is closer to HEAD. Commits of
  * the default branch do not count, because both can have merged them.
  */
-const findLive = Effect.fn('findLive')(function* (
+export const findLive = Effect.fn('findLive')(function* (
   root: string,
   defaultRef: string,
   present: readonly string[],
@@ -163,8 +167,19 @@ const findFork = Effect.fn('findFork')(function* (
   return commit;
 });
 
+/** Says that the default branch was merged into this one, but not into the parent. */
+const findMixed = Effect.fn('findMixed')(function* (
+  root: string,
+  usual: string | undefined,
+  commit: string,
+) {
+  const isMixed = usual !== undefined && !(yield* isIn(root, usual, commit));
+
+  return isMixed ? { note: { kind: 'mixed' } as const } : {};
+});
+
 /** Finds the commit to compare with, or nothing when HEAD shares none with the default branch. */
-const findBase = Effect.fn('findBase')(function* (
+export const findBase = Effect.fn('findBase')(function* (
   root: string,
   defaultRef: string,
   asked: AskedBase | undefined,
@@ -186,7 +201,12 @@ const findBase = Effect.fn('findBase')(function* (
   const isUsual = commit === undefined || (yield* isIn(root, commit, defaultRef));
 
   if (!isUsual) {
-    return { commit, chosen: { name, commit } };
+    const isGone = present.length === 0;
+    const isEarlier = commit !== live;
+    const earlier = { note: { kind: 'earlier', commit, isGone } as const };
+    const note = isEarlier ? earlier : yield* findMixed(root, usual, commit);
+
+    return { commit, chosen: { name, commit }, ...note };
   }
 
   if (usual === undefined) {
@@ -241,56 +261,5 @@ export const settleBase = Effect.fn('settleBase')(function* (
   return {
     find: watchBase(root, defaultRef, found?.chosen ?? kept?.chosen),
     ...(found?.left ? { left: found.left } : {}),
-  };
-});
-
-/** How many files the diff with a commit would have. */
-const countFiles = Effect.fn('countFiles')(function* (root: string, commit: string) {
-  const diff = [...diffOptions, '--find-renames', '--name-only', '-z', commit, '--'];
-
-  const [changed, others] = yield* Effect.all(
-    [git(root, diff), git(root, ['ls-files', '--others', '--exclude-standard', '-z'])],
-    { concurrency: 'unbounded' },
-  );
-
-  return (changed + others).split('\0').length - 1;
-});
-
-/** The branches to compare with. */
-export const listBases = Effect.fn('listBases')(function* (
-  root: string,
-  { ref, name }: { readonly ref: string; readonly name: string },
-  asked: AskedBase | undefined,
-) {
-  const format = '--format=%(refname)%00%(symref)';
-  const sorted = ['--sort=-committerdate', format, 'refs/heads', 'refs/remotes'];
-
-  const [listed, head, usual, found] = yield* Effect.all(
-    [
-      git(root, ['for-each-ref', ...sorted]),
-      execute(root, ['symbolic-ref', '--quiet', 'HEAD']),
-      mergeBase(root, ref),
-      findBase(root, ref, asked && { ...asked, isOff: false }),
-    ],
-    { concurrency: 'unbounded' },
-  );
-
-  const parent = found?.chosen;
-  const shown = new Set([nameOf(ref), nameOf(firstLine(head.output)), parent?.name]);
-
-  const names = listed.split('\n').flatMap((line) => {
-    const [branch = '', target] = line.split('\0');
-    const isListed = branch !== '' && target === '';
-
-    // Another name that is not valid text would read as the same one.
-    return isListed && !branch.includes('\uFFFD') ? [nameOf(branch)] : [];
-  });
-
-  const count = (commit: string) => countFiles(root, commit);
-
-  return {
-    ...(parent ? { parent: { name: parent.name, files: yield* count(parent.commit) } } : {}),
-    default: { name, files: usual === undefined ? 0 : yield* count(usual) },
-    others: Array.from(new Set(names)).filter((other) => !shown.has(other)),
   };
 });

@@ -14,8 +14,10 @@ import { pictureAddress } from '../pictures.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from '../review.ts';
 import type { ComparedLines, HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts';
 import { isSearchable, textPattern } from '../textPattern.ts';
-import { listBases, putAside, readDefault, settleBase } from './base/base.ts';
+import { nameOf, putAside, readDefault, settleBase } from './base/base.ts';
 import type { AskedBase } from './base/base.ts';
+import { listBases } from './base/listBases.ts';
+import { findParent } from './base/parent.ts';
 import { captureDiff, captureUntracked } from './capture.ts';
 import type { Capture } from './capture.ts';
 import { compareFiles, fileWatch, versionIds } from './filesNow.ts';
@@ -225,6 +227,22 @@ type AskBase = (
   place: Effect.Success<ReturnType<typeof readPlace>>['place'],
 ) => Effect.Effect<AskedBase | undefined, never, FileSystem.FileSystem>;
 
+/** Says which branch this one is built on. The review opens without it too. */
+const readSuggestion = (
+  root: string,
+  defaultRef: string,
+  { own, remembered }: { readonly own: string; readonly remembered: AskedBase | undefined },
+) =>
+  // The reader who went back to the default branch knows about the other one.
+  remembered
+    ? Effect.undefined
+    : findParent(root, defaultRef, own).pipe(
+        Effect.map((parent) =>
+          parent?.isGuess === false ? { kind: 'suggested' as const, name: parent.name } : undefined,
+        ),
+        Effect.orElseSucceed(() => undefined),
+      );
+
 const build = Effect.fn('build')(
   function* (directory: string, askBase: AskBase) {
     const fs = yield* FileSystem.FileSystem;
@@ -274,6 +292,9 @@ const build = Effect.fn('build')(
     const { commit: ancestor, chosen } = base;
     const leftBase = left ?? base.left;
     const remembered = chosen ?? putAside(chosenBefore);
+    const own = nameOf(place.branch);
+    const suggested = yield* readSuggestion(root, usual.ref, { own, remembered });
+    const baseNote = base.note ?? suggested;
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
 
     const hasQuiet = yield* Effect.scoped(
@@ -737,6 +758,7 @@ const build = Effect.fn('build')(
       base: chosen?.name ?? usual.name,
       ...(chosen ? { defaultBase: usual.name } : {}),
       ...(leftBase ? { leftBase } : {}),
+      ...(baseNote ? { baseNote } : {}),
       /** The branch to compare with the next time, or to offer again. */
       remembered,
       ...(lagottoFile === undefined ? {} : { lagottoFile }),
@@ -759,7 +781,7 @@ const build = Effect.fn('build')(
       findUnchanged: unchanged.find,
       openUnchanged: unchanged.open,
       findChanges,
-      findBases: listBases(root, usual, remembered),
+      findBases: listBases(root, usual, { asked: remembered, own }),
     };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),

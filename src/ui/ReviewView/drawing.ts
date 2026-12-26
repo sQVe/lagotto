@@ -281,16 +281,44 @@ export const drawNoMatches = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> 
   return h.div.class('notice', 'noMatches').children('No files match.', clear);
 };
 
+const shortCommit = 7;
+
+/** What to know about the base, which has a small icon beside its name. */
+const describeNote = ({ base, defaultBase, baseNote }: Ready['review']) => {
+  if (!baseNote) {
+    return undefined;
+  }
+
+  if (baseNote.kind === 'suggested') {
+    const text = 'Built on ' + baseNote.name + ', so its changes show too';
+
+    return { icon: icons.layers, text };
+  }
+
+  if (baseNote.kind === 'mixed') {
+    return { icon: icons.info, text: 'Also shows changes merged in from ' + (defaultBase ?? base) };
+  }
+
+  const { commit, isGone } = baseNote;
+  const happened = isGone ? 'Deleted' : 'Rewritten';
+  const text = happened + ', so this uses its old commit ' + commit.slice(0, shortCommit);
+
+  return { icon: icons.history, text };
+};
+
 /** The base that is loading. One that waits for a new try is not. */
 const readPick = ({ load }: Ready) => (load.step === 'none' ? undefined : load.base);
 
 /** The base, or the one that was picked while the review still shows the old one. */
 const describeBase = (model: Ready) => {
-  const { base, defaultBase } = model.review;
+  const { review } = model;
+  const { base, defaultBase } = review;
   const pick = readPick(model);
 
   if (!pick) {
-    return { against: 'against ' + base, about: base };
+    const note = describeNote(review);
+
+    return { against: 'against ' + base, about: note?.text ?? base, note };
   }
 
   const about = pick.name ?? defaultBase ?? base;
@@ -311,15 +339,18 @@ export const drawBase = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> =
   }
 
   const { name } = commands.base;
-  const { against, about } = describeBase(model);
+  const { against, about, note } = describeBase(model);
+  const label = [against, name, ...(note ? [note.text] : [])].join(', ');
+
+  const icon = note ? drawIcon(h, note.icon).class('baseNote') : null;
 
   return line.children(
     button(h, 'link', ReviewMessage.RequestedBases())
       .class('base')
-      .attr('aria-label', against + ', ' + name)
+      .attr('aria-label', label)
       .attr('aria-haspopup', 'dialog')
       .attrs(tip(name, about, keysOf(commands.base)))
-      .children(against),
+      .children(h.span.class('baseName').children(against), icon),
   );
 };
 
@@ -330,15 +361,23 @@ export const describeEmpty = ({ base, defaultBase }: Ready['review']): string =>
 export const drawOtherBase = (
   h: H,
   { review, choices }: Ready,
-): Drawn<HTMLButtonElement, 'button'> | null =>
-  review.defaultBase === undefined || choices.sidebar
-    ? null
-    : button(h, 'icon', ReviewMessage.RequestedBases())
-        .class('otherBase')
-        .attr('aria-label', 'against ' + review.base + ', ' + commands.base.name)
-        .attr('aria-haspopup', 'dialog')
-        .attrs(tip('against ' + review.base, commands.base.name, keysOf(commands.base)))
-        .children(drawIcon(h, icons.branch));
+): Drawn<HTMLButtonElement, 'button'> | null => {
+  if (review.defaultBase === undefined || choices.sidebar) {
+    return null;
+  }
+
+  const { name } = commands.base;
+  const against = 'against ' + review.base;
+  const note = describeNote(review)?.text;
+  const label = [against, name, ...(note === undefined ? [] : [note])].join(', ');
+
+  return button(h, 'icon', ReviewMessage.RequestedBases())
+    .class('otherBase')
+    .attr('aria-label', label)
+    .attr('aria-haspopup', 'dialog')
+    .attrs(tip(against, note ?? name, keysOf(commands.base)))
+    .children(drawIcon(h, icons.branch));
+};
 
 /** The button that loads newer changes, in the sidebar or without it. */
 export const drawLoad = (

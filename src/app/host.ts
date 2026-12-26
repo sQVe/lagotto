@@ -581,6 +581,7 @@ export const host = Effect.fn('host')(function* (
           'lagottoFile',
           'defaultBase',
           'leftBase',
+          'baseNote',
         ]);
 
         return {

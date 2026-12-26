@@ -37,6 +37,19 @@ The commit is saved with the viewed marks of [ADR 0023](./0023-viewed-files.md),
 nothing to the repository or to Git's settings. When the reader goes back to the default branch,
 keep the parent, so that they can choose it again also after it is deleted.
 
+Say with an icon beside the base when this branch is built on another one, and leave the choice to
+the reader. Only do so when Git leaves no doubt: a tool noted the parent as `gh-merge-base`, or the
+last commit of the other branch is in this one and not in the default branch. Take the one that
+shares the most commits, but only when no other branch shares commits that it lacks, because one of
+the two was merged into this branch. Without a note, suggest nothing when another branch is at HEAD,
+because it can be the parent of a new branch, but also a copy. A branch that only shares commits can
+be the parent that moved on, but also a sibling. So put it first in the list, but do not suggest it.
+Leave out a branch that took this one in, here or on a remote, because the diff with it is empty.
+Say nothing when the reader went back to the default branch.
+
+Say with an icon too when the diff may surprise: it is with an earlier commit of the parent, or it
+holds what this branch merged in from the default branch and the parent did not.
+
 List the branches in the dialog that also finds files. Start with the default branch and the parent,
 the one that is not chosen first, so that the same two keys go back and forth between them. Load the
 review as for newer changes, and keep the old one until then. Files that come or go with another
