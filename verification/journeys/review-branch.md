@@ -52,7 +52,8 @@ name.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
    and expect it to stay closed and selected, also after making the window taller. Click its header
-   and expect it to open. Scroll up and expect the tree to follow again.
+   and expect it to open. Scroll up and expect the tree to follow again. Open a branch that changes
+   only the lock file and expect its code.
 3. With the keyboard alone, tab to the tree. Use the arrow keys, Home and End to move, Left and
    Right to close and open folders, and Enter to open a file. Expect one filled row with round
    corners, in line with the search field, also after Shift with an arrow key and Ctrl+A.
@@ -183,6 +184,8 @@ Use a review with several files and comments in more than one of them.
 1. Press O at a file. Expect it beside the diff, with the focus on it and the diff still in place.
    Press J and K there and expect only that file to move. Press V and C and expect nothing.
 2. Press Ctrl+B twice. Expect the area gone and the focus in the diff, then the same file again.
+   Press O at a lock file and at a viewed file. Expect the code of each, also after a load, and
+   where you left it after Escape and O.
 3. Use the button with the number of comments. Expect their whole texts in the order of the diff,
    and an arrow that names the file. Go through them with the arrow keys and expect the diff to
    stay. Press Enter and expect the diff at the comment. Press Backspace in the diff and expect the

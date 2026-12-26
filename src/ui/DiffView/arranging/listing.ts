@@ -59,6 +59,7 @@ export const listing = ({
     }
 
     root.inert = hasFiles && listed.length === 0;
+    showFiles();
   };
 
   const isStartSeen = (index: number) => {
@@ -131,8 +132,6 @@ export const listing = ({
 
       order.listed = next;
       start(wasListed);
-
-      showFiles();
 
       if (spot.chosen && !laid.plan.starts.has(spot.chosen.index)) {
         spot.chosen = undefined;
