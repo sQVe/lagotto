@@ -126,8 +126,9 @@ const selectedIn = (code: Code['new'], [from, to]: readonly [number, number]) =>
 const quoteSelected = (selected: Code['new'], language: string) => {
   const [lines = [], ...others] = selected;
   const [line = '', ...below] = lines;
+  const isOneLine = others.length + below.length === 0 && !line.includes('\r');
 
-  return others.length + below.length === 0 && line.length <= longestLine
+  return isOneLine && line.length <= longestLine
     ? ['Selected: ' + codeSpan(line)]
     : ['Selected:', ...selected.map((some) => fence(some, language))];
 };
