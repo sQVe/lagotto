@@ -19,7 +19,7 @@ import {
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { FileTree } from '../../../kit/FileTree/FileTree.ts';
 import { FileFilter } from '../../FileFilter.ts';
-import { FocusDiff, FocusSearch, KeepFocus } from '../browser.ts';
+import { EnterDrawn, FocusDiff, FocusSearch, KeepFocus } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -320,6 +320,7 @@ it.effect('a text search covers the selected files, and all of them again afterw
     expect(story.model).toMatchObject({ listed: [2], selected: 2 });
     story.expectExact(SearchText.make({ ...search, files: [2] }));
     story.resolve(SearchText, answer('retry', []));
+    story.resolve(EnterDrawn, ReviewMessage.MovedFocus());
     expect(story.model).toMatchObject({ listed: [2], selection: [2] });
 
     story.send(ReviewMessage.ClearedSelection());

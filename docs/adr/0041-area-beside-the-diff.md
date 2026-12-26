@@ -21,8 +21,9 @@ back. The arrow never moves the diff, so that it has one meaning.
 Show the comments only as a list there. A copy of the code beside the diff says nothing new.
 
 Letters act on the area while the focus is in it, and only those that have a meaning there. Marking
-a file as viewed from the wrong side would be hard to notice. A thin outline shows that a file in
-the area has the focus. The diff gets none, because it fills most of the window.
+a file as viewed from the wrong side would be hard to notice. A thin outline shows that a key took
+the focus to a file in the area. The mouse brings none, because the reader knows where they clicked.
+The diff gets none, because it fills most of the window.
 
 Ctrl+B shows and hides the area, so the file list moved to Ctrl+Shift+B, which is pressed less. Ctrl
 with H and L, or with the arrows, moves the focus between the parts of the window. No hotkey uses

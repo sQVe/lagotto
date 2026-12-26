@@ -215,6 +215,13 @@ export const markRanges = (
   }
 };
 
+/** Where the line that holds a place in a text starts and ends. */
+export const lineAt = (text: string, place: number): readonly [number, number] => {
+  const end = text.indexOf('\n', place);
+
+  return [text.slice(0, place).lastIndexOf('\n') + 1, end === -1 ? text.length : end];
+};
+
 /** Where a character of a drawn line is among its texts. */
 export const boundary = (
   row: HTMLElement,

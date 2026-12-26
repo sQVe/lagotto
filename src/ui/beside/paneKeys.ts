@@ -27,13 +27,13 @@ const rows = '.besideComment, .matchFile, .matchLine';
 const isIn = (event: Event, selector: string) =>
   event.composedPath().some((item) => item instanceof Element && item.matches(selector));
 
-const walk = (list: Element, event: KeyboardEvent) => {
+const walk = (list: Element, key: string) => {
   const buttons = Array.from(list.querySelectorAll<HTMLButtonElement>(rows));
   const active = document.activeElement;
   // The button to delete a comment stands beside the row itself.
   const own = active?.closest('.besideRow')?.querySelector('.besideComment') ?? active;
   const row = own instanceof HTMLButtonElement ? buttons.indexOf(own) : -1;
-  const moved = { j: 'ArrowDown', k: 'ArrowUp' }[event.key] ?? event.key;
+  const moved = { j: 'ArrowDown', k: 'ArrowUp' }[key] ?? key;
   const next = rowAfterKey(moved, row, buttons.length);
 
   if (next === undefined) {
@@ -71,14 +71,18 @@ const meaningOf = (key: string, event: KeyboardEvent): Pressed | undefined => {
   return keys[key];
 };
 
-const press = (area: HTMLElement, event: KeyboardEvent, send: (pressed: Pressed) => void) => {
+export const press = (
+  area: HTMLElement,
+  event: KeyboardEvent,
+  send: (pressed: Pressed) => void,
+): void => {
   if (isForOthers(event)) {
     return;
   }
 
   const list = isIn(event, lists) ? area.querySelector(lists) : null;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  const hasWalked = list !== null && walk(list, event);
+  const hasWalked = list !== null && walk(list, key);
   const pressed = hasWalked ? undefined : meaningOf(key, event);
 
   if (hasWalked || pressed) {

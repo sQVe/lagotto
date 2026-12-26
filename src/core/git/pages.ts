@@ -53,6 +53,8 @@ export interface Entry extends Paged {
   from?: string;
   mode?: string;
   quiet?: Quiet;
+  /** Where each page starts, when the rows of the pages above it do not tell. */
+  pageStarts?: Start[];
   markdown?: boolean;
   image?: boolean;
   picture?: boolean;
@@ -329,6 +331,8 @@ export const indexPatch = (
         stops: one.stops,
         starts: { split: startsOf(two.slices), unified: startsOf(one.slices) },
       };
+    } else if (keptStatuses.has(file.status) && two.rows.length > two.breaks.length + 1) {
+      file.pageStarts = startsOf(two.slices);
     }
 
     split = pager(2);

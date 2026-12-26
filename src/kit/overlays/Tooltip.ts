@@ -64,17 +64,7 @@ export const WaitForRest = Command.make('WaitForRest', { args: {}, mode: 'switch
   Effect.as(Effect.sleep(restTime), TooltipMessage.CompletedRest()),
 );
 
-const moves = new Set([
-  'Tab',
-  'ArrowDown',
-  'ArrowUp',
-  'ArrowLeft',
-  'ArrowRight',
-  'Home',
-  'End',
-  'PageDown',
-  'PageUp',
-]);
+const moves = new Set(['Tab', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
 const opensMenu = (element: HTMLElement) =>
   element.hasAttribute('aria-haspopup') && element.getAttribute('aria-expanded') === 'true';
@@ -112,7 +102,10 @@ const read = (element: EventTarget | undefined): Tip | null => {
 
 // A document only hears of moves between two elements of one shadow root through events that do not
 // name both, which rules out `mouseover` and `focusin`.
-const watch = (send: (message: typeof TooltipMessage.Type) => void, signal: AbortSignal) => {
+export const watchTips = (
+  send: (message: typeof TooltipMessage.Type) => void,
+  signal: AbortSignal,
+): void => {
   const options = { signal, capture: true, passive: true };
   let pointed: EventTarget | undefined;
   let focused: EventTarget | undefined;
@@ -206,16 +199,21 @@ const watch = (send: (message: typeof TooltipMessage.Type) => void, signal: Abor
     options,
   );
 
+  document.addEventListener('pointerdown', dismiss, options);
+
   document.addEventListener(
-    'pointerdown',
-    () => {
-      focused = undefined;
-      dismiss();
+    'keydown',
+    (event) => {
+      // A held key can move the focus more than once.
+      if (!event.repeat) {
+        focused = holder(event);
+      }
+
+      restart();
     },
     options,
   );
 
-  document.addEventListener('keydown', restart, options);
   // The tree scrolls in its shadow root, and only `wheel` is heard outside it.
   document.addEventListener('wheel', restart, options);
   window.addEventListener('blur', restart, { signal });
@@ -226,7 +224,7 @@ const WatchTips = Mount.makeStream('WatchTips', { args: {} }, (_node: HTMLElemen
     Effect.fnUntraced(function* (queue) {
       const signal = yield* Effect.abortSignal;
 
-      watch((message) => {
+      watchTips((message) => {
         Queue.offerUnsafe(queue, message);
       }, signal);
     }),

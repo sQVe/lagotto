@@ -5,12 +5,14 @@ import { Html } from 'effect/ui/html';
 import { CommentKey } from '../../core/choices/choices.ts';
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
 import { commentedFile, layouts, noFile, ShownComment, Start } from '../../core/review.ts';
-import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
+import { nearestNow, sameDiff, sameFiles, stillListed } from '../reload/sameFiles.ts';
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { leavePlace, leftPlace, watchPlace } from './kept/leftPlaces.ts';
+import { moveKeptAndLost } from './kept/moveKeptAndLost.ts';
 import { Pages, readersFor } from './pageReaders.ts';
 import { swapVersions } from './versions.ts';
+import type { Subject } from './versions.ts';
 import { viewport } from './viewport.ts';
 
 const Picked = Schema.Struct({
@@ -70,6 +72,7 @@ const props = {
       from: Schema.optionalKey(Schema.String),
       status: Schema.String,
       old: Schema.optionalKey(Schema.String),
+      version: Schema.optionalKey(Schema.String),
       closed: Schema.optionalKey(Schema.Boolean),
       ...layouts,
       /** The diff without whitespace changes, when that hides something. */
@@ -79,6 +82,7 @@ const props = {
           starts: Schema.Struct({ quiet: Schema.Array(Start), whole: Schema.Array(Start) }),
         }),
       ),
+      pageStarts: Schema.optionalKey(Schema.Array(Start)),
       markdown: Schema.optionalKey(Schema.Boolean),
       image: Schema.optionalKey(Schema.Boolean),
       picture: Schema.optionalKey(Schema.Boolean),
@@ -209,6 +213,8 @@ const Messages = UiSchema.TaggedEnum({
   AskedName: { at: Schema.UndefinedOr(NameSpot), wentOn: Schema.Boolean },
   /** Lines were marked, or their marks taken away. `go` says whether to go to the next file. */
   MarkedLines: { picked: Schema.Array(Picked), viewed: Schema.Boolean, go: Schema.Boolean },
+  /** The reader wants to comment on the lines that are selected. */
+  PressedComment: {},
   /** The text of a comment changed. */
   ChangedComment: { comment: ShownComment },
   /** A comment was deleted or emptied. It has the text to bring back. */
@@ -238,7 +244,8 @@ const isSameList = (a: readonly number[], b: readonly number[]) => {
 
 type Send = (message: typeof Messages.Type) => void;
 
-const reportTo = (send: Send) => ({
+const reportTo = (send: Send, putOff: () => void) => ({
+  putOff,
   active: (index: number) => {
     send(Messages.Scrolled({ index }));
   },
@@ -308,6 +315,9 @@ const reportTo = (send: Send) => ({
   lines: (picked: readonly (typeof Picked.Type)[], marked: boolean, go: boolean) => {
     send(Messages.MarkedLines({ picked, viewed: marked, go }));
   },
+  pressedComment: () => {
+    send(Messages.PressedComment());
+  },
   commented: (comment: typeof ShownComment.Type) => {
     send(Messages.ChangedComment({ comment }));
   },
@@ -336,7 +346,7 @@ const drawReview = (
   node: HTMLElement,
   readers: ReturnType<typeof readersFor>,
   given: Given,
-  send: Send,
+  report: ReturnType<typeof reportTo>,
   kept?: KeptReview,
 ) => {
   const { files, sequence, version } = given;
@@ -353,9 +363,9 @@ const drawReview = (
   let { newer, updated, line } = given;
   const { startsAt } = given;
   const isMoving = kept !== undefined && startsAt !== undefined;
-  const older = isMoving ? { ...kept, place: undefined, picked: undefined } : kept;
+  const older = isMoving ? { ...kept, place: undefined, picked: undefined, lost: undefined } : kept;
 
-  const view = viewport(pane, files, readers, reportTo(send), {
+  const view = viewport(pane, files, readers, report, {
     ...given,
     ...(older && { kept: older }),
   });
@@ -406,7 +416,9 @@ const drawReview = (
       view.foldAll(false);
     },
     copy: view.copy,
-    comment: view.comment,
+    comment: () => {
+      view.comment();
+    },
     compare: view.compare,
     name: view.names.ask,
     locate: view.locate,
@@ -471,9 +483,10 @@ const drawReview = (
       const shown = { now: stillListed(same, next.listed) };
       const near = (index: number) => nearestNow(shown, arranged, index) ?? next.target;
 
-      return moveKept(view.keep(next.holdsCurrent === true), files, next.files, {
+      return moveKeptAndLost(view.keep(next.holdsCurrent === true), files, next.files, {
         now: same.now,
         near,
+        nearIn: (order, index) => nearestNow(same, order, index),
       });
     },
     keep: (): KeptReview =>
@@ -482,6 +495,21 @@ const drawReview = (
     show: view.show,
     /** What the reader typed that the review did not know of when this version was left. */
     writing: () => view.writing(comments),
+    holdPlace: view.holdPlace,
+    subject: async (): Promise<Subject | undefined> => {
+      const about = await view.subject();
+      const file = about && files[about.index];
+
+      return file && { file, covered: about.covered };
+    },
+    comment: ({ file, covered }: Subject) => {
+      const index = sameDiff(file, files);
+
+      // In another diff, the same lines can be other code.
+      if (index !== undefined) {
+        view.comment({ index, covered });
+      }
+    },
     attaching: view.attaching,
     findPage: view.findPage,
     write: view.write,
@@ -513,13 +541,14 @@ export const RenderDiff = Mount.makeStream(
     Stream.callback<typeof Reported.Type, never, Pages>(
       Effect.fnUntraced(function* (queue) {
         const pages = yield* Pages;
+        // Ends what is asked once nothing answers any more, such as for a file that is picked late.
+        const closed = yield* Effect.abortSignal;
         const requests = yield* Queue.unbounded<Effect.Effect<void>>();
         const batches = yield* Queue.unbounded<Effect.Effect<unknown>>();
 
-        const drawVersion = (given: Given, kept?: KeptReview) => {
+        const drawVersion = (given: Given, putOff: () => void, kept?: KeptReview) => {
           const { version } = given;
           const source = pages.at?.(version) ?? pages;
-          const closing = new AbortController();
 
           const send: Send = (message) => {
             Queue.offerUnsafe(queue, Reported.Reported({ version, message }));
@@ -533,18 +562,12 @@ export const RenderDiff = Mount.makeStream(
             (batch) => {
               Queue.offerUnsafe(batches, Effect.provideService(batch, Pages, source));
             },
-            closing.signal,
+            closed,
           );
 
-          const drawn = drawReview(node, readers, given, send, kept);
+          const drawn = drawReview(node, readers, given, reportTo(send, putOff), kept);
 
-          const close = () => {
-            // Nothing answers after this, and a load waits for files that are on their way.
-            closing.abort();
-            drawn.close();
-          };
-
-          return { ...drawn, close };
+          return drawn;
         };
 
         let latest = first;
@@ -570,8 +593,9 @@ export const RenderDiff = Mount.makeStream(
           }
         });
 
-        const leave = () => {
+        const leave = async () => {
           const shown = asideOf(latest);
+          const coming = versions.attaching();
 
           stopWatching();
 
@@ -581,11 +605,8 @@ export const RenderDiff = Mount.makeStream(
           }
 
           versions.close();
+          await coming;
         };
-
-        yield* Effect.addFinalizer(() => Effect.sync(leave));
-
-        yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
 
         yield* Stream.fromQueue(requests).pipe(
           Stream.mapEffect((request) => request, { concurrency: 8 }),
@@ -598,15 +619,27 @@ export const RenderDiff = Mount.makeStream(
           Stream.runDrain,
           Effect.forkScoped,
         );
+
+        // After what answers, so that files that are on their way still arrive when this ends.
+        yield* Effect.addFinalizer(() => Effect.promise(leave));
+
+        yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
       }),
     ),
 );
 
-/** What the reader writes in an older version counts too, although its lines have other numbers. */
+/**
+ * A comment that the reader starts or writes in an older version counts too, although its lines have
+ * other numbers.
+ */
 const commentNow = (
   { comments }: Pick<typeof Props.Type, 'comments'>,
   message: typeof Messages.Type,
 ): typeof Messages.Type | undefined => {
+  if (Messages.guards.PressedComment(message)) {
+    return message;
+  }
+
   if (!('comment' in message)) {
     return undefined;
   }

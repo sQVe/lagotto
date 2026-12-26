@@ -28,6 +28,7 @@ import type { Ready } from '../definition.ts';
 import { NoteCopy, ReadCommentCode } from '../host.ts';
 import { moveDiff, openFile } from '../moving.ts';
 import { searchesAfter } from '../sending.ts';
+import { startOver } from '../versions/loading.ts';
 import { readShown } from './openingUnchanged.ts';
 
 const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => ({
@@ -215,11 +216,19 @@ export const besidingUpdates = {
       .set(context.model)
       .run(HtmlCommand.waitForPaint(() => ReviewMessage.PressedCommentBeside())),
   ),
-  PressedCommentBeside: ReviewDefinition.update('PressedCommentBeside', ({ model }) =>
-    model.state === 'ready' && model.beside.place.kind === 'file'
-      ? withBeside(model, (beside) => actBeside(beside, 'comment', model.selected))
-      : model,
-  ),
+  PressedCommentBeside: ReviewDefinition.update('PressedCommentBeside', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready' || model.beside.place.kind !== 'file') {
+      return model;
+    }
+
+    const next = startOver(
+      withBeside(model, (beside) => actBeside(beside, 'comment', model.selected)),
+    );
+
+    return context.set(next.model).run(...next.run);
+  }),
   SetShare: ReviewDefinition.update('SetShare', ({ model }, { share }) =>
     model.state === 'ready' ? withBeside(model, (beside) => setShare(beside, share)) : model,
   ),
