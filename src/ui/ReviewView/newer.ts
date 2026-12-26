@@ -1,7 +1,7 @@
 import { Struct } from 'effect';
 
 import { commentedFile } from '../../core/review.ts';
-import type { Marks } from '../../core/review.ts';
+import type { Marks, Review } from '../../core/review.ts';
 import { moveBeside } from '../beside/beside.ts';
 import { loadComments } from '../comments.ts';
 import { narrow, outdate } from '../narrowing.ts';
@@ -14,6 +14,7 @@ import { settle } from './moving.ts';
 import {
   closedAtFirst,
   countKinds,
+  describeLeft,
   formatFiles,
   openReview,
   orderBy,
@@ -25,6 +26,30 @@ const describeGone = (path: string, hasComments: boolean) =>
   path +
   ' is no longer in the diff.' +
   (hasComments ? ' Its comments are still in the list of comments.' : '');
+
+const describeLoaded = (model: Ready, { base }: typeof Review.Type) =>
+  base === model.review.base ? 'Loaded changes' : 'Compared with ' + base;
+
+/** Remembers which branch an answer left that a mark came before. A pick is about something else. */
+export const keepLeft = (model: Ready, { branch, leftBase }: typeof Review.Type): Ready => {
+  const isPicked = model.load.base !== undefined;
+  const isOther = branch !== model.review.branch;
+
+  return leftBase === undefined || isPicked || isOther
+    ? model
+    : { ...model, load: { ...model.load, left: leftBase } };
+};
+
+const describeBase = ({ load: { left } }: Ready, review: typeof Review.Type) =>
+  describeLeft({ ...(left ? { leftBase: left } : {}), ...review });
+
+/** The branches as they were listed, unless the first ones are others now. */
+const keepBases = ({ bases, review: before }: Ready, now: typeof Review.Type) => {
+  const chosen = [now, before].find(({ defaultBase }) => defaultBase !== undefined);
+  const isSame = chosen === undefined || chosen.base === bases?.parent?.name;
+
+  return isSame && now.leftBase === undefined ? bases : undefined;
+};
 
 /** Closes the files that were closed, but opens one that changed since it was viewed. */
 const closeAgain = (
@@ -88,6 +113,7 @@ const currentNow = (model: Ready, newer: Pick<Ready, 'listed' | 'sorted'>, same:
 /** The files that are new or have another diff, and those the reader has not been to since a load. */
 const findUpdated = (
   model: Ready,
+  { base }: typeof Review.Type,
   files: ReturnType<typeof formatFiles>,
   { viewed, changed, cleared }: typeof Marks.Type,
   same: SameFiles,
@@ -97,6 +123,8 @@ const findUpdated = (
   );
 
   const left = new Set(same.allNow(model.updated));
+  // Against another branch, files come and go without any edit.
+  const isSameBase = base === model.review.base;
   // One that changed since the reader was done with it says that instead.
   const known = new Set([...viewed, ...changed, ...cleared.map(({ index }) => index)]);
 
@@ -105,7 +133,8 @@ const findUpdated = (
     const isChanged = before !== undefined && version !== undefined && before !== version;
     const isNewer = !same.isKnown(index) || isChanged;
 
-    const isUpdated = isNewer || left.has(index);
+    const isEdited = isSameBase && isNewer;
+    const isUpdated = isEdited || left.has(index);
 
     return isUpdated && !known.has(index) ? [index] : [];
   });
@@ -159,7 +188,8 @@ export const showNewer = (
   const hasComments = model.comments.some((comment) => commentedFile(comment) === model.selected);
   const gone = isGone ? describeGone(path, hasComments) : undefined;
   const pinned = model.pinned === undefined ? undefined : same.now(model.pinned);
-  const reached = gone ?? 'Loaded changes';
+  const baseNotice = describeBase(model, review);
+  const reached = baseNotice ?? gone ?? describeLoaded(model, review);
 
   const newer = narrow({
     ...loadComments(model, comments, same.now),
@@ -182,7 +212,7 @@ export const showNewer = (
     changed: marks.changed,
     queue: marks.queue,
     cleared: marks.cleared,
-    updated: findUpdated(model, files, marks, same),
+    updated: findUpdated(model, review, files, marks, same),
     replaced: [],
     undoable: [],
     queueBefore: [],
@@ -202,6 +232,8 @@ export const showNewer = (
     foundUnchanged: [],
     unchanged: [],
     gone,
+    baseNotice,
+    bases: keepBases(model, review),
     reached,
     beside: moveBeside(
       model.beside,
