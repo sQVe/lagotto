@@ -5,12 +5,13 @@ import { rowAfterKey } from '../../kit/keyboard/rowKeys.ts';
 import { commands } from '../commands.ts';
 import { isForField } from '../DiffView/spaceKey.ts';
 
-type Pressed = 'closed' | 'back' | 'shown' | 'next' | 'previous' | 'whole';
+type Pressed = 'closed' | 'back' | 'shown' | 'next' | 'previous' | 'whole' | 'compared';
 
 const keys: Readonly<Record<string, Pressed>> = {
   [commands.backInDiff.key]: 'back',
   [commands.nextChange.key]: 'next',
   [commands.previousChange.key]: 'previous',
+  [commands.similar.key]: 'compared',
   // As in the menu of a file, which has no hotkey for it.
   f: 'whole',
 };

@@ -4,6 +4,7 @@ import { Command } from 'effect/ui';
 import { ChoiceChanges } from '../../core/choices/choices.ts';
 import {
   Comment,
+  ComparedLines,
   FileLine,
   pageBatchLimit,
   ReviewError,
@@ -196,6 +197,28 @@ export class ReadCommentCode extends Command.Service<ReadCommentCode>()(
   );
 }
 
+export class FindSimilar extends Command.Service<FindSimilar>()('lagotto/ui/FindSimilar', {
+  args: { version: Schema.Int, by: Schema.String, since: Schema.Int, ...ComparedLines.fields },
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { current } = yield* Connections;
+
+      return ({ version, by, since, ...compared }) =>
+        Effect.flatMap(current, (client) => client.findSimilar(compared)).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.match({
+            onSuccess: (similar) => ReviewMessage.FoundSimilar({ version, by, since, similar }),
+            onFailure: (error) =>
+              ReviewMessage.FailedSimilar({ version, since, message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
 export class SearchText extends Command.Service<SearchText>()('lagotto/ui/SearchText', {
   args: { query: Schema.String, ...SearchedFiles.fields },
   success: ReviewMessage,
@@ -276,6 +299,7 @@ export const hostLayer = Layer.mergeAll(
   SaveComments.layer,
   ReadCommentCode.layer,
   OpenInEditor.layer,
+  FindSimilar.layer,
   SearchText.layer,
   pages,
 );

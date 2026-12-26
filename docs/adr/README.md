@@ -25,6 +25,7 @@ enough to understand the choice and why in one reading.
 - [0032: Show controls as icons without their names](./0032-icon-controls.md)
 - [0038: Separate parts of the window by tone and space](./0038-paper-look.md)
 - [0041: Open things in one area beside the diff](./0041-area-beside-the-diff.md)
+- [0042: Find similar edits by the words that were swapped](./0042-similar-edits.md)
 
 ### Repository access
 

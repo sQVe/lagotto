@@ -1,3 +1,4 @@
+import { hasLeft, leaveDiff } from '../beside/beside.ts';
 import type { Spot } from '../DiffView/DiffView.ts';
 import { fileAlone, giveWay, reachable, select, showsCurrent } from '../fileSelection.ts';
 import { narrow } from '../narrowing.ts';
@@ -91,11 +92,26 @@ export const openFile = (opened: Ready, index: number): Ready => {
 };
 
 /** Goes to a line of a file, also when the file is closed or left out. */
-export const goToLine = (model: Ready, index: number, line: typeof Spot.Type): Ready => ({
+const goToLine = (model: Ready, index: number, line: typeof Spot.Type): Ready => ({
   ...openFile(model, index),
   act: 'line',
   line,
 });
+
+/** Moves the diff for something in the area, which Back undoes. */
+export const moveDiff = (
+  model: Ready,
+  index: number,
+  line: typeof Spot.Type,
+  by: string,
+): Ready => {
+  const { beside, selected } = model;
+  const next = goToLine(model, index, line);
+
+  return hasLeft(beside, by)
+    ? next
+    : { ...next, act: 'leave', beside: leaveDiff(beside, selected, by) };
+};
 
 export const goToFirst = (model: Ready): Ready => {
   const [first] = model.listed;

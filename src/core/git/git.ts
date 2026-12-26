@@ -12,7 +12,7 @@ import { gitEnvironment } from '../gitEnvironment.ts';
 import { readLagottoFile } from '../lagottoFile.ts';
 import { pictureAddress } from '../pictures.ts';
 import { matchLimit, pageBatchLimit, ReviewError } from '../review.ts';
-import type { HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts';
+import type { ComparedLines, HiddenLines, PageResult, SearchedFiles, Side } from '../review.ts';
 import { isSearchable, textPattern } from '../textPattern.ts';
 import { captureDiff, captureUntracked } from './capture.ts';
 import type { Capture } from './capture.ts';
@@ -24,6 +24,7 @@ import type { PatchIndex, Quiet } from './pages.ts';
 import { addQuiet } from './quietDiff.ts';
 import { execute, git } from './run.ts';
 import { searchDiff } from './searchDiff.ts';
+import { similarEdits } from './similarEdits.ts';
 import { eachPart, fillFrom, readPage, readPatch } from './snapshot.ts';
 import { linesOf, versionsIn } from './versions.ts';
 
@@ -609,6 +610,28 @@ const build = Effect.fn('build')(
       Effect.mapError((error) => new ReviewError({ message: error.message })),
     );
 
+    const oneSided = new Set(['A', '?', 'D']);
+    let comparisons = 0;
+
+    const findSimilar = Effect.fn('findSimilar')(
+      function* ({ index: id, lines, files: others, quiet: hides }: typeof ComparedLines.Type) {
+        const comparison = ++comparisons;
+        const hiding = new Set(hides);
+        const drawnOf = (file: number) => (hiding.has(file) ? files[file]?.quiet : undefined);
+
+        return yield* similarEdits(snapshot, {
+          file: id,
+          lines,
+          // Only a file with two versions has lines that replaced others.
+          files: others.filter((file) => !oneSided.has(files[file]?.status ?? '')),
+          limit: matchLimit,
+          isCurrent: () => comparison === comparisons,
+          drawn: (file) => drawnOf(file) ?? files[file],
+        });
+      },
+      Effect.mapError((error) => new ReviewError({ message: error.message })),
+    );
+
     const readOldPicture = Effect.fn('readOldPicture')(function* (path: string) {
       const object = ancestor.trim() + ':' + path;
       const size = Number(yield* git(root, ['cat-file', '-s', object]));
@@ -693,6 +716,7 @@ const build = Effect.fn('build')(
       readChanges,
       readVersions,
       searchText,
+      findSimilar,
       findChanges,
     };
   },

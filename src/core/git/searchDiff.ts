@@ -1,23 +1,15 @@
-import { Buffer } from 'node:buffer';
-
 import { Effect } from 'effect';
 
 import type { FoundLine } from '../review.ts';
+import { excerptOf, rangeOf, readWholeLines, startOfHunk } from './diffText.ts';
+import type { Pages } from './diffText.ts';
 import type { OpenedRange } from './oldFile.ts';
 import { pager } from './pager.ts';
-import type { Quiet } from './pages.ts';
-import { fillFrom } from './snapshot.ts';
 import type { Readable, Snapshot } from './snapshot.ts';
 
 type Found = typeof FoundLine.Type;
 
-type Pages = Pick<Quiet, 'first' | 'pages'>;
-
 type ReadLine = (line: string, room: number) => Found | undefined;
-
-const newline = 10;
-const chunkSize = 65_536;
-const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?/u;
 
 const kinds = new Map([
   ['+', 'added'],
@@ -27,22 +19,6 @@ const kinds = new Map([
 
 const isContent = (marker: string): marker is '+' | '-' | ' ' =>
   marker === '+' || marker === '-' || marker === ' ';
-
-/** Little enough that a narrow list still shows the match after it. */
-const before = 10;
-const after = 160;
-
-const excerptOf = (text: string, start: number, size: number): Found['excerpt'] => {
-  const lead = text.slice(0, start).trimStart();
-  const shown = lead.length > before ? '…' + lead.slice(1 - before) : lead;
-  const end = start + size;
-
-  return [
-    shown.toWellFormed(),
-    text.slice(start, Math.min(end, start + after)).toWellFormed(),
-    text.slice(end, end + after).toWellFormed(),
-  ];
-};
 
 const matchIn = (content: string, pattern: RegExp, room: number) => {
   pattern.lastIndex = 0;
@@ -69,15 +45,13 @@ const diffReader = (file: number, pattern: RegExp): ReadLine => {
   let right = 0;
 
   const begin = (line: string) => {
-    const match = hunk.exec(line);
+    const start = startOfHunk(line);
 
-    if (!match) {
+    if (!start) {
       return;
     }
 
-    // An empty Git range names the line before the insertion point.
-    left = Number(match[1]) + Number(match[2] === '0');
-    right = Number(match[3]) + Number(match[4] === '0');
+    ({ left, right } = start);
 
     for (const layout of layouts) {
       layout.hunk(left, right, !inHunk);
@@ -178,21 +152,6 @@ const cutTo = (lines: readonly Found[], limit: number) => {
 const isAbove = ({ kind, line }: Found, { old, next }: OpenedRange) =>
   line < (kind === 'removed' ? old : next);
 
-/** Where the diff of a file is in its patch, which has it in one piece. */
-const rangeOf = ({ first, pages }: Pages, slices: Snapshot['slices']) => {
-  let start = Infinity;
-  let end = 0;
-
-  for (const { spans } of slices.slice(first, first + pages.length)) {
-    for (const { offset, size } of spans) {
-      start = Math.min(start, offset);
-      end = Math.max(end, offset + size);
-    }
-  }
-
-  return { start, end };
-};
-
 /** Finds text in the given files, in their order. Stops at the limit, or once it is out of date. */
 export const searchDiff = Effect.fn('searchDiff')(function* <E, R>(
   { slices, fileOf }: Snapshot,
@@ -218,41 +177,24 @@ export const searchDiff = Effect.fn('searchDiff')(function* <E, R>(
 
   const readPart = Effect.fnUntraced(function* (
     file: Readable,
-    { start, end }: { readonly start: number; readonly end: number },
+    range: Parameters<typeof readWholeLines>[1],
     readLine: ReadLine,
   ) {
     const found: Found[] = [];
     // One more than fits tells that there are more.
     let left = room + 1;
-    let carried: Uint8Array[] = [];
 
-    for (let offset = start; offset < end && left > 0;) {
-      const part = Buffer.alloc(Math.min(chunkSize, end - offset));
+    const take = (text: string) => {
+      const more = readLines(text, readLine, left);
 
-      const size = yield* Effect.filterOrElse(
-        fillFrom(file, part, offset),
-        search.isCurrent,
-        () => Effect.interrupt,
-      );
+      found.push(...more);
+      left -= countIn(more);
 
-      if (size === 0) {
-        break;
-      }
+      return left > 0;
+    };
 
-      offset += size;
-
-      const whole = offset < end ? part.subarray(0, size).lastIndexOf(newline) + 1 : size;
-
-      if (whole === 0) {
-        carried.push(part.subarray(0, size));
-      } else {
-        const text = Buffer.concat([...carried, part.subarray(0, whole)]).toString();
-        const more = readLines(text, readLine, left);
-
-        carried = [part.subarray(whole, size)];
-        found.push(...more);
-        left -= countIn(more);
-      }
+    if (left > 0) {
+      yield* readWholeLines(file, range, { isCurrent: search.isCurrent, take });
     }
 
     return found;

@@ -12,6 +12,7 @@ import { shownLines } from './arranging/shownLines.ts';
 import { whitespaceTurning } from './arranging/whitespace.ts';
 import { commentSubjects } from './comments/about.ts';
 import { diffComments } from './comments/comments.ts';
+import { comparing } from './comments/comparing.ts';
 import { commentPainting } from './comments/painting.ts';
 import { writtenPage } from './comments/writtenPage.ts';
 import { fileStates } from './fileHeader/fileStates.ts';
@@ -537,8 +538,7 @@ export const viewport = (
       }
 
       presses.once(async (isHere) => {
-        const isSelected = selected().length > 0;
-        const about = await (isSelected ? subjects.aboutSelected() : subjects.aboutCurrent());
+        const about = await subjects.aboutHere();
         const page = about && (await subjects.pageOf(about));
 
         if (!page || !isHere()) {
@@ -701,6 +701,7 @@ export const viewport = (
     copy: selecting.copy,
     locate,
     comment: actions.comment,
+    compare: comparing({ ...arranged, aboutHere: subjects.aboutHere, report: report.compared }),
     showComments: comments.set,
     writing: written.writing,
     attaching: comments.attaching,

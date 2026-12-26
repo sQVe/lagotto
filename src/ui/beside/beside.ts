@@ -14,6 +14,7 @@ const Place = Schema.Union([
     at: Schema.UndefinedOr(Schema.String),
   }),
   Schema.Struct({ kind: Schema.Literal('search') }),
+  Schema.Struct({ kind: Schema.Literal('similar') }),
   Schema.Struct({ kind: Schema.Literal('file'), index: Schema.Int }),
 ]);
 
@@ -37,6 +38,7 @@ export const Beside = Schema.Struct({
   shares: Schema.Struct({
     comments: Schema.Finite,
     search: Schema.Finite,
+    similar: Schema.Finite,
     file: Schema.Finite,
   }),
   /** What its diff does, once each time `sequence` changes. */
@@ -58,7 +60,7 @@ export const closedBeside: Beside = {
   open: false,
   place: { kind: 'comments', at: undefined },
   back: [],
-  shares: { comments: listShare, search: wideShare, file: equalShare },
+  shares: { comments: listShare, search: wideShare, similar: wideShare, file: equalShare },
   act: 'open',
   target: 0,
   sequence: 0,
@@ -214,6 +216,11 @@ export const actBeside = (beside: Beside, act: Beside['act'], target: number): B
 /** Moves the files to their numbers in a newer version, without those that are gone. */
 export const moveBeside = (beside: Beside, now: (index: number) => number | undefined): Beside => {
   const move = (place: Place): readonly Place[] => {
+    // Its lines are those of the version that it was asked in.
+    if (place.kind === 'similar') {
+      return [];
+    }
+
     if (place.kind !== 'file') {
       return [place];
     }

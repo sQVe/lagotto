@@ -196,6 +196,7 @@ export const showNewer = (
     shownBeside: undefined,
     opened: [],
     copyable: false,
+    similar: undefined,
     gone,
     reached,
     beside: moveBeside(model.beside, same.now),
