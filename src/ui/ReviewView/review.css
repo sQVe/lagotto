@@ -297,7 +297,7 @@
   > .buttonClear::after {
     content: '';
     position: absolute;
-    inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-4)) calc(-1 * var(--space-1)) 0;
+    inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) 0;
   }
 }
 
