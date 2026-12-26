@@ -586,6 +586,7 @@ imports = [
 [modules."ui/DiffView/kept"]
 path = "src/ui/DiffView/kept"
 public = [
+  "src/ui/DiffView/kept/goOn.ts",
   "src/ui/DiffView/kept/leftPlaces.ts",
   "src/ui/DiffView/kept/returnToPlace.ts",
   "src/ui/DiffView/kept/seenPlace.ts",
@@ -595,11 +596,17 @@ imports = [
   "ui/DiffView/gaps",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/layout/stopList",
+  "ui/DiffView/layout/stops",
   "ui/DiffView/mounted",
   "ui/DiffView/pages/pageCache",
+  "ui/DiffView/partMarks",
   "ui/DiffView/prose",
   "ui/DiffView/scroll/heldLine",
+  "ui/DiffView/scroll/moving",
+  "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/sameLine",
+  "ui/DiffView/selection",
 ]
 
 [modules."ui/DiffView/layout/codeLook"]

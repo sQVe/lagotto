@@ -10,6 +10,6 @@ test('ignores a copy that fails after a newer one started', async () => {
   const older = latestCopy(Promise.reject(new Error('denied')));
   const newer = latestCopy(Promise.resolve());
 
-  await expect(older).resolves.toBeUndefined();
-  await expect(newer).resolves.toBeUndefined();
+  await expect(older).resolves.toBe(false);
+  await expect(newer).resolves.toBe(true);
 });

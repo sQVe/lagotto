@@ -40,6 +40,51 @@ describe('findAgain', () => {
     expect(findAgain([line], pages, false)).toBeUndefined();
   });
 
+  it('finds an unchanged line that another diff adds', () => {
+    const pages = [page(7, '@@ -0,0 +1,3 @@\n+one\n+two\n+three\n')];
+
+    const lines = [
+      seen('right', 1, 'was one'),
+      { ...seen('left', 2, 'two'), isChanged: false },
+      { ...seen('left', 3, 'three'), isChanged: false },
+    ];
+
+    expect(findAgain(lines, pages, false, { isSure: true, isSameCode: true })).toMatchObject({
+      line: { side: 'right', text: 'two' },
+      page: 7,
+      place: 1,
+    });
+  });
+
+  it('goes on with the next line of other code before one that was added elsewhere', () => {
+    const pages = [page(7, '@@ -8,2 +8,4 @@\n eight\n nine\n+seven\n+eight\n')];
+
+    const lines = [
+      { ...seen('left', 7, 'seven'), isChanged: false },
+      { ...seen('left', 8, 'eight'), isChanged: false },
+    ];
+
+    expect(findAgain(lines, pages, false, { isSure: false })).toMatchObject({
+      line: { text: 'eight' },
+      place: 0,
+    });
+  });
+
+  it('knows an added line by the unchanged lines around it', () => {
+    const pages = [page(7, '@@ -0,0 +1,3 @@\n+one\n+new\n+three\n')];
+
+    const lines = [
+      seen('left', 2, 'old'),
+      seen('right', 2, 'new'),
+      { ...seen('left', 3, 'three'), isChanged: false, newNumber: 3 },
+    ];
+
+    expect(findAgain(lines, pages, false, { isSure: true })).toMatchObject({
+      line: { side: 'right', text: 'new' },
+      place: 1,
+    });
+  });
+
   it('finds an added line that moved down', () => {
     const pages = [page(7, '@@ -0,0 +1,4 @@\n+import x\n+\n+one\n+two\n')];
     const line = seen('right', 1, 'one');
@@ -75,7 +120,7 @@ describe('findAgain', () => {
     const pages = [page(0, '@@ -0,0 +1,3 @@\n+other\n+return total\n+}\n')];
     const lines = [seen('right', 8, 'return total'), seen('right', 9, '}')];
 
-    expect(findAgain(lines, pages, true, true)).toBeUndefined();
+    expect(findAgain(lines, pages, true, { isSure: true })).toBeUndefined();
     expect(findAgain(lines, pages, true)).toMatchObject({ place: 1 });
   });
 
