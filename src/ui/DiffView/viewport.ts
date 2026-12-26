@@ -231,13 +231,13 @@ export const viewport = (
 
   const scrolling = scroller({
     ...review,
-    moved(from) {
+    moved() {
       if (spot.chosen) {
         spot.chosen.scroll = scrolling.physicalScrollTop();
         spot.chosen.viewport = scrolling.viewHeight();
       }
 
-      if (spot.lost?.scroll === from) {
+      if (spot.lost?.scroll === scrolling.movedFrom()) {
         spot.lost.scroll = scrolling.physicalScrollTop();
       }
     },
@@ -774,7 +774,10 @@ export const viewport = (
     hide: whitespaces.turn,
     // Files and pages keep their numbers, so the reading position and the open diffs survive.
     arrange(next): void {
-      returning.goBack(list.arrange(next, seen.placeNow), move.pick);
+      const placeBefore = seen.placeNow();
+
+      list.arrange(next);
+      returning.goBack(placeBefore, move.pick);
     },
     close(): void {
       sizes.close();

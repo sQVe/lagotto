@@ -28,7 +28,7 @@ export interface TopPlace {
 
 /** A place whose file left the diff. In a newer version of the review, only `kept` tells it. */
 export interface LostPlace extends TopPlace {
-  readonly kept: KeptPlace | undefined;
+  kept?: KeptPlace | undefined;
 }
 
 /** What files took along when they left the diff, while the reader stays where that led. */
@@ -37,6 +37,8 @@ interface Lost {
   readonly place: LostPlace | undefined;
   /** The file that the reader had picked. */
   readonly picked: number | undefined;
+  /** Whether the file of the place is back in the diff, but only its text finds the place. */
+  readonly isNear: boolean;
   scroll: number;
 }
 

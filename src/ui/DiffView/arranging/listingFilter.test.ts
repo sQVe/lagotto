@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 
-import { moveKeptAndLost, nothingKept } from '../kept/kept.ts';
+import { nothingKept } from '../kept/kept.ts';
 import type { KeptPlace, KeptReview } from '../kept/kept.ts';
+import { moveKeptAndLost } from '../kept/moveKeptAndLost.ts';
 import { returnToPlace } from '../kept/returnToPlace.ts';
 import { laidOut } from '../layout/laidOut.ts';
 import { layout } from '../layout/reviewLayout.ts';
@@ -80,12 +81,12 @@ const openReview = (
   const scrolling = scroller({
     ...pane,
     laid,
-    moved(from) {
+    moved() {
       if (spot.chosen) {
         spot.chosen.scroll = scrolling.physicalScrollTop();
       }
 
-      if (spot.lost?.scroll === from) {
+      if (spot.lost?.scroll === scrolling.movedFrom()) {
         spot.lost.scroll = scrolling.physicalScrollTop();
       }
     },
@@ -193,7 +194,10 @@ const openReview = (
     },
     /** Shows these files, and says what is at the top once that stands still. */
     filter: async (next: readonly number[]) => {
-      returning.goBack(list.arrange(next, placeNow), pick);
+      const before = placeNow();
+
+      list.arrange(next);
+      returning.goBack(before, pick);
       await returning.ready();
 
       const { index, line } = atTop();
@@ -359,4 +363,18 @@ test('the reader who scrolls on the way back is left alone', async () => {
   newer.scrollTo(1, 70);
 
   expect(await back).toBe('Code 70');
+});
+
+test('a load keeps the distance into a file whose place has no text, such as a picture', async () => {
+  const { node, scrollTo } = openReview(files);
+
+  scrollTo(1, 40);
+
+  const past = 40 * rowHeight;
+  const place = { index: 1, isInside: true, past, page: 0, lines: [], rows: [], below: [] };
+  const newer = openReview(files, { older: { ...nothingKept, place } });
+
+  newer.start();
+  await newer.ready();
+  expect(newer.node.scrollTop).toBe(node.scrollTop);
 });

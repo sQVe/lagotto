@@ -547,6 +547,7 @@ imports = [
 path = "src/ui/DiffView/kept"
 public = [
   "src/ui/DiffView/kept/leftPlaces.ts",
+  "src/ui/DiffView/kept/moveKeptAndLost.ts",
   "src/ui/DiffView/kept/returnToPlace.ts",
   "src/ui/DiffView/kept/seenPlace.ts",
   "src/ui/DiffView/kept/waitWhile.ts",

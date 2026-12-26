@@ -16,7 +16,6 @@ import { readyLimit, waitWhile } from './waitWhile.ts';
 
 interface Context {
   readonly older: KeptReview;
-  readonly node: Pick<HTMLElement, 'scrollTop'>;
   readonly signal: AbortSignal;
   readonly files: readonly FileEntry[];
   readonly gaps: Pick<Gaps, 'awaitsEnd' | 'openedAt'>;
@@ -29,6 +28,7 @@ interface Context {
   readonly blocks: () => readonly Block[];
   readonly starts: () => ReadonlyMap<number, number>;
   readonly layout: () => Layout;
+  readonly node: Pick<HTMLElement, 'scrollTop'>;
   readonly spot: Pick<ReadingSpot, 'chosen' | 'isBelow' | 'lost' | 'seekLine'>;
   readonly scrollPosition: () => number;
   readonly seek: (top: number) => void;
@@ -52,10 +52,11 @@ export interface ReturnToPlace {
   /** Calls back once it is there, unless the review was shown without waiting for it. */
   readonly start: (done: () => void) => void;
   /**
-   * Goes back to a place that a filter had left out, unless the reader goes elsewhere on the way.
-   * Then picks the file that they had picked there.
+   * Finds the place again whose file a filter had left out, unless the reader goes elsewhere on the
+   * way. Then picks the file that they had picked there. Takes where they were before other files
+   * were listed, for the next time.
    */
-  readonly goBack: (place: KeptPlace | undefined, pick: (index: number) => void) => void;
+  readonly goBack: (before: KeptPlace | undefined, pick: (index: number) => void) => void;
   /** Whether it is on the way to where the reader was in the older version. */
   readonly isReturning: () => boolean;
   /** Waits until the code at the kept place is drawn, unless that takes too long. */
@@ -67,7 +68,6 @@ const pagesAtOnce = 40;
 
 export const returnToPlace = ({
   older,
-  node,
   signal,
   files,
   gaps,
@@ -79,6 +79,7 @@ export const returnToPlace = ({
   blocks,
   starts,
   layout,
+  node,
   spot,
   scrollPosition,
   seek,
@@ -251,7 +252,7 @@ export const returnToPlace = ({
 
     if (next) {
       await returnToStart(place, next);
-    } else if (isGoingTo(place)) {
+    } else if (place.lines.length > 0 && isGoingTo(place)) {
       goTo(startOf(place.index));
     }
   };
@@ -311,7 +312,7 @@ export const returnToPlace = ({
       const { picked, order } = lost;
       const own = lost.place && { anchor: undefined, delta: 0, order, kept: lost.place };
 
-      spot.lost = { place: own, picked, scroll: node.scrollTop };
+      spot.lost = { place: own, picked, isNear: false, scroll: node.scrollTop };
     }
 
     if (place) {
@@ -323,10 +324,18 @@ export const returnToPlace = ({
     }
   };
 
-  const goBack = (place: KeptPlace | undefined, pick: (index: number) => void) => {
+  const goBack = (before: KeptPlace | undefined, pick: (index: number) => void) => {
     const { lost, chosen } = spot;
 
-    if (!place || !lost) {
+    if (!lost?.place) {
+      return;
+    }
+
+    lost.place.kept ??= before;
+
+    const { kept: place, order } = lost.place;
+
+    if (!place || !lost.isNear) {
       return;
     }
 
@@ -342,10 +351,8 @@ export const returnToPlace = ({
     const distance = place.rows.length > 0 ? 0 : place.past;
 
     travel({ place, isWanted }, distance, () => {
-      const isAllThere = lost.place?.order.every((index) => starts().has(index));
-
       // Files that are still left out can keep it from getting to the top.
-      if (isAllThere === true) {
+      if (order.every((index) => starts().has(index))) {
         spot.lost = undefined;
       }
 
