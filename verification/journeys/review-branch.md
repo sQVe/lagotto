@@ -191,7 +191,9 @@ Use a review with several files and comments in more than one of them.
 5. Copy the comments and paste them. Expect the place, code and text of each one.
 6. Drag the edge of the area, then press W. Expect the code to follow and nothing to be cut off.
    Make the window 600 pixels wide. Expect a file over the diff, and the comments above it.
-7. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area.
+7. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area. With a
+   file in the area, expect a thin outline around it while the focus is there, and none around the
+   diff.
 
 ## Read a file that did not change
 
@@ -443,8 +445,8 @@ Read Ctrl as ⌘ on macOS.
    first and last file. Search for a file, leave the field and expect N and P to visit only the
    matches. Expect a generated file to stay closed, also when picked in the tree or with Ctrl+P.
    Turn on Caps Lock and expect N and P to work the same. Click in the code first, then after a
-   click on a file header, and expect no outline around either. Tab to the diff and expect an
-   outline around it, also after N. Add two files to Review, go to the last of them and press N.
+   click on a file header, and expect no outline around either. Tab to the diff and expect no
+   outline there either, also after N. Add two files to Review, go to the last of them and press N.
    Expect to stay, with “End of Review” and N again for Files at the bottom of the diff for some
    seconds. Press N again and expect the first of Files. Press P twice and expect the same on the
    way back, with “Start of Files”. Expect J, K, V and Space to go on without a stop.
@@ -866,12 +868,13 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    and expect no menu of ours. With code selected, collapse its file from the menu and expect the
    selection to go. Select code again, collapse another file from the tree and expect the selection
    to stay. Right-click a line outside it and expect no menu of ours.
-4. Right-click the branch name and copy it. With a menu open, right-click a file and expect its menu
-   instead. Open the menu of a selection, press Ctrl+C and expect the menu gone and the text copied.
-5. With the keyboard alone, open the menu of the branch name, of a file in the tree and of a
-   selection with Shift+F10. Expect it beside what it is for, with its first action marked. Press
-   Escape and expect the focus back where it was. Select the start of a long line, scroll it out of
-   view sideways and expect the menu inside the diff.
+4. Right-click the branch name and copy it. Copy it with Ctrl+K too. Expect Tab to skip the name.
+   With a menu open, right-click a file and expect its menu instead. Open the menu of a selection,
+   press Ctrl+C and expect the menu gone and the text copied.
+5. With the keyboard alone, open the menu of a file in the tree and of a selection with Shift+F10.
+   Expect it beside what it is for, with its first action marked. Press Escape and expect the focus
+   back where it was. Select the start of a long line, scroll it out of view sideways and expect the
+   menu inside the diff.
 6. Make the clipboard refuse, for example by replacing `navigator.clipboard.write` and `writeText`
    in the console. Copy selected code, rendered Markdown and the branch name. Expect “Could not
    copy” each time, gone after four seconds. Let the clipboard work, copy again right after a

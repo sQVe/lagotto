@@ -218,6 +218,18 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
+  it.effect('copies the branch name', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'copy branch');
+      yield* play.click(option(/^Copy branch name/u));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedBranch' }]);
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
   it.effect('puts the files back that nobody read, while there are any', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, { ...props, returnable: 2 });

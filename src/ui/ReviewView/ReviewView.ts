@@ -303,7 +303,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                     .class('branch')
                     .attrs(tip(review.branch, 'Current branch'))
                     .attrs(menuFor('branch'))
-                    .attr('tabindex', '0')
                     .children(review.branch),
                   drawBase(h, model),
                 ),
@@ -429,6 +428,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             PickedUndo: () => ReviewMessage.PickedUndo(),
             PickedPutBack: () => ReviewMessage.PutBackCleared(),
             PickedComments: () => ReviewMessage.ShowedComments(),
+            PickedBranch: () => ReviewMessage.CopiedBranch(),
             PickedSidebar: () => turnSidebar(!sidebar),
             PickedSettings: ({ _tag, ...asked }) => ReviewMessage.RequestedSettings(asked),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),

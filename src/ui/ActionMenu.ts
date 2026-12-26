@@ -7,7 +7,7 @@ import { Folds } from '../kit/FileTree/model.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
 import { contextMenu, OpenedMenu } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
-import { commands, hotkey, keysOf, onlyName } from './commands.ts';
+import { commands, copyBranchName, hotkey, keysOf, onlyName } from './commands.ts';
 import { FileView, Shown, ShownFile } from './DiffView/DiffView.ts';
 import { viewActions, wholeActions } from './DiffView/gaps/gaps.ts';
 import { selectionOf } from './DiffView/partMarks/selectionMenu.ts';
@@ -311,7 +311,7 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
     return asideActions(menu.index);
   }
 
-  return menu ? [{ value: 'branch', label: 'Copy branch name' }] : [];
+  return menu ? [{ value: 'branch', label: copyBranchName }] : [];
 };
 
 const copiedFrom = (menu: OpenedMenu | null) =>
