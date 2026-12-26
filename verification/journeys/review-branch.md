@@ -510,7 +510,9 @@ Use the repository from the previous sections.
    keyboard and expect the kinds, and Backspace among the key hints. Press Backspace and expect the
    first list. Open each of the other lists. Expect Current file… to name the file in the diff, and
    to be dimmed when no file matches the filter.
-4. Type `kind docs`. Expect the choice itself, without opening its list first.
+4. Type `kind docs`. Expect the choice itself, without opening its list first. Open Current file…,
+   type `add to review` and press Enter. Expect the file in Review, and not viewed. Open Current
+   file… again, type `empty review` and press Enter. Expect “No matching commands.” and no change.
 5. Type `word wrap`, `split view` and `prefrences`. Expect Wrap long lines, Side by side and
    Settings first. Type `next hunk` and expect Next change with its key. Press Enter and expect the
    review at that change.
