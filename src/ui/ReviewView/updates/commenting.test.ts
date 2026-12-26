@@ -1,7 +1,9 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
+import { HtmlCommand } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
-import { Locator } from 'effect/ui/testing';
+import { Locator, Story } from 'effect/ui/testing';
+import { expect } from 'vitest';
 
 import { loaded } from '../../../../tests/reviewStories.ts';
 import { noFile } from '../../../core/review.ts';
@@ -12,7 +14,7 @@ import { commentsName } from '../../commands.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
 import { EnterBeside, FocusDiff, LeaveComments, WaitForDeleted } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
-import { ReadReview, SaveComments } from '../host.ts';
+import { ReadAgain, ReadReview, SaveComments } from '../host.ts';
 import { pageCloses, ReviewViewNoDeps } from '../ReviewView.ts';
 
 const comment = {
@@ -171,4 +173,41 @@ it.effect('lists what each comment is about, and deletes those outside the diff'
     scene.expect(button('Keep this., src/old.ts, whole file, no longer in the review')).toExist();
     scene.expect(button('Delete comment')).toHaveCount(3);
   }),
+);
+
+it.effect(
+  'a file comment follows the requested file or the selection, and ignores a missing file',
+  () =>
+    Effect.gen(function* () {
+      const story = yield* Story.make(ReviewViewNoDeps, {});
+      story.resolve(ReadReview, loaded);
+      const initial = story.model;
+      story.send(ReviewMessage.PressedFileComment({ index: 99 }));
+      expect(story.model).toBe(initial);
+
+      story
+        .send(ReviewMessage.RequestedFileComment({ index: 1 }))
+        .resolve(HtmlCommand.WaitForPaint, undefined);
+
+      expect(story.model).toMatchObject({
+        selected: 1,
+        target: 1,
+        act: 'fileComment',
+        sequence: 1,
+      });
+
+      story.send(ReviewMessage.RequestedLoad()).keepPending(ReadAgain);
+      story.send(ReviewMessage.PressedFileComment({ index: undefined }));
+
+      expect(story.model).toMatchObject({
+        selected: 1,
+        target: 1,
+        act: 'fileComment',
+        sequence: 2,
+        load: { step: 'reading', version: 2 },
+      });
+
+      story.expectExact(ReadAgain.make({ version: 2, folder: loaded.review.folder }));
+      story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 2, message: 'Unavailable' }));
+    }),
 );

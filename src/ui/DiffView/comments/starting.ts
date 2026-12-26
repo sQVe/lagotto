@@ -93,7 +93,18 @@ export const fileAnnotations = (): {
     place(comments: Comments, showFiles: () => void, draw: () => void) {
       const next = comments.fileBoxes();
 
-      if (next.size > 0 || boxes.size > 0) {
+      const same =
+        next.size === boxes.size &&
+        Array.from(next).every(([index, elements]) => {
+          const previous = boxes.get(index);
+
+          return (
+            previous?.length === elements.length &&
+            elements.every((box, at) => previous[at] === box)
+          );
+        });
+
+      if (!same) {
         boxes = next;
 
         comments.keepFocus(() => {

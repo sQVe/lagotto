@@ -7,6 +7,7 @@ import type { Box } from './box.ts';
 import { diffComments, isSendingComment, isStartingComment } from './comments.ts';
 import type { Comments } from './comments.ts';
 import type { Comment, DiffComment } from './lines.ts';
+import { fileAnnotations } from './starting.ts';
 
 /** An element that only knows its comment, and whether that has no text. */
 class FakeElement {
@@ -208,5 +209,25 @@ test('keeps a file comment apart from the notes on lines in the same file', () =
   comments.set([...known('line'), { kind: 'file', id: 'file', index: 0, text: 'Split it.' }]);
   expect(comments.find('file')?.text).toBe('Split it.');
   expect(drawn(comments)).toEqual(['line']);
+  comments.close();
+});
+
+test('only changes to the file boxes rebuild the layout', () => {
+  const { comments } = prepare();
+  const files = fileAnnotations();
+  const draw = vi.fn<() => void>();
+  const plan = vi.fn<() => void>();
+  const note = { kind: 'file' as const, id: 'file', index: 0, text: 'Split it.' };
+  comments.set([note]);
+  files.place(comments, plan, draw);
+  comments.set([note, ...known('line')]);
+  files.place(comments, plan, draw);
+  expect(draw).toHaveBeenCalledTimes(1);
+  comments.set([{ ...note, id: 'other' }]);
+  files.place(comments, plan, draw);
+  comments.set([]);
+  files.place(comments, plan, draw);
+  expect(plan).toHaveBeenCalledTimes(3);
+  expect(draw).toHaveBeenCalledTimes(3);
   comments.close();
 });
