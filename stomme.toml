@@ -69,7 +69,7 @@ imports = []
 [modules."core/choices"]
 path = "src/core/choices"
 public = ["src/core/choices/file.ts"]
-imports = ["core/review", "core/savedFile"]
+imports = ["core/pathPatterns", "core/review", "core/savedFile"]
 
 [modules."core/codeLinks"]
 path = "src/core/codeLinks"
