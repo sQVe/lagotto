@@ -195,6 +195,35 @@ Use a review with several files and comments in more than one of them.
    file in the area, expect a thin outline around it while the focus is there, and none around the
    diff.
 
+## Compare with another branch
+
+Create a repository with a branch `parent` on `main` that changes two files, and a branch `child` on
+that with one more file. Also create an unrelated branch. Check out `child`.
+
+1. Expect a gray icon beside “against main” under the name of the branch. Point at the line and
+   expect a tooltip with the key B, which says that this branch is built on `parent`. Click it and
+   expect the list “Compare with”, with `parent` first under “This branch is built on”, then `main`,
+   which is marked as current. Expect their numbers of files, and the other branches below them, the
+   newest first, without `child`.
+2. Type a part of `parent` and press Enter. Expect the old review with “comparing with parent…”
+   until the new one is ready. Then expect “against parent” and only the file of `child`, without a
+   mark for updated files.
+3. Press B, then Enter. Expect `main` again. Press them again and expect `parent`, both times
+   without an icon. Open the list from Diff view in Ctrl+K too, and close it with Escape and B.
+4. Mark a file as viewed against `parent`. Go to `main` and expect it viewed there too, unless
+   `parent` changes it as well. Comment on a file that only `main` shows, then go to `parent`.
+   Expect the comment in the list, with “not changed since parent”.
+5. Close the sidebar and expect a branch icon beside its button, which opens the list. Go to `main`
+   and expect the icon gone. Load newer changes with the sidebar closed and expect the two buttons
+   and the file name not to overlap.
+6. Restart with `parent` chosen. Expect the review against `parent`. Amend the commit on `parent`,
+   delete it, and load again after each. Expect the same review and no notice of changes, with a
+   clock beside “against parent”. Expect its tooltip to say what happened and the earlier commit.
+7. Merge the old commit of `parent` into `main` and load again. Expect the review against `main`,
+   with a notice that says why. Close the notice.
+8. Pick a branch that shares no commits with `child`. Expect the review to stay against the same
+   branch as before, with a notice.
+
 ## Read a file that did not change
 
 Use a branch in a project with files that it leaves alone.
@@ -382,9 +411,9 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    marked as viewed.
 6. Reload with the sidebar closed. Expect it closed. Make the window 600 pixels wide and expect the
    button to work there too. Expect a long path to shorten beside it.
-7. In Electron, close the sidebar. Drag the window by the empty part of the header at the top, and
-   with no matching file by the empty page. Click the file name and expect the file to close. Click
-   the button and the window buttons, and expect each to work.
+7. In Electron, close the sidebar, also with another base chosen. Drag the window by the empty part
+   of the header at the top, and with no matching file by the empty page. Click the file name and
+   expect the file to close. Click the button and the window buttons, and expect each to work.
 
 ## Collapse and expand all
 

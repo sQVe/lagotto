@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { ShownComment, ShownLinesComment } from '../../core/review.ts';
-import { commentText } from './commentText.ts';
+import { commentText, describeAbsence } from './commentText.ts';
 
 type Comment = typeof ShownComment.Type;
 type LinesComment = typeof ShownLinesComment.Type;
@@ -149,6 +149,14 @@ test('a comment whose file has left the review keeps its place and shows what th
 
   expect(copy(gone)).toBe(
     '`src/b.ts:3` (no longer in the review)\n\nIt was:\n\n```ts\none();\n```\n\n> Why?\n',
+  );
+});
+
+test('a comment whose file the chosen base also has does not say that it was edited', () => {
+  expect(describeAbsence({ base: 'main' })).toBe('no longer in the review');
+
+  expect(describeAbsence({ base: 'feat/parent', defaultBase: 'main' })).toBe(
+    'not changed since feat/parent',
   );
 });
 

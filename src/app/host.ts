@@ -1,4 +1,15 @@
-import { Clock, Effect, Layer, Option, Queue, Scope, Exit, Semaphore } from 'effect';
+import {
+  Clock,
+  Effect,
+  Layer,
+  Option,
+  Queue,
+  Schema,
+  Scope,
+  Exit,
+  Semaphore,
+  Struct,
+} from 'effect';
 import type { FileSystem } from 'effect';
 import { NetAddress } from 'effect/net';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -7,7 +18,6 @@ import { SocketServer } from 'effect/socket';
 import type { Socket } from 'effect/socket';
 
 import { attachFile, readAttachment } from '../core/attachments/file.ts';
-import { printOf } from '../core/changedLines.ts';
 import type { ChangedLines } from '../core/changedLines.ts';
 import { savedChoices } from '../core/choices/file.ts';
 import type { Folders } from '../core/choices/file.ts';
@@ -27,14 +37,15 @@ import type {
   LinesComment,
   Mark,
   Part,
+  PickedBase,
   Placed,
   Queued,
   ShownComment,
 } from '../core/review.ts';
 import { savedViewed } from '../core/viewed/file.ts';
-import { keyOf } from '../core/viewed/queue.ts';
-import type { MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
-import { readViewed } from '../core/viewed/viewed.ts';
+import { isEditedSince, keyOf } from '../core/viewed/queue.ts';
+import type { ClearedFile, MarkedFile, PlacedFile } from '../core/viewed/queue.ts';
+import { ChosenBase, readViewed } from '../core/viewed/viewed.ts';
 import type { NewMark, ViewedFile, ViewedFiles } from '../core/viewed/viewed.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
@@ -150,18 +161,56 @@ const compareMark = (
   index: number,
   {
     file,
-    print,
+    clearing,
     now,
-  }: { file: ViewedFile | undefined; print: string | undefined; now: ChangedLines },
+  }: {
+    file: ViewedFile | undefined;
+    clearing: typeof ClearedFile.Type | undefined;
+    now: ChangedLines;
+  },
 ) => {
   const read = file && readViewed(file, now);
   const isUnread = read?.viewed !== true && countLines(read?.lines ?? noLines) === 0;
 
-  if (print !== undefined && isUnread) {
-    marks.cleared.push({ index, changed: print !== printOf(now) });
+  if (clearing && isUnread) {
+    marks.cleared.push({ index, changed: isEditedSince(clearing, now) });
   } else if (read) {
     addMark(marks, index, read);
   }
+};
+
+const isSameBase = Schema.toEquivalence(Schema.UndefinedOr(ChosenBase));
+
+/** Another branch can be checked out after the pick. Git calls HEAD that when it is on none. */
+const isPickedFor = (picked: typeof PickedBase.Type, { branch }: OpenReview['place']) => {
+  const name = branch === '' ? 'HEAD' : branch.replace(/^refs\/heads\//u, '');
+
+  // Git names a branch like this when a tag has the same name.
+  return [name, 'heads/' + name].includes(picked.branch);
+};
+
+/** Finds the branch to compare with: the one asked for, or else the one last chosen. */
+const askBase = (
+  { branch }: OpenReview['place'],
+  last: ChosenBase | undefined,
+  name: string | null | undefined,
+) => {
+  // A branch that is checked out after it was picked would hide all its own commits.
+  const isItself = branch === 'refs/heads/' + name;
+
+  if (name === undefined || isItself) {
+    return last;
+  }
+
+  if (name === null) {
+    return last && { ...last, isOff: true as const };
+  }
+
+  if (last?.name === name) {
+    return Struct.omit(last, ['isOff']);
+  }
+
+  return { name, ...(last ? { before: last } : {}) };
 };
 
 const unknownFile = Effect.fail(new ReviewError({ message: 'Unknown file.' }));
@@ -205,22 +254,22 @@ export const host = Effect.fn('host')(function* (
   const readMarks = Effect.fn('readMarks')(function* (review: OpenReview) {
     const { saved, problem } = yield* saving.withPermit(viewed.open(review.place));
     const known = new Map(saved.files.map((file) => [keyOf(file), file]));
-    const prints = new Map(saved.cleared?.map((file) => [keyOf(file), file.print]));
+    const cleared = new Map(saved.cleared?.map((file) => [keyOf(file), file]));
     const marks: ReadMarks = { viewed: [], parts: [], changed: [], returned: [], cleared: [] };
     let unread = problem;
 
     for (const [index, listed] of review.files.entries()) {
       const id = keyOf(markedFile(listed));
       const file = known.get(id);
-      const print = prints.get(id);
+      const clearing = cleared.get(id);
 
-      if (file || print !== undefined) {
+      if (file || clearing) {
         const now = yield* Effect.option(review.readChanges(index));
 
         if (Option.isNone(now)) {
           unread ??= 'Lagotto could not check every viewed file. Reload to try again.';
         } else {
-          compareMark(marks, index, { file, print, now: now.value });
+          compareMark(marks, index, { file, clearing, now: now.value });
         }
       }
     }
@@ -231,6 +280,26 @@ export const host = Effect.fn('host')(function* (
     const queue = readQueue(review, saved, returned);
 
     return { ...rest, queue, ...(unread === undefined ? {} : { problem: unread }) };
+  });
+
+  /** Remembers the base of a review that was read, or forgets one that is of no use any more. */
+  const saveBase = Effect.fn('saveBase')(function* (
+    { place, remembered }: OpenReview,
+    /** The one that was saved when the review started to load. */
+    before: ChosenBase | undefined,
+    /** The branch that the reader picked, if this load is about one. */
+    picked: string | null | undefined,
+  ) {
+    const { saved } = yield* viewed.open(place);
+
+    if (!isSameBase(remembered, saved.base)) {
+      const base: ChosenBase | undefined = remembered;
+      // One that was put aside, or kept because the pick was refused, must not replace what another window chose meanwhile.
+      const isPicked = base !== undefined && base.name === picked;
+      const isChosen = isPicked && base.isOff !== true;
+
+      yield* viewed.saveBase(place, remembered, (now) => isChosen || isSameBase(now, before));
+    }
   });
 
   const saveMarks = Effect.fn('saveMarks')(function* (
@@ -454,7 +523,7 @@ export const host = Effect.fn('host')(function* (
   };
 
   const handlers = Reviews.toLayer({
-    readReview: (_, { client }) => {
+    readReview: ({ base: picked }, { client }) => {
       const gate = reloads.get(client.id) ?? Semaphore.makeUnsafe(1);
 
       reloads.set(client.id, gate);
@@ -470,7 +539,21 @@ export const host = Effect.fn('host')(function* (
 
         const opened = yield* Clock.currentTimeMillis;
 
-        const review = yield* restore(Scope.provide(readReview(root), scope)).pipe(
+        let before: ChosenBase | undefined;
+        let name: string | null | undefined;
+
+        const ask = Effect.fnUntraced(function* (place: OpenReview['place']) {
+          const { saved } = yield* saving.withPermit(viewed.open(place));
+
+          before = saved.base;
+          name = picked && isPickedFor(picked, place) ? picked.name : undefined;
+
+          return askBase(place, before, name);
+        });
+
+        const reading = readReview(root, ask);
+
+        const review = yield* restore(Scope.provide(reading, scope)).pipe(
           Effect.onError(() => Scope.close(scope, Exit.void)),
         );
 
@@ -487,14 +570,31 @@ export const host = Effect.fn('host')(function* (
         sessions.set(client.id, { scope, review, opened });
         yield* Effect.forkIn(choices.remember(review.repository), lifetime);
 
-        const { branch, base, files, lagottoFile } = review;
-        const file = lagottoFile === undefined ? {} : { lagottoFile };
+        const problem = yield* saving
+          .withPermit(saveBase(review, before, name))
+          .pipe(Effect.match({ onSuccess: () => undefined, onFailure: ({ message }) => message }));
 
-        return { review: { branch, base, files, ...file }, marks, comments: commented };
+        const shown = Struct.pick(review, [
+          'branch',
+          'base',
+          'files',
+          'lagottoFile',
+          'defaultBase',
+          'leftBase',
+          'baseNote',
+        ]);
+
+        return {
+          review: shown,
+          // Marks and base share a file, so why it cannot be read says more than why it is not saved.
+          marks: { ...(problem === undefined ? {} : { problem }), ...marks },
+          comments: commented,
+        };
       });
 
       return gate.withPermit(Effect.uninterruptibleMask(reload));
     },
+    findBases: (_, { client }) => sessions.get(client.id)?.review.findBases ?? reviewGone,
     findChanges: (_, { client }) =>
       Effect.map(
         sessions.get(client.id)?.review.findChanges ?? reviewGone,

@@ -1,8 +1,16 @@
+import { Struct } from 'effect';
 import { expect, test } from 'vitest';
 
 import { printOf } from '../changedLines.ts';
 import type { LineRange } from '../lineRanges.ts';
-import { markViewed as markAt, placeViewed, readViewed, viewedFormat } from './viewed.ts';
+import { isEditedSince } from './queue.ts';
+import {
+  chooseBase,
+  markViewed as markAt,
+  placeViewed,
+  readViewed,
+  viewedFormat,
+} from './viewed.ts';
 import type { NewMark, ViewedFiles } from './viewed.ts';
 
 const file = { path: 'one.ts', deleted: false };
@@ -255,7 +263,7 @@ test('reads back the files to review, which the format before does not have', ()
 
   expect(viewedFormat.parse(text)).toEqual({ state: 'saved', saved: waiting });
 
-  expect(viewedFormat.parse(text.replace('"version":5', '"version":3'))).toEqual({
+  expect(viewedFormat.parse(text.replace('"version":7', '"version":3'))).toEqual({
     state: 'damaged',
   });
 });
@@ -316,7 +324,7 @@ test('reads back the cleared files, which the format before does not have', () =
 
   expect(viewedFormat.parse(text)).toEqual({ state: 'saved', saved: some });
 
-  expect(viewedFormat.parse(text.replace('"version":5', '"version":4'))).toEqual({
+  expect(viewedFormat.parse(text.replace('"version":7', '"version":4'))).toEqual({
     state: 'damaged',
   });
 });
@@ -345,6 +353,357 @@ test('clearing and undoing leave what another window viewed or put in Review', (
   expect(placeViewed(waiting, [clear])).toEqual(waiting);
   expect(placeViewed(waiting, [{ ...clear, waited: true }]).queue).toBeUndefined();
   expect(placeViewed(waiting, [{ ...clear, place: 'uncleared' }])).toEqual(waiting);
+});
+
+/** One file, as it differs from two bases. A parent branch made the first two lines. */
+const wide = {
+  ...added('a b c d'),
+  nexts: [1, 2, 3, 4],
+  rest: 'plain',
+  isPlain: true,
+  content: 'x',
+};
+
+const narrow = { ...wide, lines: ['c', 'd'], places: [3, 4], nexts: [3, 4] };
+const viewedAs = { ...file, viewed: true };
+
+const readOnly = ({ files }: ViewedFiles, now: Parameters<typeof readViewed>[1]) =>
+  files.map((known) => {
+    const { viewed, changed, returned: isReturned, left } = readViewed(known, now);
+
+    return { viewed, changed, isReturned, left };
+  });
+
+const quiet = { changed: false, isReturned: false };
+
+test('a file stays viewed when only what it is compared with changed', () => {
+  const read = markViewed(none, [{ ...viewedAs, changes: wide }]);
+
+  expect(readOnly(read, narrow)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+  expect(readOnly(read, wide)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+  expect(viewedFormat.parse(viewedFormat.format(read))).toEqual({ state: 'saved', saved: read });
+});
+
+test('a file that differs more from another base is viewed in part, and does not wait', () => {
+  const read = markViewed(none, [{ ...viewedAs, changes: narrow }]);
+
+  expect(readOnly(read, wide)).toEqual([{ ...quiet, viewed: false, left: 2 }]);
+
+  const more = markViewed(read, [{ ...viewedAs, changes: wide, lines: lines([[1, 1]]) }]);
+
+  expect(more.queue).toBeUndefined();
+  expect(readOnly(more, wide)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+});
+
+test('an edit at the same time as another base still counts', () => {
+  const read = markViewed(none, [{ ...viewedAs, changes: wide }]);
+  const edited = { ...narrow, content: 'y' };
+  const strict = { viewed: false, changed: true, isReturned: true, left: 0 };
+
+  expect(readOnly(read, edited)).toEqual([strict]);
+
+  // An older mark does not say what the file held.
+  const older = { files: read.files.map((known) => Struct.omit(known, ['read'])) };
+
+  expect(readOnly(older, narrow)).toEqual([strict]);
+});
+
+test('a rename or a mode that nobody saw keeps a file from being viewed', () => {
+  const read = markViewed(none, [{ ...viewedAs, changes: narrow }]);
+  const renamed = { ...narrow, rest: 'renamed', isPlain: false };
+
+  expect(readOnly(read, renamed)).toMatchObject([{ viewed: false, changed: true }]);
+});
+
+test('a part of a file that is all another base shows makes it viewed there', () => {
+  const some = markViewed(none, [{ ...viewedAs, changes: wide, lines: lines([[2, 4]]) }]);
+
+  expect(readOnly(some, narrow)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+  expect(readOnly(some, wide)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+});
+
+test('marks against one base stay when lines are marked against another one', () => {
+  const some = markViewed(none, [{ ...viewedAs, changes: wide, lines: lines([[1, 2]]) }]);
+  const all = markViewed(some, [{ ...viewedAs, changes: narrow }]);
+
+  expect(readOnly(all, wide)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+
+  const less = markViewed(all, [
+    { ...viewedAs, viewed: false, changes: narrow, lines: lines([[3, 3]]) },
+  ]);
+
+  expect(readOnly(less, wide)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+});
+
+test('a line that nobody saw is not viewed because another one has the same text', () => {
+  const here = { ...wide, lines: ['a', 'v'], places: [2, 3], nexts: [2, 3] };
+  const there = { ...wide, lines: ['v'], places: [9], nexts: [9] };
+  const read = markViewed(none, [{ ...viewedAs, changes: here }]);
+
+  expect(readOnly(read, there)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+
+  const gone = { ...wide, lines: ['a', 'v'], places: [2, -7], nexts: [2, 7] };
+  const goneThere = { ...wide, lines: ['v'], places: [-9], nexts: [9] };
+  const removed = markViewed(none, [{ ...viewedAs, changes: gone }]);
+
+  expect(readOnly(removed, goneThere)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+  expect(readOnly(removed, { ...goneThere, nexts: [7] })).toMatchObject([{ viewed: true }]);
+});
+
+test('knows which of more equal lines that were removed in one place are viewed', () => {
+  const block = {
+    ...wide,
+    lines: ['a', 'v', 'b', 'v', 'c'],
+    places: [-1, -2, -3, -4, -5],
+    nexts: [1, 1, 1, 1, 1],
+  };
+
+  const mark = (old: LineRange[], viewed = true) => ({
+    ...file,
+    viewed,
+    changes: block,
+    lines: lines([], old),
+  });
+
+  const some = markViewed(none, [mark([[1, 3]])]);
+
+  expect(readViewed(some.files[0]!, block).lines).toEqual(lines([], [[1, 3]]));
+
+  const all = markViewed(some, [mark([[4, 5]])]);
+
+  expect(readOnly(all, block)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+
+  const less = markViewed(all, [mark([[2, 2]], false)]);
+
+  expect(readOnly(less, block)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+
+  // Another base can have removed any of them.
+  const rest = { ...block, lines: ['b', 'v'], places: [-1, -2], nexts: [1, 1] };
+
+  expect(readOnly(all, rest)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+  expect(readOnly(less, rest)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+
+  // Marks against the other base do not cost any here.
+  const again = markViewed(all, [{ ...viewedAs, changes: rest }]);
+
+  expect(readOnly(again, block)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+});
+
+test('a line that was only on screen as unchanged is not viewed where it is a change', () => {
+  const both = { ...wide, extra: 1 };
+  const last = { ...wide, lines: ['d'], places: [4], nexts: [4] };
+  const whole = markViewed(none, [{ ...viewedAs, changes: both }]);
+
+  expect(readOnly(whole, both)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+  expect(readOnly(whole, last)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+  expect(viewedFormat.parse(viewedFormat.format(whole))).toEqual({ state: 'saved', saved: whole });
+
+  const some = markViewed(none, [{ ...viewedAs, changes: both, lines: lines([[2, 4]]) }]);
+
+  expect(readViewed(some.files[0]!, both).lines).toEqual(lines([[2, 4]]));
+
+  // With whitespace changes hidden it is on screen as a change.
+  const shown = lines([[1, 4]]);
+  const hiding = markViewed(none, [{ ...viewedAs, changes: both, shown }]);
+
+  expect(readOnly(hiding, last)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+});
+
+test('hiding whitespace changes does not make a line seen that the mark is not about', () => {
+  const both = { ...wide, extra: 1 };
+  const last = { ...wide, lines: ['d'], places: [4], nexts: [4] };
+  const shown = lines([[1, 4]]);
+  const whole = markViewed(none, [{ ...viewedAs, changes: both }]);
+
+  const less = markViewed(whole, [
+    { ...viewedAs, viewed: false, changes: both, shown, lines: lines([[1, 1]]) },
+  ]);
+
+  expect(readOnly(less, last)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+
+  const more = markViewed(less, [{ ...viewedAs, changes: both, shown, lines: lines([[4, 4]]) }]);
+
+  expect(readOnly(more, last)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+});
+
+const removing = (texts: string[]) => ({
+  ...wide,
+  lines: texts,
+  places: texts.map((_, index) => -1 - index),
+  nexts: texts.map(() => 1),
+});
+
+test('one of more equal removed lines only counts where the same lines were removed', () => {
+  const some = markViewed(none, [
+    { ...viewedAs, changes: removing(['a', 'v', 'b', 'v']), lines: lines([], [[3, 4]]) },
+  ]);
+
+  const { lines: still } = readViewed(some.files[0]!, removing(['b', 'v', 'c', 'v']));
+
+  expect(still).toEqual(lines([], [[1, 1]]));
+});
+
+test('marking and unmarking a line against one base keeps what was viewed against another', () => {
+  const other = { ...wide, lines: ['e'], places: [9], nexts: [9] };
+  const line = { ...viewedAs, changes: other, lines: lines([[9, 9]]) };
+  const all = markViewed(none, [{ ...viewedAs, changes: wide }]);
+  const less = markViewed(markViewed(all, [line]), [{ ...line, viewed: false }]);
+
+  expect(readOnly(less, wide)).toMatchObject([{ left: 0 }]);
+});
+
+test('a mark on one line leaves what the diff cannot tell about the others', () => {
+  const brace = { ...wide, lines: ['a', 'v'], places: [-1, -5], nexts: [1, 4] };
+  const braces = { ...wide, lines: ['a', 'v', 'v'], places: [-1, -5, -6], nexts: [1, 4, 4] };
+  const read = markViewed(none, [{ ...viewedAs, changes: brace }]);
+  const mark = { ...viewedAs, changes: braces };
+  const first = markViewed(read, [{ ...mark, lines: lines([], [[1, 1]]) }]);
+
+  expect(readOnly(first, brace)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+  expect(readOnly(first, braces)).toEqual([{ ...quiet, viewed: false, left: 2 }]);
+
+  const last = markViewed(first, [{ ...mark, lines: lines([], [[6, 6]]) }]);
+
+  expect(readOnly(last, brace)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+  expect(readOnly(last, braces)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+
+  const less = markViewed(last, [{ ...mark, viewed: false, lines: lines([], [[6, 6]]) }]);
+
+  expect(readOnly(less, brace)).toMatchObject([{ viewed: false }]);
+});
+
+test('a mark on one line leaves another one that was on screen as unchanged', () => {
+  const spaces = { ...wide, extra: 1 };
+  const read = markViewed(none, [{ ...viewedAs, changes: spaces }]);
+  const some = markViewed(read, [{ ...viewedAs, changes: wide, lines: lines([[1, 1]]) }]);
+
+  expect(readOnly(some, spaces)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+  expect(readOnly(some, wide)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+
+  const all = markViewed(some, [{ ...viewedAs, changes: wide, lines: lines([[4, 4]]) }]);
+
+  expect(readOnly(all, wide)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+});
+
+test('an older window that marks nothing new keeps the lines of the later version', () => {
+  const older = { ...wide, content: 'w' };
+  const read = markViewed(none, [{ ...viewedAs, changes: wide }], 2);
+  const again = markViewed(read, [{ ...viewedAs, changes: older }], 1);
+
+  expect(readOnly(again, narrow)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+});
+
+test('counts equal lines that were removed in one place', () => {
+  const once = { ...wide, lines: ['v', 'a'], places: [-1, 1], nexts: [1, 1] };
+  const twice = { ...wide, lines: ['v', 'v'], places: [-1, -2], nexts: [1, 1] };
+  const read = markViewed(none, [{ ...viewedAs, changes: once }]);
+
+  expect(readOnly(read, twice)).toEqual([{ ...quiet, viewed: false, left: 2 }]);
+});
+
+test('a whole file is not viewed against a base that shows the same text elsewhere', () => {
+  const here = { ...wide, lines: ['v'], places: [3], nexts: [3] };
+  const there = { ...here, places: [9], nexts: [9] };
+  const read = markViewed(none, [{ ...viewedAs, changes: here }]);
+
+  expect(readOnly(read, there)).toEqual([{ ...quiet, viewed: false, left: 1 }]);
+});
+
+test('an older window marks and unmarks its own lines while the file is the same', () => {
+  const older = { ...wide, lines: ['v', 'x'], places: [3, 11], nexts: [3, 11] };
+  const newer = { ...wide, lines: ['v', 'x'], places: [9, 11], nexts: [9, 11] };
+  const all = { ...wide, lines: ['v', 'v', 'x'], places: [3, 9, 11], nexts: [3, 9, 11] };
+
+  const some = markViewed(none, [{ ...viewedAs, changes: newer, lines: lines([[11, 11]]) }], 2);
+
+  const both = markViewed(some, [{ ...viewedAs, changes: older, lines: lines([[3, 3]]) }], 1);
+
+  expect(readOnly(both, newer)).toMatchObject([{ viewed: false, left: 1 }]);
+  expect(readOnly(both, all)).toMatchObject([{ viewed: false, left: 1 }]);
+
+  const read = markViewed(none, [{ ...viewedAs, changes: all }], 1);
+  const again = markViewed(read, [{ ...viewedAs, changes: older }], 2);
+
+  const less = markViewed(
+    again,
+    [{ ...viewedAs, viewed: false, changes: all, lines: lines([[9, 9]]) }],
+    1,
+  );
+
+  expect(readOnly(less, all)).toMatchObject([{ viewed: false, left: 1 }]);
+});
+
+test('finishing a file with whitespace changes hidden covers them against any base', () => {
+  const shown = lines([[3, 4]]);
+  const read = markViewed(none, [{ ...viewedAs, changes: wide, lines: shown, shown }]);
+
+  expect(readOnly(read, { ...wide, rest: 'other' })).toMatchObject([{ viewed: true, left: 0 }]);
+});
+
+test('a mode that nobody took in keeps a file from being viewed, against any base', () => {
+  const mode = { ...wide, rest: 'mode', isPlain: false };
+  const some = markViewed(none, [{ ...viewedAs, changes: mode, lines: lines([[1, 1]]) }], 2);
+  const all = markViewed(some, [{ ...viewedAs, changes: wide }], 1);
+
+  expect(readOnly(all, mode)).toMatchObject([{ viewed: false, left: 0 }]);
+
+  expect(readOnly(all, { ...narrow, rest: 'mode', isPlain: false })).toMatchObject([
+    { viewed: false, left: 0 },
+  ]);
+});
+
+test('taking away the mark of a line that only one diff shows lasts', () => {
+  const both = { ...wide, extra: 1 };
+  const all = markViewed(none, [{ ...viewedAs, changes: both }]);
+
+  const less = markViewed(all, [
+    { ...viewedAs, viewed: false, changes: both, lines: lines([[4, 4]]) },
+  ]);
+
+  const other = { ...both, lines: ['c', 'd'], places: [3, 4], nexts: [3, 4] };
+
+  expect(readOnly(less, both)).toMatchObject([{ viewed: false, left: 0 }]);
+  expect(readOnly(less, other)).toMatchObject([{ viewed: false, left: 0 }]);
+});
+
+test('lines marked after an edit count against another base too', () => {
+  const before = { ...wide, lines: ['a', 'b', 'c', 'e'], content: 'w' };
+  const some = markViewed(none, [{ ...viewedAs, changes: before, lines: lines([[3, 3]]) }]);
+  const more = markViewed(some, [{ ...viewedAs, changes: wide, lines: lines([[4, 4]]) }]);
+
+  expect(readOnly(more, narrow)).toEqual([{ ...quiet, viewed: true, left: 0 }]);
+});
+
+test('a cleared file stays cleared when only what it is compared with changed', () => {
+  const [cleared] = placeViewed(none, [{ ...file, place: 'cleared', changes: wide }]).cleared ?? [];
+
+  const edited = [narrow, { ...narrow, content: 'y' }].map(
+    (now) => cleared && isEditedSince(cleared, now),
+  );
+
+  const renamed = { ...narrow, rest: 'renamed', isPlain: false };
+
+  expect(edited).toEqual([false, true]);
+  expect(cleared && isEditedSince(cleared, renamed)).toBe(true);
+});
+
+const commit = 'c'.repeat(40);
+
+test('keeps the chosen base with the marks, until another choice', () => {
+  const base = { name: 'parent', commit };
+  const chosen = chooseBase(markViewed(none, [{ ...viewedAs, changes: wide }]), base);
+
+  expect(viewedFormat.parse(viewedFormat.format(chosen))).toEqual({
+    state: 'saved',
+    saved: chosen,
+  });
+
+  const more = placeViewed(markViewed(chosen, [{ ...viewedAs, viewed: false, changes: wide }]), [
+    { ...file, place: 'review' },
+  ]);
+
+  expect(more).toEqual({ files: [], base, queue: [file] });
+  expect(chooseBase(more, undefined)).toEqual({ files: [], queue: [file] });
 });
 
 test('reads version 1', () => {
@@ -378,7 +737,10 @@ test.for([
   ['{"version":0,"files":[]}', 'retired'],
   ['{"version":2,"files":[' + entry + ',"extra":1}]}', 'damaged'],
   ['{"version":3,"files":[' + entry + ',"extra":3}]}', 'damaged'],
-  ['{"version":6,"files":[]}', 'newer'],
+  ['{"version":5,"files":[' + entry + ',"read":{}}]}', 'damaged'],
+  ['{"version":6,"files":[],"base":{"name":"a","commit":"' + commit + '"}}', 'damaged'],
+  ['{"version":7,"files":[],"base":{"name":"a","commit":"--all"}}', 'damaged'],
+  ['{"version":8,"files":[]}', 'newer'],
 ] as const)('reads %s as %s', ([text, state]) => {
   expect(viewedFormat.parse(text)).toEqual({ state });
 });

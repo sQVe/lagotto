@@ -42,6 +42,10 @@ const props = {
   alone: undefined,
   recent: [],
   unchanged: [],
+  base: 'origin/main',
+  bases: undefined,
+  basesProblem: undefined,
+  askedBases: 0,
   fileFolds: { open: true, closed: true },
   folderFolds: { open: true, closed: true },
 };
@@ -800,6 +804,33 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(rows).toExist();
       yield* TestClock.adjust('50 millis');
       yield* play.expect(rows).toBeAbsent();
+    }),
+  );
+
+  it.effect('compares with another branch in two keys', () =>
+    Effect.gen(function* () {
+      const bases = {
+        parent: { name: 'feat/parent', files: 3 },
+        default: { name: 'origin/main', files: 12 },
+        others: ['fix/older'],
+      };
+
+      const play = yield* HtmlPlay.make(CommandMenu, { ...props, bases });
+
+      yield* play.press('b');
+      expect(play.root.emitted).toEqual([{ _tag: 'OpenedBases' }]);
+      yield* play.keydown(search, 'Enter');
+      expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedBase', name: 'feat/parent' });
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
+  it.effect('says that the branches are still being read', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* play.press('b');
+      yield* play.expect(Locator.text('Reading branches…')).toExist();
     }),
   );
 });
