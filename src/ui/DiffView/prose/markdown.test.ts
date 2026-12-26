@@ -448,6 +448,16 @@ test('presents simple YAML as column headings and values while keeping nested YA
   expect(nested[0]?.parts[0]?.text).toBe('project:\n  name: Lagotto');
 });
 
+test('shows simple YAML with Windows line endings as the same table', () => {
+  const rows = compareDocuments(
+    reconstruct('', ['@@ -0,0 +1,4 @@\n+---\r\n+title: Keys\r\n+owner: Ada\r\n+---\r\n']),
+  );
+
+  const texts = rows[0]?.parts.map((part) => part.text);
+
+  expect(texts).toEqual(['title', '\t', 'owner', '\n', 'Keys', '\t', 'Ada']);
+});
+
 test('keeps moved YAML values in their own columns', () => {
   const rows = compareDocuments(
     reconstruct('---\na: patch\nb: minor\n---\n', [

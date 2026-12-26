@@ -110,3 +110,9 @@ test('the cells of front matter are found in the lines of their fields', () => {
     ],
   ]);
 });
+
+test('the cells of front matter with Windows line endings end where their text does', () => {
+  const source = '---\na: b\nc: "d \\u0041"\n---';
+
+  expect(written(source.replaceAll('\n', '\r\n'))).toEqual(written(source));
+});

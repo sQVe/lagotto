@@ -254,7 +254,9 @@ export const paragraphs = (
       return source;
     }
 
-    const text = lines.slice(1, end - 1).join('\n');
+    // YAML would take a carriage return after the last field as a part of it.
+    const written = lines.slice(0, end - 1).map((line) => line.replace(/\r$/u, ''));
+    const text = written.slice(1).join('\n');
 
     if (text.trim() === '') {
       add(0, end, emptyFrontMatter, [{ text: '', marks: [] }]);
@@ -273,7 +275,7 @@ export const paragraphs = (
 
     const row = add(0, end, style, parts);
 
-    const origins = fields ? originsOfFields(fields, lines, 1) : originsOfText(text, lines, 1);
+    const origins = fields ? originsOfFields(fields, written, 1) : originsOfText(text, written, 1);
 
     place(row, origins);
 
