@@ -3,7 +3,7 @@ import type { ListedBranch } from './review.ts';
 const week = 604_800_000;
 
 const isGone = ({ remote, isEdited }: ListedBranch) => remote === 'deleted' && !isEdited;
-const hasChanges = ({ isAhead, isEdited }: ListedBranch) => isAhead || isEdited;
+const hasChanges = ({ isAhead, isEdited }: ListedBranch) => isAhead !== false || isEdited;
 
 /** Which of two worktrees at the same commit to list: the one that is pushed, or else the oldest. */
 const preferCopy = (one: ListedBranch, other: ListedBranch) =>
