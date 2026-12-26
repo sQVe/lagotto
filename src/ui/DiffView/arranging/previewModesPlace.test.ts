@@ -120,6 +120,18 @@ const openReview = (guidePages: number[]) => {
 
   draw();
 
+  const readPreview = async () => {
+    const view = await loadDocument(
+      1,
+      guide,
+      async () => base,
+      async (page) => patches[page - 1] ?? '',
+      new AbortController().signal,
+    );
+
+    documents.loaded.set(1, view);
+  };
+
   return {
     modes,
     scrollTo,
@@ -134,16 +146,13 @@ const openReview = (guidePages: number[]) => {
     goToPage(page: number) {
       scrollTo(laid.plan.blocks.find((block) => block.page === page)?.top ?? 0);
     },
+    /** Reads the preview while its file is off the screen. */
+    async readAhead() {
+      await readPreview();
+      refresh(1);
+    },
     async finishReading() {
-      const view = await loadDocument(
-        1,
-        guide,
-        async () => base,
-        async (page) => patches[page - 1] ?? '',
-        new AbortController().signal,
-      );
-
-      documents.loaded.set(1, view);
+      await readPreview();
       modes.loaded(1);
     },
   };
@@ -170,6 +179,19 @@ test('keeps the change at the top when the preview cannot be drawn', () => {
   modes.giveUp(1);
 
   expect([fileAtTop(), pageAtTop()]).toEqual([1, 2]);
+});
+
+test('opens the source at the change at the top when the preview was read off the screen', async () => {
+  const { modes, pageAtTop, scrollTo, goToPage, readAhead } = openReview([6, 6, 40]);
+
+  goToPage(3);
+  modes.turn(1, true);
+  scrollTo(0);
+  await readAhead();
+  goToPage(2);
+  modes.turn(1, false);
+
+  expect(pageAtTop()).toBe(2);
 });
 
 test('keeps the last file current when its preview is too short to stay at the top', async () => {
