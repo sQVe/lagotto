@@ -37,6 +37,7 @@ const pane = {
   removeEventListener: () => {},
   remove: () => {},
   toggleAttribute: () => {},
+  querySelector: () => null,
 };
 
 beforeEach(() => {

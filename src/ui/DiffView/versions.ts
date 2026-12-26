@@ -223,6 +223,11 @@ export const swapVersions = <Given extends Request>(
     version.show();
   };
 
+  // Page Down and the arrow keys only scroll what has the focus.
+  if (document.activeElement === document.body) {
+    shown.focus();
+  }
+
   if (before) {
     showFirst(shown).catch(reportError);
   }
