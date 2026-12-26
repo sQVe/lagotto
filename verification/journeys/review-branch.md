@@ -1146,7 +1146,9 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
    Expect a stop at each edit, and at the comment on the line that nobody edited. Comment on a line
    and copy, then delete the line and load. Expect the comment at the red line.
 6. Copy the same comments again, edit and load. Expect the same time as before.
-7. Commit the edits, then rebase onto a newer main and load. Expect no edits from main.
+7. Commit the edits, then rebase onto a newer main and load. Expect no edits from main. Rebase onto
+   a main that edits one of your lines, and keep only yours. Expect the line of main in red and
+   yours in green.
 8. Hide the sidebar. Expect the line beside the button that opens it while its edits are new and
    while they are shown, and not over the name of the file.
 9. Press Ctrl+R while the edits are shown. Expect the whole branch, and a gray line when nothing was

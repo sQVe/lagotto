@@ -21,8 +21,19 @@ when newer changes load, so copying changes nothing on screen.
 
 Write both versions as Git trees in a temporary repository that borrows the objects of the reader's
 one. Nothing is written to the reader's repository. When the base has moved, merge the earlier tree
-onto the new base first, and let the changes of the branch win a conflict. What a rebase brought in
-then stays out. When the old base is gone, there is nothing to compare with.
+onto the new base first. What a rebase brought in then stays out.
+
+Where the two conflict, let the changes of the branch win, so that the comparison shows how the
+conflict was solved. When the version on screen has only the side of the branch there, show the side
+of the base as removed instead. A solution that leaves out what the base had is then seen, unless
+the line beside it was edited too.
+
+What a lower pull request brought to the base is not left out by the ones above it. For each file
+that conflicts, find the newest version in the branch whose changes the base has already, and merge
+from there. The commits of the branch can be gone after a rebase. Then nothing counts as landed,
+because an edit too many is better than one that nobody sees.
+
+When the old base is gone, there is nothing to compare with.
 
 A patch does not hold the content of a picture. Write a stand-in that differs when its content does,
 so the comparison says that it changed and no more. A stand-in knows the id of the content, so it
@@ -33,13 +44,14 @@ Show the comparison over a connection of its own, like a newer load in
 working files.
 
 Marks stay those of the whole review. A line viewed in the comparison is marked where the whole
-review shows the same line. A line that only the comparison shows, such as one that was put back, is
-not viewed with its file, and is remembered until the next load. Comments stay at their lines too.
-The comparison shows their code even when nobody edited it, and the hotkeys for the next change stop
-there. A picture without edits is listed for its comment, with words in place of lines. Those lines
-count as not viewed until the reader has been there, because an earlier mark says nothing about the
-comment. A comment on a line that was removed since stays at the red line. When the line was removed
-before the start, the comment goes to the line above, with the code it was about.
+review shows the same line. An edit that only the comparison shows, such as a line that was put
+back, is not viewed with its file, and is remembered until the next load. Comments stay at their
+lines too. The comparison shows their code even when nobody edited it, and the hotkeys for the next
+change stop there. A picture without edits is listed for its comment, with words in place of lines.
+Those lines count as not viewed until the reader has been there, because an earlier mark says
+nothing about the comment. A comment on a line that was removed since stays at the red line. When
+the line was removed before the start, the comment goes to the line above, with the code it was
+about.
 
 Keep the files beside the comments in the data folder, readable only by the user. Keep the last five
 loads of a branch and the start, and forget them after 90 days, like the marks in
@@ -58,7 +70,9 @@ than 64 MB of changes is not kept.
 The first load against another branch has nothing to compare with, also when Lagotto chose that
 branch because the one before was merged.
 
-An edit that conflicts with the new base can show up as a change that nobody made since.
+When a lower pull request lands in another form than the branch has, the comparison shows the
+difference. A base that holds more than the branch at the same lines can show up as an edit that
+nobody made since.
 
 ## Alternatives considered
 

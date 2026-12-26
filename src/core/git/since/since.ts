@@ -13,11 +13,17 @@ import { linesOf } from '../versions.ts';
 import type { CommentedFile } from './commented.ts';
 import { lineMap } from './lineMap.ts';
 import type { LineMap } from './lineMap.ts';
+import { moveTree } from './moving.ts';
 import { splitHunks, splitPatch } from './sections.ts';
 import { openSince, sectionsOf } from './showing.ts';
 import type { Diff, Listed, Whole } from './showing.ts';
-import { makeScratch, moveTree, takeSame, writeTree } from './trees.ts';
+import { makeScratch, takeSame, writeTree } from './trees.ts';
 import type { Version } from './trees.ts';
+
+interface Earlier extends Version {
+  /** The commit that was checked out. */
+  readonly head: string;
+}
 
 interface Opened {
   readonly whole: Whole;
@@ -77,13 +83,18 @@ const mapsOf = ({ listed, sections }: Diff) => {
 };
 
 const compareWith = Effect.fn('compareSince')(
-  function* ({ whole, now, folder, scratch, written }: Opened, start: Version) {
+  function* ({ whole, now, folder, scratch, written }: Opened, start: Earlier) {
     const { tree: after } = written;
     const earlier = yield* writeTree(scratch, start, folder + '/index');
     const isMoved = start.base !== now.base;
 
     const moved = isMoved
-      ? yield* moveTree(scratch, earlier.tree, { from: start.base, to: now.base })
+      ? yield* moveTree(scratch, earlier.tree, {
+          from: start.base,
+          to: now.base,
+          head: start.head,
+          now: after,
+        })
       : earlier.tree;
 
     const before = yield* takeSame(scratch, { ...earlier, tree: moved }, written);
@@ -179,7 +190,7 @@ export const openVersion: (
   {
     /** The same for the same code on the same base, also when Git writes the patch in another way. */
     readonly print: string;
-    readonly compareSince: (start: Version) => Effect.Effect<Since, ReviewError, Services>;
+    readonly compareSince: (start: Earlier) => Effect.Effect<Since, ReviewError, Services>;
   },
   ReviewError,
   Services
@@ -194,7 +205,7 @@ export const openVersion: (
 
     return {
       print: now.base + ' ' + written.tree,
-      compareSince: (start: Version) =>
+      compareSince: (start: Earlier) =>
         compareWith({ whole, now, folder, scratch, written }, start),
     };
   },

@@ -42,7 +42,10 @@ const start = Effect.fn('start')(function* () {
   const load = Effect.fnUntraced(function* () {
     const review = yield* readReview(root);
 
-    return { review, version: { base: review.mergeBase, patch: yield* review.readWhole } };
+    return {
+      review,
+      version: { base: review.mergeBase, head: review.head, patch: yield* review.readWhole },
+    };
   });
 
   const compare = Effect.fnUntraced(function* (
@@ -207,6 +210,139 @@ it.live(
 );
 
 it.live(
+  'shows what the base had when a conflict kept only the branch',
+  () =>
+    Effect.gen(function* () {
+      const { write, run, load, compare } = yield* start();
+
+      yield* write('edited.ts', edited({ 30: 'send(x, retries)' }));
+      yield* write('moved.ts', edited({ 30: 'mine' }));
+      yield* write('kept.ts', edited({ 30: 'mine' }));
+      yield* run('commit', '-qam', 'Ours');
+
+      const before = yield* load();
+
+      yield* run('switch', '-q', 'main');
+      yield* write('edited.ts', edited({ 30: 'send(check(x))' }));
+      yield* write('kept.ts', edited({ 30: 'theirs' }));
+      yield* run('rm', '-q', 'moved.ts');
+      yield* run('commit', '-qam', 'Theirs');
+      yield* run('switch', '-q', 'feature');
+      // Keeps the branch in every conflict, as an agent can do.
+      yield* run('merge', '-q', '-s', 'ours', '--no-edit', 'main');
+      yield* write('kept.ts', edited({ 30: 'both' }));
+
+      const { since, names, pages } = yield* compare(before);
+
+      expect(names).toEqual(['A moved.ts', 'M edited.ts', 'M kept.ts']);
+      expect(since.edits).toBe(3);
+
+      expect(changedIn(yield* pages('edited.ts'))).toEqual([
+        '-send(check(x))',
+        '+send(x, retries)',
+      ]);
+
+      // Both sides are in the solution, so it is compared with what was on screen.
+      expect(changedIn(yield* pages('kept.ts'))).toEqual(['-mine', '+both']);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live.each([
+  ['as it was', edited({ 30: 'below' }), [], []],
+  ['with a fix elsewhere in the file', edited({ 5: 'fix', 30: 'below' }), [], []],
+  [
+    'and then got a fix in the same line',
+    edited({ 30: 'send(check(x))' }),
+    ['M edited.ts'],
+    ['-send(check(x))', '+mine'],
+  ],
+] as const)('knows that a lower branch landed %s', ([, landed, files, expected]) =>
+  Effect.gen(function* () {
+    const { write, run, load, compare } = yield* start();
+
+    yield* write('edited.ts', edited({ 30: 'below' }));
+    yield* write('added.ts', 'below\n');
+    yield* run('add', '.');
+    yield* run('commit', '-qm', 'Below');
+    yield* write('edited.ts', edited({ 30: 'mine' }));
+    yield* write('added.ts', 'mine\n');
+    yield* run('commit', '-qam', 'Mine');
+
+    const before = yield* load();
+
+    yield* run('switch', '-q', 'main');
+    yield* write('edited.ts', edited({ 30: 'below' }));
+    yield* write('added.ts', 'below\n');
+    yield* run('add', '.');
+    yield* run('commit', '-qm', 'Below (#1)');
+    yield* write('edited.ts', landed);
+    yield* run('commit', '--allow-empty', '-qam', 'Fix');
+    yield* run('switch', '-q', 'feature');
+    yield* run('rebase', '-q', '-X', 'theirs', '--onto', 'main', 'feature~1');
+
+    const { names, pages } = yield* compare(before);
+
+    expect(names).toEqual(files);
+    expect(changedIn(yield* pages('edited.ts'))).toEqual(expected);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live(
+  'moves folders and submodules, and does without the merge tools of the reader',
+  () =>
+    Effect.gen(function* () {
+      const { files, root, write, run, load, compare } = yield* start();
+
+      const link = (digit: string) =>
+        run('update-index', '--add', '--cacheinfo', '160000,' + digit.repeat(40) + ',sub');
+
+      yield* run('switch', '-q', 'main');
+      yield* files.makeDirectory(root + '/one');
+      yield* write('one/a.ts', edited({}));
+      yield* write('one/b.ts', edited({ 1: 'b' }));
+      yield* write('.gitattributes', '*.ts merge=own\n');
+      yield* run('config', 'merge.own.driver', 'echo driver > %A; false');
+      yield* run('add', '.');
+      yield* link('1');
+      yield* run('commit', '-qm', 'Folder');
+      yield* run('switch', '-q', 'feature');
+      yield* run('rebase', '-q', 'main');
+      yield* write('one/new.ts', 'new\n');
+      yield* write('edited.ts', edited({ 30: 'mine' }));
+      yield* run('add', 'one', 'edited.ts');
+      yield* link('2');
+      yield* run('commit', '-qm', 'Mine');
+
+      const before = yield* load();
+
+      yield* run('switch', '-q', 'main');
+      yield* run('mv', 'one', 'two');
+      yield* write('edited.ts', edited({ 30: 'theirs' }));
+      yield* run('add', 'edited.ts');
+      yield* link('3');
+      yield* run('commit', '-qm', 'Theirs');
+      yield* run('switch', '-q', 'feature');
+      yield* run('reset', '-q', '--soft', 'main');
+      yield* write('edited.ts', edited({ 30: 'mine' }));
+      yield* files.remove(root + '/one', { recursive: true });
+      yield* files.makeDirectory(root + '/two', { recursive: true });
+      yield* write('two/new.ts', 'new\n');
+      yield* write('two/a.ts', edited({}));
+      yield* write('two/b.ts', edited({ 1: 'b' }));
+      yield* run('add', '.');
+      yield* link('3');
+      yield* run('commit', '-qm', 'Mine');
+
+      const { names, pages } = yield* compare(before);
+
+      expect(names).toEqual(['M edited.ts', 'M sub']);
+      expect(changedIn(yield* pages('edited.ts'))).toEqual(['-theirs', '+mine']);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
   'compares with odd files and settings there',
   () =>
     Effect.gen(function* () {
@@ -249,7 +385,10 @@ it.live(
       const read = Effect.gen(function* () {
         const review = yield* readReview(partial);
 
-        return { review, version: { base: review.mergeBase, patch: yield* review.readWhole } };
+        return {
+          review,
+          version: { base: review.mergeBase, head: review.head, patch: yield* review.readWhole },
+        };
       });
 
       const before = yield* read;
@@ -298,7 +437,7 @@ it.live(
       const { load } = yield* start();
       const { review, version } = yield* load();
       const opened = yield* openVersion(review, version);
-      const gone = { base: 'a'.repeat(40), patch: Buffer.of() };
+      const gone = { base: 'a'.repeat(40), head: 'a'.repeat(40), patch: Buffer.of() };
       const error = yield* Effect.flip(opened.compareSince(gone));
 
       expect(error.message).toBe('Git could not build an earlier version.');
