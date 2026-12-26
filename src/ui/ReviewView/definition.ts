@@ -83,10 +83,8 @@ export const copiedComments = {
   comments: Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.String })),
 };
 
-/** What is hidden is about the project that was open then. */
 export const changedChoices = {
   changes: ChoiceChanges,
-  project: Schema.optionalKey(Schema.String),
 };
 
 export const ReviewMessage = UiSchema.TaggedEnum({

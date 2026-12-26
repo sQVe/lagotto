@@ -312,7 +312,7 @@ it.effect('Show all only ends a search when no file is hidden', () =>
     scene.childEmit(CommandMenu, { _tag: 'PickedAll' }).expectExact(KeepFocus.make({}));
     scene.resolve(KeepFocus, ReviewMessage.MovedFocus());
     scene.childEmit(FileFilter, { _tag: 'TypedHide', patterns: '' });
-    scene.resolve(SaveChoices, saved({ hide: '' }));
+    scene.resolve(SaveChoices, saved({ elsewhere: { '/code/lagotto/.git': '' } }));
 
     scene
       .expect(Locator.text('1 hidden'))

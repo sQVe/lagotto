@@ -472,3 +472,34 @@ it('waits only for the project that the open one was reached from', () => {
 
   expect(listed).not.toEqual([]);
 });
+
+it('keeps the path of a picked project when names match', () => {
+  const twin = project('shop', { folder: '/other/shop', path: '~/shop backup/shop' });
+  const found = [...inAll, foundIn([branch('a', 1)], twin)];
+  const place = { projects: [...projects, twin] };
+  const groups = listIn({ found }, '/work/feat-two', place);
+  const picked = groups.find(({ name }) => name === 'shop · ~/shop backup/shop')?.picked;
+  const query = picked?.message.replace(/^name /u, '') + ' a';
+  const matches = listIn({ found, query }, '/work/feat-two', place);
+
+  expect(matches.flatMap(({ commands }) => commands.map(({ message }) => message))).toEqual([
+    '/work/a',
+  ]);
+});
+
+it('keeps a project reachable when every relevant branch is in Recent', () => {
+  const found = [foundIn(branches), foundIn([branch('only', 1)], shop)];
+  const place = { projects, visited: ['/work/only'] };
+  const groups = listIn({ found, showsQuiet: true }, '/work/main', place);
+
+  expect(groups.flatMap(({ commands }) => commands.map(({ message }) => message))).toContain(
+    'name shop',
+  );
+});
+
+it('does not offer a partial match while a matching project has yet to answer', () => {
+  const found = [foundIn([branch('shop-fix', 1)])];
+  const finding = [shop.folder];
+
+  expect(listIn({ found, finding, query: 'shop' }, '/work/main', { projects })).toEqual([]);
+});

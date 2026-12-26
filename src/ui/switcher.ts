@@ -42,7 +42,17 @@ interface Rows<M> {
   readonly turnedQuiet: M;
 }
 
-type Command<M> = PaletteGroup<M>['commands'][number];
+interface BranchRow {
+  readonly branch: ListedBranch;
+  readonly words?: readonly string[];
+  readonly note?: string;
+}
+
+interface BranchGroup {
+  readonly name: string;
+  readonly project?: Project;
+  readonly items: readonly BranchRow[];
+}
 
 /** Whether the branches of the open project are known. */
 const isListed = ({
@@ -60,14 +70,22 @@ export const isReady = ({
   gaveUp,
   projects,
   problem,
-}: Pick<typeof Switcher.Type, 'found' | 'finding' | 'gaveUp' | 'problem'> &
+  query,
+}: Pick<typeof Switcher.Type, 'found' | 'finding' | 'gaveUp' | 'problem' | 'query'> &
   Pick<Place, 'projects'>): boolean => {
   const open = projects.find(({ current }) => current)?.folder;
   // Another project can answer late, and then names the one before an earlier review.
   const before = found.find(({ repository }) => repository === open)?.before;
   const isFound = found.some(({ repository }) => repository === before);
   const isBeingRead = before !== undefined && finding.includes(before);
-  const isWaiting = isBeingRead && !isFound && !gaveUp;
+
+  // A project that has yet to answer can outrank a partial branch match.
+  const pending =
+    query.trim() === ''
+      ? isBeingRead && !isFound
+      : finding.some((folder) => !found.some((item) => item.repository === folder));
+
+  const isWaiting = pending && !gaveUp;
   const isKnown = isListed({ found, projects }) && !isWaiting;
 
   return problem !== undefined || isKnown;
@@ -243,13 +261,14 @@ const listQuiet = <M>(
   projects: readonly Project[],
   isOpen: boolean,
   { named, turnedQuiet }: Rows<M>,
+  headingOf: (project: Project) => string,
 ): PaletteGroup<M> => {
-  const rows = projects.map(({ folder, name, path }) => ({
-    label: folder,
-    name,
-    note: path,
+  const rows = projects.map((project) => ({
+    label: project.folder,
+    name: project.name,
+    note: project.path,
     icon: icons.folder,
-    message: named(name),
+    message: named(headingOf(project)),
   }));
 
   const turn = {
@@ -262,13 +281,7 @@ const listQuiet = <M>(
   return { name: '', commands: [...(isOpen ? rows : []), turn] };
 };
 
-const prepareGroups = <M>(
-  { found, left, problem }: Listing,
-  { folder: current, visited, projects }: Place,
-  rows: Rows<M>,
-) => {
-  const isOpenListed = isListed({ found, projects });
-  const leftIn = new Map(left.map((counted) => [counted.folder, counted.left]));
+const prepareGroups = ({ found }: Listing, { folder: current, visited, projects }: Place) => {
   const foundIn = new Map(found.map((listed) => [listed.repository, listed]));
   // Most readers look for a branch of the project that is open.
   const ordered = projects.toSorted((one, other) => Number(other.current) - Number(one.current));
@@ -289,53 +302,36 @@ const prepareGroups = <M>(
     relevant: relevantBranches(branches, { opened, now }),
   }));
 
-  const describe = (branch: ListedBranch, named: readonly string[] = []): Command<M> => {
-    const unviewed = leftIn.get(branch.folder);
-
-    return {
-      ...drawBranch(branch, { now, current, words: named }),
-      aside: unviewed === undefined ? '' : plural(unviewed, 'file') + ' left',
-      message: rows.picked(branch.folder),
-    };
-  };
-
   /** Two projects can have the same name. */
   const headingOf = ({ name, path }: Project) =>
     projects.filter((other) => other.name === name).length > 1 ? name + ' · ' + path : name;
 
-  const failed = projects.flatMap((project) =>
-    project.current && !isOpenListed && problem !== undefined
-      ? [
-          {
-            name: headingOf(project),
-            commands: [
-              {
-                label: problem,
-                name: problem,
-                icon: icons.branch,
-                disabled: true,
-                message: rows.turnedQuiet,
-              },
-            ],
-          },
-        ]
-      : [],
-  );
-
-  return { listed, describe, headingOf, failed, opened, everything, current, visited, projects };
+  return { listed, headingOf, opened, everything, current, visited, projects, now };
 };
 
-const searchGroups = <M>(
-  { listed, describe, headingOf, failed, current, projects }: ReturnType<typeof prepareGroups<M>>,
-  words: readonly string[],
-): readonly PaletteGroup<M>[] => {
+const searchGroups = (
+  { listed, headingOf, current, projects }: ReturnType<typeof prepareGroups>,
+  query: string,
+): readonly BranchGroup[] => {
+  const picked = projects
+    .filter((project) => {
+      const heading = headingOf(project);
+
+      return heading !== project.name && query.startsWith(heading + ' ');
+    })
+    .toSorted((one, other) => other.path.length - one.path.length)[0];
+
+  const remaining = picked ? query.slice(headingOf(picked).length) : query;
+  const words = wordsOf(remaining);
+  const scope = listed.filter(({ project }) => !picked || picked === project);
   const isCurrent = ({ folder }: ListedBranch) => folder === current;
 
-  const groups = listed.map(({ project, branches, relevant }) => {
+  const groups = scope.map(({ project, branches, relevant }) => {
     const name = headingOf(project);
     const isNamed = wordsOf(project.name).every((word) => words.includes(word));
     // Nobody types a part of the only project's name to find it, but a click fills it in whole.
-    const isAsked = projects.length > 1 || isNamed;
+    const usesProject = projects.length > 1 || isNamed;
+    const isAsked = !picked && usesProject;
 
     // Words that name the project leave the others to find its branches.
     const others = words.filter((word) => {
@@ -353,11 +349,11 @@ const searchGroups = <M>(
         Number(isCurrent(one)) - Number(isCurrent(other)) || rankOf(other) - rankOf(one),
     );
 
-    const drawFound = (branch: ListedBranch) => {
+    const matched = (branch: ListedBranch) => {
       const text = textOf(project, branch);
       const own = words.filter((word) => text.includes(word));
 
-      return describe(branch, [...new Set([...own, ...others])]);
+      return { branch, words: [...new Set([...own, ...others])] };
     };
 
     const [first] = sorted;
@@ -366,30 +362,23 @@ const searchGroups = <M>(
 
     return {
       rank: first === undefined || isCurrent(first) ? -1 : (best ?? 0),
-      group: { name, commands: sorted.map(drawFound) },
+      group: { name, items: sorted.map(matched) },
     };
   });
 
   const sorted = groups.toSorted((one, other) => other.rank - one.rank || 0);
 
-  // Enter picks the first row, so what is wrong comes after what was found.
-  return [...sorted.map(({ group }) => group), ...failed];
+  return sorted.map(({ group }) => group);
 };
 
-const browseGroups = <M>(
-  {
-    listed,
-    describe,
-    headingOf,
-    failed,
-    current,
-    visited,
-    opened,
-    everything,
-  }: ReturnType<typeof prepareGroups<M>>,
-  showsQuiet: boolean,
-  rows: Rows<M>,
-): readonly PaletteGroup<M>[] => {
+const browseGroups = ({
+  listed,
+  headingOf,
+  current,
+  visited,
+  opened,
+  everything,
+}: ReturnType<typeof prepareGroups>): readonly BranchGroup[] => {
   const isRelevant = new Set(listed.flatMap(({ relevant }) => relevant));
 
   // The one that the reader just left is always there, so that Enter goes back to it.
@@ -406,8 +395,8 @@ const browseGroups = <M>(
     const project = projectOf(branch);
 
     return {
-      ...describe(branch),
-      ...(project && !project.current && { note: headingOf(project), keepsNote: true }),
+      branch,
+      ...(project && !project.current && { note: headingOf(project) }),
     };
   };
 
@@ -426,30 +415,20 @@ const browseGroups = <M>(
 
     return {
       name: headingOf(project),
-      picked: { message: rows.named(project.name), says: 'Show all its branches' },
-      commands: shown.map((branch) => describe(branch)),
+      project,
+      items: shown.map((branch) => ({ branch })),
     };
   });
 
-  const quiet = listed.filter(({ project, relevant }) => !project.current && relevant.length === 0);
+  return [{ name: 'Recent', items: recent.map(describeRecent) }, ...groups];
+};
 
-  const hidden =
-    quiet.length === 0
-      ? []
-      : [
-          listQuiet(
-            quiet.map(({ project }) => project),
-            showsQuiet,
-            rows,
-          ),
-        ];
+const orderedBranches = (listing: Listing, place: Place) => {
+  const prepared = prepareGroups(listing, place);
+  const searching = listing.query.trim() !== '';
+  const groups = searching ? searchGroups(prepared, listing.query) : browseGroups(prepared);
 
-  return [
-    ...failed,
-    { name: 'Recent', commands: recent.map(describeRecent) },
-    ...groups,
-    ...hidden,
-  ];
+  return { groups, searching, now: prepared.now, headingOf: prepared.headingOf };
 };
 
 /** The branches to go to. Nothing typed starts with the last one, so that Enter goes back. */
@@ -458,29 +437,70 @@ export const listGroups = <M>(
   place: Place,
   rows: Rows<M>,
 ): readonly PaletteGroup<M>[] => {
-  // An early Enter would otherwise open another branch than the one before.
   if (!isReady({ ...listing, projects: place.projects })) {
     return [];
   }
 
-  const groups = prepareGroups(listing, place, rows);
-  const words = wordsOf(listing.query);
+  const { groups, now, headingOf, searching } = orderedBranches(listing, place);
+  const leftIn = new Map(listing.left.map(({ folder, left }) => [folder, left]));
+  const quiet: Project[] = [];
 
-  return words.length > 0
-    ? searchGroups(groups, words)
-    : browseGroups(groups, listing.showsQuiet, rows);
+  const drawGroup = ({ name, project, items }: BranchGroup): PaletteGroup<M> => {
+    if (project && !project.current && items.length === 0) {
+      quiet.push(project);
+    }
+
+    return {
+      name,
+      ...(project && { picked: { message: rows.named(name), says: 'Show all its branches' } }),
+      commands: items.map(({ branch, words = [], note }) => {
+        const unviewed = leftIn.get(branch.folder);
+
+        return {
+          ...drawBranch(branch, { now, current: place.folder, words }),
+          ...(note !== undefined && { note, keepsNote: true }),
+          aside: unviewed === undefined ? '' : plural(unviewed, 'file') + ' left',
+          message: rows.picked(branch.folder),
+        };
+      }),
+    };
+  };
+
+  const rendered = groups.map(drawGroup);
+
+  if (quiet.length > 0) {
+    rendered.push(listQuiet(quiet, listing.showsQuiet, rows, headingOf));
+  }
+
+  const { problem, found } = listing;
+  const open = place.projects.find(({ current }) => current);
+
+  if (open && problem !== undefined && !isListed({ found, projects: place.projects })) {
+    const command = {
+      label: problem,
+      name: problem,
+      icon: icons.branch,
+      disabled: true,
+      message: rows.turnedQuiet,
+    };
+
+    const failed = { name: headingOf(open), commands: [command] };
+
+    // Enter picks the first match, so an error goes below search results.
+    return searching ? [...rendered, failed] : [failed, ...rendered];
+  }
+
+  return rendered;
 };
 
 const listFolders = (switcher: typeof Switcher.Type, place: Place) => {
-  const rows = {
-    picked: (folder: string) => folder,
-    named: () => undefined,
-    turnedQuiet: undefined,
-  };
+  if (!isReady({ ...switcher, projects: place.projects })) {
+    return [];
+  }
 
-  return listGroups<string | undefined>(switcher, place, rows).flatMap(({ commands: listed }) =>
-    listed.flatMap(({ message }) => (message === undefined ? [] : [message])),
-  );
+  const { groups } = orderedBranches(switcher, place);
+
+  return groups.flatMap(({ items }) => items.map(({ branch }) => branch.folder));
 };
 
 /** What Enter picks when nobody moved through the list. */

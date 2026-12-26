@@ -904,3 +904,39 @@ it.effect('fills in the name of a project, with the cursor after it', () =>
     expect(story.model).toMatchObject({ switcher: { query: 'there ' } });
   }),
 );
+
+it.effect('waits for the project typed before Enter even when another branch matches', () =>
+  Effect.gen(function* () {
+    const story = yield* startTwo;
+
+    const local = {
+      ...found,
+      branches: found.branches.map((branch) => Object.assign({}, branch, { name: 'there-fix' })),
+    };
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+    story.send(ReviewMessage.TypedBranch({ query: 'there' })).keepPending(FindBranches);
+    story.send(ReviewMessage.EnteredBranch()).keepPending(FindBranches);
+
+    story
+      .resolve(
+        FindBranches,
+        ReviewMessage.FoundBranches({ repository: '/repos/here', found: local }),
+      )
+      .keepPending(FindBranches)
+      .keepPending(WaitForProject);
+
+    expect(story.model).toMatchObject({ load: { step: 'none' }, switcher: { isEntered: true } });
+
+    story.resolve(
+      FindBranches,
+      ReviewMessage.FoundBranches({ repository: '/repos/there', found: others }),
+    );
+
+    story.resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }));
+    story.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    expect(story.model).toMatchObject({ load: { folder: '/work/a' } });
+    story.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'Gone' }));
+  }),
+);

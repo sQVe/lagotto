@@ -7,7 +7,9 @@ import { loaded, marks, review } from '../../../tests/reviewStories.ts';
 import { FadeSwitcher, FocusDiff } from './browser.ts';
 import { ReviewMessage } from './definition.ts';
 import { ReadAgain, ReadReview, SaveChoices, UseVersion } from './host.ts';
+import { openReview } from './opening.ts';
 import { ReviewViewNoDeps } from './ReviewView.ts';
+import { showNewer } from './versions/newer.ts';
 
 const projectsAt = (open: string) =>
   ['here', 'there'].map((name) => ({
@@ -69,7 +71,9 @@ const openIn = (
 
 const changes = { hide: '*.lock' };
 const project = '/repos/here';
-const failed = ReviewMessage.FailedSave({ changes, project, message: 'It is full.' });
+const replace = (hide: string) => ({ elsewhere: { [project]: hide } });
+const add = (patterns: readonly string[]) => ({ alsoElsewhere: { [project]: patterns } });
+const failed = ReviewMessage.FailedSave({ changes: replace(changes.hide), message: 'It is full.' });
 
 describe('the hidden files of a project', () => {
   it.effect('stay with it when another one opens, also when they are not saved', () =>
@@ -96,7 +100,7 @@ describe('the hidden files of a project', () => {
 
       expect(story.model).toMatchObject({
         choices: { hide: '*.lock' },
-        unsaved: { hide: '*.lock' },
+        unsaved: replace('*.lock'),
       });
     }),
   );
@@ -125,7 +129,7 @@ describe('the hidden files of a project', () => {
         .send(ReviewMessage.PickedChoices({ changes: added }))
         .resolve(
           SaveChoices,
-          ReviewMessage.FailedSave({ changes: added, project, message: 'It is full.' }),
+          ReviewMessage.FailedSave({ changes: add(added.hideAlso), message: 'It is full.' }),
         );
 
       openIn(story, { folder: '/there/topic', open: 'there', hide: '*.md' });
@@ -148,7 +152,7 @@ describe('the hidden files of a project', () => {
         .send(ReviewMessage.PickedChoices({ changes: added }))
         .resolve(
           SaveChoices,
-          ReviewMessage.FailedSave({ changes: added, project, message: 'It is full.' }),
+          ReviewMessage.FailedSave({ changes: add(added.hideAlso), message: 'It is full.' }),
         );
 
       openIn(story, { folder: '/there/topic', open: 'there', hide: '*.md' });
@@ -157,7 +161,7 @@ describe('the hidden files of a project', () => {
 
       expect(story.model).toMatchObject({
         choices: { hide: '*.snap, *.lock' },
-        unsaved: { hideAlso: ['*.lock'] },
+        unsaved: add(['*.lock']),
       });
     }),
   );
@@ -172,7 +176,7 @@ describe('the hidden files of a project', () => {
         .send(ReviewMessage.PickedChoices({ changes: added }))
         .resolve(
           SaveChoices,
-          ReviewMessage.FailedSave({ changes: added, project, message: 'It is full.' }),
+          ReviewMessage.FailedSave({ changes: add(added.hideAlso), message: 'It is full.' }),
         );
 
       openIn(story, { folder: '/there/topic', open: 'there', hide: '*.md', elsewhere });
@@ -194,7 +198,7 @@ describe('the hidden files of a project', () => {
         .send(ReviewMessage.PickedChoices({ changes: added }))
         .resolve(
           SaveChoices,
-          ReviewMessage.FailedSave({ changes: added, project, message: 'It is full.' }),
+          ReviewMessage.FailedSave({ changes: add(added.hideAlso), message: 'It is full.' }),
         );
 
       openIn(story, { folder: '/there/topic', open: 'there', hide: '*.md' });
@@ -209,7 +213,7 @@ describe('the hidden files of a project', () => {
         ReviewMessage.FailedSave({ changes: retry, message: 'It is full.' }),
       );
 
-      expect(story.model).toMatchObject({ unsaved: { hideAlso: ['*.lock'], wrap: false } });
+      expect(story.model).toMatchObject({ unsaved: { ...add(['*.lock']), wrap: false } });
     }),
   );
 
@@ -224,7 +228,7 @@ describe('the hidden files of a project', () => {
         .send(ReviewMessage.PickedChoices({ changes: added }))
         .resolve(
           SaveChoices,
-          ReviewMessage.FailedSave({ changes: added, project, message: 'It is full.' }),
+          ReviewMessage.FailedSave({ changes: add(added.hideAlso), message: 'It is full.' }),
         );
 
       openIn(story, { folder: '/there/topic', open: 'there', hide: '*.md' });
@@ -252,7 +256,7 @@ describe('the hidden files of a project', () => {
       story.send(ReviewMessage.PickedChoices({ changes })).keepPending(SaveChoices);
 
       story
-        .resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: early, project }))
+        .resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: replace(early.hide) }))
         .keepPending(SaveChoices);
 
       openIn(story, {
@@ -282,10 +286,10 @@ describe('the hidden files of a project', () => {
         story.send(ReviewMessage.PickedChoices({ changes: added })).keepPending(SaveChoices);
 
         story
-          .resolve(SaveChoices, ReviewMessage.SavedChoices({ changes, project }))
+          .resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: replace(changes.hide) }))
           .keepPending(SaveChoices);
 
-        story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: added, project }));
+        story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: add(added.hideAlso) }));
 
         // Another window added one more meanwhile.
         const elsewhere = { [project]: '*.lock, *.snap, *.md' };
@@ -305,8 +309,8 @@ describe('the hidden files of a project', () => {
       story.send(ReviewMessage.PickedChoices({ changes: two }));
 
       story.expectExact(
-        SaveChoices.make({ changes: one, project }),
-        SaveChoices.make({ changes: two, project }),
+        SaveChoices.make({ changes: add(one.hideAlso) }),
+        SaveChoices.make({ changes: add(two.hideAlso) }),
       );
 
       openIn(story.keepPending(SaveChoices), {
@@ -315,14 +319,25 @@ describe('the hidden files of a project', () => {
         hide: '*.md',
       });
 
-      const lost = ReviewMessage.FailedSave({ changes: one, project, message: 'It is full.' });
+      const lost = ReviewMessage.FailedSave({ changes: add(one.hideAlso), message: 'It is full.' });
       const unsaved = { alsoElsewhere: { [project]: ['*.lock'] } };
 
       story.resolve(SaveChoices, lost);
       expect(story.model).toMatchObject({ choices: { hide: '*.md' }, unsaved });
       // The other one is still to be saved.
-      story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: two, project }));
+      story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: add(two.hideAlso) }));
       expect(story.model).toMatchObject({ unsaved });
     }),
   );
+});
+
+it.each([review.branch, 'another'])('refreshes known projects on loading %s', (branch) => {
+  const repositories = projectsAt('here');
+  const model = openReview({ ...loaded, repositories: repositories.slice(0, 1) });
+  const elsewhere = { '/repos/there': 'private.txt' };
+  const chosen = { repositories, choices: { ...loaded.choices, elsewhere } };
+  const next = showNewer(model, { ...loaded, review: { ...review, branch }, version: 1, chosen });
+
+  expect(next.repositories).toEqual(repositories);
+  expect(next.choices.elsewhere).toEqual(elsewhere);
 });

@@ -241,13 +241,12 @@ export class SaveChoices extends Command.Service<SaveChoices>()('lagotto/ui/Save
     Effect.gen(function* () {
       const { current } = yield* Connections;
 
-      return ({ changes, ...about }) =>
+      return ({ changes }) =>
         Effect.flatMap(current, (client) => client.saveChoices({ changes })).pipe(
           Effect.timeout('30 seconds'),
           Effect.match({
-            onSuccess: () => ReviewMessage.SavedChoices({ changes, ...about }),
-            onFailure: (error) =>
-              ReviewMessage.FailedSave({ changes, ...about, message: explain(error) }),
+            onSuccess: () => ReviewMessage.SavedChoices({ changes }),
+            onFailure: (error) => ReviewMessage.FailedSave({ changes, message: explain(error) }),
           }),
         );
     }),

@@ -66,8 +66,18 @@ const goOn = (model: Ready) => {
   return first === undefined ? countNext(settled) : goTo(settled, first);
 };
 
-const searchFor = (model: Ready, query: string) =>
-  countNext({ ...model, switcher: { ...model.switcher, query, isEntered: false } });
+const searchFor = (model: Ready, query: string) => {
+  const switcher = { ...model.switcher, query, isEntered: false, gaveUp: false };
+  const next = countNext({ ...model, switcher });
+  const place = placeOf(model);
+  const known = isReady({ ...switcher, ...place, gaveUp: true });
+
+  if (known && !isReady({ ...switcher, ...place })) {
+    return { model: next.model, run: [WaitForProject.make({ opening: switcher.opening })] };
+  }
+
+  return next;
+};
 
 /** Opens the list of branches and goes to another one. */
 export const switchingUpdates = {
@@ -127,7 +137,11 @@ export const switchingUpdates = {
       return model;
     }
 
-    // An early Enter was for the project that is missing, so the reader has to pick again.
+    if (isReady({ ...model.switcher, ...placeOf(model) })) {
+      return model;
+    }
+
+    // The missing project might have been first. Let the reader pick from the partial list.
     const switcher = { ...model.switcher, gaveUp: true, isEntered: false };
     const next = countNext({ ...model, switcher });
 
@@ -235,6 +249,7 @@ export const switchingUpdates = {
         found: switcher.found.filter((other) => other.repository !== repository),
         finding: switcher.finding.filter((other) => other !== repository),
         problem,
+        isEntered: switcher.isEntered && switcher.query.trim() === '',
       },
     });
 

@@ -204,12 +204,11 @@ export const showNewer = (
     load: { step: 'none' as const, version, view: 'newest' as const },
     loadProblem: undefined,
     newer: undefined,
+    ...choicesFor(model, chosen),
   };
 
   // Only what belongs to the window stays.
   if (isOtherReview(review, model.review)) {
-    const chosenNow = choicesFor(model, chosen);
-
     const kept = Struct.pick(model, [
       'problem',
       'settings',
@@ -223,10 +222,16 @@ export const showNewer = (
     ]);
 
     return {
-      ...openReview({ review, marks, comments, ...chosenNow }),
+      ...openReview({
+        review,
+        marks,
+        comments,
+        choices: current.choices,
+        repositories: current.repositories,
+      }),
       ...kept,
-      unsaved: chosenNow.unsaved,
-      saving: chosenNow.saving,
+      unsaved: model.unsaved,
+      saving: model.saving,
       ...current,
       visited: visitedAfter(model, review.folder),
       baseNotice: describeBase(model, review),
