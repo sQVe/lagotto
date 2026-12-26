@@ -50,7 +50,7 @@ const both = ['child.txt', 'parent.txt'];
 const cases: readonly (readonly [
   string,
   Step,
-  { base: string; files: string[]; left?: object },
+  { base: string; files: string[]; left?: object; isGone?: boolean },
 ])[] = [
   ['nothing', () => Effect.succeed(''), { base: 'parent', files: own }],
   [
@@ -69,9 +69,13 @@ const cases: readonly (readonly [
         Effect.andThen(git('commit', '-q', '--amend', '-m', 'Amended')),
         Effect.andThen(git('checkout', '-q', 'child')),
       ),
-    { base: 'parent', files: own },
+    { base: 'parent', files: own, isGone: false },
   ],
-  ['being deleted', ({ git }) => git('branch', '-qD', 'parent'), { base: 'parent', files: own }],
+  [
+    'being deleted',
+    ({ git }) => git('branch', '-qD', 'parent'),
+    { base: 'parent', files: own, isGone: true },
+  ],
   [
     'a squash merge',
     ({ git }) =>
@@ -81,7 +85,7 @@ const cases: readonly (readonly [
         Effect.andThen(git('branch', '-qD', 'parent')),
         Effect.andThen(git('checkout', '-q', 'child')),
       ),
-    { base: 'parent', files: own },
+    { base: 'parent', files: own, isGone: true },
   ],
   [
     'a squash merge and a rebase of this branch',
@@ -116,9 +120,15 @@ it.effect.each(cases)('compares with the parent after %s', ([, happen, wanted]) 
     yield* happen(repository);
     const review = yield* read({ name: 'parent', commit: tip });
 
-    expect({ base: review.base, files: namesOf(review), left: review.leftBase }).toEqual({
+    const { base, leftBase: left, baseNote: note } = review;
+
+    expect({ base, files: namesOf(review), left, note }).toEqual({
       left: undefined,
+      note: undefined,
       ...wanted,
+      ...(wanted.isGone === undefined
+        ? {}
+        : { isGone: undefined, note: { kind: 'earlier', commit: tip, isGone: wanted.isGone } }),
     });
 
     const { defaultBase, remembered } = review;
@@ -173,6 +183,7 @@ it.effect('compares with the parent when both merged the default branch', () =>
     const review = yield* read({ name: 'parent' });
 
     expect(review.remembered).toEqual({ name: 'parent', commit: tip });
+    expect(review.baseNote).toEqual({ kind: 'mixed' });
     // What came from main shows too, but not what came from the parent.
     expect(namesOf(review)).toEqual(['child.txt', 'second.txt']);
   }).pipe(Effect.provide(NodeServices.layer)),
@@ -373,6 +384,301 @@ it.effect('lists the branches to compare with, the newest first', () =>
 
     expect(others.toSorted()).toEqual(['elsewhere', 'older', 'origin/odd', 'upstream/fork']);
     expect(others.at(-1)).toBe('older');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+const suggested = (name: string) => ({ kind: 'suggested', name });
+const branchOf = 'branch.child.gh-merge-base';
+
+/** Merges the branch into its parent on the remote, while the parent here stays behind. */
+const takeIn = ({ git, commit }: Pick<Parameters<Step>[0], 'git' | 'commit'>) =>
+  git('checkout', '-q', '--detach').pipe(
+    Effect.andThen(commit('merged.txt')),
+    Effect.andThen(git('update-ref', 'refs/remotes/origin/parent', 'HEAD')),
+    Effect.andThen(git('checkout', '-q', 'child')),
+  );
+
+const parents: readonly (readonly [string, Step, object | undefined])[] = [
+  ['a parent', () => Effect.succeed(''), suggested('parent')],
+  [
+    'the closest of two parents',
+    ({ git, commit }) =>
+      git('checkout', '-qb', 'middle').pipe(
+        Effect.andThen(commit('middle.txt')),
+        Effect.andThen(git('checkout', '-q', 'child')),
+        Effect.andThen(git('merge', '-q', '--ff-only', 'middle')),
+        Effect.andThen(commit('last.txt')),
+      ),
+    suggested('middle'),
+  ],
+  [
+    'a parent that is only on the remote',
+    ({ git, tip }) =>
+      git('branch', '-qD', 'parent').pipe(
+        Effect.andThen(git('update-ref', 'refs/remotes/origin/parent', tip)),
+      ),
+    suggested('parent'),
+  ],
+  [
+    'a copy of the branch, or its older version on the remote',
+    ({ git }) =>
+      git('branch', '-qD', 'parent').pipe(
+        Effect.andThen(git('branch', 'copy')),
+        Effect.andThen(git('update-ref', 'refs/remotes/origin/child', 'HEAD~1')),
+      ),
+    undefined,
+  ],
+  [
+    'a parent that moved on, while its own parent did not',
+    ({ git, commit }) =>
+      git('checkout', '-qb', 'last').pipe(
+        Effect.andThen(commit('last.txt')),
+        Effect.andThen(git('checkout', '-q', 'child')),
+        Effect.andThen(commit('later.txt')),
+        Effect.andThen(git('branch', '-qm', 'child', 'middle')),
+        Effect.andThen(git('branch', '-qm', 'last', 'child')),
+        Effect.andThen(git('checkout', '-q', 'child')),
+      ),
+    undefined,
+  ],
+  [
+    'a parent, and a smaller branch that was merged into this one',
+    ({ git, commit }) =>
+      git('checkout', '-qb', 'lib', 'main').pipe(
+        Effect.andThen(commit('lib.txt')),
+        Effect.andThen(git('checkout', '-q', 'parent')),
+        Effect.andThen(commit('second.txt')),
+        Effect.andThen(git('checkout', '-q', 'child')),
+        Effect.andThen(git('merge', '-q', '--no-edit', 'parent')),
+        Effect.andThen(git('merge', '-q', '--no-edit', 'lib')),
+      ),
+    undefined,
+  ],
+  [
+    'a parent that moved on, and a smaller branch that was merged into this one',
+    ({ git, commit }) =>
+      git('checkout', '-qb', 'lib', 'main').pipe(
+        Effect.andThen(commit('lib.txt')),
+        Effect.andThen(git('checkout', '-q', 'parent')),
+        Effect.andThen(commit('second.txt')),
+        Effect.andThen(git('checkout', '-q', 'child')),
+        Effect.andThen(git('merge', '-q', '--no-edit', 'parent')),
+        Effect.andThen(git('merge', '-q', '--no-edit', 'lib')),
+        Effect.andThen(git('checkout', '-q', 'parent')),
+        Effect.andThen(commit('later.txt')),
+        Effect.andThen(git('checkout', '-q', 'child')),
+      ),
+    undefined,
+  ],
+  [
+    'a parent, and a branch of the same size that was merged into this one',
+    ({ git, commit }) =>
+      git('checkout', '-qb', 'lib', 'main').pipe(
+        Effect.andThen(commit('lib.txt')),
+        Effect.andThen(git('checkout', '-q', 'child')),
+        Effect.andThen(git('merge', '-q', '--no-edit', 'lib')),
+      ),
+    undefined,
+  ],
+  [
+    'a parent that this branch was merged into on the remote',
+    ({ git, commit }) => takeIn({ git, commit }),
+    undefined,
+  ],
+  [
+    'a parent that this branch was merged into on the remote, and a branch merged into this one',
+    ({ git, commit }) =>
+      git('checkout', '-qb', 'lib', 'main').pipe(
+        Effect.andThen(commit('lib.txt')),
+        Effect.andThen(git('checkout', '-q', 'child')),
+        Effect.andThen(git('merge', '-q', '--no-edit', 'lib')),
+        Effect.andThen(takeIn({ git, commit })),
+      ),
+    undefined,
+  ],
+  [
+    'a noted parent that this branch was merged into on the remote',
+    ({ git, commit }) =>
+      takeIn({ git, commit }).pipe(Effect.andThen(git('config', branchOf, 'parent'))),
+    undefined,
+  ],
+  [
+    'a branch that is built on this one',
+    ({ git, commit }) =>
+      git('checkout', '-qb', 'next').pipe(
+        Effect.andThen(commit('next.txt')),
+        Effect.andThen(git('checkout', '-q', 'child')),
+      ),
+    suggested('parent'),
+  ],
+  [
+    'its own version on a fork, which is not a parent',
+    ({ git }) =>
+      git('branch', '-qD', 'parent').pipe(
+        Effect.andThen(git('update-ref', 'refs/remotes/fork/child', 'HEAD~1')),
+      ),
+    undefined,
+  ],
+  [
+    'the default branch of a remote that is ahead',
+    ({ git }) =>
+      git('update-ref', 'refs/remotes/origin/main', 'parent').pipe(
+        Effect.andThen(git('branch', '-qD', 'parent')),
+      ),
+    undefined,
+  ],
+  [
+    'a branch at the same commit, which can be a copy or the parent',
+    ({ git }) => git('branch', 'copy'),
+    undefined,
+  ],
+  [
+    'a noted parent while this branch has no commits yet',
+    ({ git }) => git('branch', 'middle').pipe(Effect.andThen(git('config', branchOf, 'middle'))),
+    suggested('middle'),
+  ],
+  [
+    'a branch that moved on, which can be a sibling',
+    ({ git, commit }) =>
+      git('checkout', '-q', 'parent').pipe(
+        Effect.andThen(commit('later.txt')),
+        Effect.andThen(git('checkout', '-q', 'child')),
+      ),
+    undefined,
+  ],
+  [
+    'a branch that moved on, but that a tool noted as the parent',
+    ({ git, commit }) =>
+      git('checkout', '-q', 'parent').pipe(
+        Effect.andThen(commit('later.txt')),
+        Effect.andThen(git('checkout', '-q', 'child')),
+        Effect.andThen(git('config', branchOf, 'parent')),
+      ),
+    suggested('parent'),
+  ],
+  [
+    'the default branch as the noted parent, with an old copy here',
+    ({ git }) =>
+      git('update-ref', 'refs/remotes/origin/main', 'parent').pipe(
+        Effect.andThen(git('branch', '-qD', 'parent')),
+        Effect.andThen(git('config', branchOf, 'main')),
+      ),
+    undefined,
+  ],
+  [
+    'a noted parent that is merged',
+    ({ git }) =>
+      git('branch', '-qf', 'main', 'parent').pipe(
+        Effect.andThen(git('config', branchOf, 'parent')),
+      ),
+    undefined,
+  ],
+];
+
+it.effect.each(parents)('knows what to suggest with %s', ([, happen, note]) =>
+  Effect.gen(function* () {
+    const repository = yield* prepare();
+
+    yield* happen(repository);
+    const review = yield* repository.read();
+
+    expect(review.base).toBe('main');
+    expect(review.baseNote).toEqual(note);
+
+    const { parent, isGuess } = yield* review.findBases;
+    const name = note && 'name' in note ? note.name : undefined;
+
+    if (name !== undefined) {
+      expect([parent?.name, isGuess]).toEqual([name, undefined]);
+    }
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('lists a branch that shares commits first, and says that it is a guess', () =>
+  Effect.gen(function* () {
+    const { git, commit, read } = yield* prepare();
+
+    yield* git('checkout', '-qb', 'next');
+    yield* commit('next.txt');
+    yield* git('checkout', '-q', 'parent');
+    yield* commit('later.txt');
+    yield* git('checkout', '-q', 'child');
+    const { findBases } = yield* read();
+
+    // What is built on this branch has nothing to compare with.
+    expect(yield* findBases).toEqual({
+      parent: { name: 'parent', files: 1 },
+      isGuess: true,
+      default: { name: 'main', files: 2 },
+      others: ['next'],
+    });
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('finds a parent that moved on behind many merged branches', () =>
+  Effect.gen(function* () {
+    const { git, commit, read } = yield* prepare();
+
+    yield* git('checkout', '-q', 'parent');
+    yield* commit('later.txt');
+    yield* git('checkout', '-q', 'child');
+
+    const numbers = Array.from({ length: 21 }, (_, side) => side);
+
+    const sides = yield* Effect.forEach(numbers, (side) =>
+      git('commit-tree', 'main^{tree}', '-p', 'main', '-m', 'Side ' + String(side)),
+    );
+
+    const merged = sides.flatMap((side) => ['-p', side]);
+    const all = ['commit-tree', 'child^{tree}', '-p', 'child', ...merged, '-m', 'All'];
+    const head = yield* git(...all);
+
+    yield* git('reset', '-q', '--hard', head);
+
+    const review = yield* read();
+
+    expect(review.baseNote).toBeUndefined();
+    expect(yield* review.findBases).toMatchObject({ parent: { name: 'parent' }, isGuess: true });
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('lists the closest branch first while this one has no commits yet', () =>
+  Effect.gen(function* () {
+    const { git, read } = yield* prepare();
+
+    yield* git('checkout', '-qb', 'new');
+    const { baseNote, findBases } = yield* read();
+
+    expect(baseNote).toBe(undefined);
+    expect(yield* findBases).toMatchObject({ parent: { name: 'child', files: 0 }, isGuess: true });
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('lists the branches for what is checked out now', () =>
+  Effect.gen(function* () {
+    const { git, commit, tip, read } = yield* prepare();
+
+    yield* git('checkout', '-qb', 'later');
+    yield* commit('later.txt');
+    yield* git('checkout', '-q', 'child');
+    const { findBases } = yield* read({ name: 'parent', commit: tip });
+
+    expect((yield* findBases).parent?.name).toBe('parent');
+    yield* git('checkout', '-q', 'later');
+
+    const { parent, others } = yield* findBases;
+
+    expect([parent?.name, others]).toEqual(['child', ['parent']]);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('suggests nothing again to who went back to the default branch', () =>
+  Effect.gen(function* () {
+    const { tip, read } = yield* prepare();
+    const review = yield* read({ name: 'parent', commit: tip, isOff: true });
+
+    expect(review.base).toBe('main');
+    expect(review.baseNote).toBe(undefined);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

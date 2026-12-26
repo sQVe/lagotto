@@ -54,3 +54,14 @@ test('typing finds any branch', () => {
 
   expect(rowsOf('origin/main', 'zzz')).toEqual([]);
 });
+
+test('says when it only guesses which branch this one is built on', () => {
+  const [first] = rowsOf('origin/main', '', { ...bases, isGuess: true });
+
+  expect(first).toEqual([
+    'Shares commits with this branch',
+    ...parent.slice(1),
+    false,
+    'feat/parent',
+  ]);
+});

@@ -27,7 +27,7 @@ export const listBases = <M>(
     return [];
   }
 
-  const { parent, default: usual, others } = bases;
+  const { parent, isGuess, default: usual, others } = bases;
 
   const describe = (name: string, files?: number) => ({
     label: name,
@@ -54,7 +54,7 @@ export const listBases = <M>(
   }
 
   const first = {
-    name: 'This branch is built on',
+    name: isGuess ? 'Shares commits with this branch' : 'This branch is built on',
     commands: parent ? [describe(parent.name, parent.files)] : [],
   };
 

@@ -200,15 +200,16 @@ Use a review with several files and comments in more than one of them.
 Create a repository with a branch `parent` on `main` that changes two files, and a branch `child` on
 that with one more file. Also create an unrelated branch. Check out `child`.
 
-1. Point at “against main” under the name of the branch. Expect a tooltip with the key B. Click it
-   and expect the list “Compare with”, with `main` first and marked as current, with its number of
-   files. Expect the other branches below it, the newest first, without `child`.
+1. Expect a gray icon beside “against main” under the name of the branch. Point at the line and
+   expect a tooltip with the key B, which says that this branch is built on `parent`. Click it and
+   expect the list “Compare with”, with `parent` first under “This branch is built on”, then `main`,
+   which is marked as current. Expect their numbers of files, and the other branches below them, the
+   newest first, without `child`.
 2. Type a part of `parent` and press Enter. Expect the old review with “comparing with parent…”
    until the new one is ready. Then expect “against parent” and only the file of `child`, without a
    mark for updated files.
-3. Press B, then Enter. Expect `main` again. Press them again and expect `parent`, which now shows
-   under “This branch is built on”. Open the list from Diff view in Ctrl+K too, and close it with
-   Escape and B.
+3. Press B, then Enter. Expect `main` again. Press them again and expect `parent`, both times
+   without an icon. Open the list from Diff view in Ctrl+K too, and close it with Escape and B.
 4. Mark a file as viewed against `parent`. Go to `main` and expect it viewed there too, unless
    `parent` changes it as well. Comment on a file that only `main` shows, then go to `parent`.
    Expect the comment in the list, with “not changed since parent”.
@@ -216,7 +217,8 @@ that with one more file. Also create an unrelated branch. Check out `child`.
    and expect the icon gone. Load newer changes with the sidebar closed and expect the two buttons
    and the file name not to overlap.
 6. Restart with `parent` chosen. Expect the review against `parent`. Amend the commit on `parent`,
-   delete it, and load again after each. Expect the same review and no notice of changes.
+   delete it, and load again after each. Expect the same review and no notice of changes, with a
+   clock beside “against parent”. Expect its tooltip to say what happened and the earlier commit.
 7. Merge the old commit of `parent` into `main` and load again. Expect the review against `main`,
    with a notice that says why. Close the notice.
 8. Pick a branch that shares no commits with `child`. Expect the review to stay against the same

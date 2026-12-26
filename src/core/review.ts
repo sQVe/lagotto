@@ -88,6 +88,21 @@ export const ReviewFile = Schema.Struct({
   reason: Schema.optionalKey(Schema.String),
 });
 
+/** What the reader should know about the commit that the review compares with. */
+export const BaseNote = Schema.Union([
+  /** It is the default branch, while this branch is built on another one. */
+  Schema.Struct({ kind: Schema.Literal('suggested'), name: Schema.String }),
+  /** The chosen branch does not have it any more. */
+  Schema.Struct({
+    kind: Schema.Literal('earlier'),
+    commit: Schema.String,
+    /** Whether that branch is deleted, and not just rewritten. */
+    isGone: Schema.Boolean,
+  }),
+  /** Changes from the default branch show too, because only this branch has them merged. */
+  Schema.Struct({ kind: Schema.Literal('mixed') }),
+]);
+
 export const Review = Schema.Struct({
   branch: Schema.String,
   base: Schema.String,
@@ -101,6 +116,7 @@ export const Review = Schema.Struct({
       isMerged: Schema.Boolean,
     }),
   ),
+  baseNote: Schema.optionalKey(BaseNote),
   lagottoFile: Schema.optionalKey(LagottoFile),
   files: Schema.Array(ReviewFile),
 });
@@ -425,6 +441,8 @@ const CountedBase = Schema.Struct({
 export const Bases = Schema.Struct({
   /** The branch that this one is built on. */
   parent: Schema.optionalKey(CountedBase),
+  /** Whether it only shares commits with this one. */
+  isGuess: Schema.optionalKey(Schema.Literal(true)),
   default: CountedBase,
   /** The other ones, the newest first. */
   others: Schema.Array(Schema.String),

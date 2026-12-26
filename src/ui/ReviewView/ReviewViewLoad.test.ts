@@ -577,6 +577,34 @@ it.effect('names another branch that is checked out, without a number', () =>
   }),
 );
 
+const baseNotes = [
+  [undefined, 'against main, Compare with another branch'],
+  [
+    { kind: 'suggested', name: 'feat/one' },
+    'against main, Compare with another branch, Built on feat/one, so its changes show too',
+  ],
+  [
+    { kind: 'earlier', commit: 'abcdef0123', isGone: false },
+    'against main, Compare with another branch, Rewritten, so this uses its old commit abcdef0',
+  ],
+  [
+    { kind: 'mixed' },
+    'against main, Compare with another branch, Also shows changes merged in from main',
+  ],
+] as const;
+
+it.effect.each(baseNotes)('says what to know about the base: %j', ([baseNote, label]) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const opened = first();
+    const review = { ...opened.review, base: 'main', ...(baseNote ? { baseNote } : {}) };
+    const against = Locator.attr('aria-label', label);
+
+    scene.resolve(ReadReview, { ...opened, review }).expectMount(ResizePanel({}));
+    scene.expect(against).toHaveText('against main');
+  }),
+);
+
 it.effect('loads with the button, which shows that it is busy and then goes away', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
