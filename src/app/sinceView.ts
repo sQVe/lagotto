@@ -1,0 +1,197 @@
+import { Effect } from 'effect';
+import type { FileSystem, Scope } from 'effect';
+import type { ChildProcessSpawner } from 'effect/process';
+
+import type { SavedComment } from '../core/comments/comments.ts';
+import type { readReview } from '../core/git/git.ts';
+import { linesInWhole, linesLeft, viewedEdits, viewedSince } from '../core/git/since/carry.ts';
+import type { Carried } from '../core/git/since/carry.ts';
+import type { Since } from '../core/git/since/since.ts';
+import { addLines, countLines, noLines, removeLines } from '../core/lineRanges.ts';
+import type { Lines } from '../core/lineRanges.ts';
+import type { Comments, Mark, Marks, Part, Placed, ReviewError } from '../core/review.ts';
+import { keyOf } from '../core/viewed/queue.ts';
+import { commentedFiles, moveComments, placeIn } from './sinceComments.ts';
+
+type Whole = Effect.Success<ReturnType<typeof readReview>>;
+
+type Shown = Effect.Success<ReturnType<Since['open']>>;
+
+type File = Pick<Whole['files'][number], 'path' | 'status' | 'from' | 'changed'>;
+
+/** What the reader viewed that only the comparison shows. It counts until the next load. */
+export type Seen = Map<string, Lines>;
+
+/** The comparison as one window shows it. */
+export interface SinceView {
+  readonly review: Whole;
+  readonly comments: typeof Comments.Type;
+  readonly showMarks: (marks: typeof Marks.Type) => typeof Marks.Type;
+  /** What to save in the whole review. The rest is only seen here. */
+  readonly takeMarks: (
+    marks: readonly (typeof Mark.Type)[],
+    places: readonly (typeof Placed.Type)[],
+  ) => {
+    readonly marks: readonly (typeof Mark.Type)[];
+    readonly places: readonly (typeof Placed.Type)[];
+  };
+}
+
+const idOf = ({ path, status }: File) => keyOf({ path, deleted: status === 'D' });
+
+const noteSeen = (
+  seen: Seen,
+  id: string,
+  { viewed, picked }: { readonly viewed: boolean; readonly picked: Lines },
+) => {
+  const before = seen.get(id) ?? noLines;
+  const after = viewed ? addLines(before, picked) : removeLines(before, picked);
+
+  if (viewed || countLines(after) > 0) {
+    seen.set(id, after);
+  } else {
+    seen.delete(id);
+  }
+};
+
+/** What is viewed in the comparison, by what is viewed in the whole review and only here. */
+const viewedIn = (file: Carried, known: Lines, seenOnly = noLines): Lines => {
+  // An edit that only the comparison shows was not on screen when the file was viewed.
+  const edits = viewedEdits(file, file.since, known);
+
+  return viewedSince(file, known, addLines(edits, seenOnly));
+};
+
+/** Tells which file of the whole review each one here is, and what is viewed of it. */
+const carryMarks = (whole: Whole, since: Since, { files }: Shown, seen: Seen) => {
+  const wholeIndices = new Map(whole.files.map((file, index) => [idOf(file), index]));
+  const own = files.map((file) => wholeIndices.get(idOf(file)));
+  const indices = new Map(own.map((index, here) => [index, here]));
+
+  const carried = files.map((file, here): Carried => {
+    const wholeFile = whole.files[own[here] ?? -1];
+    const { path, from = path, changed = noLines } = file;
+
+    return {
+      whole: wholeFile?.changed ?? noLines,
+      since: changed,
+      map: wholeFile && since.mapToStart(wholeFile.from ?? wholeFile.path, from),
+    };
+  });
+
+  const moveAll = <A extends { readonly index: number }>(all: readonly A[]) =>
+    all.flatMap((one) => {
+      const index = indices.get(one.index);
+
+      return index === undefined ? [] : [{ ...one, index }];
+    });
+
+  const showMarks = (marks: typeof Marks.Type): typeof Marks.Type => {
+    const viewedWhole = new Set(marks.viewed);
+    const parts = new Map(marks.parts.map((part) => [part.index, part.lines]));
+    const viewed: number[] = [];
+    const partly: (typeof Part.Type)[] = [];
+
+    for (const [index, file] of carried.entries()) {
+      const wholeIndex = own[index] ?? -1;
+      const seenHere = seen.get(idOf(files[index] ?? { path: '', status: '' }));
+      // The whole review knows better whether these are viewed.
+      const shared = viewedSince(file, file.whole);
+      const seenOnly = seenHere && removeLines(seenHere, shared);
+      const isViewed = viewedWhole.has(wholeIndex);
+      const known = isViewed ? file.whole : (parts.get(wholeIndex) ?? noLines);
+      const lines = viewedIn(file, known, seenOnly);
+      const left = linesLeft(file.since, lines);
+      const hasLines = countLines(file.since) > 0;
+      const isSeen = hasLines ? left === 0 : isViewed || seenHere !== undefined;
+
+      if (isSeen) {
+        viewed.push(index);
+      } else if (countLines(lines) > 0) {
+        partly.push({ index, lines, left });
+      }
+    }
+
+    return {
+      ...marks,
+      viewed,
+      parts: partly,
+      changed: marks.changed.flatMap((index) => indices.get(index) ?? []),
+      queue: moveAll(marks.queue),
+      cleared: moveAll(marks.cleared),
+    };
+  };
+
+  const takeMark = ({ index, viewed, lines, quiet }: typeof Mark.Type): (typeof Mark.Type)[] => {
+    const file = files[index];
+    const both = carried[index];
+
+    if (!file || !both) {
+      return [];
+    }
+
+    const picked = lines ?? both.since;
+
+    noteSeen(seen, idOf(file), { viewed, picked });
+
+    const wholeIndex = own[index];
+
+    if (wholeIndex === undefined) {
+      return [];
+    }
+
+    const shared = linesInWhole(both, picked);
+    const mark = { index: wholeIndex, viewed, ...(quiet === undefined ? {} : { quiet }) };
+
+    if (countLines(shared) > 0) {
+      return [{ ...mark, lines: shared }];
+    }
+
+    // Such as a picture, of which there is nothing to view but the whole.
+    return countLines(both.whole) === 0 && since.files.has(file.path) ? [mark] : [];
+  };
+
+  return {
+    showMarks,
+    takeMarks: (marks: readonly (typeof Mark.Type)[], places: readonly (typeof Placed.Type)[]) => ({
+      marks: marks.flatMap(takeMark),
+      places: places.flatMap(({ index, ...place }) => {
+        const wholeIndex = own[index];
+
+        return wholeIndex === undefined ? [] : [{ ...place, index: wholeIndex }];
+      }),
+    }),
+  };
+};
+
+/** Opens the comparison with the comments of the whole review, for a window to show. */
+export const openSinceView: (
+  whole: Whole,
+  since: Since,
+  known: {
+    readonly comments: typeof Comments.Type;
+    /** What each comment is about, by its id. */
+    readonly saved: ReadonlyMap<string, SavedComment>;
+    readonly seen: Seen;
+  },
+) => Effect.Effect<
+  SinceView,
+  ReviewError,
+  Scope.Scope | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+> = Effect.fn('openSinceView')(function* (whole, since, { comments, saved, seen }) {
+  const { shown: all, unsaved = [], ...rest } = comments;
+  const moved = yield* moveComments({ whole, since, saved }, all);
+  const others = yield* moveComments({ whole, since, saved }, unsaved);
+  const shown = yield* since.open(commentedFiles(moved, since));
+  const place = placeIn(shown.files);
+
+  return {
+    review: { ...whole, ...shown },
+    comments: {
+      ...rest,
+      shown: moved.map(place),
+      ...(others.length > 0 ? { unsaved: others.map(place) } : {}),
+    },
+    ...carryMarks(whole, since, shown, seen),
+  };
+});

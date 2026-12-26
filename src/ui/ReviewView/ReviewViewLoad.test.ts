@@ -14,6 +14,7 @@ import { ReadAgain, ReadReview, SaveComments, SaveMarks, SearchText, UseVersion 
 import { ReviewViewNoDeps } from './ReviewView.ts';
 
 const reviewOf = (paths: readonly string[], branch = 'topic'): typeof Review.Type => ({
+  id: 'loaded',
   branch,
   base: 'main',
   files: paths.map((path, index) => ({
@@ -717,6 +718,7 @@ it.effect('marks what came with a load until the reader has been there and moved
 );
 
 const mixed: typeof Review.Type = {
+  id: 'loaded',
   branch: 'topic',
   base: 'main',
   files: [
