@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { compareDocuments, contextRows } from './markdown.ts';
+import { assignCommented, compareDocuments, contextRows } from './markdown.ts';
 import type { Row } from './markdown.ts';
 import { reconstruct } from './reconstruct.ts';
 
@@ -682,4 +682,23 @@ test('lines of code move sideways with the others of their block, as wide as the
     [{ 0: 13, 2: 1 }, ['[-old-]', 'a longer line', '{+new+}', '\t\tb']],
     [{ 0: 6 }, ['古い c']],
   ]);
+});
+
+test('gives a commented line to its row, or else to the row above or the first one', () => {
+  const base = '\nOne.\n\nTwo.\n\nThree.\n';
+  const edit = '@@ -6 +6 @@\n-Three.\n+Last.\n';
+
+  const linesAfter = (line: number) => {
+    const rows = compareDocuments(reconstruct(base, [edit]));
+
+    assignCommented(rows, [[line, line]]);
+
+    return rows.flatMap(({ commented, lines }, place) =>
+      commented === true ? [[place, lines?.new]] : [],
+    );
+  };
+
+  expect(linesAfter(4)).toEqual([[1, [[4, 4]]]]);
+  expect(linesAfter(5)).toEqual([[1, [[5, 5]]]]);
+  expect(linesAfter(1)).toEqual([[0, [[1, 1]]]]);
 });

@@ -241,4 +241,5 @@ test('stops at an unchanged block that a comment is about, and marks its lines',
   expect(stops.map(({ line }) => line)).toEqual([1, 13]);
   expect(asked && (await marks.linesOf(asked))).toEqual({ old: [], new: [[13, 14]] });
   expect(asked && (await marks.hunkOf(asked))).toMatchObject({ kind: 'blocks', text: 'Text 13' });
+  expect(asked && marks.endOf(asked)?.block).toBe(asked?.block);
 });

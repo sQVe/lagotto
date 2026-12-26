@@ -255,7 +255,7 @@ export const partMarks = ({
   const endOf = (stop: Stop) => {
     for (const { block, from, to } of stretchesOf(stop).toReversed()) {
       if (block.rows === undefined) {
-        if (block.row?.changed === true) {
+        if (block.row && isToView(block.row)) {
           return { block, row: 0 };
         }
 

@@ -36,7 +36,7 @@ export const findRow = (
   seen: readonly SeenRow[],
   rows: readonly Row[],
 ): { readonly row: Row; readonly top: number } | undefined => {
-  const drawn = rows.filter(({ gap }) => !gap);
+  const drawn = rows.filter((row) => !row.gap && keptTextOf(row).trim() !== '');
   const texts = drawn.map(keptTextOf);
   const inOrder = seen.toSorted((a, b) => a.top - b.top);
   const seenTexts = inOrder.map(({ text }) => text);

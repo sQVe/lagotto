@@ -149,8 +149,9 @@ export const seenPlace = ({
 
     if (current.block.row) {
       const from = current.block.top - scrollPosition();
+      const rows = seenRows(current.block.index, from);
 
-      return { block: current.block, lines: [], rows: seenRows(current.block.index, from) };
+      return rows.length === 0 ? undefined : { block: current.block, lines: [], rows };
     }
 
     const lines = seenLines(current.block.index);

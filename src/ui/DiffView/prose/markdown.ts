@@ -20,7 +20,7 @@ export interface Row extends Paragraph {
   code?: CodeBlock;
   block?: 'ins' | 'del';
   changed: boolean;
-  /** An unchanged row that the reader has to view too, because a comment is about it. */
+  /** Whether the reader has to view it because a comment is about an unchanged line in it. */
   commented?: boolean;
   hidden: boolean;
   /**
