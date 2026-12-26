@@ -15,6 +15,10 @@ Copy each attached file into the `attachments` folder of the data folder, in a f
 its content, so that the same file takes its space once. Put an ordinary Markdown link to the copy
 in the text of the comment, and draw that link as one piece: a picture, or a name.
 
+Let a file that is on its way finish when the area beside the diff closes, because nobody waits for
+a copy that they do not see. Go on with the comment in the main diff, which stays. Say there too why
+a file did not come.
+
 Change each name to letters, digits, dots, dashes and underscores, so that no name breaks the link
 or a command.
 

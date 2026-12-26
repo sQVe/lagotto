@@ -250,12 +250,20 @@
   &[data-style='pre'] {
     white-space: pre;
     overflow: auto;
+    scrollbar-width: none;
     max-width: 700px;
     position: relative;
     z-index: 1;
     min-height: 1.6em;
     border-radius: 0;
     padding: 0 var(--space-5);
+  }
+
+  /* A short line moves sideways as far as the widest one. */
+  &[data-style='pre']::after {
+    content: '';
+    display: block;
+    width: var(--code-width, 0);
   }
 
   &[data-style^='h'] {
@@ -272,7 +280,7 @@
     font-size: var(--text-reading);
   }
 
-  &[data-style*='li']::before {
+  &[data-bullet]::before {
     content: attr(data-bullet);
     margin-left: calc(-1 * var(--space-7));
     margin-right: var(--space-5);
@@ -291,6 +299,7 @@
     grid-auto-columns: minmax(72px, 1fr);
     white-space: normal;
     overflow: auto;
+    scrollbar-width: none;
   }
 
   &[data-style^='table'] > span {

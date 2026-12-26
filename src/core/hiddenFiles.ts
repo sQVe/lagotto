@@ -1,0 +1,82 @@
+import { Schema } from 'effect';
+
+import type { Choices } from './choices/choices.ts';
+import { patternJudge, patternsIn } from './pathPatterns/pathPatterns.ts';
+import type { Verdict } from './pathPatterns/pathPatterns.ts';
+import type { Review } from './review.ts';
+
+export interface Hiding {
+  readonly review: Pick<typeof Review.Type, 'lagottoFile'> & {
+    readonly files: readonly { readonly path: string }[];
+  };
+  readonly choices: Pick<typeof Choices.Type, 'hide' | 'hideEverywhere'>;
+  /** The places that Show all passes over until the next reload. */
+  readonly passed: readonly Outside[];
+}
+
+interface Judged {
+  readonly written: string;
+  /** For each file, what the patterns say about it. */
+  readonly verdicts: readonly (Verdict | undefined)[];
+}
+
+/** The places outside the filter that hide files: lagotto.json, and the choice for all repositories. */
+export const Outside = Schema.Literals(['lagottoFile', 'everywhere']);
+
+export type Outside = typeof Outside.Type;
+
+const judged = new WeakMap<Hiding['review']['files'], Map<Outside | 'here', Judged>>();
+
+/**
+ * Asks the patterns of one place about each file. Every key of a search asks again, and many patterns
+ * take long, so the last answer of each place is kept.
+ */
+const judgeFiles = (
+  files: Hiding['review']['files'],
+  place: Outside | 'here',
+  patterns: readonly string[],
+) => {
+  const places = judged.get(files) ?? new Map<Outside | 'here', Judged>();
+  const written = JSON.stringify(patterns);
+  const last = places.get(place);
+
+  if (last?.written === written) {
+    return last.verdicts;
+  }
+
+  const judge = patternJudge(patterns);
+  const verdicts = files.map(({ path }) => judge(path));
+
+  judged.set(files, places.set(place, { written, verdicts }));
+
+  return verdicts;
+};
+
+/**
+ * Finds the files to hide by pattern, and the place that hides each. The last place that says
+ * anything about a file decides, so the reader has the last word.
+ */
+export const hiddenFiles = ({
+  review,
+  choices,
+  passed,
+}: Hiding): ReadonlyMap<number, Outside | 'here'> => {
+  const { lagottoFile, files } = review;
+
+  const outside = [
+    { place: 'everywhere' as const, patterns: patternsIn(choices.hideEverywhere) },
+    { place: 'lagottoFile' as const, patterns: lagottoFile?.hide ?? [] },
+  ].filter(({ place }) => !passed.includes(place));
+
+  const places = [{ place: 'here' as const, patterns: patternsIn(choices.hide) }, ...outside].map(
+    ({ place, patterns }) => ({ place, verdicts: judgeFiles(files, place, patterns) }),
+  );
+
+  const found = files.flatMap((_, index) => {
+    const last = places.find(({ verdicts }) => verdicts[index] !== undefined);
+
+    return last?.verdicts[index] === 'hidden' ? [[index, last.place] as const] : [];
+  });
+
+  return new Map(found);
+};

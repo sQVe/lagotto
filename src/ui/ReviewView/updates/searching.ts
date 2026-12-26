@@ -1,4 +1,4 @@
-import { Outside } from '../../hiding.ts';
+import { Outside } from '../../../core/hiddenFiles.ts';
 import { hidesSome, isSearching, narrow } from '../../narrowing.ts';
 import { FocusDiff, FocusList, FocusSearch, KeepFocus } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';

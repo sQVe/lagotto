@@ -1,6 +1,14 @@
 import { showBeside } from '../../beside/beside.ts';
+import { searchedIn } from '../../narrowing.ts';
 import { firstMatchFrom, matchIn, openAtFirst } from '../../textSearch/textSearch.ts';
-import { EnterMatches, EnterSearch, FocusDiff, FocusTextField, ReadSelected } from '../browser.ts';
+import {
+  EnterDrawn,
+  EnterMatches,
+  EnterSearch,
+  FocusDiff,
+  FocusTextField,
+  ReadSelected,
+} from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { goToMatch, keepMatch } from '../matches.ts';
@@ -55,22 +63,28 @@ export const searchingTextUpdates = {
 
     return context.set(next).run(...searches);
   }),
-  FoundText: ReviewDefinition.update('FoundText', ({ model }, { query, found }) => {
+  FoundText: ReviewDefinition.update('FoundText', (context, { query, found }) => {
+    const { model } = context;
+
     if (model.state !== 'ready' || query !== model.text) {
       return model;
     }
 
     const next = { ...model, found: { ...found, query }, searchProblem: undefined };
     const kept = keepMatch(model, next);
+    const files = new Set(searchedIn(model).files);
+    const before = model.found?.query === query ? model.found.lines : [];
+    // A file that the filter took out of the list takes the focus of its row with it.
+    const focus = before.some(({ file }) => !files.has(file)) ? [EnterDrawn.make({})] : [];
 
     if (kept) {
-      return { ...next, ...kept };
+      return context.set({ ...next, ...kept }).run(...focus);
     }
 
     const at = firstMatchFrom(found.lines, model.order, model.selected);
     const openMatches = openAtFirst(found.lines, model.closed);
 
-    return { ...next, at, atMatch: false, openMatches };
+    return context.set({ ...next, at, atMatch: false, openMatches }).run(...focus);
   }),
   FailedSearch: ReviewDefinition.update('FailedSearch', ({ model }, { query, message }) =>
     model.state === 'ready' && query === model.text

@@ -6,6 +6,7 @@ import { expect } from 'vitest';
 
 import {
   answer,
+  savedHide,
   choices,
   foundLine,
   hiding,
@@ -18,7 +19,7 @@ import {
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { FileTree } from '../../../kit/FileTree/FileTree.ts';
 import { FileFilter } from '../../FileFilter.ts';
-import { FocusDiff, FocusSearch, KeepFocus } from '../browser.ts';
+import { EnterDrawn, FocusDiff, FocusSearch, KeepFocus } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -319,6 +320,7 @@ it.effect('a text search covers the selected files, and all of them again afterw
     expect(story.model).toMatchObject({ listed: [2], selected: 2 });
     story.expectExact(SearchText.make({ ...search, files: [2] }));
     story.resolve(SearchText, answer('retry', []));
+    story.resolve(EnterDrawn, ReviewMessage.MovedFocus());
     expect(story.model).toMatchObject({ listed: [2], selection: [2] });
 
     story.send(ReviewMessage.ClearedSelection());
@@ -390,7 +392,9 @@ it.effect('one file alone gives way from its place, also when the list leaves it
 
     story.send(ReviewMessage.PickedOnly({ index: 2 }));
     story.send(ReviewMessage.PickedChoices({ changes: { hide: 'b/one.ts' } }));
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'b/one.ts' } }));
+
+    story.resolve(SaveChoices, savedHide('b/one.ts'));
+
     expect(story.model).toMatchObject({ listed: [], selection: [2] });
     story.send(ReviewMessage.PressedNextFile());
     expect(story.model).toMatchObject({ listed: [3], selected: 3 });
@@ -405,7 +409,9 @@ it.effect('taking away the last selected file that shows ends the selection', ()
 
     story.send(ReviewMessage.ToggledFiles({ files: [0, 1] }));
     story.send(ReviewMessage.PickedChoices({ changes: { hide: 'a/one.ts' } }));
-    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { hide: 'a/one.ts' } }));
+
+    story.resolve(SaveChoices, savedHide('a/one.ts'));
+
     story.send(ReviewMessage.PressedNextFile());
     expect(story.model).toMatchObject({ listed: [1], selected: 1 });
     story.send(ReviewMessage.ToggledFiles({ files: [1] }));

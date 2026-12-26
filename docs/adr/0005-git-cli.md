@@ -21,6 +21,10 @@ to the reader.
 Read paths as UTF-8, because other names are rare. Carrying the raw bytes from Git to the window
 would touch every part that handles a path.
 
+When `core.worktree` puts the files in a folder without the `.git` of their repository, run Git in a
+temporary folder whose `.git` file points to it. Setting `GIT_DIR` for every command would also
+reach the commands for submodules and for our own temporary repositories.
+
 ## Consequences
 
 Lagotto can follow Git’s support for repository formats. It must locate Git and pay the cost of

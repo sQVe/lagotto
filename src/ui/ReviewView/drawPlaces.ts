@@ -1,5 +1,6 @@
 import type { Html } from 'effect/ui/html';
 
+import { showHidden } from '../../core/hiddenCharacters.ts';
 import type { NamedPlace } from '../../core/review.ts';
 import { plainButton } from '../../kit/controls/button.ts';
 import { oneLine } from '../../kit/oneLine.ts';
@@ -41,7 +42,7 @@ const drawRow = (
 ) => {
   const [lead, found, after] = excerpt;
   const { before, from } = shortLead(lead, leadSize);
-  const name = path.slice(path.lastIndexOf('/') + 1);
+  const name = showHidden(path.slice(path.lastIndexOf('/') + 1));
   const marked = row === at ? 'true' : undefined;
   const tabIndex = row === (at ?? first) ? '0' : '-1';
   const mark = found === '' ? null : h.mark.class('matchFound').children(found);
@@ -90,14 +91,15 @@ export const drawPlaces = (
 ): readonly Html.Element<Message, never, Html.Events, HTMLDivElement, 'div'>[] =>
   byFile(places.rows).map((own) => {
     const path = own[0]?.path ?? '';
-    const shown = oneLine(path);
+    const whole = showHidden(path);
+    const shown = oneLine(whole);
     const start = shown.lastIndexOf('/') + 1;
     const note = places.noteOf?.(path);
     const beside = note === undefined ? null : h.span.class('placeNote').children(note);
 
     const name = h.p
       .class('placeFile')
-      .attrs(tip(path))
+      .attrs(tip(whole))
       .children(
         h.span.class('matchName').children(shown.slice(start)),
         h.span.class('matchFolder').children(shown.slice(0, Math.max(0, start - 1))),

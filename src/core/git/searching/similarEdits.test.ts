@@ -4,11 +4,11 @@ import { it } from '@effect/vitest';
 import { Effect, Exit } from 'effect';
 import { expect } from 'vitest';
 
-import type { Lines } from '../lineRanges.ts';
-import { indexPatch } from './pages.ts';
-import type { PatchIndex } from './pages.ts';
+import type { Lines } from '../../lineRanges.ts';
+import { indexPatch } from '../pages.ts';
+import type { PatchIndex } from '../pages.ts';
+import type { Readable } from '../snapshot.ts';
 import { similarEdits } from './similarEdits.ts';
-import type { Readable } from './snapshot.ts';
 
 const patchOf = (name: string, ...lines: string[]) =>
   [`diff --git a/${name} b/${name}`, `--- a/${name}`, `+++ b/${name}`, ...lines, ''].join('\n');

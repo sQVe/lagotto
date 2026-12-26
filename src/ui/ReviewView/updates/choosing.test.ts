@@ -196,14 +196,19 @@ it.effect('remembers the newest choice when an earlier or a later save of it fai
   }),
 );
 
+const add = (...patterns: string[]) => ({
+  alsoElsewhere: { [loaded.review.repository]: patterns },
+});
+
 it.effect('keeps adding a pattern that failed, unless it is no longer in the list', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
-    const docs = { hideAlso: ['docs/'] };
-    const lock = { hideAlso: ['*.yaml'] };
 
-    story.resolve(ReadReview, loaded).send(pick(docs));
-    story.keepPending(SaveChoices).send(pick(lock));
+    const docs = add('docs/');
+    const lock = add('*.yaml');
+
+    story.resolve(ReadReview, loaded).send(pick({ hideAlso: ['docs/'] }));
+    story.keepPending(SaveChoices).send(pick({ hideAlso: ['*.yaml'] }));
     story.resolve(SaveChoices.make({ changes: docs }), failed(docs));
     story.resolve(SaveChoices.make({ changes: lock }), saved(lock));
 
@@ -215,18 +220,19 @@ it.effect('keeps adding a pattern that failed, unless it is no longer in the lis
 
     story.send(pick({ wrap: false }));
     story.resolve(SaveChoices, failed({ ...docs, wrap: false }));
-    story.send(pick(lock));
+    story.send(pick({ hideAlso: ['*.yaml'] }));
 
-    const all = { hideAlso: ['docs/', '*.yaml'], wrap: false };
+    const all = { ...add('docs/', '*.yaml'), wrap: false };
 
     story.expectExact(SaveChoices.make({ changes: all }));
     story.keepPending(SaveChoices).send(pick({ hide: '*.yaml' }));
-    story.resolve(SaveChoices.make({ changes: { hide: '*.yaml' } }), saved({ hide: '*.yaml' }));
+    const replaced = { elsewhere: { [loaded.review.repository]: '*.yaml' } };
+    story.resolve(SaveChoices.make({ changes: replaced }), saved(replaced));
     story.resolve(SaveChoices.make({ changes: all }), failed(all));
 
     expect(story.model).toMatchObject({
       choices: { hide: '*.yaml' },
-      unsaved: { hideAlso: ['*.yaml'], wrap: false },
+      unsaved: { ...lock, wrap: false },
     });
   }),
 );

@@ -1,13 +1,16 @@
 import { ChangeSet } from '@codemirror/state';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { linesFrom } from '../../../core/lineRanges.ts';
+import { linesFrom, noLines } from '../../../core/lineRanges.ts';
+import { compareDocuments } from '../prose/markdown.ts';
 import type { Box } from './box.ts';
-import { diffComments, isStartingComment } from './comments.ts';
+import { diffComments, isSendingComment, isStartingComment } from './comments.ts';
+import type { Comments } from './comments.ts';
 import type { Comment } from './lines.ts';
 
-/** An element that only knows whether it is in a comment without text. */
+/** An element that only knows its comment, and whether that has no text. */
 class FakeElement {
+  id = '';
   isInEmpty = false;
 
   closest(): FakeElement | null {
@@ -27,6 +30,7 @@ vi.mock(import('./box.ts'), () => ({
   commentBox: (comment, use) => {
     const element = new FakeElement();
 
+    element.id = comment.id;
     element.isInEmpty = comment.text === '';
     page.activeElement = element;
 
@@ -37,7 +41,12 @@ vi.mock(import('./box.ts'), () => ({
 
     const field = { close: () => {} };
 
-    return { element, field, attaching: () => undefined } as unknown as Box;
+    return {
+      element,
+      field,
+      attaching: () => undefined,
+      showPlace: () => {},
+    } as unknown as Box;
   },
 }));
 
@@ -123,5 +132,73 @@ test('an empty comment that the reader left holds up nothing', () => {
   page.activeElement = new FakeElement();
 
   expect(isStartingComment()).toBe(false);
+  comments.close();
+});
+
+const rows = compareDocuments({
+  base: '',
+  after: 'One\ntwo\nthree.\n',
+  pages: [],
+  oldPages: [],
+  edits: new Map(),
+  oldEdits: new Map(),
+  whitespace: new Set(),
+  editPages: [],
+  changed: noLines,
+});
+
+/** Comments that the review knows, all on the same line. */
+const known = (...ids: readonly string[]): readonly Comment[] => {
+  const { lines, under } = covered;
+
+  return ids.map((id) => ({ kind: 'lines', id, index: 0, text: 'Why?', lines, under }));
+};
+
+/** The comments that are drawn, from the top. */
+const drawn = (comments: Comments) => {
+  const notes = comments.notesInRows(0, rows).values();
+
+  return Array.from(notes)
+    .flat()
+    .map(({ id }) => id);
+};
+
+test('a comment that comes back goes between the others on the same line', () => {
+  const { comments } = prepare();
+
+  comments.set(known('a', 'b', 'c'));
+  comments.set(known('a', 'c'));
+  comments.set(known('a', 'b', 'c'));
+
+  expect(drawn(comments)).toEqual(['a', 'b', 'c']);
+  comments.close();
+});
+
+test('a comment that is being started stays, after the others, when another one comes in', () => {
+  const { comments } = prepare();
+
+  comments.set(known('a'));
+  comments.add(0, covered);
+
+  const started = comments.editing()?.id;
+
+  comments.set(known('a', 'b'));
+
+  expect(drawn(comments)).toEqual(['a', 'b', started]);
+  comments.close();
+});
+
+test('another review waits only for a comment whose first letter is on its way', () => {
+  const { comments, deliver } = prepare();
+
+  comments.add(0, covered);
+  expect(isSendingComment()).toBe(false);
+
+  typeText('p');
+  page.activeElement = new FakeElement();
+  expect(isSendingComment()).toBe(true);
+
+  deliver();
+  expect(isSendingComment()).toBe(false);
   comments.close();
 });

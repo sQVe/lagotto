@@ -12,7 +12,7 @@ const written = (source: string) => {
       ? (lines[from.line] ?? '').slice(from.column, to.column)
       : [lines[from.line]?.slice(from.column), lines[to.line]?.slice(0, to.column)].join('\n');
 
-  return paragraphs(source, [], new Map()).map(({ parts, origins }) => {
+  return paragraphs(source, [], new Map(), []).map(({ parts, origins }) => {
     const text = parts.map((part) => part.text).join('');
     let at = 0;
 
@@ -125,4 +125,9 @@ test('the cells of front matter with Windows line endings end where their text d
   const source = '---\na: b\nc: "d \\u0041"\n---';
 
   expect(written(source.replaceAll('\n', '\r\n'))).toEqual(written(source));
+});
+
+test('text after a byte order mark is found behind it', () => {
+  expect(written('\uFEFF# Title')).toEqual([same('Title')]);
+  expect(written('\uFEFF    npm start')).toEqual([same('npm start')]);
 });

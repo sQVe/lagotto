@@ -90,3 +90,34 @@ test('a folder says that files in it are out of date only while it is closed', (
   expect(folderRow(false)).toMatchObject({ 'data-outdated': '' });
   expect(folderRow(true)).toMatchObject({ 'data-outdated': undefined });
 });
+
+test('a name shows in the list as it is drawn, and a folder keeps its real path for its menu', () => {
+  const path = 'src/s\u200Bub/photo\u202Egnp.ts';
+  const shownPath = 'src/s\uFFFDub/photo\uFFFDgnp.ts';
+  const [first, ...others] = files;
+  const odd = first === undefined ? [] : [{ ...first, path, shownPath }, ...others];
+  const rows = list({ files: odd, names: [] }, view);
+  const drawn = 'Files/' + shownPath;
+
+  const content = rowContent({
+    files: () => odd,
+    rows: () => rows,
+    shown: () => view,
+    current: () => undefined,
+    marks: () => marksOf(view),
+    selection: () => new Set(),
+    selectedIn: () => new Map(),
+  });
+
+  const folder = (place: string) =>
+    content.attributes({ ...row, kind: 'directory', path: place, depth: 2 });
+
+  expect(rows.pathOf.get(0)).toBe(drawn);
+
+  expect(content.attributes({ ...row, kind: 'file', path: drawn })).toMatchObject({
+    'data-tip': shownPath,
+  });
+
+  expect(folder('Files/src/s\uFFFDub/')).toMatchObject({ 'data-menu-path': 'src/s\u200Bub/' });
+  expect(folder('Files/src/')).toMatchObject({ 'data-menu-path': 'src/' });
+});

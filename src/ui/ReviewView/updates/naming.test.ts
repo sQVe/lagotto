@@ -200,6 +200,35 @@ it.effect('the key asks about the line that the reader is on in the list of a se
   }),
 );
 
+it.effect('the search comes back at the line that the key asked about', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const lines = [foundLine(0, 3, 2), foundLine(0, 5), foundLine(0, 9)];
+
+    const askAt = (row: number, by: string) => {
+      story.send(ReviewMessage.PressedNameBeside());
+      story.resolve(ReadMatchRow, ReviewMessage.AskedMatch({ row }));
+      story.resolve(EnterBeside, moved).resolve(FindName, answer(by)).resolve(EnterDrawn, moved);
+      story.send(ReviewMessage.ReturnedBeside()).resolve(EnterBeside, moved);
+    };
+
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'run' }));
+    story.resolve(EnterSearch, moved).resolve(SearchText, searched('run', lines));
+    story.send(ReviewMessage.SteppedMatch({ back: false }));
+    story.send(ReviewMessage.SteppedMatch({ back: false }));
+
+    askAt(0, 'name 1');
+    expect(story.model).toMatchObject({ beside: { place: { kind: 'search' } }, at: 1 });
+
+    askAt(2, 'name 3');
+    expect(story.model).toMatchObject({ beside: { place: { kind: 'search' } }, at: 3 });
+
+    // The diff was not there yet, so the next match is this one.
+    story.send(ReviewMessage.SteppedMatch({ back: false }));
+    expect(story.model).toMatchObject({ at: 3, act: 'match' });
+  }),
+);
+
 it.effect('the key closes the list from inside it, and asks in a file beside the diff', () =>
   Effect.gen(function* () {
     const story = yield* listed;

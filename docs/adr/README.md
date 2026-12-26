@@ -27,6 +27,7 @@ enough to understand the choice and why in one reading.
 - [0041: Open things in one area beside the diff](./0041-area-beside-the-diff.md)
 - [0042: Find similar edits by the words that were swapped](./0042-similar-edits.md)
 - [0043: Read files that did not change from the base](./0043-unchanged-files.md)
+- [0046: Say in the header of a file that its code has hidden characters](./0046-hidden-characters.md)
 
 ### Repository access
 

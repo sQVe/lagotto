@@ -53,13 +53,14 @@ it('takes a file with a comment about no lines as damaged', () => {
 const openFixture = Effect.fn('openFixture')(function* (name: string) {
   const files = yield* FileSystem.FileSystem;
   const folder = yield* files.makeTempDirectoryScoped();
-  const { open, save } = savedComments(folder);
 
-  yield* save(topic, [comment('b', 'Second')]);
+  yield* savedComments(folder).save(topic, [comment('b', 'Second')]);
 
   const path = yield* readPath(folder);
 
   yield* files.copyFile('src/core/comments/fixtures/' + name, path);
+
+  const { open, save } = savedComments(folder);
 
   return { path, open: open(topic), save: save(topic, [comment('b', 'Second')]) };
 });
@@ -236,4 +237,45 @@ it.effect('keeps comments however long nobody opened the branch', () =>
 
     expect((yield* open(topic)).saved.comments).toHaveLength(1);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('counts no comments when there is no file, or one that cannot be read', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const { count, save } = savedComments(folder);
+
+    expect(yield* count(topic)).toBe(0);
+    yield* save(topic, [comment('a', 'First')]);
+    expect(yield* count(topic)).toBe(1);
+    yield* files.writeFileString(yield* readPath(folder), '{');
+    expect(yield* count(topic)).toBe(0);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('counts the comments of one branch while the file of another hangs', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const folder = yield* files.makeTempDirectoryScoped();
+    const { count, save } = savedComments(folder);
+
+    yield* save(topic, [comment('a', 'First')]);
+
+    const slow = yield* readPath(folder);
+
+    yield* save(other, [comment('b', 'Second')]);
+
+    const hanging = {
+      ...files,
+      readFileString: (path: string) => (path === slow ? Effect.never : files.readFileString(path)),
+    };
+
+    const counting = Effect.provideService(FileSystem.FileSystem, hanging);
+
+    yield* Effect.forkScoped(counting(count(topic)));
+    yield* Effect.yieldNow;
+    expect(yield* counting(count(other))).toBe(1);
+    yield* save(other, [comment('c', 'Third')]);
+    expect(yield* count(other)).toBe(2);
+  }).pipe(Effect.timeout('3 seconds'), Effect.scoped, Effect.provide(NodeServices.layer)),
 );

@@ -104,7 +104,9 @@ export const markingUpdates = {
   }),
   FailedMarks: ReviewDefinition.update(
     'FailedMarks',
-    ({ model }, { marks, places = [], message }) => {
+    (context, { marks, places = [], message }) => {
+      const { model } = context;
+
       if (model.state !== 'ready') {
         return model;
       }
@@ -122,7 +124,9 @@ export const markingUpdates = {
         saves,
       };
 
-      return refuseLoad(failed);
+      const refused = refuseLoad(failed);
+
+      return context.set(refused.model).run(...refused.run);
     },
   ),
   ClosedMarksProblem: ReviewDefinition.update('ClosedMarksProblem', ({ model }) =>

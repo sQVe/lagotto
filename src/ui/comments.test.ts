@@ -72,8 +72,20 @@ it('brings back deleted comments one by one, the last one first', () => {
 
   expect(texts(one.comments)).toEqual(['Two']);
   expect(texts(one.unsavedComments)).toEqual(['', 'Two']);
-  expect(texts(undoDelete(one).comments)).toEqual(['Two', 'One']);
+  expect(texts(undoDelete(one).comments)).toEqual(['One', 'Two']);
   expect(undoDelete(nothing)).toEqual(nothing);
+});
+
+it('puts a deleted comment back between the others, in the order they were written', () => {
+  const all = ['One', 'Two', 'Three'].map((text) => comment(text, text));
+  const written = all.reduce(changeComment, nothing);
+  const deleted = dropComments(dropComments(written, all.slice(0, 1)), all.slice(1, 2));
+  const later = changeComment(deleted, comment('Four', 'Four'));
+
+  const one = undoDelete(later);
+
+  expect(texts(one.comments)).toEqual(['Two', 'Three', 'Four']);
+  expect(texts(undoDelete(one).comments)).toEqual(['One', 'Two', 'Three', 'Four']);
 });
 
 it('brings back comments deleted together at once, in order, also after a newer version', () => {
@@ -85,7 +97,7 @@ it('brings back comments deleted together at once, in order, also after a newer 
   expect(none.comments).toEqual([]);
   expect(texts(none.unsavedComments)).toEqual(['', '', '', '']);
   expect(back.comments).toEqual([inFile(1, 'a', 'One'), inFile(2, 'c', 'Three')]);
-  expect(texts(undoDelete(back).comments)).toEqual(['One', 'Three', 'Earlier']);
+  expect(texts(undoDelete(back).comments)).toEqual(['Earlier', 'One', 'Three']);
 });
 
 it('does not offer to bring back a comment that never had text', () => {
@@ -107,7 +119,7 @@ it('goes on with the comments of a newer version, and with text that is not save
 
   expect(next.comments).toEqual([inFile(1, 'a', 'One more'), inFile(2, 'c', 'Three')]);
   expect(next.unsavedComments).toEqual([inFile(1, 'a', 'One more'), inFile(1, 'b', '')]);
-  expect(next.deletedComments).toEqual([[inFile(1, 'b', 'Two')]]);
+  expect(next.deletedComments).toMatchObject([{ comments: [inFile(1, 'b', 'Two')] }]);
 });
 
 it('keeps a deleted comment while its file is gone, and finds it again with the file', () => {
@@ -116,7 +128,7 @@ it('keeps a deleted comment while its file is gone, and finds it again with the 
   const unsaved = [{ ...inFile(2, 'a', ''), lines: { old: [], new: [[7, 7]] as const } }];
   const back = undoDelete(loadComments(gone, { shown: [], unsaved }, () => undefined));
 
-  expect(texts(gone.deletedComments.flat())).toEqual(['One']);
+  expect(gone.deletedComments.map(({ comments }) => texts(comments))).toEqual([['One']]);
   expect(back.comments).toEqual([{ ...unsaved[0], text: 'One' }]);
 });
 

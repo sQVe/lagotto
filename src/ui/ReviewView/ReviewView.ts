@@ -27,6 +27,7 @@ import { lookNowAndThen } from '../reload/changeWatch.ts';
 import { Connections } from '../reload/connections.ts';
 import { settingsDialog } from '../settingsDialog/settingsDialog.ts';
 import { sidebarButton } from '../sidebarButton.ts';
+import { nameReview, projectsOf, switcherDialog } from '../switcher.ts';
 import { matchAt } from '../textSearch/textSearch.ts';
 import { doneIn, isSelectedViewed } from '../viewed.ts';
 import { ViewMenu } from '../ViewMenu.ts';
@@ -71,11 +72,14 @@ import { showingUpdates } from './updates/showing.ts';
 import { sinceUpdates } from './updates/since.ts';
 import { movedTogether, sortingUpdates } from './updates/sorting.ts';
 import { steppingUpdates } from './updates/stepping.ts';
+import { switchingUpdates } from './updates/switching.ts';
 import { drawSince, drawSinceAlone } from './versions/drawSince.ts';
+import { placeOfReader } from './versions/newer.ts';
 import { hasSince, startIn } from './versions/views.ts';
 
 /** What the commands do that only have a hotkey, when the command menu runs them. */
 const afterHotkey = {
+  branches: ReviewMessage.RequestedSwitcher(),
   search: ReviewMessage.RequestedSearch({ closes: false }),
   nextChange: ReviewMessage.PressedNextChange(),
   previousChange: ReviewMessage.PressedPreviousChange(),
@@ -127,6 +131,16 @@ const showingOf = ({ shown, views, selected }: Pick<Ready, 'selected' | 'shown' 
   view: views[selected] ?? null,
 });
 
+/** The document gets this event while the page closes, before the connection does. */
+export const pageCloses = 'lagotto:pageCloses';
+
+/** The letters of a project’s name that always show beside a long branch. */
+const shortName = 8;
+
+/** The name of the project on screen, once the host has read the choices. */
+const openProject = ({ repositories }: Pick<Ready, 'repositories'>) =>
+  repositories.filter(({ current }) => current).map(({ name }) => name);
+
 export const ReviewViewNoDeps = ReviewDefinition.make({
   init: (context) => context.set({ state: 'loading' }).run(ReadReview.make({})),
   update: {
@@ -142,6 +156,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...choosingBaseUpdates,
     ...loadingUpdates,
     ...sinceUpdates,
+    ...switchingUpdates,
     ...openingUpdates,
     ...besidingUpdates,
     ...comparingUpdates,
@@ -218,6 +233,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                 ReviewMessage.AskedName({ at: nameIn(review.files, at), wentOn }),
               MarkedLines: ({ picked, viewed, go }) =>
                 ReviewMessage.MarkedLines({ picked, viewed, go }),
+              PressedComment: () => ReviewMessage.PressedComment(),
               ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
               DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
             },
@@ -303,10 +319,18 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       .children(drawIcon(h, icons.settings));
 
     const collapsed = sidebar ? undefined : '';
+    const names = openProject(model);
+    const heading = [...names, nameReview(review)];
+
+    const project = names.map((name) => {
+      const isShort = name.length <= shortName ? '' : undefined;
+
+      return h.span.class('project').attr('data-short', isShort).children(name);
+    });
 
     // Another branch is another review, so nothing in it goes on from this one.
-    return h.main
-      .key(review.branch)
+    const main = h.main
+      .key([review.repository, review.folder, review.branch].join('\n'))
       .class('review')
       .attr('data-collapsed', collapsed)
       .attr('data-outdated', load.mark)
@@ -317,23 +341,21 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
         // One element, so that the buttons can come and go without drawing the rest again.
         h.div.class('corner').children(wayBack, otherBase, load.alone, since.alone),
         h.aside.class('sidebar').children(
-          h.header
-            .class('sidebarHeader')
-            .children(
-              Logo(h, {}),
-              h.div
-                .class('compared')
-                .children(
-                  h.h1
-                    .class('branch')
-                    .attrs(tip(review.branch, 'Current branch'))
-                    .attrs(menuFor('branch'))
-                    .children(review.branch),
-                  drawBase(h, model, drawSince(h, model)),
-                ),
-              load.inSidebar,
-              commentsButton(h, model),
+          h.header.class('sidebarHeader').children(
+            Logo(h, {}),
+            h.div.class('compared').children(
+              h.h1.class('branch').children(
+                button(h, 'link', ReviewMessage.OpenedSwitcher())
+                  .attr('aria-haspopup', 'dialog')
+                  .attrs(tip(commands.branches.name, heading.join(' '), keysOf(commands.branches)))
+                  .attrs(menuFor('branch'))
+                  .children(project, h.span.class('branchName').children(nameReview(review))),
+              ),
+              drawBase(h, model, drawSince(h, model)),
             ),
+            load.inSidebar,
+            commentsButton(h, model),
+          ),
           h.div.class('fileTools').children(
             FileFilter(h, {
               onEmit: {
@@ -426,81 +448,16 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
         drawBeside(h, model),
         drawHiddenBelow(h, model),
         Tooltip(h, {}),
-        CommandMenu(h, {
-          onEmit: {
-            PickedGrouping: (picked) =>
-              ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
-            PickedLayout: (picked) =>
-              ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
-            PickedOneFile: ({ on }) => ReviewMessage.PickedChoices({ changes: { oneFile: on } }),
-            PickedWrap: (picked) => ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
-            PickedWhitespace: ({ hide }) =>
-              ReviewMessage.PickedChoices({ changes: { hideWhitespace: hide } }),
-            PickedRendered: ({ rendered }) =>
-              ReviewMessage.PickedChoices({ changes: { rendered } }),
-            PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
-            PickedAll: () => showAll(model),
-            PickedOnly: () => ReviewMessage.PickedOnly({ index: selected }),
-            PickedWhole: () => ReviewMessage.TurnedWhole({ index: selected }),
-            PickedView: () => ReviewMessage.TurnedView({ index: selected }),
-            PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
-            TypedFile: ({ query }) => ReviewMessage.TypedFile({ query }),
-            PickedUnchanged: ({ path }) => ReviewMessage.PickedUnchanged({ path }),
-            OpenedBases: () => ReviewMessage.OpenedBases(),
-            PickedBase: ({ name }) => ReviewMessage.PickedBase({ name }),
-            PickedViewed: () => ReviewMessage.PickedViewed(),
-            PickedReview: () => ReviewMessage.ToggledReview({}),
-            PickedPutOff: () => ReviewMessage.PutOff({}),
-            PickedClear: () => ReviewMessage.PickedClear(),
-            PickedUndo: () => ReviewMessage.PickedUndo(),
-            PickedPutBack: () => ReviewMessage.PutBackCleared(),
-            PickedComments: () => ReviewMessage.ShowedComments(),
-            PickedDeleteComments: () => ReviewMessage.RequestedRemoval(),
-            PickedBranch: () => ReviewMessage.CopiedBranch(),
-            PickedSidebar: () => turnSidebar(!sidebar),
-            PickedSettings: ({ _tag, ...asked }) => ReviewMessage.RequestedSettings(asked),
-            FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
-            FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
-            PickedHotkey: ({ id }) => afterHotkey[id],
-          },
-          props: {
-            grouping,
-            layout,
-            drawn: model.drawn,
-            oneFile,
-            wrap,
-            hideWhitespace,
-            rendered: choices.rendered,
-            kinds,
-            filtering,
-            viewed: isSelectedViewed(model),
-            ...showingOf(model),
-            deleted: file?.status === 'D',
-            copyable: model.copyable,
-            waiting,
-            moving: movedTogether(model),
-            clearable: clearing,
-            undoable: model.undoable.length > 0,
-            returnable: unread.length,
-            deletable: model.comments.length,
-            restorable: model.deletedComments.length > 0,
-            movedDiff: hasMovedDiff(model.beside),
-            comparable: hasSince(model),
-            files: review.files,
-            order: model.order,
-            listed: offered(model),
-            alone,
-            selected,
-            recent: model.recent,
-            unchanged: model.foundUnchanged,
-            base: listedBase(model),
-            bases: model.bases,
-            basesProblem: model.basesProblem,
-            askedBases: model.askedBases,
-            fileFolds,
-            folderFolds: model.folders,
-          },
-          fallback: () => h.span('Commands unavailable'),
+        switcherDialog(h, {
+          ...model.switcher,
+          ...placeOfReader(model),
+          projects: projectsOf(model.repositories),
+          typed: (query) => ReviewMessage.TypedBranch({ query }),
+          entered: ReviewMessage.EnteredBranch(),
+          closed: ReviewMessage.ClosedSwitcher(),
+          picked: (folder) => ReviewMessage.PickedBranch({ folder }),
+          named: (name) => ReviewMessage.PickedProject({ name }),
+          turnedQuiet: ReviewMessage.TurnedQuiet(),
         }),
         settingsDialog(h, {
           ...model.settings,
@@ -575,6 +532,87 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
         }),
         drawAlerts(h, model),
       );
+
+    // The menu can be open while another review takes the place of this one.
+    return h.div.class('window').children(
+      main,
+      CommandMenu(h, {
+        onEmit: {
+          PickedGrouping: (picked) =>
+            ReviewMessage.PickedChoices({ changes: { grouping: picked.grouping } }),
+          PickedLayout: (picked) =>
+            ReviewMessage.PickedChoices({ changes: { layout: picked.layout } }),
+          PickedOneFile: ({ on }) => ReviewMessage.PickedChoices({ changes: { oneFile: on } }),
+          PickedWrap: (picked) => ReviewMessage.PickedChoices({ changes: { wrap: picked.wrap } }),
+          PickedWhitespace: ({ hide }) =>
+            ReviewMessage.PickedChoices({ changes: { hideWhitespace: hide } }),
+          PickedRendered: ({ rendered }) => ReviewMessage.PickedChoices({ changes: { rendered } }),
+          PickedKind: ({ kind }) => ReviewMessage.PickedKind({ kind }),
+          PickedAll: () => showAll(model),
+          PickedOnly: () => ReviewMessage.PickedOnly({ index: selected }),
+          PickedWhole: () => ReviewMessage.TurnedWhole({ index: selected }),
+          PickedView: () => ReviewMessage.TurnedView({ index: selected }),
+          PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
+          TypedFile: ({ query }) => ReviewMessage.TypedFile({ query }),
+          PickedUnchanged: ({ path }) => ReviewMessage.PickedUnchanged({ path }),
+          OpenedBases: () => ReviewMessage.OpenedBases(),
+          PickedBase: ({ name }) => ReviewMessage.PickedBase({ name }),
+          PickedViewed: () => ReviewMessage.PickedViewed(),
+          PickedReview: () => ReviewMessage.ToggledReview({}),
+          PickedPutOff: () => ReviewMessage.PutOff({}),
+          PickedClear: () => ReviewMessage.PickedClear(),
+          PickedUndo: () => ReviewMessage.PickedUndo(),
+          PickedPutBack: () => ReviewMessage.PutBackCleared(),
+          PickedComments: () => ReviewMessage.ShowedComments(),
+          PickedDeleteComments: () => ReviewMessage.RequestedRemoval(),
+          PickedBranch: () => ReviewMessage.CopiedBranch(),
+          PickedSidebar: () => turnSidebar(!sidebar),
+          PickedSettings: ({ _tag, ...asked }) => ReviewMessage.RequestedSettings(asked),
+          FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
+          FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
+          PickedHotkey: ({ id }) => afterHotkey[id],
+        },
+        props: {
+          grouping,
+          layout,
+          drawn: model.drawn,
+          oneFile,
+          wrap,
+          hideWhitespace,
+          rendered: choices.rendered,
+          kinds,
+          filtering,
+          viewed: isSelectedViewed(model),
+          ...showingOf(model),
+          deleted: file?.status === 'D',
+          copyable: model.copyable,
+          waiting,
+          moving: movedTogether(model),
+          clearable: clearing,
+          undoable: model.undoable.length > 0,
+          returnable: unread.length,
+          deletable: model.comments.length,
+          restorable: model.deletedComments.length > 0,
+          movedDiff: hasMovedDiff(model.beside),
+          comparable: hasSince(model),
+          files: review.files,
+          order: model.order,
+          listed: offered(model),
+          alone,
+          selected,
+          recent: model.recent,
+          unchanged: model.foundUnchanged,
+          base: listedBase(model),
+          bases: model.bases,
+          basesProblem: model.basesProblem,
+          askedBases: model.askedBases,
+          used: model.used,
+          fileFolds,
+          folderFolds: model.folders,
+        },
+        fallback: () => h.span('Commands unavailable'),
+      }),
+    );
   },
   subscriptions: ({ model }) => {
     // It also stops the browser from reloading the page.
@@ -596,6 +634,12 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
 
     const turnSettings = open ? ReviewMessage.ClosedSettings() : ReviewMessage.OpenedSettings({});
 
+    const isSwitching = model.switcher.open;
+
+    const turnSwitcher = isSwitching
+      ? ReviewMessage.ClosedSwitcher()
+      : ReviewMessage.OpenedSwitcher();
+
     const { version, visible } = model;
 
     const looks = Subscription.make('changes', version, () => {
@@ -616,6 +660,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     return [
       ...(visible ? [looks] : []),
       ...(model.since ? [] : [finds]),
+      HtmlSubscription.onCustomEvent(pageCloses, ReviewMessage.ClosedPage()),
       HtmlSubscription.onVisibility((next) => ReviewMessage.TurnedVisible({ visible: next })),
       HtmlSubscription.shortcuts(
         [
@@ -654,6 +699,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             { whileTyping: false },
           ),
           ...hotkey(commands.settings, turnSettings, { whileModal: open }),
+          ...hotkey(commands.branches, turnSwitcher, { whileModal: isSwitching }),
         ],
         { preventDefault: true },
       ),

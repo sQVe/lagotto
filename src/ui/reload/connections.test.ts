@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Effect, Layer } from 'effect';
+import { Deferred, Effect, Fiber, Layer } from 'effect';
 import { RpcClient, RpcSerialization } from 'effect/rpc';
 import { TestClock } from 'effect/testing';
 import { expect } from 'vitest';
@@ -88,6 +88,30 @@ it.effect('closes a version that was read but never shown when another one opens
     yield* connections.use(0);
     yield* connections.open(1, Effect.succeed);
     yield* connections.open(2, Effect.succeed);
+
+    expect(listOpen()).toEqual([0, 2]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect('closes a version that was read after a later one opened', () =>
+  Effect.gen(function* () {
+    const { connections, listOpen } = yield* prepare();
+    const answer = yield* Deferred.make<string>();
+
+    yield* connections.open(0, Effect.succeed);
+    yield* connections.use(0);
+
+    const slow = yield* Effect.forkChild(
+      connections.open(1, () => Deferred.await(answer)),
+      {
+        startImmediately: true,
+      },
+    );
+
+    yield* connections.open(2, Effect.succeed);
+    yield* connections.use(2);
+    yield* Deferred.succeed(answer, 'late');
+    yield* Fiber.join(slow);
 
     expect(listOpen()).toEqual([0, 2]);
   }).pipe(Effect.scoped),

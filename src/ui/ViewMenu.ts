@@ -1,11 +1,13 @@
 import { Schema } from 'effect';
-import { UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Command, UiSchema } from 'effect/ui';
+import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { Grouping, Layout } from '../core/choices/choices.ts';
 import { Folds } from '../kit/FileTree/model.ts';
 import { icons } from '../kit/icons/icons.ts';
+import { PressAgain } from '../kit/keyboard/pressAgain.ts';
 import { optionMenu } from '../kit/overlays/optionMenu.ts';
+import { hotkeysPastMenu } from './commands.ts';
 import { foldFilesNames } from './folding.ts';
 
 export const DrawnLayout = Schema.Literals(['split', 'unified']);
@@ -41,6 +43,9 @@ const Messages = UiSchema.TaggedEnum({
   PickedOption: { option: Schema.String },
   OpenedOptions: {},
   ClosedOptions: {},
+  PressedHotkey: { key: Schema.String },
+  LeftOptions: {},
+  PressedAgain: {},
 });
 
 export const ViewMenu = Html.component({
@@ -54,7 +59,11 @@ export const ViewMenu = Html.component({
     hideWhitespace: Schema.Boolean,
     folds: Folds,
   }),
-  model: Schema.Struct({ open: Schema.Boolean }),
+  model: Schema.Struct({
+    open: Schema.Boolean,
+    /** The hotkey to press again once the menu is gone. */
+    next: Schema.optionalKey(Schema.String),
+  }),
   message: Messages,
   events: Events,
 }).make({
@@ -89,6 +98,17 @@ export const ViewMenu = Html.component({
     },
     OpenedOptions: () => ({ open: true }),
     ClosedOptions: () => ({ open: false }),
+    PressedHotkey: (_, { key }) => ({ open: false, next: key }),
+    LeftOptions: (context) => {
+      const { next } = context.model;
+
+      return next === undefined
+        ? context.model
+        : context
+            .set({ open: false })
+            .run(Command.map(PressAgain.make({ key: next }), () => Messages.PressedAgain()));
+    },
+    PressedAgain: (context) => context.model,
   },
   view: (h, model) => {
     const { grouping, layout, drawn, oneFile, wrap, hideWhitespace, folds } = h.props;
@@ -146,7 +166,17 @@ export const ViewMenu = Html.component({
       ],
       opened: Messages.OpenedOptions(),
       closed: Messages.ClosedOptions(),
+      left: Messages.LeftOptions(),
       picked: (option) => Messages.PickedOption({ option }),
     });
   },
+  subscriptions: ({ model }) =>
+    model.open
+      ? [
+          HtmlSubscription.shortcuts(
+            hotkeysPastMenu((key) => Messages.PressedHotkey({ key })),
+            { preventDefault: true },
+          ),
+        ]
+      : [],
 });

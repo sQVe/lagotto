@@ -1,9 +1,12 @@
 import { layer } from '@effect/vitest';
 import { Effect } from 'effect';
-import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
+import { HtmlLocator, HtmlPlay, HtmlScene } from 'effect/ui/html/testing';
+import { Menu } from 'effect/ui/kit';
 import { TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
+import { PressAgain } from '../kit/keyboard/pressAgain.ts';
+import { commands, hotkey } from './commands.ts';
 import { ViewMenu } from './ViewMenu.ts';
 
 const folds = { open: true, closed: true };
@@ -18,6 +21,9 @@ const split = {
 } as const;
 
 const option = (name: RegExp) => HtmlLocator.role('menuitemradio', { name });
+
+const [{ ctrl = false, meta = false } = {}] = hotkey(commands.menu, undefined);
+const passedOn = [commands.menu.key, commands.files.key, commands.search.key];
 
 layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
   it.effect.each([
@@ -144,6 +150,29 @@ layer(TestHost.layer(), { buildPerTest: true })('ViewMenu', (it) => {
 
       yield* idle.click(view);
       yield* idle.expect(action).toHaveAttribute('aria-disabled', 'true');
+    }),
+  );
+
+  it.effect.each(passedOn)('closes for Ctrl+%s', (key) =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(ViewMenu, { ...split, wrap: true });
+
+      yield* play.click(HtmlLocator.role('button', { name: 'View, Side by side' }));
+      yield* play.press(key, { ctrl, meta });
+      yield* play.expect(option(/^Unified/u)).toBeAbsent();
+    }),
+  );
+
+  it.effect.each(passedOn)('passes Ctrl+%s on once it is gone', (key) =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(ViewMenu, { ...split, wrap: true });
+
+      scene
+        .childEmit(Menu, { _tag: 'RequestedOpen', triggerId: null, reason: 'trigger-press' })
+        .fireDocument('keydown', { key, ctrl, meta, modal: true })
+        .childEmit(Menu, { _tag: 'Settled', open: false })
+        .resolve(PressAgain.make({ key }), undefined)
+        .childEmit(Menu, { _tag: 'Settled', open: false });
     }),
   );
 });
