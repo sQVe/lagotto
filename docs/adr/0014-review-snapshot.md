@@ -23,6 +23,12 @@ before reading, so that the newer review has them. Move the cursor of a comment 
 written along. Wait until the review has the first letter of a new one, because the newer review
 would not know that comment, and the next letter would run a hotkey.
 
+Start the read over when the reader starts a comment during it. An answer that is already on its way
+would take the new box away. Once the newer diff draws, the older one can take no comment. Start it
+in the newer one, on the lines that the reader was at, and ignore what they type until the box is
+there. Start none when the diff of that file is another one, because the same lines can then be
+other code.
+
 After a load, keep the first line on screen that the newer diff still has in place. Find it by its
 number in the old version while that version is the same, and otherwise by its text and the lines
 around it.

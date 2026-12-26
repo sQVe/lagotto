@@ -483,6 +483,7 @@ public = [
   "src/ui/DiffView/comments/lines.ts",
   "src/ui/DiffView/comments/painting.ts",
   "src/ui/DiffView/comments/rendered.ts",
+  "src/ui/DiffView/comments/starting.ts",
   "src/ui/DiffView/comments/words.ts",
   "src/ui/DiffView/comments/writtenPage.ts",
 ]

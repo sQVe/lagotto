@@ -53,6 +53,13 @@ const continueLoad = (
 export const afterSave = (model: Ready): ReturnType<typeof continueLoad> =>
   model.load.step === 'waiting' ? continueLoad(model) : { model, run: [] };
 
+/**
+ * Reads again what is being read, for a comment that the reader starts now. The first answer could
+ * come before the box is there, and would take it away.
+ */
+export const startOver = (model: Ready): ReturnType<typeof continueLoad> =>
+  model.load.step === 'reading' ? continueLoad(model, true) : { model, run: [] };
+
 /** Ends a load that waited for something that could not be saved. */
 export const refuseLoad = (model: Ready): Ready =>
   model.load.step === 'waiting'

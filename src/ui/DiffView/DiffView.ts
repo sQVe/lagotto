@@ -5,12 +5,13 @@ import { Html } from 'effect/ui/html';
 import { CommentKey } from '../../core/choices/choices.ts';
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
 import { commentedFile, layouts, noFile, ShownComment, Start } from '../../core/review.ts';
-import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
+import { nearestNow, sameDiff, sameFiles, stillListed } from '../reload/sameFiles.ts';
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { leavePlace, leftPlace, watchPlace } from './kept/leftPlaces.ts';
 import { Pages, readersFor } from './pageReaders.ts';
 import { swapVersions } from './versions.ts';
+import type { Subject } from './versions.ts';
 import { viewport } from './viewport.ts';
 
 const Picked = Schema.Struct({
@@ -68,6 +69,7 @@ const props = {
       from: Schema.optionalKey(Schema.String),
       status: Schema.String,
       old: Schema.optionalKey(Schema.String),
+      version: Schema.optionalKey(Schema.String),
       closed: Schema.optionalKey(Schema.Boolean),
       ...layouts,
       /** The diff without whitespace changes, when that hides something. */
@@ -232,7 +234,8 @@ const isSameList = (a: readonly number[], b: readonly number[]) => {
 
 type Send = (message: typeof Messages.Type) => void;
 
-const reportTo = (send: Send) => ({
+const reportTo = (send: Send, putOff: () => void) => ({
+  putOff,
   active: (index: number) => {
     send(Messages.Scrolled({ index }));
   },
@@ -330,7 +333,7 @@ const drawReview = (
   node: HTMLElement,
   readers: ReturnType<typeof readersFor>,
   given: Given,
-  send: Send,
+  report: ReturnType<typeof reportTo>,
   kept?: KeptReview,
 ) => {
   const { files, sequence, version } = given;
@@ -345,7 +348,7 @@ const drawReview = (
   let searched: typeof Search.Type | undefined;
   let { listed: arranged, viewed, parts, changed, cleared, comments } = given;
   let { newer, updated, line } = given;
-  const view = viewport(pane, files, readers, reportTo(send), { ...given, ...(kept && { kept }) });
+  const view = viewport(pane, files, readers, report, { ...given, ...(kept && { kept }) });
 
   const perform = {
     visit: view.visit,
@@ -389,7 +392,9 @@ const drawReview = (
       view.foldAll(false);
     },
     copy: view.copy,
-    comment: view.comment,
+    comment: () => {
+      view.comment();
+    },
     compare: view.compare,
     name: view.names.ask,
     locate: view.locate,
@@ -462,6 +467,20 @@ const drawReview = (
     show: view.show,
     /** What the reader typed that the review did not know of when this version was left. */
     writing: () => view.writing(comments),
+    subject: async (): Promise<Subject | undefined> => {
+      const about = await view.subject();
+      const file = about && files[about.index];
+
+      return file && { file, covered: about.covered };
+    },
+    comment: ({ file, covered }: Subject) => {
+      const index = sameDiff(file, files);
+
+      // In another diff, the same lines can be other code.
+      if (index !== undefined) {
+        view.comment({ index, covered });
+      }
+    },
     attaching: view.attaching,
     findPage: view.findPage,
     write: view.write,
@@ -496,7 +515,7 @@ export const RenderDiff = Mount.makeStream(
         const requests = yield* Queue.unbounded<Effect.Effect<void>>();
         const batches = yield* Queue.unbounded<Effect.Effect<unknown>>();
 
-        const drawVersion = (given: Given, kept?: KeptReview) => {
+        const drawVersion = (given: Given, putOff: () => void, kept?: KeptReview) => {
           const { version } = given;
           const source = pages.at?.(version) ?? pages;
           const closing = new AbortController();
@@ -516,7 +535,7 @@ export const RenderDiff = Mount.makeStream(
             closing.signal,
           );
 
-          const drawn = drawReview(node, readers, given, send, kept);
+          const drawn = drawReview(node, readers, given, reportTo(send, putOff), kept);
 
           const close = () => {
             // Nothing answers after this, and a load waits for files that are on their way.

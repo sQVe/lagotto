@@ -1033,7 +1033,10 @@ Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
    expect every letter in the box. Scroll far away from a comment you are writing, load and type,
    and expect every letter in it. Do the same in a rendered document. Do it once more with Settings
    open during the load. Take the changes out of the file while you write, load and type on. Expect
-   no command to run and a message that the comments come back with the file.
+   no command to run and a message that the comments come back with the file. Edit another file and
+   load. Press C right before the newer diff shows and type on. Expect the box on the lines you were
+   at, and no command to run. The first letters can be missing. Do the same with an edit in the file
+   you are at. Expect no command to run, also when no box opens.
 10. Check out another branch and load. Expect its name, its first file and its own marks.
 11. Load from the command menu, and with Settings open. The page should never reload. Press F5 in
     the browser and expect the page to reload.
