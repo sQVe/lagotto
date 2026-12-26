@@ -109,9 +109,18 @@ const hashFile = async (place: Buffer, signal: AbortSignal) => {
   return hash.digest('hex');
 };
 
-/** Reads again and again how the files differ from the merge base, at little cost. */
+/** Reads again and again how the files differ from the base, at little cost. */
 export const fileWatch = Effect.fn('fileWatch')(function* <R>(
-  { root, baseRef, scratch }: { root: string; baseRef: string; scratch: string },
+  {
+    root,
+    findBase,
+    scratch,
+  }: {
+    readonly root: string;
+    /** Finds the commit to compare with, if there is one. */
+    readonly findBase: Effect.Effect<string | undefined, ReviewError, R>;
+    readonly scratch: string;
+  },
   run: Run<R>,
 ): Effect.fn.Return<FileWatch<R>, ReviewError, R> {
   /** What took reading a file, until its size or times change. */
@@ -243,15 +252,12 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   });
 
   const readDifferences = Effect.fnUntraced(function* () {
-    const ancestor = yield* run(['merge-base', 'HEAD', baseRef]);
-
+    const base = yield* findBase;
     const files = new Map<BytePath, FileState[]>();
 
-    if (ancestor.code !== 0) {
+    if (base === undefined) {
       return { hasBase: false, files, seen: new Map<BytePath, Seen>() };
     }
-
-    const base = ancestor.bytes.toString('latin1').slice(0, -1);
 
     const [listed, others] = yield* Effect.all(
       [

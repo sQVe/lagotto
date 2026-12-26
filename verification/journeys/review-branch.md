@@ -52,7 +52,8 @@ name.
 2. Scroll to the end. Expect the last file to sit at the bottom edge with no empty space below it.
    Expect both generated files closed, each with its reason in the header. Select one in the tree
    and expect it to stay closed and selected, also after making the window taller. Click its header
-   and expect it to open. Scroll up and expect the tree to follow again.
+   and expect it to open. Scroll up and expect the tree to follow again. Open a branch that changes
+   only the lock file and expect its code.
 3. With the keyboard alone, tab to the tree. Use the arrow keys, Home and End to move, Left and
    Right to close and open folders, and Enter to open a file. Expect one filled row with round
    corners, in line with the search field, also after Shift with an arrow key and Ctrl+A.
@@ -183,6 +184,8 @@ Use a review with several files and comments in more than one of them.
 1. Press O at a file. Expect it beside the diff, with the focus on it and the diff still in place.
    Press J and K there and expect only that file to move. Press V and C and expect nothing.
 2. Press Ctrl+B twice. Expect the area gone and the focus in the diff, then the same file again.
+   Press O at a lock file and at a viewed file. Expect the code of each, also after a load, and
+   where you left it after Escape and O.
 3. Use the button with the number of comments. Expect their whole texts in the order of the diff,
    and an arrow that names the file. Go through them with the arrow keys and expect the diff to
    stay. Press Enter and expect the diff at the comment. Press Backspace in the diff and expect the
@@ -194,6 +197,35 @@ Use a review with several files and comments in more than one of them.
 7. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area. With a
    file in the area, expect a thin outline around it while the focus is there, and none around the
    diff.
+
+## Compare with another branch
+
+Create a repository with a branch `parent` on `main` that changes two files, and a branch `child` on
+that with one more file. Also create an unrelated branch. Check out `child`.
+
+1. Expect a gray icon beside “against main” under the name of the branch. Point at the line and
+   expect a tooltip with the key B, which says that this branch is built on `parent`. Click it and
+   expect the list “Compare with”, with `parent` first under “This branch is built on”, then `main`,
+   which is marked as current. Expect their numbers of files, and the other branches below them, the
+   newest first, without `child`.
+2. Type a part of `parent` and press Enter. Expect the old review with “comparing with parent…”
+   until the new one is ready. Then expect “against parent” and only the file of `child`, without a
+   mark for updated files.
+3. Press B, then Enter. Expect `main` again. Press them again and expect `parent`, both times
+   without an icon. Open the list from Diff view in Ctrl+K too, and close it with Escape and B.
+4. Mark a file as viewed against `parent`. Go to `main` and expect it viewed there too, unless
+   `parent` changes it as well. Comment on a file that only `main` shows, then go to `parent`.
+   Expect the comment in the list, with “not changed since parent”.
+5. Close the sidebar and expect a branch icon beside its button, which opens the list. Go to `main`
+   and expect the icon gone. Load newer changes with the sidebar closed and expect the two buttons
+   and the file name not to overlap.
+6. Restart with `parent` chosen. Expect the review against `parent`. Amend the commit on `parent`,
+   delete it, and load again after each. Expect the same review and no notice of changes, with a
+   clock beside “against parent”. Expect its tooltip to say what happened and the earlier commit.
+7. Merge the old commit of `parent` into `main` and load again. Expect the review against `main`,
+   with a notice that says why. Close the notice.
+8. Pick a branch that shares no commits with `child`. Expect the review to stay against the same
+   branch as before, with a notice.
 
 ## Read a file that did not change
 
@@ -380,9 +412,9 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    marked as viewed.
 6. Reload with the sidebar closed. Expect it closed. Make the window 600 pixels wide and expect the
    button to work there too. Expect a long path to shorten beside it.
-7. In Electron, close the sidebar. Drag the window by the empty part of the header at the top, and
-   with no matching file by the empty page. Click the file name and expect the file to close. Click
-   the button and the window buttons, and expect each to work.
+7. In Electron, close the sidebar, also with another base chosen. Drag the window by the empty part
+   of the header at the top, and with no matching file by the empty page. Click the file name and
+   expect the file to close. Click the button and the window buttons, and expect each to work.
 
 ## Collapse and expand all
 
@@ -779,6 +811,8 @@ file with two changes and hidden lines between them.
    back. Delete one, then run Delete all comments with Ctrl+K. Press Ctrl+Z and expect all of those
    back in their places. Press it again and expect the first one. Empty a comment, press Escape and
    Undo, and expect its text back. Press Ctrl+Z in a comment and expect only its text to change.
+   Press Escape, then Ctrl+Z a few times in the diff, in Filter files and in Ctrl+K. Expect every
+   comment to stay as it is.
 7. Reload, and expect every comment in place. Change a commented line in the working tree, add lines
    above another and reload. Expect the first to say that the line changed and show the old code,
    and the second to have followed its line without a word.
@@ -1029,11 +1063,11 @@ Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
    cleared file and load. Expect it back in Files.
 9. Write a comment. With the cursor in it, add a line at the top of its file, load and type on.
    Expect the box in the same place, under the same line, with every letter in it. Load with the
-   cursor in a comment without text, and expect the load to wait for the first letter. Scroll far
-   away from a comment you are writing, load and type, and expect every letter in it. Do the same in
-   a rendered document. Do it once more with Settings open during the load. Take the changes out of
-   the file while you write, load and type on. Expect no command to run and a message that the
-   comments come back with the file.
+   cursor in a comment without text, and expect the load to wait for the first letter. Type on, and
+   expect every letter in the box. Scroll far away from a comment you are writing, load and type,
+   and expect every letter in it. Do the same in a rendered document. Do it once more with Settings
+   open during the load. Take the changes out of the file while you write, load and type on. Expect
+   no command to run and a message that the comments come back with the file.
 10. Check out another branch and load. Expect its name, its first file and its own marks.
 11. Load from the command menu, and with Settings open. The page should never reload. Press F5 in
     the browser and expect the page to reload.

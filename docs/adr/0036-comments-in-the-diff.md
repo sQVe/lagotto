@@ -41,7 +41,8 @@ loaded changes. Offer it only in the command menu, without a button elsewhere.
 Draw Markdown as [ADR 0039](./0039-markdown-field.md) says.
 
 Give each comment its own history to undo. The browser has one for the whole page, so there an undo
-in one comment could change another without the reader seeing it.
+in one comment could change another without the reader seeing it. The browser asks the field that
+was typed in last to undo, wherever the focus is. A comment refuses that unless the focus is in it.
 
 Keep the page of a comment that is being written, however far the reader scrolls. Without the field,
 the next letter would run a hotkey.
@@ -57,8 +58,9 @@ Quote the code of each comment, because the line numbers are wrong after the fir
 place as editors write it, such as `src/a.ts:10:3-6`, and never point there with an old line, which
 would open another one. For characters, quote the whole lines and then the characters. When the code
 changed since, quote only what it was, because the new place is a guess. Quote what the reader wrote
-too, so that Markdown left open in one comment cannot take in the next. Shorten long code and say by
-how much.
+too, so that Markdown left open in one comment cannot take in the next. Show � for a line break in
+the name of a file, because what follows it would read as text of its own. Keep the rest of the name
+exact, so that it can be found. Shorten long code and say by how much.
 
 Keep a comment in the list, and in the copied text, when its file leaves the review. The reader
 would otherwise not notice that it is gone. Show it last, with the code it was about in the copied
