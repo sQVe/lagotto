@@ -8,6 +8,8 @@ export interface Rows {
   /** The file of each row that is not a folder. */
   readonly indices: ReadonlyMap<string, number>;
   readonly pathOf: ReadonlyMap<number, string>;
+  /** The rows of files that do not show their exact path. */
+  readonly inexact: readonly string[];
   /** How many files each folder holds. */
   readonly counts: ReturnType<typeof countFiles>;
   readonly input: ReturnType<typeof preparePresortedFileTreeInput>;
@@ -36,7 +38,10 @@ const placeSection = (
 
   const shown = listed.flatMap((index) => files[index] ?? []);
 
-  return shown.map(({ path, group }) => ({ path, group: grouped ? name + '/' + group : name }));
+  return shown.map(({ path, shownPath = path, group }) => ({
+    path: shownPath,
+    group: grouped ? name + '/' + group : name,
+  }));
 };
 
 /** How many headings are above the folders of a section. */
@@ -59,9 +64,11 @@ export const list = (
     pathOf.set(index, path);
   }
 
+  const inexact = paths.filter((_, row) => named.files[listed[row] ?? -1]?.shownPath !== undefined);
   const input = preparePresortedFileTreeInput(paths);
+  const top = topRow(paths[0] ?? '');
 
-  return { indices, pathOf, counts: countFiles(paths), input, top: topRow(paths[0] ?? '') };
+  return { indices, pathOf, inexact, counts: countFiles(paths), input, top };
 };
 
 export const depthOf = (folder: string): number => folder.split('/').length - 1;

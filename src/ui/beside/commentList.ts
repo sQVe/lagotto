@@ -1,6 +1,7 @@
 import type { Html } from 'effect/ui/html';
 
 import { nameAttachments } from '../../core/attachments/attachments.ts';
+import { showHidden } from '../../core/hiddenCharacters.ts';
 import type { ShownComment } from '../../core/review.ts';
 import { button, plainButton } from '../../kit/controls/button.ts';
 import { drawIcon } from '../../kit/icons/iconElement.ts';
@@ -28,7 +29,7 @@ const subjectOf = (
   }
 
   const file = files[comment.index];
-  const path = file?.path ?? comment.path ?? 'Unknown file';
+  const path = showHidden(file?.path ?? comment.path ?? 'Unknown file');
   const part = comment.kind === 'file' ? 'whole file' : describeLines(comment).toLowerCase();
   const gone = file ? '' : ', ' + absence;
 

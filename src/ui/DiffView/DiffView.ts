@@ -66,6 +66,8 @@ const props = {
   files: Schema.Array(
     Schema.Struct({
       path: Schema.String,
+      /** The path as the header shows it, when that differs. */
+      shownPath: Schema.optionalKey(Schema.String),
       from: Schema.optionalKey(Schema.String),
       status: Schema.String,
       old: Schema.optionalKey(Schema.String),

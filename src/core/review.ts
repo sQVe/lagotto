@@ -90,6 +90,8 @@ export const ReviewFile = Schema.Struct({
   version: Schema.optionalKey(Schema.String),
   group: Group,
   reason: Schema.optionalKey(Schema.String),
+  /** Whether an added line has a character that nobody can see, or that turns its direction. */
+  hiddenCharacters: Schema.optionalKey(Schema.Boolean),
 });
 
 /** What the reader should know about the commit that the review compares with. */
