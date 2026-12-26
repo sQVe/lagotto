@@ -4,7 +4,7 @@ import type { Gaps, Shown } from '../gaps/gaps.ts';
 import type { Documents, FileEntry } from '../layout/reviewLayout.ts';
 import { newSpan } from '../layout/rowLines.ts';
 
-/** How much a file shows, and which of its hidden lines are open. */
+/** How much a file shows, and the lines it shows that can be outside its diff. */
 export interface Told {
   readonly shown?: Shown;
   /** How a file that has a preview is drawn. */
@@ -46,7 +46,7 @@ export const shownLines = ({ files, documents, expansions, gaps, tell }: Context
     return documents.loaded.has(index) && isOpened ? 'whole' : undefined;
   };
 
-  /** The hidden lines of a file that are open, unless it is a document that is not here now. */
+  /** The lines that can be outside the diff, unless the file is a document that is not here now. */
   const openedOf = (index: number): readonly LineRange[] | undefined => {
     if (!documents.rendered.has(index)) {
       return addLines({ old: [], new: gaps.openedIn(index) }).new;
@@ -54,9 +54,9 @@ export const shownLines = ({ files, documents, expansions, gaps, tell }: Context
 
     const view = documents.loaded.get(index);
 
-    const spans = Array.from(view?.expanded ?? []).flatMap((place): LineRange[] => {
-      const row = view?.rows[place];
-      const span = row && newSpan(row);
+    // A block can start above the lines that Git shows around a change, or end below them.
+    const spans = (view?.visible ?? []).flatMap((row): LineRange[] => {
+      const span = row.gap ? undefined : newSpan(row);
 
       return span && span.start < span.end ? [[span.start + 1, span.end]] : [];
     });

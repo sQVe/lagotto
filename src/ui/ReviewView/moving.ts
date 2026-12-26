@@ -1,7 +1,7 @@
 import { hasLeft, leaveDiff } from '../beside/beside.ts';
 import type { Spot } from '../DiffView/DiffView.ts';
 import { fileAlone, giveWay, reachable, select, showsCurrent } from '../fileSelection.ts';
-import { narrow } from '../narrowing.ts';
+import { narrow, pinsDone } from '../narrowing.ts';
 import type { Narrowed } from '../narrowing.ts';
 import { doneIn } from '../viewed.ts';
 import type { Ready } from './definition.ts';
@@ -47,34 +47,37 @@ export const refilter = (
   change: Partial<Omit<Narrowed, 'review' | 'choices' | 'pinned'>>,
 ): Ready => {
   const kept = narrow(model, change);
-  const isDone = model.pinned !== undefined && doneIn(model).has(model.pinned);
 
-  return isDone && kept.outside === undefined
+  return pinsDone(model) && kept.outside === undefined
     ? kept
     : narrow(model, { ...change, pinned: undefined });
 };
 
 /**
  * Ends a search. A done file that the reader went to stays in the diff. One that a search by name
- * only showed goes, and so does a selected one once it is no longer selected.
+ * only showed goes, and so does a selected one once it is no longer selected. Spaces search for
+ * nothing, but have to stay in the field while the reader types.
  */
-export const endSearch = (model: Ready): Ready => {
+export const endSearch = (model: Ready, spaces = ''): Ready => {
   const { listed, selected, selection, wentTo } = model;
   const isThere = wentTo === selected;
   const isDone = listed.includes(selected) && doneIn(model).has(selected);
 
   const pinned = isDone && isThere && selection.length === 0 ? selected : model.pinned;
 
-  return narrow(model, { query: '', pinned });
+  return narrow(model, { query: spaces, pinned });
 };
+
+/** Lets a done file go once the reader goes to another one, also from a search that shows both. */
+const leaveDone = (model: Ready, index: number): Ready =>
+  pinsDone(model) && model.pinned !== index ? narrow(model, { pinned: undefined }) : model;
 
 /** Goes to a file, out of the selection, the search and the filter when those leave it out. */
 export const openFile = (opened: Ready, index: number): Ready => {
   const recent = recentAfter(opened, index);
   const stays = opened.selection.length === 0 || opened.selection.includes(index);
   const kept = stays ? opened : select(opened, []);
-  const isLeaving = kept.visiting !== undefined && kept.visiting !== index;
-  const model = isLeaving ? narrow(kept, { pinned: undefined }) : kept;
+  const model = leaveDone(kept, index);
   // A viewed file is closed, and whoever goes to it wants to read it.
   const act = doneIn(model).has(index) ? 'open' : 'visit';
 
@@ -165,7 +168,7 @@ export const settle = (found: Ready): Ready => {
 
 /** Goes to a file that is still listed. With the last one viewed and hidden, nothing is. */
 export const goOn = (model: Ready, act: 'pick' | 'visit', index: number): Ready =>
-  model.listed.includes(index) ? moveTo(model, act, index) : model;
+  model.listed.includes(index) ? moveTo(leaveDone(model, index), act, index) : model;
 
 /** Stays with the file on screen while it is listed, and goes to the first one otherwise. */
 export const goToListed = (before: Pick<Ready, 'listed' | 'selected'>, model: Ready): Ready => {
@@ -209,5 +212,5 @@ export const stepFile = (
   const files = reachable(model);
   const next = files[files.indexOf(model.selected) + distance];
 
-  return next === undefined ? model : moveTo(giveWay(model, next), act, next);
+  return next === undefined ? model : moveTo(leaveDone(giveWay(model, next), next), act, next);
 };

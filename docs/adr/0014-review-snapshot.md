@@ -86,10 +86,12 @@ Search text in the host, because the window only has the pages near the screen. 
 again for each search, one file at a time in the order of the tree, and stop at 1,000 matches. A
 newer search stops an older one. An index would make every review slower to open, and reading a
 million changed lines takes less than half a second. The window tells which hidden lines are open,
-and the host searches those too, in the version it copied. The window also tells which files hide
-whitespace changes, and the host searches the other diff of those. So one answer has every match in
-order and only what is drawn. Opening or closing lines, or hiding whitespace changes, searches
-again.
+and the host searches those too, in the version it copied. For rendered Markdown, the window tells
+the lines of every block that it draws, because a block can start or end beyond the lines that Git
+shows around a change. The host leaves out those that its diff has. The window also tells which
+files hide whitespace changes, and the host searches the other diff of those. So one answer has
+every match in order and only what is drawn. Opening or closing lines, drawing a document for the
+first time, or hiding whitespace changes, searches again.
 
 Copy changed raster images into the same temporary folder while opening the review, with a limit for
 each file and for all of them together. Read the old version from the base commit. Decide the image
@@ -107,8 +109,8 @@ numbers that we picked from measurements. Refuse such a version like one that ta
 Jumps have stable positions and page requests cannot mix later edits into a loaded review. Opening a
 review scans both diffs and needs temporary disk space proportional to them. Loading again picks up
 edits, and needs space for two snapshots for about half a minute. A cleanup that never ends would
-keep the app running without a window. Rows bound the work per page, but a very long line can still
-be costly.
+keep the app running without a window. Stopping its runner ends such an app after a few seconds.
+Rows bound the work per page, but a very long line can still be costly.
 
 ## Alternatives considered
 

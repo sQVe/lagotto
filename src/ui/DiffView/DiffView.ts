@@ -184,7 +184,7 @@ const Messages = UiSchema.TaggedEnum({
   PassedEnd: { files: Schema.Array(Schema.Int) },
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
-  /** How much each file shows, and the new numbers of the hidden lines that are open. */
+  /** How much each file shows, and the new numbers of the lines that can be outside its diff. */
   ChangedShown: { files: Schema.Array(ShownFile) },
   /** Which layout is drawn, at first and after each change. */
   ChangedLayout: { layout: Schema.Literals(['split', 'unified']) },
