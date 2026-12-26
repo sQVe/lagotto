@@ -210,6 +210,21 @@ const metadataTable = (row: Row) => {
   return table;
 };
 
+const shape = (element: HTMLElement, row: Row) => {
+  if (row.style.includes('li')) {
+    element.style.paddingInlineStart = String(row.style.split('li').length * indent) + 'px';
+  }
+
+  if (row.code) {
+    element.style.setProperty('--code-width', row.code.width + 'ch');
+  }
+
+  // Tab stops at what can move sideways. One line is enough, because the others go along.
+  if (row.code && textOf(row).length < row.code.width) {
+    element.tabIndex = -1;
+  }
+};
+
 const content = (row: Row) => {
   const element = document.createElement('div');
 
@@ -235,8 +250,9 @@ const content = (row: Row) => {
 
   if (row.bullet !== undefined) {
     element.dataset.bullet = row.bullet;
-    element.style.paddingInlineStart = String(row.style.split('li').length * indent) + 'px';
   }
+
+  shape(element, row);
 
   if (/^h[1-6]$/u.test(row.style)) {
     element.setAttribute('role', 'heading');

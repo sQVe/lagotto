@@ -1,6 +1,6 @@
 import { globSync, readFileSync } from 'node:fs';
 
-import { AtRule, parse } from 'postcss';
+import { AtRule, parse, Rule } from 'postcss';
 import stylelint from 'stylelint';
 import { describe, expect, test } from 'vitest';
 
@@ -167,5 +167,26 @@ describe('styles', () => {
     '.a { border: 1px solid var(--color-border); width: 32px; }',
   ])('%s is allowed', async (code) => {
     expect(await brokenRules(code)).toEqual([]);
+  });
+
+  test.for(['pre', 'table'])('no line of a %s in a preview has a scroll bar', (block) => {
+    const bars: string[] = [];
+
+    parse(readFileSync('src/ui/DiffView/prose/prose.css', 'utf8')).walkDecls(
+      'overflow',
+      ({ parent, value }) => {
+        if (!(parent instanceof Rule) || !parent.selector.includes(`='${block}'`)) {
+          return;
+        }
+
+        const width = parent.nodes.find(
+          (node) => node.type === 'decl' && node.prop === 'scrollbar-width',
+        );
+
+        bars.push(value + ' ' + String(width));
+      },
+    );
+
+    expect(bars).toEqual(['auto scrollbar-width: none']);
   });
 });
