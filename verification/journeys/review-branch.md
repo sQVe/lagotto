@@ -388,10 +388,10 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
 
 Use a repository with a lock file, a Markdown file and folders inside folders.
 
-1. Scroll to the middle of a file. Run Collapse all files and Expand all files from the View menu,
-   from the right-click menu of a file and with Ctrl+K. Expect the same file marked as the current
-   one each time. Expect its header at the top after collapsing, or as high as the review is long.
-   Expect it not to move while the files above it load.
+1. Scroll to the middle of a file. Run Collapse all files and Expand all files from the View menu
+   and with Ctrl+K. Expect the same file marked as the current one each time. Expect its header at
+   the top after collapsing, or as high as the review is long. Expect it not to move while the files
+   above it load.
 2. Click a file header further down, then run both. Expect that header to stay where it is, or as
    near as the review allows.
 3. Expect Expand all files to open the lock file and viewed files too, and viewed files to keep
@@ -887,7 +887,8 @@ Open a review with long lines, tabs and a Markdown file with code. Open Settings
 Repeat in the browser and in Electron, in light and dark. Use a disposable clipboard.
 
 1. Right-click a file in the tree that is not selected. Expect its row marked, and neither the
-   selection nor the diff to move. Copy the path, then the file name, and check the clipboard.
+   selection nor the diff to move. Expect the names of the groups in line with their first action,
+   and the hotkeys at the right edge. Copy the path, then the file name, and check the clipboard.
 2. Scroll into a file, then collapse a file above it from the tree. Expect the line at the top to
    stay put. Open the menu again and expect Expand file. Repeat from a file header.
 3. Select code and right-click it. Expect the selection to stay and Copy to copy it. Repeat with
@@ -899,9 +900,10 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    With a menu open, right-click a file and expect its menu instead. Open the menu of a selection,
    press Ctrl+C and expect the menu gone and the text copied.
 5. With the keyboard alone, open the menu of a file in the tree and of a selection with Shift+F10.
-   Expect it beside what it is for, with its first action marked. Press Escape and expect the focus
-   back where it was. Select the start of a long line, scroll it out of view sideways and expect the
-   menu inside the diff.
+   Expect it beside what it is for, with its first action marked. Go through every group with the
+   arrow keys. In the menu of the file, type `path` and expect Path marked. Wait, type O and expect
+   nothing marked or run. Press Escape and expect the focus back where it was. Select the start of a
+   long line, scroll it out of view sideways and expect the menu inside the diff.
 6. Make the clipboard refuse, for example by replacing `navigator.clipboard.write` and `writeText`
    in the console. Copy selected code, rendered Markdown and the branch name. Expect “Could not
    copy” each time, gone after four seconds. Let the clipboard work, copy again right after a

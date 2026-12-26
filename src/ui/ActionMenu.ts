@@ -6,12 +6,13 @@ import { patternFor, patternForEnding } from '../core/pathPatterns/pathPatterns.
 import { Folds } from '../kit/FileTree/model.ts';
 import { latestCopy } from '../kit/latestCopy.ts';
 import { contextMenu, OpenedMenu } from '../kit/overlays/contextMenu.ts';
+import type { ActionGroup } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
 import { commands, copyBranchName, hotkey, keysOf, onlyName } from './commands.ts';
 import { FileView, Shown, ShownFile } from './DiffView/DiffView.ts';
 import { viewActions, wholeActions } from './DiffView/gaps/gaps.ts';
 import { selectionOf } from './DiffView/partMarks/selectionMenu.ts';
-import { foldFilesNames, foldFoldersNames } from './folding.ts';
+import { foldFoldersNames } from './folding.ts';
 import { clearNames, moveNames, returnName } from './queue.ts';
 
 type OpenedMenu = typeof OpenedMenu.Type;
@@ -39,7 +40,6 @@ interface Marked {
   readonly views: readonly (typeof FileView.Type)[];
   /** How the area beside the diff shows its file. */
   readonly shownBeside: typeof ShownFile.Type | undefined;
-  readonly folds: Folds;
   readonly folderFolds: Folds;
 }
 
@@ -65,7 +65,6 @@ const Events = UiSchema.TaggedEnum({
   PutBack: { files: Schema.Array(Schema.Int) },
   PickedClear: {},
   HidFiles: { pattern: Schema.String },
-  FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
   CopiedSelection: {},
   /** Copies what is selected beside the diff. */
@@ -179,8 +178,23 @@ const moveActions = (index: number, moving: Moving) => {
   return isWaiting && waiting.at(-1) !== index ? [move, later] : [move];
 };
 
-const fileActions = (index: number, marked: Marked) => {
-  const { paths, closed, viewed, deleted, alone, listed, shown, views, folds } = marked;
+const openGroup = 'Open';
+const inEditor = { value: 'editor', label: commands.editor.name, short: 'In editor' };
+
+const copyGroup = {
+  name: 'Copy',
+  actions: [
+    { value: 'path', label: 'Copy path', short: 'Path' },
+    { value: 'name', label: 'Copy file name', short: 'File name' },
+  ],
+};
+
+/** Without actions there is no group, so its name does not stand alone. */
+const displayGroup = (actions: ActionGroup['actions']) =>
+  actions.length === 0 ? [] : [{ name: 'Display', actions }];
+
+const fileActions = (index: number, marked: Marked): readonly ActionGroup[] => {
+  const { paths, closed, viewed, deleted, alone, listed, shown, views } = marked;
   const fold = { value: 'fold', label: closed.includes(index) ? 'Expand file' : 'Collapse file' };
   const mark = viewed.includes(index) ? 'Mark as not viewed' : 'Mark as viewed';
   const now = shown[index];
@@ -189,29 +203,50 @@ const fileActions = (index: number, marked: Marked) => {
   const view = drawn ? [{ value: 'view', label: viewActions[drawn] }] : [];
   const ending = patternForEnding(paths[index] ?? '');
 
+  const display = listed.includes(index) ? [fold, ...whole, ...view] : [];
+
+  const beside = {
+    value: 'beside',
+    label: commands.openBeside.name,
+    short: 'Beside diff',
+    keys: keysOf(commands.openBeside),
+  };
+
+  const editor = {
+    ...inEditor,
+    keys: keysOf(commands.editor),
+    disabled: deleted.includes(index),
+  };
+
+  const only = {
+    value: 'only',
+    label: onlyName,
+    disabled: alone === index,
+  };
+
+  const hideAlike =
+    ending === undefined ? [] : [{ value: 'hideAlike', label: `Hide ${ending} files` }];
+
   return [
-    { value: 'beside', label: commands.openBeside.name },
+    { name: openGroup, actions: [beside, editor] },
+    copyGroup,
     {
-      // Without its key, because a letter goes to a row of an open menu.
-      value: 'editor',
-      label: commands.editor.name,
-      disabled: deleted.includes(index),
+      name: 'Review',
+      actions: [
+        { value: 'viewed', label: mark, keys: keysOf(commands.viewed) },
+        ...moveActions(index, marked),
+      ],
     },
-    { value: 'path', label: 'Copy path', apart: true },
-    { value: 'name', label: 'Copy file name' },
-    { value: 'viewed', label: mark, keys: keysOf(commands.viewed), apart: true },
-    ...moveActions(index, marked),
-    ...(listed.includes(index) ? [fold, ...whole, ...view] : []),
-    { value: 'collapseAll', label: foldFilesNames.collapse, disabled: !folds.open },
-    { value: 'expandAll', label: foldFilesNames.expand, disabled: !folds.closed },
-    { value: 'only', label: onlyName, disabled: alone === index, apart: true },
-    { value: 'hide', label: 'Hide this file' },
-    ...(ending === undefined ? [] : [{ value: 'hideAlike', label: `Hide ${ending} files` }]),
+    ...displayGroup(display),
+    {
+      name: 'Filter',
+      actions: [only, { value: 'hide', label: 'Hide this file' }, ...hideAlike],
+    },
   ];
 };
 
 /** What the area can do with its file. The other actions are about the diff or its list of files. */
-const fileBesideActions = (index: number, marked: Marked) => {
+const fileBesideActions = (index: number, marked: Marked): readonly ActionGroup[] => {
   const { deleted, viewed, queued, shownBeside: shows } = marked;
   const mark = viewed.includes(index) ? 'Mark as not viewed' : 'Mark as viewed';
   const now = shows?.index === index ? shows : undefined;
@@ -222,21 +257,23 @@ const fileBesideActions = (index: number, marked: Marked) => {
     label,
   }));
 
+  const whole = now?.shown ? [{ value: 'wholeBeside', label: wholeActions[now.shown] }] : [];
+  const view = now?.view ? [{ value: 'viewBeside', label: viewActions[now.view] }] : [];
+
   return [
-    { value: 'editor', label: commands.editor.name, disabled: deleted.includes(index) },
-    { value: 'path', label: 'Copy path', apart: true },
-    { value: 'name', label: 'Copy file name' },
-    { value: 'viewedBeside', label: mark, apart: true },
-    ...moves,
-    ...(now?.shown ? [{ value: 'wholeBeside', label: wholeActions[now.shown] }] : []),
-    ...(now?.view ? [{ value: 'viewBeside', label: viewActions[now.view] }] : []),
+    { name: openGroup, actions: [{ ...inEditor, disabled: deleted.includes(index) }] },
+    copyGroup,
+    { name: 'Review', actions: [{ value: 'viewedBeside', label: mark }, ...moves] },
+    ...displayGroup([...whole, ...view]),
   ];
 };
 
-const foldActions = ({ folderFolds: { open, closed } }: Marked) => [
-  { value: 'collapseFolders', label: foldFoldersNames.collapse, disabled: !open, apart: true },
-  { value: 'expandFolders', label: foldFoldersNames.expand, disabled: !closed },
-];
+const foldActions = ({ folderFolds: { open, closed } }: Marked) => ({
+  actions: [
+    { value: 'collapseFolders', label: foldFoldersNames.collapse, disabled: !open },
+    { value: 'expandFolders', label: foldFoldersNames.expand, disabled: !closed },
+  ],
+});
 
 /** What the menu of a heading does with all files below it. A group in a list has nothing of its own. */
 const headingActions = (path: string | undefined, marked: Marked) => {
@@ -252,12 +289,12 @@ const headingActions = (path: string | undefined, marked: Marked) => {
     ['Done/', putBack],
   ]).get(path ?? '');
 
-  return own ? [own, ...foldActions(marked)] : foldActions(marked);
+  return own ? [{ actions: [own] }, foldActions(marked)] : [foldActions(marked)];
 };
 
 const folderActions = (marked: Marked) => [
-  ...foldActions(marked),
-  { value: 'hide', label: 'Hide this folder', apart: true },
+  foldActions(marked),
+  { actions: [{ value: 'hide', label: 'Hide this folder' }] },
 ];
 
 const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
@@ -265,7 +302,12 @@ const copy = { value: 'selection', label: 'Copy', keys: keysOf(commands.copy) };
 const names = { label: commands.names.name, keys: keysOf(commands.names) };
 
 const selectionActions = (index: number) => {
-  const editor = { value: 'editorAtLines', label: commands.editor.name, apart: true };
+  const editor = {
+    value: 'editorAtLines',
+    label: commands.editor.name,
+    keys: keysOf(commands.editor),
+  };
+
   const { marked: lines, commentable, named } = selectionOf(index);
 
   const label =
@@ -285,7 +327,10 @@ const selectionActions = (index: number) => {
 
   const onName = named ? [{ value: 'names', ...names }] : [];
 
-  return [copy, editor, ...onName, ...(commentable ? [comment] : []), ...onChanged];
+  return [
+    { actions: [copy] },
+    { actions: [editor, ...onName, ...(commentable ? [comment] : []), ...onChanged] },
+  ];
 };
 
 /** The other actions are about the place of the reader in the diff. */
@@ -295,16 +340,20 @@ const asideActions = (index: number) => {
   const { commentable, named } = selectionOf(index);
 
   return [
-    copy,
-    ...(named ? [{ value: 'namesBeside', ...names }] : []),
-    ...(commentable ? [comment] : []),
+    {
+      actions: [
+        copy,
+        ...(named ? [{ value: 'namesBeside', ...names }] : []),
+        ...(commentable ? [comment] : []),
+      ],
+    },
   ];
 };
 
 const actionsForFile = ({ index, aside }: OpenedMenu, marked: Marked) =>
   aside ? fileBesideActions(index, marked) : fileActions(index, marked);
 
-const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
+const actionsFor = (menu: OpenedMenu | null, marked: Marked): readonly ActionGroup[] => {
   if (menu?.kind === 'file') {
     return actionsForFile(menu, marked);
   }
@@ -325,7 +374,7 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked) => {
     return asideActions(menu.index);
   }
 
-  return menu ? [{ value: 'branch', label: copyBranchName }] : [];
+  return menu ? [{ actions: [{ value: 'branch', label: copyBranchName }] }] : [];
 };
 
 const copiedFrom = (menu: OpenedMenu | null) =>
@@ -366,7 +415,6 @@ export const ActionMenu = Html.component({
     shown: Schema.Array(Shown),
     views: Schema.Array(FileView),
     shownBeside: Schema.UndefinedOr(ShownFile),
-    folds: Folds,
     folderFolds: Folds,
   }),
   model: Schema.Struct({ menu: Schema.NullOr(OpenedMenu) }),
@@ -397,9 +445,6 @@ export const ActionMenu = Html.component({
       }
 
       switch (action) {
-        case 'collapseAll':
-        case 'expandAll':
-          return context.emit(Events.FoldedFiles({ closed: action === 'collapseAll' }));
         case 'collapseFolders':
         case 'expandFolders':
           return context.emit(Events.FoldedFolders({ closed: action === 'collapseFolders' }));
@@ -418,12 +463,12 @@ export const ActionMenu = Html.component({
   },
   view: (h, { menu }) => {
     const label = menu ? labels[menu.kind] : '';
-    const actions = actionsFor(menu, h.props);
+    const groups = actionsFor(menu, h.props);
 
     return contextMenu(h, {
       label,
       menu,
-      actions,
+      groups,
       opened: (opened) => ActionMenuMessage.OpenedMenu({ menu: opened }),
       closed: ActionMenuMessage.ClosedMenu(),
       picked: (action) => ActionMenuMessage.PickedAction({ action }),

@@ -41,6 +41,29 @@
   }
 }
 
+.menuGroup + .menuGroup {
+  margin-top: var(--space-3);
+}
+
+/* The names of all groups share the first column, as wide as the longest. */
+.menu:has(> .menuNamedGroup) {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+}
+
+.menuNamedGroup {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: first baseline;
+}
+
+.menuGroupName {
+  padding: 0 var(--space-4);
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+}
+
 .menuNote {
   color: var(--color-text-quiet);
   font-size: var(--text-small);
