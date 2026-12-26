@@ -36,6 +36,7 @@ const props = {
   selected: 0,
   alone: undefined,
   recent: [],
+  unchanged: [],
   fileFolds: { open: true, closed: true },
   folderFolds: { open: true, closed: true },
 };

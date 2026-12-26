@@ -511,6 +511,10 @@ export const host = Effect.fn('host')(function* (
     },
     searchText: ({ query, ...where }, { client }) =>
       sessions.get(client.id)?.review.searchText(query, where) ?? reviewGone,
+    findUnchanged: ({ query }, { client }) =>
+      sessions.get(client.id)?.review.findUnchanged(query) ?? reviewGone,
+    openUnchanged: ({ path }, { client }) =>
+      sessions.get(client.id)?.review.openUnchanged(path) ?? reviewGone,
     findSimilar: (compared, { client }) =>
       sessions.get(client.id)?.review.findSimilar(compared) ?? reviewGone,
   });

@@ -197,9 +197,15 @@ export const showNewer = (
     opened: [],
     copyable: false,
     similar: undefined,
+    foundUnchanged: [],
+    unchanged: [],
     gone,
     reached,
-    beside: moveBeside(model.beside, same.now),
+    beside: moveBeside(
+      model.beside,
+      same.now,
+      files.map(({ path: listed }) => listed),
+    ),
   });
 
   const selected = currentNow(model, newer, same);

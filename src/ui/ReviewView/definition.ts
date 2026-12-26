@@ -20,6 +20,7 @@ import {
   Queued,
   Repository,
   Review,
+  ReviewFile,
   ShownComment,
   Similar,
 } from '../../core/review.ts';
@@ -31,18 +32,20 @@ import { Answer } from '../narrowing.ts';
 import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import { DrawnLayout } from '../ViewMenu.ts';
 
+const PresentedFile = Schema.Struct({
+  ...ReviewFile.fields,
+  group: Schema.String,
+  kind: Schema.String,
+  label: Schema.String,
+  note: Schema.optionalKey(Schema.String),
+  closed: Schema.optionalKey(Schema.Boolean),
+  /** Whether the review leaves it alone. */
+  unchanged: Schema.optionalKey(Schema.Boolean),
+});
+
 export const PresentedReview = Schema.Struct({
   ...Review.fields,
-  files: Schema.Array(
-    Schema.Struct({
-      ...Review.fields.files.value.fields,
-      group: Schema.String,
-      kind: Schema.String,
-      label: Schema.String,
-      note: Schema.optionalKey(Schema.String),
-      closed: Schema.optionalKey(Schema.Boolean),
-    }),
-  ),
+  files: Schema.Array(PresentedFile),
 });
 
 /** What the reader marked, and which files moved. */
@@ -208,6 +211,16 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   WentBackInDiff: {},
   ReturnedBeside: {},
   ShowedComments: {},
+  /** Typed to find a file. */
+  TypedFile: { query: Schema.String },
+  FoundUnchanged: { version: Schema.Int, paths: Schema.Array(Schema.String) },
+  PickedUnchanged: { path: Schema.String },
+  OpenedUnchanged: {
+    version: Schema.Int,
+    path: Schema.String,
+    file: Schema.optionalKey(ReviewFile),
+    problem: Schema.optionalKey(Schema.String),
+  },
   PressedSimilar: {},
   ComparedLines: { index: Schema.Int, lines: Lines },
   FoundSimilar: { version: Schema.Int, by: Schema.String, since: Schema.Int, similar: Similar },
@@ -270,6 +283,16 @@ const ReviewModel = Schema.Union([
     /** The files that show their matches in the list. */
     openMatches: Schema.Array(Schema.Int),
     searchProblem: Schema.UndefinedOr(Schema.String),
+    /** The paths last found among the files that the review leaves alone. */
+    foundUnchanged: Schema.Array(Schema.String),
+    /** Those of them that were opened in this version, or why one cannot be. */
+    unchanged: Schema.Array(
+      Schema.Struct({
+        path: Schema.String,
+        file: Schema.optionalKey(PresentedFile),
+        problem: Schema.optionalKey(Schema.String),
+      }),
+    ),
     /** The edits that are like the one last asked about, or why there is no answer. */
     similar: Schema.UndefinedOr(
       Schema.Union([

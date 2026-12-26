@@ -94,6 +94,7 @@ path = "src/core/git"
 imports = [
   "core/changedLines",
   "core/fileGroups",
+  "core/findFiles",
   "core/gitEnvironment",
   "core/lagottoFile",
   "core/lineRanges",

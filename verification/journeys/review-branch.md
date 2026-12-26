@@ -193,6 +193,20 @@ Use a review with several files and comments in more than one of them.
    Make the window 600 pixels wide. Expect a file over the diff, and the comments above it.
 7. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area.
 
+## Read a file that did not change
+
+Use a branch in a project with files that it leaves alone.
+
+1. Press Ctrl+P and type a part of such a file's name. Expect it under “Not changed”, below the
+   changed files that match. Clear the text and expect only changed files.
+2. Pick it. Expect it beside the diff from its first line to its last, with “Not changed” in its
+   header and no Viewed checkbox. Expect the diff to stay where it is.
+3. Select a few lines. Expect no button to comment on them, and Copy to copy them.
+4. Open another one, then use the arrow. Expect the first file again.
+5. Pick a picture that did not change. Expect a message instead of its text.
+6. Edit the open file in an editor and load the newer changes. Expect it with its changes, as any
+   other changed file.
+
 ## Find similar edits
 
 Use a branch that replaces the same words in several files, and with other words in one of them.

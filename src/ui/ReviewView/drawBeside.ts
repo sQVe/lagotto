@@ -106,6 +106,86 @@ const drawFile = (h: H, model: Ready) => {
   });
 };
 
+/** A file that the review leaves alone, which is only there to read. */
+const drawUnchanged = (h: H, model: Ready) => {
+  const { beside, choices } = model;
+  const { place } = beside;
+
+  if (place.kind !== 'unchanged') {
+    return null;
+  }
+
+  const read = model.unchanged.find(({ path }) => path === place.path);
+  const { wrap, font, textSize, tabWidth, commentKey } = choices;
+
+  if (!read?.file) {
+    const name = place.path.slice(place.path.lastIndexOf('/') + 1);
+
+    return h.div
+      .key('unread')
+      .class('besideTop')
+      .children(
+        h.h2.class('besideHeading').children(name),
+        h.p
+          .class('textStatus')
+          .attr('role', 'status')
+          .children(read?.problem ?? 'Reading…'),
+      );
+  }
+
+  return DiffView(h, {
+    // Another file is another diff, which starts at its top.
+    key: 'unchanged ' + model.version + ' ' + place.path,
+    onEmit: {
+      Scrolled: () => undefined,
+      PassedEnd: () => undefined,
+      ReachedChange: () => undefined,
+      ChangedClosed: () => undefined,
+      ChangedShown: () => undefined,
+      ChangedLayout: () => undefined,
+      StartedCopy: () => ReviewMessage.CompletedNotice(),
+      FailedCopy: () => ReviewMessage.FailedCopy(),
+      OfferedCopy: () => undefined,
+      ToggledWhitespace: () => undefined,
+      TurnedFile: () => undefined,
+      SkippedFile: () => undefined,
+      PassedChanges: () => undefined,
+      PressedEscape: () => ReviewMessage.ClosedBeside(),
+      LocatedLine: () => undefined,
+      ComparedLines: () => undefined,
+      MarkedLines: () => undefined,
+      ChangedComment: () => undefined,
+      DroppedComment: () => undefined,
+    },
+    props: {
+      version: model.version,
+      files: [read.file],
+      listed: [0],
+      viewed: [],
+      parts: [],
+      changed: [],
+      cleared: [],
+      comments: [],
+      newer: [],
+      updated: [],
+      rendered: false,
+      layout: 'unified',
+      wrap,
+      font,
+      textSize,
+      tabWidth,
+      commentKey,
+      hideWhitespace: false,
+      exposed: [],
+      aside: true,
+      act: beside.act,
+      target: 0,
+      sequence: beside.sequence,
+    },
+    fallback: () => h.p.class('notice').children('Cannot display this file.'),
+  });
+};
+
 const drawComments = (h: H, model: Ready) => {
   const { beside, comments, order, review } = model;
 
@@ -198,11 +278,12 @@ const nameBack = ({ beside, review }: Ready) => {
     return 'Back to similar edits';
   }
 
-  if (behind.kind !== 'file') {
+  if (behind.kind === 'comments' || behind.kind === 'search') {
     return 'Back to ' + behind.kind;
   }
 
-  const path = review.files[behind.index]?.path ?? '';
+  const isUnchanged = behind.kind === 'unchanged';
+  const path = isUnchanged ? behind.path : (review.files[behind.index]?.path ?? '');
 
   return 'Back to ' + path.slice(path.lastIndexOf('/') + 1);
 };
@@ -278,6 +359,7 @@ export const drawBeside = (
       goBack,
       drawList(h, model),
       drawFile(h, model),
+      drawUnchanged(h, model),
       drawBesideButtons(h, model),
     );
 };

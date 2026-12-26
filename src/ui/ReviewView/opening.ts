@@ -1,6 +1,7 @@
 import type { Choices } from '../../core/choices/choices.ts';
 import { folderOrder } from '../../core/fileGroups.ts';
-import type { Marks, Review } from '../../core/review.ts';
+import { unchangedStatus } from '../../core/review.ts';
+import type { Marks, Review, ReviewFile } from '../../core/review.ts';
 import { closedBeside } from '../beside/beside.ts';
 import type { FileView, Shown } from '../DiffView/DiffView.ts';
 import { hidesCode } from '../DiffView/gaps/gaps.ts';
@@ -19,6 +20,7 @@ export const statusNames: Record<string, string> = {
   R: 'Renamed',
   '?': 'Untracked',
   T: 'Type changed',
+  [unchangedStatus]: 'Not changed',
 };
 
 const groupNames = {
@@ -28,6 +30,16 @@ const groupNames = {
   config: 'Config',
   generated: 'Generated',
 };
+
+/** A file that the review leaves alone, which nobody can view or move. */
+export const formatUnchanged = (file: typeof ReviewFile.Type): Diff => ({
+  ...file,
+  group: groupNames[file.group],
+  kind: 'change',
+  label: 'Not changed',
+  note: 'Not changed',
+  unchanged: true,
+});
 
 export const formatFiles = (
   review: typeof Review.Type,
@@ -150,6 +162,8 @@ export const openReview = ({
     openMatches: [],
     searchProblem: undefined,
     similar: undefined,
+    foundUnchanged: [],
+    unchanged: [],
     choices,
     unsaved: {},
     exposed: [],

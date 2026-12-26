@@ -133,6 +133,10 @@ export const commentSubjects = ({
 
   /** A comment is about one file, so take the first one that is selected. */
   const aboutSelected = async (): Promise<About | undefined> => {
+    if (blocks()[0]?.file.unchanged === true) {
+      return undefined;
+    }
+
     const inRows = aboutSelectedRows();
     const inCode = await aboutSelectedCode();
     const isFirst = (inRows?.last.top ?? Infinity) < (inCode?.last.top ?? Infinity);

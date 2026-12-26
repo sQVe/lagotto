@@ -16,6 +16,8 @@ const Place = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('search') }),
   Schema.Struct({ kind: Schema.Literal('similar') }),
   Schema.Struct({ kind: Schema.Literal('file'), index: Schema.Int }),
+  /** A file that the review leaves alone. */
+  Schema.Struct({ kind: Schema.Literal('unchanged'), path: Schema.String }),
 ]);
 
 type Place = typeof Place.Type;
@@ -40,6 +42,7 @@ export const Beside = Schema.Struct({
     search: Schema.Finite,
     similar: Schema.Finite,
     file: Schema.Finite,
+    unchanged: Schema.Finite,
   }),
   /** What its diff does, once each time `sequence` changes. */
   act: Schema.Literals(['open', 'step', 'turnWhole', 'turnView', 'locate', 'copy', 'comment']),
@@ -60,7 +63,13 @@ export const closedBeside: Beside = {
   open: false,
   place: { kind: 'comments', at: undefined },
   back: [],
-  shares: { comments: listShare, search: wideShare, similar: wideShare, file: equalShare },
+  shares: {
+    comments: listShare,
+    search: wideShare,
+    similar: wideShare,
+    file: equalShare,
+    unchanged: equalShare,
+  },
   act: 'open',
   target: 0,
   sequence: 0,
@@ -108,8 +117,13 @@ export const spotOf = ({ lines, under }: Comment): typeof Spot.Type => {
   };
 };
 
-const isSamePlace = (a: Place, b: Place) =>
-  a.kind === 'file' && b.kind === 'file' ? a.index === b.index : a.kind === b.kind;
+const isSamePlace = (a: Place, b: Place) => {
+  if (a.kind === 'unchanged' && b.kind === 'unchanged') {
+    return a.path === b.path;
+  }
+
+  return a.kind === 'file' && b.kind === 'file' ? a.index === b.index : a.kind === b.kind;
+};
 
 /** Goes to the place that shows now, for a diff that opens again or shows something else. */
 const settleBeside = (beside: Beside): Beside => {
@@ -213,12 +227,25 @@ export const actBeside = (beside: Beside, act: Beside['act'], target: number): B
   sequence: beside.sequence + 1,
 });
 
-/** Moves the files to their numbers in a newer version, without those that are gone. */
-export const moveBeside = (beside: Beside, now: (index: number) => number | undefined): Beside => {
+/**
+ * Moves the files to their numbers in a newer version, without those that are gone. A file that was
+ * left alone can have changed since.
+ */
+export const moveBeside = (
+  beside: Beside,
+  now: (index: number) => number | undefined,
+  paths: readonly string[],
+): Beside => {
   const move = (place: Place): readonly Place[] => {
     // Its lines are those of the version that it was asked in.
     if (place.kind === 'similar') {
       return [];
+    }
+
+    if (place.kind === 'unchanged') {
+      const changed = paths.indexOf(place.path);
+
+      return changed === -1 ? [place] : [{ kind: 'file', index: changed }];
     }
 
     if (place.kind !== 'file') {
