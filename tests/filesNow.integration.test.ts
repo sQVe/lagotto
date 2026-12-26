@@ -1,9 +1,11 @@
-import { chmod, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { chmod, readdir, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { relative } from 'node:path';
 
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
 import type { Scope } from 'effect';
+import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { expect } from 'vitest';
 
 import { readReview } from '../src/core/git/git.ts';
@@ -255,6 +257,187 @@ it.live('leaves the index alone, however Git refreshes it', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+const indexes = [
+  ['the index', ({ root }: Repository) => Effect.succeed(root)],
+  [
+    'a split index',
+    ({ root, git }: Repository) =>
+      // Git then writes a new shared part each time.
+      git('config', 'splitIndex.maxPercentChange', '0').pipe(
+        Effect.andThen(git('update-index', '--split-index')),
+        Effect.as(root),
+      ),
+  ],
+  [
+    'the index of a linked worktree',
+    ({ root, git }: Repository) =>
+      git('worktree', 'add', '-q', '-b', 'linked', root + '-linked').pipe(
+        Effect.as(root + '-linked'),
+      ),
+  ],
+] as const;
+
+/** What changes when Git writes the index. A lock only changes the time of the folder. */
+const inspectIndex = (gitFolder: string) =>
+  Effect.promise(async () => {
+    const { ino, mtimeNs } = await stat(gitFolder + '/index', { bigint: true });
+    const folder = await stat(gitFolder, { bigint: true });
+    const bytes = await readFile(gitFolder + '/index', 'base64');
+
+    return { ino, mtimeNs, bytes, names: await readdir(gitFolder), locked: folder.mtimeNs };
+  });
+
+const statusesIn = ({ files }: Effect.Success<ReturnType<typeof readReview>>) =>
+  files.map(({ path, status }) => path + ' ' + status).toSorted();
+
+for (const [name, choose] of indexes) {
+  it.live('loads a review from ' + name + ' without writing or locking it', () =>
+    Effect.gen(function* () {
+      const root = yield* choose(yield* prepare());
+      const gitFolder = yield* runGit(root, ['rev-parse', '--absolute-git-dir']);
+
+      yield* Effect.promise(() => writeFile(root + '/staged.txt', 'Staged\n'));
+      yield* runGit(root, ['add', 'staged.txt']);
+      yield* Effect.promise(() => utimes(root + '/kept.txt', 1, 1));
+
+      const before = yield* inspectIndex(gitFolder);
+      const statuses = statusesIn(yield* readReview(root));
+
+      expect(yield* inspectIndex(gitFolder)).toEqual(before);
+      expect(statuses).toContain('staged.txt A');
+      expect(statuses.join('\n')).not.toContain('kept.txt');
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live('lists the branches from ' + name + ' without writing or locking it', () =>
+    Effect.gen(function* () {
+      const root = yield* choose(yield* prepare());
+      const gitFolder = yield* runGit(root, ['rev-parse', '--absolute-git-dir']);
+      const { files, findBases } = yield* readReview(root);
+
+      yield* Effect.promise(() => utimes(root + '/kept.txt', 1, 1));
+
+      const before = yield* inspectIndex(gitFolder);
+      const bases = yield* findBases;
+
+      expect(yield* inspectIndex(gitFolder)).toEqual(before);
+      expect(bases.default.files).toBe(files.length);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+}
+
+it.live('loads a review while another Git command holds the lock of the index', () =>
+  Effect.gen(function* () {
+    const { files, root } = yield* prepare();
+    const lock = root + '/.git/index.lock';
+
+    yield* files.writeFileString(lock, 'Half done');
+    yield* Effect.promise(() => utimes(root + '/kept.txt', 1, 1));
+
+    const statuses = statusesIn(yield* readReview(root));
+
+    expect(statuses).toEqual(['edited.txt M', 'new.txt R', 'untracked.txt ?']);
+    expect(yield* files.readFileString(lock)).toBe('Half done');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('takes a missing index for an empty one, as Git does', () =>
+  Effect.gen(function* () {
+    const { files, root } = yield* prepare();
+
+    yield* files.remove(root + '/.git/index');
+
+    const statuses = statusesIn(yield* readReview(root));
+
+    expect(statuses).toEqual(expect.arrayContaining(['kept.txt ?', 'kept.txt D']));
+    expect(yield* files.exists(root + '/.git/index')).toBe(false);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('loads a review when the path of the temporary folder is relative', () =>
+  Effect.gen(function* () {
+    const { files, root } = yield* prepare();
+    const folder = yield* files.makeTempDirectoryScoped();
+    // Only this project has the folder it starts with, so from the repository it leads nowhere.
+    const path = 'src/' + relative('src', folder);
+
+    const review = yield* readReview(root).pipe(
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        makeTempDirectoryScoped: () => Effect.succeed(path),
+      })),
+    );
+
+    expect(statusesIn(review)).toEqual(['edited.txt M', 'new.txt R', 'untracked.txt ?']);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('lists a file once when the index changes while Git reads', () =>
+  Effect.gen(function* () {
+    const { git, root } = yield* prepare();
+    let isDiffRead = false;
+
+    const changeIndex = git('add', 'untracked.txt').pipe(
+      Effect.andThen(git('rm', '-q', '--cached', 'edited.txt')),
+    );
+
+    const review = yield* readReview(root).pipe(
+      Effect.updateService(ChildProcessSpawner.ChildProcessSpawner, (service) => ({
+        ...service,
+        spawn: (command) => {
+          const words = ChildProcess.isStandardCommand(command) ? command.args : [];
+          const isListing = isDiffRead && words.includes('--others');
+
+          isDiffRead ||= words.includes('--find-renames');
+
+          const meanwhile = isListing ? changeIndex : Effect.void;
+
+          return meanwhile.pipe(
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, service),
+            Effect.andThen(service.spawn(command)),
+          );
+        },
+      })),
+    );
+
+    expect(yield* git('status', '--short')).toContain('A  untracked.txt');
+    expect(statusesIn(review)).toEqual(['edited.txt M', 'new.txt R', 'untracked.txt ?']);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('lists the branches from a copy that a check for changes leaves alone', () =>
+  Effect.gen(function* () {
+    const { git, root } = yield* prepare();
+    const { files, findBases, findChanges } = yield* readReview(root);
+
+    // The check copies the index because of the touched file, and that copy lacks the link.
+    const check = git('rm', '-q', '--cached', 'link').pipe(
+      Effect.andThen(Effect.promise(() => utimes(root + '/kept.txt', 1, 1))),
+      Effect.andThen(findChanges),
+      Effect.asVoid,
+      Effect.orDie,
+    );
+
+    const bases = yield* findBases.pipe(
+      Effect.updateService(ChildProcessSpawner.ChildProcessSpawner, (service) => ({
+        ...service,
+        spawn: (command) => {
+          const words = ChildProcess.isStandardCommand(command) ? command.args : [];
+          const meanwhile = words.includes('--others') ? check : Effect.void;
+
+          return meanwhile.pipe(
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, service),
+            Effect.andThen(service.spawn(command)),
+          );
+        },
+      })),
+    );
+
+    expect(yield* git('status', '--short')).toContain('D  link');
+    expect(bases.default.files).toBe(files.length);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('finds an edit in the same second as the index, of the same size', () =>
   Effect.gen(function* () {
     const { git, root, write, look } = yield* prepare();
@@ -269,6 +452,7 @@ it.live('finds an edit in the same second as the index, of the same size', () =>
     yield* age('/kept.txt');
 
     expect(yield* look).toEqual({ files: [], added: 1 });
+    expect((yield* readReview(root)).files.map(({ path }) => path)).toContain('kept.txt');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

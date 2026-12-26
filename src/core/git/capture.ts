@@ -1,13 +1,21 @@
 import { Buffer } from 'node:buffer';
 import { readlink } from 'node:fs/promises';
 
-import { Effect, FileSystem, Predicate, Stream } from 'effect';
+import { Effect, FileSystem, Predicate, Schema, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
 
 import { gitEnvironment } from '../gitEnvironment.ts';
 import { ReviewError } from '../review.ts';
+import { refreshCopy } from './filesNow.ts';
 import { indexPatch, readNames } from './pages.ts';
 import type { PatchIndex } from './pages.ts';
+import { git } from './run.ts';
+
+/** What Git reads: the files on the disk, and a copy of the index. */
+export interface Checkout {
+  readonly root: string;
+  readonly indexFile: string;
+}
 
 /** The patch that is written, and what is known about it so far. */
 export interface Capture {
@@ -22,9 +30,8 @@ export const diffOptions = [
   'diff.suppressBlankEmpty=false',
   '-c',
   'core.quotePath=true',
-  '-c',
   // Without it, Git lists files that were only touched but writes no patch for them.
-  'diff.autoRefreshIndex=true',
+  ...refreshCopy,
   'diff',
   '--no-ext-diff',
   '--no-textconv',
@@ -115,15 +122,30 @@ const linkPatch = (path: string, target: Buffer) => {
   );
 };
 
+/** A read that failed after a file or the branch changed, so another one can succeed. */
+export class OutdatedRead extends Schema.TaggedError<
+  OutdatedRead,
+  { readonly brand: unique symbol }
+>()('OutdatedRead', { message: Schema.String }) {}
+
 /** Writes the output of a Git diff, and indexes it at the same time. */
 export const captureDiff = Effect.fn('captureDiff')(
-  function* (root: string, into: Capture, args: string[], names?: string[] | 'listed') {
+  function* (
+    { root, indexFile }: Checkout,
+    into: Capture,
+    args: string[],
+    names?: string[] | 'listed',
+  ) {
     const { index, output } = into;
 
     const child = yield* ChildProcess.make(
       'git',
       ['-C', root, '-c', 'color.ui=false', ...diffOptions, ...args],
-      { ...gitEnvironment, stderr: 'ignore' },
+      {
+        ...gitEnvironment,
+        env: { ...gitEnvironment.env, GIT_INDEX_FILE: indexFile },
+        stderr: 'ignore',
+      },
     );
 
     const list: Uint8Array[] = [];
@@ -183,13 +205,13 @@ const capturePatch = Effect.fn('capturePatch')(function* (
 const unreadable = () => new ReviewError({ message: 'Cannot read an untracked file.' });
 
 const readUntracked = Effect.fn('readUntracked')(function* (
-  root: string,
+  checkout: Checkout,
   into: Capture,
   path: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const { files, slices } = into.index;
-  const absolute = root + '/' + path;
+  const absolute = checkout.root + '/' + path;
   const info = yield* fs.lstat(absolute).pipe(Effect.mapError(unreadable));
 
   if (info.type === 'SymbolicLink') {
@@ -210,9 +232,10 @@ const readUntracked = Effect.fn('readUntracked')(function* (
   // Git reads a bare - as standard input, even after --.
   const operand = path === '-' ? './-' : path;
 
-  yield* captureDiff(root, into, ['--no-index', '--', '/dev/null', operand], ['?', path]);
+  yield* captureDiff(checkout, into, ['--no-index', '--', '/dev/null', operand], ['?', path]);
 
-  if (files.length === before) {
+  // Git writes nothing for a folder with a repository of its own, whose name ends with a slash.
+  if (files.length === before && path.endsWith('/')) {
     files.push({
       path,
       status: '?',
@@ -225,8 +248,8 @@ const readUntracked = Effect.fn('readUntracked')(function* (
 });
 
 /** Adds an untracked file. One that cannot be read says so, and one that is gone is left out. */
-export const captureUntracked = Effect.fn('captureUntracked')(function* (
-  root: string,
+export const captureFile = Effect.fn('captureFile')(function* (
+  checkout: Checkout,
   into: Capture,
   path: string,
 ) {
@@ -235,17 +258,38 @@ export const captureUntracked = Effect.fn('captureUntracked')(function* (
   const before = files.length;
 
   const standIn = Effect.gen(function* () {
-    if (path.includes(replacement) || (yield* fs.exists(root + '/' + path))) {
+    if (path.includes(replacement) || (yield* fs.exists(checkout.root + '/' + path))) {
       into.offset = yield* capturePatch(into, ['?', path], unreadablePatch(path));
     }
   });
 
-  yield* readUntracked(root, into, path).pipe(
+  yield* readUntracked(checkout, into, path).pipe(
     // Any other error is about Git or the snapshot, not the file. Once part of the file is in the
     // snapshot, nothing can stand in for it.
     Effect.catchIf(
       (error) => Predicate.isTagged(error, 'ReviewError') && files.length === before,
-      () => standIn,
+      () => Effect.void,
     ),
   );
+
+  // Git also writes nothing for a file that it cannot open, and answers as if it had read one.
+  if (files.length === before) {
+    yield* standIn;
+  }
+});
+
+export const captureUntracked = Effect.fn('captureUntracked')(function* (
+  checkout: Checkout,
+  into: Capture,
+) {
+  const listed = yield* git(
+    checkout.root,
+    ['ls-files', '--others', '--exclude-standard', '-z'],
+    undefined,
+    checkout.indexFile,
+  );
+
+  for (const path of listed.split('\0').filter(Boolean)) {
+    yield* captureFile(checkout, into, path);
+  }
 });

@@ -1,11 +1,11 @@
 import { Buffer } from 'node:buffer';
 
-import { Effect, FileSystem, Option } from 'effect';
+import { Effect, FileSystem } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 import { isCodePath } from '../../fileGroups.ts';
 import { ReviewError } from '../../review.ts';
-import { captureDiff, captureUntracked, quietOptions, wholeOptions } from '../capture.ts';
+import { captureDiff, captureFile, quietOptions, wholeOptions } from '../capture.ts';
 import type { Capture } from '../capture.ts';
 import type { Entry } from '../pages.ts';
 import { execute } from '../run.ts';
@@ -148,7 +148,8 @@ export const showHiddenCode = Effect.fn('showHiddenCode')(function* (
     readonly quiet: Capture;
     /** More files that can have changed. */
     readonly others: readonly string[];
-    readonly copyIndex: () => Effect.Effect<string, ReviewError>;
+    /** Makes a copy of the index for these files alone. */
+    readonly copyIndex: Effect.Effect<string, ReviewError>;
   },
 ) {
   const { root, base } = compared;
@@ -162,12 +163,8 @@ export const showHiddenCode = Effect.fn('showHiddenCode')(function* (
     return;
   }
 
-  const copy = yield* Effect.option(copyIndex());
-
-  // Without an index, Git has no files to compare. The review then stays as it is.
-  if (Option.isNone(copy)) {
-    return;
-  }
+  // Git notes in the index which files are the same, and that depends on the rules.
+  const checkout = { root, indexFile: yield* copyIndex };
 
   /** Git only finds a rename when it reads both names. */
   const withPairs = (names: readonly string[]) => {
@@ -194,15 +191,15 @@ export const showHiddenCode = Effect.fn('showHiddenCode')(function* (
 
     yield* Effect.all(
       [
-        captureDiff(root, whole, [...wholeOptions, ...range], 'listed'),
+        captureDiff(checkout, whole, [...wholeOptions, ...range], 'listed'),
         // Without it, these files only show their whitespace changes.
-        Effect.ignore(captureDiff(root, quiet, [...quietOptions, ...range])),
+        Effect.ignore(captureDiff(checkout, quiet, [...quietOptions, ...range])),
       ],
       { concurrency: 'unbounded' },
     );
 
     for (const { path } of untracked) {
-      yield* captureUntracked(root, whole, path);
+      yield* captureFile(checkout, whole, path);
     }
 
     index.files = index.files.filter((file, place) => {
@@ -216,11 +213,8 @@ export const showHiddenCode = Effect.fn('showHiddenCode')(function* (
   const names = withPairs([...rules.map(({ name }) => name), ...onDisk]);
   const edited = new Set(names.filter((name) => !staged.has(name)));
 
-  // Git notes in the index which files are the same, and that depends on the rules.
-  const env = { GIT_INDEX_FILE: copy.value, GIT_LITERAL_PATHSPECS: '1' };
-
   yield* readAgain(edited).pipe(
     Effect.andThen(readAgain(staged, ['--cached'])),
-    withRulesOf(base, env),
+    withRulesOf(base, { GIT_LITERAL_PATHSPECS: '1' }),
   );
 });

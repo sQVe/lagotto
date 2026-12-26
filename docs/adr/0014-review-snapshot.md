@@ -57,12 +57,21 @@ pages of the second diff follow all others in the same series. Let the second ru
 algorithm. Git's default takes many seconds on a long file that was indented anew and edited all
 over.
 
+Copy the index first, and let these runs and the list of untracked files read that copy. A file that
+an agent stages in the meantime is then in the review, and only once.
+
 A file can change between the two runs. Use its second diff only when Git read the same content both
 times. Git leaves out a file where only whitespace changed, so check that in the first patch.
 
 When a branch hides code ([ADR 0015](./0015-checkout-trust.md)), run both once more for those files
 alone, and show these diffs of them instead. The snapshot is the only patch there is, so search,
 similar edits, marks and comments all see the same code.
+
+Git stops when a file goes that it already listed. When a file or the branch changed since the load
+began, read all of it again, at most twice, and keep nothing of the read that failed. A file that
+went and is back as it was counts too, because its times on the disk differ. Git itself misses that
+only within the second in which it wrote its index. When nothing changed, take it that the
+repository itself cannot be read, and say so at once.
 
 Lines that a diff without whitespace changes leaves out can differ in their whitespace. Show those
 of the new version, like Git does for the lines around a change. Build that version from the copy of
@@ -87,6 +96,13 @@ again.
 Copy changed raster images into the same temporary folder while opening the review, with a limit for
 each file and for all of them together. Read the old version from the base commit. Decide the image
 type from the bytes, because a file name can be wrong.
+
+Limit what a picture takes to draw as well, because a file of a few kilobytes can freeze the window
+and fill the memory. Leave out a raster image of more than 67,108,864 pixels, which is 8,192 by
+8,192, so photos of 50 million pixels still show. Read the size from the start of the file, and draw
+an image that does not say its size there. Leave out an SVG of more than 30,000 elements, and count
+an element each time that `use` repeats it, because the browser copies it each time. Both limits are
+numbers that we picked from measurements. Refuse such a version like one that takes too many bytes.
 
 ## Consequences
 

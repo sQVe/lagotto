@@ -1,9 +1,10 @@
 import { Effect } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
-import type { ReviewError } from '../../review.ts';
+import type { BaseNote, ReviewError } from '../../review.ts';
 import { execute, git } from '../run.ts';
 import { findLive, firstLine, nameOf, readPresent } from './base.ts';
+import type { AskedBase } from './base.ts';
 
 /** The name of a branch on any remote, such as the fork that this one is pushed to. */
 const nameThere = (ref: string) =>
@@ -174,3 +175,23 @@ export const findParent = Effect.fn('findParent')(function* (
 
   return { name: closest.name, isGuess: missing < closest.missing };
 });
+
+/** Says which branch this one is built on. The review opens without it too. */
+export const readSuggestion = (
+  root: string,
+  defaultRef: string,
+  { own, remembered }: { readonly own: string; readonly remembered: AskedBase | undefined },
+): Effect.Effect<
+  typeof BaseNote.Type | undefined,
+  never,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
+  // The reader who went back to the default branch knows about the other one.
+  remembered
+    ? Effect.undefined
+    : findParent(root, defaultRef, own).pipe(
+        Effect.map((parent) =>
+          parent?.isGuess === false ? { kind: 'suggested' as const, name: parent.name } : undefined,
+        ),
+        Effect.orElseSucceed(() => undefined),
+      );
