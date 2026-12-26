@@ -4,15 +4,15 @@ import type { SeenLine } from '../scroll/sameLine.ts';
 
 /** What was on screen. */
 export interface KeptPlace {
-  /** The file at the top. */
+  /** The file at the top, or that of the line to hold. */
   readonly index: number;
   /** Whether the top of the screen is past the header of the file. */
   readonly isInside: boolean;
-  /** How far past the start of the file the top of the screen is, in pixels. */
+  /** How far past the start of the file the top of the screen is, in pixels. Less than 0 above it. */
   readonly past: number;
   /** Which page of the file was at the top. */
   readonly page: number;
-  /** The code of the file on screen, unless its header is at the top. */
+  /** The code of the file on screen, unless its header is at the top. The first one found is held. */
   readonly lines: readonly SeenLine[];
   /** The same for a rendered document. */
   readonly rows: readonly { readonly text: string; readonly top: number }[];

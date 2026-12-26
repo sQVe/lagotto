@@ -1127,6 +1127,40 @@ Use a fresh fixture. Allow about three seconds for each change to show.
    away.
 5. Close a folder with such files. Expect a dot on it.
 
+## See only what changed since an earlier load
+
+Use a fresh fixture with an empty `XDG_DATA_HOME`.
+
+1. Expect “against main” under the branch, and nothing to happen on U. Edit two files and load.
+   Expect “main” and “2 edits since” with the time of the first load there, the edits in orange, and
+   the list to stay where it is. Click “main” and expect the branches to compare with. Narrow the
+   sidebar and expect the name of the base to give way first.
+2. Press U. Expect only those two files, the old lines in red and the new ones in green, and the
+   first edit to be the current one. The line says “Since” and the time. Point at it and expect the
+   branch that the review is compared with.
+3. Scroll, press U twice, and expect the line you read to stay in place both times. The files that
+   you closed or selected before are closed or selected again. The line is gray now. Do the same in
+   the middle of a new file, and expect the same edit to be the current one again.
+4. Press Space on an edit, then U. Expect the same lines marked as viewed in the whole branch.
+5. Comment on two lines and copy the comments. Edit one of the lines and a third place, load, make
+   another edit and load again. Expect the time of the load that you copied from. Press U and J.
+   Expect a stop at each edit, and at the comment on the line that nobody edited. Comment on a line
+   and copy, then delete the line and load. Expect the comment at the red line.
+6. Copy the same comments again, edit and load. Expect the same time as before.
+7. Commit the edits, then rebase onto a newer main and load. Expect no edits from main. Rebase onto
+   a main that edits one of your lines, and keep only yours. Expect the line of main in red and
+   yours in green.
+8. Hide the sidebar. Expect the line beside the button that opens it while its edits are new and
+   while they are shown, and not over the name of the file.
+9. Press Ctrl+R while the edits are shown. Expect the whole branch, and a gray line when nothing was
+   edited. Change a picture and load. Expect the comparison to say that a binary file changed.
+10. Make the folder `lagotto/loads` in `XDG_DATA_HOME` read-only, edit and load. Expect a message
+    that the next load cannot say what is new, and a review that works. Make it writable again.
+11. Load an edit, then pick another branch to compare with. Expect no edits there the first time. Go
+    back to the first branch and expect the same edits and time as before.
+12. Check out another branch while the edits are shown. Expect “now on” and its name beside “Since”,
+    and that to still go back to the whole branch.
+
 ## Review Markdown
 
 In a fresh disposable repository, commit a README.md on main with a heading, a paragraph, a list
@@ -1159,8 +1193,8 @@ end, the link destination and the comment. Run both hosts as above.
 
 In a disposable repository, commit a PNG and an SVG on main. On a feature branch, change part of the
 PNG, save another PNG again with the same pixels, add one, delete one and rename a text file to end
-in .png. Also make one PNG half as wide, shrink one from over 8 MB and empty an SVG. Run both hosts
-as above.
+in .png. Also make one PNG half as wide, shrink one from over 8 MB and one from 9,000 × 9,000
+pixels, and empty an SVG. Run both hosts as above.
 
 1. Check that both versions sit side by side with their sizes, and that orange marks only the pixels
    that changed. Expect a sentence instead of a third picture for the one with the same pixels.
@@ -1169,6 +1203,6 @@ as above.
 3. Expect one version for the added and the deleted picture, and Preview unavailable with Git's own
    message for the text file.
 4. Expect the orange marks to line up with the faint picture for the PNG that changed size. For the
-   one that shrank and the emptied SVG, expect the version that can be drawn, and “Cannot draw this
+   two that shrank and the emptied SVG, expect the version that can be drawn, and “Cannot draw this
    picture.” for the other. In a narrow window, no caption should cover the next picture.
 5. Overwrite the PNG without reloading, scroll far away and return. Expect the original versions.

@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Latch } from 'effect';
 import { expect } from 'vitest';
 
 import { codeLinks } from './codeLinks.ts';
@@ -425,6 +425,48 @@ it.effect('does not look past a namespace that can have more parts', () =>
     expect(yield* definedAt({ 'a.ts': inner })).toEqual([]);
     expect(yield* definedAt({ 'a.ts': list })).toEqual([]);
     expect(yield* definedAt({ 'a.ts': list + 'export {};\n' })).toEqual(['a.ts:1:6']);
+  }),
+);
+
+/** Lets the first one wait until the second one is there too. */
+const meeting = () => {
+  const isComplete = Latch.makeUnsafe();
+  let count = 0;
+
+  return Effect.suspend(() => {
+    count += 1;
+
+    return count === 1 ? isComplete.await : isComplete.open;
+  });
+};
+
+it.effect('finds the uses of two names in one file that are asked for at once', () =>
+  Effect.gen(function* () {
+    const files = new Map([
+      ['a.ts', 'export const one = 1;\nexport const two = 2;\n'],
+      ['b.ts', "import { one, two } from './a';\n"],
+    ]);
+
+    const beforeText = meeting();
+    const beforeUses = meeting();
+
+    const { find } = yield* codeLinks({
+      has: (path) => files.has(path),
+      read: (path) => {
+        const met = path === 'a.ts' ? beforeText : Effect.void;
+
+        return Effect.as(met, files.get(path) ?? '');
+      },
+      containing: () => Effect.as(beforeUses, ['b.ts']),
+    });
+
+    const found = yield* Effect.all([find('a.ts', 1, 13), find('a.ts', 2, 13)], {
+      concurrency: 'unbounded',
+    });
+
+    const uses = found.map((name) => name?.uses.map(({ path, start }) => [path, start]));
+
+    expect(uses).toEqual([[['b.ts', 9]], [['b.ts', 14]]]);
   }),
 );
 

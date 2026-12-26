@@ -18,6 +18,7 @@ import { writtenPage } from './comments/writtenPage.ts';
 import { fileStates } from './fileHeader/fileStates.ts';
 import { fileHeaders, watchHeaders } from './fileHeader/headers.ts';
 import { gapStore } from './gaps/gaps.ts';
+import { goOn } from './kept/goOn.ts';
 import { nothingKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { returnToPlace } from './kept/returnToPlace.ts';
@@ -617,11 +618,13 @@ export const viewport = (
   const seen = seenPlace({
     ...arranged,
     lineAtTop: () => spot.checkHeld() ?? spot.lineAtTop(),
+    heldLine: spot.checkHeld,
   });
 
   const returning = returnToPlace({
     ...arranged,
     older,
+    initial,
     goTo(top) {
       scrolling.seek(top);
       draw();
@@ -664,7 +667,7 @@ export const viewport = (
 
   // The reader can press J before the review is back at its place.
   move.pickAgain();
-  returning.start(move.pickAgain);
+  returning.start(goOn({ ...arranged, depths, move, initial }));
 
   return {
     toggle: folds.toggle,
@@ -715,12 +718,12 @@ export const viewport = (
       screen.forget();
       draw();
     },
-    keep(): Omit<KeptReview, 'sameBase'> {
+    keep(holdsCurrent): Omit<KeptReview, 'sameBase'> {
       spot.checkChosen();
 
       return {
         // On the way back, the place is still the one to go back to.
-        place: returning.isReturning() ? older.place : seen.placeNow(),
+        place: returning.isReturning() ? older.place : seen.placeNow(holdsCurrent),
         picked: spot.chosen?.index,
         change: spot.chosen?.change,
         opened: gaps.keep(),

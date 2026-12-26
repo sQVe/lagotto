@@ -35,6 +35,7 @@ const start = Effect.fn('start')(function* (
   const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
   const review = {
+    id: 'loaded',
     branch: 'topic',
     base: 'origin/main',
     files: [file('view.ts'), file('view.ts.snap'), file('pnpm-lock.yaml')],
@@ -425,7 +426,7 @@ it.effect('keeps what one repository hides unsaved while another one is saved', 
       ReadReview,
       ReviewMessage.LoadedReview({
         comments: { shown: [] },
-        review: { branch: 'topic', base: 'origin/main', files: [file('view.ts')] },
+        review: { id: 'loaded', branch: 'topic', base: 'origin/main', files: [file('view.ts')] },
         marks: { viewed: [], parts: [], changed: [], queue: [], cleared: [] },
         choices: defaultChoices,
         repositories: [],
