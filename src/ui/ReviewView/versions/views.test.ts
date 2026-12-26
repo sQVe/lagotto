@@ -185,15 +185,23 @@ it.effect('keeps selected files that the reader could not see among the edits', 
   }),
 );
 
-it.effect('forgets the selected files when the reader picks only another one among the edits', () =>
+it.effect('forgets the selected files when the reader picks only one among the edits', () =>
   Effect.gen(function* () {
-    const story = yield* start;
+    const pick = Effect.fnUntraced(function* (index: number) {
+      const story = yield* start;
+      const some = reviewOf(['b.ts', 'c.ts'], 1);
 
-    story.send(ReviewMessage.ToggledFiles({ files: [0, 1] })).send(pressed);
-    story.resolve(ShowLoaded, shown(1, reviewOf(['b.ts', 'c.ts'], 1))).resolve(UseVersion, used);
-    story.send(ReviewMessage.PickedOnly({ index: 1 })).send(pressed);
-    story.resolve(ShowLoaded, shown(2, reviewOf(all))).resolve(UseVersion, used);
-    expect(story.model).toMatchObject({ selection: [2] });
+      story.send(ReviewMessage.ToggledFiles({ files: [0, 1] })).send(pressed);
+      story.resolve(ShowLoaded, shown(1, some)).resolve(UseVersion, used);
+      story.send(ReviewMessage.PickedOnly({ index })).send(pressed);
+      story.resolve(ShowLoaded, shown(2, reviewOf(all))).resolve(UseVersion, used);
+
+      return story.model;
+    });
+
+    // The first one was selected before too, beside a file that the edits lack.
+    expect(yield* pick(0)).toMatchObject({ selection: [1] });
+    expect(yield* pick(1)).toMatchObject({ selection: [2] });
   }),
 );
 

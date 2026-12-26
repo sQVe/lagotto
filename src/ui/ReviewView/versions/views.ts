@@ -41,6 +41,10 @@ const leaveWhole = (model: Ready, { now }: SameFiles, next: Ready): Ready['whole
   ]),
 });
 
+/** Lets a selection made among the edits also replace the files that only the whole review has. */
+export const replaceSelected = ({ whole }: Pick<Ready, 'whole'>): Ready['whole'] =>
+  whole && { ...whole, selection: [], arrived: { ...whole.arrived, selection: [] } };
+
 /** What the reader sees alone in the whole review, with what they changed of that among the edits. */
 const pickInWhole = (
   { selection, anchor, pinned }: Ready,

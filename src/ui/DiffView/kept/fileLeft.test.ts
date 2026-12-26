@@ -20,7 +20,7 @@ test('goes back to the place in a file that the version between lacked', () => {
   const left = fileLeft();
 
   left.leave(whole, at(0), edits);
-  left.leave(edits, at(0), whole);
+  left.leave(edits, at(0), { ...whole, startsAt: 0 });
 
   const back = left.backTo({ ...whole, startsAt: 0 }, at(1, { rendered: new Map() }));
 
@@ -44,11 +44,23 @@ test('remembers the next place once the first file has edits too', () => {
   const later = { files: [file('a.ts')], startsAt: 0 };
 
   left.leave(whole, at(0), edits);
-  left.leave(edits, at(0), whole);
+  left.leave(edits, at(0), { ...whole, startsAt: 0 });
   left.leave(whole, at(1), later);
 
   expect(left.backTo(later, at(0))).toBeUndefined();
   expect(left.backTo({ ...whole, startsAt: 1 }, at(0))).toMatchObject({ place: { index: 1 } });
+});
+
+test('forgets the place when the reader went elsewhere, or the file has another diff', () => {
+  const left = fileLeft();
+  const back = { ...whole, startsAt: 0 };
+  const other = { files: [{ ...file('a.ts'), old: 'other' }, file('b.ts')], startsAt: 0 };
+
+  left.leave(whole, at(0), edits);
+  expect(left.backTo(other, at(1))).toBeUndefined();
+  expect(left.backTo(back, at(1))).toBeDefined();
+  left.leave(edits, at(0), whole);
+  expect(left.backTo(back, at(1))).toBeUndefined();
 });
 
 test('goes nowhere when the version starts elsewhere, or the reader had picked a file below', () => {

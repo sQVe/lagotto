@@ -1,16 +1,23 @@
-import type { KeptReview } from './kept.ts';
+import type { KeptReview, VersionedFile } from './kept.ts';
+
+interface File extends VersionedFile {
+  readonly path: string;
+  readonly status: string;
+}
 
 interface Given {
-  readonly files: readonly { readonly path: string; readonly status: string }[];
+  readonly files: readonly File[];
   /** The file to start at. */
   readonly startsAt?: number;
 }
 
-const isSame = (one: Given['files'][number] | undefined, other: Given['files'][number]) =>
+const isSame = (one: File | undefined, other: File) =>
   one?.path === other.path && one.status === other.status;
 
-const has = ({ files }: Given, file: Given['files'][number]) =>
-  files.some((other) => isSame(other, file));
+const isSameDiff = (one: File | undefined, other: File) =>
+  isSame(one, other) && one?.old === other.old && one?.version === other.version;
+
+const has = ({ files }: Given, file: File) => files.some((other) => isSame(other, file));
 
 const move = <V>(from: ReadonlyMap<number, V>, before: number, now: number) => {
   const value = from.get(before);
@@ -25,7 +32,7 @@ export const fileLeft = (): {
   /** What to go on from, when a version starts at that file. */
   readonly backTo: (next: Given, kept: KeptReview) => KeptReview | undefined;
 } => {
-  let left: { readonly file: Given['files'][number]; readonly kept: KeptReview } | undefined;
+  let left: { readonly file: File; readonly kept: KeptReview } | undefined;
 
   return {
     leave: (before, kept, next) => {
@@ -36,12 +43,10 @@ export const fileLeft = (): {
 
       const file = before.files[kept.place?.index ?? -1];
 
-      if (file && !has(next, file)) {
-        left = { file, kept };
-      }
+      left = file && !has(next, file) ? { file, kept } : undefined;
     },
     backTo: ({ files, startsAt = -1 }, kept) => {
-      if (!left || !isSame(files[startsAt], left.file)) {
+      if (!left || !isSameDiff(files[startsAt], left.file)) {
         return undefined;
       }
 

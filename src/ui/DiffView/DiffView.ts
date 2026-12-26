@@ -512,8 +512,8 @@ const drawReview = (
         nearIn: (order, index) => nearestNow(same, order, index),
       });
     },
-    keep: (): KeptReview =>
-      moveKept(view.keep(false), files, files, { now: samePlace, near: samePlace }),
+    keep: (holdsCurrent = false): KeptReview =>
+      moveKept(view.keep(holdsCurrent), files, files, { now: samePlace, near: samePlace }),
     ready: view.ready,
     show: view.show,
     /** What the reader typed that the review did not know of when this version was left. */
@@ -622,7 +622,7 @@ export const RenderDiff = Mount.makeStream(
           return {
             ...drawn,
             leave: (next: Given) => {
-              left.leave(given, drawn.keep(), next);
+              left.leave(given, drawn.keep(next.holdsCurrent === true), next);
 
               return drawn.leave(next);
             },

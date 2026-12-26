@@ -3,6 +3,7 @@ import { FocusDiff, FocusSearch } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import { goToFirst, goToNearest, leaveVisit, openFile, settle, updatedAfter } from '../moving.ts';
 import { searchesAfter, searchesFor } from '../sending.ts';
+import { replaceSelected } from '../versions/views.ts';
 
 /** Goes to a file, or selects several. */
 export const selectingUpdates = {
@@ -60,7 +61,8 @@ export const selectingUpdates = {
       return model;
     }
 
-    const next = settle(goToFirst(select({ ...model, anchor: [index] }, [index])));
+    const alone = { ...model, anchor: [index], whole: replaceSelected(model) };
+    const next = settle(goToFirst(select(alone, [index])));
 
     return context.set(next).run(...searchesFor(next));
   }),
