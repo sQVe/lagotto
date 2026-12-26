@@ -1,4 +1,3 @@
-import { pixels, rowHeights } from '../../kit/style/rowHeights.ts';
 import { codeArranging } from './arranging/codeArranging.ts';
 import { folding } from './arranging/folding.ts';
 import { hiddenCode } from './arranging/hiddenCode.ts';
@@ -15,7 +14,6 @@ import { commentSubjects } from './comments/about.ts';
 import { diffComments } from './comments/comments.ts';
 import { commentPainting } from './comments/painting.ts';
 import { writtenPage } from './comments/writtenPage.ts';
-import { dockInput } from './fileHeader/fileHeader.ts';
 import { fileStates } from './fileHeader/fileStates.ts';
 import { fileHeaders, watchHeaders } from './fileHeader/headers.ts';
 import { gapStore } from './gaps/gaps.ts';
@@ -44,6 +42,7 @@ import { previews } from './pages/previews.ts';
 import { reviewDrawing } from './pages/reviewDrawing.ts';
 import { createStage } from './pages/stage.ts';
 import { stageSwap } from './pages/stageSwap.ts';
+import { paneFrame } from './paneFrame.ts';
 import { changeMarks } from './partMarks/changeMarks.ts';
 import { currentStop } from './partMarks/currentStop.ts';
 import { partMarks } from './partMarks/partMarks.ts';
@@ -75,22 +74,7 @@ export const viewport = (
 ): ReviewPane => {
   const controller = new AbortController();
   const { signal } = controller;
-  const dock = document.createElement('div');
-  const node = document.createElement('div');
-  const focusRing = document.createElement('div');
-  const track = document.createElement('div');
-  const canvas = document.createElement('div');
-
-  dock.className = 'fileDock';
-  dock.style.height = pixels(rowHeights.windowHeader);
-  node.className = 'diff';
-  node.tabIndex = 0;
-  focusRing.className = 'diffFocus';
-  focusRing.setAttribute('aria-hidden', 'true');
-  track.className = 'track';
-  canvas.className = 'canvas';
-  root.replaceChildren(dock, node, focusRing);
-  dockInput(dock, node, signal);
+  const { dock, node, track, canvas } = paneFrame(root, signal);
 
   const quiet = quietFiles(given, initial);
   const { files } = quiet;
