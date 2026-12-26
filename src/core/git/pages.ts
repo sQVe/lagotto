@@ -1,5 +1,6 @@
-import { Buffer, isUtf8 } from 'node:buffer';
+import { Buffer, isAscii, isUtf8 } from 'node:buffer';
 
+import { holdsHidden } from '../hiddenCharacters.ts';
 import type { Lines } from '../lineRanges.ts';
 import { isPicturePath } from '../picturePath.ts';
 import { pager } from './pager.ts';
@@ -60,6 +61,8 @@ export interface Entry extends Paged {
   /** The line with the ids of both versions. */
   ids?: string;
   changed?: Lines;
+  /** Whether an added line has a character that nobody can see. */
+  hiddenCharacters?: boolean;
 }
 
 export interface PatchIndex {
@@ -118,6 +121,19 @@ const countLine = (file: Entry, marker: string) => {
   } else if (marker === '-') {
     file.deletions++;
   }
+};
+
+/** A byte order mark says at the start of a file how to read it, and only hides elsewhere. */
+const addsHidden = (data: Buffer, isStart: boolean) => {
+  if (isAscii(data)) {
+    return false;
+  }
+
+  const text = data.toString('utf8', 1);
+
+  const shown = isStart ? text.replace(/^\uFEFF/u, '') : text;
+
+  return holdsHidden(shown);
 };
 
 const sum = (rows: readonly number[]) => rows.reduce((total, count) => total + count, 0);
@@ -196,6 +212,8 @@ export const indexPatch = (
   let unified = pager(1);
   let inHunk = false;
   let regular = false;
+  /** Whether the next line in the new version is the first one of the file. */
+  let isStart = false;
 
   const add = (added: readonly Slice[]) => {
     const first = slices.length;
@@ -307,6 +325,7 @@ export const indexPatch = (
     split.hunk(left, right, !inHunk);
     unified.hunk(left, right, !inHunk);
     inHunk = true;
+    isStart = right === 1;
   };
 
   const read = (entry: Entry, marker: string, data: Buffer) => {
@@ -324,6 +343,12 @@ export const indexPatch = (
       countLine(entry, marker);
       split.line(marker);
       unified.line(marker);
+
+      if (marker === '+' && entry.hiddenCharacters !== true && addsHidden(data, isStart)) {
+        entry.hiddenCharacters = true;
+      }
+
+      isStart &&= marker === '-';
     }
   };
 

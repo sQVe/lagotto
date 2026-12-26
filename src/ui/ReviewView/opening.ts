@@ -1,5 +1,6 @@
 import type { Choices } from '../../core/choices/choices.ts';
 import { folderOrder } from '../../core/fileGroups.ts';
+import { showHidden } from '../../core/hiddenCharacters.ts';
 import { unchangedStatus } from '../../core/review.ts';
 import type { Marks, Review, ReviewFile } from '../../core/review.ts';
 import { closedBeside } from '../beside/beside.ts';
@@ -31,9 +32,32 @@ const groupNames = {
   generated: 'Generated',
 };
 
+/** How to show the name of a file with characters that nobody can see. */
+const nameShown = (path: string) => {
+  const shownPath = showHidden(path);
+
+  return shownPath === path ? {} : { shownPath };
+};
+
+/** What the header of a file says beside its name, and what it is called with that. */
+const wordsFor = (file: typeof ReviewFile.Type, reason: string | undefined) => {
+  const from = file.from === undefined ? [] : ['from ' + showHidden(file.from)];
+  const hidden = file.hiddenCharacters === true ? ['Has hidden characters'] : [];
+  const mode = file.mode === undefined ? [] : [file.mode];
+  const why = reason === undefined ? [] : ['Starts closed: ' + reason];
+  const change = [statusNames[file.status] ?? file.status, ...from].join(' ');
+
+  // The warning comes first, because a narrow header cuts off the end.
+  const note = [...hidden, ...from, ...mode, ...why].join(' · ');
+  const label = [change, ...hidden, ...mode, ...why].join(' · ');
+
+  return { label, ...(note === '' ? {} : { note }) };
+};
+
 /** A file that the review leaves alone, which nobody can view or move. */
 export const formatUnchanged = (file: typeof ReviewFile.Type): Diff => ({
   ...file,
+  ...nameShown(file.path),
   group: groupNames[file.group],
   kind: 'change',
   label: 'Not changed',
@@ -59,23 +83,15 @@ export const formatFiles = (
       kind = 'deleted';
     }
 
-    const status = statusNames[file.status] ?? file.status;
-    const from = file.from === undefined ? '' : ' from ' + file.from;
-    const mode = file.mode === undefined ? '' : ' · ' + file.mode;
-
     // A file that changed since it was viewed opens, so that the reviewer sees it.
     const reason = opened.has(index) ? undefined : file.reason;
-    const why = reason === undefined ? '' : ' · Starts closed: ' + reason;
-
-    // Each part leads with a separator that the first one shown does not need.
-    const note = (from + mode + why).replace(/^ (?:· )?/u, '');
 
     return {
       ...file,
+      ...nameShown(file.path),
       group: groupNames[file.group],
       kind,
-      label: status + from + mode + why,
-      ...(note === '' ? {} : { note }),
+      ...wordsFor(file, reason),
       ...(reason === undefined && !closed.has(index) ? {} : { closed: true }),
     };
   });

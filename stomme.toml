@@ -102,6 +102,7 @@ imports = [
   "core/fileGroups",
   "core/findFiles",
   "core/gitEnvironment",
+  "core/hiddenCharacters",
   "core/lagottoFile",
   "core/lineRanges",
   "core/picturePath",
@@ -112,6 +113,10 @@ imports = [
 
 [modules."core/gitEnvironment"]
 path = "src/core/gitEnvironment.ts"
+imports = []
+
+[modules."core/hiddenCharacters"]
+path = "src/core/hiddenCharacters.ts"
 imports = []
 
 [modules."core/lagottoFile"]
@@ -299,6 +304,7 @@ imports = [
   "core/choices",
   "core/fileGroups",
   "core/findFiles",
+  "core/hiddenCharacters",
   "core/review",
   "kit/FileTree",
   "kit/icons",
@@ -1070,6 +1076,7 @@ imports = [
   "core/choices",
   "core/editor",
   "core/fileGroups",
+  "core/hiddenCharacters",
   "core/lineRanges",
   "core/pathPatterns",
   "core/review",

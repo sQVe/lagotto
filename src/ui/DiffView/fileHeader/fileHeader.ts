@@ -11,6 +11,8 @@ interface Header {
   index: number;
   file: {
     path: string;
+    /** What to show instead of the path. */
+    shownPath?: string;
     label: string;
     note?: string;
     additions: number;
@@ -169,10 +171,11 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   button.dataset.file = String(block.index);
   const counts = span('fileCounts');
 
+  const { path, shownPath = path } = block.file;
   const lines = countLines(block.file);
 
   // The parts of the path are drawn apart, which a screen reader would hear as two words.
-  const spoken = [block.file.path, block.file.label, ...lines.map(({ words }) => words)];
+  const spoken = [shownPath, block.file.label, ...lines.map(({ words }) => words)];
 
   button.setAttribute('aria-label', spoken.join(', '));
 
@@ -187,7 +190,7 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   });
 
   counts.append(...changes);
-  button.append(iconElement(icons.open), pathElement(block.file.path));
+  button.append(iconElement(icons.open), pathElement(shownPath));
 
   if (block.file.note !== undefined) {
     button.append(noteElement(block.file.note));
