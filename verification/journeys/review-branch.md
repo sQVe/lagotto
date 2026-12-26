@@ -1060,11 +1060,11 @@ Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
    cleared file and load. Expect it back in Files.
 9. Write a comment. With the cursor in it, add a line at the top of its file, load and type on.
    Expect the box in the same place, under the same line, with every letter in it. Load with the
-   cursor in a comment without text, and expect the load to wait for the first letter. Scroll far
-   away from a comment you are writing, load and type, and expect every letter in it. Do the same in
-   a rendered document. Do it once more with Settings open during the load. Take the changes out of
-   the file while you write, load and type on. Expect no command to run and a message that the
-   comments come back with the file.
+   cursor in a comment without text, and expect the load to wait for the first letter. Type on, and
+   expect every letter in the box. Scroll far away from a comment you are writing, load and type,
+   and expect every letter in it. Do the same in a rendered document. Do it once more with Settings
+   open during the load. Take the changes out of the file while you write, load and type on. Expect
+   no command to run and a message that the comments come back with the file.
 10. Check out another branch and load. Expect its name, its first file and its own marks.
 11. Load from the command menu, and with Settings open. The page should never reload. Press F5 in
     the browser and expect the page to reload.
