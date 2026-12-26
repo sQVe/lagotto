@@ -119,6 +119,10 @@ const props = {
   /** Which files came with the last load, until the reader has been there. */
   updated: Schema.Array(Schema.Int),
   search: Schema.optionalKey(Search),
+  /** The file whose first change a newer version starts at, instead of where the reader was. */
+  startsAt: Schema.optionalKey(Schema.Int),
+  /** Whether a newer version holds the current change in place, and not the top of the screen. */
+  holdsCurrent: Schema.optionalKey(Schema.Boolean),
   /** The line to go to, which stays the same until the next one. */
   line: Schema.optionalKey(Spot),
   /** The name to mark, which the reader went to. */
@@ -353,7 +357,18 @@ const drawReview = (
   let searched: typeof Search.Type | undefined;
   let { listed: arranged, viewed, parts, changed, cleared, comments } = given;
   let { newer, updated, line } = given;
-  const view = viewport(pane, files, readers, report, { ...given, ...(kept && { kept }) });
+  const { startsAt } = given;
+  const isMoving = kept !== undefined && startsAt !== undefined;
+  const older = isMoving ? { ...kept, place: undefined, picked: undefined } : kept;
+
+  const view = viewport(pane, files, readers, report, {
+    ...given,
+    ...(older && { kept: older }),
+  });
+
+  if (isMoving) {
+    view.first(startsAt);
+  }
 
   const perform = {
     visit: view.visit,
@@ -464,10 +479,13 @@ const drawReview = (
       const shown = { now: stillListed(same, next.listed) };
       const near = (index: number) => nearestNow(shown, arranged, index) ?? next.target;
 
-      return moveKept(view.keep(), files, next.files, { now: same.now, near });
+      return moveKept(view.keep(next.holdsCurrent === true), files, next.files, {
+        now: same.now,
+        near,
+      });
     },
     keep: (): KeptReview =>
-      moveKept(view.keep(), files, files, { now: samePlace, near: samePlace }),
+      moveKept(view.keep(false), files, files, { now: samePlace, near: samePlace }),
     ready: view.ready,
     show: view.show,
     /** What the reader typed that the review did not know of when this version was left. */

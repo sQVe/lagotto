@@ -5,9 +5,9 @@ import { changeComment, dropComments, failSave, finishSave, undoDelete } from '.
 import { EnterBeside, FocusDiff, LeaveComments, WaitForDeleted } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
-import { afterSave, refuseLoad, startOver } from '../loading.ts';
 import { moveTo } from '../moving.ts';
 import { saveComments } from '../sending.ts';
+import { afterSave, refuseLoad, startOver } from '../versions/loading.ts';
 
 type Shown = typeof ShownComment.Type;
 

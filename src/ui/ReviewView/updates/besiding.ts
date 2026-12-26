@@ -25,10 +25,10 @@ import {
 } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
-import { ReadCommentCode } from '../host.ts';
-import { startOver } from '../loading.ts';
+import { NoteCopy, ReadCommentCode } from '../host.ts';
 import { moveDiff, openFile } from '../moving.ts';
 import { searchesAfter } from '../sending.ts';
+import { startOver } from '../versions/loading.ts';
 import { readShown } from './openingUnchanged.ts';
 
 const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => ({
@@ -265,13 +265,19 @@ export const besidingUpdates = {
     const comments = listComments(model.comments, model.order);
     const text = commentText(comments, { ...model.review, code });
 
-    return context.set(model).run(CopyComments.make({ text }));
+    const copied = model.comments.map(({ id, text: own }) => ({ id, text: own }));
+
+    return context.set(model).run(CopyComments.make({ text, version, comments: copied }));
   }),
-  CopiedComments: ReviewDefinition.update('CopiedComments', (context) =>
-    context.model.state === 'ready'
-      ? context
-          .set(withBeside(context.model, (beside) => ({ ...beside, copied: true })))
-          .run(WaitForNotice.make({}))
-      : context.model,
-  ),
+  CopiedComments: ReviewDefinition.update('CopiedComments', (context, { version, comments }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    return context
+      .set(withBeside(model, (beside) => ({ ...beside, copied: true })))
+      .run(WaitForNotice.make({}), NoteCopy.make({ version, comments }));
+  }),
 };

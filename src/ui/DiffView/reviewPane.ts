@@ -83,6 +83,8 @@ export interface Opening extends Choice, Marked, Whitespace, States {
   readonly commentKey: typeof CommentKey.Type;
   /** What to go on from, when this replaces an older version of the review. */
   readonly kept?: KeptReview;
+  /** Whether the change that the reader was at stays the current one, and in place. */
+  readonly holdsCurrent?: boolean;
 }
 
 /** What the rest of the page asks of the review. */
@@ -142,7 +144,7 @@ export interface ReviewPane {
   readonly findPage: (id: string, part: number) => Promise<Key | undefined>;
   readonly write: (older: Writing, page?: Key) => void;
   /** Says where the reader is and what they opened. */
-  readonly keep: () => Omit<KeptReview, 'sameBase'>;
+  readonly keep: (holdsCurrent: boolean) => Omit<KeptReview, 'sameBase'>;
   /** Waits until the code at the kept place is drawn, unless that takes too long. */
   readonly ready: () => Promise<void>;
   /** Puts this version on screen after it was held back. */

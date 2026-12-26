@@ -1,6 +1,7 @@
 import { Effect } from 'effect';
 
 import { diffOptions } from '../capture.ts';
+import type { Checkout } from '../capture.ts';
 import { git } from '../run.ts';
 import { findBase, firstLine, mergeBase, nameOf } from './base.ts';
 import type { AskedBase } from './base.ts';
@@ -13,11 +14,17 @@ interface ListedParent {
 }
 
 /** How many files the diff with a commit would have. */
-const countFiles = Effect.fn('countFiles')(function* (root: string, commit: string) {
-  const diff = [...diffOptions, '--find-renames', '--name-only', '-z', commit, '--'];
+const countFiles = Effect.fn('countFiles')(function* (
+  { root, indexFile }: Checkout,
+  commit: string,
+) {
+  const list = (args: string[]) => git(root, args, undefined, indexFile);
 
   const [changed, others] = yield* Effect.all(
-    [git(root, diff), git(root, ['ls-files', '--others', '--exclude-standard', '-z'])],
+    [
+      list([...diffOptions, '--find-renames', '--name-only', '-z', commit, '--']),
+      list(['ls-files', '--others', '--exclude-standard', '-z']),
+    ],
     { concurrency: 'unbounded' },
   );
 
@@ -34,10 +41,11 @@ const readParent = Effect.fn('readParent')(function* (root: string, ref: string,
 
 /** The branches to compare with. */
 export const listBases = Effect.fn('listBases')(function* (
-  root: string,
+  checkout: Checkout,
   { ref, name }: { readonly ref: string; readonly name: string },
   { asked, own: before }: { readonly asked: AskedBase | undefined; readonly own: string },
 ) {
+  const { root } = checkout;
   const format = '--format=%(refname)%00%(symref)';
   const sorted = ['--sort=-committerdate', format, 'refs/heads', 'refs/remotes'];
 
@@ -63,7 +71,7 @@ export const listBases = Effect.fn('listBases')(function* (
     return isListed && !branch.includes('\uFFFD') ? [nameOf(branch)] : [];
   });
 
-  const count = (commit: string) => countFiles(root, commit);
+  const count = (commit: string) => countFiles(checkout, commit);
   const isGuess = parent?.isGuess === true;
   const first = parent && { parent: { name: parent.name, files: yield* count(parent.commit) } };
 
