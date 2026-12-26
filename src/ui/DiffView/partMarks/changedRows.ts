@@ -30,7 +30,7 @@ export interface Edge {
 type Drawn = Pick<FileDiffMetadata, 'hunks' | 'additionLines' | 'deletionLines'>;
 
 const measure = (line = ''): Pick<PatchRow, 'length' | 'text'> => {
-  const { length } = line.replace(/\n$/u, '');
+  const { length } = line.replace(/\r?\n$/u, '');
 
   return { length, text: [line.length - line.trimStart().length, line.trimEnd().length] };
 };

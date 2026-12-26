@@ -88,6 +88,12 @@ test.for([
   expect(selectedRows(rowsOf(page, 'split'), 'right', first, last)).toEqual(rows);
 });
 
+test('a selection from the end of a line with a Windows line ending leaves that line out', () => {
+  const windows = page.replaceAll('\n+new one\n same\n', '\n+new one\r\n same\r\n');
+
+  expect(selectedRows(rowsOf(windows, 'split'), 'right', edge(1, 7), edge(2, 4))).toEqual([3, 4]);
+});
+
 test('a header that looks like a hunk does not start one', () => {
   expect(rowsOf('diff --git a/@@ b/@@\nBinary files differ\n', 'split')).toEqual([]);
 });
