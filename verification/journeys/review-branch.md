@@ -1147,7 +1147,7 @@ empty `XDG_DATA_HOME`.
    show their changes and have no such icon.
 2. Scroll halfway into the moved block and click the crossed-out space bar, then the plain one that
    takes its place. Its tooltip should say Hide whitespace changes in this file. The line at the top
-   should stay both times, and so should the file name and the end of the header. Scroll to a moved
+   should stay both times, and so should the icon, also with some changes viewed. Scroll to a moved
    line far from an edit and hide whitespace again. The nearest line below it should come to the
    top. Repeat in both layouts, and with a gap at the top.
 3. Turn off Hide whitespace changes in the View menu, turn it on in Ctrl+K and expect the same.

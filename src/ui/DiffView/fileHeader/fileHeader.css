@@ -19,13 +19,11 @@
   padding: var(--space-2);
   color: var(--color-text-quiet);
 
+  /* The icon ends where the text of other headers does. */
+  margin-right: calc(-1 * var(--space-2));
+
   > svg {
     width: 14px;
-  }
-
-  /* Ends where the text of other headers does. */
-  &:has(+ .fileLeft[hidden]) {
-    margin-right: calc(-1 * var(--space-2));
   }
 }
 

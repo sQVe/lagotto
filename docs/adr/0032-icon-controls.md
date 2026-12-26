@@ -16,7 +16,8 @@ accessible name. Menus and dialogs keep their words.
 
 Not every action gets an icon. The header of a file says things about the file, but has no icons for
 what can be done with it. Those actions are in its right-click menu and in the command menu, and the
-common ones have a hotkey. When the header says that something is hidden, a click there shows it.
+common ones have a hotkey. When the header says that something is hidden, a click there shows it,
+and another can hide it again.
 
 ## Consequences
 

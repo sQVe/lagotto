@@ -19,7 +19,7 @@
 
 /* The buttons lie on the header of the file, which leaves room for them. */
 .beside > .reviewPanes .fileDock .fileBar {
-  padding-right: calc(var(--button-size) + var(--space-2));
+  padding-right: calc(var(--button-size) + var(--space-4));
 }
 
 .beside[data-back] > .reviewPanes .fileDock .fileBar {

@@ -227,15 +227,17 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
 
   const { index } = block;
 
-  if (actions.whitespace) {
-    bar.append(whitespaceButton(index, actions));
-  }
-
   if (actions.hidden) {
     bar.append(sourceButton(index, actions));
   }
 
   bar.append(span('fileLeft'));
+
+  // Last, so that it stays under the pointer when a click changes the text before it.
+  if (actions.whitespace) {
+    bar.append(whitespaceButton(index, actions));
+  }
+
   showViewed(element, actions);
 };
 
