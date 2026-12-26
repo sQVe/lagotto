@@ -127,7 +127,7 @@ export const captureDiff = Effect.fn('captureDiff')(
           return Effect.void;
         }
 
-        parser = indexPatch(header.entries, index.files, index.slices, into.offset);
+        parser = indexPatch(header, index.files, index.slices, into.offset);
         data = header.patch;
       }
 

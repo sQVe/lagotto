@@ -67,6 +67,12 @@ export interface PatchIndex {
   slices: Slice[];
 }
 
+/** What Git lists before its patches, as text and with one character for each byte. */
+interface Listed {
+  entries: string[];
+  bytes: string[];
+}
+
 const newline = 10;
 const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?(?: @@ ?([^\n]*))?/u;
 
@@ -103,6 +109,51 @@ const readEntry = (names: string[], start: number, first: number) => {
   const special = record.slice(0, 2).some((value) => /^:?(?:120000|160000)$/u.test(value));
 
   return { file, cursor, special, old: record[2] };
+};
+
+const controls = new Map([
+  ['a', '\u0007'],
+  ['b', '\b'],
+  ['t', '\t'],
+  ['n', '\n'],
+  ['v', '\v'],
+  ['f', '\f'],
+  ['r', '\r'],
+]);
+
+const octal = 8;
+
+/** Undoes how Git writes unusual characters in a header. */
+const unquote = (header: string) =>
+  header.replace(/"|\\(?:[0-7]{3}|.)/gu, (written) => {
+    const code = written.slice(1);
+    const isByte = /^\d/u.test(code);
+
+    return isByte
+      ? String.fromCharCode(Number.parseInt(code, octal))
+      : (controls.get(code) ?? code);
+  });
+
+/**
+ * Finds the place in the list of the file that a patch is for. Git lists all files before it compares
+ * them, so a file that was put back to the base in between has no patch.
+ */
+const findListed = ({ bytes }: Listed, start: number, header: string) => {
+  const line = unquote(header);
+  let place = start;
+
+  while (place < bytes.length) {
+    const { file, cursor } = readEntry(bytes, place, 0);
+    const { path, from = path } = file;
+
+    if (line === `diff --git a/${from} b/${path}\n`) {
+      return place;
+    }
+
+    place = cursor;
+  }
+
+  throw new Error('Git wrote a patch for a file that it did not list.');
 };
 
 /** Reads a file whose name nobody listed. Its header says which one it is. */
@@ -154,7 +205,7 @@ const ids = 'index ';
 export const readNames = (
   names: Uint8Array[],
   chunk: Uint8Array,
-): { entries: string[]; patch: Uint8Array } | undefined => {
+): (Listed & { patch: Uint8Array }) | undefined => {
   if (chunk.length === 0) {
     return undefined;
   }
@@ -173,20 +224,29 @@ export const readNames = (
 
   names.push(bytes.subarray(0, end));
 
-  const entries = Buffer.concat(names).toString('utf8').slice(0, -separator.length).split('\0');
+  const listed = Buffer.concat(names).subarray(0, -separator.length);
 
   names.length = 0;
 
-  return { entries, patch: bytes.subarray(end) };
+  return {
+    entries: listed.toString('utf8').split('\0'),
+    bytes: listed.toString('latin1').split('\0'),
+    patch: bytes.subarray(end),
+  };
 };
 
-/** Finds the pages of a patch. Without names, the header of each file is its path. */
+/**
+ * Finds the pages of a patch. Without names, the header of each file is its path. An array names the
+ * file of every patch, in order.
+ */
 export const indexPatch = (
-  names: string[] | undefined,
+  names: string[] | Listed | undefined,
   files: Entry[],
   slices: Slice[],
   start: number,
 ): { push: (chunk: Uint8Array) => void; finish: () => number } => {
+  const listed = Array.isArray(names) ? undefined : names;
+  const entries = Array.isArray(names) ? names : names?.entries;
   let position = start;
   const fragments: Uint8Array[] = [];
   let file: Entry | undefined;
@@ -248,8 +308,12 @@ export const indexPatch = (
       closeFile();
       const header = data.toString('latin1');
 
-      const read = names
-        ? readEntry(names, cursor, slices.length)
+      if (listed) {
+        cursor = findListed(listed, cursor, header);
+      }
+
+      const read = entries
+        ? readEntry(entries, cursor, slices.length)
         : readUnlisted(header, cursor, slices.length);
 
       cursor = read.cursor;
