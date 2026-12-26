@@ -71,7 +71,8 @@ export const loadedReviews = (
       // What Git cannot open is still what was on screen.
       const version = Option.getOrUndefined(yield* Effect.option(openVersion(review, now)));
       const print = version?.print ?? now.base + ' ' + hash('sha256', now.patch, 'hex');
-      const kept = yield* loads.remember(placeOf(review), { ...now, opened, print });
+      const { head } = review;
+      const kept = yield* loads.remember(placeOf(review), { ...now, head, opened, print });
 
       return { ...kept, version };
     });

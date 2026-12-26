@@ -17,6 +17,7 @@ const other = { repository: '/code/one/.git', branch: 'refs/heads/other' };
 const loaded = (text: string, opened = 1) => ({
   opened,
   base: 'base',
+  head: 'head',
   print: text,
   patch: Buffer.from(text),
 });
@@ -44,7 +45,13 @@ it.live('finds the load before on the same branch, for every host', () =>
 
     const second = yield* savedLoads(data).remember(topic, loaded('two', 2));
 
-    expect(second.start).toEqual({ opened: 1, base: 'base', patch: Buffer.from('one') });
+    expect(second.start).toEqual({
+      opened: 1,
+      base: 'base',
+      head: 'head',
+      patch: Buffer.from('one'),
+    });
+
     expect(second.id).not.toBe(first.id);
 
     // Loading the same changes again is no new load.

@@ -98,6 +98,7 @@ const build = Effect.fn('build')(
     const suggested = yield* readSuggestion(root, usual.ref, { own, remembered });
     const baseNote = base.note ?? suggested;
     const branch = yield* git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    const head = yield* git(root, ['rev-parse', 'HEAD']);
 
     // Not by content alone, because a file that was gone can be back as it was.
     const isOutdated = Effect.map(Effect.option(watch.read), (now) => !Equal.equals(before, now));
@@ -212,6 +213,8 @@ const build = Effect.fn('build')(
       files: versioned,
       /** The commit that the changes start from. */
       mergeBase: ancestor,
+      /** The commit that was checked out. */
+      head: head.trim(),
       /** All changes, as they were when the review opened. */
       readWhole: Effect.map(fs.readFile(target), (bytes) => Buffer.from(bytes)).pipe(
         Effect.mapError((error) => new ReviewError({ message: error.message })),

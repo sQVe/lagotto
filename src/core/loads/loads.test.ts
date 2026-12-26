@@ -4,7 +4,7 @@ import { addLoad, noLoads, noteCopy, startOf } from './loads.ts';
 import type { Loads } from './loads.ts';
 
 const load = (saved: Loads, id: string, print = id) =>
-  addLoad(saved, { id, opened: Number(id), base: 'base', print });
+  addLoad(saved, { id, opened: Number(id), base: 'base', head: 'head', print });
 
 const copy = (saved: Loads, on: string, print: string) => noteCopy(saved, { load: on, print });
 

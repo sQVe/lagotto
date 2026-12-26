@@ -11,9 +11,9 @@ so no commit says what is new.
 
 ## Decision
 
-Keep the patch of each load, compressed, with the commit that it starts from. Rebuild the earlier
-version and the one on screen from their patches, and let Git show the difference as a second diff.
-It has everything that changed since, whoever changed it.
+Keep the patch of each load, compressed, with the commit that it starts from and the one that was
+checked out. Rebuild the earlier version and the one on screen from their patches, and let Git show
+the difference as a second diff. It has everything that changed since, whoever changed it.
 
 Compare with the load that was on screen when the reader last copied comments, or with the one
 before when they never did. Copying the same comments again says nothing new. The start moves only

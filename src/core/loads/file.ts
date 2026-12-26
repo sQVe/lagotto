@@ -17,6 +17,7 @@ import type { Loads } from './loads.ts';
 interface Loaded {
   readonly opened: number;
   readonly base: string;
+  readonly head: string;
   readonly print: string;
   readonly patch: Uint8Array;
 }
@@ -24,6 +25,7 @@ interface Loaded {
 interface Earlier {
   readonly opened: number;
   readonly base: string;
+  readonly head: string;
   readonly patch: Buffer;
 }
 
@@ -95,7 +97,7 @@ export const savedLoads = (
   const patchesOf = (name: string) => folder + '/' + name.replace(/\.json$/u, '');
 
   const readStart = Effect.fn('readStart')(
-    function* (patches: string, { id, opened, base }: Loads['loads'][number]) {
+    function* (patches: string, { id, opened, base, head }: Loads['loads'][number]) {
       const files = yield* FileSystem.FileSystem;
       const compressed = yield* files.readFile(patches + '/' + patchFile(id));
 
@@ -103,7 +105,7 @@ export const savedLoads = (
         expand(compressed, { maxOutputLength: mostBytes }),
       );
 
-      return { opened, base, patch };
+      return { opened, base, head, patch };
     },
     (effect) => Effect.option(effect),
   );
@@ -127,7 +129,7 @@ export const savedLoads = (
 
   const remember = Effect.fn('remember')(function* (
     place: Place,
-    { opened, base, print, patch }: Loaded,
+    { opened, base, head, print, patch }: Loaded,
   ) {
     if (patch.length > mostBytes) {
       return yield* failure('They are too large.');
@@ -138,7 +140,7 @@ export const savedLoads = (
     const patches = patchesOf(name);
     const id = randomUUID();
     const target = patches + '/' + patchFile(id);
-    const load = { id, opened, base, print };
+    const load = { id, opened, base, head, print };
     let before = noLoads;
     let saved = noLoads;
 

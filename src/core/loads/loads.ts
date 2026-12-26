@@ -8,6 +8,8 @@ const Load = Schema.Struct({
   opened: Schema.Finite,
   /** The commit that its patch starts from. */
   base: Schema.String,
+  /** The commit that was checked out. */
+  head: Schema.String,
   /** Differs from that of another load when the patch or its base does. */
   print: Schema.String,
 });
