@@ -5,6 +5,7 @@ import { drawIcon } from '../icons/iconElement.ts';
 import { icons } from '../icons/icons.ts';
 import { keyHints } from '../keyboard/keyHints.ts';
 import { dialog, dialogFooter } from './dialog.ts';
+import { RestPointer } from './restingPointer.ts';
 import { tip } from './Tooltip.ts';
 
 interface PaletteCommand<M> {
@@ -163,12 +164,14 @@ export const commandPalette = <M>(
             }),
         );
 
-        return h.div(
-          field,
-          parts.empty(h.div).class('paletteEmpty').children(palette.nothing),
-          parts.list(h.div).class('paletteList').children(groups),
-          more,
-        );
+        return h.div
+          .onMount(RestPointer({}))
+          .children(
+            field,
+            parts.empty(h.div).class('paletteEmpty').children(palette.nothing),
+            parts.list(h.div).class('paletteList').children(groups),
+            more,
+          );
       },
     });
   };

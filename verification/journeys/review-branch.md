@@ -354,6 +354,11 @@ Use the repository from the previous sections.
    same with Font, Tab width, Syntax theme and Hide files, each by a word of your own.
 7. Type something that matches nothing. Expect “No matching commands.” and the key hints to stay at
    the bottom.
+8. Close the menu and rest the pointer where its list shows. Press Ctrl+K and expect the first row
+   highlighted. Type `file` and press the down arrow until the list scrolls. Expect the highlight to
+   go one row at a time. Move the pointer a little and expect the row under it highlighted. Turn the
+   wheel and expect the highlight to follow the pointer. Click a row without moving and expect it to
+   run. Repeat with Ctrl+P.
 
 ## Go to a file
 
