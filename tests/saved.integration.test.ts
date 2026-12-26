@@ -248,14 +248,39 @@ it.live('keeps comments at their code in both versions, also while files change'
     });
 
     yield* files.remove(root + '/long.txt');
-    expect(yield* readComments).toHaveLength(1);
+
+    const gone = { ...added, path: 'long.txt', lines: { old: [], new: [[11, 20]] }, was: [code] };
+    const left = inWindow((client) => client.readReview());
+
+    expect((yield* left).comments.shown).toContainEqual({ ...gone, index: -1 });
+
+    // This one never read the review while the file was in it.
+    const inOtherHost = windowsOf(yield* host(root, { data, config: data }));
+
+    yield* inOtherHost((client) =>
+      Effect.gen(function* () {
+        const { comments } = yield* client.readReview();
+        const own = comments.shown.filter(({ id }) => id === 'a');
+
+        yield* client.saveComments({ comments: own.map((one) => ({ ...one, text: '' })) });
+
+        const { shown, unsaved } = (yield* client.readReview()).comments;
+
+        expect(shown).toHaveLength(1);
+        // Undo needs its place and code.
+        expect(unsaved).toEqual([{ ...gone, index: -1 }]);
+        yield* client.saveComments({ comments: own });
+      }),
+    );
+
     yield* files.writeFileString(root + '/long.txt', text);
     expect(yield* readComments).toHaveLength(2);
 
     yield* inWindow((client) =>
       Effect.gen(function* () {
         const { review, comments } = yield* client.readReview();
-        const [deleted = expect.fail('No comment.')] = comments.shown;
+        const own = comments.shown.find(({ id }) => id === 'a');
+        const deleted = own ?? expect.fail('No comment.');
 
         yield* client.saveComments({ comments: [{ ...deleted, text: '' }] });
         yield* files.writeFileString(root + '/long.txt', 'never read\n' + text);

@@ -5,9 +5,17 @@ import { button } from '../../kit/controls/button.ts';
 import { drawIcon } from '../../kit/icons/iconElement.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
-import { hasMovedDiff, placeBehind, shareOf } from '../beside/beside.ts';
+import { plural } from '../../kit/plural.ts';
+import {
+  chosenComment,
+  hasMovedDiff,
+  listComments,
+  placeBehind,
+  shareOf,
+} from '../beside/beside.ts';
+import { commentList } from '../beside/commentList.ts';
 import { DividePanes, PaneKeys } from '../beside/paneKeys.ts';
-import { commands, keysOf } from '../commands.ts';
+import { commands, commentsName, keysOf } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
 import type { Pages } from '../DiffView/DiffView.ts';
 import { ReviewMessage } from './definition.ts';
@@ -26,7 +34,13 @@ type Drawn<E extends HTMLElement, Tag extends string> = Html.Element<
 
 const drawFile = (h: H, model: Ready) => {
   const { beside, choices, review } = model;
-  const { index } = beside.place;
+  const { place, target } = beside;
+
+  if (place.kind !== 'file') {
+    return null;
+  }
+
+  const { index } = place;
   const { wrap, font, textSize, tabWidth, commentKey, hideWhitespace, rendered } = choices;
 
   return DiffView(h, {
@@ -82,11 +96,42 @@ const drawFile = (h: H, model: Ready) => {
       exposed: model.exposed,
       aside: true,
       act: beside.act,
-      target: beside.target,
+      target,
       sequence: beside.sequence,
     },
     fallback: () => h.p.class('notice').children('Cannot display changes.'),
   });
+};
+
+const drawComments = (h: H, model: Ready) => {
+  const { beside, comments, order, review } = model;
+
+  if (beside.place.kind !== 'comments') {
+    return null;
+  }
+
+  const listed = listComments(comments, order);
+
+  const list = commentList(h, {
+    comments: listed,
+    files: review.files,
+    chosen: chosenComment(beside, listed)?.id,
+    picked: (id) => ReviewMessage.ChoseComment({ id }),
+    opened: (id) => ReviewMessage.ClickedComment({ id }),
+    removed: (id) => ReviewMessage.RemovedComment({ id }),
+  });
+
+  const empty = h.p
+    .class('besideEmpty')
+    .children('Press C at a change to comment on it. All comments show here.');
+
+  const content = comments.length === 0 ? empty : list;
+  const title = comments.length === 0 ? 'No comments' : plural(comments.length, 'comment');
+
+  return h.div
+    .key('comments')
+    .class('besideTop')
+    .children(h.h2.class('besideHeading').children(title), content);
 };
 
 /** What the reader can do with everything that the area shows. */
@@ -100,6 +145,24 @@ const drawBesideButtons = (h: H): Drawn<HTMLDivElement, 'div'> => {
   return h.div.class('besideButtons').children(close);
 };
 
+/** Shows or hides every comment. They belong to the review, so this is beside its name. */
+export const commentsButton = (
+  h: H,
+  { beside, comments }: Ready,
+): Drawn<HTMLButtonElement, 'button'> => {
+  const isListing = beside.open && beside.place.kind === 'comments';
+  const pressed = isListing ? 'true' : 'false';
+  const message = isListing ? ReviewMessage.ClosedBeside() : ReviewMessage.ShowedComments();
+  const shownCount = comments.length > 0 ? String(comments.length) : null;
+
+  return button(h, 'icon', message)
+    .class('commentsButton')
+    .attr('aria-label', commentsName + ', ' + plural(comments.length, 'comment'))
+    .attr('aria-pressed', pressed)
+    .attrs(tip(commentsName))
+    .children(drawIcon(h, icons.comments), shownCount);
+};
+
 /** Gives the area its column. */
 export const besideMark = ({ beside }: Ready): '' | undefined => (beside.open ? '' : undefined);
 
@@ -111,9 +174,9 @@ const nameBack = ({ beside, review }: Ready) => {
     return undefined;
   }
 
-  const path = review.files[behind.index]?.path ?? '';
+  const path = behind.kind === 'file' ? review.files[behind.index]?.path : undefined;
 
-  return 'Back to ' + path.slice(path.lastIndexOf('/') + 1);
+  return 'Back to ' + (path?.slice(path.lastIndexOf('/') + 1) ?? 'comments');
 };
 
 /** What the reader opened beside the diff. */
@@ -128,7 +191,7 @@ export const drawBeside = (
     return null;
   }
 
-  const { index } = place;
+  const index = place.kind === 'file' ? place.index : 0;
   const backName = nameBack(model);
   const hasBack = backName === undefined ? undefined : '';
   // The key undoes a step in the diff first.
@@ -174,6 +237,7 @@ export const drawBeside = (
     .children(
       h.div.key('edge').class('resizer', 'besideEdge').onMount(dividing),
       goBack,
+      drawComments(h, model),
       drawFile(h, model),
       drawBesideButtons(h),
     );

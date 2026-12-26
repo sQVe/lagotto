@@ -178,6 +178,7 @@ export const openReview = ({
     savingComments: false,
     commentsProblem: comments.problem,
     deletedComments: [],
+    justDeleted: 0,
     sorted,
     selected: 0,
     recent: [],

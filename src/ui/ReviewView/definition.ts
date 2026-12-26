@@ -165,6 +165,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   DroppedComment: { comment: ShownComment },
   PressedUndoDelete: {},
   ClosedDeleted: {},
+  PassedDeleted: {},
   SavedComments: {},
   FailedComments: { comments: Schema.Array(Comment), message: Schema.String },
   ClosedCommentsProblem: {},
@@ -205,11 +206,15 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   WentBack: {},
   WentBackInDiff: {},
   ReturnedBeside: {},
+  ShowedComments: {},
   /** Asked for in a menu, which gives the focus back first. */
   RequestedOpenBeside: {},
   PressedOpenBeside: {},
   /** Without a file, it is the one that the reader is at. */
   OpenedBeside: { index: Schema.optionalKey(Schema.Int) },
+  ChoseComment: { id: Schema.String },
+  ClickedComment: { id: Schema.String },
+  RemovedComment: { id: Schema.String },
   PressedShowInDiff: {},
   LocatedBeside: FileLine.fields,
   SteppedBeside: { direction: Schema.Literals([1, -1]) },
@@ -293,6 +298,8 @@ const ReviewModel = Schema.Union([
     /** What is wrong with the saved comments, until it is fixed or closed. */
     commentsProblem: Schema.UndefinedOr(Schema.String),
     deletedComments: Schema.Array(ShownComment),
+    /** How many of them the message offers to bring back. The hotkey still reaches the others. */
+    justDeleted: Schema.Int,
     /** Every file as it is sorted by folder or kind. */
     sorted: Schema.Array(Schema.Int),
     order: Schema.Array(Schema.Int),

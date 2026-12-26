@@ -450,4 +450,22 @@
       z-index: 6;
     }
   }
+
+  /* A list takes the place of the files, so that the diff it moves stays in view. */
+  .review[data-beside]:has(.besideTop) {
+    grid-template-rows: var(--files-height) minmax(0, 1fr) auto;
+
+    > .beside {
+      position: relative;
+    }
+
+    > .sidebar,
+    > .beside {
+      grid-area: 1 / 1;
+    }
+
+    > .detail {
+      grid-row: 2;
+    }
+  }
 }

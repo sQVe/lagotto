@@ -133,13 +133,12 @@ export const loadComments = <M extends Commented>(
   };
 };
 
-/** Offers to bring back what was deleted, until the reader closes it. */
+/** Offers to bring back what was just deleted. */
 export const drawDeleted = <M>(
   h: Html.H<M>,
-  { deletedComments }: Pick<Commented, 'deletedComments'>,
+  count: number,
   messages: { readonly undo: M; readonly close: M },
 ): Html.Element<M, never, Html.Events, HTMLDivElement, 'div'> | null => {
-  const count = deletedComments.length;
   const deleted = count === 1 ? 'Comment' : plural(count, 'comment');
 
   return count === 0

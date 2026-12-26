@@ -2,12 +2,16 @@ import { HtmlCommand } from 'effect/ui/html';
 
 import {
   actBeside,
+  chooseComment,
+  chosenComment,
   goBack,
   hasLeft,
   leaveDiff,
+  listComments,
   returnToPlace,
   setShare,
   showBeside,
+  spotOf,
   turnShare,
 } from '../../beside/beside.ts';
 import type { Beside } from '../../beside/beside.ts';
@@ -22,10 +26,6 @@ const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => 
   ...model,
   beside: change(model.beside),
 });
-
-/** What the area had, or the file that the reader is at when it had none. */
-const lastPlace = ({ beside, review, selected }: Ready): Beside['place'] =>
-  review.files[beside.place.index] ? beside.place : { kind: 'file', index: selected };
 
 /** Moves the diff for something in the area, which Back undoes. */
 const moveDiff = (model: Ready, index: number, line: typeof Spot.Type, by: string): Ready => {
@@ -43,12 +43,21 @@ const returnDiff = (model: Ready, index: number): Ready => ({
   act: 'return',
 });
 
+const showComment = (model: Ready): Ready => {
+  const comment = chosenComment(model.beside, listComments(model.comments, model.order));
+
+  // A comment can outlive its file.
+  return comment && model.review.files[comment.index]
+    ? moveDiff(model, comment.index, spotOf(comment), comment.id)
+    : model;
+};
+
 /** Opens, moves and closes what is beside the diff. */
 export const besidingUpdates = {
   PressedBeside: ReviewDefinition.update('PressedBeside', (context) => {
     const { model } = context;
 
-    if (model.state !== 'ready' || model.review.files.length === 0) {
+    if (model.state !== 'ready') {
       return model;
     }
 
@@ -57,7 +66,7 @@ export const besidingUpdates = {
           .set(withBeside(model, (beside) => ({ ...beside, open: false })))
           .run(FocusDiff.make({}))
       : context
-          .set(withBeside(model, (beside) => showBeside(beside, lastPlace(model))))
+          .set(withBeside(model, (beside) => showBeside(beside, beside.place)))
           .run(EnterBeside.make({}));
   }),
   ClosedBeside: ReviewDefinition.update('ClosedBeside', (context) =>
@@ -99,6 +108,17 @@ export const besidingUpdates = {
       ? context.set(withBeside(context.model, returnToPlace)).run(EnterBeside.make({}))
       : context.model,
   ),
+  ShowedComments: ReviewDefinition.update('ShowedComments', (context) =>
+    context.model.state === 'ready'
+      ? context
+          .set(
+            withBeside(context.model, (beside) =>
+              showBeside(beside, { kind: 'comments', at: undefined }),
+            ),
+          )
+          .run(EnterBeside.make({}))
+      : context.model,
+  ),
   RequestedOpenBeside: ReviewDefinition.update('RequestedOpenBeside', (context) =>
     context
       .set(context.model)
@@ -122,11 +142,35 @@ export const besidingUpdates = {
           .run(EnterBeside.make({}))
       : model;
   }),
-  PressedShowInDiff: ReviewDefinition.update('PressedShowInDiff', ({ model }) =>
-    model.state === 'ready'
-      ? withBeside(model, (beside) => actBeside(beside, 'locate', -1))
-      : model,
+  ChoseComment: ReviewDefinition.update('ChoseComment', ({ model }, { id }) =>
+    model.state === 'ready' ? withBeside(model, (beside) => chooseComment(beside, id)) : model,
   ),
+  PressedShowInDiff: ReviewDefinition.update('PressedShowInDiff', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    if (model.beside.place.kind === 'file') {
+      return withBeside(model, (beside) => actBeside(beside, 'locate', -1));
+    }
+
+    const next = showComment(model);
+
+    return context.set(next).run(...searchesAfter(model, next));
+  }),
+  ClickedComment: ReviewDefinition.update('ClickedComment', (context, { id }) => {
+    const { model } = context;
+
+    if (model.state !== 'ready') {
+      return model;
+    }
+
+    const next = showComment(withBeside(model, (beside) => chooseComment(beside, id)));
+
+    return context.set(next).run(...searchesAfter(model, next));
+  }),
   LocatedBeside: ReviewDefinition.update('LocatedBeside', (context, { index, line }) => {
     const { model } = context;
 
@@ -165,7 +209,7 @@ export const besidingUpdates = {
       .run(HtmlCommand.waitForPaint(() => ReviewMessage.PressedCommentBeside())),
   ),
   PressedCommentBeside: ReviewDefinition.update('PressedCommentBeside', ({ model }) =>
-    model.state === 'ready'
+    model.state === 'ready' && model.beside.place.kind === 'file'
       ? withBeside(model, (beside) => actBeside(beside, 'comment', model.selected))
       : model,
   ),

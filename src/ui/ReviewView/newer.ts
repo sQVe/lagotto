@@ -21,7 +21,9 @@ import {
 } from './opening.ts';
 
 const describeGone = (path: string, hasComments: boolean) =>
-  path + ' is no longer in the diff.' + (hasComments ? ' Its comments come back with it.' : '');
+  path +
+  ' is no longer in the diff.' +
+  (hasComments ? ' Its comments are still in the list of comments.' : '');
 
 /** Closes the files that were closed, but opens one that changed since it was viewed. */
 const closeAgain = (

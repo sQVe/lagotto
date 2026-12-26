@@ -2,7 +2,8 @@ import { Schema } from 'effect';
 
 import { addLines, noLines } from '../lineRanges.ts';
 import type { LineRange, Lines } from '../lineRanges.ts';
-import type { Characters } from '../review.ts';
+import { noFile } from '../review.ts';
+import type { Characters, ShownComment } from '../review.ts';
 import { savedFormat } from '../savedFile/format.ts';
 import { charactersOf, textOf } from './characters.ts';
 import { findQuote, Quote } from './quotes.ts';
@@ -118,5 +119,19 @@ export const placeComment = (
     lines: addLines(...found.map(({ under, range }) => linesOf(under, range))),
     under: found.at(-1)?.under ?? 'new',
     ...(isChanged ? { was: quotes.map(textOf) } : joinCharacters(quotes, found)),
+  };
+};
+
+/** What is left to say about a comment whose file has left the review. */
+export const withoutFile = (comment: SavedComment): typeof ShownComment.Type => {
+  const { id, path, quotes, text } = comment;
+
+  return {
+    id,
+    index: noFile,
+    path,
+    text,
+    ...placeComment(comment, undefined),
+    was: quotes.map(textOf),
   };
 };

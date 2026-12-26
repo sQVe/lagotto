@@ -32,7 +32,7 @@ import { doneIn, isSelectedViewed } from '../viewed.ts';
 import { ViewMenu } from '../ViewMenu.ts';
 import type { Ready } from './definition.ts';
 import { ReviewDefinition, ReviewMessage } from './definition.ts';
-import { besideMark, drawBeside } from './drawBeside.ts';
+import { besideMark, drawBeside, commentsButton } from './drawBeside.ts';
 import {
   drawAlerts,
   drawBase,
@@ -299,6 +299,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                   drawBase(h, model),
                 ),
               load.inSidebar,
+              commentsButton(h, model),
             ),
           h.div.class('fileTools').children(
             FileFilter(h, {
@@ -420,6 +421,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
             PickedClear: () => ReviewMessage.PickedClear(),
             PickedUndo: () => ReviewMessage.PickedUndo(),
             PickedPutBack: () => ReviewMessage.PutBackCleared(),
+            PickedComments: () => ReviewMessage.ShowedComments(),
             PickedSidebar: () => turnSidebar(!sidebar),
             PickedSettings: ({ _tag, ...asked }) => ReviewMessage.RequestedSettings(asked),
             FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),

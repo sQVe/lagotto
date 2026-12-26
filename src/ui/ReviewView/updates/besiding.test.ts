@@ -3,19 +3,60 @@ import { Effect } from 'effect';
 import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { loaded, review, spacedReview } from '../../../../tests/reviewStories.ts';
-import { EnterBeside, FocusDiff } from '../browser.ts';
+import { loaded } from '../../../../tests/reviewStories.ts';
+import { EnterBeside, FocusDiff, WaitForDeleted } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
-import { ReadReview, SaveMarks } from '../host.ts';
+import { ReadReview, SaveComments, SaveMarks } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
+const comment = {
+  id: 'a',
+  index: 1,
+  text: 'Why?',
+  lines: { old: [], new: [[3, 3] as const] },
+  under: 'new' as const,
+};
+
+const file = { kind: 'file', index: 1 };
 const moved = ReviewMessage.MovedFocus();
 
 const start = Effect.map(Story.make(ReviewViewNoDeps, {}), (story) =>
-  story.resolve(ReadReview, loaded),
+  story
+    .resolve(ReadReview, loaded)
+    .send(ReviewMessage.ChangedComment({ comment }))
+    .resolve(SaveComments, ReviewMessage.SavedComments()),
 );
 
-const file = { kind: 'file', index: 1 };
+it.effect('a click on a comment moves the diff, and Back undoes that', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(ReviewMessage.ShowedComments()).resolve(EnterBeside, moved);
+    story.send(ReviewMessage.ChoseComment({ id: 'a' }));
+    expect(story.model).toMatchObject({ selected: 0, sequence: 0 });
+
+    story.send(ReviewMessage.ClickedComment({ id: 'a' }));
+
+    expect(story.model).toMatchObject({
+      selected: 1,
+      act: 'leave',
+      line: { side: 'right', line: 3 },
+      beside: { open: true, place: { kind: 'comments' } },
+    });
+
+    // Again, as in a double-click, which must not take two steps back.
+    story.send(ReviewMessage.PressedShowInDiff());
+    expect(story.model).toMatchObject({ act: 'line', beside: { back: [{ kind: 'diff' }] } });
+
+    story.send(ReviewMessage.WentBack()).resolve(EnterBeside, moved);
+
+    expect(story.model).toMatchObject({
+      selected: 0,
+      act: 'return',
+      beside: { open: true, place: { kind: 'comments' }, back: [] },
+    });
+  }),
+);
 
 it.effect('Enter in the area moves the diff to that line, and Back undoes that', () =>
   Effect.gen(function* () {
@@ -47,28 +88,28 @@ it.effect('Enter in the area moves the diff to that line, and Back undoes that',
   }),
 );
 
-it.effect('the diff goes back from anywhere, and the area stays as it is', () =>
-  Effect.gen(function* () {
-    const story = yield* start;
-
-    story.send(ReviewMessage.OpenedBeside({ index: 1 })).resolve(EnterBeside, moved);
-    story.send(ReviewMessage.LocatedBeside({ index: 1, line: 3 }));
-    story.send(ReviewMessage.WentBackInDiff());
-
-    const back = { selected: 0, act: 'return', beside: { place: file, back: [] } };
-
-    expect(story.model).toMatchObject(back);
-    story.send(ReviewMessage.WentBackInDiff());
-    expect(story.model).toMatchObject(back);
-  }),
-);
-
-it.effect('the key for the area opens the current file when nothing was open', () =>
+it.effect('the key for the area opens the comments when nothing was open', () =>
   Effect.gen(function* () {
     const story = yield* start;
 
     story.send(ReviewMessage.PressedBeside()).resolve(EnterBeside, moved);
-    expect(story.model).toMatchObject({ beside: { open: true, place: { index: 0 } } });
+    expect(story.model).toMatchObject({ beside: { open: true, place: { kind: 'comments' } } });
+  }),
+);
+
+it.effect('the diff goes back from anywhere, and the area stays as it is', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(ReviewMessage.ShowedComments()).resolve(EnterBeside, moved);
+    story.send(ReviewMessage.ClickedComment({ id: 'a' }));
+    story.send(ReviewMessage.WentBackInDiff());
+
+    const back = { selected: 0, act: 'return', beside: { place: { kind: 'comments' }, back: [] } };
+
+    expect(story.model).toMatchObject(back);
+    story.send(ReviewMessage.WentBackInDiff());
+    expect(story.model).toMatchObject(back);
   }),
 );
 
@@ -89,14 +130,23 @@ it.effect('the key for the area hides it, and shows it again with what it had', 
   }),
 );
 
-it.effect('the key for the area opens nothing in a review without files', () =>
+it.effect('a comment whose file is gone moves nothing, and can be deleted and brought back', () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
-    const empty = { ...review, files: [] };
+    const story = yield* start;
+    const gone = { ...comment, id: 'gone', index: -1, path: 'gone.ts' };
+    const saved = ReviewMessage.SavedComments();
 
-    story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...spacedReview, review: empty }));
-    story.send(ReviewMessage.PressedBeside()).expectNone();
-    expect(story.model).toMatchObject({ beside: { open: false } });
+    story.send(ReviewMessage.ChangedComment({ comment: gone })).resolve(SaveComments, saved);
+    story.send(ReviewMessage.ClickedComment({ id: 'gone' }));
+    expect(story.model).toMatchObject({ selected: 0, sequence: 0, beside: { back: [] } });
+
+    story.send(ReviewMessage.RemovedComment({ id: 'gone' }));
+    story.resolve(SaveComments, saved).resolve(EnterBeside, moved);
+    story.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
+    expect(story.model).toMatchObject({ comments: [comment] });
+
+    story.send(ReviewMessage.PressedUndoDelete()).resolve(SaveComments, saved);
+    expect(story.model).toMatchObject({ comments: [comment, gone] });
   }),
 );
 

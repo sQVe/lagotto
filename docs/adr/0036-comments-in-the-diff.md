@@ -30,8 +30,9 @@ Save while the reader types. Let the reader choose whether Enter or Shift+Enter 
 because people are used to both. Until they do, Enter starts a new line, so that none ends a comment
 by mistake. There is no button to save or cancel, and only a failure says anything. Save one text at
 a time and then the latest one, so that an older text never replaces a newer. An empty comment goes
-away when the reader leaves it. Offer to undo every delete, one by one, until the reader closes that
-message, because deleting asks no question.
+away when the reader leaves it. Undo every delete, one by one, because deleting asks no question.
+Offer that in a message for a few seconds. It must not stay over the code, and the hotkey still
+works after it.
 
 Draw Markdown as [ADR 0039](./0039-markdown-field.md) says.
 
@@ -46,6 +47,10 @@ save the characters that the selected words were written as. The parser says whe
 word, because a search could find the same word in an address. When some text has no such place, or
 the selected words are apart in the source, as in two cells of front matter, the comment is about
 the lines of the whole block.
+
+Keep a comment in the list when its file leaves the review. The reader would otherwise not notice
+that it is gone. Show it last. Let the reader delete it there, because the diff has no place for it,
+and a file often leaves because somebody did what the comment asked.
 
 Leave the changes unmarked when the reader comments, because a question about a line does not mean
 that it is viewed.

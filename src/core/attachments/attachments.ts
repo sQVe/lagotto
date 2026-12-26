@@ -45,3 +45,13 @@ export const attachmentMarkdown = ({ path, isPicture }: Attached): string => {
 
   return (isPicture ? '![' : '[') + name + '](' + address + ')';
 };
+
+const link = /!?\[[^[\]\n]*\]\((?:<(?<wrapped>[^>\n]+)>|(?<bare>[^\s()]+))\)/gu;
+
+/** The text of a comment with only the names of its files, for where there is no room for more. */
+export const nameAttachments = (text: string): string =>
+  text.replaceAll(
+    link,
+    (whole, wrapped: string | undefined, bare: string | undefined) =>
+      attachmentName(wrapped ?? bare ?? '') ?? whole,
+  );

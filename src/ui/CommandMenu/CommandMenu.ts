@@ -7,7 +7,7 @@ import { Folds } from '../../kit/FileTree/model.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';
 import { plural } from '../../kit/plural.ts';
-import { commands, hotkey, keysOf, onlyName } from '../commands.ts';
+import { commands, commentsName, hotkey, keysOf, onlyName } from '../commands.ts';
 import { FileView, Shown } from '../DiffView/DiffView.ts';
 import { viewActions, wholeActions } from '../DiffView/gaps/gaps.ts';
 import { foldFilesNames, foldFoldersNames } from '../folding.ts';
@@ -100,6 +100,7 @@ const Events = UiSchema.TaggedEnum({
   PickedClear: {},
   PickedUndo: {},
   PickedPutBack: {},
+  PickedComments: {},
   PickedSidebar: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   FoldedFiles: { closed: Schema.Boolean },
@@ -132,6 +133,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedClear: {},
   PickedUndo: {},
   PickedPutBack: {},
+  PickedComments: {},
   PickedSidebar: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   ReturnedFocus: {},
@@ -342,6 +344,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedPutBack()),
+    PickedComments: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedComments()),
     FoldedFiles: (context, { closed }) =>
       context
         .set({ ...context.model, open: false })
@@ -573,6 +580,13 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedPutBack(),
     };
 
+    const showComments = {
+      label: commentsName,
+      synonyms: synonyms.comments,
+      icon: icons.comments,
+      message: CommandMenuMessage.PickedComments(),
+    };
+
     const foldAll = [
       {
         label: foldFilesNames.collapse,
@@ -721,7 +735,7 @@ export const CommandMenu = Html.component({
         openSettings,
         showHotkeys,
         ...(isTyping ? openSetting : []),
-        ...(isTyping ? Object.values(hotkeyRows) : []),
+        ...(isTyping ? [showComments, ...Object.values(hotkeyRows)] : []),
         // Dimmed. Without them, their words would find a command that does the opposite.
         ...(isTyping ? idle : []),
       ];
