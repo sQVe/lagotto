@@ -101,6 +101,10 @@ const moveMatches = ({ found, at }: Pick<Ready, 'found' | 'at'>, { now }: SameFi
   };
 };
 
+/** The unchanged file beside the diff, which stays there until the newer version has read it too. */
+const unchangedOnScreen = ({ beside: { open, place }, unchanged }: Ready) =>
+  unchanged.filter(({ path }) => open && place.kind === 'unchanged' && place.path === path);
+
 /** The file to be in after a load: the same one, or else the closest one that is listed. */
 const currentNow = (model: Ready, newer: Pick<Ready, 'listed' | 'sorted'>, same: SameFiles) => {
   const now = stillListed(same, newer.listed);
@@ -230,7 +234,7 @@ export const showNewer = (
     similar: undefined,
     names: [],
     foundUnchanged: [],
-    unchanged: [],
+    unchanged: unchangedOnScreen(model),
     gone,
     baseNotice,
     bases: keepBases(model, review),
