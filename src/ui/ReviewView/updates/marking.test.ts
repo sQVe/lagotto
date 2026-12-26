@@ -63,7 +63,7 @@ it.effect('the menu of a file makes the next one current without going to it', (
     scene.childEmit(ActionMenu, '0', { _tag: 'ToggledViewed', index: 0 });
     scene.expectExact(saveMark(0, true));
     scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 0, viewed: true }] }));
-    scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' })).toExist();
+    scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yaml, Added' })).toExist();
     scene.expect(Locator.text('1 of 2 viewed')).toExist();
 
     scene.childEmit(ActionMenu, '0', { _tag: 'ToggledViewed', index: 1 });
@@ -152,7 +152,7 @@ it.effect('lines show what is left, and the last ones finish the file', () =>
     scene.expectExact(SaveMarks.make({ marks: sent }));
     scene.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: sent }));
     scene.expect(Locator.text('1 of 2 viewed')).toExist();
-    scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yamlAdded' })).toExist();
+    scene.expect(HtmlLocator.role('heading', { name: 'pnpm-lock.yaml, Added' })).toExist();
   }),
 );
 

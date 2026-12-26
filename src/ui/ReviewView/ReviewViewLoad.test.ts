@@ -180,14 +180,14 @@ it.effect('keeps the review when a load fails, and can load after that', () =>
     scene.fireDocument('keydown', load).expectHandled();
     scene.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'No base' }));
     scene.expect(alert).toHaveText('No base');
-    scene.expect(HtmlLocator.role('heading', { name: 'a.tsModified' })).toExist();
+    scene.expect(HtmlLocator.role('heading', { name: 'a.ts, Modified' })).toExist();
 
     scene.fireDocument('keydown', load).expectHandled();
     scene.expect(alert).toBeAbsent();
     scene.expectExact(ReadAgain.make({ version: 2 }));
     scene.resolve(ReadAgain, again(['b.ts'], noMarks, 2)).resolve(UseVersion, used);
     scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
-    scene.expect(HtmlLocator.role('heading', { name: 'b.tsModified' })).toExist();
+    scene.expect(HtmlLocator.role('heading', { name: 'b.ts, Modified' })).toExist();
   }),
 );
 
