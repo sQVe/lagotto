@@ -43,22 +43,21 @@ export interface PagedFile extends Diff {
   readonly quiet?: Quiet;
   /** Whether the pages are those of the diff without whitespace changes. */
   readonly isQuiet?: boolean;
+  /** Where the pages of the whole diff start, when they are the same in both layouts. */
+  readonly pageStarts?: readonly Start[];
 }
 
 export const pagesIn = (file: PagedFile, layout: Layout): Pages =>
   layout === 'unified' ? (file.unified ?? file) : file;
 
-/** Where the pages of a layout start. Only a file with two diffs or other pages in one column tells. */
+/** Where the pages of a layout start, if the file tells. */
 export const startsIn = (file: PagedFile, layout: Layout): readonly Start[] => {
-  const { unified, quiet, isQuiet = false } = file;
+  const { unified, quiet, isQuiet = false, pageStarts = [] } = file;
 
-  return unified?.starts[layout] ?? quiet?.starts[isQuiet ? 'quiet' : 'whole'] ?? [];
+  return unified?.starts[layout] ?? quiet?.starts[isQuiet ? 'quiet' : 'whole'] ?? pageStarts;
 };
 
-/**
- * Where the pages start, counted from their rows when the file does not tell. In such a file no old
- * line is beside a new one, so only a hunk of many pages that both adds and removes is off.
- */
+/** Where the pages start, counted from their rows when the file does not tell. */
 export const countStarts = (file: PagedFile, layout: Layout): readonly Start[] => {
   const known = startsIn(file, layout);
   const { pages, breaks = [] } = pagesIn(file, layout);

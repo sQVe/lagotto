@@ -1,7 +1,7 @@
 import type { NameAt } from '../../../core/review.ts';
 import { actBeside, showBeside, showLine } from '../../beside/beside.ts';
 import type { Beside } from '../../beside/beside.ts';
-import { matchAt } from '../../textSearch/textSearch.ts';
+import { matchAt, matchIn } from '../../textSearch/textSearch.ts';
 import { EnterBeside, EnterDrawn, FocusDiff, ReadMatchRow } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
@@ -102,10 +102,11 @@ export const namingUpdates = {
     }
 
     const { lines } = model.found;
-    const current = matchAt(lines, model.at);
-    const isElsewhere = row !== undefined && row !== current?.row;
-    const { row: at, nth } = isElsewhere ? { row, nth: 0 } : (current ?? { row: 0, nth: 0 });
-    const [next, commands] = ask(model, nameInMatch(model.review.files, lines[at], nth));
+    const isElsewhere = row !== undefined && row !== matchAt(lines, model.at)?.row;
+    // The search comes back at its current match, and the next step goes there first.
+    const moved = isElsewhere ? { ...model, at: matchIn(lines, row), atMatch: false } : model;
+    const { row: at, nth } = matchAt(lines, moved.at) ?? { row: 0, nth: 0 };
+    const [next, commands] = ask(moved, nameInMatch(model.review.files, lines[at], nth));
 
     return context.set(next).run(...commands);
   }),
