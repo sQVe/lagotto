@@ -1011,7 +1011,11 @@ change files that match on the branch.
    lagotto.json and nothing changed in this review. Open that repository and expect the file hidden.
    Remove a repository from the disk, reload and expect it gone from the menu.
 9. Commit the removal of `lagotto.json` on `main` and reload. Expect no row Shared with the team.
-10. Repeat in a window under 640 pixels, in light and dark. Expect the pages in a row at the top and
+10. In a window of 1200 by 800, switch between the pages with every setting changed, a missing font,
+    a wrong editor command and a `settings.json` that cannot be saved. Expect no page to scroll and
+    the dialog to keep its size and place. Make the window 400 pixels high and expect to scroll to
+    the end of each page, with the footer in sight.
+11. Repeat in a window under 640 pixels, in light and dark. Expect the pages in a row at the top and
     each control below its text.
 
 ## Change how code looks

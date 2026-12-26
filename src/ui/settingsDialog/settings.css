@@ -1,6 +1,9 @@
 .settings {
-  --dialog-width: 720px;
-  --settings-height: min(480px, 100vh - 2 * var(--space-6));
+  --dialog-width: 800px;
+
+  /* Room for the tallest page and its messages, so that switching pages moves nothing. */
+  --tallest-page: 640px;
+  --settings-height: min(var(--tallest-page), 100vh - 2 * var(--space-6));
 
   top: round((100vh - var(--settings-height)) / 2, 1px);
   height: var(--settings-height);
@@ -173,6 +176,13 @@
 
   > .settingField {
     flex-basis: auto;
+  }
+}
+
+/* The dialog is narrower than it wants to be here, so its text takes more lines. */
+@media (width < 832px) {
+  .settings {
+    --tallest-page: 860px;
   }
 }
 
