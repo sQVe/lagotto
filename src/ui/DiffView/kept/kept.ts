@@ -20,6 +20,16 @@ export interface KeptPlace {
   readonly below: readonly { readonly index: number; readonly top: number }[];
 }
 
+/** What a filter left out, to go back to once it is listed again. */
+interface KeptLost {
+  /** What was at the top, unless it is still there. */
+  readonly place: KeptPlace | undefined;
+  /** The file that the reader had picked. */
+  readonly picked: number | undefined;
+  /** The files that were in the diff, from the top down. */
+  readonly order: readonly number[];
+}
+
 /** Where the reader is and what they opened, to go on from in a newer version of the review. */
 export interface KeptReview {
   readonly place: KeptPlace | undefined;
@@ -34,9 +44,11 @@ export interface KeptReview {
   readonly openedRows: ReadonlyMap<number, ReadonlySet<string>>;
   /** The files whose old version is the same as before, by their index now. */
   readonly sameBase: ReadonlySet<number>;
+  /** Nothing when the reader went elsewhere since. */
+  readonly lost?: KeptLost | undefined;
 }
 
-interface VersionedFile {
+export interface VersionedFile {
   /** The id of the old version. */
   readonly old?: string;
   /** Differs from the one before when the diff does. */

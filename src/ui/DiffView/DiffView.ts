@@ -9,6 +9,7 @@ import { nearestNow, sameFiles, stillListed } from '../reload/sameFiles.ts';
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { leavePlace, leftPlace, watchPlace } from './kept/leftPlaces.ts';
+import { moveKeptAndLost } from './kept/moveKeptAndLost.ts';
 import { Pages, readersFor } from './pageReaders.ts';
 import { swapVersions } from './versions.ts';
 import { viewport } from './viewport.ts';
@@ -352,7 +353,7 @@ const drawReview = (
   let { newer, updated, line } = given;
   const { startsAt } = given;
   const isMoving = kept !== undefined && startsAt !== undefined;
-  const older = isMoving ? { ...kept, place: undefined, picked: undefined } : kept;
+  const older = isMoving ? { ...kept, place: undefined, picked: undefined, lost: undefined } : kept;
 
   const view = viewport(pane, files, readers, reportTo(send), {
     ...given,
@@ -470,9 +471,10 @@ const drawReview = (
       const shown = { now: stillListed(same, next.listed) };
       const near = (index: number) => nearestNow(shown, arranged, index) ?? next.target;
 
-      return moveKept(view.keep(next.holdsCurrent === true), files, next.files, {
+      return moveKeptAndLost(view.keep(next.holdsCurrent === true), files, next.files, {
         now: same.now,
         near,
+        nearIn: (order, index) => nearestNow(same, order, index),
       });
     },
     keep: (): KeptReview =>

@@ -113,8 +113,11 @@ Use the fixture from the previous section, with a few more source files.
    files”, to follow each letter, and the field to keep focus. Two words match in any order.
 2. Scroll into a file, then type something that still matches it. Expect the line at the top to stay
    put, also after Escape clears the field. Do it again with something that does not match it.
-   Expect another file, and the same line as before once the field is empty. Type again, press the
-   cross in the field and expect an empty field that keeps the focus, and every file.
+   Expect another file, and the same line as before once the field is empty. Change the same file in
+   an editor, load while the field still hides it, and expect that line again. Pick a short file
+   near the end of the diff, so that it cannot reach the top. Type something else and press Escape.
+   Expect the picked file to be the current one, and V to mark it. Type again, press the cross in
+   the field and expect an empty field that keeps the focus, and every file.
 3. With the keyboard alone, tab to Filter files, open it and pick Tests. Expect only tests, the
    other kinds to fade, the button to turn orange and say how many files are hidden, a check at the
    end of the row, and the bottom of the sidebar to say it too, with a cross. Pick Docs too and
