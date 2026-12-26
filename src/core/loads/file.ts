@@ -98,7 +98,10 @@ export const savedLoads = (
     function* (patches: string, { id, opened, base }: Loads['loads'][number]) {
       const files = yield* FileSystem.FileSystem;
       const compressed = yield* files.readFile(patches + '/' + patchFile(id));
-      const patch = yield* Effect.tryPromise(() => expand(compressed));
+
+      const patch = yield* Effect.tryPromise(() =>
+        expand(compressed, { maxOutputLength: mostBytes }),
+      );
 
       return { opened, base, patch };
     },
@@ -154,8 +157,10 @@ export const savedLoads = (
       });
     }).pipe(
       Effect.onError(() => Effect.ignore(files.remove(target))),
-      Effect.mapError(() =>
-        failure('Check that you may change ' + folder + ' and that the disk has room.'),
+      Effect.mapError((error) =>
+        error instanceof ReviewError
+          ? error
+          : failure('Check that you may change ' + folder + ' and that the disk has room.'),
       ),
     );
 

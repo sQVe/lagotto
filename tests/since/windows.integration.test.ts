@@ -90,7 +90,7 @@ it.live(
   'compares with what was on screen at the last copy of other comments',
   () =>
     Effect.gen(function* () {
-      const { files, root, folders, write, inWindow } = yield* start();
+      const { root, folders, write, inWindow } = yield* start();
 
       const load = inWindow((client) => Effect.andThen(client.readReview({}), client.findSince()));
 
@@ -123,15 +123,28 @@ it.live(
 
       expect(third?.edits).toBe(1);
       expect(third?.opened).toBeGreaterThan(first?.opened ?? Infinity);
-
-      const names = yield* files.readDirectory(folders.data + '/loads');
-      const name = names.find((entry) => !entry.includes('.')) ?? '';
-      const folder = yield* files.stat(folders.data + '/loads/' + name);
-
-      // Only the reader may see the code.
-      expect(folder.mode & 0o077).toBe(0);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15_000,
+);
+
+it.live('lets only the reader see the code that it keeps', () =>
+  Effect.gen(function* () {
+    const { files, folders, inWindow } = yield* start();
+
+    // The answer comes once the load is saved.
+    yield* inWindow((client) => Effect.andThen(client.readReview({}), client.findSince()));
+
+    const loads = folders.data + '/loads/';
+    const patches = (yield* files.readDirectory(loads)).filter((name) => !name.includes('.'));
+
+    expect(patches).toHaveLength(1);
+
+    for (const name of patches) {
+      const { mode } = yield* files.stat(loads + name);
+
+      expect(mode & 0o077).toBe(0);
+    }
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.live(

@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
@@ -67,6 +68,22 @@ it.live('does without a patch that is gone or damaged', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('does without a patch that is larger than any it saves', () =>
+  Effect.gen(function* () {
+    const { files, data, patches } = yield* start();
+
+    yield* savedLoads(data).remember(topic, loaded('one'));
+
+    const [patch = ''] = yield* patches;
+
+    yield* files.writeFile(patch, gzipSync(Buffer.alloc(67_108_865)));
+
+    const second = yield* savedLoads(data).remember(topic, loaded('two'));
+
+    expect(second.start).toBeUndefined();
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('refuses changes that are too large to compare', () =>
   Effect.gen(function* () {
     const { data } = yield* start();
@@ -117,7 +134,10 @@ it.live('keeps no patch that nothing is compared with', () =>
 
     // The list of a newer Lagotto, which this one must not replace.
     yield* files.writeFileString(list, '{ "version": 99 }');
-    yield* Effect.flip(remember(topic, loaded('load 9', 9)));
+
+    const error = yield* Effect.flip(remember(topic, loaded('load 9', 9)));
+
+    expect(error.message).toContain('Update Lagotto');
     expect(yield* patches).toHaveLength(5);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
