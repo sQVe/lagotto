@@ -75,6 +75,10 @@ const visited = (
   return isAlone && pinned !== undefined && isDone(pinned) ? pinned : undefined;
 };
 
+/** Whether the pinned file is a done one, also while a search or a selection shows others. */
+export const pinsDone = (model: Narrowed): boolean =>
+  model.pinned !== undefined && doneIn(model).has(model.pinned);
+
 const describeDone = (read: number, unread: number) =>
   (read > 0 ? read + ' viewed, ' : '') + unread + ' not read';
 

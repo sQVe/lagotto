@@ -616,8 +616,11 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    The count still covers every file, and Done only those of the kind. Mark a file from its
    right-click menu and with Ctrl+K. Close a folder while the filter is on, press V and expect it to
    stay closed. Search for the name of a viewed file. Expect to find it open under Done, and in the
-   diff. Clear the search there and expect that file alone. Hide another file and expect it to stay.
-   Search for text in it, go to the match and expect that file alone.
+   diff. Click it, clear the search with Escape and expect that file alone. Do it again with the
+   cross in the field, with Backspace and, while a filter hides other files, with Show all. Then
+   search for a file that is not viewed, click it, clear the search and expect to stay there. Go
+   back to the viewed file, hide another one and expect it to stay. Search for text in it, go to the
+   match and expect that file alone.
 6. Reload both windows and expect the same marks, with the viewed files in a closed Done. Mark one
    file in each window, reload both and expect both marks. Open another worktree on the same branch
    and expect them there too. Switch to another branch and expect none.

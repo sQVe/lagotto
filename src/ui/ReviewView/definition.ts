@@ -516,7 +516,7 @@ const ReviewModel = Schema.Union([
     ]),
     target: Schema.Int,
     /** The file that the reader last went to, rather than scrolled to. */
-    wentTo: Schema.Int,
+    wentTo: Schema.UndefinedOr(Schema.Int),
     /** The line last asked for, for a move to one. */
     line: Schema.UndefinedOr(Spot),
     sequence: Schema.Int,
