@@ -474,3 +474,41 @@ test('hides nothing of a file that was added, deleted or changed its type', () =
   expect(gapsOf(':100644 120000 0 0 T', deleted + added)).toBeUndefined();
   expect(gapsOf(':160000 160000 0 0 M', deleted)).toBeUndefined();
 });
+
+const hidesIn = (hunks: string) => {
+  const index: PatchIndex = { files: [], slices: [] };
+  const parser = indexPatch(['M', 'example'], index.files, index.slices, 0);
+
+  // One byte at a time, so that no character arrives whole.
+  for (const byte of Buffer.from('diff --git a/example b/example\n' + hunks)) {
+    parser.push(Buffer.from([byte]));
+  }
+
+  parser.finish();
+
+  return index.files[0]?.hiddenCharacters === true;
+};
+
+test.for([
+  ['an added line', '@@ -1 +1,2 @@\n a\n+b\u202E\n', true],
+  ['the last line, without a line break', '@@ -1 +1,2 @@\n a\n+b\u200B', true],
+  ['a line of a later hunk', '@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\u2066\n', true],
+  ['a removed line', '@@ -1,2 +1 @@\n a\n-b\u202E\n', false],
+  ['an unchanged line', '@@ -1 +1,2 @@\n a\u202E\n+b\n', false],
+  ['the function beside a hunk', '@@ -9 +9 @@ a\u202E\n-b\n+c\n', false],
+  ['no line', '@@ -1 +1,2 @@\n a\n+é 日本 \u{1F469}\u200D\u{1F4BB}\n', false],
+] as const)('notes hidden characters only when they are added: %s', ([, hunks, isNoted]) => {
+  expect(hidesIn(hunks)).toBe(isNoted);
+});
+
+test.for([
+  ['a new file', '@@ -0,0 +1,2 @@\n+\uFEFFa\n+b\n', false],
+  ['an edited first line', '@@ -1,2 +1,2 @@\n-a\n+\uFEFFb\n c\n', false],
+  ['a later line', '@@ -0,0 +1,2 @@\n+a\n+\uFEFFb\n', true],
+  ['a line after an unchanged one', '@@ -1 +1,2 @@\n a\n+\uFEFFb\n', true],
+  ['the first line of a later hunk', '@@ -9,0 +10 @@\n+\uFEFFb\n', true],
+  ['the middle of the first line', '@@ -0,0 +1 @@\n+a\uFEFFb\n', true],
+  ['the start of the first line, twice', '@@ -0,0 +1 @@\n+\uFEFF\uFEFFb\n', true],
+] as const)('a byte order mark is hidden unless it starts the file: %s', ([, hunks, isNoted]) => {
+  expect(hidesIn(hunks)).toBe(isNoted);
+});

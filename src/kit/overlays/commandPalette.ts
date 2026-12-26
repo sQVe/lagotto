@@ -14,6 +14,8 @@ interface PaletteCommand<M> {
   readonly label: string;
   /** Shown instead of the label. */
   readonly name?: string;
+  /** What the tooltip of such a row says instead of the label. */
+  readonly whole?: string;
   readonly note?: string;
   /** The letters to mark, because typing found them, counted in whole characters. */
   readonly marks?: { readonly name: readonly number[]; readonly note: readonly number[] };
@@ -128,7 +130,7 @@ export const commandPalette = <M>(
       view: (parts) => {
         const drawItem = (value: string) => {
           const command = commands.get(value);
-          const cutOff = command?.name === undefined ? {} : tip(command.label);
+          const cutOff = command?.name === undefined ? {} : tip(command.whole ?? command.label);
 
           return command === undefined
             ? null

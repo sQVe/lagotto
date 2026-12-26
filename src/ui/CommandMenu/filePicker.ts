@@ -1,4 +1,5 @@
 import { findFiles } from '../../core/findFiles.ts';
+import { showHidden } from '../../core/hiddenCharacters.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import type { PaletteGroup } from '../../kit/overlays/commandPalette.ts';
 
@@ -19,11 +20,13 @@ interface Picks<M> {
 }
 
 const describePath = (path: string, marks: readonly number[]) => {
-  const letters = Array.from(path);
+  const whole = showHidden(path);
+  const letters = Array.from(whole);
   const start = letters.lastIndexOf('/') + 1;
 
   return {
     label: path,
+    whole,
     name: letters.slice(start).join(''),
     note: letters.slice(0, Math.max(0, start - 1)).join(''),
     marks: {

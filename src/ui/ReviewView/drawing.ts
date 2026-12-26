@@ -249,7 +249,7 @@ export const drawHeading = (
 
   const status = statusNames[file.status] ?? file.status;
 
-  return h.h2.class('detailHeading').children(file.path + ', ' + status);
+  return h.h2.class('detailHeading').children((file.shownPath ?? file.path) + ', ' + status);
 };
 
 export const drawNoMatches = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> | null => {

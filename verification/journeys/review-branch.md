@@ -423,17 +423,17 @@ Use the repository from Wrap long lines, with a few more files. Repeat in light 
    expect every file.
 4. Press Ctrl+F. Expect the sidebar open with the focus in the field. Close it, go to a file far
    down with N, open it and expect the tree at that file, with its closed folders still closed.
-   Scroll the tree away, close and open the sidebar and expect the same. Repeat in a window of 600
-   by 700 pixels with two changed files four folders deep, and another one in each folder above
-   them. Expect the whole row of the current file. Scroll the tree to the other one, click it and
-   expect the review at it. Make the window much lower and then much higher, each in one step, and
-   expect the whole row each time. Select the other file too, press Escape and expect the whole row
-   that has the outline.
+   Scroll the tree away, close and open the sidebar and expect the same.
 5. Tab to the tree and press Ctrl+Shift+B. Expect the focus on the button, and Space to press it.
    Repeat with Ctrl+K. Open the sidebar with the button and press Space. Expect the current change
    marked as viewed.
 6. Reload with the sidebar closed. Expect it closed. Make the window 600 pixels wide and expect the
-   button to work there too. Expect a long path to shorten beside it.
+   button to work there too. Expect a long path to shorten beside it. With two changed files four
+   folders deep and another one in each folder above them, make the window 700 pixels high, go to
+   the first of the two with N and open the sidebar. Expect the whole row of the current file.
+   Scroll the tree to the other one, click it and expect the review at it. Make the window much
+   lower and then much higher, each in one step, and expect the whole row each time. Select the
+   other file too, press Escape and expect the whole row that has the outline.
 7. In Electron, close the sidebar, also with another base chosen. Drag the window by the empty part
    of the header at the top, and with no matching file by the empty page. Click the file name and
    expect the file to close. Click the button and the window buttons, and expect each to work. Edit

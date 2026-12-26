@@ -43,6 +43,8 @@ const PresentedFile = Schema.Struct({
   kind: Schema.String,
   label: Schema.String,
   note: Schema.optionalKey(Schema.String),
+  /** The path as the page shows it, when nobody could see all of its characters. */
+  shownPath: Schema.optionalKey(Schema.String),
   closed: Schema.optionalKey(Schema.Boolean),
   /** Whether the review leaves it alone. */
   unchanged: Schema.optionalKey(Schema.Boolean),
