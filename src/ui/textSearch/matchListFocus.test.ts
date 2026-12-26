@@ -43,7 +43,7 @@ const List = Html.component({
     }),
 });
 
-layer(TestHost.layer(), { buildPerTest: true })('matchList', (it) => {
+layer(TestHost.layer(), { buildPerTest: true })('matchList focus', (it) => {
   it.effect('keeps the keyboard on its line when more matches come in above it', () =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(List, { lines: [foundLine(1, 9)] });
