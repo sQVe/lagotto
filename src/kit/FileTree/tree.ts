@@ -1,4 +1,3 @@
-import type { FileTreeVisibleRow } from '@pierre/trees';
 import { FileTree as Tree } from '@pierre/trees';
 
 import { rowHeights } from '../style/rowHeights.ts';
@@ -11,7 +10,7 @@ import {
   readKey,
   readSortKey,
 } from './keys.ts';
-import { listPlace } from './listPlace.ts';
+import { coveredPick, listPlace } from './listPlace.ts';
 import type { Files, Folds, Report, View } from './model.ts';
 import { countFiles, foldersIn, shortNames } from './paths.ts';
 import { rowButton } from './rowButton.ts';
@@ -631,32 +630,18 @@ export const drawTree = (
   const scrolled = () =>
     shadow?.querySelector('[data-file-tree-virtualized-scroll]')?.scrollTop ?? 0;
 
-  /** Whether a row shows in a list of this height, below the folders that stick to the top. */
-  const isInSight = ({ index, ancestorPaths }: FileTreeVisibleRow, listHeight: number) => {
-    const top = index * fileRow - scrolled();
-    // The patch of the tree leaves room for one row below those folders.
-    const folders = Math.min(ancestorPaths.length, Math.floor(listHeight / fileRow) - 1);
-
-    // At a fractional display scale, both sizes are rounded and can be short by a part of a pixel.
-    return top + 1 >= folders * fileRow && top + fileRow <= listHeight + 1;
-  };
-
   let height = node.clientHeight;
 
-  // What appears below the list can cover the files that the reader just picked at its end, and more
-  // folders stick to the top of a higher list. Look at places in the list, because the tree moves a
-  // picked row that it stops drawing.
   const resized = new ResizeObserver(() => {
-    const before = height;
-    const first = Math.floor(scrolled() / fileRow);
-    const drawn = tree.getVisibleRows(first, first + Math.ceil(before / fileRow));
-    const seen = drawn.filter((row) => isInSight(row, before));
-    const picked = seen.findLast(({ isFocused, isSelected }) => isFocused || isSelected);
+    const top = scrolled();
+    const first = Math.floor(top / fileRow);
+    const drawn = tree.getVisibleRows(first, first + Math.ceil(height / fileRow));
+    const covered = coveredPick(drawn, top, height, node.clientHeight);
 
     height = node.clientHeight;
 
-    if (picked !== undefined && !isInSight(picked, height)) {
-      tree.scrollToPath(picked.path, { focus: false, offset: 'nearest' });
+    if (covered !== undefined) {
+      tree.scrollToPath(covered.path, { focus: false, offset: 'nearest' });
     }
   });
 
