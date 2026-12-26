@@ -164,6 +164,7 @@ const main = Effect.gen(function* () {
   const start = Effect.suspend(() =>
     serveBrowser(connect, portFor(resolve(), Option.getOrUndefined(offset), attempt++), {
       branch: branch.trim(),
+      cache: 'dev-' + mode,
     }),
   );
 
