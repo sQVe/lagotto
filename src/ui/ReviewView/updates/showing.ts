@@ -3,7 +3,7 @@ import { HtmlCommand } from 'effect/ui/html';
 import { editorFault } from '../../../core/editor/editor.ts';
 import { outdate } from '../../narrowing.ts';
 import { withLeft } from '../../viewed.ts';
-import { WaitForNotice } from '../browser.ts';
+import { CopyBranch, WaitForNotice } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import { OpenInEditor } from '../host.ts';
 import { searchesFor } from '../sending.ts';
@@ -96,6 +96,11 @@ export const showingUpdates = {
   ),
   OfferedCopy: ReviewDefinition.update('OfferedCopy', ({ model }, { available }) =>
     model.state === 'ready' ? { ...model, copyable: available } : model,
+  ),
+  CopiedBranch: ReviewDefinition.update('CopiedBranch', (context) =>
+    context.model.state === 'ready'
+      ? context.run(CopyBranch.make({ branch: context.model.review.branch }))
+      : context.model,
   ),
   FailedCopy: ReviewDefinition.update('FailedCopy', (context) =>
     context.model.state === 'ready'

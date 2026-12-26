@@ -271,6 +271,18 @@ export const CopyComments = Command.make(
     ),
 );
 
+export const CopyBranch = Command.make(
+  'CopyBranch',
+  { args: { branch: Schema.String } },
+  ({ branch }) =>
+    Effect.tryPromise(() => latestCopy(navigator.clipboard.writeText(branch))).pipe(
+      Effect.match({
+        onSuccess: () => ReviewMessage.CompletedNotice(),
+        onFailure: () => ReviewMessage.FailedCopy(),
+      }),
+    ),
+);
+
 export const CheckFont = Command.make(
   'CheckFont',
   { args: { font: Schema.String }, mode: 'switch' },

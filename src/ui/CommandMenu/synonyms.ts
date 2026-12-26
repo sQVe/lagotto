@@ -99,6 +99,7 @@ export const synonyms = {
   clear: 'skip remaining, dismiss, archive, not interested, ignore others, finish without reading',
   undoClear: 'restore cleared, revert, bring back',
   comments: 'all comments, feedback, list comments, notes, copy comments, review comments, remarks',
+  copyBranch: 'current branch, git branch, checkout, clipboard, branch to clipboard',
   putBack: 'restore unread, reopen, return to files, unarchive',
   showAll:
     'clear filter, reset filter, remove filter, stop filtering, unhide files, show hidden files',

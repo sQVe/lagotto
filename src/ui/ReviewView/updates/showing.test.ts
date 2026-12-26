@@ -17,7 +17,7 @@ import {
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { ActionMenu } from '../../ActionMenu.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
-import { FocusSetting, WaitForNotice } from '../browser.ts';
+import { CopyBranch, FocusSetting, WaitForNotice } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { OpenInEditor, ReadReview, SaveChoices } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -162,6 +162,18 @@ it.effect('says when copying failed for a while, or until the next menu opens', 
     scene.childEmit(DiffView, { _tag: 'StartedCopy' }).expect(alert).toBeAbsent();
     scene.childEmit(DiffView, { _tag: 'FailedCopy' }).expect(alert).toExist();
     scene.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+  }),
+);
+
+it.effect('copies the branch from the command menu', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+
+    story.resolve(ReadReview, loaded).send(ReviewMessage.CopiedBranch());
+    story.expectExact(CopyBranch.make({ branch: 'topic' }));
+    story.resolve(CopyBranch, ReviewMessage.FailedCopy());
+    expect(story.model).toMatchObject({ copyFailed: true });
+    story.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
   }),
 );
 

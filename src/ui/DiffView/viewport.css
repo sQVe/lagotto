@@ -30,7 +30,7 @@
   pointer-events: none;
 }
 
-:root:not([data-pointing]) .diff:focus-visible + .diffFocus,
+:root:not([data-pointing]) .beside .diff:focus-visible + .diffFocus,
 :root:not([data-pointing]) .page:focus-visible::after {
   outline: 1px solid var(--color-focus);
   outline-offset: -1px;

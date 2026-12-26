@@ -103,6 +103,7 @@ const phrases: readonly (readonly [string, readonly string[]])[] = [
   ['leave out snapshot files using globs', ['Hide files']],
   ['let window width pick diff layout', ['Diff layout: Automatic']],
   ['move to the next changed file', ['Next file']],
+  ['copy the current branch', ['Copy branch name']],
   ['refresh the review', ['Load changes']],
   ['switch sytax highlighting colors', ['Syntax theme']],
 ];

@@ -7,7 +7,7 @@ import { Folds } from '../../kit/FileTree/model.ts';
 import { icons } from '../../kit/icons/icons.ts';
 import { commandPalette } from '../../kit/overlays/commandPalette.ts';
 import { plural } from '../../kit/plural.ts';
-import { commands, commentsName, hotkey, keysOf, onlyName } from '../commands.ts';
+import { commands, commentsName, copyBranchName, hotkey, keysOf, onlyName } from '../commands.ts';
 import { FileView, Shown } from '../DiffView/DiffView.ts';
 import { viewActions, wholeActions } from '../DiffView/gaps/gaps.ts';
 import { foldFilesNames, foldFoldersNames } from '../folding.ts';
@@ -24,6 +24,7 @@ import {
 } from '../ViewMenu.ts';
 import { listFiles } from './filePicker.ts';
 import { findCommands } from './findCommands.ts';
+import { describeList, Submenu } from './submenus.ts';
 import {
   groupingSynonyms,
   hotkeySynonyms,
@@ -60,28 +61,6 @@ const whenUsable = <Row extends { readonly disabled: boolean }>(row: Row): reado
 
 const describeSwitch = (isOn: boolean) => (isOn ? 'On' : 'Off');
 
-const Submenu = Schema.Literals(['files', 'kind', 'grouping', 'layout', 'hotkeys']);
-
-const describeList = (submenu: typeof Submenu.Type | undefined) => {
-  const label = 'Commands';
-
-  if (submenu === undefined) {
-    return { label, searches: 'Search commands', nothing: 'No matching commands.' };
-  }
-
-  if (submenu === 'files') {
-    const { name } = commands.files;
-
-    return { label: name, searches: 'Search files', nothing: 'No matching files.' };
-  }
-
-  if (submenu === 'hotkeys') {
-    return { label, searches: 'Search hotkeys', nothing: 'No matching hotkeys.' };
-  }
-
-  return { label, searches: 'Search choices', nothing: 'No matching choices.' };
-};
-
 const Events = UiSchema.TaggedEnum({
   PickedGrouping: { grouping: Grouping },
   PickedLayout: { layout: Layout },
@@ -105,6 +84,7 @@ const Events = UiSchema.TaggedEnum({
   PickedUndo: {},
   PickedPutBack: {},
   PickedComments: {},
+  PickedBranch: {},
   PickedSidebar: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   FoldedFiles: { closed: Schema.Boolean },
@@ -139,6 +119,7 @@ const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedUndo: {},
   PickedPutBack: {},
   PickedComments: {},
+  PickedBranch: {},
   PickedSidebar: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   ReturnedFocus: {},
@@ -367,6 +348,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedComments()),
+    PickedBranch: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedBranch()),
     FoldedFiles: (context, { closed }) =>
       context
         .set({ ...context.model, open: false })
@@ -606,6 +592,13 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedComments(),
     };
 
+    const copyBranch = {
+      label: copyBranchName,
+      synonyms: synonyms.copyBranch,
+      icon: icons.copy,
+      message: CommandMenuMessage.PickedBranch(),
+    };
+
     const foldAll = [
       {
         label: foldFilesNames.collapse,
@@ -757,7 +750,7 @@ export const CommandMenu = Html.component({
         openSettings,
         showHotkeys,
         ...(isTyping ? openSetting : []),
-        ...(isTyping ? [showComments, ...Object.values(hotkeyRows)] : []),
+        ...(isTyping ? [showComments, ...Object.values(hotkeyRows), copyBranch] : []),
         // Dimmed. Without them, their words would find a command that does the opposite.
         ...(isTyping ? idle : []),
       ];

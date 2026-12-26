@@ -13,6 +13,7 @@ interface Command {
 
 export const onlyName = 'Show only this file';
 export const commentsName = 'Show comments';
+export const copyBranchName = 'Copy branch name';
 
 /**
  * Every command with a hotkey. The diff handles Copy itself, because only it knows the selection, and

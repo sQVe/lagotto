@@ -199,6 +199,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ChangedClosed: { closed: Schema.Array(Schema.Int) },
   ChangedShown: { files: Schema.Array(ShownFile) },
   ChangedLayout: { layout: DrawnLayout },
+  CopiedBranch: {},
   FailedCopy: {},
   CompletedNotice: {},
   LeftSidebar: {},
