@@ -440,7 +440,50 @@ export const Bases = Schema.Struct({
   others: Schema.Array(Schema.String),
 });
 
-const OpenedReview = Schema.Struct({ review: Review, marks: Marks, comments: Comments });
+const SeenLine = Schema.Struct({
+  side: Schema.Literals(['left', 'right']),
+  number: Schema.Int,
+  newNumber: Schema.optionalKey(Schema.Int),
+  text: Schema.String,
+  isChanged: Schema.Boolean,
+  offset: Schema.Int,
+  /** Both are pixels below the top of the screen: that of the first character on it, and of the line. */
+  top: Schema.Finite,
+  start: Schema.Finite,
+});
+
+/** Where the reader is in a review, to find it again after other edits. Files go by their place in `files`. */
+export const ReadingPlace = Schema.Struct({
+  files: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      status: Schema.String,
+      from: Schema.optionalKey(Schema.String),
+      old: Schema.optionalKey(Schema.String),
+    }),
+  ),
+  /** The file that is the current one, when that is not the one at the top. */
+  picked: Schema.optionalKey(Schema.Int),
+  /** The file at the top. */
+  index: Schema.Int,
+  /** Whether the top of the screen is past the header of that file. */
+  isInside: Schema.Boolean,
+  past: Schema.Finite,
+  page: Schema.Int,
+  lines: Schema.Array(SeenLine),
+  rows: Schema.Array(Schema.Struct({ text: Schema.String, top: Schema.Finite })),
+  below: Schema.Array(Schema.Struct({ index: Schema.Int, top: Schema.Finite })),
+});
+
+export type ReadingPlace = typeof ReadingPlace.Type;
+
+const OpenedReview = Schema.Struct({
+  review: Review,
+  marks: Marks,
+  comments: Comments,
+  /** Where the reader was in it, when they were there before. */
+  place: Schema.optionalKey(ReadingPlace),
+});
 
 /** A worktree of the repository, by the branch that is checked out there. */
 export const ListedBranch = Schema.Struct({
@@ -536,6 +579,7 @@ export class Reviews extends RpcGroup.make(
     payload: { comments: Schema.Array(Comment) },
     error: ReviewError,
   }),
+  Rpc.make('savePlace', { payload: { place: ReadingPlace }, error: ReviewError }),
   Rpc.make('attachFile', {
     payload: { name: Schema.String, bytes: Schema.Uint8ArrayFromBase64 },
     success: Schema.Struct({ path: Schema.String, isPicture: Schema.Boolean }),

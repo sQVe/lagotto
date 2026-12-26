@@ -42,6 +42,7 @@ const pane = {
 
 beforeEach(() => {
   vi.stubGlobal('document', { createElement: () => pane });
+  vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('cancelAnimationFrame', () => {});
 });
 

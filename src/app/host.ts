@@ -16,6 +16,7 @@ import { codeAt, quoteLines } from '../core/comments/quotes.ts';
 import { startEditor } from '../core/editor/start.ts';
 import { savedLoads } from '../core/loads/file.ts';
 import { savedReviews } from '../core/openedReviews.ts';
+import { savedPlaces } from '../core/places.ts';
 import { Reviews, ReviewError } from '../core/review.ts';
 import type {
   Comment,
@@ -137,6 +138,8 @@ const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }
 export const host = Effect.fn('host')(function* (
   root: string,
   folders: Folders,
+  /** Whether this run is only for a trial, and must not change where the reader left. */
+  isTrial?: boolean,
 ): Effect.fn.Return<
   Connect,
   never,
@@ -167,6 +170,7 @@ export const host = Effect.fn('host')(function* (
   const comments = savedComments(folders.data);
   const loads = savedLoads(folders.data);
   const visits = savedReviews(folders.data);
+  const leftPlaces = savedPlaces(folders.data, isTrial === true);
   const reviews = loadedReviews(loads, lifetime);
   /** What each comment of a branch is about, so that one that was deleted by mistake can come back. */
   const quotedByPlace = new Map<string, Map<string, SavedComment>>();
@@ -581,12 +585,14 @@ export const host = Effect.fn('host')(function* (
       };
 
       const problem = saveBaseOf && (yield* saveBaseOf(loaded.review));
+      const place = saveBaseOf && (yield* leftPlaces.find(loaded.review.place));
 
       return {
         review,
         // Marks and base share a file, so why it cannot be read says more than why it is not saved.
         marks: { ...(problem === undefined ? {} : { problem }), ...marks },
         comments: commented,
+        ...(place && { place }),
       };
     });
 
@@ -651,6 +657,11 @@ export const host = Effect.fn('host')(function* (
       return session
         ? Effect.uninterruptible(saving.withPermit(saveComments(session, changes)))
         : reviewGone;
+    },
+    savePlace: ({ place }, { client }) => {
+      const session = sessions.get(client.id);
+
+      return session ? leftPlaces.remember(session.loaded.review.place, place) : reviewGone;
     },
     attachFile: ({ name, bytes }) => attachFile(folders.data, name, bytes),
     readAttachment: ({ path }) => readAttachment(folders.data, path),

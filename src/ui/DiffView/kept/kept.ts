@@ -44,6 +44,8 @@ export interface KeptReview {
   readonly openedRows: ReadonlyMap<number, ReadonlySet<string>>;
   /** The files whose old version is the same as before, by their index now. */
   readonly sameBase: ReadonlySet<number>;
+  /** Whether the closest line will do when the code is gone, instead of the start of its file. */
+  readonly takesClosest?: boolean;
   /** Nothing when the reader went elsewhere since. */
   readonly lost?: KeptLost | undefined;
 }

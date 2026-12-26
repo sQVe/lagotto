@@ -22,8 +22,9 @@ desktop command needs a graphical session and downloads Electron on its first ru
 editing main or preload code.
 
 Both commands review the current worktree by default. Pass `--repo <path>` to review another
-checkout. Lagotto compares its working tree with the merge base of HEAD and the default branch from
-`origin/HEAD`, falling back to local `main`. Press Ctrl+R, or ⌘R on macOS, to load newer changes.
+checkout, which leaves the places where you were in your own reviews alone. Lagotto compares its
+working tree with the merge base of HEAD and the default branch from `origin/HEAD`, falling back to
+local `main`. Press Ctrl+R, or ⌘R on macOS, to load newer changes.
 
 The browser runner prints a loopback URL and writes it to `.lagotto-dev/run.json`. Open that URL in
 T3's preview. Both runners share your saved choices with every other checkout. Set `XDG_DATA_HOME`

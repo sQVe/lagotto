@@ -46,6 +46,7 @@ const drawFile = (h: H, model: Ready) => {
     key: 'beside ' + (review.files[index]?.path ?? ''),
     onEmit: {
       Scrolled: () => undefined,
+      StoppedAt: () => undefined,
       PassedEnd: () => undefined,
       ReachedChange: () => undefined,
       ChangedClosed: () => undefined,
@@ -136,6 +137,7 @@ const drawUnchanged = (h: H, model: Ready) => {
     key: 'beside ' + place.path,
     onEmit: {
       Scrolled: () => undefined,
+      StoppedAt: () => undefined,
       PassedEnd: () => undefined,
       ReachedChange: () => undefined,
       ChangedClosed: () => undefined,

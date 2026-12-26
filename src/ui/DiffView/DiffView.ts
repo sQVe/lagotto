@@ -4,12 +4,20 @@ import { Html } from 'effect/ui/html';
 
 import { CommentKey } from '../../core/choices/choices.ts';
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
-import { commentedFile, layouts, noFile, ShownComment, Start } from '../../core/review.ts';
+import {
+  commentedFile,
+  layouts,
+  noFile,
+  ReadingPlace,
+  ShownComment,
+  Start,
+} from '../../core/review.ts';
 import { nearestNow, sameDiff, sameFiles, stillListed } from '../reload/sameFiles.ts';
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
-import { leavePlace, leftPlace, watchPlace } from './kept/leftPlaces.ts';
+import { leavePlace, leftPlace, watchPlace, watchStops } from './kept/leftPlaces.ts';
 import { moveKeptAndLost } from './kept/moveKeptAndLost.ts';
+import { placeToOpen, placeToSave } from './kept/readingPlace.ts';
 import { Pages, readersFor } from './pageReaders.ts';
 import { swapVersions } from './versions.ts';
 import type { Subject } from './versions.ts';
@@ -125,6 +133,8 @@ const props = {
   search: Schema.optionalKey(Search),
   /** The file whose first change a newer version starts at, instead of where the reader was. */
   startsAt: Schema.optionalKey(Schema.Int),
+  /** Where the reader left the review, when this is the first version of it that shows. */
+  place: Schema.optional(ReadingPlace),
   /** Whether a newer version holds the current change in place, and not the top of the screen. */
   holdsCurrent: Schema.optionalKey(Schema.Boolean),
   /** The line to go to, which stays the same until the next one. */
@@ -188,6 +198,8 @@ export const ShownFile = Schema.Struct({
 
 const Messages = UiSchema.TaggedEnum({
   Scrolled: { index: Schema.Int },
+  /** The reader stopped scrolling here. */
+  StoppedAt: { place: ReadingPlace },
   /** The reader left the end of the diff, where these files were on screen. */
   PassedEnd: { files: Schema.Array(Schema.Int) },
   ReachedChange: { index: Schema.Int, line: Schema.Int, removed: Schema.Boolean },
@@ -252,6 +264,9 @@ const reportTo = (send: Send, putOff: (index?: number) => void) => ({
   },
   passedEnd: (files: readonly number[]) => {
     send(Messages.PassedEnd({ files }));
+  },
+  stopped: (place: ReadingPlace) => {
+    send(Messages.StoppedAt({ place }));
   },
   reached: (index: number, line: number, removed: boolean) => {
     send(Messages.ReachedChange({ index, line, removed }));
@@ -372,6 +387,14 @@ const drawReview = (
     view.first(startsAt);
   }
 
+  const stops = watchStops(pane, () => {
+    const place = given.aside === true ? undefined : placeToSave(view.keep(false), files);
+
+    if (place) {
+      report.stopped(place);
+    }
+  });
+
   const perform = {
     visit: view.visit,
     open: (index: number) => {
@@ -476,6 +499,7 @@ const drawReview = (
 
       if (next.sequence !== performed) {
         perform[next.act](next.target);
+        stops.wait();
       }
 
       performed = next.sequence;
@@ -540,6 +564,7 @@ const drawReview = (
       pane.querySelector<HTMLElement>('.diff')?.focus({ preventScroll: true });
     },
     close: () => {
+      stops.end();
       view.close();
       pane.remove();
     },
@@ -551,6 +576,18 @@ const asideOf = ({ version, files, listed, aside }: Given) => {
   const file = files[listed[0] ?? 0];
 
   return aside === true && file ? { version, path: file.path } : undefined;
+};
+
+/** Where the reader left what this shows, when they were in it before. */
+const placeBefore = (given: Given) => {
+  const { files, listed, target, place } = given;
+  const beside = asideOf(given);
+
+  if (beside) {
+    return startsAtLine(given) ? undefined : leftPlace(beside);
+  }
+
+  return place && placeToOpen(place, files, listed, target);
 };
 
 export const RenderDiff = Mount.makeStream(
@@ -604,9 +641,7 @@ export const RenderDiff = Mount.makeStream(
         };
 
         let latest = first;
-        const place = asideOf(first);
-        const before = place && !startsAtLine(first) ? leftPlace(place) : undefined;
-        const versions = swapVersions(drawVersion, first, before);
+        const versions = swapVersions(drawVersion, first, placeBefore(first));
 
         if (startsAtLine(first) || first.named) {
           versions.follow(first);

@@ -14,8 +14,12 @@ import { portCount, portFor } from '../src/app/ports.ts';
 import { gitEnvironment } from '../src/core/gitEnvironment.ts';
 
 const { values } = parseArgs({
-  options: { repo: { type: 'string', default: '.' }, desktop: { type: 'boolean', default: false } },
+  options: { repo: { type: 'string' }, desktop: { type: 'boolean', default: false } },
 });
+
+/** A run for one folder is for a check, and must not change where the reader left Lagotto. */
+const isTrial = values.repo !== undefined;
+const root = resolve(values.repo ?? '.');
 
 const compile = async (entry: string, format: 'es' | 'cjs', fileName: string) => {
   await build({
@@ -127,7 +131,12 @@ const desktop = Effect.fn('desktop')(function* (url: string) {
 
   const child = yield* ChildProcess.make('electron', ['.lagotto-dev/main.mjs'], {
     extendEnv: true,
-    env: { ELECTRON_RUN_AS_NODE: undefined, LAGOTTO_URL: url, LAGOTTO_REPO: resolve(values.repo) },
+    env: {
+      ELECTRON_RUN_AS_NODE: undefined,
+      LAGOTTO_URL: url,
+      LAGOTTO_REPO: root,
+      LAGOTTO_TRIAL: String(isTrial),
+    },
     stdout: 'inherit',
     stderr: 'inherit',
     forceKillAfter: '1 second',
@@ -155,9 +164,7 @@ const main = Effect.gen(function* () {
   yield* files.makeDirectory('.lagotto-dev', { recursive: true });
   yield* claim('.lagotto-dev/' + mode + '.lock');
 
-  const connect = values.desktop
-    ? undefined
-    : yield* host(resolve(values.repo), yield* savedFolders);
+  const connect = values.desktop ? undefined : yield* host(root, yield* savedFolders, isTrial);
 
   let attempt = 0;
 
