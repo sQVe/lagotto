@@ -12,15 +12,25 @@ import { tip } from './Tooltip.ts';
 interface PaletteCommand<M> {
   /** Identifies the command, so keep it unique in its group. */
   readonly label: string;
+  /** Unique in the whole list. A chosen row with one stays chosen when its group changes. */
+  readonly id?: string;
   /** Shown instead of the label. */
   readonly name?: string;
   /** What the tooltip of such a row says instead of the label. */
   readonly whole?: string;
   readonly note?: string;
+  /** Whether a long name must leave room for the note. */
+  readonly keepsNote?: boolean;
   /** The letters to mark, because typing found them, counted in whole characters. */
   readonly marks?: { readonly name: readonly number[]; readonly note: readonly number[] };
   readonly icon: string;
+  /** What a dot in place of the icon says. */
+  readonly mark?: string;
   readonly detail?: string | undefined;
+  /** A number with an icon, and what it says in words. */
+  readonly count?: { readonly icon: string; readonly number: number; readonly says: string };
+  /** Keeps its room in the row while it is empty, so that the row stays still once it is known. */
+  readonly aside?: string;
   /** Marks an option that is in effect now. */
   readonly current?: boolean;
   /** Marks a command that opens another list. */
@@ -32,6 +42,8 @@ interface PaletteCommand<M> {
 
 export interface PaletteGroup<M> {
   readonly name: string;
+  /** What a click on the name does, and what the name says it does. */
+  readonly picked?: { readonly message: M; readonly says: string };
   readonly commands: readonly PaletteCommand<M>[];
 }
 
@@ -50,12 +62,14 @@ interface Palette<M> {
   readonly inColumn: boolean;
   readonly typed: (query: string) => M;
   readonly closed: M;
+  /** Enter while there is nothing to pick yet. */
+  readonly entered?: M | undefined;
   /** Leaves an inner list. */
   readonly back: M | undefined;
 }
 
 // Every row is in the page, so a review of thousands of files would open slowly.
-const mostRows = 100;
+export const mostRows = 100;
 
 // The kit reports no pick when the label equals the typed text. A field cannot hold a line break, so
 // with one in front they always differ.
@@ -78,28 +92,79 @@ export const commandPalette = <M>(
       : letters.map((letter, index) => (marked.has(index) ? h.mark.children(letter) : letter));
   };
 
-  const drawRow = (command: PaletteCommand<M>) => {
-    const { label, name = label, note = '', marks, icon, detail, keys, current, opens } = command;
+  const drawDetail = (command: PaletteCommand<M>) => {
+    const { detail, keys, current, opens, count, aside } = command;
     const marker = current === true ? h.span.class('paletteCurrent').children('Current') : null;
     const hint = keys ? keyHints(h, keys) : null;
     const arrow = opens === true ? drawPaletteIcon(icons.next) : null;
 
+    const counted =
+      count === undefined
+        ? null
+        : h.span
+            .class('paletteCount')
+            .attr('role', 'img')
+            .attr('aria-label', count.says)
+            .attrs(tip(count.says))
+            .children(drawIcon(h, count.icon).class('paletteCountIcon'), String(count.number));
+
+    const beside = aside === undefined ? null : h.span.class('paletteAside').children(aside);
+    const isAlone = counted === null && beside === null;
+
+    // The text keeps its width next to others, so that those are in line.
+    const said = isAlone ? detail : h.span.class('paletteSaid').children(detail);
+
+    return h.span.class('paletteDetail').children(marker, counted, beside, said, hint, arrow);
+  };
+
+  const drawRow = (command: PaletteCommand<M>) => {
+    const { label, name = label, note = '', keepsNote, marks, icon, mark } = command;
+    const kept = keepsNote === true ? '' : undefined;
+
+    const start =
+      mark === undefined
+        ? drawPaletteIcon(icon)
+        : h.span.class('paletteMark').attr('role', 'img').attr('aria-label', mark).attrs(tip(mark));
+
     return [
-      drawPaletteIcon(icon),
+      start,
       h.span.class('paletteName').children(drawText(name, marks?.name)),
-      note === '' ? null : h.span.class('paletteNote').children(drawText(note, marks?.note)),
-      h.span.class('paletteDetail').children(marker, detail, hint, arrow),
+      note === ''
+        ? null
+        : h.span.class('paletteNote').attr('data-kept', kept).children(drawText(note, marks?.note)),
+      drawDetail(command),
     ];
   };
 
   const search = () => {
     const matches = palette.groups.flatMap(({ name, commands }) =>
-      commands.map((command) => ({ ...command, group: name, id: name + '\n' + command.label })),
+      commands.map((command) => ({
+        ...command,
+        group: name,
+        id: command.id ?? name + '\n' + command.label,
+      })),
     );
 
     const found = matches.slice(0, mostRows);
     const hidden = matches.length - found.length;
     const commands = new Map(found.map((command) => [command.id, command]));
+    const headings = new Map(palette.groups.map(({ name, picked }) => [name, picked]));
+
+    const drawHeading = (name: string) => {
+      const picked = headings.get(name);
+
+      return picked === undefined
+        ? name
+        : h.button
+            .class('paletteHeadingButton')
+            .attr('type', 'button')
+            .attr('tabindex', '-1')
+            .attrs(tip(picked.says))
+            // The field keeps the focus, so that the reader can type on.
+            .on('mousedown', () => undefined, { preventDefault: 'always' })
+            .on('click', () => picked.message)
+            .children(name);
+    };
 
     return Autocomplete(h, {
       props: {
@@ -149,7 +214,7 @@ export const commandPalette = <M>(
               parts
                 .groupLabel({ element: h.div, group: key })
                 .class('paletteHeading')
-                .children(key),
+                .children(drawHeading(key)),
               items.map(({ value }) => drawItem(value)),
             ),
         );
@@ -172,6 +237,10 @@ export const commandPalette = <M>(
             .attr('spellcheck', 'false')
             .on('keydown', ({ key, repeat, composing }) => {
               const editing = repeat || composing || palette.query !== '';
+
+              if (key === 'Enter') {
+                return composing || repeat ? undefined : palette.entered;
+              }
 
               return key === 'Backspace' && !editing ? back : undefined;
             }),
