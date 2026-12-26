@@ -540,6 +540,55 @@ it.live('saves the other comments when the lines of one are unknown', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.live('puts a comment that was deleted by mistake back between the others', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const inWindow = windowsOf(yield* host(root, yield* makeFolders));
+
+    const readOrder = inWindow((client) =>
+      Effect.map(client.readReview({}), ({ comments }) => comments.shown.map(({ id }) => id)),
+    );
+
+    /** Deletes a comment and brings it back. */
+    const restore = (id: string) =>
+      inWindow((client) =>
+        Effect.gen(function* () {
+          const { comments } = yield* client.readReview({});
+          const own = comments.shown.filter((comment) => comment.id === id);
+
+          yield* client.saveComments({ comments: own.map((one) => ({ ...one, text: '' })) });
+          yield* client.saveComments({ comments: own });
+        }),
+      );
+
+    yield* inWindow((client) =>
+      Effect.gen(function* () {
+        const { review } = yield* client.readReview({});
+        const other = review.files.findIndex(({ path }) => path !== 'long.txt');
+        const index = review.files.findIndex(({ path }) => path === 'long.txt');
+
+        // The other file has comments from before and after, so an order by file is another one.
+        for (const comment of [
+          { kind: 'file' as const, id: 'before', index: other, text: 'Why?' },
+          commentAt('a', index, 15),
+          commentAt('b', index, 15),
+          commentAt('c', index, 15),
+          { kind: 'file' as const, id: 'after', index: other, text: 'Why?' },
+        ]) {
+          yield* client.saveComments({ comments: [comment] });
+        }
+      }),
+    );
+
+    yield* restore('b');
+    expect(yield* readOrder).toEqual(['before', 'a', 'b', 'c', 'after']);
+    yield* restore('a');
+    expect(yield* readOrder).toEqual(['before', 'a', 'b', 'c', 'after']);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.live('keeps a comment on the first line after an invisible byte order mark', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;

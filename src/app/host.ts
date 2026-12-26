@@ -370,8 +370,9 @@ export const host = Effect.fn('host')(function* (
     const { saved, problem } = yield* saving.withPermit(comments.open(place));
     const ids = new Set(saved.comments.map(({ id }) => id));
     const others = Array.from(quoted.values()).filter(({ id }) => !ids.has(id));
-    const byFile = Map.groupBy([...saved.comments, ...others], (comment) => fileOf(comment, files));
-    const placed: (typeof ShownComment.Type)[] = [];
+    const all = [...saved.comments, ...others];
+    const byFile = Map.groupBy(all, (comment) => fileOf(comment, files));
+    const placed = new Map<string, typeof ShownComment.Type>();
     let unread = problem;
 
     for (const [index, some] of byFile) {
@@ -388,12 +389,16 @@ export const host = Effect.fn('host')(function* (
 
       for (const comment of some) {
         quoted.set(comment.id, comment);
-        placed.push(showComment(comment, index, versions && Option.getOrUndefined(versions)));
+        const found = versions && Option.getOrUndefined(versions);
+
+        placed.set(comment.id, showComment(comment, index, found));
       }
     }
 
-    const shown = placed.filter(({ id }) => ids.has(id));
-    const unsaved = placed.filter(({ id }) => !ids.has(id));
+    // The page puts a deleted comment back by the order they were written, not by their files.
+    const inOrder = all.flatMap(({ id }) => placed.get(id) ?? []);
+    const shown = inOrder.filter(({ id }) => ids.has(id));
+    const unsaved = inOrder.filter(({ id }) => !ids.has(id));
 
     return {
       shown,

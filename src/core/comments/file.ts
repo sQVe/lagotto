@@ -26,6 +26,8 @@ export const savedComments = (
   ) => Effect.Effect<void, ReviewError, FileSystem.FileSystem>;
 } => {
   const turn = Semaphore.makeUnsafe(1);
+  /** The ids of all comments that a save found or changed, in the order they were written. */
+  const order = new Set<string>();
 
   const fileOf = (place: Place): SavedFile<SavedComments> => ({
     folder: dataFolder + '/comments',
@@ -44,6 +46,11 @@ export const savedComments = (
 
   return {
     open: (place) => readSaved(fileOf(place)),
-    save: (place, changes) => changeSaved(fileOf(place), (saved) => changeComments(saved, changes)),
+    save: (place, changes) =>
+      changeSaved(fileOf(place), (saved) => {
+        [...saved.comments, ...changes].forEach(({ id }) => order.add(id));
+
+        return changeComments(saved, changes, Array.from(order));
+      }),
   };
 };

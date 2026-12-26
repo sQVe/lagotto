@@ -7,6 +7,7 @@ import type { DocumentView } from '../prose/prose.ts';
 import {
   emptyCell,
   inOrder,
+  lineAt,
   lineBeside,
   lineCopies,
   linesOf,
@@ -98,8 +99,8 @@ const partButton = '.partButton';
 /** What the reader can use without changing the selection. */
 const ownParts = '.partButton, .comment';
 
-/** How many pixels the pointer can move during a double-click. */
-const stillWithin = 4;
+/** How many pixels the pointer can move during clicks on one spot. */
+export const stillWithin = 4;
 
 /** The character under the pointer. A selection skips the lines that its version does not have. */
 const hit = (event: MouseEvent, selecting?: Side) => {
@@ -546,24 +547,26 @@ export const selection = (
     { signal },
   );
 
-  // The browser selects no word itself, because pointerdown takes over the selection.
+  // The browser selects no word or line itself, because pointerdown takes over the selection.
   node.addEventListener(
-    'dblclick',
+    'click',
     (event) => {
-      if (isOwnPart(event)) {
+      if (event.detail < 2 || isOwnPart(event)) {
         return;
       }
 
       const found = pressed(event);
       const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
 
-      // The second press can turn into a drag, which selects for itself.
+      // The last press can turn into a drag, which selects for itself.
       if (!found || moved > stillWithin) {
         return;
       }
 
       const { state, text } = found;
-      const [from, to] = wordAt(text, state.anchor.offset - Number(isBeforeCaret(event)));
+      const { offset } = state.anchor;
+      const word = wordAt(text, offset - Number(isBeforeCaret(event)));
+      const [from, to] = event.detail === 2 ? word : lineAt(text, offset);
 
       state.anchor.offset = from;
       state.focus.offset = to;

@@ -507,6 +507,14 @@ export const diffComments = ({
       entries.set(comment.id, make(comment));
     }
 
+    const inOrder = next.flatMap(({ id }) => {
+      const entry = entries.get(id);
+
+      return entry ? [[id, entry] as const] : [];
+    });
+
+    // Keeps the comments that the review does not know yet, after the others.
+    entries = new Map([...inOrder, ...entries]);
     place();
     showLit();
   };

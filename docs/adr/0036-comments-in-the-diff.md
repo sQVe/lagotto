@@ -34,6 +34,9 @@ away when the reader leaves it. Undo every delete, one by one, because deleting 
 Offer that in a message for a few seconds. It must not stay over the code, and the hotkey still
 works after it.
 
+Keep the comments of a line in the order they were written, and put one that comes back where it was
+among them, because a comment can go on from the one above it.
+
 Let the reader delete all comments at once, because those of an earlier round would otherwise be
 copied again. Undo that as one delete. Never delete comments because the reader copied them or
 loaded changes. Offer it only in the command menu, without a button elsewhere.
