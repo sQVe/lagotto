@@ -70,3 +70,10 @@ it('picks the next file when the one at the top is gone, as it can be too short 
 
   expect(moved.picked).toBe(1);
 });
+
+it('picks the file at the top, as it can no longer get there when the end of the review is gone', () => {
+  const places = { now: oneFurther, near: oneFurther };
+  const moved = moveKept({ ...kept, picked: undefined }, before, before, places);
+
+  expect(moved.picked).toBe(2);
+});

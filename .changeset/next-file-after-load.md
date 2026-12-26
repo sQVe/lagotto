@@ -2,5 +2,5 @@
 'lagotto': patch
 ---
 
-Go on with the next file after a load when the file you are at has no changes left, also near the
-end of the review. V then no longer marks a file higher up as viewed.
+Stay at the file you are at after a load, also near the end of the review, or go on with the next
+one when it has no changes left. V then no longer marks a file higher up as viewed.

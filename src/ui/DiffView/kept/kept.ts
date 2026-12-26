@@ -92,12 +92,11 @@ export const moveKept = (
   const stays = place !== undefined && next !== undefined && next === now(place.index);
   const start = { isInside: false, past: 0, page: 0, lines: [], rows: [], below: [] };
   const elsewhere = next === undefined ? undefined : { ...start, index: next };
-  // Near the end of the review, a short file cannot reach the top.
-  const entered = stays ? undefined : next;
 
   return {
     place: stays ? { ...place, index: next, below } : elsewhere,
-    picked: picked === undefined ? entered : near(picked),
+    // Near the end of the review, a short file cannot reach the top, even if it was there before.
+    picked: picked === undefined ? next : near(picked),
     rendered: moveKeys(rendered, now),
     opened: moveKeys(opened, nowIfSame),
     openedRows: moveKeys(openedRows, nowIfSame),
