@@ -221,6 +221,7 @@ export const showNewer = (
     review,
     marks,
     comments,
+    place,
     chosen,
   }: Omit<ReturnType<typeof ReviewMessage.LoadedAgain>, '_tag'>,
 ): Ready => {
@@ -255,6 +256,7 @@ export const showNewer = (
         review,
         marks,
         comments,
+        place,
         choices: current.choices,
         repositories: current.repositories,
       }),
@@ -317,6 +319,8 @@ export const showNewer = (
     closed: closedAtFirst(files),
     shown: files.map((file) => shownAtFirst(file, choices)),
     views: files.map((file) => viewAtFirst(file, choices)),
+    // The diff knows better by now.
+    place: undefined,
     shownBeside: undefined,
     opened: [],
     copyable: false,

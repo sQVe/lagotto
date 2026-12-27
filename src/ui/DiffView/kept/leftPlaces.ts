@@ -40,3 +40,47 @@ export const watchPlace = (pane: HTMLElement, remember: () => void): (() => void
     pane.removeEventListener('scrollend', remember, { capture: true });
   };
 };
+
+/** So that a scroll in steps, or a key that is held down, counts once. */
+const stoppedAfter = 250;
+
+/**
+ * Calls back once the reader has scrolled, or done something else to wait for, and stopped. When the
+ * page closes before that, it calls back at once.
+ */
+export const watchStops = (
+  pane: EventTarget,
+  stopped: () => void,
+): { readonly wait: () => void; readonly end: () => void } => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const wait = () => {
+    clearTimeout(timer);
+
+    timer = setTimeout(() => {
+      timer = undefined;
+      stopped();
+    }, stoppedAfter);
+  };
+
+  const stopNow = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+      stopped();
+    }
+  };
+
+  pane.addEventListener('scroll', wait, { capture: true });
+  // Later events leave no time to send anything.
+  window.addEventListener('beforeunload', stopNow, { capture: true });
+
+  return {
+    wait,
+    end: () => {
+      clearTimeout(timer);
+      pane.removeEventListener('scroll', wait, { capture: true });
+      window.removeEventListener('beforeunload', stopNow, { capture: true });
+    },
+  };
+};

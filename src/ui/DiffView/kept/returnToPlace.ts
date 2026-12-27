@@ -186,6 +186,9 @@ export const returnToPlace = ({
       (a, b) => Math.abs(a - earlier) - Math.abs(b - earlier),
     );
 
+    // The reader can have left another view of the review than the one that opens.
+    const isOtherView = older.takesClosest === true && !older.sameBase.has(index);
+
     const readPlace = async (own: number) => {
       const number = first + own;
 
@@ -200,12 +203,49 @@ export const returnToPlace = ({
       const isLast = next >= closest.length || !isGoingTo(place);
 
       return (
-        findAgain(lines, all, older.sameBase.has(index), { isSure, isSameCode }) ??
-        (isLast ? undefined : await findFrom(next))
+        findAgain(lines, all, older.sameBase.has(index), {
+          isSure,
+          isSameCode: isSameCode || isOtherView,
+        }) ?? (isLast ? undefined : await findFrom(next))
       );
     };
 
     return findFrom(0);
+  };
+
+  /** Finds the line whose number is the closest to where the reader was, when that code is gone. */
+  const findNearest = async ({ index, page, lines }: KeptPlace) => {
+    const file = files[index];
+    const [line] = lines;
+
+    if (!file || !line || collapsed.has(index)) {
+      return undefined;
+    }
+
+    // Another old version numbers its lines in another way.
+    const isMoved = line.side === 'left' && !older.sameBase.has(index);
+    const isNew = isMoved && line.newNumber !== undefined;
+    const side = isNew ? 'right' : line.side;
+    const wanted = isNew ? line.newNumber : line.number;
+    const { first, pages } = pagesIn(file, layout());
+    const from = Math.max(0, Math.min(page, pages.length - 1) - pagesAtOnce / 2);
+    const own = Array.from(pages.keys()).slice(from, from + pagesAtOnce);
+
+    const loaded = await Promise.all(
+      own.map(async (number) => readLines(await cache.load(first + number, signal))[side]),
+    );
+
+    const [nearest] = loaded
+      .flatMap((all, at) =>
+        all.map(({ number }, place) => ({
+          page: first + (own[at] ?? 0),
+          place,
+          distance: Math.abs(number - wanted),
+        })),
+      )
+      .toSorted((a, b) => a.distance - b.distance);
+
+    return nearest && { ...nearest, line: { ...line, side, offset: 0 } };
   };
 
   const isLoading = () => {
@@ -214,9 +254,15 @@ export const returnToPlace = ({
     return items.some(({ element, loading }) => loading === true && isOnScreen(element));
   };
 
-  /** Goes to the first line of the top file that is still there, but not above that file when it was at the top. */
+  /**
+   * Goes to the first line of the top file that is still there, or else the closest one, but not above
+   * that file when it was at the top.
+   */
   const returnToLine = async (place: KeptPlace, isSure: boolean) => {
-    const found = await findKept(place, isSure);
+    const same = await findKept(place, isSure);
+    // The start of the next file tells more than a line that is only close.
+    const goesNear = older.takesClosest === true && !isSure;
+    const found = same ?? (goesNear ? await findNearest(place) : undefined);
 
     // The review can have been shown without waiting any longer, and nothing moves after that.
     if (!found || !isGoingTo(place) || signal.aborted) {

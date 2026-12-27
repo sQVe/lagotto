@@ -8,6 +8,7 @@ import {
   NameAt,
   pageBatchLimit,
   PickedBase,
+  ReadingPlace,
   ReviewError,
   SearchedFiles,
 } from '../../core/review.ts';
@@ -319,6 +320,25 @@ export class SaveComments extends Command.Service<SaveComments>()('lagotto/ui/Sa
   );
 }
 
+/** Says nothing when it fails, because the reader loses little and can do nothing about it. */
+export class SavePlace extends Command.Service<SavePlace>()('lagotto/ui/SavePlace', {
+  args: { version: Schema.Int, place: ReadingPlace },
+  success: ReviewMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const connections = yield* Connections;
+
+      return ({ version, place }) =>
+        Effect.flatMap(connections.at(version), (client) => client.savePlace({ place })).pipe(
+          Effect.timeout('30 seconds'),
+          Effect.ignore,
+          Effect.as(ReviewMessage.SavedPlace()),
+        );
+    }),
+  );
+}
+
 /** Reads the code that comments are about, because the page has only the code on screen. */
 export class ReadCommentCode extends Command.Service<ReadCommentCode>()(
   'lagotto/ui/ReadCommentCode',
@@ -512,6 +532,7 @@ export const hostLayer = Layer.mergeAll(
   SaveChoices.layer,
   SaveMarks.layer,
   SaveComments.layer,
+  SavePlace.layer,
   ReadCommentCode.layer,
   OpenInEditor.layer,
   FindBases.layer,

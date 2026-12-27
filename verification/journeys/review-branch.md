@@ -63,6 +63,25 @@ branch, delete the upstream of one, and leave one without changes.
 8. Delete the folder of a listed worktree while the list is open, and pick it. Expect a message that
    says so, and the review on screen as it was.
 
+## Come back to where you left
+
+Use a repository with two worktrees on different branches, and start with `--repo` in one of them.
+
+1. Scroll to the middle of a long file and reload. Expect the same line at the same height. Go to
+   the other branch, scroll there, and go back and forth. Expect both where you left them. Scroll
+   once more and reload or close the window at once, also with only the new edits on screen. Expect
+   the last line you saw.
+2. Add lines above that line and reload. Expect it at the same height. Then take the change back in
+   all code on screen and reload. Expect code close to it. Take back the whole file, reload and
+   expect the next file.
+3. Do the first step in a rendered document, with the review scrolled to its end, and with one file
+   at a time.
+4. View the file that you are in, reload and expect it closed. Write half a comment, reload and
+   expect its text.
+5. Stop the runner and start it with `--repo` again. Expect the first file, because such a run saves
+   no places. Do the first step without `--repo`, with a restart in place of the reload, and with a
+   data folder of its own. Expect the same line.
+
 ## Find files in the tree
 
 In the fixture, add a test, a workflow under `.github/`, a `pnpm-lock.yaml`, and a source file that

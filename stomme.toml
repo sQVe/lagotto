@@ -57,6 +57,7 @@ imports = [
   "core/editor",
   "core/loads",
   "core/openedReviews",
+  "core/places",
   "core/review",
   "core/viewed",
 ]
@@ -226,6 +227,10 @@ imports = []
 [modules."core/pictures"]
 path = "src/core/pictures.ts"
 imports = []
+
+[modules."core/places"]
+path = "src/core/places.ts"
+imports = ["core/review", "core/savedFile"]
 
 [modules."core/plainText"]
 path = "src/core/plainText.ts"
@@ -656,11 +661,13 @@ public = [
   "src/ui/DiffView/kept/goOn.ts",
   "src/ui/DiffView/kept/leftPlaces.ts",
   "src/ui/DiffView/kept/moveKeptAndLost.ts",
+  "src/ui/DiffView/kept/readingPlace.ts",
   "src/ui/DiffView/kept/returnToPlace.ts",
   "src/ui/DiffView/kept/seenPlace.ts",
   "src/ui/DiffView/kept/waitWhile.ts",
 ]
 imports = [
+  "core/review",
   "ui/DiffView/gaps",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
@@ -675,6 +682,7 @@ imports = [
   "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/sameLine",
   "ui/DiffView/selection",
+  "ui/reload/sameFiles",
 ]
 
 [modules."ui/DiffView/layout/codeLook"]
@@ -1239,6 +1247,7 @@ imports = [
   "ui/hiding",
   "ui/narrowing",
   "ui/queue",
+  "ui/readingPlace",
   "ui/reload/announce",
   "ui/reload/changeWatch",
   "ui/reload/connections",
@@ -1332,6 +1341,10 @@ imports = [
 [modules."ui/queue"]
 path = "src/ui/queue.ts"
 imports = ["core/review", "kit/FileTree", "kit/icons", "kit/plural", "ui/viewed"]
+
+[modules."ui/readingPlace"]
+path = "src/ui/readingPlace.ts"
+imports = ["core/fileGroups", "core/review", "ui/reload/sameFiles"]
 
 [modules."ui/reload/announce"]
 path = "src/ui/reload/announce.ts"

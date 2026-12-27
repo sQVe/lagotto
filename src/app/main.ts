@@ -42,7 +42,8 @@ let released = false;
 const main = Effect.gen(function* () {
   const root = yield* Config.String('LAGOTTO_REPO');
   const url = yield* Config.String('LAGOTTO_URL');
-  const connect = yield* host(root, yield* savedFolders);
+  const isTrial = yield* Config.Boolean('LAGOTTO_TRIAL');
+  const connect = yield* host(root, yield* savedFolders, isTrial);
 
   app.setPath('userData', resolvePath('.lagotto-dev/userData'));
   yield* Effect.promise(() => app.whenReady());

@@ -23,6 +23,7 @@ import {
   PickedBase,
   Placed,
   Queued,
+  ReadingPlace,
   Repository,
   Review,
   ReviewFile,
@@ -96,6 +97,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     review: Review,
     marks: Marks,
     comments: Comments,
+    place: Schema.optional(ReadingPlace),
     choices: Choices,
     repositories: Schema.Array(Repository),
     problem: Schema.optionalKey(Schema.String),
@@ -111,11 +113,15 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     review: Review,
     marks: Marks,
     comments: Comments,
+    place: Schema.optional(ReadingPlace),
     /** What was chosen for the project of another review. */
     chosen: Schema.optionalKey(
       Schema.Struct({ choices: Choices, repositories: Schema.Array(Repository) }),
     ),
   },
+  /** The reader stopped scrolling here. */
+  StoppedAt: { place: ReadingPlace },
+  SavedPlace: {},
   FailedLoad: { version: Schema.Int, message: Schema.String },
   ClosedLoadProblem: {},
   RequestedBases: {},
@@ -401,6 +407,8 @@ const ReviewModel = Schema.Union([
         listed: Schema.Array(Schema.Int),
       }),
     ),
+    /** Where the reader left the review, until newer changes load. */
+    place: Schema.UndefinedOr(ReadingPlace),
     /** The file whose first change this version starts at, instead of where the reader was. */
     startsAt: Schema.UndefinedOr(Schema.Int),
     /** Whether this version is another view of what was on screen, with the current change in place. */

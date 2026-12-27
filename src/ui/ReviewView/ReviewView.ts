@@ -81,6 +81,7 @@ import { showingUpdates } from './updates/showing.ts';
 import { sinceUpdates } from './updates/since.ts';
 import { movedTogether, sortingUpdates } from './updates/sorting.ts';
 import { steppingUpdates } from './updates/stepping.ts';
+import { stoppingUpdates } from './updates/stopping.ts';
 import { switchingUpdates } from './updates/switching.ts';
 import { drawSinceAlone, drawViews } from './versions/drawSince.ts';
 import { placeOfReader } from './versions/newer.ts';
@@ -182,6 +183,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...choosingUpdates,
     ...choosingBaseUpdates,
     ...loadingUpdates,
+    ...stoppingUpdates,
     ...sinceUpdates,
     ...switchingUpdates,
     ...openingUpdates,
@@ -257,6 +259,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               PressedComment: () => ReviewMessage.PressedComment(),
               ChangedComment: ({ comment }) => ReviewMessage.ChangedComment({ comment }),
               DroppedComment: ({ comment }) => ReviewMessage.DroppedComment({ comment }),
+              StoppedAt: ({ place }) => ReviewMessage.StoppedAt({ place }),
             },
             props: {
               version: model.version,
@@ -279,6 +282,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               commentKey,
               ...searchIn(model),
               ...startIn(model),
+              place: model.place,
               holdsCurrent: model.holdsCurrent,
               noteId: fileNoteId(model),
               ...(model.line && { line: model.line }),

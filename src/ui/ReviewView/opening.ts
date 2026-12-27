@@ -7,6 +7,7 @@ import { closedBeside } from '../beside/beside.ts';
 import type { FileView, Shown } from '../DiffView/DiffView.ts';
 import { hidesCode } from '../DiffView/gaps/gaps.ts';
 import { narrow } from '../narrowing.ts';
+import { fileAt } from '../readingPlace.ts';
 import { closedSwitcher } from '../switcher.ts';
 import { withLeft } from '../viewed.ts';
 import type { DrawnLayout } from '../ViewMenu.ts';
@@ -171,6 +172,7 @@ export const openReview = ({
   review,
   marks,
   comments,
+  place,
   choices,
   repositories,
   problem,
@@ -192,6 +194,7 @@ export const openReview = ({
     sinceProblem: undefined,
     whole: undefined,
     startsAt: undefined,
+    place,
     holdsCurrent: false,
     switcher: closedSwitcher,
     visited: [],
@@ -276,7 +279,9 @@ export const openReview = ({
     drawn,
   });
 
-  const wentTo = opened.listed[0];
+  const wentTo =
+    (place && fileAt(place, review.files, opened.listed, choices.grouping)) ?? opened.listed[0];
+
   const first = wentTo ?? sorted[0] ?? 0;
 
   return { ...withLeft(opened), selected: first, target: first, wentTo };

@@ -38,6 +38,18 @@ can be older than the visit. When the file cannot be used, the list goes without
 Keep the 1000 most recent visits so that reading the list stays cheap even after years of use.
 Forgetting an older visit loses its change indicator but leaves marks and comments alone.
 
+Where the reader left each branch is in `places.json` in the data folder, for the 1000 branches they
+were in last. It holds some of the code on screen, because line numbers alone go wrong with the
+first edit above, and the review finds that code again as after a load
+([ADR 0014](./0014-review-snapshot.md)). When none of it is left, go to the closest line number, or
+to the next file. Filters, searches, folds, the choice between text and preview in one file, and the
+area beside the diff are not saved. A forgotten filter could hide files that nobody reviewed, and
+the others are quick to redo. When the file cannot be used, reviews open at the start and the page
+says nothing, as for `opened.json`.
+
+A run of the development app with `--repo` is a trial. It reads the places but keeps new ones only
+until it stops, so that a check in the same data folder does not move the reader.
+
 A file that cannot be used never stops a review. The page uses the defaults and says what is wrong.
 The next choice replaces a damaged or too old file. Opening a repository alone does not. A file from
 a newer Lagotto, or one that cannot be opened, is left alone, and nothing is saved until that is
