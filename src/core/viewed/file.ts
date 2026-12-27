@@ -5,13 +5,15 @@ import { branchFile } from '../savedFile/branchFile.ts';
 import type { Place } from '../savedFile/branchFile.ts';
 import { changeSaved, forgetSaved, isOlder, pathOf, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
-import type { PlacedFile } from './queue.ts';
-import { chooseBase, markViewed, placeViewed, viewedFormat } from './viewed.ts';
+import type { PlacedFile, RenamedFile } from './queue.ts';
+import { chooseBase, followRenames, markViewed, placeViewed, viewedFormat } from './viewed.ts';
 import type { ChosenBase, NewMark, ViewedFiles } from './viewed.ts';
 
 interface Changes {
   readonly marks: readonly NewMark[];
   readonly places: readonly PlacedFile[];
+  /** Those of these files that have another name now. */
+  readonly renamed: readonly RenamedFile[];
 }
 
 interface Opened {
@@ -93,11 +95,14 @@ export const savedViewed = (
   return {
     open,
     read: (place) => Effect.map(readSaved(fileOf(place)), ({ saved }) => saved),
-    save: Effect.fn('save')(function* (place, { marks, places }, opened) {
+    save: Effect.fn('save')(function* (place, { marks, places, renamed }, opened) {
       const now = yield* Clock.currentTimeMillis;
 
       yield* changeSaved(fileOf(place), (saved) =>
-        placeViewed(markViewed(saved, marks, { opened, now }), places),
+        placeViewed(
+          markViewed(followRenames(saved, renamed, { opened, now }), marks, { opened, now }),
+          places,
+        ),
       );
     }),
     saveBase: (place, base, replaces) =>

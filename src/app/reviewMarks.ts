@@ -6,8 +6,8 @@ import type { ChangedLines } from '../core/changedLines.ts';
 import { countLines, noLines } from '../core/lineRanges.ts';
 import type { Cleared, Part, Queued } from '../core/review.ts';
 import { isEditedSince, keyOf } from '../core/viewed/queue.ts';
-import type { ClearedFile, MarkedFile } from '../core/viewed/queue.ts';
-import { readViewed } from '../core/viewed/viewed.ts';
+import type { ClearedFile, MarkedFile, RenamedFile } from '../core/viewed/queue.ts';
+import { followRenames, readViewed } from '../core/viewed/viewed.ts';
 import type { ViewedFile, ViewedFiles } from '../core/viewed/viewed.ts';
 import type { OpenReview } from './loadedReviews.ts';
 
@@ -24,6 +24,15 @@ export const markedFile = ({ path, status }: OpenReview['files'][number]): Marke
   path,
   deleted: status === 'D',
 });
+
+/** The files with another name than before, unless a new file has the old one. */
+export const renamedFiles = (files: OpenReview['files']): RenamedFile[] => {
+  const there = new Set(files.flatMap(({ path, status }) => (status === 'D' ? [] : [path])));
+
+  return files.flatMap(({ path, from, status }) =>
+    status === 'R' && from !== undefined && !there.has(from) ? [{ path, from }] : [],
+  );
+};
 
 const addMark = (
   marks: ReadMarks,
@@ -47,10 +56,11 @@ const addMark = (
 
 /** The files that wait for review, after those that the reader has to view again. */
 export const readQueue = (
-  { files }: OpenReview,
-  { queue = [] }: ViewedFiles,
+  { files }: Pick<OpenReview, 'files'>,
+  saved: ViewedFiles,
   returned: readonly number[],
 ): (typeof Queued.Type)[] => {
+  const { queue = [] } = followRenames(saved, renamedFiles(files));
   const indices = new Map(files.map((file, index) => [keyOf(markedFile(file)), index]));
 
   const waiting = queue.flatMap(({ off = false, ...file }) => {
@@ -97,7 +107,8 @@ export const compareMarks: (
   { readonly marks: ReadMarks; readonly isComplete: boolean },
   never,
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> = Effect.fn('compareMarks')(function* (review, saved) {
+> = Effect.fn('compareMarks')(function* (review, before) {
+  const saved = followRenames(before, renamedFiles(review.files));
   const known = new Map(saved.files.map((file) => [keyOf(file), file]));
   const cleared = new Map(saved.cleared?.map((file) => [keyOf(file), file]));
   const marks: ReadMarks = { viewed: [], parts: [], changed: [], returned: [], cleared: [] };

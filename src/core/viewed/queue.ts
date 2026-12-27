@@ -3,6 +3,12 @@ import { Schema } from 'effect';
 import { printOf } from '../changedLines.ts';
 import type { ChangedLines } from '../changedLines.ts';
 
+/** A file that Git shows under another name than its old version has. */
+export interface RenamedFile {
+  readonly path: string;
+  readonly from: string;
+}
+
 /** A file that Git no longer tracks can be back as a new one, so the path alone is not enough. */
 export interface MarkedFile {
   readonly path: string;

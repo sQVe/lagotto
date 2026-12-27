@@ -12,7 +12,7 @@ const savedViewed = (folder: string) => {
   const viewed = savedFor(folder);
 
   const save = (place: Place, marks: readonly NewMark[]) =>
-    viewed.save(place, { marks, places: [] }, 1);
+    viewed.save(place, { marks, places: [], renamed: [] }, 1);
 
   return { ...viewed, save };
 };

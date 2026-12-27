@@ -69,6 +69,12 @@ is viewed. When it changes after that, the host puts it first, because the reade
 until the reader takes it out of the list. A mark on one of several such files saves their order, as
 a move does. Git shows a deleted file as another one, so that one starts outside the list.
 
+When Git shows a file as renamed, what is saved under its old name goes with it: its marks, its
+place in the list and that it was cleared. The rename itself then counts like a new mode, so a
+viewed file comes back first in the list with no lines left. What is saved under the new name
+already wins, and so does a mark under the old name from a window that was opened later. The host
+moves what is saved with the next mark or move of that file, so loading writes nothing.
+
 Files that were cleared without reading them are in a list of their own, so clearing never touches a
 mark. Each has one fingerprint for all that it changes and one for all that it holds, which is
 enough to tell that it changed. A file with viewed lines is not cleared, whatever that list says,
@@ -88,6 +94,11 @@ A viewed file can say that it changed without an edit, when the base takes over 
 only a rename or a mode is left. So can a file that was finished against another base than the one
 that shows its mode. The reader then looks once more, which costs less than a rename that nobody
 saw.
+
+Git names the file as it is in the base, not each name it had on the branch. So marks made after a
+rename are lost when the file gets another name again, or its old one back. So are those on a new
+file that is renamed. A place in Review has no time, so a window that was opened before the file got
+its old name back can take that place to the other name.
 
 Moving code within a file can drop the marks on it. So does an edit between lines that look alike,
 such as closing braces.
