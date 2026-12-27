@@ -6,6 +6,7 @@ import { Menu } from 'effect/ui/kit';
 
 import { keyHints } from '../keyboard/keyHints.ts';
 import { namedMenuGroup } from './menuGroup.ts';
+import { typeLetters } from './menuTyping.ts';
 
 type MenuAttributes = Readonly<Record<'data-menu', string>> &
   Readonly<Partial<Record<'data-menu-index' | 'data-menu-path', string>>>;
@@ -330,7 +331,7 @@ export const watch = (
 export const WatchMenus = Mount.makeStream(
   'WatchMenus',
   { args: { open: Schema.Boolean } },
-  (_node: HTMLElement, _args, changes) =>
+  (node: HTMLElement, _args, changes) =>
     Stream.callback<OpenedMenu | null>(
       Effect.fnUntraced(function* (queue) {
         const signal = yield* Effect.abortSignal;
@@ -339,8 +340,11 @@ export const WatchMenus = Mount.makeStream(
           Queue.offerUnsafe(queue, menu);
         }, signal);
 
+        const forgetLetters = typeLetters(node, signal);
+
         const follow = ({ open }: { open: boolean }) =>
           Effect.sync(() => {
+            forgetLetters();
             show(open);
           });
 
@@ -368,12 +372,7 @@ export const contextMenu = <M>(h: Html.H<M>, options: ContextMenu<M>): View.Node
       sideOffset: 2,
       collisionAvoidance: { align: 'shift' },
       finalFocus: false,
-      // Typing goes by the name on screen.
-      items: actions.map(({ value, label: name, short = name, disabled }) => ({
-        value,
-        label: short,
-        disabled,
-      })),
+      items: actions.map(({ value, label: name, disabled }) => ({ value, label: name, disabled })),
       ...(menu ? { anchor: menu.anchor } : {}),
     },
     onEmit: {

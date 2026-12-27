@@ -347,7 +347,7 @@ imports = [
 
 [modules."kit/overlays/contextMenu"]
 path = "src/kit/overlays/contextMenu.ts"
-imports = ["kit/keyboard/keyHints", "kit/overlays/menuGroup"]
+imports = ["kit/keyboard/keyHints", "kit/overlays/menuGroup", "kit/overlays/menuTyping"]
 
 [modules."kit/overlays/dialog"]
 path = "src/kit/overlays/dialog.ts"
@@ -363,6 +363,10 @@ imports = ["kit/icons"]
 
 [modules."kit/overlays/menuGroup"]
 path = "src/kit/overlays/menuGroup.ts"
+imports = []
+
+[modules."kit/overlays/menuTyping"]
+path = "src/kit/overlays/menuTyping.ts"
 imports = []
 
 [modules."kit/overlays/optionMenu"]

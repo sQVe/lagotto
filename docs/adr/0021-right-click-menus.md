@@ -24,9 +24,11 @@ out the word that its group already says, and screen readers still get its full 
 only get space between their groups. The rows of these menus have no icons, because the words in the
 column do that job.
 
-Show the hotkey of every action that has one. An open menu does not listen for those letters,
-because typing marks the row whose name on screen starts with them. No short name starts with the
-hotkey of another row, or a reader who tries the key would mark the wrong action.
+Show the hotkey of every action that has one. In an open menu, that letter marks its row, so a
+reader who tries the key they see gets the action beside it. Any other letter marks the first row
+whose short or full name starts with it, so “copy” still finds Path. Nothing runs before Enter,
+because the letters of a word are typed fast and the first one can already be a hotkey. Letters that
+mean a dimmed row mark it, so that Enter does nothing instead of running the row marked before.
 
 Leave text fields and everything else without a menu of ours to the browser or Electron.
 
@@ -35,8 +37,9 @@ Leave text fields and everything else without a menu of ours to the browser or E
 Menus match the theme and work the same in the browser and in Electron. We place the menu and return
 the focus ourselves, because no single element is its trigger.
 
-The column makes the menu of a file wider and much shorter than headings would. A letter shown in a
-menu only works once the menu is closed, which can surprise a reader who tries it there.
+The column makes the menu of a file wider and much shorter than headings would. A hotkey takes one
+more key, Enter, while a menu is open. Effect UI’s menu searches one name for each row, so we find
+the row for typed letters ourselves.
 
 ## Alternatives considered
 
