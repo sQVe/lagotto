@@ -10,7 +10,15 @@ import { branchFile } from '../savedFile/branchFile.ts';
 import type { Place } from '../savedFile/branchFile.ts';
 import { changeSaved, forgetSaved, isOlder, readSaved } from '../savedFile/savedFile.ts';
 import type { SavedFile } from '../savedFile/savedFile.ts';
-import { addLoad, loadsFormat, noLoads, noteCopy, sameLoad, startOf } from './loads.ts';
+import {
+  addLoad,
+  copiedBefore,
+  loadsFormat,
+  noLoads,
+  noteCopy,
+  sameLoad,
+  startOf,
+} from './loads.ts';
 import type { Loads } from './loads.ts';
 
 /** What the reader got on screen. */
@@ -33,7 +41,10 @@ interface Remembered {
   /** What a copy of comments is noted with. */
   readonly id: string;
   /** What to compare with, when there is an earlier load. */
-  readonly start?: Earlier;
+  readonly start?: Earlier & {
+    /** Whether the reader copied comments then. */
+    readonly isCopied: boolean;
+  };
 }
 
 const keptDays = 90;
@@ -176,9 +187,11 @@ export const savedLoads = (
     const start = startOf(saved, shown);
     const found = start && Option.getOrUndefined(yield* readStart(patches, start));
 
+    const isCopied = copiedBefore(saved, shown) !== undefined;
+
     yield* removeUnlisted(patches, saved);
 
-    return { id: shown, ...(found ? { start: found } : {}) };
+    return { id: shown, ...(found ? { start: { ...found, isCopied } } : {}) };
   });
 
   const forgetOld = Effect.gen(function* () {

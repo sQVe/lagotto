@@ -84,14 +84,14 @@ export const noteCopy = (saved: Loads, copy: typeof Copy.Type): Loads => {
   return { ...saved, copies: [...older.slice(-1), copy] };
 };
 
-/**
- * What to compare a load with: the one on screen when the reader last copied comments before it, or
- * else the one before it.
- */
-export const startOf = (saved: Loads, id: string): Load | undefined => {
+/** The load on screen when the reader last copied comments before this one. */
+export const copiedBefore = (saved: Loads, id: string): Load | undefined => {
   const place = placeOf(saved, id);
   const copy = saved.copies.findLast(({ load }) => placeOf(saved, load) < place);
-  const copied = copy && saved.loads[placeOf(saved, copy.load)];
 
-  return copied ?? saved.loads[place - 1];
+  return copy && saved.loads[placeOf(saved, copy.load)];
 };
+
+/** What to compare a load with. Without a copy of comments, that is the load before it. */
+export const startOf = (saved: Loads, id: string): Load | undefined =>
+  copiedBefore(saved, id) ?? saved.loads[placeOf(saved, id) - 1];

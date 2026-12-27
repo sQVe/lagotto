@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { loaded } from '../../../../tests/reviewStories.ts';
+import { foundSince, loaded } from '../../../../tests/reviewStories.ts';
 import type { Marks, Review } from '../../../core/review.ts';
 import { KeepFocus } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
@@ -286,7 +286,7 @@ it.effect('loads another base from the edits, and does not say again which branc
     story.send(ReviewMessage.RequestedLoad());
     story.resolve(ReadAgain, against(1, isOpen)).resolve(UseVersion, used);
     story.send(ReviewMessage.ClosedBaseNotice());
-    story.send(ReviewMessage.FoundSince({ version: 1, opened: 1, when: '14:20', edits: 2 }));
+    story.send(foundSince({ version: 1 }));
     story.send(ReviewMessage.PressedSince());
     story.expectExact(ShowLoaded.make({ version: 2, id: 'load 1', view: 'since' }));
     story.resolve(ShowLoaded, against(2, { ...isOpen, since: 1 })).resolve(UseVersion, used);
@@ -306,7 +306,7 @@ it.effect('still says which branch was left after another view was shown', () =>
     const left = against(1, { id: 'left', leftBase: { name, isMerged: true } });
     const saved = [{ index: 0, viewed: true }];
 
-    story.send(ReviewMessage.FoundSince({ version: 0, opened: 1, when: '14:20', edits: 2 }));
+    story.send(foundSince({ version: 0 }));
     story.send(ReviewMessage.RequestedLoad()).send(ReviewMessage.ToggledViewed({ index: 0 }));
     story.keepPending(SaveMarks).send(left);
     story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: saved }));

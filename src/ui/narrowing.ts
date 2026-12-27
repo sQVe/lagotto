@@ -213,6 +213,20 @@ export const leaveFinished = <M extends Narrowed & Pick<Left, 'finishing'>>(
   return !finishing || isStaying ? model : narrow(model);
 };
 
+/** The files of any view that the reader wants to see, also those that are done. */
+export const filterFiles = (
+  { review, choices, passed, kinds, only, query }: Omit<Narrowed, 'selection'>,
+  files: Narrowed['review']['files'],
+  /** The files that show alone, if the reader selected some. */
+  selection?: readonly number[],
+): readonly number[] => {
+  const places = hiddenFiles({ review: { ...review, files }, choices, passed });
+  const without = Array.from(places.keys());
+  const name = selection ? '' : query;
+
+  return matchFiles(files, selection ?? Array.from(files.keys()), { name, kinds, only, without });
+};
+
 /** Whether what is saved to hide in this repository has files to hide in this review. */
 export const hidesSome = ({ review, sorted, choices }: Narrowed): boolean => {
   const { hide } = choices;

@@ -50,6 +50,7 @@ it.live('finds the load before on the same branch, for every host', () =>
       base: 'base',
       head: 'head',
       patch: Buffer.from('one'),
+      isCopied: false,
     });
 
     expect(second.id).not.toBe(first.id);

@@ -349,17 +349,11 @@ const describeOpening = (model: Ready) => {
   return 'opening ' + (findListed(model.switcher, folder)?.name ?? 'another branch') + '…';
 };
 
-/** What the review is compared with, and beside it what changed since an earlier load. */
-export const drawBase = (
-  h: H,
-  model: Ready,
-  since: Drawn<HTMLButtonElement, 'button'> | null,
-): Drawn<HTMLParagraphElement, 'p'> => {
+/** What the review is compared with. */
+export const drawBase = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> => {
   const { newer } = model;
   const line = h.p.class('baseLine');
   const isPicked = readPick(model) !== undefined;
-  const between = h.span.class('between').attr('aria-hidden', 'true').children('·');
-  const beside = since && !isPicked ? [between, since] : [];
 
   const opening = describeOpening(model);
 
@@ -374,7 +368,7 @@ export const drawBase = (
       .attrs(tip(newer.branch, 'Checked out now'))
       .children('now on ' + newer.branch);
 
-    return line.children(elsewhere, ...beside);
+    return line.children(elsewhere);
   }
 
   const { name } = commands.base;
@@ -383,17 +377,14 @@ export const drawBase = (
 
   const icon = note ? drawIcon(h, note.icon).class('baseNote') : null;
 
-  // Both have to fit in one line, so that the list below stays where it is.
-  const words = beside.length > 0 ? model.review.base : against;
-
   const pick = button(h, 'link', ReviewMessage.RequestedBases())
     .class('base')
     .attr('aria-label', label)
     .attr('aria-haspopup', 'dialog')
     .attrs(tip(name, about, keysOf(commands.base)))
-    .children(h.span.class('baseName').children(words), icon);
+    .children(h.span.class('baseName').children(against), icon);
 
-  return line.children(pick, ...beside);
+  return line.children(pick);
 };
 
 export const describeEmpty = ({ base, defaultBase }: Ready['review']): string =>

@@ -605,7 +605,14 @@ export const host = Effect.fn('host')(function* (
     showLoaded: ({ id, view }, { client }) => open(client.id, reviews.share(id), view),
     findSince: (_, { client }) =>
       Effect.map(sessions.get(client.id)?.loaded.comparison ?? reviewGone, (found) =>
-        found ? { opened: found.opened, edits: found.since.edits } : null,
+        found
+          ? {
+              opened: found.opened,
+              isCopied: found.isCopied,
+              edits: found.since.edits,
+              files: found.files,
+            }
+          : null,
       ),
     noteCopy: ({ comments: copied }, { client }) => {
       const session = sessions.get(client.id);

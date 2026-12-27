@@ -26,6 +26,8 @@ import {
   Review,
   ReviewFile,
   ShownComment,
+  SizedFile,
+  View,
   NameAt,
   NamePlaces,
 } from '../../core/review.ts';
@@ -123,12 +125,15 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   ClosedBaseNotice: {},
   UsedVersion: {},
   PressedSince: {},
+  PickedView: { view: View },
   /** Without edits, there is nothing to compare with either. */
   FoundSince: {
     version: Schema.Int,
     opened: Schema.Finite,
     when: Schema.String,
+    isCopied: Schema.Boolean,
     edits: Schema.Int,
+    files: Schema.Array(SizedFile),
   },
   FailedSince: { version: Schema.Int, message: Schema.String },
   ClosedSinceProblem: {},
@@ -358,7 +363,11 @@ const ReviewModel = Schema.Union([
         /** When that was loaded, and how to say it. */
         opened: Schema.Finite,
         when: Schema.String,
+        /** Whether the reader copied comments then. */
+        isCopied: Schema.Boolean,
         edits: Schema.Int,
+        /** The files with edits, with their kinds as the filter names them. */
+        files: Schema.Array(Schema.Struct({ ...SizedFile.fields, group: Schema.String })),
         /** Whether the reader has yet to look at them. */
         isNew: Schema.Boolean,
       }),

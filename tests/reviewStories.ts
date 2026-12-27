@@ -67,6 +67,20 @@ export const loaded = ReviewMessage.LoadedReview({
   choices: choices('kind'),
 });
 
+/** What the host finds since an earlier load, by default two edits in one file. */
+export const foundSince = (
+  found: Partial<ReturnType<typeof ReviewMessage.FoundSince>> = {},
+): ReturnType<typeof ReviewMessage.FoundSince> =>
+  ReviewMessage.FoundSince({
+    version: 0,
+    opened: 1,
+    when: '14:20',
+    isCopied: false,
+    edits: 2,
+    files: [{ path: 'c.ts', status: 'M', group: 'code', additions: 2, deletions: 0 }],
+    ...found,
+  });
+
 const opened = Story.make(ReviewViewNoDeps, {});
 
 type ReviewStory = Effect.Success<typeof opened>;

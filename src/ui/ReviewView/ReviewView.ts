@@ -82,7 +82,7 @@ import { sinceUpdates } from './updates/since.ts';
 import { movedTogether, sortingUpdates } from './updates/sorting.ts';
 import { steppingUpdates } from './updates/stepping.ts';
 import { switchingUpdates } from './updates/switching.ts';
-import { drawSince, drawSinceAlone } from './versions/drawSince.ts';
+import { drawSinceAlone, drawViews } from './versions/drawSince.ts';
 import { placeOfReader } from './versions/newer.ts';
 import { hasSince, startIn } from './versions/views.ts';
 
@@ -374,11 +374,12 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                   .attrs(menuFor('branch'))
                   .children(project, h.span.class('branchName').children(nameReview(review))),
               ),
-              drawBase(h, model, drawSince(h, model)),
+              drawBase(h, model),
             ),
             load.inSidebar,
             commentsButton(h, model),
           ),
+          drawViews(h, model),
           h.div.class('fileTools').children(
             FileFilter(h, {
               onEmit: {

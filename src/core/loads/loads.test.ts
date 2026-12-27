@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { addLoad, noLoads, noteCopy, startOf } from './loads.ts';
+import { addLoad, copiedBefore, noLoads, noteCopy, startOf } from './loads.ts';
 import type { Loads } from './loads.ts';
 
 const load = (saved: Loads, id: string, print = id) =>
@@ -14,6 +14,7 @@ it('starts from the load before until comments are copied', () => {
 
   expect(startOf(first, '1')).toBeUndefined();
   expect(startOf(third, '3')?.id).toBe('2');
+  expect(copiedBefore(third, '3')).toBeUndefined();
 });
 
 it('starts from the load on screen at the last copy of other comments', () => {
@@ -28,6 +29,7 @@ it('starts from the load on screen at the last copy of other comments', () => {
   // Copying changes nothing about what is on screen.
   expect(startOf(again, '1441')?.id).toBe('1420');
   expect(startOf(next, '1450')?.id).toBe('1441');
+  expect(copiedBefore(next, '1450')?.id).toBe('1441');
 });
 
 it('stays where it is when the same comments are copied again', () => {

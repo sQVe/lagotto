@@ -33,6 +33,11 @@ const groupNames = {
   generated: 'Generated',
 };
 
+/** Names the kind of a file as the filter does. */
+export const nameKind = <F extends { readonly group: keyof typeof groupNames }>(
+  file: F,
+): Omit<F, 'group'> & { readonly group: string } => ({ ...file, group: groupNames[file.group] });
+
 /** How to show the name of a file with characters that nobody can see. */
 const nameShown = (path: string) => {
   const shownPath = showHidden(path);

@@ -1,6 +1,6 @@
 import { hash, randomUUID } from 'node:crypto';
 
-import { Clock, Deferred, Effect, Exit, Fiber, Option, Scope } from 'effect';
+import { Clock, Deferred, Effect, Exit, Fiber, Option, Scope, Struct } from 'effect';
 import type { FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
@@ -9,6 +9,7 @@ import { openVersion } from '../core/git/since/since.ts';
 import type { Since } from '../core/git/since/since.ts';
 import type { savedLoads } from '../core/loads/file.ts';
 import { ReviewError } from '../core/review.ts';
+import type { SizedFile } from '../core/review.ts';
 import type { Reading } from './openings.ts';
 import type { Seen } from './sinceView.ts';
 
@@ -16,7 +17,9 @@ export type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
 
 interface Comparison {
   readonly opened: number;
+  readonly isCopied: boolean;
   readonly since: Since;
+  readonly files: readonly (typeof SizedFile.Type)[];
 }
 
 /** What was loaded. Windows can show it in more than one view at once. */
@@ -50,6 +53,24 @@ interface LoadedReviews {
     copied: readonly { readonly id: string; readonly text: string }[],
   ) => Effect.Effect<void, ReviewError, Services>;
 }
+
+const sizeOf = ({
+  path,
+  status,
+  from,
+  group,
+  additions,
+  deletions,
+  quiet,
+}: typeof SizedFile.Type): typeof SizedFile.Type => ({
+  path,
+  status,
+  ...(from === undefined ? {} : { from }),
+  group,
+  additions,
+  deletions,
+  ...(quiet ? { quiet: Struct.pick(quiet, ['additions', 'deletions']) } : {}),
+});
 
 /** Another branch to compare with is no edit, so each has loads of its own. */
 const placeOf = ({ place, base }: OpenReview) => ({ ...place, against: base });
@@ -88,10 +109,16 @@ export const loadedReviews = (
     }
 
     // Its base can be gone, and then there is nothing to compare with.
-    return yield* version.compareSince(start).pipe(
-      Effect.map((since) => ({ opened: start.opened, since })),
-      Effect.orElseSucceed(() => undefined),
-    );
+    const since = Option.getOrUndefined(yield* Effect.option(version.compareSince(start)));
+
+    if (!since) {
+      return undefined;
+    }
+
+    // Only the diff as a window shows it says what hides with the whitespace changes.
+    const { files } = since.edits > 0 ? yield* Effect.scoped(since.open([])) : { files: [] };
+
+    return { opened: start.opened, isCopied: start.isCopied, since, files: files.map(sizeOf) };
   });
 
   const load = Effect.fn('load')(function* (reading: Reading) {

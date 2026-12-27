@@ -1277,35 +1277,37 @@ Use a fresh fixture. Allow about three seconds for each change to show.
 
 Use a fresh fixture with an empty `XDG_DATA_HOME`.
 
-1. Expect “against main” under the branch, and nothing to happen on U. Edit two files and load.
-   Expect “main” and “2 edits since” with the time of the first load there, the edits in orange, and
-   the list to stay where it is. Click “main” and expect the branches to compare with. Narrow the
-   sidebar and expect the name of the base to give way first.
-2. Press U. Expect only those two files, the old lines in red and the new ones in green, and you to
-   be in the file that was open, or else in the next one with edits. The line says “Since” and the
-   time. Point at it and expect the branch that the review is compared with.
+1. Expect “against main” under the branch, one row “Whole branch” with its files, + and −, and
+   nothing to happen on U. Edit two files and load. Expect a second row, “Since your load at” with
+   the time of the first load, in orange. Narrow the sidebar and expect the number of files to give
+   way first, then the words.
+2. Press U, or click the row. Expect only those two files, the old lines in red and the new ones in
+   green, and you to be in the file that was open, or else in the next one with edits. The row is
+   filled and no longer orange. Click it again and expect nothing to happen. Point at each row and
+   expect the branch that the review is compared with, or the number of edits and the time of the
+   load.
 3. Scroll, press U twice, and expect the line you read to stay in place both times. The files that
-   you closed or selected before are closed or selected again. The line is gray now. Do the same in
-   the middle of a new file, and expect the same edit to be the current one again.
+   you closed or selected before are closed or selected again. Do the same in the middle of a new
+   file, and expect the same edit to be the current one again.
 4. Press Space on an edit, then U. Expect the same lines marked as viewed in the whole branch.
 5. Comment on two lines and copy the comments. Edit one of the lines and a third place, load, make
-   another edit and load again. Expect the time of the load that you copied from. Press U and J.
-   Expect a stop at each edit, and at the comment on the line that nobody edited. Comment on a line
-   and copy, then delete the line and load. Expect the comment at the red line.
-6. Copy the same comments again, edit and load. Expect the same time as before.
+   another edit and load again. Expect “Since you copied comments”. Press U and J. Expect a stop at
+   each edit, and at the comment on the line that nobody edited. Comment on a line and copy, then
+   delete the line and load. Expect the comment at the red line.
+6. Copy the same comments again, edit and load. Point at the row and expect the same time as before.
 7. Commit the edits, then rebase onto a newer main and load. Expect no edits from main. Rebase onto
    a main that edits one of your lines, and keep only yours. Expect the line of main in red and
    yours in green.
-8. Hide the sidebar. Expect the line beside the button that opens it while its edits are new and
-   while they are shown, and not over the name of the file.
-9. Press Ctrl+R while the edits are shown. Expect the whole branch, and a gray line when nothing was
+8. Hide the sidebar. Expect the number of edits beside the button that opens it while they are new,
+   and the words of the row while they are shown. Expect neither over the name of the file.
+9. Press Ctrl+R while the edits are shown. Expect the whole branch, and a gray row when nothing was
    edited. Change a picture and load. Expect the comparison to say that a binary file changed.
 10. Make the folder `lagotto/loads` in `XDG_DATA_HOME` read-only, edit and load. Expect a message
     that the next load cannot say what is new, and a review that works. Make it writable again.
 11. Load an edit, then pick another branch to compare with. Expect no edits there the first time. Go
     back to the first branch and expect the same edits and time as before.
-12. Check out another branch while the edits are shown. Expect “now on” and its name beside “Since”,
-    and that to still go back to the whole branch.
+12. Check out another branch while the edits are shown. Expect “now on” and its name above the rows,
+    and those to still go back to the whole branch.
 13. Render a long Markdown file, comment on a paragraph and load. Edit another paragraph far from it
     and one in a second Markdown file, load and press U. Expect both files rendered, with only the
     new edits marked. Press J and expect a stop at the edit and at the paragraph with the comment,
@@ -1322,6 +1324,10 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
     again, at the line where you left it. Do it once more, but go to a third file in between. Expect
     to stay in that file. Load another edit, go to the last file with edits and press U. Expect to
     stay there.
+16. Edit a line, change only the spaces of another, and load. In both views, add up the numbers in
+    the headers of the files and expect the sum in the row. Do it again with a filter, with
+    whitespace changes shown everywhere, and with those of one file shown. Expect the row of the
+    other view to change with it, and to say the same once you open that.
 
 ## Review Markdown
 

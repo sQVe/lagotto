@@ -111,7 +111,7 @@ it.live(
       const second = yield* load;
 
       expect(first?.edits).toBe(1);
-      expect(second).toEqual({ opened: first?.opened, edits: 2 });
+      expect(second).toMatchObject({ opened: first?.opened, isCopied: true, edits: 2 });
 
       yield* inWindow(copy('Why not?'));
       // Copying changes nothing on screen.
@@ -127,6 +127,50 @@ it.live(
 
       expect(third?.edits).toBe(1);
       expect(third?.opened).toBeGreaterThan(first?.opened ?? Infinity);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live(
+  'counts the lines of each file with edits as the comparison does',
+  () =>
+    Effect.gen(function* () {
+      const { write, inWindow } = yield* start();
+
+      yield* inWindow((client) => client.readReview({}));
+      yield* write('code.ts', edited({ 5: 'five', 30: '  thirty', 50: 'fifty' }));
+      yield* write('kept.ts', edited({ 1: '  line 1' }));
+      yield* write('new.ts', 'one\ntwo\n');
+
+      yield* compare(
+        inWindow,
+        ({ review }, { whole }) =>
+          Effect.gen(function* () {
+            const found = yield* whole.findSince();
+
+            const counts = review.files.map((file) => ({
+              path: file.path,
+              status: file.status,
+              group: file.group,
+              additions: file.additions,
+              deletions: file.deletions,
+              ...(file.quiet && {
+                quiet: { additions: file.quiet.additions, deletions: file.quiet.deletions },
+              }),
+            }));
+
+            expect(found).toMatchObject({ isCopied: false, edits: 4 });
+            expect(found?.files).toEqual(counts);
+            expect(counts.map(({ path }) => path)).toEqual(['code.ts', 'kept.ts', 'new.ts']);
+
+            expect(counts.map(({ quiet }) => quiet)).toEqual([
+              { additions: 1, deletions: 1 },
+              { additions: 0, deletions: 0 },
+              undefined,
+            ]);
+          }),
+        nothing,
+      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15_000,
 );
