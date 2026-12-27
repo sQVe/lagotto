@@ -19,6 +19,7 @@ export type PlacedFile = MarkedFile & {
   /** Undoing a clear only takes the file off the list of cleared ones. */
   readonly place: 'review' | 'files' | 'cleared' | 'uncleared';
   readonly off?: boolean | undefined;
+  readonly following?: true | undefined;
   /** Whether the reader took a cleared file out of the queue. */
   readonly waited?: boolean | undefined;
   /** What the reader saw it change, unless that cannot be read. */
@@ -70,26 +71,45 @@ export const requeue = (
   return [...added, ...left];
 };
 
-/**
- * Moves files to the end of the queue, in their order, or out of it. The others stay as they are,
- * because another window can have moved them.
- */
+/** Insert each group before the next file that still waits, leaving other windows' changes alone. */
 export const placeFiles = (queue: Queue, places: readonly PlacedFile[]): Queue => {
-  const moved = new Set(places.map(keyOf));
+  const moved = new Set<string>();
+  const before = new Map<string, Queue>();
+  let group: (typeof QueuedFile.Type)[] = [];
+
+  for (const placed of places) {
+    const id = keyOf(placed);
+
+    if (placed.following) {
+      if (group.length > 0) {
+        before.set(id, group);
+        group = [];
+      }
+
+      continue;
+    }
+
+    moved.add(id);
+
+    if (placed.place === 'review') {
+      const { path, deleted, off } = placed;
+
+      const file = off === true ? { path, deleted, off } : { path, deleted };
+
+      group.push(file);
+    }
+  }
+
   const left = queue.filter((file) => !moved.has(keyOf(file)));
+  const sorted = left.flatMap((file) => before.get(keyOf(file))?.concat(file) ?? [file]);
 
-  const added = places.flatMap(({ path, deleted, place, off }) => {
-    const file = off === true ? { path, deleted, off } : { path, deleted };
-
-    return place === 'review' ? [file] : [];
-  });
-
-  return [...left, ...added];
+  return [...sorted, ...group];
 };
 
 /** Adds the files that were cleared, and takes out those that are somewhere else now. */
 export const clearFiles = (cleared: Cleared, places: readonly PlacedFile[]): Cleared => {
-  const moved = new Set(places.map(keyOf));
+  const changed = places.filter((placed) => !placed.following);
+  const moved = new Set(changed.map(keyOf));
   const left = cleared.filter((file) => !moved.has(keyOf(file)));
 
   const added = places.flatMap(({ path, deleted, place, changes }) =>

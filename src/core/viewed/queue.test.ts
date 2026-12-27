@@ -50,3 +50,11 @@ test('done files leave, and others come first unless they wait already', () => {
   // Two marks of one save can change a file and finish it.
   expect(requeue([], { done, first: [file('b')] })).toEqual([]);
 });
+
+test('undo puts separate groups back before their own neighbours', () => {
+  const follow = (path: string) => ({ ...review(path), following: true as const });
+
+  expect(placeFiles(queue, [review('x'), follow('b'), review('y'), follow('c')])).toEqual(
+    ['a', 'x', 'b', 'y', 'c'].map(file),
+  );
+});

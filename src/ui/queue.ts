@@ -238,7 +238,7 @@ export const moveFiles = <M extends Viewing>(
   return { ...withUnsaved({ ...placed, cleared }, marks), moved };
 };
 
-/** Says where files are now. Those in the queue keep their order, because each one goes last. */
+/** Says where files are now, including the neighbours that locate them in the queue. */
 export const placesOf = (
   { queue, cleared }: Pick<Viewing, 'queue' | 'cleared'>,
   moved: readonly number[],
@@ -250,7 +250,7 @@ export const placesOf = (
   const unread = doneIn({ viewed: [], cleared });
   const indices = new Set(moved);
   const first = queue.findIndex(({ index }) => indices.has(index));
-  // The host puts what it gets last, so what comes after a file has to follow it.
+  // The next neighbour can be gone by the time the move is saved.
   const waiting = first === -1 ? [] : queue.slice(first);
   const known = new Set(waiting.map(({ index }) => index));
   const others = Array.from(indices).filter((index) => !known.has(index));
@@ -263,8 +263,11 @@ export const placesOf = (
     return { index, place: 'cleared', ...(waited.includes(index) ? { waited: true } : {}) };
   };
 
-  return [
-    ...others.map(placeOther),
-    ...waiting.map(({ index, off }) => ({ index, place: 'review' as const, off })),
-  ];
+  const placeQueued = ({ index, off }: typeof Queued.Type): typeof Placed.Type => {
+    const file = { index, place: 'review' as const, off };
+
+    return indices.has(index) ? file : { ...file, following: true };
+  };
+
+  return [...others.map(placeOther), ...waiting.map(placeQueued)];
 };

@@ -916,3 +916,39 @@ test('the mark of a deleted file does not follow a rename', () => {
 
   expect(followRenames(gone, [{ from: 'one.ts', path: 'two.ts' }])).toEqual(gone);
 });
+
+test('sorting in another window leaves a missing neighbour cleared and a new file in place', () => {
+  const apple = { path: 'apple', deleted: false };
+  const berry = { path: 'berry', deleted: false };
+  const cherry = { path: 'cherry', deleted: false, off: true };
+  const date = { path: 'date', deleted: false };
+
+  const before = {
+    files: [],
+    queue: [apple, berry, cherry, date],
+    cleared: [{ ...file, print: 'p' }],
+  };
+
+  const sorted = placeViewed(before, [
+    { ...apple, place: 'review' },
+    { ...file, place: 'review', following: true },
+    { ...cherry, place: 'review', following: true, off: false },
+  ]);
+
+  expect(sorted).toEqual({ ...before, queue: [berry, apple, cherry, date] });
+});
+
+test('sorting before a file that changed after review saves its place until it is put back', () => {
+  const apple = { path: 'apple', deleted: false };
+
+  const places = [
+    { ...apple, place: 'review' },
+    { ...file, place: 'review', following: true, changes: longer },
+  ] as const;
+
+  expect(placeViewed(seen, places).queue).toEqual([apple, file]);
+
+  const removed = placeViewed(seen, [{ ...file, place: 'files', changes: longer }]);
+
+  expect(placeViewed(removed, places).queue).toEqual([apple]);
+});

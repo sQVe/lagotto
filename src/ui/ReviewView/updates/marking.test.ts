@@ -485,7 +485,10 @@ it.effect('saves the order of the files that changed when the reader begins one 
       }),
     );
 
-    const mark = (index: number, places?: readonly ReturnType<typeof place>[]) => {
+    const mark = (
+      index: number,
+      places?: readonly (ReturnType<typeof place> & { following?: true })[],
+    ) => {
       const sent = [{ index, lines: linesFrom([], [1]), viewed: true }];
 
       story.send(ReviewMessage.MarkedLines({ picked: sent, viewed: true, go: true }));
@@ -495,7 +498,7 @@ it.effect('saves the order of the files that changed when the reader begins one 
 
     // A load puts the others that changed before this one anyway.
     mark(2);
-    mark(1, [place(1), place(2), place(3, true)]);
+    mark(1, [place(1), { ...place(2), following: true }, { ...place(3, true), following: true }]);
     mark(0);
     expect(story.model).toMatchObject({ waiting: [1, 2, 3] });
   }),

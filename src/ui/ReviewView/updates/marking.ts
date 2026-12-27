@@ -137,7 +137,12 @@ export const markingUpdates = {
       }
 
       const saves = Math.max(0, model.saves - 1);
-      const unsavedPlaces = [...model.unsavedPlaces, ...places.map(({ index }) => index)];
+
+      const unsavedPlaces = [
+        ...model.unsavedPlaces,
+        ...places.filter((placed) => !placed.following).map(({ index }) => index),
+      ];
+
       const waited = places.filter((placed) => placed.waited === true || placed.place === 'files');
 
       const failed = {
