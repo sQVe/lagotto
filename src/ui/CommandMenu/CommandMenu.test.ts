@@ -76,7 +76,7 @@ const openList = Effect.fn('openList')(function* (
   return play;
 });
 
-const queueList = /^Queue…/u;
+const queueList = /^Review queue…/u;
 const filterList = /^Filter and group files…/u;
 const viewList = /^Diff view…/u;
 
@@ -557,7 +557,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
         'Search text in changes',
         'Show comments',
         'Current file…',
-        'Queue…',
+        'Review queue…',
         'Filter and group files…',
         'Diff view…',
         'Settings',

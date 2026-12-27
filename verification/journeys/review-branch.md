@@ -590,7 +590,7 @@ Use the repository from the previous sections.
    to be dimmed when no file matches the filter.
 4. Type `kind docs`. Expect the choice itself, without opening its list first. Open Current file…,
    type `add to queue` and press Enter. Expect the file in the queue, and not viewed. Open Current
-   file… again, type `empty review` and press Enter. Expect “No matching commands.” and no change.
+   file… again, type `empty queue` and press Enter. Expect “No matching commands.” and no change.
 5. Type `word wrap`, `split view` and `prefrences`. Expect Wrap long lines, Side by side and
    Settings first. Type `next hunk` and expect Next change with its key. Press Enter and expect the
    review at that change.
@@ -1278,8 +1278,9 @@ empty `XDG_DATA_HOME`.
 
 ## Load newer changes
 
-Use a fresh fixture. Press R for each load. Do one load with Ctrl+R, or ⌘R on macOS, while you write
-a comment. Expect it to load, and the comment to stay. Expect R alone to be a letter there.
+Use a fresh fixture. Press R for each load, and once with the focus in the area beside the diff.
+While the cursor is in a text field or Settings is open, press Ctrl+R instead, or ⌘R on macOS.
+Expect R alone to be a letter in a field.
 
 1. Scroll to the middle of long.txt. Add three lines at its top, then load. Expect the same line in
    the same place, without a flash, and the added lines above it. Load again ten times without an

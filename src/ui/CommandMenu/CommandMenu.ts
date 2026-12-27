@@ -603,7 +603,7 @@ export const CommandMenu = Html.component({
         ],
       },
       queue: {
-        name: 'Queue',
+        name: 'Review queue',
         commands: [moveFile, putOffFile, clearRest, undoClear, putBack],
       },
       filter: {
@@ -640,7 +640,7 @@ export const CommandMenu = Html.component({
         note: hasFile ? nameFile(h.props.files[selected]) : '',
         disabled: !hasFile,
       },
-      queue: { ...openList('queue', icons.review), synonyms: synonyms.queue },
+      queue: openList('queue', icons.review),
       filter: { ...openList('filter', icons.filter), note: filtering ? 'Filtered' : '' },
       view: openList('view', icons.columns),
     };

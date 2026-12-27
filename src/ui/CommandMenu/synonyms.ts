@@ -100,7 +100,6 @@ export const settingSynonyms: Record<FoundSetting, Synonyms> = {
 
 export const synonyms = {
   notViewed: 'unread, unviewed, unseen, unreviewed',
-  queue: 'review queue, review list, reading list, read next',
   unreview: 'unqueue, remove from queue, not important, take off list, deprioritize',
   clear: 'skip remaining, dismiss, archive, not interested, ignore others, finish without reading',
   undoClear: 'restore cleared, revert, bring back',

@@ -194,7 +194,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     ['splt', 'Diff layout: Side by side'],
     ['source', 'Filter by kind: Code'],
     ['current file', 'Current file…'],
-    ['review queue', 'Queue…'],
+    ['review queue', 'Review queue…'],
     ['filter and group', 'Filter and group files…'],
     ['diff view', 'Diff view…'],
   ] as const)('puts first what %s means', ([query, expected]) =>
@@ -354,19 +354,23 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     }),
   );
 
-  it.effect.each(['Current file…', 'Queue…', 'Filter and group files…', 'Diff view…', 'Hotkeys…'])(
-    'puts every command first by its name in the list behind %s',
-    (list) =>
-      Effect.gen(function* () {
-        const { namesFor } = yield* openList(list);
+  it.effect.each([
+    'Current file…',
+    'Review queue…',
+    'Filter and group files…',
+    'Diff view…',
+    'Hotkeys…',
+  ])('puts every command first by its name in the list behind %s', (list) =>
+    Effect.gen(function* () {
+      const { namesFor } = yield* openList(list);
 
-        const answers = yield* Effect.forEach(yield* everyName, (name) =>
-          Effect.map(namesFor(name.replace('…', '')), ([first]) => ({ name, first })),
-        );
+      const answers = yield* Effect.forEach(yield* everyName, (name) =>
+        Effect.map(namesFor(name.replace('…', '')), ([first]) => ({ name, first })),
+      );
 
-        expect(answers.length).toBeGreaterThan(60);
-        expect(answers.filter(({ name, first }) => first !== name)).toEqual([]);
-      }),
+      expect(answers.length).toBeGreaterThan(60);
+      expect(answers.filter(({ name, first }) => first !== name)).toEqual([]);
+    }),
   );
 
   it.effect('runs the command that was named, not a row of the open list', () =>
@@ -382,7 +386,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
   it.effect.each([
     ['Current file…', 'copy file name'],
     ['Current file…', 'empty queue'],
-    ['Queue…', 'empty queue'],
+    ['Review queue…', 'empty queue'],
     ['Hotkeys…', 'empty queue'],
   ] as const)('runs nothing in the list behind %s when only some words fit: %s', ([list, query]) =>
     Effect.gen(function* () {
@@ -412,7 +416,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
   );
 
   it.effect.each([
-    ['Current file…', 'queue', 'Queue…'],
+    ['Current file…', 'review', 'Review queue…'],
+    ['Review queue…', 'queue', 'Add to queue'],
     ['Filter and group files…', 'clear', 'Show all files'],
     ['Filter and group files…', 'mark', 'Filter by kind: Docs'],
     ['Diff view…', 'zoom', 'Text size'],

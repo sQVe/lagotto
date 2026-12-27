@@ -26,9 +26,10 @@ Keep comments about the whole review first in the list. Edit them there because 
 in a file. A copy of the code beside the diff says nothing new.
 
 Letters act on the area while the focus is in it, and only those that have a meaning there. Marking
-a file as viewed from the wrong side would be hard to notice. A thin outline shows that a key took
-the focus to a file in the area. The mouse brings none, because the reader knows where they clicked.
-The diff gets none, because it fills most of the window.
+a file as viewed from the wrong side would be hard to notice. The letters that resize the diff and
+load changes work there too, because they are about the whole window. A thin outline shows that a
+key took the focus to a file in the area. The mouse brings none, because the reader knows where they
+clicked. The diff gets none, because it fills most of the window.
 
 Ctrl+B shows and hides the area, so the file list moved to Ctrl+Shift+B, which is pressed less. Ctrl
 with H and L, or with the arrows, moves the focus between the parts of the window. No hotkey uses
