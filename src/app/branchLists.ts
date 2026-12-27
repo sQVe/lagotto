@@ -1,4 +1,4 @@
-import { Clock, Effect, Semaphore } from 'effect';
+import { Clock, Effect, Fiber, Semaphore } from 'effect';
 import type { FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
@@ -16,6 +16,9 @@ interface Known {
   readonly comments: Pick<ReturnType<typeof savedComments>, 'count'>;
   readonly choices: Pick<ReturnType<typeof savedChoices>, 'hasOpened'>;
 }
+
+/** After this, a project that takes long or hangs no longer keeps the next one waiting. */
+const longestTurn = '2 seconds';
 
 /** Lists the branches of a repository with what the reader did there. */
 export const branchLists = ({
@@ -35,6 +38,16 @@ export const branchLists = ({
   /** Each list runs Git in every worktree, so one for each repository at once would be too much. */
   const listing = Semaphore.makeUnsafe(2);
 
+  const takeTurn = Effect.fnUntraced(function* <A, E, R>(reading: Effect.Effect<A, E, R>) {
+    const reader = yield* listing.withPermit(
+      Effect.tap(Effect.forkChild(reading), (fiber) =>
+        Effect.timeoutOption(Fiber.await(fiber), longestTurn),
+      ),
+    );
+
+    return yield* Fiber.join(reader);
+  });
+
   /** Git can start programs, so it only runs in repositories that the reader opened. */
   const isAdded = (repository: string) =>
     opening.hasOpened(repository) ? Effect.succeed(true) : choices.hasOpened(repository);
@@ -50,7 +63,7 @@ export const branchLists = ({
     const reading = opening.list(repository, foldersOf(repository));
     const isAwaited = [open?.repository, before].includes(repository);
     // The reader waits for these, so others must not hold them up.
-    const found = yield* isAwaited ? reading : listing.withPermit(reading);
+    const found = yield* isAwaited ? reading : takeTurn(reading);
 
     // Side by side, so that a disk that hangs only takes the time of one.
     const branches = yield* Effect.forEach(
