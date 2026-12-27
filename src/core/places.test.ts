@@ -79,44 +79,9 @@ it.effect('knows the last review after a restart, but not that of a trial', () =
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.effect('knows the window after a restart, but not that of a trial', () =>
-  Effect.gen(function* () {
-    const { data } = yield* prepare;
-    const places = savedPlaces(data, false);
-    const window = { x: 10, y: 40, width: 1000, height: 700, isMaximized: false };
-    const last = { ...topic, folder: '/code/one' };
-
-    expect(yield* places.window).toBeUndefined();
-    yield* places.leaveWindow(window);
-    yield* places.wentTo(last);
-    yield* places.remember(topic, placeIn('a.ts'));
-    yield* savedPlaces(data, true).leaveWindow({ ...window, x: 500 });
-
-    const { window: saved, last: review } = savedPlaces(data, false);
-
-    expect(yield* saved).toEqual(window);
-    expect(yield* review).toEqual({ review: last });
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
-
-it.effect('leaves a damaged file alone when only the window moves', () =>
-  Effect.gen(function* () {
-    const files = yield* FileSystem.FileSystem;
-    const { data } = yield* prepare;
-    const places = savedPlaces(data, false);
-
-    yield* files.makeDirectory(data, { recursive: true });
-    yield* files.writeFileString(data + '/places.json', '{');
-    yield* places.leaveWindow({ x: 10, y: 40, width: 1000, height: 700, isMaximized: false });
-
-    expect((yield* places.last).problem).toContain('are damaged');
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
-
 it.effect.each([
   ['the first format', 'placesVersion1.json', 'a.ts', undefined],
-  ['the second format', 'placesVersion2.json', 'a.ts', '/code/one'],
-  ['the current format', 'placesVersion3.json', 'a.ts', '/code/one'],
+  ['the current format', 'placesVersion2.json', 'a.ts', '/code/one'],
   ['a damaged file as empty', undefined, undefined, undefined],
 ] as const)('reads %s', ([, fixture, path, folder]) =>
   Effect.gen(function* () {

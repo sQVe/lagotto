@@ -53,15 +53,9 @@ reviews that were opened last instead. Never open another branch by itself, beca
 take it for the one they left. Because it decides what opens, a start says when `places.json` cannot
 be used.
 
-The size and the position of the window are in that file too. The window opens as it was left when a
-screen still shows enough of its header to drag it by, and in the usual size otherwise. Wayland does
-not let an app choose its position, so there only the size comes back. A size that fills a screen is
-not saved, because X11 also tells it for a window that is minimized or in full screen. Moving the
-window never replaces a file that cannot be used, because the system also moves a window that opens.
-
 A run of the development app with `--repo` is a trial. It reads the places but keeps new ones only
-until it stops, and saves neither its review as the last one nor its window, so that a check in the
-same data folder does not move the reader.
+until it stops, and does not save its review as the last one, so that a check in the same data
+folder does not move the reader.
 
 A file that cannot be used never stops a review. The page uses the defaults and says what is wrong.
 The next choice replaces a damaged or too old file. Opening a repository alone does not. A file from
