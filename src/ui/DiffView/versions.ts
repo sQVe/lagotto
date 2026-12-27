@@ -219,19 +219,24 @@ export const swapVersions = <Given extends Request>(
     (waiting ?? shown).follow(next);
   };
 
+  // Page Down and the arrow keys only scroll what has the focus.
+  const focusIfIdle = (version: Version<Given>) => {
+    if (version === shown && document.activeElement === document.body) {
+      version.focus();
+    }
+  };
+
   /** What is drawn from a kept place stays out of sight until it is there. */
   const showFirst = async (version: Version<Given>) => {
     await version.ready();
     version.show();
+    focusIfIdle(version);
   };
-
-  // Page Down and the arrow keys only scroll what has the focus.
-  if (document.activeElement === document.body) {
-    shown.focus();
-  }
 
   if (before) {
     showFirst(shown).catch(reportError);
+  } else {
+    focusIfIdle(shown);
   }
 
   return { follow, keep: () => shown.keep(), attaching: () => shown.attaching(), close };
