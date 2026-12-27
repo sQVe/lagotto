@@ -35,7 +35,7 @@ import { lookNowAndThen } from '../reload/changeWatch.ts';
 import { Connections } from '../reload/connections.ts';
 import { settingsDialog } from '../settingsDialog/settingsDialog.ts';
 import { sidebarButton } from '../sidebarButton.ts';
-import { nameReview, projectsOf, switcherDialog } from '../switcher.ts';
+import { isUnread, nameReview, projectsOf, switcherDialog } from '../switcher.ts';
 import { matchAt } from '../textSearch/textSearch.ts';
 import { doneIn, isSelectedViewed } from '../viewed.ts';
 import { ViewMenu } from '../ViewMenu.ts';
@@ -700,8 +700,14 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
 
     const finds = Subscription.make('since', version, () => Stream.fromEffect(findSince(version)));
 
+    // The first list would otherwise keep the reader waiting while Git looks at every worktree.
+    const settles = Subscription.make('settles', true, () =>
+      Stream.fromEffect(Effect.as(Effect.sleep('1 second'), ReviewMessage.SettledIn())),
+    );
+
     return [
       ...(visible ? [looks] : []),
+      ...(isUnread(model.switcher) ? [settles] : []),
       ...(model.since ? [] : [finds]),
       HtmlSubscription.onCustomEvent(pageCloses, ReviewMessage.ClosedPage()),
       drops,

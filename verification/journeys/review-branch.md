@@ -45,8 +45,9 @@ branch, delete the upstream of one, and leave one without changes. Steps 6 and 7
 app without `--repo` and with its own data folder, because a run with `--repo` forgets what it
 opened.
 
-1. Press Ctrl+O, or click the branch name. Expect at most five branches with changes from the last
-   week, the current one marked. Expect no branch without changes and none whose upstream is gone.
+1. Open the app, read for two seconds and press Ctrl+O, or click the branch name. Expect the list at
+   once, without “Reading branches…”. Expect at most five branches with changes from the last week,
+   the current one marked. Expect no branch without changes and none whose upstream is gone.
 2. Type part of the folder name. Expect its branch with the folder beside it. Press Enter and expect
    “Opening” and its name in the middle of the faded window at once, then that review, with the
    focus in the diff. Do the same from a branch without changes. Add a file there, press Ctrl+R and

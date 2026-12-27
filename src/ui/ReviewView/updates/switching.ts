@@ -1,6 +1,6 @@
 import { HtmlCommand } from 'effect/ui/html';
 
-import { firstBranch, isReady, nextToCount, projectsOf } from '../../switcher.ts';
+import { firstBranch, isReady, isUnread, nextToCount, projectsOf } from '../../switcher.ts';
 import { FadeSwitcher, FocusDiff, GoToEnd, WaitForProject } from '../browser.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
@@ -47,6 +47,17 @@ const findBranches = (model: Ready) => {
   };
 };
 
+/** Lists without the project before this one when that takes long, once the open one is known. */
+const waitForBefore = (model: Ready) => {
+  const { switcher } = model;
+  const place = placeOf(model);
+  const isMissing = !isReady({ ...switcher, ...place });
+
+  return isMissing && isReady({ ...switcher, ...place, gaveUp: true })
+    ? [WaitForProject.make({ opening: switcher.opening })]
+    : [];
+};
+
 /** Counts one branch at a time, so that the computer stays free for the reader. */
 const countNext = (model: Ready) => {
   const folder = nextToCount(model.switcher, placeOf(model));
@@ -79,14 +90,9 @@ const goOn = (model: Ready) => {
 const searchFor = (model: Ready, query: string) => {
   const switcher = { ...model.switcher, query, isEntered: false, gaveUp: false };
   const next = countNext({ ...model, switcher });
-  const place = placeOf(model);
-  const known = isReady({ ...switcher, ...place, gaveUp: true });
+  const waits = waitForBefore({ ...model, switcher });
 
-  if (known && !isReady({ ...switcher, ...place })) {
-    return { model: next.model, run: [WaitForProject.make({ opening: switcher.opening })] };
-  }
-
-  return next;
+  return waits.length > 0 ? { model: next.model, run: waits } : next;
 };
 
 /** Opens the list of branches and goes to another one. */
@@ -119,6 +125,17 @@ export const switchingUpdates = {
     };
 
     const next = findBranches({ ...model, switcher });
+
+    return context.set(next.model).run(...next.run, ...waitForBefore(next.model));
+  }),
+  SettledIn: ReviewDefinition.update('SettledIn', (context) => {
+    const { model } = context;
+
+    if (model.state !== 'ready' || !isUnread(model.switcher)) {
+      return model;
+    }
+
+    const next = findBranches(model);
 
     return context.set(next.model).run(...next.run);
   }),

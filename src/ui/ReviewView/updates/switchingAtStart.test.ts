@@ -1,0 +1,137 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
+import { Story } from 'effect/ui/testing';
+import { expect } from 'vitest';
+
+import { loaded } from '../../../../tests/reviewStories.ts';
+import { isReady, isUnread, projectsOf } from '../../switcher.ts';
+import { WaitForProject } from '../browser.ts';
+import { ReviewMessage } from '../definition.ts';
+import { CountLeft, FindBranches, ReadReview } from '../host.ts';
+import { ReviewViewNoDeps } from '../ReviewView.ts';
+
+const branchIn = (folder: string) => ({
+  folder,
+  name: 'other',
+  isDetached: false,
+  commit: 'a',
+  isAhead: true,
+  isEdited: false,
+  remote: 'none' as const,
+  changed: 0,
+  made: 0,
+  comments: 0,
+});
+
+const here = '/repos/here';
+const there = '/repos/there';
+
+const foundHere = (before?: string) =>
+  ReviewMessage.FoundBranches({
+    repository: here,
+    found: { now: 0, branches: [branchIn('/work/other')], ...(before !== undefined && { before }) },
+  });
+
+const failed = (repository: string) =>
+  ReviewMessage.FailedBranches({ repository, message: 'It is gone.' });
+
+/** A review of one of two projects, whose branches are being read before anybody asks. */
+const startSettled = Effect.gen(function* () {
+  const story = yield* Story.make(ReviewViewNoDeps, {});
+
+  story.resolve(ReadReview, loaded);
+
+  story.given((model) =>
+    model.state === 'ready'
+      ? {
+          ...model,
+          repositories: [
+            { folder: here, name: 'here', path: '~/here', current: true },
+            { folder: there, name: 'there', path: '~/there', current: false },
+          ],
+        }
+      : model,
+  );
+
+  story.send(ReviewMessage.SettledIn()).keepPending(FindBranches);
+
+  const switcher = () => {
+    const { model } = story;
+
+    if (model.state !== 'ready') {
+      throw new Error('The review is not open.');
+    }
+
+    return { ...model.switcher, projects: projectsOf(model.repositories) };
+  };
+
+  return { story, switcher };
+});
+
+it.effect('has the branches when the list opens for the first time', () =>
+  Effect.gen(function* () {
+    const { story, switcher } = yield* startSettled;
+
+    story.resolve(FindBranches, foundHere()).keepPending(FindBranches);
+    story.resolve(FindBranches, failed(there));
+    expect(switcher()).toMatchObject({ open: false, drawn: false, counted: [] });
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+    expect(isReady(switcher())).toBe(true);
+
+    // It asks again, because a branch can have changed since.
+    story.resolve(FindBranches, foundHere()).keepPending(FindBranches);
+    story.resolve(CountLeft, ReviewMessage.CountedLeft({ folder: '/work/other', left: 1 }));
+    story.resolve(FindBranches, failed(there));
+  }),
+);
+
+it.effect('asks nothing twice when the list opens while the branches are read', () =>
+  Effect.gen(function* () {
+    const { story, switcher } = yield* startSettled;
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+    expect(switcher().finding).toEqual([here, there]);
+
+    story.send(ReviewMessage.SettledIn()).keepPending(FindBranches);
+    expect(switcher().finding).toEqual([here, there]);
+
+    story.resolve(FindBranches, foundHere()).keepPending(FindBranches);
+    story.resolve(CountLeft, ReviewMessage.CountedLeft({ folder: '/work/other', left: 1 }));
+    story.resolve(FindBranches, failed(there));
+  }),
+);
+
+it.effect('waits only a while for a slow project that was asked before the list opened', () =>
+  Effect.gen(function* () {
+    const { story, switcher } = yield* startSettled;
+
+    story.resolve(FindBranches, foundHere(there)).keepPending(FindBranches);
+    story.resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 0 }));
+    expect(switcher().gaveUp).toBe(false);
+
+    story.send(ReviewMessage.OpenedSwitcher()).keepPending(FindBranches);
+    expect(isReady(switcher())).toBe(false);
+
+    story.resolve(WaitForProject, ReviewMessage.WaitedForProject({ opening: 1 }));
+    expect(isReady(switcher())).toBe(true);
+
+    story.resolve(FindBranches, failed(there)).keepPending(FindBranches).keepPending(CountLeft);
+    story.resolve(FindBranches, foundHere()).keepPending(CountLeft);
+    story.resolve(CountLeft, ReviewMessage.CountedLeft({ folder: '/work/other', left: 1 }));
+  }),
+);
+
+it.effect('does not ask again by itself after a failure', () =>
+  Effect.gen(function* () {
+    const { story, switcher } = yield* startSettled;
+
+    expect(isUnread(switcher())).toBe(false);
+    story.resolve(FindBranches, failed(here)).keepPending(FindBranches);
+    story.resolve(FindBranches, failed(there));
+    expect(isUnread(switcher())).toBe(false);
+
+    story.send(ReviewMessage.SettledIn());
+    expect(switcher().finding).toEqual([]);
+  }),
+);
