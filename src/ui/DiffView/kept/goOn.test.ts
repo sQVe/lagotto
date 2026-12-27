@@ -10,17 +10,17 @@ const text = '@@ -1,4 +1,6 @@\n one\n+two\n three\n+four\n five\n six\n';
 const rowHeight = 20;
 
 /** Goes on from a line of the new version, where the changes are on its second and fourth row. */
-const goOnFrom = (line: number, holdsCurrent = true) => {
+const goOnFrom = (line: number, holdsCurrent = true, findsChange = false, rows = [1, 3]) => {
   // SAFETY: Only the file and the place of the block are read.
   const block = { index: 3, top: 0 } as Block;
-  const stops: Stop[] = [1, 3].map((row) => ({ block, row, line: row + 1 }));
+  const stops: Stop[] = rows.map((row) => ({ block, row, line: row + 1 }));
   const toChange = vi.fn<(index: number, change: number, isShown: boolean) => void>();
   const pickAgain = vi.fn<() => void>();
   const place = { page: 0, side: 'right' as const, line };
   const held = { place, offset: 0, top: line * rowHeight, index: 3, scroll: 0 };
 
   goOn({
-    initial: { holdsCurrent },
+    initial: { holdsCurrent, kept: { findsChange } },
     // SAFETY: Only the top is read, and only for a drawn page.
     node: { getBoundingClientRect: () => ({ top: 0 }) as DOMRect },
     mounted: new Map(),
@@ -47,6 +47,11 @@ test.for([
 
 test('goes on from the older version after a load, and not from the line on screen', () => {
   expect(goOnFrom(3, false)).toEqual({ change: undefined, isPicked: true });
+});
+
+test('goes on with the closest change above or below when the diff is another one', () => {
+  expect(goOnFrom(2, false, true, [1, 5])).toEqual({ change: 0, isPicked: false });
+  expect(goOnFrom(4, false, true, [0, 5])).toEqual({ change: 1, isPicked: false });
 });
 
 test.for([

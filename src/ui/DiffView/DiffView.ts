@@ -550,13 +550,20 @@ const drawReview = (
       const shown = { now: stillListed(same, next.listed) };
       const near = (index: number) => nearestNow(shown, arranged, index) ?? next.target;
 
-      const moved = moveKeptAndLost(view.keep(next.holdsCurrent === true), files, next.files, {
+      const seen = view.keep(next.holdsCurrent === true);
+      const current = files[seen.picked ?? seen.place?.index ?? -1];
+      const isOtherDiff = current !== undefined && sameDiff(current, next.files) === undefined;
+      const findsChange = next.takesClosest === true && isOtherDiff;
+
+      const left = findsChange ? view.keep(true) : seen;
+
+      const moved = moveKeptAndLost(left, files, next.files, {
         now: same.now,
         near,
         nearIn: (order, index) => nearestNow(same, order, index),
       });
 
-      return next.takesClosest === true ? { ...moved, takesClosest: true } : moved;
+      return next.takesClosest === true ? { ...moved, takesClosest: true, findsChange } : moved;
     },
     keep: (holdsCurrent = false): KeptReview =>
       moveKept(view.keep(holdsCurrent), files, files, { now: samePlace, near: samePlace }),

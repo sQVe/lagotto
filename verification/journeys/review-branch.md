@@ -1359,8 +1359,9 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
    and the words of the row while they are shown. Expect neither over the name of the file.
 9. Go to the second file with edits and press Ctrl+R without editing anything. Expect the same
    edits, file and place, and no glimpse of the whole branch. Edit a third file and press Ctrl+R.
-   Expect its edits, still under “Since”. Press U and expect the whole branch with that edit. Change
-   a picture and load. Expect the comparison to say that a binary file changed.
+   Expect its edits, still under “Since”. Edit lines around the current change of a long file, load
+   and expect the closest edit to be the current one. Press U and expect the whole branch with that
+   edit. Change a picture and load. Expect the comparison to say that a binary file changed.
 10. Make the folder `lagotto/loads` in `XDG_DATA_HOME` read-only, edit and load. Expect a message
     that the next load cannot say what is new, and a review that works. Make it writable again.
 11. Load an edit, press U, then pick another branch to compare with. Expect the whole branch and no

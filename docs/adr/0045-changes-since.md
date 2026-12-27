@@ -79,7 +79,7 @@ Loading newer changes keeps the view that the reader chose, because a load shoul
 Read the newer review and its comparison before showing either, so that the other view never flashes
 by. Show the whole branch when no edits are left, and for another branch or base. Newer edits can
 move the start, which takes the line that the reader was at out of the comparison. Go on at the
-closest line then.
+closest edit then.
 
 Marks stay those of the whole review. A line viewed in the comparison is marked where the whole
 review shows the same line. An edit that only the comparison shows, such as a line that was put

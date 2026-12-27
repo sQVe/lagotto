@@ -46,6 +46,8 @@ export interface KeptReview {
   readonly sameBase: ReadonlySet<number>;
   /** Whether the closest line will do when the code is gone, instead of the start of its file. */
   readonly takesClosest?: boolean;
+  /** Whether the place is that of the current change, to go on at the closest one in another diff. */
+  readonly findsChange?: boolean;
   /** Nothing when the reader went elsewhere since. */
   readonly lost?: KeptLost | undefined;
 }

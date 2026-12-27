@@ -227,7 +227,7 @@ const goneFrom = (model: Ready, whole: Ready, next: Ready): Pick<Ready, 'gone' |
 
   return next.gone === undefined || isLeft === undefined
     ? Struct.pick(next, ['gone', 'reached'])
-    : { gone: undefined, reached: whole.reached };
+    : { gone: undefined, reached: whole.baseNotice ?? 'Loaded changes' };
 };
 
 /** Goes on among the edits after a load, and keeps the way back to the whole of it. */
