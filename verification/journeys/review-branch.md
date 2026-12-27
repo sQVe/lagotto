@@ -382,7 +382,8 @@ Use a TypeScript branch where a changed file calls a function from a file that d
 6. Search for a name with Ctrl+F, go through the lines with the arrows and press D on one. Expect
    the name in that line, and Backspace to return to that line of the search.
 7. Look up a property of an object. Expect the words “Lagotto cannot tell where this is defined” and
-   the places with the same name apart, closed with their number when there are more than 20.
+   the places with the same name apart, closed with their number when there are more than 20. Look
+   up a member of an enum where it is used. Expect its definition among those places.
 8. Look up a name that is imported from a package, and one from a file that the branch deletes.
    Expect “Imported from”, the module, and “where Lagotto finds no definition” for both.
 9. Look up a name on a removed line. Expect places from before the change.

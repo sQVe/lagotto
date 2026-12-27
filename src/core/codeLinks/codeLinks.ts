@@ -268,14 +268,50 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     return false;
   });
 
-  const findPlaces = Effect.fnUntraced(function* (name: string, target: Target | undefined) {
+  /** Whether a place defines what a name may lead to, so that a look from there lists that name. */
+  const mayDefine = Effect.fnUntraced(function* (
+    place: Place,
+    target: Target | undefined,
+    asked: string,
+    name: Name,
+  ) {
+    if (!target || !isDefinition(target, place)) {
+      return false;
+    }
+
+    const reach = yield* reachOf(target);
+    const isOwnFile = asked === target.path;
+    const isReached = isOwnFile || reach !== 'inside';
+
+    return isReached && isOpen(name, undefined, reach, isOwnFile);
+  });
+
+  const findPlaces = Effect.fnUntraced(function* (
+    asked: string,
+    name: Name,
+    target: Target | undefined,
+  ) {
     const uses: Place[] = [];
     const unlinked: { readonly text: string; readonly place: Place }[] = [];
     const looked = new Set<string>();
     /** An import or an export can give the target more names. */
-    const names = new Set([name, target?.binding.name ?? name]);
+    const names = new Set([name.text, target?.binding.name ?? name.text]);
     const imports = new Set<string>();
     const reach = target ? yield* reachOf(target) : 'open';
+
+    const isPossible = Effect.fnUntraced(function* (
+      written: Name,
+      place: Place,
+      other: Target | undefined,
+    ) {
+      if (isOpen(written, other, reach, place.path === target?.path)) {
+        return true;
+      }
+
+      const isDefinitionOpen = !target && written.text === name.text;
+
+      return isDefinitionOpen && (yield* mayDefine(place, other, asked, name));
+    });
 
     const lookIn = Effect.fnUntraced(function* (path: string) {
       const found = yield* readNames(path);
@@ -288,7 +324,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
 
         if (leadsThere) {
           names.add(text);
-        } else if (isOpen(written, other, reach, path === target?.path)) {
+        } else if (yield* isPossible(written, place, other)) {
           unlinked.push({ text, place });
         }
 
@@ -345,7 +381,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     }
 
     const target = yield* targetOf(path, name);
-    const places = yield* findPlaces(name.text, target);
+    const places = yield* findPlaces(path, name, target);
     const definitions = target?.binding.definitions ?? [];
     const from = target?.from;
 

@@ -310,6 +310,55 @@ it.effect('lists the places that may use a name in a way that it does not follow
   }),
 );
 
+it.effect('lists the definitions that a name may lead to, as they list that name', () =>
+  Effect.gen(function* () {
+    const list = 'export enum Status { ‸Paid }\n';
+    const sent = "import { Status } from './a';\nshow(Status.‸Paid);\n";
+    const property = 'export class A { constructor(readonly ‸path: string) {} }\n';
+    const held = 'export const make = () => {\n  const ‸total = 1;\n  return { total };\n};\n';
+    const top = 'export const ‸total = 1;\n';
+
+    for (const [definition, use, place] of [
+      [list, sent, 'a.ts:1:21'],
+      [property, 'item.‸path;\n', 'a.ts:1:38'],
+      [held, 'item.‸total;\n', 'a.ts:2:8'],
+      [top, 'item.‸total;\n', 'a.ts:1:13'],
+      [top, '‸total;\n', 'a.ts:1:13'],
+    ] as const) {
+      const [line = '', start = ''] = place.split(':').slice(1);
+      const asked = yield* follow({ 'a.ts': definition.replace('‸', ''), 'b.ts': use });
+      const back = yield* follow({ 'a.ts': definition, 'b.ts': use.replace('‸', '') });
+
+      expect(asked?.defined).toEqual([]);
+      expect(asked?.unsure).toContain(['a.ts', line, start].join(':'));
+      expect(back?.unsure?.some((at) => at.startsWith('b.ts'))).toBe(true);
+    }
+  }),
+);
+
+it.effect('leaves out a definition that a name cannot lead to', () =>
+  Effect.gen(function* () {
+    const local = 'export function f(path: string) {\n  const total = path;\n  return total;\n}\n';
+    const module = "import * as all from './c';\nall.‸total;\n";
+
+    for (const use of ['item.‸path;\n', 'item.‸total;\n', '‸total;\n']) {
+      const found = yield* follow({ 'a.ts': local, 'b.ts': use });
+
+      expect(found?.unsure).toHaveLength(1);
+    }
+
+    // It leads to a name of that module, and to no property of another object.
+    const found = yield* follow({
+      'a.ts':
+        'const make = () => {\n  const total = 1;\n  return { total };\n};\nexport { make };\n',
+      'b.ts': module,
+      'c.ts': 'export {};\n',
+    });
+
+    expect(found?.unsure).toEqual(['b.ts:2:4']);
+  }),
+);
+
 it.effect('leaves out a member of a module that leads elsewhere', () =>
   Effect.gen(function* () {
     const found = yield* follow({
