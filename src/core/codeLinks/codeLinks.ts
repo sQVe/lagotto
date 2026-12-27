@@ -14,6 +14,8 @@ export interface Sources<E, R> {
   readonly has: (path: string) => boolean;
   /** Answers nothing for a file that is too long to hold. */
   readonly read: (path: string) => Effect.Effect<string | undefined, E, R>;
+  /** Gets files ready to read, all at once. Reading them one by one is slow. */
+  readonly prepare: (paths: readonly string[]) => Effect.Effect<void, E, R>;
   /** Lists the files that hold one of these texts, in the order to show them. */
   readonly containing: (texts: readonly string[]) => Effect.Effect<readonly string[], E, R>;
   /** Counts the files in languages without rules that hold one of these words. */
@@ -120,6 +122,13 @@ const importsOf = (path: string) => {
   return [file, ...(folder === undefined ? [] : [folder]), `.'`, `."`, `/'`, `/"`];
 };
 
+/** Every link that a lookup follows from a file. */
+const linksIn = (path: string, { names, exports }: FileNames) => {
+  const links = [...names.map(({ link }) => link), exports.get('default'), exports.get(assigned)];
+
+  return links.flatMap((link) => (link ? [{ path, link }] : []));
+};
+
 /** Follows links through the files that pass them on. */
 const follower = <E, R>(
   has: Sources<E, R>['has'],
@@ -206,6 +215,7 @@ const follower = <E, R>(
 export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
   has,
   read,
+  prepare,
   containing,
   countOthers,
 }: Sources<E, R>): Effect.fn.Return<CodeLinks<E, R>> {
@@ -237,6 +247,32 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
   });
 
   const follow = follower(has, readNames);
+
+  const isUnread = (path: string) => hasRules(path) && !known.has(path);
+
+  /** Reads the files that the names of these files lead through, all of each step at once. */
+  const readAhead = Effect.fnUntraced(function* (paths: readonly string[]) {
+    const needed = new Set(paths);
+
+    // An unread file counts as one without names, so what it leads to waits for the next step.
+    const look = follower<E, R>(has, (path) => {
+      needed.add(path);
+
+      return Effect.succeed(known.get(path) ?? noNames);
+    });
+
+    let files = paths.filter(isUnread);
+
+    do {
+      yield* prepare(files);
+      yield* Effect.forEach(files, readNames);
+
+      const links = paths.flatMap((path) => linksIn(path, known.get(path) ?? noNames));
+
+      yield* Effect.forEach(links, ({ path, link }) => look(path, link));
+      files = Array.from(needed).filter(isUnread);
+    } while (files.length > 0);
+  });
 
   const targetOf = Effect.fnUntraced(function* (path: string, { link, meaning }: Name) {
     const target = link && (yield* follow(path, link));
@@ -347,6 +383,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
 
     if (target) {
       looked.add(target.path);
+      yield* readAhead([target.path]);
       yield* lookIn(target.path);
     }
 
@@ -356,6 +393,8 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     while (!isDone) {
       const files = yield* containing([...names, ...imports]);
       const left = files.filter((path) => !looked.has(path));
+
+      yield* readAhead(left);
 
       for (const path of left) {
         looked.add(path);
@@ -386,6 +425,8 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     if (!name) {
       return undefined;
     }
+
+    yield* readAhead([path]);
 
     const target = yield* targetOf(path, name);
     const places = yield* findPlaces(path, name, target);

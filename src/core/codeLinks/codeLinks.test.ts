@@ -18,6 +18,7 @@ const follow = Effect.fn('follow')(function* (marked: Files) {
   const { find } = yield* codeLinks({
     has: (name) => files.has(name),
     read: (name) => Effect.succeed(files.get(name) ?? ''),
+    prepare: () => Effect.void,
     containing: (texts) =>
       Effect.sync(() =>
         Array.from(files.keys()).filter((name) =>
@@ -543,6 +544,7 @@ it.effect('finds the uses of two names in one file that are asked for at once', 
 
         return Effect.as(met, files.get(path) ?? '');
       },
+      prepare: () => Effect.void,
       containing: () => Effect.as(beforeUses, ['b.ts']),
       countOthers: () => Effect.succeed(0),
     });
