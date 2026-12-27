@@ -377,9 +377,11 @@ Use a TypeScript branch where a changed file calls a function from a file that d
    the name in that line, and Backspace to return to that line of the search.
 7. Look up a property of an object. Expect the words “Lagotto cannot tell where this is defined” and
    the places with the same name apart, closed with their number when there are more than 20.
-8. Look up a name on a removed line. Expect places from before the change.
-9. Click a blank line of Markdown or press D before you click anything. Expect “No name to look up
-   here”.
+8. Look up a name that is imported from a package, and one from a file that the branch deletes.
+   Expect “Imported from”, the module, and “where Lagotto finds no definition” for both.
+9. Look up a name on a removed line. Expect places from before the change.
+10. Click a blank line of Markdown or press D before you click anything. Expect “No name to look up
+    here”.
 
 ## Search the text
 

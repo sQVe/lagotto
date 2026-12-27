@@ -25,7 +25,9 @@ const describe = ({ definitions, uses, unknown, from, tooLong }: FoundName['foun
     return ['Lagotto cannot tell where this is defined' + others, skipped].join(' ').trim();
   }
 
-  const origin = from === undefined ? '' : `Defined in ${from}, which Lagotto does not read.`;
+  const origin =
+    from === undefined ? '' : `Imported from ${from}, where Lagotto finds no definition.`;
+
   const isAlone = uses.total + unknown.total + tooLong === 0;
 
   return [origin, isAlone ? 'Not used anywhere else.' : skipped].filter(Boolean).join(' ');
