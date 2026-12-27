@@ -19,7 +19,12 @@
 Install Git and use Linux or macOS. Run `pnpm dev` for the browser or `pnpm dev:desktop` for
 Electron. The T3 actions **Dev** and **Desktop** do the same with the worktree of the thread, and T3
 stops them when the thread settles. The desktop command needs a graphical session and downloads
-Electron on its first run. Restart it after editing main, host or preload code.
+Electron on its first run.
+
+The page does not reload by itself when the code or the styles of Lagotto change, because that would
+cut off a comment that somebody is writing. A change to an HTML file or to `vite.config.ts` still
+reloads it. Reload the page in the browser to see new code, and restart the desktop app. Restart
+both after editing host code.
 
 To read reviews rather than change Lagotto, run `pnpm start`. It opens the desktop app much sooner,
 from a build that it makes once for each commit. It takes `--repo` too, and shares its lock and

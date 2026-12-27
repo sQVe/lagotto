@@ -121,6 +121,11 @@ export const serveBrowser = Effect.fn('serveBrowser')(function* (
           },
           plugins: [
             {
+              name: 'stay',
+              // A reload would cut off a comment, and its next letters would run hotkeys.
+              hotUpdate: () => [],
+            },
+            {
               name: 'worktree',
               transformIndexHtml: (html: string) =>
                 title.length === 0
