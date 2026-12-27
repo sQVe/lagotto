@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { hash } from 'node:crypto';
 
 import { Effect, FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -35,7 +36,8 @@ export interface Listed {
   readonly status: string;
   /** The mode of its new version. */
   readonly mode: string;
-  /** The id of its new version. */
+  /** The ids of its old and its new version. */
+  readonly old: string;
   readonly object: string;
 }
 
@@ -186,6 +188,18 @@ const writeUnedited = Effect.fn('writeUnedited')(function* (
   return { entries, parts };
 });
 
+/** Tells the diff of each file from an earlier one, also by the lines that only a comment adds. */
+const versionIds = ({ listed }: Diff, commented: readonly CommentedFile[]) => {
+  const edited = new Map(listed.map((file) => [file.path, file]));
+  const lines = new Map(commented.map((file) => [file.path, file.lines]));
+
+  return (path: string, unedited: string | undefined) => {
+    const parts = [edited.get(path) ?? unedited, lines.get(path)];
+
+    return hash('sha1', JSON.stringify(parts), 'base64url');
+  };
+};
+
 /** Shows what changed since an earlier version, and the lines that comments are about. */
 export const openSince = Effect.fn('openSince')(
   function* (
@@ -272,7 +286,14 @@ export const openSince = Effect.fn('openSince')(
       return { ...found, files: here, added: found.added + found.files.length - here.length };
     });
 
-    return { ...served, files: shown, findChanges };
+    const versionOf = versionIds(edits, commented);
+
+    const versioned = Array.from(shown, (file) => ({
+      ...file,
+      version: versionOf(file.path, file.old),
+    }));
+
+    return { ...served, files: versioned, findChanges };
   },
   Effect.mapError((error) => new ReviewError({ message: error.message })),
 );

@@ -90,8 +90,13 @@ it.live(
 
       const asked = { folder: review.folder };
 
-      const read = (version: number, branch = review.branch) =>
-        readWithEdits(connections, version, branch, asked);
+      const read = (version: number, other: { branch?: string; base?: string } = {}) =>
+        readWithEdits(
+          connections,
+          version,
+          { branch: review.branch, base: review.base, ...other },
+          asked,
+        );
 
       const without = yield* read(1);
       yield* connections.use(1);
@@ -109,9 +114,9 @@ it.live(
       const client = yield* connections.current;
       expect(JSON.stringify(yield* client.readPage({ index: 0 }))).toContain('Added since.');
 
-      const other = yield* read(3, 'other');
-      yield* connections.use(3);
-      expect(other).not.toHaveProperty('edits');
+      expect(yield* read(3, { branch: 'other' })).not.toHaveProperty('edits');
+      expect(yield* read(4, { base: 'other' })).not.toHaveProperty('edits');
+      yield* connections.use(4);
       const whole = yield* connections.current;
       expect((yield* whole.findSince())?.edits).toBe(1);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

@@ -78,6 +78,9 @@ const waitForComment = waitWhile(isStartingComment);
 /** What is on its way would have no comment to go to, or end up in the next review. */
 const waitForSending = waitWhile(isSendingComment);
 
+/** Which edits since an earlier load are on screen, to show those again. */
+const EditsOf = Schema.Struct({ branch: Schema.String, base: Schema.String });
+
 /** Asks what was edited since an earlier load. */
 const askSince = Effect.fn('askSince')(function* (client: Client) {
   const found = yield* client.findSince();
@@ -109,7 +112,7 @@ const readNow = Effect.fn('readNow')(function* (
 export const readWithEdits = Effect.fn('readWithEdits')(function* (
   { apart, open }: Connections['Service'],
   version: number,
-  branch: string,
+  { branch, base }: typeof EditsOf.Type,
   asked: Parameters<typeof readNow>[1],
 ) {
   const openView = (id: string, view: 'since' | 'whole') =>
@@ -129,12 +132,11 @@ export const readWithEdits = Effect.fn('readWithEdits')(function* (
           : undefined;
       });
 
-      const isSameBranch = whole.review.branch === branch;
+      // Another window can have picked another base.
+      const isSame = whole.review.branch === branch && whole.review.base === base;
 
       // Without the edits there is still the whole branch, which then says what went wrong.
-      const edits = isSameBranch
-        ? yield* Effect.orElseSucceed(readEdits, () => undefined)
-        : undefined;
+      const edits = isSame ? yield* Effect.orElseSucceed(readEdits, () => undefined) : undefined;
 
       if (!edits) {
         yield* openView(id, 'whole');
@@ -153,8 +155,7 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
     base: Schema.optionalKey(PickedBase),
     /** Whether the reader asked for another review, so that a new comment without text can go. */
     leaves: Schema.optionalKey(Schema.Literal(true)),
-    /** The branch whose edits since an earlier load are on screen, to show those again. */
-    editsOf: Schema.optionalKey(Schema.String),
+    editsOf: Schema.optionalKey(EditsOf),
   },
   success: ReviewMessage,
   mode: 'switch',

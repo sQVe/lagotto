@@ -40,11 +40,13 @@ export const nextFolder = ({ load }: Pick<Ready, 'load'>): string | undefined =>
   load.step === 'none' ? undefined : load.folder;
 
 /** Another worktree or base is another comparison, which starts with all of it. */
-const stayAmongEdits = (model: Ready): { editsOf?: string } => {
+const stayAmongEdits = (model: Ready): { editsOf?: Pick<Ready['review'], 'branch' | 'base'> } => {
   const { folder, base } = model.load;
   const isSameReview = folder === undefined && base === undefined;
 
-  return isSameReview && isSince(model) ? { editsOf: model.review.branch } : {};
+  return isSameReview && isSince(model)
+    ? { editsOf: Struct.pick(model.review, ['branch', 'base']) }
+    : {};
 };
 
 /** What to do next for a load: wait for what is being saved, save what failed before, or read. */

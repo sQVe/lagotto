@@ -39,12 +39,13 @@ const readListed = (entries: readonly string[]) => {
   const listed: Listed[] = [];
 
   for (let next = 0; next < entries.length;) {
-    const record = entries[next++]?.split(' ') ?? [];
-    const status = record.at(-1)?.charAt(0) ?? '';
+    const entry = entries[next++] ?? '';
+    const [, mode = '', old = '', object = '', kind = ''] = entry.split(' ');
+    const status = kind.charAt(0);
     const from = entries[next++] ?? '';
     const path = status === 'R' || status === 'C' ? (entries[next++] ?? '') : from;
 
-    listed.push({ path, from, status, mode: record[1] ?? '', object: record[3] ?? '' });
+    listed.push({ path, from, status, mode, old, object });
   }
 
   return listed;

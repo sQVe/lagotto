@@ -8,7 +8,7 @@ import { choices, foundSince, marks, review } from '../../../../tests/reviewStor
 import { linesFrom } from '../../../core/lineRanges.ts';
 import type { Marks, Review } from '../../../core/review.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
-import { FocusDiff } from '../browser.ts';
+import { FocusDiff, WaitForNotice } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadAgain, ReadReview, SaveMarks, ShowLoaded, UseVersion } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -337,13 +337,21 @@ it.effect('stays quiet about edits that were seen when a load brings nothing', (
   }),
 );
 
-it.effect('loads the whole branch when no edits are left, and asks again what changed', () =>
+it.effect('loads the whole branch, and asks again what changed', () =>
   Effect.gen(function* () {
     const story = yield* start;
 
     story.send(pressed).resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
     story.send(ReviewMessage.RequestedLoad());
-    story.expectExact(ReadAgain.make({ version: 2, folder: '/work/topic', editsOf: 'topic' }));
+
+    story.expectExact(
+      ReadAgain.make({
+        version: 2,
+        folder: '/work/topic',
+        editsOf: { branch: 'topic', base: 'main' },
+      }),
+    );
+
     story.resolve(ReadAgain, shown(2, reviewOf([...all, 'd.ts']))).resolve(UseVersion, used);
     expect(story.model).toMatchObject({ since: undefined, whole: undefined, updated: [3] });
 
@@ -369,7 +377,14 @@ it.effect('stays among the edits, at the same file, when the reader loads there'
     story.send(ReviewMessage.ChangedClosed({ closed: [0] }));
 
     story.send(ReviewMessage.RequestedLoad());
-    story.expectExact(ReadAgain.make({ version: 2, folder: '/work/topic', editsOf: 'topic' }));
+
+    story.expectExact(
+      ReadAgain.make({
+        version: 2,
+        folder: '/work/topic',
+        editsOf: { branch: 'topic', base: 'main' },
+      }),
+    );
 
     story.resolve(ReadAgain, {
       ...shown(2, reviewOf([...all, 'e.ts'])),
@@ -397,6 +412,81 @@ it.effect('stays among the edits, at the same file, when the reader loads there'
     story.expectExact(ShowLoaded.make({ version: 3, id: 'loaded', view: 'whole' }));
     story.resolve(ShowLoaded, shown(3, reviewOf([...all, 'e.ts']))).resolve(UseVersion, used);
     expect(story.model).toMatchObject({ whole: undefined, since: { edits: 3 } });
+  }),
+);
+
+/** Loads while the edits are on screen, and finds these files with edits again. */
+const loadAmong = (
+  version: number,
+  {
+    whole = all,
+    listed,
+    edited = listed,
+  }: Record<'listed', readonly string[]> & Partial<Record<'whole' | 'edited', readonly string[]>>,
+) => {
+  const edits = foundSince({ opened: version, files: editsIn(edited) });
+
+  return {
+    ...shown(version, reviewOf(whole)),
+    edits: {
+      found: Struct.omit(edits, ['_tag', 'version']),
+      review: reviewOf(listed, version),
+      marks,
+      comments: { shown: [] },
+    },
+  };
+};
+
+it.effect('goes to the next file with edits, and says only when a file left the whole branch', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(pressed).resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
+    story.send(ReviewMessage.RequestedLoad());
+    // The first one shows only for its comment.
+    story.resolve(ReadAgain, loadAmong(2, { listed: ['a.ts', 'b.ts'], edited: ['b.ts'] }));
+    story.resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ selected: 1, gone: undefined, reached: 'Loaded changes' });
+
+    story.send(ReviewMessage.RequestedLoad());
+    story.resolve(ReadAgain, loadAmong(3, { whole: ['a.ts'], listed: ['a.ts'] }));
+    story.resolve(UseVersion, used).expectExact(WaitForNotice.make({}));
+    expect(story.model).toMatchObject({ selected: 0, gone: 'b.ts is no longer in the diff.' });
+    story.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
+  }),
+);
+
+it.effect('goes back to the file that the reader came from, also when a load brings it edits', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(ReviewMessage.ViewedFile({ index: 0 }));
+    story.send(pressed).resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
+    story.send(ReviewMessage.RequestedLoad());
+    story.resolve(ReadAgain, loadAmong(2, { listed: ['a.ts', 'c.ts'] })).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ selected: 1 });
+
+    story
+      .send(pressed)
+      .resolve(ShowLoaded, shown(3, reviewOf(all)))
+      .resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({ selected: 0, startsAt: 0 });
+  }),
+);
+
+it.effect('keeps a kind that only the edits have while the reader loads there', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const edits = withKinds(reviewOf(['b.ts', 'c.ts'], 1));
+    const next = loadAmong(2, { whole: ['c.ts'], listed: ['b.ts', 'c.ts'] });
+
+    story.send(pressed).resolve(ShowLoaded, shown(1, edits)).resolve(UseVersion, used);
+    story.send(ReviewMessage.PickedKind({ kind: 'Docs' }));
+    story.send(ReviewMessage.RequestedLoad());
+    story.resolve(ReadAgain, { ...next, edits: { ...next.edits, review: edits } });
+    story.resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ kinds: ['Docs'], version: 2 });
   }),
 );
 
