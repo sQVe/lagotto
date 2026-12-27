@@ -36,6 +36,15 @@ test.for([
   },
 );
 
+test('keeps the old newline when removed lines follow on the next page', () => {
+  const block = { file: { ...file, pages: [97, 1] }, page: 0 };
+  const diff = parseDiff(block, '@@ -1,96 +1,96 @@\n' + ' a\n'.repeat(96) + note, 0);
+
+  expect(diff?.hunks[0]).toMatchObject({ noEOFCRDeletions: false, noEOFCRAdditions: true });
+  expect(diff?.deletionLines.at(-1)).toBe('a\n');
+  expect(diff?.deletionCharacterCount).toBe(192);
+});
+
 const line = Schema.Struct({
   text: Schema.Literals(['a', ' b', '\\', '-', '+c']),
   kind: Schema.Literals([' ', '-', '+']),

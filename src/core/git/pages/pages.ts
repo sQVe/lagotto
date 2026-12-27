@@ -191,8 +191,6 @@ const addsHidden = (data: Buffer, isStart: boolean) => {
   return holdsHidden(shown);
 };
 
-const sum = (rows: readonly number[]) => rows.reduce((total, count) => total + count, 0);
-
 export const startsOf = (slices: readonly Slice[]): Start[] =>
   slices.map(({ left, right, deletions, additions }): Start => [
     deletions > 0 ? left : left + 1,
@@ -322,8 +320,20 @@ export const indexPatch = (
       file.commented = two.commented;
     }
 
-    // Both layouts have the same pages unless a line replaces another, which takes a row more.
-    if (sum(one.rows) !== sum(two.rows)) {
+    // A replacement can shift a page boundary even when a missing newline offsets the extra row.
+    const samePages =
+      one.rows.length === two.rows.length &&
+      one.slices.every((slice, index) => {
+        const other = two.slices[index];
+
+        return (
+          one.rows[index] === two.rows[index] &&
+          slice.deletions === other?.deletions &&
+          slice.additions === other.additions
+        );
+      });
+
+    if (!samePages) {
       file.unified = {
         first: add(one.slices),
         pages: one.rows,

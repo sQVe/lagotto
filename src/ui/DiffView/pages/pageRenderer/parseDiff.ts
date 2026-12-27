@@ -3,24 +3,37 @@ import type { FileDiffMetadata } from '@pierre/diffs';
 
 import type { Block } from '../../layout/reviewLayout.ts';
 
+const continues = ({ file, page }: Pick<Block, 'file' | 'page'>) => {
+  const layout = file.unified && page >= file.unified.first ? file.unified : file;
+  const next = page - layout.first + 1;
+
+  return next < layout.pages.length && layout.breaks?.includes(next) !== true;
+};
+
 /**
  * With whitespace hidden, Git can note a missing final newline at an unchanged line that the old
  * version goes on after. Pierre then takes the line break from both versions, draws the next removed
  * line as a part of this one, and says below the last one that the old version has no final newline.
  */
-const endLines = (diff: FileDiffMetadata) => {
+const endLines = (diff: FileDiffMetadata, block: Pick<Block, 'file' | 'page'>) => {
   const { deletionLines: lines } = diff;
+  const [hunk] = diff.hunks;
+
+  if (hunk?.noEOFCRDeletions !== true) {
+    return;
+  }
+
+  const sharedEnd = hunk.hunkContent.at(-1)?.type === 'context';
+  const count = sharedEnd && continues(block) ? lines.length : lines.length - 1;
 
   for (const [index, line] of lines.entries()) {
-    if (index < lines.length - 1 && !line.endsWith('\n')) {
+    if (index < count && !line.endsWith('\n')) {
       lines[index] = line + '\n';
       diff.deletionCharacterCount++;
     }
   }
 
-  const [hunk] = diff.hunks;
-
-  if (hunk && lines.at(-1)?.endsWith('\n') === true) {
+  if (lines.at(-1)?.endsWith('\n') === true) {
     hunk.noEOFCRDeletions = false;
   }
 };
@@ -47,7 +60,7 @@ export const parseDiff = (
     return null;
   }
 
-  endLines(fileDiff);
+  endLines(fileDiff, block);
   fileDiff.name = block.file.path;
   fileDiff.cacheKey = session + ':' + block.page;
 
