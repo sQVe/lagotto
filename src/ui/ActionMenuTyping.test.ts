@@ -1,6 +1,5 @@
 import { layer } from '@effect/vitest';
 import { Effect } from 'effect';
-import { TestClock } from 'effect/testing';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { expect } from 'vitest';
@@ -30,17 +29,22 @@ const props = {
 const anchor = { x: 0, y: 0, width: 0, height: 0 };
 
 layer(TestHost.layer(), { buildPerTest: true })('ActionMenu typing', (it) => {
-  it.effect('typing marks a row by the name it shows, and no other row by a hotkey', () =>
+  it.effect('goes one row at a time, also onto a dimmed one, where Enter runs nothing', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(ActionMenu, props);
+      const play = yield* HtmlPlay.make(ActionMenu, { ...props, deleted: [0] });
       const highlighted = Locator.attr('data-highlighted', '');
+      const menu = HtmlLocator.role('menu');
 
       yield* play.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
-      yield* play.keydown(HtmlLocator.role('menu'), 'o');
-      yield* play.expect(highlighted).toHaveCount(0);
-      yield* TestClock.adjust('2 seconds');
-      yield* play.keydown(HtmlLocator.role('menu'), 'p');
+      yield* play.keydown(menu, 'Home');
+      yield* play.expect(highlighted).toHaveText('Beside diffO');
+      yield* play.keydown(menu, 'ArrowDown');
+      yield* play.expect(highlighted).toHaveText('In editorE');
+      yield* play.keydown(highlighted, 'Enter');
+      yield* play.keydown(menu, 'ArrowDown');
       yield* play.expect(highlighted).toHaveText('Path');
+      yield* play.keydown(menu, 'ArrowUp');
+      yield* play.expect(highlighted).toHaveText('In editorE');
       expect(play.root.emitted).toEqual([{ _tag: 'OpenedMenu' }]);
     }),
   );

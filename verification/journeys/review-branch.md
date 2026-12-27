@@ -1147,9 +1147,12 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    expect the word.
 5. With the keyboard alone, open the menu of a file in the tree and of a selection with Shift+F10.
    Expect it beside what it is for, with its first action marked. Go through every group with the
-   arrow keys. In the menu of the file, type `path` and expect Path marked. Wait, type O and expect
-   nothing marked or run. Press Escape and expect the focus back where it was. Select the start of a
-   long line, scroll it out of view sideways and expect the menu inside the diff.
+   arrow keys. In the menu of the file, type `path` and expect Path marked. Wait a second between
+   letters from here. Type O, E and V, and expect the row that shows the letter marked and nothing
+   run. Type C twice and expect Path and then File name. Collapse the file, open its menu again,
+   type E and expect In editor marked, not Expand file. Press Escape and expect the focus back where
+   it was. Select the start of a long line, scroll it out of view sideways and expect the menu
+   inside the diff.
 6. Make the clipboard refuse, for example by replacing `navigator.clipboard.write` and `writeText`
    in the console. Copy selected code, rendered Markdown and the branch name. Expect “Could not
    copy” each time, gone after four seconds. Let the clipboard work, copy again right after a
