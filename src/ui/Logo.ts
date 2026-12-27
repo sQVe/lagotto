@@ -7,7 +7,7 @@ export const LogoMessage = UiSchema.TaggedEnum({
   CompletedSniff: {},
 });
 
-const drawing = '/assets/icons/lagotto.svg';
+const drawing = new URL('../../assets/icons/lagotto.svg?no-inline', import.meta.url).href;
 const Dog = Html.ref('Dog', 'svg');
 
 /** The dog sniffs when clicked. That is only for fun, so it is an image and not a button. */

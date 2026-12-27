@@ -1,4 +1,4 @@
-import { resolve as resolvePath } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Config, Effect, Option, Schema } from 'effect';
@@ -6,6 +6,8 @@ import type { IpcMainEvent, MessagePortMain } from 'electron';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, utilityProcess } from 'electron';
 
 import { rowHeights } from '../kit/style/rowHeights.ts';
+import { allowBuiltPage, serveBuiltPage } from './desktop/builtPage.ts';
+import { pageUrl } from './desktop/pageFile.ts';
 import { HostQuestion } from './hostMessages.ts';
 import type { HostRequest } from './hostMessages.ts';
 import { textFieldMenu } from './textFieldMenu.ts';
@@ -33,7 +35,7 @@ const readFrame = `(() => {
 /** Starts the host in its own process, because each start of Git holds up the one that it is in. */
 const startHost = Effect.acquireRelease(
   Effect.sync(() => {
-    const child = utilityProcess.fork(resolvePath('.lagotto-dev/hostProcess.mjs'), [], {
+    const child = utilityProcess.fork(join(import.meta.dirname, 'hostProcess.mjs'), [], {
       serviceName: 'Lagotto host',
     });
 
@@ -56,17 +58,25 @@ const startHost = Effect.acquireRelease(
     }),
 );
 
+allowBuiltPage();
+
 let released = false;
 
 const main = Effect.gen(function* () {
   const root = Option.getOrUndefined(yield* Config.option(Config.String('LAGOTTO_REPO')));
-  const url = yield* Config.String('LAGOTTO_URL');
+  // Only a development server names one.
+  const served = Option.getOrUndefined(yield* Config.option(Config.String('LAGOTTO_URL')));
+  const url = served ?? pageUrl;
   // A run for one folder is for a check, and must not change where the reader left Lagotto.
   const isTrial = root !== undefined;
   const dropped = new Set<string>();
 
   app.setPath('userData', resolvePath('.lagotto-dev/userData'));
   yield* Effect.promise(() => app.whenReady());
+
+  if (served === undefined) {
+    serveBuiltPage(join(import.meta.dirname, 'page'));
+  }
 
   const { child, ended, send } = yield* startHost;
 
@@ -80,7 +90,7 @@ const main = Effect.gen(function* () {
     titleBarOverlay: { height: rowHeights.windowHeader },
     icon: resolvePath('assets/icons/lagotto-256.png'),
     webPreferences: {
-      preload: resolvePath('.lagotto-dev/preload.cjs'),
+      preload: join(import.meta.dirname, 'preload.cjs'),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

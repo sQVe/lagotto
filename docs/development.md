@@ -21,6 +21,11 @@ Electron. The T3 actions **Dev** and **Desktop** do the same with the worktree o
 stops them when the thread settles. The desktop command needs a graphical session and downloads
 Electron on its first run. Restart it after editing main, host or preload code.
 
+To read reviews rather than change Lagotto, run `pnpm start`. It opens the desktop app much sooner,
+from a build that it makes once for each commit. It takes `--repo` too, and shares its lock and
+window state with `pnpm dev:desktop`, so only one of them runs in a checkout. `pnpm build` makes the
+build without starting the app, and only while neither of them runs.
+
 Both commands open the review that you were in last. Pass `--repo <path>`, or `--repo .` for the
 current worktree, to review a checkout and leave alone where you were in your own reviews. Do so for
 every check of a change. Only the desktop app can open a project by itself. Lagotto compares the
