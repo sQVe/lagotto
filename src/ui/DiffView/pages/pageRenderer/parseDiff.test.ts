@@ -60,3 +60,11 @@ it.effect.prop(
       expect(withoutEnd(diff?.additionLines)).toBe(version('-'));
     }),
 );
+
+test('keeps each character of a line in its place when HTML would drop the empty bytes', () => {
+  const source = 'key\0value\0new words';
+  const [drawn = ''] = parse(`-old\n+${source}\n`)?.additionLines ?? [];
+
+  expect(drawn).not.toContain('\0');
+  expect(drawn.indexOf('words')).toBe(source.indexOf('words'));
+});

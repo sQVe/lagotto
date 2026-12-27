@@ -19,6 +19,12 @@ const endLines = (diff: FileDiffMetadata) => {
   }
 };
 
+/**
+ * HTML drops a NUL, and places in a drawn line are looked up in the text from Git. This takes as many
+ * characters, shows as little, and cannot break a line.
+ */
+const unseen = '\u2060';
+
 export const parseDiff = (
   block: Pick<Block, 'file' | 'page'>,
   text: string,
@@ -28,7 +34,8 @@ export const parseDiff = (
     ? 'diff --git a/file b/file\n--- a/file\n+++ a/file\n' + text
     : text;
 
-  const fileDiff = parsePatchFiles(patch)[0]?.files[0];
+  const drawable = patch.replaceAll('\0', unseen);
+  const fileDiff = parsePatchFiles(drawable)[0]?.files[0];
 
   if (!fileDiff || fileDiff.hunks.length === 0) {
     return null;
