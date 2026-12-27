@@ -88,11 +88,13 @@ export const goOn = ({
     const [above, below] = [all[next - 1], all[next]];
     const isFirstLine = above !== undefined && topOf(above) >= top - 1;
     // A changed line belongs to the change that starts at or above it.
-    const inOrder = isChanged || isFirstLine ? [above, below] : [below, above];
+    const isInside = isChanged || isFirstLine;
+    const inOrder = isInside ? [above, below] : [below, above];
     const own = inOrder.flatMap((one) => (one?.block.index === index ? [one] : []));
     const distanceTo = (one: Stop) => Math.abs(topOf(one) - top);
     // The change that the reader was at can be gone, so the next one says no more than the one above.
-    const [stop] = findsChange ? own.toSorted((a, b) => distanceTo(a) - distanceTo(b)) : own;
+    const isBetween = findsChange && !isInside;
+    const [stop] = isBetween ? own.toSorted((a, b) => distanceTo(a) - distanceTo(b)) : own;
 
     if (stop) {
       move.toChange(index, stops.numberOf(stop), false);

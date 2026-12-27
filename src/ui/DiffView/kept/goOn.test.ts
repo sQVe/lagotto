@@ -52,6 +52,8 @@ test('goes on from the older version after a load, and not from the line on scre
 test('goes on with the closest change above or below when the diff is another one', () => {
   expect(goOnFrom(2, false, true, [1, 5])).toEqual({ change: 0, isPicked: false });
   expect(goOnFrom(4, false, true, [0, 5])).toEqual({ change: 1, isPicked: false });
+  // This line is far inside the first one.
+  expect(goOnFrom(3, false, true, [0, 4])).toEqual({ change: 0, isPicked: false });
 });
 
 test.for([
