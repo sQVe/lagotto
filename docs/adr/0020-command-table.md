@@ -70,9 +70,10 @@ change there has to be made in both places. The diff handles the keys that copy,
 knows the selection. They work wherever the focus is, because a click on a button takes the focus
 but leaves the selection on screen. The browser keeps them in a text field or dialog, and for text
 that it selected itself. Selecting code clears that text, so the latest selection is the one to
-copy. With two diffs on screen, the one with the focus copies if something is selected in it, or
-else the one with the latest selection. The diff handles Space too, which a focused control or text
-field can need for itself. The Markdown button writes the keys of the command menu itself.
+copy. With two diffs on screen, each keeps its own selection and shows it. The one with the focus
+copies if something is selected in it, or else the one with the latest selection. The diff handles
+Space too, which a focused control or text field can need for itself. The Markdown button writes the
+keys of the command menu itself.
 
 The table leaves out the keys that select files in the tree, such as Ctrl+Space, because they only
 work there. The command menu therefore does not show them.

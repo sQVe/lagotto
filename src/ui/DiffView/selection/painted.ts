@@ -2,13 +2,38 @@ import { lineHeightOf } from '../../../kit/style/rowHeights.ts';
 import type { Side } from '../layout/place.ts';
 import { boundary, inOrder, linesOf, pageOf } from './codeRange.ts';
 import type { Point } from './codeRange.ts';
+import { chosenDiff } from './copyKey.ts';
+
+type Name = 'review' | 'prose';
+
+/** The marked text of each diff. All of them share the highlights of the page. */
+const marked = new Map<HTMLElement, readonly Range[]>();
+
+export const unmarkText = (diff: HTMLElement): void => {
+  for (const range of marked.get(diff) ?? []) {
+    CSS.highlights.get('review')?.delete(range);
+    CSS.highlights.get('prose')?.delete(range);
+  }
+
+  marked.delete(diff);
+};
+
+/** Marks text in one diff, instead of what was marked there. */
+export const markText = (diff: HTMLElement, name: Name, ranges: readonly Range[]): void => {
+  const highlight = CSS.highlights.get(name) ?? new Highlight();
+
+  unmarkText(diff);
+  ranges.forEach((range) => highlight.add(range));
+  CSS.highlights.set(name, highlight);
+  marked.set(diff, ranges);
+};
 
 export const codePaint = (
   node: HTMLElement,
   { anchor, focus, side }: { anchor: Point; focus: Point; side: Side },
   pages: readonly number[],
 ): void => {
-  const highlight = new Highlight();
+  const ranges: Range[] = [];
   const [first, last] = inOrder(anchor, focus, pages);
   const start = pages.indexOf(first.page);
   const end = pages.indexOf(last.page);
@@ -45,11 +70,11 @@ export const codePaint = (
         range.setEnd(to.text, to.remaining);
       }
 
-      highlight.add(range);
+      ranges.push(range);
     });
   }
 
-  CSS.highlights.set('review', highlight);
+  markText(node, 'review', ranges);
 };
 
 /** Where the first selected line of a rendered row is, or its first line when all of it is selected. */
@@ -78,11 +103,9 @@ export const firstLineIn = (row: HTMLElement): { top: number; height: number } |
 
 /** The selected text, when it is within one line on screen, or nothing. */
 export const selectedLine = (): string => {
-  const [range, ...others] = ['review', 'prose'].flatMap((name) =>
-    Array.from(CSS.highlights.get(name) ?? []),
-  );
-
-  const text = range instanceof Range && others.length === 0 ? range.toString() : '';
+  const diff = chosenDiff();
+  const [range, ...others] = (diff && marked.get(diff)) ?? [];
+  const text = range && others.length === 0 ? range.toString() : '';
   const line = text.replace(/\n$/u, '');
 
   return line.includes('\n') ? '' : line;

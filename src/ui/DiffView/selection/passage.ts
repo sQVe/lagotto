@@ -1,5 +1,6 @@
 import { boundary } from './codeRange.ts';
 import type { Pointed } from './codeRange.ts';
+import { markText } from './painted.ts';
 
 export interface Passage {
   rows: readonly string[];
@@ -62,7 +63,7 @@ export const prosePaint = (
   b: Endpoint,
 ): void => {
   const { first, last } = proseRange(a, b);
-  const highlight = new Highlight();
+  const ranges: Range[] = [];
 
   for (const row of node.querySelectorAll<HTMLElement>('.prose')) {
     const passage = passages.get(row);
@@ -85,10 +86,10 @@ export const prosePaint = (
       range.setEnd(end.text, end.remaining);
     }
 
-    highlight.add(range);
+    ranges.push(range);
   }
 
-  CSS.highlights.set('prose', highlight);
+  markText(node, 'prose', ranges);
 };
 
 export const proseCopy = (a: Endpoint, b: Endpoint): string | undefined => {

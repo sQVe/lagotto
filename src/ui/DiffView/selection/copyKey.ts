@@ -7,17 +7,23 @@ interface Context {
   readonly copy: () => boolean;
 }
 
-/** The diff whose selection was painted last. Only that one has its selected text marked. */
-let latest: HTMLElement | undefined;
+/** The diffs in which something is selected. The reader selected in the last one last. */
+const chosen = new Set<HTMLElement>();
 
-/** Has to know each time that a diff paints its selection, or has none. */
+const latest = () => Array.from(chosen).at(-1);
+
+/** Has to know each time that the reader selected in a diff, or that nothing is selected there. */
 export const noteSelection = (diff: HTMLElement, isSelected: boolean): void => {
+  chosen.delete(diff);
+
   if (isSelected) {
-    latest = diff;
-  } else if (latest === diff) {
-    latest = undefined;
+    chosen.add(diff);
   }
 };
+
+/** The diff to read the selection from: the one with the focus, or else the latest. */
+export const chosenDiff = (): HTMLElement | undefined =>
+  Array.from(chosen).find((diff) => diff.contains(document.activeElement)) ?? latest();
 
 const isCopy = ({ ctrlKey, metaKey, key }: KeyboardEvent) => {
   const isModified = ctrlKey || metaKey;
@@ -69,7 +75,7 @@ export const watchCopy = ({ diff, signal, copy }: Context): void => {
   globalThis.addEventListener(
     'keydown',
     (event) => {
-      const isLatest = (latest ?? diff) === diff;
+      const isLatest = (latest() ?? diff) === diff;
 
       if (isLatest) {
         press(event);
