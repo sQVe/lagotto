@@ -905,8 +905,10 @@ test('a window opened before a file got its old name back leaves later marks the
   const before: ViewedFiles = { files: [{ ...at('one.ts'), ...saved, opened: 5 }] };
   const renamed = [{ from: 'one.ts', path: 'two.ts' }];
 
-  expect(followRenames(before, renamed, 4)).toEqual(before);
-  expect(followRenames(before, renamed, 5).files[0]?.path).toBe('two.ts');
+  expect(followRenames(before, renamed, { opened: 4, now: 9 })).toEqual(before);
+  expect(followRenames(before, renamed, { opened: 5, now: 9 }).files[0]?.path).toBe('two.ts');
+  // The clock went back since.
+  expect(followRenames(before, renamed, { opened: 3, now: 4 }).files[0]?.path).toBe('two.ts');
 });
 
 test('the mark of a deleted file does not follow a rename', () => {

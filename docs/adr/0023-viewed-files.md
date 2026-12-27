@@ -97,7 +97,8 @@ saw.
 
 Git names the file as it is in the base, not each name it had on the branch. So marks made after a
 rename are lost when the file gets another name again, or its old one back. So are those on a new
-file that is renamed.
+file that is renamed. A place in Review has no time, so a window that was opened before the file got
+its old name back can take that place to the other name.
 
 Moving code within a file can drop the marks on it. So does an edit between lines that look alike,
 such as closing braces.

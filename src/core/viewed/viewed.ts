@@ -494,10 +494,10 @@ export const placeViewed = (
 export const followRenames = (
   { files, queue = [], cleared = [], ...saved }: ViewedFiles,
   renamed: readonly RenamedFile[],
-  opened = Infinity,
+  times?: Times,
 ): ViewedFiles => {
   const later = new Set(
-    files.flatMap((file) => ((file.opened ?? 0) > opened ? [keyOf(file)] : [])),
+    files.flatMap((file) => (times && latestOf(file, times) > times.opened ? [keyOf(file)] : [])),
   );
 
   const known = new Set([...files, ...queue, ...cleared].map(keyOf));

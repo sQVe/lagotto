@@ -100,7 +100,7 @@ export const savedViewed = (
 
       yield* changeSaved(fileOf(place), (saved) =>
         placeViewed(
-          markViewed(followRenames(saved, renamed, opened), marks, { opened, now }),
+          markViewed(followRenames(saved, renamed, { opened, now }), marks, { opened, now }),
           places,
         ),
       );
