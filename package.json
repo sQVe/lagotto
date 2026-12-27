@@ -42,6 +42,7 @@
   "packageManager": "pnpm@12.3.4",
   "private": true,
   "scripts": {
+    "build": "node scripts/build.ts",
     "changeset": "changeset",
     "changeset:check": "changeset status --since=origin/main",
     "changeset:version": "changeset version && vp fmt CHANGELOG.md",
@@ -57,7 +58,8 @@
     "dev": "node scripts/dev.ts",
     "dev:desktop": "install-electron && node scripts/dev.ts --desktop",
     "fixture": "node scripts/createFixture.ts",
-    "knip": "knip"
+    "knip": "knip",
+    "start": "install-electron && node scripts/start.ts"
   },
   "type": "module",
   "version": "0.0.0"

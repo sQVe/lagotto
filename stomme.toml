@@ -30,6 +30,14 @@ imports = ["app/host"]
 path = "src/app/dataFolder.ts"
 imports = ["core/choices"]
 
+[modules."app/desktop/builtPage"]
+path = "src/app/desktop/builtPage.ts"
+imports = ["app/desktop/pageFile"]
+
+[modules."app/desktop/pageFile"]
+path = "src/app/desktop/pageFile.ts"
+imports = []
+
 [modules."app/filesLeft"]
 path = "src/app/filesLeft.ts"
 imports = [
@@ -78,7 +86,13 @@ imports = ["app/openings", "app/since/view", "core/git", "core/loads", "core/rev
 
 [modules."app/main"]
 path = "src/app/main.ts"
-imports = ["app/hostMessages", "app/textFieldMenu", "kit/style/rowHeights"]
+imports = [
+  "app/desktop/builtPage",
+  "app/desktop/pageFile",
+  "app/hostMessages",
+  "app/textFieldMenu",
+  "kit/style/rowHeights",
+]
 
 [modules."app/openedLast"]
 path = "src/app/openedLast.ts"
