@@ -34,7 +34,9 @@ No button opens the command menu, to keep the window calm.
 
 Ship other words for every command and setting, because a reader who comes from another tool knows
 other names. A command found by its own name comes first, so the words never change what a known
-name does.
+name does. Deleting all comments is the exception: it comes first only when every word fits it and
+one of them means deleting, such as delete, remove or clear. A reader who types “all comments” wants
+to see them, and undoing the delete works only until the page reloads.
 
 Enter runs every command in the menu, also one that only has a hotkey, because readers expect it to.
 
