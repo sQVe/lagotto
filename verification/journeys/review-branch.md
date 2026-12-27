@@ -1375,7 +1375,11 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
 5. Comment on two lines and copy the comments. Edit one of the lines and a third place, load, make
    another edit and load again. Expect “Since you copied comments”. Press U and J. Expect a stop at
    each edit, and at the comment on the line that nobody edited. Comment on a line and copy, then
-   delete the line and load. Expect the comment at the red line.
+   delete the line and load. Expect the comment at the red line. Comment on a line of a file that
+   the branch deleted, copy, edit another file and load. Expect the deleted file among the new
+   edits, named as deleted, with its code around the comment not in red. Expect a stop there, and
+   the same line number in the copied text as in the whole branch. Comment on another line there and
+   expect it copied as an old line too.
 6. Copy the same comments again, edit and load. Point at the row and expect the same time as before.
 7. Commit the edits, then rebase onto a newer main and load. Expect no edits from main. Rebase onto
    a main that edits one of your lines, and keep only yours. Expect the line of main in red and

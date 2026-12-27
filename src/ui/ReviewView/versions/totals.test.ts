@@ -156,9 +156,14 @@ it.effect('follows a search by name and the selected files', () =>
 it.effect('counts no edits when only a file that shows for its comment is selected', () =>
   Effect.gen(function* () {
     const comment = { id: 'one', kind: 'file', index: 2, path: 'c.ts', text: 'Why?' } as const;
+    const untracked = file('c.ts', 40, { status: '?' });
 
-    const sinceOf = Effect.fnUntraced(function* (own: Partial<File>, comments: Ready['comments']) {
-      const { story } = yield* startWith([...both, file('c.ts', 40, own)]);
+    const sinceOf = Effect.fnUntraced(function* (
+      own: Partial<File>,
+      comments: Ready['comments'],
+      more: readonly File[] = [],
+    ) {
+      const { story } = yield* startWith([...both, file('c.ts', 40, own), ...more]);
 
       story.send(ReviewMessage.PickedOnly({ index: 2 }));
 
@@ -167,7 +172,8 @@ it.effect('counts no edits when only a file that shows for its comment is select
 
     expect(yield* sinceOf({}, [])).toMatchObject({ files: 2 });
     expect(yield* sinceOf({}, [comment])).toEqual({ files: 0, additions: 0, deletions: 0 });
-    // The edits cannot show a deleted file for its comment.
-    expect(yield* sinceOf({ status: 'D' }, [comment])).toMatchObject({ files: 2 });
+    expect(yield* sinceOf({ status: 'D' }, [comment])).toMatchObject({ files: 0 });
+    // The edits show no file that Git stopped tracking for its comment.
+    expect(yield* sinceOf({ status: 'D' }, [comment], [untracked])).toMatchObject({ files: 2 });
   }),
 );

@@ -12,6 +12,8 @@ export interface CommentedFile {
   readonly path: string;
   /** The lines of each comment. */
   readonly lines: readonly LineRange[];
+  /** The branch deleted it, so the lines are those of the base. */
+  readonly deleted?: true;
 }
 
 interface NewVersion {

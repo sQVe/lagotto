@@ -146,7 +146,10 @@ const compareWith = Effect.fn('compareSince')(
     );
 
     const open = (commented: readonly CommentedFile[]) =>
-      openSince({ whole, scratch, before, after, edits, quiet: quiet.sections }, commented);
+      openSince(
+        { whole, scratch, before, after, base: now.base, edits, quiet: quiet.sections },
+        commented,
+      );
 
     const changedBefore = new Set(toStart.listed.flatMap(({ path, from }) => [path, from]));
 

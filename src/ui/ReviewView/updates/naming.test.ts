@@ -1,14 +1,14 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { Story } from 'effect/ui/testing';
-import { expect } from 'vitest';
+import { expect, test } from 'vitest';
 
 import { answer as searched, foundLine, loaded } from '../../../../tests/reviewStories.ts';
 import type { NamePlaces } from '../../../core/review.ts';
 import { EnterBeside, EnterDrawn, EnterSearch, FocusDiff, ReadMatchRow } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { FindName, OpenUnchanged, ReadReview, SearchText } from '../host.ts';
-import { nameInMatch } from '../names/answers.ts';
+import { nameIn, nameInMatch } from '../names/answers.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
 const moved = ReviewMessage.MovedFocus();
@@ -246,3 +246,10 @@ it.effect('the key closes the list from inside it, and asks in a file beside the
     expect(story.model).toMatchObject({ act: 'visit', beside: { open: true, act: 'name' } });
   }),
 );
+
+test('a name in the code of a deleted file is looked up in the version that has it', () => {
+  const spot = { index: 0, side: 'right', line: 3, character: 4 } as const;
+
+  expect(nameIn([{ path: 'a.ts', status: 'D' }], spot)?.side).toBe('before');
+  expect(nameIn([{ path: 'a.ts', status: 'M' }], spot)?.side).toBe('after');
+});

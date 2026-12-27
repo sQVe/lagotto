@@ -38,23 +38,25 @@ const mostListed = 20;
 
 /** What to ask the host about a name in one of the files that a diff shows. */
 export const nameIn = (
-  files: readonly { readonly path: string }[],
+  files: readonly { readonly path: string; readonly status?: string }[],
   spot: typeof NameSpot.Type | undefined,
 ): typeof NameAt.Type | undefined => {
-  const path = spot && files[spot.index]?.path;
+  const file = spot && files[spot.index];
 
-  if (!spot || path === undefined) {
+  if (!spot || !file) {
     return undefined;
   }
 
   const { side, line, character } = spot;
+  // The comparison shows a deleted file for its comments as if the new version had it.
+  const isBefore = side === 'left' || file.status === 'D';
 
-  return { path, side: side === 'left' ? 'before' : 'after', line, character };
+  return { path: file.path, side: isBefore ? 'before' : 'after', line, character };
 };
 
 /** The first name in a match of a search. */
 export const nameInMatch = (
-  files: readonly { readonly path: string }[],
+  files: readonly { readonly path: string; readonly status?: string }[],
   found: typeof FoundLine.Type | undefined,
   nth: number,
 ): typeof NameAt.Type | undefined => {

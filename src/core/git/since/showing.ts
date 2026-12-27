@@ -54,6 +54,8 @@ interface Compared {
   readonly scratch: string;
   readonly before: string;
   readonly after: string;
+  /** The version that the whole review starts from. */
+  readonly base: string;
   readonly edits: Diff;
   /** The diffs of the files that differ in more than whitespace. */
   readonly quiet: readonly Buffer[];
@@ -163,15 +165,15 @@ const fileOrLink = /^(1[02]0\d{3}) blob ([\da-f]+)\t/u;
 
 /** Writes the diffs of files that have comments and no edits. */
 const writeUnedited = Effect.fn('writeUnedited')(function* (
-  scratch: string,
-  after: string,
+  { scratch, after, base }: Pick<Compared, 'scratch' | 'after' | 'base'>,
   commented: readonly CommentedFile[],
 ) {
   const entries: string[] = [];
   const parts: Buffer[] = [];
 
   for (const file of commented) {
-    const args = ['--literal-pathspecs', 'ls-tree', '-z', after, '--', file.path];
+    const tree = file.deleted ? base : after;
+    const args = ['--literal-pathspecs', 'ls-tree', '-z', tree, '--', file.path];
     const output = yield* git(scratch, args, 'Git could not find a file with comments.');
     const [, mode, object] = fileOrLink.exec(output) ?? [];
 
@@ -203,7 +205,7 @@ const versionIds = ({ listed }: Diff, commented: readonly CommentedFile[]) => {
 /** Shows what changed since an earlier version, and the lines that comments are about. */
 export const openSince = Effect.fn('openSince')(
   function* (
-    { whole, scratch, before, after, edits, quiet }: Compared,
+    { whole, scratch, before, after, base, edits, quiet }: Compared,
     commented: readonly CommentedFile[],
   ) {
     const files = yield* FileSystem.FileSystem;
@@ -228,7 +230,8 @@ export const openSince = Effect.fn('openSince')(
 
     const edited = new Set(edits.listed.map(({ path }) => path));
     const others = commented.filter(({ path }) => !edited.has(path));
-    const unedited = yield* writeUnedited(scratch, after, others);
+    const unedited = yield* writeUnedited({ scratch, after, base }, others);
+    const deleted = new Set(others.flatMap((file) => (file.deleted ? [file.path] : [])));
     const target = folder + '/snapshot';
     const quietTarget = folder + '/quiet';
 
@@ -245,6 +248,10 @@ export const openSince = Effect.fn('openSince')(
     });
 
     for (const file of all.files) {
+      if (deleted.has(file.path)) {
+        file.status = 'D';
+      }
+
       // A saved patch has only a stand-in for the content of a picture.
       delete file.picture;
       delete file.image;

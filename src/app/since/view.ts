@@ -11,7 +11,7 @@ import { addLines, countLines, noLines, removeLines, sharedLines } from '../../c
 import type { Lines } from '../../core/lineRanges.ts';
 import type { Comments, Mark, Marks, Part, Placed, ReviewError } from '../../core/review.ts';
 import { keyOf } from '../../core/viewed/queue.ts';
-import { commentedFiles, moveComments, placeIn } from './comments.ts';
+import { commentedFiles, deletedBefore, moveComments, placeIn } from './comments.ts';
 
 type Whole = Effect.Success<ReturnType<typeof readReview>>;
 
@@ -39,6 +39,9 @@ export interface SinceView {
 
 const idOf = ({ path, status }: File) => keyOf({ path, deleted: status === 'D' });
 
+/** The comparison shows a file that was deleted before as unchanged code, with the numbers it had. */
+const turn = ({ old, new: added }: Lines): Lines => ({ old: added, new: old });
+
 const noteSeen = (
   seen: Seen,
   id: string,
@@ -63,21 +66,35 @@ const viewedIn = (file: Carried & { edited: Lines }, known: Lines, seenOnly = no
 };
 
 /** Tells which file of the whole review each one here is, and what is viewed of it. */
-const carryMarks = (whole: Whole, since: Since, { files }: Shown, seen: Seen) => {
+const carryMarks = (
+  { whole, since, deleted }: { whole: Whole; since: Since; deleted: ReadonlySet<string> },
+  { files }: Shown,
+  seen: Seen,
+) => {
   const wholeIndices = new Map(whole.files.map((file, index) => [idOf(file), index]));
   const own = files.map((file) => wholeIndices.get(idOf(file)));
   const indices = new Map(own.map((index, here) => [index, here]));
 
   const carried = files.map(
-    (file, here): Carried & { id: string; edited: Lines; commented: Lines } => {
+    (
+      file,
+      here,
+    ): Carried & {
+      id: string;
+      edited: Lines;
+      commented: Lines;
+      place: (lines: Lines) => Lines;
+    } => {
       const wholeFile = whole.files[own[here] ?? -1];
       const { path, from = path, changed = noLines } = file;
+      const place = deleted.has(path) ? turn : (lines: Lines) => lines;
 
       const commented = { old: [], new: file.commented ?? [] };
 
       return {
         id: idOf(file),
-        whole: wholeFile?.changed ?? noLines,
+        place,
+        whole: place(wholeFile?.changed ?? noLines),
         since: addLines(changed, commented),
         edited: changed,
         commented,
@@ -108,7 +125,7 @@ const carryMarks = (whole: Whole, since: Since, { files }: Shown, seen: Seen) =>
       const shared = viewedSince(file, file.whole);
       const seenOnly = seenHere && removeLines(seenHere, shared);
       const isViewed = viewedWhole.has(wholeIndex);
-      const known = isViewed ? file.whole : (parts.get(wholeIndex) ?? noLines);
+      const known = isViewed ? file.whole : file.place(parts.get(wholeIndex) ?? noLines);
       const unseen = removeLines(file.commented, seenHere ?? noLines);
       // The reader viewed these before they asked for something there, so that says nothing.
       const lines = removeLines(viewedIn(file, known, seenOnly), unseen);
@@ -160,7 +177,7 @@ const carryMarks = (whole: Whole, since: Since, { files }: Shown, seen: Seen) =>
     const mark = { index: wholeIndex, viewed, ...(quiet === undefined ? {} : { quiet }) };
 
     if (countLines(shared) > 0) {
-      return [{ ...mark, lines: shared }];
+      return [{ ...mark, lines: both.place(shared) }];
     }
 
     // Such as a picture, of which there is nothing to view but the whole.
@@ -196,9 +213,11 @@ export const openSinceView: (
   Scope.Scope | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 > = Effect.fn('openSinceView')(function* (whole, since, { comments, saved, seen }) {
   const { shown: all, unsaved = [], ...rest } = comments;
-  const moved = yield* moveComments({ whole, since, saved }, all);
-  const others = yield* moveComments({ whole, since, saved }, unsaved);
-  const shown = yield* since.open(commentedFiles(moved, since));
+  const deleted = deletedBefore(whole, since);
+  const known = { whole, since, saved, deleted };
+  const moved = yield* moveComments(known, all);
+  const others = yield* moveComments(known, unsaved);
+  const shown = yield* since.open(commentedFiles(moved, known));
   const place = placeIn(shown.files);
 
   return {
@@ -208,6 +227,6 @@ export const openSinceView: (
       shown: moved.map(place),
       ...(others.length > 0 ? { unsaved: others.map(place) } : {}),
     },
-    ...carryMarks(whole, since, shown, seen),
+    ...carryMarks(known, shown, seen),
   };
 });
