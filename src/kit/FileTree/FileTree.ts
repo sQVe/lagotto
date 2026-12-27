@@ -8,7 +8,7 @@ import { drawTree } from './tree.ts';
 
 const selectDelay = '48 millis';
 
-/** What the reader did in the list. */
+/** What the reader did in the list. The page hears it, so it can hold only one list. */
 export const actsInTree = 'lagotto:actsInTree';
 
 const isMessage = Schema.is(Messages);
