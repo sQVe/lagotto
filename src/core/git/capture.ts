@@ -274,18 +274,10 @@ export const captureFile = Effect.fn('captureFile')(function* (
   }
 });
 
-export const captureUntracked = Effect.fn('captureUntracked')(function* (
-  checkout: Checkout,
-  into: Capture,
-) {
-  const listed = yield* git(
-    checkout.root,
-    ['ls-files', '--others', '--exclude-standard', '-z'],
-    undefined,
-    checkout.indexFile,
-  );
+/** Lists the files that Git neither tracks nor ignores. */
+export const listUntracked = Effect.fn('listUntracked')(function* ({ root, indexFile }: Checkout) {
+  const args = ['ls-files', '--others', '--exclude-standard', '-z'];
+  const listed = yield* git(root, args, undefined, indexFile);
 
-  for (const path of listed.split('\0').filter(Boolean)) {
-    yield* captureFile(checkout, into, path);
-  }
+  return listed.split('\0').filter(Boolean);
 });

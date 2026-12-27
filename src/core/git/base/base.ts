@@ -259,12 +259,18 @@ export const findBase = Effect.fn('findBase')(function* (
 const watchBase = (root: string, defaultRef: string, asked: AskedBase | undefined) => {
   let last: { readonly key: string; readonly found: FoundBase | undefined } | undefined;
 
-  return Effect.gen(function* () {
+  const find = Effect.gen(function* () {
     const refs = [defaultRef, ...(asked ? refsOf(asked.name) : [])];
     const format = '--format=%(objectname) %(refname)';
     // Without a commit yet, it has no name to give.
-    const { output: head } = yield* execute(root, ['rev-parse', 'HEAD']);
-    const key = head + (yield* git(root, ['for-each-ref', format, ...refs]));
+    const readHead = execute(root, ['rev-parse', 'HEAD']);
+
+    const [head, listed] = yield* Effect.all(
+      [readHead, git(root, ['for-each-ref', format, ...refs])],
+      { concurrency: 'unbounded' },
+    );
+
+    const key = head.output + listed;
 
     if (last?.key !== key) {
       last = { key, found: yield* findBase(root, defaultRef, asked) };
@@ -272,6 +278,8 @@ const watchBase = (root: string, defaultRef: string, asked: AskedBase | undefine
 
     return last.found;
   });
+
+  return { find, readLast: () => last?.found };
 };
 
 /**
@@ -283,12 +291,17 @@ export const settleBase = Effect.fn('settleBase')(function* (
   defaultRef: string,
   asked: AskedBase | undefined,
 ): Effect.fn.Return<
-  { readonly find: FromGit<FoundBase | undefined>; readonly left?: FoundBase['left'] },
+  {
+    readonly find: FromGit<FoundBase | undefined>;
+    /** What it found the last time, without asking Git. */
+    readonly readLast: () => FoundBase | undefined;
+    readonly left?: FoundBase['left'];
+  },
   ReviewError,
   ChildProcessSpawner.ChildProcessSpawner
 > {
   if (!asked || asked.isOff === true) {
-    return { find: watchBase(root, defaultRef, undefined) };
+    return watchBase(root, defaultRef, undefined);
   }
 
   const found = yield* findBase(root, defaultRef, asked);
@@ -296,7 +309,7 @@ export const settleBase = Effect.fn('settleBase')(function* (
   const kept = isRefused ? yield* findBase(root, defaultRef, asked.before) : undefined;
 
   return {
-    find: watchBase(root, defaultRef, found?.chosen ?? kept?.chosen),
+    ...watchBase(root, defaultRef, found?.chosen ?? kept?.chosen),
     ...(found?.left ? { left: found.left } : {}),
   };
 });

@@ -371,6 +371,19 @@ it.effect('shows code that a branch hides between the signs of an id', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect('groups a file by its rules also when Git leaves it out of the diff', () =>
+  Effect.gen(function* () {
+    const repository = yield* prepare();
+
+    yield* hideInId(repository);
+    yield* repository.write({ '.git/info/attributes': '*.ts linguist-generated\n' });
+
+    const { files } = yield* repository.read();
+
+    expect(files.find(({ path }) => path === 'src/pay.ts')?.group).toBe('generated');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect('shows code in an id when the name of its file is not UTF-8', () =>
   Effect.gen(function* () {
     const { root, git, write, read } = yield* prepare();

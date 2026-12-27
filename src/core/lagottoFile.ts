@@ -103,11 +103,8 @@ export const parseLagottoFile = (text: string, paths: readonly string[]): Conten
 
 const unreadable = hidesNothing('cannot be read.');
 
-const readContent = Effect.fn('readContent')(function* <R>(
-  run: RunGit<R>,
-  ref: string,
-  paths: readonly string[],
-) {
+/** Reads the text of the file, or says what is wrong with it. */
+const readText = Effect.fn('readText')(function* <R>(run: RunGit<R>, ref: string) {
   const listed = yield* run(['ls-tree', '--full-tree', '-l', '-z', ref, '--', name]);
 
   if (listed.code !== 0) {
@@ -131,26 +128,28 @@ const readContent = Effect.fn('readContent')(function* <R>(
 
   const blob = yield* run(['cat-file', 'blob', object]);
 
-  return blob.code === 0 && blob.valid ? parseLagottoFile(blob.output, paths) : unreadable;
+  return blob.code === 0 && blob.valid ? blob.output : unreadable;
 });
 
 /**
  * Reads lagotto.json as it is in the base, so that a branch cannot hide its own files. Whatever is
- * wrong with it, the review goes on.
+ * wrong with it, the review goes on. The paths of the review can come later, because they only limit
+ * how much it may hide.
  */
 export const readLagottoFile = <R>(
   run: RunGit<R>,
-  { ref, base, paths }: { ref: string; base: string; paths: readonly string[] },
-): Effect.Effect<typeof LagottoFile.Type | undefined, never, R> =>
-  readContent(run, ref, paths).pipe(
+  { ref, base }: { ref: string; base: string },
+): Effect.Effect<(paths: readonly string[]) => typeof LagottoFile.Type | undefined, never, R> =>
+  readText(run, ref).pipe(
     // Git may have to get the file from a server first.
     Effect.timeout('5 seconds'),
     Effect.orElseSucceed(() => unreadable),
-    Effect.map((content) => {
-      if (!content) {
+    Effect.map((read) => (paths) => {
+      if (read === undefined) {
         return undefined;
       }
 
+      const content = typeof read === 'string' ? parseLagottoFile(read, paths) : read;
       const { hide, fault } = content;
 
       return fault === undefined ? { hide } : { hide, problem: `${name} on ${base} ${fault}` };
