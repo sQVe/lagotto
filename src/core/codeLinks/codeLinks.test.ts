@@ -24,6 +24,7 @@ const follow = Effect.fn('follow')(function* (marked: Files) {
           texts.some((part) => (files.get(name) ?? '').includes(part)),
         ),
       ),
+    countOthers: () => Effect.succeed(0),
   });
 
   const found = yield* find(path, before.length, before.at(-1)?.length ?? 0);
@@ -507,6 +508,7 @@ it.effect('finds the uses of two names in one file that are asked for at once', 
         return Effect.as(met, files.get(path) ?? '');
       },
       containing: () => Effect.as(beforeUses, ['b.ts']),
+      countOthers: () => Effect.succeed(0),
     });
 
     const found = yield* Effect.all([find('a.ts', 1, 13), find('a.ts', 2, 13)], {

@@ -4,6 +4,7 @@ import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 
 import { loaded } from '../../../../tests/reviewStories.ts';
+import type { NamePlaces } from '../../../core/review.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
 import { ColorCode } from '../../DiffView/codeColors.ts';
@@ -17,18 +18,19 @@ const moved = ReviewMessage.MovedFocus();
 const none = { total: 0, places: [] };
 const excerpt = ['import { ', 'round', ' }'] as const;
 
-it.effect('an import that leads nowhere says so, and not that its file defines the name', () =>
+/** Draws an answer with one definition and no uses, and checks what the page says about it. */
+const expectWords = (answer: Partial<typeof NamePlaces.Type>, words: string) =>
   Effect.gen(function* () {
-    const from = '../lib/money.ts';
     const place = { file: 0, path: 'one.ts', line: 1, start: 9, end: 14, excerpt };
 
     const found = {
       name: 'round',
-      from,
       definitions: { total: 1, places: [place] },
       uses: none,
       unknown: none,
       tooLong: 0,
+      otherLanguages: 0,
+      ...answer,
     };
 
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
@@ -50,10 +52,26 @@ it.effect('an import that leads nowhere says so, and not that its file defines t
     const inArea = Locator.inside(Locator.className('besideTop'));
     const status = HtmlLocator.role('status').pipe(inArea);
 
-    scene
-      .expect(status)
-      .toHaveText(
-        'Imported from ../lib/money.ts, where Lagotto finds no definition. Not used anywhere else.',
-      );
+    scene.expect(status).toHaveText(words);
+  });
+
+it.effect('an import that leads nowhere says so, and not that its file defines the name', () =>
+  expectWords(
+    { from: '../lib/money.ts' },
+    'Imported from ../lib/money.ts, where Lagotto finds no definition. Not used anywhere else.',
+  ),
+);
+
+it.effect('a name that a file in another language may use is not called unused', () =>
+  Effect.gen(function* () {
+    yield* expectWords(
+      { otherLanguages: 1 },
+      'Does not cover 1 file in another language that may use it.',
+    );
+
+    yield* expectWords(
+      { otherLanguages: 2, tooLong: 1 },
+      'Does not cover 1 file over 1 MB with this name. Does not cover 2 files in other languages that may use it.',
+    );
   }),
 );

@@ -5,7 +5,13 @@ import type { FileSystem } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import { codeLinks } from '../codeLinks/codeLinks.ts';
-import { hasRules, longestText, ruledFiles } from '../codeLinks/languages.ts';
+import {
+  canEmbed,
+  embeddingFiles,
+  hasRules,
+  longestText,
+  ruledFiles,
+} from '../codeLinks/languages.ts';
 import { matchLimit, ReviewError } from '../review.ts';
 import type { NameAt, NamedPlace, NamePlaces, Side } from '../review.ts';
 import { excerptOf } from './pages/diffText.ts';
@@ -33,6 +39,13 @@ interface Version {
 const readAtOnce = 16_777_216;
 
 const newline = 10;
+
+/** Finds the words that `git grep --word-regexp` finds. */
+const wordsPattern = (words: readonly string[]) => {
+  const written = words.map((word) => word.replace(/[\\^$.*+?()[\]{}|/]/gu, String.raw`\$&`));
+
+  return new RegExp(String.raw`(?<!\w)(?:${written.join('|')})(?!\w)`, 'u');
+};
 
 /** Reads what `git cat-file --batch` writes, in the order that it was asked in. */
 const textsIn = (bytes: Buffer): readonly string[] => {
@@ -176,8 +189,12 @@ export const nameLinks = ({
     return both;
   });
 
-  /** Lists the files in the base that hold one of these texts. */
-  const searchBase = Effect.fnUntraced(function* (texts: readonly string[]) {
+  /** Lists the files in the base, of these kinds, that hold one of these texts. */
+  const searchBase = Effect.fnUntraced(function* (
+    texts: readonly string[],
+    kinds: readonly string[],
+    more: readonly string[] = [],
+  ) {
     if (texts.length === 0) {
       return [];
     }
@@ -187,7 +204,7 @@ export const nameLinks = ({
     // The names of many files can be too long for a command.
     const { code, output } = yield* execute(
       root,
-      ['grep', ...options, '-f', '-', base, '--', ...ruledFiles],
+      ['grep', ...options, ...more, '-f', '-', base, '--', ...kinds],
       texts.join('\n') + '\n',
     );
 
@@ -252,15 +269,39 @@ export const nameLinks = ({
         }
       }
 
-      const others = (yield* searchBase(texts)).filter((path) => objects.has(path));
+      const others = (yield* searchBase(texts, ruledFiles)).filter((path) => objects.has(path));
 
       yield* readTexts(others, objects);
 
       return [...own, ...others];
     });
 
+    const hasOthers = [...changed.keys(), ...objects.keys()].some(canEmbed);
+
+    const countOthers = Effect.fnUntraced(function* (words: readonly string[]) {
+      if (!hasOthers) {
+        return 0;
+      }
+
+      const written = wordsPattern(words);
+      let count = 0;
+
+      for (const path of changed.keys()) {
+        const text = canEmbed(path) ? yield* read(path) : undefined;
+
+        if (text !== undefined && written.test(text)) {
+          count++;
+        }
+      }
+
+      const found = yield* searchBase(words, embeddingFiles, ['--word-regexp']);
+
+      return count + found.filter((path) => objects.has(path)).length;
+    });
+
     const has = (path: string) => changed.has(path) || objects.has(path);
-    const version = { links: yield* codeLinks({ has, read, containing }), changed, read };
+    const links = yield* codeLinks({ has, read, containing, countOthers });
+    const version = { links, changed, read };
 
     versions.set(side, version);
 
@@ -310,7 +351,7 @@ export const nameLinks = ({
       return undefined;
     }
 
-    const { name, definitions, from, uses, unknown, tooLong } = found;
+    const { name, definitions, from, uses, unknown, tooLong, otherLanguages } = found;
 
     return {
       name,
@@ -319,6 +360,7 @@ export const nameLinks = ({
       uses: yield* list(version, uses),
       unknown: yield* list(version, unknown),
       tooLong,
+      otherLanguages,
     };
   });
 };

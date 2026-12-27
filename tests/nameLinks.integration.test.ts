@@ -149,6 +149,46 @@ it.effect('says how many files are too long, and reads one that Git no longer tr
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+const script = (code: string) => '<script setup>\n' + code + '\n</script>';
+
+it.effect('counts the files in other languages that may use a name', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+
+    yield* write({
+      'cart.ts': 'export const items = 1;\nconst subtotal = 1;\nexport default subtotal;',
+      'Old.vue': script("import { total } from './price';"),
+      'Changed.vue': script(''),
+      'Other.vue': script('const subtotal = 1;'),
+      'Default.vue': script("import sum from './cart';"),
+      'notes.md': 'The total of an order.',
+    });
+
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+    yield* runGit(root, ['switch', '-qc', 'feature']);
+
+    yield* write({
+      'price.ts': 'export const total = 2;\nconst own = 1;',
+      'Changed.vue': script("import { total } from './price';"),
+      'New.vue': script('const totals = 1;'),
+    });
+
+    const { findName } = yield* readReview(root);
+    const total = { path: 'price.ts', side: 'after', line: 1, character: 13 } as const;
+
+    const countAt = (at: Parameters<typeof findName>[0]) =>
+      Effect.map(findName(at), (found) => found?.otherLanguages);
+
+    expect(yield* countAt(total)).toBe(2);
+    expect(yield* countAt({ ...total, side: 'before' })).toBe(1);
+    expect(yield* countAt({ ...total, line: 2, character: 6 })).toBe(0);
+    // An import gives a default a name of its own.
+    expect(yield* countAt({ ...total, path: 'cart.ts', line: 2, character: 6 })).toBe(2);
+    expect(yield* countAt({ ...total, path: 'cart.ts' })).toBe(0);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect('finds uses in unchanged files when the reader lets Git always color what it finds', () =>
   Effect.gen(function* () {
     const { root, write } = yield* start;

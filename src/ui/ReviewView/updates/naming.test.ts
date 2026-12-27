@@ -30,6 +30,7 @@ const found: typeof NamePlaces.Type = {
   uses: listOf(place('one.ts', 3, 0), place('one.ts', 90, 0)),
   unknown: { total: 21, places: [place('far.ts', 1)] },
   tooLong: 0,
+  otherLanguages: 0,
 };
 
 const start = Effect.map(Story.make(ReviewViewNoDeps, {}), (story) =>
