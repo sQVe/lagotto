@@ -53,7 +53,7 @@ const prepare = Effect.gen(function* () {
       folder,
     );
 
-  return { files, main, topic, outside, start, visit };
+  return { files, folders, main, topic, outside, start, visit };
 });
 
 const failsWith = (client: ReviewsClient) => Effect.flip(client.readReview({}));
@@ -150,6 +150,19 @@ it.live('says why the last review cannot be read, and still lists it', () =>
         expect(reviews).toMatchObject([{ folder: main, name: 'feature' }]);
       }),
     );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live('says why the last review is not known when the file with the visits is damaged', () =>
+  Effect.gen(function* () {
+    const { files, folders, main, start, visit } = yield* prepare;
+
+    yield* visit(main);
+    yield* files.writeFileString(folders.data + '/opened.json', '{');
+
+    const problem = yield* start(failsWith);
+
+    expect(problem instanceof ReviewError && problem.message).toContain('are damaged');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
