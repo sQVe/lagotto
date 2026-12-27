@@ -41,6 +41,7 @@ test.for([
   ['~~No~~ yes', 'No yes'],
   ['Call `sum(a)` once', 'Call sum(a) once'],
   ['See [the docs](https://example.com "Docs") first', 'See the docs first'],
+  ['[https://example.com/a](https://example.com/b)', 'https://example.com/a'],
   ['## Why', 'Why'],
   ['> Quoted', 'Quoted'],
   ['- one\n- two', '•one\n•two'],
@@ -58,6 +59,9 @@ test.for([
   'Is a_b_c * 2 < d * 3?',
   '![screenshot](https://example.com/a.png)',
   'See https://example.com/a_b_c',
+  'See [https://example.com/a]',
+  'See [the docs at https://example.com/a and a@example.com]',
+  'See [https://example.com/a][1]',
 ])('leaves %j as it is written', (text) => {
   expect(shown(text)).toBe(text);
 });
