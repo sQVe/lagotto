@@ -46,6 +46,9 @@ const previews = (file: PatchIndex['files'][number]) =>
 const pictureLimit = 8_388_608;
 const picturesLimit = 134_217_728;
 
+/** Each copy starts Git, and a review can open with many files in view. */
+const copiesAtOnce = 6;
+
 /**
  * Copies the changed pictures, so a later edit cannot reach an open review. One that cannot be read
  * only loses its preview.
@@ -238,10 +241,19 @@ export const serve = Effect.fn('serve')(function* ({
   });
 
   const oldFiles = new Map<number, OldFile>();
-  const copying = Semaphore.makeUnsafe(1);
+  const copying = Semaphore.makeUnsafe(copiesAtOnce);
+  const turns = new Map<number, Semaphore.Semaphore>();
   const oldCopy = (id: number) => folder + '/old-' + id;
 
-  /** One at a time, so two requests for the same file never write its copy together. */
+  /** Requests for the same file take turns, so they never write its copy together. */
+  const inTurn = <A, E, R>(id: number, copy: Effect.Effect<A, E, R>) => {
+    const turn = turns.get(id) ?? Semaphore.makeUnsafe(1);
+
+    turns.set(id, turn);
+
+    return turn.withPermit(copying.withPermit(copy));
+  };
+
   const copyOnce = Effect.fn('copyOnce')(
     function* (id: number) {
       const file = files[id];
@@ -261,7 +273,7 @@ export const serve = Effect.fn('serve')(function* ({
 
       return copied;
     },
-    (effect) => copying.withPermit(effect),
+    (effect, id) => inTurn(id, effect),
   );
 
   const openOldFile = Effect.fn('openOldFile')(function* (id: number) {
@@ -376,9 +388,8 @@ export const serve = Effect.fn('serve')(function* ({
         const copy = { object: file.old, target: oldCopy(id) };
 
         // The next request empties the copy, so read it before that one can start.
-        const lines = yield* copying.withPermit(
-          Effect.andThen(copyOldFile(root, copy, file), readLines(copy.target)),
-        );
+        const reading = Effect.andThen(copyOldFile(root, copy, file), readLines(copy.target));
+        const lines = yield* inTurn(id, reading);
 
         return { old: lines, new: lines };
       }
