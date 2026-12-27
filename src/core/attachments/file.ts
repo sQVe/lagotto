@@ -54,7 +54,19 @@ export const attachFile = Effect.fn('attachFile')(
     return { path, isPicture };
   },
   Effect.scoped,
-  Effect.catchTag('PlatformError', ({ message }) => Effect.fail(new ReviewError({ message }))),
+  (attached, dataFolder) =>
+    Effect.catchTag(attached, 'PlatformError', () =>
+      Effect.fail(
+        new ReviewError({
+          message:
+            'Lagotto could not save a copy in ' +
+            dataFolder +
+            '/' +
+            attachmentsFolder +
+            '. Check that you may change the folder and that the disk has room.',
+        }),
+      ),
+    ),
 );
 
 /** An attached picture as an address for the page. Refuses any other file on the computer. */
