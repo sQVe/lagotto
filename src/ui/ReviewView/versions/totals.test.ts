@@ -167,7 +167,6 @@ it.effect('counts no edits when only a file that shows for its comment is select
 
     expect(yield* sinceOf({}, [])).toMatchObject({ files: 2 });
     expect(yield* sinceOf({}, [comment])).toEqual({ files: 0, additions: 0, deletions: 0 });
-    // The edits cannot show a deleted file for its comment.
-    expect(yield* sinceOf({ status: 'D' }, [comment])).toMatchObject({ files: 2 });
+    expect(yield* sinceOf({ status: 'D' }, [comment])).toMatchObject({ files: 0 });
   }),
 );

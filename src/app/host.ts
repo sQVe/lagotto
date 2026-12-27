@@ -386,9 +386,10 @@ export const host = Effect.fn('host')(function* (
   });
 
   const saveComments = Effect.fn('saveComments')(function* (
-    { review }: Session,
-    changes: readonly (typeof Comment.Type)[],
+    { review, since }: Session,
+    written: readonly (typeof Comment.Type)[],
   ) {
+    const changes = since ? since.takeComments(written) : written;
     const quoted = quotedIn(review.place);
     const unknown = changes.filter(({ id, text }) => !quoted.has(id) && text.trim() !== '');
     const onLines = unknown.filter((comment) => comment.kind === 'lines');

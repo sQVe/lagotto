@@ -43,9 +43,8 @@ export const totalsOf = (model: Ready): { whole: Totals; since: Totals } => {
   const edited = since?.files ?? [];
   const { allNow } = sameFiles(review.files, edited);
   const amongEdits = allNow(selection);
-  // A comment keeps a selected file in the list, unless the file is deleted. Without any left, the
-  // switch shows all edits.
-  const kept = new Set(selection.filter((index) => review.files[index]?.status !== 'D'));
+  // A comment keeps a selected file in the list. Without any left, the switch shows all edits.
+  const kept = new Set(selection);
   const isKept = model.comments.some((comment) => kept.has(commentedFile(comment)));
   const isListed = whole !== undefined || isKept;
   const isPart = selection.length > 0 && isListed;

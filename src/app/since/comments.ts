@@ -10,6 +10,9 @@ import type { LineRange, Lines } from '../../core/lineRanges.ts';
 import { noFile } from '../../core/review.ts';
 import type { ShownComment, ShownLinesComment } from '../../core/review.ts';
 
+/** A file and the lines that comments are about. */
+type CommentedFile = Parameters<Since['open']>[0][number];
+
 type Whole = Effect.Success<ReturnType<typeof readReview>>;
 
 type Comment = typeof ShownComment.Type;
@@ -19,6 +22,14 @@ type LinesComment = typeof ShownLinesComment.Type;
 type File = Pick<Whole['files'][number], 'path' | 'from'> & { readonly status?: string };
 
 type Saved = ReadonlyMap<string, SavedComment>;
+
+interface Known {
+  readonly whole: Whole;
+  readonly since: Since;
+  readonly saved: Saved;
+  /** What `deletedBefore` finds. */
+  readonly deleted: ReadonlySet<string>;
+}
 
 interface Moved {
   readonly comment: Comment;
@@ -155,9 +166,22 @@ const moveLines = Effect.fn('moveLines')(function* (
   return commentSince(comment, { map, since: changed }, gone);
 });
 
+/**
+ * The files that the branch deleted before the start. The comparison has them only for their comments,
+ * with the lines of the base.
+ */
+export const deletedBefore = (whole: Pick<Whole, 'files'>, since: Since): ReadonlySet<string> => {
+  const deleted = whole.files.filter(({ status }) => status === 'D');
+  const there = new Set(whole.files.flatMap(({ path, status }) => (status === 'D' ? [] : [path])));
+
+  return new Set(
+    deleted.flatMap(({ path }) => (since.files.has(path) || there.has(path) ? [] : [path])),
+  );
+};
+
 /** Says where the comments of the whole review are in the comparison, before that is opened. */
 export const moveComments = Effect.fn('moveComments')(function* (
-  { whole, since, saved }: { readonly whole: Whole; readonly since: Since; readonly saved: Saved },
+  { whole, since, saved, deleted }: Known,
   shown: readonly Comment[],
 ) {
   /** Finds a line that only the comparison shows, so that the whole review lost the comment. */
@@ -196,7 +220,7 @@ export const moveComments = Effect.fn('moveComments')(function* (
       return { comment: own && left ? yield* findAgain(since, own, left) : comment, file: left };
     }
 
-    if (comment.kind === 'file') {
+    if (comment.kind === 'file' || deleted.has(file.path)) {
       return { comment, file };
     }
 
@@ -209,13 +233,18 @@ export const moveComments = Effect.fn('moveComments')(function* (
 });
 
 /** The lines that have to be there because of a comment. */
-const linesFor = ({ comment, file }: Moved, since: Since): LineRange[] => {
+const linesFor = (
+  { comment, file }: Moved,
+  { since, deleted }: Pick<Known, 'since' | 'deleted'>,
+): LineRange[] => {
   if (!file || comment.kind === 'review') {
     return [];
   }
 
   if (comment.kind === 'lines') {
-    return comment.lines.new.slice(-1).map(lastLines);
+    const side = deleted.has(file.path) ? 'old' : 'new';
+
+    return comment.lines[side].slice(-1).map(lastLines);
   }
 
   const changed = since.files.get(file.path)?.changed ?? noLines;
@@ -226,20 +255,24 @@ const linesFor = ({ comment, file }: Moved, since: Since): LineRange[] => {
 /** The lines to show because of comments. A comment on a whole file needs some of its code too. */
 export const commentedFiles = (
   moved: readonly Moved[],
-  since: Since,
-): { readonly path: string; readonly lines: LineRange[] }[] => {
+  known: Pick<Known, 'since' | 'deleted'>,
+): CommentedFile[] => {
   const lines = new Map<string, LineRange[]>();
 
   for (const one of moved) {
     const path = one.file?.path ?? '';
-    const own = linesFor(one, since);
+    const own = linesFor(one, known);
 
     if (own.length > 0) {
       lines.set(path, [...(lines.get(path) ?? []), ...own]);
     }
   }
 
-  return Array.from(lines, ([path, ranges]) => ({ path, lines: ranges }));
+  return Array.from(lines, ([path, ranges]) => ({
+    path,
+    lines: ranges,
+    ...(known.deleted.has(path) ? { deleted: true as const } : {}),
+  }));
 };
 
 export const placeIn = (files: readonly File[]): ((moved: Moved) => Comment) => {
