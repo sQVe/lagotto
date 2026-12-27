@@ -65,15 +65,15 @@ export const readDefault = Effect.fn('readDefault')(function* (
   return { ref, name: shorten(ref) };
 });
 
-/** Says why there is nothing to compare with. */
-export const explainNoBase = Effect.fn('explainNoBase')(function* (
+/** Fails with the reason why there is nothing to compare with. */
+export const failWithoutBase = Effect.fn('failWithoutBase')(function* (
   root: string,
   { ref, name }: Effect.Success<ReturnType<typeof readDefault>>,
 ) {
   const listed = yield* git(root, ['for-each-ref', '--format=%(refname)', ref]);
 
   if (listed.split('\n').includes(ref)) {
-    return new ReviewError({ message: 'No common base found with ' + name + '.' });
+    return yield* new ReviewError({ message: 'No common base found with ' + name + '.' });
   }
 
   const remotes = yield* git(root, ['remote']);
@@ -82,7 +82,7 @@ export const explainNoBase = Effect.fn('explainNoBase')(function* (
     const message =
       'No default branch found. There is no remote named origin and no local branch named main.';
 
-    return new ReviewError({ message });
+    return yield* new ReviewError({ message });
   }
 
   const fetched = yield* execute(root, ['config', '--get-all', 'remote.origin.fetch']);
@@ -93,7 +93,7 @@ export const explainNoBase = Effect.fn('explainNoBase')(function* (
   const commands = [...fetches, 'git remote set-head origin --auto'].join(' && ');
   const message = 'No default branch found. To set it, run: ' + commands;
 
-  return new ReviewError({ message });
+  return yield* new ReviewError({ message });
 });
 
 /** The newest commits that HEAD shares with a branch. There are several once both merged a third. */

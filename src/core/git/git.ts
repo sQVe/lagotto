@@ -7,7 +7,7 @@ import type { ChildProcessSpawner } from 'effect/process';
 import { readLagottoFile } from '../lagottoFile.ts';
 import { ReviewError } from '../review.ts';
 import { findFolded, showHiddenCode } from './attributes/hiddenCode.ts';
-import { explainNoBase, nameOf, putAside, readDefault, settleBase } from './base/base.ts';
+import { failWithoutBase, nameOf, putAside, readDefault, settleBase } from './base/base.ts';
 import type { AskedBase } from './base/base.ts';
 import { listBases } from './base/listBases.ts';
 import { readSuggestion } from './base/parent.ts';
@@ -76,7 +76,7 @@ const build = Effect.fn('build')(
     const base = yield* findBase;
 
     if (!base) {
-      return yield* yield* explainNoBase(root, usual);
+      return yield* failWithoutBase(root, usual);
     }
 
     const { commit: ancestor, chosen } = base;
