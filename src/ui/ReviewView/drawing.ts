@@ -338,7 +338,7 @@ const describeBase = (model: Ready) => {
   return { against: 'comparing with ' + about + '…', about };
 };
 
-/** Says over the diff which review takes its place once it is loaded. The old one still works. */
+/** Says which review takes the place of this one once it is loaded. This one still works. */
 export const drawOpening = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> | null => {
   const folder = nextFolder(model);
 
@@ -391,7 +391,7 @@ export const drawEmpty = (h: H, model: Ready): Drawn<HTMLElement, 'section'> => 
   const since = defaultBase === undefined ? 'the merge base' : base;
 
   return h.section
-    .class('detail', 'notice')
+    .class('notice')
     .children(drawOpening(h, model) ?? 'No changes since ' + since + '.');
 };
 

@@ -409,11 +409,11 @@
   bottom: 50%;
 }
 
-/* Fades the diff, which stays in place and in use until the other review is there. */
+/* Fades the review, which stays in place and in use until the other one is there. */
 .opening {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 4;
+  z-index: 7;
   display: grid;
   place-items: center;
   padding: var(--space-6);
@@ -466,7 +466,7 @@
   position: fixed;
 
   /* Above the fade while another review opens. */
-  z-index: 5;
+  z-index: 8;
   right: var(--space-6);
   bottom: var(--space-6);
   display: flex;
@@ -741,12 +741,6 @@
       inset: 0;
       z-index: 6;
     }
-  }
-
-  /* Over what was opened too, which covers the diff. */
-  .review[data-beside]:not(:has(.besideTop)) .opening {
-    position: fixed;
-    z-index: 7;
   }
 
   /* A list takes the place of the files, so that the diff it moves stays in view. */
