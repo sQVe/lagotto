@@ -54,10 +54,13 @@ const wordsFor = (file: typeof ReviewFile.Type, reason: string | undefined) => {
   const hidden = file.hiddenCharacters === true ? ['Has hidden characters'] : [];
   const mode = file.mode === undefined ? [] : [file.mode];
   const why = reason === undefined ? [] : ['Starts closed: ' + reason];
+  // Its lines say so otherwise.
+  const isGone = file.status === 'D' && file.additions + file.deletions === 0;
+  const gone = isGone ? ['Deleted'] : [];
   const change = [statusNames[file.status] ?? file.status, ...from].join(' ');
 
   // The warning comes first, because a narrow header cuts off the end.
-  const note = [...hidden, ...from, ...mode, ...why].join(' · ');
+  const note = [...hidden, ...gone, ...from, ...mode, ...why].join(' · ');
   const label = [change, ...hidden, ...mode, ...why].join(' · ');
 
   return { label, ...(note === '' ? {} : { note }) };

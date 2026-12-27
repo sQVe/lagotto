@@ -52,6 +52,18 @@ test.for<[string, Partial<File>, string | undefined, string]>([
     'Renamed from src/old.ts · Has hidden characters · 100644 → 100755 · Starts closed: lock file',
   ],
   [
+    'a deletion without red lines',
+    { status: 'D', additions: 0, deletions: 0 },
+    'Deleted',
+    'Deleted',
+  ],
+  [
+    'no deletion that its lines show',
+    { status: 'D', additions: 0, deletions: 4 },
+    undefined,
+    'Deleted',
+  ],
+  [
     'an old name',
     { status: 'R', from: 'src/old.ts' },
     'from src/old.ts',
