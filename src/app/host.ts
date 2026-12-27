@@ -40,8 +40,8 @@ import type { Loaded, OpenReview } from './loadedReviews.ts';
 import { openedLast } from './openedLast.ts';
 import { openings } from './openings.ts';
 import { compareMarks, markedFile, readQueue } from './reviewMarks.ts';
-import { openSinceView } from './sinceView.ts';
-import type { SinceView } from './sinceView.ts';
+import { openSinceView } from './since/view.ts';
+import type { SinceView } from './since/view.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
 

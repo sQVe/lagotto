@@ -3,11 +3,12 @@ import { resolve as resolvePath } from 'node:path';
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Config, Effect, Option, Schema } from 'effect';
 import type { IpcMainEvent, MessagePortMain } from 'electron';
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, utilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, utilityProcess } from 'electron';
 
 import { rowHeights } from '../kit/style/rowHeights.ts';
 import { HostQuestion } from './hostMessages.ts';
 import type { HostRequest } from './hostMessages.ts';
+import { textFieldMenu } from './textFieldMenu.ts';
 
 const decodeQuestion = Schema.decodeUnknownSync(HostQuestion);
 
@@ -124,6 +125,17 @@ const main = Effect.gen(function* () {
 
   window.webContents.on('will-navigate', (event) => {
     event.preventDefault();
+  });
+
+  // The page draws its own menus and then stops the event, so this never comes on top of one.
+  window.webContents.on('context-menu', (_event, field) => {
+    const items = textFieldMenu(field, (word) => {
+      window.webContents.replaceMisspelling(word);
+    });
+
+    if (items.length > 0) {
+      Menu.buildFromTemplate([...items]).popup({ window, x: field.x, y: field.y });
+    }
   });
 
   const isFromPage = ({ senderFrame }: Pick<IpcMainEvent, 'senderFrame'>) =>

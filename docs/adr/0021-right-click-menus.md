@@ -30,7 +30,9 @@ whose short or full name starts with it, so “copy” still finds Path. Nothing
 because the letters of a word are typed fast and the first one can already be a hotkey. Letters that
 mean a dimmed row mark it, so that Enter does nothing instead of running the row marked before.
 
-Leave text fields and everything else without a menu of ours to the browser or Electron.
+Leave text fields to the system’s own menu, because it knows the spelling suggestions and the
+clipboard. A browser shows one by itself. In the desktop app the main process opens it, with
+suggestions, Cut, Copy and Paste. Everything else without a menu of ours has none there.
 
 ## Consequences
 

@@ -11,7 +11,7 @@ import type { savedLoads } from '../core/loads/file.ts';
 import { ReviewError } from '../core/review.ts';
 import type { EditedFile } from '../core/review.ts';
 import type { Reading } from './openings.ts';
-import type { Seen } from './sinceView.ts';
+import type { Seen } from './since/view.ts';
 
 export type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
 

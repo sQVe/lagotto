@@ -1,14 +1,14 @@
 import { Effect, Option } from 'effect';
 
-import { showComment } from '../core/comments/comments.ts';
-import type { SavedComment } from '../core/comments/comments.ts';
-import type { readReview } from '../core/git/git.ts';
-import { commentSince } from '../core/git/since/carry.ts';
-import type { Since } from '../core/git/since/since.ts';
-import { countLines, noLines, sharedLines } from '../core/lineRanges.ts';
-import type { LineRange, Lines } from '../core/lineRanges.ts';
-import { noFile } from '../core/review.ts';
-import type { ShownComment, ShownLinesComment } from '../core/review.ts';
+import { showComment } from '../../core/comments/comments.ts';
+import type { SavedComment } from '../../core/comments/comments.ts';
+import type { readReview } from '../../core/git/git.ts';
+import { commentSince } from '../../core/git/since/carry.ts';
+import type { Since } from '../../core/git/since/since.ts';
+import { countLines, noLines, sharedLines } from '../../core/lineRanges.ts';
+import type { LineRange, Lines } from '../../core/lineRanges.ts';
+import { noFile } from '../../core/review.ts';
+import type { ShownComment, ShownLinesComment } from '../../core/review.ts';
 
 type Whole = Effect.Success<ReturnType<typeof readReview>>;
 

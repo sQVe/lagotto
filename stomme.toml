@@ -51,7 +51,7 @@ imports = [
   "app/openedLast",
   "app/openings",
   "app/reviewMarks",
-  "app/sinceView",
+  "app/since/view",
   "core/attachments",
   "core/choices",
   "core/comments",
@@ -74,11 +74,11 @@ imports = ["app/dataFolder", "app/host", "app/hostMessages", "app/transport"]
 
 [modules."app/loadedReviews"]
 path = "src/app/loadedReviews.ts"
-imports = ["app/openings", "app/sinceView", "core/git", "core/loads", "core/review"]
+imports = ["app/openings", "app/since/view", "core/git", "core/loads", "core/review"]
 
 [modules."app/main"]
 path = "src/app/main.ts"
-imports = ["app/hostMessages", "kit/style/rowHeights"]
+imports = ["app/hostMessages", "app/textFieldMenu", "kit/style/rowHeights"]
 
 [modules."app/openedLast"]
 path = "src/app/openedLast.ts"
@@ -114,20 +114,24 @@ imports = [
   "core/viewed",
 ]
 
-[modules."app/sinceComments"]
-path = "src/app/sinceComments.ts"
+[modules."app/since/comments"]
+path = "src/app/since/comments.ts"
 imports = ["core/comments", "core/git", "core/lineRanges", "core/review"]
 
-[modules."app/sinceView"]
-path = "src/app/sinceView.ts"
+[modules."app/since/view"]
+path = "src/app/since/view.ts"
 imports = [
-  "app/sinceComments",
+  "app/since/comments",
   "core/comments",
   "core/git",
   "core/lineRanges",
   "core/review",
   "core/viewed",
 ]
+
+[modules."app/textFieldMenu"]
+path = "src/app/textFieldMenu.ts"
+imports = []
 
 [modules."app/transport"]
 path = "src/app/transport.ts"
