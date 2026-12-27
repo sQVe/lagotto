@@ -7,10 +7,13 @@ export const isAdding = (event: Modifiers): boolean => event.ctrlKey || event.me
 export const extendsSelection = (event: Modifiers): boolean => event.shiftKey || isAdding(event);
 
 /** By how many places a key moves a file in a sorted list. */
-export const readSortKey = (event: KeyboardEvent): number | undefined => {
+export const readSortKey = (
+  event: Modifiers & Pick<KeyboardEvent, 'altKey' | 'key'>,
+): number | undefined => {
   const steps: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
+  const isSorting = isAdding(event) && event.shiftKey && !event.altKey;
 
-  return event.altKey && !extendsSelection(event) ? steps[event.key] : undefined;
+  return isSorting ? steps[event.key] : undefined;
 };
 
 export const isMovingKey = (event: KeyboardEvent): boolean =>

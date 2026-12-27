@@ -923,8 +923,8 @@ Use a review with more files than fit in the sidebar, with no marks. Repeat with
 5. Select three files and drag one of them. Expect their number on it, and all three in Review, in
    the order of the tree. Do it with one of them begun, hold them over Done and expect one less.
    Drag a folder and expect all its files.
-6. Go to a file in Review and press Alt+Down and Alt+Up. Expect it to move, and a screen reader to
-   say its place, such as “2 of 5 in Review”.
+6. Go to a file in Review and press Ctrl+Shift+Down and Ctrl+Shift+Up. Expect it to move, and a
+   screen reader to say its place, such as “2 of 5 in Review”.
 7. Search or pick a kind, drag a file in Review and clear the filter. Expect it before the same
    file.
 8. Turn on reduced motion and drag. Expect the rows to make room at once.

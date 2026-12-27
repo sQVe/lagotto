@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { readKey } from './keys.ts';
+import { readKey, readSortKey } from './keys.ts';
 import { describeFolders, topRow } from './rows/rows.ts';
 import { changedLines, describeFolder, describeRow } from './rows/words.ts';
 
@@ -164,4 +164,18 @@ test.for([
   ['Ctrl+K', { key: 'k', ctrlKey: true }, undefined],
 ] as const)('reads %s in the tree', ([, event, act]) => {
   expect(readKey({ ...plain, ...event })).toBe(act);
+});
+
+const down = { ...plain, key: 'ArrowDown', altKey: false };
+
+test.for([
+  ['Ctrl+Shift+Down', { ctrlKey: true, shiftKey: true }, 1],
+  ['⌘+Shift+Down', { metaKey: true, shiftKey: true }, 1],
+  ['Ctrl+Shift+Up', { ctrlKey: true, shiftKey: true, key: 'ArrowUp' }, -1],
+  ['Alt+Down', { altKey: true }, undefined],
+  ['Shift+Down', { shiftKey: true }, undefined],
+  ['Ctrl+Down', { ctrlKey: true }, undefined],
+  ['Ctrl+Alt+Shift+Down', { ctrlKey: true, altKey: true, shiftKey: true }, undefined],
+] as const)('reads %s in a sorted list', ([, event, by]) => {
+  expect(readSortKey({ ...down, ...event })).toBe(by);
 });
