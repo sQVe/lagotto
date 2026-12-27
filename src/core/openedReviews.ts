@@ -43,6 +43,8 @@ export const savedReviews = (
   readonly remember: (review: OpenedReview) => Effect.Effect<void, never, FileSystem.FileSystem>;
   readonly read: Effect.Effect<
     {
+      /** The one that was opened last comes first. */
+      readonly latest: readonly OpenedReview[];
       readonly foldersOf: (repository: string) => readonly string[];
       /** Finds how a branch was last opened, or nothing when it never was. */
       readonly find: (asked: Asked) => OpenedReview | undefined;
@@ -87,6 +89,7 @@ export const savedReviews = (
     const latest = saved.reviews.toSorted((one, other) => other.opened - one.opened);
 
     return {
+      latest,
       foldersOf: (repository: string) =>
         latest.filter((visit) => visit.repository === repository).map(({ folder }) => folder),
       find: (asked: Asked) => known.get(keyOf(asked)),

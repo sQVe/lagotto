@@ -69,6 +69,15 @@ export const LeaveSidebar = Command.make('LeaveSidebar', { args: {} }, () =>
   }),
 );
 
+/** Goes to the first review or button of the empty window. */
+export const EnterStart = Command.make('EnterStart', { args: {} }, () =>
+  Effect.map(nextFrame, () => {
+    document.querySelector<HTMLElement>('.start button')?.focus();
+
+    return ReviewMessage.MovedFocus();
+  }),
+);
+
 /** Lets the reader go on in the diff, once the closed dialog has given the focus back elsewhere. */
 export const FocusDiff = Command.make('FocusDiff', { args: {} }, () =>
   Effect.map(nextFrame, () => {

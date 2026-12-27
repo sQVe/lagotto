@@ -1,6 +1,7 @@
 import type { Html } from 'effect/ui/html';
 
 const variants = {
+  main: 'buttonMain',
   icon: 'buttonIcon',
   clear: 'buttonIcon buttonClear',
   link: 'buttonLink',

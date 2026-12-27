@@ -5,6 +5,8 @@ import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import { choices, loaded, marks, mixed, review } from '../../../tests/reviewStories.ts';
+import { RowKeys } from '../../kit/keyboard/rowKeys.ts';
+import { EnterStart } from './browser.ts';
 import { ReviewMessage } from './definition.ts';
 import { ReadReview } from './host.ts';
 import { ReviewViewNoDeps } from './ReviewView.ts';
@@ -14,7 +16,9 @@ it.effect('shows the host failure', () =>
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
     scene
-      .resolve(ReadReview, ReviewMessage.FailedReview({ message: 'No base' }))
+      .resolve(ReadReview, ReviewMessage.FoundNothing({ reviews: [], now: 0, problem: 'No base' }))
+      .resolve(EnterStart, ReviewMessage.MovedFocus())
+      .expectMount(RowKeys({ current: 0 }))
       .expect(HtmlLocator.role('alert'))
       .toHaveText('No base');
   }),

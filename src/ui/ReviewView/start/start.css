@@ -1,0 +1,104 @@
+.start {
+  padding: var(--space-8);
+  font-size: var(--text-small);
+
+  /* The system takes what is dropped where it can drag the window, so only the top does that. */
+  -webkit-app-region: no-drag;
+
+  &::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    height: 32px;
+    -webkit-app-region: drag;
+  }
+
+  .logo {
+    width: 64px;
+    translate: none;
+  }
+
+  .noticeText {
+    color: var(--color-text);
+  }
+}
+
+.startList {
+  width: min(520px, 100%);
+}
+
+.startHeading {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  font-size: var(--text-small);
+  font-weight: 500;
+}
+
+.startRow {
+  gap: var(--space-4);
+  border-radius: var(--radius-control);
+  padding: var(--space-3) var(--space-4);
+  line-height: 16px;
+
+  &:focus {
+    background: var(--color-control-hover);
+    outline: none;
+  }
+}
+
+/* High contrast mode drops the background that marks the row. */
+@media (forced-colors: active) {
+  .startRow:focus {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+  }
+}
+
+.startIcon {
+  flex-shrink: 0;
+  width: 16px;
+  fill: none;
+  stroke: var(--color-control-icon);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* As wide as an icon, so that the names stay in line. */
+.startMark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 16px;
+
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-control-selected-mark);
+  }
+}
+
+.startName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.startQuiet,
+.startAge {
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+}
+
+/* A long name shortens before the project does, because only both together tell rows apart. */
+.startQuiet {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.startAge {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}

@@ -40,7 +40,7 @@ type Services = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 
 interface LoadedReviews {
   /** Keeps the review that is read, until no window shows it. */
-  readonly load: (reading: Reading) => Effect.Effect<Loaded, ReviewError, Services>;
+  readonly load: <E>(reading: Reading<E>) => Effect.Effect<Loaded, E | ReviewError, Services>;
   /** Goes on with a review that another window shows, which is there until that one closes. */
   readonly share: (id: string) => Effect.Effect<Loaded, ReviewError>;
   /** Deletes what was loaded once no window shows it. */
@@ -94,7 +94,7 @@ export const loadedReviews = (
     );
   });
 
-  const load = Effect.fn('load')(function* (reading: Reading) {
+  const load = Effect.fn('load')(function* <E>(reading: Reading<E>) {
     const scope = yield* Scope.fork(lifetime);
 
     return yield* Effect.gen(function* () {

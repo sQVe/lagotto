@@ -304,6 +304,15 @@ const nameOf = (folder: string, branch = '') => {
   return name !== '' && isText(name) ? name : basename(folder);
 };
 
+/** What to call the review of a worktree, and its branch. */
+export const readName = Effect.fn('readName')(function* (folder: string) {
+  const { branch } = (yield* readPlace(folder)).place;
+  // Git can name a branch in a way that is no text, and that has no name to show.
+  const name = branch.startsWith('refs/') ? branch : '';
+
+  return { name: nameOf(folder, name), branch };
+});
+
 /** The worktrees with what tells whether they matter to the reader now. */
 export const listBranches: (known: Known) => FromGit<readonly FoundBranch[]> = Effect.fn(
   'listBranches',

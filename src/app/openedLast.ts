@@ -1,0 +1,97 @@
+import { Clock, Effect, Option } from 'effect';
+import type { FileSystem } from 'effect';
+import type { ChildProcessSpawner } from 'effect/process';
+
+import { nameRepository } from '../core/choices/repositories.ts';
+import { isStillIn, readName, readState } from '../core/git/worktrees/worktrees.ts';
+import type { savedReviews } from '../core/openedReviews.ts';
+import type { OpenedLast } from '../core/review.ts';
+import type { Openings } from './openings.ts';
+
+type Visit = Effect.Success<ReturnType<typeof savedReviews>['read']>['latest'][number];
+
+const mostListed = 8;
+const atOnce = 16;
+
+/** A folder can be on a disk that hangs, and must not hold up the others. */
+const longestWait = '2 seconds';
+
+const isThere = ({ folder, repository }: Visit) =>
+  isStillIn(folder, repository).pipe(
+    Effect.timeout(longestWait),
+    Effect.orElseSucceed(() => false),
+  );
+
+/** Finds the first ones that are there, without asking Git about every one of a long history. */
+const findThere = Effect.fn('findThere')(function* (visited: readonly Visit[]) {
+  const there: Visit[] = [];
+
+  for (let start = 0; start < visited.length && there.length < mostListed; start += atOnce) {
+    const some = visited.slice(start, start + atOnce);
+
+    there.push(...(yield* Effect.filter(some, isThere, { concurrency: 'unbounded' })));
+  }
+
+  return there.slice(0, mostListed);
+});
+
+const describe = Effect.fn('describe')(function* (visit: Visit, home: string | undefined) {
+  const { folder, repository, opened } = visit;
+
+  // A large worktree can take long to compare, and is still there to open.
+  const [{ name, branch }, state] = yield* Effect.all(
+    [
+      Effect.timeout(readName(folder), longestWait),
+      Effect.option(Effect.timeout(readState(folder), longestWait)),
+    ],
+    { concurrency: 'unbounded' },
+  );
+
+  const isSame = Option.getOrElse(state, () => visit.state) === visit.state;
+
+  return {
+    folder,
+    name,
+    project: nameRepository(repository, home),
+    opened,
+    isOutdated: branch === visit.branch && !isSame,
+  };
+});
+
+/** Finds the worktrees that the reader opened last and lets the page ask for them. */
+export const openedLast = ({
+  opening,
+  visits,
+  home,
+}: {
+  readonly opening: Pick<Openings, 'allow'>;
+  readonly visits: Pick<ReturnType<typeof savedReviews>, 'read'>;
+  readonly home: string | undefined;
+}): Effect.Effect<
+  typeof OpenedLast.Type,
+  never,
+  FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+> =>
+  Effect.gen(function* () {
+    const { latest } = yield* visits.read;
+
+    const visited = latest.filter(
+      ({ folder }, index) => latest.findIndex((visit) => visit.folder === folder) === index,
+    );
+
+    const listed = yield* findThere(visited);
+
+    listed.forEach(opening.allow);
+
+    const reviews = yield* Effect.forEach(
+      listed,
+      (visit) =>
+        describe(visit, home).pipe(
+          Effect.map((review) => [review]),
+          Effect.orElseSucceed(() => []),
+        ),
+      { concurrency: 'unbounded' },
+    );
+
+    return { reviews: reviews.flat(), now: yield* Clock.currentTimeMillis };
+  });

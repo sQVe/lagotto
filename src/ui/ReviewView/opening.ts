@@ -11,8 +11,10 @@ import { fileAt } from '../readingPlace.ts';
 import { closedSwitcher } from '../switcher.ts';
 import { withLeft } from '../viewed.ts';
 import type { DrawnLayout } from '../ViewMenu.ts';
+import { EnterStart } from './browser.ts';
 import { ReviewDefinition } from './definition.ts';
 import type { Ready, PresentedReview, ReviewMessage } from './definition.ts';
+import { ReadReview } from './host.ts';
 
 type Diff = (typeof PresentedReview.Type)['files'][number];
 
@@ -287,7 +289,12 @@ export const openingUpdates = {
   LoadedReview: ReviewDefinition.update('LoadedReview', (context, { _tag, ...loaded }) =>
     context.set(openReview(loaded)),
   ),
-  FailedReview: ReviewDefinition.update('FailedReview', (context, { message }) =>
-    context.set({ state: 'failed', error: message }),
+  FoundNothing: ReviewDefinition.update('FoundNothing', (context, { reviews, now, problem }) =>
+    context.set({ state: 'empty', reviews, now, problem }).run(EnterStart.make({})),
+  ),
+  PickedOpened: ReviewDefinition.update('PickedOpened', (context, { folder }) =>
+    context.model.state === 'empty'
+      ? context.set({ state: 'loading' }).run(ReadReview.make({ folder }))
+      : context.model,
   ),
 };

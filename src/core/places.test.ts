@@ -61,10 +61,29 @@ it.effect('keeps the places of a trial only until it ends', () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect('knows the last review after a restart, but not that of a trial', () =>
+  Effect.gen(function* () {
+    const { data } = yield* prepare;
+    const places = savedPlaces(data, false);
+    const last = { ...topic, folder: '/code/one' };
+
+    expect(yield* places.last).toEqual({});
+    yield* places.wentTo(last);
+    yield* places.remember(topic, placeIn('a.ts'));
+    yield* savedPlaces(data, true).wentTo({ ...last, folder: '/code/trial' });
+
+    expect(yield* savedPlaces(data, false).last).toEqual({ review: last });
+
+    yield* places.wentTo({ ...last, folder: '/code/two' });
+    expect(yield* places.find(topic)).toEqual(placeIn('a.ts'));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect.each([
-  ['the first format', 'placesVersion1.json', 'a.ts'],
-  ['a damaged file as empty', undefined, undefined],
-] as const)('reads %s', ([, fixture, path]) =>
+  ['the first format', 'placesVersion1.json', 'a.ts', undefined],
+  ['the current format', 'placesVersion2.json', 'a.ts', '/code/one'],
+  ['a damaged file as empty', undefined, undefined, undefined],
+] as const)('reads %s', ([, fixture, path, folder]) =>
   Effect.gen(function* () {
     const { files, data } = yield* prepare;
 
@@ -73,8 +92,14 @@ it.effect.each([
 
     yield* files.writeFileString(data + '/places.json', saved);
 
-    const place = yield* savedPlaces(data, false).find(topic);
+    const places = savedPlaces(data, false);
+    const place = yield* places.find(topic);
+
     expect(place?.files[0]?.path).toBe(path);
+    const last = yield* places.last;
+
+    expect(last.review?.folder).toBe(folder);
+    expect(last.problem === undefined).toBe(fixture !== undefined);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

@@ -59,6 +59,7 @@ import { findSince, hostLayer, ReadReview } from './host.ts';
 import { nameIn, wentTo } from './names/answers.ts';
 import { openingUpdates } from './opening.ts';
 import { ReviewEditor } from './reviewEditor.ts';
+import { drawStart } from './start/drawStart.ts';
 import { besidingUpdates } from './updates/besiding.ts';
 import { choosingUpdates } from './updates/choosing.ts';
 import { choosingBaseUpdates } from './updates/choosingBase.ts';
@@ -194,13 +195,8 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...openingUnchangedUpdates,
   },
   view: (h, model) => {
-    if (model.state === 'failed') {
-      return h.main
-        .class('notice', 'noticePage')
-        .children(
-          h.h1.class('noticeHeading').children('Review unavailable'),
-          h.p.class('noticeText').attr('role', 'alert').children(model.error),
-        );
+    if (model.state === 'empty') {
+      return drawStart(h, model, h.props.picksFolders === true);
     }
 
     if (model.state === 'loading') {
@@ -653,9 +649,13 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     // It also stops the browser from reloading the page.
     const load = hotkey(commands.load, ReviewMessage.RequestedLoad(), { whileModal: true });
 
+    const drops = HtmlSubscription.onCustomEvent(dropsFolder, ({ detail }) =>
+      Predicate.isString(detail) ? ReviewMessage.DroppedProject({ folder: detail }) : undefined,
+    );
+
     if (model.state !== 'ready') {
-      return model.state === 'failed'
-        ? [HtmlSubscription.shortcuts(load, { preventDefault: true })]
+      return model.state === 'empty'
+        ? [HtmlSubscription.shortcuts(load, { preventDefault: true }), drops]
         : [];
     }
 
@@ -696,9 +696,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       ...(visible ? [looks] : []),
       ...(model.since ? [] : [finds]),
       HtmlSubscription.onCustomEvent(pageCloses, ReviewMessage.ClosedPage()),
-      HtmlSubscription.onCustomEvent(dropsFolder, ({ detail }) =>
-        Predicate.isString(detail) ? ReviewMessage.DroppedProject({ folder: detail }) : undefined,
-      ),
+      drops,
       HtmlSubscription.onVisibility((next) => ReviewMessage.TurnedVisible({ visible: next })),
       HtmlSubscription.shortcuts(
         [

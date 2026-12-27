@@ -33,8 +33,9 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
    words, collapse long.txt from the docked header and reopen it. The selection should be clear.
    Collapse it again. Select it in the tree and expect it to stay closed. Click its header to expand
    it. Jump back to README.md and check that the original diff is visible at the top.
-5. Stop each runner and restart it with an empty temporary directory outside a repository. Expect a
-   visible “This path is not a Git repository” error.
+5. Stop each runner and restart it with `--repo` and an empty temporary directory outside a
+   repository. Expect a visible “This path is not a Git repository” error, and “Opened last” with
+   the fixture.
 
 Follow [cleanup](../README.md#cleanup), including the empty directory.
 
@@ -94,6 +95,22 @@ Use a repository with two worktrees on different branches, and start with `--rep
 5. Stop the runner and start it with `--repo` again. Expect the first file, because such a run saves
    no places. Do the first step without `--repo`, with a restart in place of the reload, and with a
    data folder of its own. Expect the same line.
+
+## Start without a folder
+
+This needs the desktop app, two worktrees of a repository and a new data folder.
+
+1. Start with `pnpm dev:desktop`. Expect the logo, “Open project…” and “or drop a folder here”.
+   Press Enter and expect the dialog for a folder. Drop a folder without Git and expect why it does
+   not open. Drag one of the worktrees from a file manager to an empty part of the page and expect
+   its review. Save a screenshot of the empty window in light and dark.
+2. Scroll, restart and expect the same review at the same line. Restart with `--repo` and the other
+   worktree, then without it. Expect the first review again.
+3. Go to the other worktree and quit. Delete its folder and start. Expect “Opened last” with the
+   first worktree, and no review. Go through the list with the arrow keys and open one with Enter.
+4. Quit, check out another branch there and start. Expect the list with the name of that branch.
+5. Start the browser without `--repo` and with another data folder. Expect it to say how to open a
+   project.
 
 ## Find files in the tree
 

@@ -450,10 +450,6 @@
   -webkit-app-region: no-drag;
 }
 
-.noticeHeading {
-  font-size: var(--text-title);
-}
-
 @media (width <= 640px) {
   .review {
     grid-template-columns: 1fr;

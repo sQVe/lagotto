@@ -37,6 +37,7 @@ import { branchLists } from './branchLists.ts';
 import { filesLeft } from './filesLeft.ts';
 import { loadedReviews } from './loadedReviews.ts';
 import type { Loaded, OpenReview } from './loadedReviews.ts';
+import { openedLast } from './openedLast.ts';
 import { openings } from './openings.ts';
 import { compareMarks, markedFile, readQueue } from './reviewMarks.ts';
 import { openSinceView } from './sinceView.ts';
@@ -145,7 +146,8 @@ const unknownFile = Effect.fail(new ReviewError({ message: 'Unknown file.' }));
 const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }));
 
 export const host = Effect.fn('host')(function* (
-  root: string,
+  /** The folder that the reader named. Without one, the last review opens. */
+  root: string | undefined,
   folders: Folders,
   /** Whether this run is only for a trial, and must not change where the reader left. */
   isTrial?: boolean,
@@ -463,7 +465,7 @@ export const host = Effect.fn('host')(function* (
 
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
-  const opening = openings(root);
+  const opening = openings(root, leftPlaces.last);
   const countLeft = filesLeft({ opening, viewed, choices });
   const findBranches = branchLists({ opening, visits, comments, choices });
   const reloads = new Map<number, Semaphore.Semaphore>();
@@ -523,9 +525,13 @@ export const host = Effect.fn('host')(function* (
   };
 
   /** Shows a review in a window, in place of the one before. */
-  const open = (
+  const open = <E>(
     client: number,
-    acquire: ReturnType<typeof reviews.load>,
+    acquire: Effect.Effect<
+      Loaded,
+      E,
+      FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+    >,
     view: 'whole' | 'since',
     /** Only for a review that is read. Another view of a loaded one opens nothing. */
     saveBaseOf?: ReturnType<typeof askFor>['save'],
@@ -560,6 +566,9 @@ export const host = Effect.fn('host')(function* (
         return yield* Effect.interrupt;
       }
 
+      // Before the save below, which would hold it up on a slow disk.
+      const place = saveBaseOf && (yield* leftPlaces.find(loaded.review.place));
+
       if (saveBaseOf) {
         opening.wentTo(loaded.review);
 
@@ -571,7 +580,13 @@ export const host = Effect.fn('host')(function* (
           state: loaded.held,
         });
 
-        yield* Effect.forkIn(remembering, lifetime);
+        const leaving = leftPlaces.wentTo({
+          repository: loaded.review.repository,
+          branch: loaded.review.place.branch,
+          folder: loaded.review.root,
+        });
+
+        yield* Effect.forkIn(Effect.andThen(leaving, remembering), lifetime);
       }
 
       const forgetting = Effect.all([viewed.forgetOld, loads.forgetOld]);
@@ -596,7 +611,6 @@ export const host = Effect.fn('host')(function* (
       };
 
       const problem = saveBaseOf && (yield* saveBaseOf(loaded.review));
-      const place = saveBaseOf && (yield* leftPlaces.find(loaded.review.place));
 
       return {
         review,
@@ -633,6 +647,7 @@ export const host = Effect.fn('host')(function* (
 
   const handlers = Reviews.toLayer({
     findProject: ({ dropped }) => pickProject(dropped),
+    findOpened: () => openedLast({ opening, visits, home: folders.home }),
     readReview: ({ folder, base: picked }, { client }) => {
       const { ask, save } = askFor(picked);
 

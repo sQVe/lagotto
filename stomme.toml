@@ -48,6 +48,7 @@ imports = [
   "app/branchLists",
   "app/filesLeft",
   "app/loadedReviews",
+  "app/openedLast",
   "app/openings",
   "app/reviewMarks",
   "app/sinceView",
@@ -71,9 +72,13 @@ imports = ["app/openings", "app/sinceView", "core/git", "core/loads", "core/revi
 path = "src/app/main.ts"
 imports = ["app/dataFolder", "app/host", "app/transport", "kit/style/rowHeights"]
 
+[modules."app/openedLast"]
+path = "src/app/openedLast.ts"
+imports = ["app/openings", "core/choices", "core/git", "core/openedReviews", "core/review"]
+
 [modules."app/openings"]
 path = "src/app/openings.ts"
-imports = ["core/git", "core/review"]
+imports = ["core/git", "core/places", "core/review"]
 
 [modules."app/pointing"]
 path = "src/app/pointing.ts"
@@ -135,7 +140,7 @@ imports = []
 
 [modules."core/choices"]
 path = "src/core/choices"
-public = ["src/core/choices/file.ts"]
+public = ["src/core/choices/file.ts", "src/core/choices/repositories.ts"]
 imports = ["core/pathPatterns", "core/review", "core/savedFile"]
 
 [modules."core/codeLinks"]

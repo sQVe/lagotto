@@ -13,6 +13,10 @@ Derive the first loopback port from the checkout path, advance on conflicts and 
 address in that checkout. Keep Electron data there too. Build main and preload with Vite Plus and
 use its dev server for the renderer.
 
+Without `--repo`, a runner opens the last review, as a reader would start Lagotto. The current
+folder decides nothing, so that starting the app never takes the reader away from their review. A
+check of a change names its repository with `--repo`.
+
 ## Consequences
 
 The same checkout can run the browser and desktop together. A preview must read the live URL.

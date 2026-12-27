@@ -1,7 +1,7 @@
 import { resolve as resolvePath } from 'node:path';
 
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
-import { Config, Effect, Schema } from 'effect';
+import { Config, Effect, Option, Schema } from 'effect';
 import type { IpcMainEvent, MessagePortMain } from 'electron';
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron';
 
@@ -40,9 +40,10 @@ const readFrame = `(() => {
 let released = false;
 
 const main = Effect.gen(function* () {
-  const root = yield* Config.String('LAGOTTO_REPO');
+  const root = Option.getOrUndefined(yield* Config.option(Config.String('LAGOTTO_REPO')));
   const url = yield* Config.String('LAGOTTO_URL');
-  const isTrial = yield* Config.Boolean('LAGOTTO_TRIAL');
+  // A run for one folder is for a check, and must not change where the reader left Lagotto.
+  const isTrial = root !== undefined;
   const dropped = new Set<string>();
 
   const connect = yield* host(root, yield* savedFolders, isTrial, {

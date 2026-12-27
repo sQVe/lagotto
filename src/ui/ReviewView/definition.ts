@@ -17,6 +17,7 @@ import {
   Mark,
   ListedBranches,
   Marks,
+  OpenedLast,
   OpenedLines,
   Part,
   PickedBase,
@@ -100,7 +101,13 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     problem: Schema.optionalKey(Schema.String),
     settingsProblem: Schema.optionalKey(Schema.String),
   },
-  FailedReview: { message: Schema.String },
+  /** There is no review to show, with the ones to go back to. */
+  FoundNothing: {
+    ...OpenedLast.fields,
+    problem: Schema.optionalKey(Schema.String),
+  },
+  /** Opens one of those. */
+  PickedOpened: { folder: Schema.String },
   RequestedLoad: {},
   ClickedLoad: {},
   LookedAgain: { version: Schema.Int, found: FoundChanges },
@@ -356,7 +363,11 @@ export const ReviewMessage = UiSchema.TaggedEnum({
 
 const ReviewModel = Schema.Union([
   Schema.Struct({ state: Schema.Literal('loading') }),
-  Schema.Struct({ state: Schema.Literal('failed'), error: Schema.String }),
+  Schema.Struct({
+    state: Schema.Literal('empty'),
+    ...OpenedLast.fields,
+    problem: Schema.UndefinedOr(Schema.String),
+  }),
   Schema.Struct({
     state: Schema.Literal('ready'),
     review: PresentedReview,
@@ -615,5 +626,6 @@ export const ReviewDefinition = Html.component({
 
 /** The review once it is open. */
 export type Ready = Extract<typeof ReviewDefinition.model.Type, { state: 'ready' }>;
+export type Empty = Extract<typeof ReviewDefinition.model.Type, { state: 'empty' }>;
 
 export type Message = typeof ReviewMessage.Type;

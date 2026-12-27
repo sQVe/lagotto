@@ -9,13 +9,13 @@
     },
     {
       "name": "Dev",
-      "command": "pnpm dev",
+      "command": "pnpm dev --repo .",
       "icon": "play",
       "stopOnSettle": true
     },
     {
       "name": "Desktop",
-      "command": "pnpm dev:desktop",
+      "command": "pnpm dev:desktop --repo .",
       "icon": "play",
       "stopOnSettle": true
     },

@@ -1,6 +1,6 @@
 import { FadeSwitcher } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
-import { FindProject } from '../host.ts';
+import { FindProject, ReadReview } from '../host.ts';
 import { withoutPick } from './loading.ts';
 import { goTo } from './switching.ts';
 
@@ -9,11 +9,13 @@ export const openingProjectUpdates = {
   RequestedProject: ReviewDefinition.update('RequestedProject', (context) => {
     const { model } = context;
 
-    return model.state === 'ready'
-      ? context
-          .set({ ...model, switcher: { ...model.switcher, open: false } })
-          .run(FadeSwitcher.make({}), FindProject.make({}))
-      : model;
+    if (model.state !== 'ready') {
+      return context.set(model).run(FindProject.make({}));
+    }
+
+    return context
+      .set({ ...model, switcher: { ...model.switcher, open: false } })
+      .run(FadeSwitcher.make({}), FindProject.make({}));
   }),
   DroppedProject: ReviewDefinition.update('DroppedProject', (context, { folder }) =>
     context.set(context.model).run(FindProject.make({ dropped: folder })),
@@ -21,7 +23,15 @@ export const openingProjectUpdates = {
   FoundProject: ReviewDefinition.update('FoundProject', (context, { folder }) => {
     const { model } = context;
 
-    if (model.state !== 'ready' || folder === null) {
+    if (folder === null) {
+      return model;
+    }
+
+    if (model.state === 'empty') {
+      return context.set({ state: 'loading' }).run(ReadReview.make({ folder }));
+    }
+
+    if (model.state !== 'ready') {
       return model;
     }
 
@@ -33,7 +43,11 @@ export const openingProjectUpdates = {
 
     return context.set(settled).run(...run);
   }),
-  FailedProject: ReviewDefinition.update('FailedProject', ({ model }, { message }) =>
-    model.state === 'ready' ? { ...model, loadProblem: message } : model,
-  ),
+  FailedProject: ReviewDefinition.update('FailedProject', ({ model }, { message }) => {
+    if (model.state === 'empty') {
+      return { ...model, problem: message };
+    }
+
+    return model.state === 'ready' ? { ...model, loadProblem: message } : model;
+  }),
 };

@@ -26,7 +26,7 @@ export const loadingUpdates = {
   RequestedLoad: ReviewDefinition.update('RequestedLoad', (context) => {
     const { model } = context;
 
-    if (model.state === 'failed') {
+    if (model.state === 'empty') {
       return context.set({ state: 'loading' }).run(ReadReview.make({}));
     }
 

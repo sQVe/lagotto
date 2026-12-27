@@ -17,12 +17,13 @@
 ## Run the app
 
 Install Git and use Linux or macOS. Run `pnpm dev` for the browser or `pnpm dev:desktop` for
-Electron. The T3 actions are **Dev** and **Desktop**. T3 stops them when the thread settles. The
-desktop command needs a graphical session and downloads Electron on its first run. Restart it after
-editing main or preload code.
+Electron. The T3 actions **Dev** and **Desktop** do the same with the worktree of the thread, and T3
+stops them when the thread settles. The desktop command needs a graphical session and downloads
+Electron on its first run. Restart it after editing main or preload code.
 
-Both commands review the current worktree by default. Pass `--repo <path>` to review another
-checkout, which leaves the places where you were in your own reviews alone. Lagotto compares its
+Both commands open the review that you were in last. Pass `--repo <path>`, or `--repo .` for the
+current worktree, to review a checkout and leave alone where you were in your own reviews. Do so for
+every check of a change. Only the desktop app can open a project by itself. Lagotto compares the
 working tree with the merge base of HEAD and the default branch from `origin/HEAD`, falling back to
 local `main`. Press Ctrl+R, or ⌘R on macOS, to load newer changes.
 
