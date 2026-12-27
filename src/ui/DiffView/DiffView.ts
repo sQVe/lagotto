@@ -6,6 +6,7 @@ import { CommentKey } from '../../core/choices/choices.ts';
 import { LineRanges, Lines } from '../../core/lineRanges.ts';
 import { commentedFile, layouts, noFile, ShownComment, Start } from '../../core/review.ts';
 import { nearestNow, sameDiff, sameFiles, stillListed } from '../reload/sameFiles.ts';
+import { fileLeft } from './kept/fileLeft.ts';
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
 import { leavePlace, leftPlace, watchPlace } from './kept/leftPlaces.ts';
@@ -125,7 +126,7 @@ const props = {
   /** Which files came with the last load, until the reader has been there. */
   updated: Schema.Array(Schema.Int),
   search: Schema.optionalKey(Search),
-  /** The file whose first change a newer version starts at, instead of where the reader was. */
+  /** The file that a newer version starts at: where the reader left it, or else at its first change. */
   startsAt: Schema.optionalKey(Schema.Int),
   /** Whether a newer version holds the current change in place, and not the top of the screen. */
   holdsCurrent: Schema.optionalKey(Schema.Boolean),
@@ -356,6 +357,8 @@ const drawReview = (
   given: Given,
   report: ReturnType<typeof reportTo>,
   kept?: KeptReview,
+  /** What to go on from instead, at the file that the review starts at. */
+  back?: KeptReview,
 ) => {
   const { files, sequence, version } = given;
   const pane = document.createElement('div');
@@ -372,14 +375,19 @@ const drawReview = (
   let { newer, updated, line, noteId } = given;
   const { startsAt } = given;
   const isMoving = kept !== undefined && startsAt !== undefined;
-  const older = isMoving ? { ...kept, place: undefined, picked: undefined, lost: undefined } : kept;
+
+  const atFirst = isMoving
+    ? { ...kept, place: undefined, picked: undefined, lost: undefined }
+    : kept;
+
+  const older = back ?? atFirst;
 
   const view = viewport(pane, files, readers, report, {
     ...given,
     ...(older && { kept: older }),
   });
 
-  if (isMoving) {
+  if (isMoving && !back) {
     view.first(startsAt);
   }
 
@@ -504,8 +512,8 @@ const drawReview = (
         nearIn: (order, index) => nearestNow(same, order, index),
       });
     },
-    keep: (): KeptReview =>
-      moveKept(view.keep(false), files, files, { now: samePlace, near: samePlace }),
+    keep: (holdsCurrent = false): KeptReview =>
+      moveKept(view.keep(holdsCurrent), files, files, { now: samePlace, near: samePlace }),
     ready: view.ready,
     show: view.show,
     /** What the reader typed that the review did not know of when this version was left. */
@@ -573,6 +581,8 @@ export const RenderDiff = Mount.makeStream(
         const requests = yield* Queue.unbounded<Effect.Effect<void>>();
         const batches = yield* Queue.unbounded<Effect.Effect<unknown>>();
 
+        const left = fileLeft();
+
         const drawVersion = (given: Given, putOff: (file?: Subject) => void, kept?: KeptReview) => {
           const { version } = given;
           const source = pages.at?.(version) ?? pages;
@@ -606,9 +616,17 @@ export const RenderDiff = Mount.makeStream(
               }
             }),
             kept,
+            kept && left.backTo(given, kept),
           );
 
-          return drawn;
+          return {
+            ...drawn,
+            leave: (next: Given) => {
+              left.leave(given, drawn.keep(next.holdsCurrent === true), next);
+
+              return drawn.leave(next);
+            },
+          };
         };
 
         let latest = first;

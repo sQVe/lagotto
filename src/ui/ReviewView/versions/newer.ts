@@ -206,6 +206,13 @@ export const placeOfReader = (
     : { folder: review.folder, visited };
 };
 
+/** The kinds that the reader picked. Another view of the same load can lack one of them. */
+const kindsNow = ({ kinds, load }: Ready, groups: Ready['groups']) => {
+  const names = new Set(groups.map(({ name }) => name));
+
+  return load.view === 'newest' ? kinds.filter((name) => names.has(name)) : kinds;
+};
+
 /** Shows a newer version of the review and keeps what the reader set, opened and closed. */
 export const showNewer = (
   model: Ready,
@@ -265,7 +272,6 @@ export const showNewer = (
   const same = sameFiles(model.review.files, formatted);
   const files = closeAgain(model, formatted, marks, same);
   const groups = countKinds(files);
-  const names = new Set(groups.map(({ name }) => name));
   const path = model.review.files[model.selected]?.path;
   const isGone = path !== undefined && same.now(model.selected) === undefined;
   const fileProblem = review.lagottoFile?.problem;
@@ -283,7 +289,7 @@ export const showNewer = (
     ...current,
     review: { ...review, files },
     groups,
-    kinds: model.kinds.filter((name) => names.has(name)),
+    kinds: kindsNow(model, groups),
     sorted: orderBy(files, choices.grouping),
     pinned,
     pointed: model.pointed && same.allNow(model.pointed),

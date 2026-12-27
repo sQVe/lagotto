@@ -55,6 +55,13 @@ const start = Effect.gen(function* () {
   return story;
 });
 
+const kindOf = (path: string) => (path === 'c.ts' ? ('code' as const) : ('docs' as const));
+
+const withKinds = (next: typeof Review.Type): typeof Review.Type => ({
+  ...next,
+  files: next.files.map((file) => ({ ...file, group: kindOf(file.path) })),
+});
+
 it.effect('starts at the first edit, and goes back to how the reader left the whole branch', () =>
   Effect.gen(function* () {
     const story = yield* start;
@@ -69,9 +76,9 @@ it.effect('starts at the first edit, and goes back to how the reader left the wh
     expect(story.model).toMatchObject({
       version: 1,
       selected: 0,
-      selection: [],
-      only: '',
-      startsAt: 0,
+      selection: [0],
+      only: 'b.ts, c.ts',
+      startsAt: undefined,
       since: { when: '14:20', edits: 2, isNew: false },
       gone: undefined,
       reached: 'Changes since 14:20',
@@ -83,13 +90,13 @@ it.effect('starts at the first edit, and goes back to how the reader left the wh
 
     expect(story.model).toMatchObject({
       version: 2,
-      selected: 2,
+      selected: 1,
       selection: [1, 2],
       closed: [0],
       only: 'b.ts, c.ts',
       updated: [],
       whole: undefined,
-      startsAt: undefined,
+      startsAt: 1,
       since: { when: '14:20', edits: 2, isNew: false },
       reached: 'Whole branch',
     });
@@ -112,6 +119,145 @@ it.effect('does not come back to a finished file that a filter leaves out', () =
     story.send(pressed);
     story.resolve(ShowLoaded, shown(2, reviewOf(all), viewed)).resolve(UseVersion, used);
     expect(story.model).toMatchObject({ viewed: [0], listed: [1, 2], visiting: undefined });
+  }),
+);
+
+it.effect('hides the same kinds of files among the edits, also when none is left', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const whole = withKinds(reviewOf(all));
+
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, review: whole })).send(found);
+    story.send(ReviewMessage.PickedKind({ kind: 'Docs' })).send(pressed);
+    story.resolve(ShowLoaded, shown(1, withKinds(reviewOf(['c.ts'], 1))));
+    story.resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ kinds: ['Docs'], listed: [], hidden: [0] });
+    story.send(pressed).resolve(ShowLoaded, shown(2, whole)).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ kinds: ['Docs'], listed: [0, 1], hidden: [2] });
+  }),
+);
+
+it.effect('keeps what the reader filters and selects among the edits', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(ReviewMessage.ToggledFiles({ files: [0, 2] })).send(pressed);
+    story.resolve(ShowLoaded, shown(1, reviewOf(['b.ts', 'c.ts'], 1))).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ selection: [1] });
+    story.send(ReviewMessage.ClearedSelection());
+    story.send(ReviewMessage.TypedQuery({ query: 'b' })).send(pressed);
+    story.resolve(ShowLoaded, shown(2, reviewOf(all))).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ selection: [], query: 'b', listed: [1] });
+  }),
+);
+
+it.effect('stays in the open file when it has edits, also the first time', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(ReviewMessage.ClickedFile({ index: 2 })).send(pressed);
+    story.resolve(ShowLoaded, shown(1, reviewOf(['a.ts', 'c.ts'], 1))).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ selected: 1 });
+
+    story
+      .send(pressed)
+      .resolve(ShowLoaded, shown(2, reviewOf(all)))
+      .resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({ selected: 2, startsAt: undefined });
+  }),
+);
+
+it.effect('keeps selected files that the reader could not see among the edits', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const some = reviewOf(['b.ts', 'c.ts'], 1);
+
+    story.send(ReviewMessage.ToggledFiles({ files: [0, 1] })).send(pressed);
+    story.resolve(ShowLoaded, shown(1, some)).resolve(UseVersion, used);
+    story.send(ReviewMessage.ToggledFiles({ files: [1] })).send(pressed);
+    story.resolve(ShowLoaded, shown(2, reviewOf(all))).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ selection: [0, 1, 2] });
+    story.send(pressed).resolve(ShowLoaded, shown(3, some)).resolve(UseVersion, used);
+    story.send(ReviewMessage.ClearedSelection()).send(pressed);
+    story.resolve(ShowLoaded, shown(4, reviewOf(all))).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ selection: [] });
+  }),
+);
+
+it.effect('forgets the selected files when the reader picks only one among the edits', () =>
+  Effect.gen(function* () {
+    const pick = Effect.fnUntraced(function* (index: number) {
+      const story = yield* start;
+      const some = reviewOf(['b.ts', 'c.ts'], 1);
+
+      story.send(ReviewMessage.ToggledFiles({ files: [0, 1] })).send(pressed);
+      story.resolve(ShowLoaded, shown(1, some)).resolve(UseVersion, used);
+      story.send(ReviewMessage.PickedOnly({ index })).send(pressed);
+      story.resolve(ShowLoaded, shown(2, reviewOf(all))).resolve(UseVersion, used);
+
+      return story.model;
+    });
+
+    // The first one was selected before too, beside a file that the edits lack.
+    expect(yield* pick(0)).toMatchObject({ selection: [1] });
+    expect(yield* pick(1)).toMatchObject({ selection: [2] });
+  }),
+);
+
+it.effect('goes back to no file that the reader has filtered out since', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+
+    story.send(pressed).resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
+    story.send(ReviewMessage.TypedOnly({ patterns: 'c.ts' })).send(pressed);
+    story.resolve(ShowLoaded, shown(2, reviewOf(all))).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ selected: 2, startsAt: undefined, listed: [2] });
+  }),
+);
+
+it.effect('goes back to a file without edits only when the reader stayed where that led', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    const some = (version: number) => shown(version, reviewOf(['a.ts', 'c.ts'], 1));
+
+    story.send(pressed).resolve(ShowLoaded, some(1)).resolve(UseVersion, used);
+
+    story
+      .send(pressed)
+      .resolve(ShowLoaded, shown(2, reviewOf(all)))
+      .resolve(UseVersion, used);
+
+    story.send(ReviewMessage.ClickedFile({ index: 1 })).send(pressed);
+    story.resolve(ShowLoaded, some(3)).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ selected: 1 });
+    story.send(ReviewMessage.ClickedFile({ index: 0 })).send(pressed);
+    story.resolve(ShowLoaded, shown(4, reviewOf(all))).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ selected: 0, startsAt: undefined });
+  }),
+);
+
+it.effect('marks the same files as updated in both views, until the reader has been there', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const now = reviewOf(all);
+    const load = ReviewMessage.RequestedLoad();
+
+    const before = {
+      ...now,
+      files: now.files.map((file) => ({ ...file, version: 'old ' + file.path })),
+    };
+
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, review: before }));
+    story.send(load).resolve(ReadAgain, shown(1, now)).resolve(UseVersion, used);
+    story.send(ReviewMessage.FoundSince({ version: 1, opened: 1, when: '14:20', edits: 2 }));
+    expect(story.model).toMatchObject({ updated: [0, 1, 2] });
+    story.send(pressed);
+    story.resolve(ShowLoaded, shown(2, reviewOf(['b.ts', 'c.ts'], 1))).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ updated: [0, 1] });
+    story.send(ReviewMessage.ClickedFile({ index: 1 })).send(pressed);
+    story.resolve(ShowLoaded, shown(3, now)).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ updated: [0, 2] });
   }),
 );
 

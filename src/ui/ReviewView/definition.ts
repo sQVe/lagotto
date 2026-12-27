@@ -370,9 +370,14 @@ const ReviewModel = Schema.Union([
     whole: Schema.UndefinedOr(
       Schema.Struct({
         files: Schema.Array(PresentedFile),
-        query: Schema.String,
-        only: Schema.String,
-        kinds: Schema.Array(Schema.String),
+        /** The file that the reader was in, when it has no edits to show. */
+        left: Schema.optionalKey(Schema.Int),
+        /** What showed first among the edits, to tell whether the reader picked something else. */
+        arrived: Schema.Struct({
+          selected: Schema.Int,
+          selection: Schema.Array(Schema.Int),
+          pinned: Schema.UndefinedOr(Schema.Int),
+        }),
         selection: Schema.Array(Schema.Int),
         anchor: Schema.Array(Schema.Int),
         pinned: Schema.UndefinedOr(Schema.Int),

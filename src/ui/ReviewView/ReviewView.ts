@@ -22,7 +22,14 @@ import { onlyShown, shownFiles } from '../fileSelection.ts';
 import { describeFiles } from '../folding.ts';
 import { describeOutside } from '../hiding.ts';
 import { Logo } from '../Logo.ts';
-import { clearable, countMatching, describeSearch, finishedIn, isPicking } from '../narrowing.ts';
+import {
+  clearable,
+  countMatching,
+  describeSearch,
+  finishedIn,
+  isPicking,
+  pickableKinds,
+} from '../narrowing.ts';
 import { listActions, placeOf, returnable } from '../queue.ts';
 import { lookNowAndThen } from '../reload/changeWatch.ts';
 import { Connections } from '../reload/connections.ts';
@@ -215,11 +222,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     const clearing = clearable(model).length;
     const unread = returnable(model);
 
-    const kinds = model.groups.map((group) => ({
-      ...group,
-      picked: model.kinds.includes(group.name),
-    }));
-
+    const kinds = pickableKinds(model);
     const noMatches = drawNoMatches(h, model);
 
     const resizing = resizePanel(choices);

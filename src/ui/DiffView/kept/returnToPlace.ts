@@ -327,7 +327,7 @@ export const returnToPlace = ({
   const start = (done: () => void) => {
     const { place, lost } = older;
 
-    // The view of the edits since then shows every file, whatever the filter was.
+    // Another version can lack every file that the filter leaves out.
     if (lost && !isAllListed(lost.order)) {
       const { picked, order } = lost;
       const own = lost.place && { anchor: undefined, delta: 0, order, kept: lost.place };
