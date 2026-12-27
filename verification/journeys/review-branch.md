@@ -63,6 +63,19 @@ branch, delete the upstream of one, and leave one without changes.
 8. Delete the folder of a listed worktree while the list is open, and pick it. Expect a message that
    says so, and the review on screen as it was.
 
+## Open another project
+
+This needs the desktop app and a second repository.
+
+1. Press Ctrl+O and pick “Open project…” at the end of the list. Pick any folder inside the other
+   repository and expect its branch. Open the list again and expect both projects. Search there and
+   expect no “Open project…” among the matches.
+2. Do the same from the command menu. Then close the dialog without a pick and expect no change.
+3. Drop a folder of the first repository on the window and expect its branch. Drop a folder without
+   Git, and then a file. Expect a message that says why, over the same review.
+4. Drop a file on the box of a comment and expect it there, as an attachment.
+5. In the browser, expect no “Open project…” in either list.
+
 ## Come back to where you left
 
 Use a repository with two worktrees on different branches, and start with `--repo` in one of them.

@@ -52,6 +52,7 @@ const props = {
   basesProblem: undefined,
   askedBases: 0,
   used: 0,
+  picksFolders: false,
   fileFolds: { open: true, closed: true },
   folderFolds: { open: true, closed: true },
 };
@@ -280,6 +281,22 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.expect(row).toHaveText(text);
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual(emitted);
+    }),
+  );
+
+  it.effect('opens a project where the reader can pick a folder, and only there', () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(CommandMenu, { ...props, picksFolders: true });
+
+      yield* play.press('k', shortcut);
+      yield* play.click(option(/^Open project…/u));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedOpenProject' }]);
+
+      const browser = yield* HtmlPlay.make(CommandMenu, props);
+
+      yield* browser.press('k', shortcut);
+      yield* browser.type(search, 'open project');
+      yield* browser.expect(option(/^Open project…/u)).toBeAbsent();
     }),
   );
 

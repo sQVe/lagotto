@@ -8,7 +8,7 @@ import { icons } from '../kit/icons/icons.ts';
 import { commandPalette, mostRows } from '../kit/overlays/commandPalette.ts';
 import type { PaletteGroup } from '../kit/overlays/commandPalette.ts';
 import { plural } from '../kit/plural.ts';
-import { commands } from './commands.ts';
+import { commands, openProjectName } from './commands.ts';
 
 type Project = typeof Repository.Type;
 
@@ -29,6 +29,8 @@ interface SwitcherDialog<M> extends Place {
   /** Fills the field with the name of a project. */
   readonly named: (name: string) => M;
   readonly turnedQuiet: M;
+  /** Asks for a folder, where that can be done. */
+  readonly openedProject?: M | undefined;
 }
 
 type Listing = Pick<
@@ -40,6 +42,7 @@ interface Rows<M> {
   readonly picked: (folder: string) => M;
   readonly named: (name: string) => M;
   readonly turnedQuiet: M;
+  readonly openedProject?: M | undefined;
 }
 
 interface BranchRow {
@@ -431,6 +434,36 @@ const orderedBranches = (listing: Listing, place: Place) => {
   return { groups, searching, now: prepared.now, headingOf: prepared.headingOf };
 };
 
+const nothingNew = 'No branch has new changes. Type to find another.';
+
+/** Ends the list with the way to another project. With only that, the list cannot say by itself how to find a branch. */
+const listAdding = <M>(
+  { openedProject, turnedQuiet }: Rows<M>,
+  hidden: PaletteGroup<M>['commands'],
+  saysHow: boolean,
+): PaletteGroup<M>['commands'] => {
+  if (openedProject === undefined) {
+    return hidden;
+  }
+
+  const hint = {
+    label: nothingNew,
+    name: nothingNew,
+    icon: icons.info,
+    disabled: true,
+    message: turnedQuiet,
+  };
+
+  const adding = {
+    label: openProjectName,
+    name: openProjectName,
+    icon: icons.folderOpen,
+    message: openedProject,
+  };
+
+  return [...(saysHow ? [hint] : []), ...hidden, adding];
+};
+
 /** The branches to go to. Nothing typed starts with the last one, so that Enter goes back. */
 export const listGroups = <M>(
   listing: Listing,
@@ -441,6 +474,7 @@ export const listGroups = <M>(
     return [];
   }
 
+  const { problem, found } = listing;
   const { groups, now, headingOf, searching } = orderedBranches(listing, place);
   const leftIn = new Map(listing.left.map(({ folder, left }) => [folder, left]));
   const quiet: Project[] = [];
@@ -468,11 +502,19 @@ export const listGroups = <M>(
 
   const rendered = groups.map(drawGroup);
 
-  if (quiet.length > 0) {
-    rendered.push(listQuiet(quiet, listing.showsQuiet, rows, headingOf));
+  const isBare = rendered.every(({ commands: listed }) => listed.length === 0);
+  const saysHow = isBare && problem === undefined;
+
+  const hidden =
+    quiet.length > 0 ? listQuiet(quiet, listing.showsQuiet, rows, headingOf).commands : [];
+
+  // Enter picks the first match, so a search that finds nothing must not end up here by chance.
+  const last = searching ? hidden : listAdding(rows, hidden, saysHow);
+
+  if (last.length > 0) {
+    rendered.push({ name: '', commands: last });
   }
 
-  const { problem, found } = listing;
   const open = place.projects.find(({ current }) => current);
 
   if (open && problem !== undefined && !isListed({ found, projects: place.projects })) {
@@ -532,9 +574,7 @@ const describeNothing = (state: typeof Switcher.Type & Pick<Place, 'projects'>) 
     return 'Reading branches…';
   }
 
-  return query.trim() === ''
-    ? 'No branch has new changes. Type to find another.'
-    : 'No matching branches.';
+  return query.trim() === '' ? nothingNew : 'No matching branches.';
 };
 
 /** A list over the page to go to another branch. */
@@ -547,13 +587,16 @@ export const switcherDialog = <M>(
     picked,
     named,
     turnedQuiet,
+    openedProject,
     ...state
   }: typeof Switcher.Type & SwitcherDialog<M>,
 ): Html.Element<M, never, Html.EventsOf<'dialog'>, HTMLDialogElement, 'dialog'> => {
   const { open, drawn, query } = state;
   const { name } = commands.branches;
 
-  const groups = drawn ? listGroups(state, state, { picked, named, turnedQuiet }) : [];
+  const groups = drawn
+    ? listGroups(state, state, { picked, named, turnedQuiet, openedProject })
+    : [];
 
   // Without a list there is nothing to pick, so Enter waits for it.
   const waits = groups.length > 0 ? undefined : entered;

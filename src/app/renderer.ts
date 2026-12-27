@@ -3,7 +3,7 @@ import { Socket } from 'effect/socket';
 import { BrowserHost } from 'effect/ui/html';
 
 import { Connections } from '../ui/reload/connections.ts';
-import { pageCloses, ReviewView } from '../ui/ReviewView/ReviewView.ts';
+import { dropsFolder, pageCloses, ReviewView } from '../ui/ReviewView/ReviewView.ts';
 import { watchPointing } from './pointing.ts';
 import { clientProtocol, messageSocket } from './transport.ts';
 
@@ -19,7 +19,8 @@ const browserSocket = Socket.layerWebSocket('ws://' + location.host + '/review')
   Layer.provide(Socket.layerWebSocketConstructorGlobal),
 );
 
-const socket = location.search === '?desktop' ? desktopSocket : browserSocket;
+const isDesktop = location.search === '?desktop';
+const socket = isDesktop ? desktopSocket : browserSocket;
 const protocol = clientProtocol.pipe(Layer.provide(socket));
 const app = document.getElementById('app');
 
@@ -29,17 +30,36 @@ if (!app) {
 
 watchPointing();
 
+declare global {
+  interface Window {
+    /** Only the desktop app can say where a dropped folder is. */
+    readonly lagotto?: { readonly dropFolder: (file: File) => Promise<unknown> };
+  }
+}
+
+const openDropped = async (file: File) => {
+  const detail = await globalThis.window.lagotto?.dropFolder(file);
+
+  document.dispatchEvent(new CustomEvent(dropsFolder, { detail }));
+};
+
 // The browser would open a file that is dropped beside a comment, in place of the review.
 for (const type of ['dragover', 'drop'] as const) {
   document.addEventListener(type, (event) => {
     if (!event.defaultPrevented && event.dataTransfer?.types.includes('Files') === true) {
-      event.dataTransfer.dropEffect = 'none';
+      event.dataTransfer.dropEffect = isDesktop ? 'copy' : 'none';
       event.preventDefault();
+
+      const [file] = event.dataTransfer.files;
+
+      if (type === 'drop' && file) {
+        openDropped(file).catch(() => undefined);
+      }
     }
   });
 }
 
-const main = BrowserHost.mount(ReviewView, {}, app).pipe(
+const main = BrowserHost.mount(ReviewView, { picksFolders: isDesktop }, app).pipe(
   Layer.provide(Connections.layer(protocol)),
   Layer.launch,
   Effect.tapCause(Effect.logError),

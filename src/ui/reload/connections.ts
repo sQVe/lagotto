@@ -26,6 +26,8 @@ export class Connections extends Context.Service<
     readonly use: (version: number) => Effect.Effect<void>;
     readonly at: (version: number) => Effect.Effect<Client, ReviewError>;
     readonly current: Effect.Effect<Client, ReviewError>;
+    /** Asks something that is not about a version, and can take as long as it needs. */
+    readonly apart: <A, E>(ask: (client: Client) => Effect.Effect<A, E>) => Effect.Effect<A, E>;
   }
 >()('lagotto/ui/Connections') {
   static readonly layer = (protocol: Layer.Layer<RpcClient.Protocol>): Layer.Layer<Connections> =>
@@ -56,6 +58,12 @@ export class Connections extends Context.Service<
               : Effect.fail(new ReviewError({ message: 'The review is closed. Load it again.' }));
           });
 
+        const connectIn = Effect.fnUntraced(function* (scope: Scope.Scope) {
+          const context = yield* Layer.buildWithScope(Layer.fresh(protocol), scope);
+
+          return yield* connect.pipe(Effect.provideContext(context), Scope.provide(scope));
+        });
+
         const open = <A, E>(version: number, read: (client: Client) => Effect.Effect<A, E>) =>
           Effect.gen(function* () {
             // A version that was read but never shown.
@@ -67,13 +75,7 @@ export class Connections extends Context.Service<
             const scope = yield* Scope.fork(lifetime);
 
             return yield* Effect.gen(function* () {
-              const context = yield* Layer.buildWithScope(Layer.fresh(protocol), scope);
-
-              const client = yield* connect.pipe(
-                Effect.provideContext(context),
-                Scope.provide(scope),
-              );
-
+              const client = yield* connectIn(scope);
               const result = yield* read(client);
 
               // The reader asked for a later one meanwhile, so nothing will use this one.
@@ -91,6 +93,8 @@ export class Connections extends Context.Service<
           open,
           at,
           current: Effect.suspend(() => at(used)),
+          apart: (ask) =>
+            Effect.scope.pipe(Effect.flatMap(connectIn), Effect.flatMap(ask), Effect.scoped),
           use: Effect.fnUntraced(function* (version) {
             const others = Array.from(opened.keys()).filter((other) => other !== version);
 

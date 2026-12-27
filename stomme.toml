@@ -55,6 +55,7 @@ imports = [
   "core/choices",
   "core/comments",
   "core/editor",
+  "core/git",
   "core/loads",
   "core/openedReviews",
   "core/places",
@@ -166,6 +167,7 @@ public = [
   "src/core/git/since/carry.ts",
   "src/core/git/since/sections.ts",
   "src/core/git/since/since.ts",
+  "src/core/git/worktrees/project.ts",
   "src/core/git/worktrees/worktrees.ts",
 ]
 imports = [

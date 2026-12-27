@@ -16,7 +16,7 @@ import { readShown } from './openingUnchanged.ts';
 const isSameNews = Schema.toEquivalence(Schema.UndefinedOr(FoundChanges));
 
 /** Ends a load, or a try to load, for good. */
-const withoutPick = (load: Ready['load']): Ready['load'] => ({
+export const withoutPick = (load: Ready['load']): Ready['load'] => ({
   ...Struct.omit(stayHere(load), ['base']),
   step: 'none',
 });

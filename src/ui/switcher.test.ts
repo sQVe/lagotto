@@ -7,6 +7,7 @@ import type { Switcher } from './switcher.ts';
 interface Asked {
   readonly visited?: readonly string[];
   readonly projects?: readonly (typeof Repository.Type)[];
+  readonly openedProject?: string;
 }
 
 const now = 1_000_000_000_000;
@@ -58,12 +59,17 @@ const foundIn = (some: readonly ListedBranch[], { folder } = lagotto) => ({
 const listIn = (
   state: Partial<typeof Switcher.Type>,
   folder: string,
-  { visited = [], projects = [lagotto] }: Asked = {},
+  { visited = [], projects = [lagotto], openedProject }: Asked = {},
 ) =>
   listGroups<string>(
     { ...closedSwitcher, ...state },
     { folder, visited, projects },
-    { picked: (picked) => picked, named: (name) => 'name ' + name, turnedQuiet: 'turn' },
+    {
+      picked: (picked) => picked,
+      named: (name) => 'name ' + name,
+      turnedQuiet: 'turn',
+      openedProject,
+    },
   );
 
 const list = (query: string, visited: readonly string[] = [], folder = '/work/feat-two') =>
@@ -280,6 +286,33 @@ it('lists the open project first, three of each other one, and the quiet ones be
   expect(opened.at(-1)?.commands).toMatchObject([
     { name: 'calm', note: '~/calm', message: 'name calm' },
     { name: 'Fewer projects', message: 'turn' },
+  ]);
+});
+
+it('ends with a way to open another project, but not among the matches of a search', () => {
+  const listed = { found: inAll };
+  const asked = { projects, openedProject: 'open' };
+
+  const browsing = listIn(listed, '/work/feat-two', asked);
+
+  expect(browsing.at(-1)?.commands).toMatchObject([
+    { name: '1 more project' },
+    { name: 'Open project…', message: 'open' },
+  ]);
+
+  const found = listIn({ ...listed, query: 'open' }, '/work/feat-two', asked);
+  const names = found.flatMap(({ commands }) => commands.map(({ name }) => name));
+
+  expect(names).not.toContain('Open project…');
+});
+
+it('still says how to find a branch when only the way to another project is left', () => {
+  const quiet = [branch('main', 8, { isAhead: false })];
+  const groups = listIn({ found: [foundIn(quiet)] }, '/work/main', { openedProject: 'open' });
+
+  expect(groups.at(-1)?.commands).toMatchObject([
+    { name: 'No branch has new changes. Type to find another.', disabled: true },
+    { name: 'Open project…' },
   ]);
 });
 

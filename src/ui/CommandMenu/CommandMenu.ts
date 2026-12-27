@@ -17,9 +17,9 @@ import {
   hotkey,
   keysOf,
   onlyName,
+  openProjectName,
 } from '../commands.ts';
 import { FileView, Shown } from '../DiffView/DiffView.ts';
-import { foldFilesNames, foldFoldersNames } from '../folding.ts';
 import { clearNames } from '../queue.ts';
 import { foundSettings } from '../settingsDialog/settingsDialog.ts';
 import {
@@ -32,6 +32,7 @@ import {
   wrapName,
 } from '../ViewMenu.ts';
 import { listBases, whenRaised } from './basePicker.ts';
+import { describeFolding } from './describeFolding.ts';
 import { describeMoves } from './describeMoves.ts';
 import { describeShowing } from './describeShowing.ts';
 import { ChangedFile, listFiles } from './filePicker.ts';
@@ -128,6 +129,8 @@ export const CommandMenu = Html.component({
     askedBases: Schema.Int,
     /** The version of the review that a search for files is about. */
     used: Schema.Int,
+    /** Whether the reader can pick a folder, which a browser cannot. */
+    picksFolders: Schema.Boolean,
     fileFolds: Folds,
     folderFolds: Folds,
   }),
@@ -296,6 +299,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedBranch()),
+    PickedOpenProject: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedOpenProject()),
     FoldedFiles: (context, { closed }) =>
       context
         .set({ ...context.model, open: false })
@@ -328,7 +336,7 @@ export const CommandMenu = Html.component({
   view: (h, model) => {
     const { grouping, layout, drawn, wrap, hideWhitespace, rendered, kinds } = h.props;
     const { oneFile, filtering, viewed } = h.props;
-    const { selected, alone, fileFolds, folderFolds } = h.props;
+    const { selected, alone } = h.props;
     const moves = describeMoves(h.props);
 
     const pickKind = kinds.map((kind) => ({
@@ -537,39 +545,15 @@ export const CommandMenu = Html.component({
       message: CommandMenuMessage.PickedBranch(),
     };
 
-    const foldFiles = [
-      {
-        label: foldFilesNames.collapse,
-        synonyms: synonyms.collapseFiles,
-        icon: icons.collapse,
-        disabled: !fileFolds.open,
-        message: CommandMenuMessage.FoldedFiles({ closed: true }),
-      },
-      {
-        label: foldFilesNames.expand,
-        synonyms: synonyms.expandFiles,
-        icon: icons.expand,
-        disabled: !fileFolds.closed,
-        message: CommandMenuMessage.FoldedFiles({ closed: false }),
-      },
-    ];
+    const openProject = {
+      label: openProjectName,
+      synonyms: synonyms.openProject,
+      icon: icons.folderOpen,
+      disabled: !h.props.picksFolders,
+      message: CommandMenuMessage.PickedOpenProject(),
+    };
 
-    const foldFolders = [
-      {
-        label: foldFoldersNames.collapse,
-        synonyms: synonyms.collapseFolders,
-        icon: icons.collapse,
-        disabled: !folderFolds.open,
-        message: CommandMenuMessage.FoldedFolders({ closed: true }),
-      },
-      {
-        label: foldFoldersNames.expand,
-        synonyms: synonyms.expandFolders,
-        icon: icons.expand,
-        disabled: !folderFolds.closed,
-        message: CommandMenuMessage.FoldedFolders({ closed: false }),
-      },
-    ];
+    const { foldFiles, foldFolders } = describeFolding(h.props);
 
     const openSetting = Struct.keys(foundSettings).map((setting) => ({
       label: foundSettings[setting].name,
@@ -665,7 +649,7 @@ export const CommandMenu = Html.component({
       { name: 'Find', commands: [goToFile, hotkeyRows.search, showComments] },
       { name: 'Review', commands: [openLists.file, openLists.queue] },
       { name: 'View', commands: [openLists.filter, openLists.view] },
-      { name: 'App', commands: [openSettings, showHotkeys] },
+      { name: 'App', commands: [...whenUsable(openProject), openSettings, showHotkeys] },
     ];
 
     const listHotkeys = () => {
@@ -736,6 +720,7 @@ export const CommandMenu = Html.component({
         ...whenUsable(putBack),
         ...foldFiles,
         ...foldFolders,
+        ...whenUsable(openProject),
         openSettings,
         showHotkeys,
         ...openSetting,

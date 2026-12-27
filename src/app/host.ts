@@ -14,6 +14,7 @@ import { showComment } from '../core/comments/comments.ts';
 import { savedComments } from '../core/comments/file.ts';
 import { codeAt, quoteLines } from '../core/comments/quotes.ts';
 import { startEditor } from '../core/editor/start.ts';
+import { findProject } from '../core/git/worktrees/project.ts';
 import { savedLoads } from '../core/loads/file.ts';
 import { savedReviews } from '../core/openedReviews.ts';
 import { savedPlaces } from '../core/places.ts';
@@ -42,6 +43,14 @@ import { openSinceView } from './sinceView.ts';
 import type { SinceView } from './sinceView.ts';
 
 export type Connect = (socket: Effect.Effect<Socket.Socket>) => void;
+
+/** What a desktop has to let the reader point at a folder. The page cannot name one by itself. */
+export interface FolderPicker {
+  /** Asks the reader for a folder. */
+  readonly pick: Effect.Effect<string | undefined>;
+  /** Whether the reader dropped this folder on the window. */
+  readonly isDropped: (folder: string) => boolean;
+}
 
 interface Session {
   readonly loaded: Loaded;
@@ -140,6 +149,8 @@ export const host = Effect.fn('host')(function* (
   folders: Folders,
   /** Whether this run is only for a trial, and must not change where the reader left. */
   isTrial?: boolean,
+  /** Nothing in a browser, which cannot say where a folder is. */
+  picker?: FolderPicker,
 ): Effect.fn.Return<
   Connect,
   never,
@@ -599,7 +610,29 @@ export const host = Effect.fn('host')(function* (
     return gate.withPermit(Effect.uninterruptibleMask(reload));
   };
 
+  const pickProject = Effect.fn('pickProject')(function* (dropped: string | undefined) {
+    const isMadeUp = dropped !== undefined && picker?.isDropped(dropped) !== true;
+
+    if (!picker || isMadeUp) {
+      return yield* new ReviewError({ message: 'Lagotto cannot open a folder here.' });
+    }
+
+    const folder = dropped ?? (yield* picker.pick);
+
+    if (folder === undefined) {
+      return null;
+    }
+
+    const { foldersOf } = yield* visits.read;
+    const project = yield* findProject(folder, foldersOf);
+
+    opening.allow(project);
+
+    return project.folder;
+  });
+
   const handlers = Reviews.toLayer({
+    findProject: ({ dropped }) => pickProject(dropped),
     readReview: ({ folder, base: picked }, { client }) => {
       const { ask, save } = askFor(picked);
 

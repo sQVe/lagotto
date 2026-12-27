@@ -28,6 +28,8 @@ export interface Openings {
   /** Goes back to the first worktree only when the last one is gone, and not when it has a problem. */
   readonly openLast: (ask: AskBase) => Reading;
   readonly openFolder: (folder: string, ask: AskBase) => Reading;
+  /** Lets the page ask for a worktree that the reader picked, also in a new repository. */
+  readonly allow: (worktree: { readonly folder: string; readonly repository: string }) => void;
   /** Remembers a review that the page got. */
   readonly wentTo: (review: Pick<OpenReview, 'root' | 'repository'>) => void;
   /** Lists the branches of a repository, so that the page can ask for them. */
@@ -52,13 +54,13 @@ const readHeld = Effect.fn('readHeld')(function* (folder: string, ask: AskBase) 
   return { review, held: Option.getOrElse(held, () => '') };
 });
 
-/** Opens the worktrees of the repository that the host was started in, and of the listed ones. */
+/** Opens the worktrees of the repository that the host was started in, and of the known ones. */
 export const openings = (root: string): Openings => {
   /** The shared Git folder of the first worktree, once that was read. */
   let first: string | undefined;
   /** The worktrees that were read, with the repository of each. */
   const opened = new Map<string, string>();
-  /** The worktrees that Git listed, with the repository of each. */
+  /** The worktrees that Git listed or the reader picked, with the repository of each. */
   const listed = new Map<string, string>();
   /** The worktree that was read last, which a page that reloads goes back to. */
   let last: string | undefined;
@@ -123,6 +125,9 @@ export const openings = (root: string): Openings => {
     openFolder: Effect.fn('openFolder')(function* (folder: string, ask: AskBase) {
       return (yield* readWorktree(folder, ask)) ?? (yield* goneFrom(folder));
     }),
+    allow: ({ folder, repository }) => {
+      listed.set(folder, repository);
+    },
     wentTo: (review) => {
       opened.set(review.root, review.repository);
       first ??= review.repository;
