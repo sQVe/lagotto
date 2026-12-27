@@ -1,6 +1,7 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
+import { TestClock } from 'effect/testing';
 import { expect } from 'vitest';
 
 import { savedPlaces } from './places.ts';
@@ -92,9 +93,23 @@ it.effect('forgets the places that were left longest ago once there are very man
 
     const { remember, find } = savedPlaces(data, false);
 
+    yield* TestClock.setTime(2000);
     yield* remember(topic, placeIn('b.ts'));
     expect(yield* find(topic)).toEqual(placeIn('b.ts'));
     expect(yield* find({ ...topic, branch: 'refs/heads/998' })).toBeDefined();
     expect(yield* find({ ...topic, branch: 'refs/heads/999' })).toBeUndefined();
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('keeps a later place that another window saved meanwhile', () =>
+  Effect.gen(function* () {
+    const { data } = yield* prepare;
+    const { remember, find } = savedPlaces(data, false);
+
+    yield* TestClock.setTime(2000);
+    yield* remember(topic, placeIn('later.ts'));
+    yield* TestClock.setTime(1000);
+    yield* remember(topic, placeIn('earlier.ts'));
+    expect(yield* find(topic)).toEqual(placeIn('later.ts'));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

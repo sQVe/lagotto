@@ -38,3 +38,12 @@ test('goes to the next file of the list by kind, when that is how it is sorted',
 
   expect(fileAt(gone, now, [0, 1, 2, 3], 'kind')).toBe(1);
 });
+
+test('goes to the next file of the same kind, when the one that the reader left is not listed', () => {
+  const marked = { ...modified('src/b.ts'), group: 'generated' as const };
+  const now = [marked, ...['src/a.ts', 'src/c.ts', 'other.lock'].map(modified)];
+  const generated = { ...modified('src/d.ts'), group: 'generated' as const };
+  const hidden = { files: [modified('src/b.ts')], index: 0 };
+
+  expect(fileAt(hidden, [...now, generated], [1, 2, 4], 'kind')).toBe(4);
+});

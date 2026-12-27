@@ -30,16 +30,18 @@ export const fileAt = (
     return undefined;
   }
 
-  const now = stillListed(sameFiles([file], files), listed)(0);
+  const same = sameFiles([file], files);
+  const now = stillListed(same, listed)(0);
 
   if (now !== undefined) {
     return now;
   }
 
-  // Puts the file that is gone back among the others, to see what is beside it.
-  const left = files.length;
+  // A file that is gone goes back among the others, to see what is beside it.
+  const left = same.now(0) ?? files.length;
+  const isGone = left === files.length;
+  const all = isGone ? [...files, { ...file, group: classify(file.path).group }] : files;
   const isListed = new Set(listed);
-  const all = [...files, { ...file, group: classify(file.path).group }];
   const order = grouping === 'folder' ? folderOrder(all) : kindOrder(all);
   const beside = { now: (own: number) => (isListed.has(own) ? own : undefined) };
 

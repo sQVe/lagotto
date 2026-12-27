@@ -65,9 +65,16 @@ export const savedPlaces = (
 
     const add = ({ reviews }: typeof LeftReviews.Type) => {
       const isSame = isOf(left);
-      const others = reviews.filter((review) => !isSame(review));
+      const known = reviews.find(isSame);
+      const others = reviews.filter((review) => review !== known);
+      // Another window can have saved a later one while this one waited.
+      const isLater = known === undefined || known.at <= left.at;
 
-      return { reviews: [left, ...others].slice(0, mostPlaces) };
+      const latest = [isLater ? left : known, ...others].toSorted(
+        (one, other) => other.at - one.at,
+      );
+
+      return { reviews: latest.slice(0, mostPlaces) };
     };
 
     if (isTrial) {
