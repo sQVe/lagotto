@@ -848,9 +848,9 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    lines of that file in another, reload both and expect both marks.
 10. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not
     viewed. Press Space and expect it viewed. Rename three files with `git mv`: a viewed one, one
-    viewed in part and one in Review. Reload and expect the first at the top of Review with its
-    lines quiet and nothing left to read, the second with its marks, and the third still in Review.
-    View the first and reload. Expect it viewed.
+    viewed in part and one in the queue. Reload and expect the first at the top of the queue with
+    its lines quiet and nothing left to read, the second with its marks, and the third still in the
+    queue. View the first and reload. Expect it viewed.
 
 11. Mark the only change of a file with Space and quickly do something else before the file closes.
     After J or N, expect the next file. After V, expect the mark gone. After C, expect the comment
@@ -1279,8 +1279,8 @@ empty `XDG_DATA_HOME`.
 ## Load newer changes
 
 Use a fresh fixture. Press R for each load, and once with the focus in the area beside the diff.
-While the cursor is in a text field or Settings is open, press Ctrl+R instead, or ⌘R on macOS.
-Expect R alone to be a letter in a field.
+While the cursor is in a text field, or a menu or Settings is open, press Ctrl+R instead, or ⌘R on
+macOS. Expect R alone to be a letter in a field.
 
 1. Scroll to the middle of long.txt. Add three lines at its top, then load. Expect the same line in
    the same place, without a flash, and the added lines above it. Load again ten times without an

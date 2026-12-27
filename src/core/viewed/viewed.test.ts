@@ -883,7 +883,7 @@ test('a window opened earlier leaves a line unviewed that only one diff shows', 
 
 const at = (path: string) => ({ path, deleted: false });
 
-test('marks, Review and cleared files follow a rename, but not over what the new name has', () => {
+test('marks, the queue and cleared files follow a rename, but not over what the new name has', () => {
   const before: ViewedFiles = {
     files: [
       { ...at('viewed'), ...saved },
