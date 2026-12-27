@@ -94,6 +94,14 @@ export const isReady = ({
   return problem !== undefined || isKnown;
 };
 
+/** Whether nobody asked for branches yet. One that failed waits for the reader to ask again. */
+export const isUnread = ({
+  found,
+  finding,
+  problem,
+}: Pick<typeof Switcher.Type, 'found' | 'finding' | 'problem'>): boolean =>
+  found.length === 0 && finding.length === 0 && problem === undefined;
+
 export const Switcher = Schema.Struct({
   open: Schema.Boolean,
   opening: Schema.Int,

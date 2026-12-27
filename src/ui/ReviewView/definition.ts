@@ -172,6 +172,8 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   /** Asked for in a menu, which gives the focus back first. */
   RequestedSwitcher: {},
   OpenedSwitcher: {},
+  /** The review has been on screen for a moment, so that other work no longer holds it up. */
+  SettledIn: {},
   ClosedSwitcher: {},
   FadedSwitcher: {},
   WaitedForProject: { opening: Schema.Int },

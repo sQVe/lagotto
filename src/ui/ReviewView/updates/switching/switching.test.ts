@@ -4,12 +4,12 @@ import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { describe, expect } from 'vitest';
 
-import { foundSince, loaded, marks, review } from '../../../../tests/reviewStories.ts';
-import { ResizePanel } from '../../../kit/controls/resizer.ts';
-import { IgnoreHeldEnter } from '../../../kit/overlays/heldEnter.ts';
-import { RestPointer } from '../../../kit/overlays/restingPointer.ts';
-import { FadeSwitcher, FocusDiff, GoToEnd, WaitForDeleted, WaitForProject } from '../browser.ts';
-import { ReviewMessage } from '../definition.ts';
+import { foundSince, loaded, marks, review } from '../../../../../tests/reviewStories.ts';
+import { ResizePanel } from '../../../../kit/controls/resizer.ts';
+import { IgnoreHeldEnter } from '../../../../kit/overlays/heldEnter.ts';
+import { RestPointer } from '../../../../kit/overlays/restingPointer.ts';
+import { FadeSwitcher, FocusDiff, GoToEnd, WaitForDeleted, WaitForProject } from '../../browser.ts';
+import { ReviewMessage } from '../../definition.ts';
 import {
   CountLeft,
   FindBases,
@@ -20,9 +20,9 @@ import {
   SaveMarks,
   ShowLoaded,
   UseVersion,
-} from '../host.ts';
-import { ReviewViewNoDeps } from '../ReviewView.ts';
-import { placeOfReader } from '../versions/newer.ts';
+} from '../../host.ts';
+import { ReviewViewNoDeps } from '../../ReviewView.ts';
+import { placeOfReader } from '../../versions/newer.ts';
 
 const start = Effect.gen(function* () {
   const story = yield* Story.make(ReviewViewNoDeps, {});
