@@ -7,6 +7,7 @@ import { createFixture } from '../scripts/fixture.ts';
 import { host } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
 import { Connections } from '../src/ui/reload/connections.ts';
+import { readWithEdits } from '../src/ui/ReviewView/host.ts';
 
 const prepare = Effect.fn('prepare')(function* () {
   const files = yield* FileSystem.FileSystem;
@@ -76,4 +77,43 @@ it.live('reads a newer version while the older one stays as it was', () =>
 
     expect(JSON.stringify(after)).toContain('All of it is new.');
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live(
+  'loads newer changes with the edits among them, or only the whole branch without any',
+  () =>
+    Effect.gen(function* () {
+      const { files, root, connections } = yield* prepare();
+
+      const { review } = yield* connections.open(0, (client) => client.readReview({}));
+      yield* connections.use(0);
+
+      const asked = { folder: review.folder };
+
+      const read = (version: number, branch = review.branch) =>
+        readWithEdits(connections, version, branch, asked);
+
+      const without = yield* read(1);
+      yield* connections.use(1);
+      expect(without).toMatchObject({ review: { files: review.files } });
+      expect(without).not.toHaveProperty('edits');
+
+      yield* files.writeFileString(root + '/0.txt', 'Added since.\n');
+      const among = yield* read(2);
+      yield* connections.use(2);
+
+      expect(among).toMatchObject({
+        edits: { found: { edits: 1 }, review: { files: [{ path: '0.txt' }] } },
+      });
+
+      const client = yield* connections.current;
+      expect(JSON.stringify(yield* client.readPage({ index: 0 }))).toContain('Added since.');
+
+      const other = yield* read(3, 'other');
+      yield* connections.use(3);
+      expect(other).not.toHaveProperty('edits');
+      const whole = yield* connections.current;
+      expect((yield* whole.findSince())?.edits).toBe(1);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
 );

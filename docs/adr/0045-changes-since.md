@@ -75,6 +75,10 @@ kind of change in both, because it can find a rename in only one of them. Otherw
 in the whole branch. A file that shows only for its comment also says that it has no new edits. The
 headers of the whole branch say nothing about this, so that it stays calm.
 
+Loading newer changes keeps the view that the reader chose, because a load should not undo a choice.
+Read the newer review and its comparison before showing either, so that the other view never flashes
+by. Show the whole branch when no edits are left, and for another branch or base.
+
 Marks stay those of the whole review. A line viewed in the comparison is marked where the whole
 review shows the same line. An edit that only the comparison shows, such as a line that was put
 back, is not viewed with its file, and is remembered until the next load. Comments stay at their

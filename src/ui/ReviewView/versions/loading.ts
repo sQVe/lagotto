@@ -7,6 +7,7 @@ import type { Ready } from '../definition.ts';
 import type { SaveComments, SaveMarks } from '../host.ts';
 import { FindBases, ReadAgain, ShowLoaded } from '../host.ts';
 import { saveChanges, saveComments } from '../sending.ts';
+import { isSince } from './views.ts';
 
 type Saves = ReturnType<typeof SaveMarks.make | typeof SaveComments.make>;
 
@@ -38,6 +39,14 @@ const saveAgain = (model: Ready): { model: Ready; run: Saves[] } => {
 export const nextFolder = ({ load }: Pick<Ready, 'load'>): string | undefined =>
   load.step === 'none' ? undefined : load.folder;
 
+/** Another worktree or base is another comparison, which starts with all of it. */
+const stayAmongEdits = (model: Ready): { editsOf?: string } => {
+  const { folder, base } = model.load;
+  const isSameReview = folder === undefined && base === undefined;
+
+  return isSameReview && isSince(model) ? { editsOf: model.review.branch } : {};
+};
+
 /** What to do next for a load: wait for what is being saved, save what failed before, or read. */
 const continueLoad = (
   model: Ready,
@@ -66,7 +75,13 @@ const continueLoad = (
 
   const read =
     view === 'newest'
-      ? ReadAgain.make({ version, folder, ...(base ? { base } : {}), ...leaves })
+      ? ReadAgain.make({
+          version,
+          folder,
+          ...(base ? { base } : {}),
+          ...leaves,
+          ...stayAmongEdits(model),
+        })
       : ShowLoaded.make({ version, id: model.review.id, view });
 
   return {

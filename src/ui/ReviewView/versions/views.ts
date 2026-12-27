@@ -7,6 +7,7 @@ import { leaveFinished } from '../../narrowing.ts';
 import { keyOf, sameFiles } from '../../reload/sameFiles.ts';
 import type { SameFiles } from '../../reload/sameFiles.ts';
 import type { Ready } from '../definition.ts';
+import { nameKind } from '../opening.ts';
 import { isOtherReview, moveMatches, showNewer } from './newer.ts';
 
 type Newer = Parameters<typeof showNewer>[1];
@@ -205,6 +206,37 @@ const nextEdited = (
     : (listed.slice(place + 1).find(isEdited) ?? listed.slice(0, place).findLast(isEdited));
 };
 
+/** Goes on among the edits after a load, and keeps the way back to the whole of it. */
+const stayAmongEdits = (
+  model: Ready,
+  before: Ready,
+  newer: Newer,
+  { found, ...shown }: NonNullable<Newer['edits']>,
+): Ready => {
+  const whole = showNewer({ ...before, selected: fileLeft(model) ?? before.selected }, newer);
+  const { kinds } = whole;
+  const load = { ...model.load, view: 'since' as const };
+  const next = showNewer({ ...model, kinds, load }, { ...newer, ...shown });
+  const same = sameFiles(whole.review.files, next.review.files);
+  const since = { ...found, files: found.files.map(nameKind), isNew: false };
+  const files = compareWhole(next.review.files, whole.review.files, since.files);
+
+  return {
+    ...next,
+    review: { ...next.review, files },
+    whole: leaveWhole(whole, same, next),
+    since,
+    seenSince: since.opened,
+    sinceProblem: undefined,
+    // Only reading the whole of it says why its base is not saved.
+    marksProblem: whole.marksProblem ?? next.marksProblem,
+    // The start of the edits can have moved, which makes every file another one here.
+    updated: same.allNow(whole.updated),
+    startsAt: undefined,
+    holdsCurrent: false,
+  };
+};
+
 /** Shows the review that was read for a load, or for another view of what is loaded. */
 export const showRead = (given: Ready, newer: Newer): Ready => {
   // The files can get other numbers, and the way back must not bring a finished one along.
@@ -214,6 +246,11 @@ export const showRead = (given: Ready, newer: Newer): Ready => {
 
   if (view === 'newest') {
     const before = returnToWhole(model);
+
+    if (newer.edits) {
+      return stayAmongEdits(model, before, newer, newer.edits);
+    }
+
     const next = showNewer(before, newer);
 
     return {

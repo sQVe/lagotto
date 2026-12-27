@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Struct } from 'effect';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Locator, Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
@@ -337,13 +337,13 @@ it.effect('stays quiet about edits that were seen when a load brings nothing', (
   }),
 );
 
-it.effect('loads the whole branch, and asks again what changed', () =>
+it.effect('loads the whole branch when no edits are left, and asks again what changed', () =>
   Effect.gen(function* () {
     const story = yield* start;
 
     story.send(pressed).resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
     story.send(ReviewMessage.RequestedLoad());
-    story.expectExact(ReadAgain.make({ version: 2, folder: '/work/topic' }));
+    story.expectExact(ReadAgain.make({ version: 2, folder: '/work/topic', editsOf: 'topic' }));
     story.resolve(ReadAgain, shown(2, reviewOf([...all, 'd.ts']))).resolve(UseVersion, used);
     expect(story.model).toMatchObject({ since: undefined, whole: undefined, updated: [3] });
 
@@ -351,6 +351,52 @@ it.effect('loads the whole branch, and asks again what changed', () =>
     expect(story.model).toMatchObject({ since: undefined });
     story.send(foundSince({ version: 2, opened: 2, when: '14:31', edits: 1 }));
     expect(story.model).toMatchObject({ since: { when: '14:31', edits: 1, isNew: true } });
+  }),
+);
+
+it.effect('stays among the edits, at the same file, when the reader loads there', () =>
+  Effect.gen(function* () {
+    const story = yield* start;
+    // The whole branch has no edits of d.ts left, so only the comparison lists it.
+    const files = [...editsIn(['b.ts', 'c.ts']), ...editsIn(['d.ts'])];
+    const now = foundSince({ opened: 2, when: '14:31', edits: 3, files });
+    const { review: edits } = shown(2, reviewOf(['b.ts', 'c.ts', 'd.ts'], 2));
+
+    story.send(ReviewMessage.ToggledFiles({ files: [1] })).send(pressed);
+    story.resolve(ShowLoaded, shown(1, reviewOf(['c.ts', 'd.ts'], 1))).resolve(UseVersion, used);
+    story.send(ReviewMessage.ClearedSelection());
+    story.send(ReviewMessage.ViewedFile({ index: 1 }));
+    story.send(ReviewMessage.ChangedClosed({ closed: [0] }));
+
+    story.send(ReviewMessage.RequestedLoad());
+    story.expectExact(ReadAgain.make({ version: 2, folder: '/work/topic', editsOf: 'topic' }));
+
+    story.resolve(ReadAgain, {
+      ...shown(2, reviewOf([...all, 'e.ts'])),
+      edits: {
+        found: Struct.omit(now, ['_tag', 'version']),
+        review: edits,
+        marks,
+        comments: { shown: [] },
+      },
+    });
+
+    story.resolve(UseVersion, used);
+
+    expect(story.model).toMatchObject({
+      version: 2,
+      review: { since: 2, files: [{ path: 'b.ts' }, { path: 'c.ts' }, { path: 'd.ts' }] },
+      selected: 2,
+      closed: [1],
+      since: { when: '14:31', edits: 3, isNew: false },
+      whole: { files: [{}, {}, {}, { path: 'e.ts' }], updated: [3] },
+      load: { step: 'none' },
+    });
+
+    story.send(pressed);
+    story.expectExact(ShowLoaded.make({ version: 3, id: 'loaded', view: 'whole' }));
+    story.resolve(ShowLoaded, shown(3, reviewOf([...all, 'e.ts']))).resolve(UseVersion, used);
+    expect(story.model).toMatchObject({ whole: undefined, since: { edits: 3 } });
   }),
 );
 

@@ -93,6 +93,15 @@ export const changedChoices = {
   changes: ChoiceChanges,
 };
 
+/** Without edits, there is nothing to compare with either. */
+const foundEdits = {
+  opened: Schema.Finite,
+  when: Schema.String,
+  isCopied: Schema.Boolean,
+  edits: Schema.Int,
+  files: Schema.Array(EditedFile),
+};
+
 export const ReviewMessage = UiSchema.TaggedEnum({
   LoadedReview: {
     review: Review,
@@ -125,6 +134,15 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     chosen: Schema.optionalKey(
       Schema.Struct({ choices: Choices, repositories: Schema.Array(Repository) }),
     ),
+    /** What to show of it, when the reader was among the edits and there are some again. */
+    edits: Schema.optionalKey(
+      Schema.Struct({
+        found: Schema.Struct(foundEdits),
+        review: Review,
+        marks: Marks,
+        comments: Comments,
+      }),
+    ),
   },
   /** The reader stopped scrolling here. */
   StoppedAt: { place: ReadingPlace },
@@ -146,15 +164,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   UsedVersion: {},
   PressedSince: {},
   PickedView: { view: View },
-  /** Without edits, there is nothing to compare with either. */
-  FoundSince: {
-    version: Schema.Int,
-    opened: Schema.Finite,
-    when: Schema.String,
-    isCopied: Schema.Boolean,
-    edits: Schema.Int,
-    files: Schema.Array(EditedFile),
-  },
+  FoundSince: { version: Schema.Int, ...foundEdits },
   FailedSince: { version: Schema.Int, message: Schema.String },
   ClosedSinceProblem: {},
   NotedCopy: {},

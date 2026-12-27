@@ -1357,12 +1357,15 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
    yours in green.
 8. Hide the sidebar. Expect the number of edits beside the button that opens it while they are new,
    and the words of the row while they are shown. Expect neither over the name of the file.
-9. Press Ctrl+R while the edits are shown. Expect the whole branch, and a gray row when nothing was
-   edited. Change a picture and load. Expect the comparison to say that a binary file changed.
+9. Go to the second file with edits and press Ctrl+R without editing anything. Expect the same
+   edits, file and place, and no glimpse of the whole branch. Edit a third file and press Ctrl+R.
+   Expect its edits, still under “Since”. Press U and expect the whole branch with that edit. Change
+   a picture and load. Expect the comparison to say that a binary file changed.
 10. Make the folder `lagotto/loads` in `XDG_DATA_HOME` read-only, edit and load. Expect a message
     that the next load cannot say what is new, and a review that works. Make it writable again.
-11. Load an edit, then pick another branch to compare with. Expect no edits there the first time. Go
-    back to the first branch and expect the same edits and time as before.
+11. Load an edit, press U, then pick another branch to compare with. Expect the whole branch and no
+    edits there the first time. Go back to the first branch and expect the same edits and time as
+    before.
 12. Check out another branch while the edits are shown. Expect “now on” and its name above the rows,
     and those to still go back to the whole branch.
 13. Render a long Markdown file, comment on a paragraph and load. Edit another paragraph far from it
