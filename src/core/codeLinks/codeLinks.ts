@@ -7,7 +7,7 @@ import type { FileNames, Name } from './names.ts';
 import { treeReader } from './parser.ts';
 import { assigned } from './reading.ts';
 import type { Link } from './reading.ts';
-import type { Binding, Position } from './scopes.ts';
+import type { Binding, Imported, Position } from './scopes.ts';
 
 /** The files of one version of a repository. */
 export interface Sources<E, R> {
@@ -122,11 +122,40 @@ const importsOf = (path: string) => {
   return [file, ...(folder === undefined ? [] : [folder]), `.'`, `."`, `/'`, `/"`];
 };
 
-/** Every link that a lookup follows from a file. */
-const linksIn = (path: string, { names, exports }: FileNames) => {
-  const links = [...names.map(({ link }) => link), exports.get('default'), exports.get(assigned)];
+const importOf = (link: Link) => ('binding' in link ? link.binding.imported : link.imported);
 
-  return links.flatMap((link) => (link ? [{ path, link }] : []));
+const throughStars = (exports: FileNames['exports'], name: string) =>
+  !exports.has(name) && name !== 'default' && name !== assigned;
+
+/** What a module assigns to its exports is all of it, and its default. */
+const takesAssignment = (name: string) => name === '*' || name === 'default';
+
+const hasAssignment = ({ exports }: FileNames) => exports.has(assigned) && !exports.has('default');
+
+/** A search result needs every link. A file on the way needs only the export we came for. */
+const importsIn = (file: FileNames, name?: string): readonly Imported[] => {
+  const { names, exports, stars } = file;
+
+  if (name === undefined) {
+    const links = [...names.map(({ link }) => link), exports.get('default'), exports.get(assigned)];
+
+    return links.flatMap((link) => (link && importOf(link)) ?? []);
+  }
+
+  const wanted = takesAssignment(name) && hasAssignment(file) ? assigned : name;
+
+  if (wanted === '*') {
+    return [];
+  }
+
+  if (throughStars(exports, wanted)) {
+    return stars.map((from) => ({ from, name: wanted }));
+  }
+
+  const link = exports.get(wanted);
+  const imported = link && importOf(link);
+
+  return imported ? [imported] : [];
 };
 
 /** Follows links through the files that pass them on. */
@@ -150,7 +179,7 @@ const follower = <E, R>(
     const { exports, stars } = yield* readNames(path);
     const link = exports.get(name);
 
-    if (exports.has(name) || name === 'default' || name === assigned) {
+    if (!throughStars(exports, name)) {
       return link && (yield* follow(path, link, passed));
     }
 
@@ -171,24 +200,13 @@ const follower = <E, R>(
     return targets.size === 1 ? target : undefined;
   });
 
-  /** What a module assigns to its exports is all of it, and its default. */
-  const leadsToAssigned = Effect.fnUntraced(function* (path: string, name: string) {
-    if (name !== '*' && name !== 'default') {
-      return false;
-    }
-
-    const { exports } = yield* readNames(path);
-
-    return exports.has(assigned) && !exports.has('default');
-  });
-
   const follow: Follow<E, R> = Effect.fnUntraced(function* (
     path: string,
     link: Link,
     seen: ReadonlySet<string> = new Set(),
   ) {
     const own = 'binding' in link ? { path, binding: link.binding } : undefined;
-    const imported = 'binding' in link ? link.binding.imported : link.imported;
+    const imported = importOf(link);
 
     if (!imported) {
       return own;
@@ -196,7 +214,9 @@ const follower = <E, R>(
 
     const { from, name } = imported;
     const file = moduleFile(path, from, has);
-    const isAssigned = file !== undefined && (yield* leadsToAssigned(file, name));
+
+    const isAssigned =
+      file !== undefined && takesAssignment(name) && hasAssignment(yield* readNames(file));
 
     if (name === '*' && !isAssigned) {
       return own;
@@ -248,30 +268,41 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
 
   const follow = follower(has, readNames);
 
-  const isUnread = (path: string) => hasRules(path) && !known.has(path);
-
-  /** Reads the files that the names of these files lead through, all of each step at once. */
+  /** Read one step of imports at a time, following each exported name only once. */
   const readAhead = Effect.fnUntraced(function* (paths: readonly string[]) {
-    const needed = new Set(paths);
+    const seen = new Set<string>();
+    let pending: { path: string; name?: string }[] = paths.map((path) => ({ path }));
 
-    // An unread file counts as one without names, so what it leads to waits for the next step.
-    const look = follower<E, R>(has, (path) => {
-      needed.add(path);
+    const enqueue = (path: string, { from, name }: Imported) => {
+      const next = moduleFile(path, from, has);
 
-      return Effect.succeed(known.get(path) ?? noNames);
-    });
+      if (next === undefined || !hasRules(next)) {
+        return;
+      }
 
-    let files = paths.filter(isUnread);
+      const key = next + '\0' + name;
 
-    do {
-      yield* prepare(files);
-      yield* Effect.forEach(files, readNames);
+      if (!seen.has(key)) {
+        seen.add(key);
+        pending.push({ path: next, name });
+      }
+    };
 
-      const links = paths.flatMap((path) => linksIn(path, known.get(path) ?? noNames));
+    while (pending.length > 0) {
+      const batch = pending;
+      const files = new Set(batch.map(({ path }) => path));
 
-      yield* Effect.forEach(links, ({ path, link }) => look(path, link));
-      files = Array.from(needed).filter(isUnread);
-    } while (files.length > 0);
+      pending = [];
+      yield* prepare([...files].filter((path) => !known.has(path)));
+
+      for (const { path, name } of batch) {
+        const file = yield* readNames(path);
+
+        for (const imported of importsIn(file, name)) {
+          enqueue(path, imported);
+        }
+      }
+    }
   });
 
   const targetOf = Effect.fnUntraced(function* (path: string, { link, meaning }: Name) {
@@ -425,8 +456,6 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     if (!name) {
       return undefined;
     }
-
-    yield* readAhead([path]);
 
     const target = yield* targetOf(path, name);
     const places = yield* findPlaces(path, name, target);

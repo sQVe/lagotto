@@ -611,3 +611,43 @@ it.effect('lists a name in a broken export only as unknown', () =>
     }
   }),
 );
+
+it.effect('does not retrace a chain of exports for each file it reads', () =>
+  Effect.gen(function* () {
+    const files = new Map([
+      ['price.ts', 'export const total = 1;'],
+      ['app.ts', "import { total } from './step12';\ntotal();"],
+    ]);
+
+    let previous = 'price';
+
+    for (let step = 1; step <= 12; step++) {
+      const name = 'step' + step;
+
+      files.set(name + '.ts', `export * from './${previous}';`);
+      previous = name;
+    }
+
+    let checks = 0;
+
+    const { find } = yield* codeLinks({
+      has: (path) => {
+        if (path === 'step12.ts') {
+          checks++;
+        }
+
+        return files.has(path);
+      },
+      read: (path) => Effect.succeed(files.get(path)),
+      prepare: () => Effect.void,
+      containing: () => Effect.succeed(['app.ts']),
+      countOthers: () => Effect.succeed(0),
+    });
+
+    const found = yield* find('price.ts', 1, 13);
+
+    expect(found?.uses).toHaveLength(2);
+    // Each name can follow the import once to prepare files and once to resolve it.
+    expect(checks).toBeLessThanOrEqual(4);
+  }),
+);
