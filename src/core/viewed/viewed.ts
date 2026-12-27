@@ -6,7 +6,7 @@ import type { Lines } from '../lineRanges.ts';
 import { savedFormat } from '../savedFile/format.ts';
 import { carryOver } from './carryOver.ts';
 import { ClearedFile, clearFiles, keyOf, placeFiles, QueuedFile, requeue } from './queue.ts';
-import type { MarkedFile, PlacedFile } from './queue.ts';
+import type { MarkedFile, PlacedFile, RenamedFile } from './queue.ts';
 import { SeenLines, updateSeen, viewedIn } from './seenLines.ts';
 
 export type ViewedFile = ViewedFiles['files'][number];
@@ -483,6 +483,33 @@ export const placeViewed = (
     files: kept,
     queue: placeFiles(queue, sorted),
     cleared: clearFiles(cleared, moved),
+  });
+};
+
+/** Moves what is saved about files to their new names, unless something is saved there already. */
+export const followRenames = (
+  { files, queue = [], cleared = [], ...saved }: ViewedFiles,
+  renamed: readonly RenamedFile[],
+): ViewedFiles => {
+  const known = new Set([...files, ...queue, ...cleared].map(keyOf));
+
+  const names = new Map(
+    renamed.flatMap(({ path, from }) =>
+      known.has(keyOf({ path, deleted: false })) ? [] : [[from, path]],
+    ),
+  );
+
+  const follow = <F extends MarkedFile>(file: F): F => {
+    const path = file.deleted ? undefined : names.get(file.path);
+
+    return path === undefined ? file : { ...file, path };
+  };
+
+  return savedOf({
+    ...saved,
+    files: files.map(follow),
+    queue: queue.map(follow),
+    cleared: cleared.map(follow),
   });
 };
 

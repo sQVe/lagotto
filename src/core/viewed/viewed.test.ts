@@ -6,6 +6,7 @@ import type { LineRange } from '../lineRanges.ts';
 import { isEditedSince } from './queue.ts';
 import {
   chooseBase,
+  followRenames,
   markViewed as markAt,
   placeViewed,
   readViewed,
@@ -878,4 +879,30 @@ test('a window opened earlier leaves a line unviewed that only one diff shows', 
   const [part] = markViewed(taken, [{ ...mark, viewed: true, lines: lines([[1, 1]]) }], 1).files;
 
   expect(part?.only).toEqual([[0, 3]]);
+});
+
+const at = (path: string) => ({ path, deleted: false });
+
+test('marks, Review and cleared files follow a rename, but not over what the new name has', () => {
+  const before: ViewedFiles = {
+    files: [
+      { ...at('viewed'), ...saved },
+      { ...at('begun'), ...saved, rest: 'old' },
+    ],
+    queue: [at('waiting'), at('other')],
+    cleared: [{ ...at('cleared'), print: 'p' }],
+  };
+
+  const renamed = ['viewed', 'waiting', 'cleared'].map((from) => ({ from, path: from + '2' }));
+  const next = followRenames(before, [...renamed, { from: 'begun', path: 'other' }]);
+
+  expect(next.files.map(({ path }) => path)).toEqual(['viewed2', 'begun']);
+  expect(next.queue).toEqual([at('waiting2'), at('other')]);
+  expect(next.cleared).toEqual([{ ...at('cleared2'), print: 'p' }]);
+});
+
+test('the mark of a deleted file does not follow a rename', () => {
+  const gone: ViewedFiles = { files: [{ path: 'one.ts', deleted: true, ...saved }] };
+
+  expect(followRenames(gone, [{ from: 'one.ts', path: 'two.ts' }])).toEqual(gone);
 });

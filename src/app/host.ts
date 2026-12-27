@@ -39,7 +39,7 @@ import { loadedReviews } from './loadedReviews.ts';
 import type { Loaded, OpenReview } from './loadedReviews.ts';
 import { openedLast } from './openedLast.ts';
 import { openings } from './openings.ts';
-import { compareMarks, markedFile, readQueue } from './reviewMarks.ts';
+import { compareMarks, markedFile, readQueue, renamedFiles } from './reviewMarks.ts';
 import { openSinceView } from './since/view.ts';
 import type { SinceView } from './since/view.ts';
 
@@ -297,7 +297,10 @@ export const host = Effect.fn('host')(function* (
       all.push({ ...markedFile(file), viewed: adding, changes, lines, shown });
     }
 
-    return yield* viewed.save(review.place, { marks: all, places }, opened);
+    const touched = new Set([...marks, ...moved].map(({ index }) => index));
+    const renamed = renamedFiles(review.files.filter((_, index) => touched.has(index)));
+
+    return yield* viewed.save(review.place, { marks: all, places, renamed }, opened);
   });
 
   const openInEditor = Effect.fn('openInEditor')(function* (

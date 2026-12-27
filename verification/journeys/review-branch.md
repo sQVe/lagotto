@@ -847,7 +847,10 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    Edit the viewed change, reload and expect it without its mark. Mark lines in one window and other
    lines of that file in another, reload both and expect both marks.
 10. Change only the mode of a viewed file and reload. Expect its lines quiet and the file not
-    viewed. Press Space and expect it viewed.
+    viewed. Press Space and expect it viewed. Rename three files with `git mv`: a viewed one, one
+    viewed in part and one in Review. Reload and expect the first at the top of Review with its
+    lines quiet and nothing left to read, the second with its marks, and the third still in Review.
+    View the first and reload. Expect it viewed.
 
 11. Mark the only change of a file with Space and quickly do something else before the file closes.
     After J or N, expect the next file. After V, expect the mark gone. After C, expect the comment

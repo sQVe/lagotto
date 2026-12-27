@@ -124,6 +124,88 @@ const prepareEditor = Effect.fn('prepareEditor')(function* (mode: string) {
   return { files, root, tools, seen, editor, connect };
 });
 
+it.live('marks and Review follow a file to its new name', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const folders = yield* makeFolders;
+    const names = ['begun', 'viewed', 'waiting'];
+
+    const write = (extra: string) =>
+      Effect.forEach(names, (name) => {
+        const lines = Array.from({ length: 40 }, (_, line) =>
+          [name, line, line % 20 === 5 ? extra : ''].join(' '),
+        );
+
+        return files.writeFileString(root + '/' + name, lines.join('\n') + '\n');
+      });
+
+    yield* runGit(root, ['init', '-q', '-b', 'main']);
+    yield* write('');
+    yield* runGit(root, ['add', '-A']);
+    yield* runGit(root, ['commit', '-qm', 'base']);
+    yield* runGit(root, ['switch', '-qc', 'work']);
+    yield* write('changed');
+    yield* runGit(root, ['commit', '-qam', 'work']);
+
+    const client = yield* makeClient('desktop', yield* host(root, folders));
+
+    const read = Effect.gen(function* () {
+      const { review, marks } = yield* client.readReview({});
+      const name = (index: number) => review.files[index]?.path;
+
+      return {
+        at: (path: string) => review.files.findIndex((file) => file.path === path),
+        marks: {
+          viewed: marks.viewed.map(name),
+          parts: marks.parts.map(({ index, left }) => [name(index), left]),
+          changed: marks.changed.map(name),
+          queue: marks.queue.map(({ index }) => name(index)),
+        },
+      };
+    });
+
+    const { at } = yield* read;
+    const line = [[6, 6] as const];
+
+    yield* client.saveMarks({
+      marks: [
+        { index: at('viewed'), viewed: true },
+        { index: at('begun'), viewed: true, lines: { old: line, new: line } },
+      ],
+      places: [{ index: at('waiting'), place: 'review' }],
+    });
+
+    for (const name of names) {
+      yield* runGit(root, ['mv', name, name + '2']);
+    }
+
+    const after = yield* read;
+
+    expect(after.marks).toEqual({
+      viewed: [],
+      parts: [
+        ['begun2', 2],
+        ['viewed2', 0],
+      ],
+      changed: ['viewed2'],
+      queue: ['viewed2', 'waiting2'],
+    });
+
+    yield* client.saveMarks({
+      marks: [{ index: after.at('viewed2'), viewed: true }],
+      places: [{ index: after.at('waiting2'), place: 'files' }],
+    });
+
+    expect((yield* read).marks).toEqual({
+      viewed: ['viewed2'],
+      parts: [['begun2', 2]],
+      changed: [],
+      queue: [],
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 describe.each(['desktop', 'browser'])('the editor over %s', (mode) => {
   it.live('opens the file of the review at its line', () =>
     Effect.gen(function* () {
