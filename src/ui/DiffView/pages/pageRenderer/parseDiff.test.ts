@@ -24,6 +24,18 @@ test.for([
   },
 );
 
+test.for([
+  ['goes on after the new one ends', ` a\n b\n${note}-c\n-d\n`, false],
+  ['goes on and lacks it too', ` a\n${note}-b\n-c\n${note}`, true],
+  ['ends with the new one', ` a\n b\n${note}`, true],
+  ['alone lacks it', ` a\n-b\n${note}`, true],
+] as const)(
+  'says that the old version has no final newline only when it lacks one: it %s',
+  ([, hunk, isMissing]) => {
+    expect(parse(hunk)?.hunks[0]?.noEOFCRDeletions).toBe(isMissing);
+  },
+);
+
 const line = Schema.Struct({
   text: Schema.Literals(['a', ' b', '\\', '-', '+c']),
   kind: Schema.Literals([' ', '-', '+']),

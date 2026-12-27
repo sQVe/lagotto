@@ -293,6 +293,15 @@ test('counts a row in one column for each missing final newline', () => {
   expect(unifiedRows('-a\n' + note + '+b\n'.repeat(100))).toEqual([97, 5]);
 });
 
+test('counts no row in one column for a new version that ends above removed lines', () => {
+  const note = '\\ No newline at end of file\n';
+
+  expect(unifiedRows(' a\n' + note + '-b\n')).toEqual([2]);
+  expect(unifiedRows('-a\n+b\n c\n' + note + '-d\n' + note)).toEqual([5]);
+  expect(unifiedRows('-a\n+b\n c\n' + note)).toEqual([4]);
+  expect(unifiedRows('-a\n+b\n' + ' c\n'.repeat(94) + note + '-d\n')).toEqual([97, 1]);
+});
+
 test('lists pages once for a file that never replaces a line', () => {
   const { file, slices } = indexed(
     '@@ -1,2 +1,102 @@\n a\n' + '+b\n'.repeat(100) + ' c\n@@ -9,2 +109 @@\n d\n-e\n',

@@ -74,6 +74,10 @@ export const pager = (columns: 1 | 2): Pager => {
   const rows: number[] = [];
   const breaks: number[] = [];
   const notes: Slice[] = [];
+  /** The page of a note about an unchanged line, until another line follows. */
+  let endedOn: Slice | undefined;
+  /** Whether the last line that was read is in both versions. */
+  let isUnchanged = false;
   const stops: Stop[] = [];
   const changed = { old: new Array<[number, number]>(), new: new Array<[number, number]>() };
   let current = newSlice(0, 0);
@@ -199,6 +203,15 @@ export const pager = (columns: 1 | 2): Pager => {
     }
   };
 
+  /** In one column, no note is drawn for a new version that ends above removed lines. */
+  const passNote = (page: Slice) => {
+    if (columns === 1 && endedOn === page) {
+      notes.splice(notes.indexOf(page), 1);
+    }
+
+    endedOn = undefined;
+  };
+
   // Git writes all deletions before the corresponding additions. In two columns each side
   // advances independently until a context line joins them again.
   const line = (marker: string) => {
@@ -247,11 +260,15 @@ export const pager = (columns: 1 | 2): Pager => {
       edited = left;
     }
 
+    passNote(page);
+    isUnchanged = marker === ' ';
+
     return [index, row % limit] as const;
   };
 
   const note = () => {
     notes.push(current);
+    endedOn = isUnchanged ? current : undefined;
   };
 
   const binary = () => {

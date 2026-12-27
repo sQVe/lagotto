@@ -5,8 +5,8 @@ import type { Block } from '../../layout/reviewLayout.ts';
 
 /**
  * With whitespace hidden, Git can note a missing final newline at an unchanged line that the old
- * version goes on after. Pierre then takes the line break from both versions, and draws the next
- * removed line as a part of this one.
+ * version goes on after. Pierre then takes the line break from both versions, draws the next removed
+ * line as a part of this one, and says below the last one that the old version has no final newline.
  */
 const endLines = (diff: FileDiffMetadata) => {
   const { deletionLines: lines } = diff;
@@ -16,6 +16,12 @@ const endLines = (diff: FileDiffMetadata) => {
       lines[index] = line + '\n';
       diff.deletionCharacterCount++;
     }
+  }
+
+  const [hunk] = diff.hunks;
+
+  if (hunk && lines.at(-1)?.endsWith('\n') === true) {
+    hunk.noEOFCRDeletions = false;
   }
 };
 
