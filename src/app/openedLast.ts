@@ -22,11 +22,19 @@ const isThere = ({ folder, repository }: Visit) =>
     Effect.orElseSucceed(() => false),
   );
 
+/** The start page waits for the list, so many folders that hang must not add up. */
+const longestSearch = 5000;
+
 /** Finds the first ones that are there, without asking Git about every one of a long history. */
 const findThere = Effect.fn('findThere')(function* (visited: readonly Visit[]) {
   const there: Visit[] = [];
+  const end = (yield* Clock.currentTimeMillis) + longestSearch;
 
   for (let start = 0; start < visited.length && there.length < mostListed; start += atOnce) {
+    if ((yield* Clock.currentTimeMillis) > end) {
+      break;
+    }
+
     const some = visited.slice(start, start + atOnce);
 
     there.push(...(yield* Effect.filter(some, isThere, { concurrency: 'unbounded' })));

@@ -81,31 +81,33 @@ export const openings = (
   };
 
   /**
-   * Reads a worktree, or answers nothing when it is gone. The page can only ask for one that Git
-   * lists, so it never names another place to run Git. That can start programs, so check first.
+   * Whether a worktree is there to read. The page can only ask for one that Git lists, so it never
+   * names another place to run Git. That can start programs, so check first.
    */
+  const isThere = Effect.fn('isThere')(function* (folder: string, repository: string) {
+    // One that was read before needs no list, so it loads again also when Git cannot make one.
+    if (opened.get(folder) === repository) {
+      return yield* isStillIn(folder, repository);
+    }
+
+    if (!listed.has(folder)) {
+      const isNamed = yield* isListed(knownOf(repository, []), folder);
+
+      return isNamed && (yield* isStillIn(folder, repository));
+    }
+
+    // The whole repository can be gone, and then Git cannot list anything either.
+    return (
+      (yield* isStillIn(folder, repository)) &&
+      (yield* isListed(knownOf(repository, [folder]), folder))
+    );
+  });
+
+  /** Reads a worktree, or answers nothing when it is gone. */
   const readWorktree = Effect.fn('readWorktree')(function* (folder: string, ask: AskBase) {
     const repository = listed.get(folder) ?? opened.get(folder) ?? first;
 
-    if (repository === undefined) {
-      return undefined;
-    }
-
-    // One that was read before needs no list, so it loads again also when Git cannot make one.
-    const isKnown = opened.get(folder) === repository;
-
-    const candidates = listed.has(folder) ? [folder] : [];
-
-    // The whole repository can be gone, and then Git cannot list anything either.
-    if (listed.has(folder) && !(yield* isStillIn(folder, repository))) {
-      return undefined;
-    }
-
-    if (!isKnown && !(yield* isListed(knownOf(repository, candidates), folder))) {
-      return undefined;
-    }
-
-    if (!(yield* isStillIn(folder, repository))) {
+    if (repository === undefined || !(yield* isThere(folder, repository))) {
       return undefined;
     }
 
@@ -131,8 +133,7 @@ export const openings = (
       return yield* new ReviewError({ message: problem });
     }
 
-    // Its whole repository can be gone, and then Git cannot list anything either.
-    if (saved === undefined || !(yield* isStillIn(saved.folder, saved.repository))) {
+    if (saved === undefined) {
       return yield* new NothingOpen();
     }
 
