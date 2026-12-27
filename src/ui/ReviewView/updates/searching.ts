@@ -2,7 +2,7 @@ import { Outside } from '../../../core/hiddenFiles.ts';
 import { hidesSome, isSearching, narrow } from '../../narrowing.ts';
 import { FocusDiff, FocusList, FocusSearch, KeepFocus } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
-import { endSearch, openFile, refilter, settle } from '../moving.ts';
+import { endSearch, openFile, refilter, settleFilter } from '../moving.ts';
 import { noFilter } from '../opening.ts';
 import { choose, searchesAfter, searchesFor } from '../sending.ts';
 import { toggle } from '../toggle.ts';
@@ -17,7 +17,7 @@ export const searchingUpdates = {
     }
 
     const found = isSearching({ query }) ? refilter(model, { query }) : endSearch(model, query);
-    const next = settle(found);
+    const next = settleFilter(found);
 
     return context.set(next).run(...searchesAfter(model, next));
   }),
@@ -40,7 +40,7 @@ export const searchingUpdates = {
       return model;
     }
 
-    const next = settle(endSearch(model));
+    const next = settleFilter(endSearch(model));
 
     return context.set(next).run(FocusDiff.make({}), ...searchesAfter(model, next));
   }),
@@ -58,7 +58,7 @@ export const searchingUpdates = {
       return model;
     }
 
-    const next = settle(refilter(model, { kinds: toggle(model.kinds, kind) }));
+    const next = settleFilter(refilter(model, { kinds: toggle(model.kinds, kind) }));
 
     return context.set(next).run(...searchesFor(next));
   }),
@@ -69,7 +69,7 @@ export const searchingUpdates = {
       return model;
     }
 
-    const next = settle(refilter(model, { only: patterns }));
+    const next = settleFilter(refilter(model, { only: patterns }));
 
     return context.set(next).run(...searchesFor(next));
   }),
@@ -88,7 +88,7 @@ export const searchingUpdates = {
     // A hidden file that was picked shows only until the filter goes.
     const { hidden } = narrow(model, { pinned: undefined });
     const passed = hidden.length > 0 ? Outside.literals : model.passed;
-    const next = settle(refilter(endSearch(shown), { ...noFilter, passed }));
+    const next = settleFilter(refilter(endSearch(shown), { ...noFilter, passed }));
 
     return context.set(next).run(KeepFocus.make({}), ...searchesFor(next), ...saves);
   }),

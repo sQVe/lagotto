@@ -122,6 +122,8 @@ const props = {
   ),
   /** Which files to draw, and in what order. */
   listed: Schema.Array(Schema.Int),
+  /** The files that a filter left out, to go back to the same line of when they come back. */
+  leftFor: Schema.optionalKey(Schema.Array(Schema.Int)),
   /** Whether Markdown and SVG files open rendered. A change applies the next time the diff is mounted. */
   rendered: Schema.Boolean,
   layout: Schema.Literals(['automatic', 'split', 'unified']),
@@ -405,14 +407,14 @@ const drawReview = (
   let performed = startsAtLine(given) && !kept ? undefined : sequence;
   let marked: Named;
   let searched: typeof Search.Type | undefined;
-  let { listed: arranged, comments } = given;
+  let { listed: arranged, leftFor = [], comments } = given;
   let marks = given;
   let { newer, updated, line, noteId } = given;
   const { startsAt } = given;
   const isMoving = kept !== undefined && startsAt !== undefined;
 
   const atFirst = isMoving
-    ? { ...kept, place: undefined, picked: undefined, lost: undefined }
+    ? { ...kept, place: undefined, picked: undefined, lost: undefined, alone: [] }
     : kept;
 
   const older = back ?? atFirst;
@@ -511,7 +513,12 @@ const drawReview = (
 
       if (!isSameList(next.listed, arranged)) {
         arranged = next.listed;
-        view.arrange(arranged);
+        view.arrange(arranged, next.leftFor ?? []);
+      }
+
+      if (next.leftFor && !isSameList(next.leftFor, leftFor)) {
+        ({ leftFor } = next);
+        view.forgetLeft(leftFor);
       }
 
       view.choose(next);

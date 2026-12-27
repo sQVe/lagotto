@@ -299,6 +299,7 @@ export const showNewer = (
     selection: same.allNow(model.selection),
     anchor: same.allNow(model.anchor),
     recent: same.allNow(model.recent),
+    leftFor: same.allNow(model.leftFor),
     exposed: same.allNow(model.exposed),
     openMatches: same.allNow(model.openMatches),
     ...moveMatches(model, same),

@@ -1,4 +1,4 @@
-import type { KeptReview } from '../kept/kept.ts';
+import type { KeptLost, KeptPlace } from '../kept/kept.ts';
 import type { LaidOut } from '../layout/laidOut.ts';
 import { blockKey } from '../layout/reviewLayout.ts';
 import type { LostPlace, ReadingSpot, TopPlace } from '../scroll/readingSpot.ts';
@@ -22,15 +22,26 @@ interface Context {
   readonly draw: () => void;
 }
 
+interface Leaving {
+  /** The files that a filter left out, while each shows alone. */
+  readonly leftFor: readonly number[];
+  /** What was at the top before. */
+  readonly before: KeptPlace | undefined;
+}
+
 /** Shows other files, or the same ones in another order. */
 export interface Listing {
   /** Shows the files that are listed when the diff starts. */
   readonly start: () => void;
-  readonly arrange: (next: readonly number[]) => void;
+  readonly arrange: (next: readonly number[], leaving: Leaving) => void;
+  /** Keeps the places of only these files that a filter left out. */
+  readonly forgetLeft: (leftFor: readonly number[]) => void;
   /** What is at the top of the screen, or was there before it was left out. */
   readonly placeAtTop: () => TopPlace;
   /** What to go back to, for a newer version of the review. */
-  readonly leftOut: () => KeptReview['lost'];
+  readonly leftOut: () => KeptLost | undefined;
+  /** Where to go back to in each file that shows alone. */
+  readonly leftAlone: () => readonly KeptLost[];
   /** Remembers where the reader is. Tells later whether they are still there. */
   readonly holdPlace: () => () => boolean;
 }
@@ -86,17 +97,36 @@ export const listing = ({
 
   const stillLost = () => (spot.lost?.scroll === node.scrollTop ? spot.lost : undefined);
 
-  const placeAtTop = (): TopPlace => {
-    const place = stillLost()?.place;
+  /** Where the reader was in a file that comes back in place of the one that a filter showed. */
+  const placeAlone = ([index, ...others]: readonly number[]) =>
+    index === undefined || others.length > 0 ? undefined : spot.alone.get(index);
 
-    if (place?.anchor) {
-      return place;
+  /** Scrolling in the file that a filter shows alone must not cost the place in the other one. */
+  const keepAlone = (place: LostPlace, { leftFor, before }: Leaving) => {
+    const own = ownFile(place);
+
+    if (own !== undefined && leftFor.includes(own) && !spot.alone.has(own)) {
+      const kept = place.kept ?? (before?.index === own ? before : undefined);
+
+      spot.alone.set(own, { ...place, kept });
     }
+  };
 
+  const placeOnScreen = (): TopPlace => {
     const anchor = spot.anchorAtTop();
 
     return { anchor, delta: scrollPosition() - (anchor?.top ?? 0), order: order.listed };
   };
+
+  const placeAtTop = (): TopPlace => {
+    const place = stillLost()?.place;
+
+    return place?.anchor ? place : placeOnScreen();
+  };
+
+  /** The place to go back to when these files are listed, or else to stay at. */
+  const placeBefore = (next: readonly number[]): LostPlace =>
+    placeAlone(next) ?? stillLost()?.place ?? placeAtTop();
 
   /** Whether too little is left below a place to show it at the top. */
   const isCutShort = ({ anchor, delta }: TopPlace) => {
@@ -175,11 +205,12 @@ export const listing = ({
     start(): void {
       showListed([]);
     },
-    arrange(next): void {
+    arrange(next, leaving): void {
       spot.checkChosen();
 
       const lost = stillLost();
-      const place = lost?.place ?? placeAtTop();
+      const place = placeBefore(next);
+      const onScreen = placeOnScreen();
       const wasPicked = lost ? lost.picked : spot.chosen?.index;
       const scroll = node.scrollTop;
 
@@ -192,6 +223,9 @@ export const listing = ({
       const wasListed = order.listed;
 
       order.listed = next;
+      keepAlone(place, leaving);
+      // Until the reader scrolls, the place is that of a file that an earlier filter left out.
+      keepAlone(onScreen, leaving);
       showListed(wasListed);
 
       if (spot.chosen && !laid.plan.starts.has(spot.chosen.index)) {
@@ -211,8 +245,15 @@ export const listing = ({
       rearranged += node.scrollTop - scroll;
       draw();
     },
+    forgetLeft(leftFor): void {
+      for (const index of spot.alone.keys()) {
+        if (!leftFor.includes(index)) {
+          spot.alone.delete(index);
+        }
+      }
+    },
     placeAtTop,
-    leftOut(): KeptReview['lost'] {
+    leftOut(): KeptLost | undefined {
       const lost = stillLost();
 
       if (!lost || hasPickedOther(lost.picked)) {
@@ -222,6 +263,13 @@ export const listing = ({
       const { place, picked } = lost;
 
       return { place: place?.kept, picked, order: place?.order ?? [] };
+    },
+    leftAlone(): readonly KeptLost[] {
+      return Array.from(spot.alone.values(), ({ kept: place, order: inOrder }) => ({
+        place,
+        picked: undefined,
+        order: inOrder,
+      }));
     },
     holdPlace(): () => boolean {
       spot.checkChosen();

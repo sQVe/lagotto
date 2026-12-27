@@ -31,7 +31,7 @@ import {
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
 import { NoteCopy, ReadCommentCode } from '../host.ts';
-import { moveDiff, openFile } from '../moving.ts';
+import { moveDiff, goInto } from '../moving.ts';
 import { searchesAfter } from '../sending.ts';
 import { startOver } from '../versions/loading.ts';
 import { readShown } from './openingUnchanged.ts';
@@ -43,7 +43,7 @@ const withBeside = (model: Ready, change: (beside: Beside) => Beside): Ready => 
 
 /** Goes back to where the reader was in the diff. */
 const returnDiff = (model: Ready, index: number): Ready => ({
-  ...openFile(withBeside(model, undoStep), index),
+  ...goInto(withBeside(model, undoStep), index),
   act: 'return',
   atMatch: false,
 });
@@ -65,7 +65,7 @@ const showComment = (model: Ready): Ready => {
   }
 
   if (comment?.kind === 'file' && model.review.files[comment.index]) {
-    const next = openFile(model, comment.index);
+    const next = goInto(model, comment.index);
     const { selected } = model;
     const beside = chooseComment(model.beside, comment.id);
 

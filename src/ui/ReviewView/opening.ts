@@ -259,6 +259,7 @@ export const openReview = ({
     justDeleted: 0,
     sorted,
     selected: 0,
+    leftFor: [],
     recent: [],
     act: 'visit' as const,
     target: 0,

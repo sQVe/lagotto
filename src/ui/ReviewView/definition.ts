@@ -574,6 +574,11 @@ const ReviewModel = Schema.Union([
     /** The fonts to suggest, once the reader goes to the field for one. */
     fonts: Schema.Array(Schema.String),
     selected: Schema.Int,
+    /**
+     * The files that a filter left out while each shows alone, the first one first, until the reader
+     * goes to another file.
+     */
+    leftFor: Schema.Array(Schema.Int),
     /** The files last jumped from, the newest first. */
     recent: Schema.Array(Schema.Int),
     act: Schema.Literals([

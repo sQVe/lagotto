@@ -17,7 +17,7 @@ import { readyLimit, waitWhile } from './waitWhile.ts';
 
 interface Context {
   readonly older: KeptReview;
-  readonly initial: { readonly holdsCurrent?: boolean };
+  readonly initial: { readonly holdsCurrent?: boolean; readonly leftFor?: readonly number[] };
   readonly signal: AbortSignal;
   readonly files: readonly FileEntry[];
   readonly gaps: Pick<Gaps, 'awaitsEnd' | 'openedAt'>;
@@ -31,7 +31,7 @@ interface Context {
   readonly starts: () => ReadonlyMap<number, number>;
   readonly layout: () => Layout;
   readonly node: Pick<HTMLElement, 'scrollTop'>;
-  readonly spot: Pick<ReadingSpot, 'chosen' | 'isBelow' | 'lost' | 'seekLine'>;
+  readonly spot: Pick<ReadingSpot, 'alone' | 'chosen' | 'isBelow' | 'lost' | 'seekLine'>;
   readonly scrollPosition: () => number;
   readonly seek: (top: number) => void;
   readonly draw: () => void;
@@ -70,7 +70,7 @@ const pagesAtOnce = 40;
 
 export const returnToPlace = ({
   older,
-  initial: { holdsCurrent: isSameCode = false },
+  initial: { holdsCurrent: isSameCode = false, leftFor = [] },
   signal,
   files,
   gaps,
@@ -371,7 +371,7 @@ export const returnToPlace = ({
   };
 
   const start = (done: () => void) => {
-    const { place, lost } = older;
+    const { place, lost, alone = [] } = older;
 
     // Another version can lack every file that the filter leaves out.
     if (lost && !isAllListed(lost.order)) {
@@ -379,6 +379,12 @@ export const returnToPlace = ({
       const own = lost.place && { anchor: undefined, delta: 0, order, kept: lost.place };
 
       spot.lost = { place: own, picked, isNear: false, scroll: node.scrollTop };
+    }
+
+    for (const { place: kept, order } of alone) {
+      if (kept && leftFor.includes(kept.index)) {
+        spot.alone.set(kept.index, { anchor: undefined, delta: 0, order, kept });
+      }
     }
 
     if (place) {
