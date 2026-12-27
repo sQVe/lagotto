@@ -40,11 +40,14 @@ const readAtOnce = 16_777_216;
 
 const newline = 10;
 
-/** Finds the words that `git grep --word-regexp` finds. */
+/** A dollar sign can introduce a Svelte store read, so it leaves the name separate. */
 const wordsPattern = (words: readonly string[]) => {
   const written = words.map((word) => word.replace(/[\\^$.*+?()[\]{}|/]/gu, String.raw`\$&`));
 
-  return new RegExp(String.raw`(?<!\w)(?:${written.join('|')})(?!\w)`, 'u');
+  return new RegExp(
+    String.raw`(?<!\p{ID_Continue})(?:${written.join('|')})(?!\p{ID_Continue})`,
+    'u',
+  );
 };
 
 /** Reads what `git cat-file --batch` writes, in the order that it was asked in. */
@@ -193,18 +196,22 @@ export const nameLinks = ({
   const searchBase = Effect.fnUntraced(function* (
     texts: readonly string[],
     kinds: readonly string[],
-    more: readonly string[] = [],
+    words?: RegExp,
   ) {
     if (texts.length === 0) {
       return [];
     }
 
-    const options = ['--no-color', '-l', '-z', '-F', '--text', '--no-recurse-submodules'];
+    const options = ['--no-color', '-z', '-F', '--text', '--no-recurse-submodules'];
+
+    const format = words
+      ? ['-H', '--no-line-number', '--no-column', '--no-heading', '--no-break']
+      : ['-l'];
 
     // The names of many files can be too long for a command.
     const { code, output } = yield* execute(
       root,
-      ['grep', ...options, ...more, '-f', '-', base, '--', ...kinds],
+      ['grep', ...options, ...format, '-f', '-', base, '--', ...kinds],
       texts.join('\n') + '\n',
     );
 
@@ -213,7 +220,31 @@ export const nameLinks = ({
       return yield* new ReviewError({ message: 'Git could not search the base.' });
     }
 
-    return output.split('\0').map((line) => line.slice(base.length + 1));
+    if (!words) {
+      return output.split('\0').map((line) => line.slice(base.length + 1));
+    }
+
+    // Git's word boundaries depend on the locale. Check matching lines with the same rules as edits.
+    const found = new Set<string>();
+
+    for (let at = 0; at < output.length;) {
+      const separator = output.indexOf('\0', at);
+      const end = output.indexOf('\n', separator + 1);
+
+      if (separator === -1 || end === -1) {
+        return yield* new ReviewError({ message: 'Git could not search the base.' });
+      }
+
+      const path = output.slice(at + base.length + 1, separator);
+
+      if (!found.has(path) && words.test(output.slice(separator + 1, end))) {
+        found.add(path);
+      }
+
+      at = end + 1;
+    }
+
+    return [...found];
   });
 
   const pathIn = (side: SideName, { path, status, from }: (typeof files)[number]) => {
@@ -294,7 +325,7 @@ export const nameLinks = ({
         }
       }
 
-      const found = yield* searchBase(words, embeddingFiles, ['--word-regexp']);
+      const found = yield* searchBase(words, embeddingFiles, written);
 
       return count + found.filter((path) => objects.has(path)).length;
     });

@@ -230,3 +230,50 @@ it.effect('gives the whole start of a line, which its colors depend on', () =>
     expect(found?.uses.places.at(-1)?.excerpt).toEqual([lead, 'total', ';']);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect('counts embedded code with mixed case file endings in both versions', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+
+    yield* write({ 'Test.HTML': script('total()') });
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+    yield* write({ 'New.hTmL': script('total()') });
+
+    const { findName } = yield* readReview(root);
+    const at = { path: 'price.ts', line: 1, character: 13 };
+
+    expect((yield* findName({ ...at, side: 'before' }))?.otherLanguages).toBe(1);
+    expect((yield* findName({ ...at, side: 'after' }))?.otherLanguages).toBe(2);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect('keeps letters in a word and counts Svelte store reads in both versions', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+
+    yield* write({
+      'price.ts': 'export const total = 1;\nexport const store = 2;',
+      'Old.vue': script('étotal + total界'),
+      'Old.svelte': '{$store}',
+    });
+
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+
+    yield* write({
+      'New.vue': script('étotal + total界'),
+      'New.svelte': '{$store}',
+    });
+
+    const { findName } = yield* readReview(root);
+    const at = { path: 'price.ts', line: 1, character: 13 };
+
+    const store = { ...at, line: 2 };
+
+    expect((yield* findName({ ...at, side: 'before' }))?.otherLanguages).toBe(0);
+    expect((yield* findName({ ...at, side: 'after' }))?.otherLanguages).toBe(0);
+    expect((yield* findName({ ...store, side: 'before' }))?.otherLanguages).toBe(1);
+    expect((yield* findName({ ...store, side: 'after' }))?.otherLanguages).toBe(2);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
