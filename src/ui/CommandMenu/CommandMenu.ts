@@ -535,6 +535,7 @@ export const CommandMenu = Html.component({
       icon: icons.trash,
       disabled: h.props.deletable === 0,
       guarded: true,
+      deletes: true,
       message: CommandMenuMessage.PickedDeleteComments(),
     };
 

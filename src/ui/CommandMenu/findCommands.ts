@@ -4,6 +4,8 @@ interface Findable {
   readonly synonyms: string;
   /** Marks as viewed, clears or deletes. Another list puts it first only by its whole name. */
   readonly guarded?: boolean;
+  /** Takes away what the reader wrote. It comes first only when a typed word asks for that. */
+  readonly deletes?: boolean;
 }
 
 const small = new Set(
@@ -46,6 +48,22 @@ const fits = (typed: string, word: string) => {
   const isEnded = word.length > 2 && typed.startsWith(word) && isShortEnding;
 
   return isStart || isEnded || hasOneTypo(typed, word);
+};
+
+/** Longer words that start with these count too, but "deleted" asks for what is gone already. */
+const deletingWords = ['del', 'remove', 'clear', 'discard', 'erase', 'wipe', 'empty'];
+
+/** Whether every typed word fits a command, and one of them asks to delete. */
+const asksToDelete = (query: string, { label, synonyms }: Findable) => {
+  const words = wordsOf(query);
+  const vocabulary = wordsOf(label + ' ' + synonyms);
+
+  return (
+    words.every((word) => vocabulary.some((other) => word === other || fits(word, other))) &&
+    words.some(
+      (word) => !word.endsWith('ed') && deletingWords.some((other) => word.startsWith(other)),
+    )
+  );
 };
 
 /** What it counts for that a whole name or synonym was typed. */
@@ -133,14 +151,20 @@ const rank = <C extends Findable>(query: string, commands: readonly C[]) => {
   return { fitting: [...named, ...whole], loose: named.length === 0 ? loose : [] };
 };
 
-/** Shows commands with only some of the words too, when no name has them all. */
+/**
+ * Shows commands with only some of the words too, when no name has them all. One that deletes goes
+ * last unless the words ask for that, and shows only when there is another to run.
+ */
 export const findCommands = <C extends Findable>(
   query: string,
   commands: readonly C[],
 ): readonly C[] => {
   const { fitting, loose } = rank(query, commands);
+  const found = [...fitting, ...loose];
+  const isMeant = (command: C) => command.deletes !== true || asksToDelete(query, command);
+  const meant = found.filter(isMeant);
 
-  return [...fitting, ...loose];
+  return meant.length === 0 ? [] : [...meant, ...found.filter((command) => !isMeant(command))];
 };
 
 /**
@@ -169,7 +193,13 @@ export const findInList = <C extends Findable>(
 
   const others = inside.some(hasWords) ? [] : everywhere;
   const searched = new Set([...everywhere.filter(isWholeName), ...inside, ...others]);
-  const { fitting } = rank(query, [...searched]);
+
+  const { fitting: ranked } = rank(query, [...searched]);
+
+  const fitting = ranked.filter(
+    (command) => command.deletes !== true || asksToDelete(query, command),
+  );
+
   const [first] = fitting;
 
   if (first?.guarded !== true || inside.includes(first) || isWholeName(first)) {

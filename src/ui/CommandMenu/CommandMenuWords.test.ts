@@ -203,6 +203,37 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     }),
   );
 
+  it.effect.each([
+    'all comments',
+    'comments',
+    'list all comments',
+    'start over',
+    'empty review',
+    'remove from review',
+    'remote comments',
+    'discard changes',
+    'deleted comments',
+  ])('deletes no comments at Enter for %s', (query) =>
+    Effect.gen(function* () {
+      expect((yield* listFor(query))[0]).not.toBe('Delete all comments');
+    }),
+  );
+
+  it.effect.each([
+    'delete',
+    'del',
+    'delete comment',
+    'clear all comments',
+    'remove all notes',
+    'discard feedback',
+    'erase notes',
+    'wipe comments',
+  ])('deletes all comments at Enter for %s', (query) =>
+    Effect.gen(function* () {
+      expect((yield* listFor(query))[0]).toBe('Delete all comments');
+    }),
+  );
+
   it.effect('forgives no typing error in a short word, or two in a long one', () =>
     Effect.gen(function* () {
       expect(yield* listFor('zoxm')).toEqual([]);

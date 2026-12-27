@@ -587,7 +587,8 @@ Use the repository from the previous sections.
 6. Open the menu, type `zoom` and press Enter. Expect Settings with the focus on Text size. Do the
    same with Font, Tab width, Syntax theme and Hide files, each by a word of your own.
 7. Type something that matches nothing. Expect “No matching commands.” and the key hints to stay at
-   the bottom.
+   the bottom. With a few comments written, type `all comments` and press Enter. Expect the list of
+   comments and none deleted. Type `delete` and expect Delete all comments first.
 8. Close the menu and rest the pointer where its list shows. Press Ctrl+K and expect the first row
    highlighted. Type `file` and press the down arrow until the list scrolls. Expect the highlight to
    go one row at a time. Move the pointer a little and expect the row under it highlighted. Turn the
