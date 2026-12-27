@@ -72,8 +72,9 @@ const settleReview = Effect.fn('settleReview')(function* (
     // Before the files are read, so that a change while Git reads is noticed, at worst without a need.
     const [before, names] = yield* atOnce([
       Effect.option(look),
-      // The commit, and then the short name of the branch.
-      execute(root, ['rev-parse', 'HEAD', '--abbrev-ref', 'HEAD']),
+      // The commit, and then the full name of the branch. Git makes a short name longer when a tag
+      // has it too.
+      execute(root, ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD']),
     ]);
 
     const base = readLast() ?? (yield* find);
@@ -95,9 +96,9 @@ const settleReview = Effect.fn('settleReview')(function* (
     return yield* new ReviewError({ message: 'Git could not read the branch.' });
   }
 
-  const [head = '', branch = ''] = names.output.split('\n');
+  const [head = '', ref = ''] = names.output.split('\n');
 
-  return { place, repository, head, branch, ...asked, ...files };
+  return { place, repository, head, branch: nameOf(ref), ...asked, ...files };
 });
 
 const build = Effect.fn('build')(
