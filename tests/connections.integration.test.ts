@@ -122,3 +122,39 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15_000,
 );
+
+it.live('shows the whole branch when the edits cannot be opened', () =>
+  Effect.gen(function* () {
+    const { files, root, connections } = yield* prepare();
+    const { review } = yield* connections.open(0, (client) => client.readReview({}));
+    yield* connections.use(0);
+    yield* files.writeFileString(root + '/0.txt', 'Added since.\n');
+
+    let opened = 0;
+
+    const failing: Connections['Service'] = {
+      ...connections,
+      // The first view that opens is that of the edits.
+      open: (version, read) =>
+        connections.open(version, (client) => {
+          const gone: typeof client = {
+            ...client,
+            showLoaded: ({ view }, options) => client.showLoaded({ id: 'gone', view }, options),
+          };
+
+          const used = opened++ === 0 ? gone : client;
+
+          return read(used);
+        }),
+    };
+
+    const { branch, base, folder } = review;
+    const read = yield* readWithEdits(failing, 1, { branch, base }, { folder });
+    yield* connections.use(1);
+
+    expect(opened).toBe(2);
+    expect(read).not.toHaveProperty('edits');
+    expect(read.review.files.map(({ path }) => path)).toContain('0.txt');
+    expect((yield* (yield* connections.current).findSince())?.edits).toBe(1);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

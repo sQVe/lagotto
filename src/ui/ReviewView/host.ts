@@ -125,18 +125,22 @@ export const readWithEdits = Effect.fn('readWithEdits')(function* (
       const { id } = whole.review;
 
       const readEdits = Effect.gen(function* () {
-        const found = yield* Effect.timeout(askSince(client), '30 seconds');
+        const found = yield* askSince(client);
 
         return found.edits > 0
           ? { edits: { found, ...(yield* openView(id, 'since')) } }
           : undefined;
-      });
+      }).pipe(
+        Effect.timeout('30 seconds'),
+        Effect.tapError((error) => Effect.logWarning('Cannot show the edits again.', error)),
+        Effect.orElseSucceed(() => undefined),
+      );
 
       // Another window can have picked another base.
       const isSame = whole.review.branch === branch && whole.review.base === base;
 
-      // Without the edits there is still the whole branch, which then says what went wrong.
-      const edits = isSame ? yield* Effect.orElseSucceed(readEdits, () => undefined) : undefined;
+      // Without the edits there is still the whole branch.
+      const edits = isSame ? yield* readEdits : undefined;
 
       if (!edits) {
         yield* openView(id, 'whole');
