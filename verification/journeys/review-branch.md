@@ -111,7 +111,11 @@ This needs the desktop app, two worktrees of a repository and a new data folder.
 3. Go to the other worktree and quit. Delete its folder and start. Expect “Opened last” with the
    first worktree, and no review. Go through the list with the arrow keys and open one with Enter.
 4. Quit, check out another branch there and start. Expect the list with the name of that branch.
-5. Start the browser without `--repo` and with another data folder. Expect it to say how to open a
+5. Resize and move the window, wait a second, quit and start. Expect the same size and position, or
+   only the same size on Wayland. Do it with a maximized window. Then resize it in a run with
+   `--repo`, and expect that the next start without it does not know. With two screens, leave the
+   window on one, disconnect that screen and expect to see the window on the other.
+6. Start the browser without `--repo` and with another data folder. Expect it to say how to open a
    project.
 
 ## Find files in the tree

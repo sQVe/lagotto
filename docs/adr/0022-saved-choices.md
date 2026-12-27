@@ -55,6 +55,14 @@ one they left. Because it decides what opens, a start says when `opened.json` ca
 A run of the development app with `--repo` is a trial. It reads the places and the visits but keeps
 new ones only until it stops, so that a check in the same data folder does not move the reader.
 
+Electron remembers the size and the position of the window, and whether it was maximized or in full
+screen. It keeps them in its own data folder, so in development each worktree remembers its own
+window ([ADR 0012](./0012-worktree-development.md)). A trial opens in the usual size and saves
+nothing. Wayland does not let an app choose its position, so there only the size comes back. On X11
+with a fractional scale, the window grows by a pixel or two at each start, and leaving full screen
+can lose the size from before. Accept that, because saving it ourselves takes much more code to work
+around the same systems.
+
 A file that cannot be used never stops a review. The page uses the defaults and says what is wrong.
 The next choice replaces a damaged or too old file. Opening a repository alone does not. A file from
 a newer Lagotto, or one that cannot be opened, is left alone, and nothing is saved until that is
