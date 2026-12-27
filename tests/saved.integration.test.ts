@@ -38,12 +38,12 @@ it.live('keeps a mark made right before the window closes, until the file change
     const started = yield* Deferred.make<undefined>();
     const release = yield* Deferred.make<undefined>();
 
-    // Holds each save until the test lets it go on.
+    // Holds each save of marks until the test lets it go on. Opening a review saves other files too.
     const connect = yield* host(root, { data: data, config: data }).pipe(
       Effect.updateService(FileSystem.FileSystem, (service) => ({
         ...service,
         makeTempDirectoryScoped: (options) =>
-          options?.prefix === 'saving-'
+          options?.prefix === 'saving-' && options.directory?.endsWith('/viewed') === true
             ? Deferred.succeed(started, undefined).pipe(
                 Effect.andThen(Deferred.await(release)),
                 Effect.andThen(service.makeTempDirectoryScoped(options)),
