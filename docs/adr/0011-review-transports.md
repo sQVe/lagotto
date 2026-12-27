@@ -14,6 +14,12 @@ Define review operations once with Effect RPC. Electron transfers a MessagePort 
 sandboxed preload. Only the development browser server accepts WebSockets, on loopback with an exact
 origin and host check.
 
+In Electron the host runs in a utility process. It starts Git hundreds of times to list the branches
+of a repository with many worktrees, and each start holds up the process that it is in. In the main
+process that would stop key presses and new frames. The main process passes on the port, and answers
+the host when it needs a folder from the reader. It waits for the host to end before it quits, so
+that running saves finish.
+
 The host opens the repository that it was started for, if any, those that the reader opened before,
 and those of a folder that they pick or drop. Electron's main process shows the dialog, and the
 preload reads the path of a dropped folder from the file itself, so the page cannot make one up. The
@@ -25,9 +31,13 @@ open another project.
 
 ## Consequences
 
-Both clients use the same schemas and Git handlers. Each transport needs a contract test.
+Both clients use the same schemas and Git handlers. Each transport needs a contract test. The app
+ends when the host does, because a window without it can show nothing new.
 
 ## Alternatives considered
 
 A WebSocket in both modes would simplify transport wiring but require a local service in the shipped
 app.
+
+The host in the main process would need no messages between the two. Starting fewer programs at once
+would shorten each pause there but not remove it, and make the list slower.

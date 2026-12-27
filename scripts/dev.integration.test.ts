@@ -56,6 +56,7 @@ const start = Effect.fn('start')(function* (app: string) {
 
   yield* files.makeDirectory(folder + '/src/app', { recursive: true });
   yield* files.writeFileString(folder + '/src/app/main.ts', app);
+  yield* files.writeFileString(folder + '/src/app/hostProcess.ts', '');
   yield* files.writeFileString(folder + '/src/app/preload.ts', '');
 
   // Electron's own launcher runs Node in place of Electron.

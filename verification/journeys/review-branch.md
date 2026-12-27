@@ -65,6 +65,8 @@ opened.
    fewer.
 8. Delete the folder of a listed worktree while the list is open, and pick it. Expect a message that
    says so, and the review on screen as it was.
+9. In the desktop app, open a repository with 100 worktrees or more. Press Ctrl+O, and press the
+   arrows at once when the list is there. Expect no pause in the fade or between the rows.
 
 ## Open another project
 

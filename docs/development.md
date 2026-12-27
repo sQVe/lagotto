@@ -19,7 +19,7 @@
 Install Git and use Linux or macOS. Run `pnpm dev` for the browser or `pnpm dev:desktop` for
 Electron. The T3 actions **Dev** and **Desktop** do the same with the worktree of the thread, and T3
 stops them when the thread settles. The desktop command needs a graphical session and downloads
-Electron on its first run. Restart it after editing main or preload code.
+Electron on its first run. Restart it after editing main, host or preload code.
 
 Both commands open the review that you were in last. Pass `--repo <path>`, or `--repo .` for the
 current worktree, to review a checkout and leave alone where you were in your own reviews. Do so for
