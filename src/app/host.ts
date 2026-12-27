@@ -112,10 +112,7 @@ const isPickedFor = (
 ) => {
   const name = branch === '' ? 'HEAD' : branch.replace(/^refs\/heads\//u, '');
 
-  // Git names a branch like this when a tag has the same name.
-  const isBranch = [name, 'heads/' + name].includes(picked.branch);
-
-  return isBranch && picked.repository === repository;
+  return picked.branch === name && picked.repository === repository;
 };
 
 /** Finds the branch to compare with: the one asked for, or else the one last chosen. */

@@ -402,6 +402,22 @@ it.effect('compares with the main branch when a tag is also named main', () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect('names the branch the same when a tag has its name, and HEAD without a branch', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* createFixture(root);
+    const before = yield* readReview(root);
+    yield* run(root, ['tag', 'feature']);
+    const tagged = yield* readReview(root);
+    yield* run(root, ['switch', '-q', '--detach']);
+
+    expect(tagged.branch).toBe('feature');
+    expect(tagged.place).toEqual(before.place);
+    expect((yield* readReview(root)).branch).toBe('HEAD');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect('finds the hunk header by line, not after a Unicode line separator', () =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
