@@ -25,10 +25,13 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
    `Untracked`.
 3. Select long.txt. Drag from Line 3 down the added side. Keep the button pressed, scroll past the
    first screen, then extend through Line 58. Check that the selection still starts at Line 3, ends
-   at Line 58 and includes no gutter numbers. Save a screenshot. Double-click a word in code and in
-   rendered Markdown, then copy. Expect just that word each time. Triple-click in both, also where
-   the buttons of a selection come up. Expect the whole line and the whole paragraph, and nothing
-   marked as viewed. Scroll to Line 2000.
+   at Line 58 and includes no gutter numbers. Save a screenshot. Drag from a line in the middle to
+   the bottom edge and hold still. Expect the diff to scroll with the selection, faster below the
+   window and not at all once you let go. Do the same at the top edge, from a line number, from
+   rendered Markdown and in Split. Drag along the last line on screen and expect no scroll.
+   Double-click a word in code and in rendered Markdown, then copy. Expect just that word each time.
+   Triple-click in both, also where the buttons of a selection come up. Expect the whole line and
+   the whole paragraph, and nothing marked as viewed. Scroll to Line 2000.
 4. Scroll with the pointer over the docked header. Focus its title and use Page Down. Select a few
    words, collapse long.txt from the docked header and reopen it. The selection should be clear.
    Collapse it again. Select it in the tree and expect it to stay closed. Click its header to expand
