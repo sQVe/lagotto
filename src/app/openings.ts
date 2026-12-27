@@ -11,22 +11,26 @@ import {
   listBranches,
   readState,
 } from '../core/git/worktrees/worktrees.ts';
-import { ReviewError } from '../core/review.ts';
+import type { savedReviews } from '../core/openedReviews.ts';
+import { NothingOpen, ReviewError } from '../core/review.ts';
 
 type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
 
 type Services = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 
 /** Reads a review, and what its worktree held just before. */
-export type Reading = Effect.Effect<
+export type Reading<E = ReviewError> = Effect.Effect<
   { readonly review: OpenReview; readonly held: string },
-  ReviewError,
+  E,
   Services | Scope.Scope
 >;
 
 export interface Openings {
-  /** Goes back to the first worktree only when the last one is gone, and not when it has a problem. */
-  readonly openLast: (ask: AskBase) => Reading;
+  /**
+   * Goes back to the last worktree. When that is gone, it is the folder that the reader started
+   * Lagotto for, or nothing. Another branch could look like the one they left.
+   */
+  readonly openLast: (ask: AskBase) => Reading<ReviewError | NothingOpen>;
   readonly openFolder: (folder: string, ask: AskBase) => Reading;
   /** Lets the page ask for a worktree that the reader picked, also in a new repository. */
   readonly allow: (worktree: { readonly folder: string; readonly repository: string }) => void;
@@ -55,7 +59,11 @@ const readHeld = Effect.fn('readHeld')(function* (folder: string, ask: AskBase) 
 });
 
 /** Opens the worktrees of the repository that the host was started in, and of the known ones. */
-export const openings = (root: string): Openings => {
+export const openings = (
+  /** Nothing when the reader named no folder. */
+  root: string | undefined,
+  visits: Pick<ReturnType<typeof savedReviews>, 'read'>,
+): Openings => {
   /** The shared Git folder of the first worktree, once that was read. */
   let first: string | undefined;
   /** The worktrees that were read, with the repository of each. */
@@ -72,32 +80,70 @@ export const openings = (root: string): Openings => {
   };
 
   /**
-   * Reads a worktree, or answers nothing when it is gone. The page can only ask for one that Git
-   * lists, so it never names another place to run Git. That can start programs, so check first.
+   * Whether a worktree is there to read. The page can only ask for one that Git lists, so it never
+   * names another place to run Git. That can start programs, so check first.
    */
+  const isThere = Effect.fn('isThere')(function* (folder: string, repository: string) {
+    // One that was read before needs no list, so it loads again also when Git cannot make one.
+    if (opened.get(folder) === repository) {
+      return yield* isStillIn(folder, repository);
+    }
+
+    if (!listed.has(folder)) {
+      const isNamed = yield* isListed(knownOf(repository, []), folder);
+
+      return isNamed && (yield* isStillIn(folder, repository));
+    }
+
+    // The whole repository can be gone, and then Git cannot list anything either.
+    return (
+      (yield* isStillIn(folder, repository)) &&
+      (yield* isListed(knownOf(repository, [folder]), folder))
+    );
+  });
+
+  /** Reads a worktree, or answers nothing when it is gone. */
   const readWorktree = Effect.fn('readWorktree')(function* (folder: string, ask: AskBase) {
     const repository = listed.get(folder) ?? opened.get(folder) ?? first;
 
-    if (repository === undefined) {
-      return undefined;
-    }
-
-    // One that was read before needs no list, so it loads again also when Git cannot make one.
-    const isKnown = opened.get(folder) === repository;
-
-    const candidates = listed.has(folder) ? [folder] : [];
-
-    if (!isKnown && !(yield* isListed(knownOf(repository, candidates), folder))) {
-      return undefined;
-    }
-
-    if (!(yield* isStillIn(folder, repository))) {
+    if (repository === undefined || !(yield* isThere(folder, repository))) {
       return undefined;
     }
 
     const read = yield* readHeld(folder, ask);
 
     return read.review.root === folder && read.review.repository === repository ? read : undefined;
+  });
+
+  const openRoot = Effect.fn('openRoot')(function* (folder: string, ask: AskBase) {
+    if (first !== undefined && !(yield* isIn(folder, first))) {
+      return yield* goneFrom(folder);
+    }
+
+    const read = yield* readHeld(folder, ask);
+
+    return first === undefined || read.review.repository === first ? read : yield* goneFrom(folder);
+  });
+
+  const openSaved = Effect.fn('openSaved')(function* (ask: AskBase) {
+    const {
+      latest: [saved],
+      problem,
+    } = yield* visits.read;
+
+    if (problem !== undefined) {
+      return yield* new ReviewError({ message: problem });
+    }
+
+    if (saved === undefined) {
+      return yield* new NothingOpen();
+    }
+
+    listed.set(saved.folder, saved.repository);
+
+    const read = yield* readWorktree(saved.folder, ask);
+
+    return read?.review.place.branch === saved.branch ? read : yield* new NothingOpen();
   });
 
   return {
@@ -114,13 +160,7 @@ export const openings = (root: string): Openings => {
         return again;
       }
 
-      if (first !== undefined && !(yield* isIn(root, first))) {
-        return yield* goneFrom(root);
-      }
-
-      const read = yield* readHeld(root, ask);
-
-      return first === undefined || read.review.repository === first ? read : yield* goneFrom(root);
+      return yield* root === undefined ? openSaved(ask) : openRoot(root, ask);
     }),
     openFolder: Effect.fn('openFolder')(function* (folder: string, ask: AskBase) {
       return (yield* readWorktree(folder, ask)) ?? (yield* goneFrom(folder));

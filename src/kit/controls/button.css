@@ -27,6 +27,21 @@
   }
 }
 
+/* The one thing to do on a page. */
+.buttonMain {
+  background: var(--color-text);
+  color: var(--color-surface);
+  padding: var(--space-4) var(--space-7);
+
+  &:hover {
+    background-color: var(--color-text-quiet);
+  }
+
+  &:focus-visible {
+    outline-offset: 2px;
+  }
+}
+
 .buttonIcon {
   padding: var(--space-3);
   color: var(--color-control-icon);

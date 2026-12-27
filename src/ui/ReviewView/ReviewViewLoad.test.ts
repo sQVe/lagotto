@@ -10,7 +10,7 @@ import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { closedBeside } from '../beside/beside.ts';
 import { commands, hotkey } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
-import { EnterBeside, FocusDiff, WaitForDeleted, WaitForNotice } from './browser.ts';
+import { EnterBeside, EnterStart, FocusDiff, WaitForDeleted, WaitForNotice } from './browser.ts';
 import { ReviewMessage } from './definition.ts';
 import { ReadAgain, ReadReview, SaveComments, SaveMarks, SearchText, UseVersion } from './host.ts';
 import { ReviewViewNoDeps } from './ReviewView.ts';
@@ -620,7 +620,11 @@ it.effect('reads the review again after it could not be read at all', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
-    story.resolve(ReadReview, ReviewMessage.FailedReview({ message: 'No base' })).send(requested);
+    story
+      .resolve(ReadReview, ReviewMessage.FoundNothing({ reviews: [], now: 0, problem: 'No base' }))
+      .resolve(EnterStart, ReviewMessage.MovedFocus())
+      .send(requested);
+
     expect(story.model).toEqual({ state: 'loading' });
     story.resolve(ReadReview, first());
     expect(story.model).toMatchObject({ state: 'ready' });
@@ -833,7 +837,12 @@ it.effect('a successful review replaces an earlier failure', () =>
   Effect.gen(function* () {
     const story = yield* Story.make(ReviewViewNoDeps, {});
 
-    story.resolve(ReadReview, ReviewMessage.FailedReview({ message: 'Offline' }));
+    story.resolve(
+      ReadReview,
+      ReviewMessage.FoundNothing({ reviews: [], now: 0, problem: 'Offline' }),
+    );
+
+    story.resolve(EnterStart, ReviewMessage.MovedFocus());
 
     story.send(
       ReviewMessage.LoadedReview({

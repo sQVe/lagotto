@@ -8,6 +8,7 @@ import {
   NameAt,
   pageBatchLimit,
   PickedBase,
+  NothingOpen,
   ReadingPlace,
   ReviewError,
   SearchedFiles,
@@ -23,27 +24,41 @@ const explain = (error: unknown) =>
   error instanceof ReviewError ? error.message : 'Cannot reach the review host. Restart Lagotto.';
 
 export class ReadReview extends Command.Service<ReadReview>()('lagotto/ui/ReadReview', {
-  args: {},
+  args: { folder: Schema.optionalKey(Schema.String) },
   success: ReviewMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const connections = yield* Connections;
 
-      return () =>
+      const findOpened = connections
+        .apart((client) => client.findOpened())
+        .pipe(
+          Effect.timeout('10 seconds'),
+          Effect.orElseSucceed(() => ({ reviews: [], now: 0 })),
+        );
+
+      return (asked) =>
         connections
           .open(0, (client) =>
             // The host knows the repository, which some choices belong to, once it has read the
             // review.
-            Effect.all([client.readReview({}), client.readChoices()]).pipe(
+            Effect.all([client.readReview(asked), client.readChoices()]).pipe(
               Effect.timeout('30 seconds'),
             ),
           )
           .pipe(
             Effect.tap(() => connections.use(0)),
-            Effect.match({
-              onSuccess: ([opened, saved]) => ReviewMessage.LoadedReview({ ...opened, ...saved }),
-              onFailure: (error) => ReviewMessage.FailedReview({ message: explain(error) }),
+            Effect.matchEffect({
+              onSuccess: ([opened, saved]) =>
+                Effect.succeed(ReviewMessage.LoadedReview({ ...opened, ...saved })),
+              onFailure: (error) =>
+                Effect.map(findOpened, (found) =>
+                  ReviewMessage.FoundNothing({
+                    ...found,
+                    ...(!(error instanceof NothingOpen) && { problem: explain(error) }),
+                  }),
+                ),
             }),
           );
     }),

@@ -33,15 +33,17 @@ Open the [T3 preview](../README.md#check-a-page-in-t3). Repeat these checks in b
    words, collapse long.txt from the docked header and reopen it. The selection should be clear.
    Collapse it again. Select it in the tree and expect it to stay closed. Click its header to expand
    it. Jump back to README.md and check that the original diff is visible at the top.
-5. Stop each runner and restart it with an empty temporary directory outside a repository. Expect a
-   visible “This path is not a Git repository” error.
+5. Stop each runner and restart it with `--repo` and an empty temporary directory outside a
+   repository. Expect a visible “This path is not a Git repository” error.
 
 Follow [cleanup](../README.md#cleanup), including the empty directory.
 
 ## Go to another branch
 
 Start in one of several worktrees of a repository. Give one a folder with another name than its
-branch, delete the upstream of one, and leave one without changes.
+branch, delete the upstream of one, and leave one without changes. Steps 6 and 7 need the desktop
+app without `--repo` and with its own data folder, because a run with `--repo` forgets what it
+opened.
 
 1. Press Ctrl+O, or click the branch name. Expect at most five branches with changes from the last
    week, the current one marked. Expect no branch without changes and none whose upstream is gone.
@@ -56,10 +58,11 @@ branch, delete the upstream of one, and leave one without changes.
    files, and expect one fewer “left” beside it.
 6. Reload the page. Expect the branch that was on screen. Restart the app and press Ctrl+O. Expect
    the last branches under Recent.
-7. Start the app once in another repository with branches, and then in the first one again. Press
-   Ctrl+O. Expect at most three of its branches under its name. Pick one, and expect the name of its
-   repository in the header. Press Ctrl+O and Enter, and expect to be back. Click a repository’s
-   name in the list, and expect all its branches. Type on without a click, and expect fewer.
+7. Open another repository with branches through “Open project…”, and then the first one again.
+   Press Ctrl+O. Expect at most three of its branches under its name. Pick one, and expect the name
+   of its repository in the header. Press Ctrl+O and Enter, and expect to be back. Click a
+   repository’s name in the list, and expect all its branches. Type on without a click, and expect
+   fewer.
 8. Delete the folder of a listed worktree while the list is open, and pick it. Expect a message that
    says so, and the review on screen as it was.
 
@@ -94,6 +97,22 @@ Use a repository with two worktrees on different branches, and start with `--rep
 5. Stop the runner and start it with `--repo` again. Expect the first file, because such a run saves
    no places. Do the first step without `--repo`, with a restart in place of the reload, and with a
    data folder of its own. Expect the same line.
+
+## Start without a folder
+
+This needs the desktop app, two worktrees of a repository and a new data folder.
+
+1. Start with `pnpm dev:desktop`. Expect the logo, “Open project…” and “or drop a folder here”.
+   Press Enter and expect the dialog for a folder. Drop a folder without Git and expect why it does
+   not open. Drag one of the worktrees from a file manager to an empty part of the page and expect
+   its review. Save a screenshot of the empty window in light and dark.
+2. Scroll, restart and expect the same review at the same line. Restart with `--repo` and the other
+   worktree, then without it. Expect the first review again.
+3. Go to the other worktree and quit. Delete its folder and start. Expect “Opened last” with the
+   first worktree, and no review. Go through the list with the arrow keys and open one with Enter.
+4. Quit, check out another branch there and start. Expect the list with the name of that branch.
+5. Start the browser without `--repo` and with another data folder. Expect it to say how to open a
+   project.
 
 ## Find files in the tree
 

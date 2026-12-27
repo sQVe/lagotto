@@ -12,7 +12,7 @@ const prepare = Effect.gen(function* () {
   const files = yield* FileSystem.FileSystem;
   const data = yield* files.makeTempDirectoryScoped();
 
-  return { files, data, reviews: savedReviews(data) };
+  return { files, data, reviews: savedReviews(data, false) };
 });
 
 it.effect('knows when a branch was last opened, also in another folder', () =>
@@ -24,7 +24,7 @@ it.effect('knows when a branch was last opened, also in another folder', () =>
     // Another window can be slower.
     yield* reviews.remember({ ...topic, opened: 2000 });
 
-    const { find } = yield* savedReviews(data).read;
+    const { find } = yield* savedReviews(data, false).read;
 
     expect(find(topic)).toMatchObject({ opened: 3000, state: 'b' });
     expect(find({ ...topic, branch: 'refs/heads/other' })).toBeUndefined();
@@ -77,8 +77,28 @@ it.effect.each([
 
     yield* files.writeFileString(data + '/opened.json', saved);
 
-    const { find } = yield* reviews.read;
+    const { find, problem } = yield* reviews.read;
     expect(find(topic)?.opened).toBe(seen);
+    expect(problem === undefined).toBe(fixture !== undefined);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect('keeps the visits of a trial only until it ends', () =>
+  Effect.gen(function* () {
+    const { data, reviews } = yield* prepare;
+    const other = { ...topic, branch: 'refs/heads/other', folder: '/code/two' };
+
+    yield* reviews.remember({ ...topic, opened: 1000 });
+    yield* reviews.remember({ ...other, opened: 2000 });
+
+    const trial = savedReviews(data, true);
+
+    yield* trial.remember({ ...topic, opened: 3000 });
+    expect((yield* trial.read).latest.map(({ opened }) => opened)).toEqual([3000, 2000]);
+    expect((yield* trial.read).find(topic)?.opened).toBe(3000);
+
+    const { latest } = yield* savedReviews(data, false).read;
+    expect(latest.map(({ opened }) => opened)).toEqual([2000, 1000]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

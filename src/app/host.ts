@@ -37,6 +37,7 @@ import { branchLists } from './branchLists.ts';
 import { filesLeft } from './filesLeft.ts';
 import { loadedReviews } from './loadedReviews.ts';
 import type { Loaded, OpenReview } from './loadedReviews.ts';
+import { openedLast } from './openedLast.ts';
 import { openings } from './openings.ts';
 import { compareMarks, markedFile, readQueue } from './reviewMarks.ts';
 import { openSinceView } from './sinceView.ts';
@@ -145,7 +146,8 @@ const unknownFile = Effect.fail(new ReviewError({ message: 'Unknown file.' }));
 const reviewGone = Effect.fail(new ReviewError({ message: 'Reload the review.' }));
 
 export const host = Effect.fn('host')(function* (
-  root: string,
+  /** The folder that the reader named. Without one, the last review opens. */
+  root: string | undefined,
   folders: Folders,
   /** Whether this run is only for a trial, and must not change where the reader left. */
   isTrial?: boolean,
@@ -180,7 +182,7 @@ export const host = Effect.fn('host')(function* (
   const viewed = savedViewed(folders.data);
   const comments = savedComments(folders.data);
   const loads = savedLoads(folders.data);
-  const visits = savedReviews(folders.data);
+  const visits = savedReviews(folders.data, isTrial === true);
   const leftPlaces = savedPlaces(folders.data, isTrial === true);
   const reviews = loadedReviews(loads, lifetime);
   /** What each comment of a branch is about, so that one that was deleted by mistake can come back. */
@@ -463,7 +465,7 @@ export const host = Effect.fn('host')(function* (
 
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
-  const opening = openings(root);
+  const opening = openings(root, visits);
   const countLeft = filesLeft({ opening, viewed, choices });
   const findBranches = branchLists({ opening, visits, comments, choices });
   const reloads = new Map<number, Semaphore.Semaphore>();
@@ -523,9 +525,13 @@ export const host = Effect.fn('host')(function* (
   };
 
   /** Shows a review in a window, in place of the one before. */
-  const open = (
+  const open = <E>(
     client: number,
-    acquire: ReturnType<typeof reviews.load>,
+    acquire: Effect.Effect<
+      Loaded,
+      E,
+      FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+    >,
     view: 'whole' | 'since',
     /** Only for a review that is read. Another view of a loaded one opens nothing. */
     saveBaseOf?: ReturnType<typeof askFor>['save'],
@@ -595,8 +601,8 @@ export const host = Effect.fn('host')(function* (
         ]),
       };
 
-      const problem = saveBaseOf && (yield* saveBaseOf(loaded.review));
       const place = saveBaseOf && (yield* leftPlaces.find(loaded.review.place));
+      const problem = saveBaseOf && (yield* saveBaseOf(loaded.review));
 
       return {
         review,
@@ -633,6 +639,7 @@ export const host = Effect.fn('host')(function* (
 
   const handlers = Reviews.toLayer({
     findProject: ({ dropped }) => pickProject(dropped),
+    findOpened: () => openedLast({ opening, visits, home: folders.home }),
     readReview: ({ folder, base: picked }, { client }) => {
       const { ask, save } = askFor(picked);
 

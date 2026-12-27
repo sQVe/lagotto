@@ -36,18 +36,36 @@ const keyOf = ({
   return repository + '\n' + place;
 };
 
+const sortLatest = (reviews: readonly OpenedReview[]) =>
+  reviews.toSorted((one, other) => other.opened - one.opened);
+
+const add = (reviews: readonly OpenedReview[], review: OpenedReview): readonly OpenedReview[] => {
+  const key = keyOf(review);
+  const known = reviews.find((other) => keyOf(other) === key);
+  const others = reviews.filter((other) => other !== known);
+  const later = known === undefined || known.opened < review.opened ? review : known;
+
+  return sortLatest([...others, later]);
+};
+
 /** When the reader last opened each review, saved for every repository. Each host makes one. */
 export const savedReviews = (
   dataFolder: string,
+  /** Whether to forget everything new when the host stops. */
+  isTrial: boolean,
 ): {
   readonly remember: (review: OpenedReview) => Effect.Effect<void, never, FileSystem.FileSystem>;
   readonly read: Effect.Effect<
     {
+      /** The one that was opened last comes first. */
+      readonly latest: readonly OpenedReview[];
       readonly foldersOf: (repository: string) => readonly string[];
       /** Finds how a branch was last opened, or nothing when it never was. */
       readonly find: (asked: Asked) => OpenedReview | undefined;
       /** The one that was opened last, apart from the one in a folder. */
       readonly before: (folder: string) => OpenedReview | undefined;
+      /** Why nothing is known. */
+      readonly problem?: string;
     },
     never,
     FileSystem.FileSystem
@@ -67,26 +85,27 @@ export const savedReviews = (
     },
   };
 
-  const remember = (review: OpenedReview) =>
-    changeSaved(file, ({ reviews }) => {
-      const key = keyOf(review);
-      const known = reviews.find((other) => keyOf(other) === key);
-      const others = reviews.filter((other) => other !== known);
-      const isLater = known === undefined || known.opened < review.opened;
+  let tried: readonly OpenedReview[] = [];
 
-      const latest = [...others, isLater ? review : known].toSorted(
-        (one, other) => other.opened - one.opened,
-      );
+  const remember = (review: OpenedReview) => {
+    if (isTrial) {
+      return Effect.sync(() => {
+        tried = add(tried, review);
+      });
+    }
 
-      return { reviews: latest.slice(0, mostOpened) };
-    }).pipe(Effect.ignore);
+    return changeSaved(file, ({ reviews }) => ({
+      reviews: add(reviews, review).slice(0, mostOpened),
+    })).pipe(Effect.ignore);
+  };
 
-  const read = Effect.map(readSaved(file), ({ saved }) => {
-    const known = new Map(saved.reviews.map((review) => [keyOf(review), review]));
-
-    const latest = saved.reviews.toSorted((one, other) => other.opened - one.opened);
+  const read = Effect.map(readSaved(file), ({ saved, problem }) => {
+    const latest = tried.reduce(add, sortLatest(saved.reviews));
+    const known = new Map(latest.map((review) => [keyOf(review), review]));
 
     return {
+      ...(problem !== undefined && { problem }),
+      latest,
       foldersOf: (repository: string) =>
         latest.filter((visit) => visit.repository === repository).map(({ folder }) => folder),
       find: (asked: Asked) => known.get(keyOf(asked)),

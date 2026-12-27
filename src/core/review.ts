@@ -283,6 +283,12 @@ export class ReviewError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('ReviewError', { message: Schema.String }) {}
 
+/** There is no review to go back to, and nothing that the reader has to know about that. */
+export class NothingOpen extends Schema.TaggedError<
+  NothingOpen,
+  { readonly brand: unique symbol }
+>()('NothingOpen', {}) {}
+
 export const pageBatchLimit = 16;
 
 export const PageResult = Schema.Union([
@@ -540,16 +546,34 @@ export const ListedBranches = Schema.Struct({
   before: Schema.optionalKey(Schema.String),
 });
 
+/** Reviews that the reader can go back to, the one opened last first. */
+export const OpenedLast = Schema.Struct({
+  reviews: Schema.Array(
+    Schema.Struct({
+      folder: Schema.String,
+      /** The branch, or the folder without one. */
+      name: Schema.String,
+      project: Schema.Struct({ name: Schema.String, path: Schema.String }),
+      /** When it was last opened, in milliseconds. */
+      opened: Schema.Finite,
+      /** Whether it changed since. */
+      isOutdated: Schema.Boolean,
+    }),
+  ),
+  now: Schema.Finite,
+});
+
 export class Reviews extends RpcGroup.make(
   /**
-   * Without a folder, it is the one that the host was started with. Without a base, it is the one last
-   * chosen for the branch.
+   * Without a folder, it is the one that the host was started with, or else the last review. Without a
+   * base, it is the one last chosen for the branch.
    */
   Rpc.make('readReview', {
     payload: { folder: Schema.optionalKey(Schema.String), base: Schema.optionalKey(PickedBase) },
     success: OpenedReview,
-    error: ReviewError,
+    error: Schema.Union([ReviewError, NothingOpen]),
   }),
+  Rpc.make('findOpened', { success: OpenedLast }),
   /** Shows a review that another connection has loaded, without loading again. */
   Rpc.make('showLoaded', {
     payload: { id: Schema.String, view: View },
