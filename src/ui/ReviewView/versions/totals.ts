@@ -43,8 +43,18 @@ export const totalsOf = (model: Ready): { whole: Totals; since: Totals } => {
   const edited = since?.files ?? [];
   const { allNow } = sameFiles(review.files, edited);
   const amongEdits = allNow(selection);
-  // A comment keeps a selected file in the list. Without any left, the switch shows all edits.
-  const kept = new Set(selection);
+  const there = new Set(review.files.flatMap(({ path, status }) => (status === 'D' ? [] : [path])));
+
+  // A comment keeps a selected file in the list, unless Git lists it as a new one too. Without any
+  // left, the switch shows all edits.
+  const kept = new Set(
+    selection.filter((index) => {
+      const file = review.files[index];
+
+      return file?.status !== 'D' || !there.has(file.path);
+    }),
+  );
+
   const isKept = model.comments.some((comment) => kept.has(commentedFile(comment)));
   const isListed = whole !== undefined || isKept;
   const isPart = selection.length > 0 && isListed;

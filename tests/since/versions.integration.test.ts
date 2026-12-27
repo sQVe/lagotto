@@ -627,8 +627,14 @@ it.live(
   'shows the lines of comments in a file that the branch deleted before',
   () =>
     Effect.gen(function* () {
-      const { files, root, write, load, compare } = yield* start();
+      const { files, root, write, run, load, compare } = yield* start();
 
+      yield* run('switch', '-q', 'main');
+      yield* write('dropped.ts', 'const gone = 1;\n');
+      yield* run('commit', '-qam', 'Code');
+      yield* run('switch', '-q', 'feature');
+      yield* run('rebase', '-q', 'main');
+      yield* files.remove(root + '/dropped.ts');
       yield* files.remove(root + '/kept.ts');
       yield* files.remove(root + '/other.bin');
 
@@ -637,6 +643,7 @@ it.live(
       yield* write('edited.ts', edited({ 5: 'agent' }));
 
       const { since, shown, names, pages } = yield* compare(before, [
+        { path: 'dropped.ts', lines: [[1, 1]], deleted: true },
         { path: 'kept.ts', lines: [[20, 20]], deleted: true },
         { path: 'other.bin', lines: [[1, 1]], deleted: true },
       ]);
@@ -645,7 +652,7 @@ it.live(
       const text = yield* pages('kept.ts');
 
       expect(since.edits).toBe(1);
-      expect(names).toEqual(['D kept.ts', 'D other.bin', 'M edited.ts']);
+      expect(names).toEqual(['D dropped.ts', 'D kept.ts', 'D other.bin', 'M edited.ts']);
       expect(shown.files[index]).toMatchObject({ additions: 0, deletions: 0 });
       expect(shown.files[index]?.stops?.map(([, line]) => line)).toEqual([20]);
       expect(text).toContain('@@ -17,7 +17,7 @@\n line 17\n');
@@ -654,6 +661,13 @@ it.live(
       expect(yield* shown.readHidden({ index, old: 30, next: 30, lines: 1 })).toContain(
         ' line 30\n',
       );
+
+      const name = { path: 'dropped.ts', side: 'after', line: 1, character: 7 } as const;
+
+      expect(yield* shown.findName(name)).toMatchObject({
+        name: 'gone',
+        definitions: { places: [{ path: 'dropped.ts', line: 1 }] },
+      });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   15_000,
 );
