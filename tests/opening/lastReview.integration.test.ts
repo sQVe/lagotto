@@ -30,7 +30,7 @@ const prepare = Effect.gen(function* () {
     use: (client: ReviewsClient) => Effect.Effect<A, E>,
     named?: string,
   ) {
-    const picker = { pick: Effect.succeed(topic), isDropped: () => false };
+    const picker = { pick: Effect.succeed(topic), isDropped: () => Effect.succeed(false) };
     const isTrial = named === outside + '/trial';
 
     return yield* windowsOf(yield* host(named, folders, isTrial, picker))(use);

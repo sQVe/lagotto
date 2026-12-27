@@ -10,8 +10,8 @@ T3 can run several checkouts at once. They need predictable URLs and separate pr
 ## Decision
 
 Derive the first loopback port from the checkout path, advance on conflicts and record the bound
-address in that checkout. Keep Electron data there too. Build main and preload with Vite Plus and
-use its dev server for the renderer.
+address in that checkout. Keep Electron data there too. Build main, host and preload with Vite Plus
+and use its dev server for the renderer.
 
 Without `--repo`, a runner opens the last review, as a reader would start Lagotto. The current
 folder decides nothing, so that starting the app never takes the reader away from their review. A

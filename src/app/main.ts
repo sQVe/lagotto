@@ -3,21 +3,13 @@ import { resolve as resolvePath } from 'node:path';
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Config, Effect, Option, Schema } from 'effect';
 import type { IpcMainEvent, MessagePortMain } from 'electron';
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, utilityProcess } from 'electron';
 
 import { rowHeights } from '../kit/style/rowHeights.ts';
-import { savedFolders } from './dataFolder.ts';
-import { host } from './host.ts';
-import { portSocket } from './transport.ts';
+import { HostQuestion } from './hostMessages.ts';
+import type { HostRequest } from './hostMessages.ts';
 
-const mainSocket = (port: MessagePortMain) =>
-  portSocket(port, (receive, close) => {
-    port.on('message', (message) => {
-      receive(message.data);
-    });
-
-    port.on('close', close);
-  });
+const decodeQuestion = Schema.decodeUnknownSync(HostQuestion);
 
 const Frame = Schema.Struct({
   surface: Schema.String,
@@ -37,6 +29,32 @@ const readFrame = `(() => {
   };
 })()`;
 
+/** Starts the host in its own process, because each start of Git holds up the one that it is in. */
+const startHost = Effect.acquireRelease(
+  Effect.sync(() => {
+    const child = utilityProcess.fork(resolvePath('.lagotto-dev/hostProcess.mjs'), [], {
+      serviceName: 'Lagotto host',
+    });
+
+    const ended = new Promise<number>((resolve) => {
+      child.once('exit', resolve);
+    });
+
+    const send = (request: typeof HostRequest.Type, ports?: MessagePortMain[]) => {
+      child.postMessage(request, ports);
+    };
+
+    return { child, ended, send };
+  }),
+  // It first waits for running saves and removes its temporary files.
+  ({ ended, send }) =>
+    Effect.promise(() => {
+      send({ kind: 'close' });
+
+      return ended;
+    }),
+);
+
 let released = false;
 
 const main = Effect.gen(function* () {
@@ -46,21 +64,10 @@ const main = Effect.gen(function* () {
   const isTrial = root !== undefined;
   const dropped = new Set<string>();
 
-  const connect = yield* host(root, yield* savedFolders, isTrial, {
-    pick: Effect.promise(async () => {
-      const { filePaths } = await dialog.showOpenDialog(window, {
-        title: 'Open project',
-        buttonLabel: 'Open',
-        properties: ['openDirectory'],
-      });
-
-      return filePaths[0];
-    }),
-    isDropped: (folder) => dropped.has(folder),
-  });
-
   app.setPath('userData', resolvePath('.lagotto-dev/userData'));
   yield* Effect.promise(() => app.whenReady());
+
+  const { child, ended, send } = yield* startHost;
 
   const window = new BrowserWindow({
     name: 'main',
@@ -79,6 +86,40 @@ const main = Effect.gen(function* () {
     },
   });
 
+  const pickFolder = async () => {
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      title: 'Open project',
+      buttonLabel: 'Open',
+      properties: ['openDirectory'],
+    });
+
+    return filePaths[0];
+  };
+
+  child.on('message', (message: unknown) => {
+    const question = decodeQuestion(message);
+    const { id } = question;
+
+    if (question.kind === 'dropped') {
+      const folder = dropped.has(question.folder) ? question.folder : undefined;
+
+      send({ kind: 'answer', id, folder });
+
+      return;
+    }
+
+    const answer = (folder?: string) => {
+      send({ kind: 'answer', id, folder });
+    };
+
+    // Without an answer, the page would wait for ever.
+    pickFolder()
+      .then(answer)
+      .catch(() => {
+        answer();
+      });
+  });
+
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   window.webContents.on('will-navigate', (event) => {
@@ -92,7 +133,7 @@ const main = Effect.gen(function* () {
     const [port] = event.ports;
 
     if (port && isFromPage(event)) {
-      connect(mainSocket(port));
+      send({ kind: 'connect' }, [port]);
     }
   });
 
@@ -106,7 +147,7 @@ const main = Effect.gen(function* () {
     return folder;
   });
 
-  // Electron quits once the window closes. Wait for running saves and the temporary files first.
+  // Electron quits once the window closes. Wait for the host to end first.
   app.on('will-quit', (event) => {
     if (!released) {
       event.preventDefault();
@@ -175,7 +216,15 @@ const main = Effect.gen(function* () {
     });
   }
 
-  yield* Effect.promise(() => closed);
+  const hostEnded = Effect.flatMap(
+    Effect.promise(() => ended),
+    (code) => Effect.die(new Error('The host ended with code ' + String(code) + '.')),
+  );
+
+  yield* Effect.raceFirst(
+    Effect.promise(() => closed),
+    hostEnded,
+  );
 }).pipe(
   Effect.scoped,
   Effect.provide(NodeServices.layer),

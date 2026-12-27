@@ -50,7 +50,7 @@ export interface FolderPicker {
   /** Asks the reader for a folder. */
   readonly pick: Effect.Effect<string | undefined>;
   /** Whether the reader dropped this folder on the window. */
-  readonly isDropped: (folder: string) => boolean;
+  readonly isDropped: (folder: string) => Effect.Effect<boolean>;
 }
 
 interface Session {
@@ -617,9 +617,10 @@ export const host = Effect.fn('host')(function* (
   };
 
   const pickProject = Effect.fn('pickProject')(function* (dropped: string | undefined) {
-    const isMadeUp = dropped !== undefined && picker?.isDropped(dropped) !== true;
+    const isAllowed =
+      dropped === undefined || (yield* picker?.isDropped(dropped) ?? Effect.succeed(false));
 
-    if (!picker || isMadeUp) {
+    if (!picker || !isAllowed) {
       return yield* new ReviewError({ message: 'Lagotto cannot open a folder here.' });
     }
 

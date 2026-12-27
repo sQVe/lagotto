@@ -125,6 +125,7 @@ const quit = (app: ChildProcessSpawner.ChildProcessHandle) =>
 
 const desktop = Effect.fn('desktop')(function* (url: string) {
   yield* Effect.promise(() => compile('main', 'es', 'main.mjs'));
+  yield* Effect.promise(() => compile('hostProcess', 'es', 'hostProcess.mjs'));
   yield* Effect.promise(() => compile('preload', 'cjs', 'preload.cjs'));
 
   const child = yield* ChildProcess.make('electron', ['.lagotto-dev/main.mjs'], {

@@ -30,7 +30,7 @@ const startWith = Effect.fnUntraced(function* (
 
   const picker = {
     pick: Effect.succeed(picked),
-    isDropped: (folder: string) => dropped.includes(folder),
+    isDropped: (folder: string) => Effect.succeed(dropped.includes(folder)),
   };
 
   return windowsOf(yield* host(root, yield* makeFolders, false, picker));

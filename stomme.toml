@@ -64,13 +64,21 @@ imports = [
   "core/viewed",
 ]
 
+[modules."app/hostMessages"]
+path = "src/app/hostMessages.ts"
+imports = []
+
+[modules."app/hostProcess"]
+path = "src/app/hostProcess.ts"
+imports = ["app/dataFolder", "app/host", "app/hostMessages", "app/transport"]
+
 [modules."app/loadedReviews"]
 path = "src/app/loadedReviews.ts"
 imports = ["app/openings", "app/sinceView", "core/git", "core/loads", "core/review"]
 
 [modules."app/main"]
 path = "src/app/main.ts"
-imports = ["app/dataFolder", "app/host", "app/transport", "kit/style/rowHeights"]
+imports = ["app/hostMessages", "kit/style/rowHeights"]
 
 [modules."app/openedLast"]
 path = "src/app/openedLast.ts"
