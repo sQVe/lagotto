@@ -631,9 +631,13 @@ Use the repository from the previous section, with a closed lock file. Repeat in
 1. Click the logo. Expect the dog to dip its head, sniff twice and come back up in under a second,
    with nothing around the logo moving. Click again during the sniff and expect it to finish without
    starting over. Click once it is done and expect a new sniff.
-2. Emulate `prefers-reduced-motion: reduce` and click. Expect the logo to stay still. Turn the
-   setting off and expect no late sniff.
-3. In Electron, drag the window by the empty space right of the branch name and by the line below
+2. Go to another branch that takes a second to open. Expect the dog beside “Opening” to look around
+   and sniff until the branch is there, without a movement that repeats. Do the same with another
+   base.
+3. Emulate `prefers-reduced-motion: reduce` and click. Expect the logo to stay still. Turn the
+   setting off and expect no late sniff. With the setting on, go to another branch and expect the
+   dog beside “Opening” to stay still too.
+4. In Electron, drag the window by the empty space right of the branch name and by the line below
    it. Expect the window to move.
 
 ## Use the hotkeys

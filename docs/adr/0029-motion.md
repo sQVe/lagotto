@@ -24,6 +24,10 @@ reduced motion the rows jump.
 Keep that fade with reduced motion, because nothing changes size, shape or place. Motion that is
 only for fun, such as the logo's, stays off then.
 
+The dog of the logo sniffs while another branch opens or another base loads, until the review is
+there. A slow load then does not look stuck. The dog starts after 300 ms, so that a short wait stays
+calm, and nobody waits for it. With reduced motion it stays still, and the words are enough.
+
 ## Consequences
 
 The window keeps up with the keyboard. A jump gives no hint of the direction it went in, so the

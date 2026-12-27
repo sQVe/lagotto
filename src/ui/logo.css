@@ -36,6 +36,28 @@
   }
 }
 
+/* Beside words, not in the corner of the window. */
+.logo.sniffer {
+  width: 40px;
+  translate: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Waits a moment, so that the dog does not twitch when the wait is short. Each part takes its own
+     time, so that they meet in new ways and the dog does not seem to repeat itself. */
+  .logo.sniffer {
+    .logoHead {
+      animation:
+        logo-wander 3100ms 300ms ease-in-out infinite,
+        logo-tilt 2300ms 300ms ease-in-out infinite;
+    }
+
+    .logoNose {
+      animation: logo-search 1700ms 300ms ease-out infinite;
+    }
+  }
+}
+
 @keyframes logo-dip {
   0%,
   100% {
@@ -67,5 +89,82 @@
   35%,
   59% {
     transform: rotate(-9deg) scale(1.05, 0.8) rotate(9deg);
+  }
+}
+
+/* Along the ground to one side and the other, and up for a look. */
+@keyframes logo-wander {
+  0%,
+  100% {
+    translate: none;
+  }
+
+  12% {
+    translate: 22px 34px;
+  }
+
+  26% {
+    translate: 44px 22px;
+  }
+
+  40% {
+    translate: 14px 40px;
+  }
+
+  56% {
+    translate: -34px 28px;
+  }
+
+  68% {
+    translate: -26px 6px;
+  }
+
+  82% {
+    translate: 10px -26px;
+  }
+}
+
+@keyframes logo-tilt {
+  0%,
+  100% {
+    rotate: none;
+  }
+
+  18% {
+    rotate: 8deg;
+  }
+
+  34% {
+    rotate: 4deg;
+  }
+
+  52% {
+    rotate: 9deg;
+  }
+
+  76% {
+    rotate: -5deg;
+  }
+}
+
+/* Two quick sniffs, a rest and a deep one. */
+@keyframes logo-search {
+  0%,
+  10%,
+  24%,
+  38%,
+  62%,
+  84%,
+  100% {
+    transform: rotate(-9deg) scale(1) rotate(9deg);
+  }
+
+  17%,
+  31% {
+    transform: rotate(-9deg) scale(1.06, 0.78) rotate(9deg);
+  }
+
+  72% {
+    transform: rotate(-9deg) scale(1.1, 0.68) rotate(9deg);
   }
 }
