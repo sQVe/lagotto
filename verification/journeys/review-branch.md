@@ -326,9 +326,9 @@ that with one more file. Also create an unrelated branch. Check out `child`.
    expect the list “Compare with”, with `parent` first under “This branch is built on”, then `main`,
    which is marked as current. Expect their numbers of files, and the other branches below them, the
    newest first, without `child`.
-2. Type a part of `parent` and press Enter. Expect the old review with “comparing with parent…”
-   until the new one is ready. Then expect “against parent” and only the file of `child`, without a
-   mark for updated files.
+2. Type a part of `parent` and press Enter. Expect “Comparing with parent…” in the middle of the
+   faded window until the new review is ready. Then expect “against parent” and only the file of
+   `child`, without a mark for updated files.
 3. Press B, then Enter. Expect `main` again. Press them again and expect `parent`, both times
    without an icon. Open the list from Diff view in Ctrl+K too, and close it with Escape and B.
 4. Mark a file as viewed against `parent`. Go to `main` and expect it viewed there too, unless
