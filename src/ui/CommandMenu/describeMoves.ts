@@ -23,7 +23,7 @@ export const describeMoves = ({ moving, waiting, selected }: Files): Moves => {
 
   const review = isWaiting
     ? { synonyms: synonyms.unreview, icon: icons.unreview }
-    : { synonyms: hotkeySynonyms.review, icon: icons.review };
+    : { synonyms: hotkeySynonyms.queue, icon: icons.review };
 
   return {
     review: { ...review, label: isMany ? many.review : moveNames.review(isWaiting) },

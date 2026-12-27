@@ -26,7 +26,7 @@ interface Marked {
   readonly alone: number | undefined;
   /** The files in the diff. */
   readonly listed: readonly number[];
-  /** The files in Review, in order. */
+  /** The files in the queue, in order. */
   readonly waiting: readonly number[];
   /** The same, also those that a filter leaves out. */
   readonly queued: readonly number[];
@@ -127,7 +127,7 @@ export const CopyText = Command.make('CopyText', { args: { text: Schema.String }
   ),
 );
 
-const emptyName = 'Remove all from Review';
+const emptyName = 'Move all back to Files';
 
 const labels = {
   file: 'File',
@@ -149,7 +149,7 @@ const moveManyActions = (files: readonly number[], { waiting, unread, viewed }: 
   const back = 'Put ' + plural(files.length, 'file') + ' back in Files';
 
   return [
-    { value: 'reviewAll', label: review, keys: keysOf(commands.review) },
+    { value: 'reviewAll', label: review, keys: keysOf(commands.queue) },
     ...(canPutOff ? [{ value: 'putOffAll', label: putOff, keys: keysOf(commands.putOff) }] : []),
     ...(isDone ? [{ value: 'putBack', label: back }] : []),
   ];
@@ -165,7 +165,7 @@ const moveActions = (index: number, moving: Moving) => {
 
   const { review, putOff } = moveNames;
   const isWaiting = waiting.includes(index);
-  const move = { value: 'review', label: review(isWaiting), keys: keysOf(commands.review) };
+  const move = { value: 'review', label: review(isWaiting), keys: keysOf(commands.queue) };
   const later = { value: 'putOff', label: putOff, keys: keysOf(commands.putOff) };
 
   if (unread.includes(index)) {
@@ -292,7 +292,7 @@ const headingActions = (path: string | undefined, marked: Marked) => {
   const putBack = { value: 'putBackAll', label: clearNames.putBack, disabled: unread.length === 0 };
 
   const own = new Map([
-    ['Review/', empty],
+    ['Queue/', empty],
     ['Files/', clear],
     ['Done/', putBack],
   ]).get(path ?? '');
@@ -416,7 +416,7 @@ export const ActionMenu = Html.component({
     deleted: Schema.Array(Schema.Int),
     alone: Schema.UndefinedOr(Schema.Int),
     listed: Schema.Array(Schema.Int),
-    /** The files in Review, in order. */
+    /** The files in the queue, in order. */
     waiting: Schema.Array(Schema.Int),
     queued: Schema.Array(Schema.Int),
     unread: Schema.Array(Schema.Int),

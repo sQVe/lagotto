@@ -224,7 +224,7 @@ it.effect('one file at a time shows a done file that the reader goes to, and goe
   }),
 );
 
-it.effect('one file at a time goes on after R and L', () =>
+it.effect('one file at a time goes on after moves to the queue and to its end', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour(true);
 

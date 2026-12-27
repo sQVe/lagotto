@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { commands, hotkey, keysOf } from './commands.ts';
+import { commands, hotkey, keysOf, reloadKey } from './commands.ts';
 
 test('Shift is written before its key', () => {
   const command = { name: 'Example', key: ' ', modified: false, shifted: true };
@@ -43,4 +43,14 @@ test('Shift distinguishes file comments from line comments and copy', () => {
   expect(hotkey(commands.comment, 0)[0]?.shift).toBe(false);
   expect(hotkey(commands.fileComment, 0)[0]?.shift).toBe(true);
   expect(hotkey(commands.copy, 0)[0]?.shift).toBe(false);
+});
+
+test('the reload key of a browser loads changes too, also while typing', () => {
+  expect(keysOf(commands.load, false)).toEqual(['R']);
+
+  expect(hotkey(reloadKey, 0, { onMac: false })[0]).toMatchObject({
+    key: 'r',
+    ctrl: true,
+    whileTyping: true,
+  });
 });

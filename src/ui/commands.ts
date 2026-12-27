@@ -54,11 +54,17 @@ export const commands = {
   },
   undoDelete: { name: 'Undo deleting a comment', key: 'z', modified: true },
   editor: { name: 'Open in editor', key: 'e', modified: false },
-  review: { name: 'Add file to Review, or put it back', key: 'r', modified: false },
-  putOff: { name: 'Put off file in Review', key: 'l', modified: false },
-  load: { name: 'Load changes', key: 'r', modified: true },
+  queue: { name: 'Add file to queue, or move it back', key: 'q', modified: false, shifted: false },
+  putOff: { name: 'Move file to end of queue', key: 'q', modified: false, shifted: true },
+  load: { name: 'Load changes', key: 'r', modified: false },
   copy: { name: 'Copy selection', key: 'c', modified: true, shifted: false },
 } as const satisfies Record<string, Command>;
+
+/**
+ * The browser's own key for reloading a page also loads changes, because losing your place would be
+ * worse. No list or tooltip shows it.
+ */
+export const reloadKey = { ...commands.load, modified: true } as const satisfies Command;
 
 export const keysOf = (
   { key, modified, shifted = false }: Command,

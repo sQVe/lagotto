@@ -37,7 +37,7 @@ const withLast = <M extends Viewing>(model: M, queued: typeof Queued.Type): M =>
   queue: [...without(model, queued.index).queue, queued],
 });
 
-/** Puts a file last in Review, or back in Files when it is there. One that is done is to view again. */
+/** Puts a file last in the queue, or back in Files when it is there. One that is done is to view again. */
 export const turnReview = <M extends Viewing>(
   model: M,
   index: number,
@@ -59,7 +59,7 @@ export const turnReview = <M extends Viewing>(
   return { ...withUnsaved(withLast(model, { index, off: false }), []), next };
 };
 
-/** Puts a file off until the others in Review are done, or nothing when it is the last one. */
+/** Puts a file off until the others in the queue are done, or nothing when it is the last one. */
 export const putOff = <M extends Viewing>(
   model: M,
   waiting: readonly number[],
@@ -89,24 +89,24 @@ const describeClear = (count: number): { name: string; detail: string } | undefi
     : undefined;
 
 export const moveNames = {
-  review: (isInReview: boolean): string => (isInReview ? 'Remove from Review' : 'Add to Review'),
-  putOff: 'Put off',
+  review: (isInQueue: boolean): string => (isInQueue ? 'Move back to Files' : 'Add to queue'),
+  putOff: 'Move to end of queue',
 };
 
 export const returnName = 'Put back in Files';
 
-/** What moves several files at once, and whether all of them are in Review already. */
+/** What moves several files at once, and whether all of them are in the queue already. */
 export const describeMany = (files: readonly number[], waiting: readonly number[]): Many => {
   const queued = new Set(waiting);
-  const inReview = files.filter((index) => queued.has(index)).length;
+  const inQueue = files.filter((index) => queued.has(index)).length;
   const count = plural(files.length, 'file');
-  const isEvery = inReview === files.length;
+  const isEvery = inQueue === files.length;
 
   return {
     isEvery,
-    review: isEvery ? 'Remove ' + count + ' from Review' : 'Add ' + count + ' to Review',
-    putOff: 'Put off ' + plural(inReview, 'file'),
-    canPutOff: inReview > 0 && inReview < waiting.length,
+    review: isEvery ? 'Move ' + count + ' back to Files' : 'Add ' + count + ' to queue',
+    putOff: 'Move ' + plural(inQueue, 'file') + ' to end of queue',
+    canPutOff: inQueue > 0 && inQueue < waiting.length,
   };
 };
 
@@ -122,9 +122,9 @@ export const listActions = (
 
   return [
     {
-      section: 'Review',
+      section: 'Queue',
       row: { icon: icons.unreview, name: moveNames.review(true), keys },
-      drop: { label: 'Review', icon: icons.review, sorted: true },
+      drop: { label: 'Queue', icon: icons.review, sorted: true },
     },
     {
       section: 'Files',
@@ -166,7 +166,7 @@ export const undoClear = <M extends Viewing>(
 
 /** Where the files of a section in the sidebar are. */
 export const placeOf = (section: string): Place => {
-  if (section === 'Review') {
+  if (section === 'Queue') {
     return 'review';
   }
 
@@ -196,7 +196,7 @@ const movable = (model: Viewing, indices: readonly number[], to: Place) => {
   return indices.filter(moves[to]);
 };
 
-/** Puts files in a list, in the order given. In Review they go before a file, or else last. */
+/** Puts files in a list, in the order given. In the queue they go before a file, or else last. */
 export const moveFiles = <M extends Viewing>(
   model: M,
   indices: readonly number[],
@@ -238,7 +238,7 @@ export const moveFiles = <M extends Viewing>(
   return { ...withUnsaved({ ...placed, cleared }, marks), moved };
 };
 
-/** Says where files are now. Those in Review keep their order, because each one goes last. */
+/** Says where files are now. Those in the queue keep their order, because each one goes last. */
 export const placesOf = (
   { queue, cleared }: Pick<Viewing, 'queue' | 'cleared'>,
   moved: readonly number[],

@@ -105,7 +105,7 @@ it.effect('says the file and line of the change it reached', () =>
   }),
 );
 
-/** Files 0 and 1 are in Review, and 2 and 3 in Files. */
+/** Files 0 and 1 are in the queue, and 2 and 3 in Files. */
 const startInReview = Effect.fn('startInReview')(function* () {
   const story = yield* startWithFour();
 
@@ -123,7 +123,7 @@ const passNotice = (story: Effect.Success<ReturnType<typeof startInReview>>) => 
   story.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
 };
 
-it.effect('N and P stop once between Review and Files, and say so', () =>
+it.effect('N and P stop once between the queue and Files, and say so', () =>
   Effect.gen(function* () {
     const story = yield* startInReview();
     const next = ReviewMessage.PressedNextFile();
@@ -133,7 +133,7 @@ it.effect('N and P stop once between Review and Files, and say so', () =>
 
     expect(story.model).toMatchObject({
       selected: 1,
-      reached: 'End of Review. Press N again for Files.',
+      reached: 'End of queue. Press N again for Files.',
     });
 
     story.send(next);
@@ -144,7 +144,7 @@ it.effect('N and P stop once between Review and Files, and say so', () =>
 
     expect(story.model).toMatchObject({
       selected: 2,
-      reached: 'Start of Files. Press P again for Review.',
+      reached: 'Start of Files. Press P again for Queue.',
     });
 
     story.send(previous);
@@ -187,7 +187,7 @@ it.effect('N does not promise Files when a search goes on in Done', () =>
   }),
 );
 
-it.effect('J and Space go on from Review to Files without a stop', () =>
+it.effect('J and Space go on from the queue to Files without a stop', () =>
   Effect.gen(function* () {
     const story = yield* startInReview();
 

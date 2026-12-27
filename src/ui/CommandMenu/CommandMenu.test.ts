@@ -204,34 +204,34 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
-  it.effect('moves the current file in and out of Review, and puts it off', () =>
+  it.effect('moves the current file in and out of the queue, and puts it off', () =>
     Effect.gen(function* () {
       const play = yield* openList(queueList);
 
-      yield* play.expect(option(/^Put off/u)).toHaveAttribute('aria-disabled', 'true');
-      yield* play.click(option(/^Add to Review/u));
+      yield* play.expect(option(/^Move to end of queue/u)).toHaveAttribute('aria-disabled', 'true');
+      yield* play.click(option(/^Add to queue/u));
       expect(play.root.emitted).toEqual([{ _tag: 'PickedReview' }]);
 
       const waiting = yield* openList(queueList, { waiting: [1, 0] });
 
-      yield* waiting.expect(option(/^Remove from Review/u)).toHaveCount(1);
-      yield* waiting.click(option(/^Put off/u));
+      yield* waiting.expect(option(/^Move back to Files/u)).toHaveCount(1);
+      yield* waiting.click(option(/^Move to end of queue/u));
       expect(waiting.root.emitted).toEqual([{ _tag: 'PickedPutOff' }]);
 
       const last = yield* openList(queueList, { waiting: [0, 1] });
 
-      yield* last.expect(option(/^Put off/u)).toHaveAttribute('aria-disabled', 'true');
+      yield* last.expect(option(/^Move to end of queue/u)).toHaveAttribute('aria-disabled', 'true');
     }),
   );
 
   it.effect.each([
-    ['in Files', [], 'Add 2 files to Review', 'Put offL'],
-    ['partly in Review', [0, 2], 'Add 2 files to Review', 'Put off 1 file'],
-    ['in Review', [0, 1, 2], 'Remove 2 files from Review', 'Put off 2 files'],
+    ['in Files', [], 'Add 2 files to queue', 'Move to end of queueShiftQ'],
+    ['partly in the queue', [0, 2], 'Add 2 files to queue', 'Move 1 file to end of queue'],
+    ['in the queue', [0, 1, 2], 'Move 2 files back to Files', 'Move 2 files to end of queue'],
   ] as const)('says how many files %s it moves', ([, waiting, review, putOff]) =>
     Effect.gen(function* () {
       const play = yield* openList(queueList, { waiting: [...waiting], moving: [0, 1] });
-      const off = option(/^Put off/u);
+      const off = option(/^Move (?:\d+ files? )?to end of queue/u);
 
       yield* play.expect(off).toHaveText(new RegExp('^' + putOff, 'u'));
       yield* play.click(option(new RegExp('^' + review, 'u')));
@@ -543,7 +543,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
   it.effect.each([
     ['while filtering', { filtering: true }],
     ['without a file', { viewed: undefined, filtering: false }],
-    ['with files in Review', { waiting: [1, 0], undoable: true, returnable: 1 }],
+    ['with files in the queue', { waiting: [1, 0], undoable: true, returnable: 1 }],
   ] as const)('starts with the same rows %s', ([, now]) =>
     Effect.gen(function* () {
       const play = yield* HtmlPlay.make(CommandMenu, { ...props, ...now });
@@ -709,8 +709,8 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       yield* play.press('k', shortcut);
       yield* play.expect(symbols).toHaveCount(1);
       yield* play.click(option(/^Hotkeys…/u));
-      yield* play.expect(symbols).toHaveCount(6);
-      yield* play.expect(Locator.className('keyName')).toHaveCount(6);
+      yield* play.expect(symbols).toHaveCount(7);
+      yield* play.expect(Locator.className('keyName')).toHaveCount(7);
     }),
   );
 
@@ -722,7 +722,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     ['Previous file', { _tag: 'PickedHotkey', id: 'previousFile' }],
     ['Mark change or selected lines as viewed', { _tag: 'PickedHotkey', id: 'viewedChange' }],
     ['Mark file as viewed', { _tag: 'PickedViewed' }],
-    ['Add to Review', { _tag: 'PickedReview' }],
+    ['Add to queue', { _tag: 'PickedReview' }],
     ['Settings', { _tag: 'PickedSettings' }],
   ] as const)('runs %s from the list of hotkeys', ([name, event]) =>
     Effect.gen(function* () {

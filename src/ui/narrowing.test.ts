@@ -65,7 +65,7 @@ test('a selected file stays in the diff when it is viewed, and is done in the li
 test('a viewed file is done and leaves the diff, until the reader goes to it or searches', () => {
   const viewed = { ...model, kinds: [], viewed: [0] };
   const [left, done] = [{ name: 'Files' }, { name: 'Done' }];
-  const review = { name: 'Review', files: [] };
+  const review = { name: 'Queue', files: [] };
 
   expect(narrow(viewed)).toMatchObject({
     order: [1, 0],
@@ -82,7 +82,7 @@ test('a viewed file is done and leaves the diff, until the reader goes to it or 
   });
 });
 
-test('files in Review come first in their own order, as far as a filter shows them', () => {
+test('files in the queue come first in their own order, as far as a filter shows them', () => {
   const queue = [1, 0].map((index) => ({ index, off: false }));
   const sorted = { ...everything, sorted: [0, 1], queue };
 

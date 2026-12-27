@@ -53,6 +53,8 @@ const pressInList = (key: string) => {
   const event = Object.assign(new Event('keydown'), { ...keys, composedPath });
   const area = new FakeElement('.beside');
 
+  const stopped = vi.spyOn(event, 'stopPropagation');
+
   rows[1]?.focus();
 
   // SAFETY: a press only reads these properties, and looks for elements by selector.
@@ -60,13 +62,26 @@ const pressInList = (key: string) => {
     asked.push(pressed);
   });
 
-  return { row: rows.indexOf(page.activeElement), asked };
+  return {
+    row: rows.indexOf(page.activeElement),
+    asked,
+    reachesReview: stopped.mock.calls.length === 0,
+  };
 };
 
 test.each([
   ['j', 2],
   ['k', 0],
 ])('%s goes through a list, also with Caps Lock on', (key, row) => {
-  expect(pressInList(key)).toEqual({ row, asked: [] });
-  expect(pressInList(key.toUpperCase())).toEqual({ row, asked: [] });
+  expect(pressInList(key)).toEqual({ row, asked: [], reachesReview: false });
+  expect(pressInList(key.toUpperCase())).toEqual({ row, asked: [], reachesReview: false });
+});
+
+test.each([
+  ['r', true],
+  ['w', true],
+  ['q', false],
+  ['v', false],
+])('whether %s in the area acts on the whole review: %s', (key, reachesReview) => {
+  expect(pressInList(key)).toEqual({ row: 1, asked: [], reachesReview });
 });

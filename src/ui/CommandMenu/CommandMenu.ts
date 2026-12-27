@@ -94,7 +94,7 @@ export const CommandMenu = Html.component({
     deleted: Schema.Boolean,
     /** Whether something in the diff is selected. */
     copyable: Schema.Boolean,
-    /** The files in Review, in order. */
+    /** The files in the queue, in order. */
     waiting: Schema.Array(Schema.Int),
     /** The files that moving is about, when it is not the current one. */
     moving: Schema.Array(Schema.Int),
@@ -446,7 +446,7 @@ export const CommandMenu = Html.component({
 
     const moveFile = {
       ...moves.review,
-      keys: keysOf(commands.review),
+      keys: keysOf(commands.queue),
       disabled: !hasFile,
       message: CommandMenuMessage.PickedReview(),
     };
@@ -668,7 +668,7 @@ export const CommandMenu = Html.component({
         sidebar: changeSidebar,
         settings: openSettings,
         viewed: markFile,
-        review: moveFile,
+        queue: moveFile,
         putOff: putOffFile,
       };
 

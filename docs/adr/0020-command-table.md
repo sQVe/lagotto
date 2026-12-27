@@ -21,8 +21,8 @@ show their hotkey.
 
 Start the command menu with a few rows that never move, so that a hand can learn where they are. A
 row with nothing to do is dimmed, not gone. The other commands are one step inside, in the list for
-the current file, Review, the filter or the view. Typing finds every command from any list, because
-whoever knows a name should not need to know its list.
+the current file, the queue, the filter or the view. Typing finds every command from any list,
+because whoever knows a name should not need to know its list.
 
 Inside a list, look there first, and in the others when nothing there has every word. Leave out what
 has only some of the words, because Enter runs the first row and could mark a file as viewed that
@@ -49,9 +49,14 @@ wants to read the code around a match. Going to a match moves the diff, and Back
 Filter files and the View menu close for Ctrl+K, Ctrl+P and Ctrl+F, because a reader goes from one
 list to the next without closing the first. A dialog such as Settings keeps those keys off.
 
-Use Ctrl+R to load newer changes, because readers already press it for that in a browser. Handle it
-before the browser does, and also behind an open menu, because reloading the page would lose their
-place. F5 still reloads the page.
+Load newer changes with R, because a reader is expected to do it often while an agent works. Q, for
+queue, adds a file to the queue, and Shift+Q moves it to the end. Both stay on one key, so that a
+hand learns one place.
+
+Ctrl+R loads changes too, because readers already press it for that in a browser. Handle it before
+the browser does, and also while the reader types or behind an open menu, because reloading the page
+would lose their place. No list or tooltip shows it, so that one command has one key to learn. F5
+still reloads the page.
 
 Going to a file finds every changed file, also a hidden one, and says that it is hidden. Going there
 keeps the filter, because the reader wants one more file and not all of them. Files that did not
@@ -79,6 +84,8 @@ Somebody has to write the other words for each new command. The type checker ask
 nothing fits, a command that shares one word with what was typed can still show on the first list.
 
 ## Alternatives considered
+
+S for the queue is easier to reach than Q, but no word in the app starts with it.
 
 Writing the keys at each control needs no table, but nothing would catch a tooltip that shows the
 wrong keys.

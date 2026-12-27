@@ -124,8 +124,8 @@ const phrases: readonly (readonly [string, readonly string[]])[] = [
   ['jump to the next hunk', ['Next change']],
   ['go back to previous diff hunk', ['Previous change']],
   ['mark this file as done', ['Mark file as viewed']],
-  ['read this one first', ['Add to Review']],
-  ['postpone this file', ['Put off']],
+  ['read this one first', ['Add to queue']],
+  ['postpone this file', ['Move to end of queue']],
   ['skip the remaining files', ['Clear the rest']],
   ['restore the unread files', ['Put back files not read']],
   ['check off the lines i read', ['Mark change or selected lines as viewed']],
@@ -208,7 +208,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     'comments',
     'list all comments',
     'start over',
-    'empty review',
+    'empty queue',
     'remove from review',
     'remote comments',
     'discard changes',
@@ -377,7 +377,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     Effect.gen(function* () {
       const { play } = yield* openList('Current file…');
 
-      yield* play.type(search, 'add to review');
+      yield* play.type(search, 'add to queue');
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'PickedReview' }]);
     }),
@@ -385,9 +385,9 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
 
   it.effect.each([
     ['Current file…', 'copy file name'],
-    ['Current file…', 'empty review'],
-    ['Review queue…', 'empty review'],
-    ['Hotkeys…', 'empty review'],
+    ['Current file…', 'empty queue'],
+    ['Review queue…', 'empty queue'],
+    ['Hotkeys…', 'empty queue'],
   ] as const)('runs nothing in the list behind %s when only some words fit: %s', ([list, query]) =>
     Effect.gen(function* () {
       const { play } = yield* openList(list);
@@ -417,6 +417,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
 
   it.effect.each([
     ['Current file…', 'review', 'Review queue…'],
+    ['Review queue…', 'queue', 'Add to queue'],
     ['Filter and group files…', 'clear', 'Show all files'],
     ['Filter and group files…', 'mark', 'Filter by kind: Docs'],
     ['Diff view…', 'zoom', 'Text size'],

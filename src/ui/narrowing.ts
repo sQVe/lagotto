@@ -26,7 +26,7 @@ export interface Left {
    * that the reader went to is there alone.
    */
   readonly listed: readonly number[];
-  /** The files in Review that the tree or the diff shows, in order. */
+  /** The files in the queue that the tree or the diff shows, in order. */
   readonly waiting: readonly number[];
   readonly hidden: readonly number[];
   readonly hiddenBy: typeof HiddenBy.Type;
@@ -153,9 +153,9 @@ export const narrow = <M extends Narrowed>(
   const isSelected = new Set(selection);
   const listed = selection.length > 0 ? kept.filter((index) => isSelected.has(index)) : all;
 
-  const inReview = new Set(queued);
+  const inQueue = new Set(queued);
 
-  // A search by name leaves selected files in the diff, where they are still in Review.
+  // A search by name leaves selected files in the diff, where they are still in the queue.
   const present = new Set([...matching, ...listed]);
   const waiting = queued.filter((index) => present.has(index));
 
@@ -165,8 +165,8 @@ export const narrow = <M extends Narrowed>(
 
   const sections = [
     {
-      name: 'Review',
-      files: matching.filter((index) => inReview.has(index)),
+      name: 'Queue',
+      files: matching.filter((index) => inQueue.has(index)),
       flat: true,
       folded: false,
     },

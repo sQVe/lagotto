@@ -201,7 +201,7 @@ it.effect.each([
 it.effect('the menu of the file beside the diff is about what shows there', () =>
   Effect.gen(function* () {
     const shownBeside = { index: 0, shown: 'whole', view: 'source', opened: [] } as const;
-    // A filter leaves the file out of the diff, but not out of Review.
+    // A filter leaves the file out of the diff, but not out of the queue.
     const inDiff = { shown: ['part' as const], views: ['rendered' as const], queued: [0] };
     const scene = yield* HtmlScene.make(ActionMenu, { ...props, ...inDiff, shownBeside });
     const menu = { kind: 'file', index: 0, aside: true, byKey: false, anchor } as const;
@@ -211,7 +211,7 @@ it.effect('the menu of the file beside the diff is about what shows there', () =
 
     for (const name of [
       'Mark as viewed',
-      'Remove from Review',
+      'Move back to Files',
       'Hide unchanged code',
       'Show preview',
     ]) {
@@ -223,13 +223,13 @@ it.effect('the menu of the file beside the diff is about what shows there', () =
 );
 
 it.effect.each([
-  ['in Files', [], ['Add to Review']],
-  ['last in Review', [1, 0], ['Remove from Review']],
-  ['before another in Review', [0, 1], ['Remove from Review', 'Put off']],
+  ['in Files', [], ['Add to queue']],
+  ['last in the queue', [1, 0], ['Move back to Files']],
+  ['before another in the queue', [0, 1], ['Move back to Files', 'Move to end of queue']],
 ] as const)('a file that is %s offers the moves that change something', ([, waiting, names]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, { ...props, waiting });
-    const moves = HtmlLocator.role('menuitem', { name: /Review|Put off/u });
+    const moves = HtmlLocator.role('menuitem', { name: /queue|back to Files/u });
 
     scene.expectMount(WatchMenus({ open: false }));
     scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
@@ -243,14 +243,14 @@ it.effect.each([
 );
 
 it.effect.each([
-  ['in Files', { selection: [0, 1] }, ['Add 2 files to Review']],
-  ['in Review', { selection: [0, 1], waiting: [0, 1] }, ['Remove 2 files from Review']],
+  ['in Files', { selection: [0, 1] }, ['Add 2 files to queue']],
+  ['in the queue', { selection: [0, 1], waiting: [0, 1] }, ['Move 2 files back to Files']],
   [
-    'in Review and Done',
+    'in the queue and Done',
     { selection: [0, 1], waiting: [1, 2], unread: [0] },
-    ['Add 2 files to Review', 'Put off 1 file', 'Put 2 files back in Files'],
+    ['Add 2 files to queue', 'Move 1 file to end of queue', 'Put 2 files back in Files'],
   ],
-  ['not selected', { selection: [1, 2], unread: [0] }, ['Add to Review', 'Put back in Files']],
+  ['not selected', { selection: [1, 2], unread: [0] }, ['Add to queue', 'Put back in Files']],
 ] as const)('the menu of files %s moves them together', ([, marked, names]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ActionMenu, { ...props, ...marked });
@@ -259,7 +259,7 @@ it.effect.each([
     scene.mounted(WatchMenus, { kind: 'file', index: 0, byKey: false, anchor });
     scene.emitted({ _tag: 'OpenedMenu' });
 
-    const moves = HtmlLocator.role('menuitem', { name: /Review|Put /u });
+    const moves = HtmlLocator.role('menuitem', { name: /queue|back (?:in|to) Files/u });
 
     scene.expect(moves).toHaveCount(names.length);
 
@@ -303,7 +303,7 @@ it.effect.each([
     [
       ['Open', ['Beside diffO', 'In editorE']],
       ['Copy', ['Path', 'File name']],
-      ['Review', ['Mark as viewedV', 'Comment on fileShiftC', 'Add to ReviewR']],
+      ['Review', ['Mark as viewedV', 'Comment on fileShiftC', 'Add to queueQ']],
       ['Display', ['Collapse file', 'Show the whole file', 'Show source']],
       ['Filter', ['Show only this file', 'Hide this file', 'Hide *.ts files']],
     ],
@@ -314,7 +314,7 @@ it.effect.each([
     [
       ['Open', ['In editor']],
       ['Copy', ['Path', 'File name']],
-      ['Review', ['Mark as viewed', 'Add to Review']],
+      ['Review', ['Mark as viewed', 'Add to queue']],
       ['Display', ['Hide unchanged code', 'Show preview']],
     ],
   ],
@@ -377,7 +377,7 @@ it.effect('a file among the matches of a search can be hidden from its menu', ()
     const groups = [
       ['Open', ['In editor']],
       ['Copy', ['Path', 'File name']],
-      ['Review', ['Mark as viewed', 'Add to Review']],
+      ['Review', ['Mark as viewed', 'Add to queue']],
       ['Filter', ['Show only this file', 'Hide this file', 'Hide *.ts files']],
     ] as const;
 
@@ -492,7 +492,7 @@ it.effect('offers to hide files alike only when the name has an ending', () =>
 );
 
 it.effect.each([
-  ['Review/', 'emptyReview', { _tag: 'PutBack', files: [1, 0] }],
+  ['Queue/', 'emptyReview', { _tag: 'PutBack', files: [1, 0] }],
   ['Files/', 'clear', { _tag: 'PickedClear' }],
   ['Files/', 'collapseFolders', { _tag: 'FoldedFolders', closed: true }],
   ['Done/', 'putBackAll', { _tag: 'PutBack', files: [2] }],
@@ -508,7 +508,7 @@ it.effect.each([
 );
 
 it.effect.each([
-  ['Review/', 'Remove all from Review'],
+  ['Queue/', 'Move all back to Files'],
   ['Files/', 'Clear the rest'],
   ['Done/', 'Put back files not read'],
   ['Files/Code/', undefined],

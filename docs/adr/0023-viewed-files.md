@@ -79,7 +79,7 @@ Files that were cleared without reading them are in a list of their own, so clea
 mark. Each has one fingerprint for all that it changes and one for all that it holds, which is
 enough to tell that it changed. A file with viewed lines is not cleared, whatever that list says,
 because another window can have marked them. Clearing also leaves files that another window viewed
-or put in Review since. Any later mark or move takes a file off the list.
+or put in the queue since. Any later mark or move takes a file off the list.
 
 ## Consequences
 
@@ -88,7 +88,7 @@ renaming the branch, loses them. An older Lagotto on the same machine stops savi
 that a newer one has saved.
 
 A file that another base completed has no mark on the whole of it. After an edit it says that it
-changed, but does not go first in Review.
+changed, but does not go first in the queue.
 
 A viewed file can say that it changed without an edit, when the base takes over all its lines and
 only a rename or a mode is left. So can a file that was finished against another base than the one
@@ -97,8 +97,8 @@ saw.
 
 Git names the file as it is in the base, not each name it had on the branch. So marks made after a
 rename are lost when the file gets another name again, or its old one back. So are those on a new
-file that is renamed. A place in Review has no time, so a window that was opened before the file got
-its old name back can take that place to the other name.
+file that is renamed. A place in the queue has no time, so a window that was opened before the file
+got its old name back can take that place to the other name.
 
 Moving code within a file can drop the marks on it. So does an edit between lines that look alike,
 such as closing braces.

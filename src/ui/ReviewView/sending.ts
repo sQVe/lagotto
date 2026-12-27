@@ -159,14 +159,14 @@ export const moveTogether = (
   const { visiting } = model;
   const isBack = visiting !== undefined && !doneIn(left).has(visiting);
   const near = isBack ? goOn(left, 'visit', visiting) : goToNearest(left);
-  // Also those in Review that a filter hides.
+  // Also those in the queue that a filter hides.
   const waited = moved.filter((index) => isWaiting(model, index));
   const { saving, save } = saveChanges(settle(near), marks, moved, { waited });
   const undoable = place.to === 'done' ? moved : [];
 
   // The eye sees where a file lands, and a screen reader has to hear it.
   const at = saving.waiting.indexOf(moved[0] ?? -1) + 1;
-  const where = at + ' of ' + saving.waiting.length + ' in Review';
+  const where = at + ' of ' + saving.waiting.length + ' in queue';
   const reached = at > 0 ? sayAgain(where, model.reached) : model.reached;
 
   return {
@@ -175,7 +175,7 @@ export const moveTogether = (
   };
 };
 
-/** Puts several files in Review off, in their order. */
+/** Puts several files in the queue off, in their order. */
 export const putOffTogether = (
   model: Ready,
   files: readonly number[],

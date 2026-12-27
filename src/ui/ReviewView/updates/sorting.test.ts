@@ -23,7 +23,7 @@ import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveMarks } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
-it.effect('R and L sort the files to review, and Space starts with the first of them', () =>
+it.effect('files are sorted in the queue, and Space starts with the first of them', () =>
   Effect.gen(function* () {
     const story = yield* startFilter('');
 
@@ -57,7 +57,30 @@ it.effect('R and L sort the files to review, and Space starts with the first of 
   }),
 );
 
-it.effect('a click on a checkbox goes on to the file that takes its place, not to Review', () =>
+it.effect('Q adds a file to the queue, Shift+Q moves it to the end, and L does neither', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    const save = (places: readonly (typeof Placed.Type)[]) => {
+      const sent = { marks: [], places };
+
+      scene.expectExact(SaveMarks.make(sent)).resolve(SaveMarks, ReviewMessage.SavedMarks(sent));
+    };
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.fireDocument('keydown', { key: 'l' }).expectIgnored();
+    scene.fireDocument('keydown', { key: 'q' });
+    save([place(0)]);
+    scene.fireDocument('keydown', { key: 'q' });
+    save([place(1)]);
+    scene.fireDocument('keydown', { key: 'l' }).expectIgnored();
+    scene.childEmit(FileTree, { _tag: 'Selected', index: 0 });
+    scene.fireDocument('keydown', { key: 'Q', shift: true });
+    save([place(0, true)]);
+  }),
+);
+
+it.effect('a click on a checkbox goes on to the file that takes its place, not to the queue', () =>
   Effect.gen(function* () {
     const story = yield* startFilter('');
 
@@ -100,35 +123,37 @@ it.effect('Clear the rest takes the files that nobody began, and undo brings the
   }),
 );
 
-it.effect('Clear the rest leaves Review and files viewed in part, and goes on to one of them', () =>
-  Effect.gen(function* () {
-    const story = yield* Story.make(ReviewViewNoDeps, {});
-    const parts = [{ index: 1, lines: { old: [], new: [[1, 1] as const] }, left: 1 }];
-    const queue = [{ index: 2, off: false }];
+it.effect(
+  'Clear the rest leaves the queue and files viewed in part, and goes on to one of them',
+  () =>
+    Effect.gen(function* () {
+      const story = yield* Story.make(ReviewViewNoDeps, {});
+      const parts = [{ index: 1, lines: { old: [], new: [[1, 1] as const] }, left: 1 }];
+      const queue = [{ index: 2, off: false }];
 
-    story.resolve(
-      ReadReview,
-      ReviewMessage.LoadedReview({
-        comments: { shown: [] },
-        repositories: [],
-        review: mixed,
-        marks: { ...marks, parts, queue },
-        choices: hiding(''),
-      }),
-    );
+      story.resolve(
+        ReadReview,
+        ReviewMessage.LoadedReview({
+          comments: { shown: [] },
+          repositories: [],
+          review: mixed,
+          marks: { ...marks, parts, queue },
+          choices: hiding(''),
+        }),
+      );
 
-    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+      story.send(ReviewMessage.ClickedFile({ index: 0 }));
 
-    const sent = { marks: [], places: [{ index: 0, place: 'cleared' as const }] };
+      const sent = { marks: [], places: [{ index: 0, place: 'cleared' as const }] };
 
-    story.send(ReviewMessage.PickedClear()).expectExact(SaveMarks.make(sent));
-    story.resolve(SaveMarks, ReviewMessage.SavedMarks(sent));
-    expect(story.model).toMatchObject({ listed: [2, 1], selected: 2, act: 'visit' });
+      story.send(ReviewMessage.PickedClear()).expectExact(SaveMarks.make(sent));
+      story.resolve(SaveMarks, ReviewMessage.SavedMarks(sent));
+      expect(story.model).toMatchObject({ listed: [2, 1], selected: 2, act: 'visit' });
 
-    story.send(ReviewMessage.ToggledReview({ index: 1 }));
-    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
-    expect(story.model).toMatchObject({ cleared: [{ index: 0 }], undoable: [] });
-  }),
+      story.send(ReviewMessage.ToggledReview({ index: 1 }));
+      story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [] }));
+      expect(story.model).toMatchObject({ cleared: [{ index: 0 }], undoable: [] });
+    }),
 );
 
 it.effect('a move that is not saved goes with the next save, as the file is by then', () =>
@@ -176,7 +201,7 @@ it.effect(
     }),
 );
 
-it.effect('a file that could not be saved out of Review is no longer there after a clear', () =>
+it.effect('a file that could not be saved out of the queue is no longer there after a clear', () =>
   Effect.gen(function* () {
     const story = yield* startFilter('guide.md');
 
@@ -212,7 +237,7 @@ it.effect('a file that could not be saved out of Review is no longer there after
   }),
 );
 
-it.effect('putting a file off goes on to the next selected one in Review', () =>
+it.effect('putting a file off goes on to the next selected one in the queue', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 
@@ -228,7 +253,7 @@ it.effect('putting a file off goes on to the next selected one in Review', () =>
   }),
 );
 
-it.effect('a selected file is still in Review while a search by name does not match it', () =>
+it.effect('a selected file is still in the queue while a search by name does not match it', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 
@@ -243,7 +268,7 @@ it.effect('a selected file is still in Review while a search by name does not ma
   }),
 );
 
-it.effect('R puts every selected file in Review, or all back, and the selection ends', () =>
+it.effect('every selected file goes to the queue, or all go back, and the selection ends', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
     const both = ReviewMessage.ToggledFiles({ files: [2] });
@@ -264,7 +289,7 @@ it.effect('R puts every selected file in Review, or all back, and the selection 
   }),
 );
 
-it.effect('L puts every selected file in Review off, in their order', () =>
+it.effect('every selected file in the queue goes to its end, in their order', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 
@@ -302,7 +327,7 @@ it.effect(
     }),
 );
 
-it.effect('files move before another one in Review, and to Done as not read', () =>
+it.effect('files move before another one in the queue, and to Done as not read', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 
@@ -331,12 +356,12 @@ it.effect('says where files are after they are dropped in a list', () =>
     const done = ReviewMessage.SavedMarks({ marks: [] });
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
-    scene.childEmit(FileTree, { _tag: 'Dropped', files: [0], section: 'Review' });
-    scene.resolve(SaveMarks, done).expect(Locator.text('1 of 1 in Review')).toExist();
-    scene.childEmit(FileTree, { _tag: 'Dropped', files: [1], section: 'Review' });
-    scene.resolve(SaveMarks, done).expect(Locator.text('2 of 2 in Review')).toExist();
-    scene.childEmit(FileTree, { _tag: 'Dropped', files: [1], section: 'Review', before: 0 });
-    scene.resolve(SaveMarks, done).expect(Locator.text('1 of 2 in Review')).toExist();
+    scene.childEmit(FileTree, { _tag: 'Dropped', files: [0], section: 'Queue' });
+    scene.resolve(SaveMarks, done).expect(Locator.text('1 of 1 in queue')).toExist();
+    scene.childEmit(FileTree, { _tag: 'Dropped', files: [1], section: 'Queue' });
+    scene.resolve(SaveMarks, done).expect(Locator.text('2 of 2 in queue')).toExist();
+    scene.childEmit(FileTree, { _tag: 'Dropped', files: [1], section: 'Queue', before: 0 });
+    scene.resolve(SaveMarks, done).expect(Locator.text('1 of 2 in queue')).toExist();
 
     scene
       .childEmit(FileTree, { _tag: 'Dropped', files: [1], section: 'Files' })
@@ -347,7 +372,7 @@ it.effect('says where files are after they are dropped in a list', () =>
   }),
 );
 
-it.effect('files that are dropped beside themselves in Review stay in their place', () =>
+it.effect('files that are dropped beside themselves in the queue stay in their place', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 
@@ -357,23 +382,25 @@ it.effect('files that are dropped beside themselves in Review stay in their plac
   }),
 );
 
-it.effect('a file from Review that was not saved as cleared is still from Review next time', () =>
-  Effect.gen(function* () {
-    const story = yield* startWithFour();
-    const lost = { marks: [], places: [{ index: 1, place: 'cleared' as const, waited: true }] };
-    const unsaved = ReviewMessage.FailedMarks({ ...lost, message: 'Disk full' });
+it.effect(
+  'a file from the queue that was not saved as cleared is still from the queue next time',
+  () =>
+    Effect.gen(function* () {
+      const story = yield* startWithFour();
+      const lost = { marks: [], places: [{ index: 1, place: 'cleared' as const, waited: true }] };
+      const unsaved = ReviewMessage.FailedMarks({ ...lost, message: 'Disk full' });
 
-    move(story, ReviewMessage.MovedFiles({ files: [1], to: 'review' }));
-    story.send(ReviewMessage.MovedFiles({ files: [1], to: 'done' })).resolve(SaveMarks, unsaved);
+      move(story, ReviewMessage.MovedFiles({ files: [1], to: 'review' }));
+      story.send(ReviewMessage.MovedFiles({ files: [1], to: 'done' })).resolve(SaveMarks, unsaved);
 
-    const both = { ...lost, marks: [{ index: 2, viewed: true }] };
+      const both = { ...lost, marks: [{ index: 2, viewed: true }] };
 
-    story.send(ReviewMessage.ToggledViewed({ index: 2 })).expectExact(SaveMarks.make(both));
-    story.resolve(SaveMarks, ReviewMessage.SavedMarks(both));
-  }),
+      story.send(ReviewMessage.ToggledViewed({ index: 2 })).expectExact(SaveMarks.make(both));
+      story.resolve(SaveMarks, ReviewMessage.SavedMarks(both));
+    }),
 );
 
-it.effect('selected files that a filter hides are still in Review', () =>
+it.effect('selected files that a filter hides are still in the queue', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 
@@ -386,7 +413,7 @@ it.effect('selected files that a filter hides are still in Review', () =>
   }),
 );
 
-it.effect('Shift selects from the current file after the one before it moves to Review', () =>
+it.effect('Shift selects from the current file after the one before it moves to the queue', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 
@@ -397,7 +424,7 @@ it.effect('Shift selects from the current file after the one before it moves to 
   }),
 );
 
-it.effect('one file alone gives way when it moves to Review, or is put off there', () =>
+it.effect('one file alone gives way when it moves to the queue, or is put off there', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 
@@ -426,25 +453,37 @@ it.effect('one file alone gives way when it moves to Review, or is put off there
   }),
 );
 
-it.effect('selected files stay in the diff when they move to Review, and nothing leaves them', () =>
-  Effect.gen(function* () {
-    const story = yield* startWithFour();
+it.effect(
+  'selected files stay in the diff when they move to the queue, and nothing leaves them',
+  () =>
+    Effect.gen(function* () {
+      const story = yield* startWithFour();
 
-    move(story, ReviewMessage.ToggledReview({ index: 3 }));
-    story.send(ReviewMessage.ToggledFiles({ files: [2] }));
-    expect(story.model).toMatchObject({ listed: [0, 2], selected: 0 });
-    move(story, ReviewMessage.ToggledReview({ index: 0 }));
-    expect(story.model).toMatchObject({ listed: [0, 2], selected: 2 });
-    move(story, ReviewMessage.ToggledReview({ index: 2 }));
-    expect(story.model).toMatchObject({ listed: [0, 2], sections: [{ files: [3, 0, 2] }, {}, {}] });
-    move(story, ReviewMessage.PutOff({ index: 3 }));
-    expect(story.model).toMatchObject({ listed: [0, 2], sections: [{ files: [0, 2, 3] }, {}, {}] });
-    story.send(ReviewMessage.ClickedFile({ index: 2 }));
-    move(story, ReviewMessage.PutOff({ index: 2 }));
-    expect(story.model).toMatchObject({ selected: 2, sections: [{ files: [0, 3, 2] }, {}, {}] });
-    pressSpace(story, 2);
-    expect(story.model).toMatchObject({ listed: [0, 2], selected: 0 });
-  }),
+      move(story, ReviewMessage.ToggledReview({ index: 3 }));
+      story.send(ReviewMessage.ToggledFiles({ files: [2] }));
+      expect(story.model).toMatchObject({ listed: [0, 2], selected: 0 });
+      move(story, ReviewMessage.ToggledReview({ index: 0 }));
+      expect(story.model).toMatchObject({ listed: [0, 2], selected: 2 });
+      move(story, ReviewMessage.ToggledReview({ index: 2 }));
+
+      expect(story.model).toMatchObject({
+        listed: [0, 2],
+        sections: [{ files: [3, 0, 2] }, {}, {}],
+      });
+
+      move(story, ReviewMessage.PutOff({ index: 3 }));
+
+      expect(story.model).toMatchObject({
+        listed: [0, 2],
+        sections: [{ files: [0, 2, 3] }, {}, {}],
+      });
+
+      story.send(ReviewMessage.ClickedFile({ index: 2 }));
+      move(story, ReviewMessage.PutOff({ index: 2 }));
+      expect(story.model).toMatchObject({ selected: 2, sections: [{ files: [0, 3, 2] }, {}, {}] });
+      pressSpace(story, 2);
+      expect(story.model).toMatchObject({ listed: [0, 2], selected: 0 });
+    }),
 );
 
 it.effect(

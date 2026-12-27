@@ -268,7 +268,7 @@ it.effect('clearing a search by name does not leave a finished file alone in the
   }),
 );
 
-it.effect('nothing takes a finished file out of Review by hand, or clears it', () =>
+it.effect('nothing takes a finished file out of the queue by hand, or clears it', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 
@@ -397,7 +397,7 @@ it.effect('a selection keeps a file that it finished while another one is left',
   }),
 );
 
-it.effect('goes on in Review from there when the finished file was in it', () =>
+it.effect('goes on in the queue from there when the finished file was in it', () =>
   Effect.gen(function* () {
     const story = yield* finishFirst([
       { index: 0, off: false },
@@ -431,7 +431,7 @@ it.effect('a filter lets a file go that Space just finished', () =>
   }),
 );
 
-it.effect('a file from Review goes on in Review once the reader has seen it finished', () =>
+it.effect('a file from the queue goes on in the queue once the reader has seen it finished', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 
