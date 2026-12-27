@@ -19,6 +19,10 @@ class FakeElement extends EventTarget {
     this.#selectors = selectors;
   }
 
+  contains(other: unknown) {
+    return other === this;
+  }
+
   matches(selector: string): boolean {
     return selector.split(',').some((part) => this.#selectors.includes(part.trim()));
   }
@@ -124,6 +128,7 @@ const press = (...around: readonly FakeElement[]) => {
     composedPath: () => path,
   });
 
+  Object.assign(page, { activeElement: path[0] });
   Object.defineProperty(event, 'target', { value: path[0] });
 
   for (const target of path) {

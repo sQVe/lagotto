@@ -203,14 +203,11 @@ export const selection = (
   const offerCopy = () => {
     const available = hasText(selected);
 
-    if (!available) {
-      noteSelection(node, false);
-    }
-
     if (available === offered) {
       return;
     }
 
+    noteSelection(node, available);
     offered = available;
     offering(available);
 
