@@ -1,12 +1,12 @@
 import { HtmlCommand } from 'effect/ui/html';
 
-import { firstBranch, isReady, isUnread, nextToCount, projectsOf } from '../../switcher.ts';
-import { FadeSwitcher, FocusDiff, GoToEnd, WaitForProject } from '../browser.ts';
-import { ReviewDefinition, ReviewMessage } from '../definition.ts';
-import type { Ready } from '../definition.ts';
-import { CountLeft, FindBranches } from '../host.ts';
-import { loadFolder } from '../versions/loading.ts';
-import { placeOfReader } from '../versions/newer.ts';
+import { firstBranch, isReady, isUnread, nextToCount, projectsOf } from '../../../switcher.ts';
+import { FadeSwitcher, FocusDiff, GoToEnd, WaitForProject } from '../../browser.ts';
+import { ReviewDefinition, ReviewMessage } from '../../definition.ts';
+import type { Ready } from '../../definition.ts';
+import { CountLeft, FindBranches } from '../../host.ts';
+import { loadFolder } from '../../versions/loading.ts';
+import { placeOfReader } from '../../versions/newer.ts';
 
 export const goTo = (
   model: Ready,

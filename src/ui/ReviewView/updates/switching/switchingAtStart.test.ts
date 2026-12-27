@@ -3,12 +3,12 @@ import { Effect } from 'effect';
 import { Story } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
-import { loaded } from '../../../../tests/reviewStories.ts';
-import { isReady, isUnread, projectsOf } from '../../switcher.ts';
-import { WaitForProject } from '../browser.ts';
-import { ReviewMessage } from '../definition.ts';
-import { CountLeft, FindBranches, ReadReview } from '../host.ts';
-import { ReviewViewNoDeps } from '../ReviewView.ts';
+import { loaded } from '../../../../../tests/reviewStories.ts';
+import { isReady, isUnread, projectsOf } from '../../../switcher.ts';
+import { WaitForProject } from '../../browser.ts';
+import { ReviewMessage } from '../../definition.ts';
+import { CountLeft, FindBranches, ReadReview } from '../../host.ts';
+import { ReviewViewNoDeps } from '../../ReviewView.ts';
 
 const branchIn = (folder: string) => ({
   folder,
@@ -53,7 +53,7 @@ const startSettled = Effect.gen(function* () {
       : model,
   );
 
-  story.send(ReviewMessage.SettledIn()).keepPending(FindBranches);
+  story.subscription('settles:true', ReviewMessage.SettledIn()).keepPending(FindBranches);
 
   const switcher = () => {
     const { model } = story;
@@ -131,6 +131,7 @@ it.effect('does not ask again by itself after a failure', () =>
     story.resolve(FindBranches, failed(there));
     expect(isUnread(switcher())).toBe(false);
 
+    expect(story.subscriptions).not.toContain('settles:true');
     story.send(ReviewMessage.SettledIn());
     expect(switcher().finding).toEqual([]);
   }),
