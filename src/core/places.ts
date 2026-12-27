@@ -8,6 +8,7 @@ import { savedFormat } from './savedFile/format.ts';
 import { changeSaved, readSaved } from './savedFile/savedFile.ts';
 import type { SavedFile } from './savedFile/savedFile.ts';
 
+const version = 3;
 const mostPlaces = 1000;
 
 const LeftReview = Schema.Struct({
@@ -28,7 +29,22 @@ const LastReview = Schema.Struct({
   folder: Schema.String,
 });
 
+/** The window on the desktop, in the pixels of the system. When maximized, what it goes back to. */
+const LeftWindow = Schema.Struct({
+  x: Schema.Int,
+  y: Schema.Int,
+  width: Schema.Int,
+  height: Schema.Int,
+  isMaximized: Schema.Boolean,
+});
+
 const LeftReviews = Schema.Struct({
+  reviews: Schema.Array(LeftReview),
+  last: Schema.optionalKey(LastReview),
+  window: Schema.optionalKey(LeftWindow),
+});
+
+const LeftReviewsVersion2 = Schema.Struct({
   reviews: Schema.Array(LeftReview),
   last: Schema.optionalKey(LastReview),
 });
@@ -63,15 +79,21 @@ export const savedPlaces = (
     never,
     FileSystem.FileSystem
   >;
+  /** Saves where the window is, unless this is a trial or the file cannot be used. */
+  readonly leaveWindow: (
+    window: typeof LeftWindow.Type,
+  ) => Effect.Effect<void, never, FileSystem.FileSystem>;
+  readonly window: Effect.Effect<typeof LeftWindow.Type | undefined, never, FileSystem.FileSystem>;
 } => {
   const file: SavedFile<typeof LeftReviews.Type> = {
     folder: dataFolder,
     name: 'places.json',
     format: savedFormat(
-      2,
+      version,
       new Map<number, Schema.Decoder<typeof LeftReviews.Type>>([
         [1, LeftReviewsVersion1],
-        [2, LeftReviews],
+        [2, LeftReviewsVersion2],
+        [version, LeftReviews],
       ]),
     ),
     empty: { reviews: [] },
@@ -120,7 +142,16 @@ export const savedPlaces = (
   });
 
   const wentTo = (last: typeof LastReview.Type) =>
-    isTrial ? Effect.void : Effect.ignore(changeSaved(file, ({ reviews }) => ({ reviews, last })));
+    isTrial ? Effect.void : Effect.ignore(changeSaved(file, (saved) => ({ ...saved, last })));
+
+  const leaveWindow = Effect.fn('leaveWindow')(function* (window: typeof LeftWindow.Type) {
+    // The system also moves a window that opens, so this must not hide what is wrong with the file.
+    if (isTrial || (yield* readSaved(file)).problem !== undefined) {
+      return;
+    }
+
+    yield* Effect.ignore(changeSaved(file, (saved) => ({ ...saved, window })));
+  });
 
   return {
     remember,
@@ -130,5 +161,7 @@ export const savedPlaces = (
       ...(saved.last && { review: saved.last }),
       ...(problem !== undefined && { problem }),
     })),
+    leaveWindow,
+    window: Effect.map(readSaved(file), ({ saved }) => saved.window),
   };
 };

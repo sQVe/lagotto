@@ -70,7 +70,14 @@ imports = ["app/openings", "app/sinceView", "core/git", "core/loads", "core/revi
 
 [modules."app/main"]
 path = "src/app/main.ts"
-imports = ["app/dataFolder", "app/host", "app/transport", "kit/style/rowHeights"]
+imports = [
+  "app/dataFolder",
+  "app/host",
+  "app/transport",
+  "app/windowFrame",
+  "core/places",
+  "kit/style/rowHeights",
+]
 
 [modules."app/openedLast"]
 path = "src/app/openedLast.ts"
@@ -124,6 +131,10 @@ imports = [
 [modules."app/transport"]
 path = "src/app/transport.ts"
 imports = []
+
+[modules."app/windowFrame"]
+path = "src/app/windowFrame.ts"
+imports = ["core/places"]
 
 [modules."core/attachments"]
 path = "src/core/attachments"

@@ -1,14 +1,16 @@
 import { resolve as resolvePath } from 'node:path';
 
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
-import { Config, Effect, Option, Schema } from 'effect';
+import { Config, Effect, Option, Queue, Schema, Stream } from 'effect';
 import type { IpcMainEvent, MessagePortMain } from 'electron';
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen } from 'electron';
 
+import { savedPlaces } from '../core/places.ts';
 import { rowHeights } from '../kit/style/rowHeights.ts';
 import { savedFolders } from './dataFolder.ts';
 import { host } from './host.ts';
 import { portSocket } from './transport.ts';
+import { frameOf, frameOn } from './windowFrame.ts';
 
 const mainSocket = (port: MessagePortMain) =>
   portSocket(port, (receive, close) => {
@@ -46,7 +48,10 @@ const main = Effect.gen(function* () {
   const isTrial = root !== undefined;
   const dropped = new Set<string>();
 
-  const connect = yield* host(root, yield* savedFolders, isTrial, {
+  const folders = yield* savedFolders;
+  const places = savedPlaces(folders.data, isTrial);
+
+  const connect = yield* host(root, folders, isTrial, {
     pick: Effect.promise(async () => {
       const { filePaths } = await dialog.showOpenDialog(window, {
         title: 'Open project',
@@ -62,9 +67,15 @@ const main = Effect.gen(function* () {
   app.setPath('userData', resolvePath('.lagotto-dev/userData'));
   yield* Effect.promise(() => app.whenReady());
 
+  const left = yield* places.window;
+  const screens = screen.getAllDisplays().map(({ workArea }) => workArea);
+
+  // Electron sets this itself when the reader does not.
+  const isWayland = app.commandLine.getSwitchValue('ozone-platform') === 'wayland';
+  const asked = frameOn(left, screens, !isWayland);
+
   const window = new BrowserWindow({
-    width: 1280,
-    height: 840,
+    ...asked,
     show: false,
     titleBarStyle: 'hidden',
     titleBarOverlay: { height: rowHeights.windowHeader },
@@ -113,8 +124,33 @@ const main = Effect.gen(function* () {
 
   let closing = false;
 
+  const readWindow = frameOf(window, asked, left?.isMaximized === true, () =>
+    screen.getAllDisplays().flatMap(({ bounds, workArea }) => [bounds, workArea]),
+  );
+
+  const moves = yield* Queue.unbounded<undefined>();
+  let leaving = readWindow();
+
+  const noteFrame = () => {
+    Queue.offerUnsafe(moves, undefined);
+  };
+
+  // A size that comes from the system also counts, because the reader sees no difference.
+  window.on('resize', noteFrame);
+  window.on('move', noteFrame);
+  window.on('maximize', noteFrame);
+  window.on('unmaximize', noteFrame);
+
+  yield* Stream.fromQueue(moves).pipe(
+    Stream.debounce('500 millis'),
+    Stream.runForEach(() => places.leaveWindow(readWindow())),
+    Effect.forkScoped,
+  );
+
   window.once('close', () => {
     closing = true;
+    // The last move can be from just before.
+    leaving = readWindow();
   });
 
   const closed = new Promise<void>((resolve) => {
@@ -139,6 +175,10 @@ const main = Effect.gen(function* () {
   );
 
   if (loaded && !window.isDestroyed()) {
+    if (left?.isMaximized === true) {
+      window.maximize();
+    }
+
     window.show();
 
     // The page owns the colors, and the window works without them.
@@ -174,6 +214,8 @@ const main = Effect.gen(function* () {
   }
 
   yield* Effect.promise(() => closed);
+
+  yield* places.leaveWindow(leaving);
 }).pipe(
   Effect.scoped,
   Effect.provide(NodeServices.layer),

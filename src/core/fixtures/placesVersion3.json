@@ -1,0 +1,47 @@
+{
+  "version": 3,
+  "reviews": [
+    {
+      "repository": "/code/one/.git",
+      "branch": "refs/heads/topic",
+      "at": 1000,
+      "place": {
+        "files": [
+          {
+            "path": "a.ts",
+            "status": "M"
+          }
+        ],
+        "index": 0,
+        "isInside": true,
+        "past": 40.5,
+        "page": 0,
+        "lines": [
+          {
+            "side": "right",
+            "number": 7,
+            "text": "seven",
+            "isChanged": true,
+            "offset": 0,
+            "top": 3,
+            "start": 0
+          }
+        ],
+        "rows": [],
+        "below": []
+      }
+    }
+  ],
+  "last": {
+    "repository": "/code/one/.git",
+    "branch": "refs/heads/topic",
+    "folder": "/code/one"
+  },
+  "window": {
+    "x": 10,
+    "y": 40,
+    "width": 1000,
+    "height": 700,
+    "isMaximized": false
+  }
+}
