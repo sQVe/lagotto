@@ -97,8 +97,10 @@ export const ReviewFile = Schema.Struct({
 const { path, status, from, group, additions, deletions } = ReviewFile.fields;
 const lineCounts = { additions, deletions };
 
-/** How large the diff of a file is, for a view that is not open. */
-export const SizedFile = Schema.Struct({
+/** A file with edits since an earlier load, for the view that does not show them alone. */
+export const EditedFile = Schema.Struct({
+  /** Whether the branch changes nothing else in it, so that both views show the same. */
+  isAll: Schema.Boolean,
   path,
   status,
   from,
@@ -535,7 +537,7 @@ export class Reviews extends RpcGroup.make(
         isCopied: Schema.Boolean,
         edits: Schema.Int,
         /** The files with edits. */
-        files: Schema.Array(SizedFile),
+        files: Schema.Array(EditedFile),
       }),
     ),
     error: ReviewError,

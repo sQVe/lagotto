@@ -77,7 +77,7 @@ export const foundSince = (
     when: '14:20',
     isCopied: false,
     edits: 2,
-    files: [{ path: 'c.ts', status: 'M', group: 'code', additions: 2, deletions: 0 }],
+    files: [{ path: 'c.ts', status: 'M', group: 'code', additions: 2, deletions: 0, isAll: true }],
     ...found,
   });
 

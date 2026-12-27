@@ -10,7 +10,7 @@ export interface Totals {
   readonly deletions: number;
 }
 
-type Sized = NonNullable<Ready['since']>['files'];
+type Sized = readonly Omit<NonNullable<Ready['since']>['files'][number], 'isAll'>[];
 
 /** Adds up what the filter leaves, as the headers of the files count it. */
 const addUp = (

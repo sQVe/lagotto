@@ -4,12 +4,14 @@ import { noFile } from '../../../core/review.ts';
 import type { ShownComment } from '../../../core/review.ts';
 import { moveBeside } from '../../beside/beside.ts';
 import { leaveFinished } from '../../narrowing.ts';
-import { sameFiles } from '../../reload/sameFiles.ts';
+import { keyOf, sameFiles } from '../../reload/sameFiles.ts';
 import type { SameFiles } from '../../reload/sameFiles.ts';
 import type { Ready } from '../definition.ts';
 import { isOtherReview, moveMatches, showNewer } from './newer.ts';
 
 type Newer = Parameters<typeof showNewer>[1];
+
+type Files = Ready['review']['files'];
 
 /** Whether only the changes since an earlier load are on screen. */
 export const isSince = ({ review }: Pick<Ready, 'review'>): boolean => review.since !== undefined;
@@ -76,6 +78,48 @@ export const pickInWhole = (
 /** The file without edits that the reader came from, unless they went elsewhere among the edits. */
 const fileLeft = ({ whole, selected }: Ready) =>
   whole?.arrived.selected === selected ? whole.left : undefined;
+
+const byKey = <F extends Files[number] | NonNullable<Ready['since']>['files'][number]>(
+  files: readonly F[],
+) => new Map(files.map((file) => [keyOf(file), file]));
+
+/** Git finds a rename in one view and not in the other, such as while a file is untracked. */
+const hasSameChange = (one: Files[number], other: Files[number]) => {
+  const [status, otherStatus] = [one, other].map((file) =>
+    file.status === '?' ? 'A' : file.status,
+  );
+
+  return status === otherStatus && one.from === other.from;
+};
+
+/** Adds to each file with edits how it compares with the same file in the whole review. */
+const compareWhole = (
+  files: Files,
+  whole: Files,
+  edited: NonNullable<Ready['since']>['files'],
+): Files => {
+  const inWhole = byKey(whole);
+  const amongEdited = byKey(edited);
+
+  return files.map((file) => {
+    const key = keyOf(file);
+    const other = inWhole.get(key);
+    const edits = amongEdited.get(key);
+
+    if (!other) {
+      return { ...file, inWhole: 'none' };
+    }
+
+    if (edits?.isAll === true && hasSameChange(file, other)) {
+      return { ...file, inWhole: 'same' };
+    }
+
+    const { additions, deletions, quiet } = other;
+    const own = quiet ? { quiet: Struct.pick(quiet, ['additions', 'deletions']) } : {};
+
+    return { ...file, inWhole: { additions, deletions, ...own, isEdited: edits !== undefined } };
+  });
+};
 
 /** Goes on from the whole review as the reader left it, with what they did since. */
 const returnToWhole = (model: Ready): Ready => {
@@ -215,6 +259,10 @@ export const showRead = (given: Ready, newer: Newer): Ready => {
 
   return {
     ...arrived,
+    review: {
+      ...arrived.review,
+      files: compareWhole(arrived.review.files, model.review.files, since.files),
+    },
     whole: leaveWhole(model, same, arrived),
     since: { ...since, isNew: false },
     seenSince: since.opened,

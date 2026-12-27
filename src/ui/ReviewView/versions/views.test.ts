@@ -55,8 +55,8 @@ const start = Effect.gen(function* () {
   return story;
 });
 
-const editsIn = (paths: readonly string[]) =>
-  foundSince().files.flatMap((file) => paths.map((path) => ({ ...file, path })));
+const editsIn = (paths: readonly string[], isAll = true) =>
+  foundSince().files.flatMap((file) => paths.map((path) => ({ ...file, path, isAll })));
 
 const wholeName = 'Whole branch, 3 files, 6 lines added, 0 lines removed';
 const lastLoad = 'compared with the version you had before your last load';
@@ -444,6 +444,55 @@ it.effect('says what is compared below the branch', () =>
     scene.expect(whole).toHaveAttribute('aria-pressed', 'false');
     scene.expect(since).toHaveAttribute('aria-pressed', 'true');
     scene.expect(Locator.attr('data-new')).toBeAbsent();
+  }),
+);
+
+it.effect('compares each file among the edits with the whole branch', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const [a, b, c] = reviewOf(all).files;
+
+    const untracked = {
+      path: 'moved.ts',
+      status: '?',
+      group: 'code',
+      first: 0,
+      pages: [1],
+    } as const;
+
+    const moved = { ...untracked, additions: 60, deletions: 0 };
+    const whole = { ...review, files: [a, b, c, moved].flatMap((file) => file ?? []) };
+    const renamed = { ...moved, status: 'R', from: 'gone.ts', additions: 0 };
+    const listed = reviewOf(['a.ts', 'b.ts', 'c.ts', 'back.ts'], 1);
+
+    const files = [
+      ...editsIn(['b.ts', 'back.ts'], false),
+      ...editsIn(['c.ts']),
+      { ...renamed, isAll: true },
+    ];
+
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, review: whole }));
+    story.send(foundSince({ files })).send(pressed);
+
+    story.resolve(ShowLoaded, shown(1, { ...listed, files: [...listed.files, renamed] }));
+    story.resolve(UseVersion, used);
+
+    const lines = { additions: 2, deletions: 0 };
+
+    expect(story.model).toMatchObject({
+      review: {
+        files: [
+          { inWhole: { ...lines, isEdited: false } },
+          { inWhole: { ...lines, isEdited: true } },
+          { inWhole: 'same' },
+          { inWhole: 'none' },
+          { inWhole: { additions: 60, deletions: 0, isEdited: true } },
+        ],
+      },
+    });
+
+    story.send(pressed).resolve(ShowLoaded, shown(2, whole)).resolve(UseVersion, used);
+    expect(JSON.stringify(story.model)).not.toContain('inWhole');
   }),
 );
 

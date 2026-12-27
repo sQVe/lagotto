@@ -102,6 +102,19 @@
   }
 }
 
+/* Gives way before the path too, but after the note. */
+.fileWhole {
+  flex-shrink: 100;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
 .fileSince {
   min-width: 0;
   overflow: hidden;

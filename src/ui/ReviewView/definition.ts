@@ -11,6 +11,7 @@ import {
   Comment,
   CommentCode,
   Comments,
+  EditedFile,
   FileLine,
   Found,
   FoundChanges,
@@ -26,14 +27,13 @@ import {
   Review,
   ReviewFile,
   ShownComment,
-  SizedFile,
   View,
   NameAt,
   NamePlaces,
 } from '../../core/review.ts';
 import { Folds, Section } from '../../kit/FileTree/model.ts';
 import { Beside } from '../beside/beside.ts';
-import { FileView, Shown, ShownFile, Spot } from '../DiffView/DiffView.ts';
+import { FileView, InWhole, Shown, ShownFile, Spot } from '../DiffView/DiffView.ts';
 import { HiddenBy } from '../hiding.ts';
 import { Answer, Finishing } from '../narrowing.ts';
 import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
@@ -52,6 +52,7 @@ const PresentedFile = Schema.Struct({
   closed: Schema.optionalKey(Schema.Boolean),
   /** Whether the review leaves it alone. */
   unchanged: Schema.optionalKey(Schema.Boolean),
+  inWhole: Schema.optionalKey(InWhole),
 });
 
 export const PresentedReview = Schema.Struct({
@@ -133,7 +134,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
     when: Schema.String,
     isCopied: Schema.Boolean,
     edits: Schema.Int,
-    files: Schema.Array(SizedFile),
+    files: Schema.Array(EditedFile),
   },
   FailedSince: { version: Schema.Int, message: Schema.String },
   ClosedSinceProblem: {},
@@ -367,7 +368,7 @@ const ReviewModel = Schema.Union([
         isCopied: Schema.Boolean,
         edits: Schema.Int,
         /** The files with edits, with their kinds as the filter names them. */
-        files: Schema.Array(Schema.Struct({ ...SizedFile.fields, group: Schema.String })),
+        files: Schema.Array(Schema.Struct({ ...EditedFile.fields, group: Schema.String })),
         /** Whether the reader has yet to look at them. */
         isNew: Schema.Boolean,
       }),

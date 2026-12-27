@@ -9,17 +9,19 @@ import { openVersion } from '../core/git/since/since.ts';
 import type { Since } from '../core/git/since/since.ts';
 import type { savedLoads } from '../core/loads/file.ts';
 import { ReviewError } from '../core/review.ts';
-import type { SizedFile } from '../core/review.ts';
+import type { EditedFile } from '../core/review.ts';
 import type { Reading } from './openings.ts';
 import type { Seen } from './sinceView.ts';
 
 export type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
 
+type File = typeof EditedFile.Type;
+
 interface Comparison {
   readonly opened: number;
   readonly isCopied: boolean;
   readonly since: Since;
-  readonly files: readonly (typeof SizedFile.Type)[];
+  readonly files: readonly File[];
 }
 
 /** What was loaded. Windows can show it in more than one view at once. */
@@ -54,22 +56,11 @@ interface LoadedReviews {
   ) => Effect.Effect<void, ReviewError, Services>;
 }
 
-const sizeOf = ({
-  path,
-  status,
-  from,
-  group,
-  additions,
-  deletions,
-  quiet,
-}: typeof SizedFile.Type): typeof SizedFile.Type => ({
-  path,
-  status,
-  ...(from === undefined ? {} : { from }),
-  group,
-  additions,
-  deletions,
-  ...(quiet ? { quiet: Struct.pick(quiet, ['additions', 'deletions']) } : {}),
+const sizeOf = (file: Omit<File, 'isAll'>, isAll: boolean): File => ({
+  ...Struct.pick(file, ['path', 'status', 'group', 'additions', 'deletions']),
+  ...(file.from === undefined ? {} : { from: file.from }),
+  ...(file.quiet ? { quiet: Struct.pick(file.quiet, ['additions', 'deletions']) } : {}),
+  isAll,
 });
 
 /** Another branch to compare with is no edit, so each has loads of its own. */
@@ -118,7 +109,9 @@ export const loadedReviews = (
     // Only the diff as a window shows it says what hides with the whitespace changes.
     const { files } = since.edits > 0 ? yield* Effect.scoped(since.open([])) : { files: [] };
 
-    return { opened: start.opened, isCopied: start.isCopied, since, files: files.map(sizeOf) };
+    const edited = files.map((file) => sizeOf(file, !since.wasChanged(file)));
+
+    return { opened: start.opened, isCopied: start.isCopied, since, files: edited };
   });
 
   const load = Effect.fn('load')(function* (reading: Reading) {

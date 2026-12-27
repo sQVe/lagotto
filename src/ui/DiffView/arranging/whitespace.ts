@@ -153,7 +153,11 @@ export const whitespaceTurning = ({
 
   const refreshHeaders = () => {
     for (const { block } of Array.from(mounted.values())) {
-      if (block.page < 0 && block.file.quiet) {
+      const { quiet: own, inWhole } = block.file;
+      const comparesQuiet = typeof inWhole === 'object' && inWhole.quiet !== undefined;
+      const saysCounts = own !== undefined || comparesQuiet;
+
+      if (block.page < 0 && saysCounts) {
         refreshHeader(block.index);
       }
     }

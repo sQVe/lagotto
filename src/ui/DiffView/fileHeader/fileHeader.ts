@@ -7,6 +7,7 @@ import { setTip } from '../../../kit/overlays/Tooltip.ts';
 import { plural } from '../../../kit/plural.ts';
 import { sinceWords } from '../../../kit/sinceWords.ts';
 import { pixels, rowHeights } from '../../../kit/style/rowHeights.ts';
+import type { FileEntry } from '../layout/reviewLayout.ts';
 
 interface Header {
   index: number;
@@ -19,6 +20,7 @@ interface Header {
     additions: number;
     deletions: number;
     unchanged?: boolean;
+    inWhole?: FileEntry['inWhole'];
   };
 }
 
@@ -35,6 +37,7 @@ interface Actions {
   left: number | undefined;
   /** What happens to whitespace changes, when the file has any that can hide. */
   whitespace: 'hidden' | 'shown' | undefined;
+  hidesWhitespace: boolean;
   turnWhitespace: (index: number) => void;
   showSource: (index: number) => void;
 }
@@ -73,6 +76,42 @@ export const countLines = ({
       text: sign + lines,
       words: plural(lines, 'line') + ' ' + kind,
     }));
+
+/** Compares a file with what the whole branch shows of it. */
+export const describeWhole = (
+  inWhole: FileEntry['inWhole'],
+  hidesWhitespace: boolean,
+): { text: string; words: string } | undefined => {
+  if (inWhole === undefined) {
+    return undefined;
+  }
+
+  if (typeof inWhole === 'string') {
+    const text = inWhole === 'same' ? 'Same as in the whole branch' : 'Not in the whole branch';
+
+    return { text, words: text };
+  }
+
+  const quiet = hidesWhitespace ? inWhole.quiet : undefined;
+  const counts = countLines(quiet ?? inWhole);
+
+  const text = inWhole.isEdited ? [] : ['No new edits'];
+  const words = [...text];
+
+  // A picture has no lines to count either, but nothing hides there.
+  if (counts.length > 0) {
+    const shown = counts.map((count) => count.text).join(' ');
+    const spoken = counts.map((count) => count.words).join(', ');
+
+    text.push('Whole branch ' + shown);
+    words.push('Whole branch: ' + spoken);
+  } else if (quiet) {
+    text.push('Whole branch only whitespace');
+    words.push('Whole branch: only whitespace');
+  }
+
+  return text.length === 0 ? undefined : { text: text.join(' · '), words: words.join('. ') };
+};
 
 export const splitPath = (path: string): { folder: string; name: string } => {
   const line = oneLine(path);
@@ -182,7 +221,9 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   const lines = countLines(block.file);
 
   // The parts of the path are drawn apart, which a screen reader would hear as two words.
-  const spoken = [shownPath, block.file.label, ...lines.map(({ words }) => words)];
+  const whole = describeWhole(block.file.inWhole, actions.hidesWhitespace);
+  const changed = lines.map(({ words }) => words);
+  const spoken = [shownPath, block.file.label, ...changed, ...(whole ? [whole.words] : [])];
 
   button.setAttribute('aria-label', spoken.join(', '));
 
@@ -204,6 +245,14 @@ export const attachHeader = (block: Header, element: HTMLElement, actions: Actio
   }
 
   button.append(counts);
+
+  if (whole) {
+    const compared = span('fileWhole', whole.text);
+
+    setTip(compared, whole.words);
+    button.append(compared);
+  }
+
   const bar = document.createElement('div');
 
   bar.className = 'fileBar';

@@ -17,8 +17,9 @@ export interface SameFiles {
   readonly isKnown: (now: number) => boolean;
 }
 
-// A file that Git stopped tracking is listed twice, as deleted and as new.
-const keyOf = ({ path, status }: ReviewedFile) => (status === 'D' ? '-' : '+') + path;
+/** A file that Git stopped tracking is listed twice, as deleted and as new. */
+export const keyOf = ({ path, status }: ReviewedFile): string =>
+  (status === 'D' ? '-' : '+') + path;
 
 /** Finds files by their path, or by their new one after a rename. */
 export const sameFiles = (
