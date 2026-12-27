@@ -1,5 +1,8 @@
 import type { Side } from '../layout/place.ts';
 
+/** Where the pointer is, and what is there. */
+export type Pointed = Pick<MouseEvent, 'clientX' | 'clientY' | 'target' | 'composedPath'>;
+
 export interface Point {
   page: number;
   line: number;
@@ -97,7 +100,7 @@ export const sideOf = (row: HTMLElement): Side =>
   row.closest('[data-deletions]') || row.dataset.lineType === 'change-deletion' ? 'left' : 'right';
 
 /** The cell of a line number under the pointer. */
-export const numberCell = (event: Event): HTMLElement | undefined =>
+export const numberCell = (event: Pick<Event, 'composedPath'>): HTMLElement | undefined =>
   event
     .composedPath()
     .find(
@@ -106,7 +109,7 @@ export const numberCell = (event: Event): HTMLElement | undefined =>
     );
 
 /** The cell under the pointer that has no line number, beside lines of only the other version. */
-export const emptyCell = (event: Event): HTMLElement | undefined =>
+export const emptyCell = (event: Pick<Event, 'composedPath'>): HTMLElement | undefined =>
   event
     .composedPath()
     .find(
@@ -157,7 +160,7 @@ export const lineCopies = (cell: HTMLElement): readonly LineCopy[] => {
 };
 
 /** The line of one version that is level with the pointer, or the last one above it. */
-export const lineBeside = (event: MouseEvent, side: Side): CodeRange | undefined => {
+export const lineBeside = (event: Pointed, side: Side): CodeRange | undefined => {
   const root = event.composedPath().find((item) => item instanceof ShadowRoot);
 
   if (!root || !root.host.matches('diffs-container')) {
@@ -174,6 +177,14 @@ export const lineBeside = (event: MouseEvent, side: Side): CodeRange | undefined
   const line = { page: pageOf(root.host), line: Math.max(0, above) };
 
   return wholeLines(side, line, line);
+};
+
+/** The start of the line whose number is under the pointer, for a drag that leaves its code. */
+export const lineStart = (event: Pointed, side: Side): Point | undefined => {
+  const cell = numberCell(event) ?? emptyCell(event);
+  const other = side === 'left' ? '[data-additions]' : '[data-deletions]';
+
+  return cell?.closest(other) === null ? lineBeside(event, side)?.first : undefined;
 };
 
 /** Marks the lines of a drawn page that are in some ranges, with their numbers, and only those. */

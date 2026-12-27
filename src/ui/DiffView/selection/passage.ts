@@ -1,4 +1,5 @@
 import { boundary } from './codeRange.ts';
+import type { Pointed } from './codeRange.ts';
 
 export interface Passage {
   rows: readonly string[];
@@ -21,7 +22,7 @@ export interface SelectedRows {
 }
 
 export const proseHit = (
-  event: MouseEvent,
+  event: Pointed,
   passages: WeakMap<Element, Passage>,
 ): Endpoint | undefined => {
   const row = event.target instanceof Element ? event.target.closest('.prose') : null;

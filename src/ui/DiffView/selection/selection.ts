@@ -4,6 +4,7 @@ import { setMenu } from '../../../kit/overlays/contextMenu.ts';
 import type { Side } from '../layout/place.ts';
 import type { Row } from '../prose/markdown.ts';
 import type { DocumentView } from '../prose/prose.ts';
+import { hit, isBeforeCaret, startAt } from './codeHit.ts';
 import {
   emptyCell,
   inOrder,
@@ -11,6 +12,7 @@ import {
   lineBeside,
   lineCopies,
   linesOf,
+  lineStart,
   markRanges,
   numberAt,
   numberCell,
@@ -19,10 +21,11 @@ import {
   sideOf,
   wholeLines,
 } from './codeRange.ts';
-import type { CodeRange, Point } from './codeRange.ts';
+import type { CodeRange, Point, Pointed } from './codeRange.ts';
 import { pickedText, selectedText } from './copiedText.ts';
 import type { Read } from './copiedText.ts';
 import { dropOwnText, noteSelection, watchCopy } from './copyKey.ts';
+import { scrollAtEdge } from './dragEdge.ts';
 import { codePaint } from './painted.ts';
 import { proseCopy, proseHit, prosePaint, proseSelected } from './passage.ts';
 import type { Endpoint, Passage, SelectedRows } from './passage.ts';
@@ -102,60 +105,6 @@ const ownParts = '.partButton, .comment';
 
 /** How many pixels the pointer can move during clicks on one spot. */
 export const stillWithin = 4;
-
-/** The character under the pointer. A selection skips the lines that its version does not have. */
-const hit = (event: MouseEvent, selecting?: Side) => {
-  const row = event
-    .composedPath()
-    .find((item) => item instanceof HTMLElement && item.hasAttribute('data-line'));
-
-  if (!(row instanceof HTMLElement)) {
-    return undefined;
-  }
-
-  const root = row.getRootNode();
-
-  if (!(root instanceof ShadowRoot)) {
-    return undefined;
-  }
-
-  const page = pageOf(root.host);
-  const side = selecting ?? sideOf(row);
-  const line = linesOf(root, side).indexOf(row);
-
-  if (line === -1) {
-    return undefined;
-  }
-
-  const caret = document.caretPositionFromPoint(event.clientX, event.clientY, {
-    shadowRoots: [root],
-  });
-
-  if (!caret || !row.contains(caret.offsetNode)) {
-    return undefined;
-  }
-
-  const range = document.createRange();
-
-  range.selectNodeContents(row);
-  range.setEnd(caret.offsetNode, caret.offset);
-
-  const point = { page, line, offset: range.toString().length };
-
-  return { side, point, text: row.textContent };
-};
-
-/** Whether the pointer is over the character before the caret, which goes to the nearest gap. */
-const isBeforeCaret = (event: MouseEvent) => {
-  const [target] = event.composedPath();
-  const root = target instanceof Node ? target.getRootNode() : undefined;
-
-  const shadowRoots = root instanceof ShadowRoot ? [root] : [];
-  const caret = document.caretPositionFromPoint(event.clientX, event.clientY, { shadowRoots });
-  const box = caret?.getClientRect();
-
-  return box ? event.clientX < box.left || event.clientY < box.top : false;
-};
 
 const isOwnPart = ({ target }: Event) =>
   target instanceof Element && target.closest(ownParts) !== null;
@@ -430,7 +379,7 @@ export const selection = (
   );
 
   /** Where the button went down last. */
-  let down = { x: 0, y: 0 };
+  let down: ReturnType<typeof startAt> = { x: 0, y: 0, column: undefined };
 
   /** An empty selection where the pointer is, and the text of that line. */
   const pressed = (event: MouseEvent): Pressed | undefined => {
@@ -548,7 +497,7 @@ export const selection = (
         return;
       }
 
-      down = { x: event.clientX, y: event.clientY };
+      down = startAt(event);
 
       if (pressAt(event)) {
         event.preventDefault();
@@ -608,6 +557,53 @@ export const selection = (
   globalThis.addEventListener('pointercancel', stopDragging, { signal });
   globalThis.addEventListener('blur', stopDragging, { signal });
 
+  /** Stretches a drag to where the pointer is, and says whether there was something to select. */
+  const extend = (event: Pointed) => {
+    if (selected?.dragging !== true) {
+      return false;
+    }
+
+    if (selected.kind === 'whole') {
+      const { anchor, picks } = selected;
+      const line = anchor && lineBeside(event, anchor.side);
+
+      if (!line) {
+        return false;
+      }
+
+      dropAgain(line);
+      selected.picks = [...picks.slice(0, -1), pickLines(anchor, line, pages())];
+    } else if (selected.kind === 'prose') {
+      const point = proseHit(event, passages);
+
+      if (point?.rows !== selected.anchor.rows) {
+        return false;
+      }
+
+      selected.focus = point;
+    } else {
+      const point = hit(event, selected.side)?.point ?? lineStart(event, selected.side);
+
+      if (!point) {
+        return false;
+      }
+
+      selected.focus = point;
+    }
+
+    paint();
+
+    return true;
+  };
+
+  scrollAtEdge({
+    node,
+    signal,
+    extend,
+    from: () => (selected?.dragging === true ? down : undefined),
+    isBound: () => selected?.kind === 'prose',
+  });
+
   node.addEventListener(
     'pointermove',
     (event) => {
@@ -621,35 +617,7 @@ export const selection = (
         return;
       }
 
-      if (selected.kind === 'whole') {
-        const { anchor, picks } = selected;
-        const line = anchor && lineBeside(event, anchor.side);
-
-        if (!line) {
-          return;
-        }
-
-        dropAgain(line);
-        selected.picks = [...picks.slice(0, -1), pickLines(anchor, line, pages())];
-      } else if (selected.kind === 'prose') {
-        const point = proseHit(event, passages);
-
-        if (point?.rows !== selected.anchor.rows) {
-          return;
-        }
-
-        selected.focus = point;
-      } else {
-        const target = hit(event, selected.side);
-
-        if (!target) {
-          return;
-        }
-
-        selected.focus = target.point;
-      }
-
-      paint();
+      extend(event);
     },
     { signal },
   );
