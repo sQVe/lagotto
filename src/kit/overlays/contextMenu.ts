@@ -191,6 +191,16 @@ const keyAnchor = (element: HTMLElement) => {
 const inMenu = (event: Event) =>
   event.composedPath().some((item) => item instanceof Element && item.role === 'menu');
 
+const isInTextField = (event: Event) => {
+  const [target] = event.composedPath();
+
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+
+  return target.isContentEditable || target.matches('input, textarea');
+};
+
 const elementAt = ({ clientX, clientY }: MouseEvent) => {
   let element = document.elementFromPoint(clientX, clientY);
   let inner = element?.shadowRoot?.elementFromPoint(clientX, clientY);
@@ -282,8 +292,10 @@ export const watch = (
     'keydown',
     (event) => {
       const shifted = event.shiftKey && event.key === 'F10';
+      const asks = shifted || event.key === 'ContextMenu';
 
-      if (shifted || event.key === 'ContextMenu') {
+      // A text field has the system's own menu, also while code around it is selected.
+      if (asks && !isInTextField(event)) {
         open(event);
       }
     },

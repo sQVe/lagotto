@@ -2,16 +2,16 @@ import { Effect } from 'effect';
 import type { FileSystem, Scope } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
-import type { SavedComment } from '../core/comments/comments.ts';
-import type { readReview } from '../core/git/git.ts';
-import { linesInWhole, linesLeft, viewedEdits, viewedSince } from '../core/git/since/carry.ts';
-import type { Carried } from '../core/git/since/carry.ts';
-import type { Since } from '../core/git/since/since.ts';
-import { addLines, countLines, noLines, removeLines, sharedLines } from '../core/lineRanges.ts';
-import type { Lines } from '../core/lineRanges.ts';
-import type { Comments, Mark, Marks, Part, Placed, ReviewError } from '../core/review.ts';
-import { keyOf } from '../core/viewed/queue.ts';
-import { commentedFiles, moveComments, placeIn } from './sinceComments.ts';
+import type { SavedComment } from '../../core/comments/comments.ts';
+import type { readReview } from '../../core/git/git.ts';
+import { linesInWhole, linesLeft, viewedEdits, viewedSince } from '../../core/git/since/carry.ts';
+import type { Carried } from '../../core/git/since/carry.ts';
+import type { Since } from '../../core/git/since/since.ts';
+import { addLines, countLines, noLines, removeLines, sharedLines } from '../../core/lineRanges.ts';
+import type { Lines } from '../../core/lineRanges.ts';
+import type { Comments, Mark, Marks, Part, Placed, ReviewError } from '../../core/review.ts';
+import { keyOf } from '../../core/viewed/queue.ts';
+import { commentedFiles, moveComments, placeIn } from './comments.ts';
 
 type Whole = Effect.Success<ReturnType<typeof readReview>>;
 

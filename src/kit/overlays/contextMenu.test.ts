@@ -6,6 +6,15 @@ import { watch } from './contextMenu.ts';
 class FakeElement extends EventTarget {
   readonly dataset: Record<string, string> = { menu: 'file' };
   readonly isConnected = true;
+  isContentEditable = false;
+
+  matches(): boolean {
+    return false;
+  }
+
+  getBoundingClientRect(): object {
+    return { x: 0, y: 0, width: 0, height: 0 };
+  }
 
   closest(): null {
     return null;
@@ -53,4 +62,26 @@ test('takes the mark off a row and gives the focus back when it ends with an ope
 
   expect(row.dataset).not.toHaveProperty('menuOpen');
   expect(page.activeElement).toBe(row);
+});
+
+test.each([
+  [false, 1],
+  [true, 0],
+])('Shift+F10 opens the menu around it, but not from a text field (%s)', (isField, opened) => {
+  const row = new FakeElement();
+  const field = new FakeElement();
+  const mount = new AbortController();
+  const send = vi.fn<() => void>();
+  const press = new Event('keydown', { cancelable: true });
+
+  field.isContentEditable = isField;
+  watch(send, mount.signal);
+
+  page.dispatchEvent(
+    Object.assign(press, { key: 'F10', shiftKey: true, composedPath: () => [field, row, page] }),
+  );
+
+  expect(send).toHaveBeenCalledTimes(opened);
+  expect(press.defaultPrevented).toBe(!isField);
+  mount.abort();
 });

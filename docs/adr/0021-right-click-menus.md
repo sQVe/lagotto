@@ -28,7 +28,9 @@ Show the hotkey of every action that has one. An open menu does not listen for t
 because typing marks the row whose name on screen starts with them. No short name starts with the
 hotkey of another row, or a reader who tries the key would mark the wrong action.
 
-Leave text fields and everything else without a menu of ours to the browser or Electron.
+Leave text fields to the system’s own menu, because it knows the spelling suggestions and the
+clipboard. A browser shows one by itself. In the desktop app the main process opens it, with
+suggestions, Cut, Copy and Paste. Everything else without a menu of ours has none there.
 
 ## Consequences
 
