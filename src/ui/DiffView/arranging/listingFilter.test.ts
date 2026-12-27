@@ -48,8 +48,10 @@ const openReview = (
   {
     listed = Array.from(contents.keys()),
     older = nothingKept,
+    leftFor = [],
   }: {
     readonly listed?: readonly number[];
+    readonly leftFor?: readonly number[];
     readonly older?: KeptReview;
   } = {},
 ) => {
@@ -121,7 +123,7 @@ const openReview = (
   const returning = returnToPlace({
     ...parts,
     older,
-    initial: {},
+    initial: { leftFor },
     signal,
     files,
     collapsed,
@@ -195,10 +197,11 @@ const openReview = (
       node.scrollTop = laid.startOf(index) + line * rowHeight;
     },
     /** Shows these files, and says what is at the top once that stands still. */
-    filter: async (next: readonly number[]) => {
+    filter: async (next: readonly number[], left: readonly number[] = []) => {
       const before = placeNow();
 
-      list.arrange(next);
+      list.arrange(next, { leftFor: left, before });
+      list.forgetLeft(left);
       returning.goBack(before, pick);
       await returning.ready();
 
@@ -212,7 +215,12 @@ const openReview = (
       {
         shown,
         now,
-      }: { readonly shown: readonly number[]; readonly now: readonly (number | undefined)[] },
+        left = [],
+      }: {
+        readonly shown: readonly number[];
+        readonly now: readonly (number | undefined)[];
+        readonly left?: readonly number[];
+      },
     ) => {
       const { chosen } = spot;
 
@@ -221,6 +229,7 @@ const openReview = (
         place: placeNow(),
         picked: chosen?.index === atTop().index ? undefined : chosen?.index,
         lost: list.leftOut(),
+        alone: list.leftAlone(),
       };
 
       const nextNow = (others: readonly number[], index: number) =>
@@ -235,7 +244,7 @@ const openReview = (
         nearIn: nextNow,
       });
 
-      const review = openReview(newer, { listed: shown, older: kept });
+      const review = openReview(newer, { listed: shown, older: kept, leftFor: left });
 
       review.start();
       await review.ready();
@@ -305,6 +314,83 @@ test('the reader is back at the same line after a load during a filter', async (
   expect(newer.spot.lost).toMatchObject({ place: { kept: { index: 2 }, order: [0, 2, 3] } });
   expect(await newer.filter([0, 1, 2, 3])).toBe('Code 41');
   expect(newer.spot.lost).toBeUndefined();
+});
+
+const other = linesOf('Other', 100);
+
+test('a file that is alone comes back at its line, also after a scroll in the one between', async () => {
+  const review = openReview([notes, code, other, readme], { listed: [1] });
+
+  review.scrollTo(1, 40);
+  expect(await review.filter([2], [1])).toBe('Other 1');
+  review.scrollTo(2, 30);
+  expect(await review.filter([3], [1, 2])).toBe('Read 1');
+  expect(await review.filter([], [1, 2])).toBeUndefined();
+  expect(await review.filter([2], [1])).toBe('Other 31');
+  expect(await review.filter([1])).toBe('Code 41');
+});
+
+test('a file that the reader left for another one does not come back at its line', async () => {
+  const review = openReview([notes, code, other], { listed: [1] });
+
+  review.scrollTo(1, 40);
+  await review.filter([2], [1]);
+  review.scrollTo(2, 30);
+  await review.filter([0]);
+  expect(await review.filter([1])).toBe('Code 1');
+});
+
+test('a load during a filter keeps the line of a file that is alone, also after a scroll', async () => {
+  const review = openReview([code, other], { listed: [0] });
+
+  review.scrollTo(0, 40);
+  await review.filter([1], [0]);
+  review.scrollTo(1, 30);
+
+  const newer = await review.load([['New', ...code], other], {
+    shown: [1],
+    now: [0, 1],
+    left: [0],
+  });
+
+  newer.scrollTo(1, 50);
+  expect(await newer.filter([0])).toBe('Code 41');
+});
+
+test('a load during two filters keeps the line of each file that is alone', async () => {
+  const review = openReview([code, other, readme], { listed: [0] });
+
+  review.scrollTo(0, 40);
+  await review.filter([1], [0]);
+  review.scrollTo(1, 30);
+  await review.filter([2], [0, 1]);
+
+  const newer = await review.load([['New', ...code], other, readme], {
+    shown: [2],
+    now: [0, 1, 2],
+    left: [0, 1],
+  });
+
+  expect(await newer.filter([1], [0])).toBe('Other 31');
+  expect(await newer.filter([0])).toBe('Code 41');
+});
+
+test('a second filter right after a load keeps the line of the file on screen', async () => {
+  const review = openReview([code, other, readme], { listed: [0] });
+
+  review.scrollTo(0, 40);
+  await review.filter([1], [0]);
+  review.scrollTo(1, 30);
+
+  const newer = await review.load([code, other, readme], {
+    shown: [1],
+    now: [0, 1, 2],
+    left: [0],
+  });
+
+  await newer.filter([2], [0, 1]);
+  expect(await newer.filter([1], [0])).toBe('Other 31');
+  expect(await newer.filter([0])).toBe('Code 41');
 });
 
 test('two loads during a filter keep the line and the picked file', async () => {

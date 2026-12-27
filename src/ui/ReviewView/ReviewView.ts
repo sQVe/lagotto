@@ -271,6 +271,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               version: model.version,
               files: review.files,
               listed: onScreen,
+              leftFor: model.leftFor,
               viewed: model.viewed,
               finishing: finishedIn(model),
               parts: model.parts,

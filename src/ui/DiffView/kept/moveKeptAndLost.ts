@@ -1,5 +1,5 @@
 import { moveKept } from './kept.ts';
-import type { KeptReview, VersionedFile } from './kept.ts';
+import type { KeptLost, KeptReview, VersionedFile } from './kept.ts';
 
 /** Moves what was kept to where the files are now, and what a filter left out as well. */
 export const moveKeptAndLost = (
@@ -19,19 +19,25 @@ export const moveKeptAndLost = (
   },
 ): KeptReview => {
   const moved = moveKept(kept, before, after, { now, near });
-  const { lost } = kept;
+  const { lost, alone = [] } = kept;
+
+  const moveLost = (left: KeptLost): KeptLost => {
+    const own = { now, near: (index: number) => nearIn(left.order, index) };
+    const { place, picked } = moveKept({ ...kept, ...left }, before, after, own);
+
+    return { place, picked, order: left.order.flatMap((index) => now(index) ?? []) };
+  };
+
+  const all = { ...moved, alone: alone.map(moveLost) };
 
   if (!lost) {
-    return moved;
+    return all;
   }
 
-  const own = { now, near: (index: number) => nearIn(lost.order, index) };
-  const { place, picked } = moveKept({ ...kept, ...lost }, before, after, own);
-
   return {
-    ...moved,
+    ...all,
     // A file that only shows because of the filter must not keep the reader from going back.
     picked: kept.picked === undefined ? undefined : moved.picked,
-    lost: { place, picked, order: lost.order.flatMap((index) => now(index) ?? []) },
+    lost: moveLost(lost),
   };
 };

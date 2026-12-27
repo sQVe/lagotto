@@ -100,7 +100,10 @@ export interface ReviewPane {
   /** Goes to the first change of a file, or to its start when it has none. */
   readonly first: (index: number) => void;
   readonly last: (index: number) => void;
-  readonly arrange: (next: readonly number[]) => void;
+  /** Shows other files, in place of those that a filter left out. */
+  readonly arrange: (next: readonly number[], leftFor: readonly number[]) => void;
+  /** Keeps the places of only these files that a filter left out. */
+  readonly forgetLeft: (leftFor: readonly number[]) => void;
   readonly choose: (next: Choice) => void;
   /** Saves comments with another key from now on. */
   readonly saveWith: (next: typeof CommentKey.Type) => void;

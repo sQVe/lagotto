@@ -277,10 +277,12 @@ Use the same review.
 3. Hold Ctrl and click another file. Expect both in the diff and the bar. Press Escape and expect
    the current file alone. Hold Ctrl and click a third file, then take one away. Expect the one that
    is left, without a bar.
-4. Search the text. Expect matches from every file, and Enter to show the file of each match. Filter
-   by kind until the current file is left out and expect the next one that matches. Press V until no
-   file is left. Open one in Done and expect it alone. Go to a generated file with N and expect it
-   open. Close it with its header and expect it to stay closed until you come back to it.
+4. Search the text. Expect matches from every file, and Enter to show the file of each match. Scroll
+   into a file and filter by kind until it is left out. Expect the next one that matches. Scroll
+   there, show all files and expect the first file at the same line as before. Filter again, click
+   another file, show all files and expect to stay in that one. Press V until no file is left. Open
+   one in Done and expect it alone. Go to a generated file with N and expect it open. Close it with
+   its header and expect it to stay closed until you come back to it.
 5. Start again with no file viewed. Mark another file as viewed from its menu in the tree and expect
    the diff to stay. Mark the first file too, reload and expect the first file that is not viewed,
    alone. Turn the choice off, reload and expect the same file first.

@@ -21,7 +21,7 @@ export interface KeptPlace {
 }
 
 /** What a filter left out, to go back to once it is listed again. */
-interface KeptLost {
+export interface KeptLost {
   /** What was at the top, unless it is still there. */
   readonly place: KeptPlace | undefined;
   /** The file that the reader had picked. */
@@ -50,6 +50,8 @@ export interface KeptReview {
   readonly findsChange?: boolean;
   /** Nothing when the reader went elsewhere since. */
   readonly lost?: KeptLost | undefined;
+  /** Where the reader was in files that a filter left out while each shows alone. */
+  readonly alone?: readonly KeptLost[];
 }
 
 export interface VersionedFile {

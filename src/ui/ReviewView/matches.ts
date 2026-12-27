@@ -8,7 +8,7 @@ import {
   openAtFirst,
 } from '../textSearch/textSearch.ts';
 import type { Ready } from './definition.ts';
-import { openFile } from './moving.ts';
+import { goInto } from './moving.ts';
 
 /** The line that holds the current match, which need not be in the file on screen. */
 const lineAt = ({
@@ -113,7 +113,7 @@ export const goToMatch = (model: Ready, wanted: number): Ready => {
   const by = 'search ' + found.query;
   const isOpen = model.openMatches.includes(file);
   const openMatches = isOpen ? model.openMatches : [...model.openMatches, file];
-  const next = { ...openFile(model, file), at, atMatch: true, openMatches, act: 'match' as const };
+  const next = { ...goInto(model, file), at, atMatch: true, openMatches, act: 'match' as const };
 
   return hasLeft(beside, by)
     ? next

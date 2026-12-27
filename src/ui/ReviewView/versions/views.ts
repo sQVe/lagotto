@@ -160,6 +160,7 @@ const returnToWhole = (model: Ready): Ready => {
     selected: same.now(model.selected) ?? left.listed[0] ?? 0,
     pointed: undefined,
     recent: same.allNow(model.recent),
+    leftFor: same.allNow(model.leftFor),
     replaced: [],
     openMatches: same.allNow(model.openMatches),
     comments: model.comments.map(move),

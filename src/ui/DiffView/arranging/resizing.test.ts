@@ -10,6 +10,8 @@ import { scroller } from '../scroll/scroller.ts';
 import { listing } from './listing.ts';
 import { resizing } from './resizing.ts';
 
+const unfiltered = { leftFor: [], before: undefined };
+
 /** A pane that, like in a browser, is as high as its track and never scrolled past its end. */
 const openPane = () => {
   const track = { style: { height: '0px' } };
@@ -194,11 +196,11 @@ const filterAndBack = (
     draw: () => undefined,
   });
 
-  list.arrange(listed);
+  list.arrange(listed, unfiltered);
   meanwhile();
   review.measure(0, 900);
   spot.checkChosen();
-  list.arrange(all);
+  list.arrange(all, unfiltered);
 };
 
 test('holds the line at the top when the review now ends above its place', () => {

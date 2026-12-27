@@ -717,6 +717,7 @@ export const viewport = (
         opened: gaps.keep(),
         ...seen.documentsNow(),
         lost: list.leftOut(),
+        alone: list.leftAlone(),
       };
     },
     sayStates(next): void {
@@ -766,12 +767,13 @@ export const viewport = (
     },
     hide: whitespaces.turn,
     // Files and pages keep their numbers, so the reading position and the open diffs survive.
-    arrange(next): void {
+    arrange(next, leftFor): void {
       const placeBefore = seen.placeNow(false);
 
-      list.arrange(next);
+      list.arrange(next, { leftFor, before: placeBefore });
       returning.goBack(placeBefore, move.pick);
     },
+    forgetLeft: list.forgetLeft,
     close(): void {
       sizes.close();
       needs.close();

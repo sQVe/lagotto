@@ -158,6 +158,25 @@ it.effect('keeps what the reader filters and selects among the edits', () =>
   }),
 );
 
+it.effect('goes back after a filter among the edits to the same file in the whole branch', () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(ReviewViewNoDeps, {});
+    const alone = { ...choices('folder'), oneFile: true };
+
+    story.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, choices: alone }));
+    story.send(found).send(pressed);
+    story.resolve(ShowLoaded, shown(1, reviewOf(['b.ts', 'c.ts'], 1))).resolve(UseVersion, used);
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    story.send(ReviewMessage.TypedOnly({ patterns: 'c.ts' }));
+    expect(story.model).toMatchObject({ selected: 1, leftFor: [0] });
+
+    story.send(pressed);
+    story.resolve(ShowLoaded, shown(2, reviewOf(all))).resolve(UseVersion, used);
+    story.send(ReviewMessage.TypedOnly({ patterns: '' }));
+    expect(story.model).toMatchObject({ selected: 1, leftFor: [] });
+  }),
+);
+
 it.effect('stays in the open file when it has edits, also the first time', () =>
   Effect.gen(function* () {
     const story = yield* start;

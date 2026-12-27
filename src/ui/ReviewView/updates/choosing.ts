@@ -10,7 +10,7 @@ import { CheckFont, FocusSetting, KeepFocus, LeaveSidebar, ReadFonts } from '../
 import { problemsAfter } from '../choicesProblem.ts';
 import { ReviewDefinition, ReviewMessage } from '../definition.ts';
 import type { Ready } from '../definition.ts';
-import { refilter, settle } from '../moving.ts';
+import { refilter, settle, settleFilter } from '../moving.ts';
 import { orderBy } from '../opening.ts';
 import { patternsByProject, stillSaving } from '../projectChoices.ts';
 import { choose, searchesAfter, searchesFor } from '../sending.ts';
@@ -59,7 +59,7 @@ export const choosingUpdates = {
     const isRearranged = grouping !== undefined || isHidden;
     const arrange = isHidden ? refilter : narrow<Ready>;
     const arranged = isRearranged ? arrange(turned, { sorted, passed }) : turned;
-    const next = settle(arranged);
+    const next = isHidden ? settleFilter(arranged) : settle(arranged);
 
     // The host finds matches in the order of the tree, and in the diff that is drawn.
     const isRedrawn = isRearranged || hideWhitespace !== undefined;

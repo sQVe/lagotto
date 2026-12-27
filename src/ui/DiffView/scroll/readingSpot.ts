@@ -75,6 +75,8 @@ export interface ReadingSpot {
    */
   chosen: Chosen | undefined;
   lost: Lost | undefined;
+  /** Where the reader was in files that were alone in the diff, while a filter shows another alone. */
+  readonly alone: Map<number, LostPlace>;
   /** Lets go of what was chosen once the reader has scrolled away from it. */
   readonly checkChosen: () => void;
   /** Makes the file at the top the chosen one, unless there is one already. */
@@ -181,6 +183,7 @@ export const readingSpot = ({
     returned: undefined,
     chosen: undefined,
     lost: undefined,
+    alone: new Map(),
     checkChosen(): void {
       const { chosen } = spot;
 

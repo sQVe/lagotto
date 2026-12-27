@@ -121,15 +121,94 @@ it.effect('one file at a time goes on when a filter leaves out the current file'
     expect(seen(story)).toEqual([2]);
     story.send(ReviewMessage.ClickedShowAll());
     story.resolve(KeepFocus, ReviewMessage.MovedFocus());
-    expect(seen(story)).toEqual([2]);
+    expect(seen(story)).toEqual([0]);
+    // The diff finds the line by itself, which a visit would keep it from.
+    expect(story.model).toMatchObject({ sequence: 0 });
 
-    for (const index of [2, 3, 0]) {
+    for (const index of [0, 1, 2]) {
       pressSpace(story, index);
     }
 
-    expect(seen(story)).toEqual([1]);
-    pressSpace(story, 1);
+    expect(seen(story)).toEqual([3]);
+    pressSpace(story, 3);
     expect(seen(story)).toEqual([]);
+  }),
+);
+
+const only = (patterns: string) => ReviewMessage.TypedOnly({ patterns });
+
+it.effect.each([
+  ['clicks', [ReviewMessage.ClickedFile({ index: 2 })], 2],
+  ['goes on to', [ReviewMessage.PressedNextFile()], 3],
+  ['selects', [ReviewMessage.ToggledFiles({ files: [3] }), ReviewMessage.ClearedSelection()], 2],
+] as const)(
+  'one file at a time stays with a file that the reader %s during a filter',
+  ([, messages, stays]) =>
+    Effect.gen(function* () {
+      const story = yield* startWithFour(true);
+
+      story.send(only('b/'));
+      expect(seen(story)).toEqual([2]);
+      messages.forEach((message) => story.send(message));
+      story.send(only(''));
+      expect(seen(story)).toEqual([stays]);
+    }),
+);
+
+it.effect('one file at a time comes back after a mark and a comment in what a filter shows', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour(true);
+
+    story.send(only('b/one.ts'));
+    story.send(ReviewMessage.PressedComment());
+    pressSpace(story, 2);
+    story.send(only(''));
+    expect(seen(story)).toEqual([0]);
+  }),
+);
+
+it.effect('one file at a time comes back to what each of two filters left out', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour(true);
+
+    story.send(only('b/'));
+    story.send(ReviewMessage.TypedQuery({ query: 'two' }));
+    expect(seen(story)).toEqual([3]);
+    story.send(ReviewMessage.TypedQuery({ query: '' }));
+    expect(seen(story)).toEqual([2]);
+    story.send(only(''));
+    expect(seen(story)).toEqual([0]);
+  }),
+);
+
+it.effect('one file at a time forgets what a filter left out once all files show', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour(true);
+
+    story.send(only('b/'));
+
+    for (const oneFile of [false, true]) {
+      story.send(ReviewMessage.PickedChoices({ changes: { oneFile } }));
+      story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { oneFile } }));
+    }
+
+    story.send(only(''));
+    expect(seen(story)).toEqual([2]);
+  }),
+);
+
+it.effect('one file at a time forgets a viewed file that does not come back after a filter', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour(true);
+
+    pressSpace(story, 0);
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    story.send(only('b/'));
+    story.send(only(''));
+    const stays = seen(story);
+
+    story.send(ReviewMessage.TypedQuery({ query: 'one' }));
+    expect(seen(story)).toEqual(stays);
   }),
 );
 
