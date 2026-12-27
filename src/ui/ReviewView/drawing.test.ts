@@ -6,8 +6,10 @@ import { Locator } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import { marks, review } from '../../../tests/reviewStories.ts';
+import { closedSwitcher } from '../switcher.ts';
 import { ReviewMessage } from './definition.ts';
-import { drawHeading } from './drawing.ts';
+import type { Ready } from './definition.ts';
+import { drawHeading, drawOpening } from './drawing.ts';
 import { formatFiles } from './opening.ts';
 
 const path = 'src/photo\u202Egnp.ts';
@@ -39,5 +41,47 @@ it.effect('the heading for screen readers has a sign for each hidden character',
     const heading = Locator.textOf(scene.get(Locator.className('detailHeading')));
 
     expect(heading).toContain('src/photo\uFFFDgnp.ts');
+  }),
+);
+
+const reading = { step: 'reading', view: 'newest', version: 1 } as const;
+const pick = { repository: review.repository, branch: review.branch };
+
+it.effect.each<[string, Ready['load'], string | undefined]>([
+  [
+    'a base that was picked',
+    { ...reading, base: { ...pick, name: 'parent' } },
+    'Comparing with parent…',
+  ],
+  ['the usual base', { ...reading, base: { ...pick, name: null } }, 'Comparing with main…'],
+  ['newer changes', reading, undefined],
+  [
+    'a base that could not load',
+    { ...reading, step: 'none', base: { ...pick, name: 'x' } },
+    undefined,
+  ],
+])('says over the review what loads: %s', ([, load, said]) =>
+  Effect.gen(function* () {
+    const Opening = Html.component({
+      name: 'Opening',
+      model: Schema.Struct({}),
+      message: ReviewMessage,
+    }).make({
+      init: () => ({}),
+      update: ({ model }) => model,
+      view: (h) =>
+        h.div.children(
+          drawOpening(h, {
+            review: { ...review, base: 'old', defaultBase: 'main', files: [] },
+            load,
+            switcher: closedSwitcher,
+          }),
+        ),
+    });
+
+    const scene = yield* HtmlScene.make(Opening, {});
+    const message = scene.query(Locator.className('openingName'));
+
+    expect(message && Locator.textOf(message)).toBe(said);
   }),
 );

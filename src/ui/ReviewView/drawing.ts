@@ -20,7 +20,6 @@ import { ReviewMessage } from './definition.ts';
 import type { Message, Ready } from './definition.ts';
 import { statusNames } from './opening.ts';
 import { describePause, pauseIn } from './pausing.ts';
-import { nextFolder } from './versions/loading.ts';
 
 type H = Html.H<Message>;
 
@@ -318,48 +317,48 @@ const describeNote = ({ base, defaultBase, baseNote }: Ready['review']) => {
   return { icon: icons.history, text };
 };
 
-/** The base that is loading. One that waits for a new try is not. */
-const readPick = ({ load }: Ready) => (load.step === 'none' ? undefined : load.base);
+/** Names what loads now to take the place of the review on screen, which still works. */
+const describeOpening = ({
+  load,
+  review,
+  switcher,
+}: Pick<Ready, 'load' | 'review' | 'switcher'>) => {
+  const { step, folder, base: pick } = load;
 
-/** The base, or the one that was picked while the review still shows the old one. */
-const describeBase = (model: Ready) => {
-  const { review } = model;
-  const { base, defaultBase } = review;
-  const pick = readPick(model);
-
-  if (!pick) {
-    const note = describeNote(review);
-
-    return { against: 'against ' + base, about: note?.text ?? base, note };
+  if (step === 'none') {
+    return undefined;
   }
 
-  const about = pick.name ?? defaultBase ?? base;
+  if (folder !== undefined) {
+    return { doing: 'Opening ', name: findListed(switcher, folder)?.name ?? 'another review' };
+  }
 
-  return { against: 'comparing with ' + about + '…', about };
+  return pick && { doing: 'Comparing with ', name: pick.name ?? review.defaultBase ?? review.base };
 };
 
-/** Says which review takes the place of this one once it is loaded. This one still works. */
-export const drawOpening = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> | null => {
-  const folder = nextFolder(model);
+/** Says what the reader waits for in the middle of the window. */
+export const drawOpening = (
+  h: H,
+  model: Pick<Ready, 'load' | 'review' | 'switcher'>,
+): Drawn<HTMLDivElement, 'div'> | null => {
+  const opening = describeOpening(model);
 
-  if (folder === undefined) {
+  if (opening === undefined) {
     return null;
   }
 
-  const name = findListed(model.switcher, folder)?.name ?? 'another review';
+  const { doing, name } = opening;
 
   return h.div
     .class('opening')
-    .children(h.p.class('openingName').children('Opening ', h.strong(name), '…'));
+    .children(h.p.class('openingName').children(doing, h.strong(name), '…'));
 };
 
 /** What the review is compared with. */
-export const drawBase = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> => {
-  const { newer } = model;
+export const drawBase = (h: H, { newer, review }: Ready): Drawn<HTMLParagraphElement, 'p'> => {
   const line = h.p.class('baseLine');
-  const isPicked = readPick(model) !== undefined;
 
-  if (newer?.branch !== undefined && !isPicked) {
+  if (newer?.branch !== undefined) {
     const elsewhere = h.span
       .class('base')
       .attr('data-outdated', '')
@@ -370,7 +369,8 @@ export const drawBase = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> =
   }
 
   const { name } = commands.base;
-  const { against, about, note } = describeBase(model);
+  const against = 'against ' + review.base;
+  const note = describeNote(review);
   const label = [against, name, ...(note ? [note.text] : [])].join(', ');
 
   const icon = note ? drawIcon(h, note.icon).class('baseNote') : null;
@@ -379,7 +379,7 @@ export const drawBase = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> =
     .class('base')
     .attr('aria-label', label)
     .attr('aria-haspopup', 'dialog')
-    .attrs(tip(name, about, keysOf(commands.base)))
+    .attrs(tip(name, note?.text ?? review.base, keysOf(commands.base)))
     .children(h.span.class('baseName').children(against), icon);
 
   return line.children(pick);
