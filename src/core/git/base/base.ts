@@ -1,7 +1,8 @@
 import { Effect } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
-import type { BaseNote, ReviewError } from '../../review.ts';
+import { ReviewError } from '../../review.ts';
+import type { BaseNote } from '../../review.ts';
 import { execute, git } from '../run.ts';
 
 export type FromGit<A> = Effect.Effect<A, ReviewError, ChildProcessSpawner.ChildProcessSpawner>;
@@ -62,6 +63,37 @@ export const readDefault = Effect.fn('readDefault')(function* (
   const ref = firstLine(remote.output) || 'refs/heads/main';
 
   return { ref, name: shorten(ref) };
+});
+
+/** Says why there is nothing to compare with. */
+export const explainNoBase = Effect.fn('explainNoBase')(function* (
+  root: string,
+  { ref, name }: Effect.Success<ReturnType<typeof readDefault>>,
+) {
+  const listed = yield* git(root, ['for-each-ref', '--format=%(refname)', ref]);
+
+  if (listed.split('\n').includes(ref)) {
+    return new ReviewError({ message: 'No common base found with ' + name + '.' });
+  }
+
+  const remotes = yield* git(root, ['remote']);
+
+  if (!remotes.split('\n').includes('origin')) {
+    const message =
+      'No default branch found. There is no remote named origin and no local branch named main.';
+
+    return new ReviewError({ message });
+  }
+
+  const fetched = yield* execute(root, ['config', '--get-all', 'remote.origin.fetch']);
+  const known = yield* git(root, ['for-each-ref', '--count=1', 'refs/remotes/origin']);
+  const isWhole = fetched.output.includes('refs/heads/*') && known !== '';
+  // A clone of one branch does not have the default one, and Git cannot point to it then.
+  const fetches = isWhole ? [] : ["git remote set-branches origin '*'", 'git fetch origin'];
+  const commands = [...fetches, 'git remote set-head origin --auto'].join(' && ');
+  const message = 'No default branch found. To set it, run: ' + commands;
+
+  return new ReviewError({ message });
 });
 
 /** The newest commits that HEAD shares with a branch. There are several once both merged a third. */
