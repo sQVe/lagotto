@@ -34,7 +34,8 @@ export const parseDiff = (
     ? 'diff --git a/file b/file\n--- a/file\n+++ a/file\n' + text
     : text;
 
-  const fileDiff = parsePatchFiles(patch.replaceAll('\0', unseen))[0]?.files[0];
+  const drawable = patch.replaceAll('\0', unseen);
+  const fileDiff = parsePatchFiles(drawable)[0]?.files[0];
 
   if (!fileDiff || fileDiff.hunks.length === 0) {
     return null;
