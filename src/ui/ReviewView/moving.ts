@@ -181,6 +181,10 @@ export const settle = (found: Ready): Ready => {
   return isAway ? moveTo(freed, 'visit', alone) : goToNearest(freed);
 };
 
+/** Whether a filter or search still leaves a file out. A viewed one does not come back with the rest. */
+const isLeftOut = (model: Ready, index: number): boolean =>
+  isSearching(model) || model.hidden.includes(index);
+
 /**
  * Settles after another filter or search. A file that it leaves out gives way to the nearest one, and
  * comes back once it is listed again. The diff finds the line there, so this is no visit.
@@ -197,10 +201,7 @@ export const settleFilter = (found: Ready): Ready => {
   const near = back ?? (stays ? selected : nearestListed(found, leftFor[0] ?? selected));
 
   if (near === undefined || near === selected) {
-    // A viewed file does not come back with the others.
-    const isLeftOut = (index: number) => isSearching(found) || found.hidden.includes(index);
-
-    return { ...found, leftFor: leftFor.filter(isLeftOut) };
+    return { ...found, leftFor: leftFor.filter((index) => isLeftOut(found, index)) };
   }
 
   const left =
