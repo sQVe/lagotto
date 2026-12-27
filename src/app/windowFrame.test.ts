@@ -25,7 +25,6 @@ test.for([
     [first],
     usual,
   ],
-  ['the usual size when it has no height', { ...saved, height: 0 }, [first, second], usual],
 ] as const)('opens the window %s', ([, window, screens, expected]) => {
   expect(frameOn(window, screens, true)).toEqual(expected);
 });
@@ -34,10 +33,6 @@ test('keeps the size where the system places the window itself', () => {
   const below = { ...first, y: 1080 };
 
   expect(frameOn({ ...saved, x: 16, y: 10 }, [below], false)).toEqual({ width: 1000, height: 700 });
-});
-
-test('opens in the usual size when the saved one is too small to use', () => {
-  expect(frameOn({ ...saved, width: 0 }, [first], false)).toEqual(usual);
 });
 
 /** A window that opened a little larger than what was asked for. */

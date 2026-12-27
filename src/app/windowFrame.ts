@@ -39,8 +39,7 @@ export const frameOn = (
   /** Wayland places the window itself, and the position that it reports is made up. */
   choosesPosition: boolean,
 ): Partial<Area> & typeof usual => {
-  // Nobody can use a window that is smaller, also when the file was changed by hand.
-  if (!saved || saved.width < leastWidth || saved.height < leastHeight) {
+  if (!saved) {
     return usual;
   }
 
