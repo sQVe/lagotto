@@ -203,6 +203,23 @@ it.live('marks and Review follow a file to its new name', () =>
       changed: [],
       queue: [],
     });
+
+    yield* files.writeFileString(root + '/waiting', 'new\n');
+
+    const other = yield* read;
+
+    yield* client.saveMarks({ marks: [{ index: other.at('waiting'), viewed: true }] });
+
+    yield* client.saveMarks({
+      marks: [],
+      places: [{ index: other.at('waiting2'), place: 'review' }],
+    });
+
+    // A new file with the old name keeps its own mark.
+    expect((yield* read).marks).toMatchObject({
+      viewed: ['viewed2', 'waiting'],
+      queue: ['waiting2'],
+    });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

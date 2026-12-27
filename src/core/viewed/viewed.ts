@@ -486,16 +486,27 @@ export const placeViewed = (
   });
 };
 
-/** Moves what is saved about files to their new names, unless something is saved there already. */
+/**
+ * Moves what is saved about files to their new names, unless something is saved there already. A
+ * window that was opened earlier does not know that a file got its old name back, so what a later one
+ * marked stays.
+ */
 export const followRenames = (
   { files, queue = [], cleared = [], ...saved }: ViewedFiles,
   renamed: readonly RenamedFile[],
+  opened = Infinity,
 ): ViewedFiles => {
+  const later = new Set(
+    files.flatMap((file) => ((file.opened ?? 0) > opened ? [keyOf(file)] : [])),
+  );
+
   const known = new Set([...files, ...queue, ...cleared].map(keyOf));
 
   const names = new Map(
     renamed.flatMap(({ path, from }) =>
-      known.has(keyOf({ path, deleted: false })) ? [] : [[from, path]],
+      known.has(keyOf({ path, deleted: false })) || later.has(keyOf({ path: from, deleted: false }))
+        ? []
+        : [[from, path]],
     ),
   );
 

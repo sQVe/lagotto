@@ -99,7 +99,10 @@ export const savedViewed = (
       const now = yield* Clock.currentTimeMillis;
 
       yield* changeSaved(fileOf(place), (saved) =>
-        placeViewed(markViewed(followRenames(saved, renamed), marks, { opened, now }), places),
+        placeViewed(
+          markViewed(followRenames(saved, renamed, opened), marks, { opened, now }),
+          places,
+        ),
       );
     }),
     saveBase: (place, base, replaces) =>

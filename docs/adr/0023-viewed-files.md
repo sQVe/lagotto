@@ -72,8 +72,8 @@ a move does. Git shows a deleted file as another one, so that one starts outside
 When Git shows a file as renamed, what is saved under its old name goes with it: its marks, its
 place in the list and that it was cleared. The rename itself then counts like a new mode, so a
 viewed file comes back first in the list with no lines left. What is saved under the new name
-already wins. The host moves what is saved with the next mark or move of that file, so loading
-writes nothing.
+already wins, and so does a mark under the old name from a window that was opened later. The host
+moves what is saved with the next mark or move of that file, so loading writes nothing.
 
 Files that were cleared without reading them are in a list of their own, so clearing never touches a
 mark. Each has one fingerprint for all that it changes and one for all that it holds, which is

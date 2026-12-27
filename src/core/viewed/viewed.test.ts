@@ -901,6 +901,14 @@ test('marks, Review and cleared files follow a rename, but not over what the new
   expect(next.cleared).toEqual([{ ...at('cleared2'), print: 'p' }]);
 });
 
+test('a window opened before a file got its old name back leaves later marks there', () => {
+  const before: ViewedFiles = { files: [{ ...at('one.ts'), ...saved, opened: 5 }] };
+  const renamed = [{ from: 'one.ts', path: 'two.ts' }];
+
+  expect(followRenames(before, renamed, 4)).toEqual(before);
+  expect(followRenames(before, renamed, 5).files[0]?.path).toBe('two.ts');
+});
+
 test('the mark of a deleted file does not follow a rename', () => {
   const gone: ViewedFiles = { files: [{ path: 'one.ts', deleted: true, ...saved }] };
 

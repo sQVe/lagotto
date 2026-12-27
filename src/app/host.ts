@@ -297,8 +297,8 @@ export const host = Effect.fn('host')(function* (
       all.push({ ...markedFile(file), viewed: adding, changes, lines, shown });
     }
 
-    const touched = new Set([...marks, ...moved].map(({ index }) => index));
-    const renamed = renamedFiles(review.files.filter((_, index) => touched.has(index)));
+    const touched = new Set([...marks, ...moved].map(({ index }) => review.files[index]?.path));
+    const renamed = renamedFiles(review.files).filter(({ path }) => touched.has(path));
 
     return yield* viewed.save(review.place, { marks: all, places, renamed }, opened);
   });
