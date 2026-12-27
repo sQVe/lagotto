@@ -409,6 +409,45 @@
   bottom: 50%;
 }
 
+/* Fades the diff, which stays in place and in use until the other review is there. */
+.opening {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  pointer-events: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--color-surface);
+    opacity: 0.75;
+  }
+}
+
+.openingName {
+  position: relative;
+  max-width: min(60ch, 100%);
+  margin: 0;
+  padding: var(--space-5) var(--space-7);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-group);
+  background: var(--color-surface-raised);
+  box-shadow: 0 4px 18px var(--color-shadow);
+  color: var(--color-text-quiet);
+  font-size: var(--text-reading);
+  text-align: center;
+  overflow-wrap: anywhere;
+
+  > strong {
+    color: var(--color-text);
+    font-weight: 600;
+  }
+}
+
 /* Only screen readers need these. Kept at the top, because hidden
    text at the bottom edge would make the page scroll. */
 .detailHeading,
@@ -425,6 +464,9 @@
 /* Away from the sidebar, so that nothing covers how many files are hidden. */
 .alerts {
   position: fixed;
+
+  /* Above the fade while another review opens. */
+  z-index: 5;
   right: var(--space-6);
   bottom: var(--space-6);
   display: flex;
@@ -699,6 +741,12 @@
       inset: 0;
       z-index: 6;
     }
+  }
+
+  /* Over what was opened too, which covers the diff. */
+  .review[data-beside]:not(:has(.besideTop)) .opening {
+    position: fixed;
+    z-index: 7;
   }
 
   /* A list takes the place of the files, so that the diff it moves stays in view. */

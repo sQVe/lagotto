@@ -630,20 +630,27 @@ it.effect('says why the branches cannot be listed', () =>
   }),
 );
 
-it.effect('names the branch that is opening in the header', () =>
+it.effect.each([
+  ['the diff', loaded],
+  ['a review without changes', { ...loaded, review: { ...review, files: [] } }],
+] as const)('names the branch that is opening over %s', ([, shown]) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const opening = Locator.text('Opening other…');
+    const empty = Locator.text('No changes since the merge base.');
 
-    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+    scene.resolve(ReadReview, ReviewMessage.LoadedReview(shown)).expectMount(ResizePanel({}));
+    scene.expect(opening).toBeAbsent();
     scene.click(HtmlLocator.role('button', { name: 'topic' }));
     scene.expectMount(RestPointer({})).expectMount(IgnoreHeldEnter({})).keepPending(FindBranches);
     scene.keydown(HtmlLocator.role('combobox', { name: 'Go to branch or project' }), 'Enter');
     scene.resolve(FindBranches, ReviewMessage.FoundBranches({ repository: '', found }));
     scene.resolve(FadeSwitcher, ReviewMessage.FadedSwitcher());
     scene.resolve(FocusDiff, ReviewMessage.FocusedDiff());
-    scene.expect(Locator.text('opening other…')).toExist();
+    scene.expect(opening).toExist();
+    scene.expect(empty).toBeAbsent();
     scene.resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'It is gone.' }));
-    scene.expect(Locator.text('against main')).toExist();
+    scene.expect(opening).toBeAbsent();
   }),
 );
 

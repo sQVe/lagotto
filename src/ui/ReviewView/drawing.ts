@@ -338,15 +338,19 @@ const describeBase = (model: Ready) => {
   return { against: 'comparing with ' + about + '…', about };
 };
 
-/** Names the branch that takes the place of this one once it is loaded. */
-const describeOpening = (model: Ready) => {
+/** Says over the diff which review takes its place once it is loaded. The old one still works. */
+export const drawOpening = (h: H, model: Ready): Drawn<HTMLDivElement, 'div'> | null => {
   const folder = nextFolder(model);
 
   if (folder === undefined) {
-    return undefined;
+    return null;
   }
 
-  return 'opening ' + (findListed(model.switcher, folder)?.name ?? 'another branch') + '…';
+  const name = findListed(model.switcher, folder)?.name ?? 'another review';
+
+  return h.div
+    .class('opening')
+    .children(h.p.class('openingName').children('Opening ', h.strong(name), '…'));
 };
 
 /** What the review is compared with. */
@@ -354,12 +358,6 @@ export const drawBase = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> =
   const { newer } = model;
   const line = h.p.class('baseLine');
   const isPicked = readPick(model) !== undefined;
-
-  const opening = describeOpening(model);
-
-  if (opening !== undefined) {
-    return line.class('base').children(opening);
-  }
 
   if (newer?.branch !== undefined && !isPicked) {
     const elsewhere = h.span
@@ -387,8 +385,15 @@ export const drawBase = (h: H, model: Ready): Drawn<HTMLParagraphElement, 'p'> =
   return line.children(pick);
 };
 
-export const describeEmpty = ({ base, defaultBase }: Ready['review']): string =>
-  'No changes since ' + (defaultBase === undefined ? 'the merge base' : base) + '.';
+/** Fills the place of the diff in a review without files. */
+export const drawEmpty = (h: H, model: Ready): Drawn<HTMLElement, 'section'> => {
+  const { base, defaultBase } = model.review;
+  const since = defaultBase === undefined ? 'the merge base' : base;
+
+  return h.section
+    .class('detail', 'notice')
+    .children(drawOpening(h, model) ?? 'No changes since ' + since + '.');
+};
 
 /** Without the sidebar, says that the diff is not with the default branch. */
 export const drawOtherBase = (
