@@ -66,6 +66,9 @@ const holders: Readonly<Record<string, readonly [string, string]>> = {
 const isNamed = (property: Node | null, { text }: Node) =>
   property !== null && property.type !== 'identifier' && unquote(property) === text;
 
+/** Expressions with a name that only they know. */
+const withOwnName = new Set(['function_expression', 'generator_function', 'class']);
+
 /** Deeper code is generated, and following it could use up the stack. */
 const deepest = 1000;
 
@@ -335,21 +338,36 @@ const visitTree = (rootNode: Node) => {
   return { reading, unsure, doubtful };
 };
 
-/** An assignment to `module.exports` that always runs gives away the name on its right. */
-const exportAssigned = ({ given, exported, top }: Reading) => {
-  const [node, ...others] = given;
+/** Finds what an assignment gives: what its name stands for, or a function or class with a name. */
+const givenBy = (assignment: Node, { references }: Reading) => {
+  const right = assignment.childForFieldName('right');
+  const isExpression = right !== null && withOwnName.has(right.type);
+  const name = isExpression ? right.childForFieldName('name') : right;
 
-  if (!node || top.bindings.has('module')) {
+  return references.find(({ node }) => isSame(node, name))?.find();
+};
+
+const exportAssigned = (reading: Reading) => {
+  const { given, exported, reachable, top } = reading;
+
+  if (given.length === 0 || top.bindings.has('module')) {
     return;
   }
 
-  const right = node.childForFieldName('right');
-  const isAlways = others.length === 0 && node.parent?.parent?.type === 'program';
-  const isName = isAlways && right?.type === 'identifier';
+  let link: Link | undefined;
 
-  const find = isName ? linkTo(right, top, every) : () => undefined;
+  for (const assignment of given) {
+    link = givenBy(assignment, reading);
 
-  exported.set(assigned, find);
+    if (link && 'binding' in link) {
+      reachable.add(link.binding);
+    }
+  }
+
+  // Only a single assignment that always runs tells what an import gets.
+  const isAlways = given.length === 1 && given[0]?.parent?.parent?.type === 'program';
+
+  exported.set(assigned, () => (isAlways ? link : undefined));
 };
 
 /** Whether an object holds what a name stands for under the same name. */
