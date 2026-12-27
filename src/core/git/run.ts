@@ -1,7 +1,7 @@
 import { Buffer, isUtf8 } from 'node:buffer';
 import { resolve } from 'node:path';
 
-import { Effect, FileSystem, Option, Predicate, Stream } from 'effect';
+import { Effect, FileSystem, Predicate, Stream } from 'effect';
 import type { PlatformError } from 'effect';
 import { ChildProcess } from 'effect/process';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -116,17 +116,25 @@ const locate = Effect.fn('locate')(function* (
 export const findTop = (folder: string): ReturnType<typeof locate> =>
   locate(folder, '--show-toplevel');
 
+/** Finds the folder that Git uses from here, if any. */
+const findGitFolder = (folder: string) =>
+  locate(folder, '--absolute-git-dir').pipe(Effect.orElseSucceed(() => undefined));
+
 /**
  * Finds the repository that a folder is in. With `core.worktree`, its files can be in a folder
  * without its `.git`. Then Git runs in a folder in `scratch` that points to the repository.
  */
 export const findPlace = Effect.fn('findPlace')(function* (folder: string, scratch: string) {
   const fs = yield* FileSystem.FileSystem;
-  const top = yield* findTop(folder);
-  const gitFolder = yield* locate(folder, '--absolute-git-dir');
-  const found = yield* Effect.option(locate(top, '--absolute-git-dir'));
 
-  if (Option.contains(found, gitFolder) && (yield* fs.exists(top + '/.git'))) {
+  const [top, gitFolder] = yield* Effect.all(
+    [findTop(folder), locate(folder, '--absolute-git-dir')],
+    { concurrency: 'unbounded' },
+  );
+
+  const found = top === folder ? gitFolder : yield* findGitFolder(top);
+
+  if (found === gitFolder && (yield* fs.exists(top + '/.git'))) {
     return { root: top, top } satisfies Place;
   }
 

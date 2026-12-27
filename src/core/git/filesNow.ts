@@ -45,8 +45,11 @@ interface FilesNow {
   readonly seen: ReadonlyMap<BytePath, Seen>;
 }
 
+/** Finds the commit to compare with, if there is one. */
+type FindBase<R> = Effect.Effect<string | undefined, ReviewError, R>;
+
 interface FileWatch<R> {
-  readonly read: Effect.Effect<FilesNow, ReviewError, R>;
+  readonly read: (findBase: FindBase<R>) => Effect.Effect<FilesNow, ReviewError, R>;
   /** Copies the index as it is now and gives the path. The next copy with the same name replaces it. */
   readonly copyIndex: (name: string) => Effect.Effect<string, ReviewError>;
 }
@@ -122,14 +125,11 @@ const hashFile = async (place: Buffer, signal: AbortSignal) => {
 export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   {
     top,
-    findBase,
     findFolded,
     scratch,
   }: {
     /** The folder that the paths of the files start from. */
     readonly top: string;
-    /** Finds the commit to compare with, if there is one. */
-    readonly findBase: Effect.Effect<string | undefined, ReviewError, R>;
     /** Finds the files whose changes the branch hides from Git. */
     readonly findFolded: (
       base: string,
@@ -153,9 +153,16 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
   });
 
   const readLine = (args: string[]) => Effect.map(read(args), (output) => output.slice(0, -1));
-  const gitFolder = yield* readLine(['rev-parse', '--absolute-git-dir']);
-  const { bytes: fileMode } = yield* run(['config', '--type=bool', 'core.fileMode']);
-  const ignoresMode = fileMode.toString().trim() === 'false';
+
+  const [gitFolder, fileMode] = yield* Effect.all(
+    [
+      readLine(['rev-parse', '--absolute-git-dir']),
+      run(['config', '--type=bool', 'core.fileMode']),
+    ],
+    { concurrency: 'unbounded' },
+  );
+
+  const ignoresMode = fileMode.bytes.toString().trim() === 'false';
 
   const isInGitFolder = (name: string) =>
     Effect.isSuccess(attempt(() => access(encode(gitFolder + '/' + name))));
@@ -294,7 +301,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
     );
   });
 
-  const readDifferences = Effect.fnUntraced(function* () {
+  const readDifferences = Effect.fnUntraced(function* (findBase: FindBase<R>) {
     const base = yield* findBase;
     const files = new Map<BytePath, FileState[]>();
 
@@ -364,11 +371,11 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
 
   return {
     copyIndex,
-    read: Effect.gen(function* () {
+    read: Effect.fnUntraced(function* (findBase: FindBase<R>) {
       // A rebase can start or end while the files are read.
       const wasRebasing = yield* isRebasing;
 
-      const [head, differences] = yield* Effect.all([readBranch(), readDifferences()], {
+      const [head, differences] = yield* Effect.all([readBranch(), readDifferences(findBase)], {
         concurrency: 'unbounded',
       });
 
@@ -377,7 +384,7 @@ export const fileWatch = Effect.fn('fileWatch')(function* <R>(
         ...differences,
         isRebasing: wasRebasing || (yield* isRebasing),
       };
-    }).pipe(looking.withPermits(1)),
+    }, looking.withPermits(1)),
   };
 });
 

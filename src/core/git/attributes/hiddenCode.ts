@@ -126,7 +126,8 @@ export const findFolded = Effect.fn('findFolded')(function* (
   return [...onDisk, ...onlyStaged];
 });
 
-const namesOf = ({ path, from = path }: Entry) => [path, from];
+/** The name of a file, and the one it had before. */
+export const namesOf = ({ path, from = path }: Entry): string[] => [path, from];
 
 /** Whether Git says that the content differs, in place of lines. */
 const isBinary = ({ stops = [] }: Entry) => stops.some(([, line]) => line === 0);

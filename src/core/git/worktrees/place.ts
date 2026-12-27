@@ -16,11 +16,8 @@ const readFolder = Effect.fnUntraced(function* (root: string, which: string) {
 export const readRepository = (root: string): ReturnType<typeof readFolder> =>
   readFolder(root, '--git-common-dir');
 
-/**
- * What marks and comments belong to, and the repository. Without a branch, they belong to the
- * worktree.
- */
-export const readPlace = Effect.fn('readPlace')(function* (root: string) {
+/** The full name of the branch, or nothing without one. */
+export const readBranch = Effect.fn('readBranch')(function* (root: string) {
   const head = yield* execute(root, ['symbolic-ref', '--quiet', 'HEAD']);
 
   // Git answers 1 without a branch.
@@ -29,9 +26,18 @@ export const readPlace = Effect.fn('readPlace')(function* (root: string) {
   }
 
   // A name need not be UTF-8, and decoding could make two of them the same.
-  const branch = head.valid ? head.output.slice(0, -1) : head.bytes.toString('hex');
+  return head.valid ? head.output.slice(0, -1) : head.bytes.toString('hex');
+});
 
-  const shared = yield* readRepository(root);
+/**
+ * What marks and comments belong to, and the repository. Without a branch, they belong to the
+ * worktree.
+ */
+export const readPlace = Effect.fn('readPlace')(function* (root: string) {
+  const [branch, shared] = yield* Effect.all([readBranch(root), readRepository(root)], {
+    concurrency: 'unbounded',
+  });
+
   const repository = branch === '' ? yield* readFolder(root, '--absolute-git-dir') : shared;
 
   return { place: { repository, branch }, repository: shared };
