@@ -464,6 +464,7 @@ imports = [
   "core/choices",
   "core/lineRanges",
   "core/review",
+  "ui/DiffView/acts",
   "ui/DiffView/comments",
   "ui/DiffView/kept",
   "ui/DiffView/pageReaders",
@@ -471,6 +472,10 @@ imports = [
   "ui/DiffView/viewport",
   "ui/reload/sameFiles",
 ]
+
+[modules."ui/DiffView/acts"]
+path = "src/ui/DiffView/acts.ts"
+imports = []
 
 [modules."ui/DiffView/arranging/codeArranging"]
 path = "src/ui/DiffView/arranging/codeArranging.ts"
@@ -1267,6 +1272,7 @@ imports = [
   "ui/ActionMenu",
   "ui/CommandMenu",
   "ui/DiffView/DiffView",
+  "ui/DiffView/acts",
   "ui/DiffView/codeColors",
   "ui/DiffView/comments",
   "ui/DiffView/gaps",

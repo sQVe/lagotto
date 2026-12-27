@@ -59,11 +59,11 @@ const isForOthers = (event: KeyboardEvent) => {
   return isModified || isTaken || isForField(event);
 };
 
-const isLetter = (key: string) => key.length === 1 && key !== ' ' && !shared.has(key);
+const isLetter = (key: string) => key.length === 1 && key !== ' ';
 
 /** What a key means outside the list. The diff says itself when Escape is not for a selection. */
 const meaningOf = (key: string, event: KeyboardEvent): Pressed | undefined => {
-  if (key === commands.comment.key && !event.shiftKey && isIn(event, '.beside[data-comments]')) {
+  if (key === commands.comment.key && isIn(event, '.beside[data-comments]')) {
     return 'reviewComment';
   }
 
@@ -82,6 +82,34 @@ const meaningOf = (key: string, event: KeyboardEvent): Pressed | undefined => {
   return keys[key];
 };
 
+const pressKey = (area: HTMLElement, event: KeyboardEvent, send: (pressed: Pressed) => void) => {
+  const typed = event.key.toLowerCase();
+
+  // With Shift, a letter is another key, and none of those has a meaning here.
+  if (event.shiftKey && isLetter(typed)) {
+    event.stopPropagation();
+
+    return;
+  }
+
+  const list = isIn(event, lists) ? area.querySelector(lists) : null;
+  const key = isLetter(typed) ? typed : event.key;
+  const hasWalked = list !== null && walk(list, key);
+  const pressed = hasWalked ? undefined : meaningOf(key, event);
+
+  if (hasWalked || pressed) {
+    event.preventDefault();
+    event.stopPropagation();
+  } else if (isLetter(key) && !shared.has(key)) {
+    // The other letters act on the diff, which the reader is not in.
+    event.stopPropagation();
+  }
+
+  if (pressed) {
+    send(pressed);
+  }
+};
+
 export const press = (
   area: HTMLElement,
   event: KeyboardEvent,
@@ -91,22 +119,7 @@ export const press = (
     return;
   }
 
-  const list = isIn(event, lists) ? area.querySelector(lists) : null;
-  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  const hasWalked = list !== null && walk(list, key);
-  const pressed = hasWalked ? undefined : meaningOf(key, event);
-
-  if (hasWalked || pressed) {
-    event.preventDefault();
-    event.stopPropagation();
-  } else if (isLetter(key)) {
-    // The other letters act on the diff, which the reader is not in.
-    event.stopPropagation();
-  }
-
-  if (pressed) {
-    send(pressed);
-  }
+  pressKey(area, event, send);
 };
 
 /** Handles the keys inside the area, so that none of them acts on the diff beside it. */

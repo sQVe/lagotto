@@ -46,9 +46,9 @@ afterEach(() => {
 });
 
 /** Presses a key on the second of three rows. Says which one has the focus then, and what else it did. */
-const pressInList = (key: string) => {
+const pressInList = (key: string, shiftKey = false) => {
   const asked: string[] = [];
-  const keys = { key, ctrlKey: false, metaKey: false, altKey: false, isComposing: false };
+  const keys = { key, shiftKey, ctrlKey: false, metaKey: false, altKey: false, isComposing: false };
   const composedPath = () => [page.activeElement, list];
   const event = Object.assign(new Event('keydown'), { ...keys, composedPath });
   const area = new FakeElement('.beside');
@@ -85,4 +85,8 @@ test.each([
   ['v', false],
 ])('whether %s in the area acts on the whole review: %s', (key, reachesReview) => {
   expect(pressInList(key)).toEqual({ row: 1, asked: [], reachesReview });
+});
+
+test.each(['J', 'K', 'R', 'C'])('Shift and %s do nothing in the area', (key) => {
+  expect(pressInList(key, true)).toEqual({ row: 1, asked: [], reachesReview: false });
 });

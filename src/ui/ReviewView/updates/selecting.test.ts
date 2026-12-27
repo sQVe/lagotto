@@ -249,7 +249,7 @@ it.effect('Space goes on from a viewed file and never takes its mark back', () =
   }),
 );
 
-it.effect('N, P and Space stay within several selected files', () =>
+it.effect('Shift+J, Shift+K and Space stay within several selected files', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();
 

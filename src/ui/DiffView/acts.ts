@@ -1,0 +1,31 @@
+import { Schema } from 'effect';
+
+/** What the review can ask of a diff, for a file or a direction. */
+export const Act = Schema.Literals([
+  'visit',
+  'open',
+  'pick',
+  'file',
+  'part',
+  'step',
+  'first',
+  'last',
+  'match',
+  'line',
+  'leave',
+  'leaveForMatch',
+  'leaveForFile',
+  'return',
+  'toggle',
+  'turnWhole',
+  'turnView',
+  'collapseAll',
+  'expandAll',
+  'copy',
+  'comment',
+  'fileComment',
+  'leaveNote',
+  'showNote',
+  'name',
+  'locate',
+]);

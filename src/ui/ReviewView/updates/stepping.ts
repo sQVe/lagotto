@@ -3,7 +3,7 @@ import { sayAgain } from '../../reload/announce.ts';
 import { nextUnviewed } from '../../viewed.ts';
 import { WaitForNotice } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
-import { leaveVisit, stepChange, stepFile } from '../moving.ts';
+import { leaveForFile, leaveVisit, stepChange, stepFile } from '../moving.ts';
 import { pauseBefore } from '../pausing.ts';
 import { goAfter, searchesAfter } from '../sending.ts';
 
@@ -54,7 +54,7 @@ export const steppingUpdates = {
       return context.set(paused).run(WaitForNotice.make({}));
     }
 
-    const next = stepFile(model, 1);
+    const next = leaveForFile(model, 1);
 
     return context.set(next).run(...searchesAfter(model, next));
   }),
@@ -71,7 +71,7 @@ export const steppingUpdates = {
       return context.set(paused).run(WaitForNotice.make({}));
     }
 
-    const next = stepFile(model, -1);
+    const next = leaveForFile(model, -1);
 
     return context.set(next).run(...searchesAfter(model, next));
   }),

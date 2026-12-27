@@ -40,8 +40,8 @@ export const commands = {
   search: { name: 'Search text in changes', key: 'f', modified: true },
   nextChange: { name: 'Next change', key: 'j', modified: false },
   previousChange: { name: 'Previous change', key: 'k', modified: false },
-  nextFile: { name: 'Next file', key: 'n', modified: false },
-  previousFile: { name: 'Previous file', key: 'p', modified: false },
+  nextFile: { name: 'Next file', key: 'j', modified: false, shifted: true },
+  previousFile: { name: 'Previous file', key: 'k', modified: false, shifted: true },
   viewedChange: { name: 'Mark change or selected lines as viewed', key: ' ', modified: false },
   viewed: { name: 'Mark file as viewed', key: 'v', modified: false },
   reviewComment: { name: 'Comment on whole review', key: 'c', modified: true, shifted: true },
@@ -107,8 +107,8 @@ export const hotkey = <M>(
     message,
     ctrl: modified && !onMac,
     meta: modified && onMac,
-    // Omitted ignores Shift. Explicit false reserves Shift for another command.
-    ...(shifted === undefined ? {} : { shift: shifted }),
+    // A letter with Shift is another key. With Ctrl or ⌘ too, only a command that names Shift needs it.
+    ...(shifted === undefined && modified ? {} : { shift: shifted ?? false }),
     whileTyping,
     whileModal,
   }));

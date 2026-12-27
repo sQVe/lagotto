@@ -1,3 +1,5 @@
+import { Struct } from 'effect';
+
 import type { HiddenCode } from '../arranging/hiddenCode.ts';
 import { blockWith, closestCode, stretchesIn } from '../arranging/quietDiff.ts';
 import type { Gaps } from '../gaps/gaps.ts';
@@ -7,6 +9,7 @@ import type { Layout, Spot } from '../layout/place.ts';
 import type { Documents } from '../layout/reviewLayout.ts';
 import type { ReviewDrawing } from '../pages/reviewDrawing.ts';
 import { leadLines } from '../partMarks/currentStop.ts';
+import type { Chosen } from '../partMarks/currentStop.ts';
 import type { Moving } from './moving.ts';
 import type { ReadingSpot, TopPlace } from './readingSpot.ts';
 
@@ -18,6 +21,7 @@ export interface Aim extends Spot {
 
 interface Context {
   readonly signal: AbortSignal;
+  readonly node: Pick<HTMLElement, 'clientHeight' | 'scrollTop'>;
   readonly laid: Pick<LaidOut, 'plan'>;
   readonly documents: Pick<Documents, 'rendered'>;
   readonly gaps: Gaps;
@@ -37,17 +41,24 @@ interface Context {
   readonly settleLine: () => void;
 }
 
+interface Left {
+  readonly place: TopPlace;
+  /** The current file, which is not at the top when the diff ends below it. */
+  readonly chosen: Pick<Chosen, 'index' | 'change'> | undefined;
+}
+
 /** Goes to a line that something outside the diff points at. */
 export interface LineJump {
   /** Goes to a line of a file, or to the code closest to it, and opens the file. */
   readonly toLine: (index: number, line: Aim) => void;
-  /** Remembers what is at the top, for `goBack`. */
+  /** Remembers what is at the top and which file is current, for `goBack`. */
   readonly remember: () => void;
   readonly goBack: () => void;
 }
 
 export const lineJump = ({
   signal,
+  node,
   laid,
   documents,
   gaps,
@@ -64,7 +75,7 @@ export const lineJump = ({
   cancelSwap,
   settleLine,
 }: Context): LineJump => {
-  const left: TopPlace[] = [];
+  const left: Left[] = [];
   /** Tells a jump whether a newer one came after it. */
   let jumps = 0;
 
@@ -152,19 +163,41 @@ export const lineJump = ({
       }
     },
     remember(): void {
-      left.push(list.placeAtTop());
+      spot.checkChosen();
+
+      const place = list.placeAtTop();
+      const chosen = spot.chosen && Struct.pick(spot.chosen, ['index', 'change']);
+
+      left.push({ place, chosen });
     },
     goBack(): void {
-      const place = left.pop();
+      const last = left.pop();
 
-      if (place) {
+      if (last) {
+        const { place } = last;
+
+        // A filter can have taken the file out of the diff since.
+        const chosen =
+          last.chosen && laid.plan.starts.has(last.chosen.index) ? last.chosen : undefined;
+
         clearSelection();
         cancelSwap();
         spot.chosen = undefined;
         spot.held = undefined;
         spot.lost = undefined;
         spot.returnTo(place.anchor, place.delta);
+
+        if (chosen) {
+          const { scrollTop: scroll, clientHeight: viewport } = node;
+
+          spot.chosen = { ...chosen, settling: false, scroll, viewport };
+        }
+
         screen.draw();
+
+        if (chosen) {
+          move.pick(chosen.index);
+        }
       }
     },
   };

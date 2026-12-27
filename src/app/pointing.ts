@@ -10,7 +10,8 @@ const isIn = (event: Event, selector: string) =>
 const movesInList = (event: KeyboardEvent) => {
   const { key } = event;
   const inTree = treeKeys.has(key) && isIn(event, '[role="treeitem"]');
-  const inList = listKeys.has(key) && isIn(event, '.matchList, .besideList');
+  const isOther = event.shiftKey && key.length === 1;
+  const inList = listKeys.has(key) && !isOther && isIn(event, '.matchList, .besideList');
   const entersList = key === 'ArrowDown' && isIn(event, '.textQuery');
 
   return inTree || inList || entersList;

@@ -429,7 +429,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
         }),
         drawSetting('oneFile', {
           name: oneFileName,
-          about: 'Show each file alone. Go on with N, P or Space.',
+          about: 'Show each file alone. Go on with Shift+J, Shift+K or Space.',
           control: switchControl(h, {
             id: controlOf('oneFile'),
             label: oneFileName,

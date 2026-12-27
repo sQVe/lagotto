@@ -19,7 +19,7 @@ import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveMarks } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
-it.effect('N and P follow the files listed, in their order, and stop at the ends', () =>
+it.effect('Shift+J and Shift+K follow the files listed, in their order, and stop at the ends', () =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
     const heading = scene.expect(HtmlLocator.role('heading', { level: 2 }));
@@ -34,15 +34,17 @@ it.effect('N and P follow the files listed, in their order, and stop at the ends
 
     scene.resolve(ReadReview, folders).expectMount(ResizePanel({}));
     heading.toHaveText('docs/guide.md, Modified');
-    scene.fireDocument('keydown', { key: 'p' });
+    scene.fireDocument('keydown', { key: 'K', shift: true });
     heading.toHaveText('docs/guide.md, Modified');
-    scene.fireDocument('keydown', { key: 'n' });
+    scene.fireDocument('keydown', { key: 'J', shift: true });
     heading.toHaveText('src/a.test.ts, Modified');
-    scene.fireDocument('keydown', { key: 'n' }).fireDocument('keydown', { key: 'n' });
+    scene.fireDocument('keydown', { key: 'J', shift: true });
+    scene.fireDocument('keydown', { key: 'J', shift: true });
     heading.toHaveText('src/a.ts, Modified');
 
     scene.childEmit(FileFilter, { _tag: 'TypedQuery', query: '.ts' });
-    scene.fireDocument('keydown', { key: 'p' }).fireDocument('keydown', { key: 'p' });
+    scene.fireDocument('keydown', { key: 'K', shift: true });
+    scene.fireDocument('keydown', { key: 'K', shift: true });
     heading.toHaveText('src/a.test.ts, Modified');
   }),
 );
@@ -56,9 +58,39 @@ it.effect('goes to a closed file without opening it', () =>
     story.send(ReviewMessage.PressedPreviousChange());
     expect(story.model).toMatchObject({ act: 'step', target: -1, sequence: 2 });
     story.send(ReviewMessage.PressedNextFile());
-    expect(story.model).toMatchObject({ selected: 1, act: 'visit', target: 1, sequence: 3 });
+    expect(story.model).toMatchObject({ selected: 1, act: 'leaveForFile', target: 1, sequence: 3 });
     story.send(ReviewMessage.ClickedFile({ index: 1 }));
     expect(story.model).toMatchObject({ selected: 1, act: 'visit', target: 1, sequence: 4 });
+  }),
+);
+
+it.effect('goes back over each file that Shift+J went to, and no further', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    story.send(ReviewMessage.PressedNextFile()).send(ReviewMessage.PressedNextFile());
+    expect(story.model).toMatchObject({ selected: 2 });
+    story.send(ReviewMessage.WentBackInDiff());
+    expect(story.model).toMatchObject({ selected: 1, act: 'return' });
+    story.send(ReviewMessage.WentBackInDiff());
+    expect(story.model).toMatchObject({ selected: 0, act: 'return', beside: { back: [] } });
+    story.send(ReviewMessage.PressedPreviousFile());
+    expect(story.model).toMatchObject({ selected: 0, beside: { back: [] } });
+  }),
+);
+
+it.effect('a letter with Shift does nothing when no command uses it', () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+
+    scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
+
+    for (const key of ['V', 'E', 'R', 'N', 'P']) {
+      scene.fireDocument('keydown', { key, shift: true }).expectIgnored();
+    }
+
+    scene.fireDocument('keydown', { key: 'n' }).expectIgnored();
+    scene.fireDocument('keydown', { key: 'p' }).expectIgnored();
   }),
 );
 
@@ -78,7 +110,7 @@ it.effect('J is ignored while typing and while a dialog is open', () =>
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
 
-    for (const key of ['j', 'k', 'n', 'p']) {
+    for (const key of ['j', 'k', 'v']) {
       scene.fireDocument('keydown', { key, editable: true }).expectIgnored();
       scene.fireDocument('keydown', { key, modal: true }).expectIgnored();
       scene.fireDocument('keydown', { key, ctrl: true }).expectIgnored();
@@ -123,7 +155,7 @@ const passNotice = (story: Effect.Success<ReturnType<typeof startInReview>>) => 
   story.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
 };
 
-it.effect('N and P stop once between the queue and Files, and say so', () =>
+it.effect('Shift+J and Shift+K stop once between the queue and Files, and say so', () =>
   Effect.gen(function* () {
     const story = yield* startInReview();
     const next = ReviewMessage.PressedNextFile();
@@ -133,7 +165,7 @@ it.effect('N and P stop once between the queue and Files, and say so', () =>
 
     expect(story.model).toMatchObject({
       selected: 1,
-      reached: 'End of queue. Press N again for Files.',
+      reached: 'End of queue. Press Shift J again for Files.',
     });
 
     story.send(next);
@@ -144,7 +176,7 @@ it.effect('N and P stop once between the queue and Files, and say so', () =>
 
     expect(story.model).toMatchObject({
       selected: 2,
-      reached: 'Start of Files. Press P again for Queue.',
+      reached: 'Start of Files. Press Shift K again for Queue.',
     });
 
     story.send(previous);
@@ -153,7 +185,7 @@ it.effect('N and P stop once between the queue and Files, and say so', () =>
   }),
 );
 
-it.effect('N stops again after the message is gone, or after the reader went elsewhere', () =>
+it.effect('Shift+J stops again after the message is gone, or after the reader went elsewhere', () =>
   Effect.gen(function* () {
     const story = yield* startInReview();
     const next = ReviewMessage.PressedNextFile();
@@ -171,7 +203,7 @@ it.effect('N stops again after the message is gone, or after the reader went els
   }),
 );
 
-it.effect('N does not promise Files when a search goes on in Done', () =>
+it.effect('Shift+J does not promise Files when a search goes on in Done', () =>
   Effect.gen(function* () {
     const story = yield* startInReview();
 

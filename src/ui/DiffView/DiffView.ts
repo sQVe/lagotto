@@ -13,6 +13,7 @@ import {
   Start,
 } from '../../core/review.ts';
 import { nearestNow, sameDiff, sameFiles, stillListed } from '../reload/sameFiles.ts';
+import { Act } from './acts.ts';
 import { fileLeft } from './kept/fileLeft.ts';
 import { moveKept } from './kept/kept.ts';
 import type { KeptReview } from './kept/kept.ts';
@@ -170,33 +171,7 @@ const props = {
   /** Whether it is beside another diff, so that only keys pressed inside it are for it. */
   aside: Schema.optionalKey(Schema.Boolean),
   /** What to do with which file, once each time `sequence` changes. */
-  act: Schema.Literals([
-    'visit',
-    'open',
-    'pick',
-    'file',
-    'part',
-    'step',
-    'first',
-    'last',
-    'match',
-    'line',
-    'leave',
-    'leaveForMatch',
-    'return',
-    'toggle',
-    'turnWhole',
-    'turnView',
-    'collapseAll',
-    'expandAll',
-    'copy',
-    'comment',
-    'fileComment',
-    'leaveNote',
-    'showNote',
-    'name',
-    'locate',
-  ]),
+  act: Act,
   /**
    * A file, or for a step 1 for the next change and -1 for the previous one. To locate the reader in
    * any file, it is -1.
@@ -466,6 +441,10 @@ const drawReview = (
     leaveForMatch: () => {
       view.remember();
       view.match();
+    },
+    leaveForFile: (index: number) => {
+      view.remember();
+      view.visit(index);
     },
     return: view.goBack,
     toggle: view.toggle,

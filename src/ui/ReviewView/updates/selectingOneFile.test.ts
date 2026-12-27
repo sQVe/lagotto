@@ -25,7 +25,10 @@ it.effect('one file alone gives way to the next one', () =>
 
     story.send(ReviewMessage.PickedOnly({ index: 1 }));
     story.send(ReviewMessage.PressedNextFile());
-    expect(story.model).toMatchObject({ listed: [2], selected: 2, act: 'visit' });
+    expect(story.model).toMatchObject({ listed: [2], selected: 2, act: 'leaveForFile' });
+    story.send(ReviewMessage.WentBackInDiff());
+    expect(story.model).toMatchObject({ listed: [1], selected: 1, act: 'return' });
+    story.send(ReviewMessage.PressedNextFile());
     story.send(ReviewMessage.PressedPreviousFile());
     expect(story.model).toMatchObject({ listed: [1], selected: 1 });
     story.send(ReviewMessage.PassedChanges({ index: 1, direction: -1 }));
@@ -75,7 +78,7 @@ it.effect('one file at a time shows the first file, and a click shows another in
   }),
 );
 
-it.effect('N, P, J, K and Space go on one file at a time', () =>
+it.effect('Shift+J, Shift+K, J, K and Space go on one file at a time', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour(true);
 
