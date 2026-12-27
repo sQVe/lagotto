@@ -574,3 +574,36 @@ it.effect('keeps an error to the statement that has it', () =>
     expect(yield* definedAt({ 'a.ts': lost })).toEqual([]);
   }),
 );
+
+it.effect('does not follow a conditional assignment to module.exports', () =>
+  Effect.gen(function* () {
+    for (const code of [
+      'function total() {}\nmodule.exports ||= total;',
+      'module.exports ||= function total() {};',
+      'module.exports ??= class total {};',
+    ]) {
+      const found = yield* follow({
+        'a.js': code,
+        'b.js': "const total = require('./a');\n‸total();",
+      });
+
+      expect(found).toMatchObject({ defined: ['b.js:1:6'], from: './a' });
+    }
+  }),
+);
+
+it.effect('lists a name in a broken export only as unknown', () =>
+  Effect.gen(function* () {
+    for (const expression of ['function total() { const x = ; }', 'class total { x = ; }']) {
+      const found = yield* follow({
+        'a.js': 'module.exports = ' + expression,
+        'b.js': "const total = require('./a');\n‸total();",
+      });
+
+      expect(found).toMatchObject({
+        defined: ['b.js:1:6'],
+        unsure: ['a.js:1:' + (17 + expression.indexOf('total'))],
+      });
+    }
+  }),
+);

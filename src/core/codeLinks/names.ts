@@ -347,6 +347,9 @@ const givenBy = (assignment: Node, { references }: Reading) => {
   return references.find(({ node }) => isSame(node, name))?.find();
 };
 
+const isDirectAssignment = ({ type: kind, parent }: Node) =>
+  kind === 'assignment_expression' && parent?.parent?.type === 'program' && !parent.hasError;
+
 const exportAssigned = (reading: Reading) => {
   const { given, exported, reachable, top } = reading;
 
@@ -365,7 +368,7 @@ const exportAssigned = (reading: Reading) => {
   }
 
   // Only a single assignment that always runs tells what an import gets.
-  const isAlways = given.length === 1 && given[0]?.parent?.parent?.type === 'program';
+  const isAlways = given.length === 1 && given.every(isDirectAssignment);
 
   exported.set(assigned, () => (isAlways ? link : undefined));
 };
