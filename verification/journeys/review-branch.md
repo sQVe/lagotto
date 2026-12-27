@@ -873,7 +873,8 @@ its right-click menu.
 
 1. With the pointer, use the button that shows on a row. Press Q on three files. Expect a Queue list
    above Files with them in that order, and the review to go on to the next file in Files each time.
-   Expect the diff in the same order.
+   Expect the diff in the same order. Click a file in Files with Q pressed at almost the same
+   moment, and expect that file in the queue, not the one before it. Put it back.
 2. Go to the first file in the queue and press Shift+Q. Expect it last there, with a clock, and the
    next one at the top of the diff. Press Shift+Q on the last file in the queue and on one in Files.
    Expect nothing to happen. Press Q on a file in the queue and expect it back in its folder, still

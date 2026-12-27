@@ -1,12 +1,25 @@
 import { Effect, Fiber, Queue, Schema, Stream } from 'effect';
 import { Mount } from 'effect/ui';
-import { Html } from 'effect/ui/html';
+import { Html, HtmlSubscription } from 'effect/ui/html';
 
 import { Messages, Props, props } from './model.ts';
 import type { Folds, Report, View } from './model.ts';
 import { drawTree } from './tree.ts';
 
 const selectDelay = '48 millis';
+
+/** What the reader did in the list. The page hears it, so it can hold only one list. */
+export const actsInTree = 'lagotto:actsInTree';
+
+const isMessage = Schema.is(Messages);
+
+/**
+ * Tells what the reader did before the browser goes on to the next key. A queue answers later, and a
+ * hotkey right after a click would act on the file before.
+ */
+const tell = (message: typeof Messages.Type) => {
+  document.dispatchEvent(new CustomEvent(actsInTree, { detail: message }));
+};
 
 const sameParts = (first: View['parts'], second: View['parts']): boolean => {
   if (first === second) {
@@ -54,7 +67,7 @@ const returnsToCurrent = (next: View, view: View) => {
   return isOpened || isEnded;
 };
 
-const RenderTree = Mount.makeStream(
+export const RenderTree = Mount.makeStream(
   'RenderTree',
   { args: props },
   (node: HTMLElement, { files, fold: firstFold, ...initial }, changes) =>
@@ -62,43 +75,41 @@ const RenderTree = Mount.makeStream(
       Effect.fnUntraced(function* (queue) {
         const report: Report = {
           open: (index: number) => {
-            Queue.offerUnsafe(queue, Messages.Selected({ index }));
+            tell(Messages.Selected({ index }));
           },
           toggled: (toggledFiles: readonly number[]) => {
-            Queue.offerUnsafe(queue, Messages.ToggledFiles({ files: toggledFiles }));
+            tell(Messages.ToggledFiles({ files: toggledFiles }));
           },
           extended: (reached: readonly number[], adding: boolean, from?: readonly number[]) => {
             const start = from === undefined ? {} : { from };
 
-            Queue.offerUnsafe(
-              queue,
-              Messages.ExtendedSelection({ files: reached, adding, ...start }),
-            );
+            tell(Messages.ExtendedSelection({ files: reached, adding, ...start }));
           },
+          // The first of these comes before anything listens to the page.
           folders: (folders: Folds) => {
             Queue.offerUnsafe(queue, Messages.ChangedFolders({ folders }));
           },
           left: () => {
-            Queue.offerUnsafe(queue, Messages.LeftTop());
+            tell(Messages.LeftTop());
           },
           heading: (section: string) => {
-            Queue.offerUnsafe(queue, Messages.PickedHeading({ section }));
+            tell(Messages.PickedHeading({ section }));
           },
           row: (index: number, section: string) => {
-            Queue.offerUnsafe(queue, Messages.PickedRow({ index, section }));
+            tell(Messages.PickedRow({ index, section }));
           },
           dropped: (dropped: readonly number[], section: string, before?: number) => {
             const place = before === undefined ? {} : { before };
 
-            Queue.offerUnsafe(queue, Messages.Dropped({ files: dropped, section, ...place }));
+            tell(Messages.Dropped({ files: dropped, section, ...place }));
           },
           folder: (inside?: readonly number[]) => {
             const about = inside === undefined ? {} : { files: inside };
 
-            Queue.offerUnsafe(queue, Messages.FocusedFolder(about));
+            tell(Messages.FocusedFolder(about));
           },
           escaped: () => {
-            Queue.offerUnsafe(queue, Messages.PressedEscape());
+            tell(Messages.PressedEscape());
           },
         };
 
@@ -208,6 +219,11 @@ export const FileTree = Html.component({
     Dropped: (context, message) => context.emit(message),
     PressedEscape: (context, message) => context.emit(message),
   },
+  subscriptions: () => [
+    HtmlSubscription.onCustomEvent(actsInTree, ({ detail }) =>
+      isMessage(detail) ? detail : undefined,
+    ),
+  ],
   view: (h) =>
     h.nav.class('fileTree').attr('aria-label', 'Changed files').onMount(RenderTree(h.props)),
 });

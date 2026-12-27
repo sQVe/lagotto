@@ -1,5 +1,9 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
+import { HtmlScene } from 'effect/ui/html/testing';
 import { expect, test } from 'vitest';
 
+import { actsInTree, FileTree, RenderTree } from './FileTree.ts';
 import { readKey, readSortKey } from './keys.ts';
 import { describeFolders, topRow } from './rows/rows.ts';
 import { changedLines, describeFolder, describeRow } from './rows/words.ts';
@@ -179,3 +183,37 @@ test.for([
 ] as const)('reads %s in a sorted list', ([, event, by]) => {
   expect(readSortKey({ ...down, ...event })).toBe(by);
 });
+
+it.effect('says what the reader did before anything else can happen', () =>
+  Effect.gen(function* () {
+    const props = {
+      files: [],
+      moves: 0,
+      open: true,
+      grouped: false,
+      filtering: false,
+      sections: [],
+      outside: undefined,
+      viewed: [],
+      changed: [],
+      queue: [],
+      cleared: [],
+      commented: [],
+      actions: [],
+      parts: [],
+      hideWhitespace: false,
+      exposed: [],
+      updated: [],
+      outdated: [],
+      selection: [],
+      selected: 0,
+      fold: { closed: false, sequence: 0 },
+    };
+
+    const scene = yield* HtmlScene.make(FileTree, props);
+
+    scene.expectMount(RenderTree(props));
+    scene.fireCustomEvent(actsInTree, { detail: { _tag: 'Selected', index: 1 } });
+    scene.emitted({ _tag: 'Selected', index: 1 });
+  }),
+);
