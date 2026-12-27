@@ -63,6 +63,8 @@ const main = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady());
 
   const window = new BrowserWindow({
+    name: 'main',
+    windowStatePersistence: !isTrial,
     width: 1280,
     height: 840,
     show: false,
