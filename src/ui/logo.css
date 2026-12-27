@@ -36,6 +36,24 @@
   }
 }
 
+/* Beside words, not in the corner of the window. */
+.logo.sniffer {
+  translate: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Waits a moment, so that the dog does not twitch when the wait is short. */
+  .logo.sniffer {
+    .logoHead {
+      animation: logo-dip 800ms 300ms ease-in-out infinite;
+    }
+
+    .logoNose {
+      animation: logo-sniff 800ms 300ms ease-out infinite;
+    }
+  }
+}
+
 @keyframes logo-dip {
   0%,
   100% {

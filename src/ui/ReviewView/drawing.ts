@@ -10,6 +10,7 @@ import { plural } from '../../kit/plural.ts';
 import { commands, keysOf } from '../commands.ts';
 import { drawDeleted } from '../comments.ts';
 import { describeHidden, describeOutside } from '../hiding.ts';
+import { drawSniffingDog } from '../Logo.ts';
 import { countMatching, describeSearch, isSearching } from '../narrowing.ts';
 import { clearNames } from '../queue.ts';
 import { loadButton } from '../reload/loadButton.ts';
@@ -351,7 +352,14 @@ export const drawOpening = (
 
   return h.div
     .class('opening')
-    .children(h.p.class('openingName').children(doing, h.strong(name), '…'));
+    .children(
+      h.div
+        .class('openingCard')
+        .children(
+          drawSniffingDog(h),
+          h.p.class('openingName').children(doing, h.strong(name), '…'),
+        ),
+    );
 };
 
 /** What the review is compared with. */

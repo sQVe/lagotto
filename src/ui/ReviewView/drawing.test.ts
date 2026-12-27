@@ -81,7 +81,9 @@ it.effect.each<[string, Ready['load'], string | undefined]>([
 
     const scene = yield* HtmlScene.make(Opening, {});
     const message = scene.query(Locator.className('openingName'));
+    const dogs = said === undefined ? 0 : 1;
 
     expect(message && Locator.textOf(message)).toBe(said);
+    expect(scene.all(Locator.className('sniffer'))).toHaveLength(dogs);
   }),
 );
