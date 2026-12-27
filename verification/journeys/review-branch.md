@@ -48,7 +48,9 @@ opened.
 1. Press Ctrl+O, or click the branch name. Expect at most five branches with changes from the last
    week, the current one marked. Expect no branch without changes and none whose upstream is gone.
 2. Type part of the folder name. Expect its branch with the folder beside it. Press Enter and expect
-   that review, with the focus in the diff. Add a file there, press Ctrl+R and expect it.
+   “Opening” and its name in the middle of the faded window at once, then that review, with the
+   focus in the diff. Do the same from a branch without changes. Add a file there, press Ctrl+R and
+   expect it.
 3. Press Ctrl+O and Enter. Expect the first branch, and its marks and comments as they were.
 4. Type the branch whose upstream is gone. Expect “Remote deleted” beside it. Press Ctrl+O and
    expect the list to close.

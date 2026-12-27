@@ -46,15 +46,16 @@ import { besideMark, drawBeside, commentsButton } from './drawBeside.ts';
 import {
   drawAlerts,
   drawBase,
+  drawEmpty,
   drawHeading,
   drawHiddenBelow,
   drawListState,
   drawLoad,
   drawNoMatches,
+  drawOpening,
   drawOtherBase,
   drawPause,
   drawSelection,
-  describeEmpty,
   drawUndo,
   isNarrowed,
   offered,
@@ -303,8 +304,9 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           }),
           noMatches,
           drawPause(h, model),
+          drawOpening(h, model),
         )
-      : h.section.class('notice').children(describeEmpty(review));
+      : drawEmpty(h, model);
 
     const shown = selection.length > 0 ? listed.length : countMatching(model);
 
