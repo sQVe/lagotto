@@ -2,4 +2,4 @@
 'lagotto': patch
 ---
 
-See in Ctrl+K how many files Add to Review and Put off are about, when several files are selected.
+See in Ctrl+K how many files go to the queue, or to its end, when several files are selected.

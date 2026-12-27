@@ -9,7 +9,7 @@ interface Pause {
   readonly direction: 1 | -1;
 }
 
-/** Whether a step goes between Review and Files. A search also has files from Done to go to. */
+/** Whether a step goes between the queue and Files. A search also has files from Done to go to. */
 const leavesList = (model: Ready, { from, direction }: Pause) => {
   const files = reachable(model);
   const next = files[files.indexOf(from) + direction];
@@ -34,8 +34,8 @@ export const describePause = ({
   direction,
 }: Pick<Pause, 'direction'>): { place: string; next: string; keys: readonly string[] } =>
   direction === 1
-    ? { place: 'End of Review', next: 'Files', keys: keysOf(commands.nextFile) }
-    : { place: 'Start of Files', next: 'Review', keys: keysOf(commands.previousFile) };
+    ? { place: 'End of queue', next: 'Files', keys: keysOf(commands.nextFile) }
+    : { place: 'Start of Files', next: 'Queue', keys: keysOf(commands.previousFile) };
 
 /** Stays at the end of a list and says so, unless the reader pressed the same key there before. */
 export const pauseBefore = (model: Ready, direction: Pause['direction']): Ready | undefined => {

@@ -34,22 +34,27 @@ Going to a file in Done shows it alone. Among the files that are left it would l
 one of them, and stay there after the reader went on. Space, Escape and going to another file leave
 it, and return to the file that the reader came from.
 
-Let the reader choose what to read first in a Review list above Files, which hides while it is
-empty. It is a list in the order of reading, not folders. Whoever is tired or needs an answer puts a
-file off to the end of it, and there is no list for later, because files in one tend to stay there.
-A clock tells such a file from one that was simply added last. Position alone says what comes first,
-because a label on some files makes the others look unimportant.
+Let the reader choose what to read first in a queue above Files, which hides while it is empty. It
+is a list in the order of reading, not folders. Whoever is tired or needs an answer puts a file off
+to the end of it, and there is no list for later, because files in one tend to stay there. A clock
+tells such a file from one that was simply added last. Position alone says what comes first, because
+a label on some files makes the others look unimportant.
+
+Call the list Queue, because the word says that files wait in order and that one can go to the end.
+Review means everything that a reader does here, so “End of Review” sounded as if no files were
+left.
 
 After a file is viewed, go on in the list that it was in, and in the other list only when that one
 is done. Whoever sorts through Files marks the small ones on the way, and would lose their place
-there if the review went on in Review.
+there if the review went on in the queue.
 
-Going from file to file with the hotkeys stops once between Review and Files, and says so, because
-the end of what the reader chose to read is worth noticing. The same key again goes on. Going from
-change to change and marking files do not stop, since they follow the reading and not the list.
+Going from file to file with the hotkeys stops once between the queue and Files, and says so,
+because the end of what the reader chose to read is worth noticing. The same key again goes on.
+Going from change to change and marking files do not stop, since they follow the reading and not the
+list.
 
-A viewed file that changes comes first in Review, because the reader has begun it, and says why it
-is back.
+A viewed file that changes comes first in the queue, because the reader has begun it, and says why
+it is back.
 
 Let the reader clear the rest of Files at once, after picking what to read. Those files go to Done
 as not read, apart from the viewed ones, because a mark on something nobody read is worse than none.
@@ -68,14 +73,14 @@ folder either, because it holds files that the reader has not seen. With several
 keys move those together, and the selection ends, since it was for that move. Every row has a button
 for the same under the pointer, because nobody finds a hotkey that shows nowhere.
 
-Readers can drag files too, one, several selected ones or a folder. Only Review opens a place for
+Readers can drag files too, one, several selected ones or a folder. Only the queue opens a place for
 them, because the reader sorts it. It stays open during the drag, because a list that slides up
 would put another one below the pointer. The others sort themselves, so only their heading lights
 up. The row in hand looks like the row that it was and says what letting go does. An empty list
 shows its heading where it belongs during the drag, and one that is out of sight shows it at the
 edge. A box to drop in would look like nothing else in the list, and the reader would have to learn
 it. Dropping a file in Done clears it and does not mark it as viewed, because nobody says by
-dragging that they read it. Undo puts it back in its place, also in Review. A file that was begun
+dragging that they read it. Undo puts it back in its place, also in the queue. A file that was begun
 stays out of Done for the same reason as when clearing. Letting go outside the sidebar changes
 nothing, because that is how people give up a drag. The library can only drag files to other
 folders, so the dragging is our own.

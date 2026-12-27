@@ -69,7 +69,7 @@ const QuietFiles = Schema.Struct({ files: Schema.Array(QuietFile) });
 
 const queueableFields = {
   ...quietFields,
-  /** Whether the reader took it out of Review after it changed, so that it does not come back. */
+  /** Whether the reader took it out of the queue after it changed, so that it does not come back. */
   putBack: Schema.optionalKey(Schema.Literal(true)),
 };
 
@@ -460,7 +460,7 @@ export const placeViewed = (
   const known = new Map(files.map((file) => [keyOf(file), file]));
   const waiting = new Set(queue.map(keyOf));
 
-  // Another window can have viewed a file since, or put it in Review. Neither may get lost.
+  // Another window can have viewed a file since, or put it in the queue. Neither may get lost.
   const isTaken = (placed: PlacedFile) => {
     const id = keyOf(placed);
     const isUnseen = placed.place === 'cleared' && placed.waited !== true;

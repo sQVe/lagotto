@@ -275,7 +275,7 @@ const longer = added('a b c d');
 const returned = (files: ViewedFiles) =>
   files.files.map((known) => readViewed(known, longer).returned);
 
-test('a file that changed comes first in Review until the reader puts it back in Files', () => {
+test('a file that changed comes first in the queue until the reader puts it back in Files', () => {
   expect(returned(seen)).toEqual([true]);
 
   const back = placeViewed(seen, [{ ...file, place: 'files', changes: longer }]);
@@ -292,7 +292,7 @@ test('a file that changed comes first in Review until the reader puts it back in
   ]);
 });
 
-test('a file that changed waits in Review once some of its lines are marked or not', () => {
+test('a file that changed waits in the queue once some of its lines are marked or not', () => {
   const some = { ...file, changes: longer, lines: lines([[1, 1]]) };
 
   expect(markViewed(seen, [{ ...some, viewed: true }]).queue).toEqual([file]);
@@ -346,7 +346,7 @@ test('a file stays cleared until it goes elsewhere or somebody marks it', () => 
   expect(markViewed(cleared, [{ ...part, deleted: true }]).cleared).toHaveLength(1);
 });
 
-test('clearing and undoing leave what another window viewed or put in Review', () => {
+test('clearing and undoing leave what another window viewed or put in the queue', () => {
   const clear = { ...file, place: 'cleared' as const, changes: added('a b c') };
   const waiting = placeViewed(none, [{ ...file, place: 'review' }]);
 

@@ -8,7 +8,7 @@ import { linesFrom } from '../../core/lineRanges.ts';
 import type { FoundChanges, Marks, Review } from '../../core/review.ts';
 import { ResizePanel } from '../../kit/controls/resizer.ts';
 import { closedBeside } from '../beside/beside.ts';
-import { commands, hotkey } from '../commands.ts';
+import { hotkey, reloadKey } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
 import { EnterBeside, EnterStart, FocusDiff, WaitForDeleted, WaitForNotice } from './browser.ts';
 import { ReviewMessage } from './definition.ts';
@@ -79,7 +79,7 @@ const start = Effect.fn('start')(function* (marks: typeof Marks.Type = noMarks) 
   return story;
 });
 
-const [{ ctrl = false, meta = false } = {}] = hotkey(commands.load, undefined);
+const [{ ctrl = false, meta = false } = {}] = hotkey(reloadKey, undefined);
 const load = { key: 'r', ctrl, meta, modal: true, editable: true };
 
 const used = ReviewMessage.UsedVersion();
@@ -227,7 +227,8 @@ it.effect('keeps the review when a load fails, and can load after that', () =>
     scene.expect(alert).toHaveText('No base');
     scene.expect(HtmlLocator.role('heading', { name: 'a.ts, Modified' })).toExist();
 
-    scene.fireDocument('keydown', load).expectHandled();
+    scene.fireDocument('keydown', { key: 'r', editable: true }).expectIgnored();
+    scene.fireDocument('keydown', { key: 'r' }).expectHandled();
     scene.expect(alert).toBeAbsent();
     scene.expectExact(ReadAgain.make({ version: 2, folder: '/work' }));
     scene.resolve(ReadAgain, again(['b.ts'], noMarks, 2)).resolve(UseVersion, used);
@@ -376,7 +377,7 @@ it.effect('keeps the lines that V replaced, until their file changes', () =>
   }),
 );
 
-it.effect('keeps Review and Done in order, with every file at its new place', () =>
+it.effect('keeps the queue and Done in order, with every file at its new place', () =>
   Effect.gen(function* () {
     const queue = [{ index: 2, off: false }];
     const story = yield* start({ ...noMarks, queue, cleared: [{ index: 0, changed: false }] });
@@ -949,7 +950,7 @@ it.effect('a successful review replaces an earlier failure', () =>
       justDeleted: 0,
       order: [0, 1],
       sections: [
-        { name: 'Review', files: [], flat: true, folded: false },
+        { name: 'Queue', files: [], flat: true, folded: false },
         { name: 'Files', files: [0, 1], flat: false, folded: false },
         { name: 'Done', files: [], flat: true, folded: true },
       ],

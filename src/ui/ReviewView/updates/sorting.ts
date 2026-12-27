@@ -11,7 +11,7 @@ import { goAfter, moveTogether, putOffTogether, rearrange, saveChanges } from '.
 
 type Moving = Pick<Ready, 'selection' | 'pointed' | 'waiting' | 'finishing'>;
 
-/** Whether a file is done, although the list still shows it in Review. */
+/** Whether a file is done, although the list still shows it in the queue. */
 const isLeavingReview = (model: Pick<Ready, 'waiting' | 'finishing'>, index: number) =>
   model.waiting.includes(index) && finishedIn(model).includes(index);
 
@@ -20,14 +20,14 @@ const manyIn = (model: Moving) => {
   const { selection, pointed } = model;
   const many = selection.length > 1 ? selection : pointed;
 
-  // Those leave Review by themselves, and taking them out here would take their marks back.
+  // Those leave the queue by themselves, and taking them out here would take their marks back.
   return many?.filter((index) => !isLeavingReview(model, index));
 };
 
 /** The same files, for the names of the commands that move them. */
 export const movedTogether = (model: Moving): readonly number[] => manyIn(model) ?? [];
 
-/** Moves files between Review, Files and Done. */
+/** Moves files between the queue, Files and Done. */
 export const sortingUpdates = {
   ToggledReview: ReviewDefinition.update('ToggledReview', (context, { index: picked }) => {
     const { model } = context;
@@ -41,7 +41,7 @@ export const sortingUpdates = {
     if (many) {
       const isEvery = many.every((index) => isWaiting(model, index));
       const to = isEvery ? 'files' : 'review';
-      // Those in Review keep their place while others join them.
+      // Those in the queue keep their place while others join them.
       const files = isEvery ? many : many.filter((index) => !isWaiting(model, index));
       const { next, sends } = moveTogether(leaveFinished(model), { files, to });
 

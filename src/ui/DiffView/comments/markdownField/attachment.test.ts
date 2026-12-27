@@ -74,7 +74,7 @@ afterEach(() => {
 it.effect('hotkeys do nothing behind an enlarged picture, and work again once it closes', () =>
   Effect.gen(function* () {
     const events = yield* HtmlSubscription.GlobalEvents;
-    const run = HtmlKeyboard.shortcuts(hotkey(commands.review, 'moved to Review'));
+    const run = HtmlKeyboard.shortcuts(hotkey(commands.queue, 'moved to the queue'));
     const ran: string[] = [];
 
     // The host gives a listener its payload untyped.
@@ -87,7 +87,7 @@ it.effect('hotkeys do nothing behind an enlarged picture, and work again once it
     });
 
     const press = () => {
-      page.dispatchEvent(Object.assign(new Event('keydown'), { key: commands.review.key }));
+      page.dispatchEvent(Object.assign(new Event('keydown'), { key: commands.queue.key }));
     };
 
     const picture = Promise.resolve('data:,');
@@ -104,6 +104,6 @@ it.effect('hotkeys do nothing behind an enlarged picture, and work again once it
 
     dialog?.close();
     press();
-    expect(ran).toEqual(['moved to Review']);
+    expect(ran).toEqual(['moved to the queue']);
   }).pipe(Effect.provide(BrowserHost.layer())),
 );

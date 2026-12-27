@@ -37,9 +37,8 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   previousFile:
     'last file, go back, move up, prior file, previous document, backward, previous path',
   viewed: 'reviewed, read, done, finished, checked, seen, complete',
-  review:
-    'read first, prioritize, priority, important, queue file, start with, put on top, move up list',
-  putOff: 'later, postpone, defer, snooze, delay, not now, come back',
+  queue: 'read first, prioritize, priority, important, start with, put on top, move up list',
+  putOff: 'put off, later, postpone, defer, snooze, delay, not now, come back',
   viewedChange:
     'reviewed selection, read lines, done selection, finished block, checked lines, seen lines, selected code, review range, partially reviewed',
   reviewComment: 'general feedback, summary, review note',
@@ -101,7 +100,8 @@ export const settingSynonyms: Record<FoundSetting, Synonyms> = {
 
 export const synonyms = {
   notViewed: 'unread, unviewed, unseen, unreviewed',
-  unreview: 'unqueue, not important, take off list, deprioritize',
+  queue: 'review queue, review list, reading list, read next',
+  unreview: 'unqueue, remove from queue, not important, take off list, deprioritize',
   clear: 'skip remaining, dismiss, archive, not interested, ignore others, finish without reading',
   undoClear: 'restore cleared, revert, bring back',
   comments: 'all comments, feedback, list comments, notes, copy comments, review comments, remarks',

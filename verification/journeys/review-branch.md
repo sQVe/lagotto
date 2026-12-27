@@ -53,7 +53,7 @@ opened.
    the current one marked. Expect no branch without changes and none whose upstream is gone.
 2. Type part of the folder name. Expect its branch with the folder beside it. Press Enter and expect
    “Opening” and its name in the middle of the faded window at once, then that review, with the
-   focus in the diff. Do the same from a branch without changes. Add a file there, press Ctrl+R and
+   focus in the diff. Do the same from a branch without changes. Add a file there, press R and
    expect it.
 3. Press Ctrl+O and Enter. Expect the first branch, and its marks and comments as they were.
 4. Type the branch whose upstream is gone. Expect “Remote deleted” beside it. Press Ctrl+O and
@@ -231,9 +231,9 @@ Use a review with folders and enough files to scroll the tree.
    files to come and go, and a closed folder to look selected.
 3. Click a selected file and expect to go there. Click another file and expect every file again.
 4. With the keyboard alone, move in the tree with the arrow keys and expect the diff to follow.
-   Press Space on a file and expect its current change marked, and V to mark the file. Press R and
+   Press Space on a file and expect its current change marked, and V to mark the file. Press Q and
    expect the outlined file to move, and the outline on the next one. Go to a folder, press V and
-   expect nothing. Press R and expect all its files in Review. Press R on a heading and expect
+   expect nothing. Press Q and expect all its files in the queue. Press Q on a heading and expect
    nothing. Go to a folder again and press N, then V. Expect the outline to go along and that file
    marked. Close a folder, go to the file above it and press V. Expect V and Space to go on in the
    closed folder. Select with Shift and an arrow, and with Ctrl+Space. Go up and down past an open
@@ -254,13 +254,13 @@ Use a review with folders and enough files to scroll the tree.
    in the diff. Hide every selected file with the filter. Expect “Every selected file is hidden.”
    Press Show all files and expect every file that is left.
 9. Run Show only this file from the menu of a file and with Ctrl+K, then Show all files with Ctrl+K.
-10. Select several files, some of them in Review. Press R and expect all of them there, in the order
-    of the tree, and every file in the diff again. Select them with Shift and an arrow, press L and
-    expect them last, with clocks, and the outline on the current file. Select them again and press
-    R. Expect them all back in their folders. Right-click one of several selected files and expect
-    the menu to say how many it moves. Expect the same count with Ctrl+K. Show only one file, press
-    R, and expect the next one in Files. Clear the rest with files selected. Expect the selected
-    files to stay in Files and in the diff, and the others in Done.
+10. Select several files, some of them in the queue. Press Q and expect all of them there, in the
+    order of the tree, and every file in the diff again. Select them with Shift and an arrow, press
+    Shift+Q and expect them last, with clocks, and the outline on the current file. Select them
+    again and press Q. Expect them all back in their folders. Right-click one of several selected
+    files and expect the menu to say how many it moves. Expect the same count with Ctrl+K. Show only
+    one file, press Q, and expect the next one in Files. Clear the rest with files selected. Expect
+    the selected files to stay in Files and in the diff, and the others in Done.
 11. Select a file, turn the wheel over the tree to its other end, add a file there and turn back.
     Expect the tree to stay where you scroll it, and both files selected. Make the window much
     shorter in one step and expect the tree to stay. Reload and expect none.
@@ -584,12 +584,12 @@ Use the repository from the previous sections.
    Go to file… and on Current file…. Expect the list to open and stay, with nothing picked until the
    next press. Hold the down arrow and expect the highlight to move on.
 3. Expect nine rows under Find, Review, View and App without scrolling. Pick a filter, put a file in
-   Review and expect the same rows in the same places. Open Filter and group files… with the
+   the queue and expect the same rows in the same places. Open Filter and group files… with the
    keyboard and expect the kinds, and Backspace among the key hints. Press Backspace and expect the
    first list. Open each of the other lists. Expect Current file… to name the file in the diff, and
    to be dimmed when no file matches the filter.
 4. Type `kind docs`. Expect the choice itself, without opening its list first. Open Current file…,
-   type `add to review` and press Enter. Expect the file in Review, and not viewed. Open Current
+   type `add to queue` and press Enter. Expect the file in the queue, and not viewed. Open Current
    file… again, type `empty review` and press Enter. Expect “No matching commands.” and no change.
 5. Type `word wrap`, `split view` and `prefrences`. Expect Wrap long lines, Side by side and
    Settings first. Type `next hunk` and expect Next change with its key. Press Enter and expect the
@@ -649,8 +649,8 @@ Read Ctrl as ⌘ on macOS.
    matches. Expect a generated file to stay closed, also when picked in the tree or with Ctrl+P.
    Turn on Caps Lock and expect N and P to work the same. Click in the code first, then after a
    click on a file header, and expect no outline around either. Tab to the diff and expect no
-   outline there either, also after N. Add two files to Review, go to the last of them and press N.
-   Expect to stay, with “End of Review” and N again for Files at the bottom of the diff for some
+   outline there either, also after N. Add two files to the queue, go to the last of them and press
+   N. Expect to stay, with “End of queue” and N again for Files at the bottom of the diff for some
    seconds. Press N again and expect the first of Files. Press P twice and expect the same on the
    way back, with “Start of Files”. Expect J, K, V and Space to go on without a stop.
 2. Press Ctrl+F. Expect the search beside the diff, with the focus in its field and its text
@@ -734,7 +734,7 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    left to view. Two files with the same name should show their folders in Done, also while only one
    of them is there. Mark a few lines of a file, then the whole file with V, and take that mark
    back. Expect the lines still marked, also after a reload. Mark the file again, change another
-   file, load with Ctrl+R and take the mark back. Expect the same lines.
+   file, load with R and take the mark back. Expect the same lines.
 2. Mark a file in the middle of the screen from its right-click menu. Expect it to leave without a
    scroll and the next file to be the current one, filled in the tree. When that one is off screen,
    expect the first V to go there and the next one to mark it. Do the same with the last file, and
@@ -758,9 +758,9 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    file in each window, reload both and expect both marks. Open another worktree on the same branch
    and expect them there too. Switch to another branch and expect none.
 7. Edit a changed line of a viewed file and reload. Expect the file open, without its mark, and
-   first in Review, with “Changed since viewed” in its header and arrows on its row. Undo the edit,
-   reload and expect the mark back. Merge a base that adds lines far above the change and expect the
-   mark to stay.
+   first in the queue, with “Changed since viewed” in its header and arrows on its row. Undo the
+   edit, reload and expect the mark back. Merge a base that adds lines far above the change and
+   expect the mark to stay.
 8. Cut the end off the file in `lagotto/viewed` and reload. Expect the review with no marks and a
    message that names the file. Mark a file and expect the message gone. Set `version` in the file
    to 1000, reload, mark a file and expect the saved file unchanged.
@@ -870,31 +870,33 @@ Use the repository and the data folder from Mark files as viewed, with no marks.
 steps with the keyboard alone, then again with the pointer alone, from the header of a file and from
 its right-click menu.
 
-1. With the pointer, use the button that shows on a row. Press R on three files. Expect a Review
-   list above Files with them in that order, and the review to go on to the next file in Files each
-   time. Expect the diff in the same order.
-2. Go to the first file in Review and press L. Expect it last there, with a clock, and the next one
-   at the top of the diff. Press L on the last file in Review and on one in Files. Expect nothing to
-   happen. Press R on a file in Review and expect it back in its folder, still at the top.
-3. Go to a file in Files and press V. Expect the next file in Files. Go to one in Review and press
-   V. Expect the first one left there. Mark the last change of a file in each list with Space and
-   expect the same. View the last file in Files with V and expect the first file in Review. Put one
-   back in Files from its right-click menu, which should say “Remove from Review” and show R. Mark a
-   file in Files as viewed from its menu and press R. Expect the file that took its place on screen
-   in Review. View the rest of Review and expect the list to go and the review to go on in Files.
-4. Scroll into a file, then add a file above it to Review from its right-click menu. Expect the code
-   on screen to stay. Open a viewed file from Done and press R. Expect it last in Review, without
-   its mark.
-5. Reload, restart, and open another worktree on the same branch. Expect the same files in Review,
-   in the same order and with their clocks. Add a file in each of two windows, reload both and
-   expect both.
-6. Edit a file that waits in Review and reload. Expect it at the same place. Edit a viewed file and
-   reload, press R on it and reload again. Expect it to stay in Files. View two files, edit two
-   lines of each and reload. View one change of the first and reload. Expect both still first in
-   Review, in the same order.
-7. Search, and pick a kind. Expect Review to keep its order and show only the files that match.
-8. Make `lagotto/viewed` read-only and press R. Expect a message. Make it writable, press R on
-   another file, reload and expect both files in Review. Make it read-only and press R on one of
+1. With the pointer, use the button that shows on a row. Press Q on three files. Expect a Queue list
+   above Files with them in that order, and the review to go on to the next file in Files each time.
+   Expect the diff in the same order.
+2. Go to the first file in the queue and press Shift+Q. Expect it last there, with a clock, and the
+   next one at the top of the diff. Press Shift+Q on the last file in the queue and on one in Files.
+   Expect nothing to happen. Press Q on a file in the queue and expect it back in its folder, still
+   at the top.
+3. Go to a file in Files and press V. Expect the next file in Files. Go to one in the queue and
+   press V. Expect the first one left there. Mark the last change of a file in each list with Space
+   and expect the same. View the last file in Files with V and expect the first file in the queue.
+   Put one back in Files from its right-click menu, which should say “Move back to Files” and show
+   Q. Mark a file in Files as viewed from its menu and press Q. Expect the file that took its place
+   on screen in the queue. View the rest of the queue and expect the list to go and the review to go
+   on in Files.
+4. Scroll into a file, then add a file above it to the queue from its right-click menu. Expect the
+   code on screen to stay. Open a viewed file from Done and press Q. Expect it last in the queue,
+   without its mark.
+5. Reload, restart, and open another worktree on the same branch. Expect the same files in the
+   queue, in the same order and with their clocks. Add a file in each of two windows, reload both
+   and expect both.
+6. Edit a file that waits in the queue and reload. Expect it at the same place. Edit a viewed file
+   and reload, press Q on it and reload again. Expect it to stay in Files. View two files, edit two
+   lines of each and reload. View one change of the first and reload. Expect both still first in the
+   queue, in the same order.
+7. Search, and pick a kind. Expect the queue to keep its order and show only the files that match.
+8. Make `lagotto/viewed` read-only and press Q. Expect a message. Make it writable, press Q on
+   another file, reload and expect both files in the queue. Make it read-only and press Q on one of
    them. Make it writable, clear the rest and reload. Expect that file in Done.
 
 ## Drag files
@@ -902,61 +904,61 @@ its right-click menu.
 Use a review with more files than fit in the sidebar, with no marks. Repeat with a dark theme.
 
 1. Press on a file in Files and move a little. Expect it to follow the pointer as the same row with
-   a shadow, a Review heading above Files, and a Done heading below the list or at the bottom. Move
-   up to Review. Expect a place to open below its heading, and “Review” on the row. Drop it and
+   a shadow, a Queue heading above Files, and a Done heading below the list or at the bottom. Move
+   up to the queue. Expect a place to open below its heading, and “Queue” on the row. Drop it and
    expect it there, the rows below it to stay, and the diff where it was. Click a file and expect it
    to open as before.
-2. Drag two more files into Review, one to the top and one between. Expect the others to make room
-   where it lands, and no jump when it does. Drag the first one to the end, and to where it was.
-   Move the last one a third of a row down and expect it to stay. Drop one and drag another at once.
-   Expect both to move.
+2. Drag two more files into the queue, one to the top and one between. Expect the others to make
+   room where it lands, and no jump when it does. Drag the first one to the end, and to where it
+   was. Move the last one a third of a row down and expect it to stay. Drop one and drag another at
+   once. Expect both to move.
 3. Hold a file near the bottom edge and then the top edge. Expect the list to scroll, faster closer
    to the edge, and the wheel to work too. Press Escape and expect the file to go back. Let go of a
    file over the diff and expect the same. Open a long Done list, scroll down and drag a file.
-   Expect Review and Files headings at the top, one below the other, and the list to stay in place
+   Expect Queue and Files headings at the top, one below the other, and the list to stay in place
    after a drop on each.
-4. Drag a file from Review over Files. Expect the Files heading to light up and the file in its
-   folder. Drag one to Done, press Undo and expect it at its place in Review. Drag a viewed file
-   from Done to Review. Expect it there without its mark. View one change of a file and drag it.
-   Expect no Done heading. Put every file in Review and drag one. Expect Files between Review and
+4. Drag a file from the queue over Files. Expect the Files heading to light up and the file in its
+   folder. Drag one to Done, press Undo and expect it at its place in the queue. Drag a viewed file
+   from Done to the queue. Expect it there without its mark. View one change of a file and drag it.
+   Expect no Done heading. Put every file in the queue and drag one. Expect Files between Queue and
    Done.
-5. Select three files and drag one of them. Expect their number on it, and all three in Review, in
-   the order of the tree. Do it with one of them begun, hold them over Done and expect one less.
+5. Select three files and drag one of them. Expect their number on it, and all three in the queue,
+   in the order of the tree. Do it with one of them begun, hold them over Done and expect one less.
    Drag a folder and expect all its files.
-6. Go to a file in Review and press Ctrl+Shift+Down and Ctrl+Shift+Up. Expect it to move, and a
-   screen reader to say its place, such as “2 of 5 in Review”.
-7. Search or pick a kind, drag a file in Review and clear the filter. Expect it before the same
+6. Go to a file in the queue and press Ctrl+Shift+Down and Ctrl+Shift+Up. Expect it to move, and a
+   screen reader to say its place, such as “2 of 5 in queue”.
+7. Search or pick a kind, drag a file in the queue and clear the filter. Expect it before the same
    file.
 8. Turn on reduced motion and drag. Expect the rows to make room at once.
 9. Reload and expect the same order.
-10. Put three files in Review and close Files. Drag each of the three onto the Files heading. Expect
-    it to say “Files” and to land there, not in Done. Clear the rest, open Done, scroll it a little
-    and drag a file in it. Expect Review, Files and Done below each other at the top, each once and
-    none outside the list. Scroll with the wheel during the drag and expect the same.
-11. Open a file far down in Files and drag it to Review. Expect the list to stay where it is.
+10. Put three files in the queue and close Files. Drag each of the three onto the Files heading.
+    Expect it to say “Files” and to land there, not in Done. Clear the rest, open Done, scroll it a
+    little and drag a file in it. Expect Queue, Files and Done below each other at the top, each
+    once and none outside the list. Scroll with the wheel during the drag and expect the same.
+11. Open a file far down in Files and drag it to the queue. Expect the list to stay where it is.
 
 ## Clear the rest
 
 Go on with the same repository and data folder. Do the first three steps with the pointer, then
 again from Ctrl+K.
 
-1. Put two files in Review, view one, and view one change of a file with several. Point at the icon
-   on the Files heading and expect “Clear the rest” with the number of files. Click it. Expect the
-   file viewed in part alone in Files, and the others in Done, which counts viewed files and files
-   not read apart. The count at the bottom of the sidebar says both too. Undo, double-click the icon
-   and expect that to count once.
-2. Press Undo above that count. Expect every file back in its folder. Clear again, press R on a file
-   and expect Undo gone. Put a rendered Markdown file and a short file in Review, view one change of
-   a file near the end of Files and make the sidebar a little wider. Clear and undo twice, without a
-   click on a file in between. Expect that file at the top and current after each Undo.
+1. Put two files in the queue, view one, and view one change of a file with several. Point at the
+   icon on the Files heading and expect “Clear the rest” with the number of files. Click it. Expect
+   the file viewed in part alone in Files, and the others in Done, which counts viewed files and
+   files not read apart. The count at the bottom of the sidebar says both too. Undo, double-click
+   the icon and expect that to count once.
+2. Press Undo above that count. Expect every file back in its folder. Clear again, press Q on a file
+   and expect Undo gone. Put a rendered Markdown file and a short file in the queue, view one change
+   of a file near the end of Files and make the sidebar a little wider. Clear and undo twice,
+   without a click on a file in between. Expect that file at the top and current after each Undo.
 3. Search or pick a kind and clear. Expect only the files that match to go. With more files than fit
    in the panel, scroll the tree and click the icon on the heading that stays at the top.
 4. Open Done. Point at a file and expect “Put back in Files”. Click it and expect the file in its
    folder. Point at the icon on the Done heading and expect how many files it puts back. Click it
    and expect only the viewed ones left. Clear again. Expect a check on viewed files and a
    crossed-out eye on the others, in line at the right edge with the letters before them. Click one
-   that is not read and expect it open and alone in the diff. Press R and expect it in Review. Press
-   V on another and expect its check, and the file that you came from. Press Space in one with
+   that is not read and expect it open and alone in the diff. Press Q and expect it in the queue.
+   Press V on another and expect its check, and the file that you came from. Press Space in one with
    several changes. Expect it in Files and the review at its next change.
 5. Reload, and open another worktree on the same branch. Expect the same files in Done.
 6. Edit a file that is not read and reload. Expect it in Files, with “Changed since cleared” in its
@@ -1176,8 +1178,8 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    failure and expect the message to go at once.
 7. Hide a file, files like it and a folder from their menus, also a folder that shares its row, and
    a file from its header and from the matches of a text search. Expect each in the Hide field.
-8. Right-click the Review, Files and Done headings, also on their button and with Shift+F10. Expect
-   Remove all from Review, Clear the rest and Put back files not read, and expect each to do what it
+8. Right-click the Queue, Files and Done headings, also on their button and with Shift+F10. Expect
+   Move all back to Files, Clear the rest and Put back files not read, and expect each to do what it
    says. Expect no heading without files. Expect Clear the rest grey while every file in Files is
    viewed in part, and Put back files not read grey while Done has only viewed files. Group files by
    kind, right-click Code and expect only the actions for folders.
@@ -1276,7 +1278,8 @@ empty `XDG_DATA_HOME`.
 
 ## Load newer changes
 
-Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
+Use a fresh fixture. Press R for each load. Do one load with Ctrl+R, or ⌘R on macOS, while you write
+a comment. Expect it to load, and the comment to stay. Expect R alone to be a letter there.
 
 1. Scroll to the middle of long.txt. Add three lines at its top, then load. Expect the same line in
    the same place, without a flash, and the added lines above it. Load again ten times without an
@@ -1299,8 +1302,8 @@ Use a fresh fixture. Press Ctrl+R, or ⌘R on macOS, for each load.
    above its red lines.
 7. Open the menu of a file in the tree, add a file above it and load. Expect the menu to close, no
    row left marked for it, and the focus back where it was.
-8. Put three files in Review, put one off, and clear the rest. Add a file that sorts before them and
-   load. Expect the same files in Review, in the same order, and the new one in Files. Edit a
+8. Put three files in the queue, put one off, and clear the rest. Add a file that sorts before them
+   and load. Expect the same files in the queue, in the same order, and the new one in Files. Edit a
    cleared file and load. Expect it back in Files.
 9. Write a comment. With the cursor in it, add a line at the top of its file, load and type on.
    Expect the box in the same place, under the same line, with every letter in it. Load with the
@@ -1386,11 +1389,11 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
    yours in green.
 8. Hide the sidebar. Expect the number of edits beside the button that opens it while they are new,
    and the words of the row while they are shown. Expect neither over the name of the file.
-9. Go to the second file with edits and press Ctrl+R without editing anything. Expect the same
-   edits, file and place, and no glimpse of the whole branch. Edit a third file and press Ctrl+R.
-   Expect its edits, still under “Since”. Edit lines around the current change of a long file, load
-   and expect the closest edit to be the current one. Press U and expect the whole branch with that
-   edit. Change a picture and load. Expect the comparison to say that a binary file changed.
+9. Go to the second file with edits and press R without editing anything. Expect the same edits,
+   file and place, and no glimpse of the whole branch. Edit a third file and press R. Expect its
+   edits, still under “Since”. Edit lines around the current change of a long file, load and expect
+   the closest edit to be the current one. Press U and expect the whole branch with that edit.
+   Change a picture and load. Expect the comparison to say that a binary file changed.
 10. Make the folder `lagotto/loads` in `XDG_DATA_HOME` read-only, edit and load. Expect a message
     that the next load cannot say what is new, and a review that works. Make it writable again.
 11. Load an edit, press U, then pick another branch to compare with. Expect the whole branch and no

@@ -181,7 +181,7 @@ export const Placed = Schema.Struct({
   index: Schema.Int,
   place: Schema.Literals(['review', 'files', 'cleared', 'uncleared']),
   off: Schema.optionalKey(Schema.Boolean),
-  /** Whether the reader took a file to clear out of Review. */
+  /** Whether the reader took a file to clear out of the queue. */
   waited: Schema.optionalKey(Schema.Boolean),
 });
 

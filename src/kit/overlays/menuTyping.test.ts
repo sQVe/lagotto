@@ -15,7 +15,7 @@ const file = [
   row('File name', 'Copy file name'),
   row('Mark as viewed', '', 'V'),
   row('Comment on file', '', 'Shift', 'C'),
-  row('Add to Review', '', 'R'),
+  row('Add to queue', '', 'Q'),
   row('Expand file', ''),
 ];
 
@@ -53,7 +53,7 @@ test.each([
   ['o', 'Beside diff'],
   ['e', 'In editor'],
   ['v', 'Mark as viewed'],
-  ['r', 'Add to Review'],
+  ['q', 'Add to queue'],
   ['C', 'Comment on file'],
 ])('%s marks the row of a file that shows it as its key', (letter, name) => {
   expect(type(file, letter)).toBe(name);
@@ -89,7 +89,7 @@ test('the same letter again marks the next row with that name, and goes around',
 test('a word that fits no row stays, also when one of its letters is a key', () => {
   expect(type(file, 'pave')).toBe('Path');
   expect(type(file, 'viewed')).toBe('Mark as viewed');
-  expect(type(file, 'review')).toBe('Add to Review');
+  expect(type(file, 'queue')).toBe('Add to queue');
 });
 
 test('a second key right after a wrong one marks its own row', () => {

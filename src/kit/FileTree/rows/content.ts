@@ -161,7 +161,10 @@ export const rowContent = ({
     );
 
     const { isOff, since } = reasonFor(row);
-    const why = (since === undefined ? '' : ' · ' + since) + (isOff ? ' · You put this off' : '');
+
+    const why =
+      (since === undefined ? '' : ' · ' + since) + (isOff ? ' · You moved this to the end' : '');
+
     const comments = hasComments(row) ? ' · Has comments' : '';
 
     const news = newsFor(row);

@@ -243,7 +243,7 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PutOff: { index: Schema.optionalKey(Schema.Int) },
   PickedClear: {},
   PickedUndo: {},
-  /** Put files in a list. In Review they go before a file, or else last. */
+  /** Put files in a list. In the queue they go before a file, or else last. */
   MovedFiles: {
     files: Schema.Array(Schema.Int),
     to: Schema.Literals(['review', 'files', 'done']),
@@ -519,7 +519,7 @@ const ReviewModel = Schema.Union([
     cleared: Schema.Array(Cleared),
     /** The files that were just cleared, until the reader sorts or marks another one. */
     undoable: Schema.Array(Schema.Int),
-    /** Review as it was before that, which undoing brings back. */
+    /** The queue as it was before that, which undoing brings back. */
     queueBefore: Schema.Array(Queued),
     /** The files in the folder that the keyboard is on, or nothing when it is elsewhere. */
     pointed: Schema.UndefinedOr(Schema.Array(Schema.Int)),
@@ -527,9 +527,9 @@ const ReviewModel = Schema.Union([
     updated: Schema.Array(Schema.Int),
     /** Marks that could not be saved. They go with the next save. */
     unsavedMarks: Schema.Array(Mark),
-    /** Files whose move to or from Review could not be saved. They go with the next save too. */
+    /** Files whose move to or from the queue could not be saved. They go with the next save too. */
     unsavedPlaces: Schema.Array(Schema.Int),
-    /** Which of them came out of Review. */
+    /** Which of them came out of the queue. */
     unsavedWaited: Schema.Array(Schema.Int),
     /** How many saves of marks have no answer yet. */
     saves: Schema.Int,
@@ -549,7 +549,7 @@ const ReviewModel = Schema.Union([
     sorted: Schema.Array(Schema.Int),
     order: Schema.Array(Schema.Int),
     sections: Schema.Array(Section),
-    /** The files in Review that the tree or the diff shows, in order. */
+    /** The files in the queue that the tree or the diff shows, in order. */
     waiting: Schema.Array(Schema.Int),
     /** The files in the tree, those of them that the reader can select, and those in the diff. */
     matching: Schema.Array(Schema.Int),

@@ -9,7 +9,7 @@ import { loaded, marks, review } from '../../../../tests/reviewStories.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
 import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
-import { commands, hotkey } from '../../commands.ts';
+import { hotkey, reloadKey } from '../../commands.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
 import { EnterBeside, EnterDrawn, FocusDiff } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
@@ -117,7 +117,7 @@ const drawnBeside = (
   return 'children' in node ? node.children.flatMap(drawnBeside) : [];
 };
 
-const [{ ctrl = false, meta = false } = {}] = hotkey(commands.load, undefined);
+const [{ ctrl = false, meta = false } = {}] = hotkey(reloadKey, undefined);
 const load = { key: 'r', ctrl, meta };
 
 const startOpened = Effect.gen(function* () {

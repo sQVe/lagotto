@@ -15,7 +15,7 @@ import { tip, Tooltip } from '../../kit/overlays/Tooltip.ts';
 import { ActionMenu } from '../ActionMenu.ts';
 import { stepBehind } from '../beside/beside.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
-import { commands, commandTip, hotkey, keysOf } from '../commands.ts';
+import { commands, commandTip, hotkey, keysOf, reloadKey } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
 import { FileFilter } from '../FileFilter.ts';
 import { onlyShown, shownFiles } from '../fileSelection.ts';
@@ -453,7 +453,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               queue: model.queue,
               cleared: model.cleared,
               commented: Array.from(new Set(model.comments.map(commentedFile))),
-              actions: listActions(clearing, unread.length, keysOf(commands.review)),
+              actions: listActions(clearing, unread.length, keysOf(commands.queue)),
               parts: model.parts.map(({ index, left }) => ({ index, left })),
               hideWhitespace,
               exposed: model.exposed,
@@ -655,8 +655,11 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     );
   },
   subscriptions: ({ model }) => {
-    // It also stops the browser from reloading the page.
-    const load = hotkey(commands.load, ReviewMessage.RequestedLoad(), { whileModal: true });
+    const load = [
+      ...hotkey(commands.load, ReviewMessage.RequestedLoad()),
+      // It also stops the browser from reloading the page.
+      ...hotkey(reloadKey, ReviewMessage.RequestedLoad(), { whileModal: true }),
+    ];
 
     const drops = HtmlSubscription.onCustomEvent(dropsFolder, ({ detail }) =>
       Predicate.isString(detail) ? ReviewMessage.DroppedProject({ folder: detail }) : undefined,
@@ -726,7 +729,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.comment, ReviewMessage.PressedComment()),
           ...undo,
           ...hotkey(commands.editor, ReviewMessage.PickedEditor({})),
-          ...hotkey(commands.review, ReviewMessage.ToggledReview({})),
+          ...hotkey(commands.queue, ReviewMessage.ToggledReview({})),
           ...hotkey(commands.putOff, ReviewMessage.PutOff({})),
           ...load,
           // Before the key without Shift, which would match too.

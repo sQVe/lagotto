@@ -35,7 +35,7 @@ Both commands open the review that you were in last. Pass `--repo <path>`, or `-
 current worktree, to review a checkout and leave alone where you were in your own reviews. Do so for
 every check of a change. Only the desktop app can open a project by itself. Lagotto compares the
 working tree with the merge base of HEAD and the default branch from `origin/HEAD`, falling back to
-local `main`. Press Ctrl+R, or ⌘R on macOS, to load newer changes.
+local `main`. Press R to load newer changes.
 
 The browser runner prints a loopback URL and writes it to `.lagotto-dev/run.json`. Open that URL in
 T3's preview. Both runners share your saved choices with every other checkout. Set `XDG_DATA_HOME`

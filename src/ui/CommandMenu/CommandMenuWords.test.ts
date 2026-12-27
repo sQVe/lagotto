@@ -124,8 +124,8 @@ const phrases: readonly (readonly [string, readonly string[]])[] = [
   ['jump to the next hunk', ['Next change']],
   ['go back to previous diff hunk', ['Previous change']],
   ['mark this file as done', ['Mark file as viewed']],
-  ['read this one first', ['Add to Review']],
-  ['postpone this file', ['Put off']],
+  ['read this one first', ['Add to queue']],
+  ['postpone this file', ['Move to end of queue']],
   ['skip the remaining files', ['Clear the rest']],
   ['restore the unread files', ['Put back files not read']],
   ['check off the lines i read', ['Mark change or selected lines as viewed']],
@@ -194,7 +194,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     ['splt', 'Diff layout: Side by side'],
     ['source', 'Filter by kind: Code'],
     ['current file', 'Current file…'],
-    ['review queue', 'Review queue…'],
+    ['review queue', 'Queue…'],
     ['filter and group', 'Filter and group files…'],
     ['diff view', 'Diff view…'],
   ] as const)('puts first what %s means', ([query, expected]) =>
@@ -208,7 +208,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     'comments',
     'list all comments',
     'start over',
-    'empty review',
+    'empty queue',
     'remove from review',
     'remote comments',
     'discard changes',
@@ -354,30 +354,26 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
     }),
   );
 
-  it.effect.each([
-    'Current file…',
-    'Review queue…',
-    'Filter and group files…',
-    'Diff view…',
-    'Hotkeys…',
-  ])('puts every command first by its name in the list behind %s', (list) =>
-    Effect.gen(function* () {
-      const { namesFor } = yield* openList(list);
+  it.effect.each(['Current file…', 'Queue…', 'Filter and group files…', 'Diff view…', 'Hotkeys…'])(
+    'puts every command first by its name in the list behind %s',
+    (list) =>
+      Effect.gen(function* () {
+        const { namesFor } = yield* openList(list);
 
-      const answers = yield* Effect.forEach(yield* everyName, (name) =>
-        Effect.map(namesFor(name.replace('…', '')), ([first]) => ({ name, first })),
-      );
+        const answers = yield* Effect.forEach(yield* everyName, (name) =>
+          Effect.map(namesFor(name.replace('…', '')), ([first]) => ({ name, first })),
+        );
 
-      expect(answers.length).toBeGreaterThan(60);
-      expect(answers.filter(({ name, first }) => first !== name)).toEqual([]);
-    }),
+        expect(answers.length).toBeGreaterThan(60);
+        expect(answers.filter(({ name, first }) => first !== name)).toEqual([]);
+      }),
   );
 
   it.effect('runs the command that was named, not a row of the open list', () =>
     Effect.gen(function* () {
       const { play } = yield* openList('Current file…');
 
-      yield* play.type(search, 'add to review');
+      yield* play.type(search, 'add to queue');
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'PickedReview' }]);
     }),
@@ -385,9 +381,9 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
 
   it.effect.each([
     ['Current file…', 'copy file name'],
-    ['Current file…', 'empty review'],
-    ['Review queue…', 'empty review'],
-    ['Hotkeys…', 'empty review'],
+    ['Current file…', 'empty queue'],
+    ['Queue…', 'empty queue'],
+    ['Hotkeys…', 'empty queue'],
   ] as const)('runs nothing in the list behind %s when only some words fit: %s', ([list, query]) =>
     Effect.gen(function* () {
       const { play } = yield* openList(list);
@@ -416,7 +412,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu wor
   );
 
   it.effect.each([
-    ['Current file…', 'review', 'Review queue…'],
+    ['Current file…', 'queue', 'Queue…'],
     ['Filter and group files…', 'clear', 'Show all files'],
     ['Filter and group files…', 'mark', 'Filter by kind: Docs'],
     ['Diff view…', 'zoom', 'Text size'],

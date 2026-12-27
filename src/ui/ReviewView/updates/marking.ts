@@ -12,7 +12,7 @@ const onward = (model: Ready, from: number, aside: boolean, to: number | undefin
   aside && from !== model.selected ? undefined : to;
 
 /**
- * The files with new marks whose place in Review has to be saved too. A load puts each file that
+ * The files with new marks whose place in the queue has to be saved too. A load puts each file that
  * changed since it was viewed first, until it has a mark. Then the others would come before it.
  */
 const begunIn = ({ queue, changed }: Ready, picked: readonly { readonly index: number }[]) => {

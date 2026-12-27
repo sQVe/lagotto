@@ -20,7 +20,7 @@ const start = {
   unsavedMarks: new Array<typeof Mark.Type>(),
 };
 
-test('a file goes last in Review and the next one in Files follows, around the end', () => {
+test('a file goes last in the queue and the next one in Files follows, around the end', () => {
   const first = turnReview(start, 3);
 
   expect(first).toMatchObject({ model: { queue: waiting(3) }, marks: [], next: 4 });
@@ -30,13 +30,13 @@ test('a file goes last in Review and the next one in Files follows, around the e
   expect(turnReview(model, 4)).toMatchObject({ model: { queue: waiting(3, 4) }, next: 0 });
 });
 
-test('a file in Review goes back to Files, and the reader stays with it', () => {
+test('a file in the queue goes back to Files, and the reader stays with it', () => {
   const turned = turnReview({ ...start, queue: waiting(3, 4) }, 3);
 
   expect(turned).toMatchObject({ model: { queue: waiting(4) }, next: undefined });
 });
 
-test('a viewed file is to view again once it goes to Review', () => {
+test('a viewed file is to view again once it goes to the queue', () => {
   const turned = turnReview({ ...start, viewed: [2] }, 2);
 
   expect(turned).toMatchObject({
@@ -56,13 +56,13 @@ test('a file that is put off goes last with the next one to follow', () => {
 });
 
 test.for([
-  ['the last file in Review', 1],
+  ['the last file in the queue', 1],
   ['a file in Files', 3],
 ] as const)('%s cannot be put off', ([, index]) => {
   expect(putOff({ ...start, queue: waiting(2, 0, 1) }, [2, 0, 1], index)).toBeUndefined();
 });
 
-test('a file marked as viewed leaves Review, and the first one there follows', () => {
+test('a file marked as viewed leaves the queue, and the first one there follows', () => {
   const inFiles = { ...start, listed: [4, 2, 0, 1, 3], queue: waiting(4, 2) };
 
   // Sorting through Files goes on there, until none is left.
@@ -73,13 +73,13 @@ test('a file marked as viewed leaves Review, and the first one there follows', (
 
   expect(turnViewed(inFiles, 2)).toMatchObject({ model: { queue: waiting(4) }, next: 4 });
 
-  // The filter leaves out the other file in Review.
+  // The filter leaves out the other file in the queue.
   const listed = [2, 0, 1, 3];
 
   expect(turnViewed({ ...inFiles, listed }, 2)).toMatchObject({ next: 0 });
 });
 
-test('moves are saved in the order of Review, as files are now', () => {
+test('moves are saved in the order of the queue, as files are now', () => {
   const queue = [...waiting(2), { index: 0, off: true }];
 
   expect(placesOf({ queue, cleared: [] }, [0, 3, 2, 0])).toEqual([
@@ -118,7 +118,7 @@ test('cleared files are saved as such, and undo puts them back', () => {
   expect(undone.cleared).toEqual([{ index: 1, changed: false }]);
 });
 
-test('a cleared file goes back to Review, and the reader stays with it', () => {
+test('a cleared file goes back to the queue, and the reader stays with it', () => {
   const { model } = clearFiles(start, [2]);
 
   expect(turnReview(model, 2)).toMatchObject({
@@ -145,7 +145,7 @@ test.each([
   ['down, before the last one', [0], 1, [0, 1, 2]],
   ['last without a place', [0], undefined, [1, 2, 0]],
   ['together, in the order given', [3, 0], 2, [1, 3, 0, 2]],
-])('files move in Review %s', (_name, files, before, expected) => {
+])('files move in the queue %s', (_name, files, before, expected) => {
   const model = { ...start, queue: waiting(0, 1, 2) };
 
   expect(moveFiles(model, files, { to: 'review', before })).toMatchObject({
