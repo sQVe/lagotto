@@ -182,7 +182,7 @@ export const host = Effect.fn('host')(function* (
   const viewed = savedViewed(folders.data);
   const comments = savedComments(folders.data);
   const loads = savedLoads(folders.data);
-  const visits = savedReviews(folders.data);
+  const visits = savedReviews(folders.data, isTrial === true);
   const leftPlaces = savedPlaces(folders.data, isTrial === true);
   const reviews = loadedReviews(loads, lifetime);
   /** What each comment of a branch is about, so that one that was deleted by mistake can come back. */
@@ -465,7 +465,7 @@ export const host = Effect.fn('host')(function* (
 
   yield* Effect.forkIn(choices.moveSettings, lifetime);
 
-  const opening = openings(root, leftPlaces.last);
+  const opening = openings(root, visits);
   const countLeft = filesLeft({ opening, viewed, choices });
   const findBranches = branchLists({ opening, visits, comments, choices });
   const reloads = new Map<number, Semaphore.Semaphore>();
@@ -566,9 +566,6 @@ export const host = Effect.fn('host')(function* (
         return yield* Effect.interrupt;
       }
 
-      // Before the save below, which would hold it up on a slow disk.
-      const place = saveBaseOf && (yield* leftPlaces.find(loaded.review.place));
-
       if (saveBaseOf) {
         opening.wentTo(loaded.review);
 
@@ -580,13 +577,7 @@ export const host = Effect.fn('host')(function* (
           state: loaded.held,
         });
 
-        const leaving = leftPlaces.wentTo({
-          repository: loaded.review.repository,
-          branch: loaded.review.place.branch,
-          folder: loaded.review.root,
-        });
-
-        yield* Effect.forkIn(Effect.andThen(leaving, remembering), lifetime);
+        yield* Effect.forkIn(remembering, lifetime);
       }
 
       const forgetting = Effect.all([viewed.forgetOld, loads.forgetOld]);
@@ -610,6 +601,7 @@ export const host = Effect.fn('host')(function* (
         ]),
       };
 
+      const place = saveBaseOf && (yield* leftPlaces.find(loaded.review.place));
       const problem = saveBaseOf && (yield* saveBaseOf(loaded.review));
 
       return {

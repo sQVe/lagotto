@@ -11,7 +11,7 @@ import {
   listBranches,
   readState,
 } from '../core/git/worktrees/worktrees.ts';
-import type { savedPlaces } from '../core/places.ts';
+import type { savedReviews } from '../core/openedReviews.ts';
 import { NothingOpen, ReviewError } from '../core/review.ts';
 
 type OpenReview = Effect.Success<ReturnType<typeof readReview>>;
@@ -62,8 +62,7 @@ const readHeld = Effect.fn('readHeld')(function* (folder: string, ask: AskBase) 
 export const openings = (
   /** Nothing when the reader named no folder. */
   root: string | undefined,
-  /** The review that was on screen last, also before a restart. */
-  lastSaved: ReturnType<typeof savedPlaces>['last'],
+  visits: Pick<ReturnType<typeof savedReviews>, 'read'>,
 ): Openings => {
   /** The shared Git folder of the first worktree, once that was read. */
   let first: string | undefined;
@@ -127,7 +126,10 @@ export const openings = (
   });
 
   const openSaved = Effect.fn('openSaved')(function* (ask: AskBase) {
-    const { review: saved, problem } = yield* lastSaved;
+    const {
+      latest: [saved],
+      problem,
+    } = yield* visits.read;
 
     if (problem !== undefined) {
       return yield* new ReviewError({ message: problem });

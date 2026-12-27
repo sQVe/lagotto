@@ -45,17 +45,15 @@ first edit above, and the review finds that code again as after a load
 to the next file. Filters, searches, folds, the choice between text and preview in one file, and the
 area beside the diff are not saved. A forgotten filter could hide files that nobody reviewed, and
 the others are quick to redo. When the file cannot be used, reviews open at the start and the page
-says nothing, as for `opened.json`.
+says nothing.
 
-The same file holds the last review, by its repository, branch and folder. A start without a folder
-opens it. When its worktree is gone, holds another branch or cannot be read, the window lists the
-reviews that were opened last instead. Never open another branch by itself, because the reader could
-take it for the one they left. Because it decides what opens, a start says when `places.json` cannot
-be used.
+The last visit in `opened.json` is the last review, and a start without a folder opens it. When its
+worktree is gone, holds another branch or cannot be read, the window lists the reviews that were
+opened last instead. Never open another branch by itself, because the reader could take it for the
+one they left. Because it decides what opens, a start says when `opened.json` cannot be used.
 
-A run of the development app with `--repo` is a trial. It reads the places but keeps new ones only
-until it stops, and does not save its review as the last one, so that a check in the same data
-folder does not move the reader.
+A run of the development app with `--repo` is a trial. It reads the places and the visits but keeps
+new ones only until it stops, so that a check in the same data folder does not move the reader.
 
 A file that cannot be used never stops a review. The page uses the defaults and says what is wrong.
 The next choice replaces a damaged or too old file. Opening a repository alone does not. A file from

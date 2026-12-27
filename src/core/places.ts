@@ -20,20 +20,7 @@ const LeftReview = Schema.Struct({
   place: ReadingPlace,
 });
 
-/** The review that was on screen last. */
-const LastReview = Schema.Struct({
-  /** The shared Git folder. */
-  repository: Schema.String,
-  branch: Schema.String,
-  folder: Schema.String,
-});
-
-const LeftReviews = Schema.Struct({
-  reviews: Schema.Array(LeftReview),
-  last: Schema.optionalKey(LastReview),
-});
-
-const LeftReviewsVersion1 = Schema.Struct({ reviews: Schema.Array(LeftReview) });
+const LeftReviews = Schema.Struct({ reviews: Schema.Array(LeftReview) });
 
 const isOf =
   ({ repository, branch }: Place) =>
@@ -53,27 +40,11 @@ export const savedPlaces = (
   readonly find: (
     review: Place,
   ) => Effect.Effect<ReadingPlace | undefined, never, FileSystem.FileSystem>;
-  /** Saves which review to open the next time, unless this is a trial. */
-  readonly wentTo: (
-    review: typeof LastReview.Type,
-  ) => Effect.Effect<void, never, FileSystem.FileSystem>;
-  /** The review that was on screen last, or why that is not known. */
-  readonly last: Effect.Effect<
-    { readonly review?: typeof LastReview.Type; readonly problem?: string },
-    never,
-    FileSystem.FileSystem
-  >;
 } => {
   const file: SavedFile<typeof LeftReviews.Type> = {
     folder: dataFolder,
     name: 'places.json',
-    format: savedFormat(
-      2,
-      new Map<number, Schema.Decoder<typeof LeftReviews.Type>>([
-        [1, LeftReviewsVersion1],
-        [2, LeftReviews],
-      ]),
-    ),
+    format: savedFormat(1, new Map([[1, LeftReviews]])),
     empty: { reviews: [] },
     turn: Semaphore.makeUnsafe(1),
     words: {
@@ -92,18 +63,18 @@ export const savedPlaces = (
   ) {
     const left = { repository, branch, at: yield* Clock.currentTimeMillis, place };
 
-    const add = ({ reviews, ...others }: typeof LeftReviews.Type) => {
+    const add = ({ reviews }: typeof LeftReviews.Type) => {
       const isSame = isOf(left);
       const known = reviews.find(isSame);
-      const earlier = reviews.filter((review) => review !== known);
+      const others = reviews.filter((review) => review !== known);
       // Another window can have saved a later one while this one waited.
       const isLater = known === undefined || known.at <= left.at;
 
-      const latest = [isLater ? left : known, ...earlier].toSorted(
+      const latest = [isLater ? left : known, ...others].toSorted(
         (one, other) => other.at - one.at,
       );
 
-      return { ...others, reviews: latest.slice(0, mostPlaces) };
+      return { reviews: latest.slice(0, mostPlaces) };
     };
 
     if (isTrial) {
@@ -119,16 +90,5 @@ export const savedPlaces = (
     return [...tried.reviews, ...saved.reviews].find(isOf(review))?.place;
   });
 
-  const wentTo = (last: typeof LastReview.Type) =>
-    isTrial ? Effect.void : Effect.ignore(changeSaved(file, ({ reviews }) => ({ reviews, last })));
-
-  return {
-    remember,
-    find,
-    wentTo,
-    last: Effect.map(readSaved(file), ({ saved, problem }) => ({
-      ...(saved.last && { review: saved.last }),
-      ...(problem !== undefined && { problem }),
-    })),
-  };
+  return { remember, find };
 };
