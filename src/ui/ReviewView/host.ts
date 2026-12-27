@@ -20,6 +20,8 @@ import { Connections } from '../reload/connections.ts';
 import { changedChoices, changesToSave, copiedComments, ReviewMessage } from './definition.ts';
 import { nameTime } from './versions/nameTime.ts';
 
+type Client = Effect.Success<Connections['Service']['current']>;
+
 const explain = (error: unknown) =>
   error instanceof ReviewError ? error.message : 'Cannot reach the review host. Restart Lagotto.';
 
@@ -76,6 +78,79 @@ const waitForComment = waitWhile(isStartingComment);
 /** What is on its way would have no comment to go to, or end up in the next review. */
 const waitForSending = waitWhile(isSendingComment);
 
+/** Which edits since an earlier load are on screen, to show those again. */
+const EditsOf = Schema.Struct({ branch: Schema.String, base: Schema.String });
+
+/** Asks what was edited since an earlier load. */
+const askSince = Effect.fn('askSince')(function* (client: Client) {
+  const found = yield* client.findSince();
+  const now = yield* Clock.currentTimeMillis;
+
+  return {
+    opened: found?.opened ?? 0,
+    when: found ? nameTime(found.opened, now) : '',
+    isCopied: found?.isCopied ?? false,
+    edits: found?.edits ?? 0,
+    files: found?.files ?? [],
+  };
+});
+
+const readNow = Effect.fn('readNow')(function* (
+  client: Client,
+  asked: { readonly folder: string; readonly base?: typeof PickedBase.Type },
+) {
+  const opened = yield* client.readReview(asked);
+
+  // The review can be in another project now, which hides other files.
+  return {
+    ...opened,
+    chosen: Struct.omit(yield* client.readChoices(), ['problem', 'settingsProblem']),
+  };
+}, Effect.timeout('30 seconds'));
+
+/** Reads the whole review, and its edits since an earlier load, before either is shown. */
+export const readWithEdits = Effect.fn('readWithEdits')(function* (
+  { apart, open }: Connections['Service'],
+  version: number,
+  { branch, base }: typeof EditsOf.Type,
+  asked: Parameters<typeof readNow>[1],
+) {
+  const openView = (id: string, view: 'since' | 'whole') =>
+    open(version, (client) => Effect.timeout(client.showLoaded({ id, view }), '30 seconds'));
+
+  // A connection holds one view, and the review is there for as long as one of them shows it.
+  return yield* apart(
+    Effect.fnUntraced(function* (client) {
+      const whole = yield* readNow(client, asked);
+      const { id } = whole.review;
+
+      const readEdits = Effect.gen(function* () {
+        const found = yield* askSince(client);
+
+        return found.edits > 0
+          ? { edits: { found, ...(yield* openView(id, 'since')) } }
+          : undefined;
+      }).pipe(
+        Effect.timeout('30 seconds'),
+        Effect.tapError((error) => Effect.logWarning('Cannot show the edits again.', error)),
+        Effect.orElseSucceed(() => undefined),
+      );
+
+      // Another window can have picked another base.
+      const isSame = whole.review.branch === branch && whole.review.base === base;
+
+      // Without the edits there is still the whole branch.
+      const edits = isSame ? yield* readEdits : undefined;
+
+      if (!edits) {
+        yield* openView(id, 'whole');
+      }
+
+      return { ...whole, ...edits };
+    }),
+  );
+});
+
 /** Reads the review as it is now, while the one on screen stays in use. */
 export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgain', {
   args: {
@@ -84,6 +159,7 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
     base: Schema.optionalKey(PickedBase),
     /** Whether the reader asked for another review, so that a new comment without text can go. */
     leaves: Schema.optionalKey(Schema.Literal(true)),
+    editsOf: Schema.optionalKey(EditsOf),
   },
   success: ReviewMessage,
   mode: 'switch',
@@ -92,26 +168,17 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
     Effect.gen(function* () {
       const connections = yield* Connections;
 
-      return ({ version, leaves, ...asked }) =>
-        connections
-          .open(version, (client) =>
-            Effect.gen(function* () {
-              const opened = yield* client.readReview(asked);
-
-              // The review can be in another project now, which hides other files.
-              return {
-                ...opened,
-                chosen: Struct.omit(yield* client.readChoices(), ['problem', 'settingsProblem']),
-              };
-            }).pipe(Effect.timeout('30 seconds')),
-          )
-          .pipe(
-            Effect.tap(() => (leaves ? waitForSending : waitForComment)),
-            Effect.match({
-              onSuccess: (opened) => ReviewMessage.LoadedAgain({ version, ...opened }),
-              onFailure: (error) => ReviewMessage.FailedLoad({ version, message: explain(error) }),
-            }),
-          );
+      return ({ version, leaves, editsOf, ...asked }) =>
+        (editsOf === undefined
+          ? connections.open(version, (client) => readNow(client, asked))
+          : readWithEdits(connections, version, editsOf, asked)
+        ).pipe(
+          Effect.tap(() => (leaves ? waitForSending : waitForComment)),
+          Effect.match({
+            onSuccess: (opened) => ReviewMessage.LoadedAgain({ version, ...opened }),
+            onFailure: (error) => ReviewMessage.FailedLoad({ version, message: explain(error) }),
+          }),
+        );
     }),
   );
 }
@@ -214,18 +281,8 @@ export const findSince = Effect.fn('findSince')(
   function* (version: number) {
     const connections = yield* Connections;
     const client = yield* connections.at(version);
-    const found = yield* client.findSince();
-    const now = yield* Clock.currentTimeMillis;
-    const when = found ? nameTime(found.opened, now) : '';
 
-    return ReviewMessage.FoundSince({
-      version,
-      opened: found?.opened ?? 0,
-      when,
-      isCopied: found?.isCopied ?? false,
-      edits: found?.edits ?? 0,
-      files: found?.files ?? [],
-    });
+    return ReviewMessage.FoundSince({ version, ...(yield* askSince(client)) });
   },
   (asked, version) =>
     asked.pipe(

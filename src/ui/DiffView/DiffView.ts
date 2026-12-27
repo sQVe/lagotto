@@ -158,6 +158,8 @@ const props = {
   place: Schema.optional(ReadingPlace),
   /** Whether a newer version holds the current change in place, and not the top of the screen. */
   holdsCurrent: Schema.optionalKey(Schema.Boolean),
+  /** Whether a newer version goes on at the closest line when the code at the place is gone. */
+  takesClosest: Schema.optionalKey(Schema.Boolean),
   /** The line to go to, which stays the same until the next one. */
   noteId: Schema.optional(Schema.String),
   line: Schema.optionalKey(Spot),
@@ -548,11 +550,20 @@ const drawReview = (
       const shown = { now: stillListed(same, next.listed) };
       const near = (index: number) => nearestNow(shown, arranged, index) ?? next.target;
 
-      return moveKeptAndLost(view.keep(next.holdsCurrent === true), files, next.files, {
+      const seen = view.keep(next.holdsCurrent === true);
+      const current = files[seen.picked ?? seen.place?.index ?? -1];
+      const isOtherDiff = current !== undefined && sameDiff(current, next.files) === undefined;
+      const findsChange = next.takesClosest === true && isOtherDiff;
+
+      const left = findsChange ? view.keep(true) : seen;
+
+      const moved = moveKeptAndLost(left, files, next.files, {
         now: same.now,
         near,
         nearIn: (order, index) => nearestNow(same, order, index),
       });
+
+      return next.takesClosest === true ? { ...moved, takesClosest: true, findsChange } : moved;
     },
     keep: (holdsCurrent = false): KeptReview =>
       moveKept(view.keep(holdsCurrent), files, files, { now: samePlace, near: samePlace }),

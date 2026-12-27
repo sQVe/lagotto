@@ -177,6 +177,49 @@ it.live(
   15_000,
 );
 
+it.live(
+  'knows a diff again after a load that brings nothing',
+  () =>
+    Effect.gen(function* () {
+      const { write, inWindow } = yield* start();
+
+      const versions = Effect.fn('versions')(function* () {
+        const found: Record<string, string | undefined> = {};
+
+        yield* compare(
+          inWindow,
+          ({ review }) =>
+            Effect.sync(() => {
+              for (const { path, version } of review.files) {
+                found[path] = version;
+              }
+            }),
+          nothing,
+        );
+
+        return found;
+      });
+
+      yield* inWindow(ask('a', 'other.ts', 30));
+      yield* write('code.ts', edited({ 5: 'five', 30: 'thirty', 50: 'fifty' }));
+
+      const first = yield* versions();
+      const again = yield* versions();
+
+      expect(Object.keys(first)).toEqual(['code.ts', 'other.ts']);
+      expect(Object.values(first)).not.toContain(undefined);
+      expect(again).toEqual(first);
+
+      yield* write('code.ts', edited({ 5: 'five', 30: 'thirty', 50: 'other' }));
+
+      const later = yield* versions();
+
+      expect(later['code.ts']).not.toBe(first['code.ts']);
+      expect(later['other.ts']).toBe(first['other.ts']);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
 it.live('lets only the reader see the code that it keeps', () =>
   Effect.gen(function* () {
     const { files, folders, inWindow } = yield* start();

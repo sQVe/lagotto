@@ -7,6 +7,7 @@ import { createFixture } from '../scripts/fixture.ts';
 import { host } from '../src/app/host.ts';
 import { clientProtocol, messageSocket } from '../src/app/transport.ts';
 import { Connections } from '../src/ui/reload/connections.ts';
+import { readWithEdits } from '../src/ui/ReviewView/host.ts';
 
 const prepare = Effect.fn('prepare')(function* () {
   const files = yield* FileSystem.FileSystem;
@@ -75,5 +76,85 @@ it.live('reads a newer version while the older one stays as it was', () =>
     const after = yield* client.readPage({ index: own?.first ?? -1 });
 
     expect(JSON.stringify(after)).toContain('All of it is new.');
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live(
+  'loads newer changes with the edits among them, or only the whole branch without any',
+  () =>
+    Effect.gen(function* () {
+      const { files, root, connections } = yield* prepare();
+
+      const { review } = yield* connections.open(0, (client) => client.readReview({}));
+      yield* connections.use(0);
+
+      const asked = { folder: review.folder };
+
+      const read = (version: number, other: { branch?: string; base?: string } = {}) =>
+        readWithEdits(
+          connections,
+          version,
+          { branch: review.branch, base: review.base, ...other },
+          asked,
+        );
+
+      const without = yield* read(1);
+      yield* connections.use(1);
+      expect(without).toMatchObject({ review: { files: review.files } });
+      expect(without).not.toHaveProperty('edits');
+
+      yield* files.writeFileString(root + '/0.txt', 'Added since.\n');
+      const among = yield* read(2);
+      yield* connections.use(2);
+
+      expect(among).toMatchObject({
+        edits: { found: { edits: 1 }, review: { files: [{ path: '0.txt' }] } },
+      });
+
+      const client = yield* connections.current;
+      expect(JSON.stringify(yield* client.readPage({ index: 0 }))).toContain('Added since.');
+
+      expect(yield* read(3, { branch: 'other' })).not.toHaveProperty('edits');
+      expect(yield* read(4, { base: 'other' })).not.toHaveProperty('edits');
+      yield* connections.use(4);
+      const whole = yield* connections.current;
+      expect((yield* whole.findSince())?.edits).toBe(1);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  15_000,
+);
+
+it.live('shows the whole branch when the edits cannot be opened', () =>
+  Effect.gen(function* () {
+    const { files, root, connections } = yield* prepare();
+    const { review } = yield* connections.open(0, (client) => client.readReview({}));
+    yield* connections.use(0);
+    yield* files.writeFileString(root + '/0.txt', 'Added since.\n');
+
+    let opened = 0;
+
+    const failing: Connections['Service'] = {
+      ...connections,
+      // The first view that opens is that of the edits.
+      open: (version, read) =>
+        connections.open(version, (client) => {
+          const gone: typeof client = {
+            ...client,
+            showLoaded: ({ view }, options) => client.showLoaded({ id: 'gone', view }, options),
+          };
+
+          const used = opened++ === 0 ? gone : client;
+
+          return read(used);
+        }),
+    };
+
+    const { branch, base, folder } = review;
+    const read = yield* readWithEdits(failing, 1, { branch, base }, { folder });
+    yield* connections.use(1);
+
+    expect(opened).toBe(2);
+    expect(read).not.toHaveProperty('edits');
+    expect(read.review.files.map(({ path }) => path)).toContain('0.txt');
+    expect((yield* (yield* connections.current).findSince())?.edits).toBe(1);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

@@ -10,10 +10,14 @@ import type { Moving } from '../scroll/moving.ts';
 import type { ReadingSpot } from '../scroll/readingSpot.ts';
 import { readLines } from '../scroll/sameLine.ts';
 import { linesOf } from '../selection/codeRange.ts';
+import type { KeptReview } from './kept.ts';
 
 interface Context {
   /** Whether the reader was at a change that has to stay the current one. */
-  readonly initial: { readonly holdsCurrent?: boolean };
+  readonly initial: {
+    readonly holdsCurrent?: boolean;
+    readonly kept?: Pick<KeptReview, 'findsChange'>;
+  };
   readonly node: Pick<HTMLElement, 'getBoundingClientRect'>;
   readonly mounted: MountedBlocks;
   readonly cache: Pick<PageCache, 'peek'>;
@@ -27,7 +31,7 @@ interface Context {
 
 /** Makes what the reader was at the current file or change again, once its line or row is back in place. */
 export const goOn = ({
-  initial: { holdsCurrent = false },
+  initial: { holdsCurrent = false, kept: { findsChange = false } = {} },
   node,
   mounted,
   cache,
@@ -48,7 +52,7 @@ export const goOn = ({
     }
 
     const { page, side, line } = held.place;
-    const own = readLines(cache.peek(page) ?? '')[side][line];
+    const code = readLines(cache.peek(page) ?? '')[side][line];
     const drawn = drawnIn(mounted, page);
     const element = drawn && linesOf(drawn, side)[line];
     const edge = node.getBoundingClientRect().top;
@@ -58,7 +62,7 @@ export const goOn = ({
     return {
       index: held.index,
       top: scrollPosition() + shown,
-      isChanged: own?.isChanged === true,
+      isChanged: code?.isChanged === true,
     };
   };
 
@@ -70,7 +74,7 @@ export const goOn = ({
   };
 
   return () => {
-    const place = holdsCurrent ? (heldRow() ?? heldLine()) : undefined;
+    const place = holdsCurrent || findsChange ? (heldRow() ?? heldLine()) : undefined;
 
     if (!place) {
       move.pickAgain();
@@ -84,8 +88,13 @@ export const goOn = ({
     const [above, below] = [all[next - 1], all[next]];
     const isFirstLine = above !== undefined && topOf(above) >= top - 1;
     // A changed line belongs to the change that starts at or above it.
-    const nearest = isChanged || isFirstLine ? [above, below] : [below, above];
-    const stop = nearest.find((one) => one?.block.index === index);
+    const isInside = isChanged || isFirstLine;
+    const inOrder = isInside ? [above, below] : [below, above];
+    const own = inOrder.flatMap((one) => (one?.block.index === index ? [one] : []));
+    const distanceTo = (one: Stop) => Math.abs(topOf(one) - top);
+    // The change that the reader was at can be gone, so the next one says no more than the one above.
+    const isBetween = findsChange && !isInside;
+    const [stop] = isBetween ? own.toSorted((a, b) => distanceTo(a) - distanceTo(b)) : own;
 
     if (stop) {
       move.toChange(index, stops.numberOf(stop), false);

@@ -87,7 +87,7 @@ import { stoppingUpdates } from './updates/stopping.ts';
 import { switchingUpdates } from './updates/switching.ts';
 import { drawSinceAlone, drawViews } from './versions/drawSince.ts';
 import { placeOfReader } from './versions/newer.ts';
-import { hasSince, startIn } from './versions/views.ts';
+import { hasSince, isLoadedSince, startIn } from './versions/views.ts';
 
 /** What the commands do that only have a hotkey, when the command menu runs them. */
 const afterHotkey = {
@@ -289,6 +289,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
               ...startIn(model),
               place: model.place,
               holdsCurrent: model.holdsCurrent,
+              takesClosest: isLoadedSince(model),
               noteId: fileNoteId(model),
               ...(model.line && { line: model.line }),
               ...(named && { named }),

@@ -7,6 +7,7 @@ import { leaveFinished } from '../../narrowing.ts';
 import { keyOf, sameFiles } from '../../reload/sameFiles.ts';
 import type { SameFiles } from '../../reload/sameFiles.ts';
 import type { Ready } from '../definition.ts';
+import { nameKind } from '../opening.ts';
 import { isOtherReview, moveMatches, showNewer } from './newer.ts';
 
 type Newer = Parameters<typeof showNewer>[1];
@@ -15,6 +16,10 @@ type Files = Ready['review']['files'];
 
 /** Whether only the changes since an earlier load are on screen. */
 export const isSince = ({ review }: Pick<Ready, 'review'>): boolean => review.since !== undefined;
+
+/** Whether a load brought those. It can start them at a later version, without most of the code. */
+export const isLoadedSince = (model: Pick<Ready, 'review' | 'holdsCurrent'>): boolean =>
+  isSince(model) && !model.holdsCurrent;
 
 /** Whether there is anything to show since an earlier load. */
 export const hasSince = ({ since }: Pick<Ready, 'since'>): boolean => (since?.edits ?? 0) > 0;
@@ -28,7 +33,11 @@ export const startIn = ({ startsAt }: Pick<Ready, 'startsAt'>): { startsAt?: num
   startsAt === undefined ? {} : { startsAt };
 
 /** What the reader goes back to in the whole review. */
-const leaveWhole = (model: Ready, { now }: SameFiles, next: Ready): Ready['whole'] => ({
+const leaveWhole = (
+  model: Ready,
+  { now }: SameFiles,
+  next: Ready,
+): NonNullable<Ready['whole']> => ({
   files: model.review.files,
   arrived: Struct.pick(next, ['selected', 'selection', 'pinned']),
   ...(now(model.selected) === undefined ? { left: model.selected } : {}),
@@ -205,6 +214,64 @@ const nextEdited = (
     : (listed.slice(place + 1).find(isEdited) ?? listed.slice(0, place).findLast(isEdited));
 };
 
+/** The kinds that the reader picked, while either view has files of them. */
+const kindsInEither = ({ kinds }: Ready, ...reviews: readonly Pick<Newer['review'], 'files'>[]) => {
+  const names = new Set(reviews.flatMap(({ files }) => files.map((file) => nameKind(file).group)));
+
+  return kinds.filter((name) => names.has(name));
+};
+
+/** The file that the reader was in can have no new edits and still be in the whole review. */
+const goneFrom = (model: Ready, whole: Ready, next: Ready): Pick<Ready, 'gone' | 'reached'> => {
+  const isLeft = sameFiles(model.review.files, whole.review.files).now(model.selected);
+
+  return next.gone === undefined || isLeft === undefined
+    ? Struct.pick(next, ['gone', 'reached'])
+    : { gone: undefined, reached: whole.baseNotice ?? 'Loaded changes' };
+};
+
+/** Goes on among the edits after a load, and keeps the way back to the whole of it. */
+const stayAmongEdits = (
+  model: Ready,
+  newer: Newer,
+  { found, ...shown }: NonNullable<Newer['edits']>,
+): Ready => {
+  const before = returnToWhole(model);
+  const left = fileLeft(model);
+  const kinds = kindsInEither(model, newer.review, shown.review);
+  const load = { ...model.load, view: 'since' as const };
+  const whole = showNewer({ ...before, kinds, load, selected: left ?? before.selected }, newer);
+  const next = showNewer({ ...model, kinds, load }, { ...newer, ...shown });
+  const since = { ...found, files: found.files.map(nameKind), isNew: false };
+  const same = sameFiles(whole.review.files, next.review.files);
+  const isAway = sameFiles(model.review.files, next.review.files).now(model.selected) === undefined;
+  const selected = (isAway ? nextEdited(next, since) : undefined) ?? next.selected;
+  const arrived = { ...next, selected, target: selected };
+
+  return {
+    ...arrived,
+    ...goneFrom(model, whole, next),
+    review: {
+      ...next.review,
+      files: compareWhole(next.review.files, whole.review.files, since.files),
+    },
+    whole: {
+      ...leaveWhole(whole, same, arrived),
+      // It can have edits by now, and is still where the reader came from.
+      ...(left === undefined ? {} : { left: whole.selected }),
+    },
+    since,
+    seenSince: since.opened,
+    sinceProblem: undefined,
+    // Only reading the whole of it says why its base is not saved.
+    marksProblem: whole.marksProblem ?? next.marksProblem,
+    // The start of the edits can have moved, which makes every file another one here.
+    updated: same.allNow(whole.updated),
+    startsAt: selected === next.selected ? undefined : selected,
+    holdsCurrent: false,
+  };
+};
+
 /** Shows the review that was read for a load, or for another view of what is loaded. */
 export const showRead = (given: Ready, newer: Newer): Ready => {
   // The files can get other numbers, and the way back must not bring a finished one along.
@@ -213,6 +280,10 @@ export const showRead = (given: Ready, newer: Newer): Ready => {
   const { since } = model;
 
   if (view === 'newest') {
+    if (newer.edits) {
+      return stayAmongEdits(model, newer, newer.edits);
+    }
+
     const before = returnToWhole(model);
     const next = showNewer(before, newer);
 

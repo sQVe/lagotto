@@ -72,3 +72,14 @@ test('goes nowhere when the version starts elsewhere, or the reader had picked a
   left.leave(whole, at(0, { picked: 1 }), edits);
   expect(left.backTo({ ...whole, startsAt: 0 }, at(1))).toBeUndefined();
 });
+
+test('keeps the place while loads bring other edits', () => {
+  const left = fileLeft();
+  const back = { ...whole, startsAt: 0 };
+
+  left.leave(whole, at(0), edits);
+  left.leave(edits, at(0), { files: [file('c.ts')], takesClosest: true });
+  left.leave({ files: [file('c.ts')] }, at(0), { ...edits, takesClosest: true });
+  left.leave(edits, at(0), back);
+  expect(left.backTo(back, at(1))).toMatchObject({ place: { index: 0, past: 400 } });
+});

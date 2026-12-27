@@ -9,6 +9,8 @@ interface Given {
   readonly files: readonly File[];
   /** The file to start at. */
   readonly startsAt?: number;
+  /** Whether a load brings the edits again, while the reader is among them. */
+  readonly takesClosest?: boolean;
 }
 
 const isSame = (one: File | undefined, other: File) =>
@@ -36,6 +38,11 @@ export const fileLeft = (): {
 
   return {
     leave: (before, kept, next) => {
+      // The way back still leads to where the reader came from.
+      if (next.takesClosest === true) {
+        return;
+      }
+
       // On the way back to the file, the one between is not the place to remember.
       if (left && !has(before, left.file) && isSame(next.files[next.startsAt ?? -1], left.file)) {
         return;
