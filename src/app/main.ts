@@ -2,8 +2,8 @@ import { resolve as resolvePath } from 'node:path';
 
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Config, Effect, Schema } from 'effect';
-import type { MessagePortMain } from 'electron';
-import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
+import type { IpcMainEvent, MessagePortMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme } from 'electron';
 
 import { rowHeights } from '../kit/style/rowHeights.ts';
 import { savedFolders } from './dataFolder.ts';
@@ -43,7 +43,20 @@ const main = Effect.gen(function* () {
   const root = yield* Config.String('LAGOTTO_REPO');
   const url = yield* Config.String('LAGOTTO_URL');
   const isTrial = yield* Config.Boolean('LAGOTTO_TRIAL');
-  const connect = yield* host(root, yield* savedFolders, isTrial);
+  const dropped = new Set<string>();
+
+  const connect = yield* host(root, yield* savedFolders, isTrial, {
+    pick: Effect.promise(async () => {
+      const { filePaths } = await dialog.showOpenDialog(window, {
+        title: 'Open project',
+        buttonLabel: 'Open',
+        properties: ['openDirectory'],
+      });
+
+      return filePaths[0];
+    }),
+    isDropped: (folder) => dropped.has(folder),
+  });
 
   app.setPath('userData', resolvePath('.lagotto-dev/userData'));
   yield* Effect.promise(() => app.whenReady());
@@ -69,18 +82,25 @@ const main = Effect.gen(function* () {
     event.preventDefault();
   });
 
+  const isFromPage = ({ senderFrame }: Pick<IpcMainEvent, 'senderFrame'>) =>
+    senderFrame === window.webContents.mainFrame && senderFrame.url === url;
+
   ipcMain.on('review', (event) => {
     const [port] = event.ports;
 
-    if (
-      !port ||
-      event.senderFrame !== window.webContents.mainFrame ||
-      event.senderFrame.url !== url
-    ) {
-      return;
+    if (port && isFromPage(event)) {
+      connect(mainSocket(port));
+    }
+  });
+
+  ipcMain.handle('dropFolder', (event, folder: unknown) => {
+    if (!isFromPage(event) || typeof folder !== 'string' || folder === '') {
+      return undefined;
     }
 
-    connect(mainSocket(port));
+    dropped.add(folder);
+
+    return folder;
   });
 
   // Electron quits once the window closes. Wait for running saves and the temporary files first.

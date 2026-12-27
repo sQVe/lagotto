@@ -1,4 +1,4 @@
-import { Effect, Stream } from 'effect';
+import { Effect, Predicate, Stream } from 'effect';
 import { Component, Mount, Subscription } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { HtmlSubscription } from 'effect/ui/html';
@@ -66,6 +66,7 @@ import { commentingUpdates } from './updates/commenting.ts';
 import { loadingUpdates } from './updates/loading.ts';
 import { markingUpdates } from './updates/marking.ts';
 import { namingUpdates, shownName } from './updates/naming.ts';
+import { openingProjectUpdates } from './updates/openingProject.ts';
 import { openingUnchangedUpdates } from './updates/openingUnchanged.ts';
 import { searchingUpdates } from './updates/searching.ts';
 import { searchingTextUpdates } from './updates/searchingText.ts';
@@ -155,6 +156,13 @@ const showingOf = ({ shown, views, selected }: Pick<Ready, 'selected' | 'shown' 
 /** The document gets this event while the page closes, before the connection does. */
 export const pageCloses = 'lagotto:pageCloses';
 
+/** Nothing where the reader cannot pick a folder. */
+const requestProject = ({ picksFolders }: { readonly picksFolders?: boolean }) =>
+  picksFolders === true ? ReviewMessage.RequestedProject() : undefined;
+
+/** Says which folder the reader dropped on the window. */
+export const dropsFolder = 'lagotto:dropsFolder';
+
 /** The letters of a project’s name that always show beside a long branch. */
 const shortName = 8;
 
@@ -179,6 +187,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
     ...stoppingUpdates,
     ...sinceUpdates,
     ...switchingUpdates,
+    ...openingProjectUpdates,
     ...openingUpdates,
     ...besidingUpdates,
     ...namingUpdates,
@@ -481,6 +490,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           picked: (folder) => ReviewMessage.PickedBranch({ folder }),
           named: (name) => ReviewMessage.PickedProject({ name }),
           turnedQuiet: ReviewMessage.TurnedQuiet(),
+          openedProject: requestProject(h.props),
         }),
         settingsDialog(h, {
           ...model.settings,
@@ -589,6 +599,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           PickedComments: () => ReviewMessage.ShowedComments(),
           PickedDeleteComments: () => ReviewMessage.RequestedRemoval(),
           PickedBranch: () => ReviewMessage.CopiedBranch(),
+          PickedOpenProject: () => ReviewMessage.RequestedProject(),
           PickedSidebar: () => turnSidebar(!sidebar),
           PickedSettings: ({ _tag, ...asked }) => ReviewMessage.RequestedSettings(asked),
           FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
@@ -596,6 +607,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           PickedHotkey: ({ id }) => afterHotkey[id],
         },
         props: {
+          picksFolders: h.props.picksFolders === true,
           grouping,
           layout,
           drawn: model.drawn,
@@ -684,6 +696,9 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       ...(visible ? [looks] : []),
       ...(model.since ? [] : [finds]),
       HtmlSubscription.onCustomEvent(pageCloses, ReviewMessage.ClosedPage()),
+      HtmlSubscription.onCustomEvent(dropsFolder, ({ detail }) =>
+        Predicate.isString(detail) ? ReviewMessage.DroppedProject({ folder: detail }) : undefined,
+      ),
       HtmlSubscription.onVisibility((next) => ReviewMessage.TurnedVisible({ visible: next })),
       HtmlSubscription.shortcuts(
         [

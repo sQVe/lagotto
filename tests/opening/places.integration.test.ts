@@ -3,11 +3,11 @@ import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
 import { expect } from 'vitest';
 
-import { createFixture } from '../scripts/fixture.ts';
-import { host } from '../src/app/host.ts';
-import type { ReadingPlace } from '../src/core/review.ts';
-import { makeFolders } from './hosts/makeFolders.ts';
-import { windowsOf } from './hosts/windowsOf.ts';
+import { createFixture } from '../../scripts/fixture.ts';
+import { host } from '../../src/app/host.ts';
+import type { ReadingPlace } from '../../src/core/review.ts';
+import { makeFolders } from '../hosts/makeFolders.ts';
+import { windowsOf } from '../hosts/windowsOf.ts';
 
 process.env.GIT_CONFIG_GLOBAL = '/dev/null';
 process.env.GIT_CONFIG_NOSYSTEM = '1';

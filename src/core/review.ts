@@ -553,6 +553,15 @@ export class Reviews extends RpcGroup.make(
     success: Schema.Int,
     error: ReviewError,
   }),
+  /**
+   * Finds the worktree to read for a folder that the reader picks now, or that they dropped. Nothing
+   * when they pick none.
+   */
+  Rpc.make('findProject', {
+    payload: { dropped: Schema.optionalKey(Schema.String) },
+    success: Schema.NullOr(Schema.String),
+    error: ReviewError,
+  }),
   Rpc.make('findChanges', { success: Schema.NullOr(FoundChanges), error: ReviewError }),
   /** Finds what the review can be compared with, or nothing when there is nothing earlier. */
   Rpc.make('findSince', {

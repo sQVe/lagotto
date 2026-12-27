@@ -121,6 +121,12 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   SavedPlace: {},
   FailedLoad: { version: Schema.Int, message: Schema.String },
   ClosedLoadProblem: {},
+  RequestedProject: {},
+  /** Dropped a folder on the window. */
+  DroppedProject: { folder: Schema.String },
+  /** Without a folder, the reader picked none. */
+  FoundProject: { folder: Schema.NullOr(Schema.String) },
+  FailedProject: { message: Schema.String },
   RequestedBases: {},
   OpenedBases: {},
   FoundBases: { bases: Bases },
@@ -599,7 +605,10 @@ const ReviewModel = Schema.Union([
 /** The review without its drawing and what its messages do. */
 export const ReviewDefinition = Html.component({
   name: 'ReviewView',
-  props: Schema.Struct({}),
+  props: Schema.Struct({
+    /** Whether the reader can pick a folder, which a browser cannot. */
+    picksFolders: Schema.optionalKey(Schema.Boolean),
+  }),
   model: ReviewModel,
   message: ReviewMessage,
 });

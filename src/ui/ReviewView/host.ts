@@ -101,6 +101,27 @@ export class ReadAgain extends Command.Service<ReadAgain>()('lagotto/ui/ReadAgai
   );
 }
 
+/** Finds the worktree of a dropped folder, or of one that the reader picks now. */
+export class FindProject extends Command.Service<FindProject>()('lagotto/ui/FindProject', {
+  args: { dropped: Schema.optionalKey(Schema.String) },
+  success: ReviewMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const { apart } = yield* Connections;
+
+      return (asked) =>
+        apart((client) => client.findProject(asked)).pipe(
+          Effect.match({
+            onSuccess: (folder) => ReviewMessage.FoundProject({ folder }),
+            onFailure: (error) => ReviewMessage.FailedProject({ message: explain(error) }),
+          }),
+        );
+    }),
+  );
+}
+
 /** Counts the files that are left to view in another worktree. */
 export class CountLeft extends Command.Service<CountLeft>()('lagotto/ui/CountLeft', {
   args: { folder: Schema.String },
@@ -527,6 +548,7 @@ export const hostLayer = Layer.mergeAll(
   UseVersion.layer,
   FindBranches.layer,
   CountLeft.layer,
+  FindProject.layer,
   SaveChoices.layer,
   SaveMarks.layer,
   SaveComments.layer,
