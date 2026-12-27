@@ -10,7 +10,7 @@ import { noFile } from '../../../core/review.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { DividePanes, PaneKeys } from '../../beside/paneKeys.ts';
 import { CommandMenu } from '../../CommandMenu/CommandMenu.ts';
-import { commentsName } from '../../commands.ts';
+import { commands, commentsName, hotkey } from '../../commands.ts';
 import { DiffView } from '../../DiffView/DiffView.ts';
 import { EnterBeside, FocusDiff, LeaveComments, WaitForDeleted } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
@@ -27,6 +27,8 @@ const comment = {
 };
 
 const saveComment = (text: string) => SaveComments.make({ comments: [{ ...comment, text }] });
+
+const [{ ctrl = false, meta = false } = {}] = hotkey(commands.undoDelete, undefined);
 
 const button = (name: string) => HtmlLocator.role('button', { name });
 
@@ -135,6 +137,28 @@ it.effect('deletes all comments, and brings them back before the one deleted ear
     scene.resolve(SaveComments, saved).resolve(FocusDiff, ReviewMessage.FocusedDiff());
     scene.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
     scene.expect(undo).toBeAbsent();
+  }),
+);
+
+it.effect.each([
+  ['u', {}],
+  ['z', { ctrl, meta }],
+] as const)('%s brings back a deleted comment, but not in a text field', ([key, held]) =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
+    const comments = { shown: [comment] };
+    const saved = ReviewMessage.SavedComments();
+
+    scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, comments }));
+    scene.expectMount(ResizePanel({}));
+    scene.childEmit(DiffView, { _tag: 'DroppedComment', comment });
+    scene.resolve(SaveComments, saved);
+    scene.resolve(WaitForDeleted, ReviewMessage.PassedDeleted());
+
+    scene.fireDocument('keydown', { key, ...held, editable: true }).expectIgnored();
+    scene.fireDocument('keydown', { key, ...held }).expectHandled();
+    scene.expectExact(SaveComments.make({ comments: [comment] }));
+    scene.resolve(SaveComments, saved);
   }),
 );
 

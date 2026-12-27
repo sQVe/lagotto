@@ -309,8 +309,8 @@ Use a review with several files and comments in more than one of them.
    Backspace and expect the same.
 5. Copy the comments and paste them. Expect the place, code and text of each one.
 6. Press Ctrl+H, then drag the edge of the area. Press J and expect the diff at its next change.
-   Press W. Expect the code to follow each time and nothing to be cut off. Make the window 600
-   pixels wide. Expect a file over the diff, and the comments above it.
+   Pick Resize diff in Ctrl+K. Expect the code to follow each time and nothing to be cut off. Make
+   the window 600 pixels wide. Expect a file over the diff, and the comments above it.
 7. Press Ctrl+H and Ctrl+L. Expect the focus to go between the files, the diff and the area. With a
    file in the area, expect a thin outline around it while the focus is there, and none around the
    diff. Click a file in the list, press Ctrl+L twice and expect the outline again. Click in the
@@ -322,15 +322,16 @@ Create a repository with a branch `parent` on `main` that changes two files, and
 that with one more file. Also create an unrelated branch. Check out `child`.
 
 1. Expect a gray icon beside “against main” under the name of the branch. Point at the line and
-   expect a tooltip with the key B, which says that this branch is built on `parent`. Click it and
-   expect the list “Compare with”, with `parent` first under “This branch is built on”, then `main`,
-   which is marked as current. Expect their numbers of files, and the other branches below them, the
-   newest first, without `child`.
+   expect a tooltip that says that this branch is built on `parent`. Click it and expect the list
+   “Compare with”, with `parent` first under “This branch is built on”, then `main`, which is marked
+   as current. Expect their numbers of files, and the other branches below them, the newest first,
+   without `child`.
 2. Type a part of `parent` and press Enter. Expect “Comparing with parent…” in the middle of the
    faded window until the new review is ready. Then expect “against parent” and only the file of
    `child`, without a mark for updated files.
-3. Press B, then Enter. Expect `main` again. Press them again and expect `parent`, both times
-   without an icon. Open the list from Diff view in Ctrl+K too, and close it with Escape and B.
+3. Click the line, then press Enter. Expect `main` again. Do it again and expect `parent`, both
+   times without an icon. Open the list from Diff view in Ctrl+K too, and close it with Escape.
+   Press B and expect nothing.
 4. Mark a file as viewed against `parent`. Go to `main` and expect it viewed there too, unless
    `parent` changes it as well. Comment on a file that only `main` shows, then go to `parent`.
    Expect the comment in the list, with “not changed since parent”.
@@ -1021,11 +1022,11 @@ file with two changes and hidden lines between them.
    Write three comments on one line, click the bin of the second and press Ctrl+Z. Expect them in
    the same order as before, also after a reload.
 6. Click the bin of two comments. Expect “2 comments deleted.” Press Ctrl+Z twice and expect both
-   back. Delete one, then run Delete all comments with Ctrl+K. Press Ctrl+Z and expect all of those
-   back in their places. Press it again and expect the first one. Empty a comment, press Escape and
-   Undo, and expect its text back. Press Ctrl+Z in a comment and expect only its text to change.
-   Press Escape, then Ctrl+Z a few times in the diff, in Filter files and in Ctrl+K. Expect every
-   comment to stay as it is.
+   back. Do it once more with U. Delete one, then run Delete all comments with Ctrl+K. Press Ctrl+Z
+   and expect all of those back in their places. Press it again and expect the first one. Empty a
+   comment, press Escape and Undo, and expect its text back. Press Ctrl+Z in a comment and expect
+   only its text to change, and U to write a u. Press Escape, then Ctrl+Z a few times in the diff,
+   in Filter files and in Ctrl+K. Expect every comment to stay as it is.
 7. Reload, and expect every comment in place. Beside the file of the saved comments, make a folder
    with the same name plus `.lock` and an empty file in it, so that a save waits for up to five
    seconds. At once type a few words in a comment at a normal pace, wait a moment and close the
@@ -1366,20 +1367,20 @@ Use a fresh fixture. Allow about three seconds for each change to show.
 Use a fresh fixture with an empty `XDG_DATA_HOME`.
 
 1. Expect “against main” under the branch, one row “Whole branch” with its files, + and −, and
-   nothing to happen on U. Edit two files and load. Expect a second row, “Since your load at” with
+   nothing to happen on W. Edit two files and load. Expect a second row, “Since your load at” with
    the time of the first load, in orange. Narrow the sidebar and expect the number of files to give
    way first, then the words.
-2. Press U, or click the row. Expect only those two files, the old lines in red and the new ones in
+2. Press W, or click the row. Expect only those two files, the old lines in red and the new ones in
    green, and you to be in the file that was open, or else in the next one with edits. The row is
    filled and no longer orange. Click it again and expect nothing to happen. Point at each row and
    expect the branch that the review is compared with, or the number of edits and the time of the
    load.
-3. Scroll, press U twice, and expect the line you read to stay in place both times. The files that
+3. Scroll, press W twice, and expect the line you read to stay in place both times. The files that
    you closed or selected before are closed or selected again. Do the same in the middle of a new
    file, and expect the same edit to be the current one again.
-4. Press Space on an edit, then U. Expect the same lines marked as viewed in the whole branch.
+4. Press Space on an edit, then W. Expect the same lines marked as viewed in the whole branch.
 5. Comment on two lines and copy the comments. Edit one of the lines and a third place, load, make
-   another edit and load again. Expect “Since you copied comments”. Press U and J. Expect a stop at
+   another edit and load again. Expect “Since you copied comments”. Press W and J. Expect a stop at
    each edit, and at the comment on the line that nobody edited. Comment on a line and copy, then
    delete the line and load. Expect the comment at the red line. Comment on a line of a file that
    the branch deleted, copy, edit another file and load. Expect the deleted file among the new
@@ -1395,42 +1396,42 @@ Use a fresh fixture with an empty `XDG_DATA_HOME`.
 9. Go to the second file with edits and press R without editing anything. Expect the same edits,
    file and place, and no glimpse of the whole branch. Edit a third file and press R. Expect its
    edits, still under “Since”. Edit lines around the current change of a long file, load and expect
-   the closest edit to be the current one. Press U and expect the whole branch with that edit.
+   the closest edit to be the current one. Press W and expect the whole branch with that edit.
    Change a picture and load. Expect the comparison to say that a binary file changed.
 10. Make the folder `lagotto/loads` in `XDG_DATA_HOME` read-only, edit and load. Expect a message
     that the next load cannot say what is new, and a review that works. Make it writable again.
-11. Load an edit, press U, then pick another branch to compare with. Expect the whole branch and no
+11. Load an edit, press W, then pick another branch to compare with. Expect the whole branch and no
     edits there the first time. Go back to the first branch and expect the same edits and time as
     before.
 12. Check out another branch while the edits are shown. Expect “now on” and its name above the rows,
     and those to still go back to the whole branch.
 13. Render a long Markdown file, comment on a paragraph and load. Edit another paragraph far from it
-    and one in a second Markdown file, load and press U. Expect both files rendered, with only the
+    and one in a second Markdown file, load and press W. Expect both files rendered, with only the
     new edits marked. Press J and expect a stop at the edit and at the paragraph with the comment,
-    which shows the comment under it. Press J to an edit, then U twice, and expect it to be the
+    which shows the comment under it. Press J to an edit, then W twice, and expect it to be the
     current one both times, also in a short document that comes last, below long code. Press Space
-    there, then U, and expect it to be viewed in the whole branch. Press U and Show source in the
+    there, then W, and expect it to be viewed in the whole branch. Press W and Show source in the
     menu of the header, and expect the same edits. Comment on a Markdown file, edit only another
     file and load. Expect the first one as source.
-14. Edit a test and a source file, and load. Hide the tests with the filter and press U. Expect no
+14. Edit a test and a source file, and load. Hide the tests with the filter and press W. Expect no
     test in the list, and the bottom row to count it as hidden. Expect the orange dots to stay.
-    Change the filter, press U and expect the same filter. Pick a kind of file that has no new edits
-    and press U. Expect “Every file is hidden.”, and the filter to let that kind go.
-15. Go to a file without new edits and press U twice. Expect another file, and then the first one
+    Change the filter, press W and expect the same filter. Pick a kind of file that has no new edits
+    and press W. Expect “Every file is hidden.”, and the filter to let that kind go.
+15. Go to a file without new edits and press W twice. Expect another file, and then the first one
     again, at the line where you left it. Do it once more, but go to a third file in between. Expect
-    to stay in that file. Load another edit, go to the last file with edits and press U. Expect to
+    to stay in that file. Load another edit, go to the last file with edits and press W. Expect to
     stay there.
 16. Edit a line, change only the spaces of another, and load. In both views, add up the numbers in
     the headers of the files and expect the sum in the row. Do it again with a filter, with
     whitespace changes shown everywhere, and with those of one file shown. Expect the row of the
     other view to change with it, and to say the same once you open that.
 17. Load a branch that changes one file. Edit that file, edit one that the branch did not change,
-    and load. Press U. Expect the header of the first to say “Whole branch” with its lines there,
+    and load. Press W. Expect the header of the first to say “Whole branch” with its lines there,
     and that of the other “Same as in the whole branch”. Undo a change of the branch, load and press
-    U. Expect “Not in the whole branch”. Press U again and expect none of these words. Narrow the
+    W. Expect “Not in the whole branch”. Press W again and expect none of these words. Narrow the
     window and expect the words to give way before the path. Rename a file with `mv` only, load and
-    press U. Expect no “Same as in the whole branch” in its header, because the whole branch lists
-    it as a new file. Comment on a file, copy, edit another one, load and press U. Expect “No new
+    press W. Expect no “Same as in the whole branch” in its header, because the whole branch lists
+    it as a new file. Comment on a file, copy, edit another one, load and press W. Expect “No new
     edits” in the header of the first.
 
 ## Review Markdown

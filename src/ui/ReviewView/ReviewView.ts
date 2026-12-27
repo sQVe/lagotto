@@ -15,7 +15,7 @@ import { tip, Tooltip } from '../../kit/overlays/Tooltip.ts';
 import { ActionMenu } from '../ActionMenu.ts';
 import { stepBehind } from '../beside/beside.ts';
 import { CommandMenu } from '../CommandMenu/CommandMenu.ts';
-import { commands, commandTip, hotkey, keysOf, reloadKey } from '../commands.ts';
+import { commands, commandTip, hotkey, keysOf, reloadKey, undoLetter } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
 import { FileFilter } from '../FileFilter.ts';
 import { onlyShown, shownFiles } from '../fileSelection.ts';
@@ -113,7 +113,6 @@ const afterHotkey = {
   openBeside: ReviewMessage.RequestedOpenBeside(),
   areaLeft: ReviewMessage.MovedArea({ direction: -1 }),
   areaRight: ReviewMessage.MovedArea({ direction: 1 }),
-  besideWidth: ReviewMessage.PressedWidth(),
 };
 
 const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
@@ -609,6 +608,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           PickedSettings: ({ _tag, ...asked }) => ReviewMessage.RequestedSettings(asked),
           FoldedFiles: ({ closed }) => ReviewMessage.FoldedFiles({ closed }),
           FoldedFolders: ({ closed }) => ReviewMessage.FoldedFolders({ closed }),
+          PickedWidth: () => ReviewMessage.PressedWidth(),
           PickedHotkey: ({ id }) => afterHotkey[id],
         },
         props: {
@@ -676,7 +676,9 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
 
     // A text field undoes its own changes.
     const undo = canUndo
-      ? hotkey(commands.undoDelete, ReviewMessage.PressedUndoDelete(), { whileTyping: false })
+      ? [commands.undoDelete, undoLetter].flatMap((command) =>
+          hotkey(command, ReviewMessage.PressedUndoDelete(), { whileTyping: false }),
+        )
       : [];
 
     const turnSettings = open ? ReviewMessage.ClosedSettings() : ReviewMessage.OpenedSettings({});
@@ -739,7 +741,6 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           ...hotkey(commands.since, ReviewMessage.PressedSince()),
           ...hotkey(commands.names, ReviewMessage.PressedName()),
           ...hotkey(commands.openBeside, ReviewMessage.PressedOpenBeside()),
-          ...hotkey(commands.besideWidth, ReviewMessage.PressedWidth()),
           ...hotkey(commands.areaLeft, ReviewMessage.MovedArea({ direction: -1 })),
           ...hotkey(commands.areaRight, ReviewMessage.MovedArea({ direction: 1 })),
           // The arrows move the cursor in a text field.

@@ -10,6 +10,8 @@ import { commandPalette } from '../../kit/overlays/commandPalette.ts';
 import type { PaletteGroup } from '../../kit/overlays/commandPalette.ts';
 import { plural } from '../../kit/plural.ts';
 import {
+  baseName,
+  besideWidthName,
   commands,
   commentsName,
   copyBranchName,
@@ -319,6 +321,11 @@ export const CommandMenu = Html.component({
         .set({ ...context.model, open: false })
         .run(FadeOut.make({}))
         .emit(Events.PickedHotkey({ id })),
+    PickedWidth: (context) =>
+      context
+        .set({ ...context.model, open: false })
+        .run(FadeOut.make({}))
+        .emit(Events.PickedWidth()),
     // The closed dialog gives the focus back, which it can only do while the sidebar still shows.
     PickedSidebar: (context) =>
       context.set({ ...context.model, open: false }).run(
@@ -375,11 +382,10 @@ export const CommandMenu = Html.component({
     };
 
     const compareWith = {
-      label: commands.base.name + '…',
-      synonyms: hotkeySynonyms.base,
+      label: baseName + '…',
+      synonyms: synonyms.base,
       note: h.props.base,
       icon: icons.branch,
-      keys: keysOf(commands.base),
       opens: true,
       message: CommandMenuMessage.RequestedBases(),
     };
@@ -491,7 +497,6 @@ export const CommandMenu = Html.component({
       openBeside: runHotkey('openBeside', icons.columns),
       areaLeft: runHotkey('areaLeft', icons.back, false),
       areaRight: runHotkey('areaRight', icons.next, false),
-      besideWidth: runHotkey('besideWidth', icons.columns, false),
     };
 
     const clearRest = {
@@ -519,6 +524,13 @@ export const CommandMenu = Html.component({
       icon: icons.undo,
       disabled: h.props.returnable === 0,
       message: CommandMenuMessage.PickedPutBack(),
+    };
+
+    const resizeDiff = {
+      label: besideWidthName,
+      synonyms: synonyms.besideWidth,
+      icon: icons.columns,
+      message: CommandMenuMessage.PickedWidth(),
     };
 
     const showComments = {
@@ -620,6 +632,7 @@ export const CommandMenu = Html.component({
           changeWhitespace,
           changeRendered,
           changeSidebar,
+          resizeDiff,
           ...foldFiles,
         ],
       },
@@ -664,7 +677,6 @@ export const CommandMenu = Html.component({
           message: CommandMenuMessage.LeftSubmenu(),
         },
         files: goToFile,
-        base: compareWith,
         sidebar: changeSidebar,
         settings: openSettings,
         viewed: markFile,
@@ -727,6 +739,7 @@ export const CommandMenu = Html.component({
         ...openSetting,
         showComments,
         ...Object.values(hotkeyRows),
+        resizeDiff,
         deleteComments,
         copyBranch,
         ...Object.values(openLists),
@@ -768,7 +781,6 @@ export const CommandMenu = Html.component({
     const rows = [
       ...hotkey(commands.menu, CommandMenuMessage.RequestedMenu(), options),
       ...hotkey(commands.files, CommandMenuMessage.RequestedFiles(), options),
-      ...hotkey(commands.base, CommandMenuMessage.RequestedBases(), options),
       ...(model.open ? hotkey(commands.branches, toBranches, options) : []),
     ];
 

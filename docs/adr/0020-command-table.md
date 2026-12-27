@@ -49,6 +49,12 @@ wants to read the code around a match. Going to a match moves the diff, and Back
 Filter files and the View menu close for Ctrl+K, Ctrl+P and Ctrl+F, because a reader goes from one
 list to the next without closing the first. A dialog such as Settings keeps those keys off.
 
+Give a letter to what a reader does many times in a review. Changing the width of the diff and the
+branch to compare with have none, because they are picked about once. Both are in the command menu.
+
+Undo with U as well as Ctrl+Z, because U is what a hand used to Vim presses right after a mistake.
+The menu shows Ctrl+Z, which other programs taught. W shows only new edits.
+
 Load newer changes with R, because a reader is expected to do it often while an agent works. Q, for
 queue, adds a file to the queue, and Shift+Q moves it to the end. Both stay on one key, so that a
 hand learns one place.

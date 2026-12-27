@@ -17,6 +17,8 @@ export const deleteCommentsName = 'Delete all comments';
 export const openProjectName = 'Open project…';
 
 export const copyBranchName = 'Copy branch name';
+export const baseName = 'Compare with another branch';
+export const besideWidthName = 'Resize diff';
 
 /**
  * Every command with a hotkey. The diff handles Copy itself, because only it knows the selection, and
@@ -26,16 +28,14 @@ export const commands = {
   menu: { name: 'Search commands', key: 'k', modified: true },
   branches: { name: 'Go to branch', key: 'o', modified: true },
   files: { name: 'Go to file', key: 'p', modified: true },
-  base: { name: 'Compare with another branch', key: 'b', modified: false },
   sidebar: { name: 'Show or hide sidebar', key: 'b', modified: true, shifted: true },
   beside: { name: 'Show or hide area beside diff', key: 'b', modified: true },
   backInDiff: { name: 'Go back in diff', key: 'Backspace', modified: false },
-  since: { name: 'Show only new edits, or whole branch', key: 'u', modified: false },
+  since: { name: 'Show only new edits, or whole branch', key: 'w', modified: false },
   names: { name: 'Show definition and uses', key: 'd', modified: false },
   openBeside: { name: 'Open file beside diff', key: 'o', modified: false },
   areaLeft: { name: 'Focus left', key: 'h', modified: true },
   areaRight: { name: 'Focus right', key: 'l', modified: true },
-  besideWidth: { name: 'Resize diff', key: 'w', modified: false },
   settings: { name: 'Settings', key: ',', modified: true },
   search: { name: 'Search text in changes', key: 'f', modified: true },
   nextChange: { name: 'Next change', key: 'j', modified: false },
@@ -65,6 +65,15 @@ export const commands = {
  * worse. No list or tooltip shows it.
  */
 export const reloadKey = { ...commands.load, modified: true } as const satisfies Command;
+
+/**
+ * One key for a mistake, as in Vim. Lists and tooltips show Ctrl+Z, which readers already know.
+ */
+export const undoLetter = {
+  ...commands.undoDelete,
+  key: 'u',
+  modified: false,
+} as const satisfies Command;
 
 export const keysOf = (
   { key, modified, shifted = false }: Command,
