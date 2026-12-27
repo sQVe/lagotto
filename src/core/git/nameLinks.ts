@@ -70,7 +70,7 @@ export const nameLinks = ({
 }: {
   readonly root: string;
   readonly base: string;
-  readonly files: readonly Pick<Entry, 'path' | 'status' | 'commented' | 'from'>[];
+  readonly files: readonly Pick<Entry, 'path' | 'status' | 'from'>[];
   /** The other files of the project, with the names that Git has for their content. */
   readonly listUnchanged: Read<ReadonlyMap<string, string>>;
   readonly readVersions: (
@@ -302,10 +302,8 @@ export const nameLinks = ({
     const match = files.findIndex((file) => file.path === path && pathIn(side, file) !== undefined);
     const index = match === -1 ? files.findIndex((file) => file.path === path) : match;
     const file = files[index];
-    // The comparison shows the code of a deleted file for its comments, and only the base has it.
-    const shown = file?.status === 'D' && file.commented ? 'before' : side;
-    const version = yield* open(shown);
-    const own = file ? pathIn(shown, file) : path;
+    const version = yield* open(side);
+    const own = file ? pathIn(side, file) : path;
     const found = own === undefined ? undefined : yield* version.links.find(own, line, character);
 
     if (!found) {

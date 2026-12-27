@@ -89,9 +89,7 @@ it.live(
               yield* client.saveMarks({ marks: [{ index, viewed: true, lines: here }] });
 
               yield* client.saveComments({
-                comments: [
-                  { ...onLine('new', index, 9), lines: { old: [], new: [[9, 9]] }, under: 'new' },
-                ],
+                comments: [onLine('new', index, 9)],
               });
 
               const again = yield* client.showLoaded({ id, view: 'since' });

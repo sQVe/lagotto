@@ -9,15 +9,7 @@ import type { Carried } from '../../core/git/since/carry.ts';
 import type { Since } from '../../core/git/since/since.ts';
 import { addLines, countLines, noLines, removeLines, sharedLines } from '../../core/lineRanges.ts';
 import type { Lines } from '../../core/lineRanges.ts';
-import type {
-  Comment,
-  Comments,
-  Mark,
-  Marks,
-  Part,
-  Placed,
-  ReviewError,
-} from '../../core/review.ts';
+import type { Comments, Mark, Marks, Part, Placed, ReviewError } from '../../core/review.ts';
 import { keyOf } from '../../core/viewed/queue.ts';
 import { commentedFiles, deletedBefore, moveComments, placeIn } from './comments.ts';
 
@@ -34,10 +26,6 @@ export type Seen = Map<string, Lines>;
 export interface SinceView {
   readonly review: Whole;
   readonly comments: typeof Comments.Type;
-  /** The comments with their lines as the whole review has them. */
-  readonly takeComments: (
-    comments: readonly (typeof Comment.Type)[],
-  ) => readonly (typeof Comment.Type)[];
   readonly showMarks: (marks: typeof Marks.Type) => typeof Marks.Type;
   /** What to save in the whole review. The rest is only seen here. */
   readonly takeMarks: (
@@ -239,18 +227,6 @@ export const openSinceView: (
       shown: moved.map(place),
       ...(others.length > 0 ? { unsaved: others.map(place) } : {}),
     },
-    takeComments: (written) =>
-      written.map((comment) => {
-        const file = comment.kind === 'lines' ? shown.files[comment.index] : undefined;
-
-        if (comment.kind !== 'lines' || !file || !deleted.has(file.path)) {
-          return comment;
-        }
-
-        const lines = addLines(comment.lines, turn(comment.lines));
-
-        return { ...comment, lines: { ...noLines, old: lines.old }, under: 'old' as const };
-      }),
     ...carryMarks(known, shown, seen),
   };
 });

@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 
 import { linesFrom } from '../../../core/lineRanges.ts';
 import { readRows } from '../partMarks/changedRows.ts';
-import { coverSelection, describeLines, placeOn, stretchOn } from './lines.ts';
+import { aboutDeleted, coverSelection, describeLines, placeOn, stretchOn } from './lines.ts';
 import type { After, SelectedPage } from './lines.ts';
 
 const rowsOf = (hunk: string) =>
@@ -207,4 +207,10 @@ test.for([
 test('joins nothing on a page without its lines', () => {
   expect(stretchOn(column, about([], [40]))).toBeUndefined();
   expect(stretchOn(column, about([], [3]))).toBeUndefined();
+});
+
+test('a comment on the code of a deleted file is about its old lines', () => {
+  const covered = { lines: linesFrom([], [28]), under: 'new', characters: [2, 5] } as const;
+
+  expect(aboutDeleted(covered)).toEqual({ ...covered, lines: linesFrom([28], []), under: 'old' });
 });

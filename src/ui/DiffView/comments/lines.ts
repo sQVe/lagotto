@@ -1,4 +1,4 @@
-import { holdsLine, linesFrom } from '../../../core/lineRanges.ts';
+import { addLines, holdsLine, linesFrom, noLines } from '../../../core/lineRanges.ts';
 import type { LineRange } from '../../../core/lineRanges.ts';
 import type { ShownComment, ShownLinesComment } from '../../../core/review.ts';
 import type { Side } from '../layout/place.ts';
@@ -45,6 +45,13 @@ export interface Stretch {
   /** Whether the comment also covers lines on a later page. */
   readonly goesOn: boolean;
 }
+
+/** The same about a deleted file, which can show its code as if the new version had it. */
+export const aboutDeleted = ({ lines, ...covered }: Covered): Covered => ({
+  ...covered,
+  lines: { ...noLines, old: addLines(lines, { ...noLines, old: lines.new }).old },
+  under: 'old',
+});
 
 const versionOf = (side: Side): Version => (side === 'left' ? 'old' : 'new');
 

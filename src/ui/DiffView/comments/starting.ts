@@ -4,6 +4,7 @@ import type { MountedBlocks } from '../mounted.ts';
 import type { Pressing } from '../partMarks/pressing.ts';
 import type { Asked, commentSubjects } from './about.ts';
 import type { Comments } from './comments.ts';
+import { aboutDeleted } from './lines.ts';
 
 interface Context {
   readonly mounted: MountedBlocks;
@@ -78,7 +79,10 @@ export const starting =
         goTo(page.top);
       }
 
-      comments.add(about.index, about.covered);
+      const isDeleted = page.file.kind === 'deleted';
+      const covered = isDeleted ? aboutDeleted(about.covered) : about.covered;
+
+      comments.add(about.index, covered);
     });
   };
 

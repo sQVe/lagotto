@@ -662,7 +662,7 @@ it.live(
         ' line 30\n',
       );
 
-      const name = { path: 'dropped.ts', side: 'after', line: 1, character: 7 } as const;
+      const name = { path: 'dropped.ts', side: 'before', line: 1, character: 7 } as const;
 
       expect(yield* shown.findName(name)).toMatchObject({
         name: 'gone',
