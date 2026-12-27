@@ -130,8 +130,12 @@ it.effect('reports a missing base instead of an empty review', () =>
     const root = yield* files.makeTempDirectoryScoped();
     yield* createFixture(root);
     yield* run(root, ['update-ref', '-d', 'refs/heads/main']);
-    const error = yield* Effect.flip(readReview(root));
-    expect(error.message).toContain('No common base found with main');
+
+    const readProblem = Effect.map(Effect.flip(readReview(root)), ({ message }) => message);
+
+    expect(yield* readProblem).toBe(
+      'No default branch found. There is no remote named origin and no local branch named main.',
+    );
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

@@ -706,3 +706,31 @@ it.effect('stays with the parent when a branch is picked that gives nothing to c
     expect((yield* read({ name: 'apart', before })).remembered).toBe(undefined);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.effect.each([
+  ['a clone', [], 'git remote set-head origin --auto'],
+  [
+    'a clone of one branch',
+    ['--single-branch'],
+    "git remote set-branches origin '*' && git fetch origin && git remote set-head origin --auto",
+  ],
+] as const)('gives commands that find the default branch of %s', ([, options, commands]) =>
+  Effect.gen(function* () {
+    const { files, root: origin, git } = yield* prepare();
+    const root = yield* files.makeTempDirectoryScoped();
+    yield* git('switch', '-q', 'main');
+    yield* runGit(root, ['clone', '-q', '-b', 'child', ...options, 'file://' + origin, '.']);
+    yield* runGit(root, ['remote', 'set-head', 'origin', '--delete']);
+
+    const { message } = yield* Effect.flip(readReview(root));
+    expect(message).toBe('No default branch found. To set it, run: ' + commands);
+
+    for (const command of commands.split(' && ')) {
+      const [, ...args] = command.replaceAll("'", '').split(' ');
+
+      yield* runGit(root, args);
+    }
+
+    expect((yield* readReview(root)).base).toBe('origin/main');
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
