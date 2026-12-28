@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
 /** Reviewers find fewer defects in files that come late, so code comes first. */
-const readingOrder = ['code', 'tests', 'docs', 'config', 'generated'] as const;
+const readingOrder = ['code', 'tests', 'docs', 'config', 'assets', 'generated'] as const;
 
 export const Group = Schema.Literals(readingOrder);
 
@@ -44,6 +44,9 @@ const configFolder = /(?:^|\/)\.[^/]+\//u;
 const configName =
   /^\.|\.(?:json|jsonc|json5|ya?ml|toml|ini|cfg|conf|properties|xml|mod)$|\.config\.[^.]+$|^(?:Dockerfile|Makefile|Justfile|Gemfile|Procfile|CMakeLists\.txt|requirements.*\.txt)$/u;
 
+const assetName =
+  /\.(?:png|apng|jpe?g|jfif|jxl|gif|webp|avif|hei[cf]|bmp|tiff?|ico|icns|svg|mp4|m4v|mov|webm|mkv|avi|ogv|mp3|m4a|aac|wav|aiff?|ogg|oga|opus|flac|woff2?|ttf|ttc|otf|eot)$/iu;
+
 const generatedReason = (path: string, name: string) => {
   if (generatedFolder.test(path)) {
     return 'named as generated code';
@@ -76,6 +79,10 @@ export const classify = (path: string, marked?: boolean): { group: Name; reason?
 
   if (reason !== undefined) {
     return { group: 'generated', reason };
+  }
+
+  if (assetName.test(name)) {
+    return { group: 'assets' };
   }
 
   if (isTest(path, name)) {

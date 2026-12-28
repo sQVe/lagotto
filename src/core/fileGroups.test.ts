@@ -24,7 +24,6 @@ test.for([
   ['CHANGELOG', 'docs'],
   ['docs/index.html', 'docs'],
   ['src/index.html', 'code'],
-  ['docs/flow.png', 'docs'],
   ['LICENSE', 'docs'],
   ['notes.txt', 'docs'],
   ['docs/test.md', 'docs'],
@@ -37,6 +36,19 @@ test.for([
   ['openapi.spec.yaml', 'config'],
   ['.gitignore', 'config'],
   ['Dockerfile', 'config'],
+  ['src/ui/logo.svg', 'assets'],
+  ['public/Photo.JPG', 'assets'],
+  ['public/intro.mp4', 'assets'],
+  ['public/chime.mp3', 'assets'],
+  ['public/inter.woff2', 'assets'],
+  ['public/photo.jfif', 'assets'],
+  ['public/demo.ogv', 'assets'],
+  ['public/Family.ttc', 'assets'],
+  ['docs/flow.png', 'assets'],
+  ['tests/fixtures/wide.png', 'assets'],
+  ['.github/banner.png', 'assets'],
+  ['src/png.ts', 'code'],
+  ['src/logo.svg.ts', 'code'],
 ] as const)('%s belongs with %s', ([path, group]) => {
   expect(classify(path)).toEqual({ group });
 });
@@ -48,6 +60,7 @@ test.for([
   ['public/app.js.map', 'source map'],
   ['src/api.generated.ts', 'named as generated code'],
   ['src/__generated__/schema.ts', 'named as generated code'],
+  ['src/__generated__/icon.svg', 'named as generated code'],
   ['proto/queue.pb.go', 'named as generated code'],
   ['api/zz_generated.deepcopy.go', 'named as generated code'],
   ['api/client_generated.go', 'named as generated code'],
@@ -67,6 +80,7 @@ test('the repository decides which files are generated', () => {
 test('files read code first, then folders before files, with numbers in order', () => {
   const paths = [
     'pnpm-lock.yaml',
+    'logo.png',
     'README.md',
     'src/item10.ts',
     'src/item2.ts',
@@ -87,6 +101,7 @@ test('files read code first, then folders before files, with numbers in order', 
     'src/item2.test.ts',
     'README.md',
     'package.json',
+    'logo.png',
     'pnpm-lock.yaml',
   ]);
 });
