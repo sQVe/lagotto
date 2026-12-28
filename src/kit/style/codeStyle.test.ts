@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
-import { codeStyle, isUsable, lineHeight } from './codeStyle.ts';
+import { codeStyle, isUsable, lineHeight, spaceWidth } from './codeStyle.ts';
 
 const usual = { font: '', textSize: 13, tabWidth: 4 };
 
@@ -29,3 +29,15 @@ test.for(['', '  ', 'ibm plex mono'])(
     expect(isUsable(font)).toBe(true);
   },
 );
+
+const measureText = (text: string) => ({ width: text === ' ' ? 10 : 20 });
+
+test('a space in the bundled font takes one column even if the system font differs', () => {
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ measureText }) }) });
+
+  try {
+    expect(spaceWidth('')).toBe(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

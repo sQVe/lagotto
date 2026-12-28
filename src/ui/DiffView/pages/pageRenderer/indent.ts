@@ -55,6 +55,11 @@ export const markIndents = (root: ShadowRoot, tabWidth: number, space: number): 
       const indent = spaces.map(({ data }) => data).join('');
 
       line.style.setProperty('--indent', String(indentOf(indent, tabWidth) * space));
+
+      if (indent.includes('\t')) {
+        line.style.setProperty('--tab', String(tabWidth * space));
+      }
+
       spaces.forEach(keepTogether);
     }
   });

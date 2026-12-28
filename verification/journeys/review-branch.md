@@ -503,7 +503,12 @@ Unicode, one indented by 70 spaces, an empty line, a long link and a word of 300
    number on the first row only. Expect breaks between words, and a split only in the long word,
    which starts beside its indentation. Side by side, both versions of a line start level. The
    deeply indented line leaves half the column for its continued rows, and has text beside its
-   number in the narrowest window too. Repeat in light and dark.
+   number in the narrowest window too. Change `+12345` to `-12345` after four spaces. Open search
+   beside the two columns and narrow the window until the numbers wrap. Expect both signs and all
+   five digits on each side. Repeat with a tab followed by a space, a space followed by a tab and
+   two tabs, at tab widths of 2, 4 and 8. Check Unified too. Repeat in light and dark. After 70
+   spaces, drag from one visible space before `+` through `4`. Expect one space and `+1234` on the
+   clipboard after copying.
 2. Drag from the middle of one wrapped line to the middle of another, and backwards, on both sides
    and in Unified. Copy and expect the exact text, with its tabs and without added breaks or spaces.
 3. Scroll until the second row of a wrapped line is at the top. Drag the edge of the sidebar slowly,
