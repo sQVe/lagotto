@@ -858,7 +858,13 @@ Go on with the same repository, in Unified. Do the first three steps in Side by 
    scroll on and drag further. Copy each and expect only the version whose numbers you clicked.
    Right-click a selected number and expect the menu of the selection. Click in the code and expect
    the selection gone. Click the edge of a change that is longer than the screen, scroll to its end
-   and expect it selected there too.
+   and expect it selected there too. With nothing selected, press J and then Shift+↓. Expect the
+   first line of that change selected. Press Shift+↓ into the next file and Shift+↑ back past the
+   first line, and expect the line that moves to stay in sight. Press C, close the box and press
+   Space, and expect both to use those lines. Drag up over some lines of code and press Shift+↑.
+   Expect one more line at the top. Click the edge of a change side by side, press Shift+↓ and
+   expect the old version still selected. Scroll to where nothing changed, press Escape and Shift+↓,
+   and expect the first line on screen.
 6. Select a line by its number. Hold Ctrl, or ⌘ on macOS, and click a number in another file and the
    colored edge of a change. Expect all of them selected. Ctrl+click an unchanged line inside the
    change and expect it gone from both versions. Side by side, Ctrl+click a changed line and expect

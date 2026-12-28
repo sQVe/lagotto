@@ -66,6 +66,10 @@ was reading. G G is the only command of two letters. After one G, every other le
 except D, so that a slip marks nothing. With the keyboard in a list, these keys move through the
 list. After a click on a file in the tree they are for the diff, where the reader looks.
 
+Select lines with Shift and the up or down arrow, because editors do. The first press takes the
+first line of the current change, so that a reader who came there with J starts where they look.
+With no change on screen it takes the first line there. Escape clears the lines.
+
 Give a letter to what a reader does many times in a review. Changing the width of the diff and the
 branch to compare with have none, because they are picked about once. Both are in the command menu.
 
@@ -109,8 +113,8 @@ The one with the focus copies if something is selected in it, or else the one wi
 selection. The diff handles Space too, which a focused control or text field can need for itself.
 The Markdown button writes the keys of the command menu itself.
 
-The table leaves out the keys that select files in the tree, such as Ctrl+Space, because they only
-work there. The command menu therefore does not show them.
+The table leaves out the keys that select files in the tree, such as Ctrl+Space, and lines in the
+diff, because they only work there. The command menu and the picture therefore do not show them.
 
 A new reader learns of the command menu and the picture only from tooltips, documentation and each
 other.
