@@ -4,13 +4,17 @@ import type { CodeStyle } from '../../../kit/style/codeStyle.ts';
 export interface ColumnRuler {
   readonly card: HTMLElement;
   readonly columns: HTMLElement;
-  readonly capacity: (style: CodeStyle) => number;
+  readonly capacity: (style: CodeStyle) => {
+    readonly fits: boolean;
+    readonly room: number;
+    readonly measure: (text: string) => number;
+  };
 }
 
 // The two columns of the ruler include both gutters and their dividers.
 const rulerCharacters = 178;
 const dividerPixels = 5;
-const gutter = 9;
+const minimumColumns = 80;
 
 /** Gives an element the look of code. */
 export const dress = (element: HTMLElement, style: CodeStyle): void => {
@@ -34,9 +38,25 @@ export const columnRuler = (): ColumnRuler => {
       // The card has a style of its own, so that asking does not move the code on screen.
       dress(card, style);
 
-      const character = (columns.getBoundingClientRect().width - dividerPixels) / rulerCharacters;
+      const full = columns.getBoundingClientRect().width;
+      const character = (full - dividerPixels) / rulerCharacters;
+      const room = minimumColumns + Math.floor((card.clientWidth - full) / (2 * character));
+      const canvas = document.createElement('canvas').getContext('2d');
 
-      return Math.floor((card.clientWidth - dividerPixels) / (2 * character)) - gutter;
+      if (canvas) {
+        const { fontSize, fontFamily } = getComputedStyle(card);
+
+        canvas.font = fontSize + ' ' + fontFamily;
+      }
+
+      const measure = (text: string) => {
+        const spaces = ' '.repeat(style.tabWidth);
+        const line = text.replace(/\r?\n$/u, '').replaceAll('\t', spaces);
+
+        return canvas ? canvas.measureText(line).width / character : Infinity;
+      };
+
+      return { fits: full <= card.clientWidth, room, measure };
     },
   };
 };

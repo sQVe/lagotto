@@ -87,6 +87,12 @@ export const newLineAt = (rows: readonly PatchRow[], line: PatchRow): number | u
     return line.new;
   }
 
+  const paired = rows.find((other) => other.row === line.row && other.new !== undefined);
+
+  if (paired) {
+    return paired.new;
+  }
+
   const place = rows.indexOf(line);
   const start = rows.slice(0, place).findLastIndex((row) => row.new !== undefined) + 1;
   const rest = rows.slice(place).filter((row) => row.new !== undefined);

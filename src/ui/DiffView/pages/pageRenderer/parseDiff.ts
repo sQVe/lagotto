@@ -50,7 +50,7 @@ export const parseDiff = (
   block: Pick<Block, 'file' | 'page'>,
   text: string,
   session: number,
-  drawing: Pick<Drawing, 'layout' | 'columns' | 'tabWidth'>,
+  drawing: Pick<Drawing, 'layout' | 'columns' | 'measure'>,
 ): FileDiffMetadata | null => {
   const patch = text.startsWith('@@ ')
     ? 'diff --git a/file b/file\n--- a/file\n+++ a/file\n' + text

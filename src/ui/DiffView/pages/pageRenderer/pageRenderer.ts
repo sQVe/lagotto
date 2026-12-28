@@ -32,6 +32,7 @@ export interface Drawing extends CodeStyle {
   readonly layout: Layout;
   readonly wrap: boolean;
   readonly columns: number;
+  readonly measure: (text: string) => number;
 }
 
 interface CachedSlot {

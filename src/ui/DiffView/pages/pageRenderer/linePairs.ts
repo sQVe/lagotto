@@ -2,9 +2,10 @@ import type { ChangeContent, FileDiffMetadata } from '@pierre/diffs';
 
 interface Width {
   readonly columns: number;
-  readonly tabWidth: number;
+  readonly measure: (text: string) => number;
 }
 
+const gutterDigits = 4;
 const minimumShared = 0.6;
 
 const wordsOf = (line: string) => {
@@ -37,22 +38,9 @@ const best = (scores: readonly number[]) => {
   return highest >= minimumShared && scores.lastIndexOf(highest) === index ? index : undefined;
 };
 
-const mayWrap = (line: string, { columns, tabWidth }: Width) => {
-  let width = 0;
-
-  for (const letter of line.replace(/\r?\n$/u, '')) {
-    if (letter === '\t') {
-      width += tabWidth - (width % tabWidth);
-    } else {
-      width += letter > '~' ? 2 : 1;
-    }
-  }
-
-  return width > columns;
-};
-
 // A row can grow if two long lines that wrapped together are pulled apart.
 const partners = (short: string[], long: string[], offset: number, width: Width) => {
+  const wraps = (line = '') => width.columns !== Infinity && width.measure(line) > width.columns;
   const others = long.map(wordsOf);
   const scores = short.map(wordsOf).map((words) => others.map((other) => similarity(words, other)));
 
@@ -70,7 +58,7 @@ const partners = (short: string[], long: string[], offset: number, width: Width)
       return current;
     }
 
-    if (mayWrap(short[index] ?? '', width) && mayWrap(long[current] ?? '', width)) {
+    if (wraps(short[index]) && wraps(long[current])) {
       return current;
     }
 
@@ -141,8 +129,15 @@ const align = (diff: FileDiffMetadata, parts: ChangeContent[], width: Width) => 
   return result;
 };
 
-export const pairLines = (diff: FileDiffMetadata, width: Width): void => {
+export const pairLines = (diff: FileDiffMetadata, available: Width): void => {
   for (const hunk of diff.hunks) {
+    const last = Math.max(
+      hunk.deletionStart + hunk.deletionCount,
+      hunk.additionStart + hunk.additionCount,
+    );
+
+    const extra = Math.max(0, String(last).length - gutterDigits);
+    const width = { measure: available.measure, columns: available.columns - extra };
     const content: typeof hunk.hunkContent = [];
     let parts: ChangeContent[] = [];
 

@@ -4,7 +4,11 @@ import { test } from 'vitest';
 
 import { parseDiff } from './parseDiff.ts';
 
-const split = { layout: 'split', columns: 80, tabWidth: 4 } as const;
+const split = {
+  layout: 'split',
+  columns: 80,
+  measure: (text: string) => text.trimEnd().length,
+} as const;
 
 const note = '\\ No newline at end of file\n';
 const file = { path: 'a.ts', label: 'a.ts', kind: 'edited', additions: 0, deletions: 0, first: 0 };
@@ -106,7 +110,7 @@ const pairs = (
   ].join('\n');
 
   const block = { file: { ...file, pages: [] }, page: 0 };
-  const diff = parseDiff(block, patch, 0, { layout, columns, tabWidth: 4 });
+  const diff = parseDiff(block, patch, 0, { layout, columns, measure: split.measure });
 
   return diff?.hunks[0]?.hunkContent.map((part) =>
     part.type === 'change' ? [part.deletions, part.additions] : [],

@@ -218,3 +218,20 @@ test('takes the unchanged lines that a comment is about, by their new numbers', 
     expect(linesBetween(rows, 0, 1, [[20, 22]])).toEqual(linesFrom([], [20]));
   }
 });
+
+test('finds the line beside an edit after a deletion above several pairs', () => {
+  const patch = [
+    page.slice(0, page.indexOf('@@')) + '@@ -1,3 +1,2 @@',
+    '-gone',
+    '-const apple = fruit.apple();',
+    '-const orange = fruit.orange();',
+    '+const apple = fruit.apple(1);',
+    '+const orange = fruit.orange(2);',
+    '',
+  ].join('\n');
+
+  const rows = rowsOf(patch, 'split');
+  const apple = rows.find((line) => line.old === 2);
+
+  expect(apple && newLineAt(rows, apple)).toBe(1);
+});

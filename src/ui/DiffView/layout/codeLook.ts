@@ -22,24 +22,25 @@ export interface CodeLook {
   readonly use: (next: Drawing) => void;
 }
 
-const minimumColumns = 80;
-
 const isSame = (a: Choice, b: Choice) =>
   a.layout === b.layout && a.wrap === b.wrap && isSameStyle(a, b);
 
 /** Takes how many characters fit in each of two columns. */
-export const codeLook = (initial: Choice, capacity: (style: CodeStyle) => number): CodeLook => {
+export const codeLook = (
+  initial: Choice,
+  capacity: (style: CodeStyle) => { fits: boolean; room: number; measure: Drawing['measure'] },
+): CodeLook => {
   let choice = initial;
 
   const wanted = (): Drawing => {
     const { layout, wrap, font, textSize, tabWidth } = choice;
     const style = { font, textSize, tabWidth };
-    const room = capacity(style);
-    const fitting = room >= minimumColumns ? 'split' : 'unified';
+    const { fits, room, measure } = capacity(style);
+    const fitting = fits ? 'split' : 'unified';
     const drawn = layout === 'automatic' ? fitting : layout;
     const columns = wrap && drawn === 'split' ? room : Infinity;
 
-    return { layout: drawn, columns, wrap, ...style };
+    return { layout: drawn, columns, measure, wrap, ...style };
   };
 
   let drawing = wanted();
