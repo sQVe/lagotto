@@ -85,16 +85,11 @@ export const viewport = (
   const { files } = quiet;
   const { kept: older = nothingKept } = initial;
 
-  const gaps = gapStore(
-    files,
-    read,
-    old,
-    signal,
-    (index) => {
-      late.add(index);
-    },
-    older.opened,
-  );
+  const learned = (index: number) => {
+    late.add(index);
+  };
+
+  const gaps = gapStore(files, read, old, signal, learned, older.opened);
 
   const cache = pageCache(gaps.read);
   const ruler = columnRuler();
@@ -309,8 +304,8 @@ export const viewport = (
       openRows(block, row, from) {
         hidden.openRows(block, row, from);
       },
-      openGap(index, gap, from) {
-        hidden.openGap(index, gap, from);
+      openGap(index, gap, from, size) {
+        hidden.openGap(index, gap, from, size);
       },
     },
   });
@@ -398,7 +393,12 @@ export const viewport = (
 
   const width = textWidth([ruler.card, ruler.columns]);
   const heights = blockHeights({ ...review, pages: pageHeights, depths });
-  const needs = neededPages({ ...review, writtenPage: written.now });
+
+  const drawGaps = (index: number) => {
+    hidden.drawGaps(index);
+  };
+
+  const needs = neededPages({ ...review, writtenPage: written.now, drawGaps });
 
   const swap = stageSwap({
     laid,

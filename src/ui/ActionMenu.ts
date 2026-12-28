@@ -134,6 +134,7 @@ export const CopyText = Command.make('CopyText', { args: { text: Schema.String }
 const emptyName = 'Move all back to Files';
 
 const labels = {
+  gap: 'Hidden lines',
   file: 'File',
   foundFile: 'File',
   folder: 'Folder',
@@ -367,6 +368,10 @@ const actionsFor = (menu: OpenedMenu | null, marked: Marked): readonly ActionGro
     return [];
   }
 
+  if (menu.kind === 'gap') {
+    return [{ actions: [{ value: 'gap', label: 'Show ' + plural(menu.index, 'line') }] }];
+  }
+
   if (menu.kind === 'file') {
     return actionsForFile(menu, marked);
   }
@@ -434,14 +439,17 @@ export const ActionMenu = Html.component({
     shownBeside: Schema.UndefinedOr(ShownFile),
     folderFolds: Folds,
   }),
-  model: Schema.Struct({ menu: Schema.NullOr(OpenedMenu) }),
+  model: Schema.Struct({
+    menu: Schema.NullOr(OpenedMenu),
+    activate: Schema.optionalKey(Schema.Boolean),
+  }),
   message: ActionMenuMessage,
   events: Events,
 }).make({
   init: () => ({ menu: null }),
   update: {
     OpenedMenu: (context, { menu }) => context.set({ menu }).emit(Events.OpenedMenu()),
-    ClosedMenu: () => ({ menu: null }),
+    ClosedMenu: ({ model }) => (model.menu ? { menu: null } : model),
     PickedAction: (context, { action }) => {
       const { index, path } = subjectOf(context.model.menu, context.props.paths);
       const copied = copyable({ path, branch: context.props.branch }).get(action);
@@ -462,6 +470,8 @@ export const ActionMenu = Html.component({
       }
 
       switch (action) {
+        case 'gap':
+          return { menu: null, activate: true };
         case 'collapseFolders':
         case 'expandFolders':
           return context.emit(Events.FoldedFolders({ closed: action === 'collapseFolders' }));
@@ -478,11 +488,12 @@ export const ActionMenu = Html.component({
     FailedCopy: (context) => context.emit(Events.FailedCopy()),
     PressedCopy: (context) => context.set({ menu: null }).emit(copiedFrom(context.model.menu)),
   },
-  view: (h, { menu }) => {
+  view: (h, { menu, activate }) => {
     const label = menu ? labels[menu.kind] : '';
     const groups = actionsFor(menu, h.props);
 
     return contextMenu(h, {
+      activate,
       label,
       menu,
       groups,

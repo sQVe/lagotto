@@ -93,3 +93,41 @@ it.live('reads the old versions of many files at once, and each of them only onc
     }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, counting));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.effect('finds the nested function and its comment in the snapshot behind a gap', () =>
+  Effect.gen(function* () {
+    const files = yield* FileSystem.FileSystem;
+    const root = yield* files.makeTempDirectoryScoped();
+    const path = root + '/names.ts';
+
+    const source = [
+      'export function review() {',
+      '  /** Read the names. */',
+      '  const readNames = () => {',
+      ...Array.from({ length: 10 }, () => '    check();'),
+      '  };',
+      '}',
+    ].join('\n');
+
+    yield* runGit(root, ['init', '-qb', 'main']);
+    yield* files.writeFileString(path, source);
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Names']);
+    const edited = source.split('\n').with(8, '    return;').join('\n');
+
+    yield* files.writeFileString(path, edited);
+
+    const review = yield* readReview(root);
+
+    yield* files.writeFileString(path, '');
+
+    expect(yield* review.readOldFile(0)).not.toHaveProperty('scopes');
+
+    expect(yield* review.readOldFile(0, true)).toMatchObject({
+      scopes: [
+        { name: 'review', first: 1, last: 15 },
+        { name: 'readNames', first: 3, start: 2, last: 14 },
+      ],
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

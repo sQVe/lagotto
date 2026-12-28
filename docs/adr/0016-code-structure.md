@@ -21,6 +21,9 @@ properties, spreads and returned objects in the order that decides which value w
 such parameter at most. Keep the local definition when a step is uncertain, because another caller
 or a later property can supply a different value.
 
+Use the same trees to find where a named function, class, type or test starts and ends in hidden
+lines. Git’s heading can name a different function and does not say where it ends.
+
 Files such as Vue components hold code of these languages inside another one. Find by text search
 which of them may use the name, and say how many, because a name that they use is not unused.
 

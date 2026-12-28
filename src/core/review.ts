@@ -419,6 +419,17 @@ const OldFile = Schema.Struct({
   headings: Headings,
   /** The same for the diff without whitespace changes. */
   quietHeadings: Schema.optionalKey(Headings),
+  /** Old lines of a declaration. Start includes the comment directly above it. */
+  scopes: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        first: Schema.Int,
+        last: Schema.Int,
+        start: Schema.Int,
+      }),
+    ),
+  ),
 });
 
 export type OldFile = typeof OldFile.Type;
@@ -702,7 +713,7 @@ export class Reviews extends RpcGroup.make(
     error: ReviewError,
   }),
   Rpc.make('readOldFile', {
-    payload: { index: Schema.Int },
+    payload: { index: Schema.Int, withScopes: Schema.Boolean },
     success: OldFile,
     error: ReviewError,
   }),

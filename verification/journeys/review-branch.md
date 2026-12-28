@@ -1320,8 +1320,12 @@ longer than the window is wide, and a file of a million lines. On a feature bran
 and change one line of it. Change the first file at its first line, in the middle and near the end,
 so one gap is shorter than 20 lines. Let another file end without a newline.
 
-1. Check that each gap says how many lines it hides and names the function that the code below
-   starts in. The gap at the end of a file appears shortly after the file does.
+1. Change a line deep inside a nested TypeScript function with a comment above it. Check the name,
+   direction and line count on each side. Click above the change to show the start and its comment.
+   Press Enter to reach the outer function. The row should stay in place. Below the change, open to
+   the end. Between functions, expect the start below before the end above. Right-click to show all
+   remaining lines in just that gap. Where neither edge is hidden, expect the usual line count. The
+   gap at the end of a file appears shortly after the file does.
 2. Edit the working files without reloading. Open each gap from both sides and in full, in both
    layouts and in a narrow window. Compare text and both line numbers with the committed files. The
    code beside the arrow should not move, also when the lines above it wrap.

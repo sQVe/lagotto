@@ -31,7 +31,7 @@ export type From = 'above' | 'below' | 'all';
 export type Shown = 'part' | 'whole';
 
 export interface OldReaders {
-  readonly old: (index: number, signal: AbortSignal) => Promise<OldFile>;
+  readonly old: (index: number, signal: AbortSignal, withScopes?: boolean) => Promise<OldFile>;
   readonly hidden: (lines: HiddenLines, signal?: AbortSignal) => Promise<string>;
 }
 
@@ -41,11 +41,19 @@ export interface KeptLines {
   readonly isWhole: boolean;
 }
 
+export interface Edge {
+  readonly from: 'above' | 'below';
+  readonly name: string;
+  readonly lines: number;
+}
+
 export interface Gaps {
+  readonly readScopes: (index: number, redraw: (index: number) => void) => void;
+  readonly edgeOf: (gap: Gap) => Edge | undefined;
   readonly partsOf: (index: number, gap: number) => GapParts;
   /** The part of the file that the code below a gap starts in, while its first line is hidden. */
   readonly headingOf: (gap: Gap) => string | undefined;
-  readonly open: (index: number, gap: number, from: From) => void;
+  readonly open: (index: number, gap: number, from: From, size?: number) => void;
   readonly openAll: (index: number) => void;
   readonly closeAll: (index: number) => void;
   /** The hidden lines that are open, by their numbers in the new version. */
@@ -70,6 +78,20 @@ export interface Gaps {
   /** Whether the old version of a file is still being read. */
   readonly isAsking: (index: number) => boolean;
 }
+
+/** A start below the gap takes priority over an end above it. */
+const edgeOf = ({ old, lines }: HiddenLines, scopes: OldFile['scopes']): Edge | undefined => {
+  const end = old + lines;
+  const lower = scopes?.findLast(({ first, last }) => old <= first && first < end && last >= end);
+
+  if (lower) {
+    return { from: 'below', name: lower.name, lines: end - Math.max(old, lower.start) };
+  }
+
+  const upper = scopes?.findLast(({ first, last }) => first < old && old <= last && last < end);
+
+  return upper && { from: 'above', name: upper.name, lines: upper.last - old + 1 };
+};
 
 export const wholeActions = { part: 'Show the whole file', whole: 'Hide unchanged code' };
 
@@ -138,6 +160,7 @@ export const gapStore = (
   /** The files whose length could not be read. */
   const unanswered = new Set<number>();
   const known = new Map<number, OldFile>();
+  const scopes = new Map<number, OldFile['scopes']>();
   const asked = new Map<number, AbortController>();
   const asking = new Set<AbortController>();
   let ahead: readonly number[] = [];
@@ -235,8 +258,8 @@ export const gapStore = (
     return [first, first + lines - 1];
   };
 
-  const open = (index: number, gap: number, from: From) => {
-    const range = openLines(index, gap, from);
+  const open = (index: number, gap: number, from: From, size?: number) => {
+    const range = openLines(index, gap, from, size);
 
     if (range) {
       const own = ranges.get(index) ?? [];
@@ -353,6 +376,26 @@ export const gapStore = (
 
   return {
     partsOf,
+    readScopes(index, redraw) {
+      if (scopes.has(index) || !files[index]?.gaps) {
+        return;
+      }
+
+      scopes.set(index, undefined);
+
+      readers
+        .old(index, signal, true)
+        .then((file) => {
+          if (!signal.aborted && file.scopes) {
+            scopes.set(index, file.scopes);
+            redraw(index);
+          }
+        })
+        .catch(() => {
+          scopes.delete(index);
+        });
+    },
+    edgeOf: (gap) => edgeOf(gap, scopes.get(gap.index)),
     headingOf: ({ index, gap }) => {
       const { headings = [], quietHeadings = [] } = known.get(index) ?? {};
       const own = isQuiet(index) ? quietHeadings : headings;

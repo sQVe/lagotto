@@ -477,3 +477,42 @@ test('a newer version of the review keeps the same lines open', async () => {
   await expect.poll(() => gaps.awaitsEnd(0)).toBe(false);
   expect(above(2)).toEqual([[94, 99, 6]]);
 });
+
+test('one gap opens to nested starts, then the end above, without crossing into another gap', async () => {
+  const scopes = [
+    { name: 'before', first: 20, start: 20, last: 62 },
+    { name: 'outer', first: 65, start: 65, last: 99 },
+    { name: 'inner', first: 69, start: 68, last: 90 },
+  ];
+
+  const { gaps, learned } = store(async () => ({ ...facts, scopes }));
+
+  gaps.follow(new Set([0]));
+  await expect.poll(() => learned).toEqual([0]);
+
+  const drawn: number[] = [];
+
+  gaps.readScopes(0, (index) => {
+    drawn.push(index);
+  });
+
+  await expect.poll(() => drawn).toEqual([0]);
+
+  const press = () => {
+    const { hidden } = gaps.partsOf(0, 1);
+    const edge = hidden && gaps.edgeOf(hidden);
+
+    if (edge) {
+      gaps.open(0, 1, edge.from, edge.lines);
+    }
+
+    return edge;
+  };
+
+  expect(press()).toEqual({ name: 'inner', from: 'below', lines: 4 });
+  expect(press()).toEqual({ name: 'outer', from: 'below', lines: 3 });
+  expect(press()).toEqual({ name: 'before', from: 'above', lines: 3 });
+  expect(press()).toBeUndefined();
+  expect(placeOf(gaps.partsOf(0, 1).hidden)).toEqual([63, 64, 2]);
+  expect(placeOf(gaps.partsOf(0, 2).hidden)).toEqual([80, 83, 21]);
+});

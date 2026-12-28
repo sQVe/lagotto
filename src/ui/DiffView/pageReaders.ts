@@ -20,7 +20,7 @@ export interface PageSource {
   read: (index: number, content: Content) => Effect.Effect<string, unknown>;
   readPages?: (indices: readonly number[]) => Effect.Effect<readonly PageBatchItem[], unknown>;
   batchLimit?: number;
-  readOldFile?: (index: number) => Effect.Effect<OldFile, unknown>;
+  readOldFile?: (index: number, withScopes: boolean) => Effect.Effect<OldFile, unknown>;
   readHidden?: (lines: HiddenLines) => Effect.Effect<string, unknown>;
   attachFile?: (
     name: string,
@@ -223,8 +223,8 @@ export const readersFor = (
     base: reader('base'),
     before: reader('before'),
     after: reader('after'),
-    old: (index: number, signal: AbortSignal) =>
-      ask(signal, source.readOldFile?.(index) ?? unknown),
+    old: (index: number, signal: AbortSignal, withScopes = false) =>
+      ask(signal, source.readOldFile?.(index, withScopes) ?? unknown),
     hidden: (lines: HiddenLines, signal?: AbortSignal) =>
       ask(signal, source.readHidden?.(lines) ?? unknown),
     attachments: {

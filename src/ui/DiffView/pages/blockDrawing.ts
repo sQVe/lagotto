@@ -26,7 +26,7 @@ interface Context {
   readonly renderer: Pick<PageRenderer, 'hasRendered' | 'mount' | 'release'>;
   readonly prefetcher: Pick<PagePrefetch, 'takeDoc'>;
   readonly foreground: Foreground;
-  readonly gaps: Pick<Gaps, 'headingOf' | 'partsOf'>;
+  readonly gaps: Pick<Gaps, 'edgeOf' | 'headingOf' | 'partsOf'>;
   readonly documents: Pick<Documents, 'loaded'>;
   readonly matches: Pick<MatchMarks, 'drop' | 'show'>;
   /** The row that each drawn row of a document shows. */
@@ -46,7 +46,7 @@ interface Context {
     readonly unreadable: (index: number) => void;
     readonly noteLine: () => void;
     readonly openRows: (block: Block, row: Row, from: From) => void;
-    readonly openGap: (index: number, gap: number, from: From) => void;
+    readonly openGap: (index: number, gap: number, from: From, size?: number) => void;
   };
 }
 
@@ -191,8 +191,11 @@ export const blockDrawing = ({
     const { hidden } = gaps.partsOf(block.index, block.gap ?? 0);
 
     if (hidden) {
-      drawGap(element, { ...hidden, heading: gaps.headingOf(hidden) }, (from) => {
-        actions.openGap(block.index, hidden.gap, from);
+      const edge = gaps.edgeOf(hidden);
+      const heading = edge ? undefined : gaps.headingOf(hidden);
+
+      drawGap(element, { ...hidden, heading, edge }, (from, size) => {
+        actions.openGap(block.index, hidden.gap, from, size);
       });
     }
   };

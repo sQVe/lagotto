@@ -1,7 +1,8 @@
+import { hasRules } from '../../../core/codeLinks/languages.ts';
 import type { Gaps } from '../gaps/gaps.ts';
 import type { LaidOut } from '../layout/laidOut.ts';
 import { blockKey, windowBlocks } from '../layout/reviewLayout.ts';
-import type { Block } from '../layout/reviewLayout.ts';
+import type { Block, FileEntry } from '../layout/reviewLayout.ts';
 import type { MountedBlocks } from '../mounted.ts';
 import type { PageCache } from './pageCache.ts';
 import type { PageRenderer } from './pageRenderer/pageRenderer.ts';
@@ -15,11 +16,13 @@ type Direction = 1 | -1;
 
 interface Context {
   readonly signal: AbortSignal;
+  readonly files: readonly FileEntry[];
+  readonly drawGaps: (index: number) => void;
   readonly laid: Pick<LaidOut, 'plan'>;
   readonly mounted: MountedBlocks;
   readonly cache: Pick<PageCache, 'peek'>;
   readonly renderer: Pick<PageRenderer, 'hasRendered'>;
-  readonly gaps: Pick<Gaps, 'follow' | 'isAsking'>;
+  readonly gaps: Pick<Gaps, 'follow' | 'isAsking' | 'readScopes'>;
   /** The page of the comment being written, which stays drawn. */
   readonly writtenPage: () => Block | undefined;
 }
@@ -50,6 +53,8 @@ export const isNear = ({ top, height }: Block, view: View): boolean =>
 
 export const neededPages = ({
   signal,
+  files,
+  drawGaps,
   laid,
   mounted,
   cache,
@@ -161,6 +166,15 @@ export const neededPages = ({
           const behind = isDown ? above(back) : below(back);
 
           gaps.follow(near, [...ahead, ...behind]);
+
+          // Parsing ahead would hold up the pages the reader is scrolling through.
+          for (const index of near) {
+            const file = files[index];
+
+            if (file && hasRules(file.path)) {
+              gaps.readScopes(index, drawGaps);
+            }
+          }
         }
       }, idleDelay);
     },

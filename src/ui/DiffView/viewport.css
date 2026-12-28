@@ -254,6 +254,21 @@
   opacity: 0.4;
 }
 
+.gapRow > .button {
+  &:has(> code) {
+    flex: 1;
+  }
+
+  min-width: 0;
+  gap: var(--space-2);
+
+  > code {
+    overflow: hidden;
+    font-family: var(--font-source);
+    text-overflow: ellipsis;
+  }
+}
+
 /* As wide as the line numbers. */
 .gapArrows {
   display: flex;

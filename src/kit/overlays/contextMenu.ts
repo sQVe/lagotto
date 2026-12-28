@@ -28,6 +28,7 @@ export interface ActionGroup {
 }
 
 interface ContextMenu<M> {
+  readonly activate?: boolean | undefined;
   readonly label: string;
   readonly menu: OpenedMenu | null;
   readonly groups: readonly ActionGroup[];
@@ -37,6 +38,7 @@ interface ContextMenu<M> {
 }
 
 const MenuKind = Schema.Literals([
+  'gap',
   'file',
   'foundFile',
   'folder',
@@ -69,7 +71,20 @@ export const menuForHeading = (path: string): MenuAttributes => ({
   'data-menu-path': path,
 });
 
-export const setMenu = (element: HTMLElement, kind: MenuKind, index = 0): void => {
+const localActions = new WeakMap<Pick<HTMLElement, 'dataset'>, () => void>();
+
+export const setMenu = (
+  element: Pick<HTMLElement, 'dataset'>,
+  kind: MenuKind,
+  index = 0,
+  activate?: () => void,
+): void => {
+  if (activate) {
+    localActions.set(element, activate);
+  } else {
+    localActions.delete(element);
+  }
+
   element.dataset.menu = kind;
   element.dataset.menuIndex = String(index);
 };
@@ -230,7 +245,7 @@ const readSubject = (element: HTMLElement) => ({
 export const watch = (
   send: (menu: OpenedMenu | null) => void,
   signal: AbortSignal,
-): ((next: boolean) => void) => {
+): ((next: boolean, activate?: boolean) => void) => {
   // Follows the menu on screen, which a quick second right-click can come before.
   let shown = false;
   let elsewhere: MouseEvent | undefined;
@@ -310,7 +325,7 @@ export const watch = (
     { signal },
   );
 
-  const show = (next: boolean) => {
+  const show = (next: boolean, activate = false) => {
     shown = next;
 
     if (shown) {
@@ -323,6 +338,11 @@ export const watch = (
     const target = focused?.isConnected === true ? focused : around;
 
     target?.focus({ preventScroll: true });
+
+    if (activate && owner?.isConnected === true) {
+      localActions.get(owner)?.();
+    }
+
     owner = undefined;
     focused = undefined;
     around = undefined;
@@ -349,7 +369,7 @@ export const watch = (
 
 export const WatchMenus = Mount.makeStream(
   'WatchMenus',
-  { args: { open: Schema.Boolean } },
+  { args: { open: Schema.Boolean, activate: Schema.optionalKey(Schema.Boolean) } },
   (node: HTMLElement, _args, changes) =>
     Stream.callback<OpenedMenu | null>(
       Effect.fnUntraced(function* (queue) {
@@ -361,10 +381,10 @@ export const WatchMenus = Mount.makeStream(
 
         const forgetLetters = typeLetters(node, signal);
 
-        const follow = ({ open }: { open: boolean }) =>
+        const follow = ({ open, activate }: { open: boolean; activate?: boolean }) =>
           Effect.sync(() => {
             forgetLetters();
-            show(open);
+            show(open, activate);
           });
 
         yield* Stream.runForEach(changes, follow).pipe(Effect.forkScoped);
@@ -378,9 +398,10 @@ export const contextMenu = <M>(h: Html.H<M>, options: ContextMenu<M>): View.Node
   const actions = groups.flatMap((group) => group.actions);
   const openMethod = menu?.byKey === true ? 'keyboard' : 'mouse';
 
-  const watching = WatchMenus({ open: menu !== null }).pipe(
-    Mount.map((next) => (next ? options.opened(next) : options.closed)),
-  );
+  const watching = WatchMenus({
+    open: menu !== null,
+    ...(options.activate === true && { activate: true }),
+  }).pipe(Mount.map((next) => (next ? options.opened(next) : options.closed)));
 
   return Menu(h, {
     props: {
