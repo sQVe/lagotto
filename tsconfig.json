@@ -35,6 +35,7 @@
     "src/**/*.ts",
     "scripts/**/*.ts",
     "tests/**/*.ts",
+    "tools/**/*.ts",
     "mods/**/*.ts",
     "verification/**/*.ts",
     "vite.config.ts"

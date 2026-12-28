@@ -63,7 +63,8 @@ that is only for fun, stays off with reduced motion. [ADR 0029](./adr/0029-motio
 - **A control**: put its function and its CSS file side by side in `src/kit/controls/`, or in
   `src/kit/overlays/` when it opens over the page. Then import the CSS in
   [renderer.css](../src/app/renderer.css). Use an unstyled component from `effect/ui/kit` when one
-  fits. Keep variants in a plain table, as in [button.ts](../src/kit/controls/button.ts).
+  fits. Keep variants in a plain table, as in [button.ts](../src/kit/controls/button.ts). Show its
+  states in the [UI library](./development.md#see-the-components).
 - **A library that draws in a shadow DOM**: map its variables to tokens, as
   [viewport.css](../src/ui/DiffView/viewport.css) does for the diff.
 

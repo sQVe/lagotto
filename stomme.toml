@@ -320,9 +320,17 @@ imports = [
 path = "src/kit/controls/button.ts"
 imports = []
 
+[modules."kit/controls/button.cases"]
+path = "src/kit/controls/button.cases.ts"
+imports = ["kit/controls/button", "kit/example", "kit/icons", "kit/overlays/Tooltip"]
+
 [modules."kit/controls/numberField"]
 path = "src/kit/controls/numberField.ts"
 imports = ["kit/controls/button"]
+
+[modules."kit/controls/numberField.cases"]
+path = "src/kit/controls/numberField.cases.ts"
+imports = ["kit/controls/numberField", "kit/example"]
 
 [modules."kit/controls/resizer"]
 path = "src/kit/controls/resizer.ts"
@@ -332,22 +340,38 @@ imports = ["kit/style/rowHeights"]
 path = "src/kit/controls/select.ts"
 imports = []
 
+[modules."kit/controls/select.cases"]
+path = "src/kit/controls/select.cases.ts"
+imports = ["kit/controls/select", "kit/example"]
+
 [modules."kit/controls/switch"]
 path = "src/kit/controls/switch.ts"
 imports = []
+
+[modules."kit/controls/switch.cases"]
+path = "src/kit/controls/switch.cases.ts"
+imports = ["kit/controls/switch", "kit/example"]
 
 [modules."kit/controls/undoNotice"]
 path = "src/kit/controls/undoNotice.ts"
 imports = ["kit/controls/button"]
 
+[modules."kit/example"]
+path = "src/kit/example.ts"
+imports = []
+
 [modules."kit/icons"]
 path = "src/kit/icons"
 public = ["src/kit/icons/iconElement.ts"]
-imports = []
+imports = ["kit/example"]
 
 [modules."kit/keyboard/keyHints"]
 path = "src/kit/keyboard/keyHints.ts"
 imports = ["kit/icons"]
+
+[modules."kit/keyboard/keyHints.cases"]
+path = "src/kit/keyboard/keyHints.cases.ts"
+imports = ["kit/example", "kit/keyboard/keyHints"]
 
 [modules."kit/keyboard/platform"]
 path = "src/kit/keyboard/platform.ts"
