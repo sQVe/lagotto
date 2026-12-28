@@ -246,6 +246,8 @@ export const showNewer = (
       'removed',
       'lacksFont',
       'fonts',
+      't3',
+      'work',
       'drawn',
       'visible',
       'switcher',

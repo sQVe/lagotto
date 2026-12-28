@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from 'effect';
 import { HttpClient, HttpClientRequest } from 'effect/http';
 
-type Failure = SignInEnded | T3Unreachable;
+export type Failure = SignInEnded | T3Unreachable;
 
 /** Asks one of the tools that T3 has for other programs. */
 export type Ask = <A>(

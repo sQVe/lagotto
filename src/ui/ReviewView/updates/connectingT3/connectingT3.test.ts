@@ -6,25 +6,28 @@ import { Locator } from 'effect/ui/testing';
 import { expect } from 'vitest';
 
 import { loaded } from '../../../../../tests/reviewStories.ts';
-import type { T3State } from '../../../../core/t3/work.ts';
+import type { T3State, Work } from '../../../../core/t3/work.ts';
 import { ResizePanel } from '../../../../kit/controls/resizer.ts';
 import { RefocusSetting } from '../../browser.ts';
 import { ReviewMessage } from '../../definition.ts';
 import { ReadReview } from '../../host.ts';
 import { ReviewViewNoDeps } from '../../ReviewView.ts';
-import { ConnectT3, DisconnectT3, FindT3 } from './hostT3.ts';
+import { ConnectT3, DisconnectT3 } from './hostT3.ts';
+
+/** Names the question that the page asks T3 every second, after so many answers of the reader. */
+const asking = (answers: number) => 't3:' + JSON.stringify(answers + '\n/work/.git');
 
 const buttonOf = (name: string) => HtmlLocator.role('button', { name });
 
 /** Opens the page while T3 is like this. */
-const openPage = Effect.fn('openPage')(function* (state: T3State) {
+const openPage = Effect.fn('openPage')(function* (state: T3State, work: readonly Work[] = []) {
   const scene = yield* HtmlScene.make(ReviewViewNoDeps, {});
 
   scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
   scene.click(buttonOf('Settings'));
   scene.resolve(HtmlCommand.WaitForPaint, undefined);
   scene.click(buttonOf('T3'));
-  scene.resolve(FindT3, ReviewMessage.FoundT3({ state }));
+  scene.subscription(asking(0), ReviewMessage.FoundT3({ state, work }));
 
   return scene;
 });
@@ -43,12 +46,11 @@ it.effect('connects with a code from T3, and disconnects', () =>
     scene.expectExact(ConnectT3.make({ code }));
     scene.resolve(ConnectT3, ReviewMessage.AnsweredT3({ state: 'on' }));
     scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
-    scene.resolve(FindT3, ReviewMessage.FoundT3({ state: 'on' }));
 
     scene.click(buttonOf('Disconnect'));
     scene.resolve(DisconnectT3, ReviewMessage.AnsweredT3({ state: 'off' }));
     scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
-    scene.resolve(FindT3, ReviewMessage.FoundT3({ state: 'off' }));
+    scene.subscription(asking(2), ReviewMessage.FoundT3({ state: 'off', work: [] }));
     // A code works once.
     scene.expect(field).toHaveValue('');
   }),
@@ -63,11 +65,45 @@ it.effect('says what went wrong, and lets the reader try again', () =>
     scene.click(buttonOf('Connect'));
     scene.resolve(ConnectT3, ReviewMessage.AnsweredT3({ problem }));
     scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
-    scene.resolve(FindT3, ReviewMessage.FoundT3({ state: 'ended' }));
+    scene.subscription(asking(1), ReviewMessage.FoundT3({ state: 'ended', work: [] }));
     expect(scene.get(Locator.text(problem))).toBeDefined();
     scene.click(buttonOf('Connect'));
     scene.resolve(ConnectT3, ReviewMessage.AnsweredT3({ state: 'on' }));
     scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
-    scene.resolve(FindT3, ReviewMessage.FoundT3({ state: 'on' }));
+  }),
+);
+
+it.effect('says beside the branch what T3 does on it, for as long as it is connected', () =>
+  Effect.gen(function* () {
+    const scene = yield* openPage('on', [{ state: 'works', folder: '/work/topic' }]);
+
+    scene.expect(Locator.text('Working')).toExist();
+    scene.click(buttonOf('Disconnect'));
+    scene.resolve(DisconnectT3, ReviewMessage.AnsweredT3({ state: 'off' }));
+    scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
+    scene.expect(Locator.text('Working')).toBeAbsent();
+  }),
+);
+
+it.effect('shows no old states when T3 could not be told about a disconnect', () =>
+  Effect.gen(function* () {
+    const scene = yield* openPage('on', [{ state: 'works', folder: '/work/topic' }]);
+
+    scene.click(buttonOf('Disconnect'));
+    scene.resolve(DisconnectT3, ReviewMessage.AnsweredT3({ problem: 'T3 still knows Lagotto.' }));
+    scene.resolve(RefocusSetting, ReviewMessage.MovedFocus());
+    scene.expect(Locator.text('Working')).toBeAbsent();
+  }),
+);
+
+it.effect('forgets a problem with the saved sign-in once it is gone', () =>
+  Effect.gen(function* () {
+    const scene = yield* openPage('off');
+    const problem = 'Your sign-ins to T3 are damaged.';
+
+    scene.subscription(asking(0), ReviewMessage.FoundT3({ state: 'off', work: [], problem }));
+    scene.expect(Locator.text(problem)).toExist();
+    scene.subscription(asking(0), ReviewMessage.FoundT3({ state: 'on', work: [] }));
+    scene.expect(Locator.text(problem)).toBeAbsent();
   }),
 );

@@ -32,6 +32,10 @@ export const T3Connection = Schema.Struct({
   /** The code from T3 that the reader types. */
   code: Schema.String,
   problem: Schema.UndefinedOr(Schema.String),
+  /** Why the saved sign-in does not count. */
+  fileProblem: Schema.UndefinedOr(Schema.String),
+  /** How often the reader connected or disconnected, after which older answers do not count. */
+  answers: Schema.Int,
 });
 
 type T3Connection = typeof T3Connection.Type;
@@ -41,6 +45,8 @@ export const unaskedT3: T3Connection = {
   isConnecting: false,
   code: '',
   problem: undefined,
+  fileProblem: undefined,
+  answers: 0,
 };
 
 export const connectName = 'Connect to T3';
@@ -52,7 +58,7 @@ const about: Record<T3State, string> = {
   missing: 'T3 does not run on this computer. Start T3, and open Settings again.',
   stopped: 'Connected, but T3 does not answer now.',
   off:
-    'Lagotto can then read your threads, also on the computers that are linked in T3. It cannot change them. ' +
+    'Shows beside each branch whether T3 needs you, works or is idle, also on computers that are linked in T3. Lagotto cannot change your threads. ' +
     howToConnect,
   on: 'Connected. Lagotto can read your threads, and cannot change them.',
   ended: 'T3 no longer lets Lagotto in. ' + howToConnect,
@@ -96,7 +102,7 @@ const drawCode = <M>(h: Html.H<M>, { id, code, isAsking, action, typed, sent }: 
 
 /** The page of Settings where the reader connects Lagotto to T3. */
 export const drawT3 = <M>(h: Html.H<M>, page: T3Page<M>): View.Content<M> => {
-  const { id, state, isConnecting, code, problem } = page;
+  const { id, state, isConnecting, code, fileProblem, problem = fileProblem } = page;
   const isMissing = state === undefined || state === 'missing';
 
   const drawAction = () => {

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
 import type { ListedBranch, Repository } from '../core/review.ts';
+import type { Work } from '../core/t3/work.ts';
 import { ageOf, closedSwitcher, listGroups, nextToCount } from './switcher.ts';
 import type { Switcher } from './switcher.ts';
 
@@ -8,6 +9,7 @@ interface Asked {
   readonly visited?: readonly string[];
   readonly projects?: readonly (typeof Repository.Type)[];
   readonly openedProject?: string;
+  readonly work?: readonly Work[];
 }
 
 const now = 1_000_000_000_000;
@@ -59,10 +61,10 @@ const foundIn = (some: readonly ListedBranch[], { folder } = lagotto) => ({
 const listIn = (
   state: Partial<typeof Switcher.Type>,
   folder: string,
-  { visited = [], projects = [lagotto], openedProject }: Asked = {},
+  { visited = [], projects = [lagotto], openedProject, work = [] }: Asked = {},
 ) =>
   listGroups<string>(
-    { ...closedSwitcher, ...state },
+    { ...closedSwitcher, ...state, work },
     { folder, visited, projects },
     {
       picked: (picked) => picked,
@@ -579,4 +581,27 @@ it('has no menu for the open project before its folder is known', () => {
   });
 
   expect(groups.map(({ menu }) => menu)).toEqual([undefined, undefined]);
+});
+
+it('says what T3 does on a branch, and keeps the order', () => {
+  const work = [
+    { state: 'works', folder: '/work/fix-three' },
+    {
+      state: 'asks',
+      elsewhere: { computer: 'laptop', repository: '/repos/Lagotto', branch: 'feat/one' },
+    },
+  ] as const;
+
+  const [plain, marked] = [{}, { work }].map((asked) =>
+    listIn({ found: [foundIn(branches)] }, '/work/feat-two', asked).flatMap(
+      ({ commands }) => commands,
+    ),
+  );
+
+  expect(marked?.map(({ name }) => name)).toEqual(plain?.map(({ name }) => name));
+
+  expect(marked?.flatMap(({ name, status }) => (status ? [[name, status.says]] : []))).toEqual([
+    ['feat/one', 'Needs you · laptop'],
+    ['fix/three', 'Working'],
+  ]);
 });

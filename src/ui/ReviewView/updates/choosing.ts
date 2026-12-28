@@ -23,7 +23,6 @@ import { orderBy } from '../opening.ts';
 import { patternsByProject, projectOf, stillSaving } from '../projectChoices.ts';
 import { choose, searchesAfter, searchesFor } from '../sending.ts';
 import { loadDefault } from '../versions/loading.ts';
-import { FindT3 } from './connectingT3/hostT3.ts';
 
 /** Every file follows the choice for whitespace again. */
 const redrawAll = (model: Ready) =>
@@ -48,11 +47,9 @@ const moveFocus = (sidebar: boolean | undefined) => {
 /** The branch that the reader wants as the default one of the project on screen. */
 const defaultIn = (model: Ready) => model.choices.compareWith[projectOf(model)]?.trim() ?? '';
 
-/** Looks how T3 is each time the reader opens its page. */
-const lookForT3 = ({ t3 }: Ready, page: string) =>
-  page === 't3' && !t3.isConnecting
-    ? { t3: { ...t3, problem: undefined }, looks: [FindT3.make({})] }
-    : { t3, looks: [] };
+/** What went wrong the last time says nothing about now. */
+const lookAgain = (t3: Ready['t3']): Ready['t3'] =>
+  t3.isConnecting ? t3 : { ...t3, problem: undefined };
 
 /** Changes and saves choices and settings. */
 export const choosingUpdates = {
@@ -199,9 +196,9 @@ export const choosingUpdates = {
 
       const focus = setting === undefined ? [] : [FocusSetting.make({ setting })];
 
-      const { t3, looks } = lookForT3(model, settings.page);
+      const t3 = lookAgain(model.t3);
 
-      return context.set({ ...model, settings, t3 }).run(...checks, ...looks, ...focus);
+      return context.set({ ...model, settings, t3 }).run(...checks, ...focus);
     },
   ),
   PickedScope: ReviewDefinition.update('PickedScope', (context, { scope }) => {

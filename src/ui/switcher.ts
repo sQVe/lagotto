@@ -5,11 +5,13 @@ import type { Html } from 'effect/ui/html';
 import { lastOpened, relevantBranches } from '../core/branchList.ts';
 import { ListedBranches } from '../core/review.ts';
 import type { ListedBranch, Repository, Review } from '../core/review.ts';
+import type { Work } from '../core/t3/work.ts';
 import { icons } from '../kit/icons/icons.ts';
 import { commandPalette, mostRows } from '../kit/overlays/commandPalette.ts';
 import type { PaletteGroup } from '../kit/overlays/commandPalette.ts';
 import { menuForProject } from '../kit/overlays/contextMenu.ts';
 import { plural } from '../kit/plural.ts';
+import { workOn } from './branchWork.ts';
 import { commands, openProjectName } from './commands.ts';
 
 type Project = typeof Repository.Type;
@@ -36,6 +38,11 @@ interface SwitcherDialog<M> extends Place {
   readonly rightClick: View.Node<M> | null;
   /** What just happened to a project. */
   readonly notice: View.Input<M>;
+}
+
+/** What T3 does, in any project. */
+interface Working {
+  readonly work: readonly Work[];
 }
 
 type Listing = Pick<
@@ -488,7 +495,7 @@ const menuOf = (folder: string) => (folder === '' ? {} : { menu: menuForProject(
 
 /** The branches to go to. Nothing typed starts with the last one, so that Enter goes back. */
 export const listGroups = <M>(
-  listing: Listing,
+  listing: Listing & Working,
   place: Place,
   rows: Rows<M>,
 ): readonly PaletteGroup<M>[] => {
@@ -500,6 +507,12 @@ export const listGroups = <M>(
   const { groups, now, headingOf, searching } = orderedBranches(listing, place);
   const leftIn = new Map(listing.left.map(({ folder, left }) => [folder, left]));
   const quiet: Project[] = [];
+
+  const repositoryOf = new Map(
+    found.flatMap(({ repository, branches }) =>
+      branches.map(({ folder }) => [folder, repository] as const),
+    ),
+  );
 
   const drawGroup = ({ name, project, about = '', items }: BranchGroup): PaletteGroup<M> => {
     if (project && !project.current && items.length === 0) {
@@ -513,9 +526,15 @@ export const listGroups = <M>(
       commands: items.map(({ branch, words = [], note }) => {
         const unviewed = leftIn.get(branch.folder);
 
+        const { folder } = branch;
+        const branchName = branch.isDetached ? undefined : branch.name;
+        const repository = repositoryOf.get(folder) ?? '';
+        const status = workOn(listing.work, { repository, folder, name: branchName });
+
         return {
           ...drawBranch(branch, { now, current: place.folder, words }),
           ...(note !== undefined && { note, keepsNote: true }),
+          status,
           aside: unviewed === undefined ? '' : plural(unviewed, 'file') + ' left',
           message: rows.picked(branch.folder),
         };
@@ -614,7 +633,7 @@ export const switcherDialog = <M>(
     rightClick,
     notice,
     ...state
-  }: typeof Switcher.Type & SwitcherDialog<M>,
+  }: typeof Switcher.Type & Working & SwitcherDialog<M>,
 ): Html.Element<M, never, Html.EventsOf<'dialog'>, HTMLDialogElement, 'dialog'> => {
   const { open, drawn, query } = state;
   const { name } = commands.branches;

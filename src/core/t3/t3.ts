@@ -9,13 +9,27 @@ import type { SavedFile } from '../savedFile/savedFile.ts';
 import { connectTo } from './mcp.ts';
 import { findServer } from './server.ts';
 import { cannotForget, signIn, signOut } from './signIn.ts';
-import type { FoundT3, T3State } from './work.ts';
+import { followThreads } from './threads.ts';
+import type { Thread } from './threads.ts';
+import type { T3State } from './work.ts';
 
 type Services = FileSystem.FileSystem | HttpClient.HttpClient;
 
+interface FoundThreads {
+  readonly state: T3State;
+  /** Why the saved sign-in does not count. */
+  readonly problem?: string;
+  readonly threads: readonly Thread[];
+}
+
+interface Options {
+  /** How long to wait between two looks at the threads of a computer, in milliseconds. */
+  readonly pause?: number;
+}
+
 /** The T3 on this computer, which the reader can let Lagotto read. */
 export interface T3 {
-  readonly find: Effect.Effect<typeof FoundT3.Type>;
+  readonly find: Effect.Effect<FoundThreads>;
   /** Takes a code that the reader made in T3. */
   readonly connect: (code: string) => Effect.Effect<void, ReviewError>;
   readonly disconnect: Effect.Effect<void, ReviewError>;
@@ -41,6 +55,7 @@ const finish = <A, E, R>(change: Effect.Effect<A, E, R>) =>
 
 export const makeT3 = Effect.fn('makeT3')(function* (
   dataFolder: string,
+  { pause = 3000 }: Options = {},
 ): Effect.fn.Return<T3, never, Services> {
   const given = yield* Effect.context<Services>();
 
@@ -66,33 +81,65 @@ export const makeT3 = Effect.fn('makeT3')(function* (
     },
   };
 
+  /** What goes on in T3 with the sign-in that was last used. */
+  let followed:
+    | { readonly key: string; readonly look: ReturnType<typeof followThreads> }
+    | undefined;
+
+  const readThreads = Effect.fnUntraced(function* (server: string, token: string) {
+    const key = server + ' ' + token;
+
+    if (followed?.key !== key) {
+      followed = {
+        key,
+        look: followThreads(yield* connectTo(server + '/mcp', token), pause),
+      };
+    }
+
+    return yield* followed.look;
+  });
+
+  const forgetThreads = Effect.sync(() => {
+    followed = undefined;
+  });
+
   const look = Effect.fnUntraced(function* (
     token: string | undefined,
-  ): Effect.fn.Return<T3State, never, Services> {
+  ): Effect.fn.Return<Pick<FoundThreads, 'state' | 'threads'>, never, Services> {
     const server = yield* findServer;
 
     if (token === undefined) {
-      return server === undefined ? 'missing' : 'off';
+      return { state: server === undefined ? 'missing' : 'off', threads: [] };
     }
 
     if (server === undefined) {
-      return 'stopped';
+      return { state: 'stopped', threads: [] };
     }
 
-    return yield* connectTo(server + '/mcp', token).pipe(
+    return yield* readThreads(server, token).pipe(
+      Effect.tapError(() => forgetThreads),
+      // T3 forgets its connections when it starts again.
+      Effect.retry({ while: (error) => Predicate.isTagged(error, 'T3Unreachable'), times: 1 }),
       Effect.match({
-        onSuccess: () => 'on' as const,
-        onFailure: (error) =>
-          Predicate.isTagged(error, 'SignInEnded') ? ('ended' as const) : ('stopped' as const),
+        onSuccess: (threads) => ({ state: 'on' as const, threads }),
+        onFailure: (error) => ({
+          state: Predicate.isTagged(error, 'SignInEnded')
+            ? ('ended' as const)
+            : ('stopped' as const),
+          threads: [],
+        }),
       }),
     );
   });
 
+  /** Windows look in turn, so that they share what is known. */
+  const looking = Semaphore.makeUnsafe(1);
+
   const find = Effect.gen(function* () {
     const { saved, problem } = yield* readSaved(file);
-    const state = yield* look(saved.token);
+    const found = yield* looking.withPermit(look(saved.token));
 
-    return { state, ...(problem !== undefined && { problem }) };
+    return { ...found, ...(problem !== undefined && { problem }) };
   });
 
   /** Changes what is saved, and gives what was there. Another Lagotto can change it meanwhile. */

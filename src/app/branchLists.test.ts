@@ -16,12 +16,11 @@ const services = Layer.merge(
 const listsWith = (read: (repository: string) => Effect.Effect<unknown>) =>
   branchLists({
     opening: {
-      hasOpened: () => true,
       list: (repository) => Effect.as(read(repository), []),
     },
     visits: { read: Effect.succeed(visit) },
     comments: { count: () => Effect.succeed(0) },
-    choices: { hasOpened: () => Effect.succeed(true) },
+    isAdded: () => Effect.succeed(true),
   });
 
 it.effect('lists two other projects at a time, and goes on when they hang', () =>

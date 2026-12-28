@@ -8,8 +8,25 @@ export const T3State = Schema.Literals(['missing', 'off', 'stopped', 'on', 'ende
 
 export type T3State = typeof T3State.Type;
 
+/** What T3 does on a branch: it needs the reader, works, or is done. */
+export const WorkState = Schema.Literals(['asks', 'works', 'idle']);
+
+export type WorkState = typeof WorkState.Type;
+
+/** A thread of T3, by the worktree here or by the branch on another computer. */
+export const Work = Schema.Struct({
+  state: WorkState,
+  folder: Schema.optionalKey(Schema.String),
+  elsewhere: Schema.optionalKey(
+    Schema.Struct({ computer: Schema.String, repository: Schema.String, branch: Schema.String }),
+  ),
+});
+
+export type Work = typeof Work.Type;
+
 export const FoundT3 = Schema.Struct({
   state: T3State,
   /** Why the saved connection does not count. */
   problem: Schema.optionalKey(Schema.String),
+  work: Schema.Array(Work),
 });

@@ -1,0 +1,39 @@
+.status {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--color-text-quiet);
+  font-size: var(--text-small);
+  min-width: 0;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+
+  /* A border shows in high contrast mode too, where backgrounds go away. */
+  &::before {
+    content: '';
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
+    border: 1.5px solid var(--color-control-icon);
+    border-radius: 50%;
+  }
+
+  &[data-kind='busy']::before {
+    background: var(--color-control-icon);
+  }
+
+  &[data-kind='urgent'] {
+    color: var(--color-text);
+    font-weight: 500;
+  }
+
+  &[data-kind='urgent']::before {
+    border-color: var(--color-attention);
+    background: var(--color-attention);
+  }
+}
+
+.statusText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
