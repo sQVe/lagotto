@@ -287,6 +287,12 @@ export const nameLinks = ({
       return unchangedTexts.get(path);
     });
 
+    const prepare = (paths: readonly string[]) =>
+      readTexts(
+        paths.filter((path) => !changed.has(path)),
+        objects,
+      );
+
     const containing = Effect.fnUntraced(function* (texts: readonly string[]) {
       const own: string[] = [];
 
@@ -331,7 +337,7 @@ export const nameLinks = ({
     });
 
     const has = (path: string) => changed.has(path) || objects.has(path);
-    const links = yield* codeLinks({ has, read, containing, countOthers });
+    const links = yield* codeLinks({ has, read, prepare, containing, countOthers });
     const version = { links, changed, read };
 
     versions.set(side, version);

@@ -7,13 +7,15 @@ import type { FileNames, Name } from './names.ts';
 import { treeReader } from './parser.ts';
 import { assigned } from './reading.ts';
 import type { Link } from './reading.ts';
-import type { Binding, Position } from './scopes.ts';
+import type { Binding, Imported, Position } from './scopes.ts';
 
 /** The files of one version of a repository. */
 export interface Sources<E, R> {
   readonly has: (path: string) => boolean;
   /** Answers nothing for a file that is too long to hold. */
   readonly read: (path: string) => Effect.Effect<string | undefined, E, R>;
+  /** Gets files ready to read, all at once. Reading them one by one is slow. */
+  readonly prepare: (paths: readonly string[]) => Effect.Effect<void, E, R>;
   /** Lists the files that hold one of these texts, in the order to show them. */
   readonly containing: (texts: readonly string[]) => Effect.Effect<readonly string[], E, R>;
   /** Counts the files in languages without rules that hold one of these words. */
@@ -120,6 +122,42 @@ const importsOf = (path: string) => {
   return [file, ...(folder === undefined ? [] : [folder]), `.'`, `."`, `/'`, `/"`];
 };
 
+const importOf = (link: Link) => ('binding' in link ? link.binding.imported : link.imported);
+
+const throughStars = (exports: FileNames['exports'], name: string) =>
+  !exports.has(name) && name !== 'default' && name !== assigned;
+
+/** What a module assigns to its exports is all of it, and its default. */
+const takesAssignment = (name: string) => name === '*' || name === 'default';
+
+const hasAssignment = ({ exports }: FileNames) => exports.has(assigned) && !exports.has('default');
+
+/** A search result needs every link. A file on the way needs only the export we came for. */
+const importsIn = (file: FileNames, name?: string): readonly Imported[] => {
+  const { names, exports, stars } = file;
+
+  if (name === undefined) {
+    const links = [...names.map(({ link }) => link), exports.get('default'), exports.get(assigned)];
+
+    return links.flatMap((link) => (link && importOf(link)) ?? []);
+  }
+
+  const wanted = takesAssignment(name) && hasAssignment(file) ? assigned : name;
+
+  if (wanted === '*') {
+    return [];
+  }
+
+  if (throughStars(exports, wanted)) {
+    return stars.map((from) => ({ from, name: wanted }));
+  }
+
+  const link = exports.get(wanted);
+  const imported = link && importOf(link);
+
+  return imported ? [imported] : [];
+};
+
 /** Follows links through the files that pass them on. */
 const follower = <E, R>(
   has: Sources<E, R>['has'],
@@ -141,7 +179,7 @@ const follower = <E, R>(
     const { exports, stars } = yield* readNames(path);
     const link = exports.get(name);
 
-    if (exports.has(name) || name === 'default' || name === assigned) {
+    if (!throughStars(exports, name)) {
       return link && (yield* follow(path, link, passed));
     }
 
@@ -162,24 +200,13 @@ const follower = <E, R>(
     return targets.size === 1 ? target : undefined;
   });
 
-  /** What a module assigns to its exports is all of it, and its default. */
-  const leadsToAssigned = Effect.fnUntraced(function* (path: string, name: string) {
-    if (name !== '*' && name !== 'default') {
-      return false;
-    }
-
-    const { exports } = yield* readNames(path);
-
-    return exports.has(assigned) && !exports.has('default');
-  });
-
   const follow: Follow<E, R> = Effect.fnUntraced(function* (
     path: string,
     link: Link,
     seen: ReadonlySet<string> = new Set(),
   ) {
     const own = 'binding' in link ? { path, binding: link.binding } : undefined;
-    const imported = 'binding' in link ? link.binding.imported : link.imported;
+    const imported = importOf(link);
 
     if (!imported) {
       return own;
@@ -187,7 +214,9 @@ const follower = <E, R>(
 
     const { from, name } = imported;
     const file = moduleFile(path, from, has);
-    const isAssigned = file !== undefined && (yield* leadsToAssigned(file, name));
+
+    const isAssigned =
+      file !== undefined && takesAssignment(name) && hasAssignment(yield* readNames(file));
 
     if (name === '*' && !isAssigned) {
       return own;
@@ -206,6 +235,7 @@ const follower = <E, R>(
 export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
   has,
   read,
+  prepare,
   containing,
   countOthers,
 }: Sources<E, R>): Effect.fn.Return<CodeLinks<E, R>> {
@@ -237,6 +267,43 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
   });
 
   const follow = follower(has, readNames);
+
+  /** Read one step of imports at a time, following each exported name only once. */
+  const readAhead = Effect.fnUntraced(function* (paths: readonly string[]) {
+    const seen = new Set<string>();
+    let pending: { path: string; name?: string }[] = paths.map((path) => ({ path }));
+
+    const enqueue = (path: string, { from, name }: Imported) => {
+      const next = moduleFile(path, from, has);
+
+      if (next === undefined || !hasRules(next)) {
+        return;
+      }
+
+      const key = next + '\0' + name;
+
+      if (!seen.has(key)) {
+        seen.add(key);
+        pending.push({ path: next, name });
+      }
+    };
+
+    while (pending.length > 0) {
+      const batch = pending;
+      const files = new Set(batch.map(({ path }) => path));
+
+      pending = [];
+      yield* prepare([...files].filter((path) => !known.has(path)));
+
+      for (const { path, name } of batch) {
+        const file = yield* readNames(path);
+
+        for (const imported of importsIn(file, name)) {
+          enqueue(path, imported);
+        }
+      }
+    }
+  });
 
   const targetOf = Effect.fnUntraced(function* (path: string, { link, meaning }: Name) {
     const target = link && (yield* follow(path, link));
@@ -347,6 +414,7 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
 
     if (target) {
       looked.add(target.path);
+      yield* readAhead([target.path]);
       yield* lookIn(target.path);
     }
 
@@ -356,6 +424,8 @@ export const codeLinks = Effect.fn('codeLinks')(function* <E, R>({
     while (!isDone) {
       const files = yield* containing([...names, ...imports]);
       const left = files.filter((path) => !looked.has(path));
+
+      yield* readAhead(left);
 
       for (const path of left) {
         looked.add(path);

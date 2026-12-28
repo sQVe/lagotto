@@ -1,6 +1,7 @@
 import { NodeServices } from '@effect/platform-node';
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
+import { ChildProcessSpawner } from 'effect/process';
 import { expect } from 'vitest';
 
 import { readReview } from '../src/core/git/git.ts';
@@ -275,5 +276,60 @@ it.effect('keeps letters in a word and counts Svelte store reads in both version
     expect((yield* findName({ ...at, side: 'after' }))?.otherLanguages).toBe(0);
     expect((yield* findName({ ...store, side: 'before' }))?.otherLanguages).toBe(1);
     expect((yield* findName({ ...store, side: 'after' }))?.otherLanguages).toBe(2);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+const importsOf = (names: readonly string[]) =>
+  names.map((name) => `import { ${name} } from './all';\n`).join('');
+
+it.effect('starts no more commands for a file that imports many others', () =>
+  Effect.gen(function* () {
+    const { root, write } = yield* start;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    let started = 0;
+
+    const counting = ChildProcessSpawner.make((command) => {
+      started += 1;
+
+      return spawner.spawn(command);
+    });
+
+    const helpers = Array.from({ length: 12 }, (_, index) => 'helper' + index);
+    const use = "import { total } from './price';\nshow(total);";
+
+    for (const name of helpers) {
+      yield* write({ [name + '.ts']: `export const ${name} = 1;` });
+    }
+
+    const passedOn = helpers.map((name) => `export { ${name} } from './${name}';`);
+
+    yield* write({
+      'all.ts': passedOn.join('\n'),
+      'app.ts': importsOf(helpers.slice(0, 1)) + use,
+    });
+
+    yield* runGit(root, ['add', '.']);
+    yield* runGit(root, ['commit', '-qm', 'Base']);
+
+    const lookUp = Effect.gen(function* () {
+      const { findName } = yield* readReview(root);
+
+      started = 0;
+
+      const found = yield* findName({ path: 'price.ts', side: 'after', line: 1, character: 13 });
+
+      return { uses: found?.uses.total, started };
+    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, counting));
+
+    const few = yield* lookUp;
+
+    yield* write({ 'app.ts': importsOf(helpers) + use });
+    yield* runGit(root, ['commit', '-qam', 'More']);
+
+    const many = yield* lookUp;
+
+    expect(few.uses).toBe(2);
+    expect(few.started).toBeGreaterThan(0);
+    expect(many).toEqual(few);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
