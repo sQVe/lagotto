@@ -67,7 +67,15 @@ const loadAgain = (
     stopSettling: () => undefined,
   } as ReadingSpot;
 
-  const stops = stopList({ blocks: () => blocks, startOf, layout: () => 'split' });
+  const viewedParts = new Map();
+
+  const stops = stopList({
+    blocks: () => blocks,
+    startOf,
+    layout: () => 'split',
+    parts: () => viewedParts,
+    rowsOn: () => undefined,
+  });
 
   const reading = currentStop({
     stops,
@@ -123,6 +131,7 @@ const loadAgain = (
       },
     },
     stops,
+    marks: { pair: () => undefined },
     reading,
     announcing: announce,
     screen: {

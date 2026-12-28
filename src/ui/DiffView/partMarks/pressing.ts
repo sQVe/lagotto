@@ -51,6 +51,8 @@ interface Context {
     readonly after: (stop: Stop) => Stop | undefined;
     readonly at: (place: PickedLines['first']) => Stop | undefined;
     readonly firstIn: (index: number) => Stop | undefined;
+    /** The number that the change at a row has now. */
+    readonly numberAt: (place: PickedLines['first']) => number;
     /** Its place among the changes of its file. */
     readonly numberOf: (stop: Stop) => number;
     /** The change that a line is in, or nothing when the line did not change. */
@@ -101,6 +103,10 @@ export interface Pressing {
   /** Continues what waits for new marks. */
   readonly answer: () => void;
 }
+
+/** Where the lines to mark start in the file of a change: at the first selected one, or with it. */
+const startOf = (stop: Stop, lines: PickedLines | undefined) =>
+  lines?.first.block.index === stop.block.index ? lines.first : stop;
 
 export const pressing = ({
   marks,
@@ -187,7 +193,6 @@ export const pressing = ({
     lines?: PickedLines,
   ): Promise<boolean> => {
     const { index } = stop.block;
-    const change = stops.numberOf(stop);
     let isGoing = false;
 
     if (marks.isViewed(picked) !== adding) {
@@ -210,6 +215,8 @@ export const pressing = ({
 
     holding = undefined;
 
+    // The marks can have parted the change, or joined it with those beside it.
+    const change = stops.numberAt(startOf(stop, lines));
     const next = adding ? await marks.nextFrom(index, change) : change;
 
     // The reader can have gone elsewhere by now.
@@ -341,7 +348,7 @@ export const pressing = ({
       const isLeft = !adding && (marks.left(index) ?? 0) > 0;
 
       if (isEmpty || isLeft) {
-        const next = await marks.nextFrom(index, stops.numberOf(stop));
+        const next = await marks.nextFrom(index, stops.numberAt(stop));
 
         // A document does not show every line. Those that are left go with the whole file.
         if (next === undefined) {

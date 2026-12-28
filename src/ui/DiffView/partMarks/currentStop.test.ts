@@ -42,7 +42,16 @@ const review = (...first: readonly (readonly Change[])[]) => {
   const startOf = (index: number) => starts.get(index) ?? 0;
   const node = { scrollTop: 0, clientHeight: 20 * rowHeight };
   const viewed = new Set<string>();
-  const stops = stopList({ blocks: () => blocks, startOf, layout: () => 'split' });
+  const viewedParts = new Map();
+
+  const stops = stopList({
+    blocks: () => blocks,
+    startOf,
+    layout: () => 'split',
+    parts: () => viewedParts,
+    rowsOn: () => undefined,
+  });
+
   let chosen: Chosen | undefined;
   let isDrawing = false;
   let isLoaded = true;

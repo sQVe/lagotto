@@ -113,6 +113,11 @@ export const changeMarks = ({
     placeFrame: frame.place,
     renew(): void {
       viewedVersion++;
+
+      // Changes can start at other rows now, which were not measured.
+      for (const item of mounted.values()) {
+        item.stopDepths = undefined;
+      }
     },
     takeUnmeasured(): readonly Mounted[] {
       const items = Array.from(unmeasured).filter(

@@ -28,7 +28,6 @@ import { columnRuler, dress } from './layout/columnRuler.ts';
 import { laidOut } from './layout/laidOut.ts';
 import { blockKey, placeOfPart, layout } from './layout/reviewLayout.ts';
 import type { FileEntry } from './layout/reviewLayout.ts';
-import { stopList } from './layout/stopList.ts';
 import { textWidth } from './layout/textWidth.ts';
 import { matchMarks } from './matchMarks.ts';
 import type { Search } from './matchMarks.ts';
@@ -48,7 +47,7 @@ import { stageSwap } from './pages/stageSwap.ts';
 import { paneFrame } from './paneFrame.ts';
 import { changeMarks } from './partMarks/changeMarks.ts';
 import { currentStop } from './partMarks/currentStop.ts';
-import { partMarks } from './partMarks/partMarks.ts';
+import { partedStops } from './partMarks/partedStops.ts';
 import { placeStop } from './partMarks/placeStop.ts';
 import { pointedChange, watchPointer } from './partMarks/pointing.ts';
 import { pressing } from './partMarks/pressing.ts';
@@ -277,6 +276,7 @@ export const viewport = (
     loadPreview,
     actions: {
       painted(item) {
+        marks.pair([item.block.page]);
         screen.painted(item);
       },
       dropped(item) {
@@ -310,11 +310,14 @@ export const viewport = (
     topFor: (index) => reading.topFor(index),
   });
 
-  const stops = stopList(review);
-  const marks = partMarks({ ...review, stops: stops.all });
-  const sought = () => spot.chosen?.goal ?? searching;
+  const { stops, marks } = partedStops({
+    ...review,
+    spot,
+    reading: () => reading,
+    changes: () => changes,
+  });
 
-  marks.set(states.viewed, initial.parts);
+  const sought = () => spot.chosen?.goal ?? searching;
 
   /** What the parts work with that know where the reader is. */
   const place = {
@@ -342,6 +345,9 @@ export const viewport = (
   });
 
   const changes = changeMarks({ ...place, depths, isFileViewed: states.isViewed });
+
+  marks.set(states.viewed, initial.parts);
+
   const announce = announcing({ ...place, reading, changes, report });
   let { commentKey, finishing } = initial;
 
@@ -594,7 +600,7 @@ export const viewport = (
     light: selecting.light,
     pickFile: move.pick,
     pickStop(stop) {
-      move.toChange(stop.block.index, stops.numberOf(stop), false);
+      move.toChange(stop.block.index, stops.numberAt(stop), false);
     },
   });
 
@@ -669,13 +675,12 @@ export const viewport = (
     mark(next): void {
       const earlier = states.viewed;
 
-      changes.renew();
       states.mark(next);
       marks.set(states.viewed, next.parts);
       headers.refreshStates();
       finishing = review.aside ? presses.held(order.listed) : next.finishing;
       folds.follow(earlier, finishing);
-      changes.show(mounted.values(), reading.now());
+      announce.showMarks();
       buttons.show();
       presses.answer();
     },

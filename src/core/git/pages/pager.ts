@@ -17,6 +17,12 @@ export interface Slice {
  */
 export type Stop = [row: number, line: number, removed?: number];
 
+/**
+ * Edited lines without unchanged ones between them: the row where they start, the first old and new
+ * line, and how many of each there are.
+ */
+export type Edit = [row: number, old: number, removed: number, next: number, added: number];
+
 export interface Pager {
   /**
    * Starts the diff of a file. A changed file type has two. The first line of each comment gets a
@@ -36,6 +42,7 @@ export interface Pager {
     rows: number[];
     breaks: number[];
     stops: Stop[];
+    edits: Edit[];
     changed: Lines;
     /** The unchanged new lines that a stop is there for, because of a comment. */
     commented: readonly LineRange[];
@@ -75,6 +82,7 @@ export const pager = (columns: 1 | 2): Pager => {
   const breaks: number[] = [];
   const notes: Slice[] = [];
   const stops: Stop[] = [];
+  const edits: Edit[] = [];
   const changed = { old: new Array<[number, number]>(), new: new Array<[number, number]>() };
   let current = newSlice(0, 0);
   let first = 0;
@@ -85,6 +93,8 @@ export const pager = (columns: 1 | 2): Pager => {
   let rowsAbove = 0;
   /** The stop that starts in the lines being read, until an unchanged line follows. */
   let started: Stop | undefined;
+  /** The edit that is being read. */
+  let edit: Edit | undefined;
   /** The old line after the last edit. */
   let edited: number | undefined;
   let marked: ReadonlyMap<number, number> = new Map();
@@ -116,6 +126,7 @@ export const pager = (columns: 1 | 2): Pager => {
   const nextPage = () => {
     finishHunk();
     started = undefined;
+    edit = undefined;
     rowsAbove = rows.slice(first).reduce((total, count) => total + count, rowsAbove);
     first = slices.length;
     current = newSlice(0, 0);
@@ -192,7 +203,13 @@ export const pager = (columns: 1 | 2): Pager => {
   const noteChange = (row: number, isRemoved: boolean) => {
     noteEdit(row, isRemoved);
 
+    if (!edit) {
+      edit = [row, left, 0, right, 0];
+      edits.push(edit);
+    }
+
     if (isRemoved) {
+      edit[2]++;
       addLine(changed.old, left);
 
       // A note before a deletion belongs to the new version. In one column Pierre
@@ -201,6 +218,7 @@ export const pager = (columns: 1 | 2): Pager => {
         notes.pop();
       }
     } else {
+      edit[4]++;
       addLine(changed.new, right);
     }
   };
@@ -249,6 +267,7 @@ export const pager = (columns: 1 | 2): Pager => {
 
     if (marker === ' ') {
       started = undefined;
+      edit = undefined;
     } else {
       edited = left;
     }
@@ -277,7 +296,7 @@ export const pager = (columns: 1 | 2): Pager => {
   const close = () => {
     finishHunk();
 
-    return { slices, rows, breaks, stops, changed, commented };
+    return { slices, rows, breaks, stops, edits, changed, commented };
   };
 
   return { open, hunk, line, note, binary, text, close };

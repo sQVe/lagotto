@@ -1,13 +1,49 @@
 import { parsePatchFiles } from '@pierre/diffs';
+import type { Hunk } from '@pierre/diffs';
 import { expect, test } from 'vitest';
 
-import { countLines } from '../../../core/lineRanges.ts';
+import { countLines, noLines } from '../../../core/lineRanges.ts';
+import type { Lines } from '../../../core/lineRanges.ts';
 import { layout } from '../layout/reviewLayout.ts';
-import type { FileEntry } from '../layout/reviewLayout.ts';
-import { stopsIn } from '../layout/stops.ts';
+import type { Block, FileEntry } from '../layout/reviewLayout.ts';
+import { stopList } from '../layout/stopList.ts';
 import { pageCache } from '../pages/pageCache.ts';
 import { loadDocument } from '../prose/prose.ts';
 import { partMarks } from './partMarks.ts';
+import type { PartMarks } from './partMarks.ts';
+
+type Given = Pick<Parameters<typeof partMarks>[0], 'cache' | 'diffOf' | 'documents'>;
+
+/** The marks of a review in two columns, with its changes. */
+const marksOf = (drawn: Block[], given: Given) => {
+  let blocks = drawn;
+
+  const stops = stopList({
+    blocks: () => blocks,
+    startOf: () => 0,
+    layout: () => 'split',
+    parts: () => marks.parts(),
+    rowsOn: (file, page) => marks.rowsOn(file, page),
+  });
+
+  const marks: PartMarks = partMarks({
+    ...given,
+    blocks: () => blocks,
+    stops,
+    regroup(change) {
+      change();
+      stops.renew();
+    },
+    layout: () => 'split',
+  });
+
+  /** Lays the review out again, as when a page turns out higher. */
+  const layAgain = () => {
+    blocks = structuredClone(blocks);
+  };
+
+  return { marks, stops, layAgain };
+};
 
 const guide: FileEntry = {
   path: 'guide.md',
@@ -41,18 +77,14 @@ const selectFirst = async (base: string, patch: string) => {
   };
 
   const { blocks } = layout([guide], new Set(), new Map(), documents, [0]);
-  const stops = stopsIn(blocks, 'split');
 
-  const marks = partMarks({
+  const { marks, stops } = marksOf(blocks, {
     documents,
     cache: pageCache(async () => patch),
     diffOf: () => null,
-    blocks: () => blocks,
-    stops: () => stops,
-    layout: () => 'split',
   });
 
-  const [stop] = stops;
+  const [stop] = stops.all();
   const hunk = stop && (await marks.hunkOf(stop));
   const all = stop && (await marks.linesOf(stop));
   const found = hunk?.kind === 'blocks' ? await marks.linesIn([hunk]) : undefined;
@@ -142,16 +174,12 @@ const openCode = () => {
   };
 
   const { blocks } = layout([file], new Set(), new Map(), documents, [0]);
-  const stops = stopsIn(blocks, 'split');
   const cache = pageCache(async (page) => codePages[page] ?? '');
 
-  const marks = partMarks({
+  const { marks, stops } = marksOf(blocks, {
     documents,
     cache,
     diffOf: (_, text) => parsePatchFiles(text)[0]?.files[0] ?? null,
-    blocks: () => blocks,
-    stops: () => stops,
-    layout: () => 'split',
   });
 
   return { cache, marks, stops };
@@ -161,7 +189,8 @@ test('finds the last row of a change that goes on to another page, once that pag
   const { cache, marks, stops } = openCode();
 
   const endOfFirst = () => {
-    const end = stops[0] && marks.endOf(stops[0]);
+    const [first] = stops.all();
+    const end = first && marks.endOf(first);
 
     return end && [end.block.page, end.row];
   };
@@ -225,21 +254,151 @@ test('stops at an unchanged block that a comment is about, and marks its lines',
   };
 
   const { blocks } = layout([file], new Set(), new Map(), documents, [0]);
-  const stops = stopsIn(blocks, 'split');
 
-  const marks = partMarks({
+  const { marks, stops } = marksOf(blocks, {
     documents,
     cache: pageCache(async () => ''),
     diffOf: () => null,
-    blocks: () => blocks,
-    stops: () => stops,
-    layout: () => 'split',
   });
 
-  const [, asked] = stops;
+  const [, asked] = stops.all();
 
-  expect(stops.map(({ line }) => line)).toEqual([1, 13]);
+  const lineNumbers = stops.all().map(({ line }) => line);
+
+  expect(lineNumbers).toEqual([1, 13]);
   expect(asked && (await marks.linesOf(asked))).toEqual({ old: [], new: [[13, 14]] });
   expect(asked && (await marks.hunkOf(asked))).toMatchObject({ kind: 'blocks', text: 'Text 13' });
   expect(asked && marks.endOf(asked)?.block).toBe(asked?.block);
+});
+
+/** How the renderer puts two removed lines beside the first and the last of three added ones. */
+const besideEachOther: Hunk['hunkContent'] = [
+  { type: 'change', deletions: 1, deletionLineIndex: 0, additions: 1, additionLineIndex: 0 },
+  { type: 'change', deletions: 0, deletionLineIndex: 1, additions: 1, additionLineIndex: 1 },
+  { type: 'change', deletions: 1, deletionLineIndex: 1, additions: 1, additionLineIndex: 2 },
+];
+
+/** Four lines replaced by five on two pages. The second page is drawn with line 4 beside nothing. */
+const openPaired = (viewed: Partial<Lines>) => {
+  const file: FileEntry = {
+    path: 'a.ts',
+    label: 'Modified',
+    kind: 'change',
+    additions: 5,
+    deletions: 4,
+    first: 0,
+    pages: [2, 3],
+    stops: [[0, 1]],
+    edits: [[0, 1, 4, 1, 5]],
+  };
+
+  const patches = [
+    '--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1,2 @@\n-one\n-two\n+One\n+Two\n',
+    '--- a/a.ts\n+++ b/a.ts\n@@ -3,2 +3,3 @@\n-three\n-four\n+Three\n+new\n+Four\n',
+  ];
+
+  const documents = {
+    rendered: new Set<number>(),
+    loaded: new Map(),
+    measured: new WeakMap<object, number>(),
+    estimates: new Map<number, number>(),
+  };
+
+  const { blocks } = layout([file], new Set(), new Map(), documents, [0]);
+  const cache = pageCache(async (page) => patches[page] ?? '');
+
+  const { marks, stops, layAgain } = marksOf(blocks, {
+    documents,
+    cache,
+    diffOf: ({ page }, text) => {
+      const diff = parsePatchFiles(text)[0]?.files[0] ?? null;
+      const [hunk] = diff?.hunks ?? [];
+
+      if (page === 1 && hunk) {
+        hunk.hunkContent = besideEachOther;
+      }
+
+      return diff;
+    },
+  });
+
+  marks.set(new Set(), [{ index: 0, lines: { ...noLines, ...viewed }, left: 1 }]);
+
+  const starts = () => stops.all().map(({ block, row }) => [block.page, row]);
+
+  return { cache, marks, stops, starts, layAgain };
+};
+
+test('marks a change only up to a viewed line that its next page shows', async () => {
+  const { marks, stops, starts } = openPaired({ new: [[4, 4]] });
+  const [first] = stops.all();
+
+  expect(starts()).toEqual([[0, 0]]);
+  expect(first && (await marks.linesOf(first))).toEqual({ old: [[1, 3]], new: [[1, 3]] });
+
+  expect(starts()).toEqual([
+    [0, 0],
+    [1, 1],
+    [1, 2],
+  ]);
+});
+
+test('finds what is left when a page moves where that starts', async () => {
+  const { marks, starts } = openPaired({ old: [[1, 3]], new: [[1, 4]] });
+
+  expect(starts()[1]).toEqual([1, 1]);
+  expect(await marks.nextFrom(0, 0)).toBe(1);
+  expect(starts()[1]).toEqual([1, 2]);
+});
+
+test('changes do not part or join when a page comes or goes', async () => {
+  const { cache, marks, stops, starts } = openPaired({ new: [[4, 4]] });
+
+  expect(starts()).toHaveLength(1);
+  await cache.load(1);
+  stops.renew();
+  expect(starts()).toHaveLength(1);
+
+  marks.pair();
+  expect(starts()).toHaveLength(3);
+
+  cache.clear();
+  stops.renew();
+  marks.pair();
+  expect(starts()).toHaveLength(3);
+});
+
+test('selects a change only up to a viewed line that its next page shows', async () => {
+  const { marks, stops } = openPaired({ new: [[4, 4]] });
+  const [first] = stops.all();
+  const hunk = first && (await marks.hunkOf(first));
+
+  const ends = hunk?.kind === 'code' ? hunk.ranges.map(({ last }) => [last.page, last.line]) : [];
+
+  expect(ends.length).toBeGreaterThan(0);
+  expect(ends.every(([page, line]) => page === 1 && line === 0)).toBe(true);
+});
+
+test('a viewed change stays viewed when a page of it is not here', async () => {
+  const { cache, marks, stops } = openPaired({ old: [[1, 4]], new: [[1, 5]] });
+  const [first] = stops.all();
+
+  expect(first && marks.isStopViewed(first)).toBe(false);
+  await cache.load(0);
+  expect(first && marks.isStopViewed(first)).toBe(true);
+});
+
+test('marks a change that is laid out again while its pages load', async () => {
+  const { cache, marks, stops, layAgain } = openPaired({ old: [[1, 1]], new: [[1, 1]] });
+
+  // Both pages say which lines are beside each other, so only the layout changes below.
+  await Promise.all([cache.load(0), cache.load(1)]);
+  marks.pair();
+  cache.clear();
+
+  const left = stops.all()[1];
+  const lines = left && marks.linesOf(left);
+
+  layAgain();
+  expect(await lines).toEqual({ old: [[2, 4]], new: [[2, 5]] });
 });

@@ -35,8 +35,8 @@ export interface Chosen {
    * change of a preview that still loads, it is that of the start of its file.
    */
   depth?: number;
-  /** The line jumped to, which another layout can join with the change above it. */
-  line?: number;
+  /** The lines jumped to, which another layout can join with the change above them. */
+  line?: Pick<Stop, 'line' | 'removed'>;
   /** It is the current match, and whether a long line was panned to show it. */
   match?: 'found' | 'panned';
   /** The place to go to when that is not the current match. */

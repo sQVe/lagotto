@@ -43,7 +43,7 @@ export interface PageRenderer {
   readonly preload: (paths: readonly string[]) => void;
   readonly hasRendered: (page: number) => boolean;
   /** The diff of a page as it is drawn, or nothing when it has no lines. */
-  readonly diffOf: (block: Block, text: string) => FileDiffMetadata | null;
+  readonly diffOf: (block: Pick<Block, 'file' | 'page'>, text: string) => FileDiffMetadata | null;
   readonly prime: (block: Block, text: string) => void;
   readonly mount: (
     node: HTMLElement,
@@ -134,7 +134,7 @@ export const pageRenderer = (initial: Drawing, ruler: HTMLElement): PageRenderer
 
   let renderedLines = 0;
 
-  const diffOf = (block: Block, text: string): FileDiffMetadata | null => {
+  const diffOf = (block: Pick<Block, 'file' | 'page'>, text: string): FileDiffMetadata | null => {
     const cached = parsed.get(block.page);
 
     if (cached !== undefined) {

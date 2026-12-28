@@ -18,6 +18,7 @@ interface Context {
   readonly spot: ReadingSpot;
   readonly scroller: Pick<Scroller, 'maximum' | 'scrollPosition' | 'seek' | 'viewHeight'>;
   readonly stops: Pick<StopList, 'all' | 'firstIn' | 'numberOf'>;
+  readonly marks: { readonly pair: () => void };
   readonly reading: Pick<
     CurrentStop,
     | 'chosen'
@@ -82,6 +83,7 @@ export const moving = ({
   spot,
   scroller: { maximum, scrollPosition, seek, viewHeight },
   stops,
+  marks,
   reading,
   announcing,
   screen: { draw, followEnd, forget },
@@ -262,6 +264,8 @@ export const moving = ({
     },
     step(direction): void {
       clearSelection();
+      // A page that is about to be drawn can already say where the next change starts.
+      marks.pair();
       spot.checkChosen();
 
       if (!reading.chosen()) {

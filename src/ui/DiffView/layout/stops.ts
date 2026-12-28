@@ -1,10 +1,10 @@
-import { holdsLine } from '../../../core/lineRanges.ts';
+import { countLines, holdsLine, removeLines } from '../../../core/lineRanges.ts';
 import type { Lines } from '../../../core/lineRanges.ts';
-import { pagesIn } from './place.ts';
-import type { Layout, PagedFile } from './place.ts';
+import type { Layout } from './place.ts';
 import { isPicture } from './reviewLayout.ts';
 import type { Block } from './reviewLayout.ts';
 import { isToView } from './rowLines.ts';
+import { stopParts } from './stopParts.ts';
 
 /** Where the reader stops on the way from change to change. */
 export interface Stop {
@@ -54,22 +54,58 @@ const notePart = (stops: Stop[], block: Block, isMore: boolean) => {
   }
 };
 
-export const stopsIn = (blocks: readonly Block[], layout: Layout): Stop[] => {
+/** Whether the lines of a row in a preview are viewed. Nothing for a row that shows no lines. */
+const isRowViewed = ({ row }: Block, viewed: Lines | undefined) => {
+  const { lines } = row ?? {};
+
+  return viewed && lines && countLines(lines) > 0
+    ? countLines(removeLines(lines, viewed)) === 0
+    : undefined;
+};
+
+/**
+ * Where the reader stops in the blocks, from the top down. A change that is viewed in part has a stop
+ * wherever viewed lines meet lines that are left.
+ */
+export const stopsIn = (
+  blocks: readonly Block[],
+  layout: Layout,
+  parts: ReadonlyMap<number, Lines> = new Map(),
+  listedIn = (file: Block['file'], viewed: Lines | undefined) => stopParts(file, layout, viewed),
+): Stop[] => {
   const stops: Stop[] = [];
+  let current: number | undefined;
   let next = 0;
   let rowsAbove = 0;
   let changing = false;
+  let listed: ReturnType<typeof stopParts> = [];
+  /** Whether the part of a preview above is viewed, once a row of it says so. */
+  let wasViewed: boolean | undefined;
+
+  const noteRow = (block: Block) => {
+    const before = changing ? wasViewed : undefined;
+    const isNow = isRowViewed(block, parts.get(block.index)) ?? before;
+    const isTurn = before !== undefined && isNow !== before;
+
+    notePart(stops, block, changing && !isTurn);
+    changing = holdsChange(block);
+    wasViewed = isNow;
+  };
 
   for (const block of blocks) {
-    const listed = pagesIn(block.file, layout).stops ?? [];
-
-    if (block.page < 0) {
+    if (block.index !== current) {
+      current = block.index;
       next = 0;
       rowsAbove = 0;
       changing = false;
-    } else if (block.gap !== undefined) {
+      listed = listedIn(block.file, parts.get(block.index));
+    }
+
+    if (block.page < 0 || block.gap !== undefined) {
       continue;
-    } else if (block.rows !== undefined) {
+    }
+
+    if (block.rows !== undefined) {
       rowsAbove += block.rows;
 
       for (let stop = listed[next]; stop && stop[0] < rowsAbove; stop = listed[next]) {
@@ -83,8 +119,7 @@ export const stopsIn = (blocks: readonly Block[], layout: Layout): Stop[] => {
         next++;
       }
     } else if (listed.length > 0) {
-      notePart(stops, block, changing);
-      changing = holdsChange(block);
+      noteRow(block);
     }
   }
 
@@ -110,9 +145,29 @@ export const firstStop = (stops: readonly Stop[], isBefore: (stop: Stop) => bool
   return low;
 };
 
-/** Finds the same change in the stops of another layout, which can join it with the one above. */
-export const stopIn = (file: PagedFile, line: number, layout: Layout): number =>
-  pagesIn(file, layout).stops?.findLastIndex((stop) => stop[1] <= line) ?? 0;
+/**
+ * Finds the same change in the stops of another layout, which can join it with the one above. Parts
+ * with only removed lines have the same line as the one below them. The old line tells those apart,
+ * and without one it is the first of them.
+ */
+export const stopIn = (
+  stops: readonly Pick<Stop, 'line' | 'removed'>[],
+  { line, removed = 0 }: Pick<Stop, 'line' | 'removed'>,
+): number => {
+  const last = stops.findLast((stop) => stop.line <= line);
+
+  if (!last) {
+    return 0;
+  }
+
+  const first = stops.findIndex((stop) => stop.line === last.line);
+
+  const own = stops.findLastIndex(
+    (stop) => stop.line === last.line && (stop.removed ?? Infinity) <= removed,
+  );
+
+  return Math.max(first, own);
+};
 
 /** The first row of a block that is not above a stop. */
 export const rowFrom = (stop: Stop | undefined, { top }: Block): number => {

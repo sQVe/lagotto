@@ -11,7 +11,12 @@ const lines = { old: [], new: [[3, 3]] };
 /** The diff at a place that N went to, with a change there or not. */
 const placed: object = { index: 0, aim: { side: 'right', line: 3 } };
 
-const start = ({ hasChange = true, viewed = false, chosen = placed } = {}) => {
+const start = ({
+  hasChange = true,
+  viewed = false,
+  chosen = placed,
+  overrides = {},
+}: { hasChange?: boolean; viewed?: boolean; chosen?: object; overrides?: object } = {}) => {
   const told: unknown[] = [];
   const stop = { block, row: 1, line: 3 };
   const around = hasChange ? stop : undefined;
@@ -37,6 +42,7 @@ const start = ({ hasChange = true, viewed = false, chosen = placed } = {}) => {
       match: nothing,
       current: () => stop,
       numberOf: () => 1,
+      numberAt: () => 1,
       chosen: nothing,
       after: nothing,
     },
@@ -52,6 +58,7 @@ const start = ({ hasChange = true, viewed = false, chosen = placed } = {}) => {
     isTurning: () => false,
     isHeldBack: () => false,
     isOnScreen: () => false,
+    ...overrides,
   };
 
   // SAFETY: Space at a place in a list uses only these parts.
@@ -104,4 +111,44 @@ test('Space marks no change nearby when the place itself did not change', async 
   await wait();
 
   expect(told).toEqual(['unchanged']);
+});
+
+test('after a selection over two files, Space goes on from the change in the last one', async () => {
+  const last = { ...block, index: 1, top: 80, page: 1 };
+  const picked = [block, last].map(({ index }) => ({ index, lines }));
+  const asked: unknown[] = [];
+
+  const { presses } = start({
+    overrides: {
+      blocks: () => [block, last],
+      isViewed: () => false,
+      marks: {
+        isViewed: () => false,
+        nextFrom: (index: number, change: number) => {
+          asked.push([index, change]);
+
+          return Promise.resolve(undefined);
+        },
+      },
+      selection: {
+        now: () => [{ kind: 'code', pages: [] }],
+        clear: nothing,
+        read: () =>
+          Promise.resolve({
+            found: { picked, first: { block, row: 9 }, last: { block: last, row: 0 } },
+            isLatest: true,
+          }),
+      },
+      stops: {
+        firstIn: () => ({ block: last, row: 0, line: 1 }),
+        // The first file has more changes above the selection.
+        numberAt: ({ block: { index } }: { block: { index: number } }) => (index === 1 ? 0 : 2),
+      },
+    },
+  });
+
+  presses.pressPart();
+  await wait();
+
+  expect(asked).toEqual([[1, 0]]);
 });

@@ -4,7 +4,7 @@ import { holdsHidden } from '../../hiddenCharacters.ts';
 import type { LineRange, Lines } from '../../lineRanges.ts';
 import { isPicturePath } from '../../picturePath.ts';
 import { pager } from './pager.ts';
-import type { Slice, Stop } from './pager.ts';
+import type { Edit, Slice, Stop } from './pager.ts';
 
 /** The first old and the first new line of a page, or the next ones when it has none. */
 type Start = [number, number];
@@ -17,6 +17,7 @@ interface Unified {
   pages: number[];
   breaks?: number[];
   stops?: Stop[];
+  edits?: Edit[];
   /** Where each page starts, to find a line again in the other layout. */
   starts: { split: Start[]; unified: Start[] };
 }
@@ -26,6 +27,7 @@ interface Paged {
   pages: number[];
   breaks?: number[];
   stops?: Stop[];
+  edits?: Edit[];
   unified?: Unified;
   /** What is hidden before each hunk and after the last one, which the patch cannot count. */
   gaps?: Gap[];
@@ -314,6 +316,10 @@ export const indexPatch = (
       file.stops = two.stops;
     }
 
+    if (two.edits.length > 0) {
+      file.edits = two.edits;
+    }
+
     file.changed = two.changed;
 
     if (two.commented.length > 0) {
@@ -339,6 +345,7 @@ export const indexPatch = (
         pages: one.rows,
         ...(one.breaks.length > 0 ? { breaks: one.breaks } : {}),
         stops: one.stops,
+        edits: one.edits,
         starts: { split: startsOf(two.slices), unified: startsOf(one.slices) },
       };
     } else if (keptStatuses.has(file.status) && two.rows.length > two.breaks.length + 1) {

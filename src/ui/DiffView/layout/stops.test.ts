@@ -116,6 +116,26 @@ test('each changed part of rendered Markdown is a stop once it has loaded', () =
   expect(after.map(({ line }) => line)).toEqual([2, 6]);
 });
 
+test('viewed blocks in the middle of a rendered change make three of it', () => {
+  const rows = [1, 2, 3, 4].map((start) => {
+    const row = paragraph(start, true);
+
+    // The third block shows no line of its own, so it stays with the one above it.
+    row.lines = { old: [], new: start === 3 ? [] : [[start + 1, start + 1]] };
+
+    return row;
+  });
+
+  const blocks = blocksOf({ listed: [2], loaded: [[2, view(rows)]] });
+
+  const startsWith = (...viewed: [number, number][]) =>
+    stopsIn(blocks, 'split', new Map([[2, { old: [], new: viewed }]])).map(({ line }) => line);
+
+  expect(startsWith([3, 3])).toEqual([2, 3, 5]);
+  expect(startsWith([2, 5])).toEqual([2]);
+  expect(startsWith()).toEqual([2]);
+});
+
 test('a part of rendered Markdown that is only removed keeps its old line', () => {
   const rows: Row[] = [
     { ...paragraph(1, true), block: 'del' },
@@ -138,25 +158,24 @@ test('a picture is known to be one stop before it has loaded', () => {
   expect(stop && isPending(stop)).toBe(false);
 });
 
-test('finds the same change in a layout that joins it with the one above', () => {
-  const file = {
-    first: 0,
-    pages: [50],
-    stops: [[0, 1]],
-    unified: {
-      first: 1,
-      pages: [80],
-      stops: [
-        [0, 1],
-        [42, 23],
-      ],
-      starts: { split: [[1, 1]], unified: [[1, 1]] },
-    },
-  } as const;
+const linesAt = (...lines: number[]) => lines.map((line) => ({ line }));
 
-  expect(stopIn(file, 23, 'split')).toBe(0);
-  expect(stopIn(file, 1, 'unified')).toBe(0);
-  expect(stopIn(file, 23, 'unified')).toBe(1);
+test('finds the same change in a layout that joins it with the one above', () => {
+  expect(stopIn(linesAt(1), { line: 23 })).toBe(0);
+  expect(stopIn(linesAt(1, 23), { line: 1 })).toBe(0);
+  expect(stopIn(linesAt(1, 23), { line: 23 })).toBe(1);
+});
+
+test('finds a part with only removed lines by its old line', () => {
+  const parts = [
+    { line: 1 },
+    ...[5, 8, 12].map((removed) => ({ line: 10, removed })),
+    { line: 23 },
+  ];
+
+  expect(stopIn(parts, { line: 10 })).toBe(1);
+  expect(stopIn(parts, { line: 10, removed: 5 })).toBe(1);
+  expect(stopIn(parts, { line: 10, removed: 12 })).toBe(3);
 });
 
 test('searches the stops from any point, also past both ends', () => {

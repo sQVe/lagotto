@@ -24,6 +24,8 @@ export interface Announcing {
   readonly tellFile: (index: number) => void;
   /** Marks the current change on the drawn pages, and tells when the reader went to another one. */
   readonly tellChange: () => void;
+  /** Shows other marks on all drawn pages, and the current change with them. */
+  readonly showMarks: () => void;
   /** Tells nothing about the chosen change, because the reader did not go there. */
   readonly passOver: () => void;
   /** A block came on the page and does not show its marks yet. */
@@ -81,6 +83,11 @@ export const announcing = ({
         announced = spot.chosen;
         report.reached(stop.block.index, stop.removed ?? stop.line, stop.removed !== undefined);
       }
+    },
+    showMarks(): void {
+      marked = reading.now();
+      changes.show(mounted.values(), marked);
+      fresh = [];
     },
     passOver(): void {
       announced = spot.chosen;

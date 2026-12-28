@@ -20,6 +20,12 @@ export type Start = typeof Start.Type;
 const Stop = Schema.Tuple([Schema.Int, Schema.Int, Schema.optionalKey(Schema.Int)]);
 
 /**
+ * Edited lines without unchanged ones between them: the row of the file where they start, the first
+ * old line and how many are removed, and the first new line and how many are added.
+ */
+const Edit = Schema.Tuple([Schema.Int, Schema.Int, Schema.Int, Schema.Int, Schema.Int]);
+
+/**
  * Unchanged lines that the diff leaves out: the first old and new one, and how many there are. The
  * number of lines after the last change is not known until the old file is read.
  */
@@ -31,6 +37,7 @@ const pages = {
   /** The pages that start a hunk, apart from the first. */
   breaks: Schema.optionalKey(Schema.Array(Schema.Int)),
   stops: Schema.optionalKey(Schema.Array(Stop)),
+  edits: Schema.optionalKey(Schema.Array(Edit)),
 };
 
 export type Pages = Schema.Struct.Type<typeof pages>;

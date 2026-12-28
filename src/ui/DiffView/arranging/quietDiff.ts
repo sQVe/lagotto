@@ -19,7 +19,7 @@ export const withoutWhitespace = (file: FileEntry): FileEntry => {
 
   return quiet
     ? {
-        ...Struct.omit(file, ['breaks', 'stops', 'unified', 'gaps', 'commented']),
+        ...Struct.omit(file, ['breaks', 'stops', 'edits', 'unified', 'gaps', 'commented']),
         ...Struct.omit(quiet, ['starts']),
         isQuiet: true,
       }

@@ -28,9 +28,11 @@ that it was viewed.
 
 Put a thin gray frame with a slight shadow around the current change, and make its numbers bold. The
 frame goes around everything that Space marks, across both columns, with the comments and unchanged
-lines in between. It is the one place where a line sets code apart, because the reader has to find
-the change at a glance, also a single added line in a wide window. It adds no color to the code and
-stays the same on viewed and selected lines. Do the same in rendered documents and at pictures.
+lines in between. In a change that is viewed in part, that is only the part that the reader is at,
+as [ADR 0023](./0023-viewed-files.md) says. It is the one place where a line sets code apart,
+because the reader has to find the change at a glance, also a single added line in a wide window. It
+adds no color to the code and stays the same on viewed and selected lines. Do the same in rendered
+documents and at pictures.
 
 ## Consequences
 

@@ -54,7 +54,15 @@ const goToMatch = (line: number, { isLoading = false } = {}) => {
   // SAFETY: Nobody scrolls here, so moving only sets what is chosen.
   const spot = start as unknown as ReadingSpot;
 
-  const stops = stopList({ blocks: () => blocks, startOf, layout: () => 'split' });
+  const viewedParts = new Map();
+
+  const stops = stopList({
+    blocks: () => blocks,
+    startOf,
+    layout: () => 'split',
+    parts: () => viewedParts,
+    rowsOn: () => undefined,
+  });
 
   const reading = currentStop({
     stops,
@@ -103,6 +111,7 @@ const goToMatch = (line: number, { isLoading = false } = {}) => {
       },
     },
     stops,
+    marks: { pair: () => undefined },
     reading,
     announcing: announce,
     screen: { draw: announce.tellChange, forget: () => undefined },
