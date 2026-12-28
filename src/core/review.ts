@@ -181,6 +181,8 @@ export const Placed = Schema.Struct({
   index: Schema.Int,
   place: Schema.Literals(['review', 'files', 'cleared', 'uncleared']),
   off: Schema.optionalKey(Schema.Boolean),
+  /** A neighbour that locates the move, only while it is still queued. */
+  following: Schema.optionalKey(Schema.Literal(true)),
   /** Whether the reader took a file to clear out of the queue. */
   waited: Schema.optionalKey(Schema.Boolean),
 });

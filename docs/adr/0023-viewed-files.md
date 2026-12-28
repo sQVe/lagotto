@@ -63,11 +63,12 @@ another window could save a mark in between. The branch that the reader chose to
 [ADR 0026](./0026-compared-changes.md), is in this file too, so that both are forgotten together.
 
 The same file lists the files that the reader wants to review, in order, with those that were put
-off. Each save says which files moved, and the host puts those at the end in their order. The others
-stay where they are, so two windows can sort at the same time. A file leaves the list when all of it
-is viewed. When it changes after that, the host puts it first, because the reader has begun it,
-until the reader takes it out of the list. A mark on one of several such files saves their order, as
-a move does. Git shows a deleted file as another one, so that one starts outside the list.
+off. Each save says which files moved and which followed them. The host puts the moved files before
+the next one that still waits, or last if none does. The others stay where they are, so two windows
+can sort at the same time. A file leaves the list when all of it is viewed. When it changes after
+that, the host puts it first, because the reader has begun it, until the reader takes it out of the
+list. A mark on one of several such files saves their order, as a move does. Git shows a deleted
+file as another one, so that one starts outside the list.
 
 When Git shows a file as renamed, what is saved under its old name goes with it: its marks, its
 place in the list and that it was cleared. The rename itself then counts like a new mode, so a

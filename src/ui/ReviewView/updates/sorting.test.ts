@@ -413,6 +413,22 @@ it.effect('selected files that a filter hides are still in the queue', () =>
   }),
 );
 
+it.effect('retrying a failed sort keeps the following file separate from the move', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+    const places = [place(1), { ...place(0), following: true as const }];
+    const changes = { marks: [], places };
+
+    move(story, ReviewMessage.MovedFiles({ files: [0, 1], to: 'review' }));
+    story.send(ReviewMessage.MovedFiles({ files: [1], to: 'review', before: 0 }));
+    story.expectExact(SaveMarks.make(changes));
+    story.resolve(SaveMarks, ReviewMessage.FailedMarks({ ...changes, message: 'Disk full' }));
+    story.send(ReviewMessage.ToggledViewed({ index: 2 }));
+    story.expectExact(SaveMarks.make({ marks: [{ index: 2, viewed: true }], places }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: [{ index: 2, viewed: true }] }));
+  }),
+);
+
 it.effect('Shift selects from the current file after the one before it moves to the queue', () =>
   Effect.gen(function* () {
     const story = yield* startWithFour();

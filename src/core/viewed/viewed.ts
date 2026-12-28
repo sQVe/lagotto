@@ -393,9 +393,6 @@ export const readViewed = (
   return { viewed: false, changed, returned, lines, left };
 };
 
-const isViewed = (file: ViewedFile | undefined, now: ChangedLines | undefined) =>
-  file !== undefined && now !== undefined && readViewed(file, now).viewed;
-
 /** Leaves out the lists without any files. */
 const savedOf = ({ files, queue = [], cleared = [], base }: ViewedFiles): ViewedFiles => ({
   ...(base ? { base } : {}),
@@ -461,15 +458,26 @@ export const placeViewed = (
   const waiting = new Set(queue.map(keyOf));
 
   // Another window can have viewed a file since, or put it in the queue. Neither may get lost.
-  const isTaken = (placed: PlacedFile) => {
+  const moved = places.flatMap((placed) => {
     const id = keyOf(placed);
+    const file = known.get(id);
+    const state = file && placed.changes && readViewed(file, placed.changes);
+
+    if (state?.viewed === true) {
+      return [];
+    }
+
+    // A changed file comes back first even before its place has been saved.
+    if (placed.following && !waiting.has(id)) {
+      return state?.returned === true ? [{ ...placed, following: undefined }] : [];
+    }
+
     const isUnseen = placed.place === 'cleared' && placed.waited !== true;
     const isQueued = isUnseen && waiting.has(id);
 
-    return isQueued || isViewed(known.get(id), placed.changes);
-  };
+    return isQueued ? [] : [placed];
+  });
 
-  const moved = places.filter((placed) => !isTaken(placed));
   const putBack = moved.filter(({ place }) => place === 'files').map(keyOf);
   const others = new Set(putBack);
   const sorted = moved.filter(({ place }) => place !== 'uncleared');

@@ -91,7 +91,7 @@ test('moves are saved in the order of the queue, as files are now', () => {
   // A move that is saved late takes along what came after it.
   expect(placesOf({ queue, cleared: [] }, [2])).toEqual([
     { index: 2, place: 'review', off: false },
-    { index: 0, place: 'review', off: true },
+    { index: 0, place: 'review', off: true, following: true },
   ]);
 });
 
