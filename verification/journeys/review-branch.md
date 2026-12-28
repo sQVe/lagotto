@@ -705,7 +705,8 @@ Read Ctrl as ⌘ on macOS.
    Files at the bottom of the diff for some seconds. Press Shift+J again and expect the first of
    Files. Press Shift+K twice and expect the same on the way back, with “Start of Files”. Expect J,
    K, V and Space to go on without a stop. Read down a file, press Shift+J twice, then Backspace
-   twice, and expect the line you were at. Press Shift+V and P and expect nothing.
+   twice, and expect the line you were at. Read down a file, hold Shift+J past several files, then
+   press Backspace once, and expect the line you were at. Press Shift+V and P and expect nothing.
 2. Press Ctrl+F. Expect the search beside the diff, with the focus in its field and its text
    selected. Type j, k, n and p and expect them in the field. Press / in the diff, in the tree and
    in the area beside it. Expect the focus in the field that filters the files each time, with its

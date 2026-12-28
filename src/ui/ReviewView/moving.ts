@@ -306,3 +306,12 @@ export const leaveForFile = (model: Ready, distance: 1 | -1): Ready => {
     ? next
     : { ...next, act: 'leaveForFile', beside: leaveDiff(next.beside, selected, 'file') };
 };
+
+/** Goes on while the key is held down. Back undoes the whole hold, as nobody reads on the way. */
+export const holdForFile = (model: Ready, distance: 1 | -1): Ready => {
+  const wasStep = model.act === 'leaveForFile' || model.act === 'visit';
+
+  return wasStep && hasLeft(model.beside, 'file')
+    ? stepFile(model, distance)
+    : leaveForFile(model, distance);
+};

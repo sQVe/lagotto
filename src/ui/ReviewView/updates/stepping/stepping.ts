@@ -6,6 +6,7 @@ import { ReviewDefinition } from '../../definition.ts';
 import type { Ready } from '../../definition.ts';
 import {
   centerChange,
+  holdForFile,
   leaveForEnd,
   leaveForFile,
   leaveVisit,
@@ -17,14 +18,14 @@ import { pauseBefore, pauseIn } from '../../pausing.ts';
 import { goAfter, searchesAfter } from '../../sending.ts';
 import { listSteppingUpdates } from './listStepping.ts';
 
-const pressFile = (model: Ready, direction: 1 | -1) => {
+const pressFile = (model: Ready, direction: 1 | -1, go = leaveForFile) => {
   const paused = pauseBefore(model, direction);
 
   if (paused) {
     return { model: paused, run: [WaitForNotice.make({})] };
   }
 
-  const next = leaveForFile(model, direction);
+  const next = go(model, direction);
 
   return { model: next, run: searchesAfter(model, next) };
 };
@@ -98,7 +99,7 @@ export const steppingUpdates = {
       return context.model;
     }
 
-    const { model, run } = pressFile(context.model, direction);
+    const { model, run } = pressFile(context.model, direction, holdForFile);
 
     return context.set(model).run(...run);
   }),
