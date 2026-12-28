@@ -494,6 +494,7 @@ export const CommandMenu = Html.component({
       copyPlace: runHotkey('copyPlace', icons.copy),
       copyComments: runHotkey('copyComments', icons.copy, h.props.deletable === 0),
       beside: runHotkey('beside', icons.columns, false),
+      besideMenu: runHotkey('besideMenu', icons.columns, false),
       backInDiff: runHotkey('backInDiff', icons.back, !h.props.movedDiff),
       since: runHotkey('since', icons.diff, !h.props.comparable),
       names: runHotkey('names', icons.search),

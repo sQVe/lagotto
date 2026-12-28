@@ -36,6 +36,13 @@ the list and puts the keyboard in the diff there. A thin outline shows that a ke
 a file in the area. The mouse brings none, because the reader knows where they clicked. The diff
 gets none, because it fills most of the window.
 
+B opens a short list of what the area can show: the comments, the last search, the last definition
+and uses, and the last file. Without it, each kind would need a hotkey of its own, and the comments
+had none. A row brings back what was there, because Ctrl+F, D and O already start something new. It
+is dimmed when there is nothing. The list has icons with their letters at the edge where the area
+opens, and is gone after a choice, so it takes no room and is not a row of tabs. The name of the
+marked icon shows at once, because the icon has no other words and the reader is choosing now.
+
 Ctrl+B shows and hides the area, so the file list moved to Ctrl+Shift+B, which is pressed less. Ctrl
 with H and L, or with the arrows, moves the focus between the parts of the window. No hotkey uses
 Alt, because desktops and keyboard layouts take many of those.

@@ -319,6 +319,14 @@ Use a review with several files and comments in more than one of them.
    file in the area, expect a thin outline around it while the focus is there, and none around the
    diff. Click a file in the list, press Ctrl+L twice and expect the outline again. Click in the
    code of the area and expect none.
+8. Reload and press B. Expect a list of icons at the right edge, with only the comments not dimmed,
+   and their name beside it. Press the arrows and expect the other names. Press B, and the same with
+   Escape and with a click outside. Expect the list gone each time, and J to go to the next change.
+9. Press B and C, also fast after each other, and expect the comments. Search for a word, press D on
+   a name and O at a file. Close the area, then press B and F, B and D, and B and O. Expect each as
+   it was. Do it with the focus in the area too. Press B, then Ctrl+K, and expect the commands.
+10. Press R and then B before the load ends. Expect the list closed after it, and every letter to
+    work. Turn Letters off in Settings. Expect B to do nothing, and the list to open from Ctrl+K.
 
 ## Compare with another branch
 

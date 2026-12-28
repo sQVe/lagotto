@@ -123,7 +123,8 @@ const holder = (event: Event) =>
     .composedPath()
     .find((item): item is HTMLElement => item instanceof HTMLElement && isKind(item.dataset.menu));
 
-const focusedElement = () => {
+/** What has the focus, also in a shadow root. */
+export const focusedElement = (): HTMLElement | undefined => {
   let focused = document.activeElement;
 
   while (focused?.shadowRoot?.activeElement) {

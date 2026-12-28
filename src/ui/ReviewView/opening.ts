@@ -304,6 +304,7 @@ export const openReview = ({
     line: undefined,
     sequence: 0,
     beside: closedBeside,
+    besideMenu: false,
     reached: '',
     closed: closedAtFirst(files),
     shown: files.map((file) => shownAtFirst(file, choices)),

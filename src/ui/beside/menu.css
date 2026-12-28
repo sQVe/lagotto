@@ -1,0 +1,51 @@
+/* Below the header of the area, where the desktop app also has the buttons of the window. */
+.besideMenuPlace {
+  position: fixed;
+  top: 44px;
+  right: 0;
+}
+
+.besideMenu {
+  min-width: 0;
+  border-right: none;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.besideMenuItem {
+  position: relative;
+  padding: var(--space-3);
+
+  > svg {
+    width: 16px;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+/* The icons have no words of their own, so the name does not wait as a tooltip does. */
+.besideMenuName {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + var(--space-4));
+  display: none;
+  padding: var(--space-2) var(--space-4);
+  translate: 0 -50%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  box-shadow: 0 2px 8px var(--color-shadow);
+  color: var(--color-text);
+  white-space: nowrap;
+
+  [data-highlighted] > & {
+    display: block;
+  }
+}
+
+.besideMenuItem[data-disabled] > :is(svg, .keyHints) {
+  opacity: 0.45;
+}

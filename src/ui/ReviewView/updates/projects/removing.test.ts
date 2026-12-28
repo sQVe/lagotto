@@ -306,6 +306,7 @@ it.effect('shows the start page when the next project does not open', () =>
       )
       .resolve(FadeSwitcher, ReviewMessage.FadedSwitcher())
       .resolve(FocusDiff, ReviewMessage.FocusedDiff())
+      .send(ReviewMessage.PressedBesideMenu())
       .resolve(ReadAgain, ReviewMessage.FailedLoad({ version: 1, message: 'Gone' }))
       .resolve(LeaveRemoved, ReviewMessage.MovedFocus())
       .keepPending(WaitForRemoved);
