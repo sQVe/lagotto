@@ -2,6 +2,7 @@ import { Effect, Fiber, Layer } from 'effect';
 import { Socket } from 'effect/socket';
 import { BrowserHost } from 'effect/ui/html';
 
+import { watchTerminalKeys } from '../kit/keyboard/terminalKeys.ts';
 import { Connections } from '../ui/reload/connections.ts';
 import { dropsFolder, pageCloses, ReviewView } from '../ui/ReviewView/ReviewView.ts';
 import { watchPointing } from './pointing.ts';
@@ -29,6 +30,7 @@ if (!app) {
 }
 
 watchPointing();
+watchTerminalKeys();
 
 declare global {
   interface Window {

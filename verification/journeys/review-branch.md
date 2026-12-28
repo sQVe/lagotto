@@ -1337,6 +1337,11 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
     on the page of that project, not the one on screen. Right-click a branch in the list and expect
     no menu. Press Ctrl+K, type `project settings`, press Enter and expect the page of the project
     on screen.
+12. In Electron, type `one src/two.ts three` in the field of Filter files, in Ctrl+F, in Ctrl+K and
+    in a comment. Put the cursor before `three` and press Ctrl+W. Expect the path and the space
+    after it gone, and what the field finds to follow. Press Ctrl+D, Ctrl+U and Ctrl+E, and expect
+    the next letter gone, then all before the cursor, and then the cursor at the end. In the
+    comment, expect Ctrl+Z to bring back what Ctrl+W deleted. Expect the window to stay open.
 
 ## Read the tooltips
 

@@ -1,4 +1,12 @@
-import { history, redo, standardKeymap, undo } from '@codemirror/commands';
+import {
+  cursorLineEnd,
+  deleteCharForward,
+  deleteToLineStart,
+  history,
+  redo,
+  standardKeymap,
+  undo,
+} from '@codemirror/commands';
 import {
   deleteMarkupBackward,
   insertNewlineContinueMarkupCommand,
@@ -8,6 +16,7 @@ import { Annotation, EditorState, Transaction } from '@codemirror/state';
 import type { ChangeSet, ChangeSpec, StateCommand } from '@codemirror/state';
 import { dropCursor, EditorView, keymap, placeholder } from '@codemirror/view';
 
+import { startOfWord } from '../../../../kit/keyboard/terminalKeys.ts';
 import type { ReadPicture } from './attachment.ts';
 import { drawMarks } from './drawing.ts';
 import { commentMarkdown } from './language.ts';
@@ -83,6 +92,26 @@ const endQuote: StateCommand = ({ state, dispatch }) => {
   return true;
 };
 
+/** Deletes back to a space, or joins the line to the one before when the cursor is at its start. */
+const deleteWord: StateCommand = ({ state, dispatch }) => {
+  const { main } = state.selection;
+  const { from: lineStart, text } = state.doc.lineAt(main.from);
+  const before = text.slice(0, main.from - lineStart);
+  const back = before === '' ? Math.max(0, lineStart - 1) : lineStart + startOfWord(before);
+  const from = main.empty ? back : main.from;
+
+  dispatch(
+    state.update({
+      changes: { from, to: main.to },
+      selection: { anchor: from },
+      scrollIntoView: true,
+      userEvent: 'delete.backward',
+    }),
+  );
+
+  return true;
+};
+
 const enter = [endQuote, newLine].map((run) => ({ key: 'Enter', run, shift: run }));
 
 const keys = keymap.of([
@@ -90,6 +119,10 @@ const keys = keymap.of([
   { key: 'Backspace', run: deleteMarkupBackward },
   { key: 'Mod-z', run: undo, shift: redo, preventDefault: true },
   { key: 'Ctrl-y', run: redo, preventDefault: true },
+  { key: 'Ctrl-w', run: deleteWord, preventDefault: true },
+  { key: 'Ctrl-u', run: deleteToLineStart, preventDefault: true },
+  { key: 'Ctrl-d', run: deleteCharForward, preventDefault: true },
+  { key: 'Ctrl-e', run: cursorLineEnd, preventDefault: true },
   ...standardKeymap,
 ]);
 
