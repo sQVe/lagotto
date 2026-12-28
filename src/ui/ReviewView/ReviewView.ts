@@ -26,6 +26,7 @@ import {
   undoLetter,
 } from '../commands.ts';
 import { DiffView } from '../DiffView/DiffView.ts';
+import { silenceLetters } from '../DiffView/letterKeys.ts';
 import { FileFilter } from '../FileFilter.ts';
 import { onlyShown, shownFiles } from '../fileSelection.ts';
 import { describeFiles } from '../folding.ts';
@@ -45,7 +46,6 @@ import { Connections } from '../reload/connections.ts';
 import { settingsDialog } from '../settingsDialog/settingsDialog.ts';
 import { sidebarButton } from '../sidebarButton.ts';
 import { isUnread, nameReview, projectsOf, switcherDialog } from '../switcher.ts';
-import { matchAt } from '../textSearch/textSearch.ts';
 import { doneIn, isSelectedViewed } from '../viewed.ts';
 import { ViewMenu } from '../ViewMenu.ts';
 import { describeProblem } from './choicesProblem.ts';
@@ -73,6 +73,7 @@ import {
   outdatedFiles,
 } from './drawing.ts';
 import { findSince, hostLayer, ReadReview } from './host.ts';
+import { searchIn } from './matches.ts';
 import { nameIn, wentTo } from './names/answers.ts';
 import { openingUpdates } from './opening.ts';
 import { ReviewEditor } from './reviewEditor.ts';
@@ -138,14 +139,6 @@ const resizePanel = ({ filesWidth }: typeof Choices.Type) => {
         : ReviewMessage.PickedChoices({ changes: { filesWidth: change.width } }),
     ),
   );
-};
-
-/** Marks the matches in the diff while the reader sees the search. */
-const searchIn = ({ found, at, beside }: Pick<Ready, 'found' | 'at' | 'beside'>) => {
-  const isShown = beside.open && beside.place.kind === 'search';
-  const place = found && isShown ? matchAt(found.lines, at) : undefined;
-
-  return found && place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
 };
 
 const reviewRoot = (
@@ -725,8 +718,13 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
       Stream.fromEffect(Effect.as(Effect.sleep('1 second'), ReviewMessage.SettledIn())),
     );
 
+    const silence = Subscription.make('letters', true, () =>
+      Stream.callback<never>(() => Effect.map(Effect.abortSignal, silenceLetters)),
+    );
+
     return [
       ...(visible ? [looks] : []),
+      ...(model.choices.letters ? [] : [silence]),
       ...(isUnread(model.switcher) ? [settles] : []),
       ...(model.since ? [] : [finds]),
       HtmlSubscription.onCustomEvent(pageCloses, ReviewMessage.ClosedPage()),

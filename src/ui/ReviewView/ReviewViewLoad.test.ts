@@ -49,6 +49,7 @@ const choices = {
   syntaxTheme: 'lagotto',
   editor: '',
   commentKey: 'enter',
+  letters: true,
 } as const;
 
 const noMarks: typeof Marks.Type = {

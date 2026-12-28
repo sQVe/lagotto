@@ -212,11 +212,13 @@ const drawComments = (h: H, model: Ready) => {
     removed: (id) => ReviewMessage.RemovedComment({ id }),
   });
 
-  const empty = h.p
-    .class('besideEmpty')
-    .children(
-      'Press C here to comment on the whole review, Shift+C in the diff for a file, or C at a change.',
-    );
+  const menuKey = keysOf(commands.menu).join('+');
+
+  const howToStart = model.choices.letters
+    ? 'Press C here to comment on the whole review, Shift+C in the diff for a file, or C at a change.'
+    : `Comment on the whole review, a file or a change from ${menuKey}.`;
+
+  const empty = h.p.class('besideEmpty').children(howToStart);
 
   const content = comments.length === 0 && !editor ? empty : list;
   const title = comments.length === 0 ? 'No comments' : plural(comments.length, 'comment');

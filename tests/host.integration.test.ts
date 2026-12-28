@@ -88,6 +88,7 @@ for (const mode of ['desktop', 'browser']) {
             syntaxTheme: 'lagotto',
             editor: '',
             commentKey: 'shiftEnter',
+            letters: true,
           },
         });
 

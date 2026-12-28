@@ -1128,7 +1128,10 @@ change files that match on the branch.
    back where it was.
 2. Change each setting with the keyboard alone. Expect the diff behind to follow at once, and the
    View menu to say the same. Press the arrow beside a changed setting. Expect the default, no arrow
-   and the focus on the setting. Reload and expect what you chose.
+   and the focus on the setting. Reload and expect what you chose. Turn Letter keys off. Press J,
+   Shift+J, V, G G, / and ? and expect nothing, in the diff, the tree and the area beside. Expect
+   Ctrl+D, Space, the arrows and Backspace to work, letters in a text field, and no tooltip or menu
+   to show a letter. Run Next file from Ctrl+K. Reload and expect the letters still off.
 3. On Files, expect the open repository after Settings for. Hide a file there. Pick All repositories
    and hide another. Expect the bottom of the sidebar to count all of them, and its tooltip to say
    how many are hidden by lagotto.json and in all repositories. Expect Filter files to say so too.

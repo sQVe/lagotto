@@ -172,6 +172,22 @@ it.effect('lets the reader choose the key that saves a comment', () =>
   }),
 );
 
+it.effect('lets the reader turn the letter keys off', () =>
+  Effect.gen(function* () {
+    const scene = yield* start();
+    const letters = HtmlLocator.role('switch', { name: 'Letter keys' });
+
+    scene.childEmit(CommandMenu, { _tag: 'PickedSettings', page: 'diff', setting: 'letters' });
+    scene.resolve(HtmlCommand.WaitForPaint, undefined);
+    scene.resolve(FocusSetting, ReviewMessage.MovedFocus());
+    scene.expect(letters).toHaveAttribute('aria-checked', 'true');
+    scene.click(letters);
+    scene.expectExact(SaveChoices.make({ changes: { letters: false } }));
+    scene.resolve(SaveChoices, saved({ letters: false }));
+    scene.expect(letters).toHaveAttribute('aria-checked', 'false');
+  }),
+);
+
 it.effect('says when the font is not on this computer, also when it was chosen before', () =>
   Effect.gen(function* () {
     const scene = yield* start({ font: 'Gone' });

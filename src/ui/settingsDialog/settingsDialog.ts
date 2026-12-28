@@ -26,6 +26,7 @@ import { dialog, dialogFooter } from '../../kit/overlays/dialog.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
 import { ownFont } from '../../kit/style/codeStyle.ts';
+import { commands, keysOf } from '../commands.ts';
 import { syntax } from '../filterMenu.ts';
 import type { HiddenBy } from '../hiding.ts';
 import { layouts, oneFileName, renderedName, whitespaceName, wrapName } from '../ViewMenu.ts';
@@ -46,6 +47,7 @@ export const Setting = Schema.Literals([
   'rendered',
   'editor',
   'commentKey',
+  'letters',
   'hide',
 ]);
 
@@ -89,6 +91,7 @@ export const foundSettings = {
   tabWidth: { name: 'Tab width', page: 'appearance' },
   syntaxTheme: { name: 'Syntax theme', page: 'appearance' },
   commentKey: { name: 'Save a comment with', page: 'diff' },
+  letters: { name: 'Letter keys', page: 'diff' },
   editor: { name: 'Editor command', page: 'files' },
   hide: { name: 'Hide files', page: 'files' },
 } as const satisfies Partial<Record<Setting, { name: string; page: typeof Page.Type }>>;
@@ -125,6 +128,10 @@ const editorExamples = [
 export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): View.Content<M> => {
   const { open, page, choices, review, hiddenBy, passed, problem } = settings;
   const { lagottoFile, defaultBase: base = review.base } = review;
+  const nextKey = keysOf(commands.nextChange).join('+');
+  const menuKey = keysOf(commands.menu).join('+');
+  const fileKeys = choices.letters ? [commands.nextFile, commands.previousFile] : [];
+  const goOn = [...fileKeys.map((command) => keysOf(command).join('+') + ' or '), 'Space'].join('');
 
   const drawText = (name: string, about: View.Input<M>, back: View.Input<M> = null) =>
     h.div
@@ -222,7 +229,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
     const fault = choices.editor === '' ? undefined : editorFault(choices.editor);
 
     const about =
-      'Runs when you press E, with {file} and {line} filled in. Neovim, Vim and the like need a ' +
+      'Opens a file for “Open in editor”, with {file} and {line} filled in. Neovim, Vim and the like need a ' +
       'terminal in front.';
 
     const field = drawField('editor', {
@@ -429,7 +436,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
         }),
         drawSetting('oneFile', {
           name: oneFileName,
-          about: 'Show each file alone. Go on with Shift+J, Shift+K or Space.',
+          about: `Show each file alone. Go on with ${goOn}.`,
           control: switchControl(h, {
             id: controlOf('oneFile'),
             label: oneFileName,
@@ -455,6 +462,21 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
             label: whitespaceName,
             on: choices.hideWhitespace,
             turned: (hideWhitespace) => settings.changed({ hideWhitespace }),
+          }),
+        }),
+      ]),
+      drawCard('Keyboard', [
+        drawSetting('letters', {
+          name: foundSettings.letters.name,
+          about:
+            `Run commands with one key, such as ${nextKey} for the next ` +
+            'change. Turn them off when speech input presses keys by accident. ' +
+            `${menuKey} still has every command.`,
+          control: switchControl(h, {
+            id: controlOf('letters'),
+            label: foundSettings.letters.name,
+            on: choices.letters,
+            turned: (letters) => settings.changed({ letters }),
           }),
         }),
       ]),

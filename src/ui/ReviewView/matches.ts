@@ -10,6 +10,12 @@ import {
 import type { Ready } from './definition.ts';
 import { goInto } from './moving.ts';
 
+/** The matches to mark in the diff, and the current one. */
+type Search = NonNullable<ReturnType<typeof matchAt>> &
+  Pick<typeof Found.Type, 'lines'> & {
+    readonly query: string;
+  };
+
 /** The line that holds the current match, which need not be in the file on screen. */
 const lineAt = ({
   found,
@@ -18,6 +24,18 @@ const lineAt = ({
   const lines = found?.lines ?? [];
 
   return lines[matchAt(lines, at)?.row ?? 0];
+};
+
+/** Marks the matches in the diff while the reader sees the search. */
+export const searchIn = ({
+  found,
+  at,
+  beside,
+}: Pick<Ready, 'found' | 'at' | 'beside'>): { readonly search?: Search } => {
+  const isShown = beside.open && beside.place.kind === 'search';
+  const place = found && isShown ? matchAt(found.lines, at) : undefined;
+
+  return found && place ? { search: { query: found.query, lines: found.lines, ...place } } : {};
 };
 
 /** Whether a line has its number in the old version. */

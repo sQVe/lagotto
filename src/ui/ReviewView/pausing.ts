@@ -32,10 +32,14 @@ export const pauseIn = (model: Ready): Ready['paused'] => {
 
 export const describePause = ({
   direction,
-}: Pick<Pause, 'direction'>): { place: string; next: string; keys: readonly string[] } =>
+}: Pick<Pause, 'direction'>): {
+  place: string;
+  next: string;
+  command: (typeof commands)['nextFile' | 'previousFile'];
+} =>
   direction === 1
-    ? { place: 'End of queue', next: 'Files', keys: keysOf(commands.nextFile) }
-    : { place: 'Start of Files', next: 'Queue', keys: keysOf(commands.previousFile) };
+    ? { place: 'End of queue', next: 'Files', command: commands.nextFile }
+    : { place: 'Start of Files', next: 'Queue', command: commands.previousFile };
 
 /** Stays at the end of a list and says so, unless the reader pressed the same key there before. */
 export const pauseBefore = (model: Ready, direction: Pause['direction']): Ready | undefined => {
@@ -45,8 +49,10 @@ export const pauseBefore = (model: Ready, direction: Pause['direction']): Ready 
     return undefined;
   }
 
-  const { place, next, keys } = describePause(step);
-  const words = place + '. Press ' + keys.join(' ') + ' again for ' + next + '.';
+  const { place, next, command } = describePause(step);
+  const press = 'Press ' + keysOf(command).join(' ');
+  const run = model.choices.letters ? press : 'Run ' + command.name;
+  const words = place + '. ' + run + ' again for ' + next + '.';
 
   return {
     ...model,

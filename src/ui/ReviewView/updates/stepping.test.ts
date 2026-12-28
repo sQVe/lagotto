@@ -16,7 +16,7 @@ import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { FileFilter } from '../../FileFilter.ts';
 import { WaitForNotice } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
-import { ReadReview, SaveMarks } from '../host.ts';
+import { ReadReview, SaveChoices, SaveMarks } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
 
 it.effect('Shift+J and Shift+K follow the files listed, in their order, and stop at the ends', () =>
@@ -167,6 +167,18 @@ const startInReview = Effect.fn('startInReview')(function* () {
 const passNotice = (story: Effect.Success<ReturnType<typeof startInReview>>) => {
   story.resolve(WaitForNotice, ReviewMessage.CompletedNotice());
 };
+
+it.effect('with the letter keys off, the end of a list names the command to run again', () =>
+  Effect.gen(function* () {
+    const story = yield* startInReview();
+
+    story.send(ReviewMessage.PickedChoices({ changes: { letters: false } }));
+    story.resolve(SaveChoices, ReviewMessage.SavedChoices({ changes: { letters: false } }));
+    story.send(ReviewMessage.PressedNextFile());
+    expect(story.model).toMatchObject({ reached: 'End of queue. Run Next file again for Files.' });
+    passNotice(story);
+  }),
+);
 
 it.effect('Shift+J and Shift+K stop once between the queue and Files, and say so', () =>
   Effect.gen(function* () {

@@ -3,6 +3,11 @@
   gap: var(--space-1);
 }
 
+/* A key that does nothing must not be shown. */
+:root[data-letters='off'] .keyHints[data-letters] {
+  display: none;
+}
+
 .keyHint {
   min-width: 18px;
   padding: 0 var(--space-2);
