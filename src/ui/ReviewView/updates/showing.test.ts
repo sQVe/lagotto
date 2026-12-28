@@ -227,7 +227,7 @@ it.effect.each([[''], ['sh -c "ed {file}"']])(
       story.resolve(ReadReview, withEditor(editor ?? ''));
       story.send(ReviewMessage.LocatedLine({ index: 0, line: 7 }));
       story.resolve(HtmlCommand.WaitForPaint, undefined);
-      expect(story.model).toMatchObject({ settings: { open: true, page: 'files' } });
+      expect(story.model).toMatchObject({ settings: { open: true, page: 'diff' } });
       story.expectExact(FocusSetting.make({ setting: 'editor' }));
       story.resolve(FocusSetting, ReviewMessage.MovedFocus());
     }),

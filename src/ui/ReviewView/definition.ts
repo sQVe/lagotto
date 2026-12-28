@@ -660,7 +660,7 @@ const ReviewModel = Schema.Union([
     settings: Schema.Struct({
       open: Schema.Boolean,
       page: Schema.UndefinedOr(Page),
-      /** The Git folder of the repository that the files page is about, or nothing for all. */
+      /** The Git folder of the project whose page shows, or nothing for the list of all. */
       scope: Schema.UndefinedOr(Schema.String),
     }),
     /** Whether the picture of the keyboard is open. */

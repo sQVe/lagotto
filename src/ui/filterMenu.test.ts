@@ -50,7 +50,7 @@ layer(TestHost.layer(), { buildPerTest: true })('the filter menu', (it) => {
       const hiddenBy = { lagottoFile: 2, everywhere: 1 };
       const play = yield* HtmlPlay.make(FileFilter, { ...props, hiddenBy });
 
-      const name = 'Filter files, 6 of 9 files hidden, 2 by lagotto.json, 1 in all repositories';
+      const name = 'Filter files, 6 of 9 files hidden, 2 by lagotto.json, 1 in all projects';
 
       yield* play.click(HtmlLocator.role('button', { name }));
       yield* play.click(HtmlLocator.role('button', { name: 'Open Settings' }));

@@ -26,13 +26,13 @@ import { dialog, dialogFooter } from '../../kit/overlays/dialog.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
 import { ownFont } from '../../kit/style/codeStyle.ts';
-import { commands, keysOf } from '../commands.ts';
+import { commands, keysOf, openProjectName } from '../commands.ts';
 import { syntax } from '../filterMenu.ts';
 import type { HiddenBy } from '../hiding.ts';
 import { layouts, oneFileName, renderedName, whitespaceName, wrapName } from '../ViewMenu.ts';
 import { codePreview } from './codePreview.ts';
 
-export const Page = Schema.Literals(['appearance', 'diff', 'files']);
+export const Page = Schema.Literals(['appearance', 'diff', 'projects']);
 
 /** The choices that have a place in Settings. */
 export const Setting = Schema.Literals([
@@ -57,7 +57,7 @@ interface SettingsDialog<M> {
   readonly open: boolean;
   /** Nothing before the dialog first opens. */
   readonly page: typeof Page.Type | undefined;
-  /** The Git folder of the repository that the files page is about, or nothing for all. */
+  /** The Git folder of the project whose page shows, or nothing for the list of all. */
   readonly scope: string | undefined;
   readonly repositories: readonly (typeof Repository.Type)[];
   readonly choices: typeof Choices.Type;
@@ -71,6 +71,8 @@ interface SettingsDialog<M> {
   /** Why a choice is not saved. What the page says about it is out of reach while this is open. */
   readonly problem: string | undefined;
   readonly closed: M;
+  /** Asks for a folder, where that can be done. */
+  readonly openedProject: M | undefined;
   readonly focusedFont: M;
   readonly pickedPage: (page: typeof Page.Type) => M;
   readonly pickedScope: (scope: string | undefined) => M;
@@ -81,7 +83,7 @@ interface SettingsDialog<M> {
 const pages = [
   { page: 'appearance', name: 'Appearance', icon: icons.appearance },
   { page: 'diff', name: 'Diff', icon: icons.diff },
-  { page: 'files', name: 'Files', icon: icons.folder },
+  { page: 'projects', name: 'Projects', icon: icons.folder },
 ] as const;
 
 /** The settings that have no command of their own, so that the command menu opens them here. */
@@ -92,8 +94,8 @@ export const foundSettings = {
   syntaxTheme: { name: 'Syntax theme', page: 'appearance' },
   commentKey: { name: 'Save a comment with', page: 'diff' },
   letters: { name: 'Letter keys', page: 'diff' },
-  editor: { name: 'Editor command', page: 'files' },
-  hide: { name: 'Hide files', page: 'files' },
+  editor: { name: 'Editor command', page: 'diff' },
+  hide: { name: 'Hide files', page: 'projects' },
 } as const satisfies Partial<Record<Setting, { name: string; page: typeof Page.Type }>>;
 
 export type FoundSetting = keyof typeof foundSettings;
@@ -101,7 +103,7 @@ export type FoundSetting = keyof typeof foundSettings;
 export const controlOf = (setting: Setting): string => 'setting-' + setting;
 
 const patternLength = 100;
-const pathLength = 200;
+const pathLength = 4096;
 
 const themeNames: Record<typeof SyntaxTheme.Type, string> = {
   lagotto: 'Lagotto',
@@ -303,11 +305,11 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
     }
 
     const about =
-      'Change it under All repositories.' + (scope.current ? describeEffect('everywhere') : '');
+      'Change it under All projects.' + (scope.current ? describeEffect('everywhere') : '');
 
     return h.div
       .class('setting')
-      .children(drawText('From all repositories', about), drawShared(patterns));
+      .children(drawText('From all projects', about), drawShared(patterns));
   };
 
   const hideIn = () => {
@@ -338,7 +340,7 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
 
   const drawHide = () => {
     const { value, about, changes } = hideIn();
-    const place = scope?.name ?? 'all repositories';
+    const place = scope?.name ?? 'all projects';
 
     const control = drawField('hide', { label: 'Hide files in ' + place, value, changes })
       .attr('aria-description', about)
@@ -349,36 +351,69 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
     return drawRow('hide', { name: foundSettings.hide.name, about, control, back });
   };
 
-  const drawScope = () => {
-    const { repositories } = settings;
+  const isShared = ({ name, folder }: typeof Repository.Type) =>
+    settings.repositories.some((other) => other.name === name && other.folder !== folder);
 
-    const isShared = ({ name, folder }: (typeof repositories)[number]) =>
-      repositories.some((other) => other.name === name && other.folder !== folder);
+  const drawProjectRow = (project: typeof Repository.Type) =>
+    button(h, 'row', settings.pickedScope(project.folder))
+      .class('settingsProject')
+      .attr('data-project', project.folder)
+      .children(
+        h.span.class('settingsProjectName').children(project.name),
+        ' ',
+        h.span.class('settingsPlace').children(plainText(project.path, pathLength)),
+        drawIcon(h, icons.next),
+      );
 
-    const named = repositories.map((repository) => {
-      const { folder, name, path } = repository;
+  const drawProjects = () => {
+    const { repositories, openedProject } = settings;
 
-      return [folder, isShared(repository) ? name + ' in ' + path : name] as const;
-    });
+    const adding =
+      openedProject === undefined
+        ? null
+        : button(h, 'row', openedProject)
+            .class('settingsProject')
+            .children(h.span.class('settingsAdding').children(openProjectName));
 
-    const picker = select(h, {
-      id: 'settings-scope',
-      label: 'Settings for',
-      value: scope?.folder ?? '',
-      options: [['', 'All repositories'], ...named],
-      picked: (folder) => {
-        const picked = folder === '' ? undefined : folder;
+    const rows = [...repositories.map(drawProjectRow), adding];
 
-        return settings.pickedScope(picked);
-      },
-    });
+    return repositories.length === 0 && adding === null
+      ? null
+      : drawGroup('Projects', h.div.class('settingsProjects').children(rows));
+  };
 
-    const path = scope && plainText(scope.path, pathLength);
-    const place = h.span.class('settingsPlace').children(path ?? null);
+  const drawProject = (project: typeof Repository.Type) => {
+    const { name, path } = project;
+    const place = plainText(path, pathLength);
+    const title = isShared(project) ? name + ' in ' + place : name;
 
-    return h.div
-      .class('settingsScope')
-      .children(h.span.attr('aria-hidden', 'true').children('Settings for'), picker, place);
+    const wayBack = plainButton(h, 'link')
+      .on('click', settings.pickedScope(undefined))
+      .class('settingsBack')
+      .attr('aria-label', 'All projects')
+      .children('Projects');
+
+    const folder = h.code.class('settingShared').children(place);
+
+    return [
+      h.div
+        .class('settingsTrail')
+        .children(
+          wayBack,
+          h.span.attr('aria-hidden', 'true').children('/'),
+          h.h2.class('settingsTitle').children(title),
+        ),
+      h.div
+        .class('settingsCard')
+        .children(
+          h.div
+            .class('setting')
+            .children(drawText('Folder', 'Where the project is on this computer.'), folder),
+          drawHide(),
+          drawEverywhere(),
+          drawLagottoFile(),
+        ),
+    ];
   };
 
   const drawPage = {
@@ -505,12 +540,10 @@ export const settingsDialog = <M>(h: Html.H<M>, settings: SettingsDialog<M>): Vi
           }),
         }),
       ]),
+      drawCard('Editor', [drawEditor()]),
     ],
-    files: () => [
-      h.div.class('settingsCard', 'settingsAll').children(drawEditor()),
-      drawScope(),
-      h.div.class('settingsCard').children(drawHide(), drawEverywhere(), drawLagottoFile()),
-    ],
+    projects: () =>
+      scope ? drawProject(scope) : [drawCard('All projects', [drawHide()]), drawProjects()],
   };
 
   const drawTab = ({ page: other, name, icon }: (typeof pages)[number]) => {

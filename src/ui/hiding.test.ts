@@ -59,7 +59,7 @@ test('lets the reader bring back what lagotto.json hides, and not the other way 
 test.for([
   [[2], '1 of 4 files hidden'],
   [[1, 2], '2 of 4 files hidden, 1 by lagotto.json'],
-  [[1, 2, 3], '3 of 4 files hidden, 1 by lagotto.json, 1 in all repositories'],
+  [[1, 2, 3], '3 of 4 files hidden, 1 by lagotto.json, 1 in all projects'],
 ] as const)('says for %j that %s', ([hidden, words]) => {
   const places = new Map([
     [1, 'lagottoFile'],

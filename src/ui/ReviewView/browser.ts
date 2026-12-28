@@ -237,6 +237,18 @@ export const FocusSetting = Command.make(
   ({ setting }) => Effect.map(nextFrame, () => focusFirst('#' + controlOf(setting))),
 );
 
+/** Goes to the way back from the page of a project, or to the row of the one whose page closed. */
+export const FocusProject = Command.make(
+  'FocusProject',
+  { args: { from: Schema.optionalKey(Schema.String) } },
+  ({ from }) =>
+    Effect.map(nextFrame, () => {
+      const row = from === undefined ? undefined : `[data-project="${CSS.escape(from)}"]`;
+
+      return focusFirst(row ?? '.settingsBack');
+    }),
+);
+
 const besidePlaces = [
   '.beside .besideList [aria-current]',
   '.beside .matchList [tabindex="0"]',

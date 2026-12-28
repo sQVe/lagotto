@@ -381,7 +381,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                 PressedEnter: () => ReviewMessage.PressedEnter(),
                 PressedDown: () => ReviewMessage.PressedDown(),
                 PressedEscape: () => ReviewMessage.ClearedSearch(),
-                PickedSettings: () => ReviewMessage.RequestedSettings({ page: 'files' }),
+                PickedSettings: () => ReviewMessage.RequestedSettings({ page: 'projects' }),
               },
               props: {
                 query: model.query,
@@ -485,6 +485,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           passed: model.passed,
           problem: describeProblem(model),
           closed: ReviewMessage.ClosedSettings(),
+          openedProject: requestProject(h.props),
           focusedFont: ReviewMessage.FocusedFont(),
           repositories: model.repositories,
           pickedPage: (page) => ReviewMessage.OpenedSettings({ page }),

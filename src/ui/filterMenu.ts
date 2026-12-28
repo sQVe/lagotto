@@ -82,7 +82,7 @@ export const filterMenu = <M>(h: Html.H<M>, menu: FilterMenu<M>): View.Node<M> =
     );
 
   const elsewhere = [
-    { name: 'All repositories', count: hiddenBy.everywhere },
+    { name: 'All projects', count: hiddenBy.everywhere },
     { name: 'lagotto.json', count: hiddenBy.lagottoFile },
   ].filter(({ count }) => count > 0);
 
