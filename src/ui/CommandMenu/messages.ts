@@ -28,7 +28,6 @@ export const HotkeyCommand = Schema.Literals([
   'openBeside',
   'areaLeft',
   'areaRight',
-  'besideWidth',
 ]);
 
 /** What the menu tells the review. */
@@ -62,6 +61,7 @@ export const Events = UiSchema.TaggedEnum({
   PickedBranch: {},
   PickedOpenProject: {},
   PickedSidebar: {},
+  PickedWidth: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   FoldedFiles: { closed: Schema.Boolean },
   FoldedFolders: { closed: Schema.Boolean },
@@ -102,6 +102,7 @@ export const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedBranch: {},
   PickedOpenProject: {},
   PickedSidebar: {},
+  PickedWidth: {},
   PickedSettings: { page: Schema.optionalKey(Page), setting: Schema.optionalKey(Setting) },
   ReturnedFocus: {},
   FoldedFiles: { closed: Schema.Boolean },

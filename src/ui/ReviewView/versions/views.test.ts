@@ -569,7 +569,7 @@ it.effect('keeps the way back while another branch is checked out', () =>
 
     scene.resolve(ReadReview, loaded).expectMount(ResizePanel({}));
     scene.subscription('since:0', found);
-    scene.fireDocument('keydown', { key: 'u' }).expectHandled();
+    scene.fireDocument('keydown', { key: 'w' }).expectHandled();
     scene.resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
     scene.subscription('changes:1', ReviewMessage.LookedAgain({ version: 1, found: away }));
     scene.expect(elsewhere).toExist();
@@ -670,7 +670,7 @@ it.effect('says without the sidebar that only the edits are open', () =>
     scene.resolve(ReadReview, ReviewMessage.LoadedReview({ ...loaded, choices: chosen }));
     scene.expectMount(ResizePanel({})).subscription('since:0', found);
     scene.expect(alone).toHaveText('2 edits since 14:20');
-    scene.fireDocument('keydown', { key: 'u' }).expectHandled();
+    scene.fireDocument('keydown', { key: 'w' }).expectHandled();
     scene.resolve(ShowLoaded, onlyC).resolve(UseVersion, used);
     scene.expect(alone).toHaveText('Since your load at 14:20');
   }),

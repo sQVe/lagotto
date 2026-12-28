@@ -2,7 +2,7 @@ import { Effect, Queue, Schema, Stream } from 'effect';
 import { Mount } from 'effect/ui';
 
 import { rowAfterKey } from '../../kit/keyboard/rowKeys.ts';
-import { commands } from '../commands.ts';
+import { commands, undoLetter } from '../commands.ts';
 import { isForField } from '../DiffView/spaceKey.ts';
 
 type Pressed =
@@ -25,7 +25,7 @@ const keys: Readonly<Record<string, Pressed>> = {
 };
 
 /** The hotkeys of the whole review that also work from inside the area. */
-const shared = new Set<string>([commands.besideWidth.key, commands.load.key]);
+const shared = new Set<string>([undoLetter.key, commands.load.key]);
 
 /** The lists that the area shows, and the rows in them. */
 const lists = '.besideList, .matchList';

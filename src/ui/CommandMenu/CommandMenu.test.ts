@@ -908,7 +908,7 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
-  it.effect('compares with another branch in two keys', () =>
+  it.effect('compares with another branch from the menu, and not with B', () =>
     Effect.gen(function* () {
       const bases = {
         parent: { name: 'feat/parent', files: 3 },
@@ -919,6 +919,10 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
       const play = yield* HtmlPlay.make(CommandMenu, { ...props, bases });
 
       yield* play.press('b');
+      yield* play.expectIgnored();
+      yield* play.press('k', shortcut);
+      yield* play.type(search, 'compare with another');
+      yield* play.keydown(search, 'Enter');
       expect(play.root.emitted).toEqual([{ _tag: 'OpenedBases' }]);
       yield* play.keydown(search, 'Enter');
       expect(play.root.emitted.at(-1)).toEqual({ _tag: 'PickedBase', name: 'feat/parent' });
@@ -926,11 +930,21 @@ layer(Layer.merge(TestHost.layer(), TestAnimationFrames.layer))('CommandMenu', (
     }),
   );
 
+  it.effect('changes the width of the diff from the menu', () =>
+    Effect.gen(function* () {
+      const play = yield* openList(viewList);
+
+      yield* play.click(option(/^Resize diff$/u));
+      expect(play.root.emitted).toEqual([{ _tag: 'PickedWidth' }]);
+      yield* play.expect(search).toBeAbsent();
+    }),
+  );
+
   it.effect('says that the branches are still being read', () =>
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(CommandMenu, props);
+      const play = yield* openList(viewList);
 
-      yield* play.press('b');
+      yield* play.click(option(/^Compare with another branch…/u));
       yield* play.expect(Locator.text('Reading branches…')).toExist();
     }),
   );

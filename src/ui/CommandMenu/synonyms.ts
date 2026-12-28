@@ -11,7 +11,6 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   branches: 'switch branch, checkout, worktree, change branch, previous branch, recent branches',
   files:
     'open file, jump, quick open, navigate, find filename, pick file, switch file, fuzzy search, locate, file picker',
-  base: 'base branch, parent branch, stacked, target branch, diff against, merge base, change base, switch base, compare to, against main',
   sidebar:
     'toggle panel, file tree, file list, left pane, navigation, explorer, close sidebar, open sidebar, more room, wide diff',
   beside:
@@ -24,7 +23,6 @@ export const hotkeySynonyms: Record<keyof typeof commands, Synonyms> = {
   openBeside: 'side by side, split, second file, open right, two files, compare files, panel',
   areaLeft: 'focus left, move left, previous pane, file list, switch pane, go back to diff',
   areaRight: 'focus right, move right, next pane, side panel, switch pane',
-  besideWidth: 'resize, wider, narrower, two thirds, half, panel size, more room',
   settings:
     'preferences, options, configure, configuration, customize, appearance, defaults, personalize, application settings',
   search:
@@ -99,6 +97,8 @@ export const settingSynonyms: Record<FoundSetting, Synonyms> = {
 };
 
 export const synonyms = {
+  base: 'base branch, parent branch, stacked, target branch, diff against, merge base, change base, switch base, compare to, against main',
+  besideWidth: 'resize, wider, narrower, two thirds, half, panel size, more room',
   notViewed: 'unread, unviewed, unseen, unreviewed',
   unreview: 'unqueue, remove from queue, not important, take off list, deprioritize',
   clear: 'skip remaining, dismiss, archive, not interested, ignore others, finish without reading',

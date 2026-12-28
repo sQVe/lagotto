@@ -7,7 +7,7 @@ import { icons } from '../../kit/icons/icons.ts';
 import { keyHints } from '../../kit/keyboard/keyHints.ts';
 import { tip } from '../../kit/overlays/Tooltip.ts';
 import { plural } from '../../kit/plural.ts';
-import { commands, keysOf } from '../commands.ts';
+import { baseName } from '../commands.ts';
 import { drawDeleted } from '../comments.ts';
 import { describeHidden, describeOutside } from '../hiding.ts';
 import { drawSniffingDog } from '../Logo.ts';
@@ -376,10 +376,9 @@ export const drawBase = (h: H, { newer, review }: Ready): Drawn<HTMLParagraphEle
     return line.children(elsewhere);
   }
 
-  const { name } = commands.base;
   const against = 'against ' + review.base;
   const note = describeNote(review);
-  const label = [against, name, ...(note ? [note.text] : [])].join(', ');
+  const label = [against, baseName, ...(note ? [note.text] : [])].join(', ');
 
   const icon = note ? drawIcon(h, note.icon).class('baseNote') : null;
 
@@ -387,7 +386,7 @@ export const drawBase = (h: H, { newer, review }: Ready): Drawn<HTMLParagraphEle
     .class('base')
     .attr('aria-label', label)
     .attr('aria-haspopup', 'dialog')
-    .attrs(tip(name, note?.text ?? review.base, keysOf(commands.base)))
+    .attrs(tip(baseName, note?.text ?? review.base))
     .children(h.span.class('baseName').children(against), icon);
 
   return line.children(pick);
@@ -412,16 +411,15 @@ export const drawOtherBase = (
     return null;
   }
 
-  const { name } = commands.base;
   const against = 'against ' + review.base;
   const note = describeNote(review)?.text;
-  const label = [against, name, ...(note === undefined ? [] : [note])].join(', ');
+  const label = [against, baseName, ...(note === undefined ? [] : [note])].join(', ');
 
   return button(h, 'icon', ReviewMessage.RequestedBases())
     .class('otherBase')
     .attr('aria-label', label)
     .attr('aria-haspopup', 'dialog')
-    .attrs(tip(against, note ?? name, keysOf(commands.base)))
+    .attrs(tip(against, note ?? baseName))
     .children(drawIcon(h, icons.branch));
 };
 

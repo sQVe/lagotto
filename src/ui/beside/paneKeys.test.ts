@@ -79,7 +79,8 @@ test.each([
 
 test.each([
   ['r', true],
-  ['w', true],
+  ['u', true],
+  ['w', false],
   ['q', false],
   ['v', false],
 ])('whether %s in the area acts on the whole review: %s', (key, reachesReview) => {
