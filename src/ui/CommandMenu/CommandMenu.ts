@@ -470,6 +470,7 @@ export const CommandMenu = Html.component({
     const hotkeyRows = {
       branches: runHotkey('branches', icons.branch, false),
       search: runHotkey('search', icons.search, false),
+      filterFiles: runHotkey('filterFiles', icons.filter, false),
       nextChange: runHotkey('nextChange', icons.down),
       previousChange: runHotkey('previousChange', icons.up),
       nextFile: runHotkey('nextFile', icons.farDown),

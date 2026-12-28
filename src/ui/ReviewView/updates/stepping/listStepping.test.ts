@@ -72,7 +72,7 @@ it.effect('goes through the matches of a search, round and round', () =>
     const lines = [foundLine(0, 3), foundLine(1, 4)];
 
     story.resolve(SearchText, searched('retry', lines));
-    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'retry', returns: false }));
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'retry' }));
     story.resolve(EnterSearch, moved);
 
     for (const [match, selected] of [
@@ -96,7 +96,7 @@ it.effect('waits for the answer to what was typed', () =>
   Effect.gen(function* () {
     const story = yield* startTextSearch('retry');
 
-    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'retry', returns: false }));
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'retry' }));
     story.resolve(EnterSearch, moved);
     story.send(next);
     expect(story.model).toMatchObject({ sequence: 0, told: undefined });

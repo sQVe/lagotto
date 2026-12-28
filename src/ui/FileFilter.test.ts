@@ -2,6 +2,7 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { HtmlCommand } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
 
 import { FileFilter } from './FileFilter.ts';
 
@@ -20,6 +21,17 @@ it.effect('the empty field says that it filters files', () =>
     scene
       .expect(HtmlLocator.role('searchbox', { name: 'Search file names' }))
       .toHaveAttribute('placeholder', 'Filter files');
+  }),
+);
+
+it.effect('the field shows its hotkey while it is empty', () =>
+  Effect.gen(function* () {
+    const shown = { ...filter, total: 2 };
+    const empty = yield* HtmlScene.make(FileFilter, { ...shown, query: '' });
+    const filled = yield* HtmlScene.make(FileFilter, { ...shown, query: 'src' });
+
+    empty.expect(Locator.tag('kbd')).toHaveText('/');
+    filled.expect(Locator.tag('kbd')).toHaveCount(0);
   }),
 );
 

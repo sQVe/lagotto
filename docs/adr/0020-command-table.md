@@ -46,10 +46,16 @@ matches. Ctrl+F in its field closes the search again, because a key that opens s
 close it. Typing leaves the diff where it is, with every file in it. The reader came from there, and
 wants to read the code around a match. Going to a match moves the diff, and Backspace undoes that.
 
-Start a search with / too, where Enter also puts the keyboard back in the diff, as in Vim. After
-Ctrl+F it stays in the field, as in browsers, because Enter there goes from match to match. When
-nothing is found, the reader stays in the field to type something else. The key works with Shift and
-without, because many keyboards need Shift to type it. Lists show only Ctrl+F.
+Enter in the search goes to a match and puts the keyboard in the diff, as in Vim, because the reader
+wants to read the code around it. Enter goes on from match to match there too, as long as the search
+shows, because hands used to browsers press it again and again. It also works while letters are
+turned off, when N does not. When nothing is found, the reader stays in the field to type something
+else. A slip after Enter runs a letter in the diff, which is the price of reading on at once.
+
+Go to the field that filters the files with /, because readers do it often and expect that key for
+it. It opens the sidebar when that is closed. The field shows the key while it is empty. The key
+works with Shift and without, because many keyboards need Shift to type it. Text search has only
+Ctrl+F, so that each field has one key.
 
 Filter files and the View menu close for Ctrl+K, Ctrl+P and Ctrl+F, because a reader goes from one
 list to the next without closing the first. A dialog such as Settings keeps those keys off.
@@ -157,6 +163,9 @@ S for the queue is easier to reach than Q, but no word in the app starts with it
 
 Writing the keys at each control needs no table, but nothing would catch a tooltip that shows the
 wrong keys.
+
+Keeping Enter in the field of the search would work as in browsers, but reading on would take
+another key each time.
 
 A package for loose matching needs less code of ours, but is one more dependency.
 

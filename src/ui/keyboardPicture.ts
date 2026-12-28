@@ -3,7 +3,7 @@ import type { Html } from 'effect/ui/html';
 
 import { dialog, dialogFooter } from '../kit/overlays/dialog.ts';
 import type { Command } from './commands.ts';
-import { commands, isOneLetter, keysOf, redoWithY, searchSlash, undoLetter } from './commands.ts';
+import { commands, isOneLetter, keysOf, redoWithY, undoLetter } from './commands.ts';
 
 interface Pictured extends Command {
   readonly short: string;
@@ -43,7 +43,7 @@ const jobOf = (command: Pictured, onMac: boolean | undefined): Job => {
 
 /** What each key does, the shortest way to press it first. Only the keys that work now. */
 export const keyJobs = (letters: boolean, onMac?: boolean): readonly Job[] =>
-  [...Object.values<Pictured>(commands), undoLetter, redoWithY, searchSlash]
+  [...Object.values<Pictured>(commands), undoLetter, redoWithY]
     .filter((command) => letters || !isOneLetter(command))
     .map((command) => jobOf(command, onMac))
     .toSorted((one, other) => one.how.length - other.how.length);

@@ -1276,6 +1276,7 @@ path = "src/ui/FileFilter.ts"
 imports = [
   "kit/controls/button",
   "kit/icons",
+  "kit/keyboard/keyHints",
   "kit/keyboard/pressAgain",
   "kit/overlays/Tooltip",
   "kit/plural",

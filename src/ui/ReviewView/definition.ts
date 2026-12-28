@@ -244,13 +244,10 @@ export const ReviewMessage = UiSchema.TaggedEnum({
   PickedFile: { index: Schema.Int, lines: Schema.optionalKey(LineRange) },
   TypedQuery: { query: Schema.String },
   /** `closes` says that it closes the search when the reader is in its field. */
-  RequestedSearch: { closes: Schema.Boolean, returns: Schema.Boolean },
-  /** `selected` is what is selected in the diff. `returns` says that Enter goes back to the diff. */
-  PressedSearch: {
-    again: Schema.Boolean,
-    selected: Schema.String,
-    returns: Schema.Boolean,
-  },
+  RequestedSearch: { closes: Schema.Boolean },
+  /** `selected` is what is selected in the diff. */
+  PressedSearch: { again: Schema.Boolean, selected: Schema.String },
+  RequestedFilter: {},
   TypedText: { text: Schema.String },
   /** Asked for the next or previous place in the list beside the diff. */
   PressedPlace: { back: Schema.Boolean },
@@ -553,8 +550,6 @@ const ReviewModel = Schema.Union([
     at: Schema.Int,
     /** Whether the reader went to it in the diff. */
     atMatch: Schema.Boolean,
-    /** Whether Enter in the search goes back to the diff, and not on from match to match. */
-    returns: Schema.Boolean,
     /** Enter came before the answer. It counts as long as the diff stays where it was. */
     waits: Schema.UndefinedOr(Schema.Struct({ back: Schema.Boolean, sequence: Schema.Int })),
     /** The files that show their matches in the list. */

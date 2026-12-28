@@ -63,6 +63,7 @@ export const commands = {
   areaRight: { name: 'Focus right', short: 'Focus right', key: 'l', modified: true },
   settings: { name: 'Settings', short: 'Settings', key: ',', modified: true },
   search: { name: 'Search text in changes', short: 'Search text', key: 'f', modified: true },
+  filterFiles: { name: 'Filter files', short: 'Filter files', key: '/', modified: false },
   nextChange: { name: 'Next change', short: 'Next change', key: 'j', modified: false },
   previousChange: { name: 'Previous change', short: 'Previous change', key: 'k', modified: false },
   nextFile: { name: 'Next file', short: 'Next file', key: 'j', modified: false, shifted: true },
@@ -181,15 +182,6 @@ export const redoWithY = { ...commands.redo, key: 'y', shifted: false } as const
 export const undoLetter = {
   ...commands.undo,
   key: 'u',
-  modified: false,
-} as const satisfies Command;
-
-/**
- * One key to search and go on reading. Lists and tooltips show Ctrl+F, which readers already know.
- */
-export const searchSlash = {
-  ...commands.search,
-  key: '/',
   modified: false,
 } as const satisfies Command;
 

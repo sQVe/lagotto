@@ -3,7 +3,8 @@ import { ReviewMessage } from './definition.ts';
 /** What the commands do that only have a hotkey, when the command menu runs them. */
 export const afterHotkey = {
   branches: ReviewMessage.RequestedSwitcher(),
-  search: ReviewMessage.RequestedSearch({ closes: false, returns: false }),
+  search: ReviewMessage.RequestedSearch({ closes: false }),
+  filterFiles: ReviewMessage.RequestedFilter(),
   nextChange: ReviewMessage.PressedNextChange(),
   previousChange: ReviewMessage.PressedPreviousChange(),
   nextFile: ReviewMessage.PressedNextFile(),

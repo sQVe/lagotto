@@ -45,3 +45,18 @@
   flex-shrink: 0;
   padding: var(--space-3);
 }
+
+/* The key lies on the end of the field, which takes the click. */
+.searchHint {
+  width: 0;
+  justify-content: flex-end;
+  pointer-events: none;
+
+  .searchQuery:focus ~ & {
+    display: none;
+  }
+
+  > .keyHint {
+    background: var(--color-surface);
+  }
+}

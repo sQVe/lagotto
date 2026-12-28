@@ -39,7 +39,7 @@ test('a key says what it does alone, twice, with Shift and with Ctrl', () => {
   ]);
 
   expect(on('F', true)).toEqual([['⌘', 'Search text']]);
-  expect(on('/', false)).toEqual([['', 'Search text']]);
+  expect(on('/', false)).toEqual([['', 'Filter files']]);
   expect(on('U', false)).toContainEqual(['', 'Undo']);
 });
 

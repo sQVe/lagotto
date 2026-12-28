@@ -14,7 +14,7 @@ import {
   startWithFour,
 } from '../../../../tests/reviewStories.ts';
 import { shownFiles } from '../../fileSelection.ts';
-import { KeepFocus } from '../browser.ts';
+import { FocusDiff, KeepFocus, ShowRow } from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { ReadReview, SaveChoices, SaveMarks, SearchText } from '../host.ts';
 import { ReviewViewNoDeps } from '../ReviewView.ts';
@@ -285,6 +285,8 @@ it.effect('one file at a time searches every file, and a match shows its file', 
     story.send(ReviewMessage.ClickedMatch({ row: 0 }));
     expect(seen(story)).toEqual([1]);
     story.send(ReviewMessage.SteppedMatch({ back: false }));
+    story.resolve(FocusDiff, ReviewMessage.FocusedDiff());
+    story.resolve(ShowRow, ReviewMessage.MovedFocus());
     expect(seen(story)).toEqual([3]);
     expect(story.model).toMatchObject({ act: 'match' });
   }),

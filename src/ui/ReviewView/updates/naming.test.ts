@@ -5,7 +5,14 @@ import { expect, test } from 'vitest';
 
 import { answer as searched, foundLine, loaded } from '../../../../tests/reviewStories.ts';
 import type { NamePlaces } from '../../../core/review.ts';
-import { EnterBeside, EnterDrawn, EnterSearch, FocusDiff, ReadMatchRow } from '../browser.ts';
+import {
+  EnterBeside,
+  EnterDrawn,
+  EnterSearch,
+  FocusDiff,
+  ReadMatchRow,
+  ShowRow,
+} from '../browser.ts';
 import { ReviewMessage } from '../definition.ts';
 import { FindName, OpenUnchanged, ReadReview, SearchText } from '../host.ts';
 import { nameIn, nameInMatch } from '../names/answers.ts';
@@ -187,7 +194,7 @@ it.effect('the key asks about the line that the reader is on in the list of a se
   Effect.gen(function* () {
     const story = yield* start;
 
-    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'run', returns: false }));
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'run' }));
     story.resolve(EnterSearch, moved).resolve(SearchText, searched('run', [foundLine(0, 3)]));
     story.send(ReviewMessage.PressedNameBeside());
     story.resolve(ReadMatchRow, ReviewMessage.AskedMatch({ row: 0 }));
@@ -206,6 +213,11 @@ it.effect('the search comes back at the line that the key asked about', () =>
     const story = yield* start;
     const lines = [foundLine(0, 3, 2), foundLine(0, 5), foundLine(0, 9)];
 
+    const step = () => {
+      story.send(ReviewMessage.SteppedMatch({ back: false }));
+      story.resolve(FocusDiff, ReviewMessage.FocusedDiff()).resolve(ShowRow, moved);
+    };
+
     const askAt = (row: number, by: string) => {
       story.send(ReviewMessage.PressedNameBeside());
       story.resolve(ReadMatchRow, ReviewMessage.AskedMatch({ row }));
@@ -213,10 +225,10 @@ it.effect('the search comes back at the line that the key asked about', () =>
       story.send(ReviewMessage.ReturnedBeside()).resolve(EnterBeside, moved);
     };
 
-    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'run', returns: false }));
+    story.send(ReviewMessage.PressedSearch({ again: false, selected: 'run' }));
     story.resolve(EnterSearch, moved).resolve(SearchText, searched('run', lines));
-    story.send(ReviewMessage.SteppedMatch({ back: false }));
-    story.send(ReviewMessage.SteppedMatch({ back: false }));
+    step();
+    step();
 
     askAt(0, 'name 1');
     expect(story.model).toMatchObject({ beside: { place: { kind: 'search' } }, at: 1 });
@@ -225,7 +237,7 @@ it.effect('the search comes back at the line that the key asked about', () =>
     expect(story.model).toMatchObject({ beside: { place: { kind: 'search' } }, at: 3 });
 
     // The diff was not there yet, so the next match is this one.
-    story.send(ReviewMessage.SteppedMatch({ back: false }));
+    step();
     expect(story.model).toMatchObject({ at: 3, act: 'match' });
   }),
 );
