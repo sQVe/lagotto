@@ -934,6 +934,7 @@ imports = [
   "ui/DiffView/scroll/announcing",
   "ui/DiffView/scroll/endKey",
   "ui/DiffView/scroll/passedEnd",
+  "ui/DiffView/scroll/reachedDepth",
   "ui/DiffView/scroll/readingSpot",
   "ui/DiffView/scroll/scroller",
 ]
@@ -1123,6 +1124,10 @@ imports = [
 
 [modules."ui/DiffView/scroll/passedEnd"]
 path = "src/ui/DiffView/scroll/passedEnd.ts"
+imports = []
+
+[modules."ui/DiffView/scroll/reachedDepth"]
+path = "src/ui/DiffView/scroll/reachedDepth.ts"
 imports = []
 
 [modules."ui/DiffView/scroll/readingSpot"]

@@ -20,7 +20,7 @@ import { fileHeaders, watchHeaders } from './fileHeader/headers.ts';
 import { gapStore } from './gaps/gaps.ts';
 import { goOn } from './kept/goOn.ts';
 import { nothingKept } from './kept/kept.ts';
-import type { KeptReview } from './kept/kept.ts';
+import type { SeenReview } from './kept/kept.ts';
 import { returnToPlace } from './kept/returnToPlace.ts';
 import { seenPlace } from './kept/seenPlace.ts';
 import { codeLook } from './layout/codeLook.ts';
@@ -234,14 +234,7 @@ export const viewport = (
   const scrolling = scroller({
     ...review,
     moved() {
-      if (spot.chosen) {
-        spot.chosen.scroll = scrolling.physicalScrollTop();
-        spot.chosen.viewport = scrolling.viewHeight();
-      }
-
-      if (spot.lost?.scroll === scrolling.movedFrom()) {
-        spot.lost.scroll = scrolling.physicalScrollTop();
-      }
+      spot.moveAlong();
     },
   });
 
@@ -339,7 +332,7 @@ export const viewport = (
   const reading = currentStop({
     ...place,
     chosen: () => spot.chosen,
-    current: () => spot.current,
+    active: spot.active,
     searching: sought,
     rangeIn: matches.rangeIn,
     depthOf: depths.depthOf,
@@ -432,6 +425,7 @@ export const viewport = (
     depths,
     buttons,
     comments: painting,
+    isReturning: () => returning.isReturning(),
     paint: selecting.paint,
     noteLine() {
       sizes.noteLine();
@@ -540,7 +534,7 @@ export const viewport = (
     moveTo: move.toChange,
     pastMarked: move.pastMarked,
     picked: () => spot.chosen,
-    currentFile: () => spot.chosen?.index ?? spot.current,
+    currentFile: spot.active,
     holdPlace: list.holdPlace,
     catchUp() {
       spot.checkChosen();
@@ -708,13 +702,14 @@ export const viewport = (
       screen.forget();
       draw();
     },
-    keep(holdsCurrent): Omit<KeptReview, 'sameBase'> {
+    keep(holdsCurrent): SeenReview {
       spot.checkChosen();
 
       return {
         // On the way back, the place is still the one to go back to.
         place: returning.isReturning() ? older.place : seen.placeNow(holdsCurrent),
         picked: spot.chosen?.index,
+        reached: spot.reached === spot.current ? undefined : spot.reached,
         change: spot.chosen?.change,
         opened: gaps.keep(),
         ...seen.documentsNow(),

@@ -84,7 +84,7 @@ const goPast = (
     startOf,
     layout: () => 'split',
     chosen: () => spot.chosen,
-    current: () => spot.current,
+    active: () => spot.chosen?.index ?? spot.current,
     searching: () => undefined,
     rangeIn: () => undefined,
     depthOf: ({ row }) => {

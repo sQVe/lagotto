@@ -46,6 +46,7 @@ const goToMatch = (line: number, { isLoading = false } = {}) => {
   const start = {
     chosen: undefined,
     current: 0,
+    active: () => 0,
     checkChosen: () => undefined,
     stopSettling: () => undefined,
   };
@@ -62,7 +63,7 @@ const goToMatch = (line: number, { isLoading = false } = {}) => {
     startOf,
     layout: () => 'split',
     chosen: () => spot.chosen,
-    current: () => spot.current,
+    active: () => spot.chosen?.index ?? spot.current,
     searching: () => ({ query: 'total', lines: [found], row: 0, nth: 0 }),
     rangeIn: () => undefined,
     depthOf: ({ row }) => row * rowHeight,

@@ -55,10 +55,15 @@ const loadAgain = (
   const told: { file?: number; lines: number[]; followed?: number } = { lines: [] };
 
   // SAFETY: Moving only sets what is chosen, and nobody scrolls here.
-  const spot = {
+  const spot: ReadingSpot = {
     chosen: undefined,
     current: 0,
+    reached: 0,
+    active: () => spot.chosen?.index ?? spot.reached,
     checkChosen: () => undefined,
+    letGo() {
+      spot.chosen = undefined;
+    },
     stopSettling: () => undefined,
   } as ReadingSpot;
 
@@ -71,7 +76,7 @@ const loadAgain = (
     startOf,
     layout: () => 'split',
     chosen: () => spot.chosen,
-    current: () => spot.current,
+    active: spot.active,
     searching: () => undefined,
     rangeIn: () => undefined,
     depthOf: ({ row }) => row * rowHeight,
@@ -120,6 +125,7 @@ const loadAgain = (
     screen: {
       draw() {
         spot.current = node.scrollTop >= startOf(1) ? 1 : 0;
+        spot.reached = Math.max(spot.reached, spot.current);
         announce.tellChange();
       },
       followEnd() {
@@ -339,4 +345,27 @@ test('a search that ends leaves the reader at the line of its match, also withou
   move.toMatch(0);
   move.leaveMatch({ ...line, kind: 'removed' });
   expect(spot.chosen?.aim).toEqual({ side: 'left', line: 3 });
+});
+
+test('near the end, marks a change of the file scrolled to, below the end of the one above', () => {
+  const { node, move, reading, spot, startOf } = loadAgain(nowhere);
+
+  node.scrollTop = startOf(1) - 200;
+  spot.reached = 1;
+
+  expect(reading.now()?.block.index).toBe(1);
+
+  move.step(1);
+
+  expect(spot.chosen).toMatchObject({ index: 1, change: 1 });
+});
+
+test('half a page to the end lets go of the change on screen, so that the last file is current', () => {
+  const { node, move, spot, startOf } = loadAgain(nowhere);
+
+  spot.chosen = { index: 1, change: 0, settling: false, scroll: 0, viewport: 0 };
+  node.scrollTop = startOf(1);
+  move.half(1);
+
+  expect(spot.chosen).toBeUndefined();
 });

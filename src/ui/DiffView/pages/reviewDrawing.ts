@@ -10,6 +10,7 @@ import type { StopDepths } from '../partMarks/stopDepths.ts';
 import type { Announcing } from '../scroll/announcing.ts';
 import { endKey } from '../scroll/endKey.ts';
 import { passedEnd } from '../scroll/passedEnd.ts';
+import { reachedDepth } from '../scroll/reachedDepth.ts';
 import type { ReadingSpot } from '../scroll/readingSpot.ts';
 import type { Scroller } from '../scroll/scroller.ts';
 import type { BlockDrawing } from './blockDrawing.ts';
@@ -27,7 +28,10 @@ interface Context {
   readonly laid: Pick<LaidOut, 'plan' | 'startOf'>;
   readonly mounted: MountedBlocks;
   readonly scroller: Scroller;
-  readonly spot: Pick<ReadingSpot, 'checkChosen' | 'chosen' | 'current' | 'held'>;
+  readonly spot: Pick<
+    ReadingSpot,
+    'active' | 'checkChosen' | 'chosen' | 'current' | 'held' | 'letGo' | 'reached' | 'reachedDepth'
+  >;
   readonly prefetcher: Pick<PagePrefetch, 'hasPrefetchedDocs' | 'schedule' | 'update'>;
   readonly needs: Pick<NeededPages, 'collect' | 'followGaps'>;
   readonly previews: Pick<Previews, 'evict' | 'takeBelow'>;
@@ -39,6 +43,8 @@ interface Context {
   readonly depths: Pick<StopDepths, 'measure'>;
   readonly buttons: Pick<SelectedButtons, 'place'>;
   readonly comments: Pick<CommentPainting, 'focus' | 'mark' | 'place'>;
+  /** Whether the review is still on the way to where the reader was in an older version. */
+  readonly isReturning: () => boolean;
   /** Shows what is selected. */
   readonly paint: () => void;
   readonly noteLine: () => void;
@@ -86,13 +92,25 @@ export const reviewDrawing = ({
   depths,
   buttons,
   comments,
+  isReturning,
   paint,
   noteLine,
   leftEnd,
 }: Context): ReviewDrawing => {
   const { scrollPosition, seek, resize } = scroller;
   const tellEnd = passedEnd(leftEnd);
-  const ends = endKey({ root, signal, scroller });
+
+  const ends = endKey({
+    root,
+    signal,
+    scroller,
+    stayed() {
+      spot.letGo();
+      lastPlan = undefined;
+      drawing.draw();
+    },
+  });
+
   const pending = new Set<Mounted>();
   let isScheduled = false;
   let direction: 1 | -1 = 1;
@@ -145,6 +163,33 @@ export const reviewDrawing = ({
     placeAfterDraw();
   };
 
+  /** Whether the header of the file that the reader reached is still at its place on screen. */
+  const isStill = (top: number, height: number) => {
+    const own = laid.plan.headers.find(({ index }) => index === spot.reached);
+    const depth = own ? own.top - top : Infinity;
+
+    return depth < height && Math.abs(depth - spot.reachedDepth) < 1;
+  };
+
+  /** Finds the file that the reader has scrolled to. */
+  const reach = (atTop: number, top: number, height: number) => {
+    const { headers } = laid.plan;
+    const maximum = scroller.maximum();
+    const isAtEnd = maximum > 0 && top >= maximum - 1;
+    const isFree = isAtEnd || spot.chosen !== undefined || isReturning();
+
+    // Lines that open or close move the end of the review, but not the reader.
+    if (!isFree && isStill(top, height)) {
+      return;
+    }
+
+    const line = top + reachedDepth({ top, maximum, height }) + headerTolerance;
+    const header = dockedHeader(headers, line);
+
+    spot.reached = header?.index ?? atTop;
+    spot.reachedDepth = header ? header.top - top : 0;
+  };
+
   const drawVisible = (docked: Block, top: number, physicalTop: number, height: number) => {
     const view = { top, height };
 
@@ -178,8 +223,9 @@ export const reviewDrawing = ({
       dock.toggleAttribute('data-at-start', top <= laid.startOf(visible.index) + 1);
 
       spot.current = visible.index;
+      reach(visible.index, top, height);
       announcing.tellChange();
-      announcing.tellFile(spot.chosen?.index ?? spot.current);
+      announcing.tellFile(spot.active());
 
       if (!announcing.isHeldBack()) {
         tellEnd({ top, maximum: scroller.maximum(), headers: laid.plan.headers });
@@ -208,7 +254,7 @@ export const reviewDrawing = ({
     }
   };
 
-  return {
+  const drawing: ReviewDrawing = {
     draw(): void {
       spot.checkChosen();
 
@@ -253,6 +299,7 @@ export const reviewDrawing = ({
         swap.cancel();
         prune(new Set());
         spot.current = -1;
+        spot.reached = -1;
         announcing.forget();
 
         return;
@@ -291,4 +338,6 @@ export const reviewDrawing = ({
       pending.clear();
     },
   };
+
+  return drawing;
 };

@@ -14,7 +14,7 @@ interface Context {
   readonly failed: Set<number>;
   readonly spot: Pick<
     ReadingSpot,
-    'chosen' | 'current' | 'forgetChange' | 'keepCurrent' | 'lineAtTop' | 'stopSettling'
+    'chosen' | 'current' | 'forgetChange' | 'keepCurrent' | 'lineAtTop' | 'reached' | 'stopSettling'
   >;
   readonly layout: () => Layout;
   readonly scrollPosition: () => number;
@@ -115,7 +115,7 @@ export const previewModes = ({
     const target = rich ? 'split' : layout();
     const destination = pageAtTop(index, target);
 
-    if (spot.current === index) {
+    if (spot.reached === index) {
       spot.keepCurrent();
     }
 

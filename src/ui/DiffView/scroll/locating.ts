@@ -6,7 +6,7 @@ import type { ReadingSpot } from './readingSpot.ts';
 
 interface Context {
   readonly signal: AbortSignal;
-  readonly spot: Pick<ReadingSpot, 'checkChosen' | 'chosen' | 'current'>;
+  readonly spot: Pick<ReadingSpot, 'active' | 'checkChosen'>;
   readonly draw: () => void;
   readonly reading: Pick<CurrentStop, 'matchPlace' | 'now'>;
   readonly places: CurrentLine;
@@ -48,7 +48,7 @@ export const locating = ({
     draw();
 
     const stop = reading.now();
-    const near = stop?.block.index ?? spot.chosen?.index ?? spot.current;
+    const near = stop?.block.index ?? spot.active();
     const only = wanted < 0 ? undefined : wanted;
     const index = only ?? near;
     const atChange = stop?.block.index === index ? places.atStop(stop) : places.inFile(index);

@@ -52,8 +52,8 @@ interface Context {
   readonly startOf: (index: number) => number;
   readonly layout: () => Layout;
   readonly chosen: () => Chosen | undefined;
-  /** The file at the top of the screen. */
-  readonly current: () => number;
+  /** The file that the reader chose or has scrolled to. */
+  readonly active: () => number;
   /** The search, or the one place in `goal`, that the current match is from. */
   readonly searching: () => Search | undefined;
   readonly rangeIn: MatchMarks['rangeIn'];
@@ -105,7 +105,7 @@ export const currentStop = ({
   startOf,
   layout,
   chosen,
-  current,
+  active,
   searching,
   rangeIn,
   depthOf,
@@ -289,10 +289,8 @@ export const currentStop = ({
   };
 
   const fromScreen = (direction: number) => {
-    const target = chosen();
-    // A picked file near the end can start further down than the top of the screen.
-    const start = target ? startOf(target.index) : 0;
-    const top = Math.max(scrollPosition(), start);
+    // Near the end, the active file can start further down than the top of the screen.
+    const top = Math.max(scrollPosition(), startOf(active()));
     const below = firstStop(stops.all(), (stop) => topOf(stop) < top - 1);
 
     return direction > 0 ? below : below - 1;
@@ -335,7 +333,7 @@ export const currentStop = ({
       return jumped;
     }
 
-    const index = chosen()?.index ?? current();
+    const index = active();
     const all = stops.all();
     const first = all[stops.firstIn(index)];
     const below = fromScreen(1);

@@ -813,8 +813,13 @@ the browser and Electron with the same empty `XDG_DATA_HOME`.
    scroll and the next file to be the current one, filled in the tree. When that one is off screen,
    expect the first V to go there and the next one to mark it. Do the same with the last file, and
    expect the one above it to be the current one. Scroll and expect the current file to follow.
-3. Scroll to the end and click in a file that does not reach the top. Press V and expect that file
-   marked.
+3. Make the last three files short enough to fit on the screen together. Scroll slowly to the end
+   and expect each of them to become the current file in turn, the last one at the end, with the
+   marked change in it. Scroll back up and expect the same in the other order. Go to the end with
+   End, Shift+G and Ctrl+D, also when you are there already with another file marked, and expect the
+   last file marked. Show the whole of that file from Ctrl+K and expect it to stay marked. Reload at
+   the end and expect the same file marked. Scroll to the end and click in a file that does not
+   reach the top. Press V and expect that file marked.
 4. Click a file header, a row in the tree and the View button, closing its menu, and press V after
    each. Expect the file marked. Do the same with Space on a closed file. Reach a header with Tab
    and expect Space to press it instead. Type a space and a v in the search field and in the command

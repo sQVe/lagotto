@@ -8,7 +8,7 @@ import type { Comments, Writing } from './comments/comments.ts';
 import type { DiffComment as Comment } from './comments/lines.ts';
 import type { States, Viewed } from './fileHeader/fileStates.ts';
 import type { OldReaders } from './gaps/gaps.ts';
-import type { KeptReview } from './kept/kept.ts';
+import type { KeptReview, SeenReview } from './kept/kept.ts';
 import type { Choice } from './layout/codeLook.ts';
 import type { Layout } from './layout/place.ts';
 import type { blockKey } from './layout/reviewLayout.ts';
@@ -160,7 +160,7 @@ export interface ReviewPane {
   readonly findPage: (id: string, part: number) => Promise<Key | undefined>;
   readonly write: (older: Writing, page?: Key) => void;
   /** Says where the reader is and what they opened. */
-  readonly keep: (holdsCurrent: boolean) => Omit<KeptReview, 'sameBase'>;
+  readonly keep: (holdsCurrent: boolean) => SeenReview;
   /** Waits until the code at the kept place is drawn, unless that takes too long. */
   readonly ready: () => Promise<void>;
   /** Waits a moment for the first code to be drawn. */

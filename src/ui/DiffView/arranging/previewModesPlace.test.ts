@@ -63,9 +63,7 @@ const openReview = (guidePages: number[]) => {
     ...pane,
     laid,
     moved() {
-      if (spot.chosen) {
-        spot.chosen.scroll = pane.node.scrollTop;
-      }
+      spot.moveAlong();
     },
   });
 
@@ -82,6 +80,7 @@ const openReview = (guidePages: number[]) => {
     spot.checkChosen();
     scrolling.resize();
     spot.current = dockedHeader(laid.plan.headers, scrolling.scrollPosition())?.index ?? -1;
+    spot.reached = spot.current;
   };
 
   const { refresh } = renewing({
@@ -136,7 +135,7 @@ const openReview = (guidePages: number[]) => {
     modes,
     scrollTo,
     fileAtTop: () => spot.current,
-    currentFile: () => spot.chosen?.index ?? spot.current,
+    currentFile: spot.active,
     pageAtTop: () => laid.plan.blocks[locate(laid.plan.blocks, scrolling.scrollPosition())]?.page,
     textAtTop() {
       const row = laid.plan.blocks[locate(laid.plan.blocks, scrolling.scrollPosition())]?.row;

@@ -63,3 +63,9 @@ test('saves a small part of a long screen, without very long lines', () => {
   expect(small?.lines.length).toBeLessThan(30);
   expect(small?.page).toBe(0);
 });
+
+test('goes back to the file reached by scrolling when it started below the top', () => {
+  const reached = placeToSave({ place, picked: undefined, reached: 2 }, files);
+
+  expect(reached && placeToOpen(reached, files, [0, 1, 2], 0).picked).toBe(2);
+});

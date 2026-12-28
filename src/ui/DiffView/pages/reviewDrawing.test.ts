@@ -60,7 +60,20 @@ const openReview = () => {
   const laid = laidOut(() => layout(files, new Set(), heights, documents));
   const scrolling = scroller({ node, track, laid, moved: nothing });
 
-  const spot = { checkChosen: nothing, chosen: undefined, current: 0, held: undefined };
+  const spot = {
+    checkChosen: nothing,
+    current: 0,
+    reached: 0,
+    reachedDepth: 0,
+    chosen: undefined,
+    letGo() {
+      spot.reached = -1;
+    },
+    active: () => spot.reached,
+    held: undefined,
+  };
+
+  const told: number[] = [];
 
   const screen = reviewDrawing({
     root,
@@ -78,7 +91,7 @@ const openReview = () => {
     prune: nothing,
     announcing: {
       isHeldBack: () => false,
-      tellFile: nothing,
+      tellFile: (index) => told.push(index),
       tellChange: nothing,
       add: nothing,
       forget: nothing,
@@ -88,6 +101,7 @@ const openReview = () => {
     depths: { measure: nothing },
     buttons: { place: nothing },
     comments: { focus: nothing, mark: nothing, place: nothing },
+    isReturning: () => false,
     paint: nothing,
     noteLine: nothing,
     leftEnd: nothing,
@@ -100,6 +114,7 @@ const openReview = () => {
     scrolling,
     screen,
     spot,
+    told,
     secondStart: laid.startOf(1),
     press(about: Partial<KeyboardEvent>) {
       for (const listening of [page, root]) {
@@ -111,9 +126,9 @@ const openReview = () => {
       node.scrollTop = scrolling.maximum();
       screen.draw();
     },
-    /** Draws the last page, which is then higher than it was guessed to be. */
-    drawLastPage() {
-      heights.set(1, 3000);
+    /** Draws the last page, which by default is then higher than it was guessed to be. */
+    drawLastPage(height = 3000) {
+      heights.set(1, height);
       laid.renew();
       screen.draw();
     },
@@ -182,4 +197,39 @@ test('docks the next file up to two pixels before its start without scrolling', 
   screen.draw();
   expect(spot.current).toBe(1);
   expect(node.scrollTop).toBe(secondStart - 2);
+});
+
+test('makes the last file the current one at the end, where it cannot reach the top', () => {
+  const { spot, told, scrollToEnd, drawLastPage } = openReview();
+
+  drawLastPage(100);
+  scrollToEnd();
+
+  expect([spot.current, spot.reached, told.at(-1)]).toEqual([0, 1, 1]);
+});
+
+test('keeps the current file when the review gets longer below it, until the reader scrolls', () => {
+  const { node, screen, spot, scrollToEnd, drawLastPage } = openReview();
+
+  drawLastPage(100);
+  scrollToEnd();
+  drawLastPage(3000);
+
+  expect(spot.reached).toBe(1);
+
+  node.scrollTop -= 1;
+  screen.draw();
+
+  expect(spot.reached).toBe(0);
+});
+
+test('End makes the last file the current one when the reader is already at the end', () => {
+  const { spot, press, scrollToEnd, drawLastPage } = openReview();
+
+  drawLastPage(100);
+  scrollToEnd();
+  spot.reached = 0;
+  press({ key: 'End' });
+
+  expect(spot.reached).toBe(1);
 });

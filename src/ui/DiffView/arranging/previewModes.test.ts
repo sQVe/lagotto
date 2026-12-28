@@ -33,10 +33,12 @@ const giveUpAt = (change: Change) => {
     laid,
     mounted: new Map(),
     scroller: {
+      movedFrom: () => 0,
       physicalScrollTop: () => 0,
       read: (top) => top,
       scrollPosition: () => 0,
       seek: () => undefined,
+      viewHeight: () => 400,
     },
     rowHeight: () => 20,
     topFor: () => 0,
