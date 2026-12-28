@@ -1233,7 +1233,10 @@ Repeat in the browser and in Electron, in light and dark. Use a disposable clipb
    few selected lines, a removed line, a deleted file, an unchanged file beside the diff, a row of
    the text search, a row of a definition and a comment in the list. Expect the diff to stay where
    it is. Press Y on a picture and expect “Nothing to copy here.” Press Shift+Y and expect every
-   comment, and without comments “No comments to copy.”
+   comment, and without comments “No comments to copy.” Press Ctrl+P, paste a place that Y copied
+   and expect its lines beside the name. Press Enter and expect them on screen and selected, also
+   between hidden lines, past the end of the file, in a deleted file and in one that did not change.
+   Press Backspace and expect the place from before.
 10. In Electron, misspell a word in a comment, wait for its red line and right-click it. Expect the
     system’s menu with suggestions, Cut, Copy and Paste. Pick a suggestion and expect it in the
     comment, and Ctrl+Z to undo it. Right-click the field of Filter files with nothing selected, and

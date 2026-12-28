@@ -2,6 +2,7 @@ import { Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
 
 import { Grouping, Layout } from '../../core/choices/choices.ts';
+import { LineRange } from '../../core/lineRanges.ts';
 import { Page, Setting } from '../settingsDialog/settingsDialog.ts';
 import { Submenu } from './submenus.ts';
 
@@ -50,10 +51,10 @@ export const Events = UiSchema.TaggedEnum({
   PickedOnly: {},
   PickedWhole: {},
   PickedView: {},
-  PickedFile: { index: Schema.Int },
+  PickedFile: { index: Schema.Int, lines: Schema.optionalKey(LineRange) },
   /** Typed to find a file, also among those that the review leaves alone. */
   TypedFile: { query: Schema.String },
-  PickedUnchanged: { path: Schema.String },
+  PickedUnchanged: { path: Schema.String, lines: Schema.optionalKey(LineRange) },
   /** Opened the list of branches, which can have changed. */
   OpenedBases: {},
   PickedBase: { name: Schema.NullOr(Schema.String) },
@@ -95,8 +96,8 @@ export const CommandMenuMessage = UiSchema.TaggedEnum({
   PickedOnly: {},
   PickedWhole: {},
   PickedView: {},
-  PickedFile: { index: Schema.Int },
-  PickedUnchanged: { path: Schema.String },
+  PickedFile: { index: Schema.Int, lines: Schema.optionalKey(LineRange) },
+  PickedUnchanged: { path: Schema.String, lines: Schema.optionalKey(LineRange) },
   PickedBase: { name: Schema.NullOr(Schema.String) },
   PickedViewed: {},
   PickedReview: {},

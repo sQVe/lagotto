@@ -1,4 +1,4 @@
-import { Effect, Predicate, Stream } from 'effect';
+import { Effect, Predicate, Stream, Struct } from 'effect';
 import { Component, Mount, Subscription } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { HtmlSubscription } from 'effect/ui/html';
@@ -579,9 +579,9 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
           PickedOnly: () => ReviewMessage.PickedOnly({ index: selected }),
           PickedWhole: () => ReviewMessage.TurnedWhole({ index: selected }),
           PickedView: () => ReviewMessage.TurnedView({ index: selected }),
-          PickedFile: ({ index }) => ReviewMessage.PickedFile({ index }),
+          PickedFile: (picked) => ReviewMessage.PickedFile(Struct.omit(picked, ['_tag'])),
           TypedFile: ({ query }) => ReviewMessage.TypedFile({ query }),
-          PickedUnchanged: ({ path }) => ReviewMessage.PickedUnchanged({ path }),
+          PickedUnchanged: (picked) => ReviewMessage.PickedUnchanged(Struct.omit(picked, ['_tag'])),
           OpenedBases: () => ReviewMessage.OpenedBases(),
           PickedBase: ({ name }) => ReviewMessage.PickedBase({ name }),
           PickedViewed: () => ReviewMessage.PickedViewed(),

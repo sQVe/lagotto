@@ -111,7 +111,7 @@ const drawFile = (h: H, model: Ready) => {
 /** A file that the review leaves alone, which is only there to read. */
 const drawUnchanged = (h: H, model: Ready) => {
   const { beside, choices } = model;
-  const { place, named } = beside;
+  const { place, named, lines } = beside;
 
   if (place.kind !== 'unchanged') {
     return null;
@@ -186,6 +186,7 @@ const drawUnchanged = (h: H, model: Ready) => {
       exposed: [],
       aside: true,
       ...(named && { named, line: named }),
+      ...(lines && { line: lines }),
       act: beside.act,
       target: beside.target,
       sequence: beside.sequence,

@@ -1,4 +1,4 @@
-import { showBeside } from '../../beside/beside.ts';
+import { showBeside, showLines } from '../../beside/beside.ts';
 import { EnterBeside, EnterDrawn } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
 import type { Ready } from '../definition.ts';
@@ -37,15 +37,18 @@ export const openingUnchangedUpdates = {
       ? { ...model, foundUnchanged: paths }
       : model,
   ),
-  PickedUnchanged: ReviewDefinition.update('PickedUnchanged', (context, { path }) => {
+  PickedUnchanged: ReviewDefinition.update('PickedUnchanged', (context, { path, lines }) => {
     const { model } = context;
 
     if (model.state !== 'ready') {
       return model;
     }
 
-    const place = { kind: 'unchanged', path } as const;
-    const next = { ...model, beside: showBeside(model.beside, place) };
+    const beside = lines
+      ? showLines(model.beside, path, { side: 'right', line: lines[0], to: lines[1] })
+      : showBeside(model.beside, { kind: 'unchanged', path });
+
+    const next = { ...model, beside };
 
     return context.set(next).run(...readShown(next), EnterBeside.make({}));
   }),

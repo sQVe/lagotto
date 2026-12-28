@@ -52,8 +52,9 @@ const Search = Schema.Struct({
 export const Spot = Schema.Struct({
   side: Schema.Literals(['left', 'right']),
   line: Schema.Int,
-  /** Whether to open the hidden code that it is in. */
+  /** Whether to open the hidden code that it is in, and the last line to select from there on. */
   opens: Schema.optionalKey(Schema.Boolean),
+  to: Schema.optionalKey(Schema.Int),
 });
 
 /** A name in a line of one version of a file, by the characters that it takes. */

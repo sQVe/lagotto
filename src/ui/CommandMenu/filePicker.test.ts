@@ -35,3 +35,22 @@ test('a file name with hidden characters shows a sign for each, and opens the ri
   // The menu tells its rows apart by their labels.
   expect(new Set(commands.map(({ label }) => label)).size).toBe(commands.length);
 });
+
+test('typed lines go along with the file, and show beside its name', () => {
+  const files = [{ path: 'src/cart.ts', status: 'M' }];
+  const from = { files, order: [0], listed: [0], selected: 1, recent: [] };
+
+  const found = listFiles<unknown>(
+    { ...from, unchanged: ['src/cart.test.ts'] },
+    '`src/cart.ts:17-23`',
+    {
+      changed: (index, at) => ({ index, ...at }),
+      unchanged: (path, at) => ({ path, ...at }),
+    },
+  );
+
+  expect(found.flatMap(({ commands }) => commands)).toMatchObject([
+    { detail: 'Lines 17–23', message: { index: 0, lines: [17, 23] } },
+    { detail: 'Lines 17–23', message: { path: 'src/cart.test.ts', lines: [17, 23] } },
+  ]);
+});

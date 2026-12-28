@@ -1,3 +1,4 @@
+import type { LineRange } from '../../core/lineRanges.ts';
 import { hasLeft, leaveDiff } from '../beside/beside.ts';
 import type { Spot } from '../DiffView/DiffView.ts';
 import { fileAlone, giveWay, reachable, select, showsCurrent } from '../fileSelection.ts';
@@ -129,6 +130,13 @@ export const moveDiff = (
   return hasLeft(beside, by)
     ? next
     : { ...next, act: 'leave', beside: leaveDiff(beside, selected, by) };
+};
+
+/** Goes to lines of a file and selects them. A deleted file has only old ones. */
+export const goToLines = (model: Ready, index: number, [line, to]: LineRange): Ready => {
+  const side = model.review.files[index]?.status === 'D' ? 'left' : 'right';
+
+  return moveDiff(model, index, { side, line, to, opens: true }, 'lines ' + index + ':' + line);
 };
 
 export const goToFirst = (model: Ready): Ready => {

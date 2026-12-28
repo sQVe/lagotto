@@ -1,7 +1,15 @@
 import { extendTo, select, showsCurrent, turnFiles } from '../../fileSelection.ts';
 import { FocusDiff, FocusSearch } from '../browser.ts';
 import { ReviewDefinition } from '../definition.ts';
-import { goToFirst, goToNearest, leaveVisit, openFile, settle, updatedAfter } from '../moving.ts';
+import {
+  goToFirst,
+  goToLines,
+  goToNearest,
+  leaveVisit,
+  openFile,
+  settle,
+  updatedAfter,
+} from '../moving.ts';
 import { searchesAfter, searchesFor } from '../sending.ts';
 import { replaceSelected } from '../versions/views.ts';
 
@@ -97,14 +105,14 @@ export const selectingUpdates = {
 
     return context.set(next).run(focus, ...searchesFor(next));
   }),
-  PickedFile: ReviewDefinition.update('PickedFile', (context, { index }) => {
+  PickedFile: ReviewDefinition.update('PickedFile', (context, { index, lines }) => {
     const { model } = context;
 
     if (model.state !== 'ready') {
       return model;
     }
 
-    const next = openFile(model, index);
+    const next = lines ? goToLines(model, index, lines) : openFile(model, index);
 
     return context.set(next).run(FocusDiff.make({}), ...searchesAfter(model, next));
   }),

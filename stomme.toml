@@ -449,6 +449,7 @@ imports = [
   "core/fileGroups",
   "core/findFiles",
   "core/hiddenCharacters",
+  "core/lineRanges",
   "core/review",
   "kit/FileTree",
   "kit/icons",
@@ -1068,10 +1069,13 @@ imports = [
   "ui/DiffView/layout/laidOut",
   "ui/DiffView/layout/place",
   "ui/DiffView/layout/reviewLayout",
+  "ui/DiffView/pages/pageCache",
+  "ui/DiffView/pages/pageRenderer",
   "ui/DiffView/pages/reviewDrawing",
   "ui/DiffView/partMarks",
   "ui/DiffView/scroll/moving",
   "ui/DiffView/scroll/readingSpot",
+  "ui/DiffView/selection",
 ]
 
 [modules."ui/DiffView/scroll/locating"]
