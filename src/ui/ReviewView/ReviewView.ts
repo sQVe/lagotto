@@ -435,6 +435,7 @@ export const ReviewViewNoDeps = ReviewDefinition.make({
                 section === 'Done'
                   ? ReviewMessage.MovedFiles({ files: [index], to: 'files' })
                   : ReviewMessage.ToggledReview({ index }),
+              SortedFile: ({ index, by }) => ReviewMessage.SortedFile({ index, by }),
               Dropped: ({ _tag, section, ...dropped }) =>
                 ReviewMessage.MovedFiles({ ...dropped, to: placeOf(section) }),
               FocusedFolder: ({ _tag, ...folder }) => ReviewMessage.FocusedFolder(folder),

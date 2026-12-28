@@ -16,6 +16,7 @@ import {
   startFilter,
   startWithFour,
 } from '../../../../tests/reviewStories.ts';
+import { linesFrom } from '../../../core/lineRanges.ts';
 import type { Placed } from '../../../core/review.ts';
 import { ResizePanel } from '../../../kit/controls/resizer.ts';
 import { FileTree } from '../../../kit/FileTree/FileTree.ts';
@@ -529,4 +530,69 @@ it.effect(
         sections: [{ files: [3] }, { files: [0, 1, 2] }, { files: [] }],
       });
     }),
+);
+
+it.effect('sorting moves the selection past one neighbour at a time and stops at both ends', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+    const down = ReviewMessage.SortedFile({ index: 1, by: 1 });
+    const up = ReviewMessage.SortedFile({ index: 0, by: -1 });
+
+    move(story, ReviewMessage.MovedFiles({ files: [0, 1, 2, 3], to: 'review' }));
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    story.send(ReviewMessage.ToggledFiles({ files: [1] }));
+    move(story, down);
+    expect(story.model).toMatchObject({ waiting: [2, 0, 1, 3], selection: [0, 1] });
+    move(story, down);
+    story.send(down);
+    expect(story.model).toMatchObject({ waiting: [2, 3, 0, 1] });
+    move(story, up);
+    move(story, up);
+    story.send(up);
+    expect(story.model).toMatchObject({ waiting: [0, 1, 2, 3], selection: [0, 1] });
+  }),
+);
+
+it.effect('sorting gathers separated files in queue order only from a selected row', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    move(story, ReviewMessage.MovedFiles({ files: [0, 1, 2, 3], to: 'review' }));
+    story.send(ReviewMessage.ClickedFile({ index: 2 }));
+    story.send(ReviewMessage.ToggledFiles({ files: [0] }));
+    move(story, ReviewMessage.SortedFile({ index: 3, by: -1 }));
+    expect(story.model).toMatchObject({ waiting: [0, 1, 3, 2] });
+    move(story, ReviewMessage.SortedFile({ index: 3, by: 1 }));
+    move(story, ReviewMessage.SortedFile({ index: 0, by: 1 }));
+    expect(story.model).toMatchObject({ waiting: [1, 3, 0, 2] });
+  }),
+);
+
+it.effect('sorting leaves a file viewed while the queue still shows it finishing', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+    const picked = [{ index: 0, lines: linesFrom([], [1]), viewed: true }];
+
+    move(story, ReviewMessage.MovedFiles({ files: [0, 1, 2], to: 'review' }));
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    story.send(ReviewMessage.ToggledFiles({ files: [1] }));
+    story.send(ReviewMessage.MarkedLines({ picked, viewed: true, go: true }));
+    story.resolve(SaveMarks, ReviewMessage.SavedMarks({ marks: picked }));
+    expect(story.model).toMatchObject({ finishing: { files: [0] }, selection: [0, 1] });
+    move(story, ReviewMessage.SortedFile({ index: 1, by: 1 }));
+    expect(story.model).toMatchObject({ viewed: [0], waiting: [2, 1] });
+  }),
+);
+
+it.effect('sorting moves hidden queue selections and announces the visible place', () =>
+  Effect.gen(function* () {
+    const story = yield* startWithFour();
+
+    move(story, ReviewMessage.MovedFiles({ files: [0, 1, 2], to: 'review' }));
+    story.send(ReviewMessage.ClickedFile({ index: 0 }));
+    story.send(ReviewMessage.ToggledFiles({ files: [1] }));
+    story.send(ReviewMessage.TypedQuery({ query: 'one' }));
+    move(story, ReviewMessage.SortedFile({ index: 0, by: 1 }));
+    expect(story.model).toMatchObject({ waiting: [2, 0, 1], reached: '2 of 2 in queue' });
+  }),
 );

@@ -70,8 +70,9 @@ no outline, so the keys are then still about the current file. So they are when 
 the outline only because the current file is in it, until the reader goes there with an arrow key. A
 heading holds too much for one key, so nothing happens there. Marking as viewed does nothing on a
 folder either, because it holds files that the reader has not seen. With several files selected, the
-keys move those together, and the selection ends, since it was for that move. Every row has a button
-for the same under the pointer, because nobody finds a hotkey that shows nowhere.
+keys move those together, and the selection ends, since it was for that move. Sorting with the keys
+keeps the selection so each press can move the same files past one more neighbour. Every row has a
+button for the same under the pointer, because nobody finds a hotkey that shows nowhere.
 
 Readers can drag files too, one, several selected ones or a folder. Only the queue opens a place for
 them, because the reader sorts it. It stays open during the drag, because a list that slides up
